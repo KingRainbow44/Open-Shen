@@ -22,10 +22,7 @@ fn install_quest_reads(world: &mut World) {
     reads.recipe_unlocked =
         |world, player, recipe_id| Some(cook::is_recipe_unlocked(world, player, recipe_id));
     world.insert_resource(reads);
-    world.insert_resource(CombineQuestReads {
-        started: step_started,
-        ended: step_ended,
-    });
+    world.insert_resource(CombineQuestReads { started: step_started, ended: step_ended });
 }
 
 fn step_started(world: &World, player: Entity, quest: QuestId) -> bool {
@@ -35,7 +32,7 @@ fn step_started(world: &World, player: Entity, quest: QuestId) -> bool {
     )
 }
 
-/// Official `isUnlockCombineByQuest`: an ended parent ends every step.
+/// A step ends once it finished or failed, and an ended parent ends every step.
 fn step_ended(world: &World, player: Entity, quest: QuestId) -> bool {
     let ended = matches!(
         state(world, player, quest),
@@ -55,7 +52,9 @@ fn parent_of(world: &World, player: Entity, quest: QuestId) -> Option<MainQuestI
     random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
 }
 
-/// Official `PlayerCombineComp::onQuestStart` and `onQuestFinish`; a fail raises neither.
+/// A step's accept and finish count.
+///
+/// A fail raises neither.
 fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -67,7 +66,7 @@ fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     }
 }
 
-/// Official `onFinishParentQuestEvent`, `onFailParentQuestEvent` and `onCancelParentQuestEvent`.
+/// A parent that finishes, fails or cancels ends its steps.
 fn combine_parent_ended(world: &mut World, event: &ParentQuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -114,11 +113,7 @@ mod tests {
     const UNKNOWN: QuestId = QuestId(101299);
 
     fn world_with(state: ParentQuestState, children: &[(QuestId, QuestState)]) -> (World, Entity) {
-        let step = |id| SubQuestRow {
-            id,
-            main: MAIN,
-            ..SubQuestRow::default()
-        };
+        let step = |id| SubQuestRow { id, main: MAIN, ..SubQuestRow::default() };
         let subs = Table::from_rows("subs", vec![step(START), step(END)]).unwrap();
         let tables = QuestTables::new(Table::default(), subs, Table::default(), Table::default());
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -131,6 +126,7 @@ mod tests {
             children: children.iter().copied().collect::<BTreeMap<_, _>>(),
             ..ParentQuest::new(MAIN)
         };
+
         let player = world.spawn(QuestBook::with_parents([parent])).id();
 
         (world, player)

@@ -14,7 +14,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::chat::{self, WORLD_CHANNEL};
 
-/// Official `SceneHandler`'s per-player flood check; runtime only, as official keeps it.
+/// Per-player flood check, runtime only, never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct WorldChatPace(ChatPace);
 
@@ -28,6 +28,7 @@ fn on_chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> PlayerCha
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
+
     let chat_forbidden_endtime = match retcode {
         Retcode::CHAT_FORBIDDEN => blocked_until(world, ctx.player).unwrap_or_default(),
         _ => 0,
@@ -45,21 +46,9 @@ fn blocked_until(world: &World, player: Entity) -> Option<u32> {
     block.until(chat::now(world))
 }
 
-/// Official `onPlayerChatReq`'s checks in its order; the line and any cooldown go out first.
+/// Posts a world chat line, refusing a sender that cannot chat, is too fast or sends bad text.
 fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), Retcode> {
-    if world.get::<ScenePresence>(ctx.player).is_none() {
-        return Err(Retcode::FAIL);
-    }
-    // Official `HomeWorld::isInMpMode` is always true.
-    let home = world
-        .get_resource::<WorldOwner>()
-        .is_some_and(|owner| owner.kind == WorldKind::Home);
-    if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
-        return Err(Retcode::MP_NOT_IN_MP_MODE);
-    }
-    if blocked_until(world, ctx.player).is_some() {
-        return Err(Retcode::CHAT_FORBIDDEN);
-    }
+    check_can_chat(world, ctx)?;
 
     let mut info = req.chat_info.unwrap_or_default();
     let Some(content @ (Content::Text(_) | Content::Icon(_))) = info.content.take() else {
@@ -77,12 +66,14 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         Content::Text(text) => Content::Text(checked_text(&text)?.to_owned()),
         icon => icon,
     };
+
     let line = ChatInfo {
         uid: ctx.uid.0,
         time: now,
         content: Some(content),
         ..info
     };
+
     // Another channel reaches only its members, and no extra channel is built.
     if req.channel_id == WORLD_CHANNEL {
         send(
@@ -95,11 +86,28 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     let cooldown_end = pace.record(now);
     world.entity_mut(ctx.player).insert(WorldChatPace(pace));
     if let Some(over_time) = cooldown_end {
-        let notify = PlayerChatCDNotify {
-            over_time,
-            ..PlayerChatCDNotify::default()
-        };
+        let notify = PlayerChatCDNotify { over_time, ..PlayerChatCDNotify::default() };
         send(world, Recipient::Player(ctx.uid), notify);
+    }
+
+    Ok(())
+}
+
+fn check_can_chat(world: &World, ctx: &HandlerCtx) -> Result<(), Retcode> {
+    if world.get::<ScenePresence>(ctx.player).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    // A home world always counts as in co-op.
+    let home = world
+        .get_resource::<WorldOwner>()
+        .is_some_and(|owner| owner.kind == WorldKind::Home);
+    if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
+        return Err(Retcode::MP_NOT_IN_MP_MODE);
+    }
+
+    if blocked_until(world, ctx.player).is_some() {
+        return Err(Retcode::CHAT_FORBIDDEN);
     }
 
     Ok(())
@@ -113,12 +121,13 @@ fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Trimmed, then official `checkStrUtf8Len`'s raw codes, which private chat maps to its own.
+/// Trimmed, then length-checked, and private chat's too-long code maps to the nickname ones.
 fn checked_text(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
     if text.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     match open_shen_common::check_chat_text(text) {
         Ok(()) => Ok(text),
         Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG) => Err(Retcode::NICKNAME_TOO_LONG),
@@ -146,6 +155,7 @@ mod tests {
         testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         set_mode(&mut world, mode);
         testing::sent(&mut world);
+
         world
     }
 
@@ -160,10 +170,7 @@ mod tests {
     }
 
     fn request(content: Option<Content>, channel_id: u32) -> PlayerChatReq {
-        let chat_info = ChatInfo {
-            content,
-            ..ChatInfo::default()
-        };
+        let chat_info = ChatInfo { content, ..ChatInfo::default() };
         PlayerChatReq {
             chat_info: Some(chat_info),
             channel_id,
@@ -181,6 +188,7 @@ mod tests {
         let rsp = on_chat(world, &ctx, req);
         let sent = testing::sent(world);
         let packets = sent.into_iter().map(|(_, packet)| packet).collect();
+
         (Retcode(rsp.retcode), packets)
     }
 
@@ -202,6 +210,7 @@ mod tests {
             channel_id: WORLD_CHANNEL,
             ..PlayerChatNotify::default()
         };
+
         notify.into()
     }
 
@@ -286,10 +295,7 @@ mod tests {
     #[test]
     fn a_home_world_counts_as_multiplayer_whatever_its_mode() {
         let mut world = host_and_guest(WorldMode::Single);
-        world.insert_resource(WorldOwner {
-            uid: HOST,
-            kind: WorldKind::Home,
-        });
+        world.insert_resource(WorldOwner { uid: HOST, kind: WorldKind::Home });
 
         let (retcode, sent) = chat_as(&mut world, HOST, text("hi"));
 
@@ -381,16 +387,14 @@ mod tests {
             let (_, sent) = chat_as(&mut world, GUEST, text("x"));
             assert_eq!(sent.len(), 1, "line at {second}");
         }
+
         at_secs(&mut world, 1008);
         let ctx = ctx(&world, GUEST);
         let rsp = on_chat(&mut world, &ctx, text("x"));
 
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         let sent = testing::sent(&mut world);
-        let cooldown = PlayerChatCDNotify {
-            over_time: 1068,
-            ..PlayerChatCDNotify::default()
-        };
+        let cooldown = PlayerChatCDNotify { over_time: 1068, ..PlayerChatCDNotify::default() };
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[1], (Recipient::Player(GUEST), cooldown.into()));
 
@@ -406,6 +410,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &[Area::Item]).unwrap();
         let consts = &data.item().const_values;

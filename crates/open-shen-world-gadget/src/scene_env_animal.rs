@@ -1,4 +1,4 @@
-//! Official `SceneEnvAnimalComp`: butterflies, crabs and the like spawned around each avatar.
+//! Butterflies, crabs and the like spawned around each avatar.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -6,7 +6,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GadgetBornType, MonsterBornType};
 use open_shen_resources::{
-    AnimalEntity, ConstValues, EnvAnimalWeight, MonsterTables, ResourcePack, ZONE_ANIMAL,
+    AnimalEntity, ConstValues, EnvAnimalWeight, EnvironmentZone, MonsterTables, ResourcePack,
+    ZONE_ANIMAL,
 };
 use open_shen_types::{GadgetId, MonsterId, SceneId, Uid, Vec2, Vec3};
 use open_shen_world_scene::area::CurrentArea;
@@ -49,7 +50,9 @@ pub struct SpawnRules {
 }
 
 impl SpawnRules {
-    /// `REFRESH`: interval, max radius, far-away time, min radius, cap; `GROUP`: distance, cap.
+    /// `REFRESH`: interval, max radius, far-away time, min radius, cap.
+    ///
+    /// `GROUP`: distance, cap.
     pub fn from_const_values(values: &ConstValues) -> Option<Self> {
         let refresh = |slot| values.u32_at(REFRESH, slot);
         let group = |slot| values.u32_at(GROUP, slot);
@@ -62,22 +65,26 @@ impl SpawnRules {
             group_distance_m: group(0)?,
             group_max: group(1)?,
         };
-        // Official `checkEnvAnimalConfig` refuses these at load, plus a fireworm escape row unchecked here.
+        // These are refused at load, plus a fireworm escape row unchecked here.
         let valid = rules.interval_s > 4
             && rules.far_after_s != 0
             && rules.max_radius_m > rules.min_radius_m
             && rules.max_in_scene <= 200;
+
         valid.then_some(rules)
     }
 }
 
-/// Reads the rules and starts the pass; a pack without them spawns no env animals.
+/// Reads the rules and starts the pass.
+///
+/// A pack without them spawns no env animals.
 pub(crate) fn start(world: &mut World) {
     let data = world.resource::<GameData>().0.clone();
     let Some(rules) = SpawnRules::from_const_values(&data.item().const_values) else {
         debug!("no readable {REFRESH} and {GROUP}, so no scene env animals spawn");
         return;
     };
+
     world.insert_resource(rules);
     let every = Duration::from_secs(u64::from(rules.interval_s));
     let spec = TimerSpec {
@@ -88,16 +95,18 @@ pub(crate) fn start(world: &mut World) {
         callback: refresh,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("scene env animal pass not scheduled, none spawn: {error}");
     }
 }
 
-/// Official `refreshEnvAnimal` over every big world scene with someone in it.
+/// Refreshes every big world scene with someone in it.
 fn refresh(world: &mut World, _: Fired) {
     let Some(rules) = world.get_resource::<SpawnRules>().copied() else {
         return;
     };
+
     let mut roots = world.query::<(Entity, &SceneRoot)>();
     let mut scenes: Vec<(SceneId, Entity)> = roots
         .iter(world)
@@ -123,6 +132,7 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
     if players.is_empty() {
         return;
     }
+
     let avatars: Vec<Vec3> = players.iter().map(|(_, pos)| *pos).collect();
     let now_s = world.resource::<WallClock>().now().as_secs();
     let max_radius = rules.max_radius_m as f32;
@@ -137,6 +147,7 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
         let Some(pos) = world.get::<Transform>(animal.entity).map(|at| at.pos) else {
             continue;
         };
+
         if world.get::<Monster>(animal.entity).is_some() {
             let far = !avatars
                 .iter()
@@ -148,19 +159,13 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
                 continue;
             }
         }
+
         animals.push(animal);
         positions.push(pos);
     }
-    match world.get_mut::<SceneEnvAnimals>(scene) {
-        Some(mut held) => held.animals = animals,
-        None => {
-            let held = SceneEnvAnimals {
-                animals,
-                ..SceneEnvAnimals::default()
-            };
-            world.entity_mut(scene).insert(held);
-        }
-    }
+
+    store_tracked(world, scene, animals);
+
     if positions.len() > rules.max_in_scene as usize {
         debug!(
             "{scene} holds {} env animals, over the cap",
@@ -175,9 +180,21 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
         if count >= rules.group_max {
             continue;
         }
+
         let pick = world.resource_mut::<WorldRng>().below(group.len() as u32) as usize;
         let (player, at) = players[group[pick]];
         spawn_near(world, rules, scene, player, at);
+    }
+}
+
+/// Replaces the scene's tracked animals, creating the record on first use.
+fn store_tracked(world: &mut World, scene: Entity, animals: Vec<Tracked>) {
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.animals = animals,
+        None => {
+            let held = SceneEnvAnimals { animals, ..SceneEnvAnimals::default() };
+            world.entity_mut(scene).insert(held);
+        }
     }
 }
 
@@ -190,6 +207,7 @@ fn players_in(world: &mut World, scene: Entity) -> Vec<(Entity, Vec3)> {
         .map(|(player, _, uid)| (uid.0, player))
         .collect();
     players.sort();
+
     players
         .into_iter()
         .filter_map(|(_, player)| {
@@ -199,7 +217,7 @@ fn players_in(world: &mut World, scene: Entity) -> Vec<(Entity, Vec3)> {
         .collect()
 }
 
-/// Official `randomAnimal` and `createAnimal` for one avatar.
+/// Spawns one env animal on a random ring around `at`, if the zone there has room.
 fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Entity, at: Vec3) {
     let Some((scene_id, owner)) = world
         .get::<SceneRoot>(scene)
@@ -207,74 +225,126 @@ fn spawn_near(world: &mut World, rules: &SpawnRules, scene: Entity, player: Enti
     else {
         return;
     };
-    let now_s = world.resource::<WallClock>().now().as_secs();
-    let (radius_m, angle) = {
-        let mut rng = world.resource_mut::<WorldRng>();
-        let radius_m = rng.range(rules.min_radius_m..=rules.max_radius_m);
-        let unit = (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32;
-        (radius_m, unit * 360.0)
-    };
-    let pos = ring_point(at, radius_m, angle);
+
+    let pos = roll_ring_point(world, rules, at);
     if !in_bounds(world, scene_id, pos) {
         return;
     }
-    let area = world
-        .get::<CurrentArea>(player)
-        .map_or(0, |area| area.level1.0);
+
     let data = world.resource::<GameData>().0.clone();
-    let Some(zones) = data.scene().environment_zones.get(&scene_id) else {
+    let Some((index, zone)) = animal_zone(world, &data, player, scene_id, pos) else {
         return;
     };
-    let Some(index) = zones.position(area, pos, ZONE_ANIMAL) else {
-        return;
-    };
-    let zone = &zones.zones[index];
-    let admitted = with_scene_zones(world, scene, |counts| {
-        let count = counts.entry(index).or_default();
-        let admitted = count.admit(now_s, zone.refresh_time_s, zone.animal_max_num);
-        (admitted, *count)
-    });
-    let Some((admitted, count)) = admitted else {
-        return;
-    };
-    debug!(
-        "env animal zone {index} of scene {scene_id} holds {} of {} since {}s, admitted {admitted}",
-        count.animals, zone.animal_max_num, count.last_refresh_s
-    );
-    if !admitted {
+
+    let slot = ZoneSlot { scene, scene_id, index };
+    if !admit_to_zone(world, slot, zone) {
         return;
     }
 
     let Some(animal) = draw(world, &data, owner, &zone.env_type) else {
         return;
     };
-    // Official still counts an empty draw against the zone's cap.
-    let spawned = match animal {
+
+    match spawn_drawn(world, scene, animal, pos) {
+        Ok(entity) => record_spawn(world, slot, animal, entity),
+        Err(error) => debug!("env animal {animal:?} in zone {index} of scene {scene_id}: {error}"),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ZoneSlot {
+    scene: Entity,
+    scene_id: SceneId,
+    index: usize,
+}
+
+fn roll_ring_point(world: &mut World, rules: &SpawnRules, at: Vec3) -> Vec3 {
+    let mut rng = world.resource_mut::<WorldRng>();
+    let radius_m = rng.range(rules.min_radius_m..=rules.max_radius_m);
+    let unit = (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32;
+
+    ring_point(at, radius_m, unit * 360.0)
+}
+
+fn animal_zone<'a>(
+    world: &World,
+    data: &'a ResourcePack,
+    player: Entity,
+    scene_id: SceneId,
+    pos: Vec3,
+) -> Option<(usize, &'a EnvironmentZone)> {
+    let area = world
+        .get::<CurrentArea>(player)
+        .map_or(0, |area| area.level1.0);
+    let zones = data.scene().environment_zones.get(&scene_id)?;
+    let index = zones.position(area, pos, ZONE_ANIMAL)?;
+
+    Some((index, &zones.zones[index]))
+}
+
+fn admit_to_zone(world: &mut World, slot: ZoneSlot, zone: &EnvironmentZone) -> bool {
+    let ZoneSlot { scene, scene_id, index } = slot;
+
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let admitted = with_scene_zones(world, scene, |counts| {
+        let count = counts.entry(index).or_default();
+        let admitted = count.admit(now_s, zone.refresh_time_s, zone.animal_max_num);
+
+        (admitted, *count)
+    });
+
+    let Some((admitted, count)) = admitted else {
+        return false;
+    };
+
+    debug!(
+        "env animal zone {index} of scene {scene_id} holds {} of {} since {}s, admitted {admitted}",
+        count.animals, zone.animal_max_num, count.last_refresh_s
+    );
+
+    admitted
+}
+
+/// An empty draw spawns nothing but still counts against the zone's cap.
+fn spawn_drawn(
+    world: &mut World,
+    scene: Entity,
+    animal: Option<(AnimalEntity, u32)>,
+    pos: Vec3,
+) -> Result<Option<Entity>, SpawnError> {
+    match animal {
         Some(animal) => spawn_animal(world, scene, animal, pos),
         None => Ok(None),
-    };
-    let entity = match spawned {
-        Ok(entity) => entity,
-        Err(error) => {
-            debug!("env animal {animal:?} in zone {index} of scene {scene_id}: {error}");
-            return;
-        }
-    };
+    }
+}
+
+fn record_spawn(
+    world: &mut World,
+    slot: ZoneSlot,
+    animal: Option<(AnimalEntity, u32)>,
+    entity: Option<Entity>,
+) {
+    let ZoneSlot { scene, scene_id, index } = slot;
+
     let counted = with_scene_zones(world, scene, |counts| {
         let count = counts.entry(index).or_default();
         count.animals += 1;
+
         count.animals
     });
+
     debug!("env animal zone {index} of scene {scene_id} drew {animal:?}, now holds {counted:?}");
+
     if let Some(entity) = entity {
         track(world, scene, entity);
     }
+
     if let (Some(gadget), Some((AnimalEntity::Gadget, _))) = (entity, animal) {
         world.entity_mut(gadget).insert(EnvAnimalZone(index));
     }
 }
 
-/// Official `createAnimal`'s entity, level 1 with no script, appearing with `VISION_MEET`.
+/// Spawns an animal at level 1 with no script, appearing with `VISION_MEET`.
 fn spawn_animal(
     world: &mut World,
     scene: Entity,
@@ -317,12 +387,9 @@ fn spawn_animal(
     }
 }
 
-/// Joins official `env_animal_map_`, so the pass, the clear and a weather change see it.
+/// Joins the scene's animal map, so the pass, the clear and a weather change see it.
 fn track(world: &mut World, scene: Entity, entity: Entity) {
-    let tracked = Tracked {
-        entity,
-        far_away_since_s: 0,
-    };
+    let tracked = Tracked { entity, far_away_since_s: 0 };
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.animals.push(tracked),
         None => {
@@ -335,7 +402,7 @@ fn track(world: &mut World, scene: Entity, entity: Entity) {
     }
 }
 
-/// Official `fireWormEscapeBlink`: a fresh fireworm at `pos`, met, carrying the blink count.
+/// A fresh fireworm at `pos`, met, carrying the blink count.
 pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks: u32) {
     let spawn = GadgetSpawn {
         entity: None,
@@ -350,6 +417,7 @@ pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks
         script: None,
         level: 1,
     };
+
     let fireworm = match spawn_gadget_as(world, spawn, MEET) {
         Ok(fireworm) => fireworm,
         Err(error) => {
@@ -361,6 +429,7 @@ pub(crate) fn fireworm_blink(world: &mut World, scene: Entity, pos: Vec3, blinks
     if let Some(mut animal) = world.get_mut::<EnvAnimal>(fireworm) {
         animal.blinks = blinks;
     }
+
     track(world, scene, fireworm);
 }
 
@@ -369,7 +438,7 @@ pub(crate) fn on_weather_changed(world: &mut World, event: &WeatherChanged) {
     on_weather_change(world, event.scene);
 }
 
-/// Official `onWeatherChange`: each tracked gadget the climate at its spot now excludes escapes.
+/// Lets each tracked gadget escape when the climate at its spot now excludes it.
 pub fn on_weather_change(world: &mut World, scene: Entity) {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
@@ -379,7 +448,9 @@ pub fn on_weather_change(world: &mut World, scene: Entity) {
     });
 }
 
-/// Official `findWeatherByPosition` in the scene's Normal cell; off the mesh is no climate.
+/// Reads the climate in the scene's Normal cell.
+///
+/// Off the mesh is no climate.
 fn climate_here(world: &World, scene: SceneId, pos: Vec3) -> ClimateType {
     let cell_of = world
         .get_resource::<WeatherCells>()
@@ -404,6 +475,7 @@ fn escape_excluded(
     let Some(held) = world.get::<SceneEnvAnimals>(scene) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.monster();
 
@@ -415,6 +487,7 @@ fn escape_excluded(
         ) else {
             continue;
         };
+
         let (id, climate) = (gadget.gadget_id.0, climate_at(world, transform.pos));
         if weather_excludes(tables, AnimalEntity::Gadget, id, climate) {
             escaping.push(animal.entity);
@@ -427,7 +500,9 @@ fn escape_excluded(
     }
 }
 
-/// Official `randomAnimalIdAndType` at the scene owner's hour and climate; `None` without a row.
+/// Draws an animal at the scene owner's hour and climate.
+///
+/// `None` without a row.
 fn draw(
     world: &mut World,
     data: &ResourcePack,
@@ -449,7 +524,9 @@ fn draw(
     let excluded = |row: &EnvAnimalWeight| {
         weather_excludes(data.monster(), row.entity_type, row.animal_id, climate)
     };
+
     let picks = candidates(&row.weights, hour, excluded);
+
     Some(
         world
             .resource_mut::<WorldRng>()
@@ -458,7 +535,7 @@ fn draw(
     )
 }
 
-/// Official `SwitchSceneEnvAnimal`: 2 enables the spawner, 1 stops it, 0 also clears it.
+/// Switches the spawner: 2 enables it, 1 stops it, 0 also clears it.
 pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32) {
     enable_scene_env_animals(world, scene, kind == 2);
     if kind == 0 {
@@ -466,25 +543,25 @@ pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32) {
     }
 }
 
-/// Official `setIsEnableRefreshEnvAnimal`: a disabled scene skips its whole pass.
+/// A disabled scene skips its whole pass.
 fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
     match world.get_mut::<SceneEnvAnimals>(scene) {
         Some(mut held) => held.disabled = !enabled,
         None => {
-            let held = SceneEnvAnimals {
-                disabled: !enabled,
-                ..SceneEnvAnimals::default()
-            };
+            let held = SceneEnvAnimals { disabled: !enabled, ..SceneEnvAnimals::default() };
             world.entity_mut(scene).insert(held);
         }
     }
 }
 
-/// Official `clearEnvAnimals`: every tracked animal leaves with `VISION_MISS`; zone counts stay.
+/// Clears the scene: every tracked animal leaves with `VISION_MISS`.
+///
+/// Zone counts stay.
 fn clear_scene_env_animals(world: &mut World, scene: Entity) {
     let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) else {
         return;
     };
+
     let tracked = std::mem::take(&mut held.animals);
 
     let mut leaving = Vec::new();
@@ -492,16 +569,20 @@ fn clear_scene_env_animals(world: &mut World, scene: Entity) {
         if world.get_entity(animal.entity).is_err() {
             continue;
         }
+
         if world.get::<Monster>(animal.entity).is_some() {
             leaving.extend(leaving_with(world, animal.entity));
         } else {
             leaving.push(animal.entity);
         }
     }
+
     despawn_entities(world, &leaving, MISS);
 }
 
-/// On the scene root: official `env_animal_map_`; runtime only, the zone counts are the owner's.
+/// On the scene root.
+///
+/// Runtime only, the zone counts are the owner's.
 #[derive(Component, Default, Debug)]
 pub struct SceneEnvAnimals {
     animals: Vec<Tracked>,
@@ -512,7 +593,9 @@ pub struct SceneEnvAnimals {
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct EnvAnimalZone(usize);
 
-/// A timed-out gadget's slot back to its zone in `scene`; nothing for a group gadget.
+/// A timed-out gadget's slot back to its zone in `scene`.
+///
+/// Nothing for a group gadget.
 pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity) {
     let Some(EnvAnimalZone(index)) = world.get::<EnvAnimalZone>(gadget).copied() else {
         return;
@@ -534,20 +617,20 @@ pub(crate) struct ZoneCount {
 }
 
 impl ZoneCount {
-    /// Official `randomAnimal`'s zone check; the caller counts what it then draws.
+    /// The zone check.
+    ///
+    /// The caller counts what it then draws.
     fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool {
         let due = refresh_time_s != 0 && now_s > self.last_refresh_s + u64::from(refresh_time_s);
         if self.last_refresh_s == 0 || due {
-            *self = Self {
-                last_refresh_s: now_s,
-                animals: 0,
-            };
+            *self = Self { last_refresh_s: now_s, animals: 0 };
         }
+
         max == 0 || self.animals < max
     }
 }
 
-/// Official `onEnvAnimalTimeout`, which a gadget skips at index 0, its unset zone index.
+/// A gadget skips this at index 0, its unset zone index.
 fn release(zones: &mut BTreeMap<usize, ZoneCount>, index: usize) {
     if index == 0 {
         return;
@@ -557,7 +640,7 @@ fn release(zones: &mut BTreeMap<usize, ZoneCount>, index: usize) {
     }
 }
 
-/// Indices into `avatars`, grouped as official `refreshEnvAnimal`'s player lambda.
+/// Indices into `avatars`, grouped by distance.
 fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>> {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (index, avatar) in avatars.iter().enumerate() {
@@ -571,10 +654,13 @@ fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>> {
             None => groups.push(vec![index]),
         }
     }
+
     groups
 }
 
-/// Per group, animals strictly within `radius_m` of its avatars; one counts for every such group.
+/// Per group, animals strictly within `radius_m` of its avatars.
+///
+/// One counts for every such group.
 fn count_by_group(
     animals: &[Vec3],
     groups: &[Vec<usize>],
@@ -594,7 +680,7 @@ fn count_by_group(
         .collect()
 }
 
-/// Official `randomAnimalIdAndType`'s candidates with their weights.
+/// The candidates with their weights.
 fn candidates(
     weights: &[EnvAnimalWeight],
     hour: u32,
@@ -614,7 +700,9 @@ fn candidates(
         .collect()
 }
 
-/// `angle` in radians, height kept; official's spawn passes a degree-ranged angle unconverted.
+/// Puts a point on a ring around `center`, at `angle` in radians with height kept.
+///
+/// The spawn passes a degree-ranged angle unconverted.
 pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
     let radius = radius_m as f32;
     Vec3::new(
@@ -624,7 +712,7 @@ pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
     )
 }
 
-/// Official `checkEnvAnimalWeather`'s refusal: the monster or gather row of `id` excludes it.
+/// The monster or gather row of `id` excludes the weather.
 fn weather_excludes(
     tables: &MonsterTables,
     entity: AnimalEntity,
@@ -633,11 +721,14 @@ fn weather_excludes(
 ) -> bool {
     let monster = tables.monsters.get(MonsterId(id));
     let gather = tables.env_animal_gathers.get((entity, id));
+
     monster.is_some_and(|row| excludes(&row.exclude_weathers, climate))
         || gather.is_some_and(|row| excludes(&row.exclude_weathers, climate))
 }
 
-/// `excludeWeathers` names `climate`; 7.2 writes them in Chinese.
+/// `excludeWeathers` names `climate`.
+///
+/// 7.2 writes them in Chinese.
 fn excludes(names: &str, climate: ClimateType) -> bool {
     names.split(',').any(|name| {
         let name = match name {
@@ -732,30 +823,18 @@ mod tests {
 
     #[test]
     fn a_zone_never_refreshed_resets_and_admits_up_to_its_cap() {
-        let mut zone = ZoneCount {
-            last_refresh_s: 0,
-            animals: 9,
-        };
+        let mut zone = ZoneCount { last_refresh_s: 0, animals: 9 };
         assert!(zone.admit(1000, 600, 2));
         assert_eq!(zone.last_refresh_s, 1000);
         zone.animals = 2;
         assert!(!zone.admit(1600, 600, 2));
         assert!(zone.admit(1601, 600, 2));
-        assert_eq!(
-            zone,
-            ZoneCount {
-                last_refresh_s: 1601,
-                animals: 0
-            }
-        );
+        assert_eq!(zone, ZoneCount { last_refresh_s: 1601, animals: 0 });
     }
 
     #[test]
     fn a_zone_with_no_refresh_time_never_resets_and_no_cap_always_admits() {
-        let mut zone = ZoneCount {
-            last_refresh_s: 1000,
-            animals: 3,
-        };
+        let mut zone = ZoneCount { last_refresh_s: 1000, animals: 3 };
         assert!(!zone.admit(1_000_000, 0, 3));
         assert!(zone.admit(1_000_000, 0, 0));
         assert_eq!(zone.animals, 3);
@@ -763,10 +842,7 @@ mod tests {
 
     #[test]
     fn a_timed_out_animal_hands_back_one_slot_of_a_zone_past_the_first() {
-        let held = |animals| ZoneCount {
-            last_refresh_s: 1000,
-            animals,
-        };
+        let held = |animals| ZoneCount { last_refresh_s: 1000, animals };
         let mut zones = BTreeMap::from([(0, held(2)), (3, held(2)), (4, held(0))]);
 
         release(&mut zones, 3);
@@ -776,7 +852,7 @@ mod tests {
         release(&mut zones, 4);
         release(&mut zones, 9);
 
-        // Official's unset zone index is 0, so the file's first zone never gets one back.
+        // The unset zone index is 0, so the file's first zone never gets one back.
         assert_eq!(zones[&0], held(2));
         assert_eq!(zones[&3], held(0));
         assert_eq!(zones[&4], held(0));
@@ -793,36 +869,33 @@ mod tests {
         group_max: 6,
     };
 
-    const ONE_IN_ZONE_3: ZoneCount = ZoneCount {
-        last_refresh_s: 1,
-        animals: 1,
-    };
+    const ONE_IN_ZONE_3: ZoneCount = ZoneCount { last_refresh_s: 1, animals: 1 };
 
-    /// A big world with the owner at 100 0 100, zone 3 holding one, and the scene tracking `animals`.
+    /// A big world with the owner at 100 0 100, zone 3 holding one, tracking `animals`.
     fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
         let held = SceneEnvAnimals {
             animals: animals
                 .iter()
-                .map(|&entity| Tracked {
-                    entity,
-                    far_away_since_s: 1,
-                })
+                .map(|&entity| Tracked { entity, far_away_since_s: 1 })
                 .collect(),
             ..SceneEnvAnimals::default()
         };
+
         harness.world.entity_mut(scene).insert(held);
         let counts = BTreeMap::from([(3, ONE_IN_ZONE_3)]);
         let zones = EnvAnimalZones(BTreeMap::from([(BIG_WORLD, counts)]));
         let owner = harness.player(OWNER);
         harness.world.entity_mut(owner).insert(zones);
+
         scene
     }
 
     fn owner_zones(harness: &Harness) -> BTreeMap<usize, ZoneCount> {
         let owner = harness.player(OWNER);
         let zones = harness.world.get::<EnvAnimalZones>(owner).unwrap();
+
         zones.0.get(&BIG_WORLD).cloned().unwrap_or_default()
     }
 
@@ -896,10 +969,7 @@ mod tests {
             .get_mut::<SceneEnvAnimals>(scene)
             .unwrap()
             .animals
-            .push(Tracked {
-                entity: timed_out,
-                far_away_since_s: 1,
-            });
+            .push(Tracked { entity: timed_out, far_away_since_s: 1 });
         refresh_scene(&mut harness.world, &RULES, scene);
         assert!(harness.world.get_entity(timed_out).is_ok());
 
@@ -1027,6 +1097,7 @@ mod tests {
         else {
             panic!("one fireworm");
         };
+
         assert_eq!(pos, at);
         assert_eq!(harness.world.get::<EnvAnimal>(blinked).unwrap().blinks, 1);
         assert!(harness.world.get::<EnvAnimalZone>(blinked).is_none());
@@ -1038,6 +1109,7 @@ mod tests {
             notify.appear_type == VisionType::MEET
                 && notify.entity_list.iter().any(|info| info.entity_id == id)
         });
+
         assert!(met, "{appeared:?}");
     }
 
@@ -1081,9 +1153,7 @@ mod tests {
             Vec3::new(150.0, 0.0, 0.0),
             Vec3::new(90.0, 0.0, 0.0),
         ];
-
         let groups = group_avatars(&avatars, 50.0);
-
         // 150 is exactly 50 from 100 and 90 exactly 50 from 40, so neither pair joins.
         assert_eq!(groups, [vec![0, 2], vec![1, 4], vec![3]]);
         assert!(group_avatars(&[], 50.0).is_empty());

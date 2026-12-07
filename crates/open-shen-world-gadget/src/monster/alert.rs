@@ -21,16 +21,16 @@ use tracing::debug;
 
 use crate::monster::Monster;
 
-/// Official `alert_player_set_`: avatars from the alert notify, the player from the AI sync.
+/// Avatars from the alert notify, the player from the AI sync.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 #[component(on_discard = clear_alert_avatar)]
 pub struct MonsterAlert(pub BTreeSet<Entity>);
 
-/// Official `alert_monster_set_`, on the player: the monsters alert to any of its avatars.
+/// On the player: the monsters alert to any of its avatars.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>);
 
-/// Official `onMonsterAlertChangeNotify`; only the monster's authority may change its set.
+/// Changes a monster's alert set, which only its authority may do.
 pub(crate) fn on_alert_change(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -39,6 +39,7 @@ pub(crate) fn on_alert_change(
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let avatar_id = EntityId::from_raw(notify.avatar_entity_id);
     let avatar = entity_by_id(world, scene, avatar_id)
         .filter(|_| avatar_id.category() == Some(EntityCategory::Avatar));
@@ -49,12 +50,15 @@ pub(crate) fn on_alert_change(
         );
         return;
     };
+
     let Some((owner, _)) = owner_of(world, avatar) else {
         return;
     };
+
     let Some(peer) = world.get::<Peer>(ctx.player).map(|peer| Authority(peer.0)) else {
         return;
     };
+
     let is_alert = notify.is_alert != 0;
 
     for raw in notify.monster_entity_list {
@@ -63,6 +67,7 @@ pub(crate) fn on_alert_change(
         let Some(monster) = monster else {
             continue;
         };
+
         if world.get::<Authority>(monster) != Some(&peer) {
             debug!(
                 "alert change from {} for monster {raw} it has no authority over",
@@ -70,15 +75,17 @@ pub(crate) fn on_alert_change(
             );
             continue;
         }
+
         if alerts_ignored(world, monster) {
             continue;
         }
+
         set_alert(world, monster, avatar, is_alert);
         set_player_alert(world, owner, monster, is_alert);
     }
 }
 
-/// Official `onEntityAiSyncNotify`: no authority check, keyed by the player as official's uid.
+/// Syncs alerts from an AI sync with no authority check, keyed by the player as the uid.
 pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
     let at = world.get::<ScenePresence>(sync.player).map(|at| at.scene);
     if at != Some(sync.scene) {
@@ -93,9 +100,11 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
             debug!("ai sync names no monster {id:?}");
             continue;
         };
+
         if alerts_ignored(world, monster) {
             continue;
         }
+
         set_alert(world, monster, sync.player, true);
         set_player_alert(world, sync.player, monster, true);
         listed.insert(monster);
@@ -116,7 +125,7 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
     }
 }
 
-/// Official `Monster::isLogIgnored`: a monster without an AI config, or a friendly one.
+/// A monster without an AI config, or a friendly one.
 fn alerts_ignored(world: &World, monster: Entity) -> bool {
     let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
         return true;
@@ -132,19 +141,19 @@ fn alerts_ignored(world: &World, monster: Entity) -> bool {
     config.is_none_or(|config| config.ai.friendliness > 0)
 }
 
-/// 042's `StaminaHooks::in_monster_alert`, official `getMonsterAlertCount` not 0.
+/// Whether the player has any monster alerted to it.
 pub(crate) fn player_in_alert(world: &World, player: Entity) -> bool {
     world
         .get::<AlertMonsters>(player)
         .is_some_and(|alert| !alert.0.is_empty())
 }
 
-/// Official `PlayerAvatarComp::onLeaveScene` clears the player's alert set.
+/// Clears the player's alert set.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     clear_player_alert(world, left.uid);
 }
 
-/// Official `disappearInCurScene` clears it on a same-scene entry, which emits no `LeftScene`.
+/// Clears it on a same-scene entry, which emits no `LeftScene`.
 pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFinished) {
     clear_player_alert(world, finished.uid);
 }
@@ -156,7 +165,7 @@ fn clear_player_alert(world: &mut World, uid: Uid) {
     world.entity_mut(player).remove::<AlertMonsters>();
 }
 
-/// Official `Monster::clearAlertAvatar`, run on the monster's death and leave alike.
+/// Runs on the monster's death and leave alike.
 fn clear_alert_avatar(mut world: DeferredWorld, context: HookContext) {
     let alerted = world
         .get::<MonsterAlert>(context.entity)
@@ -173,7 +182,7 @@ fn clear_alert_avatar(mut world: DeferredWorld, context: HookContext) {
     }
 }
 
-/// Official `Monster::onMonsterAlertChange`: the add to an empty set raises `MONSTER_BATTLE`.
+/// The add to an empty set raises `MONSTER_BATTLE`.
 fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(monster);
     let mut alert = entry.entry::<MonsterAlert>().or_default().into_mut();
@@ -181,13 +190,14 @@ fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool)
         alert.0.remove(&avatar);
         return;
     }
+
     let was_calm = alert.0.is_empty();
     if alert.0.insert(avatar) && was_calm {
         raise_battle(world, monster);
     }
 }
 
-/// Official `PlayerAvatarComp::onMonsterAlertChange`: any avatar's end drops the monster.
+/// Sets a player's alert on a monster, where any avatar's end drops the monster.
 fn set_player_alert(world: &mut World, player: Entity, monster: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(player);
     let mut alert = entry.entry::<AlertMonsters>().or_default().into_mut();
@@ -205,12 +215,14 @@ fn raise_battle(world: &mut World, monster: Entity) {
     ) else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         param4: state.kind.code().into(),
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -257,6 +269,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
+
         (harness, avatar, monster)
     }
 
@@ -267,18 +280,13 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos: AT,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: AT, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
+
         spawn_entities(&mut harness.world, vec![(Some(object), spec)], meet).unwrap()[0]
     }
 
@@ -299,11 +307,7 @@ mod tests {
             .iter()
             .map(|monster| harness.entity_id(*monster))
             .collect();
-        let sync = AiSyncAlerts {
-            player,
-            scene,
-            monsters,
-        };
+        let sync = AiSyncAlerts { player, scene, monsters };
         emit(&mut harness.world, sync);
         harness.settle();
     }
@@ -477,13 +481,7 @@ mod tests {
         let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
         alert(&mut harness, OWNER, avatar, monster, true);
 
-        emit(
-            &mut harness.world,
-            LeftScene {
-                uid: OWNER,
-                scene_id,
-            },
-        );
+        emit(&mut harness.world, LeftScene { uid: OWNER, scene_id });
         harness.settle();
 
         assert!(!player_in_alert(&harness.world, owner));
@@ -498,10 +496,7 @@ mod tests {
 
         emit(
             &mut harness.world,
-            SceneInitFinished {
-                uid: OWNER,
-                scene_id,
-            },
+            SceneInitFinished { uid: OWNER, scene_id },
         );
         harness.settle();
 

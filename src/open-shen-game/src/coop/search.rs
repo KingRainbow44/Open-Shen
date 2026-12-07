@@ -32,7 +32,6 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(on_list);
 }
 
-/// Official `onGetWorldMpInfoReq`.
 fn on_world_info(world: &mut World, ctx: &HandlerCtx, _: GetWorldMpInfoReq) -> GetWorldMpInfoRsp {
     GetWorldMpInfoRsp {
         is_in_mp_mode: world.resource::<WorldState>().mode == WorldMode::Multi,
@@ -53,10 +52,7 @@ fn on_info(world: &mut World, ctx: &HandlerCtx, req: GetOnlinePlayerInfoReq) {
         }
     };
 
-    let request = GetMpStatusReq {
-        uid: target.0,
-        ..GetMpStatusReq::default()
-    };
+    let request = GetMpStatusReq { uid: target.0, ..GetMpStatusReq::default() };
     let answer = move |reply| info_rsp(target, reply);
     ask(world, ctx, &multi::MP_STATUS_GET, request, answer);
 }
@@ -108,7 +104,7 @@ fn ask<Q, R, P>(
     );
 }
 
-/// The uid to look up, in official `onGetOnlinePlayerInfoReq` order.
+/// The uid to look up, or the retcode for an id kind the directory cannot search.
 fn wanted(req: &GetOnlinePlayerInfoReq) -> Result<Uid, Retcode> {
     match &req.player_id {
         // The directory holds no PSN or online ids, so a lookup by either never finds anyone.
@@ -127,15 +123,15 @@ fn info_rsp(target: Uid, reply: Result<GetMpStatusRsp, String>) -> GetOnlinePlay
         retcode: Retcode::FAIL.0,
         ..GetOnlinePlayerInfoRsp::default()
     };
+
     let Ok(reply) = reply else {
         return rsp;
     };
+
     if reply.retcode != Retcode::SUCC.0 {
-        return GetOnlinePlayerInfoRsp {
-            retcode: reply.retcode,
-            ..rsp
-        };
+        return GetOnlinePlayerInfoRsp { retcode: reply.retcode, ..rsp };
     }
+
     let Some(listing) = &reply.listing else {
         return rsp;
     };
@@ -173,11 +169,13 @@ fn card(listing: &MpListingBin, host: Option<&MpListingBin>) -> OnlinePlayerInfo
         (_, Some(host)) => 1 + host.guests.len(),
         (_, None) => 0,
     };
+
     let mp_setting_type = match listing.setting {
         MpSettingKind::FREE => MpSettingType::ENTER_FREELY,
         MpSettingKind::ASK => MpSettingType::ENTER_AFTER_APPLY,
         _ => MpSettingType::NO_ENTER,
     };
+
     let picture = ProfilePicture {
         avatar_id: listing.head_avatar_id,
         costume_id: listing.head_costume_id,
@@ -327,6 +325,7 @@ mod tests {
             picture_id: 3000,
             ..ProfilePicture::default()
         };
+
         assert_eq!(card.profile_picture, Some(picture));
     }
 

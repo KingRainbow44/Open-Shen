@@ -36,16 +36,14 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
-    let request = GetMailsReq {
-        uid: uid.0,
-        created_ms,
-        ..GetMailsReq::default()
-    };
+
+    let request = GetMailsReq { uid: uid.0, created_ms, ..GetMailsReq::default() };
 
     calls(world).call(&multi::MAIL_LIST, uid, request, move |cx, listed| {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let data = cx.world.resource::<GameData>().0.clone();
         let mails = answered(uid, "list", listed, |rsp| rsp.retcode).map(|rsp| {
             rsp.mails
@@ -53,6 +51,7 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
                 .map(|bin| cached_mail(&data, bin))
                 .collect()
         });
+
         reply::on_mailbox_fetched(cx.world, player, generation, mails);
     });
 }
@@ -62,6 +61,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
+
     let request = UpdateMailsReq {
         uid: uid.0,
         created_ms,
@@ -74,6 +74,7 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let lost = changed.is_err();
         let data = cx.world.resource::<GameData>().0.clone();
         let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
@@ -98,6 +99,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
     let Some((player, created_ms)) = caller(world, uid) else {
         return;
     };
+
     let request = ClaimMailsReq {
         uid: uid.0,
         created_ms,
@@ -109,24 +111,20 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
         if !still_here(cx, uid, player) {
             return;
         }
+
         let lost = claimed.is_err();
         let claimed = answered(uid, "claim", claimed, |rsp| rsp.retcode);
         let grant = match &claimed {
             Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
             _ => None,
         };
-        let claim = ClaimAnswer {
-            uid,
-            player,
-            ids,
-            ctx,
-            lost,
-            claimed,
-        };
+
+        let claim = ClaimAnswer { uid, player, ids, ctx, lost, claimed };
 
         let Some((seq, op)) = grant else {
             return claim.finish(cx);
         };
+
         if let Err(OfflineApplyError::Gap { .. }) = apply_through(cx, uid, seq, Some((seq, op))) {
             let delivery = deliver_offline_ops(cx.env().clone(), uid, seq);
             return calls(cx.world).spawn_then(delivery, move |cx, ()| {
@@ -135,6 +133,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
                 }
             });
         }
+
         claim.finish(cx);
     });
 }
@@ -164,6 +163,7 @@ impl ClaimAnswer {
                 .map(|bin| cached_mail(&data, bin))
                 .collect(),
         });
+
         reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
         // Multi may have claimed anyway, so its mailbox and grant are fetched again.
         if self.lost {
@@ -180,6 +180,7 @@ fn caller(world: &World, uid: Uid) -> Option<(Entity, u64)> {
         warn!("mailbox call for {uid} dropped, the player has no creation time here");
         return None;
     };
+
     Some((player, created.0.0))
 }
 
@@ -189,10 +190,11 @@ fn still_here(cx: &WorldCx<'_>, uid: Uid, player: Entity) -> bool {
     if !here {
         debug!("mailbox reply for {uid}, who left, dropped");
     }
+
     here
 }
 
-/// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
+/// A broker failure is `SVR_ERROR` to the client, and multi's own retcode goes through as is.
 fn answered<R>(
     uid: Uid,
     call: &str,
@@ -227,7 +229,7 @@ pub(crate) fn cached_mail(pack: &ResourcePack, bin: MailBin) -> CachedMail {
     }
 }
 
-/// Multi's stored mail in the client's shape; times go to seconds, a star is importance 1.
+/// Multi's stored mail in the client's shape, with times in seconds and a star as importance 1.
 pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
     let seconds = |ms: u64| u32::try_from(ms / 1000).unwrap_or(u32::MAX);
     let item_list = attachments(pack, &bin).iter().map(mail_item).collect();
@@ -245,6 +247,7 @@ pub(crate) fn mail_data(pack: &ResourcePack, bin: MailBin) -> MailData {
         mail_text_content: Some(MailTextContent::default()),
         ..MailData::default()
     };
+
     match body.content {
         Some(mail_body::Content::Text(text)) => {
             data.mail_text_content = Some(MailTextContent {
@@ -272,10 +275,7 @@ fn mail_item(attachment: &MailAttachment) -> MailItem {
         promote_level: attachment.promote_level,
         ..EquipParam::default()
     };
-    MailItem {
-        equip_param: Some(param),
-        ..MailItem::default()
-    }
+    MailItem { equip_param: Some(param), ..MailItem::default() }
 }
 
 fn attachments(pack: &ResourcePack, bin: &MailBin) -> Vec<MailAttachment> {
@@ -324,16 +324,13 @@ mod tests {
     use crate::runtime::testing::{Harness, Multi, fixture_pack, test_pack, until, within};
     use crate::save::offline::tests::{UID, grant_op, grant_table, row, state};
 
-    const MAILBOX_GLUE: Plugin = Plugin {
-        name: "test-mailbox-glue",
-        api: 1,
-        build: register,
-    };
+    const MAILBOX_GLUE: Plugin = Plugin { name: "test-mailbox-glue", api: 1, build: register };
 
     fn mailbox_registry() -> Registry {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(MAILBOX_GLUE);
+
         registrar.finish().unwrap()
     }
 
@@ -344,6 +341,7 @@ mod tests {
         let multi = harness.multi().await;
         harness.log_in_new(7, UID).await;
         until(|| harness.dbgate.lists() == 2).await;
+
         (harness, multi)
     }
 
@@ -398,23 +396,22 @@ mod tests {
             sender: "Paimon".to_owned(),
             ..MailText::default()
         };
-        let item = CountBin {
-            item: 104_001,
-            count: 3,
-            ..CountBin::default()
-        };
+
+        let item = CountBin { item: 104_001, count: 3, ..CountBin::default() };
         let attachment_bin = AttachmentBin {
             item: Some(item),
             level: 2,
             promote_level: 1,
             ..AttachmentBin::default()
         };
+
         let body = MailBody {
             content: Some(mail_body::Content::Text(text)),
             items: vec![attachment_bin],
             importance: ImportanceBin::STARRED,
             ..MailBody::default()
         };
+
         MailBin {
             id,
             body: Some(body),
@@ -464,6 +461,7 @@ mod tests {
             arguments: vec!["7".to_owned()],
             ..MailTemplate::default()
         };
+
         let mut templated = bin(6, MailAttachmentState::NONE);
         let body = templated.body.as_mut().unwrap();
         body.content = Some(mail_body::Content::Template(template));
@@ -496,6 +494,7 @@ mod tests {
         attachment.item.as_mut().unwrap().item = item;
         attachment.level = 0;
         attachment.promote_level = 0;
+
         mail
     }
 
@@ -512,8 +511,10 @@ mod tests {
                 (param.item_level, param.promote_level),
                 (claimed.level, claimed.promote_level)
             );
+
             (param.item_level, param.promote_level)
         };
+
         assert_eq!(shown(&weapon), (1, 0));
         assert_eq!(shown(&bin(6, MailAttachmentState::UNCLAIMED)), (2, 1));
     }
@@ -521,10 +522,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_fetch_sends_the_creation_time_and_fills_the_cache() {
         let (harness, mut multi) = logged_in().await;
-        let fetch = FetchMailbox {
-            uid: Uid(UID),
-            generation: 0,
-        };
+        let fetch = FetchMailbox { uid: Uid(UID), generation: 0 };
 
         push(&harness, fetch).await;
 
@@ -534,6 +532,7 @@ mod tests {
             mails: vec![bin(4, MailAttachmentState::UNCLAIMED)],
             ..GetMailsRsp::default()
         };
+
         list.reply(&listed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Ready), Some(false))).await;
         harness.shutdown().await;
@@ -543,10 +542,7 @@ mod tests {
     async fn a_fetch_multi_does_not_answer_fails_the_cache() {
         let (harness, multi) = logged_in().await;
         drop(multi);
-        let fetch = FetchMailbox {
-            uid: Uid(UID),
-            generation: 0,
-        };
+        let fetch = FetchMailbox { uid: Uid(UID), generation: 0 };
 
         push(&harness, fetch).await;
 
@@ -580,6 +576,7 @@ mod tests {
             op: Some(grant_op(3, 0)),
             ..ClaimMailsRsp::default()
         };
+
         asked.reply(&claimed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
@@ -611,6 +608,7 @@ mod tests {
             op: Some(grant),
             ..ClaimMailsRsp::default()
         };
+
         multi.next_claim().await.reply(&claimed).await.unwrap();
         until(|| harness.dbgate.lists() == 3).await;
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -629,6 +627,7 @@ mod tests {
         if let Some(offline_op::Op::GrantItems(grant)) = &mut capped.op {
             grant.item_limit_type = ItemLimitType::BLOSSOM_CHEST_DROP.0;
         }
+
         let rows = [row(1, &grant_op(3, 0)), row(2, &capped)];
         harness.dbgate.queue_offline_ops(&rows);
         let claim = ClaimMails {
@@ -647,6 +646,7 @@ mod tests {
             op: Some(capped),
             ..ClaimMailsRsp::default()
         };
+
         multi.next_claim().await.reply(&claimed).await.unwrap();
         settles(&harness, 5, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(cached(&harness, 4).await.1, Some(true));

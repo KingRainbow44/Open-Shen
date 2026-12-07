@@ -1,4 +1,4 @@
-//! Official `SumoActivity` without its teams, dungeons and galleries: the schedule's stages.
+//! Sumo schedule stages, without its teams, dungeons and galleries.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -21,7 +21,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Sumo)
 };
 
-/// Official `onPreStart`: every stage of the record's schedule, closed.
+/// Every stage of the record's schedule, closed.
 fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let record = world
         .get::<Activities>(player)
@@ -29,6 +29,7 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = record.map(|record| record.schedule_id) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stage_ids = data.activity().sumo.stages_of(schedule.0);
     if stage_ids.is_empty() {
@@ -39,14 +40,11 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
         .into_iter()
         .map(|id| (id, SumoStageBin::default()))
         .collect();
-    let saved = SumoDetailBin {
-        stages,
-        ..SumoDetailBin::default()
-    };
+    let saved = SumoDetailBin { stages, ..SumoDetailBin::default() };
     write_detail(world, player, activity, &saved);
 }
 
-/// Not official: a record opened before stages were saved gets them, and the opens met since.
+/// A record opened before stages were saved gets them, and the opens met since.
 fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     let held = read_detail::<SumoDetailBin>(world, player, activity);
     if held.is_none_or(|saved| !saved.stages.is_empty()) {
@@ -61,11 +59,12 @@ fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `openStage` for `OPEN_SUMO_STAGE`: a stage of the schedule opens, then the info.
+/// `OPEN_SUMO_STAGE`: a stage of the schedule opens, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage: u32) {
     let Some(mut saved) = read_detail::<SumoDetailBin>(world, player, activity) else {
         return;
     };
+
     let Some(held) = saved.stages.get_mut(&stage) else {
         return debug!("sumo stage {stage} is not of the record's schedule, not opened");
     };
@@ -75,7 +74,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Official `toClient`: each stage with its open time from its `openDay`.
+/// Each stage with its open time from its `openDay`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<SumoDetailBin>(world, player, activity)?;
     let begin = world.get::<Activities>(player)?.get(activity)?.begin;
@@ -87,6 +86,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         if open_day.is_none() {
             debug!("sumo stage {stage_id} has no row, sent without its open time");
         }
+
         let data = SumoStageData {
             stage_id,
             max_score: stage.max_score,
@@ -94,8 +94,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             open_time: open_day.map_or(0, |day| begin_secs_by_open_day(day, begin, rules)),
             ..SumoStageData::default()
         };
+
         (stage_id, data)
     };
+
     let sumo_stage_map = saved.stages.iter().map(stage_data).collect();
 
     Some(Detail::SumoInfo(SumoActivityDetailInfo {
@@ -132,12 +134,9 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Sumo),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
-        let stage = |id, schedule_id, open_day| SumoStageRow {
-            id,
-            schedule_id,
-            open_day,
-        };
+        let stage = |id, schedule_id, open_day| SumoStageRow { id, schedule_id, open_day };
         let stages = vec![stage(1, 1, 1), stage(2, 1, 2), stage(3, 2, 1)];
         tables.sumo.stages = Table::from_rows("sumo stages", stages).unwrap();
         let open = ActivityCondRow {
@@ -149,9 +148,11 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         };
+
         add_cond(&mut tables, SUMO, open);
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -160,12 +161,14 @@ mod tests {
         else {
             panic!("no sumo detail");
         };
+
         let mut stages: Vec<(u32, bool, u32)> = info
             .sumo_stage_map
             .into_iter()
             .map(|(id, stage)| (id, stage.is_open, stage.open_time))
             .collect();
         stages.sort_unstable();
+
         stages
     }
 
@@ -177,7 +180,6 @@ mod tests {
     #[test]
     fn a_new_record_lays_out_its_schedules_stages_closed() {
         let harness = Harness::open_in(SUMO, pack());
-
         let expected = vec![
             (1, false, day_secs(&harness, 1)),
             (2, false, day_secs(&harness, 2)),

@@ -46,7 +46,7 @@ const fn saturating_millis(duration: Duration) -> u64 {
     }
 }
 
-/// A region's IANA time zone, from the tz database `jiff` bundles; `Default` is UTC.
+/// A region's IANA time zone, from the tz database `jiff` bundles. `Default` is UTC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "String"))]
@@ -57,11 +57,14 @@ pub struct TimeZone(&'static jiff::tz::TimeZone);
 pub struct UnknownTimeZone(pub String);
 
 impl TimeZone {
-    /// The host's zone (`TZ`, else `/etc/localtime`), read once; UTC when neither names one.
+    /// The host's zone (`TZ`, else `/etc/localtime`), read once.
+    ///
+    /// UTC when neither names one.
     pub fn host() -> Self {
         static HOST: OnceLock<jiff::tz::TimeZone> = OnceLock::new();
         let zone = HOST
             .get_or_init(|| jiff::tz::TimeZone::try_system().unwrap_or(jiff::tz::TimeZone::UTC));
+
         Self(zone)
     }
 
@@ -74,13 +77,16 @@ impl TimeZone {
         millis.saturating_add(i64::from(offset.seconds()) * 1000)
     }
 
-    /// The instant a local wall clock reading names; a skipped hour reads as after the jump.
+    /// The instant a local wall clock reading names.
+    ///
+    /// A skipped hour reads as after the jump.
     pub fn from_local(self, local: i64) -> UnixMillis {
         let bound = if local < 0 {
             Timestamp::MIN
         } else {
             Timestamp::MAX
         };
+
         let reading = Timestamp::from_millisecond(local).unwrap_or(bound);
         let wall = jiff::tz::TimeZone::UTC.to_datetime(reading);
         let offset = match self.0.to_ambiguous_timestamp(wall).offset() {
@@ -89,6 +95,7 @@ impl TimeZone {
         };
 
         let instant = local.saturating_sub(i64::from(offset.seconds()) * 1000);
+
         UnixMillis(u64::try_from(instant).unwrap_or(0))
     }
 
@@ -113,10 +120,11 @@ impl TimeZone {
         self.from_local(day.saturating_mul(DAY_MS).saturating_add(day_start_ms))
     }
 
-    /// Official `getStrByTime`: `2026-11-21 20:05:09` on this zone's wall clock.
+    /// `2026-11-21 20:05:09` on this zone's wall clock.
     pub fn wall_clock_text(self, at: UnixMillis) -> String {
         let millis = i64::try_from(at.0).unwrap_or(i64::MAX);
         let instant = Timestamp::from_millisecond(millis).unwrap_or(Timestamp::MAX);
+
         self.0
             .to_datetime(instant)
             .strftime("%Y-%m-%d %H:%M:%S")
@@ -137,7 +145,9 @@ impl Default for TimeZone {
 impl FromStr for TimeZone {
     type Err = UnknownTimeZone;
 
-    /// Leaks the parsed zone so `TimeZone` stays `Copy`; config parses it once per process.
+    /// Leaks the parsed zone so `TimeZone` stays `Copy`.
+    ///
+    /// Config parses it once per process.
     fn from_str(name: &str) -> Result<Self, Self::Err> {
         let zone = jiff::tz::TimeZone::get(name).map_err(|_| UnknownTimeZone(name.to_owned()))?;
         Ok(Self(Box::leak(Box::new(zone))))
@@ -276,6 +286,7 @@ mod tests {
             new_york.day_start(fall, FOUR_AM).0 as i64,
             local(2026, 11, 1, 9)
         );
+
         let after_fall = UnixMillis(local(2026, 11, 1, 9) as u64);
         assert_eq!(new_york.local_day(after_fall, FOUR_AM), fall);
         assert_eq!(
@@ -295,6 +306,7 @@ mod tests {
         assert_eq!(shanghai.week_day(sunday_night, FOUR_AM), 7);
         assert_eq!(shanghai.week_day(sunday, FOUR_AM), 7);
         assert_eq!(shanghai.week_day(sunday, 0), 7);
+
         let monday_day = shanghai.local_day(monday, FOUR_AM);
         assert_eq!(shanghai.monday(sunday, FOUR_AM), monday_day);
         assert_eq!(shanghai.monday(sunday_night, FOUR_AM), monday_day - 7);

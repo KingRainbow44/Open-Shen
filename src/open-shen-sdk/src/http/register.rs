@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,7 +32,9 @@ pub struct RegisterForm {
     pub turnstile: String,
 }
 
-/// `GET` and `POST /account/register` and the client's register link; all 404 while closed.
+/// `GET` and `POST /account/register` and the client's register link.
+///
+/// All 404 while registration is closed or has no Turnstile.
 #[derive(Clone)]
 pub struct Register {
     accounts: Accounts,
@@ -58,6 +60,7 @@ impl Register {
         if !self.accounts.registration_open() || self.turnstile.is_none() {
             return Router::new();
         }
+
         Router::new()
             .route("/account/register", get(show).post(submit))
             // The client's register link opens `#/email-register`, which never reaches the server.
@@ -75,7 +78,9 @@ async fn login_platform() -> Html<&'static str> {
     Html(LOGIN_PLATFORM)
 }
 
-/// Both values are HTML-escaped; user input never reaches `message`.
+/// Both values are HTML-escaped.
+///
+/// User input never reaches `message`.
 fn render(page: &str, message: &str, site_key: &str) -> String {
     page.replace("{{message}}", &escape_html(message))
         .replace("{{turnstile_site_key}}", &escape_html(site_key))
@@ -93,6 +98,7 @@ fn escape_html(text: &str) -> String {
             c => escaped.push(c),
         }
     }
+
     escaped
 }
 
@@ -119,32 +125,28 @@ async fn attempt(
 ) -> (StatusCode, &'static str) {
     let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
+
     if !register.limiter.admit(ip, now.0) {
         debug!("registration from {ip} over the hourly limit");
         let message = "Too many attempts. Please try again later.";
         return (StatusCode::TOO_MANY_REQUESTS, message);
     }
-    let turnstile = register
-        .turnstile
-        .as_ref()
-        .expect("the router is empty without Turnstile");
-    if let Err(error) = turnstile.verify(&form.turnstile, ip).await {
-        match error {
-            TurnstileError::Unreachable(_) => warn!("registration refused, {error}"),
-            _ => debug!("registration from {ip} failed the captcha: {error}"),
-        }
-        let message = "The captcha check failed. Please try again.";
-        return (StatusCode::BAD_REQUEST, message);
+
+    if let Err(refused) = check_captcha(register, &form.turnstile, ip).await {
+        return refused;
     }
+
     if form.password != form.password_again {
         return (StatusCode::BAD_REQUEST, "The passwords do not match.");
     }
+
     let new = CreateAccount {
         username: &form.username,
         email: Some(form.email.as_str()).filter(|email| !email.is_empty()),
         password: &form.password,
         permissions: None,
     };
+
     match register
         .accounts
         .create(new, NewAccountSource::Registration, now)
@@ -156,6 +158,27 @@ async fn attempt(
         ),
         Err(error) => refusal(&error),
     }
+}
+
+async fn check_captcha(
+    register: &Register,
+    token: &str,
+    ip: IpAddr,
+) -> Result<(), (StatusCode, &'static str)> {
+    let turnstile = register
+        .turnstile
+        .as_ref()
+        .expect("the router is empty without Turnstile");
+    if let Err(error) = turnstile.verify(token, ip).await {
+        match error {
+            TurnstileError::Unreachable(_) => warn!("registration refused, {error}"),
+            _ => debug!("registration from {ip} failed the captcha: {error}"),
+        }
+        let message = "The captcha check failed. Please try again.";
+        return Err((StatusCode::BAD_REQUEST, message));
+    }
+
+    Ok(())
 }
 
 fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
@@ -171,6 +194,7 @@ fn refusal(error: &AccountError) -> (StatusCode, &'static str) {
             return (StatusCode::INTERNAL_SERVER_ERROR, message);
         }
     };
+
     (StatusCode::BAD_REQUEST, message)
 }
 

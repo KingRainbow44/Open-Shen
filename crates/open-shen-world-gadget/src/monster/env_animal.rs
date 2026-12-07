@@ -1,4 +1,4 @@
-//! Official `MonsterEnvAnimalComp`: catching a crab, frog or lizard through `GadgetInteractReq`.
+//! Catching a crab, frog or lizard through `GadgetInteractReq`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
@@ -12,7 +12,7 @@ use crate::interact::{
 };
 use crate::monster::{Monster, MonsterKind, leaving_with};
 
-/// Any monster but an env animal answers `FAIL`, as official `Monster::interact` with no taker.
+/// Plans a capture, answering `FAIL` for any monster but an env animal.
 pub(crate) fn plan(
     world: &World,
     player: Entity,
@@ -27,6 +27,7 @@ pub(crate) fn plan(
     if held.kind != MonsterKind::EnvAnimal {
         return Err(Retcode::FAIL);
     }
+
     let mut plan = InteractPlan {
         uid,
         gadget: monster,
@@ -38,9 +39,11 @@ pub(crate) fn plan(
         effect: InteractEffect::None,
         chain_buff: None,
     };
+
     if op == InteractOp::Start {
         return Ok(plan);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let key = (AnimalEntity::Monster, held.monster_id.0);
     let row = data
@@ -54,15 +57,13 @@ pub(crate) fn plan(
         .filter(|item| item.count > 0)
         .copied()
         .collect();
-    plan.reward = InteractReward::Items {
-        items,
-        limit: ItemLimit::EnvAnimal,
-    };
+    plan.reward = InteractReward::Items { items, limit: ItemLimit::EnvAnimal };
     plan.effect = InteractEffect::Capture;
+
     Ok(plan)
 }
 
-/// Dead until a refresh, as official `Group::delEntity`, but no kill event.
+/// Captures the monster: dead until a refresh, but no kill event.
 pub(crate) fn capture(world: &mut World, monster: Entity) {
     record_left(world, monster);
     notify_dead(world, monster);
@@ -114,6 +115,7 @@ mod tests {
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
         harness.sent::<SceneEntityDisappearNotify>();
+
         (harness, group, monster)
     }
 
@@ -124,6 +126,7 @@ mod tests {
     ) -> Result<InteractPlan, Retcode> {
         let player = harness.player(OWNER);
         let id = harness.entity_id(monster);
+
         interact::plan(&harness.world, player, id, op)
     }
 
@@ -135,14 +138,8 @@ mod tests {
         assert_eq!(planned.effect, InteractEffect::Capture);
         assert_eq!(planned.gadget, lizard);
         assert_eq!(planned.gadget_id, GadgetId(0));
-        let tail = ItemCount {
-            item: LIZARD_TAIL,
-            count: 1,
-        };
-        let expected = InteractReward::Items {
-            items: vec![tail],
-            limit: ItemLimit::EnvAnimal,
-        };
+        let tail = ItemCount { item: LIZARD_TAIL, count: 1 };
+        let expected = InteractReward::Items { items: vec![tail], limit: ItemLimit::EnvAnimal };
         assert_eq!(planned.reward, expected);
         let started = try_catch(&harness, lizard, InteractOp::Start).unwrap();
         assert_eq!(started.effect, InteractEffect::None);
@@ -183,10 +180,7 @@ mod tests {
         interact::apply(&mut harness.world, planned);
         harness.settle();
 
-        let caught = EnvAnimalCaught {
-            uid: OWNER,
-            animal_id: LIZARD.0,
-        };
+        let caught = EnvAnimalCaught { uid: OWNER, animal_id: LIZARD.0 };
         assert_eq!(harness.events::<EnvAnimalCaught>(), [caught]);
     }
 
@@ -201,6 +195,7 @@ mod tests {
         let [(to, hint)] = &hints[..] else {
             panic!("one drop hint: {hints:?}");
         };
+
         assert_eq!(*to, Recipient::Player(OWNER));
         assert_eq!(hint.item_id_list, [LIZARD_TAIL.0]);
         assert_eq!(hint.position, Some(to_vector(at)));
@@ -219,6 +214,7 @@ mod tests {
             Some(group) => group,
             None => harness.load(scene, 7),
         };
+
         assert!(harness.monster(group, 1).is_none());
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.tick();

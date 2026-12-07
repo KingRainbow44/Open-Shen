@@ -24,7 +24,9 @@ const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(5);
 const EVENT_CAPACITY: usize = 4096;
 
-/// Gate side; `Default` gives 5 s, 5 s and 32 MiB.
+/// The gate side's dial settings.
+///
+/// `Default` gives 5 s, 5 s and 32 MiB.
 #[derive(Clone, Debug)]
 pub struct TunnelDialConfig {
     /// The `tunnel.open` request.
@@ -90,12 +92,8 @@ impl TunnelConnector {
         config: TunnelDialConfig,
     ) -> (Self, mpsc::Receiver<(ServerId, TunnelEvent)>) {
         let (events, receiver) = mpsc::channel(EVENT_CAPACITY);
-        let inner = Arc::new(ConnectorInner {
-            broker,
-            config,
-            pool: Mutex::default(),
-            events,
-        });
+        let inner = Arc::new(ConnectorInner { broker, config, pool: Mutex::default(), events });
+
         (Self { inner }, receiver)
     }
 
@@ -111,9 +109,11 @@ impl TunnelConnector {
             }
             State::Absent | State::Open(_) | State::Backoff(_) => {}
         }
+
         let inner = &self.inner;
         let negotiated = negotiate(&inner.broker, game, &inner.config).await;
         let mut slot = entry.slot();
+
         match negotiated {
             Ok(tunnel) => {
                 let tx = tunnel.tx.clone();
@@ -121,6 +121,7 @@ impl TunnelConnector {
                 slot.failures = 0;
                 let events = inner.events.clone();
                 tokio::spawn(forward(Arc::downgrade(inner), events, game, tunnel));
+
                 Ok(tx)
             }
             Err(error) => {
@@ -129,6 +130,7 @@ impl TunnelConnector {
                 counter!("tunnel_negotiation_failures_total", "reason" => failure_label(&error))
                     .increment(1);
                 debug!("tunnel to game {} failed: {error}", game.get());
+
                 Err(error)
             }
         }
@@ -141,7 +143,9 @@ impl TunnelConnector {
                 open.push(*game);
             }
         }
+
         open.sort();
+
         open
     }
 }
@@ -195,6 +199,7 @@ async fn negotiate(
         protocol_version: PROTOCOL_VERSION,
         ..TunnelOpenReq::default()
     };
+
     let context = Context::default();
     let reply = broker
         .request_with_timeout(&route, &request, &context, config.open_timeout)
@@ -202,6 +207,7 @@ async fn negotiate(
     if !Retcode(reply.retcode).is_success() {
         return Err(TunnelError::Refused(reply.refusal));
     }
+
     let endpoint: TunnelEndpoint = reply.endpoint.parse()?;
     let pin = if endpoint.is_tcp() {
         let pin = reply.cert_sha256.as_slice().try_into();
@@ -209,6 +215,7 @@ async fn negotiate(
     } else {
         None
     };
+
     let incarnation = Incarnation::new(reply.game_incarnation)
         .ok_or(TunnelError::Refused(TunnelOpenRefusal::NONE))?;
     let own = broker.identity();
@@ -218,12 +225,14 @@ async fn negotiate(
         id: game,
         incarnation,
     };
+
     let hello = TunnelHello {
         token: reply.token,
         gate_id: own.id.get(),
         gate_incarnation: own.incarnation.get(),
         ..TunnelHello::default()
     };
+
     let greeted = timeout(config.hello_timeout, async {
         let stream = endpoint.dial(broker.in_process_bus(), pin).await?;
         let mut handshake = Handshake::new(stream, Role::Gate);
@@ -236,6 +245,7 @@ async fn negotiate(
     })
     .await;
     let handshake = greeted.map_err(|_| TunnelError::HandshakeTimeout)??;
+
     Ok(handshake.into_tunnel(peer, config.max_queued_bytes))
 }
 
@@ -295,6 +305,7 @@ mod tests {
         let scope = Scope::Region(Region::new("dev").unwrap());
         let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -306,6 +317,7 @@ mod tests {
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
+
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap()
@@ -401,6 +413,7 @@ mod tests {
                 unanswered.push(request);
             }
         });
+
         old.close();
         let quick = Duration::from_secs(1);
         let (renegotiated, lost) =
@@ -444,6 +457,7 @@ mod tests {
                 break assert_eq!(game, GAME);
             }
         }
+
         assert!(matches!(
             connector.get(GAME).await,
             Err(TunnelError::Draining)
@@ -468,6 +482,7 @@ mod tests {
                 request.reply(&reply).await.unwrap();
             }
         });
+
         let (connector, _events) = connector(&bus);
         assert!(matches!(
             connector.get(GAME).await,

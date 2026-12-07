@@ -1,4 +1,4 @@
-//! Official `BaseActivity::selectAvatarCard`: the character an activity lets a player pick.
+//! The character an activity lets a player pick.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason, Cost};
@@ -7,9 +7,9 @@ use open_shen_resources::{AvatarSelectionRow, reward};
 use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId};
 
 use crate::ids::{ActivityCondId, ActivityId};
-use crate::record::{Activities, CondState};
+use crate::record::{Activities, ActivityRecord, CondState};
 
-/// Official checks in its order, then the cost, the pick and the reward.
+/// Picks an avatar card for an activity, returning the retcode.
 pub(crate) fn select_avatar_card(
     world: &mut World,
     player: Entity,
@@ -28,6 +28,7 @@ fn pick(
     activity: ActivityId,
     reward_id: RewardId,
 ) -> Result<(), Retcode> {
+    // Step 1: Check the record and the row allow a pick.
     let now = world.resource::<WallClock>().now();
     let record = world
         .get::<Activities>(player)
@@ -39,20 +40,7 @@ fn pick(
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().avatar_selections.get(record.schedule_id.0);
     let row = row.ok_or(Retcode::FAIL)?;
-    let met = record.conds.get(&ActivityCondId(row.cond_id)) == Some(&CondState::Met);
-    let watched = row
-        .watcher_id_list
-        .iter()
-        .all(|&id| record.is_watcher_finished(id));
-    if !met || !watched {
-        return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
-    }
-    if record.selected_avatar_reward.is_some() {
-        return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
-    }
-    if !row.avatar_reward_list.contains(&reward_id) {
-        return Err(Retcode::FAIL);
-    }
+    check_pick_allowed(&record, row, reward_id)?;
 
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let tables = data.activity();
@@ -62,9 +50,11 @@ fn pick(
         .map_or(ItemLimitType::NONE, |activity_row| {
             tables.item_limits.avatar(&activity_row.activity_type)
         });
+
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
+    // Step 2: Pay, then record the pick.
     if !row.is_free() {
         let cost = cost(row).ok_or(Retcode::FAIL)?;
         let reason = ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD;
@@ -78,6 +68,7 @@ fn pick(
     {
         record.selected_avatar_reward = Some(reward_id.0);
     }
+
     if item::check_and_record_reward(world, player, reward_id, limit) {
         item::grant(world, player, &items, reason);
     }
@@ -85,12 +76,39 @@ fn pick(
     Ok(())
 }
 
-/// Official's priced pick: both lists of one length, no zero count.
+/// The pick is open, not taken yet and one of the row's rewards.
+fn check_pick_allowed(
+    record: &ActivityRecord,
+    row: &AvatarSelectionRow,
+    reward_id: RewardId,
+) -> Result<(), Retcode> {
+    let met = record.conds.get(&ActivityCondId(row.cond_id)) == Some(&CondState::Met);
+    let watched = row
+        .watcher_id_list
+        .iter()
+        .all(|&id| record.is_watcher_finished(id));
+    if !met || !watched {
+        return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
+    }
+
+    if record.selected_avatar_reward.is_some() {
+        return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
+    }
+
+    if !row.avatar_reward_list.contains(&reward_id) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// A priced pick: both lists of one length, no zero count.
 fn cost(row: &AvatarSelectionRow) -> Option<Vec<ItemCount>> {
     let (ids, counts) = (&row.cost_item_id_list, &row.cost_item_num_list);
     if ids.is_empty() || ids.len() != counts.len() || counts.contains(&0) {
         return None;
     }
+
     let lines = ids.iter().zip(counts);
 
     Some(
@@ -136,6 +154,7 @@ mod tests {
         activity.avatar_selections = Table::from_rows("selections", vec![row]).unwrap();
         let mut pack = test_pack();
         pack.set_activity(activity);
+
         Harness::open_in(BANNER, pack)
     }
 
@@ -143,6 +162,7 @@ mod tests {
         let player = harness.player;
         let picked = select_avatar_card(&mut harness.world, player, ActivityId(BANNER), reward.0);
         harness.settle();
+
         picked
     }
 
@@ -236,10 +256,7 @@ mod tests {
     fn a_pick_priced_in_an_activity_token_takes_the_tokens() {
         let mut harness = harness(priced_row(vec![ACTIVITY_TOKEN], vec![3]));
         let short = pick(&mut harness, FIVE_GEMS);
-        let tokens = [ItemCount {
-            item: ACTIVITY_TOKEN,
-            count: 4,
-        }];
+        let tokens = [ItemCount { item: ACTIVITY_TOKEN, count: 4 }];
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut harness.world, harness.player, &tokens, reason);
         harness.settle();

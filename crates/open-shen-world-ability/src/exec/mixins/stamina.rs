@@ -10,10 +10,10 @@ use crate::exec::actions::change_avatar_stamina;
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `AbilityCostStaminaMixin::INTERVAL_TIME`, seconds per client invoke.
+/// Seconds per client invoke.
 const INTERVAL: f32 = 0.3;
 
-/// Official `AbilityCostStaminaMixin::handleMixinInvokeEntry`, on an avatar's player or a vehicle.
+/// Costs stamina, on an avatar's player or a vehicle.
 pub(super) fn cost_stamina(
     world: &mut World,
     ctx: &ExecCtx,
@@ -23,20 +23,24 @@ pub(super) fn cost_stamina(
     let MixinParams::CostStamina(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         cost_vehicle_stamina(world, ctx, &mixin.type_name, params);
         return Ok(());
     }
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return Ok(());
     };
+
     let max = world
         .get::<StaminaRecovery>(player)
         .map_or(0.0, |recovery| recovery.limit.0 as f32 / 100.0);
     let kind = &mixin.type_name;
     let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
     let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
+
     let is_swim = match ctx.payload {
         AbilityData::AbilityMixinCostStamina(payload) => payload.is_swim,
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
@@ -47,6 +51,7 @@ pub(super) fn cost_stamina(
     };
 
     change_avatar_stamina(world, avatar, -((ratio * max + delta) * INTERVAL), is_swim);
+
     Ok(())
 }
 
@@ -61,10 +66,12 @@ fn cost_vehicle_stamina(
     let Some(vehicles) = world.resource::<StaminaHooks>().vehicles else {
         return;
     };
+
     let Some(max) = (vehicles.max)(world, vehicle) else {
         debug!("{vehicle}: stamina cost of neither an avatar nor a vehicle");
         return;
     };
+
     let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
     let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
 
@@ -74,7 +81,7 @@ fn cost_vehicle_stamina(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::AbilityMixinCostStamina;
-    use open_shen_resources::{DynamicFloat, LocalId, MixinKind};
+    use open_shen_resources::{DynamicFloat, LocalId, MixinKind, Site};
     use open_shen_types::FightProp;
 
     use super::*;
@@ -83,13 +90,9 @@ mod tests {
     };
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
-    fn cost(ratio: f32, delta: f32) -> open_shen_resources::Site {
+    fn cost(ratio: f32, delta: f32) -> Site {
         let params = CostStaminaParams {
             cost_stamina_delta: DynamicFloat::Const(delta),
             cost_stamina_ratio: DynamicFloat::Const(ratio),

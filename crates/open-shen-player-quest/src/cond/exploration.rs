@@ -5,32 +5,40 @@ use open_shen_resources::QuestCond;
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
 
-/// Official `checkCond`: `params[0]` a city, `params[1]` the level it must have reached.
+/// `params[0]` a city, `params[1]` the level it must have reached.
 pub(super) fn city_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool {
     let [city, level, ..] = cond.params[..] else {
         return false;
     };
+
     let Ok(city) = u32::try_from(city) else {
         return false;
     };
+
     let reached = (WorldReads::of(cx.world).city_level)(cx.world, cx.player, city);
+
     reached.is_some_and(|reached| i64::from(reached) >= level)
 }
 
-/// Official `checkCond` asks only whether the accepting quest came from a city request.
+/// Only asks whether the accepting quest came from a city request.
 pub(super) fn city_reputation_request(cx: &CondCx, _: &QuestCond) -> bool {
     (WorldReads::of(cx.world).reputation_request)(cx.world, cx.player, cx.quest)
 }
 
-/// Official `checkCond`: type, id and state; an invalid type and id never holds.
+/// Type, id and state.
+///
+/// An invalid type and id never holds.
 pub(super) fn aranara_collection_state_eq(cx: &CondCx, cond: &QuestCond) -> bool {
     let [kind, id, state, ..] = cond.params[..] else {
         return false;
     };
+
     let (Ok(kind), Ok(id)) = (u32::try_from(kind), u32::try_from(id)) else {
         return false;
     };
+
     let read = (WorldReads::of(cx.world).aranara_state)(cx.world, cx.player, kind, id);
+
     read.is_some_and(|read| i64::from(read) == state)
 }
 
@@ -64,20 +72,20 @@ mod tests {
     fn with_reads(reads: WorldReads) -> Harness {
         let mut harness = Harness::new();
         harness.world.insert_resource(reads);
+
         harness
     }
 
-    /// City 1 at level 3; no other city has a record.
+    /// City 1 at level 3.
+    ///
+    /// No other city has a record.
     fn city_1_at_3(_: &World, _: Entity, city: u32) -> Option<u32> {
         (city == 1).then_some(3)
     }
 
     #[test]
     fn a_city_level_holds_from_its_level_and_not_for_a_city_with_no_record() {
-        let harness = with_reads(WorldReads {
-            city_level: city_1_at_3,
-            ..WorldReads::default()
-        });
+        let harness = with_reads(WorldReads { city_level: city_1_at_3, ..WorldReads::default() });
         let at = |city, level| cond(QuestCondType::CityLevelEqualGreater, &[city, level]);
         let eval = city_level_equal_greater;
 
@@ -92,10 +100,7 @@ mod tests {
     #[test]
     fn a_reputation_request_cond_asks_about_the_accepting_quest() {
         let asked = |_: &World, _: Entity, quest: QuestId| quest == QUEST;
-        let harness = with_reads(WorldReads {
-            reputation_request: asked,
-            ..WorldReads::default()
-        });
+        let harness = with_reads(WorldReads { reputation_request: asked, ..WorldReads::default() });
         let request = cond(QuestCondType::CityReputationRequest, &[]);
 
         assert!(holds(&harness, city_reputation_request, &request));
@@ -104,6 +109,7 @@ mod tests {
             reputation_request: elsewhere,
             ..WorldReads::default()
         });
+
         assert!(!holds(&harness, city_reputation_request, &request));
     }
 
@@ -114,10 +120,8 @@ mod tests {
             (1, 2) => Some(0),
             _ => None,
         };
-        let harness = with_reads(WorldReads {
-            aranara_state: state,
-            ..WorldReads::default()
-        });
+
+        let harness = with_reads(WorldReads { aranara_state: state, ..WorldReads::default() });
         let eq =
             |kind, id, state| cond(QuestCondType::AranaraCollectionStateEq, &[kind, id, state]);
         let eval = aranara_collection_state_eq;

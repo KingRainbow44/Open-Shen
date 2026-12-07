@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use crate::exec::mixins::{MixinSlot, MixinState, MixinStates, set_state};
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
-/// Official clears the whole map past this many ids, after logging it.
+/// The whole map is cleared past this many ids, after logging it.
 const MAX_MASSIVE_IDS: usize = 6000;
 
 pub(super) const FIELD_ENTITY_COUNT: MixinHooks = MixinHooks {
@@ -30,7 +30,7 @@ pub(super) const SCENE_PROP_SYNC: MixinHooks = MixinHooks {
 
 type MassiveProps = BTreeMap<i64, BTreeMap<i32, MassivePropParam>>;
 
-/// Official `isNeedRecover` is always true, so a fresh mixin recovers its constructor's 0.
+/// A fresh mixin always recovers its constructor's 0.
 fn field_added(
     world: &mut World,
     ctx: &ExecCtx,
@@ -45,10 +45,11 @@ fn field_added(
         MixinKind::FieldEntityCountChange,
         state,
     );
+
     Ok(())
 }
 
-/// Official `AbilityFieldEntityCountChangeMixin::handleMixinInvokeEntry`.
+/// Handles the field entity count change invoke.
 fn field_entity_count(
     world: &mut World,
     ctx: &ExecCtx,
@@ -62,6 +63,7 @@ fn field_entity_count(
         );
         return Ok(());
     };
+
     let state = MixinState::FieldEntityCount(msg.field_entity_count);
 
     set_state(
@@ -71,10 +73,11 @@ fn field_entity_count(
         MixinKind::FieldEntityCountChange,
         state,
     );
+
     Ok(())
 }
 
-/// Official `AbilityScenePropSyncMixin::handleMixinInvokeEntry`: clear, delete, then merge.
+/// Handles the scene prop sync invoke: clear, delete, then merge.
 fn scene_prop_sync(
     world: &mut World,
     ctx: &ExecCtx,
@@ -85,6 +88,7 @@ fn scene_prop_sync(
         debug!("{}: scene prop sync invoke without its payload", ctx.entity);
         return Ok(());
     };
+
     let mut props = match world
         .get::<MixinStates>(ctx.entity)
         .and_then(|held| held.get(slot))
@@ -96,12 +100,15 @@ fn scene_prop_sync(
     if msg.is_clear_all {
         props.clear();
     }
+
     for id in &msg.delete_id_list {
         props.remove(id);
     }
+
     for sync in &msg.massive_prop_list {
         merge(props.entry(sync.id).or_default(), &sync.prop_list);
     }
+
     if props.len() > MAX_MASSIVE_IDS {
         warn!("{}: {} massive prop ids, cleared", ctx.entity, props.len());
         props.clear();
@@ -109,6 +116,7 @@ fn scene_prop_sync(
 
     let state = MixinState::MassiveProps(props);
     set_state(world, ctx.entity, slot, MixinKind::ScenePropSync, state);
+
     Ok(())
 }
 
@@ -122,12 +130,11 @@ fn merge(held: &mut BTreeMap<i32, MassivePropParam>, props: &[MassivePropParam])
     }
 }
 
-/// Official `fillRecoverInfo`; nothing while the map is empty (`isNeedRecover`).
+/// The recover info, nothing while the map is empty.
 pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverInfo> {
     if props.is_empty() {
         return None;
     }
-
     let massive_prop_list = props
         .iter()
         .map(|(id, held)| MassivePropSyncInfo {
@@ -136,6 +143,7 @@ pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverI
             ..MassivePropSyncInfo::default()
         })
         .collect();
+
     Some(AbilityMixinRecoverInfo {
         massive_prop_list,
         ..AbilityMixinRecoverInfo::default()
@@ -152,11 +160,7 @@ mod tests {
     use crate::exec::mixins::recover_infos;
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn count(field_entity_count: u32) -> AbilityData {
         AbilityData::AbilityMixinFieldEntityCountChange(AbilityMixinFieldEntityCountChange {
@@ -202,6 +206,7 @@ mod tests {
                 .data_list
                 .clone()
         };
+
         assert_eq!(data(&stage), [0]);
 
         stage.invoke(avatar, id, SITE, None, count(3));

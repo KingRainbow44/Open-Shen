@@ -25,10 +25,7 @@ pub enum ArgsError {
 
 /// Takes the arguments after the program name.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<ServerArgs, ArgsError> {
-    let mut parsed = ServerArgs {
-        config: None,
-        mode: RunMode::Serve,
-    };
+    let mut parsed = ServerArgs { config: None, mode: RunMode::Serve };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -42,6 +39,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<ServerArgs
             _ => return Err(ArgsError::Unknown(arg.to_string_lossy().into_owned())),
         }
     }
+
     Ok(parsed)
 }
 
@@ -57,10 +55,7 @@ mod tests {
     fn args_accept_config_and_health_and_reject_anything_else() {
         assert_eq!(
             parse(&[]).unwrap(),
-            ServerArgs {
-                config: None,
-                mode: RunMode::Serve
-            }
+            ServerArgs { config: None, mode: RunMode::Serve }
         );
         assert_eq!(
             parse(&["--config", "a.toml", "--health"]).unwrap(),

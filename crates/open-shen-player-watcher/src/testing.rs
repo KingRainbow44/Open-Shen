@@ -56,14 +56,16 @@ pub(crate) const SET_RELICS: [ItemId; 5] = [
     ItemId(900_204),
     ItemId(900_205),
 ];
-/// Reading set 7, two books; no material carries set 99.
+/// Reading set 7, two books, while no material carries set 99.
 pub(crate) const READING_SET: u32 = 7;
 pub(crate) const READINGS: [ItemId; 2] = [ItemId(900_301), ItemId(900_302)];
 /// Set 2, rank 4, a circlet.
 pub(crate) const OTHER_SET_CIRCLET: ItemId = ItemId(900_206);
-/// No predicate; two of `ITEM` finish it and start `TIP`. It and `GATED_GLOBAL` sync catalog 2.
+/// No predicate, and two of `ITEM` finish it and start `TIP`.
+///
+/// It and `GATED_GLOBAL` sync catalog 2.
 pub(crate) const LOOSE_GLOBAL: u32 = 7001;
-/// Live once `GATE_QUEST` is finished; five of `ITEM`.
+/// Live once `GATE_QUEST` is finished, with five of `ITEM`.
 pub(crate) const GATED_GLOBAL: u32 = 7002;
 pub(crate) const GATE_QUEST: QuestId = QuestId(35101);
 /// Live while a bow user is the current avatar.
@@ -76,11 +78,11 @@ pub(crate) const ZERO_QUEST: QuestId = QuestId(35102);
 /// Its trigger has no handler.
 const UNSUPPORTED_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
-/// No watcher starts these; one of `OTHER_ITEM` each, through `REWARD`.
+/// No watcher starts these, with one of `OTHER_ITEM` each through `REWARD`.
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
 pub(crate) const REWARD: RewardId = RewardId(710_001);
-/// Bow user with feature tag `BOW_TAG`; `SWORDSMAN` has none and is a main character. Both `FIRE`.
+/// Bow user with feature tag `BOW_TAG`, `FIRE` like `SWORDSMAN`, a main character with none.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
 const FIRE_DEPOT: SkillDepotId = SkillDepotId(9101);
@@ -108,7 +110,7 @@ pub(crate) const FAR_WAYPOINT: PointId = PointId(551);
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA: u32 = 1;
 pub(crate) const FAR_AREA: u32 = 2;
-/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint, `ISLAND_AREA` its area.
+/// No city holds an area of it, `ISLAND_WAYPOINT` is its waypoint and `ISLAND_AREA` its area.
 pub(crate) const ISLAND: SceneId = SceneId(5);
 pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
 pub(crate) const ISLAND_AREA: u32 = 600;
@@ -207,16 +209,13 @@ fn watcher_tables() -> WatcherTables {
         reward_id,
         ..PushTipsRow::default()
     };
+
     let tips = vec![
         tip(TIP, LOOSE_GLOBAL, 0),
         tip(REWARD_TIP, 0, REWARD.0),
         tip(OTHER_REWARD_TIP, 0, REWARD.0),
     ];
-    let catalog = |id, kind, sync_watcher_list| CatalogRow {
-        id,
-        kind,
-        sync_watcher_list,
-    };
+    let catalog = |id, kind, sync_watcher_list| CatalogRow { id, kind, sync_watcher_list };
     let catalogs = vec![
         catalog(1, CatalogType::Aranara, Vec::new()),
         catalog(
@@ -225,6 +224,7 @@ fn watcher_tables() -> WatcherTables {
             vec![LOOSE_GLOBAL, GATED_GLOBAL],
         ),
     ];
+
     WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
@@ -240,20 +240,10 @@ fn item_tables() -> ItemTables {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
-    let book = |id| MaterialRow {
-        set_id: READING_SET,
-        ..material(id)
-    };
-    let relic = |id, rank_level| ReliquaryRow {
-        id,
-        rank_level,
-        ..ReliquaryRow::default()
-    };
-    let set_relic = |id, set_id, equip_type| ReliquaryRow {
-        set_id,
-        equip_type,
-        ..relic(id, 4)
-    };
+
+    let book = |id| MaterialRow { set_id: READING_SET, ..material(id) };
+    let relic = |id, rank_level| ReliquaryRow { id, rank_level, ..ReliquaryRow::default() };
+    let set_relic = |id, set_id, equip_type| ReliquaryRow { set_id, equip_type, ..relic(id, 4) };
     let slots = [
         EquipType::Bracer,
         EquipType::Necklace,
@@ -269,6 +259,7 @@ fn item_tables() -> ItemTables {
             .map(|(id, slot)| set_relic(id, 1, slot)),
     );
     relics.push(set_relic(OTHER_SET_CIRCLET, 2, EquipType::Dress));
+
     ItemTables {
         materials: Table::from_rows(
             "MaterialExcelConfigData.json",
@@ -292,6 +283,7 @@ fn scene_tables() -> SceneTables {
         trans_type,
         ..ScenePoint::default()
     };
+
     let waypoint = |area_id| {
         point(
             ScenePointKind::SceneTransPoint,
@@ -299,6 +291,7 @@ fn scene_tables() -> SceneTables {
             TransPointType::Normal,
         )
     };
+
     let points = vec![
         (WAYPOINT, waypoint(AREA)),
         (OTHER_WAYPOINT, waypoint(AREA)),
@@ -313,9 +306,8 @@ fn scene_tables() -> SceneTables {
         (FAR_WAYPOINT, waypoint(FAR_AREA)),
     ];
     let island = vec![(ISLAND_WAYPOINT, waypoint(0))];
-    let file = |points: Vec<(PointId, ScenePoint)>| ScenePoints {
-        points: points.into_iter().collect(),
-    };
+    let file =
+        |points: Vec<(PointId, ScenePoint)>| ScenePoints { points: points.into_iter().collect() };
     let area = |id, scene_id| WorldAreaRow {
         id,
         scene_id,
@@ -324,24 +316,19 @@ fn scene_tables() -> SceneTables {
         area_id2: 0,
         ..Default::default()
     };
+
     let areas = vec![
         area(AREA, TEYVAT),
         area(FAR_AREA, TEYVAT),
         area(ISLAND_AREA, ISLAND),
     ];
-    let city = CityRow {
-        city_id: CITY,
-        area_id_vec: vec![AREA, FAR_AREA],
-    };
-    let scene = |id, scene_type| SceneRow {
-        id,
-        scene_type,
-        ..SceneRow::default()
-    };
+    let city = CityRow { city_id: CITY, area_id_vec: vec![AREA, FAR_AREA] };
+    let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
     let scenes = vec![
         scene(TEYVAT, SceneType::World),
         scene(DUNGEON_SCENE, SceneType::Dungeon),
     ];
+
     SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(TEYVAT, file(points)), (ISLAND, file(island))]
@@ -361,16 +348,19 @@ fn avatar_tables() -> AvatarTables {
         skill_depot_id: FIRE_DEPOT,
         ..AvatarRow::default()
     };
+
     let depot = AvatarSkillDepotRow {
         id: FIRE_DEPOT,
         energy_skill: FIRE_BURST,
         ..AvatarSkillDepotRow::default()
     };
+
     let burst = AvatarSkillRow {
         id: FIRE_BURST,
         cost_elem_type: ElementType::Fire,
         ..AvatarSkillRow::default()
     };
+
     let group = |ability: &str| AbilityGroup {
         target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
         target_abilities: vec![EntityAbility {
@@ -379,10 +369,12 @@ fn avatar_tables() -> AvatarTables {
             light_weight_remove: false,
         }],
     };
+
     let groups = BTreeMap::from([
         (ABILITY_GROUP.to_owned(), group(LISTENER)),
         (BOW_ABILITY_GROUP.to_owned(), group(BOW_LISTENER)),
     ]);
+
     AvatarTables {
         avatars: Table::from_rows(
             "AvatarExcelConfigData.json",
@@ -405,11 +397,7 @@ fn avatar_tables() -> AvatarTables {
 }
 
 fn weapon_tables() -> WeaponTables {
-    let weapon = |id| WeaponRow {
-        id,
-        rank_level: 1,
-        ..WeaponRow::default()
-    };
+    let weapon = |id| WeaponRow { id, rank_level: 1, ..WeaponRow::default() };
     WeaponTables {
         weapons: Table::from_rows(
             "WeaponExcelConfigData.json",
@@ -421,10 +409,7 @@ fn weapon_tables() -> WeaponTables {
 }
 
 fn ability_tables() -> AbilityTables {
-    let bow = FeatureTagGroupRow {
-        group_id: BOW_TAG_GROUP,
-        tag_ids: vec![BOW_TAG],
-    };
+    let bow = FeatureTagGroupRow { group_id: BOW_TAG_GROUP, tag_ids: vec![BOW_TAG] };
     AbilityTables {
         feature_tags: FeatureTagGroups::from_rows("FeatureTagGroupExcelConfigData.json", vec![bow])
             .unwrap(),
@@ -435,10 +420,7 @@ fn ability_tables() -> AbilityTables {
 fn drop_tables() -> DropTables {
     let reward = RewardRow {
         reward_id: REWARD,
-        reward_item_list: vec![ItemCount {
-            item: OTHER_ITEM,
-            count: 1,
-        }],
+        reward_item_list: vec![ItemCount { item: OTHER_ITEM, count: 1 }],
     };
     DropTables {
         rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
@@ -470,6 +452,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_drops(drop_tables());
     pack.set_dungeon(dungeon_tables());
     pack.set_exploration(exploration_tables());
+
     pack
 }
 
@@ -563,6 +546,7 @@ impl Harness {
             data: Arc::new(pack),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -570,6 +554,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -581,6 +566,7 @@ impl Harness {
             .unwrap();
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -623,10 +609,7 @@ impl Harness {
     pub fn set_dormant(&mut self, id: WatcherId, cur: u32) {
         let mut entity = self.world.entity_mut(self.player);
         let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
-        let saved = crate::state::Saved {
-            cur,
-            ..Default::default()
-        };
+        let saved = crate::state::Saved { cur, ..Default::default() };
         watchers.dormant.insert(id, saved);
     }
 
@@ -673,12 +656,11 @@ impl Harness {
         if by_id(&self.world, self.player, avatar_id).is_none() {
             self.obtain_avatar(avatar_id);
         }
+
         let avatar = by_id(&self.world, self.player, avatar_id).unwrap();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         self.world.entity_mut(self.player).insert(team);
+
         self.world.get::<ObjectGuid>(avatar).unwrap().0
     }
 
@@ -753,7 +735,9 @@ impl Harness {
             refinement: 0,
             affixes: Vec::new(),
         };
+
         self.world.entity_mut(entity).insert(summary);
+
         guid
     }
 
@@ -786,6 +770,7 @@ impl Harness {
         let guid = next_guid(&mut self.world, self.player).unwrap();
         let entity = spawn_object(&mut self.world, self.player, guid).unwrap();
         self.world.entity_mut(entity).insert(equipment);
+
         guid
     }
 
@@ -834,6 +819,7 @@ impl Harness {
             "{:?}",
             sent.iter().map(Packet::kind).collect::<Vec<_>>()
         );
+
         decode(sent[0].clone())
     }
 }

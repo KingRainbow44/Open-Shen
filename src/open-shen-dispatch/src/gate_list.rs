@@ -29,9 +29,11 @@ pub(crate) async fn poll(
         kind: u32::from(ServiceKind::Gate as u8),
         ..ListServersReq::default()
     };
+
     let context = Context::default();
     let mut interval = tokio::time::interval(POLL_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
     let name = region.as_str();
     let mut node_failures = Failures::new("gate list");
     let mut gate_skips = Failures::new("gate list");
@@ -41,26 +43,32 @@ pub(crate) async fn poll(
             () = shutdown.cancelled() => return Ok(()),
             _ = interval.tick() => {}
         }
+
         let listed = tokio::select! {
             () = shutdown.cancelled() => return Ok(()),
             listed = broker.request(&route, &request, &context) => listed,
         };
+
         let failure = match listed {
             Ok(reply) if Retcode(reply.retcode) == Retcode::SUCC => {
                 listed_at = Some(Instant::now());
                 node_failures.recover(format_args!("node in {name} lists its gates again"));
+
                 let skipped = shared.gates().replace(&region, &reply.servers);
                 if skipped.is_empty() {
                     gate_skips.recover(format_args!("every gate in {name} is usable again"));
                 }
+
                 for (id, reason) in skipped {
                     gate_skips.fail(format_args!("gate {id} in {name} skipped: {reason}"));
                 }
+
                 continue;
             }
             Ok(reply) => format!("node in {name} answered retcode {}", reply.retcode),
             Err(error) => format!("node in {name} did not list its gates: {error}"),
         };
+
         node_failures.fail(failure);
         if listed_at.is_none_or(|at| at.elapsed() >= NODE_SERVER_TTL) {
             shared.gates().clear(&region);

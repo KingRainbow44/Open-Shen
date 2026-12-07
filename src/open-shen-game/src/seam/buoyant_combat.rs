@@ -24,7 +24,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_gallery_settled);
 }
 
-/// Official `onStartBuoyantCombatGalleryReq`; the 7.2 client has no command id for it.
+/// Starts the requested gallery at the requested level.
+///
+/// The 7.2 client has no command id for the request.
 fn start_buoyant_combat_gallery(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -47,15 +49,20 @@ fn start_buoyant_combat_gallery(
     }
 }
 
-/// Official `startBuoyantCombatGallery`: init, set the level, start; the level is checked first.
+/// Prepares the gallery, sets its level, then starts it.
+///
+/// The level is checked before anything is prepared.
 fn start(world: &mut World, ctx: &HandlerCtx, gallery_id: u32, level: u32) -> Result<(), Retcode> {
     check_gallery(world, ctx.player, gallery_id)?;
+
     let mode = world.resource::<WorldState>().mode;
     in_own_single_world(*world.resource::<WorldOwner>(), mode, ctx.uid)?;
+
     let scene = world
         .get::<ScenePresence>(ctx.player)
         .map(|presence| presence.scene);
     let scene = scene.ok_or(Retcode::FAIL)?;
+
     let levels = difficulty_levels(world, gallery_id);
     if usize::try_from(level).map_or(true, |level| level >= levels) {
         return Err(Retcode::FAIL);
@@ -66,11 +73,13 @@ fn start(world: &mut World, ctx: &HandlerCtx, gallery_id: u32, level: u32) -> Re
         debug!("buoyant combat gallery {gallery_id} not started: {error}");
         Retcode::FAIL
     };
+
     let gallery = prepare_for(world, scene, id, vec![ctx.uid]).map_err(refused)?;
     let started = set_level(world, gallery, level).and_then(|()| {
         let started = start_for(world, scene, id, vec![ctx.uid]);
         started.map(drop).map_err(refused)
     });
+
     if started.is_err() {
         discard_prepared(world, gallery);
     }
@@ -78,11 +87,12 @@ fn start(world: &mut World, ctx: &HandlerCtx, gallery_id: u32, level: u32) -> Re
     started
 }
 
-/// Official raises the settle on the gallery's owner, whose activity runs its own checks.
+/// Reports the settle to the gallery's owner, whose activity runs its own checks.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::BuoyantCombat(settle) = &event.result.detail else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -92,11 +102,14 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     gallery_settled(world, player, settle, world_check);
 }
 
-/// Official `onSettle`'s `stopAllBuoyantCombatGallery`; any other activity lists no gallery.
+/// Stops every gallery of the settled activity.
+///
+/// An activity with none lists no gallery.
 fn activity_settled(world: &mut World, event: &ActivitySettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)

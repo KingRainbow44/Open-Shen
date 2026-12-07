@@ -22,7 +22,7 @@ pub struct EchoShellRow {
     pub reminder_list: Vec<u32>,
 }
 
-/// Official `EchoShellType`; a row without one is a plain echo the pick takes away.
+/// A row without one is a plain echo the pick takes away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum EchoShellType {
     #[serde(rename = "ECHO_SHELL_TYPE_SPECIAL_ECHO")]
@@ -69,7 +69,9 @@ impl Row for EchoShellRewardRow {
     }
 }
 
-/// `EchoShellSummerTimeDungeonExcelConfigData`; the counts are scrambled in 7.2.
+/// `EchoShellSummerTimeDungeonExcelConfigData`.
+///
+/// The counts are scrambled in 7.2.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EchoShellDungeonRow {
@@ -108,7 +110,7 @@ impl EchoShellTables {
         [self.shells.len(), self.rewards.len(), self.dungeons.len()]
     }
 
-    /// Official `related_dungeon_set`: a dungeon some shell names.
+    /// A dungeon some shell names.
     pub fn is_related_dungeon(&self, dungeon_id: u32) -> bool {
         dungeon_id != 0
             && self
@@ -163,6 +165,7 @@ mod tests {
             related_dungeon_id,
             ..EchoShellRow::default()
         };
+
         let tables = EchoShellTables {
             shells: Table::from_rows(SHELL_EXCEL, vec![shell(1, 0), shell(2, 1137)]).unwrap(),
             ..EchoShellTables::default()

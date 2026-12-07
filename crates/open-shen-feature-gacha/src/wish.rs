@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AddNotify, ObtainOutcome};
 use open_shen_player_core::intent::RequestSave;
-use open_shen_player_core::item::{self, ActionReason, Cost, check_cost, check_grant, pay};
+use open_shen_player_core::item::{
+    self, ActionReason, Cost, CostToken, check_cost, check_grant, pay,
+};
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
@@ -21,13 +23,15 @@ use crate::handlers::{
     own_record, record_for, store_own_record, store_record, times_limit,
 };
 use crate::history::AppendGachaRecords;
-use crate::roll::{Pulled, UpResult, roll_one};
+use crate::roll::{PityState, Pulled, RollTables, UpResult, roll_one};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaItemType, GachaType};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
-/// A refusal carries the moved-on random the client echoes next; a locked one is a bare 141.
+/// A refusal carries the moved-on random the client echoes next.
+///
+/// A locked one is a bare 141.
 pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) -> DoGachaRsp {
     if is_locked(world, ctx.player) {
         return DoGachaRsp {
@@ -49,19 +53,14 @@ pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) 
         }
     });
     rsp.is_under_general_restrict = general_restrict(world);
+
     rsp
 }
 
-/// Official check order; every check answers before anything is paid, nothing after `pay` fails.
+/// Every check answers before anything is paid, and nothing after `pay` fails.
 fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoGachaRsp, Retcode> {
     let player = ctx.player;
-    if req.gacha_random != next_random(world, player) {
-        return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
-    }
-    let times = match req.gacha_times {
-        SINGLE_PULL | TEN_PULL => req.gacha_times,
-        _ => return Err(Retcode::GACHA_INVALID_TIMES),
-    };
+    let times = checked_times(world, player, req)?;
 
     let set = world.resource::<BannerSet>().clone();
     let windows = world.resource::<BannerWindows>().clone();
@@ -72,90 +71,34 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         return Err(Retcode::GACHA_INVALID_TIMES);
     }
 
+    // Step 1: Price the pulls and run every check before anything is paid.
     let (mut record, rules) = record_for(world, player, &banner);
     let mut own = own_record(world, player, &banner);
     let counted = own.as_ref().unwrap_or(&record);
-    let cost = cost_of(&banner, counted, times);
-    if cost.item.0 == 0 || cost.count == 0 {
-        return Err(Retcode::FAIL);
-    }
-    let cost = Cost(vec![cost]);
-    let token =
-        check_cost(world, player, &cost, GACHA).map_err(|_| Retcode::GACHA_COST_ITEM_NOT_ENOUGH)?;
-    let (_, left) = times_limit(&banner, counted);
-    if times > left {
-        return Err(Retcode::GACHA_TIMES_LIMIT);
-    }
-    check_restrict(world, &banner, counted, times)?;
-    check_weapon_room(world, player, &banner, times)?;
+    let token = check_pulls(world, player, &banner, counted, times)?;
 
+    // Step 2: Roll every pull.
     let tables = banner.tables(&rules);
     let mut pity = record.pity.clone();
-    let mut pulls = Vec::with_capacity(times as usize);
-    for _ in 0..times {
-        let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
-        match roll_one(&tables, &mut pity, &mut below) {
-            Ok(pulled) => pulls.push(pulled),
-            Err(roll) => {
-                let (row, schedule) = (banner.row.id, banner.schedule_id);
-                error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
-                return Err(Retcode::GACHA_INAVAILABLE);
-            }
-        }
-    }
+    let pulls = roll_pulls(world, &banner, &tables, &mut pity, times)?;
 
-    let data = world.resource::<GameData>().0.clone();
-    let grants = plan_grants(world, player, &data, &pulls);
-    let room = room_needed(&data, &grants);
-    check_grant(world, player, &room, ActionReason::new(GACHA))
-        .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)?;
-    pay(world, token);
-    let items: Vec<GachaItem> = pulls
-        .iter()
-        .zip(&grants)
-        .map(|(pulled, grant)| apply_grant(world, player, &data, pulled, grant))
-        .collect();
+    let items = pay_and_grant(world, player, token, &pulls)?;
 
+    // Step 3: Count the pulls into the records.
     record.pity = pity;
-    count_pulls(&mut record, times);
-    match &mut own {
-        Some(own) => {
-            own.pity.total += times;
-            count_pulls(own, times);
-            own.schedule_daily += times;
-        }
-        None if !newbie => record.schedule_daily += times,
-        None => {}
-    }
-    let counted = own.as_ref().unwrap_or(&record);
-    let mut rsp = DoGachaRsp {
-        gacha_item_list: items,
-        gacha_times: times,
-        gacha_type: banner.gacha_type().code(),
-        gacha_schedule_id: banner.schedule_id,
-        cur_schedule_daily_gacha_times: counted.schedule_daily,
-        make_win_50_50: pulls.iter().any(|pulled| pulled.up == UpResult::Radiance),
-        ..DoGachaRsp::default()
-    };
-    fill_record_fields(&mut rsp, &banner, &record, counted);
+    count_into_records(&mut record, &mut own, newbie, times);
+
+    // Step 4: Answer, then store, log and report the pulls.
+    let mut rsp = build_response(&banner, &record, own.as_ref(), &pulls, items, times);
     store_record(world, player, &banner, record);
     if let Some(own) = own {
         store_own_record(world, player, &banner, own);
     }
+
     let counted = if newbie { 0 } else { times };
     (rsp.daily_gacha_times, rsp.new_gacha_random) = count_daily(world, player, counted);
 
-    let append = AppendGachaRecords {
-        uid: ctx.uid,
-        gacha_type: banner.gacha_type(),
-        schedule_id: banner.schedule_id,
-        at: world.resource::<WallClock>().now(),
-        items: pulls
-            .iter()
-            .map(|pulled| client_item(&data, pulled.item))
-            .collect(),
-    };
-    request(world, append);
+    log_pulls(world, ctx, &banner, &pulls);
     report_with(
         world,
         player,
@@ -168,12 +111,150 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     Ok(rsp)
 }
 
-/// Official `old = gacha_random++`: every request moves it on, and must echo the old one.
+fn checked_times(world: &mut World, player: Entity, req: &DoGachaReq) -> Result<u32, Retcode> {
+    if req.gacha_random != next_random(world, player) {
+        return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
+    }
+    match req.gacha_times {
+        SINGLE_PULL | TEN_PULL => Ok(req.gacha_times),
+        _ => Err(Retcode::GACHA_INVALID_TIMES),
+    }
+}
+
+fn check_pulls(
+    world: &mut World,
+    player: Entity,
+    banner: &Banner<'_>,
+    counted: &GachaRecord,
+    times: u32,
+) -> Result<CostToken, Retcode> {
+    let cost = cost_of(banner, counted, times);
+    if cost.item.0 == 0 || cost.count == 0 {
+        return Err(Retcode::FAIL);
+    }
+
+    let cost = Cost(vec![cost]);
+    let token =
+        check_cost(world, player, &cost, GACHA).map_err(|_| Retcode::GACHA_COST_ITEM_NOT_ENOUGH)?;
+    let (_, left) = times_limit(banner, counted);
+    if times > left {
+        return Err(Retcode::GACHA_TIMES_LIMIT);
+    }
+
+    check_restrict(world, banner, counted, times)?;
+    check_weapon_room(world, player, banner, times)?;
+
+    Ok(token)
+}
+
+fn pay_and_grant(
+    world: &mut World,
+    player: Entity,
+    token: CostToken,
+    pulls: &[Pulled],
+) -> Result<Vec<GachaItem>, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let grants = plan_grants(world, player, &data, pulls);
+    let room = room_needed(&data, &grants);
+    check_grant(world, player, &room, ActionReason::new(GACHA))
+        .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)?;
+    pay(world, token);
+
+    Ok(pulls
+        .iter()
+        .zip(&grants)
+        .map(|(pulled, grant)| apply_grant(world, player, &data, pulled, grant))
+        .collect())
+}
+
+fn count_into_records(
+    record: &mut GachaRecord,
+    own: &mut Option<GachaRecord>,
+    newbie: bool,
+    times: u32,
+) {
+    count_pulls(record, times);
+    match own {
+        Some(own) => {
+            own.pity.total += times;
+            count_pulls(own, times);
+            own.schedule_daily += times;
+        }
+        None if !newbie => record.schedule_daily += times,
+        None => {}
+    }
+}
+
+fn build_response(
+    banner: &Banner<'_>,
+    record: &GachaRecord,
+    own: Option<&GachaRecord>,
+    pulls: &[Pulled],
+    items: Vec<GachaItem>,
+    times: u32,
+) -> DoGachaRsp {
+    let counted = own.unwrap_or(record);
+    let mut rsp = DoGachaRsp {
+        gacha_item_list: items,
+        gacha_times: times,
+        gacha_type: banner.gacha_type().code(),
+        gacha_schedule_id: banner.schedule_id,
+        cur_schedule_daily_gacha_times: counted.schedule_daily,
+        make_win_50_50: pulls.iter().any(|pulled| pulled.up == UpResult::Radiance),
+        ..DoGachaRsp::default()
+    };
+    fill_record_fields(&mut rsp, banner, record, counted);
+
+    rsp
+}
+
+fn log_pulls(world: &mut World, ctx: &HandlerCtx, banner: &Banner<'_>, pulls: &[Pulled]) {
+    let data = world.resource::<GameData>().0.clone();
+    let append = AppendGachaRecords {
+        uid: ctx.uid,
+        gacha_type: banner.gacha_type(),
+        schedule_id: banner.schedule_id,
+        at: world.resource::<WallClock>().now(),
+        items: pulls
+            .iter()
+            .map(|pulled| client_item(&data, pulled.item))
+            .collect(),
+    };
+
+    request(world, append);
+}
+
+fn roll_pulls(
+    world: &mut World,
+    banner: &Banner<'_>,
+    tables: &RollTables<'_>,
+    pity: &mut PityState,
+    times: u32,
+) -> Result<Vec<Pulled>, Retcode> {
+    let mut pulls = Vec::with_capacity(times as usize);
+    for _ in 0..times {
+        let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
+        match roll_one(tables, pity, &mut below) {
+            Ok(pulled) => pulls.push(pulled),
+            Err(roll) => {
+                let (row, schedule) = (banner.row.id, banner.schedule_id);
+                error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
+
+                return Err(Retcode::GACHA_INAVAILABLE);
+            }
+        }
+    }
+
+    Ok(pulls)
+}
+
+/// Every request moves it on, and must echo the old one.
 fn next_random(world: &mut World, player: Entity) -> u32 {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     let old = state.random;
     state.random = old.wrapping_add(1);
+
     old
 }
 
@@ -202,18 +283,21 @@ fn fill_record_fields(
     let Some(config) = banner.wish else {
         return;
     };
+
     let wish = record.pity.wish;
     rsp.wish_item_id = wish.map_or(0, |wish| wish.item.0);
     rsp.wish_progress = wish.map_or(0, |wish| wish.progress);
     rsp.wish_max_progress = config.wish_max_progress;
 }
 
-/// Official `GachaNumWatcher` adds every pull and reads none of its params.
+/// Every pull counts, whatever its params.
 fn gacha_num(_: &WatcherConfig, &times: &u32) -> Option<Step> {
     Some(Step::Add(times))
 }
 
-/// Room for `times` weapons, as official checks before rolling; a pool without one needs none.
+/// Room for `times` weapons.
+///
+/// A pool without one needs none.
 fn check_weapon_room(
     world: &mut World,
     player: Entity,
@@ -223,19 +307,20 @@ fn check_weapon_room(
     let Some(weapon) = banner.pool.iter().find(|row| row.item_type.is_weapon()) else {
         return Ok(());
     };
-    let line = ItemCount {
-        item: weapon.item_id,
-        count: times,
-    };
+    let line = ItemCount { item: weapon.item_id, count: times };
+
     check_grant(world, player, &[line], ActionReason::new(GACHA))
         .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official leaves the beginner's wish out of today's count; returns it and the random.
+/// The beginner's wish is left out of today's count.
+///
+/// Returns the count and the random.
 fn count_daily(world: &mut World, player: Entity, times: u32) -> (u32, u32) {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     state.daily.times += times;
+
     (state.daily.times, state.random)
 }
 
@@ -264,6 +349,7 @@ impl PullGrant {
     fn lines(&self) -> impl Iterator<Item = ItemCount> + '_ {
         let tokens = self.tokens.iter().copied();
         let transfer = self.transfer.iter().copied();
+
         self.item.into_iter().chain(transfer).chain(tokens)
     }
 }
@@ -282,10 +368,7 @@ fn plan_grants(
         let mut grant = if pulled.item_type.is_avatar() {
             plan_avatar(world, player, data, pulled.item, &mut constellations)
         } else {
-            let line = ItemCount {
-                item: pulled.item,
-                count: 1,
-            };
+            let line = ItemCount { item: pulled.item, count: 1 };
             PullGrant {
                 item: Some(line),
                 ..PullGrant::new(TokenOutcome::New)
@@ -298,7 +381,9 @@ fn plan_grants(
     grants
 }
 
-/// A new avatar is obtained, a known one converts; `constellations` counts this batch's copies.
+/// A new avatar is obtained, a known one converts.
+///
+/// `constellations` counts this batch's copies.
 fn plan_avatar(
     world: &World,
     player: Entity,
@@ -306,13 +391,11 @@ fn plan_avatar(
     item: ItemId,
     constellations: &mut BTreeMap<AvatarId, u32>,
 ) -> PullGrant {
-    let Some(AvatarCard {
-        avatar: avatar_id, ..
-    }) = avatar_card(data, item)
-    else {
+    let Some(AvatarCard { avatar: avatar_id, .. }) = avatar_card(data, item) else {
         error!("gacha avatar item {item} paid for but gains no avatar");
         return PullGrant::new(TokenOutcome::New);
     };
+
     let first_copy = !constellations.contains_key(&avatar_id);
     let count = constellations
         .entry(avatar_id)
@@ -333,10 +416,8 @@ fn plan_avatar(
     } else {
         TokenOutcome::Maxed
     };
-    PullGrant {
-        transfer,
-        ..PullGrant::new(outcome)
-    }
+
+    PullGrant { transfer, ..PullGrant::new(outcome) }
 }
 
 /// Every grant line, plus each new avatar's initial weapon, which `avatar::obtain` grants.
@@ -344,12 +425,10 @@ fn room_needed(data: &ResourcePack, grants: &[PullGrant]) -> Vec<ItemCount> {
     let mut lines: Vec<ItemCount> = grants.iter().flat_map(PullGrant::lines).collect();
     for avatar_id in grants.iter().filter_map(|grant| grant.new_avatar) {
         if let Some(row) = data.avatar().avatars.get(avatar_id) {
-            lines.push(ItemCount {
-                item: row.initial_weapon,
-                count: 1,
-            });
+            lines.push(ItemCount { item: row.initial_weapon, count: 1 });
         }
     }
+
     lines
 }
 
@@ -362,14 +441,9 @@ fn apply_grant(
     grant: &PullGrant,
 ) -> GachaItem {
     if let Some(avatar_id) = grant.new_avatar {
-        let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
-        if !matches!(obtained, ObtainOutcome::Created { .. }) {
-            error!(
-                "gacha avatar {} paid for but not obtained: {obtained:?}",
-                avatar_id.0
-            );
-        }
+        obtain_avatar(world, player, avatar_id);
     }
+
     let tokens = item::limit_drop(
         world,
         player,
@@ -382,15 +456,7 @@ fn apply_grant(
         .chain(grant.transfer.iter().copied())
         .chain(tokens.iter().copied())
         .collect();
-    let granted = if lines.is_empty() {
-        item::GrantReport::default()
-    } else {
-        item::grant(world, player, &lines, ActionReason::new(GACHA))
-    };
-    if !granted.lost.is_empty() || !granted.unknown.is_empty() {
-        let (lost, unknown) = (&granted.lost, &granted.unknown);
-        error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
-    }
+    let granted = grant_lines(world, player, &lines);
     let is_new = |item: ItemId| {
         let mut obtained = granted.obtained.iter();
         obtained.any(|obtained| obtained.item_id == item && obtained.new)
@@ -401,10 +467,9 @@ fn apply_grant(
         is_transfer_item_new: is_new(line.item),
         ..GachaTransferItem::default()
     });
-    let gacha_item = ItemCount {
-        item: client_item(data, pulled.item),
-        count: 1,
-    };
+
+    let gacha_item = ItemCount { item: client_item(data, pulled.item), count: 1 };
+
     GachaItem {
         gacha_item: Some(param(gacha_item)),
         transfer_items: transfer_items.collect(),
@@ -414,6 +479,33 @@ fn apply_grant(
         is_flash_card: pulled.flash,
         ..GachaItem::default()
     }
+}
+
+/// Gives a pulled avatar, logging when it was not created.
+fn obtain_avatar(world: &mut World, player: Entity, avatar_id: AvatarId) {
+    let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
+    if !matches!(obtained, ObtainOutcome::Created { .. }) {
+        error!(
+            "gacha avatar {} paid for but not obtained: {obtained:?}",
+            avatar_id.0
+        );
+    }
+}
+
+/// Grants the pulled items, logging what was lost or unknown.
+fn grant_lines(world: &mut World, player: Entity, lines: &[ItemCount]) -> item::GrantReport {
+    let granted = if lines.is_empty() {
+        item::GrantReport::default()
+    } else {
+        item::grant(world, player, lines, ActionReason::new(GACHA))
+    };
+
+    if !granted.lost.is_empty() || !granted.unknown.is_empty() {
+        let (lost, unknown) = (&granted.lost, &granted.unknown);
+        error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
+    }
+
+    granted
 }
 
 /// The first token drop row of this item type whose outcome matches or is unset.
@@ -469,6 +561,7 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -519,6 +612,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..DoGachaRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert_eq!(harness.count(FATE), 10);
         assert_eq!(harness.random(), before);
@@ -538,6 +632,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..DoGachaReq::default()
         };
+
         let next = send(&mut harness, req);
 
         assert_eq!(refused.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
@@ -627,6 +722,7 @@ mod tests {
             let totals = (record.pity.total, record.schedule_total, record.total_ten);
             (totals, record.schedule_daily, record.schedule_id)
         };
+
         assert_eq!(counts(own), ((11, 11, 1), 11, 11));
         assert_eq!(counts(shared), ((11, 11, 1), 0, SCHEDULE));
     }
@@ -634,9 +730,9 @@ mod tests {
     #[test]
     fn the_general_restriction_refuses_a_wish_past_its_types_daily_limit() {
         let mut harness = Harness::new(CHARACTER);
-        harness.world.insert_resource(GachaRules {
-            general_restrict: true,
-        });
+        harness
+            .world
+            .insert_resource(GachaRules { general_restrict: true });
         harness.give(FATE, 20);
 
         assert_eq!(wish(&mut harness, 10).retcode, 0);
@@ -922,6 +1018,7 @@ mod tests {
             params: ["200", "", "", "", ""].map(Box::from),
             progress: 50,
         };
+
         let id = WatcherId::new(WatcherKind::Activity, 40111);
         open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
 

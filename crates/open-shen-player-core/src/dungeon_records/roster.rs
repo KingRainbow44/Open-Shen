@@ -5,7 +5,7 @@ use open_shen_types::{DungeonId, UnixMillis};
 
 use crate::basic::daily::DailyRules;
 
-/// Official `getDungeonSetByRosterID`: the open pool of `now`, ascending; empty off a row.
+/// The open pool of `now`, ascending, empty off a row.
 pub fn roster_dungeons(
     data: &ResourcePack,
     roster_id: u32,
@@ -15,16 +15,18 @@ pub fn roster_dungeons(
     let Some(row) = data.dungeon().rosters.get(roster_id) else {
         return BTreeSet::new();
     };
+
     let open = row.open_time.in_zone(rules.timezone);
     let cycle_ms = u64::from(row.cycle_time) * 60_000;
     if row.roster_pool.is_empty() || cycle_ms == 0 || now < open {
         return BTreeSet::new();
     }
 
-    // Official counts whole seconds on both sides.
+    // Whole seconds on both sides.
     let passed_s = now.0 / 1000 - open.0 / 1000;
     let cycles = passed_s / (cycle_ms / 1000);
     let index = (cycles % row.roster_pool.len() as u64) as usize;
+
     row.roster_pool[index]
         .dungeon_list
         .iter()
@@ -65,11 +67,13 @@ mod tests {
             open_time: LocalTime::parse("2021-02-22 04:00:00").unwrap(),
             roster_pool,
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_dungeon(DungeonTables {
             rosters: Table::from_rows("DungeonRosterConfigData.json", vec![row]).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -98,10 +102,7 @@ mod tests {
     #[test]
     fn the_open_time_is_read_in_the_daily_zone() {
         let pack = pack(10080, &[&[110], &[114]]);
-        let utc = DailyRules {
-            timezone: "UTC".parse().unwrap(),
-            ..rules()
-        };
+        let utc = DailyRules { timezone: "UTC".parse().unwrap(), ..rules() };
         let before_utc_open = UnixMillis(OPEN.0 + WEEK_MS + 3_600_000);
 
         assert_eq!(

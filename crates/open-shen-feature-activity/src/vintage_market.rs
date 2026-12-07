@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s market: bargains, coins, deliveries, npc events and dividends.
+//! Vintage market content: bargains, deliveries and dividends.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +13,8 @@ use open_shen_proto::game::{
     VintageMarketDeliverItemRsp, VintageMarketInfo, VintageMarketTraderInfo,
 };
 use open_shen_resources::{
-    ActivityCondItem, NewActivityType, ResourcePack, WatcherTriggerType, reward,
+    ActivityCondItem, NewActivityType, ResourcePack, VintageMarketConstRow, WatcherTriggerType,
+    reward,
 };
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Uid};
 use tracing::{debug, warn};
@@ -22,38 +23,38 @@ use crate::cond::{Notify, update_record_conds};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::{send_coin_info, send_info};
-use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin};
+use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin, VintageMarketBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::vintage_store::{self, check_market, open_market};
 
-/// Official `ITEM_VIRTUAL_VINTAGE_POPULARITY` and market coins A, B and C, never in the bag.
+/// `ITEM_VIRTUAL_VINTAGE_POPULARITY` and market coins A, B and C, never in the bag.
 const POPULARITY: u32 = 147;
 pub(crate) const COIN_A: u32 = 148;
 pub(crate) const COIN_B: u32 = 149;
 pub(crate) const COIN_C: u32 = 150;
 const COINS: [u32; 4] = [POPULARITY, COIN_A, COIN_B, COIN_C];
-/// Official `VintageMarketDividendResult`.
 const DIVIDEND_OVER_LIMIT: u32 = 1;
 const DIVIDEND_STORE_FINISHED: u32 = 2;
 const DIVIDEND_PAID: u32 = 3;
 
-/// Official `sendDividendByOfflineOp`: the helper's share, an offline op the game seam delivers.
+/// The helper's share, an offline op the game seam delivers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendVintageDividend {
     pub from: Uid,
     pub to: Uid,
     pub schedule_id: u32,
-    /// Official `max_length`: the const row's `helpRewardCountLimit`.
+    /// The max length: the const row's `helpRewardCountLimit`.
     pub max_length: u32,
 }
 
 impl Intent for SendVintageDividend {}
 
-/// Official `onBargainFinishEvent`: a win prices the quest item left, a loss the fail coin.
+/// A win prices the quest item left, a loss the fail coin.
 pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished) {
     let Some((player, activity)) = opening_vintage(world, event.uid) else {
         return;
     };
+
     let bargain_id = event.bargain_id;
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().vintage_bargains.get(bargain_id) else {
@@ -71,27 +72,28 @@ pub(crate) fn on_bargain_finished(world: &mut World, event: &BargainFinished) {
     } else {
         row.fail_coin_num
     };
-    let bargain = VintageBargainBin {
-        price,
-        ..VintageBargainBin::default()
-    };
+
+    let bargain = VintageBargainBin { price, ..VintageBargainBin::default() };
     detail.bargains.insert(bargain_id, bargain);
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `onFinishParentQuestEvent`: the bargain's coin, once, after the bargain finished.
+/// The bargain's coin, once, after the bargain finished.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some((player, activity)) = opening_vintage(world, event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut rows = data.activity().vintage_bargains.iter();
     let Some(row) = rows.find(|row| row.quest_id == event.main_id) else {
         return;
     };
+
     let bargain_id = row.bargain_id;
 
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
@@ -99,6 +101,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         debug!("vintage bargain {bargain_id} has not finished, nothing paid");
         return;
     };
+
     if bargain.rewarded {
         debug!("vintage bargain {bargain_id} was paid already");
         return;
@@ -109,6 +112,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         warn!("vintage bargain {bargain_id} refused, coin A would overflow");
         return;
     };
+
     *coin = total;
     bargain.rewarded = true;
     write_detail(world, player, activity, &detail);
@@ -119,7 +123,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     send_coin_info(world, player, activity);
 }
 
-/// Official `checkAddVirtualItem` for items 147 to 150, run by player-core's `check_grant`.
+/// The add check for items 147 to 150, run by player-core's `check_grant`.
 pub(crate) fn check_coins(
     world: &World,
     player: Entity,
@@ -135,19 +139,24 @@ pub(crate) fn check_coins(
     Ok(())
 }
 
-/// Official `addVirtualItem`'s coins; a grant nobody checked drops what `check_coins` refuses.
+/// Adds the coins.
+///
+/// A grant nobody checked drops what `check_coins` refuses.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let mut gained: BTreeMap<u32, u32> = BTreeMap::new();
     for item in items.iter().filter(|item| COINS.contains(&item.item_id.0)) {
         let count = gained.entry(item.item_id.0).or_default();
         *count = count.saturating_add(item.count);
     }
+
     if gained.is_empty() {
         return;
     }
+
     let player = event.player;
     let Some(activity) = crate::vintage::opening_vintage(world, player) else {
         debug!("vintage coins {gained:?} lost: no vintage is open");
@@ -162,17 +171,19 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             None => warn!("{count} of vintage coin {id} refused, the coin would overflow"),
         }
     }
+
     write_detail(world, player, activity, &detail);
 
     if gained.contains_key(&COIN_A) {
         report_coin_a(world, player, detail.coins[&COIN_A]);
     }
+
     update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
     send_coin_info(world, player, activity);
 }
 
-/// Official `VintageMarketCoinAChangeEvent`, raised on every coin A change.
+/// Raised on every coin A change.
 pub(crate) fn report_coin_a(world: &mut World, player: Entity, total: u32) {
     let kind = WatcherTriggerType::VintageMarketCoinA;
     watcher::report_with(world, player, kind, &total, coin_a_step);
@@ -191,7 +202,7 @@ pub(crate) fn on_deliver(
     }
 }
 
-/// Official `marketDeliverItem`: each item once, within what the trader still asks and held.
+/// Each item once, within what the trader still asks and held.
 fn deliver(
     world: &mut World,
     player: Entity,
@@ -218,12 +229,11 @@ fn deliver(
         if named || param.count == 0 || param.count.saturating_add(done) > num {
             return Err(Retcode::FAIL);
         }
-        lines.push(ItemCount {
-            item: ItemId(param.item_id),
-            count: param.count,
-        });
+
+        lines.push(ItemCount { item: ItemId(param.item_id), count: param.count });
         coin = coin.saturating_add(param.count.saturating_mul(price));
     }
+
     let cost = Cost(lines.clone());
     let token = item::check_cost(world, player, &cost, ActionReasonType::VINTAGE_MARKET_DEAL)?;
     let held = detail.coins.get(&COIN_A).copied().unwrap_or(0);
@@ -234,6 +244,7 @@ fn deliver(
         let count = delivered.items.entry(line.item.0).or_default();
         *count = count.saturating_add(line.count);
     }
+
     detail.coins.insert(COIN_A, total);
     write_detail(world, player, activity, &detail);
 
@@ -245,7 +256,7 @@ fn deliver(
     Ok(())
 }
 
-/// Official `trader_item_info_map`: by item, what the trader asks and its coin A price.
+/// By item, what the trader asks and its coin A price.
 fn trader_demands(data: &ResourcePack, trader_id: u32) -> BTreeMap<u32, (u32, u32)> {
     let mut demands = BTreeMap::new();
     for deal in data.activity().vintage_deals.iter() {
@@ -261,16 +272,18 @@ fn trader_demands(data: &ResourcePack, trader_id: u32) -> BTreeMap<u32, (u32, u3
     demands
 }
 
-/// Official `onCompleteTalkEvent`: an open npc event's branch talk pays it and unlocks strategies.
+/// An open npc event's branch talk pays it and unlocks strategies.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some((player, activity)) = opening_vintage(world, event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().vintage_market;
     let Some((event_id, reward_id)) = tables.talk_event(event.talk_id) else {
         return;
     };
+
     let Some(row) = tables.npc_events.get(event_id) else {
         return;
     };
@@ -285,10 +298,12 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
         );
         return;
     };
+
     if round > npc.last_round || npc.finished {
         debug!("vintage npc event {event_id} is over or finished, nothing paid");
         return;
     }
+
     npc.finished = true;
     let mut unlocked: BTreeSet<u32> = market.unlocked_strategies.iter().copied().collect();
     unlocked.extend(&row.reward_skill_list);
@@ -307,11 +322,12 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
         }
         Err(error) => warn!("vintage npc event {event_id} paid nothing: {error}"),
     }
-    // Official also sends `VintageMarketNpcEventFinishNotify`, which base gives no command.
+
+    // `VintageMarketNpcEventFinishNotify` is not sent, since base gives no command.
     send_info(world, player, activity);
 }
 
-/// Official `sendDividendByOfflineOp`, for the helper of a settle.
+/// Sends the dividend by offline op, for the helper of a settle.
 pub(crate) fn send_dividend(
     world: &mut World,
     player: Entity,
@@ -322,6 +338,7 @@ pub(crate) fn send_dividend(
     let Some(from) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let record = world
         .get::<Activities>(player)
         .and_then(|records| records.get(activity));
@@ -329,21 +346,17 @@ pub(crate) fn send_dividend(
         return;
     };
 
-    let dividend = SendVintageDividend {
-        from,
-        to,
-        schedule_id,
-        max_length,
-    };
+    let dividend = SendVintageDividend { from, to, schedule_id, max_length };
     request(world, dividend);
 }
 
-/// Official `onOfflineOpExec`: a friend's settle with this player's help pays coin A, to a limit.
+/// A friend's settle with this player's help pays coin A, to a limit.
 pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_id: u32) {
     let Some(activity) = crate::vintage::opening_vintage(world, player) else {
         debug!("vintage dividend from {from} dropped: no vintage is open");
         return;
     };
+
     let record = world
         .get::<Activities>(player)
         .and_then(|records| records.get(activity));
@@ -351,11 +364,13 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
         debug!("vintage dividend from {from} dropped: schedule {schedule_id} is not open");
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = data.activity().vintage_market.consts.get(activity.0) else {
         warn!("vintage {activity:?} has no market const row, dividend dropped");
         return;
     };
+
     let mut detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_content_closed {
         debug!("vintage dividend from {from} dropped: the content is closed");
@@ -368,43 +383,75 @@ pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_i
     if market.dividends.contains_key(&id) {
         return;
     }
-    let mut paid = None;
-    let result = if market.store_content_finished {
-        DIVIDEND_STORE_FINISHED
-    } else if market.dividend_reward_count < consts.help_reward_count_limit {
-        let Some(total) = held.checked_add(consts.help_reward) else {
-            warn!("vintage dividend from {from} dropped, coin A would overflow");
-            return;
-        };
-        market.dividend_reward_count += 1;
-        paid = Some(total);
-        DIVIDEND_PAID
-    } else {
-        DIVIDEND_OVER_LIMIT
+
+    let Some((result, paid)) = dividend_result(market, consts, held, from) else {
+        return;
     };
+
+    record_dividend(market, consts, id, from, result);
+    if let Some(total) = paid {
+        detail.coins.insert(COIN_A, total);
+    }
+
+    write_detail(world, player, activity, &detail);
+
+    if let Some(total) = paid {
+        report_coin_a(world, player, total);
+        // `VintageMarketDividendFinishNotify` is not sent, since base gives no command.
+        send_coin_info(world, player, activity);
+    }
+
+    update_record_conds(world, player, activity, Notify::Send);
+    send_info(world, player, activity);
+}
+
+/// The dividend's result and, when it pays, the new coin A.
+///
+/// `None` when the pay would overflow coin A.
+fn dividend_result(
+    market: &mut VintageMarketBin,
+    consts: &VintageMarketConstRow,
+    held: u32,
+    from: Uid,
+) -> Option<(u32, Option<u32>)> {
+    if market.store_content_finished {
+        return Some((DIVIDEND_STORE_FINISHED, None));
+    }
+
+    if market.dividend_reward_count >= consts.help_reward_count_limit {
+        return Some((DIVIDEND_OVER_LIMIT, None));
+    }
+
+    let Some(total) = held.checked_add(consts.help_reward) else {
+        warn!("vintage dividend from {from} dropped, coin A would overflow");
+        return None;
+    };
+
+    market.dividend_reward_count += 1;
+
+    Some((DIVIDEND_PAID, Some(total)))
+}
+
+/// Records the dividend, dropping the oldest past the display limit.
+fn record_dividend(
+    market: &mut VintageMarketBin,
+    consts: &VintageMarketConstRow,
+    id: u32,
+    from: Uid,
+    result: u32,
+) {
     market.dividend_id = id;
     let dividend = VintageDividendBin {
         uid: from.0,
         result,
         ..VintageDividendBin::default()
     };
+
     market.dividends.insert(id, dividend);
     let limit = consts.help_display_count_limit as usize;
     while market.dividends.len() > limit {
         market.dividends.pop_first();
     }
-    if let Some(total) = paid {
-        detail.coins.insert(COIN_A, total);
-    }
-    write_detail(world, player, activity, &detail);
-
-    if let Some(total) = paid {
-        report_coin_a(world, player, total);
-        // Official also sends `VintageMarketDividendFinishNotify`, which base gives no command.
-        send_coin_info(world, player, activity);
-    }
-    update_record_conds(world, player, activity, Notify::Send);
-    send_info(world, player, activity);
 }
 
 pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
@@ -412,7 +459,7 @@ pub(crate) fn coins(world: &World, player: Entity, activity: ActivityId) -> BTre
     detail.map(|detail| detail.coins).unwrap_or_default()
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_MARKET_COIN_A`: coin A at least `param[0]`.
+/// Coin A at least `param[0]`.
 pub(crate) fn coin_a_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> bool {
     let least = item
         .params
@@ -425,7 +472,7 @@ pub(crate) fn coin_a_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> 
     least <= detail.coins.get(&COIN_A).copied().unwrap_or(0)
 }
 
-/// Official `marketToClient`; the 7.2 message keeps three of its fields.
+/// The 7.2 message keeps three of its fields.
 pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> VintageMarketInfo {
     let market = detail.market.clone().unwrap_or_default();
     let mut traders: BTreeMap<u32, VintageMarketTraderInfo> = BTreeMap::new();
@@ -437,6 +484,7 @@ pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> Vin
                     trader_id: demand.id,
                     ..VintageMarketTraderInfo::default()
                 });
+
             let delivered = market.deliveries.get(&demand.id);
             let delivered = delivered.and_then(|done| done.items.get(&deal.item_id.0));
             trader.available_item_list.push(ItemParam {
@@ -475,7 +523,7 @@ pub(crate) fn market_info(data: &ResourcePack, detail: &VintageDetailBin) -> Vin
         prev_coin_c_num: market.prev_coin_c,
         is_strategy_module_open: market.strategy_module_open,
         is_help_module_open: market.help_module_open,
-        // Official's own reading: true once no cooldown is set or it has run out.
+        // True once no cooldown is set or it has run out.
         is_help_in_cd: next_help == 0 || next_help <= round,
         store_round_income_list: market.round_incomes.clone(),
         help_skill_id: market.help_skill,
@@ -492,7 +540,7 @@ fn opening_vintage(world: &World, uid: Uid) -> Option<(Entity, ActivityId)> {
     Some((player, activity))
 }
 
-/// Official `VintageMarketCoinAWatcher`: `param[0]` the least coin A total.
+/// `param[0]` the least coin A total.
 fn coin_a_step(config: &WatcherConfig, total: &u32) -> Option<Step> {
     let least = config.param(0)?;
     (*total >= least).then_some(Step::Add(1))
@@ -515,10 +563,7 @@ mod tests {
     };
 
     fn hold(harness: &mut Harness, count: u32) {
-        let items = [ItemCount {
-            item: MARKET_QUEST_ITEM,
-            count,
-        }];
+        let items = [ItemCount { item: MARKET_QUEST_ITEM, count }];
         let reason = ActionReason::new(ActionReasonType::GM);
 
         item::grant(&mut harness.world, harness.player, &items, reason);
@@ -527,12 +572,7 @@ mod tests {
     }
 
     fn finish_bargain(harness: &mut Harness, bargain_id: u32, succeeded: bool) {
-        let event = BargainFinished {
-            uid: UID,
-            bargain_id,
-            succeeded,
-        };
-
+        let event = BargainFinished { uid: UID, bargain_id, succeeded };
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -543,7 +583,6 @@ mod tests {
             main_id,
             state: ParentQuestState::Finished,
         };
-
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -595,7 +634,6 @@ mod tests {
     #[test]
     fn a_lost_bargain_pays_its_fail_coin() {
         let harness = paid(false, 4_200);
-
         assert_eq!(coin_a(&harness), MARKET_FAIL_COIN);
     }
 
@@ -652,7 +690,6 @@ mod tests {
     #[test]
     fn a_coin_a_watcher_moves_once_the_total_reaches_it() {
         let cur = |harness: &Harness| harness.watcher_cur(VINTAGE_COIN_WATCHER);
-
         assert_eq!(cur(&paid(false, 0)), 0);
         assert_eq!(cur(&paid(true, 5_000)), 1);
     }
@@ -664,15 +701,13 @@ mod tests {
             rewarded: true,
             ..VintageBargainBin::default()
         };
+
         let detail = VintageDetailBin {
             bargains: BTreeMap::from([(MARKET_BARGAIN, bargain)]),
             ..VintageDetailBin::default()
         };
-        let param = |item_id, count| ItemParam {
-            item_id,
-            count,
-            ..ItemParam::default()
-        };
+
+        let param = |item_id, count| ItemParam { item_id, count, ..ItemParam::default() };
 
         let info = market_info(&test_pack(), &detail);
 
@@ -694,7 +729,6 @@ mod tests {
     #[test]
     fn coin_a_is_virtual_item_148_in_the_base_schema() {
         let define = include_str!("../../open-shen-proto/base/proto/define.proto");
-
         assert!(define.contains(&format!("ITEM_VIRTUAL_VINTAGE_MARKET_COIN_A = {COIN_A};")));
     }
 
@@ -715,10 +749,7 @@ mod tests {
     }
 
     fn talk(harness: &mut Harness) {
-        let event = TalkFinished {
-            uid: UID,
-            talk_id: NPC_TALK,
-        };
+        let event = TalkFinished { uid: UID, talk_id: NPC_TALK };
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -750,6 +781,7 @@ mod tests {
         );
         assert_eq!(coin(&harness, COIN_A), 420);
         assert_eq!(harness.count(MARKET_QUEST_ITEM), 1);
+
         let data = harness.world.resource::<GameData>().0.clone();
         let info = market_info(&data, &detail(&harness));
         let traders = info.deal_info.unwrap().trader_item_info_map;
@@ -758,6 +790,7 @@ mod tests {
             count: 2,
             ..ItemParam::default()
         };
+
         assert_eq!(traders[&TRADER].available_item_list, [left]);
     }
 
@@ -766,10 +799,7 @@ mod tests {
         let mut harness = opened();
         let open_until = |harness: &mut Harness, last_round| {
             edit(harness, |detail| {
-                let npc = VintageNpcEventBin {
-                    last_round,
-                    ..VintageNpcEventBin::default()
-                };
+                let npc = VintageNpcEventBin { last_round, ..VintageNpcEventBin::default() };
                 detail
                     .market
                     .get_or_insert_default()
@@ -777,6 +807,7 @@ mod tests {
                     .insert(NPC_EVENT, npc);
             });
         };
+
         open_until(&mut harness, 0);
         talk(&mut harness);
         assert!(market(&harness).unlocked_strategies.is_empty());
@@ -789,6 +820,7 @@ mod tests {
         assert!(market.npc_events[&NPC_EVENT].finished);
         assert_eq!(market.unlocked_strategies, [501, 502]);
         assert_eq!((coin(&harness, COIN_A), coin(&harness, COIN_C)), (500, 50));
+
         let data = harness.world.resource::<GameData>().0.clone();
         assert!(
             market_info(&data, &detail(&harness))
@@ -804,11 +836,14 @@ mod tests {
         for _ in 0..3 {
             receive(&mut harness, 1);
         }
+
         receive(&mut harness, 2);
 
         let got = market(&harness);
+
         assert_eq!(coin(&harness, COIN_A), 1000);
         assert_eq!((got.dividend_reward_count, got.dividend_id), (1, 3));
+
         let kept = got.dividends.iter();
         let kept = kept.map(|(&id, dividend)| (id, dividend.result));
         assert_eq!(kept.collect::<Vec<_>>(), [(2, 1), (3, 1)]);
@@ -816,6 +851,7 @@ mod tests {
         edit(&mut harness, |detail| {
             detail.market.get_or_insert_default().store_content_finished = true;
         });
+
         receive(&mut harness, 1);
         assert_eq!(market(&harness).dividends[&4].result, 2);
     }
@@ -823,14 +859,13 @@ mod tests {
     #[test]
     fn a_coin_grant_is_refused_up_front_without_a_vintage_or_past_u32() {
         let check = |harness: &mut Harness, coin, count| {
-            let items = [ItemCount {
-                item: ItemId(coin),
-                count,
-            }];
+            let items = [ItemCount { item: ItemId(coin), count }];
             let reason = ActionReason::new(ActionReasonType::GM);
             let player = harness.player;
+
             item::check_grant(&mut harness.world, player, &items, reason)
         };
+
         let mut closed = Harness::new();
         let mut harness = Harness::open_in(VINTAGE, store_pack());
         edit(&mut harness, |detail| {
@@ -846,10 +881,8 @@ mod tests {
     #[test]
     fn coin_items_land_on_the_opening_vintage_and_never_in_the_bag() {
         let mut harness = Harness::open_in(VINTAGE, store_pack());
-        let items = [(COIN_B, 300), (COIN_C, 40)].map(|(item, count)| ItemCount {
-            item: ItemId(item),
-            count,
-        });
+        let items = [(COIN_B, 300), (COIN_C, 40)]
+            .map(|(item, count)| ItemCount { item: ItemId(item), count });
 
         item::grant(
             &mut harness.world,

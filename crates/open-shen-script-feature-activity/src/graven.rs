@@ -12,7 +12,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official returns nothing; a call that fails returns nothing too.
+/// Returns nothing, and so does a call that fails.
 struct Nil;
 
 impl Ret for Nil {
@@ -27,7 +27,7 @@ impl IntoLua for Nil {
     }
 }
 
-/// Official `Scene::getOwnPlayer`, then its opening Graven Innocence, which marks the bundle.
+/// The scene owner, then its opening Graven Innocence, which marks the bundle.
 fn invaild_photo_bundle_mark(cx: &mut ScriptCx, group_bundle_id: u32) -> Result<Nil, ScriptError> {
     let uid = cx.frame.owner_uid;
     if let Some(owner) = cx.world.resource::<PlayerIndex>().get(uid) {
@@ -46,7 +46,6 @@ mod tests {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.InvaildGravenPhotoBundleMark(context, 20150132) == nil)",
         );
-
         assert_eq!(harness.call(), ["true"]);
     }
 }

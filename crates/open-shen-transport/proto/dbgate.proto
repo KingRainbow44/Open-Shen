@@ -111,7 +111,7 @@ message PlayerRowSummary {
   fixed64 updated_at_ms = 5; uint32 sealed_bytes = 6;
 }
 message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2; }
-// A `player_uid` row, there from the first login before any save; official muip `isUidExist`.
+// A `player_uid` row, there from the first login before any save.
 message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 
 // Staged import: begin, block pages, commit; each re-holds the uid and rechecks the version.

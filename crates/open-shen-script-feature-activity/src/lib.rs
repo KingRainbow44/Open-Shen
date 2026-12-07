@@ -25,11 +25,7 @@ use open_shen_feature_activity::exhibition::ExhibitionReads;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script-feature-activity",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script-feature-activity", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
@@ -48,9 +44,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, _: &WorldInit) {
     world.resource_mut::<VmInstallers>().0.push(install);
     world.init_resource::<exhibition::ExhibitionPlays>();
-    world.insert_resource(ExhibitionReads {
-        cur_dungeon: exhibition::cur_dungeon,
-    });
+    world.insert_resource(ExhibitionReads { cur_dungeon: exhibition::cur_dungeon });
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
@@ -73,6 +67,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             mist_trial::install(lua, &lib)?;
             roguelike::install(lua, &lib)?;
             treasure_map::install(lua, &lib)?;
+
             winter_camp::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

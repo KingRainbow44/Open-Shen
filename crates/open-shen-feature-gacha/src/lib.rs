@@ -26,21 +26,17 @@ pub use save::GACHA;
 use crate::banner::BannerSet;
 use crate::state::GachaState;
 
-/// Official's gacha feature switches, from the game config; absent means all off.
+/// The gacha feature switches from the game config, where absent means all off.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct GachaRules {
-    /// Official `isGeneralGachaRestrictEnabled`: each type's daily limit in `GachaRestrictConfigData`.
+    /// Each type's daily limit in `GachaRestrictConfigData`.
     pub general_restrict: bool,
 }
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank, which a test pins to its table.
 const RANK_GACHA: LoginRank = LoginRank(1900);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-gacha",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-gacha", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -76,6 +72,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
+
     let now = world.resource::<WallClock>().now();
     if let Some(mut state) = world.get_mut::<GachaState>(event.player) {
         state.daily.day_start = now;
@@ -119,10 +116,7 @@ mod tests {
         let player = harness.player;
         let mut state = harness.world.get_mut::<GachaState>(player).unwrap();
         state.daily.times = 20;
-        let record = GachaRecord {
-            schedule_daily: 20,
-            ..GachaRecord::default()
-        };
+        let record = GachaRecord { schedule_daily: 20, ..GachaRecord::default() };
         state.records.insert(PityKey(GachaType::Standard), record);
 
         let refresh = PlayerEventKind::DailyRefresh { boundaries: 1 };

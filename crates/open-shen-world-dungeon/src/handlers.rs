@@ -11,12 +11,15 @@ use open_shen_world_combat::{HpReason, all_avatar_die};
 use open_shen_world_scene::enter::is_entering;
 use tracing::debug;
 
-use crate::enter::{Departure, QuitReason, quit_request};
-use crate::instance::{DungeonScene, dungeon_of};
-use crate::restart;
-use crate::revive::{DieOption, die_option, revives_used};
+use crate::{
+    DungeonError,
+    enter::{Departure, QuitReason, quit_request},
+    instance::{DungeonScene, dungeon_of},
+    restart,
+    revive::{DieOption, die_option, revives_used},
+};
 
-fn retcode<T>(result: Result<T, crate::DungeonError>) -> Retcode {
+fn retcode<T>(result: Result<T, DungeonError>) -> Retcode {
     result.map_or_else(|error| error.retcode(), |_| Retcode::SUCC)
 }
 
@@ -32,6 +35,7 @@ pub(crate) fn on_quit(
         departure,
         QuitReason::Client,
     ));
+
     PlayerQuitDungeonRsp {
         point_id: req.point_id,
         retcode: retcode.0,
@@ -39,17 +43,16 @@ pub(crate) fn on_quit(
     }
 }
 
-/// Continue Challenge; official sets, and the 7.2 client reads, only the retcode.
+/// Handles the Continue Challenge restart request.
+///
+/// The 7.2 client reads only the retcode.
 pub(crate) fn on_restart(
     world: &mut World,
     ctx: &HandlerCtx,
     _: DungeonRestartReq,
 ) -> DungeonRestartRsp {
     let retcode = retcode(restart::request(world, ctx.player));
-    DungeonRestartRsp {
-        retcode: retcode.0,
-        ..DungeonRestartRsp::default()
-    }
+    DungeonRestartRsp { retcode: retcode.0, ..DungeonRestartRsp::default() }
 }
 
 pub(crate) fn on_restart_invite_reply(
@@ -76,6 +79,7 @@ pub(crate) fn on_die_option(
     let revive_count = dungeon_of(world, ctx.player)
         .and_then(|scene| world.get::<DungeonScene>(scene))
         .map_or(0, revives_used);
+
     DungeonDieOptionRsp {
         revive_count,
         retcode: retcode.0,
@@ -84,7 +88,7 @@ pub(crate) fn on_die_option(
     }
 }
 
-/// Official `onDungeonPlayerDieReq`: the 7.2 client reports its own fall into the void.
+/// The 7.2 client reports its own fall into the void.
 pub(crate) fn on_player_die(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -127,6 +131,7 @@ mod tests {
             ..DungeonPlayerDieReq::default()
         };
         let rsp: DungeonPlayerDieRsp = harness.request(OWNER, req);
+
         Retcode(rsp.retcode)
     }
 
@@ -175,6 +180,7 @@ mod tests {
             is_quit_immediately: true,
             ..PlayerQuitDungeonReq::default()
         };
+
         let quit: PlayerQuitDungeonRsp = harness.request(OWNER, req);
         assert_eq!(quit.retcode, 0);
         assert!(harness.entering(OWNER).is_some());

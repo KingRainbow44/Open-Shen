@@ -34,10 +34,10 @@ const CUR_REGION: &str = "/query_cur_region/dev?version=OSRELWin7.2.0&key_id=99"
 
 const WAIT: Duration = Duration::from_secs(30);
 
-/// What the fake node lists for `dev`; `None` fails every list request.
+/// What the fake node lists for `dev`. `None` fails every list request.
 type Listed = Arc<Mutex<Option<Vec<ServerInfo>>>>;
 
-/// What the fake sdk lists under `maintenance/`; `None` fails every list request.
+/// What the fake sdk lists under `maintenance/`. `None` fails every list request.
 type Settings = Arc<Mutex<Option<Vec<Setting>>>>;
 
 struct Harness {
@@ -122,10 +122,7 @@ async fn fake_sdk(mut service: Service<ListSettingsReq, ListSettingsRsp>, listed
         let settings = listed.lock().unwrap().clone();
         let answered = match settings {
             Some(settings) => {
-                let reply = ListSettingsRsp {
-                    settings,
-                    ..ListSettingsRsp::default()
-                };
+                let reply = ListSettingsRsp { settings, ..ListSettingsRsp::default() };
                 request.reply(&reply).await
             }
             None => request.fail(FailStatus::Unavailable, "sdk down").await,
@@ -169,10 +166,7 @@ async fn fake_node(mut service: Service<ListServersReq, ListServersRsp>, listed:
         let servers = listed.lock().unwrap().clone();
         let answered = match servers {
             Some(servers) => {
-                let reply = ListServersRsp {
-                    servers,
-                    ..ListServersRsp::default()
-                };
+                let reply = ListServersRsp { servers, ..ListServersRsp::default() };
                 request.reply(&reply).await
             }
             None => request.fail(FailStatus::Unavailable, "node down").await,
@@ -200,7 +194,9 @@ fn gate(address: &str) -> ServerInfo {
     }
 }
 
-/// Lets the next gate list poll land; paused time never advances while a task is runnable.
+/// Lets the next gate list poll land.
+///
+/// Paused time never advances while a task is runnable.
 async fn next_poll() {
     tokio::time::advance(Duration::from_secs(5)).await;
     settle().await;

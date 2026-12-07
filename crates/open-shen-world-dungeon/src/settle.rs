@@ -57,7 +57,7 @@ pub struct PlayerStats {
     pub revives_used: u32,
 }
 
-/// The seam grants rewards and sends `DungeonSettleNotify` from it; this crate never does.
+/// The seam grants rewards and sends `DungeonSettleNotify` from it, never this crate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DungeonSettled {
     pub scene: Entity,
@@ -69,12 +69,16 @@ pub struct DungeonSettled {
 
 impl Event for DungeonSettled {}
 
-/// Settles an unsettled instance once, `Created` too as official; a second call is ignored.
+/// Settles an unsettled instance once, `Created` too.
+///
+/// A second call is ignored.
 pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
     settle_with(world, scene, outcome, false, raise);
 }
 
-/// `settle` with its groups' event raised through `raise_event`; `by_quit` for a lone exit.
+/// `settle` with its groups' event raised through `raise_event`.
+///
+/// `by_quit` for a lone exit.
 pub(crate) fn settle_with(
     world: &mut World,
     scene: Entity,
@@ -83,9 +87,29 @@ pub(crate) fn settle_with(
     raise_event: fn(&mut World, GroupEvent),
 ) {
     let now_ms = scene_ms(world, scene);
-    let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
+    let Some(instance) = close_phase(world, scene, outcome) else {
         return;
     };
+
+    // The fallen are revived only on success.
+    if outcome == DungeonOutcome::Success {
+        revive_fallen(world, &instance);
+    }
+
+    let countdown = countdown(&instance, outcome, by_quit);
+    let settled = settled_event(world, scene, &instance, outcome, countdown, now_ms);
+    debug!("dungeon {} settled: {outcome:?}", instance.def.id);
+    emit(world, settled);
+    raise_event(world, settle_event(scene, outcome));
+
+    schedule_countdown(world, scene, countdown);
+}
+
+/// Moves a created or running instance to settled and stops its time limit.
+///
+/// `None` when the scene holds no instance or it settled already.
+fn close_phase(world: &mut World, scene: Entity, outcome: DungeonOutcome) -> Option<DungeonScene> {
+    let mut instance = world.get_mut::<DungeonScene>(scene)?;
     if !matches!(
         instance.phase,
         DungeonPhase::Created | DungeonPhase::Running
@@ -94,8 +118,9 @@ pub(crate) fn settle_with(
             "dungeon {} settles {outcome:?} again, ignored",
             instance.def.id
         );
-        return;
+        return None;
     }
+
     instance.phase = DungeonPhase::Settled(outcome);
     let time_limit = instance.timers.time_limit.take();
     let instance = instance.clone();
@@ -103,16 +128,25 @@ pub(crate) fn settle_with(
         cancel(world, timer);
     }
 
-    // Official `settle` revives the fallen only on success.
-    if outcome == DungeonOutcome::Success {
-        for uid in &instance.players {
-            if let Some(player) = world.resource::<PlayerIndex>().get(*uid) {
-                revive_dead_avatars(world, player);
-            }
+    Some(instance)
+}
+
+fn revive_fallen(world: &mut World, instance: &DungeonScene) {
+    for uid in &instance.players {
+        if let Some(player) = world.resource::<PlayerIndex>().get(*uid) {
+            revive_dead_avatars(world, player);
         }
     }
+}
 
-    let countdown = countdown(&instance, outcome, by_quit);
+fn settled_event(
+    world: &mut World,
+    scene: Entity,
+    instance: &DungeonScene,
+    outcome: DungeonOutcome,
+    countdown: Duration,
+    now_ms: u64,
+) -> DungeonSettled {
     let use_time =
         Duration::from_millis(now_ms.saturating_sub(instance.started_ms.unwrap_or(now_ms)));
     let result = SettleResult {
@@ -125,30 +159,27 @@ pub(crate) fn settle_with(
         creator: instance.creator,
         fail_conds: instance.pass.unmet(),
     };
+
     let players = instance
         .players
         .iter()
         .map(|uid| PlayerSettle {
             uid: *uid,
-            stats: player_stats(world, &instance, *uid, use_time),
+            stats: player_stats(world, instance, *uid, use_time),
         })
         .collect();
-    debug!("dungeon {} settled: {outcome:?}", instance.def.id);
-    emit(
-        world,
-        DungeonSettled {
-            scene,
-            dungeon_id: instance.def.id,
-            result,
-            players,
-        },
-    );
-    raise_event(world, settle_event(scene, outcome));
 
-    schedule_countdown(world, scene, countdown);
+    DungeonSettled {
+        scene,
+        dungeon_id: instance.def.id,
+        result,
+        players,
+    }
 }
 
-/// `param1` is 1 on success; official `settle` sends each player's notify before the groups hear.
+/// `param1` is 1 on success.
+///
+/// Each player's notify is sent before the groups hear.
 fn settle_event(scene: Entity, outcome: DungeonOutcome) -> GroupEvent {
     let evt = ScriptEvent {
         param1: i64::from(outcome == DungeonOutcome::Success),
@@ -157,7 +188,7 @@ fn settle_event(scene: Entity, outcome: DungeonOutcome) -> GroupEvent {
     GroupEvent::new(EventType::DungeonSettle, GroupTarget::Scene(scene), evt)
 }
 
-/// Official `settle`: only a lone player's own exit waits the quit countdown, never a give up.
+/// Only a lone player's own exit waits the quit countdown, never a give up.
 fn countdown(instance: &DungeonScene, outcome: DungeonOutcome, by_quit: bool) -> Duration {
     let countdowns = instance.def.countdowns;
     match outcome {
@@ -193,29 +224,34 @@ fn player_stats(
     }
 }
 
-/// Official `countPlayerAvatarsByElementType`: each team avatar under its burst's element.
+/// Each team avatar under its burst's element.
 pub(crate) fn avatars_by_element(world: &World, uid: Uid) -> HashMap<ElementType, u32> {
     let mut counts = HashMap::new();
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return counts;
     };
+
     let Some(team) = world.get::<ActiveTeam>(player) else {
         return counts;
     };
+
     let tables = world.resource::<GameData>().0.avatar();
     for avatar in &team.avatars {
         let Some(info) = world.get::<AvatarSceneInfo>(*avatar) else {
             continue;
         };
+
         let element = tables
             .skill_depots
             .get(SkillDepotId(info.0.skill_depot_id))
             .and_then(|depot| tables.skills.get(depot.energy_skill))
             .map(|skill| skill.cost_elem_type);
+
         if let Some(element) = element {
             *counts.entry(element).or_default() += 1;
         }
     }
+
     counts
 }
 
@@ -242,6 +278,7 @@ fn on_countdown(world: &mut World, fired: Fired) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(fired.owner) else {
         return;
     };
+
     let DungeonPhase::Settled(outcome) = instance.phase else {
         warn!(
             "dungeon {} countdown fired while {:?}",
@@ -249,6 +286,7 @@ fn on_countdown(world: &mut World, fired: Fired) {
         );
         return;
     };
+
     instance.phase = DungeonPhase::Closing(outcome);
     instance.timers.countdown = None;
     let players = instance.players.clone();
@@ -266,9 +304,7 @@ fn on_countdown(world: &mut World, fired: Fired) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::instance::pass_input;
-    use crate::pass::PassInput;
-    use crate::testing::*;
+    use crate::{DungeonStarted, EnterPlan, instance::pass_input, pass::PassInput, testing::*};
 
     fn pass(harness: &mut Harness, uid: Uid) {
         let player = harness.player(uid);
@@ -353,12 +389,13 @@ mod tests {
     #[test]
     fn a_run_settled_before_its_first_arrival_stays_settled_on_it() {
         let mut harness = Harness::new();
-        let plan = crate::EnterPlan {
+        let plan = EnterPlan {
             dungeon_id: FIGHT,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
             arrival: None,
             players: vec![harness.player(OWNER)],
         };
+
         let scene = crate::enter(&mut harness.world, plan).unwrap();
         harness.settle();
 
@@ -369,7 +406,7 @@ mod tests {
         let settled = DungeonPhase::Settled(DungeonOutcome::Success);
         assert_eq!(harness.instance().phase, settled);
         assert_eq!(harness.events::<DungeonSettled>().len(), 1);
-        assert_eq!(harness.events::<crate::DungeonStarted>().len(), 1);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 1);
     }
 
     #[test]

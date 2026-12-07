@@ -18,7 +18,9 @@ pub(super) const PLAYER_NUM: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Official `AbilityEliteShieldMixin`; its damage side runs with S4.
+/// The elite shield mixin.
+///
+/// Its damage side lives in `exec::damage`.
 pub(super) const ELITE: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(elite_added),
@@ -26,7 +28,9 @@ pub(super) const ELITE: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Official `AbilityGlobalMainShieldMixin`; 7.2 does not map the invoke's `max_shield`.
+/// The global main shield mixin.
+///
+/// 7.2 does not map the invoke's `max_shield`.
 pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(global_main_added),
@@ -34,7 +38,9 @@ pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Held only, for `ByHasShield`; its hits go to the team's main shield with S4.
+/// The global sub shield mixin, held only for `ByHasShield`.
+///
+/// Its hits go to the team's main shield.
 pub(super) const GLOBAL_SUB: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(held),
@@ -42,11 +48,11 @@ pub(super) const GLOBAL_SUB: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Official `shield_ability_name_map_`: an avatar's held shield mixins per ability.
+/// An avatar's held shield mixins per ability.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct ShieldSources(BTreeMap<AbilityHash, u32>);
 
-/// Official `triggerShieldSourceUpdate`'s input: an avatar's shield abilities after an add.
+/// An avatar's shield abilities after an add.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShieldSourceNumUpdated {
     pub uid: Uid,
@@ -55,7 +61,9 @@ pub struct ShieldSourceNumUpdated {
 
 impl Event for ShieldSourceNumUpdated {}
 
-/// The mixins official `addMixins` counts as a shield source; `ShieldBarMixin` is not one.
+/// The mixins that count as a shield source.
+///
+/// `ShieldBarMixin` is not one.
 pub(super) const fn is_shield_source(kind: MixinKind) -> bool {
     matches!(
         kind,
@@ -63,11 +71,12 @@ pub(super) const fn is_shield_source(kind: MixinKind) -> bool {
     )
 }
 
-/// Official `addMixins` and `removeMixins` on an avatar's shield source of `ability`.
+/// Counts an add or remove on an avatar's shield source of `ability`.
 pub(super) fn count_source(world: &mut World, actor: Entity, ability: AbilityHash, hook: Hook) {
     if world.get::<Avatar>(actor).is_none() {
         return;
     }
+
     let Ok(mut holder) = world.get_entity_mut(actor) else {
         return;
     };
@@ -80,8 +89,10 @@ pub(super) fn count_source(world: &mut World, actor: Entity, ability: AbilityHas
                 sources.0.remove(&ability);
             }
         }
+
         return;
     }
+
     *sources.0.entry(ability).or_default() += 1;
     let source_num = u32::try_from(sources.0.len()).unwrap_or(u32::MAX);
 
@@ -131,6 +142,7 @@ fn player_num(
         mixin.kind,
         MixinState::PlayerNum(num),
     );
+
     Ok(())
 }
 
@@ -162,7 +174,7 @@ fn held(
     Ok(())
 }
 
-/// Official `initShield`: full at `MAX_HP * shieldHPRatio + shieldHP` of `owner`.
+/// The shield starts full at `MAX_HP * shieldHPRatio + shieldHP` of `owner`.
 fn shield_added(
     world: &mut World,
     ctx: &ExecCtx,
@@ -173,6 +185,7 @@ fn shield_added(
     let MixinParams::Shield(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let max = if params.infinite_shield {
         f32::MAX
     } else {
@@ -188,10 +201,11 @@ fn shield_added(
         mixin.kind,
         MixinState::Shield { cur: max, max },
     );
+
     Ok(())
 }
 
-/// Official `clearServerOverrideParam(costShieldRatioName)` on the shield's ability.
+/// Clears the cost ratio on the shield's ability.
 fn clear_cost_ratio(
     world: &mut World,
     ctx: &ExecCtx,
@@ -201,9 +215,11 @@ fn clear_cost_ratio(
     let MixinParams::Shield(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if params.cost_shield_ratio_name.is_empty() {
         return Ok(());
     }
+
     let instance = world
         .get_mut::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));
@@ -213,6 +229,7 @@ fn clear_cost_ratio(
             .server_overrides
             .remove(key_hash(&params.cost_shield_ratio_name));
     }
+
     Ok(())
 }
 
@@ -220,29 +237,27 @@ fn clear_cost_ratio(
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::game::ability_mixin_recover_info::Source;
     use open_shen_proto::game::{
         AbilityInvokeEntryHead, AbilityMixinElementShield, AbilityMixinShieldBar,
     };
-    use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Sites};
+    use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Site, Sites};
 
     use super::*;
     use crate::exec::mixins::{MixinStates, recover_infos};
-    use crate::exec::testing::{Stage, mixin};
+    use crate::exec::testing::{Stage, TESTED, mixin};
     use crate::ids::InstancedAbilityId;
     use crate::instance::{DEFAULT_OVERRIDE, Origin};
+    use crate::modifier::AppliedModifier;
+    use crate::testing::OWNER;
 
     const BASE: [(FightProp, f32); 1] = [(FightProp::BaseHp, 1000.0)];
 
     fn site(mixin: u8) -> LocalId {
-        LocalId::ModifierMixin {
-            modifier: 0,
-            mixin,
-            config: 0,
-            action: 0,
-        }
+        LocalId::ModifierMixin { modifier: 0, mixin, config: 0, action: 0 }
     }
 
-    fn elite(ratio: f32, hp: f32, infinite: bool) -> open_shen_resources::Site {
+    fn elite(ratio: f32, hp: f32, infinite: bool) -> Site {
         let params = ShieldParams {
             shield_hp: DynamicFloat::Const(hp),
             shield_hp_ratio: DynamicFloat::Const(ratio),
@@ -266,20 +281,11 @@ mod tests {
         let states = stage.harness.world.get::<MixinStates>(monster).unwrap();
         let (slot, kind, state) = states.iter().next().unwrap();
         assert_eq!(kind, MixinKind::EliteShield);
-        assert_eq!(
-            state,
-            MixinState::Shield {
-                cur: 600.0,
-                max: 600.0
-            }
-        );
+        assert_eq!(state, MixinState::Shield { cur: 600.0, max: 600.0 });
         let infos = recover_infos(&stage.harness.world, monster);
         assert_eq!(infos[0].data_list, [10000]);
         assert_eq!(infos[0].local_id, slot.local_id as u32);
-        assert_eq!(
-            infos[0].source,
-            Some(open_shen_proto::game::ability_mixin_recover_info::Source::InstancedModifierId(4))
-        );
+        assert_eq!(infos[0].source, Some(Source::InstancedModifierId(4)));
     }
 
     #[test]
@@ -292,15 +298,17 @@ mod tests {
             shield_hp_ratio: DynamicFloat::Const(0.5),
             ..ShieldParams::default()
         };
+
         let main = mixin(
             MixinKind::GlobalMainShield,
             MixinParams::Shield(Box::new(params)),
         );
         let id = stage.ability_with(avatar, vec![(site(0), main)], &[], 1);
-        let modifier = crate::modifier::AppliedModifier {
-            parent_name: crate::exec::testing::TESTED,
+        let modifier = AppliedModifier {
+            parent_name: TESTED,
             ..crate::testing::modifier(avatar, id, 9)
         };
+
         crate::modifier::apply_modifier(&mut stage.harness.world, monster, modifier).unwrap();
 
         let infos = recover_infos(&stage.harness.world, monster);
@@ -353,13 +361,10 @@ mod tests {
         kinds: &[MixinKind],
     ) -> InstancedAbilityId {
         let sites = kinds.iter().zip(0..).map(|(kind, index)| {
-            let local = LocalId::AbilityMixin {
-                mixin: index,
-                config: 0,
-                action: 0,
-            };
+            let local = LocalId::AbilityMixin { mixin: index, config: 0, action: 0 };
             (local, mixin(*kind, MixinParams::None))
         });
+
         let config = ConfigAbility {
             name: name.to_owned(),
             hash: AbilityHash::of(name),
@@ -368,12 +373,14 @@ mod tests {
             specials: BTreeMap::new(),
             sites: sites.collect::<Sites>(),
         };
+
         let world = &mut stage.harness.world;
         let mut holder = world.entity_mut(entity);
         let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
         let id = abilities.insert(None, Arc::new(config), DEFAULT_OVERRIDE, Origin::Config);
         crate::exec::mixins::attach_ability(world, entity, id);
         stage.harness.settle();
+
         id
     }
 
@@ -400,11 +407,7 @@ mod tests {
 
         assert_eq!(counted(&stage), [1, 1, 2, 2, 3]);
         let events = stage.harness.events::<ShieldSourceNumUpdated>();
-        assert!(
-            events
-                .iter()
-                .all(|event| event.uid == crate::testing::OWNER)
-        );
+        assert!(events.iter().all(|event| event.uid == OWNER));
         assert!(stage.harness.world.get::<ShieldSources>(monster).is_none());
     }
 
@@ -435,10 +438,12 @@ mod tests {
             local_id: local.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         let element = AbilityData::AbilityMixinElementShield(AbilityMixinElementShield {
             player_num: 2,
             ..AbilityMixinElementShield::default()
         });
+
         let bar = AbilityData::AbilityMixinShieldBar(AbilityMixinShieldBar {
             player_num: 3,
             ..AbilityMixinShieldBar::default()

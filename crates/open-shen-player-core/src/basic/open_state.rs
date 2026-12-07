@@ -13,7 +13,7 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OpenStateId(pub u32);
 
-/// Open state id to value; a state is open while its value is non-zero.
+/// Open state id to value, where a state is open while its value is non-zero.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct OpenStates(pub(crate) BTreeMap<OpenStateId, u32>);
 
@@ -31,31 +31,32 @@ impl OpenStates {
     }
 }
 
-/// Off by default: the official `setOpenStateByClient` checks only `allowClientOpen`.
+/// Off by default: the client-set check covers only `allowClientOpen`.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OpenStateRules {
     /// `SetOpenStateReq` also needs the row's conds and a value of 0 or 1.
     pub strict_client_open: bool,
 }
 
-/// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands; the only way to close a state.
+/// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
+///
+/// The only way to close a state.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     let changed = store(world, player, [(id, value)]);
     if changed.is_empty() {
         return;
     }
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let open_state_map = changed.iter().map(|(id, value)| (id.0, *value)).collect();
-        let notify = OpenStateChangeNotify {
-            open_state_map,
-            ..Default::default()
-        };
+        let notify = OpenStateChangeNotify { open_state_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     emit_changed(world, player, changed);
 }
 
-/// Official GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
+/// GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
 pub fn set_many(
     world: &mut World,
     player: Entity,
@@ -66,12 +67,10 @@ pub fn set_many(
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if let (Some(uid), Some(states)) = (uid, world.get::<OpenStates>(player)) {
         let open_state_map = states.iter().map(|(id, value)| (id.0, value)).collect();
-        let notify = OpenStateUpdateNotify {
-            open_state_map,
-            ..Default::default()
-        };
+        let notify = OpenStateUpdateNotify { open_state_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     emit_changed(world, player, changed);
 }
 
@@ -84,9 +83,11 @@ fn store(
     let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return BTreeMap::new();
     };
+
     let mut changed: BTreeMap<_, _> = states.into_iter().collect();
     changed.retain(|id, value| open_states.get(*id) != *value);
     open_states.0.extend(&changed);
+
     changed
 }
 
@@ -105,10 +106,12 @@ pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenSta
     if kind == CondKind::MainQuestFinished {
         level::recheck_limits(world, player);
     }
+
     let opened = openable(world, player, Some(kind));
     for id in &opened {
         set(world, player, *id, 1);
     }
+
     opened
 }
 
@@ -118,21 +121,25 @@ pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId> {
     let Some(mut states) = world.get_mut::<OpenStates>(player) else {
         return Vec::new();
     };
+
     for id in &opened {
         states.0.insert(*id, 1);
     }
+
     for id in &opened {
         let changed = PlayerEventKind::OpenStateChanged { id: *id, value: 1 };
         emit_player(world, player, changed);
     }
+
     opened
 }
 
-/// Official `tryUpdateOpenStateCond`: `allowClientOpen` rows are left to the client.
+/// `allowClientOpen` rows are left to the client.
 fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenStateId> {
     let Some(states) = world.get::<OpenStates>(player) else {
         return Vec::new();
     };
+
     let data = &world.resource::<GameData>().0;
     let mut opened = Vec::new();
     for row in data.avatar().open_states.iter() {
@@ -140,19 +147,23 @@ fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenSt
         if states.get(id) != 0 || row.allow_client_open {
             continue;
         }
+
         let mentions = |kind| {
             row.cond
                 .iter()
                 .any(|cond| cond_kind(cond.cond_type) == Some(kind))
         };
+
         if kind.is_some_and(|kind| !mentions(kind)) {
             continue;
         }
+
         let by_conds = !row.cond.is_empty() && conds_hold(world, player, row);
         if row.default_state || by_conds {
             opened.push(id);
         }
     }
+
     opened
 }
 
@@ -185,14 +196,18 @@ fn set_by_client(world: &mut World, player: Entity, id: OpenStateId, value: u32)
     let Some(row) = data.avatar().open_states.get(id.0) else {
         return Retcode::FAIL;
     };
+
     if !row.allow_client_open {
         return Retcode::FAIL;
     }
+
     let strict = world.resource::<OpenStateRules>().strict_client_open;
     if strict && (value > 1 || !conds_hold(world, player, row)) {
         return Retcode::OPEN_STATE_NOT_OPEN;
     }
+
     set(world, player, id, value);
+
     Retcode::SUCC
 }
 
@@ -242,11 +257,8 @@ mod tests {
 
     fn client_set(harness: &mut Harness, key: u32, value: u32) -> SetOpenStateRsp {
         let ctx = harness.ctx();
-        let req = SetOpenStateReq {
-            key,
-            value,
-            ..Default::default()
-        };
+        let req = SetOpenStateReq { key, value, ..Default::default() };
+
         on_set_open_state(&mut harness.world, &ctx, req)
     }
 
@@ -260,10 +272,7 @@ mod tests {
         assert!(
             harness
                 .events()
-                .contains(&PlayerEventKind::OpenStateChanged {
-                    id: OpenStateId(3),
-                    value: 1,
-                })
+                .contains(&PlayerEventKind::OpenStateChanged { id: OpenStateId(3), value: 1 })
         );
         let states = harness.world.get::<OpenStates>(harness.player).unwrap();
         assert_eq!(states.0.get(&OpenStateId(7)), None, "the client opens it");
@@ -293,10 +302,7 @@ mod tests {
         assert!(
             harness
                 .events()
-                .contains(&PlayerEventKind::OpenStateChanged {
-                    id: OpenStateId(1002),
-                    value: 1,
-                })
+                .contains(&PlayerEventKind::OpenStateChanged { id: OpenStateId(1002), value: 1 })
         );
     }
 
@@ -322,6 +328,7 @@ mod tests {
         fn city_one_at_level_two(_: &World, _: Entity, params: [u32; 2]) -> bool {
             params == [1, 2]
         }
+
         let mut harness = Harness::spawned();
         let player = harness.player;
         let kind = CondKind::CityReputationLevel;
@@ -390,10 +397,7 @@ mod tests {
         assert_eq!(update.open_state_map.get(&31), Some(&2));
         assert!(is_open(&harness, 30) && is_open(&harness, 31));
 
-        let opened = |id, value| PlayerEventKind::OpenStateChanged {
-            id: OpenStateId(id),
-            value,
-        };
+        let opened = |id, value| PlayerEventKind::OpenStateChanged { id: OpenStateId(id), value };
         assert_eq!(
             harness.events()[logged..],
             [opened(30, 1), opened(31, 2)],
@@ -435,15 +439,12 @@ mod tests {
             .filter(|event| matches!(event, PlayerEventKind::OpenStateChanged { .. }))
             .cloned()
             .collect();
-        let changed = PlayerEventKind::OpenStateChanged {
-            id: OpenStateId(31),
-            value: 2,
-        };
+        let changed = PlayerEventKind::OpenStateChanged { id: OpenStateId(31), value: 2 };
         assert_eq!(changes, [changed]);
     }
 
     #[test]
-    fn a_missing_row_reads_open_as_official() {
+    fn a_missing_row_reads_open() {
         let harness = Harness::spawned();
         assert!(is_open(&harness, 404));
     }
@@ -472,9 +473,9 @@ mod tests {
     #[test]
     fn strict_client_open_needs_the_conds_and_a_value_of_zero_or_one() {
         let mut harness = Harness::spawned();
-        harness.world.insert_resource(OpenStateRules {
-            strict_client_open: true,
-        });
+        harness
+            .world
+            .insert_resource(OpenStateRules { strict_client_open: true });
         let not_open = Retcode::OPEN_STATE_NOT_OPEN.0;
         assert_eq!(client_set(&mut harness, 9001, 1).retcode, not_open);
         assert_eq!(client_set(&mut harness, 1, 2).retcode, not_open);

@@ -18,7 +18,7 @@ use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
 use crate::{ApplyWidgetEffect, send_to};
 
-/// Official `useAttachAbilityGroupWidget`, which adds with the none filter whatever `isTeam` says.
+/// Adds with the none filter whatever `isTeam` says.
 pub(crate) fn toggle_effect(config: &WidgetConfig, attached: bool) -> WidgetEffect {
     let Some(group) = config.ability_group_second.clone() else {
         return WidgetEffect::None;
@@ -56,7 +56,7 @@ fn notify(world: &mut World, player: Entity, material: ItemId, is_attach: bool) 
     send_to(world, player, notify);
 }
 
-/// Official `onClearActionPanel`: an attached group comes off with no notify.
+/// An attached group comes off with no notify.
 pub(crate) fn clear(
     world: &mut World,
     player: Entity,
@@ -66,11 +66,10 @@ pub(crate) fn clear(
     if !state.attached_groups.remove(&config.material) {
         return None;
     }
+
     let group = config.ability_group_second.clone()?;
-    Some(WidgetEffect::DetachAbility {
-        group,
-        scope: AbilityScope::NoneFilter,
-    })
+
+    Some(WidgetEffect::DetachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
 /// The quick-use widget's config when it toggles a second group.
@@ -78,38 +77,45 @@ fn slotted_toggle(world: &World, player: Entity) -> Option<WidgetConfig> {
     let data = world.resource::<GameData>().0.clone();
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let config = WidgetConfig::find(&data, material)?;
+
     config
         .kind
         .is_some_and(WidgetKind::toggles_ability_group)
         .then_some(config)
 }
 
-/// Official `takeoffUseAttachAbilityGroupWidget`, on a vehicle and a scene entry; it always tells.
+/// Takes the group off, on a vehicle and a scene entry.
+///
+/// It always tells the client.
 pub fn take_off(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     let effect = clear(world, player, &config);
     notify(world, player, config.material, false);
+
     effect
 }
 
-/// Official `onChangeAvatarEvent`: the quick-use widget's group comes off unless its row keeps it.
+/// The quick-use widget's group comes off unless its row keeps it.
 pub fn on_avatar_changed(world: &mut World, player: Entity) -> Option<WidgetEffect> {
     let config = slotted_toggle(world, player)?;
     if config.keep_on_avatar_change || config.cd_after_trigger {
         return None;
     }
+
     take_off(world, player)
 }
 
-/// Official `onLoseItemEvent` of the quick-use widget, for a loss of its own material only.
+/// The loss of the quick-use widget, for a loss of its own material only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsLost { items, .. } = &event.kind else {
         return;
     };
+
     let player = event.player;
     let Some(config) = slotted_toggle(world, player) else {
         return;
     };
+
     if !items.iter().any(|line| line.item == config.material) {
         return;
     }
@@ -119,17 +125,19 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         cooldown::start_and_notify(world, player, config.group, UseOutcome::Success);
         effects.extend(take_off(world, player));
     }
+
     let used_up = item::count(world, player, config.material) == 0;
     if config.consume == ConsumeMode::ConsumeOne && used_up {
         effects.extend(detach_avatar(world, player, &config));
     }
+
     for effect in effects {
         let uid = event.uid;
         request(world, ApplyWidgetEffect { uid, effect });
     }
 }
 
-/// Official `WidgetAttachAbilityGroup::onDetachAvatar`, which adds the first group, and its notify.
+/// Detaching an avatar adds the first group, and its notify.
 fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Option<WidgetEffect> {
     let change = SlotChange {
         tag: SlotTag::AttachAvatar,
@@ -138,13 +146,11 @@ fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Op
     };
     send_to(world, player, change_notify(change, true));
     let group = config.ability_group.clone()?;
-    Some(WidgetEffect::AttachAbility {
-        group,
-        scope: AbilityScope::NoneFilter,
-    })
+
+    Some(WidgetEffect::AttachAbility { group, scope: AbilityScope::NoneFilter })
 }
 
-/// Official `doUpdateExtraCDGroup` up to the shared group the request must name.
+/// The extra cooldown group update up to the shared group the request must name.
 fn check_extra_cd(
     world: &World,
     player: Entity,
@@ -163,6 +169,7 @@ fn check_extra_cd(
     if data.widget().widget(material).is_none() {
         return Err(Retcode::FAIL);
     }
+
     let config = check_usable(world, player, &data, material)?;
     let toggles = config.kind.is_some_and(WidgetKind::toggles_ability_group);
     let skill_shared = req.extra_cd_type == WidgetExtraCdType::E_SKILL_SHARED;
@@ -173,7 +180,7 @@ fn check_extra_cd(
     Ok(config)
 }
 
-/// Official `doUpdateExtraCDGroup`: the shared group starts and arms a capture widget's skill.
+/// The shared group starts and arms a capture widget's skill.
 pub(crate) fn on_update_extra_cd(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -186,6 +193,7 @@ pub(crate) fn on_update_extra_cd(
         cd_group: req.cd_group,
         ..WidgetUpdateExtraCDRsp::default()
     };
+
     let config = match check_extra_cd(world, player, req) {
         Ok(config) => config,
         Err(retcode) => {
@@ -197,15 +205,16 @@ pub(crate) fn on_update_extra_cd(
     let data = world.resource::<GameData>().0.clone();
     let shared = CdGroupId(req.cd_group);
     let now = cooldown::now_of(world, player, data.widget(), shared);
-    let cd = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
-    if let Err(retcode) = cooldown::check(&cd, data.widget(), shared, now) {
+    let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
+    if let Err(retcode) = cooldown::check(&cooldowns, data.widget(), shared, now) {
         rsp.cool_data = cool_data(world, player, data.widget(), shared);
         rsp.retcode = retcode.0;
+
         return rsp;
     }
 
     cooldown::start_and_notify(world, player, shared, UseOutcome::Success);
-    // Official starts the group, then refuses a widget that is no capture widget.
+    // The group starts, then a widget that is no capture widget is refused.
     if config.kind != Some(WidgetKind::CaptureAnimal) {
         rsp.retcode = Retcode::FAIL.0;
         return rsp;
@@ -219,7 +228,7 @@ pub(crate) fn on_update_extra_cd(
     rsp
 }
 
-/// The group as the client sees it; nothing for a group without a config row, as official.
+/// The group as the client sees it, Nothing for a group without a config row.
 fn cool_data(
     world: &World,
     player: Entity,
@@ -228,6 +237,7 @@ fn cool_data(
 ) -> Option<WidgetCoolDownData> {
     tables.cd_group(group.0)?;
     let cd = world.get::<Cooldowns>(player)?;
+
     cooldown::to_client(cd, tables, group)
 }
 
@@ -253,8 +263,10 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
+
         apply_use(&mut harness.world, harness.player, plan)
     }
 
@@ -286,10 +298,7 @@ mod tests {
         let off = quick_use(&mut harness);
         let second = changes(&mut harness);
 
-        let attach = WidgetEffect::AttachAbility {
-            group: group.clone(),
-            scope,
-        };
+        let attach = WidgetEffect::AttachAbility { group: group.clone(), scope };
         assert_eq!(on, attach);
         assert_eq!(off, WidgetEffect::DetachAbility { group, scope });
         assert_eq!((first, second), (vec![true], vec![false]));
@@ -331,6 +340,7 @@ mod tests {
             op,
             ..SetWidgetSlotReq::default()
         };
+
         let _: SetWidgetSlotRsp = harness.request(slot(WidgetSlotOp::ATTACH));
         quick_use(&mut harness);
         harness.sent();
@@ -342,6 +352,7 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [detach]);
         assert!(changes(&mut harness).is_empty());
         assert!(harness.state().attached_groups.is_empty());
@@ -366,16 +377,14 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!((toggle, told), (Some(detach), vec![false]));
         assert_eq!(bomb, None);
         assert!(harness.state().attached_groups.contains(&BOMB));
     }
 
     fn lose(harness: &mut Harness, material: ItemId) {
-        let line = ItemCount {
-            item: material,
-            count: 1,
-        };
+        let line = ItemCount { item: material, count: 1 };
         let cost = Cost(vec![line]);
         let reason = ActionReasonType::PLAYER_USE_ITEM;
         let token = item::check_cost(&harness.world, harness.player, &cost, reason).unwrap();
@@ -400,6 +409,7 @@ mod tests {
             group: TOGGLE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!((on, off), (Some(detach), None));
         assert_eq!((first, second), (vec![false], vec![false]));
     }
@@ -420,6 +430,7 @@ mod tests {
             group: "Bomb_Test".to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [detach]);
         assert!(harness.state().attached_groups.is_empty());
     }
@@ -440,9 +451,12 @@ mod tests {
             group: CAPTURE_ABILITY.to_owned(),
             scope: AbilityScope::NoneFilter,
         };
+
         assert_eq!(harness.effects(), [attach]);
+
         let notify = harness.sent_of::<WidgetSlotChangeNotify>();
         let slot = notify[0].slot.clone().unwrap();
+
         assert_eq!(notify[0].op, WidgetSlotOp::DETACH);
         assert_eq!(
             (slot.tag, slot.material_id),
@@ -454,17 +468,21 @@ mod tests {
     #[test]
     fn a_shared_cooldown_arms_the_capture_skill_and_answers_the_group() {
         const PLAYER_TIME_MS: u64 = 771_000_000;
+
         let mut harness = Harness::new();
         harness.give(CAPTURE_NET, 1);
         harness.slot(CAPTURE_NET);
+
         let clock = PausableClock::new(PLAYER_TIME_MS, NOW);
         harness.world.entity_mut(harness.player).insert(clock);
+
         let req = extra_cd(CAPTURE_NET, CAPTURE_SHARED_GROUP);
 
         let armed: WidgetUpdateExtraCDRsp = harness.request(req.clone());
         let again: WidgetUpdateExtraCDRsp = harness.request(req);
 
         assert_eq!(armed.retcode, 0);
+
         let data = armed.cool_data.unwrap();
         assert_eq!(
             (data.id, data.cool_down_time, data.is_success),
@@ -480,9 +498,12 @@ mod tests {
     fn an_extra_cooldown_needs_the_slotted_widget_its_shared_group_and_the_skill_type() {
         let mut harness = Harness::new();
         harness.give(CAPTURE_NET, 1);
+
         let unslotted: WidgetUpdateExtraCDRsp =
             harness.request(extra_cd(CAPTURE_NET, CAPTURE_SHARED_GROUP));
+
         harness.slot(CAPTURE_NET);
+
         let other_widget = extra_cd(TOGGLE, CAPTURE_SHARED_GROUP);
         let own_group = extra_cd(CAPTURE_NET, 22);
         let untyped = WidgetUpdateExtraCDReq {

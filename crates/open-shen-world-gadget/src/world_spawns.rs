@@ -1,4 +1,4 @@
-//! 049's `WorldSpawns` overlay: script-less groups for the blocks the pack has no script for.
+//! The `WorldSpawns` overlay: script-less groups for the blocks the pack has no script for.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -30,6 +30,7 @@ pub fn overlay_groups(
         let Some(groups) = scripts.0.get(&scene_id) else {
             continue;
         };
+
         let scripted: HashSet<BlockId> = groups.entries.values().map(|(block, _)| *block).collect();
         let kept: Vec<(BlockId, BlockGroupEntry, Arc<GroupScript>)> = rows
             .into_iter()
@@ -48,19 +49,11 @@ pub fn overlay_groups(
         let load_mesh = GroupLoadMesh::build(&groups.scene, &members, levels, table, config);
         let groups = kept
             .into_iter()
-            .map(|(block, entry, script)| {
-                (
-                    entry.id,
-                    OverlayGroup {
-                        block,
-                        entry,
-                        script,
-                    },
-                )
-            })
+            .map(|(block, entry, script)| (entry.id, OverlayGroup { block, entry, script }))
             .collect();
         scenes.insert(scene_id, OverlayScene { groups, load_mesh });
     }
+
     OverlayGroups(Arc::new(scenes))
 }
 
@@ -119,10 +112,7 @@ fn script(row: &WorldSpawnRow) -> GroupScript {
         variables: Vec::new(),
         suites: vec![suite],
         suite_disk: BTreeMap::new(),
-        init_config: InitConfig {
-            suite: 1,
-            ..InitConfig::default()
-        },
+        init_config: InitConfig { suite: 1, ..InitConfig::default() },
         garbage_gadgets: Vec::new(),
         monster_pools: Vec::new(),
         pos_follow: BTreeMap::new(),
@@ -241,19 +231,15 @@ mod tests {
             pos: NEAR,
             refresh_id: None,
             spawns: vec![
-                WorldSpawn {
-                    monster_id: Some(HILI),
-                    ..spawn(1)
-                },
-                WorldSpawn {
-                    gadget_id: Some(PLAIN),
-                    ..spawn(2)
-                },
+                WorldSpawn { monster_id: Some(HILI), ..spawn(1) },
+                WorldSpawn { gadget_id: Some(PLAIN), ..spawn(2) },
             ],
         }
     }
 
-    /// Group 7 is block 1's scripted group; `rows` are inserted only when given.
+    /// Group 7 is block 1's scripted group.
+    ///
+    /// `rows` are inserted only when given.
     fn entered(rows: Option<Vec<WorldSpawnRow>>) -> (Harness, Entity) {
         let mut harness = Harness::new(&[(7, NEAR, SCRIPTED)]);
         if let Some(rows) = rows {
@@ -273,6 +259,7 @@ mod tests {
 
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
+
         (harness, scene)
     }
 
@@ -299,10 +286,7 @@ mod tests {
 
     #[test]
     fn an_overlay_group_takes_the_refresh_id_of_its_row() {
-        let refreshing = WorldSpawnRow {
-            refresh_id: Some(1003),
-            ..row(2, 900)
-        };
+        let refreshing = WorldSpawnRow { refresh_id: Some(1003), ..row(2, 900) };
 
         let (harness, scene) = entered(Some(vec![refreshing]));
 
@@ -319,6 +303,7 @@ mod tests {
         for spawn in &mut distant.spawns {
             spawn.pos = far;
         }
+
         let (mut harness, scene) = entered(Some(vec![distant]));
         assert!(harness.group(scene, 900).is_none());
 

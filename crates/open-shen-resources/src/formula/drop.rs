@@ -1,4 +1,4 @@
-//! Official 3.4 `DropUtils::processDropNode` over the drop overlay.
+//! Rolls a drop node over the drop overlay.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -12,13 +12,17 @@ use crate::table::Table;
 
 const MAX_ROLL_COUNT: u32 = 100;
 const MAX_NODE_COUNT: u32 = 99;
-/// Pops, and queue length, before a roll stops; also what ends a cycle at runtime.
+/// Pops, and queue length, before a roll stops.
+///
+/// Also what ends a cycle at runtime.
 const NODE_BUDGET: usize = 999;
 const RANDOM_BY_WEIGHT: u32 = 0;
 const RANDOM_EACH: u32 = 1;
 const EACH_WEIGHT_TOTAL: u32 = 10_000;
 
-/// Official `processDropNode`'s -1 cases; the whole roll is lost, as official drops nothing.
+/// The roll's failure cases.
+///
+/// The whole roll is lost and nothing drops.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DropError {
     #[error("drop {drop}: count {count} is outside 1 to {MAX_ROLL_COUNT}")]
@@ -35,7 +39,9 @@ pub enum DropError {
     },
 }
 
-/// Every item id under `drop` whatever the weights and levels; ids with no row are skipped.
+/// Every item id under `drop` whatever the weights and levels.
+///
+/// Ids with no row are skipped.
 pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
     let mut items = BTreeSet::new();
     let mut seen = BTreeSet::from([drop.0]);
@@ -45,34 +51,35 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
             items.insert(ItemId(id));
             continue;
         }
+
         let Some(row) = pack.drops().drops.get(DropId(id)) else {
             continue;
         };
+
         for entry in &row.entries {
             if seen.insert(entry.id) {
                 pending.push(entry.id);
             }
         }
     }
+
     items
 }
 
-/// Official `checkGrantDropItems`' lines: an item once, else the drop's `max_drop_item_map`.
+/// An item once, else the drop's own maximum per item.
 pub fn max_items(pack: &ResourcePack, drop: DropId) -> Vec<ItemCount> {
     if is_item(pack, drop.0) {
-        return vec![ItemCount {
-            item: ItemId(drop.0),
-            count: 1,
-        }];
+        return vec![ItemCount { item: ItemId(drop.0), count: 1 }];
     }
 
     let most = max_of(pack, drop.0, &mut BTreeMap::new());
+
     most.into_iter()
         .map(|(item, count)| ItemCount { item, count })
         .collect()
 }
 
-/// Official `rewriteMaxDropItemMap`: a weighted row keeps each item's largest pick, levels ignored.
+/// A weighted row keeps each item's largest pick, levels ignored.
 fn max_of(
     pack: &ResourcePack,
     id: u32,
@@ -81,6 +88,7 @@ fn max_of(
     if let Some(most) = memo.get(&id) {
         return most.clone();
     }
+
     // Seeded empty so a cycle the load let through ends here.
     memo.insert(id, BTreeMap::new());
 
@@ -98,6 +106,7 @@ fn max_of(
             *held = (*held).max(node_max);
             continue;
         }
+
         for (item, count) in max_of(pack, entry.id, memo) {
             let count = count.saturating_mul(node_max);
             let held = most.entry(item).or_default();
@@ -108,12 +117,13 @@ fn max_of(
             };
         }
     }
+
     memo.insert(id, most.clone());
 
     most
 }
 
-/// Ids a walk reaches again while still under them, official `checkIsDropTreeHasLoop`'s refusal.
+/// Ids a walk reaches again while still under them.
 pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSet<u32> {
     let children = |id: u32| loop_children(drops, materials, id);
     let mut closing = BTreeSet::new();
@@ -132,6 +142,7 @@ pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSe
                 path.pop();
                 continue;
             };
+
             *at += 1;
 
             if on_path.contains(&child) {
@@ -146,7 +157,7 @@ pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSe
     closing
 }
 
-/// Official's loop check: a material only by its chest drops, then entries that can roll.
+/// A material only by its chest drops, then entries that can roll.
 fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32) -> Vec<u32> {
     if let Some(material) = materials.get(ItemId(id)) {
         return material
@@ -160,6 +171,7 @@ fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32
     let Some(row) = drops.get(DropId(id)) else {
         return Vec::new();
     };
+
     row.entries
         .iter()
         .filter(|entry| entry.weight > 0 && max_count(entry.count) > 0)
@@ -170,12 +182,16 @@ fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32
 fn max_count(range: CountRange) -> u32 {
     match range {
         CountRange::Fixed(count) | CountRange::Uniform(_, count) => count,
-        // Official counts any decimal as floor plus one, `"0.0"` included.
+        // Any decimal counts as floor plus one, `"0.0"` included.
         CountRange::Fractional { floor, .. } => floor + 1,
     }
 }
 
-/// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
+/// Rolls the drop into items in id order.
+///
+/// `below(n)` must be uniform in `0..n`.
+///
+/// Needs the Item, Weapon and Drop areas.
 pub fn roll(
     pack: &ResourcePack,
     drop: DropId,
@@ -186,6 +202,7 @@ pub fn roll(
     if !(1..=MAX_ROLL_COUNT).contains(&count) {
         return Err(DropError::RootCount { drop, count });
     }
+
     let mut dropped: BTreeMap<ItemId, u32> = BTreeMap::new();
     let mut queue = VecDeque::from([(drop.0, count)]);
     let mut pops = 0;
@@ -195,23 +212,29 @@ pub fn roll(
             warn!("drop {drop}: stopped past {NODE_BUDGET} nodes, keeping what was rolled");
             break;
         }
+
         if is_item(pack, id) {
             let held = dropped.entry(ItemId(id)).or_default();
             *held = held.saturating_add(count);
             continue;
         }
+
         let Some(row) = pack.drops().drops.get(DropId(id)) else {
             return Err(DropError::Unknown { drop, id });
         };
+
         if !(1..=MAX_NODE_COUNT).contains(&count) {
             return Err(DropError::NodeCount { drop, id, count });
         }
+
         if !holds_level(row, player_level) {
             continue;
         }
+
         if count > 1 {
             queue.push_back((id, count - 1));
         }
+
         let kept: Vec<&DropEntry> = match row.random_type {
             RANDOM_BY_WEIGHT => pick_by_weight(pack, row, player_level, below)
                 .into_iter()
@@ -222,13 +245,10 @@ pub fn roll(
                 .filter(|entry| below(EACH_WEIGHT_TOTAL) < entry.weight)
                 .collect(),
             random_type => {
-                return Err(DropError::RandomType {
-                    drop,
-                    id,
-                    random_type,
-                });
+                return Err(DropError::RandomType { drop, id, random_type });
             }
         };
+
         for entry in kept {
             let count = entry_count(entry.count, below);
             if count > 0 {
@@ -236,6 +256,7 @@ pub fn roll(
             }
         }
     }
+
     Ok(dropped
         .into_iter()
         .map(|(item, count)| ItemCount { item, count })
@@ -255,7 +276,7 @@ fn holds_level(row: &DropRow, player_level: u32) -> bool {
         && (row.max_level == 0 || player_level <= row.max_level)
 }
 
-/// Official `checkChildDropNode`: an item, or a drop row with entries that holds the level.
+/// An item, or a drop row with entries that holds the level.
 fn is_live_child(pack: &ResourcePack, entry: &DropEntry, player_level: u32) -> bool {
     if is_item(pack, entry.id) {
         return true;
@@ -283,6 +304,7 @@ fn pick_by_weight<'a>(
     if total == 0 {
         return None;
     }
+
     let mut draw = below(total) + 1;
     for entry in live {
         if draw <= entry.weight {
@@ -290,6 +312,7 @@ fn pick_by_weight<'a>(
         }
         draw -= entry.weight;
     }
+
     None
 }
 
@@ -348,6 +371,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {
             materials: Table::from_rows(
@@ -361,37 +385,31 @@ mod tests {
             .unwrap(),
             reliquaries: Table::from_rows(
                 "ReliquaryExcelConfigData.json",
-                vec![ReliquaryRow {
-                    id: ItemId(RELIC),
-                    ..ReliquaryRow::default()
-                }],
+                vec![ReliquaryRow { id: ItemId(RELIC), ..ReliquaryRow::default() }],
             )
             .unwrap(),
             furniture: Table::from_rows(
                 "HomeWorldFurnitureExcelConfigData.json",
-                vec![FurnitureRow {
-                    id: ItemId(CHAIR),
-                    ..FurnitureRow::default()
-                }],
+                vec![FurnitureRow { id: ItemId(CHAIR), ..FurnitureRow::default() }],
             )
             .unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_weapon(WeaponTables {
             weapons: Table::from_rows(
                 "WeaponExcelConfigData.json",
-                vec![WeaponRow {
-                    id: ItemId(BLADE),
-                    ..WeaponRow::default()
-                }],
+                vec![WeaponRow { id: ItemId(BLADE), ..WeaponRow::default() }],
             )
             .unwrap(),
             ..WeaponTables::default()
         });
+
         pack.set_drops(DropTables {
             drops: Table::from_rows("Server/DropTable.json", drops).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -420,8 +438,10 @@ mod tests {
                 self.asked.push(n);
                 let draw = self.draws.pop_front().expect("a scripted draw left");
                 assert!(draw < n, "draw {draw} is not below {n}");
+
                 draw
             };
+
             roll(pack, DropId(drop), count, level, &mut below)
         }
     }
@@ -429,10 +449,7 @@ mod tests {
     fn items(list: &[(u32, u32)]) -> Result<Vec<ItemCount>, DropError> {
         Ok(list
             .iter()
-            .map(|&(item, count)| ItemCount {
-                item: ItemId(item),
-                count,
-            })
+            .map(|&(item, count)| ItemCount { item: ItemId(item), count })
             .collect())
     }
 
@@ -447,6 +464,7 @@ mod tests {
         let mut first = Script::new(&[29]);
         assert_eq!(first.roll(&pack, 1, 1, 1), items(&[(MORA, 100)]));
         assert_eq!(first.asked, [100]);
+
         let mut second = Script::new(&[30]);
         assert_eq!(second.roll(&pack, 1, 1, 1), items(&[(ORE, 2)]));
     }
@@ -474,6 +492,7 @@ mod tests {
             min_level: 30,
             ..row(3, RANDOM_EACH, vec![fixed(FINE_ORE, 1, EACH_WEIGHT_TOTAL)])
         };
+
         let pack = pack(vec![
             row(
                 1,
@@ -486,6 +505,7 @@ mod tests {
         let mut low = Script::new(&[0]);
         assert_eq!(low.roll(&pack, 1, 1, 20), items(&[(ORE, 1)]));
         assert_eq!(low.asked, [50]);
+
         let mut at_level = Script::new(&[0, 0]);
         assert_eq!(at_level.roll(&pack, 1, 1, 30), items(&[(FINE_ORE, 1)]));
         assert_eq!(at_level.asked, [100, EACH_WEIGHT_TOTAL]);
@@ -562,15 +582,10 @@ mod tests {
             RANDOM_EACH,
             vec![fixed(MORA, 1, 10_000), fixed(9, 1, 10_000)],
         )]);
-        let missing = DropError::Unknown {
-            drop: DropId(404),
-            id: 404,
-        };
+        let missing = DropError::Unknown { drop: DropId(404), id: 404 };
         assert_eq!(Script::new(&[]).roll(&pack, 404, 1, 1), Err(missing));
-        let dangling = DropError::Unknown {
-            drop: DropId(1),
-            id: 9,
-        };
+
+        let dangling = DropError::Unknown { drop: DropId(1), id: 9 };
         assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(dangling));
     }
 
@@ -578,10 +593,7 @@ mod tests {
     fn a_count_outside_one_to_one_hundred_ends_the_roll_with_an_error() {
         let pack = pack(vec![row(1, RANDOM_EACH, vec![fixed(MORA, 1, 10_000)])]);
         for count in [0, 101] {
-            let error = DropError::RootCount {
-                drop: DropId(1),
-                count,
-            };
+            let error = DropError::RootCount { drop: DropId(1), count };
             assert_eq!(Script::new(&[]).roll(&pack, 1, count, 1), Err(error));
         }
     }
@@ -592,11 +604,7 @@ mod tests {
             row(1, RANDOM_EACH, vec![fixed(2, 100, 10_000)]),
             row(2, RANDOM_EACH, vec![fixed(ORE, 1, 10_000)]),
         ]);
-        let error = DropError::NodeCount {
-            drop: DropId(1),
-            id: 2,
-            count: 100,
-        };
+        let error = DropError::NodeCount { drop: DropId(1), id: 2, count: 100 };
         assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 1), Err(error));
     }
 
@@ -610,20 +618,13 @@ mod tests {
             ),
             row(2, 7, vec![fixed(ORE, 1, 10_000)]),
         ]);
-        let error = DropError::RandomType {
-            drop: DropId(1),
-            id: 2,
-            random_type: 7,
-        };
+        let error = DropError::RandomType { drop: DropId(1), id: 2, random_type: 7 };
         assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(error));
     }
 
     #[test]
     fn a_fractional_count_range_rounds_up_with_its_fraction_out_of_ten_thousand() {
-        let range = CountRange::Fractional {
-            floor: 1,
-            up_weight: 4000,
-        };
+        let range = CountRange::Fractional { floor: 1, up_weight: 4000 };
         let pack = pack(vec![row(1, RANDOM_EACH, vec![entry(ORE, range, 10_000)])]);
 
         let mut up = Script::new(&[0, 3999]);
@@ -682,6 +683,7 @@ mod tests {
                 vec![fixed(RELIC, 1, 0), fixed(1, 1, 1)],
             )
         };
+
         let pack = pack(vec![
             row(1, RANDOM_EACH, vec![fixed(MORA, 1, 0), fixed(2, 1, 10_000)]),
             row(
@@ -696,6 +698,7 @@ mod tests {
             reachable.into_iter().collect::<Vec<_>>(),
             [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
+
         assert!(reachable_items(&pack, DropId(404)).is_empty());
     }
 
@@ -713,14 +716,7 @@ mod tests {
                 vec![
                     fixed(ORE, 3, 1),
                     entry(ORE, CountRange::Uniform(1, 4), 1),
-                    entry(
-                        MORA,
-                        CountRange::Fractional {
-                            floor: 1,
-                            up_weight: 1,
-                        },
-                        1,
-                    ),
+                    entry(MORA, CountRange::Fractional { floor: 1, up_weight: 1 }, 1),
                 ],
             ),
             row(
@@ -751,6 +747,7 @@ mod tests {
     fn cycles_with(drops: Vec<DropRow>, materials: Vec<MaterialRow>) -> Vec<u32> {
         let drops = Table::from_rows("Server/DropTable.json", drops).unwrap();
         let materials = Table::from_rows("MaterialExcelConfigData.json", materials).unwrap();
+
         cycles(&drops, &materials).into_iter().collect()
     }
 
@@ -800,16 +797,7 @@ mod tests {
 
     #[test]
     fn only_entries_that_can_roll_close_a_cycle() {
-        let decimal = |id, up_weight| {
-            entry(
-                id,
-                CountRange::Fractional {
-                    floor: 0,
-                    up_weight,
-                },
-                1,
-            )
-        };
+        let decimal = |id, up_weight| entry(id, CountRange::Fractional { floor: 0, up_weight }, 1);
         let drops = vec![
             row(1, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(1, 1, 0)]),
             row(2, RANDOM_EACH, vec![fixed(2, 0, 1)]),
@@ -838,10 +826,7 @@ mod tests {
             row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
             row(2, RANDOM_EACH, vec![fixed(1, 1, 1)]),
         ];
-        let materials = vec![MaterialRow {
-            id: ItemId(2),
-            ..MaterialRow::default()
-        }];
+        let materials = vec![MaterialRow { id: ItemId(2), ..MaterialRow::default() }];
 
         assert!(cycles_with(drops, materials).is_empty());
     }

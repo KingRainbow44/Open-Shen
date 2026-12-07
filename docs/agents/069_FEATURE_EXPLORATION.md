@@ -1923,7 +1923,7 @@ Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
 `the_newer_plays_store_their_vars_in_range_and_sync_them`,
 `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
 `regional_plays_save_the_own_vars_and_the_last_play_only`; 017's
-`the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`,
+`the_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`,
 `a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`,
 `an_unknown_var_type_is_refused`, `the_newer_plays_read_their_type_and_var_ids`,
 `an_unknown_play_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`. The seam's
@@ -3653,7 +3653,7 @@ None.
   `an_item_naming_an_unknown_var_or_no_amount_changes_nothing`,
   `a_newer_var_item_adds_only_while_its_play_is_held`; world-ability
   `a_var_type_newer_than_3_4_reaches_the_hooks`, `an_unknown_var_type_changes_nothing`; resources
-  `a_var_is_found_by_its_official_name_and_an_unknown_name_is_none`. The `MoonFatigue` check
+  `a_var_is_found_by_its_name_and_an_unknown_name_is_none`. The `MoonFatigue` check
   under FEA-176 now takes two gadgets, each adding 60 once.
 - [12-02-2026] `feat/resources-fish-drop-bonus-schedule` (FEA-318): a caught fish whose row lists
   no drop id pays its optional `Server/FishDrop.json` row (018) as its drops, after the reward and

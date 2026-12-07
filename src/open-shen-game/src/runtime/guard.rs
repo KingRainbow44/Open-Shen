@@ -5,7 +5,9 @@ use std::time::Duration;
 use open_shen_proto::MessageKind;
 use tokio::time::Instant;
 
-/// Requests the client waits on behind a loading screen; a panic in one kicks the session.
+/// Requests the client waits on behind a loading screen.
+///
+/// A panic in one kicks the session.
 const KICK_ON_PANIC: [MessageKind; 5] = [
     MessageKind::PlayerLoginReq,
     MessageKind::EnterSceneReadyReq,
@@ -28,7 +30,9 @@ pub(crate) fn panic_message(payload: &(dyn Any + Send)) -> &str {
     }
 }
 
-/// Panics inside a sliding window; the world stops once `limit` of them land in it.
+/// Panics inside a sliding window.
+///
+/// The world stops once `limit` of them land in it.
 pub(crate) struct PanicWindow {
     limit: u32,
     window: Duration,
@@ -37,11 +41,7 @@ pub(crate) struct PanicWindow {
 
 impl PanicWindow {
     pub(crate) fn new(limit: u32, window: Duration) -> Self {
-        Self {
-            limit,
-            window,
-            recent: VecDeque::new(),
-        }
+        Self { limit, window, recent: VecDeque::new() }
     }
 
     /// True once this panic makes `limit` within the window.
@@ -52,6 +52,7 @@ impl PanicWindow {
             self.recent.pop_front();
         }
         self.recent.push_back(now);
+
         self.recent.len() >= self.limit as usize
     }
 }
@@ -142,10 +143,12 @@ mod tests {
             world.init_resource::<Heard>();
             world.init_resource::<Runs>();
         });
+
         registrar.on_request(ping_panics);
         registrar.on_request(enter_panics);
         registrar.on_event(heard);
         registrar.tick(tick_systems);
+
         registrar.finish().unwrap()
     }
 
@@ -155,10 +158,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_panicking_handler_does_not_stop_the_world() {
-        let config = RuntimeConfig {
-            panic_limit: 2,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 2, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
@@ -238,6 +238,7 @@ mod tests {
         for _ in 0..2 {
             assert!(world.run(|_| panic!("call")).await.is_err());
         }
+
         tokio::time::sleep(Duration::from_secs(61)).await;
         assert!(world.run(|_| panic!("call")).await.is_err());
         assert!(world.run(|cx| cx.key()).await.is_ok());
@@ -277,6 +278,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         assert!(env.sessions.route(gate.key(7)).is_none());
         let attached = world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
         assert!(!attached);
@@ -286,10 +288,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_panic_in_another_request_leaves_the_session_open() {
-        let config = RuntimeConfig {
-            panic_limit: 10,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 10, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;

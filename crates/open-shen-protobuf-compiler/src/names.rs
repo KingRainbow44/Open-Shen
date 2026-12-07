@@ -1,6 +1,8 @@
 use heck::{ToShoutySnakeCase, ToSnakeCase, ToUpperCamelCase};
 
-/// `_AkaFesDetailInfo` is `AkaFesDetailInfo`; only one leading `_` is a marker.
+/// `_AkaFesDetailInfo` is `AkaFesDetailInfo`.
+///
+/// Only one leading `_` is a marker.
 pub(crate) fn strip_marker(name: &str) -> &str {
     name.strip_prefix('_').unwrap_or(name)
 }
@@ -45,6 +47,7 @@ pub(crate) fn enum_constant(enum_name: &str, value_name: &str) -> String {
         Some(rest) if rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') => rest,
         _ => value_name,
     };
+
     identifier(stripped.to_owned())
 }
 

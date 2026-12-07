@@ -23,9 +23,9 @@ use open_shen_types::{
     SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 
+use crate::PLUGIN;
 use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
 use crate::authority::AuthorityRule;
-use crate::enter::ScenePresence;
 use crate::enter::handlers::{
     on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
 };
@@ -34,6 +34,7 @@ use crate::enter::{
     Arrival, ArrivalFrom, LoginEnter, LoginEnterKind, Resolved, TransferDest, TransferReason,
     TransferStart, begin_arrival, begin_login_enter, begin_transfer, resolve,
 };
+use crate::enter::{Entering, ScenePresence};
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
     AvatarOutOfBounds, AvatarSwitched, ClimateAreaChanged, ClimateAreaEntered, ClimateChanged,
@@ -78,30 +79,42 @@ pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
 pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
 pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
-/// Removes `COND_TAG`; with `NIGHT` the one subgroup of series 1, and its initial tag.
+/// Removes `COND_TAG`.
+///
+/// With `NIGHT` the one subgroup of series 1, and its initial tag.
 pub(crate) const DAY: LevelTagId = LevelTagId(2);
-/// Series 2 with `CLEAR`, its initial tag; neither touches a scene tag.
+/// Series 2 with `CLEAR`, its initial tag.
+///
+/// Neither touches a scene tag.
 pub(crate) const RAIN: LevelTagId = LevelTagId(3);
 pub(crate) const CLEAR: LevelTagId = LevelTagId(4);
-/// Scene 3's, in no series; removes `COND_TAG`.
+/// Scene 3's, in no series, removes `COND_TAG`.
 pub(crate) const SERIESLESS: LevelTagId = LevelTagId(5);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
 pub(crate) const SUB_AREA: u32 = 5;
 /// Scene 5's, shaped like `AREA`, so only the scene refuses it.
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
-/// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
+/// Scene 3's level 1 area with no polygon.
+///
+/// `AREA`'s is a 20 m square around the born point.
 pub(crate) const UNSHAPED_AREA: u32 = 7;
-/// Scene 3's level 1 area in no city; every other level 1 area is in one.
+/// Scene 3's level 1 area in no city.
+///
+/// Every other level 1 area is in one.
 pub(crate) const CITYLESS_AREA: u32 = 8;
-/// Scene 3, raining and closed by default; `LOCKED_WORLD_WEATHER` is scene 5's.
+/// Scene 3, raining and closed by default.
+///
+/// `LOCKED_WORLD_WEATHER` is scene 5's.
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
 pub(crate) const DUNGEON_WEATHER: WeatherAreaId = WeatherAreaId(3);
 pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
 /// `RAINY`'s second height area, above `RAINY_TOP`, so opening `RAINY` alone leaves it shut.
 pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
-/// Scene 3's, `Cold` (1) by config; `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
+/// Scene 3's, `Cold` (1) by config.
+///
+/// `DUNGEON_CLIMATE_AREA` is the dungeon's, `ColdMonster` (3).
 pub(crate) const CLIMATE_AREA: u32 = 2;
 pub(crate) const DUNGEON_CLIMATE_AREA: u32 = 1;
 /// Scene 3's `HotMonster` (4) area, over `CLIMATE_AREA`'s far corner.
@@ -235,6 +248,7 @@ fn pack() -> ResourcePack {
         tran_rot: Vec3::new(0.0, 90.0, 0.0),
         ..ScenePoint::default()
     };
+
     let jump = ScenePoint {
         kind: ScenePointKind::PersonalSceneJumpPoint,
         pos: Vec3::new(10.0, 0.0, 10.0),
@@ -242,17 +256,20 @@ fn pack() -> ResourcePack {
         tran_scene_id: DUNGEON,
         ..ScenePoint::default()
     };
+
     let entry = ScenePoint {
         kind: ScenePointKind::DungeonEntry,
         pos: Vec3::new(40.0, 0.0, 40.0),
         ..ScenePoint::default()
     };
+
     let portal = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
         trans_type: TransPointType::Portal,
         pos: Vec3::new(5.0, 0.0, 5.0),
         ..ScenePoint::default()
     };
+
     let points = ScenePoints {
         points: [
             (WAYPOINT, waypoint),
@@ -262,14 +279,17 @@ fn pack() -> ResourcePack {
         ]
         .into(),
     };
+
     let dungeon_waypoint = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
         unlocked: true,
         ..ScenePoint::default()
     };
+
     let dungeon_points = ScenePoints {
         points: [(DUNGEON_WAYPOINT, dungeon_waypoint)].into(),
     };
+
     let tag = |id, scene_id, is_default_valid, cond: &str| SceneTagRow {
         id,
         scene_id,
@@ -284,6 +304,7 @@ fn pack() -> ResourcePack {
             .collect(),
         is_skip_loading: true,
     };
+
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
         tag(
@@ -308,6 +329,7 @@ fn pack() -> ResourcePack {
         area_id2,
         ..Default::default()
     };
+
     let areas = vec![
         area(1, SceneId(3), WorldAreaType::Level1, AREA, 0),
         area(2, SceneId(3), WorldAreaType::Level2, AREA, SUB_AREA),
@@ -316,22 +338,18 @@ fn pack() -> ResourcePack {
         area(5, SceneId(3), WorldAreaType::Level1, CITYLESS_AREA, 0),
     ];
     let cities = vec![
-        CityRow {
-            city_id: 1,
-            area_id_vec: vec![AREA, UNSHAPED_AREA],
-        },
-        CityRow {
-            city_id: 2,
-            area_id_vec: vec![LOCKED_WORLD_AREA],
-        },
+        CityRow { city_id: 1, area_id_vec: vec![AREA, UNSHAPED_AREA] },
+        CityRow { city_id: 2, area_id_vec: vec![LOCKED_WORLD_AREA] },
     ];
     let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
     let shape = |area| {
         let road_points = road_points.clone();
         let level1 = [(area, AreaPolygon { road_points })].into();
+
         WorldAreaShapes { level1 }
     };
+
     let level_tag = |id: LevelTagId, add: &[SceneTagId], remove: &[SceneTagId]| LevelTagRow {
         id: id.0,
         scene_id: SceneId(3),
@@ -340,6 +358,7 @@ fn pack() -> ResourcePack {
         load_dynamic_group_list: vec![GroupId(133_003_001)],
         ..LevelTagRow::default()
     };
+
     let level_tags = vec![
         level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),
         level_tag(DAY, &[], &[COND_TAG]),
@@ -355,6 +374,7 @@ fn pack() -> ResourcePack {
         initial_level_tag_id_list: vec![tags[1].0],
         ..LevelTagGroupsRow::default()
     };
+
     let level_tag_groups = vec![series(1, [NIGHT, DAY]), series(2, [RAIN, CLEAR])];
     let weather = |area: WeatherAreaId, scene_id, default_climate: &str| WeatherRow {
         area_id: area.0,
@@ -364,15 +384,18 @@ fn pack() -> ResourcePack {
         default_climate: default_climate.to_owned(),
         ..WeatherRow::default()
     };
+
     let rainy = WeatherRow {
         max_height: Some(RAINY_TOP),
         template_name: WEATHER_TEMPLATE.to_owned(),
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
+
     let rainy_above = WeatherRow {
         area_id: RAINY_ABOVE.0,
         ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
     };
+
     let template = |weather_type: &str, rain_prob, snow_prob| WeatherTemplateRow {
         template_name: WEATHER_TEMPLATE.to_owned(),
         weather_type: weather_type.to_owned(),
@@ -380,6 +403,7 @@ fn pack() -> ResourcePack {
         snow_prob,
         ..WeatherTemplateRow::default()
     };
+
     let weather_templates = vec![
         template("CLIMATE_RAIN", 0.0, 1.0),
         template("CLIMATE_SNOW", 1.0, 0.0),
@@ -406,9 +430,8 @@ fn pack() -> ResourcePack {
         bottom: -100.0,
         ..WeatherAreaShape::default()
     };
-    let rainy_areas = WeatherAreaShapes {
-        areas: [(RAINY.0 + 100, rainy_shape)].into(),
-    };
+
+    let rainy_areas = WeatherAreaShapes { areas: [(RAINY.0 + 100, rainy_shape)].into() };
     let mut point_arrays = ScenePointArrays::default();
     point_arrays
         .insert("scene3_point_array.json", SceneId(3), vec![route_array()])
@@ -442,25 +465,30 @@ fn pack() -> ResourcePack {
         .into(),
         ..SceneTables::default()
     });
+
     let speed = ConstValueRow {
         name: "CONST_VALUE_MOVE_SPEED_CHECK_PARAM".to_owned(),
         value: ["1000", "40", "40", "40", "40", "40"]
             .map(str::to_owned)
             .to_vec(),
     };
+
     let init_time = ConstValueRow {
         name: "CONST_VALUE_INIT_GAME_TIME".to_owned(),
         value: ["7.31", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+
     let weather_interval = ConstValueRow {
         name: "CONST_VALUE_WEATHER_INTERVAL".to_owned(),
         value: ["8", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+
     let level = |name: &str| (name.to_owned(), LevelEntity::default());
     pack.set_ability(AbilityTables {
         level_entities: [level(DUNGEON_LEVEL), level(EXTRA_LEVEL)].into(),
         ..AbilityTables::default()
     });
+
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows(
             "ConstValueExcelConfigData.json",
@@ -469,6 +497,7 @@ fn pack() -> ResourcePack {
         .unwrap(),
         ..ItemTables::default()
     });
+
     pack
 }
 
@@ -496,12 +525,14 @@ fn route_array() -> PointArray {
 fn weather_cell(_: &World, _: SceneId, pos: Vec2) -> Option<MeshCell> {
     let low = Vec2::new((pos.x / 20.0).floor() * 20.0, (pos.y / 20.0).floor() * 20.0);
     let high = Vec2::new(low.x + 20.0, low.y + 20.0);
+
     Some(MeshCell { low, high })
 }
 
 fn registry() -> Arc<Registry> {
     let mut registrar = Registrar::new();
-    registrar.add(crate::PLUGIN).add(RECORDER);
+    registrar.add(PLUGIN).add(RECORDER);
+
     Arc::new(registrar.finish().unwrap())
 }
 
@@ -513,15 +544,18 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
+
     let preset = |world: &mut World| {
         world.insert_resource(seed_table());
         let points = [(Arc::from(DUMMY_POINT), dummy_point())].into();
         world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
     };
+
     let mut parts = registry.new_world(&init, &preset);
     parts
         .world
         .insert_resource(WeatherCells(Some(weather_cell)));
+
     (parts.world, parts.tick, parts.react)
 }
 
@@ -537,6 +571,7 @@ pub(crate) fn harness() -> Harness {
         react,
         unread: Vec::new(),
     };
+
     let owner = restore_player(
         &mut harness.world,
         harness.registry.persist(),
@@ -548,6 +583,7 @@ pub(crate) fn harness() -> Harness {
     harness
         .registry
         .run_player_hooks(&mut harness.world, PlayerPhase::Spawned, owner);
+
     harness
 }
 
@@ -580,6 +616,7 @@ impl Harness {
     pub fn add_player(&mut self, uid: Uid) -> Entity {
         let player = spawn_player(&mut self.world, uid).unwrap();
         self.run_spawned(player);
+
         player
     }
 
@@ -615,16 +652,14 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AvatarId(10000007),
-            },
+            Avatar { avatar_id: AvatarId(10000007) },
             AvatarSceneInfo(info),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { avatars: vec![avatar], current: avatar });
         place_player(&mut self.world, player, scene, pos, Vec3::ZERO);
         let avatar = self.spawn(
             Some(avatar),
@@ -639,6 +674,7 @@ impl Harness {
             .entity_mut(avatar)
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
         activate_view(&mut self.world, player, None);
+
         avatar
     }
 
@@ -659,12 +695,12 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AvatarId(10000000 + n),
-            },
+            Avatar { avatar_id: AvatarId(10000000 + n) },
             AvatarSceneInfo(info),
         ));
+
         avatar
     }
 
@@ -672,10 +708,10 @@ impl Harness {
     pub fn give_team(&mut self, uid: Uid) -> Vec<Entity> {
         let avatars = vec![self.team_avatar(uid, 1), self.team_avatar(uid, 2)];
         let player = self.player(uid);
-        self.world.entity_mut(player).insert(ActiveTeam {
-            avatars: avatars.clone(),
-            current: avatars[0],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { avatars: avatars.clone(), current: avatars[0] });
+
         avatars
     }
 
@@ -691,7 +727,7 @@ impl Harness {
     fn token(&self, uid: Uid) -> u32 {
         let player = self.player(uid);
         self.world
-            .get::<crate::enter::Entering>(player)
+            .get::<Entering>(player)
             .map_or(0, |entering| entering.token.0)
     }
 
@@ -703,6 +739,7 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         assert_eq!(
             on_enter_scene_ready(&mut self.world, &ctx, ready).retcode,
             0
@@ -711,6 +748,7 @@ impl Harness {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         assert_eq!(on_scene_init_finish(&mut self.world, &ctx, init).retcode, 0);
         self.settle();
     }
@@ -723,11 +761,13 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         assert_eq!(on_enter_scene_done(&mut self.world, &ctx, done).retcode, 0);
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         assert_eq!(on_post_enter_scene(&mut self.world, &ctx, post).retcode, 0);
         self.settle();
     }
@@ -737,11 +777,10 @@ impl Harness {
         self.set_layout(SceneId(3), layout());
         self.give_team(uid);
         let player = self.player(uid);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         self.ready_and_init(uid);
+
         player
     }
 
@@ -749,6 +788,7 @@ impl Harness {
     pub fn arrive_until_init(&mut self, uid: Uid) -> Entity {
         let player = self.arrive(uid);
         self.ready_and_init(uid);
+
         player
     }
 
@@ -758,12 +798,11 @@ impl Harness {
         self.give_team(uid);
         let player = self.player(uid);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: SceneId(3),
-            },
+            dest: TransferDest::Born { scene_id: SceneId(3) },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut self.world, player, arrival).unwrap();
 
         player
@@ -777,6 +816,7 @@ impl Harness {
     pub fn entered_owner(&mut self) -> Entity {
         let owner = self.initialized_owner();
         self.done_and_post(self.owner);
+
         owner
     }
 
@@ -807,18 +847,13 @@ impl Harness {
         let spec = SpawnSpec {
             scene,
             category,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility,
             authority,
             id: SpawnId::Allocate,
         };
-        let vision = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::MEET, param: 0 };
+
         spawn_entities(&mut self.world, vec![(target, spec)], vision).unwrap()[0]
     }
 
@@ -841,6 +876,7 @@ impl Harness {
             state,
             ..MotionInfo::default()
         };
+
         let entry = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: id,
@@ -851,10 +887,12 @@ impl Harness {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let msg = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         self.invoke(uid, msg);
     }
 
@@ -869,7 +907,9 @@ impl Harness {
         self.walk(uid, avatar, then, MotionState::RUN);
     }
 
-    /// Takes the messages of kind `M` pushed so far; other kinds wait for their own call.
+    /// Takes the messages of kind `M` pushed so far.
+    ///
+    /// Other kinds wait for their own call.
     pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);
@@ -877,6 +917,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {
@@ -937,6 +978,7 @@ impl Harness {
             WorldRole::Owner,
         )
         .unwrap();
+
         Restored { world, player }
     }
 }
@@ -959,6 +1001,7 @@ fn climate(areas: &[(u32, u32, f32)]) -> ClimateAreaTypes {
     let square = |low: f32| {
         let high = low + 100.0;
         let corners = [(low, low), (high, low), (high, high), (low, high)];
+
         ClimateAreaShape {
             polygon: AreaPolygon {
                 road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),

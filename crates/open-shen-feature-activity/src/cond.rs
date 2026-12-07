@@ -1,4 +1,4 @@
-//! Cond groups: official `BaseActivity::checkCondIsMeet`, `checkCondVecIsMeet` and `updateCond`.
+//! Cond groups: meet checks and updates.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -39,7 +39,9 @@ const DAYS_GREAT_EQUAL_GLOBAL_UNITY: &str = "NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL_
 const SCORE_REACH: &str = "NEW_ACTIVITY_COND_SCORE_REACH";
 const REGISTER_DAYS_LESS_EQUAL: &str = "NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL";
 
-/// What one player's conds read; quest and watcher reads come in as closures over the world.
+/// What one player's conds read.
+///
+/// Quest and watcher reads come in as closures over the world.
 pub struct CondCtx<'a> {
     pub now: UnixMillis,
     pub rules: DailyRules,
@@ -48,17 +50,17 @@ pub struct CondCtx<'a> {
     pub record: &'a ActivityRecord,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub quest_var: &'a dyn Fn(u32) -> i32,
-    /// A bundle finished under the record's activity, 069's finished set.
+    /// A bundle finished under the record's activity, the group link's finished set.
     pub bundle_finished: &'a dyn Fn(u32) -> bool,
-    /// 069's plays: official `isPlayFinish`, then `isRegionSearchFinish` of a play's search.
+    /// The plays: whether a play is finished, then the region search of a play's search.
     pub play_finished: &'a dyn Fn(u32) -> bool,
     pub search_finished: &'a dyn Fn(u32, u32) -> bool,
-    /// 071's scene play of the id, still in its activated phase.
+    /// The mp play's scene play of the id, still in its activated phase.
     pub scene_play_activated: &'a dyn Fn(u32) -> bool,
 }
 
 impl CondCtx<'_> {
-    /// Official `getDayIndexAfterStart`: 1 on the reset day of `since`, 0 before it.
+    /// 1 on the reset day of `since`, 0 before it.
     fn day_index(&self, since: UnixMillis) -> i64 {
         if self.now < since {
             return 0;
@@ -73,7 +75,9 @@ impl CondCtx<'_> {
     }
 }
 
-/// `None` when the base does not know the cond type; the kind's hook is asked next.
+/// `None` when the base does not know the cond type.
+///
+/// The kind's hook is asked next.
 pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
     use NewActivityCondType as Cond;
 
@@ -82,6 +86,7 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
         let mut ids = item.params.iter().map(|param| param.trim().parse::<u32>());
         !item.params.is_empty() && ids.all(|id| id.is_ok_and(test))
     };
+
     let record = ctx.record;
     let held = match &item.cond_type {
         TypeName::Known(Cond::TimeGreater) => {
@@ -113,6 +118,7 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
             let (Some(key), Some(value)) = (key, item.param(1)) else {
                 return Some(false);
             };
+
             i64::from((ctx.quest_var)(key)) == value
         }
         TypeName::Known(Cond::GroupBundleFinished) => {
@@ -153,7 +159,7 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
     Some(held)
 }
 
-/// Official `checkCondVecIsMeet`: the cond's state first, then its items, under `condComb`.
+/// The cond's state first, then its items, under `condComb`.
 pub fn eval_group(
     row: &ActivityCondRow,
     ctx: &CondCtx,
@@ -162,6 +168,7 @@ pub fn eval_group(
     if !ctx.record.is_open() {
         return false;
     }
+
     let state = match (
         ctx.record.cond_overrides.get(&ActivityCondId(row.cond_id)),
         row.default_state,
@@ -171,6 +178,7 @@ pub fn eval_group(
         // No server row: active, except on OR rows, which it would always meet.
         (None, None) => row.cond_comb != LogicType::Or,
     };
+
     let mut holds = vec![state];
     for item in &row.items {
         let held = eval_item(item, ctx).or_else(|| kind_hook(item));
@@ -183,7 +191,7 @@ pub fn eval_group(
     row.cond_comb.eval(&holds)
 }
 
-/// Official `updateCond`: a cond is only `Expired` after `Met`, and a meet-once one stays so.
+/// A cond is only `Expired` after `Met`, and a meet-once one stays so.
 pub(crate) fn next_state(state: CondState, holds: bool, only_meet_once: bool) -> CondState {
     match (state, holds) {
         (CondState::Expired, true) if only_meet_once => CondState::Expired,
@@ -193,11 +201,14 @@ pub(crate) fn next_state(state: CondState, holds: bool, only_meet_once: bool) ->
     }
 }
 
-/// Re-evaluates every cond of every open record; each changed record sends its cond lists.
+/// Re-evaluates every cond of every open record.
+///
+/// Each changed record sends its cond lists.
 pub fn update_conds(world: &mut World, player: Entity) {
     let Some(activities) = world.get::<Activities>(player) else {
         return;
     };
+
     let open: Vec<ActivityId> = activities
         .records
         .iter()
@@ -226,7 +237,7 @@ pub(crate) fn update_record_conds(
     apply_changes(world, player, activity, &changes, notify)
 }
 
-/// Official `settle`'s `internalUpdateAllConds`: the activity finished, so each met cond expires.
+/// Settling updates every cond: the activity finished, so each met cond expires.
 pub(crate) fn expire_record_conds(
     world: &mut World,
     player: Entity,
@@ -237,7 +248,7 @@ pub(crate) fn expire_record_conds(
     apply_changes(world, player, activity, &changes, notify);
 }
 
-/// Stores each change, emits it, runs its execs, then notifies; false when there is none.
+/// Stores each change, emits it, runs its execs, then notifies, false when there is none.
 fn apply_changes(
     world: &mut World,
     player: Entity,
@@ -252,24 +263,24 @@ fn apply_changes(
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;
     };
+
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return false;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return false;
     };
+
     for &(cond, state) in changes {
         record.conds.insert(cond, state);
     }
+
     for &(cond_id, state) in changes {
-        let changed = ActivityCondChanged {
-            uid,
-            activity_id: activity,
-            cond_id,
-            state,
-        };
+        let changed = ActivityCondChanged { uid, activity_id: activity, cond_id, state };
         emit(world, changed);
     }
+
     cond_exec::run_changed(world, player, activity, changes);
     if notify == Notify::Send {
         send_cond_lists(world, player, activity);
@@ -278,7 +289,7 @@ fn apply_changes(
     true
 }
 
-/// Official `notifyCondIdLists`, read after the execs, which can move conds and sales.
+/// The cond id lists, read after the execs, which can move conds and sales.
 fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
@@ -305,7 +316,7 @@ fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// `Finished` is official `checkCondVecIsMeet` on a finished activity: no cond holds.
+/// `Finished` is the vector check on a finished activity: no cond holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
     Live,
@@ -323,12 +334,14 @@ fn evaluate(
     let Some(row) = tables.activities.get(activity.0) else {
         return Vec::new();
     };
+
     let Some(record) = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
     else {
         return Vec::new();
     };
+
     let kind = kind_of(world, &row.activity_type);
     let hook = |item: &ActivityCondItem| (kind.cond)(world, player, activity, item);
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
@@ -341,9 +354,11 @@ fn evaluate(
             let Some(cond_row) = tables.conds.get(id.0) else {
                 continue;
             };
+
             if live && away && reads_own_world(cond_row) {
                 continue;
             }
+
             let holds = live && eval_group(cond_row, ctx, &hook);
             let old = record.conds.get(&id).copied().unwrap_or(CondState::Unmet);
             let new = next_state(old, holds, cond_row.is_only_meet_once);
@@ -351,11 +366,12 @@ fn evaluate(
                 changes.push((id, new));
             }
         }
+
         changes
     })
 }
 
-/// 069's world-owner parts, which these items read, load only in the player's own world.
+/// The group link's world-owner parts, which these items read, load only in the player's own world.
 pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -363,7 +379,7 @@ pub(crate) fn in_own_world(world: &World, player: Entity) -> bool {
         .is_some_and(|uid| uid.0 == owner)
 }
 
-/// Owner-only 069 parts: a guest's world has none, so these conds hold until home.
+/// Owner-only group link parts: a guest's world has none, so these conds hold until home.
 fn reads_own_world(row: &ActivityCondRow) -> bool {
     use NewActivityCondType as Cond;
 
@@ -413,12 +429,15 @@ pub(crate) fn with_ctx<R>(
     read(&ctx)
 }
 
-/// Quest execs `ACTIVE/INACTIVE_ACTIVITY_COND_STATE`; every open record listing the cond takes it.
+/// Quest execs `ACTIVE/INACTIVE_ACTIVITY_COND_STATE`.
+///
+/// Every open record listing the cond takes it.
 pub fn set_cond_state(world: &mut World, player: Entity, cond: ActivityCondId, state: CondActive) {
     let listed = world.resource::<ActivityIndex>().cond(cond).to_vec();
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let mut touched = Vec::new();
     for activity in listed {
         if let Some(record) = activities
@@ -443,6 +462,7 @@ fn unknown(item: &ActivityCondItem) {
         TypeName::Known(kind) => kind.excel_name().to_owned(),
         TypeName::Unknown(name) => name.to_string(),
     };
+
     let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if seen.insert(name.clone()) {
         debug!("activity cond type {name} has no base reading; it reads false");
@@ -468,7 +488,9 @@ mod tests {
     /// The world a guest visits.
     const HOST: Uid = Uid(UID.0 + 1);
 
-    /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
+    /// 2026-11-18 12:00 UTC.
+    ///
+    /// The schedule began at the 04:00 reset of that day.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
     const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
     const DAY_MS: u64 = 86_400_000;
@@ -512,6 +534,7 @@ mod tests {
             search_finished: &|play, search| (play, search) == (FINISHED_PLAY, FINISHED_SEARCH),
             scene_play_activated: &|play| play == ACTIVATED_SCENE_PLAY,
         };
+
         eval_item(item, &ctx)
     }
 
@@ -548,10 +571,10 @@ mod tests {
     #[test]
     fn days_great_equal_counts_from_the_first_reset_day() {
         let third_day = item(NewActivityCondType::DaysGreatEqual, &["3"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
 
-        assert_eq!(eval_at(&third_day, on(1), &record()), Some(false));
-        assert_eq!(eval_at(&third_day, on(2), &record()), Some(true));
+        assert_eq!(eval_at(&third_day, day(1), &record()), Some(false));
+        assert_eq!(eval_at(&third_day, day(2), &record()), Some(true));
         let before = UnixMillis(BEGIN.0 - 1);
         assert_eq!(
             eval_at(
@@ -566,17 +589,15 @@ mod tests {
     #[test]
     fn days_less_expires_after_the_given_day() {
         let before_day_three = item(NewActivityCondType::DaysLess, &["3"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
-
-        assert_eq!(eval_at(&before_day_three, on(1), &record()), Some(true));
-        assert_eq!(eval_at(&before_day_three, on(2), &record()), Some(false));
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        assert_eq!(eval_at(&before_day_three, day(1), &record()), Some(true));
+        assert_eq!(eval_at(&before_day_three, day(2), &record()), Some(false));
     }
 
     #[test]
     fn quest_finish_reads_the_quest_crate() {
         let one = item(NewActivityCondType::QuestFinish, &["7"]);
         let both = item(NewActivityCondType::QuestFinishAllowQuickOpen, &["7", "8"]);
-
         assert_eq!((eval(&one), eval(&both)), (Some(true), Some(false)));
     }
 
@@ -585,6 +606,7 @@ mod tests {
         let mut scored = record();
         scored.score = 40;
         scored.finished_watchers.insert(15);
+
         let reach = named(TypeName::Unknown(SCORE_REACH.into()), &["40"]);
         let checks = [
             (
@@ -610,6 +632,7 @@ mod tests {
         for (cond, expected) in checks {
             assert_eq!(eval_at(&cond, NOW, &scored), Some(expected), "{cond:?}");
         }
+
         assert_eq!(eval_at(&reach, NOW, &scored), Some(true));
     }
 
@@ -630,10 +653,9 @@ mod tests {
     #[test]
     fn register_days_count_from_the_registration_reset_day() {
         let cond = named(TypeName::Unknown(REGISTER_DAYS_LESS_EQUAL.into()), &["2"]);
-        let on = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
-
-        assert_eq!(eval_at(&cond, on(1), &record()), Some(true));
-        assert_eq!(eval_at(&cond, on(2), &record()), Some(false));
+        let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
+        assert_eq!(eval_at(&cond, day(1), &record()), Some(true));
+        assert_eq!(eval_at(&cond, day(2), &record()), Some(false));
     }
 
     #[test]
@@ -737,6 +759,7 @@ mod tests {
             default_state: Some(ActivityCondDefaultState::Inactive),
             ..row(vec![level], LogicType::And)
         };
+
         let active_or = ActivityCondRow {
             default_state: Some(ActivityCondDefaultState::Active),
             ..row(vec![never], LogicType::Or)
@@ -759,6 +782,7 @@ mod tests {
             default_state: Some(ActivityCondDefaultState::Active),
             ..ActivityCondRow::default()
         };
+
         let held = |days: u64, finished: bool| {
             let record = record();
             let quest_finished = |quest: QuestId| finished && quest == QuestId(4_005_610);
@@ -775,6 +799,7 @@ mod tests {
                 search_finished: &|_, _| false,
                 scene_play_activated: &|_| false,
             };
+
             eval_group(&chess, &ctx, &|_| None)
         };
 
@@ -790,7 +815,6 @@ mod tests {
         overridden
             .cond_overrides
             .insert(ActivityCondId(3), CondActive::Inactive);
-
         assert!(!group(&row(vec![level], LogicType::None), &overridden));
     }
 
@@ -808,7 +832,6 @@ mod tests {
     fn a_settled_record_holds_no_cond() {
         let mut settled = record();
         settled.phase = ActivityPhase::Settled;
-
         assert!(!group(&row(Vec::new(), LogicType::None), &settled));
     }
 
@@ -901,8 +924,10 @@ mod tests {
         recheck(&mut harness);
 
         assert!(before.is_empty());
+
         let opened = vec![(SCENE_PLAY, ScenePlayChange::Open)];
         assert_eq!(activated, (vec![COND_SCENE_PLAY_OPEN], opened));
+
         let expired = harness.record(DRAGONSPINE).conds_in(CondState::Expired);
         assert_eq!(expired, [COND_SCENE_PLAY_OPEN]);
         assert_eq!(

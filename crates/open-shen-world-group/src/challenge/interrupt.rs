@@ -1,4 +1,4 @@
-//! Official `onDungeonInterruptChallengeReq`: the client's quit button on a running challenge.
+//! The client's quit button on a running challenge.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DungeonInterruptChallengeReq, DungeonInterruptChallengeRsp};
@@ -14,7 +14,9 @@ use crate::challenge::{
 };
 use crate::group::Group;
 
-/// Official `InterruptButtonType` by its excel name; empty is `INTERRUPT_BUTTON_TYPE_NONE`.
+/// The button by its excel name.
+///
+/// Empty is `INTERRUPT_BUTTON_TYPE_NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Button {
     None,
@@ -31,7 +33,9 @@ impl Button {
         }
     }
 
-    /// Official: no button refuses everyone, a host button everyone outside their own world.
+    /// Whether the button allows the interrupt.
+    ///
+    /// No button refuses everyone, a host button everyone outside their own world.
     fn allows(self, in_own_world: bool) -> bool {
         match self {
             Self::None => false,
@@ -41,7 +45,7 @@ impl Button {
     }
 }
 
-/// Answers every refusal with official's -1, and echoes the request's ids on success.
+/// Answers every refusal with -1, and echoes the request's ids on success.
 pub(crate) fn on_interrupt(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -72,6 +76,7 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
         debug!("{uid}: interrupt of unknown challenge {id}");
         return Retcode::FAIL;
     };
+
     let in_own_world = world.resource::<WorldOwner>().uid == uid;
     if !Button::from_name(&row.interrupt_button_type).allows(in_own_world) {
         debug!("{uid}: challenge {id} has no interrupt button for it");
@@ -81,9 +86,11 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return Retcode::FAIL;
     };
+
     let Some(group) = find_active_group(world, presence.scene, GroupId(req.group_id)) else {
         return Retcode::FAIL;
     };
+
     let index = ChallengeIndex(req.challenge_index);
     let Some(running) = slots(world, group)
         .and_then(|slots| slots.get(index))
@@ -101,6 +108,7 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
     if finish(world, group, index, result, reason, stat).is_err() {
         return Retcode::FAIL;
     }
+
     if challenge_row(&data, running).is_some_and(|row| row.is_trans_back_when_interrupt) {
         trans_back(world, ctx.player, group);
     }
@@ -108,19 +116,16 @@ fn interrupt(world: &mut World, ctx: &HandlerCtx, req: &DungeonInterruptChalleng
     Retcode::SUCC
 }
 
-/// Official `transPlayerToChallengeBeginPos`: to the group's block entry, facing as before.
+/// Sends the player back to the group's block entry, facing as before.
 fn trans_back(world: &mut World, player: Entity, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
+
     let rot = world
         .get::<PlayerLocation>(player)
         .map(|location| location.last_valid_rot);
-    let dest = TransferDest::Pos {
-        scene_id: held.scene_id,
-        pos: held.entry.pos,
-        rot,
-    };
+    let dest = TransferDest::Pos { scene_id: held.scene_id, pos: held.entry.pos, rot };
 
     let reason = TransferReason::ChallengeInterruptBack;
     if let Err(retcode) = begin_transfer(world, player, dest, reason) {

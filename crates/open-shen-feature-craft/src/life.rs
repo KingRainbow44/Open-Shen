@@ -1,4 +1,4 @@
-//! Avatar life effects the crafts read, parsed as official `rewriteLifeEffectConfig`.
+//! Avatar life effects the crafts read, parsed.
 
 use std::str::FromStr;
 
@@ -7,7 +7,7 @@ use open_shen_player_core::avatar::{AvatarDepots, ProudSkillId};
 use open_shen_resources::{CookFoodType, CookMethodType, CookRecipeRow, ProudSkillRow};
 use tracing::warn;
 
-/// Official `EffectTargetType`; only `Team` reaches past the avatar that holds the talent.
+/// Only `Team` reaches past the avatar that holds the talent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectTarget {
     None,
@@ -15,7 +15,7 @@ pub enum EffectTarget {
     Team,
 }
 
-/// An empty list matches every food type or method, as official.
+/// An empty list matches every food type or method.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CookFilter {
     pub foods: Vec<CookFoodType>,
@@ -29,7 +29,7 @@ impl CookFilter {
     }
 }
 
-/// Probabilities are per 10000 where official keeps the raw param, a fraction where it divides.
+/// Probabilities are per 10000 where the raw param is kept, a fraction where it divides.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LifeEffect {
     CookExtraProficiency {
@@ -77,7 +77,7 @@ pub enum LifeEffect {
 }
 
 impl LifeEffect {
-    /// The target of an effect whose official config has no target param stays `None`.
+    /// The target of an effect whose config has no target param stays `None`.
     pub fn target(&self) -> EffectTarget {
         match self {
             Self::CookExtraProficiency { target, .. }
@@ -99,7 +99,9 @@ impl LifeEffect {
     }
 }
 
-/// `None` for rows without a craft effect; a malformed row logs and is skipped.
+/// `None` for rows without a craft effect.
+///
+/// A malformed row logs and is skipped.
 pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
     let params = &row.life_effect_params;
     let effect = match row.life_effect_type.as_str() {
@@ -112,32 +114,19 @@ pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
                 target,
             })
         }
-        "PROUD_EFFECT_COOK_ADD_BONUS_PROB" => {
-            parse_targeted(params).map(|(ratio, filter, target)| LifeEffect::CookAddBonusProb {
-                ratio,
-                filter,
-                target,
-            })
-        }
+        "PROUD_EFFECT_COOK_ADD_BONUS_PROB" => parse_targeted(params)
+            .map(|(ratio, filter, target)| LifeEffect::CookAddBonusProb { ratio, filter, target }),
         "PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT" => parse_perfect_multi_output(params),
         "PROUD_EFFECT_COOK_PROB_MULTI_OUTPUT" => parse_prob_multi_output(params),
         "PROUD_EFFECT_FORGE_REDUCE_TIME" => parse_forge_reduce_time(params),
         "PROUD_EFFECT_COMBINE_RETURN_MATERIAL" => {
             parse_combine(params).map(|(probability_per_10000, combine_types, ratio)| {
-                LifeEffect::CombineReturnMaterial {
-                    probability_per_10000,
-                    combine_types,
-                    ratio,
-                }
+                LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
             })
         }
         "PROUD_EFFECT_COMBINE_MULTIPLY_OUTPUT" => {
             parse_combine(params).map(|(probability_per_10000, combine_types, ratio)| {
-                LifeEffect::CombineMultiplyOutput {
-                    probability_per_10000,
-                    combine_types,
-                    ratio,
-                }
+                LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
             })
         }
         _ => return None,
@@ -148,10 +137,11 @@ pub fn parse(row: &ProudSkillRow) -> Option<LifeEffect> {
             row.proud_skill_id, row.life_effect_type
         );
     }
+
     effect
 }
 
-/// The proud skills of the avatar's current depot, which official `getProudSkills` lists.
+/// The proud skills of the avatar's current depot.
 pub fn proud_skills(world: &World, avatar: Entity) -> Vec<ProudSkillId> {
     world
         .get::<AvatarDepots>(avatar)
@@ -164,6 +154,7 @@ pub fn proud_skills(world: &World, avatar: Entity) -> Vec<ProudSkillId> {
 pub fn effects_of(world: &World, avatar: Entity) -> Vec<(ProudSkillId, LifeEffect)> {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.avatar().proud_skills;
+
     proud_skills(world, avatar)
         .into_iter()
         .filter_map(|skill| Some((skill, parse(rows.get(skill.0)?)?)))
@@ -174,12 +165,15 @@ fn num<T: FromStr>(params: &[String], index: usize) -> Option<T> {
     params.get(index)?.trim().parse().ok()
 }
 
-/// Official `splitToSet` on `,`; an empty param is an empty list.
+/// Splits on `,`.
+///
+/// An empty param is an empty list.
 fn list(params: &[String], index: usize) -> Option<Vec<u32>> {
     let param = params.get(index)?.trim();
     if param.is_empty() {
         return Some(Vec::new());
     }
+
     param
         .split(',')
         .map(|part| part.trim().parse().ok())
@@ -230,10 +224,7 @@ fn parse_targeted(params: &[String]) -> Option<(f32, CookFilter, EffectTarget)> 
 }
 
 fn parse_perfect_multi_output(params: &[String]) -> Option<LifeEffect> {
-    let filter = CookFilter {
-        foods: foods(params, 1)?,
-        methods: Vec::new(),
-    };
+    let filter = CookFilter { foods: foods(params, 1)?, methods: Vec::new() };
     Some(LifeEffect::CookPerfectMultiOutput {
         probability: per_10000(num(params, 0)?),
         filter,
@@ -242,10 +233,7 @@ fn parse_perfect_multi_output(params: &[String]) -> Option<LifeEffect> {
 }
 
 fn parse_prob_multi_output(params: &[String]) -> Option<LifeEffect> {
-    let filter = CookFilter {
-        foods: foods(params, 1)?,
-        methods: Vec::new(),
-    };
+    let filter = CookFilter { foods: foods(params, 1)?, methods: Vec::new() };
     Some(LifeEffect::CookProbMultiOutput {
         probability: per_10000(num(params, 0)?),
         filter,
@@ -323,10 +311,7 @@ mod tests {
             ["1", "0.2", "", "", ""],
         );
 
-        let expected = LifeEffect::ForgeReduceTime {
-            forge_types: vec![1],
-            ratio: 0.2,
-        };
+        let expected = LifeEffect::ForgeReduceTime { forge_types: vec![1], ratio: 0.2 };
         assert_eq!(parse(&row), Some(expected));
     }
 

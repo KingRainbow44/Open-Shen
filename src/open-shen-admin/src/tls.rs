@@ -37,11 +37,13 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
     if !cert_path.exists() && !key_path.exists() {
         generated = generate(dir, &config.names)?;
     }
+
     if cert_path.exists() && !key_path.exists() {
         finish_pair(dir, &cert_path, &key_path).map_err(|error| {
             AdminServerError::Config(format!("finishing the pair in {}: {error}", dir.display()))
         })?;
     }
+
     if !cert_path.exists() || !key_path.exists() {
         return Err(AdminServerError::Config(format!(
             "{} holds only one of {CERT_FILE} and {KEY_FILE}",
@@ -67,13 +69,18 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
     Ok(ServerTlsConfig::new().identity(identity))
 }
 
-/// A self-signed P-256 pair for `names` and its SHA-256 fingerprint; `None` if a file beat it.
+/// Writes a self-signed P-256 certificate and key for `names` into `dir`.
+///
+/// Returns the certificate's SHA-256 fingerprint as colon-separated hex.
+/// `None` when another process wrote the pair first.
 fn generate(dir: &Path, names: &[String]) -> Result<Option<String>, AdminServerError> {
     let failed = |error: rcgen::Error| AdminServerError::Config(format!("certificate: {error}"));
-    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
+
     let mut params = rcgen::CertificateParams::new(names.to_vec()).map_err(failed)?;
     params.not_before = time::OffsetDateTime::now_utc();
     params.not_after = params.not_before + time::Duration::days(GENERATED_VALID_DAYS);
+
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let cert = params.self_signed(&key).map_err(failed)?;
 
     let written = fs::create_dir_all(dir)
@@ -112,6 +119,7 @@ fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
             }
             Ok(()) => Ok(()),
         });
+
     for temp in [&key_temp, &cert_temp] {
         let _ = fs::remove_file(temp);
     }
@@ -130,6 +138,7 @@ fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> 
         Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
+
     for temp in [&key_temp, &cert_temp] {
         let _ = fs::remove_file(temp);
     }

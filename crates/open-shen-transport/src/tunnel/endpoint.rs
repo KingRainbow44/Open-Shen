@@ -33,14 +33,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Stream for S {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TunnelEndpoint {
     Tcp(SocketAddr),
-    /// `tcp:<host>:<port>`, resolved at every dial; advertise only, never bound.
+    /// `tcp:<host>:<port>`, resolved at every dial. Advertise only, never bound.
     TcpHost {
         host: String,
         port: u16,
     },
     #[cfg(unix)]
     Unix(PathBuf),
-    /// Key in `InProcessBus::tunnels`; written `mem:<region>/<game id>`.
+    /// Key in `InProcessBus::tunnels`. Written `mem:<region>/<game id>`.
     Memory {
         region: Region,
         game: ServerId,
@@ -83,25 +83,27 @@ impl fmt::Display for TunnelEndpoint {
     }
 }
 
-/// `<host>:<port>`; a numeric last label is a mistyped IP, refused rather than looked up.
+/// Parses a `<host>:<port>` endpoint.
+///
+/// A numeric last label is a mistyped IP, refused rather than looked up.
 fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
     let (host, port) = text.rsplit_once(':')?;
     if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     let port = port.parse().ok()?;
     let label_ok = |label: &str| {
         let allowed = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
         !label.is_empty() && label.bytes().all(allowed)
     };
+
     let last = host.rsplit('.').next()?;
     if !host.split('.').all(label_ok) || last.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    Some(TunnelEndpoint::TcpHost {
-        host: host.to_owned(),
-        port,
-    })
+
+    Some(TunnelEndpoint::TcpHost { host: host.to_owned(), port })
 }
 
 impl TunnelEndpoint {
@@ -118,16 +120,15 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Gate side; `pin` is the certificate fingerprint a `tcp:` endpoint must present.
+    /// Dials the endpoint from the gate side.
+    ///
+    /// `pin` is the certificate fingerprint a `tcp:` endpoint must present.
     pub(crate) async fn dial(
         &self,
         bus: Option<&InProcessBus>,
         pin: Option<[u8; 32]>,
     ) -> Result<Box<dyn Stream>, TunnelError> {
-        let dial_error = |source| TunnelError::Dial {
-            endpoint: self.to_string(),
-            source,
-        };
+        let dial_error = |source| TunnelError::Dial { endpoint: self.to_string(), source };
         match self {
             Self::Tcp(address) => {
                 let pin = pin.ok_or(TunnelError::BadPin)?;
@@ -156,7 +157,9 @@ impl TunnelEndpoint {
         }
     }
 
-    /// Game side; `identity` serves the TLS of a `tcp:` endpoint.
+    /// Binds the endpoint on the game side.
+    ///
+    /// `identity` serves the TLS of a `tcp:` endpoint.
     pub(crate) async fn bind(
         &self,
         bus: Option<&InProcessBus>,
@@ -175,10 +178,7 @@ impl TunnelEndpoint {
                 let (sender, streams) = mpsc::channel(MEMORY_BACKLOG);
                 let slot = bus.register_tunnel((region.clone(), *game), sender);
                 let slot = slot.ok_or_else(|| io::Error::from(io::ErrorKind::AddrInUse))?;
-                Ok(Bound::Memory {
-                    streams,
-                    _slot: slot,
-                })
+                Ok(Bound::Memory { streams, _slot: slot })
             }
         }
     }
@@ -189,6 +189,7 @@ async fn tls_dial(tcp: TcpStream, pin: [u8; 32]) -> Result<Box<dyn Stream>, Tunn
     let name = ServerName::try_from(CERT_NAME).expect("CERT_NAME is a DNS name");
     let connector = TlsConnector::from(tls::client_config(pin));
     let stream = connector.connect(name, tcp).await.map_err(tls_error)?;
+
     Ok(Box::new(stream))
 }
 
@@ -236,18 +237,19 @@ impl UnixSocket {
                 }
                 Err(_) => {}
             }
+
             if !std::fs::symlink_metadata(path)?.file_type().is_socket() {
                 return Err(io::ErrorKind::AlreadyExists.into());
             }
+
             debug!("removing the stale tunnel socket {}", path.display());
             std::fs::remove_file(path)?;
         }
+
         let listener = UnixListener::bind(path)?;
-        let socket = Self {
-            listener,
-            path: path.to_owned(),
-        };
+        let socket = Self { listener, path: path.to_owned() };
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(SOCKET_MODE))?;
+
         Ok(socket)
     }
 }
@@ -330,20 +332,19 @@ mod tests {
             let endpoint: TunnelEndpoint = text.parse().unwrap();
             assert_eq!(endpoint.to_string(), text);
         }
+
         let memory = TunnelEndpoint::Memory {
             region: Region::new("dev").unwrap(),
             game: ServerId::new(3).unwrap(),
         };
+
         assert_eq!("mem:dev/3".parse::<TunnelEndpoint>().unwrap(), memory);
     }
 
     #[test]
     fn host_name_endpoints_keep_their_host_and_port() {
         let endpoint: TunnelEndpoint = "tcp:eu-game-1:22301".parse().unwrap();
-        let expected = TunnelEndpoint::TcpHost {
-            host: "eu-game-1".to_owned(),
-            port: 22301,
-        };
+        let expected = TunnelEndpoint::TcpHost { host: "eu-game-1".to_owned(), port: 22301 };
         assert_eq!(endpoint, expected);
         let ip: TunnelEndpoint = "tcp:127.0.0.1:22301".parse().unwrap();
         assert!(matches!(ip, TunnelEndpoint::Tcp(_)));
@@ -389,6 +390,7 @@ mod tests {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let unique = NEXT.fetch_add(1, Ordering::Relaxed);
         let process = std::process::id();
+
         std::env::temp_dir().join(format!("open-shen-tunnel-{process}-{name}-{unique}.sock"))
     }
 

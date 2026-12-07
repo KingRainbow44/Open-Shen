@@ -21,7 +21,7 @@ pub enum WorldInput {
     Shutdown,
 }
 
-/// A client message still in base encoding; the world task decodes it.
+/// A client message still in base encoding, which the world task decodes.
 #[derive(Debug)]
 pub struct InboundPacket {
     pub uid: Uid,
@@ -68,7 +68,7 @@ impl WorldCx<'_> {
         record_settle(self.stats, report);
     }
 
-    /// Sends the outbox now; a receiver of an oversize frame is kicked.
+    /// Sends the outbox now, kicking a receiver of an oversize frame.
     pub fn flush(&mut self) {
         let entries = self.world.resource_mut::<Outbox>().take();
         if entries.is_empty() {
@@ -108,7 +108,7 @@ impl WorldCx<'_> {
         self.sessions.contains_key(&uid)
     }
 
-    /// Closes the player's session on its gate and detaches it; the player stays in the world.
+    /// Closes the player's session on its gate and detaches it, leaving the player in the world.
     pub fn kick(&mut self, uid: Uid, reason: CloseReason) {
         if let Some(session) = self.sessions.remove(&uid) {
             self.env.sessions.kick_session(&session, reason);
@@ -121,7 +121,7 @@ impl WorldCx<'_> {
     }
 }
 
-/// Mutex only so the resource is `Sync`; the world task is its one user.
+/// Mutex only so the resource is `Sync`, with the world task as its one user.
 #[derive(Resource, Default)]
 pub(crate) struct Deferred(Mutex<VecDeque<WorldCall>>);
 

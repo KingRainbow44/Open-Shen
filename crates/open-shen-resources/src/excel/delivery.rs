@@ -50,9 +50,9 @@ impl Row for DeliveryDayRow {
 pub struct DeliveryQuest {
     pub delivery_quest_id: QuestId,
     pub parent_quest_id: MainQuestId,
-    /// The hidden step its day's activity cond accepts; only the client's quest Lua reports it.
+    /// The hidden step its day's activity cond accepts. Only the client's quest Lua reports it.
     pub start_quest_id: QuestId,
-    /// The take-order step; the talk that finishes it has the same id.
+    /// The take-order step. The talk that finishes it has the same id.
     pub talk_quest_id: QuestId,
     /// `ActivityDeliveryWatcherDataConfigData` ids whose progress fails the quest.
     pub watcher_id: Vec<u32>,
@@ -95,7 +95,9 @@ impl DeliveryTables {
         [self.schedules.len(), self.days.len(), self.watchers.len()]
     }
 
-    /// Official `findDeliveryDailyConfig`: the row of `day_index`, from 1; none past the list.
+    /// The row of `day_index`, from 1.
+    ///
+    /// None past the list.
     pub fn day(&self, schedule_id: u32, day_index: u32) -> Option<&DeliveryDayRow> {
         let index = usize::try_from(day_index.checked_sub(1)?).ok()?;
         let schedule = self.schedules.get(schedule_id)?;
@@ -112,7 +114,7 @@ impl DeliveryTables {
         listed.iter().filter_map(|id| self.days.get(*id))
     }
 
-    /// Official `daily_delivery_watcher_quest_map` over `findDeliveryQuestIdVecByDayIndex`.
+    /// The quests a watcher fails on the schedule's day.
     pub fn quests_failed_by(&self, schedule_id: u32, day_index: u32, watcher: u32) -> Vec<QuestId> {
         let Some(day) = self.day(schedule_id, day_index) else {
             return Vec::new();
@@ -120,6 +122,7 @@ impl DeliveryTables {
 
         let listing = day.delivery_quest_config.iter();
         let listing = listing.filter(|quest| quest.watcher_id.contains(&watcher));
+
         listing.map(|quest| quest.delivery_quest_id).collect()
     }
 }
@@ -156,6 +159,7 @@ mod tests {
                 delivery_quest_config: vec![quest(4114302, &[5006002])],
             },
         ];
+
         DeliveryTables {
             schedules: Table::from_rows(DELIVERY_EXCEL, vec![schedule]).unwrap(),
             days: Table::from_rows(DAILY_EXCEL, days).unwrap(),
@@ -180,6 +184,7 @@ mod tests {
 
         assert_eq!(schedule.schedule_id, 5006001);
         assert_eq!(schedule.daily_config_id_list, [1, 2, 3]);
+
         let quest = &day.delivery_quest_config[0];
         assert_eq!(quest.delivery_quest_id, QuestId(4112102));
         assert_eq!(quest.parent_quest_id, MainQuestId(41121));
@@ -205,6 +210,7 @@ mod tests {
         assert!(tables.day(5006001, 0).is_none());
         assert!(tables.day(5006001, 3).is_none());
         assert!(tables.day(5006999, 1).is_none());
+
         let listed: Vec<u32> = tables
             .days_of(5006001)
             .map(|day| day.daily_config_id)

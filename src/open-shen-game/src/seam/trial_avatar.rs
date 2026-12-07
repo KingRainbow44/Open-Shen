@@ -1,4 +1,4 @@
-//! The trial avatar activity's reward; with world-dungeon too, its lent team and settle.
+//! The trial avatar activity: its reward, and the lent team and settle in its dungeon.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -39,7 +39,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_TRIAL_AVATAR, notify_index);
 }
 
-/// The reply echoes the index and the activity only on success, as official's does.
+/// Claims the reward.
+///
+/// The reply echoes the index and the activity only on success.
 fn received_trial_avatar_activity_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -47,6 +49,7 @@ fn received_trial_avatar_activity_reward(
 ) -> ReceivedTrialAvatarActivityRewardRsp {
     let owner = world.resource::<WorldState>().owner;
     let index = req.trial_avatar_index_id;
+
     match receive_reward(world, ctx.player, owner, index) {
         Ok(activity) => ReceivedTrialAvatarActivityRewardRsp {
             trial_avatar_index_id: index,
@@ -63,11 +66,14 @@ fn received_trial_avatar_activity_reward(
     }
 }
 
-/// Official `PlayerTrialAvatarComp::onLogin`, from the burst; only a relogin has a scene yet.
+/// Sends the dungeon index from the login burst.
+///
+/// Only a relogin has a scene yet.
 fn notify_index(world: &mut World, player: Entity) {
     let Some(notify) = index_notify(world, player) else {
         return;
     };
+
     let Some(PlayerUid(uid)) = world.get::<PlayerUid>(player).copied() else {
         return;
     };
@@ -94,18 +100,21 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Official `resetDungeonAndRecallTrialAvatars` on a failed lending: no first pass is marked.
+/// Lends the team on entry.
+///
+/// A failed lending marks no first pass.
 fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
     let context = world.get::<ActivityDungeon>(scene).cloned();
     let Some(ActivityDungeon::TrialAvatar { index }) = context else {
         return;
     };
+
     if !lend(world, player, index) {
         world.entity_mut(scene).remove::<ActivityDungeon>();
     }
 }
 
-/// Official's check after the entry: a dungeon that is no trial dungeon keeps no trial context.
+/// A dungeon that is no trial dungeon keeps no trial context after the entry.
 pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(), Retcode> {
     let dungeon = world
         .get::<DungeonScene>(scene)
@@ -117,10 +126,13 @@ pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(),
 
     warn!("a trial avatar start entered {dungeon:?}, no trial dungeon; it lends no team");
     world.entity_mut(scene).remove::<ActivityDungeon>();
+
     Err(Retcode::FAIL)
 }
 
-/// Official `initEnterSceneAvatar`: one trial that cannot be lent takes the others back.
+/// Lends each trial of the index.
+///
+/// One that cannot be lent takes the others back.
 fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(trials) = lent_trials(&data, index) else {
@@ -138,19 +150,18 @@ fn lend(world: &mut World, player: Entity, index: u32) -> bool {
             recall(world, player);
             return false;
         };
+
         guids.push(guid);
     }
 
     set_entry_team(world, player, &guids);
+
     true
 }
 
-/// Official `getOrCreateTrialAvatar`: this activity's own trial of the id is reused.
+/// Reuses this activity's own lent trial of the id, else grants one.
 fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
-    let lent = TrialAvatar {
-        trial_id,
-        grant: GRANT,
-    };
+    let lent = TrialAvatar { trial_id, grant: GRANT };
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -161,7 +172,7 @@ fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid
     trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
 }
 
-/// Official `onLeaveScene`'s `recallTrialAvatars`: the player's own team comes back.
+/// Brings the player's own team back once the player leaves the scene.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         recall(world, player);
@@ -174,20 +185,23 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// Official's settle callback: a won trial dungeon's first pass, for its creator.
+/// The first pass of a won trial dungeon, for its creator.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let context = world.get::<ActivityDungeon>(settled.scene);
     if !matches!(context, Some(ActivityDungeon::TrialAvatar { .. })) {
         return None;
     }
+
     if settled.result.outcome != DungeonOutcome::Success {
         return None;
     }
+
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
 
     let notify = first_pass(world, player, settled.dungeon_id)?;
+
     Some(Detail::TrialAvatarFirstPassDungeonNotify(notify))
 }
 
@@ -238,17 +252,20 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::TrialAvatar),
             ..NewActivityRow::default()
         };
+
         let schedule = TrialAvatarActivityRow {
             schedule_id: SCHEDULE,
             avatar_index_id_list: vec![INDEX],
             reward_id_list: vec![RewardId(0)],
         };
+
         let trial = TrialAvatarActivityDataRow {
             trial_avatar_index_id: INDEX,
             dungeon_id: DUNGEON,
             trial_avatar_id: TRIAL.0,
             battle_avatars_list: TRIAL.0.to_string(),
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             trial_avatar: TrialAvatarActivityTables {
@@ -257,20 +274,20 @@ mod tests {
             },
             ..ActivityTables::default()
         });
+
         let dungeon = DungeonRow {
             id: DUNGEON,
             dungeon_type: "DUNGEON_ACTIVITY".to_owned(),
             play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
             ..DungeonRow::default()
         };
-        let other = DungeonRow {
-            id: OTHER_DUNGEON,
-            ..DungeonRow::default()
-        };
+
+        let other = DungeonRow { id: OTHER_DUNGEON, ..DungeonRow::default() };
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -290,6 +307,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let player = registry
@@ -305,15 +323,12 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         apply_calendar(&mut world, 1, [entry]);
 
         let scene = trial_scene(&mut world, DUNGEON);
 
-        Fixture {
-            world,
-            player,
-            scene,
-        }
+        Fixture { world, player, scene }
     }
 
     /// An instance of `dungeon` holding the trial context of `INDEX`.
@@ -327,10 +342,7 @@ mod tests {
     }
 
     fn quest_trial(fixture: &mut Fixture) {
-        let quest = TrialGrant::Quest {
-            main: MainQuestId(306),
-            quest: QuestId(30602),
-        };
+        let quest = TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) };
         let granted = trial::grant(
             &mut fixture.world,
             fixture.player,
@@ -401,6 +413,7 @@ mod tests {
             trial_avatar_index_id: INDEX,
             ..TrialAvatarFirstPassDungeonNotify::default()
         };
+
         assert_eq!(lost, None);
         assert_eq!(won, Some(Detail::TrialAvatarFirstPassDungeonNotify(notify)));
     }
@@ -448,11 +461,9 @@ mod tests {
         let stand_in = |world: &mut World, player: Entity, scene: Entity| {
             let scene_id = world.get::<DungeonScene>(scene).unwrap().def.scene_id;
             let kind = SceneKind::Dungeon;
-            world.entity_mut(player).insert(ScenePresence {
-                scene,
-                scene_id,
-                kind,
-            });
+            world
+                .entity_mut(player)
+                .insert(ScenePresence { scene, scene_id, kind });
         };
 
         let nowhere = index_notify(&fixture.world, fixture.player);
@@ -467,6 +478,7 @@ mod tests {
             trial_avatar_index_id: INDEX,
             ..TrialAvatarInDungeonIndexNotify::default()
         };
+
         assert_eq!(in_trial, Some(notify));
     }
 

@@ -7,7 +7,7 @@ use tonic::{Request, Status};
 use crate::AdminServerError;
 use crate::config::TokenConfig;
 
-/// Shorter tokens are guessable; 32 bytes is what `openssl rand -base64 24` prints.
+/// Shorter tokens are guessable. 32 bytes is what `openssl rand -base64 24` prints.
 const MIN_TOKEN_BYTES: usize = 32;
 
 /// Checks the bearer token of every call against the configured tokens.
@@ -30,7 +30,9 @@ pub struct TokenCaller {
 }
 
 impl TokenAuth {
-    /// `env` reads a `token_env` variable; every token is checked before any is accepted.
+    /// Checks every token before any is accepted.
+    ///
+    /// `env` reads a `token_env` variable.
     pub fn from_config(
         tokens: &[TokenConfig],
         env: impl Fn(&str) -> Option<String>,
@@ -40,33 +42,29 @@ impl TokenAuth {
                 "[[admin.tokens]] is empty, so nobody could call".to_owned(),
             ));
         }
+
         let mut names = HashSet::new();
         let mut secrets = HashSet::new();
         let mut entries = Vec::with_capacity(tokens.len());
         for token in tokens {
             let name = &token.name;
-            let secret = match (&token.token, &token.token_env) {
-                (Some(secret), None) => secret.clone(),
-                (None, Some(variable)) => env(variable).ok_or_else(|| {
-                    config(format!("token {name}: variable {variable} is not set"))
-                })?,
-                _ => {
-                    let detail = format!("token {name}: set exactly one of token and token_env");
-                    return Err(config(detail));
-                }
-            };
+            let secret = token_secret(token, &env)?;
+
             if secret.len() < MIN_TOKEN_BYTES {
                 let detail = format!("token {name}: shorter than {MIN_TOKEN_BYTES} bytes");
                 return Err(config(detail));
             }
+
             if !names.insert(name.clone()) {
                 return Err(config(format!("token {name}: the name is used twice")));
             }
+
             if !secrets.insert(secret.clone()) {
                 return Err(config(format!(
                     "token {name}: another token has the same value"
                 )));
             }
+
             entries.push(TokenEntry {
                 name: name.clone(),
                 secret: secret.into_bytes().into_boxed_slice(),
@@ -74,9 +72,24 @@ impl TokenAuth {
             });
         }
 
-        Ok(Self {
-            tokens: entries.into(),
-        })
+        Ok(Self { tokens: entries.into() })
+    }
+}
+
+/// The token's secret, written inline or read from its `token_env` variable.
+fn token_secret(
+    token: &TokenConfig,
+    env: &impl Fn(&str) -> Option<String>,
+) -> Result<String, AdminServerError> {
+    let name = &token.name;
+    match (&token.token, &token.token_env) {
+        (Some(secret), None) => Ok(secret.clone()),
+        (None, Some(variable)) => env(variable)
+            .ok_or_else(|| config(format!("token {name}: variable {variable} is not set"))),
+        _ => {
+            let detail = format!("token {name}: set exactly one of token and token_env");
+            Err(config(detail))
+        }
     }
 }
 
@@ -95,6 +108,7 @@ impl tonic::service::Interceptor for TokenAuth {
                 matched = Some(entry);
             }
         }
+
         let Some(entry) = matched else {
             return Err(Status::unauthenticated("invalid token"));
         };
@@ -103,11 +117,12 @@ impl tonic::service::Interceptor for TokenAuth {
             name: entry.name.clone(),
             permissions: entry.permissions.clone(),
         });
+
         Ok(request)
     }
 }
 
-/// Length check, then a xor fold over every byte; no early exit.
+/// Length check, then a xor fold over every byte. No early exit.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -214,10 +229,7 @@ mod tests {
 
     #[test]
     fn a_token_needs_exactly_one_source_and_unique_names_and_secrets() {
-        let neither = TokenConfig {
-            token: None,
-            ..token("ops", OPS, "*")
-        };
+        let neither = TokenConfig { token: None, ..token("ops", OPS, "*") };
         let both = TokenConfig {
             token_env: Some("ADMIN_TOKEN".to_owned()),
             ..token("ops", OPS, "*")

@@ -18,6 +18,7 @@ pub use load::{LinkSlot, LoadCx, WorldRole, restore_into, restore_player};
 pub use migrate::{MigrateError, MigrationStep, SchemaVersion, migrate};
 pub use moving::extract_player;
 pub(crate) use moving::player_entity;
+use open_shen_proto::DecodeError;
 pub(crate) use save::clamp_save_cursors;
 pub use save::{
     DirtyCx, SaveCursor, SaveCx, SaveNeed, SaveOutcome, changed_on_entities, changed_on_objects,
@@ -29,22 +30,22 @@ use crate::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct PersistEntry {
-    /// 015's grammar, `"<crate>/<component>"`; never changes once released.
+    /// Grammar `"<crate>/<component>"`. Never changes once released.
     pub tag: &'static str,
     pub scope: PersistScope,
     pub schema: SchemaVersion,
     pub steps: &'static [MigrationStep],
-    /// What this entry writes changed since the last snapshot; only `changed_on_*` see removals.
+    /// What this entry writes changed since the last snapshot. Only `changed_on_*` see removals.
     pub changed: fn(&DirtyCx) -> bool,
     pub save: fn(&SaveCx, &mut Vec<u8>) -> Result<(), PartError>,
-    /// Empty bytes without a blob; may rerun on a fresh root, so it writes only under the root.
+    /// Empty bytes without a blob. May rerun on a fresh root, so it writes only under the root.
     pub load: fn(&mut LoadCx, &[u8]) -> Result<(), PartError>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum PartError {
     #[error("decode: {0}")]
-    Decode(#[from] open_shen_proto::DecodeError),
+    Decode(#[from] DecodeError),
     #[error("guid {0} is not owned by this root")]
     ForeignObject(Guid),
     #[error("{0} has no saved identity")]
@@ -107,11 +108,14 @@ impl PersistRegistry {
             if !check_tag(entry.tag) {
                 return Err(PersistRegistryError::BadTag(entry.tag));
             }
+
             if by_tag.insert(entry.tag, index).is_some() {
                 return Err(PersistRegistryError::DuplicateTag(entry.tag));
             }
+
             migrate::check_steps(entry)?;
         }
+
         Ok(Self { entries, by_tag })
     }
 
@@ -147,15 +151,12 @@ mod tests {
         for entry in entries {
             registrar.persist(*entry);
         }
+
         registrar.finish().map(|_| ())
     }
 
     fn tagged(tag: &'static str, scope: PersistScope) -> PersistEntry {
-        PersistEntry {
-            tag,
-            scope,
-            ..LEVEL
-        }
+        PersistEntry { tag, scope, ..LEVEL }
     }
 
     #[test]
@@ -170,26 +171,15 @@ mod tests {
 
     #[test]
     fn finish_reports_a_step_count_mismatch() {
-        let v2_without_steps = PersistEntry {
-            schema: SchemaVersion(2),
-            ..LEVEL
-        };
+        let v2_without_steps = PersistEntry { schema: SchemaVersion(2), ..LEVEL };
         assert!(matches!(
             finish(&[v2_without_steps]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(
-                MigrateError::StepCount {
-                    tag: "test/level",
-                    expected: 1,
-                    found: 0,
-                    ..
-                }
+                MigrateError::StepCount { tag: "test/level", expected: 1, found: 0, .. }
             )))
         ));
 
-        let v0 = PersistEntry {
-            schema: SchemaVersion(0),
-            ..LEVEL
-        };
+        let v0 = PersistEntry { schema: SchemaVersion(0), ..LEVEL };
         assert!(matches!(
             finish(&[v0]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(
@@ -211,6 +201,7 @@ mod tests {
             steps: &[step(2), step(1)],
             ..LEVEL
         };
+
         assert!(matches!(
             finish(&[SWAPPED]),
             Err(RegistryError::Persist(PersistRegistryError::Migrations(

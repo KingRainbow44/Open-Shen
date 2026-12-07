@@ -44,11 +44,11 @@ pub struct ExpGain {
 pub enum ExpOverflow {
     #[default]
     None,
-    /// Official `tryAcceptQuestByCond(QUEST_COND_GCG_EXP_OVERFLOW)` is due.
+    /// Quests accepted by `QUEST_COND_GCG_EXP_OVERFLOW` are due.
     AtLevelLock,
 }
 
-/// The `GCG_EXP_OVERFLOW` accepts are due; the seam re-runs them.
+/// The `GCG_EXP_OVERFLOW` accepts are due, and the seam re-runs them.
 #[derive(Clone, Copy, Debug)]
 pub struct GcgExpOverflowed {
     pub uid: Uid,
@@ -56,7 +56,7 @@ pub struct GcgExpOverflowed {
 
 impl Event for GcgExpOverflowed {}
 
-/// Official `GCGLevelUpEvent`, from `onLevelUp`; the seam hands it to the global watchers.
+/// The seam hands it to the global watchers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgLeveledUp {
     pub uid: Uid,
@@ -66,7 +66,9 @@ pub struct GcgLeveledUp {
 
 impl Event for GcgLeveledUp {}
 
-/// Official `GCGBasic::addExp`, the bar capped at the max level; `None` where it skips the notify.
+/// Adds exp, the bar capped at the max level.
+///
+/// `None` where the notify is skipped.
 pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> Option<ExpGain> {
     progress.level = progress.level.max(1);
     if progress.level >= max_level(growth.levels) {
@@ -89,13 +91,14 @@ pub fn add_exp(progress: &mut GcgProgress, growth: &Growth, exp: u32) -> Option<
     Some(gain)
 }
 
-/// Official `GCGBasic::tryLevelUp`: a lock row holds its level until its main quest is finished.
+/// A lock row holds its level until its main quest is finished.
 pub fn try_level_up(progress: &mut GcgProgress, growth: &Growth) -> ExpGain {
     let mut gain = ExpGain::default();
     let max_level = max_level(growth.levels);
     let Some(mut row) = growth.levels.get(progress.level) else {
         return gain;
     };
+
     if progress.exp < row.exp {
         return gain;
     }
@@ -105,6 +108,7 @@ pub fn try_level_up(progress: &mut GcgProgress, growth: &Growth) -> ExpGain {
         if lock.is_some_and(|main| !(growth.passed)(*main)) {
             break;
         }
+
         let Some(next) = growth.levels.get(progress.level + 1) else {
             break;
         };
@@ -141,6 +145,7 @@ pub fn held_locks(
 fn first_step_has_accept_data(quests: &QuestTables, main: MainQuestId) -> bool {
     let first = quests.subs_of(main).first();
     let row = first.and_then(|&id| quests.subs.get(id));
+
     row.is_some_and(|row| row.accept.is_some())
 }
 
@@ -167,19 +172,19 @@ pub(crate) fn install_locks(world: &mut World) {
     world.insert_resource(LevelLocks(held));
 }
 
-/// Official `getMaxLevel`: the highest level row.
+/// The highest level row.
 fn max_level(levels: &Table<GcgLevelRow>) -> u32 {
     levels.iter().map(|row| row.level).max().unwrap_or(0)
 }
 
-/// Official `getMaxExp`: the exp from the start of `level` to the max level.
+/// The exp from the start of `level` to the max level.
 fn exp_to_max(levels: &Table<GcgLevelRow>, level: u32) -> u32 {
     (level..)
         .map_while(|level| levels.get(level))
         .fold(0, |total: u32, row| total.saturating_add(row.exp))
 }
 
-/// Official `GCGBasic::isExpOverflow`: below the current level, or at it with a full bar.
+/// Below the current level, or at it with a full bar.
 pub fn is_exp_overflow(progress: &GcgProgress, levels: &Table<GcgLevelRow>, level: u32) -> bool {
     if level != progress.level {
         return level < progress.level;
@@ -193,6 +198,7 @@ pub fn exp_overflow(world: &World, player: Entity, level: u32) -> bool {
         return false;
     };
     let data = world.resource::<GameData>();
+
     is_exp_overflow(progress, &data.0.gcg().levels, level)
 }
 
@@ -203,12 +209,15 @@ pub(crate) fn level_cond(world: &World, player: Entity, params: [u32; 2]) -> boo
         .is_some_and(|progress| progress.level >= params[0])
 }
 
-/// Adds `exp` once the level's open state is open; official runs the level-up before the notify.
+/// Adds `exp` once the level's open state is open.
+///
+/// The level-up runs before the notify.
 pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     if !is_open(world, player, LEVEL_OPEN_STATE) {
         debug!("{uid} dropped {exp} card game exp: the level is not open");
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let mut progress = world
         .get::<GcgProgress>(player)
@@ -220,6 +229,7 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
         locks: &world.resource::<LevelLocks>().0,
         passed: &passed,
     };
+
     let Some(gain) = add_exp(&mut progress, &growth, exp) else {
         return;
     };
@@ -230,7 +240,7 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `GCGBasic::onGMSetLevel`: the level needs its row and the bar empties; the old level.
+/// Sets the level, which needs its row, empties the bar and returns the old level.
 pub fn set_level(
     progress: &mut GcgProgress,
     levels: &Table<GcgLevelRow>,
@@ -245,7 +255,9 @@ pub fn set_level(
     Some(old)
 }
 
-/// The console's `gcg level`: `set_level`, level-up hooks only if it rose; false without a row.
+/// The console's `gcg level`: `set_level`.
+///
+/// Level-up hooks run only if it rose, and it returns false without a row.
 pub fn gm_set_level(world: &mut World, player: Entity, uid: Uid, level: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let mut progress = world
@@ -261,45 +273,46 @@ pub fn gm_set_level(world: &mut World, player: Entity, uid: Uid, level: u32) -> 
     if old < level {
         on_level_up(world, player, uid, old, level);
     }
+
     send(world, Recipient::Player(uid), notify);
 
     true
 }
 
-/// Official `onFinishParentQuestEvent`: a lock's quest done lets the held level go up.
+/// A lock's quest done lets the held level go up.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let locks = &world.resource::<LevelLocks>().0;
     if !locks.values().any(|main| *main == event.main_id) {
         return;
     }
+
     let Some(mut progress) = world.get::<GcgProgress>(player).cloned() else {
         return;
     };
 
     let passed = |main| parent_finished(world, player, main);
-    let growth = Growth {
-        levels: &data.gcg().levels,
-        locks,
-        passed: &passed,
-    };
+    let growth = Growth { levels: &data.gcg().levels, locks, passed: &passed };
     let gain = try_level_up(&mut progress, &growth);
 
     let notify = growth_notify(&progress);
     world.entity_mut(player).insert(progress);
     after_gain(world, player, event.uid, &gain);
+
     if !gain.levels.is_empty() {
         send(world, Recipient::Player(event.uid), notify);
     }
 }
 
-/// Official `isParentQuestOnceFinished`.
+/// Whether the parent quest was ever finished.
 pub(crate) fn parent_finished(world: &World, player: Entity, main: MainQuestId) -> bool {
     parent_state(world, player, main) == Some(ParentQuestState::Finished)
 }
@@ -321,7 +334,7 @@ fn after_gain(world: &mut World, player: Entity, uid: Uid, gain: &ExpGain) {
     }
 }
 
-/// Official `onLevelStateOpen` after it raised the level to 1.
+/// Runs the level-up once the open state raised the level to 1.
 pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
     on_level_up(world, player, uid, 0, 1);
 
@@ -332,11 +345,12 @@ pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), basic_notify(&progress));
 }
 
-/// Official `GCGBasic::onLevelUp`: deck slots, world and boss challenges, tavern, open states.
+/// The level-up: deck slots, world and boss challenges, tavern, open states.
 fn on_level_up(world: &mut World, player: Entity, uid: Uid, before: u32, after: u32) {
     if crate::unlock_slots(world, player) {
         crate::send_deck_data(world, player, uid);
     }
+
     unlock::on_level_up(world, player, uid);
     crate::tavern::on_level_up(world, player, uid);
     crate::week::on_level_up(world, player, uid);
@@ -344,7 +358,7 @@ fn on_level_up(world: &mut World, player: Entity, uid: Uid, before: u32, after: 
     emit(world, GcgLeveledUp { uid, before, after });
 }
 
-/// Official `GCGBasic::takeLevelReward`'s checks, in its order: the reward of a reached level.
+/// The reward of a reached level, refused by the first failing check.
 pub fn level_reward(
     progress: &GcgProgress,
     levels: &Table<GcgLevelRow>,
@@ -353,12 +367,15 @@ pub fn level_reward(
     if progress.level < level {
         return Err(Retcode::GCG_LEVEL_REWARD_LEVEL_ERROR);
     }
+
     if progress.level_rewards.contains(&level) {
         return Err(Retcode::GCG_LEVEL_REWARD_ALREADY_TAKEN);
     }
+
     let Some(row) = levels.get(level) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
+
     if row.reward_id == RewardId(0) {
         return Err(Retcode::GCG_LEVEL_REWARD_NO_REWARD);
     }
@@ -366,7 +383,7 @@ pub fn level_reward(
     Ok(row.reward_id)
 }
 
-/// Official `onGCGGrowthLevelTakeRewardReq`: the reply echoes the level, refused or not.
+/// The reply echoes the level, refused or not.
 pub(crate) fn on_take_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -384,7 +401,7 @@ pub(crate) fn on_take_level_reward(
     }
 }
 
-/// Marks the level taken before the grant, then lists every taken level, as official.
+/// Marks the level taken before the grant, then lists every taken level.
 fn take_level_reward(
     world: &mut World,
     player: Entity,
@@ -401,6 +418,7 @@ fn take_level_reward(
         debug!("{uid} cannot take card game level {level}'s reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::GCG_LEVEL_REWARD,
         ItemLimitType::GCG_LEVEL_REWARD,
@@ -412,10 +430,12 @@ fn take_level_reward(
         level_reward_taken_list: progress.level_rewards.iter().copied().collect(),
         ..GCGGrowthLevelRewardNotify::default()
     };
+
     world.entity_mut(player).insert(progress);
     if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     send(world, Recipient::Player(uid), notify);
 
     Ok(())
@@ -436,15 +456,13 @@ mod tests {
     use open_shen_types::QuestId;
 
     use super::*;
+    use crate::testing::Harness;
+    use crate::testing::UID;
 
     const LOCK_QUEST: MainQuestId = MainQuestId(70666);
 
     fn levels() -> Table<GcgLevelRow> {
-        let row = |level, exp| GcgLevelRow {
-            level,
-            exp,
-            reward_id: RewardId(0),
-        };
+        let row = |level, exp| GcgLevelRow { level, exp, reward_id: RewardId(0) };
         Table::from_rows("levels", vec![row(1, 300), row(2, 750), row(3, 0)]).unwrap()
     }
 
@@ -454,11 +472,7 @@ mod tests {
     }
 
     fn at(level: u32, exp: u32) -> GcgProgress {
-        GcgProgress {
-            level,
-            exp,
-            ..GcgProgress::default()
-        }
+        GcgProgress { level, exp, ..GcgProgress::default() }
     }
 
     fn add(
@@ -467,11 +481,8 @@ mod tests {
         exp: u32,
     ) -> Option<ExpGain> {
         let levels = levels();
-        let growth = Growth {
-            levels: &levels,
-            locks,
-            passed: &|_| false,
-        };
+        let growth = Growth { levels: &levels, locks, passed: &|_| false };
+
         add_exp(progress, &growth, exp)
     }
 
@@ -539,11 +550,7 @@ mod tests {
         let mut progress = at(2, 750);
         let (levels, locks) = (levels(), lock_at_2());
         let passed = |main| main == LOCK_QUEST;
-        let growth = Growth {
-            levels: &levels,
-            locks: &locks,
-            passed: &passed,
-        };
+        let growth = Growth { levels: &levels, locks: &locks, passed: &passed };
 
         let gain = try_level_up(&mut progress, &growth);
 
@@ -560,6 +567,7 @@ mod tests {
             begin_exec: Vec::new(),
             source: OverlaySource::FanSeed,
         };
+
         let step = |id, order, accept| SubQuestRow {
             id: QuestId(id),
             main: LOCK_QUEST,
@@ -567,18 +575,17 @@ mod tests {
             accept,
             ..SubQuestRow::default()
         };
+
         let first = step(7066604, 1, first_step_accepts.then(|| accept.clone()));
         let second = step(7066601, 2, Some(accept));
         let subs = Table::from_rows("subs", vec![first, second]).unwrap();
+
         QuestTables::new(Table::default(), subs, Table::default(), Table::default())
     }
 
     #[test]
     fn a_lock_holds_only_when_its_quests_first_step_has_accept_data() {
-        let lock = GcgLevelLockRow {
-            unlock_level: 2,
-            unlock_main_quest_id: LOCK_QUEST,
-        };
+        let lock = GcgLevelLockRow { unlock_level: 2, unlock_main_quest_id: LOCK_QUEST };
         let rows = Table::from_rows("locks", vec![lock]).unwrap();
 
         for (accepts, level) in [(true, 2), (false, 3)] {
@@ -590,17 +597,15 @@ mod tests {
     }
 
     /// The harness at level 2 with its bar full, held by `LOCK_QUEST`'s lock.
-    fn held_at_lock() -> crate::testing::Harness {
-        let mut harness = crate::testing::Harness::new();
-        let lock = GcgLevelLockRow {
-            unlock_level: 2,
-            unlock_main_quest_id: LOCK_QUEST,
-        };
+    fn held_at_lock() -> Harness {
+        let mut harness = Harness::new();
+        let lock = GcgLevelLockRow { unlock_level: 2, unlock_main_quest_id: LOCK_QUEST };
         let mut pack = crate::testing::test_pack();
         pack.set_gcg(open_shen_resources::GcgTables {
             level_locks: Table::from_rows("locks", vec![lock]).unwrap(),
             ..crate::testing::gcg_tables()
         });
+
         pack.set_quest(lock_quest(true));
         harness
             .world
@@ -610,25 +615,27 @@ mod tests {
         harness.open(LEVEL_OPEN_STATE);
         harness.give(GCG_EXP, 1150);
         harness.sent();
+
         harness
     }
 
-    fn finish_parent(harness: &mut crate::testing::Harness, main: MainQuestId) {
+    fn finish_parent(harness: &mut Harness, main: MainQuestId) {
         let mut parent = open_shen_player_quest::state::ParentQuest::new(main);
         parent.state = ParentQuestState::Finished;
         let book = open_shen_player_quest::state::QuestBook::with_parents([parent]);
         harness.world.entity_mut(harness.player).insert(book);
 
         let event = ParentQuestStateChanged {
-            uid: crate::testing::UID,
+            uid: UID,
             main_id: main,
             state: ParentQuestState::Finished,
         };
+
         emit(&mut harness.world, event);
         harness.settle();
     }
 
-    fn level_and_exp(harness: &crate::testing::Harness) -> (u32, u32) {
+    fn level_and_exp(harness: &Harness) -> (u32, u32) {
         let progress = harness.world.get::<GcgProgress>(harness.player).unwrap();
         (progress.level, progress.exp)
     }
@@ -649,6 +656,7 @@ mod tests {
         let [notify] = &notified[..] else {
             panic!("one growth notify expected");
         };
+
         assert_eq!((notify.level, notify.exp), (3, 0));
     }
 
@@ -669,13 +677,8 @@ mod tests {
     type Pairs = Vec<(u32, u32)>;
 
     /// `gm_set_level`'s answer, its growth notifies and the level-ups it ran.
-    fn gm_level(harness: &mut crate::testing::Harness, level: u32) -> (bool, Pairs, Pairs) {
-        let set = gm_set_level(
-            &mut harness.world,
-            harness.player,
-            crate::testing::UID,
-            level,
-        );
+    fn gm_level(harness: &mut Harness, level: u32) -> (bool, Pairs, Pairs) {
+        let set = gm_set_level(&mut harness.world, harness.player, UID, level);
         harness.settle();
 
         let growth = harness
@@ -693,7 +696,7 @@ mod tests {
 
     #[test]
     fn the_gm_level_notifies_each_set_and_runs_the_level_up_only_when_it_rose() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();
         harness.captured().level_ups.clear();
@@ -724,10 +727,7 @@ mod tests {
     fn the_gcg_level_cond_reads_the_progress_level() {
         let mut world = World::new();
         let player = world
-            .spawn(GcgProgress {
-                level: 3,
-                ..GcgProgress::default()
-            })
+            .spawn(GcgProgress { level: 3, ..GcgProgress::default() })
             .id();
         let bare = world.spawn_empty().id();
 
@@ -738,11 +738,8 @@ mod tests {
 
     /// Level 1 pays reward 500, level 2 nothing, level 3 has no row.
     fn reward_levels() -> Table<GcgLevelRow> {
-        let row = |level, reward_id| GcgLevelRow {
-            level,
-            exp: 300,
-            reward_id: RewardId(reward_id),
-        };
+        let row =
+            |level, reward_id| GcgLevelRow { level, exp: 300, reward_id: RewardId(reward_id) };
         Table::from_rows("levels", vec![row(1, 500), row(2, 0)]).unwrap()
     }
 
@@ -766,7 +763,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_without_a_row_or_a_reward_refuses_in_officials_order() {
+    fn a_level_reward_refuses_an_unreached_level_before_a_missing_row_or_reward() {
         let progress = at(3, 0);
 
         assert_eq!(
@@ -786,24 +783,24 @@ mod tests {
     const MORA: ItemId = ItemId(202);
 
     /// The harness pack with level 1 paying reward 500: 20000 Mora.
-    fn with_level_one_reward(harness: &mut crate::testing::Harness) {
+    fn with_level_one_reward(harness: &mut Harness) {
         let mut pack = crate::testing::test_pack();
         pack.set_weapon(open_shen_resources::WeaponTables::default());
         let reward = open_shen_resources::RewardRow {
             reward_id: RewardId(500),
-            reward_item_list: vec![open_shen_types::ItemCount {
-                item: MORA,
-                count: 20_000,
-            }],
+            reward_item_list: vec![open_shen_types::ItemCount { item: MORA, count: 20_000 }],
         };
+
         pack.set_drops(open_shen_resources::DropTables {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
             ..open_shen_resources::DropTables::default()
         });
+
         pack.set_gcg(open_shen_resources::GcgTables {
             levels: reward_levels(),
             ..crate::testing::gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -811,14 +808,12 @@ mod tests {
 
     #[test]
     fn taking_a_level_reward_grants_it_once_and_lists_every_taken_level() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         with_level_one_reward(&mut harness);
         harness.open(LEVEL_OPEN_STATE);
         harness.sent();
-        let req = GCGGrowthLevelTakeRewardReq {
-            level: 1,
-            ..GCGGrowthLevelTakeRewardReq::default()
-        };
+        let req =
+            GCGGrowthLevelTakeRewardReq { level: 1, ..GCGGrowthLevelTakeRewardReq::default() };
 
         let ctx = harness.ctx(7);
         let taken = on_take_level_reward(&mut harness.world, &ctx, req.clone());
@@ -829,6 +824,7 @@ mod tests {
         let [notify] = &notified[..] else {
             panic!("one reward notify expected");
         };
+
         assert_eq!(notify.level_reward_taken_list, [1]);
         assert_eq!(
             (Retcode(again.retcode), again.level),

@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `FishStockType`; `None` sorts last, as serde wants `other` on the last variant.
+/// `None` sorts last, as serde wants `other` on the last variant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum FishStockType {
     #[serde(rename = "FISH_STOCK_TYPE_ANY")]
@@ -20,7 +20,7 @@ pub enum FishStockType {
 }
 
 impl FishStockType {
-    /// Official 3.4 values, as a fish pool's save part stores them.
+    /// 3.4 values, as a fish pool's save part stores them.
     pub const fn code(self) -> u32 {
         match self {
             Self::None => 0,
@@ -75,7 +75,9 @@ impl Row for FishPoolRow {
     }
 }
 
-/// `FishExcelConfigData`; official `dropIdList` is server-only, absent from every 7.2 row.
+/// `FishExcelConfigData`.
+///
+/// `dropIdList` is server-only, absent from every 7.2 row.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FishRow {
@@ -93,7 +95,7 @@ pub struct FishRow {
 }
 
 impl FishRow {
-    /// Official `FishExcelConfigMgr::isFurnitureFish`.
+    /// Whether the fish is a furniture fish.
     pub fn is_furniture(&self) -> bool {
         self.fish_cate_id != 0
     }
@@ -126,7 +128,9 @@ impl Row for FishStockRow {
     }
 }
 
-/// An entry of a bait's `featureList`; the 7.2 rows pad the list with empty entries.
+/// An entry of a bait's `featureList`.
+///
+/// The 7.2 rows pad the list with empty entries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FishBaitFeature {
@@ -146,7 +150,7 @@ pub struct FishBaitRow {
 }
 
 impl FishBaitRow {
-    /// Official `findFishBaitFeature`: the least positive weight, else a zero-weight feature.
+    /// The least positive weight, else a zero-weight feature.
     pub fn feature_for(&self, fish_tags: &[u32]) -> Option<FishBaitFeature> {
         let matching = self
             .feature_list
@@ -202,15 +206,18 @@ mod tests {
         assert_eq!(row.stock_guarantee, BTreeMap::from([(1000043, 2)]));
         assert_eq!(row.drop_id_list, [DropId(21600001)]);
         assert_eq!(row.exclude_fish, [1019]);
+
         let day = FishStockLimit {
             stock_type: FishStockType::Day,
             min_num: 5,
             max_num: 7,
         };
+
         let night = FishStockLimit {
             stock_type: FishStockType::Night,
             ..FishStockLimit::default()
         };
+
         assert_eq!(row.stock_limit_list, [day, night]);
     }
 
@@ -256,17 +263,9 @@ mod tests {
     fn bait(features: &[(u32, f32)]) -> FishBaitRow {
         let feature_list = features
             .iter()
-            .map(|&(feature_tag, weight)| FishBaitFeature {
-                feature_tag,
-                weight,
-                bonus_range: 1.0,
-            })
+            .map(|&(feature_tag, weight)| FishBaitFeature { feature_tag, weight, bonus_range: 1.0 })
             .collect();
-        FishBaitRow {
-            id: 111023,
-            feature_list,
-            pool_id_list: Vec::new(),
-        }
+        FishBaitRow { id: 111023, feature_list, pool_id_list: Vec::new() }
     }
 
     #[test]

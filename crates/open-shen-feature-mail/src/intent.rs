@@ -1,4 +1,4 @@
-//! What this crate asks the game to do with multi's mailbox; replies come back through `reply`.
+//! What this crate asks the game to do with multi's mailbox, replying through `reply`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -10,7 +10,7 @@ pub struct FetchMailbox {
     pub generation: u32,
 }
 
-/// `ctx` is the `DelMailReq` waiting on the reply; read and star marks answer nobody.
+/// `ctx` is the `DelMailReq` waiting on the reply, and read and star marks answer nobody.
 #[derive(Clone, Debug)]
 pub struct UpdateMails {
     pub uid: Uid,

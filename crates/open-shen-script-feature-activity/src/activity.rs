@@ -23,6 +23,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         treasure_seelie_day,
     )?;
     bind(lua, lib, "UnlockFloatSignal", unlock_float_signal)?;
+
     bind(
         lua,
         lib,
@@ -31,7 +32,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// `{begin, end}` in Unix seconds; `{0, 0}` without an entry, as scripts index both unchecked.
+/// `{begin, end}` in Unix seconds.
+///
+/// `{0, 0}` without an entry, as scripts index both unchecked.
 fn open_and_close_time(cx: &mut ScriptCx, schedule_id: u32) -> Result<Vec<u32>, ScriptError> {
     let calendar = cx.world.resource::<ActivityCalendar>();
     let Some(entry) = calendar.schedule(ActivityScheduleId(schedule_id)) else {
@@ -41,14 +44,14 @@ fn open_and_close_time(cx: &mut ScriptCx, schedule_id: u32) -> Result<Vec<u32>, 
     Ok(vec![secs(entry.begin), secs(entry.end)])
 }
 
-/// Official answers 0, never -1, for a missing schedule as for one not begun.
+/// Answers 0, never -1, for a missing schedule as for one not begun.
 fn day_index(cx: &mut ScriptCx, schedule_id: u32) -> Result<OrZero, ScriptError> {
     let day = schedule_day_index(cx.world, ActivityScheduleId(schedule_id))
         .ok_or_else(|| no_schedule(schedule_id))?;
     Ok(OrZero(day.into()))
 }
 
-/// Official `Scene::getOwnPlayer`: the tip goes on the scene owner's activity.
+/// The tip goes on the scene owner's activity.
 fn try_record_push_tips(cx: &mut ScriptCx, push_tips_id: u32) -> Result<i64, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
@@ -58,12 +61,15 @@ fn try_record_push_tips(cx: &mut ScriptCx, push_tips_id: u32) -> Result<i64, Scr
     Ok(0)
 }
 
-/// Group 0 is the frame's; official walks an unordered map, the lowest row id wins here.
+/// Group 0 is the frame's.
+///
+/// The lowest row id wins here.
 fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group = match group_id {
         0 => cx.frame.group_id,
         id => GroupId(id),
     };
+
     let data = cx.world.resource::<GameData>().0.clone();
     let mut regions = data.activity().treasure_seelie_regions.iter();
     let region = regions.find(|region| region.chest_group_id == group);
@@ -75,7 +81,7 @@ fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
     Ok(region.open_day.into())
 }
 
-/// Official `Group::getOwnerPlayer`: the world owner's opening summer time answers.
+/// The world owner's opening summer time answers.
 fn unlock_float_signal(
     cx: &mut ScriptCx,
     (group_id, config_id): (u32, u32),
@@ -85,21 +91,19 @@ fn unlock_float_signal(
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
     let (group, config) = (GroupId(group_id), ConfigId(config_id));
     summer_time::unlock_float_signal(cx.world, owner, group, config).map_err(|refusal| {
-        ScriptError::BadArgument {
-            name: "group_id",
-            message: format!("{refusal:?}"),
-        }
+        ScriptError::BadArgument { name: "group_id", message: format!("{refusal:?}") }
     })?;
 
     Ok(0)
 }
 
-/// Official `Scene::getOwnPlayer`; the notify has no command in the base schema, so none goes.
+/// The notify has no command in the base schema, so none goes.
 fn collect_orbs_notify(cx: &mut ScriptCx, (current, total): (u32, u32)) -> Result<(), ScriptError> {
     let uid = cx.frame.owner_uid;
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return Err(ScriptError::NoPlayer(uid));
     }
+
     debug!("treasure seelie orbs {current} of {total} for {uid}, not sent: no command");
 
     Ok(())
@@ -204,9 +208,7 @@ mod tests {
              Record(context, ScriptLib.TryRecordActivityPushTips(context, 1))"
         ));
         assert_eq!(harness.call(), ["-1", "-1"]);
-
         harness.schedule(after(24), after(48));
-
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 
@@ -217,9 +219,7 @@ mod tests {
              Record(context, ScriptLib.UnlockFloatSignal(context, 7, 1))",
         );
         assert_eq!(harness.call(), ["-1", "-1"]);
-
         harness.open(SUMMER_TIME);
-
         assert_eq!(harness.call(), ["0", "-1"]);
     }
 
@@ -229,7 +229,6 @@ mod tests {
             "local count = select('#', ScriptLib.TreasureSeelieCollectOrbsNotify(context, 1, 3))
              Record(context, count)",
         );
-
         assert_eq!(harness.call(), ["0"]);
     }
 
@@ -241,7 +240,6 @@ mod tests {
              Record(context, ScriptLib.GetTreasureSeelieDayByGroupId(context, 99))
              Record(context, ScriptLib.GetTreasureSeelieDayByGroupId(context, 8))",
         );
-
         let day = SEELIE_DAY.to_string();
         assert_eq!(harness.call(), [day.as_str(), &day, "5", "-1"]);
     }

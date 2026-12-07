@@ -16,27 +16,28 @@ pub struct OriginOwner {
     pub config_id: ConfigId,
 }
 
-/// Official `origin_owner_config_id_`: a force clean group's member is its own origin.
+/// A force clean group's member is its own origin.
 pub fn origin_owner(world: &World, entity: Entity) -> Option<OriginOwner> {
     let Some(from) = world.get::<FromGroup>(entity) else {
         return world.get::<OriginOwner>(entity).copied();
     };
     let group = world.get::<Group>(from.group)?;
 
-    group.entry.force_clean_sub_entity.then_some(OriginOwner {
-        group: from.group,
-        config_id: from.config_id,
-    })
+    group
+        .entry
+        .force_clean_sub_entity
+        .then_some(OriginOwner { group: from.group, config_id: from.config_id })
 }
 
-/// Official `addSubEntityIdToOriginOwnerMap` clears an origin holding more than this first.
+/// An origin holding more than this is cleared first.
 const MAX_ORIGIN_SUB_ENTITIES: usize = 100;
 
-/// Official `EntityMgr` create: a groupless entity takes its owner's origin.
+/// A groupless entity takes its owner's origin.
 pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
     if world.get::<FromGroup>(entity).is_some() {
         return;
     }
+
     let Some(origin) = origin_owner(world, owner) else {
         return;
     };
@@ -45,10 +46,11 @@ pub fn inherit_origin_owner(world: &mut World, entity: Entity, owner: Entity) {
         warn!("origin {origin:?} holds over {MAX_ORIGIN_SUB_ENTITIES} sub-entities, clearing");
         del_sub_entities(world, origin.group, origin.config_id);
     }
+
     world.entity_mut(entity).insert(origin);
 }
 
-/// Official `delSubEntityIdByOriginOwnerConfigId`; a group without the flag keeps them.
+/// A group without the flag keeps them.
 pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
     let flagged = world.get::<Group>(group);
     if !flagged.is_some_and(|held| held.entry.force_clean_sub_entity) {
@@ -59,7 +61,7 @@ pub fn del_sub_entities(world: &mut World, group: Entity, config_id: ConfigId) {
     despawn_entities(world, &subs, MISS);
 }
 
-/// The live entities holding `origin`, in entity id order as official's `std::set`.
+/// The live entities holding `origin`, in entity id order.
 fn sub_entities(world: &mut World, origin: OriginOwner) -> Vec<Entity> {
     let mut subs: Vec<(u32, Entity)> = world
         .query::<(Entity, &OriginOwner, &InScene)>()
@@ -92,7 +94,9 @@ init_config = { suite = 1 }
 suites = { { regions = { 3 }, rand_weight = 100 } }
 "#;
 
-    /// Group 7 is force clean, 8 is not; each with its region 3 loaded.
+    /// Group 7 is force clean, 8 is not.
+    ///
+    /// Each with its region 3 loaded.
     fn loaded() -> (Harness, Entity, [Entity; 2]) {
         let setup = Setup {
             groups: &[(7, POS, REGION), (8, POS, REGION)],
@@ -102,6 +106,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let groups = [harness.load(scene, 7), harness.load(scene, 8)];
+
         (harness, scene, groups)
     }
 
@@ -121,6 +126,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         };
         let spawned = spawn_entities(&mut harness.world, vec![(None, spec)], MISS).unwrap()[0];
         inherit_origin_owner(&mut harness.world, spawned, owner);
+
         spawned
     }
 
@@ -128,10 +134,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
     fn only_a_force_clean_groups_member_is_an_origin_and_its_sub_entities_inherit_it() {
         let (mut harness, scene, [clean, plain]) = loaded();
         let (owner, other) = (member(&harness, clean), member(&harness, plain));
-        let origin = OriginOwner {
-            group: clean,
-            config_id: ConfigId(3),
-        };
+        let origin = OriginOwner { group: clean, config_id: ConfigId(3) };
         assert_eq!(origin_owner(&harness.world, owner), Some(origin));
         assert_eq!(origin_owner(&harness.world, other), None);
 
@@ -196,10 +199,7 @@ suites = { { regions = { 3 }, rand_weight = 100 } }
         let (mut harness, scene, [clean, plain]) = loaded();
         let owner = member(&harness, clean);
         let sub = sub_entity(&mut harness, scene, owner);
-        let forged = OriginOwner {
-            group: plain,
-            config_id: ConfigId(3),
-        };
+        let forged = OriginOwner { group: plain, config_id: ConfigId(3) };
         harness.world.entity_mut(sub).insert(forged);
 
         del_sub_entities(&mut harness.world, plain, ConfigId(3));

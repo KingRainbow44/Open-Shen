@@ -29,14 +29,16 @@ static_detour! {
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void;
 }
 
-/// Every GPR and the flags at the site; xmm0 to xmm5 are saved in the stub's frame, not exposed.
+/// Every GPR and the flags at the site.
+///
+/// Xmm0 to xmm5 are saved in the stub's frame, not exposed.
 #[repr(C)]
 pub(super) struct Registers {
     pub gpr: [u64; 16],
     pub rflags: u64,
 }
 
-/// The site's trampoline, set before the commit; atomic, as the stub jumps through it bare.
+/// The site's trampoline, set before the commit. Atomic, as the stub jumps through it bare.
 static SERVER_KEY_TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
 
 /// Saves GPRs, flags and xmm0-5, calls `on_server_key` on an aligned stack, then resumes.
@@ -114,6 +116,7 @@ extern "C" fn on_server_key(registers: &mut Registers) {
     let Some(keys) = KEYS.get() else {
         return;
     };
+
     let body = registers.gpr[SERVER_KEY_BUFFER.index()] as *mut u8;
     // SAFETY: the client allocated `SERVER_KEY_DER_LEN` bytes there, header first.
     unsafe {
@@ -135,10 +138,13 @@ pub(super) unsafe fn server_key_detour(site: usize) -> Result<&'static RawDetour
     let detour = unsafe { RawDetour::new(site as *const (), server_key_stub as *const ()) }
         .map_err(InstallError::hook(site))?;
     SERVER_KEY_TRAMPOLINE.store(detour.trampoline() as usize, Ordering::Release);
+
     Ok(Box::leak(Box::new(detour)))
 }
 
-/// Builds the `SignCheck` and `SdkRsaEncrypt` detours; `hooks` enables them in its transaction.
+/// Builds the `SignCheck` and `SdkRsaEncrypt` detours.
+///
+/// `hooks` enables them in its transaction.
 ///
 /// # Safety
 /// The targets must be the resolved `SignCheck` and `SdkRsaEncrypt` sites.
@@ -170,5 +176,6 @@ pub(super) unsafe fn initialize(
     // SAFETY: the caller passes the `SdkRsaEncrypt` site, whose signature the alias spells out.
     unsafe { SdkRsaEncrypt.initialize(sdk_rsa_encrypt, sdk_rsa_encrypt_detour) }
         .map_err(InstallError::hook(sdk_rsa_encrypt as usize))?;
+
     Ok(())
 }

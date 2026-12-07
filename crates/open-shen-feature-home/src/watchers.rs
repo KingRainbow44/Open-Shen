@@ -13,7 +13,7 @@ use crate::snapshot::HomeSnapshot;
 
 use WatcherTriggerType as T;
 
-/// Official `getFurnitureCountByType(0)`: every placed piece, typed or not.
+/// Every placed piece, typed or not.
 const EVERY_TYPE: u32 = 0;
 
 /// What the arrangement watchers read: the snapshot, with pieces counted by furniture type.
@@ -49,7 +49,7 @@ impl Layout {
     }
 }
 
-/// Official `getFurnitureType`: the first non-zero `furnType`.
+/// The first non-zero `furnType`.
 fn first_type(home: &HomeTables, item: ItemId) -> Option<u32> {
     let row = home.furniture.get(item)?;
     row.furn_types
@@ -58,7 +58,7 @@ fn first_type(home: &HomeTables, item: ItemId) -> Option<u32> {
         .find(|&furniture_type| furniture_type != 0)
 }
 
-/// Official `getComfortLevelByValue`: the highest level whose comfort is reached, else 0.
+/// The highest level whose comfort is reached, else 0.
 fn comfort_level(home: &HomeTables, comfort: u32) -> u32 {
     let reached = home
         .comfort_levels
@@ -69,7 +69,7 @@ fn comfort_level(home: &HomeTables, comfort: u32) -> u32 {
         .map_or(0, |row| row.level_id)
 }
 
-/// Official `refreshProgressImpl` of the layout watchers, so a save before the add counts.
+/// Refreshes the layout watchers, so a save before the add counts.
 pub(crate) fn install_refreshes(world: &mut World) {
     set_leaf_refresh(world, T::HomeComfortLevel, comfort_reached_now);
     set_leaf_refresh(world, T::FurnitureSuiteType, suites_arranged_now);
@@ -79,7 +79,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     set_leaf_refresh(world, T::ObtainWoodType, wood_types_now);
 }
 
-/// Official `triggerArrangementFurniture`, after a save; each watcher recounts the snapshot.
+/// After a save, each watcher recounts the snapshot.
 pub(crate) fn arrangement_saved(world: &mut World, owner: Entity) {
     let layout = Layout::of(world, owner);
     report_with(world, owner, T::HomeComfortLevel, &layout, comfort_reached);
@@ -113,52 +113,53 @@ pub(crate) fn arrangement_saved(world: &mut World, owner: Entity) {
     );
 }
 
-/// Official `homeAvatarShownIn`: `HomeAvatarShowInWatcher` and `HomeAvatarInCountWatcher`.
+/// `HomeAvatarShowInWatcher` and `HomeAvatarInCountWatcher`.
 pub(crate) fn companions_shown(world: &mut World, owner: Entity) {
     let deployed = HomeSnapshot::of(world, owner).deployed;
     let shown: BTreeSet<AvatarId> = deployed.into_iter().collect();
+
     for avatar in shown {
         report_with(world, owner, T::HomeAvatarIn, &avatar, of_avatar);
         report_with(world, owner, T::HomeAvatarInCount, &1, add);
     }
 }
 
-/// Official `HomeEnterSelfHomeWatcher`; 032 calls it on the owner's entry into the home world.
+/// The game seam calls it on the owner's entry into the home world.
 pub fn self_home_entered(world: &mut World, player: Entity) {
     report_with(world, player, T::EnterSelfHome, &1, add);
 }
 
-/// Official `HomeEnterHomeRoomWatcher`; 032 calls it on each entry into any home's room.
+/// The game seam calls it on each entry into any home's room.
 pub fn home_room_entered(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeEnterRoom, &1, add);
 }
 
-/// Official `HomeUnlockFurnitureWatcher`: progress follows the unlocked formula count.
+/// Progress follows the unlocked formula count.
 pub(crate) fn formulas_unlocked(world: &mut World, player: Entity, count: u32) {
     report_with(world, player, T::UnlockFurnitureCount, &count, at_least);
 }
 
-/// Official `HomeUnlockBgmCountWatcher`: progress follows the unlocked music count.
+/// Progress follows the unlocked music count.
 pub(crate) fn bgms_unlocked(world: &mut World, player: Entity, count: u32) {
     report_with(world, player, T::HomeUnlockBgmCount, &count, at_least);
 }
 
-/// Official `HomeFurnitureMakeWatcher`: every collected craft.
+/// Every collected craft.
 pub(crate) fn furniture_made(world: &mut World, player: Entity) {
     report_with(world, player, T::FurnitureMake, &1, add);
 }
 
-/// Official `HomeLevelWatcher`: once per level up that reaches the watcher's level.
+/// Once per level up that reaches the watcher's level.
 pub(crate) fn level_reached(world: &mut World, player: Entity, level: u32) {
     report_with(world, player, T::HomeLevel, &level, reached);
 }
 
-/// Official `HomeCoinWatcher`: every realm currency obtained, from any source.
+/// Every realm currency obtained, from any source.
 pub(crate) fn coin_obtained(world: &mut World, player: Entity, count: u32) {
     report_with(world, player, T::HomeCoin, &count, add);
 }
 
-/// Official `HomeAvatarTalkWatcher` and `HomeAvatarAllTalkWatcher`, on a new talk only.
+/// On a new talk only.
 pub(crate) fn talk_finished(world: &mut World, player: Entity, avatar: AvatarId) {
     report_with(
         world,
@@ -170,7 +171,7 @@ pub(crate) fn talk_finished(world: &mut World, player: Entity, avatar: AvatarId)
     report_with(world, player, T::HomeAvatarTalkFinishAllCount, &1, add);
 }
 
-/// Official `HomeAvatarEventRewardWatcher` and `HomeAvatarAllEventRewardWatcher`.
+/// Every companion event reward taken, per avatar and in all.
 pub(crate) fn reward_taken(world: &mut World, player: Entity, avatar: AvatarId) {
     report_with(
         world,
@@ -182,23 +183,23 @@ pub(crate) fn reward_taken(world: &mut World, player: Entity, avatar: AvatarId) 
     report_with(world, player, T::HomeAvatarRewardEventAllCount, &1, add);
 }
 
-/// Official `HomeAvatarFetterGetWatcher`.
+/// Every companion fetter reward taken.
 pub(crate) fn fetter_taken(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeAvatarFetterGet, &1, add);
 }
 
-/// Official `HomeGatherCountWatcher` and `HomeFieldGatherCountWatcher`, on each crop harvested.
+/// Each crop harvested, by gather id and by field.
 pub fn plant_gathered(world: &mut World, player: Entity, field: ItemId, home_gather_id: u32) {
     report_with(world, player, T::HomeGatherCount, &home_gather_id, listed);
     report_with(world, player, T::HomeFieldGatherCount, &field.0, listed);
 }
 
-/// Official `HomeDoPlantWatcher`: once per paid `HomePlantSeedReq`, however many seeds it sows.
+/// Once per paid `HomePlantSeedReq`, however many seeds it sows.
 pub fn plant_sown(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeDoPlant, &1, add);
 }
 
-/// Official `triggerObtainWood` after a tree drop, which only fires for some wood.
+/// Fires after a tree drop, which only counts for some wood.
 pub fn wood_obtained(world: &mut World, player: Entity, count: u32) {
     if count == 0 {
         return;
@@ -234,22 +235,20 @@ fn listed(config: &WatcherConfig, id: &u32) -> Option<Step> {
     param_ids(config).contains(id).then_some(Step::Add(1))
 }
 
-/// Param 0 as official's `unordered_set`, so a repeated id counts once.
+/// Param 0 as a set, so a repeated id counts once.
 fn param_ids(config: &WatcherConfig) -> BTreeSet<u32> {
     id_set(config, 0).into_iter().collect()
 }
 
-/// Official `HomeComfortLevelWatcher`: one each save while the level is at least param 0.
+/// One each save while the level is at least param 0.
 fn comfort_reached(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
     (layout.comfort_level >= config.param(0).unwrap_or(0)).then_some(Step::Add(1))
 }
 
-/// Official `HomeFurnitureSuiteTypeWatcher`.
 fn suites_arranged(_: &WatcherConfig, layout: &Layout) -> Option<Step> {
     Some(Step::Max(layout.arranged_suites))
 }
 
-/// Official `HomeArrangementFurnitureCountWatcher`.
 fn most_of_types(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
     let counts = param_ids(config)
         .into_iter()
@@ -257,17 +256,18 @@ fn most_of_types(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
     Some(Step::Max(counts.fold(0, u32::saturating_add)))
 }
 
-/// Official `HomeModuleComfortWatcher`, which corrects the progress down as well as up.
+/// Which corrects the progress down as well as up.
 fn realms_at_comfort(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
     let least = config.param(0).unwrap_or(0);
     let realms = layout
         .module_comfort
         .iter()
         .filter(|&&comfort| comfort >= least);
+
     Some(Step::Set(u32::try_from(realms.count()).unwrap_or(u32::MAX)))
 }
 
-/// Official `ArrangementFurnitureWatcher`: furniture item ids in param 0.
+/// Furniture item ids in param 0.
 fn placed_of_items(config: &WatcherConfig, layout: &Layout) -> Option<Step> {
     let counts = param_ids(config)
         .into_iter()
@@ -300,7 +300,7 @@ fn placed_of_items_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     placed_of_items(config, &Layout::of(cx.world, cx.player))
 }
 
-/// Official `ObtainWoodTypeWatcher`: the tree types that ever dropped wood.
+/// The tree types that ever dropped wood.
 fn wood_types_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     at_least(config, &wood_types(cx.world, cx.player))
 }
@@ -323,6 +323,7 @@ mod tests {
         };
         let id = WatcherId::new(WatcherKind::Achievement, row);
         add(&mut harness.world, harness.player, id, &config);
+
         id
     }
 
@@ -463,9 +464,7 @@ mod tests {
     }
 
     fn save(harness: &mut Harness, suites: &[u32]) {
-        let change = LayoutChange::Arranged {
-            suites: suites.to_vec(),
-        };
+        let change = LayoutChange::Arranged { suites: suites.to_vec() };
         snapshot::on_layout(&mut harness.world, harness.player, change);
     }
 

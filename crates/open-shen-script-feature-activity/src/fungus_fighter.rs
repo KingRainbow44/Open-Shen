@@ -33,6 +33,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         valid_backup_fungus,
     )?;
     bind(lua, lib, "IsFungusCaptured", fungus_captured)?;
+
     bind(
         lua,
         lib,
@@ -41,7 +42,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official's initial `{0, 0, 0}` on failure, not an empty table.
+/// The initial `{0, 0, 0}` on failure, not an empty table.
 struct TrainingParams(Vec<u32>);
 
 impl Ret for TrainingParams {
@@ -66,10 +67,11 @@ fn training_params(cx: &mut ScriptCx, (): ()) -> Result<TrainingParams, ScriptEr
     let (dungeon_id, context) = context(cx, TRAINING)?;
     let mut params = vec![dungeon_id, context.cur_round, context.rand_index];
     params.extend(context.monster_pool);
+
     Ok(TrainingParams(params))
 }
 
-/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended as official's; both or nothing.
+/// `{rand_index = n, monster_pool_list = {...}}`, the pool appended, both or nothing.
 fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let (_, mut context) = context(cx, TRAINING)?;
     let bad = |name, message: String| ScriptError::BadArgument { name, message };
@@ -81,31 +83,35 @@ fn set_training_params(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
         Ok(other) => return Err(bad("monster_pool_list", format!("a {}", other.type_name()))),
         Err(error) => return Err(bad("monster_pool_list", error.to_string())),
     };
+
     let pool = pool.map_err(|error| bad("monster_pool_list", error.to_string()))?;
 
     context.rand_index = rand_index;
     context.monster_pool.extend(pool);
     let context = ActivityDungeon::FungusFighter(context);
     cx.world.entity_mut(cx.frame.scene).insert(context);
+
     Ok(0)
 }
 
-/// Official's running backup list, filled by the select request, its 7.2 id unrecovered.
+/// The running backup list, filled by the select request, its 7.2 id unrecovered.
 fn valid_backup_fungus(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     context(cx, TRAINING)?;
     let (owner, _) = owner(cx)?;
+
     Ok(fungus_training::valid_backup_fungus(cx.world, owner))
 }
 
-/// `uid` is unread: official asks the scene owner, as here.
+/// `uid` is unread: the scene owner is asked, as here.
 fn fungus_captured(cx: &mut ScriptCx, (_uid, monster_id): (u32, u32)) -> Result<i64, ScriptError> {
     let (owner, activity) = owner(cx)?;
     let captured = is_captured(cx.world, owner, activity, MonsterId(monster_id));
     let captured = captured.ok_or_else(|| refused("no fungus is captured as that monster"))?;
+
     Ok(i64::from(captured))
 }
 
-/// Official's checks in order: a dungeon, the context, then the dungeon's type.
+/// The checks in order: a dungeon, the context, then the dungeon's type.
 fn context(cx: &ScriptCx, dungeon_type: &str) -> Result<(u32, FungusFighterDungeon), ScriptError> {
     let instance = cx.world.get::<DungeonScene>(cx.frame.scene);
     let instance = instance.ok_or_else(|| refused("not a dungeon scene"))?;
@@ -113,27 +119,27 @@ fn context(cx: &ScriptCx, dungeon_type: &str) -> Result<(u32, FungusFighterDunge
         Some(ActivityDungeon::FungusFighter(context)) => context.clone(),
         _ => return Err(refused("no fungus fighter context")),
     };
+
     if instance.def.kind != DungeonKind::Other(dungeon_type.into()) {
         return Err(refused("not that fungus fighter dungeon type"));
     }
+
     Ok((instance.def.id.0, context))
 }
 
-/// Official `Scene::getOwnPlayer`, with its opening `FUNGUS_FIGHTER`.
+/// The scene owner, with its opening `FUNGUS_FIGHTER`.
 fn owner(cx: &ScriptCx) -> Result<(Entity, ActivityId), ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
     let opening = opening_of_type(cx.world, owner, NewActivityType::FungusFighter);
     let (activity, _) = opening.ok_or_else(|| refused("no opening fungus fighter activity"))?;
+
     Ok((owner, activity))
 }
 
 fn refused(message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: message.into(),
-    }
+    ScriptError::BadArgument { name: "context", message: message.into() }
 }
 
 #[cfg(test)]
@@ -221,7 +227,6 @@ mod tests {
         ));
         harness.put_dungeon(FUNGUS_TRAINING_DUNGEON);
         harness.put_context(fungus_context(1));
-
         assert_eq!(harness.call(), ["0", "8101,1,3,301,302"]);
     }
 
@@ -263,12 +268,14 @@ mod tests {
             cur_round: 1,
             ..FungusFighterDungeon::default()
         }));
+
         harness.open(FUNGUS);
         assert_eq!(harness.call(), [""]);
 
         let (owner, scene) = (harness.owner(), harness.scene);
         let world = &mut harness.world;
         fungus_training::training_entered(world, owner, scene, FUNGUS_TRAINING_DUNGEON);
+
         let monster = EntityId::from_raw(1);
         let mut spawn = |_: &mut World, _: &fungus_training::FungusSpawn| Some(monster);
         let dungeon = FUNGUS_TRAINING_DUNGEON;

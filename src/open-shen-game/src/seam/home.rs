@@ -1,4 +1,4 @@
-//! Home glue: 052's home events to the owner's player side, 075's facts and exp to the home.
+//! Home glue: home events to the owner's player side, facts and exp to the home.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -65,6 +65,7 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
         let Some(handle) = cx.env().login.locator.world_of(owner) else {
             return debug!("home event for {owner}, who is offline, dropped");
         };
+
         cx.env().login.spawn(async move {
             let ran = handle.run(
                 move |cx| match cx.world.resource::<PlayerIndex>().get(owner) {
@@ -79,17 +80,16 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
     });
 }
 
-/// 075's friend copy apply, home side: an owner on another game is not reached yet.
+/// Delivers a friend's copy apply to the owner.
+///
+/// An owner on another game is not reached yet.
 fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
-    let AwayOwnerCall {
-        owner,
-        requester,
-        ask,
-    } = call;
+    let AwayOwnerCall { owner, requester, ask } = call;
     defer(world, move |cx| {
         let Some(handle) = cx.env().login.locator.world_of(owner) else {
             return blueprint::owner_unreachable(cx.world, requester);
         };
+
         cx.env().login.spawn(async move {
             let asked = handle.run(move |cx| {
                 if cx.world.resource::<PlayerIndex>().get(owner).is_some() {
@@ -116,14 +116,12 @@ fn on_blueprint_apply_result(
 
     let (owner, ctx) = (ctx.uid, *ctx);
     defer(world, move |cx| {
-        let key = WorldKey {
-            kind: WorldKind::Home,
-            owner,
-        };
+        let key = WorldKey { kind: WorldKind::Home, owner };
         let Some(home) = cx.env().directory.get(key) else {
             let rsp = blueprint::apply_rsp(&req, Err(Retcode::FAIL));
             return cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);
         };
+
         cx.env().login.spawn(async move {
             let answered = home.run(move |cx| {
                 let rsp = blueprint::on_apply_result_away(cx.world, owner, req);
@@ -146,11 +144,11 @@ fn is_home_of(world: &World, owner: Uid) -> bool {
 /// What `in_home` does when no home world of the owner is loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unloaded {
-    /// Kept for the restore, as 075 copies its facts into the home aggregate.
+    /// Kept and applied once the home loads.
     Queue(HomeFact),
-    /// Logged with `warn!`, as official `findMyHome` drops what finds no home.
+    /// Dropped with a `warn!`.
     Drop,
-    /// Skipped quietly, as official broadcasts skip a home that is not loaded.
+    /// Skipped quietly.
     Skip,
 }
 
@@ -166,19 +164,18 @@ fn in_home(
         return f(world);
     }
     defer(world, move |cx| {
-        let key = WorldKey {
-            kind: WorldKind::Home,
-            owner,
-        };
+        let key = WorldKey { kind: WorldKind::Home, owner };
         let Some(handle) = cx.env().directory.get(key) else {
             let fact = match unloaded {
                 Unloaded::Queue(fact) => fact,
                 Unloaded::Drop => return warn!("{what} for {owner} dropped: no home world loaded"),
                 Unloaded::Skip => return,
             };
+
             debug!("{what} for {owner} queued until the home loads");
             return cx.env().home_pending.push(owner, fact, Box::new(f));
         };
+
         cx.env().login.spawn(async move {
             if let Err(error) = handle.run(move |cx| f(cx.world)).await {
                 warn!("{what} for {owner} not delivered: {error}");
@@ -187,7 +184,9 @@ fn in_home(
     });
 }
 
-/// Runs what reached the owner's home while it was unloaded; 033's `start_home` calls it last.
+/// Runs what reached the owner's home while it was unloaded.
+///
+/// `start_home` calls it last.
 pub(crate) fn apply_pending(cx: &mut WorldCx<'_>) {
     let owner = cx.world.resource::<WorldOwner>().uid;
     for call in cx.env().home_pending.take(owner) {
@@ -300,13 +299,15 @@ pub(crate) fn set_enter_option(world: &mut World, option: u32) {
     }
 }
 
-/// Stamps each scene list in send order; process-wide, so a restarted big world keeps counting.
+/// Stamps each scene list in send order.
+///
+/// Process-wide, so a restarted big world keeps counting.
 static SCENE_LIST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Resource, Default)]
 struct ShownSceneList(u64);
 
-/// Official `broadcastPlayerWorldSceneInfoListNotify` reaches every player in the owner's home.
+/// Sends the scene list to every player in the owner's home.
 fn scene_list_sent(world: &mut World, event: &WorldSceneListSent) {
     let seq = SCENE_LIST_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let list = event.list.clone();
@@ -331,14 +332,16 @@ fn newest_scene_list(world: &mut World, seq: u64) -> bool {
     }
 
     shown.0 = seq;
+
     true
 }
 
-/// Official `PlayerHomeComp::notifyAllData`: in a home its own info, else 075's snapshot.
+/// In a home its own info, else the owner's snapshot.
 fn notify_all_data(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
         if home_root(world).is_some() {
             notify_basic_info(world, Recipient::Player(uid));
@@ -368,7 +371,9 @@ fn notify_all_data(world: &mut World, player: Entity) {
     }
 }
 
-/// 052's merchant info from 075's copy; a spot 052 rolls goes back into the copy.
+/// The merchant info from the owner's copy.
+///
+/// A spot it rolls goes back into the copy.
 fn outside_shop_info(world: &mut World, player: Entity, uid: Uid) -> HomeLimitedShopInfo {
     let copy = shop::shop_info(world, player);
     let snapshot = HomeSnapshot::of(world, player);
@@ -403,6 +408,7 @@ fn add_exp(world: &mut World, intent: AddHomeExp) {
     let reason = match intent.reason {
         HomeExpReason::FurnitureMake => open_shen_world_home::HomeExpReason::FurnitureMake,
     };
+
     let exp = u64::from(intent.exp);
     in_home(
         world,
@@ -424,6 +430,7 @@ pub(crate) fn set_level_by_gm(
     let Some(&PlayerUid(owner)) = world.get::<PlayerUid>(player) else {
         return Err(Retcode::FAIL);
     };
+
     if is_home_of(world, owner) {
         set_root_level(world, owner, level);
     } else {
@@ -440,6 +447,7 @@ pub(crate) fn set_level_by_gm(
                         return warn!("home level {level} for {owner} copy only: {error}");
                     }
                 };
+
                 let set = home.run(move |cx| set_root_level(cx.world, owner, level));
                 if let Err(error) = set.await {
                     warn!("home level {level} for {owner} copy only: {error}");
@@ -461,7 +469,7 @@ fn set_root_level(world: &mut World, owner: Uid, level: u32) {
     }
 }
 
-/// Official `onHelpPlayer`: queued for the owner, whose game applies it now if the owner is online.
+/// Queues the help for the owner, whose game applies it at once if the owner is online.
 fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
     let SendFurnitureHelp { ctx, owner, helper } = intent;
     let request = AddOfflineOpReq {
@@ -483,13 +491,16 @@ fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
             if cx.world.resource::<PlayerIndex>().get(ctx.uid) != Some(ctx.player) {
                 return debug!("furniture help reply for {}, who left, dropped", ctx.uid);
             }
+
             let root = home_root(cx.world);
             make::help_sent(cx.world, &ctx, root, owner, queued);
         },
     );
 }
 
-/// Official `onSendOfflineOpRsp` only logs a failed send.
+/// Whether the help was queued.
+///
+/// A failed send is only logged.
 fn help_queued(owner: Uid, added: Result<AddOfflineOpRsp, String>) -> bool {
     match added {
         Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => true,
@@ -521,7 +532,7 @@ fn furniture_help_op(helper: HelpRecord) -> OfflineOp {
     }
 }
 
-/// Official `FurnitureMake::onOfflineOpExec`: the help keeps its own time, the speedup is now.
+/// The help keeps its own time, the speedup is now.
 pub(crate) fn on_furniture_help(
     world: &mut World,
     player: Entity,
@@ -530,6 +541,7 @@ pub(crate) fn on_furniture_help(
     let Some(offline_op::Op::FurnitureMakeHelp(help)) = &op.op else {
         return Err(OfflineOpRejected("not a furniture help".to_owned()));
     };
+
     let now = world.resource::<WallClock>().now();
     let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
     let helper = HelpRecord {
@@ -542,7 +554,9 @@ pub(crate) fn on_furniture_help(
             help.time_secs
         },
     };
+
     make::apply_help(world, player, helper);
+
     Ok(())
 }
 
@@ -576,10 +590,7 @@ mod tests {
     const HELPER: Uid = Uid(10002);
     /// Before the apply time the test's wall clock reads.
     const HELP_SECS: u32 = 1_795_000_000;
-    const HOME: WorldKey = WorldKey {
-        kind: WorldKind::Home,
-        owner: OWNER,
-    };
+    const HOME: WorldKey = WorldKey { kind: WorldKind::Home, owner: OWNER };
 
     fn registry() -> Registry {
         let mut registrar = Registrar::new();
@@ -588,12 +599,14 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
     fn env() -> RuntimeEnv {
         let mut env = crate::runtime::testing::env(registry());
         env.data = Arc::new(fixture_pack());
+
         env
     }
 
@@ -620,7 +633,9 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(OWNER, online);
+
         world
     }
 
@@ -640,6 +655,7 @@ mod tests {
             data: Arc::new(fixture_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let preset = |world: &mut World| world.insert_resource(HomeWeekClock::default());
         let mut world = registry.new_world(&init, &preset).world;
         let envelope = SaveEnvelope::default();
@@ -653,10 +669,12 @@ mod tests {
             room_comfort: 450,
             ..ArrangementFacts::default()
         };
+
         snapshot::on_arrangement(&mut world, player, facts);
         world.resource_mut::<Outbox>().take();
 
         registry.run_login_burst(&mut world, player);
+
         world.resource_mut::<Outbox>().take()
     }
 
@@ -728,6 +746,7 @@ mod tests {
             suites: BTreeSet::from([31]),
             bgms: BTreeSet::new(),
         };
+
         big.run(move |cx| emit(cx.world, unlocks)).await.unwrap();
         drained(&big).await;
 
@@ -751,10 +770,7 @@ mod tests {
     async fn a_fact_changed_twice_while_the_home_is_unloaded_is_kept_once() {
         let env = env();
         let big = env.directory.get_or_start(big(OWNER.0), &env);
-        let option = |option| FriendEnterHomeOptionChanged {
-            owner: OWNER,
-            option,
-        };
+        let option = |option| FriendEnterHomeOptionChanged { owner: OWNER, option };
         let (first, second) = (
             option(FriendEnterHomeOption::DIRECT),
             option(FriendEnterHomeOption::REFUSE),
@@ -792,6 +808,7 @@ mod tests {
             exp: 60,
             reason: HomeExpReason::FurnitureMake,
         };
+
         big.run(move |cx| request(cx.world, exp)).await.unwrap();
         drained(&big).await;
 
@@ -813,11 +830,7 @@ mod tests {
         let env = env();
         let big = owner_online(&env).await;
         let home = env.directory.get_or_start(HOME, &env);
-        let changed = HomeLevelChanged {
-            owner: OWNER,
-            level: 4,
-            exp: 10,
-        };
+        let changed = HomeLevelChanged { owner: OWNER, level: 4, exp: 10 };
 
         home.run(move |cx| emit(cx.world, changed)).await.unwrap();
         drained(&home).await;
@@ -843,15 +856,13 @@ mod tests {
 
     /// The fixture pack with trust ranks 9 and 10 and no other home rows.
     fn ranks_pack() -> ResourcePack {
-        let rank = |level| HomeLevelRow {
-            level,
-            ..HomeLevelRow::default()
-        };
+        let rank = |level| HomeLevelRow { level, ..HomeLevelRow::default() };
         let mut pack = fixture_pack();
         pack.set_home(HomeTables {
             levels: Table::from_rows("levels", vec![rank(9), rank(10)]).unwrap(),
             ..HomeTables::default()
         });
+
         pack
     }
 
@@ -862,6 +873,7 @@ mod tests {
         let config = RuntimeConfig::default();
         let (mut env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
         env.data = Arc::new(ranks_pack());
+
         (env, homes)
     }
 

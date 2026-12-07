@@ -7,7 +7,7 @@ use open_shen_proto::game::chat_info::Content;
 use open_shen_proto::game::{ChatInfo, PrivateChatNotify};
 use open_shen_types::{AvatarId, Uid, UnixMillis};
 
-/// Below dbgate's `first_uid`, so no player can hold it; Grasscutter's `SERVER_CONSOLE_UID`.
+/// Below dbgate's `first_uid`, so no player can hold it.
 pub const SERVER_CONTACT_UID: Uid = Uid(99);
 
 const HISTORY_LINES: usize = 100;
@@ -28,7 +28,7 @@ pub struct ContactChat {
     next_sequence: u32,
 }
 
-/// One line a player sent the contact; the game's console executes it.
+/// One line a player sent the contact, executed by the game's console.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactMessage {
     pub uid: Uid,
@@ -50,6 +50,7 @@ impl ContactChat {
         if self.lines.len() == HISTORY_LINES {
             self.lines.pop_front();
         }
+
         self.lines.push_back(line.clone());
 
         line
@@ -86,6 +87,7 @@ pub(crate) fn record(world: &mut World, player: Entity, from: Uid, to: Uid, text
             let mut fresh = ContactChat::default();
             let line = fresh.push(line);
             chat.insert(fresh);
+
             line
         }
     };
@@ -94,6 +96,7 @@ pub(crate) fn record(world: &mut World, player: Entity, from: Uid, to: Uid, text
         chat_info: Some(line),
         ..PrivateChatNotify::default()
     };
+
     send(world, Recipient::Player(viewer), notify);
 }
 
@@ -116,6 +119,7 @@ pub(crate) mod tests {
         world.init_resource::<ContactProfile>();
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         let player = spawn_player(&mut world, UID).unwrap();
+
         (world, player)
     }
 

@@ -1,4 +1,4 @@
-//! The card game PvE kinds' details, their bests kept by feature-gcg, and their reward watchers.
+//! Card game PvE activity kinds and their reward watchers.
 
 use std::collections::BTreeMap;
 
@@ -30,7 +30,9 @@ pub(crate) const PUZZLE_KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GcgPvePuzzle)
 };
 
-/// The seam's answer; until it installs one no challenge or stage has a best.
+/// The seam's answer.
+///
+/// Until it installs one no challenge or stage has a best.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveReads {
     /// The best win of each challenge of the schedule.
@@ -66,6 +68,7 @@ pub(crate) fn reward_watchers(
     let Some(gcg) = data.try_gcg() else {
         return Vec::new();
     };
+
     let (rewards, stages) = match activity_type {
         NewActivityType::GcgPve => (&gcg.pve_rewards, None),
         NewActivityType::GcgPveInfinite => {
@@ -74,6 +77,7 @@ pub(crate) fn reward_watchers(
         NewActivityType::GcgPvePuzzle => (&gcg.pve_puzzle_rewards, Some(&gcg.pve_puzzle_stages)),
         _ => return Vec::new(),
     };
+
     let schedule_of = |challenge: u32| match stages {
         Some(stages) => stages.get(challenge).map(|stage| stage.schedule_id),
         None => gcg.pve_challenges.get(challenge).map(|row| row.schedule_id),
@@ -96,6 +100,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         .copied()
         .unwrap_or_default();
     let level_data_list = (reads.level_data)(world, player, schedule);
+
     Some(Detail::GcgPveInfo(GCGPVEDetailInfo {
         level_data_list,
         // 7.2 derives "closed" from false; 3.4's PvE switch is open by default.
@@ -167,22 +172,17 @@ mod tests {
             schedule_id,
             ..GcgPveChallengeRow::default()
         };
-        let stage = |id, schedule_id| GcgPveStageRow {
-            id,
-            schedule_id,
-            game_id: 1,
-            rounds: 0,
-        };
+
+        let stage = |id, schedule_id| GcgPveStageRow { id, schedule_id, game_id: 1, rounds: 0 };
         let stages = |rows| Table::from_rows("stages", rows).unwrap();
         let rewards = |first, last| {
-            let reward = |id, challenge_id, watcher_id| GcgPveRewardRow {
-                id,
-                challenge_id,
-                watcher_id,
-            };
+            let reward =
+                |id, challenge_id, watcher_id| GcgPveRewardRow { id, challenge_id, watcher_id };
             let rows = vec![reward(1, 1001, first), reward(2, 1101, last)];
+
             Table::from_rows("rewards", rows).unwrap()
         };
+
         let challenges = vec![challenge(1001, 1), challenge(1101, LAST_SCHEDULE)];
         let gcg = GcgTables {
             pve_challenges: Table::from_rows("challenges", challenges).unwrap(),
@@ -196,6 +196,7 @@ mod tests {
 
         let mut pack = test_pack();
         pack.set_gcg(gcg);
+
         pack
     }
 
@@ -207,6 +208,7 @@ mod tests {
     fn listed(harness: &Harness, activity: u32) -> Vec<u32> {
         let info = activity_info(&harness.world, harness.player, ActivityId(activity));
         let watchers = info.map(|info| info.watcher_info_list).unwrap_or_default();
+
         watchers.iter().map(|watcher| watcher.watcher_id).collect()
     }
 
@@ -227,7 +229,6 @@ mod tests {
     fn a_pve_schedule_with_no_reward_rows_keeps_the_row_s_watchers() {
         for (activity, stage_watcher, last_watcher) in KINDS {
             let harness = Harness::open(activity);
-
             assert!(registered(&harness, last_watcher), "{activity}");
             assert!(!registered(&harness, stage_watcher), "{activity}");
             assert_eq!(listed(&harness, activity), [last_watcher]);
@@ -238,9 +239,7 @@ mod tests {
     fn a_settled_pve_record_removes_its_schedule_s_reward_watchers() {
         for (activity, stage_watcher, _) in KINDS {
             let mut harness = Harness::open_in(activity, reward_pack());
-
             harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
-
             assert!(!registered(&harness, stage_watcher), "{activity}");
         }
     }
@@ -265,10 +264,7 @@ mod tests {
     #[test]
     fn the_detail_lists_the_bests_the_seam_reads_for_the_record_s_schedule() {
         let mut harness = Harness::open(GCG_PVE);
-        let reads = GcgPveReads {
-            level_data: by_schedule,
-            ..GcgPveReads::default()
-        };
+        let reads = GcgPveReads { level_data: by_schedule, ..GcgPveReads::default() };
         harness.world.insert_resource(reads);
 
         let level_data_list = by_schedule(&harness.world, harness.player, ActivityScheduleId(1));
@@ -277,6 +273,7 @@ mod tests {
             is_gcg_pve_mode_open: true,
             ..GCGPVEDetailInfo::default()
         };
+
         assert_eq!(pve_detail(&harness), Some(Detail::GcgPveInfo(detail)));
     }
 
@@ -329,6 +326,7 @@ mod tests {
             puzzles_won: stages_won,
             ..GcgPveReads::default()
         };
+
         let mut infinite = Harness::open(GCG_PVE_INFINITE);
         let mut puzzle = Harness::open(GCG_PVE_PUZZLE);
         infinite.world.insert_resource(reads);
@@ -340,11 +338,13 @@ mod tests {
             is_gcg_pve_mode_open: true,
             ..GCGPveInfiniteDetailInfo::default()
         };
+
         let puzzle_info = GCGPvePuzzleDetailInfo {
             passed_level_list: stages_won(&puzzle.world, puzzle.player, schedule),
             is_gcg_pve_mode_open: true,
             ..GCGPvePuzzleDetailInfo::default()
         };
+
         let infinite_detail = detail_of(&infinite, GCG_PVE_INFINITE);
         let puzzle_detail = detail_of(&puzzle, GCG_PVE_PUZZLE);
         assert_eq!(
@@ -363,10 +363,12 @@ mod tests {
             is_gcg_pve_mode_open: true,
             ..GCGPveInfiniteDetailInfo::default()
         };
+
         let puzzle_info = GCGPvePuzzleDetailInfo {
             is_gcg_pve_mode_open: true,
             ..GCGPvePuzzleDetailInfo::default()
         };
+
         let infinite_detail = detail_of(&infinite, GCG_PVE_INFINITE);
         let puzzle_detail = detail_of(&puzzle, GCG_PVE_PUZZLE);
         assert_eq!(

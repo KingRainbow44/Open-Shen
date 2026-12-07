@@ -10,13 +10,13 @@ use crate::{ConfigDoc, ConfigError, MetricsConfig};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerSection {
-    /// Required for regional kinds, ignored by sdk and dispatch; `global` is refused.
+    /// Required for regional kinds, ignored by sdk and dispatch. `global` is refused.
     #[serde(default, deserialize_with = "region")]
     pub region: Option<Region>,
     /// Unique per scope and kind.
     #[serde(default = "defaults::server_id")]
     pub id: NonZeroU32,
-    /// Read only by the all-in-one, as each shutdown stage's budget; a lone server ignores it.
+    /// Read only by the all-in-one, as each shutdown stage's budget. A lone server ignores it.
     #[serde(default = "defaults::shutdown_timeout_ms")]
     pub shutdown_timeout_ms: u64,
 }
@@ -41,7 +41,9 @@ impl CommonConfig {
         })
     }
 
-    /// Global kinds get `Scope::Global`; regional kinds need `server.region`.
+    /// Global kinds get `Scope::Global`.
+    ///
+    /// Regional kinds need `server.region`.
     pub fn identity(&self, kind: ServiceKind) -> Result<Identity, ConfigError> {
         let scope = match (&self.server.region, kind.is_global()) {
             (_, true) => Scope::Global,
@@ -55,6 +57,7 @@ impl CommonConfig {
             }
         };
         let id = ServerId::new(self.server.id.get()).expect("`NonZeroU32` is never 0");
+
         Ok(Identity::new(scope, kind, id).expect("the scope was picked for the kind"))
     }
 }
@@ -62,7 +65,7 @@ impl CommonConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoggingConfig {
-    /// `tracing` `EnvFilter` directives; a non-empty `RUST_LOG` wins.
+    /// `tracing` `EnvFilter` directives. A non-empty `RUST_LOG` wins.
     #[serde(default = "defaults::level")]
     pub level: String,
     #[serde(default)]
@@ -84,7 +87,7 @@ pub enum LogFormat {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CryptoConfig {
-    /// Relative to the working directory; the default is the committed community key set.
+    /// Relative to the working directory. The default is the committed community key set.
     #[serde(default = "defaults::keys_dir")]
     pub keys_dir: PathBuf,
 }
@@ -159,6 +162,7 @@ mod tests {
             matches!(&error, ConfigError::Invalid { path, key: "region", .. } if path == "server"),
             "{error}"
         );
+
         let config = common("[server]\nregion = \"dev\"\nid = 3\n").unwrap();
         let game = config.identity(ServiceKind::Game).unwrap();
         let dev = Scope::Region(Region::new("dev").unwrap());

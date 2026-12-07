@@ -22,7 +22,7 @@ pub struct DungeonLeft {
 
 impl Event for DungeonLeft {}
 
-/// Official `DungeonOpenStatueEvent`, after the claim's items were granted.
+/// After the claim's items were granted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DungeonStatueClaimed {
     pub uid: Uid,

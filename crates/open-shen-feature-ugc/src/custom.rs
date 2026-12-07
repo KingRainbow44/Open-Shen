@@ -13,7 +13,9 @@ use open_shen_proto::game::{
 };
 use open_shen_types::Retcode;
 
-/// Official's answer while the player has no UGC server group; this server assigns none.
+/// The client's answer while the player has no UGC server group.
+///
+/// This server assigns none.
 const CLOSED: Retcode = Retcode::CUSTOM_DUNGEON_NOT_OPEN;
 
 pub(crate) fn get_custom_dungeon(

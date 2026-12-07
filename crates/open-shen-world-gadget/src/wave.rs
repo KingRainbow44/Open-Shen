@@ -1,12 +1,12 @@
-//! Official `CreateGadgetWave`'s layout: a suite's gadgets on random cells of a box grid.
+//! A suite's gadgets on random cells of a box grid.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Vec3;
 
-/// Official refuses a suite with more gadgets than this.
+/// A suite with more gadgets than this is refused.
 pub const MAX_WAVE_GADGETS: usize = 80;
 
-/// `count` cell centres in creation order, or `None` where official answers -1.
+/// Lays out `count` cell centres in creation order, or `None` where the call answers -1.
 pub fn wave_layout(
     bounding: Vec3,
     size: Vec3,
@@ -18,6 +18,7 @@ pub fn wave_layout(
     if count > MAX_WAVE_GADGETS {
         return None;
     }
+
     let grid = grid(bounding, size)?;
     let cells = grid[1].wrapping_mul(grid[0]).wrapping_mul(grid[2]);
     let count = u32::try_from(count).ok()?;
@@ -33,10 +34,13 @@ pub fn wave_layout(
     }
 
     let place = |cell| cell_pos(cell, grid, bounding, size, center, offset_y);
+
     Some(picked.into_iter().map(place).collect())
 }
 
-/// Cells per axis, each `bounding / size` truncated; `None` for a size or axis official refuses.
+/// Cells per axis, each `bounding / size` truncated.
+///
+/// `None` for a size or axis that is refused.
 fn grid(bounding: Vec3, size: Vec3) -> Option<[u32; 3]> {
     let axes = [
         (bounding.x, size.x),
@@ -50,12 +54,13 @@ fn grid(bounding: Vec3, size: Vec3) -> Option<[u32; 3]> {
         return None;
     }
 
-    // Official casts through `int`; the sizes are positive, so the cast is a truncation.
+    // Cast through `int`; the sizes are positive, so the cast is a truncation.
     let counts = axes.map(|(whole, cell)| (whole / cell) as i32 as u32);
+
     counts.iter().all(|count| *count != 0).then_some(counts)
 }
 
-/// Official's selection sampling: exactly `count` distinct cells below `total`, ascending.
+/// Picks exactly `count` distinct cells below `total`, ascending, by selection sampling.
 fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u32> {
     let mut picked = Vec::with_capacity(count as usize);
     let mut left = count;
@@ -63,6 +68,7 @@ fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u
         if left == 0 {
             break;
         }
+
         if roll(total - cell - 1) < left {
             picked.push(cell);
             left -= 1;
@@ -72,7 +78,9 @@ fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u
     picked
 }
 
-/// Official's cell centre; y divides by the z count in float, as official does.
+/// The cell centre.
+///
+/// Y divides by the z count in float.
 fn cell_pos(
     cell: u32,
     grid: [u32; 3],

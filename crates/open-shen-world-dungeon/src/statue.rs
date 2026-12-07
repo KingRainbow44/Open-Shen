@@ -1,4 +1,4 @@
-//! Official `StatueComp`: a dungeon's reward statue, claimed once per player for resin.
+//! A dungeon's reward statue, claimed once per player for resin.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -34,7 +34,7 @@ pub fn is_statue(world: &World, gadget: Entity) -> bool {
         .is_some_and(|held| held.kind == GadgetType::RewardStatue)
 }
 
-/// Official `interactCheck` up to the bag check; read-only.
+/// Checks a claim up to the bag check, changing nothing.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -43,16 +43,8 @@ pub fn plan(
     times: u32,
 ) -> Result<StatuePlan, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
-    let state = world
-        .get::<GadgetStateComp>(gadget)
-        .map_or(0, |state| state.0);
-    if state != GadgetState::STATUE_ACTIVE {
-        return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
-    }
-    let claimed = world.get::<StatueClaims>(gadget);
-    if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
-        return Err(Retcode::GADGET_STATUE_OPENED);
-    }
+    check_claimable(world, gadget, uid)?;
+
     let scene = dungeon_of(world, player).ok_or(Retcode::FAIL)?;
     let instance = world.get::<DungeonScene>(scene).ok_or(Retcode::FAIL)?;
     let statue = instance.def.statue.ok_or(Retcode::FAIL)?;
@@ -61,6 +53,7 @@ pub fn plan(
         let data = world.resource::<GameData>().0.clone();
         let row = data.dungeon().dungeons.get(instance.def.id);
         let claim = PrivilegeClaim::Dungeon(row.map_or("", |row| row.dungeon_type.as_str()));
+
         if !reunion_privilege_valid(world, player, claim) {
             return Err(Retcode::FAIL);
         }
@@ -72,16 +65,8 @@ pub fn plan(
         item: statue.cost_item,
         count: statue.cost_count.saturating_mul(times),
     };
-    let (cost, drop_count) = match cost_type {
-        ResinCostType::NORMAL => (ClaimCost::Items(original), times),
-        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
-        ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
-        ResinCostType::REUNION_PRIVILEGE => (ClaimCost::Items(original), PRIVILEGE_ROLLS),
-        _ => match stand_in_cost(world, cost_type, Some(original)) {
-            Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
-            None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
-        },
-    };
+
+    let (cost, drop_count) = claim_price(world, cost_type, original, times)?;
 
     Ok(StatuePlan {
         gadget,
@@ -94,7 +79,43 @@ pub fn plan(
     })
 }
 
-/// Official `interact` after the items: the claim, `EVENT_DUNGEON_REWARD_GET`, the claim event.
+/// Refuses a statue that is not active or that `uid` already claimed.
+fn check_claimable(world: &World, gadget: Entity, uid: Uid) -> Result<(), Retcode> {
+    let state = world
+        .get::<GadgetStateComp>(gadget)
+        .map_or(0, |state| state.0);
+    if state != GadgetState::STATUE_ACTIVE {
+        return Err(Retcode::GADGET_STATUE_NOT_ACTIVE);
+    }
+
+    let claimed = world.get::<StatueClaims>(gadget);
+    if claimed.is_some_and(|claims| claims.0.contains(&uid)) {
+        return Err(Retcode::GADGET_STATUE_OPENED);
+    }
+
+    Ok(())
+}
+
+/// What a claim costs and how many drop rolls it gives, by the way it is paid.
+fn claim_price(
+    world: &World,
+    cost_type: ResinCostType,
+    original: ItemCount,
+    times: u32,
+) -> Result<(ClaimCost, u32), Retcode> {
+    Ok(match cost_type {
+        ResinCostType::NORMAL => (ClaimCost::Items(original), times),
+        // The seam's `pick_op_bonus` gives the rolls once the cost checks out.
+        ResinCostType::OP_ACTIVITY => (ClaimCost::Items(original), 0),
+        ResinCostType::REUNION_PRIVILEGE => (ClaimCost::Items(original), PRIVILEGE_ROLLS),
+        _ => match stand_in_cost(world, cost_type, Some(original)) {
+            Some(stand_in) => (stand_in?, CONDENSED_ROLLS),
+            None => return Err(Retcode::GADGET_INTERACT_PARAM_ERROR),
+        },
+    })
+}
+
+/// Records the claim and fires its events, after the items.
 pub fn apply(world: &mut World, plan: &StatuePlan) {
     let mut gadget = world.entity_mut(plan.gadget);
     let mut claims = gadget.entry::<StatueClaims>().or_default().into_mut();
@@ -104,6 +125,7 @@ pub fn apply(world: &mut World, plan: &StatuePlan) {
         param1: i64::from(plan.uid.0),
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(
         EventType::DungeonRewardGet,
         GroupTarget::Scene(plan.scene),
@@ -111,10 +133,7 @@ pub fn apply(world: &mut World, plan: &StatuePlan) {
     );
     raise(world, event);
 
-    let claimed = DungeonStatueClaimed {
-        uid: plan.uid,
-        dungeon_id: plan.dungeon_id,
-    };
+    let claimed = DungeonStatueClaimed { uid: plan.uid, dungeon_id: plan.dungeon_id };
     emit(world, claimed);
 }
 
@@ -151,6 +170,7 @@ mod tests {
     ) -> Result<StatuePlan, Retcode> {
         harness.enter(OWNER, dungeon);
         let gadget = statue(harness, GadgetState::STATUE_ACTIVE);
+
         plan(&harness.world, harness.player(OWNER), gadget, cost_type, 1)
     }
 
@@ -160,10 +180,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::NORMAL).unwrap();
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 20,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 20 };
         assert_eq!(
             (plan.cost, plan.drop, plan.drop_count),
             (ClaimCost::Items(cost), STATUE_DROP, 1)
@@ -181,10 +198,7 @@ mod tests {
         let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
         let condensed = plan(&harness.world, player, gadget, ResinCostType::CONDENSE, 2);
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 40,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 40 };
         assert_eq!(
             (double.cost, double.drop_count),
             (ClaimCost::Items(cost), 2)
@@ -198,10 +212,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::CONDENSE).unwrap();
 
-        let cost = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let cost = ItemCount { item: CONDENSED_RESIN, count: 1 };
         assert_eq!((plan.cost, plan.drop_count), (ClaimCost::Items(cost), 3));
     }
 
@@ -215,10 +226,7 @@ mod tests {
         let transient = plan(&harness.world, player, gadget, ResinCostType::TIMING, 1).unwrap();
         let primogems = plan(&harness.world, player, gadget, ResinCostType::HCOIN, 1).unwrap();
 
-        let one = ItemCount {
-            item: TRANSIENT_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: TRANSIENT_RESIN, count: 1 };
         let transient_cost = ClaimCost::Items(one);
         assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
         let primogem_cost = ClaimCost::Primogems;
@@ -289,10 +297,7 @@ mod tests {
             .insert_resource(ReunionPrivilegeRead(daily_privilege));
         let refused = claim(&mut other, FIGHT, ResinCostType::REUNION_PRIVILEGE);
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 40,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 40 };
         assert_eq!(
             (doubled.cost, doubled.drop_count),
             (ClaimCost::Items(cost), 2)
@@ -306,10 +311,7 @@ mod tests {
 
         let plan = claim(&mut harness, FIGHT, ResinCostType::OP_ACTIVITY).unwrap();
 
-        let cost = ItemCount {
-            item: ORIGINAL_RESIN,
-            count: 20,
-        };
+        let cost = ItemCount { item: ORIGINAL_RESIN, count: 20 };
         assert_eq!(plan.cost, ClaimCost::Items(cost));
     }
 
@@ -364,10 +366,7 @@ mod tests {
         );
 
         assert_eq!(again, Err(Retcode::GADGET_STATUE_OPENED));
-        let claimed = DungeonStatueClaimed {
-            uid: OWNER,
-            dungeon_id: FIGHT,
-        };
+        let claimed = DungeonStatueClaimed { uid: OWNER, dungeon_id: FIGHT };
         assert_eq!(harness.events::<DungeonStatueClaimed>(), [claimed]);
         assert!(
             harness

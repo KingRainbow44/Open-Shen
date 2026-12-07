@@ -13,28 +13,30 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_types::UnixMillis;
 
-/// Purchases by goods id; a record of goods the pack no longer has is kept.
+/// Purchases by goods id, keeping a record of goods the pack no longer has.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShopRecords {
     pub goods: BTreeMap<u32, GoodsRecord>,
 }
 
-/// Official `ShopGoodsRecord`: the count as of `last_buy`, before any cycle reset.
+/// The count as of `last_buy`, before any cycle reset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GoodsRecord {
     pub bought: u32,
     pub last_buy: UnixMillis,
 }
 
-/// From `[game.shop]`; `rotate_anchor` replaces every rotating row's own begin time.
+/// From `[game.shop]`.
+///
+/// `rotate_anchor` replaces every rotating row's own begin time.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShopRules {
     pub rotate_anchor: Option<UnixMillis>,
-    /// A client purchase completes at once and for free; off, it is refused with 661.
+    /// A client purchase completes at once and for free, and when off it is refused with 661.
     pub free_recharge: bool,
 }
 
-/// The trust rank the realm depot reads; until the seam installs it the rank reads 0.
+/// The trust rank the realm depot reads, which is 0 until the seam installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct HomeReads {
     pub level: fn(&World, Entity) -> u32,
@@ -42,9 +44,6 @@ pub struct HomeReads {
 
 impl Default for ShopRules {
     fn default() -> Self {
-        Self {
-            rotate_anchor: None,
-            free_recharge: true,
-        }
+        Self { rotate_anchor: None, free_recharge: true }
     }
 }

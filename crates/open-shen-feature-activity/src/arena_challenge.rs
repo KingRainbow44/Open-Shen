@@ -1,4 +1,4 @@
-//! Official `ArenaChallengeActivity`'s level start checks and level finish match.
+//! Arena challenge level start checks and level finish match.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -34,7 +34,7 @@ pub struct ArenaLevel {
     pub arena_challenge_level: u32,
 }
 
-/// Official `related_challenge_map_`'s key: where a level's challenge runs.
+/// The key of where a level's challenge runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArenaChallengeKey {
     pub scene_id: SceneId,
@@ -42,7 +42,7 @@ pub struct ArenaChallengeKey {
     pub index: u32,
 }
 
-/// Official `findOpenningActivity<ArenaChallengeActivity>`, else `ACTIVITY_CLOSE`.
+/// The open arena challenge activity, else `ACTIVITY_CLOSE`.
 pub fn opening_arena(
     world: &World,
     player: Entity,
@@ -54,11 +54,12 @@ pub fn opening_arena(
 pub fn is_arena(world: &World, activity: ActivityId) -> bool {
     let rows = &world.resource::<GameData>().0.activity().activities;
     let arena = TypeName::Known(NewActivityType::ArenaChallenge);
+
     rows.get(activity.0)
         .is_some_and(|row| row.activity_type == arena)
 }
 
-/// The level's gallery, after official's row, open day and extra level checks.
+/// The level's gallery, after the row, open day and extra level checks.
 pub fn level_gallery(
     world: &World,
     player: Entity,
@@ -73,6 +74,7 @@ pub fn level_gallery(
             && row.arena_challenge_id == level.arena_challenge_id
             && row.arena_challenge_level == level.arena_challenge_level
     });
+
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if data.dungeon().galleries.get(row.gallery_id).is_none() {
         return Err(Retcode::NOT_FOUND_CONFIG);
@@ -82,6 +84,7 @@ pub fn level_gallery(
     if now_s < level_open_time(world, player, activity, level.arena_challenge_id)? {
         return Err(Retcode::FAIL);
     }
+
     if row.is_extra_level {
         let arena_id = level.arena_challenge_id;
         normal_levels_finished(world, player, rows, opening, arena_id)?;
@@ -90,7 +93,7 @@ pub fn level_gallery(
     Ok(row.gallery_id)
 }
 
-/// Official `findLevelByChallengeIndex`, through each level watcher's `TRIGGER_FINISH_CHALLENGE`.
+/// The level of a challenge index, through each level watcher's `TRIGGER_FINISH_CHALLENGE`.
 pub fn level_of_challenge(
     data: &ResourcePack,
     key: ArenaChallengeKey,
@@ -100,6 +103,7 @@ pub fn level_of_challenge(
         let watcher = tables.watchers.get(row.watcher_id);
         watcher.and_then(finished_challenge) == Some(key)
     })?;
+
     let level = ArenaLevel {
         arena_challenge_id: row.arena_challenge_id,
         arena_challenge_level: row.arena_challenge_level,
@@ -108,20 +112,22 @@ pub fn level_of_challenge(
     Some((ActivityScheduleId(row.schedule_id), level))
 }
 
-/// Official `onChallengeFinishEvent`'s match: the challenge is a level of the opening arena.
+/// The match: the challenge is a level of the opening arena.
 pub fn ends_opening_level(world: &World, player: Entity, key: ArenaChallengeKey) -> bool {
     let Ok((_, schedule)) = opening_arena(world, player) else {
         return false;
     };
     let data = world.resource::<GameData>().0.clone();
+
     level_of_challenge(&data, key).is_some_and(|(level_schedule, _)| level_schedule == schedule)
 }
 
-/// Official `onChallengeFinishEvent`'s win: the first won level of the opening arena shows it.
+/// The win: the first won level of the opening arena shows it.
 pub fn level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     if !ends_opening_level(world, player, key) {
         return;
     }
+
     let Ok((activity, _)) = opening_arena(world, player) else {
         return;
     };
@@ -131,21 +137,24 @@ pub fn level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     if detail.is_finish_any_level {
         return;
     }
+
     detail.is_finish_any_level = true;
     write_detail(world, player, activity, &detail);
 
     send_info(world, player, activity);
 }
 
-/// Official `FinishAllArenaChallengeWatcherInScheduleWatcher`, on a won level of the opening arena.
+/// Finishes all arena challenge watchers of the schedule watcher, on a won level.
 pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKey) {
     let Ok((_, opening)) = opening_arena(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some((schedule, _)) = level_of_challenge(&data, key) else {
         return;
     };
+
     if schedule != opening {
         return warn!(
             "won arena level of schedule {} outside the opening {}",
@@ -157,7 +166,9 @@ pub fn report_level_won(world: &mut World, player: Entity, key: ArenaChallengeKe
     report_with_cx(world, player, kind, &schedule, all_watchers_finished_step);
 }
 
-/// p0 the schedule, p1 its watchers; an empty p1 means every level row of the schedule.
+/// `param[0]` the schedule, `param[1]` its watchers.
+///
+/// An empty `param[1]` means every level row of the schedule.
 fn all_watchers_finished_step(
     cx: &Cx,
     config: &WatcherConfig,
@@ -166,11 +177,13 @@ fn all_watchers_finished_step(
     if config.param(0) != Some(schedule.0) {
         return None;
     }
+
     let mut watchers = id_set(config, 1);
     if watchers.is_empty() {
         watchers = level_watchers(&cx.world.resource::<GameData>().0, *schedule);
     }
-    // Official logs a schedule with no level row and moves nothing.
+
+    // A schedule with no level row moves nothing.
     if watchers.is_empty() {
         return None;
     }
@@ -181,7 +194,7 @@ fn all_watchers_finished_step(
     watchers.into_iter().all(finished).then_some(Step::Add(1))
 }
 
-/// Official `isWatcherFinished`; a live finished one counts too, its own event still queued.
+/// A live finished one counts too, its own event still queued.
 fn level_finished(world: &World, player: Entity, activity: ActivityId, id: u32) -> bool {
     let record = world
         .get::<Activities>(player)
@@ -191,16 +204,18 @@ fn level_finished(world: &World, player: Entity, activity: ActivityId, id: u32) 
     }
 
     let live = progress(world, player, WatcherId::new(WatcherKind::Activity, id));
+
     live.is_some_and(|watcher| watcher.status == WatcherStatus::Finished)
 }
 
 fn level_watchers(data: &ResourcePack, schedule: ActivityScheduleId) -> Vec<u32> {
     let rows = &data.activity().arena_challenges;
     let of_schedule = rows.iter().filter(|row| row.schedule_id == schedule.0);
+
     of_schedule.map(|row| row.watcher_id).collect()
 }
 
-/// Official's config check keeps only an outdoor finish: no dungeon and no challenge id.
+/// The config check keeps only an outdoor finish: no dungeon and no challenge id.
 fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey> {
     let finish = TypeName::Known(WatcherTriggerType::FinishChallenge);
     if watcher.trigger_config.trigger != finish {
@@ -219,7 +234,7 @@ fn finished_challenge(watcher: &ActivityWatcherRow) -> Option<ArenaChallengeKey>
     })
 }
 
-/// Official `toClient`: the schedule's normal levels, each arena's open time, the first win.
+/// The schedule's normal levels, each arena's open time, the first win.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let (schedule, world_level) = (record.schedule_id, record.start_world_level);
@@ -239,6 +254,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_finish_any_level: saved.is_finish_any_level,
         ..ArenaChallengeActivityDetailInfo::default()
     };
+
     for row in rows {
         let arena_id = row.arena_challenge_id;
         let open_s = level_open_time(world, player, activity, arena_id).ok()?;
@@ -256,7 +272,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::ArenaChallengeInfo(detail))
 }
 
-/// Official `getLevelOpenTime`: the schedule's begin by open day, the arena id being the day.
+/// The schedule's begin by open day, the arena id being the day.
 fn level_open_time(
     world: &World,
     player: Entity,
@@ -272,7 +288,7 @@ fn level_open_time(
     Ok(begin_secs_by_open_day(arena_challenge_id, begin, rules).into())
 }
 
-/// Official `findNormalChallengeWatcherList`, each of them finished.
+/// Every normal challenge watcher, finished.
 fn normal_levels_finished(
     world: &World,
     player: Entity,
@@ -312,10 +328,7 @@ mod tests {
     use crate::testing::*;
 
     fn level(arena_challenge_id: u32, arena_challenge_level: u32) -> ArenaLevel {
-        ArenaLevel {
-            arena_challenge_id,
-            arena_challenge_level,
-        }
+        ArenaLevel { arena_challenge_id, arena_challenge_level }
     }
 
     fn gallery_of(harness: &Harness, level: ArenaLevel) -> Result<u32, Retcode> {
@@ -326,16 +339,13 @@ mod tests {
     #[test]
     fn an_arena_activity_not_opening_refuses_with_activity_close() {
         let harness = Harness::new();
-
         let refused = gallery_of(&harness, level(1, 1));
-
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]
     fn a_normal_level_of_an_open_arena_answers_its_gallery() {
         let harness = Harness::open(ARENA);
-
         assert_eq!(gallery_of(&harness, level(1, 1)), Ok(ARENA_GALLERY));
         assert_eq!(gallery_of(&harness, level(1, 2)), Ok(ARENA_GALLERY));
     }
@@ -359,10 +369,8 @@ mod tests {
     #[test]
     fn an_arena_opens_on_the_day_its_id_names() {
         let mut harness = Harness::open(ARENA);
-
         assert_eq!(gallery_of(&harness, level(2, 1)), Err(Retcode::FAIL));
         harness.advance_to(UnixMillis(NOW.0 + DAY_MS));
-
         assert_eq!(gallery_of(&harness, level(2, 1)), Ok(ARENA_SECOND_GALLERY));
     }
 
@@ -372,10 +380,8 @@ mod tests {
         let extra = level(1, ARENA_EXTRA_LEVEL);
 
         assert_eq!(gallery_of(&harness, extra), Err(Retcode::FAIL));
-        let [first, second] = ARENA_NORMAL_WATCHERS.map(|id| WatcherId {
-            kind: WatcherKind::Activity,
-            id,
-        });
+        let [first, second] =
+            ARENA_NORMAL_WATCHERS.map(|id| WatcherId { kind: WatcherKind::Activity, id });
         finish(&mut harness.world, harness.player, first);
         assert_eq!(gallery_of(&harness, extra), Err(Retcode::FAIL));
         finish(&mut harness.world, harness.player, second);
@@ -397,11 +403,7 @@ mod tests {
     }
 
     fn arena_key(group_id: GroupId, index: u32) -> ArenaChallengeKey {
-        ArenaChallengeKey {
-            scene_id: SceneId(3),
-            group_id,
-            index,
-        }
+        ArenaChallengeKey { scene_id: SceneId(3), group_id, index }
     }
 
     #[test]
@@ -420,6 +422,7 @@ mod tests {
             scene_id: SceneId(5),
             ..arena_key(ARENA_GROUP, ARENA_INDEXES[0])
         };
+
         assert_eq!(level_of(elsewhere), None);
         assert_eq!(level_of(arena_key(GroupId(1), ARENA_INDEXES[0])), None);
         assert_eq!(level_of(arena_key(ARENA_GROUP, 999)), None);
@@ -447,9 +450,7 @@ mod tests {
     fn an_extra_level_of_an_arena_with_no_normal_level_is_not_found_config() {
         let mut harness = Harness::open(ARENA);
         harness.advance_to(UnixMillis(NOW.0 + 2 * DAY_MS));
-
         let refused = gallery_of(&harness, level(3, ARENA_EXTRA_LEVEL));
-
         assert_eq!(refused, Err(Retcode::NOT_FOUND_CONFIG));
     }
 
@@ -466,6 +467,7 @@ mod tests {
     fn add_mission(harness: &mut Harness, id: u32, params: [&str; 2]) -> WatcherId {
         let id = WatcherId::new(WatcherKind::BattlePass, id);
         add_watcher(harness, id, params);
+
         id
     }
 
@@ -541,6 +543,7 @@ mod tests {
         let mut open = Harness::open(ARENA);
         let closed_mission = add_mission(&mut closed, 75_708, ["1", "1503401"]);
         let open_mission = add_mission(&mut open, 75_708, ["1", "1503401"]);
+
         finish_levels(&mut closed, &ARENA_NORMAL_WATCHERS[..1]);
         finish_levels(&mut open, &ARENA_NORMAL_WATCHERS[..1]);
 
@@ -574,6 +577,7 @@ mod tests {
             .map(|level| (level.arena_challenge_id, level.arena_challenge_level))
             .collect();
         assert_eq!(levels, [(1, 1), (1, 2), (2, 1)]);
+
         let opens = &shown.level_open_time_map;
         assert_eq!(opens.keys().copied().collect::<Vec<_>>(), [1, 2, 3]);
         assert_eq!(u64::from(opens[&1]), record.begin.as_secs());

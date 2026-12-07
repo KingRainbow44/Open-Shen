@@ -8,7 +8,7 @@ use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `reviveStaminaHandler`: a positive value, on an avatar's player or a vehicle.
+/// A positive value, on an avatar's player or a vehicle.
 pub(super) fn revive_stamina(
     world: &mut World,
     ctx: &ExecCtx,
@@ -17,6 +17,7 @@ pub(super) fn revive_stamina(
     let Some(points) = positive_value(world, ctx, action)? else {
         return Ok(());
     };
+
     if let Some((player, delta)) = player_delta(world, ctx.target, points) {
         change_stamina(world, player, delta, StaminaReason::Ability);
     } else {
@@ -26,17 +27,20 @@ pub(super) fn revive_stamina(
     Ok(())
 }
 
-/// The vehicle branch; a target that is neither an avatar nor a vehicle is only logged.
+/// The vehicle branch of the stamina revive.
+///
+/// A target that is neither an avatar nor a vehicle is only logged.
 fn revive_vehicle_stamina(world: &mut World, target: Entity, points: f32) {
     let vehicles = world.resource::<StaminaHooks>().vehicles;
     let Some(vehicles) = vehicles.filter(|hooks| (hooks.max)(world, target).is_some()) else {
         debug!("{target}: stamina revive of neither an avatar nor a vehicle");
         return;
     };
+
     (vehicles.change)(world, target, points);
 }
 
-/// Official `deductStaminaHandler`: the client's `is_swim` forces a drowning at zero.
+/// The client's `is_swim` forces a drowning at zero.
 pub(super) fn deduct_stamina(
     world: &mut World,
     ctx: &ExecCtx,
@@ -45,6 +49,7 @@ pub(super) fn deduct_stamina(
     let Some(points) = positive_value(world, ctx, action)? else {
         return Ok(());
     };
+
     let is_swim = match ctx.payload {
         AbilityData::AbilityActionDeductStamina(payload) => payload.is_swim,
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
@@ -59,7 +64,7 @@ pub(super) fn deduct_stamina(
     Ok(())
 }
 
-/// Official refuses a value of 0 or below with a log, not a fail notify.
+/// A value of 0 or below is refused with a log, not a fail notify.
 fn positive_value(
     world: &World,
     ctx: &ExecCtx,
@@ -69,10 +74,13 @@ fn positive_value(
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
     let value = eval(world, ctx, &action.type_name, value);
+
     Ok((value > 0.0).then_some(value))
 }
 
-/// Official `Avatar::changeStamina` by points; a non-avatar target is skipped.
+/// Changes stamina by points.
+///
+/// A non-avatar target is skipped.
 pub(crate) fn change_avatar_stamina(
     world: &mut World,
     avatar: Entity,
@@ -90,6 +98,7 @@ pub(crate) fn change_avatar_stamina(
 fn player_delta(world: &World, avatar: Entity, points: f32) -> Option<(Entity, i32)> {
     world.get::<Avatar>(avatar)?;
     let (player, _) = owner_of(world, avatar)?;
+
     Some((player, (points * 100.0).round() as i32))
 }
 
@@ -156,12 +165,14 @@ pub(crate) mod testing {
                 }
             },
         };
+
         let world = &mut stage.harness.world;
         world.resource_mut::<StaminaHooks>().vehicles = Some(hooks);
         let vehicle = stage.monster;
         world
             .entity_mut(vehicle)
             .insert(TestVehicle { cur: max, max });
+
         vehicle
     }
 

@@ -20,6 +20,7 @@ pub(crate) fn emit_version(
         base_codec: format!("::{base_crate}::__codec"),
         descriptors: "crate::DESCRIPTORS".to_owned(),
     };
+
     let base = format!("::{base_crate}");
     let shift = version.entity_id_shift;
     let mut w = Writer::default();
@@ -48,11 +49,13 @@ pub(crate) fn emit_version(
         .filter_map(|id| {
             let cmd_id = numbering.cmd_ids.get(id)?;
             let kind = variant(schema, *id);
+
             Some(format!(
                 "({base}::MessageKind::{kind}, {RT}::CmdId({cmd_id}))"
             ))
         })
         .collect();
+
     w.line(format!(
         "pub const FIRST_PACKETS: &[({base}::MessageKind, {RT}::CmdId)] = &[{}];",
         first.join(", ")
@@ -67,6 +70,7 @@ pub(crate) fn emit_version(
         shift: (shift != NEUTRAL_SHIFT).then_some(shift),
         version: true,
     };
+
     emit_tables(&mut w, schema, numbering, &base);
     emit_entry_points(&mut w, &codec, numbering, &base);
     emit_remap(&mut w, schema, numbering, &base);
@@ -77,6 +81,7 @@ pub(crate) fn emit_version(
     w.open("pub mod __codec {");
     codec.emit_all(&mut w);
     w.close("}");
+
     w.finish()
 }
 
@@ -94,6 +99,7 @@ fn emit_tables(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &st
             ));
         }
     }
+
     w.line("_ => ::core::option::Option::None,");
     w.close("}");
     w.close("}");
@@ -113,11 +119,14 @@ fn emit_tables(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &st
                 ));
             }
         }
+
         if numbering.cmd_ids.len() < commands.len() {
             w.line("_ => ::core::option::Option::None,");
         }
+
         w.close("}");
     }
+
     w.close("}");
 }
 
@@ -143,6 +152,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
         let Some(cmd_id) = numbering.cmd_ids.get(id) else {
             continue;
         };
+
         let name = variant(schema, *id);
         let suffix = crate::names::codec_suffix(&schema.message(*id).rust_path);
         w.open(format!("{cmd_id} => {{"));
@@ -160,6 +170,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
         w.close("}");
         w.close("}");
     }
+
     w.line(format!(
         "_ => Err({base}::ProtoError::UnknownCmdId {{ version: NAME, cmd_id }}),"
     ));
@@ -186,13 +197,16 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
             w.line(format!("Ok({RT}::CmdId({cmd_id}))"));
             w.close("}");
         }
+
         if encoded.len() < commands.len() {
             w.line(format!(
                 "other => Err({base}::ProtoError::NotInVersion {{ version: NAME, message: other.kind().name() }}),"
             ));
         }
+
         w.close("}");
     }
+
     w.close("}");
 
     let standalones = standalones(schema);
@@ -205,6 +219,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
     } else {
         "_out"
     };
+
     w.open(format!(
         "pub fn encode_standalone(message: {base}::StandaloneRef<'_>, {out}: &mut ::std::vec::Vec<u8>) -> ::core::result::Result<(), {base}::ProtoError> {{"
     ));
@@ -224,11 +239,13 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
             ));
         }
     }
+
     if standalones.is_empty() {
         w.line(format!(
             "{base}::StandaloneRef::__Never(never, _) => match never {{}},"
         ));
     }
+
     w.close("}");
     w.close("}");
 
@@ -272,6 +289,7 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &str
     for line in REMAP_GATES.lines() {
         w.line(line.replace("RT::", &format!("{RT}::")));
     }
+
     w.line(
         "/// Overrides field numbers on top of the current numbering; refused whole on any error.",
     );
@@ -281,11 +299,13 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &str
     for line in REMAP_BODY.lines() {
         w.line(line.replace("REFLECT", &reflect));
     }
+
     w.close("}");
     w.line("/// Drops every remap and an installed schema.");
     w.open("pub fn clear_remaps() {");
     w.line("REMAP.clear();");
     w.close("}");
+
     for line in LOADED.lines() {
         w.line(
             line.replace("RT::", &format!("{RT}::"))
@@ -356,7 +376,9 @@ for &index in &changed {
 REMAP.publish(::std::sync::Arc::new(REFLECT::LoadedSchema { set, cmd_ids }), &changed);
 Ok(())"#;
 
-/// Entry points over a loaded schema's cmd ids; compiled pairs it left alone still answer.
+/// Entry points over a loaded schema's cmd ids.
+///
+/// Compiled pairs it left alone still answer.
 const LOADED: &str = r#"/// Publishes a runtime-loaded schema; messages it numbers differently take the reflective path.
 pub fn install_schema(schema: RT::reflect::LoadedSchema) {
     let mut changed: ::std::vec::Vec<u32> = ::std::vec::Vec::new();

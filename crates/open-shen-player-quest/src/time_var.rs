@@ -17,9 +17,8 @@ use crate::state::QuestBook;
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 
-/// Official `QUEST_TIME_VAR_LEN`: keys 0 to 9.
 const TIME_VAR_LEN: u32 = 10;
-/// Official `tryStartCheckQuestTimeVarTimer`'s period.
+/// The period of the quest time var check.
 const CHECK_PERIOD: Duration = Duration::from_secs(300);
 const HOUR_SECS: i64 = 3600;
 
@@ -27,12 +26,13 @@ const HOUR_SECS: i64 = 3600;
 #[derive(Component, Debug)]
 struct CheckTimer;
 
-/// Official `refreshQuestTimeVar`: `params[0]` the key of the exec's own parent, set to now.
+/// `params[0]` the key of the exec's own parent, set to now.
 pub(crate) fn init_time_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let key = ExecParams::of(exec).u32(0)?;
     if key >= TIME_VAR_LEN {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     let now = now_secs(cx.world);
     let mut book = cx
         .world
@@ -46,16 +46,18 @@ pub(crate) fn init_time_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 
     send_time_vars(cx.world, cx.player, cx.main);
     start_check_timer(cx.world, cx.player);
+
     Ok(())
 }
 
-/// Official `clearQuestTimeVar`: `params[0]` the parent (0 is the exec's own), `params[1]` the key.
+/// `params[0]` the parent (0 is the exec's own), `params[1]` the key.
 pub(crate) fn clear_time_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let main = match params.u32(0)? {
         0 => cx.main,
         main => MainQuestId(main),
     };
+
     let key = params.u32(1)?;
     let mut book = cx
         .world
@@ -69,6 +71,7 @@ pub(crate) fn clear_time_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Ex
     if parent.time_vars.remove(&key).is_some() {
         send_time_vars(cx.world, cx.player, main);
     }
+
     Ok(())
 }
 
@@ -89,7 +92,9 @@ pub(crate) fn time_var_pass_day_cond(cx: &CondCx, cond: &QuestCond) -> bool {
         .is_some_and(|(set, now)| days_passed(cx.world, set, now, days))
 }
 
-/// The hours in `param_str`; only the check timer moves it, never the start refresh.
+/// The hours in `param_str`.
+///
+/// Only the check timer moves it, never the start refresh.
 pub(crate) fn time_var_gt_eq(
     cx: &ContentCx,
     content: &QuestContent,
@@ -116,7 +121,7 @@ pub(crate) fn time_var_pass_refresh_policy(
     timed_content(cx, content, event, policy_passed)
 }
 
-/// Official `onLogin`: the check timer runs again when any parent holds a time var.
+/// The check timer runs again when any parent holds a time var.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let any = world
         .get::<QuestBook>(player)
@@ -126,7 +131,9 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Every time var keeps the age it had; each moved parent's map is sent as `init_time_var` does.
+/// Every time var keeps the age it had.
+///
+/// Each moved parent's map is sent as `init_time_var` does.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let back = rewound.back_secs();
     if back == 0 {
@@ -139,13 +146,16 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         if book.parents().all(|parent| parent.time_vars.is_empty()) {
             continue;
         }
+
         for parent in book.parents.values_mut() {
             if parent.time_vars.is_empty() {
                 continue;
             }
+
             for set in parent.time_vars.values_mut() {
                 *set = set.saturating_sub(back);
             }
+
             moved.push((player, parent.id));
         }
     }
@@ -155,7 +165,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `isParamMatch`: an unreadable `param_str` matches, a blank one is 0.
+/// An unreadable `param_str` matches, a blank one is 0.
 fn timed_content(
     cx: &ContentCx,
     content: &QuestContent,
@@ -165,9 +175,11 @@ fn timed_content(
     if *event != ContentEvent::TimeVarCheck {
         return None;
     }
+
     let [main, key, ..] = content.params[..] else {
         return None;
     };
+
     let threshold = match content.param_str.trim() {
         "" => 0,
         raw => match raw.parse::<u32>() {
@@ -177,10 +189,13 @@ fn timed_content(
     };
 
     let (set, now) = elapsed(cx.world, cx.player, main, key)?;
+
     passed(cx.world, set, now, threshold).then_some(Step::Set(1))
 }
 
-/// The second the key was set and now; `None` when unset or set ahead of now.
+/// The second the key was set and now.
+///
+/// `None` when unset or set ahead of now.
 fn elapsed(world: &World, player: Entity, main: i64, key: i64) -> Option<(u32, u32)> {
     let main = MainQuestId(u32::try_from(main).ok()?);
     let key = u32::try_from(key).ok()?;
@@ -193,6 +208,7 @@ fn elapsed(world: &World, player: Entity, main: i64, key: i64) -> Option<(u32, u
     if set == 0 {
         return None;
     }
+
     if now < set {
         debug!("time var {key} of {main} set at {set}, after now {now}");
         return None;
@@ -209,10 +225,11 @@ fn hours_passed_in(_: &World, set: u32, now: u32, hours: i64) -> bool {
     hours_passed(set, now, hours)
 }
 
-/// Official `getTimeDay` with the `NextDayClock` offset: reset boundaries, not 24 hours.
+/// Days by the `NextDayClock` offset: reset boundaries, not 24 hours.
 fn days_passed(world: &World, set: u32, now: u32, days: i64) -> bool {
     let rules = daily_rules(world);
     let millis = |secs: u32| UnixMillis(u64::from(secs) * 1000);
+
     i64::from(boundaries_crossed(millis(set), millis(now), rules)) >= days
 }
 
@@ -232,12 +249,14 @@ fn policy_passed(world: &World, set: u32, now: u32, policy: i64) -> bool {
     let Some(row) = row else {
         return days_passed(world, set, now, 1);
     };
+
     if row.refresh_type == RefreshType::Unknown {
         let days = row.time.first().copied().unwrap_or(1);
         return days_passed(world, set, now, i64::from(days));
     }
 
     let zone = daily_rules(world).timezone;
+
     row.next_refresh(i64::from(set), zone)
         .is_some_and(|next| i64::from(now) >= next)
 }
@@ -246,17 +265,19 @@ fn now_secs(world: &World) -> u32 {
     (world.resource::<WallClock>().now().0 / 1000) as u32
 }
 
-/// Official `notifyQuestTimeVar`, plus the parent update: the 7.2 client has no such notify.
+/// Plus the parent update: the 7.2 client has no such notify.
 fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(parent) = world
         .get::<QuestBook>(player)
         .and_then(|book| book.parent(main))
     else {
         return;
     };
+
     let notify = wire::QuestUpdateQuestTimeVarNotify {
         time_var_map: parent.time_vars.clone(),
         ..Default::default()
@@ -266,11 +287,12 @@ fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
     send_parent_update(world, player, main);
 }
 
-/// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped, checking at once.
+/// Started once, never stopped, checking at once.
 fn start_check_timer(world: &mut World, player: Entity) {
     if world.get::<CheckTimer>(player).is_some() {
         return;
     }
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: CHECK_PERIOD,
@@ -286,6 +308,7 @@ fn start_check_timer(world: &mut World, player: Entity) {
         }
         Err(error) => error!("time var check timer for {player} not scheduled: {error}"),
     }
+
     check(world, player);
 }
 
@@ -293,7 +316,7 @@ fn on_check(world: &mut World, fired: Fired) {
     check(world, fired.owner);
 }
 
-/// Official `updateTimeVarQuest`: the contents first, then the accepts.
+/// The contents first, then the accepts.
 fn check(world: &mut World, player: Entity) {
     update(world, player, ContentEvent::TimeVarCheck);
     accept_by_cond(world, player, QuestCondType::TimeVarGtEq, None);
@@ -330,6 +353,7 @@ mod tests {
             gate: Gate::Honour,
         });
         harness.sent();
+
         harness
     }
 
@@ -412,6 +436,7 @@ mod tests {
         let [marked] = &marked[..] else {
             panic!("one parent update per mark, got {marked:?}");
         };
+
         assert_eq!(marked.parent_quest_list.len(), 1);
         assert_eq!(marked.parent_quest_list[0].parent_quest_id, TIME_MAIN.0);
         assert_eq!(
@@ -421,6 +446,7 @@ mod tests {
         let [cleared] = &cleared[..] else {
             panic!("one parent update per clear, got {cleared:?}");
         };
+
         assert!(cleared.parent_quest_list[0].time_var_map.is_empty());
     }
 
@@ -565,6 +591,7 @@ mod tests {
             conds: CONDS,
             ..*harness.world.resource::<Handlers>()
         };
+
         harness.world.insert_resource(handlers);
         run_exec(&mut harness, TIME_QUEST, TIME_MAIN, init_time_var, &["0"]).unwrap();
         fire(&mut harness);
@@ -616,6 +643,7 @@ mod tests {
             refresh_type,
             time: time.to_vec(),
         };
+
         let policies = vec![
             policy(1, RefreshType::Interval, &[86_400]),
             policy(101_000, RefreshType::Daily, &[14_400]),
@@ -626,8 +654,10 @@ mod tests {
             refresh_policies: Table::from_rows("policies", policies).unwrap(),
             ..SceneTables::default()
         });
+
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
+
         world
     }
 
@@ -663,6 +693,7 @@ mod tests {
             param_str: policy.into(),
             ..QuestContent::default()
         };
+
         let cx = ContentCx {
             world: &harness.world,
             player: harness.player,
@@ -670,6 +701,7 @@ mod tests {
             main: TIME_MAIN,
             start_game_minutes: 0,
         };
+
         let check = |policy| {
             time_var_pass_refresh_policy(&cx, &content(policy), &ContentEvent::TimeVarCheck)
         };
@@ -681,7 +713,7 @@ mod tests {
     }
 
     #[test]
-    fn a_time_var_content_with_an_unreadable_param_str_matches_as_official() {
+    fn a_time_var_content_with_an_unreadable_param_str_still_matches() {
         let harness = timed();
         let content = QuestContent {
             kind: TypeName::Known(QuestContentType::TimeVarGtEq),
@@ -689,6 +721,7 @@ mod tests {
             param_str: "x".into(),
             ..QuestContent::default()
         };
+
         let cx = ContentCx {
             world: &harness.world,
             player: harness.player,

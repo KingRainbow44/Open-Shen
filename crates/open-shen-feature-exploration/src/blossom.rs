@@ -1,4 +1,4 @@
-//! Ley line blossoms, official `PlayerBlossomComp`: each city's camps of the day and their rounds.
+//! Ley line blossoms: each city's camps of the day and their rounds.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -27,14 +27,18 @@ use crate::events::{BlossomProgressFinished, GrantBlossomBagReward};
 use crate::groups::GroupRequest;
 use crate::{CityId, conds, daily, send_to, watchers};
 
-/// Official `BlossomScheduleState` values the scripts set; the server itself only writes 0.
+/// The schedule states the scripts set.
+///
+/// The server itself only writes 0.
 pub const STATE_IN_PROGRESS: u32 = 2;
 pub const STATE_REWARD: u32 = 3;
 
-/// Official `Player::onTimer` looks every 60 s; it is what rolls camps over at the refresh time.
+/// How often the check runs, rolling camps over at the refresh time.
 const CHECK_PERIOD: Duration = Duration::from_secs(60);
 
-/// The owner's camps; a guest's stay dormant in the host's world.
+/// The owner's camps.
+///
+/// A guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Blossoms {
     /// By `BlossomRefresh` id.
@@ -68,18 +72,20 @@ pub struct Camp {
     pub delay_unload: BTreeSet<u32>,
 }
 
-/// The world's answers; until the seam installs them no camp has a place and every group fits.
+/// The world's answers.
+///
+/// Until the seam installs them no camp has a place and every group fits.
 #[derive(Resource, Clone, Copy)]
 pub struct BlossomReads {
-    /// Official `getSceneIdByGroupId` and the group's `pos` in that scene's script.
+    /// The scene a group is in and the group's `pos` in that scene's script.
     pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
-    /// Official `canRegisterGroups` on the owner's scenes.
+    /// Whether the owner's scenes can register the groups.
     pub can_register: fn(&World, Uid, &[GroupId]) -> bool,
-    /// A base monster level shown at a world level, official `getAdjustedLevel` and its cap.
+    /// A base monster level as shown at a world level, with its cap.
     pub show_level: fn(&World, u32, u32) -> u32,
-    /// Official `isSceneTagValid` on the player's own scene of that tag's row.
+    /// Whether the scene tag is valid in the player's own scene of that tag's row.
     pub scene_tag: fn(&World, Entity, u32) -> bool,
-    /// Official `isActivityCondMeet(activity, cond)`: the activity is opening, the cond met.
+    /// Whether the activity is opening and the cond met.
     pub activity_cond: fn(&World, Entity, u32, u32) -> bool,
 }
 
@@ -154,7 +160,7 @@ fn update(world: &mut World, player: Entity, change: impl FnOnce(&mut Blossoms))
     change(&mut entity.entry::<Blossoms>().or_default().into_mut());
 }
 
-/// Official `checkCityBlossomIsOpen`: no row, or a 0 level, keeps the city closed.
+/// A city with no row, or a 0 open level, stays closed.
 fn city_open(tables: &ExplorationTables, city: u32, level: u32) -> bool {
     tables
         .blossom_opens
@@ -162,14 +168,14 @@ fn city_open(tables: &ExplorationTables, city: u32, level: u32) -> bool {
         .is_some_and(|row| row.open_level != 0 && level >= row.open_level)
 }
 
-/// Official `findBlossomDropReward`: by world level, the last entry past the end.
+/// The drop for the world level, or the last entry past the end.
 fn drop_at(row: &BlossomRefreshRow, world_level: u32) -> Option<&BlossomDrop> {
     row.drop_vec
         .get(world_level as usize)
         .or(row.drop_vec.last())
 }
 
-/// Official `findReviseLevel`.
+/// The revise level grade at the world level, or the last grade past the end.
 pub fn revise_level(tables: &ExplorationTables, id: u32, world_level: u32) -> u32 {
     tables.revise_level_grows.get(id).map_or(0, |row| {
         let grade = row.grade.get(world_level as usize).or(row.grade.last());
@@ -182,7 +188,7 @@ fn all_groups(row: &BlossomCampRow) -> Vec<GroupId> {
     groups.copied().collect()
 }
 
-/// Official `getCircleCampIdByGroupId`: a camp's new groups only.
+/// The camp whose new groups hold the group, not counting decoration groups.
 fn camp_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32> {
     let mut camps = tables.blossom_camps.iter();
     camps
@@ -208,17 +214,22 @@ fn in_use(blossoms: &Blossoms, camp_id: u32) -> bool {
 fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, Camp)> {
     let camp_id = camp_of_group(data(world).exploration(), group)?;
     let camp = find_camp(world.get::<Blossoms>(owner)?, camp_id)?.clone();
+
     Some((camp_id, camp))
 }
 
-/// Official `checkRefreshCondIsMeet`; 7.2's other conds never hold here.
+/// Whether a refresh cond holds.
+///
+/// 7.2's other conds never hold here.
 fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
     if cond.kind == BlossomRefreshCondType::ActivityCond {
         return activity_conds_met(world, player, &cond.param);
     }
+
     let [param] = cond.param[..] else {
         return false;
     };
+
     match cond.kind {
         BlossomRefreshCondType::PlayerLevelEqualGreater => player_level(world, player) >= param,
         BlossomRefreshCondType::PlayerLevelLessThan => player_level(world, player) < param,
@@ -246,7 +257,9 @@ fn any_city_area_unlocked(world: &World, player: Entity, city_id: u32) -> bool {
         .any(|row| is_area_unlocked(world, player, row.scene_id, row.area_id1))
 }
 
-/// `(activity, cond)` pairs, every one met; an odd count fails and none holds, as official.
+/// Whether every `(activity, cond)` pair holds.
+///
+/// An odd param count never does.
 fn activity_conds_met(world: &World, player: Entity, params: &[u32]) -> bool {
     let read = reads(world).activity_cond;
     let (pairs, rest) = params.as_chunks::<2>();
@@ -259,7 +272,7 @@ fn activity_conds_met(world: &World, player: Entity, params: &[u32]) -> bool {
         .all(|[activity, cond]| read(world, player, *activity, *cond))
 }
 
-/// Official `isRefreshActivityCond`: some refresh row's activity cond names it.
+/// Whether some refresh row's activity cond names the cond.
 fn is_refresh_activity_cond(tables: &ExplorationTables, cond_id: u32) -> bool {
     let conds = tables
         .blossom_refreshes
@@ -267,6 +280,7 @@ fn is_refresh_activity_cond(tables: &ExplorationTables, cond_id: u32) -> bool {
         .flat_map(|row| &row.refresh_cond_vec)
         .filter(|cond| cond.kind == BlossomRefreshCondType::ActivityCond);
     let mut named = conds.flat_map(|cond| cond.param.as_chunks::<2>().0.iter().map(|pair| pair[1]));
+
     named.any(|id| id == cond_id)
 }
 
@@ -285,7 +299,7 @@ fn is_refresh_area(data: &ResourcePack, area_id: u32) -> bool {
         })
 }
 
-/// The checks `genCityRefreshIdMap` and `checkAndRepairBlossomData` share.
+/// Whether the refresh is due: its city open, its conds met and a count to place.
 fn refresh_due(world: &World, player: Entity, row: &BlossomRefreshRow) -> bool {
     let tables = data(world);
     city_open(
@@ -311,6 +325,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     prune_sections(world, player);
     try_refresh(world, player, false);
     start_all(world, player);
+
     if world.get::<Checking>(player).is_none() {
         let check = TimerSpec {
             clock: Clock::Wall,
@@ -320,6 +335,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
             callback: on_check,
             payload: 0,
         };
+
         if schedule(world, check).is_ok() {
             world.entity_mut(player).insert(Checking);
         }
@@ -332,12 +348,13 @@ fn on_check(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `onPlayerLevelUp`, `onPlayerWorldLevelChange`, `onDailyRefresh`; 7.2's area unlock.
+/// Camps follow level ups, area unlocks, world level changes and the daily refresh.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     if !own_world(world, player) {
         return;
     }
+
     match event.kind {
         PlayerEventKind::LevelUp { .. } => try_refresh(world, player, true),
         PlayerEventKind::AreaUnlocked { area_id, .. } if is_refresh_area(&data(world), area_id) => {
@@ -349,7 +366,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `onActivityCondMeet` and `onActivityCondExpire`: only a refresh's own cond reruns it.
+/// Reruns the refresh when a cond some refresh names is met or expires.
 pub fn on_activity_cond_changed(world: &mut World, player: Entity, cond_id: u32) {
     let refreshes = is_refresh_activity_cond(data(world).exploration(), cond_id);
     if refreshes && own_world(world, player) {
@@ -357,14 +374,16 @@ pub fn on_activity_cond_changed(world: &mut World, player: Entity, cond_id: u32)
     }
 }
 
-/// Official `onSceneTagChange`: a camp waiting on a scene tag cond may place now.
+/// A camp waiting on a scene tag cond may place now.
 pub fn on_scene_tag_changed(world: &mut World, owner: Entity) {
     if own_world(world, owner) {
         try_refresh(world, owner, true);
     }
 }
 
-/// Camps not yet started read their drops at the new level; their live groups keep theirs.
+/// Camps not yet started read their drops at the new level.
+///
+/// Their live groups keep theirs.
 fn world_level_changed(world: &mut World, player: Entity, new: u32) {
     let mut changed = false;
     update(world, player, |blossoms| {
@@ -383,7 +402,9 @@ fn world_level_changed(world: &mut World, player: Entity, new: u32) {
     }
 }
 
-/// Official `tryRefreshSectionData`, but a section from a later day (a rewound clock) stays too.
+/// Drops sections of past days.
+///
+/// One from a later day (a rewound clock) stays.
 fn prune_sections(world: &mut World, player: Entity) {
     let (now, rules) = (now_secs(world), rules(world));
     let today = section_day(now, rules);
@@ -395,18 +416,12 @@ fn prune_sections(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `tryRefresh`: drops what lapsed, then places every refresh now due that has none.
+/// Drops what lapsed, then places every refresh now due that has none.
 fn try_refresh(world: &mut World, player: Entity, notify: bool) {
     let repaired = repair(world, player);
     let data = data(world);
-    let tables = data.exploration();
     let held = records(world, player);
-    let mut by_city: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    for row in tables.blossom_refreshes.iter() {
-        if !held.refreshes.contains_key(&row.id) && refresh_due(world, player, row) {
-            by_city.entry(row.city_id).or_default().push(row.id);
-        }
-    }
+    let by_city = due_by_city(world, player, data.exploration(), &held);
     if by_city.is_empty() {
         if notify && repaired {
             broadcast(world, player);
@@ -414,13 +429,54 @@ fn try_refresh(world: &mut World, player: Entity, notify: bool) {
         return;
     }
 
+    let Some(picked) = pick_for_cities(world, player, by_city) else {
+        return;
+    };
+
+    for (&refresh_id, camps) in &picked {
+        place(world, player, refresh_id, camps);
+    }
+
+    if notify && (repaired || !picked.is_empty()) {
+        broadcast(world, player);
+    }
+
+    for &refresh_id in picked.keys() {
+        start_refresh(world, player, refresh_id);
+    }
+}
+
+/// The ids of the refreshes now due that hold no camps yet, by city.
+fn due_by_city(
+    world: &World,
+    player: Entity,
+    tables: &ExplorationTables,
+    held: &Blossoms,
+) -> BTreeMap<u32, Vec<u32>> {
+    let mut by_city: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for row in tables.blossom_refreshes.iter() {
+        if !held.refreshes.contains_key(&row.id) && refresh_due(world, player, row) {
+            by_city.entry(row.city_id).or_default().push(row.id);
+        }
+    }
+
+    by_city
+}
+
+/// The camps drawn for each refresh, or `None` once a city has no sections to place camps in.
+fn pick_for_cities(
+    world: &mut World,
+    player: Entity,
+    by_city: BTreeMap<u32, Vec<u32>>,
+) -> Option<BTreeMap<u32, Vec<u32>>> {
     let mut picked = BTreeMap::new();
     for (city, mut ids) in by_city {
         ids.sort_unstable();
         let Some(camps) = pick_camps(world, player, city, &ids) else {
             debug!("city {city}: no blossom sections to place camps in");
-            return;
+            return None;
         };
+
         for (refresh_id, camps) in camps {
             if camps.is_empty() {
                 debug!("blossom refresh {refresh_id} found no free camp");
@@ -429,18 +485,11 @@ fn try_refresh(world: &mut World, player: Entity, notify: bool) {
             picked.insert(refresh_id, camps);
         }
     }
-    for (&refresh_id, camps) in &picked {
-        place(world, player, refresh_id, camps);
-    }
-    if notify && (repaired || !picked.is_empty()) {
-        broadcast(world, player);
-    }
-    for &refresh_id in picked.keys() {
-        start_refresh(world, player, refresh_id);
-    }
+
+    Some(picked)
 }
 
-/// Official `checkAndRepairBlossomData`: a refresh past its refresh time, or no longer due, goes.
+/// Drops each refresh past its refresh time or no longer due, and says whether any went.
 fn repair(world: &mut World, player: Entity) -> bool {
     let (now, rules) = (now_secs(world), rules(world));
     let data = data(world);
@@ -450,7 +499,7 @@ fn repair(world: &mut World, player: Entity) -> bool {
         .refreshes
         .iter()
         .filter(|(id, record)| {
-            // Official keeps a refresh whose row is gone.
+            // A refresh whose row is gone is kept.
             let Some(row) = tables.blossom_refreshes.get(**id) else {
                 return false;
             };
@@ -467,6 +516,7 @@ fn repair(world: &mut World, player: Entity) -> bool {
             blossoms.refreshes.remove(&refresh_id);
         });
     }
+
     !lapsed.is_empty()
 }
 
@@ -476,7 +526,7 @@ fn past_refresh_time(refresh_time: u32, placed: u32, now: u32, rules: DailyRules
     day(now) > day(placed)
 }
 
-/// Official `clearBlossomGroup`: decorations of camps it left, then each camp's groups, at once.
+/// Unregisters at once the decorations of camps it left, then each camp's groups.
 fn clear_refresh(world: &mut World, player: Entity, refresh_id: u32) {
     let data = data(world);
     let tables = data.exploration();
@@ -495,13 +545,14 @@ fn clear_refresh(world: &mut World, player: Entity, refresh_id: u32) {
         let rows = camps.filter_map(|id| tables.blossom_camps.get(*id));
         groups.extend(rows.flat_map(all_groups));
     }
+
     if !groups.is_empty() {
         let force = true;
         request(world, GroupRequest::Unregister { uid, groups, force });
     }
 }
 
-/// Official `genCircleCampIdMap`: walks the day's sections, drawing free initial camps.
+/// Walks the day's sections, drawing free initial camps for each refresh.
 fn pick_camps(
     world: &mut World,
     player: Entity,
@@ -521,13 +572,7 @@ fn pick_camps(
 
     let mut picked: BTreeMap<u32, Vec<u32>> = ids.iter().map(|id| (*id, Vec::new())).collect();
     for section in sections {
-        let mut camps: Vec<u32> = tables
-            .blossom_camps
-            .iter()
-            .filter(|row| row.section_id == section && row.is_initial_refresh)
-            .map(|row| row.id)
-            .collect();
-        shuffle(world, &mut camps);
+        let camps = initial_camps(world, tables, section);
 
         for camp_id in camps {
             let camp = tables.blossom_camps.get(camp_id)?;
@@ -537,6 +582,7 @@ fn pick_camps(
             {
                 continue;
             }
+
             let open = rows.iter().find(|row| {
                 let wanted = row.refresh_count as usize;
                 picked[&row.id].len() != wanted && types_match(camp, row)
@@ -544,6 +590,7 @@ fn pick_camps(
             if let Some(row) = open {
                 picked.entry(row.id).or_default().push(camp_id);
             }
+
             let full =
                 |row: &&BlossomRefreshRow| picked[&row.id].len() >= row.refresh_count as usize;
             if rows.iter().all(full) {
@@ -553,10 +600,24 @@ fn pick_camps(
     }
 
     debug!("city {city}: not every blossom refresh found all its camps");
+
     Some(picked)
 }
 
-/// Official `checkBlossomRefreshTypeIsMatch`.
+/// The section's initial camps in a random order.
+fn initial_camps(world: &mut World, tables: &ExplorationTables, section: u32) -> Vec<u32> {
+    let mut camps: Vec<u32> = tables
+        .blossom_camps
+        .iter()
+        .filter(|row| row.section_id == section && row.is_initial_refresh)
+        .map(|row| row.id)
+        .collect();
+    shuffle(world, &mut camps);
+
+    camps
+}
+
+/// Whether the camp's refresh types include the row's.
 fn types_match(camp: &BlossomCampRow, row: &BlossomRefreshRow) -> bool {
     row.refresh_type
         .code()
@@ -571,34 +632,39 @@ fn shuffle(world: &mut World, items: &mut [u32]) {
     }
 }
 
-/// Official `genCandidateSectionIdVec`: the city's sections from the day's first one on.
+/// The city's sections from the day's first one on, wrapping round.
 fn candidate_sections(world: &mut World, player: Entity, city: u32) -> Option<Vec<u32>> {
     let data = data(world);
-    let tables = data.exploration();
-    let sections = city_sections(tables, city);
+    let sections = city_sections(data.exploration(), city);
+    let first = initial_section(world, player, city, &sections)?;
+    let at = sections.iter().position(|section| *section == first)?;
+
+    Some([&sections[at..], &sections[..at]].concat())
+}
+
+/// The day's first section of the city: the stored one, else a fresh draw that is stored.
+fn initial_section(world: &mut World, player: Entity, city: u32, sections: &[u32]) -> Option<u32> {
     let (now, rules) = (now_secs(world), rules(world));
     let held = records(world, player);
     let today = section_day(now, rules);
     let stored = held.initial_sections.get(&city);
 
-    let first = match stored.filter(|(_, at)| section_day(*at, rules) == today) {
-        Some(&(section, _)) => section,
-        None => {
-            let pool = eligible_sections(&sections, &held.recent_sections, now, rules);
-            if pool.is_empty() {
-                return None;
-            }
-            let at = world.resource_mut::<WorldRng>().below(pool.len() as u32);
-            let section = pool[at as usize];
-            update(world, player, |blossoms| {
-                blossoms.initial_sections.insert(city, (section, now));
-            });
-            section
-        }
-    };
-    let at = sections.iter().position(|section| *section == first)?;
+    if let Some(&(section, _)) = stored.filter(|(_, at)| section_day(*at, rules) == today) {
+        return Some(section);
+    }
 
-    Some([&sections[at..], &sections[..at]].concat())
+    let pool = eligible_sections(sections, &held.recent_sections, now, rules);
+    if pool.is_empty() {
+        return None;
+    }
+
+    let at = world.resource_mut::<WorldRng>().below(pool.len() as u32);
+    let section = pool[at as usize];
+    update(world, player, |blossoms| {
+        blossoms.initial_sections.insert(city, (section, now));
+    });
+
+    Some(section)
 }
 
 /// The sections of a city's camps, in `BlossomSectionOrder` order.
@@ -617,10 +683,11 @@ fn city_sections(tables: &ExplorationTables, city: u32) -> Vec<u32> {
 
     let mut sections: Vec<u32> = sections.into_iter().collect();
     sections.sort_by_key(order);
+
     sections
 }
 
-/// Official `genInitialSectionId`'s pool: sections not used yesterday, else every section.
+/// Sections not used yesterday, else every section.
 fn eligible_sections(
     sections: &[u32],
     recent: &BTreeMap<u32, u32>,
@@ -645,7 +712,7 @@ fn eligible_sections(
     }
 }
 
-/// Official `doRefreshCircleCamp`.
+/// Records the refresh with its camps and notes their sections as used now.
 fn place(world: &mut World, player: Entity, refresh_id: u32, camps: &[u32]) {
     let now = now_secs(world);
     let world_level = world_level(world, player);
@@ -653,19 +720,12 @@ fn place(world: &mut World, player: Entity, refresh_id: u32, camps: &[u32]) {
     let tables = data.exploration();
 
     update(world, player, |blossoms| {
-        let mut record = RefreshRecord {
-            last_refresh_time: now,
-            ..RefreshRecord::default()
-        };
+        let mut record = RefreshRecord { last_refresh_time: now, ..RefreshRecord::default() };
         for &camp_id in camps {
             let Some(row) = tables.blossom_camps.get(camp_id) else {
                 return;
             };
-            let camp = Camp {
-                refresh_id,
-                world_level,
-                ..Camp::default()
-            };
+            let camp = Camp { refresh_id, world_level, ..Camp::default() };
             record.camps.insert(camp_id, camp);
             record.used_camps.insert(camp_id);
             blossoms.recent_sections.insert(row.section_id, now);
@@ -674,7 +734,7 @@ fn place(world: &mut World, player: Entity, refresh_id: u32, camps: &[u32]) {
     });
 }
 
-/// Official `startAllBlossomGroup`.
+/// Registers the groups of every held refresh.
 fn start_all(world: &mut World, player: Entity) {
     let ids: Vec<u32> = records(world, player).refreshes.into_keys().collect();
     for refresh_id in ids {
@@ -687,12 +747,13 @@ fn start_refresh(world: &mut World, player: Entity, refresh_id: u32) {
     let Some(record) = held.refreshes.get(&refresh_id) else {
         return;
     };
+
     for (&camp_id, camp) in &record.camps {
         start_camp(world, player, camp_id, camp);
     }
 }
 
-/// Official `startCircleCampGroup`: the camp's groups at its refresh's revise level.
+/// Registers the camp's groups at its refresh's revise level.
 fn start_camp(world: &mut World, player: Entity, camp_id: u32, camp: &Camp) {
     let data = data(world);
     let tables = data.exploration();
@@ -703,21 +764,18 @@ fn start_camp(world: &mut World, player: Entity, camp_id: u32, camp: &Camp) {
     ) else {
         return;
     };
+
     let groups = all_groups(row);
     if groups.is_empty() {
         return;
     }
 
     let revise_level = revise_level(tables, refresh.revise_level, camp.world_level);
-    let register = GroupRequest::Register {
-        uid,
-        groups,
-        revise_level,
-    };
+    let register = GroupRequest::Register { uid, groups, revise_level };
     request(world, register);
 }
 
-/// Official `fillBlossomBriefInfo`; `None` where official fails the entry.
+/// The camp's brief info, or `None` for a camp with no group place, row or chest row.
 fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefInfo> {
     let data = data(world);
     let tables = data.exploration();
@@ -732,12 +790,7 @@ fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefIn
     let base = revise_level(tables, refresh.revise_level, camp.world_level) + 1;
 
     Some(BlossomBriefInfo {
-        pos: Some(Vector {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-            ..Vector::default()
-        }),
+        pos: Some(Vector { x: pos.x, y: pos.y, z: pos.z, ..Vector::default() }),
         city_id: refresh.city_id,
         reward_id: reward.map_or(0, |reward| reward.preview_reward.0),
         monster_level: (reads(world).show_level)(world, base, camp.world_level),
@@ -751,16 +804,17 @@ fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefIn
     })
 }
 
-/// Official `fillBlossomBriefInfoList`: an entry that fails is left out.
+/// The brief info of every camp, leaving out an entry that fails.
 fn brief_list(world: &World, player: Entity) -> Vec<BlossomBriefInfo> {
     let held = records(world, player);
     let camps = held.refreshes.values().flat_map(|refresh| &refresh.camps);
+
     camps
         .filter_map(|(&camp_id, camp)| brief_info(world, camp_id, camp))
         .collect()
 }
 
-/// Official `notifyAllData`.
+/// Sends the owner's camps.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let notify = BlossomBriefInfoNotify {
         brief_info_list: brief_list(world, player),
@@ -769,7 +823,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `notifyWorldAndOwnerData`'s blossoms: the owner's camps, for whoever enters.
+/// The owner's camps, for whoever enters the world.
 pub fn world_notify(world: &World, owner: Entity) -> WorldOwnerBlossomBriefInfoNotify {
     WorldOwnerBlossomBriefInfoNotify {
         brief_info_list: brief_list(world, owner),
@@ -777,7 +831,7 @@ pub fn world_notify(world: &World, owner: Entity) -> WorldOwnerBlossomBriefInfoN
     }
 }
 
-/// Official `broadcastBlossomBriefInfo`: the owner's notify, then every player's in the world.
+/// Sends the owner's camps to the owner, then to every player in the world.
 fn broadcast(world: &mut World, player: Entity) {
     notify_all(world, player);
 
@@ -787,12 +841,15 @@ fn broadcast(world: &mut World, player: Entity) {
         .iter()
         .map(|(_, entity)| entity)
         .collect();
+
     for target in players {
         send_to(world, target, notify.clone());
     }
 }
 
-/// Official `getBlossomBriefInfoList`: an entry that fails stays empty and fails the reply.
+/// Lists the asked cities' camps.
+///
+/// An entry that fails stays empty and fails the reply.
 pub(crate) fn on_get_brief_info_list(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -808,9 +865,11 @@ pub(crate) fn on_get_brief_info_list(
             rsp.retcode = Retcode::FAIL.0;
             return rsp;
         };
+
         if !cities.contains(&row.city_id) {
             continue;
         }
+
         for (&camp_id, camp) in &record.camps {
             let Some(info) = brief_info(world, camp_id, camp) else {
                 rsp.brief_info_list.push(BlossomBriefInfo::default());
@@ -824,7 +883,9 @@ pub(crate) fn on_get_brief_info_list(
     rsp
 }
 
-/// Official `openBlossomCircleCampGuide`: no reply, the next brief info shows it.
+/// Marks the camps' guides opened.
+///
+/// There is no reply: the next brief info shows it.
 pub(crate) fn on_open_guide(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -851,7 +912,9 @@ pub enum CampRefresh {
     RefreshGroup,
 }
 
-/// Official `RefreshBlossomGroup` up to its group refresh; `None` for a group of no live camp.
+/// Moves the group's camp if its round is due, else leaves the group refresh to the caller.
+///
+/// `None` for a group of no live camp.
 pub fn refresh_camp(
     world: &mut World,
     owner: Entity,
@@ -869,7 +932,7 @@ pub fn refresh_camp(
     Some(CampRefresh::RefreshGroup)
 }
 
-/// Official `onGroupsReplace`: the live camp of each replaced group moves on, if it can.
+/// The live camp of each replaced group moves on, if it can.
 pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]) {
     let camps: BTreeSet<u32> = replaced
         .iter()
@@ -880,13 +943,14 @@ pub fn on_groups_replaced(world: &mut World, owner: Entity, replaced: &[GroupId]
         let Some(camp) = find_camp(&records(world, owner), camp_id).cloned() else {
             continue;
         };
+
         if let Some(next) = next_camp(world, owner, camp_id, &camp) {
             move_camp(world, owner, camp_id, next, false);
         }
     }
 }
 
-/// Official `isNeedUpdateCircleCampId`.
+/// Whether the camp's round is due a move it has not made yet.
 fn needs_move(tables: &ExplorationTables, camp: &Camp) -> bool {
     let Some(row) = tables.blossom_refreshes.get(camp.refresh_id) else {
         return false;
@@ -900,7 +964,7 @@ fn needs_move(tables: &ExplorationTables, camp: &Camp) -> bool {
         && camp.state != 0
 }
 
-/// Official `findNextCircleCampId`: the nearest free camp along `nextCampIdVec`, else a safe one.
+/// The nearest free camp along the camp's next camps, else a safe one of its section.
 fn next_camp(world: &mut World, owner: Entity, old: u32, camp: &Camp) -> Option<u32> {
     let data = data(world);
     let tables = data.exploration();
@@ -913,15 +977,18 @@ fn next_camp(world: &mut World, owner: Entity, old: u32, camp: &Camp) -> Option<
         let Some(row) = tables.blossom_camps.get(current) else {
             continue;
         };
+
         let mut nexts = row.next_camp_id_vec.clone();
         shuffle(world, &mut nexts);
         for next in nexts {
             if seen.contains(&next) {
                 continue;
             }
+
             if camp_fits(world, owner, next, refresh) {
                 return Some(next);
             }
+
             seen.insert(next);
             queue.push_back(next);
         }
@@ -931,6 +998,7 @@ fn next_camp(world: &mut World, owner: Entity, old: u32, camp: &Camp) -> Option<
         .blossom_camps
         .iter()
         .filter(|row| row.section_id == section && row.is_safe);
+
     safe.find(|row| camp_fits(world, owner, row.id, refresh))
         .map(|row| row.id)
         .filter(|id| *id != old)
@@ -941,6 +1009,7 @@ fn camp_fits(world: &World, owner: Entity, camp_id: u32, refresh: &BlossomRefres
     let Some(row) = data.exploration().blossom_camps.get(camp_id) else {
         return false;
     };
+
     let Some(uid) = uid_of(world, owner) else {
         return false;
     };
@@ -951,16 +1020,18 @@ fn camp_fits(world: &World, owner: Entity, camp_id: u32, refresh: &BlossomRefres
         && (reads(world).can_register)(world, uid, &all_groups(row))
 }
 
-/// Official `updateCircleCampId`: the round carries over and the new camp starts waiting.
+/// Moves the camp to a new one: the round carries over and the new camp starts waiting.
 fn move_camp(world: &mut World, owner: Entity, old: u32, new: u32, delay_unload: bool) {
     let data = data(world);
     let tables = data.exploration();
     let (Some(uid), Some(row)) = (uid_of(world, owner), tables.blossom_camps.get(old)) else {
         return;
     };
+
     let Some(mut camp) = find_camp(&records(world, owner), old).cloned() else {
         return;
     };
+
     let delay = delay_unload || row.delay_unload_sec != 0;
 
     camp.state = 0;
@@ -969,12 +1040,14 @@ fn move_camp(world: &mut World, owner: Entity, old: u32, new: u32, delay_unload:
     if delay {
         camp.delay_unload.insert(old);
     }
+
     let unregister = GroupRequest::Unregister {
         uid,
         groups: row.new_group_vec.clone(),
         force: !delay,
     };
     request(world, unregister);
+
     update(world, owner, |blossoms| {
         let Some(record) = blossoms.refreshes.get_mut(&camp.refresh_id) else {
             return;
@@ -989,11 +1062,12 @@ fn move_camp(world: &mut World, owner: Entity, old: u32, new: u32, delay_unload:
     start_camp(world, owner, new, &camp);
 }
 
-/// Official `updateBlossomSchedule`, after the caller refreshed the camp's group.
+/// Starts the next round of the group's camp, once the caller refreshed its group.
 pub fn next_round(world: &mut World, owner: Entity, group: GroupId) -> bool {
     let Some(camp_id) = camp_of_group(data(world).exploration(), group) else {
         return false;
     };
+
     let mut found = false;
     update(world, owner, |blossoms| {
         if let Some(camp) = camp_mut(blossoms, camp_id) {
@@ -1015,7 +1089,9 @@ pub struct ProgressFinished {
     pub round: u32,
 }
 
-/// Official `AddBlossomScheduleProgressByGroupId`; every kill past the total finishes again.
+/// Adds one kill to the group's camp round.
+///
+/// Every kill past the total finishes again.
 pub fn add_progress(
     world: &mut World,
     owner: Entity,
@@ -1032,6 +1108,7 @@ pub fn add_progress(
     if refresh.round_max_count != 0 && camp.round > refresh.round_max_count {
         return Err(Retcode::FAIL);
     }
+
     if camp.round == 0 || camp.state != STATE_IN_PROGRESS {
         return Err(Retcode::FAIL);
     }
@@ -1042,15 +1119,13 @@ pub fn add_progress(
             camp.progress = progress;
         }
     });
+
     if progress < row.finish_progress {
         return Ok(None);
     }
 
     if let Some(reward) = bag_reward(refresh, camp.world_level) {
-        let bag = GrantBlossomBagReward {
-            group_id: group,
-            reward,
-        };
+        let bag = GrantBlossomBagReward { group_id: group, reward };
         request(world, bag);
     }
 
@@ -1061,11 +1136,12 @@ pub fn add_progress(
     }))
 }
 
-/// Official `tryGrantBagReward`'s checks; a type with no official reason pays nothing.
+/// The `TO_BAG` reward of a finish, or nothing for a refresh type with no bag reason.
 fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward> {
     if row.reward_type != BlossomRewardType::ToBag {
         return None;
     }
+
     let drop_id = drop_at(row, world_level)?.drop_id;
     let reason = match row.refresh_type {
         BlossomRefreshType::IslandSentryTowerA | BlossomRefreshType::IslandSentryTowerB => {
@@ -1078,12 +1154,14 @@ fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward> {
     Some(BagReward { drop_id, reason })
 }
 
-/// Official `GetBlossomScheduleStateByGroupId`.
+/// The state of the group's camp.
 pub fn schedule_state(world: &World, owner: Entity, group: GroupId) -> Option<u32> {
     camp_by_group(world, owner, group).map(|(_, camp)| camp.state)
 }
 
-/// Official `SetBlossomScheduleStateByGroupId`: any state goes; `STATE_REWARD` tells the world.
+/// Sets the group's camp state.
+///
+/// Any state goes, and `STATE_REWARD` tells the world.
 pub fn set_schedule_state(
     world: &mut World,
     owner: Entity,
@@ -1105,6 +1183,7 @@ pub fn set_schedule_state(
             camp.state = state;
         }
     });
+
     if state == STATE_REWARD {
         let uids: Vec<Uid> = world
             .resource::<PlayerIndex>()
@@ -1126,7 +1205,7 @@ pub fn set_schedule_state(
     Ok(())
 }
 
-/// Official `fillBlossomScheduleInfo`, for the world to send.
+/// The group's camp schedule, for the world to send.
 pub fn schedule_info(world: &World, owner: Entity, group: GroupId) -> Option<BlossomScheduleInfo> {
     let (camp_id, camp) = camp_by_group(world, owner, group)?;
     let finish_progress = data(world)
@@ -1146,7 +1225,9 @@ pub fn schedule_info(world: &World, owner: Entity, group: GroupId) -> Option<Blo
     })
 }
 
-/// What a finished camp's chest drops; the world creates it for every player in the world.
+/// What a finished camp's chest drops.
+///
+/// The world creates it for every player in the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChestPlan {
     pub refresh_id: u32,
@@ -1155,7 +1236,9 @@ pub struct ChestPlan {
     pub drop_id: DropId,
 }
 
-/// The checks of official `CreateBlossomChestByGroupId`; it never reads the camp's state.
+/// The chest a finished camp creates.
+///
+/// The checks never read the camp's state.
 pub fn chest_plan(world: &World, owner: Entity, group: GroupId) -> Result<ChestPlan, Retcode> {
     let (camp_id, camp) = camp_by_group(world, owner, group).ok_or(Retcode::FAIL)?;
     let data = data(world);
@@ -1167,10 +1250,12 @@ pub fn chest_plan(world: &World, owner: Entity, group: GroupId) -> Result<ChestP
     if refresh.reward_type != BlossomRewardType::Default {
         return Err(Retcode::FAIL);
     }
+
     let row = tables.blossom_camps.get(camp_id).ok_or(Retcode::FAIL)?;
     if camp.progress < row.finish_progress {
         return Err(Retcode::FAIL);
     }
+
     let reward = drop_at(refresh, camp.world_level).ok_or(Retcode::FAIL)?;
     if reward.drop_id.0 == 0 {
         return Err(Retcode::FAIL);
@@ -1184,15 +1269,16 @@ pub fn chest_plan(world: &World, owner: Entity, group: GroupId) -> Result<ChestP
     })
 }
 
-/// Official `OpenBlossomChestEvent`, from the claim of a chest of that refresh type code.
+/// Reports the claim of a chest of that refresh type code to the watchers.
 pub fn on_chest_opened(world: &mut World, player: Entity, refresh_type: u32) {
     watchers::report_open_blossom_chest(world, player, refresh_type);
 }
 
-/// Official `GetBlossomRefreshTypeByGroupId`, a `BlossomRefreshType::code`.
+/// The group's camp refresh type, a `BlossomRefreshType::code`.
 pub fn refresh_type(world: &World, owner: Entity, group: GroupId) -> Option<u32> {
     let (_, camp) = camp_by_group(world, owner, group)?;
     let data = data(world);
+
     data.exploration()
         .blossom_refreshes
         .get(camp.refresh_id)?
@@ -1315,9 +1401,7 @@ mod tests {
     #[test]
     fn a_level_up_places_a_refresh_it_now_meets() {
         let mut harness = Harness::new();
-
         harness.level_up(BLOSSOM_LOCKED_LEVEL);
-
         let camps = &blossoms(&harness).refreshes[&BLOSSOM_LOCKED].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
     }
@@ -1368,11 +1452,8 @@ mod tests {
         assert_eq!((moved.round, moved.state), (1, 0));
         assert!(moved.moved_rounds.contains(&1));
         let requests = harness.intents_of::<GroupRequest>();
-        let unregister = GroupRequest::Unregister {
-            uid: UID,
-            groups: vec![CAMP_GROUP],
-            force: true,
-        };
+        let unregister =
+            GroupRequest::Unregister { uid: UID, groups: vec![CAMP_GROUP], force: true };
         assert!(requests.contains(&unregister));
         assert_eq!(requests.last(), Some(&register(&[NEXT_GROUP])));
     }
@@ -1612,10 +1693,9 @@ mod tests {
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
         assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
 
-        harness.world.insert_resource(BlossomReads {
-            activity_cond: |_, _, _, _| false,
-            ..met
-        });
+        harness
+            .world
+            .insert_resource(BlossomReads { activity_cond: |_, _, _, _| false, ..met });
         on_activity_cond_changed(&mut harness.world, harness.player, EVENT_COND);
         harness.settle();
         assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
@@ -1632,11 +1712,8 @@ mod tests {
         let camps = &blossoms.refreshes[&BLOSSOM_WEALTH].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_NEXT]);
         let requests = harness.intents_of::<GroupRequest>();
-        let unregister = GroupRequest::Unregister {
-            uid: UID,
-            groups: vec![CAMP_GROUP],
-            force: true,
-        };
+        let unregister =
+            GroupRequest::Unregister { uid: UID, groups: vec![CAMP_GROUP], force: true };
         assert!(requests.contains(&unregister));
         assert_eq!(requests.last(), Some(&register(&[NEXT_GROUP])));
     }
@@ -1654,10 +1731,7 @@ mod tests {
 
     #[test]
     fn only_an_island_to_bag_blossom_pays_into_the_bag_at_the_camp_world_level() {
-        let drop = |id| BlossomDrop {
-            drop_id: DropId(id),
-            ..BlossomDrop::default()
-        };
+        let drop = |id| BlossomDrop { drop_id: DropId(id), ..BlossomDrop::default() };
         let row = |refresh_type, reward_type| BlossomRefreshRow {
             refresh_type,
             reward_type,
@@ -1670,10 +1744,7 @@ mod tests {
         let bomb = bag_reward(&to_bag(BlossomRefreshType::IslandBomb), 5);
 
         let sentry = ActionReasonType::SUMMER_TIME_SENTRY_TOWER_REWARD;
-        let expected = BagReward {
-            drop_id: DropId(2),
-            reason: sentry,
-        };
+        let expected = BagReward { drop_id: DropId(2), reason: sentry };
         assert_eq!(tower, Some(expected));
         assert_eq!(
             bomb.map(|reward| reward.reason),
@@ -1692,7 +1763,6 @@ mod tests {
             circle_camp_id_list: vec![CAMP_FIRST],
             ..OpenBlossomCircleCampGuideNotify::default()
         };
-
         harness.call(on_open_guide, notify);
 
         assert!(first_camp(&harness).guide_opened);

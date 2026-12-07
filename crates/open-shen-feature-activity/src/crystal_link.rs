@@ -1,4 +1,4 @@
-//! Official `CrystalLinkActivity`: two teams through one level, their buffs, kills and settle.
+//! Crystal link activity: two teams playing one level.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,7 +40,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 
 const OPEN_LEVEL: TypeName<NewActivityActionType> =
     TypeName::Known(NewActivityActionType::OpenCrystalLinkLevel);
-/// Official `verifyClientTeamInfo`: exactly two teams of one to four.
+/// Exactly two teams of one to four.
 const TEAM_COUNT: usize = 2;
 const MAX_TEAM_AVATARS: usize = 4;
 
@@ -65,17 +65,17 @@ pub struct CrystalLinkTeam {
     pub buffs: Vec<CrystalLinkBuff>,
 }
 
-/// Official `CrystalLinkDungeonContext` with the teams official keeps on the level record.
+/// The crystal link dungeon context, with the teams kept on the level record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrystalLinkRun {
     pub level_id: u32,
     pub schedule_id: u32,
     pub difficulty_id: u32,
-    /// Official `is_upper_part`: the first team is fighting.
+    /// The first team is fighting.
     pub upper_part: bool,
     pub init_gallery_progress: u32,
     pub teams: Vec<CrystalLinkTeam>,
-    /// Official `is_has_add_buff_vec`, by team.
+    /// The has-add-buff list, by team.
     pub buffs_added: [bool; TEAM_COUNT],
     pub scores: [u32; TEAM_COUNT],
     pub normal_kills: [u32; TEAM_COUNT],
@@ -83,7 +83,7 @@ pub struct CrystalLinkRun {
 }
 
 impl CrystalLinkRun {
-    /// Official `cur_team_index`.
+    /// The index of the fighting team, 0 while in the upper part.
     pub fn team_index(&self) -> usize {
         usize::from(!self.upper_part)
     }
@@ -96,7 +96,7 @@ impl CrystalLinkRun {
         sum(&self.scores)
     }
 
-    /// Official `onMonsterKilled` past its lookups: the fighting team scores; the new total back.
+    /// A monster kill past its lookups: the fighting team scores, returning the new total.
     pub fn add_kill(&mut self, score: u32, elite: bool) -> u32 {
         let index = self.team_index();
         self.scores[index] = self.scores[index].saturating_add(score);
@@ -104,12 +104,15 @@ impl CrystalLinkRun {
             true => &mut self.elite_kills[index],
             false => &mut self.normal_kills[index],
         };
+
         *kills = kills.saturating_add(1);
 
         self.total_score()
     }
 
-    /// Official `forceSetUpDungeonTeam`'s context change, `team_id` from 1; `None` past the teams.
+    /// The context change of a forced team setup, `team_id` from 1.
+    ///
+    /// `None` past the teams.
     pub fn switch_team(&mut self, team_id: u32, init_gallery_progress: u32) -> Option<usize> {
         let index = team_id.checked_sub(1)?;
         let index = usize::try_from(index).ok()?;
@@ -119,10 +122,11 @@ impl CrystalLinkRun {
 
         self.upper_part = index == 0;
         self.init_gallery_progress = init_gallery_progress;
+
         Some(index)
     }
 
-    /// Every made copy of both teams, official `in_dungeon_avatar_guid_vec`.
+    /// Every made copy of both teams.
     pub fn in_dungeon_guids(&self) -> Vec<Guid> {
         let members = self.teams.iter().flat_map(|team| &team.avatars);
 
@@ -144,11 +148,12 @@ pub struct SetUpCrystalLinkTeam {
 
 impl Intent for SetUpCrystalLinkTeam {}
 
-/// Official `onPreStart`: a closed record of each of the schedule's levels; then the due opens.
+/// A closed record of each of the schedule's levels, then the due opens.
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = schedule_of(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let levels = data.activity().crystal_link.schedule_levels(schedule);
     let level = |row: &CrystalLinkLevelRow| CrystalLinkLevelBin {
@@ -160,11 +165,12 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
         levels: levels.map(level).collect(),
         ..CrystalLinkDetailBin::default()
     };
+
     write_detail(world, player, activity, &detail);
     open_due_levels(world, player, activity);
 }
 
-/// Official `checkAndRecallDungeonAvatars`: copies a logout left behind go.
+/// Copies a logout left behind go.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let recalled = mirror::remove_kind(world, player, SnapshotKind::CRYSTAL_LINK);
     if recalled > 0 {
@@ -179,11 +185,12 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `openLevel` by the day execs; true when a level opened.
+/// Opens a level by the day execs, true when a level opened.
 fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<CrystalLinkDetailBin>(world, player, activity) else {
         return false;
     };
+
     let day = schedule_of(world, player, activity)
         .and_then(|schedule| schedule_day_index(world, ActivityScheduleId(schedule)))
         .unwrap_or(0);
@@ -196,18 +203,21 @@ fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> b
         let Some(row) = levels.get(record.level_id) else {
             continue;
         };
+
         if day >= open_day(execs, row) {
             record.is_open = true;
             opened = true;
         }
     }
+
     if opened {
         write_detail(world, player, activity, &detail);
     }
+
     opened
 }
 
-/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`; without one its `openDay` (079).
+/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`, else its `openDay`.
 fn open_day(execs: &[ActivityDayExec], level: &CrystalLinkLevelRow) -> u32 {
     let opens_level = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());
@@ -226,7 +236,6 @@ fn schedule_of(world: &World, player: Entity, activity: ActivityId) -> Option<u3
     Some(record.schedule_id.0)
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<CrystalLinkDetailBin>(world, player, activity)?;
     let level = |level: &CrystalLinkLevelBin| CrystalLinkLevelInfo {
@@ -263,7 +272,7 @@ fn team_info(team: &CrystalLinkTeamBin) -> CrystalLinkTeamInfo {
     }
 }
 
-/// Official `enterCrystalLinkDungeon`'s checks once the seam saw an own, single world.
+/// The enter checks once the seam saw an own, single world.
 pub fn start_crystal_link(
     world: &World,
     player: Entity,
@@ -276,6 +285,7 @@ pub fn start_crystal_link(
     if !records.any(|record| record.level_id == req.level_id && record.is_open) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().crystal_link;
     let difficulty = tables.difficulty(schedule.0, req.difficulty_id);
@@ -283,6 +293,7 @@ pub fn start_crystal_link(
     let teams: Vec<CrystalLinkTeam> = req.team_info_list.iter().map(team_of).collect();
     let level = tables.levels.get(req.level_id);
     verify_teams(&data, level, &teams, &formal_avatars(world, player))?;
+
     let level = level.ok_or(Retcode::FAIL)?;
 
     Ok(DungeonStart {
@@ -299,7 +310,6 @@ pub fn start_crystal_link(
     })
 }
 
-/// Official `CrystalLinkTeamData::fromClient`.
 fn team_of(info: &CrystalLinkTeamInfo) -> CrystalLinkTeam {
     let member = |info: &CrystalLinkAvatarInfo| CrystalLinkMember {
         avatar_id: info.avatar_id,
@@ -330,7 +340,7 @@ pub(crate) fn formal_avatars(world: &World, player: Entity) -> BTreeMap<u64, Ava
         .collect()
 }
 
-/// Official `verifyClientTeamInfo`; every refusal is `FAIL`.
+/// Every refusal is `FAIL`.
 pub(crate) fn verify_teams(
     data: &ResourcePack,
     level: Option<&CrystalLinkLevelRow>,
@@ -340,17 +350,20 @@ pub(crate) fn verify_teams(
     if teams.len() != TEAM_COUNT {
         return Err(Retcode::FAIL);
     }
+
     let level = level.ok_or(Retcode::FAIL)?;
     let mut avatar_ids = BTreeSet::new();
     for team in teams {
         if team.avatars.is_empty() || team.avatars.len() > MAX_TEAM_AVATARS {
             return Err(Retcode::FAIL);
         }
+
         for member in &team.avatars {
             let avatar_id = match member.is_trial {
                 true => trial_avatar_id(data, level, member.avatar_id),
                 false => formal.get(&member.avatar_id).copied(),
             };
+
             let avatar_id = avatar_id.ok_or(Retcode::FAIL)?;
             if !avatar_ids.insert(avatar_id) {
                 return Err(Retcode::FAIL);
@@ -376,19 +389,22 @@ fn trial_avatar_id(data: &ResourcePack, level: &CrystalLinkLevelRow, id: u64) ->
     if !level.trial_avatar_list.contains(&id) {
         return None;
     }
+
     let trial = data.avatar().trials.get(id)?;
 
     Some(trial.avatar_id())
 }
 
-/// Official `enterCrystalLinkDungeon` once entered: the level's teams and the difficulty kept.
+/// Once entered: the level's teams and the difficulty kept.
 pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &CrystalLinkRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::CrystalLink) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<CrystalLinkDetailBin>(world, player, activity) else {
         return;
     };
+
     let mut records = detail.levels.iter_mut();
     if let Some(record) = records.find(|record| record.level_id == run.level_id) {
         record.teams = run.teams.iter().map(team_bin).collect();
@@ -425,7 +441,7 @@ pub struct TeamBuffs {
     pub abilities: Vec<String>,
 }
 
-/// Official `fillAbilityGroupVec`: each buff's cond group, each effect group once.
+/// Each buff's cond group, each effect group once.
 pub fn team_buffs(
     tables: &CrystalLinkTables,
     team: &CrystalLinkTeam,
@@ -439,12 +455,14 @@ pub fn team_buffs(
             buffs.abilities.push(row.ability_name.clone());
         }
     };
+
     let named = |row: &&CrystalLinkBuffRow| !row.ability_group_name.is_empty();
     let mut effects = BTreeSet::new();
     for buff in &team.buffs {
         let Some(cond) = tables.cond_buffs.get(buff.cond_buff_id).filter(named) else {
             continue;
         };
+
         add(cond);
         if !effects.insert(buff.effect_buff_id) {
             continue;
@@ -469,7 +487,7 @@ pub fn alive_guids(world: &World, player: Entity, team: &CrystalLinkTeam) -> Vec
     guids.filter(alive).collect()
 }
 
-/// Official `onMonsterKilled`'s lookup: the normal map, then the elite one, times the ratio.
+/// A kill's lookup: the normal map, then the elite one, times the ratio.
 pub fn kill_score(param: &[String], ratio: f32, monster_id: u32) -> Option<(u32, bool)> {
     let score_in = |slot: usize| {
         let map = param.get(slot)?;
@@ -491,7 +509,7 @@ fn monster_score(map: &str, monster_id: u32) -> Option<u32> {
     score.trim().parse().ok()
 }
 
-/// Official `CrystalLinkGallery::updatePlayerScore`'s kill: the new total, `None` if unscored.
+/// A kill's score: the new total, `None` if unscored.
 pub fn kill(
     world: &mut World,
     scene: Entity,
@@ -501,6 +519,7 @@ pub fn kill(
     let Some(ActivityDungeon::CrystalLink(run)) = world.get::<ActivityDungeon>(scene) else {
         return Err(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().crystal_link;
     let difficulty = tables.difficulty(run.schedule_id, run.difficulty_id);
@@ -513,13 +532,15 @@ pub fn kill(
     let Some(mut context) = world.get_mut::<ActivityDungeon>(scene) else {
         return Err(Retcode::FAIL);
     };
+
     let ActivityDungeon::CrystalLink(run) = &mut *context else {
         return Err(Retcode::FAIL);
     };
+
     Ok(Some(run.add_kill(score, elite)).filter(|&total| total != 0))
 }
 
-/// Official `onDungeonSettle`, on any result: the best kept, the watchers moved, the info resent.
+/// A dungeon settle, on any result: the best kept, the watchers moved, the info resent.
 pub fn settle_dungeon(
     world: &mut World,
     player: Entity,
@@ -534,6 +555,7 @@ pub fn settle_dungeon(
     if is_new_record {
         record.best_score = final_score;
     }
+
     let reached = (run.level_id, record.best_score);
     let bests: Vec<u32> = detail.levels.iter().map(|level| level.best_score).collect();
     let total_best = sum(&bests);
@@ -545,6 +567,7 @@ pub fn settle_dungeon(
     watcher::report_with(world, player, total_kind, &total_best, |_, total| {
         Some(Step::Set(*total))
     });
+
     send_info(world, player, activity);
 
     Some(SettleDetail::CrystalLinkSettleInfo(
@@ -560,7 +583,7 @@ pub fn settle_dungeon(
     ))
 }
 
-/// Official `CrystalLinkLevelScoreReachWatcher`: `param[0]` the level, `param[1]` the score.
+/// `param[0]` the level, `param[1]` the score.
 fn level_score_step(config: &WatcherConfig, &(level_id, best): &(u32, u32)) -> Option<Step> {
     let reached =
         config.param(0) == Some(level_id) && config.param(1).is_some_and(|target| best >= target);
@@ -568,7 +591,7 @@ fn level_score_step(config: &WatcherConfig, &(level_id, best): &(u32, u32)) -> O
     reached.then_some(Step::Add(1))
 }
 
-/// Official `CrystalLinkDungeonInfoNotify` of the fighting team.
+/// The dungeon info notify of the fighting team.
 pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
     let team = run.team().cloned().unwrap_or_default();
     let avatar = |member: &CrystalLinkMember| CrystalLinkDungeonAvatarInfo {
@@ -597,7 +620,7 @@ pub fn dungeon_info(run: &CrystalLinkRun) -> CrystalLinkDungeonInfoNotify {
     }
 }
 
-/// Official `forceSetUpDungeonTeam`'s reads before the switch: the open level's run, a live copy.
+/// The reads before the switch: the open level's run, a live copy.
 pub fn team_set_up_check(
     world: &World,
     owner: Entity,
@@ -607,6 +630,7 @@ pub fn team_set_up_check(
     let Some(ActivityDungeon::CrystalLink(run)) = world.get::<ActivityDungeon>(scene) else {
         return Err(Retcode::FAIL);
     };
+
     let opening = opening_of_type(world, owner, NewActivityType::CrystalLink);
     let (activity, _) = opening.ok_or(Retcode::FAIL)?;
     let detail = read_detail::<CrystalLinkDetailBin>(world, owner, activity).unwrap_or_default();
@@ -637,28 +661,19 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::record::ActivityPhase;
     use crate::testing::*;
 
     fn member(avatar_id: u64, is_trial: bool) -> CrystalLinkMember {
-        CrystalLinkMember {
-            avatar_id,
-            is_trial,
-            in_dungeon_guid: Guid(0),
-        }
+        CrystalLinkMember { avatar_id, is_trial, in_dungeon_guid: Guid(0) }
     }
 
     fn buff(cond_buff_id: u32, effect_buff_id: u32) -> CrystalLinkBuff {
-        CrystalLinkBuff {
-            cond_buff_id,
-            effect_buff_id,
-        }
+        CrystalLinkBuff { cond_buff_id, effect_buff_id }
     }
 
     fn team(avatars: &[CrystalLinkMember], buffs: &[CrystalLinkBuff]) -> CrystalLinkTeam {
-        CrystalLinkTeam {
-            avatars: avatars.to_vec(),
-            buffs: buffs.to_vec(),
-        }
+        CrystalLinkTeam { avatars: avatars.to_vec(), buffs: buffs.to_vec() }
     }
 
     fn two_teams() -> Vec<CrystalLinkTeam> {
@@ -679,6 +694,7 @@ mod tests {
         let data = test_pack();
         let level = data.activity().crystal_link.levels.get(CRYSTAL_LEVEL);
         let formal = BTreeMap::from([(FORMAL_GUID, CRYSTAL_FORMAL_AVATAR)]);
+
         verify_teams(&data, level, teams, &formal)
     }
 
@@ -691,12 +707,16 @@ mod tests {
     fn a_team_count_size_or_unknown_avatar_is_refused() {
         let mut one_team = two_teams();
         one_team.pop();
+
         let mut empty = two_teams();
         empty[1].avatars.clear();
+
         let mut five = two_teams();
         five[0].avatars = (0..5).map(|guid| member(guid, false)).collect();
+
         let mut stranger = two_teams();
         stranger[0].avatars.push(member(FORMAL_GUID + 1, false));
+
         let mut unlent = two_teams();
         unlent[0].avatars[0].avatar_id = 1003;
 
@@ -710,10 +730,13 @@ mod tests {
         let mut twice = two_teams();
         let shared = twice[0].avatars[0];
         twice[1].avatars.push(shared);
+
         let mut repeated = two_teams();
         repeated[0].buffs.push(buff(1, 5));
+
         let mut unoffered_cond = two_teams();
         unoffered_cond[0].buffs = vec![buff(9, 4)];
+
         let mut unoffered_effect = two_teams();
         unoffered_effect[0].buffs = vec![buff(1, 9)];
 
@@ -767,10 +790,8 @@ mod tests {
             life_state: Some(|world, avatar| world.get::<Dead>(avatar).map(|_| LifeState::Dead)),
             ..WorldAvatarView::default()
         });
-        let copy = CrystalLinkMember {
-            in_dungeon_guid: guid,
-            ..member(guid.0, false)
-        };
+
+        let copy = CrystalLinkMember { in_dungeon_guid: guid, ..member(guid.0, false) };
         let unmade = member(0, true);
 
         (team(&[copy, unmade], &[]), avatar)
@@ -797,6 +818,7 @@ mod tests {
             teams: vec![CrystalLinkTeam::default(), alive],
             ..CrystalLinkRun::default()
         };
+
         let scene = harness.world.spawn(ActivityDungeon::CrystalLink(run)).id();
         let check = |harness: &Harness, team_id| {
             team_set_up_check(&harness.world, harness.player, scene, team_id)
@@ -812,6 +834,7 @@ mod tests {
     fn the_login_recalls_only_the_crystal_link_copies() {
         let mut harness = Harness::open(CRYSTAL_LINK);
         harness.obtain_avatar(EXPEDITION_AVATARS[0], 1);
+
         let world = &mut harness.world;
         let avatar = avatar::by_id(world, harness.player, EXPEDITION_AVATARS[0]).unwrap();
         let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
@@ -829,6 +852,7 @@ mod tests {
     fn the_crystal_link_ending_leaves_another_kinds_shared_kind_copy_alone() {
         let mut harness = Harness::open(CRYSTAL_LINK);
         harness.obtain_avatar(EXPEDITION_AVATARS[0], 1);
+
         let world = &mut harness.world;
         let avatar = avatar::by_id(world, harness.player, EXPEDITION_AVATARS[0]).unwrap();
         let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
@@ -837,7 +861,7 @@ mod tests {
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
 
         let phase = harness.record(CRYSTAL_LINK).phase;
-        assert_eq!(phase, crate::record::ActivityPhase::Settled);
+        assert_eq!(phase, ActivityPhase::Settled);
         assert!(mirror::by_guid(&harness.world, harness.player, shared.unwrap()).is_some());
     }
 
@@ -880,12 +904,14 @@ mod tests {
             open_day,
             ..CrystalLinkLevelRow::default()
         };
+
         let exec = |open_day, level: &str| ActivityDayExec {
             activity_id: CRYSTAL_LINK,
             open_day,
             exec_type: OPEN_LEVEL,
             param: vec![level.to_owned()],
         };
+
         let execs = [exec(3, "1"), exec(2, "1"), exec(1, "x")];
 
         assert_eq!(open_day(&execs, &row(1, 5)), 2);
@@ -917,6 +943,7 @@ mod tests {
         else {
             panic!("no crystal link info in {infos:?}");
         };
+
         let open: Vec<bool> = info
             .level_info_list
             .iter()
@@ -957,6 +984,7 @@ mod tests {
         let ActivityDungeon::CrystalLink(run) = started.context else {
             panic!("not a crystal link run");
         };
+
         assert_eq!(
             (run.level_id, run.upper_part, run.teams.len()),
             (CRYSTAL_LEVEL, true, 2)
@@ -987,6 +1015,7 @@ mod tests {
             teams: two_teams_held(),
             ..CrystalLinkRun::default()
         };
+
         remember_entry(&mut harness.world, harness.player, &run);
         run.add_kill(300, false);
         run.switch_team(2, 0);
@@ -1000,6 +1029,7 @@ mod tests {
                 other => panic!("no crystal link settle: {other:?}"),
             }
         };
+
         let first = settle(&mut harness, &run);
         assert_eq!((first.final_score, first.is_new_record), (600, true));
         assert_eq!(
@@ -1010,10 +1040,12 @@ mod tests {
         assert_eq!(harness.watcher_cur(CRYSTAL_TOTAL_WATCHER), 600);
 
         run.scores = [100, 0];
+
         let lower = settle(&mut harness, &run);
         assert_eq!((lower.final_score, lower.is_new_record), (100, false));
         assert_eq!(harness.watcher_cur(CRYSTAL_LEVEL_WATCHER), 1);
         assert_eq!(harness.watcher_cur(CRYSTAL_TOTAL_WATCHER), 600);
+
         let detail = read_detail::<CrystalLinkDetailBin>(
             &harness.world,
             harness.player,

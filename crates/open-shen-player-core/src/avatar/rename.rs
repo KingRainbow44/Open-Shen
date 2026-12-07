@@ -1,4 +1,4 @@
-//! Avatar renames, official `AvatarRenameData`: by quest and by rename item.
+//! Avatar renames: by quest and by rename item.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::profile::{NameLimits, check_nickname};
 use crate::item::{Cost, CostToken, check_cost, pay};
 
-/// Player entity: official `avatar_rename_data_map_`, owned avatar or not.
+/// Player entity: renames by avatar id, owned avatar or not.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarRenames(pub BTreeMap<AvatarId, AvatarRename>);
 
@@ -26,14 +26,14 @@ pub struct AvatarRename {
     pub audit: Option<RenameAudit>,
 }
 
-/// Official `AvatarRenameAuditData` in state 1: an item rename waiting for its verdict.
+/// State 1: an item rename waiting for its verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenameAudit {
     pub name: String,
     pub submitted: UnixMillis,
 }
 
-/// Official `has_set_by_quest` of the avatar's rename data; false without one.
+/// Whether the avatar's rename data was set by quest, false without any.
 pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool {
     world
         .get::<AvatarRenames>(player)
@@ -41,7 +41,7 @@ pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool
         .is_some_and(|rename| rename.by_quest)
 }
 
-/// Official `setAvatarRenameByQuest`'s store; call `notify_renames` after the quest event.
+/// Call `notify_renames` after the quest event.
 pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str) {
     let mut player_entity = world.entity_mut(player);
     let mut renames = player_entity
@@ -62,7 +62,7 @@ pub(crate) struct ItemRenamePlan {
     cost: CostToken,
 }
 
-/// Official `checkItemAvatarRename`, refusals in its order.
+/// Refusals in its order.
 pub(crate) fn check_item_rename(
     world: &World,
     player: Entity,
@@ -76,10 +76,8 @@ pub(crate) fn check_item_rename(
     if row.rename_item_id == ItemId(0) {
         return Err(Retcode::FAIL);
     }
-    let one_item = Cost(vec![ItemCount {
-        item: row.rename_item_id,
-        count: 1,
-    }]);
+
+    let one_item = Cost(vec![ItemCount { item: row.rename_item_id, count: 1 }]);
     let cost = check_cost(world, player, &one_item, ActionReasonType::AVATAR_RENAME)?;
 
     let name = name.trim();
@@ -93,30 +91,28 @@ pub(crate) fn check_item_rename(
             return Err(Retcode::NICKNAME_NOT_CHANGED);
         }
     }
+
     let pre_quest = CondKey {
         kind: CondKind::QuestFinished,
         params: [row.rename_pre_quest_id.0, 0],
     };
+
     if !cond::eval(world, player, pre_quest) {
         return Err(Retcode::FAIL);
     }
+
     if tables.is_inappropriate_name(rename_id, name) {
         return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
     }
 
-    Ok(ItemRenamePlan {
-        rename_id,
-        avatar,
-        name: name.to_owned(),
-        cost,
-    })
+    Ok(ItemRenamePlan { rename_id, avatar, name: name.to_owned(), cost })
 }
 
 fn rename_of(world: &World, player: Entity, avatar: AvatarId) -> Option<&AvatarRename> {
     world.get::<AvatarRenames>(player)?.0.get(&avatar)
 }
 
-/// Pays the item, then official `setAuditAvatarData`: parked for a verdict, or set at once.
+/// Pays the item, then parks the rename for a verdict or sets it at once.
 pub(crate) fn rename_with_item(
     world: &mut World,
     player: Entity,
@@ -139,20 +135,18 @@ pub(crate) fn rename_with_item(
     notify_renames(world, player);
 }
 
-/// Official `onItemRenameAvatarReq`: a running cooldown refuses before any check.
+/// A running cooldown refuses before any check.
 pub(crate) fn on_item_rename(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ItemRenameAvatarReq,
 ) -> ItemRenameAvatarRsp {
     let now = world.resource::<WallClock>().now();
-    let mut rsp = ItemRenameAvatarRsp {
-        rename_id: req.rename_id,
-        ..Default::default()
-    };
+    let mut rsp = ItemRenameAvatarRsp { rename_id: req.rename_id, ..Default::default() };
     if let Some(next_rename) = rename_audit::cooling_until(world, ctx.player, now) {
         rsp.cd_time = u32::try_from(next_rename.as_secs()).unwrap_or(u32::MAX);
         rsp.retcode = Retcode::AVATAR_RENAME_IN_CD.0;
+
         return rsp;
     }
 
@@ -167,12 +161,13 @@ pub(crate) fn on_item_rename(
             retcode
         }
     };
+
     rsp.retcode = retcode.0;
 
     rsp
 }
 
-/// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
+/// Every rename in one `AvatarRenameInfoNotify`.
 pub fn notify_renames(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -184,7 +179,7 @@ pub fn notify_renames(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `AvatarRenameData::toClient` of every entry, by avatar id.
+/// Every entry, by avatar id.
 pub(crate) fn rename_list(world: &World, player: Entity) -> Vec<AvatarRenameInfo> {
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return Vec::new();
@@ -245,10 +240,7 @@ mod tests {
 
     fn hold_ore(harness: &mut Harness) {
         let player = harness.player;
-        let line = ItemCount {
-            item: ORE,
-            count: 1,
-        };
+        let line = ItemCount { item: ORE, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut harness.world, player, &[line], reason);
         harness.settle();
@@ -262,8 +254,10 @@ mod tests {
             rename_id: ITEM_RENAME,
             ..Default::default()
         };
+
         let rsp = on_item_rename(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -289,6 +283,7 @@ mod tests {
             by_quest: false,
             audit: None,
         };
+
         assert_eq!(renames.0.get(&OTHER_AVATAR), Some(&expected));
         let sent = harness.sent();
         let notify = sent
@@ -314,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn an_item_rename_refuses_in_the_official_order_and_pays_nothing() {
+    fn an_item_rename_refuses_in_check_order_and_pays_nothing() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         assert_eq!(refusal(&harness, 99, "Scara"), Retcode::FAIL);
@@ -384,6 +379,7 @@ mod tests {
             by_quest: true,
             audit: None,
         };
+
         assert_eq!(renames.unwrap().0.get(&WANDERER), Some(&expected));
     }
 }

@@ -7,7 +7,7 @@ use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError};
 
-/// Official `useItemHandler`'s `subItem`: the seam takes at most `count` of the player's material.
+/// The seam takes at most `count` of the player's material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UseItemFromAbility {
     pub uid: Uid,
@@ -17,7 +17,9 @@ pub struct UseItemFromAbility {
 
 impl Intent for UseItemFromAbility {}
 
-/// Official `useItemHandler`: only an avatar using it on itself; a refusal only logs.
+/// Uses an item on the avatar itself.
+///
+/// Any other target is ignored, and a refused use only logs.
 pub(super) fn use_item(
     world: &mut World,
     ctx: &ExecCtx,
@@ -26,6 +28,7 @@ pub(super) fn use_item(
     let ActionParams::UseItem(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if ctx.entity != ctx.target {
         debug!(
             "{}: item {} used on another entity {}",
@@ -46,11 +49,7 @@ pub(super) fn use_item(
         return Ok(());
     };
 
-    let used = UseItemFromAbility {
-        uid,
-        item: params.item_id,
-        count: params.item_num,
-    };
+    let used = UseItemFromAbility { uid, item: params.item_id, count: params.item_num };
     request(world, used);
 
     Ok(())
@@ -68,10 +67,7 @@ mod tests {
     const CAT_FOOD: ItemId = ItemId(100_084);
 
     fn site() -> Site {
-        let params = UseItemParams {
-            item_id: CAT_FOOD,
-            item_num: 1,
-        };
+        let params = UseItemParams { item_id: CAT_FOOD, item_num: 1 };
         action(ActionKind::UseItem, ActionParams::UseItem(params))
     }
 
@@ -79,6 +75,7 @@ mod tests {
     fn used(stage: &mut Stage, entity: Entity, target: Option<Entity>) -> Vec<UseItemFromAbility> {
         let id = stage.ability(entity, vec![(on_added(1), site())], &[]);
         stage.invoke(entity, id, on_added(1), target, AbilityData::default());
+
         stage.harness.intents::<UseItemFromAbility>()
     }
 
@@ -89,11 +86,7 @@ mod tests {
 
         let used = used(&mut stage, avatar, None);
 
-        let expected = UseItemFromAbility {
-            uid: OWNER,
-            item: CAT_FOOD,
-            count: 1,
-        };
+        let expected = UseItemFromAbility { uid: OWNER, item: CAT_FOOD, count: 1 };
         assert_eq!(used, [expected]);
     }
 

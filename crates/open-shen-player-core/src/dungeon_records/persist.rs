@@ -47,6 +47,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -90,10 +91,7 @@ fn serial_from_bin(bin: SerialBossChestBin) -> SerialBossChest {
 }
 
 fn boss_chests_from_bin(scenes: BTreeMap<u32, SceneBossChestsBin>, total: u32) -> BossChestTakes {
-    let mut takes = BossChestTakes {
-        total,
-        ..BossChestTakes::default()
-    };
+    let mut takes = BossChestTakes { total, ..BossChestTakes::default() };
     for (scene, bin) in scenes {
         let chests = SceneBossChests {
             last_take: UnixMillis(bin.last_take_ms),
@@ -136,8 +134,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             ..boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes)
         },
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(records);
+
     Ok(())
 }
 
@@ -159,6 +159,7 @@ mod tests {
             last_weekly_discount_ms: 10_000,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -179,11 +180,13 @@ mod tests {
             }],
             ..Default::default()
         };
+
         let expected = DungeonRecordsCompBin {
             boss_chests: BTreeMap::from([(3, scene)]),
             total_boss_chest_takes: 5,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -193,15 +196,12 @@ mod tests {
         let bytes = b"\x3a\x10\x08\xeb\x07\x12\x0b\x08\x01\x11\x10\x27\x00\x00\x00\x00\x00\x00";
         let bin = DungeonRecordsCompBin::decode(bytes).unwrap();
 
-        let serial = SerialBossChestBin {
-            take_num: 1,
-            take_ms: 10_000,
-            ..Default::default()
-        };
+        let serial = SerialBossChestBin { take_num: 1, take_ms: 10_000, ..Default::default() };
         let expected = DungeonRecordsCompBin {
             serial_boss_chests: BTreeMap::from([(1003, serial)]),
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -212,10 +212,7 @@ mod tests {
         let records = DungeonRecords {
             passed: [DungeonId(6), DungeonId(7)].into(),
             daily: [(DungeonId(6), 2)].into(),
-            weekly_boss: WeeklyBoss {
-                discounts_used: 3,
-                last_discount: NOW,
-            },
+            weekly_boss: WeeklyBoss { discounts_used: 3, last_discount: NOW },
             boss_chests: BossChestTakes {
                 scenes: BTreeMap::from([(
                     SceneId(3),
@@ -225,15 +222,10 @@ mod tests {
                     },
                 )]),
                 total: 5,
-                serials: BTreeMap::from([(
-                    1003,
-                    SerialBossChest {
-                        takes: 1,
-                        last_take: NOW,
-                    },
-                )]),
+                serials: BTreeMap::from([(1003, SerialBossChest { takes: 1, last_take: NOW })]),
             },
         };
+
         harness
             .world
             .entity_mut(harness.player)

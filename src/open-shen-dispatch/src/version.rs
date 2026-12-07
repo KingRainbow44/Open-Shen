@@ -15,14 +15,17 @@ impl ClientVersion {
         if text.len() > MAX_LEN {
             return None;
         }
+
         let digits = text.find(|c: char| !c.is_ascii_alphabetic())?;
         let (prefix, numbers) = text.split_at(digits);
         let [major, minor, patch] = numbers.split('.').collect::<Vec<_>>()[..] else {
             return None;
         };
+
         if prefix.is_empty() {
             return None;
         }
+
         Some(Self {
             text: text.to_owned(),
             prefix: prefix.to_owned(),

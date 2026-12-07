@@ -124,10 +124,13 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
-/// A guid listed twice, stack or equipment, keeps the first; so does an item id with two stacks.
+/// A guid listed twice, stack or equipment, keeps the first.
+///
+/// So does an item id with two stacks.
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = ItemCompBin::decode(bytes)?;
     let mut seen = BTreeSet::new();
@@ -140,6 +143,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         deleted: ids_from_bin(bin.deleted_owed),
         returns: ids_from_bin(bin.returns_owed),
     };
+
     let item_limits = item_limits_from_bin(bin.item_limits);
     let totals = bin.obtain_totals.into_iter();
     let totals = ObtainTotals(totals.map(|(item, count)| (ItemId(item), count)).collect());
@@ -149,34 +153,53 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if let Some(drop_counts) = bin.drop_counts {
         root.insert(counts_from_bin(drop_counts, DropId));
     }
+
     if let Some(type_counts) = bin.limit_type_counts {
         root.insert(counts_from_bin(type_counts, ItemLimitType));
     }
+
     if let Some(reward_counts) = bin.reward_counts {
         root.insert(counts_from_bin(reward_counts, RewardId));
     }
+
     if !totals.0.is_empty() {
         root.insert(totals);
     }
+
     if !bin.activity_coins.is_empty() {
         let coins = bin.activity_coins.into_iter();
         root.insert(ActivityCoins(
             coins.map(|(item, held)| (ItemId(item), held)).collect(),
         ));
     }
+
     if !bin.guarantee_depots.is_empty() {
         root.insert(guarantees_from_bin(bin.guarantee_depots));
     }
+
     if !bin.used_unlocks.is_empty() {
         let unlocks = bin.used_unlocks.into_iter().map(ItemId);
         root.insert(UsedUnlocks(unlocks.collect()));
     }
-    for weapon in bin.weapons {
+
+    load_weapons(cx, bin.weapons, &mut seen)?;
+    load_reliquaries(cx, bin.reliquaries, &mut seen)?;
+
+    Ok(())
+}
+
+fn load_weapons(
+    cx: &mut LoadCx,
+    weapons: Vec<WeaponBin>,
+    seen: &mut BTreeSet<Guid>,
+) -> Result<(), PartError> {
+    for weapon in weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
             error!("weapon guid {guid} is saved twice; keeping the first");
             continue;
         }
+
         let entity = cx.claim(guid)?;
         let lock = lock_of(weapon.locked);
         cx.world().entity_mut(entity).insert((
@@ -190,12 +213,22 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             lock,
         ));
     }
-    for relic in bin.reliquaries {
+
+    Ok(())
+}
+
+fn load_reliquaries(
+    cx: &mut LoadCx,
+    reliquaries: Vec<ReliquaryBin>,
+    seen: &mut BTreeSet<Guid>,
+) -> Result<(), PartError> {
+    for relic in reliquaries {
         let guid = Guid(relic.guid);
         if !seen.insert(guid) {
             error!("artifact guid {guid} is saved twice; keeping the first");
             continue;
         }
+
         let entity = cx.claim(guid)?;
         cx.world().entity_mut(entity).insert((
             Reliquary {
@@ -208,6 +241,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             lock_of(relic.locked),
         ));
     }
+
     Ok(())
 }
 
@@ -271,16 +305,15 @@ fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRec
                 );
                 continue;
             };
-            let key = ItemLimitKey {
-                item_type,
-                index: count.index_value,
-            };
+            let key = ItemLimitKey { item_type, index: count.index_value };
             counts.insert(key, count.count);
         }
+
         let record = ItemLimitRecord {
             last_refresh: UnixMillis(bin.last_refresh_ms),
             counts,
         };
+
         records.insert(ItemLimitType(limit), record);
     }
 
@@ -301,12 +334,10 @@ fn guarantees_to_bin(guarantees: &MainPropGuarantees) -> BTreeMap<u32, Guarantee
                 (main_prop, bin)
             })
             .collect();
-        let bin = GuaranteeDepotBin {
-            main_props,
-            ..Default::default()
-        };
+        let bin = GuaranteeDepotBin { main_props, ..Default::default() };
         depots.insert(depot, bin);
     }
+
     depots
 }
 
@@ -322,6 +353,7 @@ fn guarantees_from_bin(bins: BTreeMap<u32, GuaranteeDepotBin>) -> MainPropGuaran
         });
         guarantees.insert(depot, counts.collect());
     }
+
     MainPropGuarantees(guarantees)
 }
 
@@ -443,16 +475,16 @@ fn stacks_from_bin(bins: Vec<StackBin>, seen: &mut BTreeSet<Guid>) -> ItemStacks
             error!("item {item_id} is saved as two stacks; keeping the first");
             continue;
         }
+
         if !seen.insert(guid) {
             error!("stack guid {guid} is saved twice; keeping the first");
             continue;
         }
-        let stack = Stack {
-            guid,
-            count: bin.count,
-        };
+
+        let stack = Stack { guid, count: bin.count };
         stacks.set(item_id, stack);
     }
+
     stacks
 }
 
@@ -463,7 +495,9 @@ fn debt_to_bin(debt: &CurrencyDebt) -> BTreeMap<u32, u32> {
         .collect()
 }
 
-/// Only a debt currency with something owed is kept; anything else is dropped with a warning.
+/// Only a debt currency with something owed is kept.
+///
+/// Anything else is dropped with a warning.
 fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
     let mut debt = CurrencyDebt::default();
     for (&item_id, &owed) in bins {
@@ -475,6 +509,7 @@ fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
             _ => warn!("dropped a saved debt of {owed} on item {item_id}, which carries none"),
         }
     }
+
     debt
 }
 
@@ -499,6 +534,7 @@ fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
         .get::<Weapon>()
         .filter(|_| !object.contains::<TrialEquip>())?;
     let locked = object.get::<EquipLock>() == Some(&EquipLock::Locked);
+
     Some(WeaponBin {
         guid: guid.0,
         item_id: weapon.item_id.0,
@@ -538,6 +574,7 @@ mod tests {
             data: bin.encode_to_vec().into(),
         };
         envelope.components.insert(ITEMS.tag.to_owned(), blob);
+
         Harness::restored(&envelope, NOW, false)
     }
 
@@ -549,6 +586,7 @@ mod tests {
             .map(|(guid, weapon)| (guid.0, *weapon))
             .collect();
         weapons.sort_unstable_by_key(|(guid, _)| *guid);
+
         weapons
     }
 
@@ -584,6 +622,7 @@ mod tests {
             history: vec![MORA.0, DULL_BLADE.0],
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -595,6 +634,7 @@ mod tests {
         for item_id in [DULL_BLADE, AQUILA_FAVONIA] {
             grant_equipment(&mut harness.world, player, item_id, EquipInit::NEW_WEAPON);
         }
+
         let saved = weapons(&mut harness);
         let envelope = harness.snapshot();
 
@@ -621,6 +661,7 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
+
         let gear = TrialGear::Weapon(weapon);
         crate::item::spawn_trial_equip(&mut harness.world, player, holder, gear).unwrap();
         grant_equipment(
@@ -645,6 +686,7 @@ mod tests {
             .map(|(guid, relic, lock)| (guid.0, relic.clone(), *lock))
             .collect();
         relics.sort_unstable_by_key(|(guid, _, _)| *guid);
+
         relics
     }
 
@@ -652,10 +694,7 @@ mod tests {
     fn artifacts_round_trip_with_their_stats_and_lock() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let batch = [ItemCount {
-            item: RELIC,
-            count: 2,
-        }];
+        let batch = [ItemCount { item: RELIC, count: 2 }];
         grant(
             &mut harness.world,
             player,
@@ -696,6 +735,7 @@ mod tests {
             }],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let world = &harness.world;
         let entity = world
@@ -715,6 +755,7 @@ mod tests {
             weapons: vec![weapon_bin(Guid::new(UID, 1), ItemId(42))],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let world = &harness.world;
         let entity = world
@@ -738,6 +779,7 @@ mod tests {
             ],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let kept: Vec<_> = weapons(&mut harness)
             .into_iter()
@@ -751,14 +793,8 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let items = [
-            ItemCount {
-                item: MORA,
-                count: 75,
-            },
-            ItemCount {
-                item: DULL_BLADE,
-                count: 1,
-            },
+            ItemCount { item: MORA, count: 75 },
+            ItemCount { item: DULL_BLADE, count: 1 },
         ];
         grant(
             &mut harness.world,
@@ -789,6 +825,7 @@ mod tests {
             currency_debt: [(201, 50), (106, 9), (42, 3), (202, 0)].into(),
             ..Default::default()
         };
+
         let harness = restored(&bin);
         let debt = harness.world.get::<CurrencyDebt>(harness.player).unwrap();
         assert_eq!(debt.0, [(Currency::Primogem, 50)].into());
@@ -831,10 +868,7 @@ mod tests {
     fn used_unlocks_survive_a_relog() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let theme = [ItemCount {
-            item: BOOK_THEME,
-            count: 1,
-        }];
+        let theme = [ItemCount { item: BOOK_THEME, count: 1 }];
         grant(
             &mut harness.world,
             player,
@@ -851,18 +885,12 @@ mod tests {
 
     #[test]
     fn a_save_from_before_used_unlocks_loads_with_none_and_records_the_next() {
-        let bin = ItemCompBin {
-            history: vec![MORA.0],
-            ..Default::default()
-        };
+        let bin = ItemCompBin { history: vec![MORA.0], ..Default::default() };
         let mut harness = restored(&bin);
         let player = harness.player;
         assert_eq!(harness.world.get::<UsedUnlocks>(player), None);
 
-        let theme = [ItemCount {
-            item: BOOK_THEME,
-            count: 1,
-        }];
+        let theme = [ItemCount { item: BOOK_THEME, count: 1 }];
         grant(
             &mut harness.world,
             player,
@@ -879,10 +907,7 @@ mod tests {
     #[test]
     fn main_prop_guarantees_round_trip() {
         let mut harness = Harness::spawned();
-        let count = |miss_count, guarantee_count| GuaranteeCount {
-            miss_count,
-            guarantee_count,
-        };
+        let count = |miss_count, guarantee_count| GuaranteeCount { miss_count, guarantee_count };
         let depot_1 = [(10004, count(3, 21)), (10007, count(0, 55))];
         let guarantees = MainPropGuarantees([(1, depot_1.into()), (2, BTreeMap::new())].into());
         harness
@@ -930,6 +955,7 @@ mod tests {
             count: 5,
             ..Default::default()
         };
+
         let bin = ItemCompBin {
             stacks: vec![
                 stack(MORA, guid),
@@ -939,6 +965,7 @@ mod tests {
             weapons: vec![weapon_bin(guid, DULL_BLADE)],
             ..Default::default()
         };
+
         let mut harness = restored(&bin);
         let world = &harness.world;
         let stacks = world.get::<ItemStacks>(harness.player).unwrap();

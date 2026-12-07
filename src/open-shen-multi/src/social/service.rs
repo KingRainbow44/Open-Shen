@@ -31,7 +31,7 @@ use crate::push::Pusher;
 use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
-/// The official multi caps `pull_num` at 100.
+/// Caps a pull's `pull_num`.
 const MAX_PULL: usize = 100;
 const PEER_TRIES: u32 = 3;
 
@@ -72,10 +72,10 @@ impl Stored for StoredBrief {
     const KIND: BlobKind = BlobKind::Brief;
 
     fn to_bin(&self) -> BriefBin {
-        let show_avatars = self.show_avatars.clone().map(|avatars| ShowAvatarBlobs {
-            avatars,
-            ..ShowAvatarBlobs::default()
-        });
+        let show_avatars = self
+            .show_avatars
+            .clone()
+            .map(|avatars| ShowAvatarBlobs { avatars, ..ShowAvatarBlobs::default() });
         BriefBin {
             brief: Some(self.brief.clone()),
             show_avatars,
@@ -104,7 +104,9 @@ impl Stored for Conversation {
     }
 }
 
-/// One per process, shared by every social partition it serves; records are keyed by uid.
+/// One per process, shared by every social partition it serves.
+///
+/// Records are keyed by uid.
 pub(crate) struct SocialService {
     broker: Broker,
     store: BlobStore,
@@ -188,6 +190,7 @@ impl SocialService {
                 ..SetFriendRemarkRsp::default()
             });
         }
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(SetFriendRemarkRsp::default())
@@ -289,10 +292,8 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, deleted).await;
-        Ok(DeleteFriendRsp {
-            retcode: retcode.0,
-            ..DeleteFriendRsp::default()
-        })
+
+        Ok(DeleteFriendRsp { retcode: retcode.0, ..DeleteFriendRsp::default() })
     }
 
     pub(crate) async fn block(
@@ -309,10 +310,8 @@ impl SocialService {
             )
             .await?;
         let retcode = self.unfriended(uid, other, blocked).await;
-        Ok(AddBlacklistRsp {
-            retcode: retcode.0,
-            ..AddBlacklistRsp::default()
-        })
+
+        Ok(AddBlacklistRsp { retcode: retcode.0, ..AddBlacklistRsp::default() })
     }
 
     /// The higher uid's half, asked by the lower uid's partition.
@@ -323,6 +322,7 @@ impl SocialService {
     ) -> Result<PeerEditRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let Some(half) = Half::from_peer(request.kind, UnixMillis(request.at_ms)) else {
             return Err(Fail::bad_request(format!(
                 "unknown peer edit {}",
@@ -353,7 +353,9 @@ impl SocialService {
         Ok(reply)
     }
 
-    /// Unknown uids are left out; the viewer's own relation comes with each brief.
+    /// Unknown uids are left out.
+    ///
+    /// The viewer's own relation comes with each brief.
     pub(crate) async fn brief_get(
         &self,
         partition: Partition,
@@ -361,6 +363,7 @@ impl SocialService {
     ) -> Result<GetPlayerBriefsRsp, Fail> {
         let viewer = Uid(request.viewer);
         self.check_owner(partition, viewer)?;
+
         if request.uids.len() > MAX_BRIEF_UIDS {
             return Err(Fail::bad_request(format!(
                 "{} uids asked, over {MAX_BRIEF_UIDS}",
@@ -384,10 +387,7 @@ impl SocialService {
             }
         }
 
-        Ok(GetPlayerBriefsRsp {
-            entries,
-            ..GetPlayerBriefsRsp::default()
-        })
+        Ok(GetPlayerBriefsRsp { entries, ..GetPlayerBriefsRsp::default() })
     }
 
     pub(crate) async fn brief_peek(
@@ -401,10 +401,7 @@ impl SocialService {
             briefs.extend(self.stored_brief(uid).await?);
         }
 
-        Ok(PeekBriefsRsp {
-            briefs,
-            ..PeekBriefsRsp::default()
-        })
+        Ok(PeekBriefsRsp { briefs, ..PeekBriefsRsp::default() })
     }
 
     pub(crate) async fn brief_update(
@@ -415,10 +412,7 @@ impl SocialService {
         let uid = Uid(notify.uid);
         self.check_owner(partition, uid)?;
 
-        let brief = PlayerBrief {
-            uid: uid.0,
-            ..notify.brief.unwrap_or_default()
-        };
+        let brief = PlayerBrief { uid: uid.0, ..notify.brief.unwrap_or_default() };
         let show_avatars = notify.show_avatars.map(|blobs| blobs.avatars);
         let mut guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
@@ -443,14 +437,10 @@ impl SocialService {
         let published = (stored.version != DataVersion(0)).then(|| stored.value.clone());
 
         let reply = match brief::show_avatars(published) {
-            Ok(show_avatars) => GetShowAvatarsRsp {
-                show_avatars,
-                ..GetShowAvatarsRsp::default()
-            },
-            Err(refused) => GetShowAvatarsRsp {
-                retcode: refused.0,
-                ..GetShowAvatarsRsp::default()
-            },
+            Ok(show_avatars) => GetShowAvatarsRsp { show_avatars, ..GetShowAvatarsRsp::default() },
+            Err(refused) => {
+                GetShowAvatarsRsp { retcode: refused.0, ..GetShowAvatarsRsp::default() }
+            }
         };
 
         Ok(reply)
@@ -465,6 +455,7 @@ impl SocialService {
         let (from, to) = (Uid(request.from), Uid(request.to));
         let key = ChatKey::new(from, to);
         self.check_owner(partition, key.low())?;
+
         let body = match request.body {
             Some(send_private_chat_req::Body::Text(text)) => ChatBody::Text(text),
             Some(send_private_chat_req::Body::Icon(icon)) => ChatBody::Icon(icon),
@@ -481,6 +472,7 @@ impl SocialService {
         if from == to || !loaded(&low).friends.contains_key(&key.high()) {
             return Ok(chat_refused(ChatError::NotFriend));
         }
+
         let message = self.append_chat(key, from, body).await?;
         if !loaded(&low).chat_peers.contains(&key.high()) {
             self.add_chat_peers(partition, key, &mut low).await;
@@ -492,10 +484,7 @@ impl SocialService {
             at_ms: message.at_ms,
             ..SendPrivateChatRsp::default()
         };
-        let push = ChatReceived {
-            message: Some(message),
-            ..ChatReceived::default()
-        };
+        let push = ChatReceived { message: Some(message), ..ChatReceived::default() };
         self.push(to, social_push_notify::Push::Chat(push)).await;
 
         Ok(reply)
@@ -508,6 +497,7 @@ impl SocialService {
     ) -> Result<PullPrivateChatRsp, Fail> {
         let key = ChatKey::new(Uid(request.uid), Uid(request.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             return Ok(PullPrivateChatRsp {
                 retcode: ChatError::NotFriend.retcode().0,
@@ -526,7 +516,9 @@ impl SocialService {
         })
     }
 
-    /// Dropped between non-friends, where official 3.4 answers `PRIVATE_CHAT_READ_NOT_FRIEND`.
+    /// Dropped between non-friends.
+    ///
+    /// A notify has no reply to refuse with.
     pub(crate) async fn chat_read(
         &self,
         partition: Partition,
@@ -535,6 +527,7 @@ impl SocialService {
         let reader = Uid(notify.uid);
         let key = ChatKey::new(reader, Uid(notify.peer));
         self.check_owner(partition, key.low())?;
+
         if !self.chat_friends(key).await? {
             debug!("read of uid {}'s chat with a non-friend dropped", reader.0);
             return Ok(());
@@ -556,6 +549,7 @@ impl SocialService {
     ) -> Result<PullRecentChatRsp, Fail> {
         let uid = Uid(request.uid);
         self.check_owner(partition, uid)?;
+
         let peers = loaded(&self.record(uid).await?).chat_peers.clone();
 
         let mut grouped: BTreeMap<Partition, Vec<Uid>> = BTreeMap::new();
@@ -582,10 +576,7 @@ impl SocialService {
             chats.extend(peeked.await.map_err(unavailable)?.chats);
         }
 
-        Ok(PullRecentChatRsp {
-            chats,
-            ..PullRecentChatRsp::default()
-        })
+        Ok(PullRecentChatRsp { chats, ..PullRecentChatRsp::default() })
     }
 
     pub(crate) async fn chat_peek(
@@ -620,7 +611,9 @@ impl SocialService {
         Err(Fail::bad_request(reason))
     }
 
-    /// Saves the lower record last, so a refusal writes nothing; a higher `Ask` is checked first.
+    /// Saves the lower record last, so a refusal writes nothing.
+    ///
+    /// A higher `Ask` is checked first.
     async fn pair(
         &self,
         partition: Partition,
@@ -637,6 +630,7 @@ impl SocialService {
             ((b, b_half), (a, a_half))
         };
         self.check_owner(partition, low)?;
+
         if matches!(low_half, Some(Half::Asked { .. })) && self.stored_brief(low).await?.is_none() {
             return Ok(Err(SocialError::NoSuchPlayer));
         }
@@ -748,12 +742,15 @@ impl SocialService {
             Ok(applied) => applied,
             Err(refused) => return Ok(Err(refused)),
         };
+
         self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(Ok(applied))
     }
 
-    /// Pushes `FriendRemoved` when either half ended a friendship; a resent `Block` cannot tell.
+    /// Pushes `FriendRemoved` when either half ended a friendship.
+    ///
+    /// A resent `Block` cannot tell.
     async fn unfriended(
         &self,
         uid: Uid,
@@ -762,10 +759,7 @@ impl SocialService {
     ) -> Retcode {
         match outcome {
             Ok((Applied::Unfriended, _) | (_, Applied::Unfriended)) => {
-                let push = FriendRemoved {
-                    uid: uid.0,
-                    ..FriendRemoved::default()
-                };
+                let push = FriendRemoved { uid: uid.0, ..FriendRemoved::default() };
                 self.push(other, social_push_notify::Push::Removed(push))
                     .await;
                 Retcode::SUCC
@@ -899,6 +893,7 @@ impl SocialService {
     async fn stored_brief(&self, uid: Uid) -> Result<Option<PlayerBrief>, Fail> {
         let guard = self.brief(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
+
         Ok((stored.version != DataVersion(0)).then(|| stored.value.brief.clone()))
     }
 
@@ -946,7 +941,7 @@ impl SocialService {
         Ok(slots.lock(slot, load).await?)
     }
 
-    /// Write-through: the slot takes `value` only once dbgate stored it; a stale one is evicted.
+    /// Write-through: the slot takes `value` only once dbgate stored it. A stale one is evicted.
     async fn save<T: Stored>(
         &self,
         owner: u32,
@@ -959,10 +954,7 @@ impl SocialService {
             return Ok(());
         }
 
-        let mut versioned = Versioned {
-            value: value.to_bin(),
-            version: stored.version,
-        };
+        let mut versioned = Versioned { value: value.to_bin(), version: stored.version };
         let saved = self.store.save(T::KIND, owner, key, &mut versioned).await;
         if let Err(error) = saved {
             if matches!(error, StoreError::Stale { .. }) {
@@ -972,10 +964,7 @@ impl SocialService {
             return Err(error.into());
         }
 
-        guard.state = Some(Versioned {
-            value,
-            version: versioned.version,
-        });
+        guard.state = Some(Versioned { value, version: versioned.version });
 
         Ok(())
     }
@@ -997,10 +986,7 @@ fn unavailable(error: BrokerError) -> Fail {
 }
 
 fn internal(reason: String) -> Fail {
-    Fail {
-        status: FailStatus::Internal,
-        reason,
-    }
+    Fail { status: FailStatus::Internal, reason }
 }
 
 #[cfg(test)]
@@ -1055,10 +1041,7 @@ mod tests {
             fake_dbgate(&bus, Arc::clone(&db), &mut fakes).await;
             fake_node(&bus, Arc::clone(&online), &mut fakes).await;
 
-            let config = MultiConfig {
-                partitions,
-                ..MultiConfig::default()
-            };
+            let config = MultiConfig { partitions, ..MultiConfig::default() };
             let limit = Arc::new(Semaphore::new(config.max_inflight));
             let mut services = Vec::new();
             for &partition in served {
@@ -1117,10 +1100,7 @@ mod tests {
 
         async fn show_avatars(&self, uid: u32) -> GetShowAvatarsRsp {
             let (service, partition) = self.owner(uid);
-            let request = GetShowAvatarsReq {
-                uid,
-                ..GetShowAvatarsReq::default()
-            };
+            let request = GetShowAvatarsReq { uid, ..GetShowAvatarsReq::default() };
             service.show_avatars(partition, request).await.unwrap()
         }
 
@@ -1147,22 +1127,13 @@ mod tests {
 
         async fn deal(&self, uid: u32, asker: u32, accept: bool) -> i32 {
             let (service, partition) = self.lower(uid, asker);
-            let request = DealFriendReq {
-                uid,
-                asker,
-                accept,
-                ..DealFriendReq::default()
-            };
+            let request = DealFriendReq { uid, asker, accept, ..DealFriendReq::default() };
             service.deal(partition, request).await.unwrap().retcode
         }
 
         async fn ask(&self, from: u32, to: u32) -> i32 {
             let (service, partition) = self.lower(from, to);
-            let request = AskFriendReq {
-                from,
-                to,
-                ..AskFriendReq::default()
-            };
+            let request = AskFriendReq { from, to, ..AskFriendReq::default() };
             service.ask(partition, request).await.unwrap().retcode
         }
 
@@ -1179,19 +1150,13 @@ mod tests {
 
         async fn recent(&self, uid: u32) -> Vec<RecentChat> {
             let (service, partition) = self.owner(uid);
-            let request = PullRecentChatReq {
-                uid,
-                ..PullRecentChatReq::default()
-            };
+            let request = PullRecentChatReq { uid, ..PullRecentChatReq::default() };
             service.chat_recent(partition, request).await.unwrap().chats
         }
     }
 
     fn blobs(avatars: Vec<Vec<u8>>) -> ShowAvatarBlobs {
-        ShowAvatarBlobs {
-            avatars,
-            ..ShowAvatarBlobs::default()
-        }
+        ShowAvatarBlobs { avatars, ..ShowAvatarBlobs::default() }
     }
 
     fn record_row(uid: u32) -> (u32, u32, u32) {
@@ -1209,10 +1174,8 @@ mod tests {
     fn friends(uids: &[u32]) -> SocialRecord {
         let mut record = SocialRecord::default();
         for &uid in uids {
-            let friendship = super::super::record::Friendship {
-                since: UnixMillis(1),
-                remark: String::new(),
-            };
+            let friendship =
+                super::super::record::Friendship { since: UnixMillis(1), remark: String::new() };
             record.friends.insert(Uid(uid), friendship);
         }
         record
@@ -1240,10 +1203,7 @@ mod tests {
                         })
                         .collect()
                 };
-                let reply = LocatePlayersRsp {
-                    players,
-                    ..LocatePlayersRsp::default()
-                };
+                let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -1301,11 +1261,7 @@ mod tests {
         };
         let notify = |stats: Vec<BriefStat>, at| UpdatePlayerBriefNotify {
             uid: 7,
-            brief: Some(PlayerBrief {
-                stats,
-                last_active_ms: at,
-                ..brief(7)
-            }),
+            brief: Some(PlayerBrief { stats, last_active_ms: at, ..brief(7) }),
             show_avatars: Some(blobs(vec![vec![1, 2], vec![3]])),
             ..UpdatePlayerBriefNotify::default()
         };
@@ -1373,10 +1329,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_brief_row_from_before_the_show_avatars_answers_fail() {
         let fixture = Fixture::new(1, &[0]).await;
-        let row = BriefBin {
-            brief: Some(shown(7, 1)),
-            ..BriefBin::default()
-        };
+        let row = BriefBin { brief: Some(shown(7, 1)), ..BriefBin::default() };
         let row = (1, row.encode_to_vec());
         fixture
             .db()
@@ -1507,11 +1460,7 @@ mod tests {
 
         *drops.lock().unwrap() = 1;
         let (service, partition) = fixture.lower(7, 4);
-        let request = DeleteFriendReq {
-            uid: 7,
-            other: 4,
-            ..DeleteFriendReq::default()
-        };
+        let request = DeleteFriendReq { uid: 7, other: 4, ..DeleteFriendReq::default() };
         assert_eq!(service.delete(partition, request).await.unwrap().retcode, 0);
         assert!(fixture.stored_record(4).1.friends.is_empty());
         assert!(fixture.stored_record(7).1.friends.is_empty());
@@ -1522,12 +1471,11 @@ mod tests {
         ));
     }
 
-    /// Serves `peer.apply` on `partition`; each request applies, the next `drops` go unanswered.
+    /// Serves `peer.apply` on `partition`.
+    ///
+    /// Each request applies, the next `drops` go unanswered.
     async fn lossy_peer(fixture: &Fixture, partition: u16) -> Arc<Mutex<u32>> {
-        let config = MultiConfig {
-            partitions: 2,
-            ..MultiConfig::default()
-        };
+        let config = MultiConfig { partitions: 2, ..MultiConfig::default() };
         let peer = SocialService::new(
             broker(&fixture.bus, ServiceKind::Multi, 20),
             &config,
@@ -1595,11 +1543,7 @@ mod tests {
         let mut inbox = fixture.inbox().await;
 
         let (service, partition) = fixture.lower(7, 4);
-        let request = AddBlacklistReq {
-            uid: 7,
-            other: 4,
-            ..AddBlacklistReq::default()
-        };
+        let request = AddBlacklistReq { uid: 7, other: 4, ..AddBlacklistReq::default() };
         assert_eq!(service.block(partition, request).await.unwrap().retcode, 0);
         let removed = inbox.next().await.unwrap().message;
         assert!(matches!(
@@ -1702,10 +1646,7 @@ mod tests {
                     .filter(|&uid| uid < 100)
                     .map(brief)
                     .collect();
-                let reply = PeekBriefsRsp {
-                    briefs,
-                    ..PeekBriefsRsp::default()
-                };
+                let reply = PeekBriefsRsp { briefs, ..PeekBriefsRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -1754,11 +1695,7 @@ mod tests {
         fixture.put_record(7, &friends(&[4]));
         assert_eq!(fixture.send(4, 7, "hi").await.retcode, 0);
         let (service, partition) = fixture.lower(4, 7);
-        let delete = DeleteFriendReq {
-            uid: 4,
-            other: 7,
-            ..DeleteFriendReq::default()
-        };
+        let delete = DeleteFriendReq { uid: 4, other: 7, ..DeleteFriendReq::default() };
         assert_eq!(service.delete(partition, delete).await.unwrap().retcode, 0);
 
         let pull = PullPrivateChatReq {
@@ -1813,10 +1750,7 @@ mod tests {
     async fn a_uid_another_partition_owns_is_a_bad_request() {
         let fixture = Fixture::new(2, &[0, 1]).await;
         let (service, _) = fixture.owner(4);
-        let request = GetFriendsReq {
-            uid: 4,
-            ..GetFriendsReq::default()
-        };
+        let request = GetFriendsReq { uid: 4, ..GetFriendsReq::default() };
         let refused = service.friends(Partition(1), request).await.unwrap_err();
         assert_eq!(refused.status, FailStatus::BadRequest);
     }

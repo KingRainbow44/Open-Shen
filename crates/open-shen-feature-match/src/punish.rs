@@ -9,7 +9,7 @@ use open_shen_proto::game::{PlayerGetForceQuitBanInfoReq, PlayerGetForceQuitBanI
 use open_shen_resources::{MatchPunishRow, Table};
 use open_shen_types::UnixMillis;
 
-/// Force quit counts forgiven per daily reset; the 3.4 value is server-only (079), so all of them.
+/// Force quit counts forgiven per daily reset, the real value being unknown, so all of them.
 pub const DAILY_RECOVER: u32 = u32::MAX;
 
 /// Keyed by general match id.
@@ -25,7 +25,7 @@ pub struct PunishEntry {
     pub end: UnixMillis,
 }
 
-/// Official `matchPunish`, the hook for a play's force quit: one more ban, from now or its end.
+/// One more ban for a play's force quit, from now or its end.
 pub fn punish(
     punishes: &mut MatchPunish,
     rows: &Table<MatchPunishRow>,
@@ -43,7 +43,9 @@ pub fn punish(
         .saturating_add(punish_time(rows, entry.times));
 }
 
-/// Official `matchPunish` on `player`, the hook each matched play's force quit calls.
+/// Punishes `player`.
+///
+/// Each matched play's force quit calls it.
 pub fn force_quit(world: &mut World, player: Entity, match_id: u32) {
     if world.get_entity(player).is_err() {
         return;
@@ -73,7 +75,7 @@ pub fn ban_end(punishes: &MatchPunish, match_id: u32, now: UnixMillis) -> Option
     (end > now).then_some(end)
 }
 
-/// Official `refreshMatchPunish`: each reset crossed forgives `DAILY_RECOVER` force quits.
+/// Each reset crossed forgives `DAILY_RECOVER` force quits.
 pub fn refresh(punishes: &mut MatchPunish, now: UnixMillis, rules: DailyRules) {
     let days = boundaries_crossed(punishes.last_refresh, now, rules);
     if days == 0 {
@@ -85,6 +87,7 @@ pub fn refresh(punishes: &mut MatchPunish, now: UnixMillis, rules: DailyRules) {
         entry.times -= entry.times.min(recover);
         entry.times != 0 || entry.end > now
     });
+
     punishes.last_refresh = now;
 }
 
@@ -96,7 +99,7 @@ fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     Duration::from_secs(row.map_or(0, |row| u64::from(row.punish_secs)))
 }
 
-/// Official `getMatchId` of the scene owner's running hide and seek play, 0 for none; game-set.
+/// The match id of the scene owner's running hide and seek play, 0 for none, set by the game.
 #[derive(Resource, Clone, Copy)]
 pub struct HideAndSeekMatch(pub fn(&World, Entity) -> u32);
 
@@ -106,7 +109,9 @@ impl Default for HideAndSeekMatch {
     }
 }
 
-/// Official `onPlayerGetForceQuitBanInfoReq`; `expire_time` is the next ban's length, not an end.
+/// Answers the force quit ban info request.
+///
+/// `expire_time` is the next ban's length, not an end.
 pub(crate) fn on_ban_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -137,7 +142,7 @@ mod tests {
     use super::*;
     use crate::testing::{HOST, Harness};
 
-    /// 2026-11-18 12:00 UTC; the reset is 04:00.
+    /// 2026-11-18 12:00 UTC, with the reset at 04:00.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
     const HOUR_MS: u64 = 3_600_000;
 
@@ -181,13 +186,9 @@ mod tests {
     fn force_quits_past_the_table_reuse_the_last_row() {
         let mut punishes = MatchPunish::default();
         let rules = DailyRules::default();
-        punishes.entries.insert(
-            7,
-            PunishEntry {
-                times: 5,
-                end: UnixMillis(0),
-            },
-        );
+        punishes
+            .entries
+            .insert(7, PunishEntry { times: 5, end: UnixMillis(0) });
         punishes.last_refresh = NOW;
 
         punish(&mut punishes, &rows(), 7, NOW, rules);
@@ -212,10 +213,7 @@ mod tests {
     #[test]
     fn a_refresh_at_a_later_clock_holds_until_a_reset_passes_it() {
         let mut punishes = MatchPunish::default();
-        let entry = PunishEntry {
-            times: 3,
-            end: UnixMillis(0),
-        };
+        let entry = PunishEntry { times: 3, end: UnixMillis(0) };
         punishes.entries.insert(7, entry);
         let later = UnixMillis(NOW.0 + 48 * HOUR_MS);
         punishes.last_refresh = later;
@@ -233,10 +231,7 @@ mod tests {
     fn a_ban_still_running_at_the_reset_keeps_its_end() {
         let rows = Table::from_rows(
             "punishes",
-            vec![MatchPunishRow {
-                times: 1,
-                punish_secs: 86_400,
-            }],
+            vec![MatchPunishRow { times: 1, punish_secs: 86_400 }],
         )
         .unwrap();
         let mut punishes = MatchPunish::default();
@@ -265,6 +260,7 @@ mod tests {
     fn ban_info(harness: &mut Harness) -> PlayerGetForceQuitBanInfoRsp {
         let ctx = harness.ctx(harness.host, HOST);
         let req = PlayerGetForceQuitBanInfoReq::default();
+
         on_ban_info(&mut harness.world, &ctx, req)
     }
 
@@ -291,14 +287,12 @@ mod tests {
     fn the_ban_info_past_the_table_reads_the_last_row() {
         let mut harness = Harness::alone();
         harness.world.insert_resource(HideAndSeekMatch(|_, _| 7));
-        let entry = PunishEntry {
-            times: 3,
-            end: UnixMillis(0),
-        };
+        let entry = PunishEntry { times: 3, end: UnixMillis(0) };
         let punishes = MatchPunish {
             entries: BTreeMap::from([(7, entry)]),
             ..MatchPunish::default()
         };
+
         harness.world.entity_mut(harness.host).insert(punishes);
 
         assert_eq!(ban_info(&mut harness).expire_time, 1800);

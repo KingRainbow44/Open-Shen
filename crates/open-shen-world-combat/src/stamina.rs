@@ -21,34 +21,36 @@ use crate::hp::HpReason;
 use crate::kill::all_avatar_die;
 use crate::life::is_alive;
 
-/// Official `procStaminaInTimer` runs on a 200 ms player timer.
+/// The period of the player's stamina timer.
 pub const STAMINA_TICK: Duration = Duration::from_millis(200);
-/// `PROP_CUR_PERSIST_STAMINA` and `PROP_CUR_TEMPORARY_STAMINA`; keep in sync with player-core.
+/// `PROP_CUR_PERSIST_STAMINA` and `PROP_CUR_TEMPORARY_STAMINA`, kept in sync with player-core.
 const PROP_CUR_PERSIST_STAMINA: u32 = 10011;
 const PROP_CUR_TEMPORARY_STAMINA: u32 = 10012;
 /// Every 7.2 avatar row's `staminaRecoverSpeed`, for an avatar the pack does not know.
 const DEFAULT_RECOVER_SPEED: f32 = 25.0;
+/// The slope in degrees past which a climb cost starts to grow.
+const CLIMB_COST_SLOPE_BASE: f32 = 50.0;
 
 /// Runtime only, on the player entity beside the shared `Stamina`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StaminaRecovery {
     pub last_cost: UnixMillis,
-    /// The last `StaminaLimitChanged`; 0 until one arrives, which stops recovery.
+    /// The last `StaminaLimitChanged`, 0 until one arrives, which stops recovery.
     pub limit: StaminaValue,
 }
 
-/// Runtime only, on an avatar: what official `Avatar` keeps between motion updates.
+/// Runtime only, on an avatar: what is kept between motion updates.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct StaminaMotion {
     pub state: MotionState,
     pub in_dash: bool,
-    /// Points the last motion change took, official `last_sub_stamina_`.
+    /// Points the last motion change took.
     pub last_sub: f32,
-    /// Client scene ms `state` was entered at, official `last_motion_state_change_time_ms_`.
+    /// Client scene ms `state` was entered at.
     pub changed_ms: u32,
 }
 
-/// Stamina points from `ConstValueExcelConfigData`; per second where the name says so.
+/// Stamina points from `ConstValueExcelConfigData`, per second where the name says so.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct StaminaCosts {
     /// Per second: in a monster's alert, out of it.
@@ -100,9 +102,11 @@ impl StaminaCosts {
         };
         let one = |name: &str| slots(name, 1).map(|values| values[0]);
         let pair = |name: &str| slots(name, 2).map(|values| [values[0], values[1]]);
+
         let climb = slots("CONST_VALUE_CLIMB_COST_STAMINA_FORMULA", 5)?;
         let climb_jump = slots("CONST_VALUE_CLIMB_JUMP_COST_STAMINA_FORMULA", 4)?;
         let wait = one("CONST_VALUE_STAMINA_RECOVER_WAIT_TIME")?;
+
         Some(Self {
             dash_per_second: pair("CONST_VALUE_DASH_COST_STAMINA")?,
             dash_start: pair("CONST_VALUE_DASH_BS_COST_STAMINA")?,
@@ -118,40 +122,43 @@ impl StaminaCosts {
         })
     }
 
-    /// Official `getClimbCostStamina`: a quadratic in the slope past 50 degrees, clamped.
+    /// A quadratic in the slope past `CLIMB_COST_SLOPE_BASE`, clamped.
     pub fn climb_cost(&self, slope: f32) -> f32 {
         let [a, b, c, min, max] = self.climb;
-        let angle = slope - 50.0;
+        let angle = slope - CLIMB_COST_SLOPE_BASE;
+
         (a + b * angle + c * angle * angle).clamp(min, max)
     }
 
-    /// Official `getClimbJumpCostStamina`: linear in the slope past 50 degrees, clamped.
+    /// Linear in the slope past `CLIMB_COST_SLOPE_BASE`, clamped.
     pub fn climb_jump_cost(&self, slope: f32) -> f32 {
         let [a, b, min, max] = self.climb_jump;
-        (a + b * (slope - 50.0)).clamp(min, max)
+        (a + b * (slope - CLIMB_COST_SLOPE_BASE)).clamp(min, max)
     }
 }
 
-/// world-gadget's alert sets, which this crate can't read; unset, no player is in alert.
+/// world-gadget's alert sets, which this crate can't read.
+///
+/// Unset, no player is in alert.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct StaminaHooks {
-    /// Official `getMonsterAlertCount` is not 0 for this player.
+    /// The player's monster alert count is not 0.
     pub in_monster_alert: Option<fn(&World, Entity) -> bool>,
     pub vehicles: Option<VehicleStaminaHooks>,
 }
 
-/// world-gadget's vehicles, official `GadgetVehicleComp`, which this crate can't read.
+/// world-gadget's vehicles, which this crate can't read.
 #[derive(Clone, Copy, Debug)]
 pub struct VehicleStaminaHooks {
     /// One timer step of the vehicle the player drives, before the avatar's own recovery.
     pub tick: fn(&mut World, Entity, Duration),
-    /// The vehicle's stamina limit; `None` for an entity that is no vehicle.
+    /// The vehicle's stamina limit, `None` for an entity that is no vehicle.
     pub max: fn(&World, Entity) -> Option<f32>,
-    /// Official `changeCurStamina` in points, notifying the driver.
+    /// Changes stamina in points, notifying the driver.
     pub change: fn(&mut World, Entity, f32),
 }
 
-/// Logged at `trace!`; the client gets no reason.
+/// Logged at `trace!`, and the client gets no reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StaminaReason {
     Motion,
@@ -162,7 +169,7 @@ pub enum StaminaReason {
     Revive,
 }
 
-/// Official `changeCurStamina`: a cost drains persist before temporary and restarts the wait.
+/// A cost drains persist before temporary and restarts the recovery wait.
 pub fn change_stamina(
     world: &mut World,
     player: Entity,
@@ -172,6 +179,7 @@ pub fn change_stamina(
     let Some(old) = world.get::<Stamina>(player).copied() else {
         return StaminaValue(0);
     };
+
     let now = world.resource::<WallClock>().now();
     let mut recovery = world
         .get::<StaminaRecovery>(player)
@@ -194,13 +202,15 @@ pub fn change_stamina(
         recovery.last_cost = now;
         world.entity_mut(player).insert(recovery);
     }
+
     trace!("stamina {delta:+} ({reason:?}) to {:?}", new.cur_persist);
 
     write(world, player, old, new);
+
     new.cur_persist
 }
 
-/// Official `Avatar::changeStamina`: at zero stamina, drowns the team if swimming or forced.
+/// At zero stamina, drowns the team if the avatar is swimming or `force_zero_die` is set.
 pub fn change_avatar_stamina(
     world: &mut World,
     player: Entity,
@@ -220,6 +230,7 @@ pub fn change_avatar_stamina(
             .0
             .saturating_add(stamina.cur_temporary.0)
     });
+
     if (force_zero_die || swimming)
         && left == Some(0)
         && let Err(retcode) = all_avatar_die(world, player, HpReason::SubDrawn)
@@ -240,31 +251,30 @@ fn is_swimming(state: MotionState) -> bool {
     )
 }
 
-/// A GM write; no cost or recovery sets the temporary stamina, so nothing clamps it.
+/// A GM write.
+///
+/// No cost or recovery sets the temporary stamina, so nothing clamps it.
 pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaValue) {
     let Some(old) = world.get::<Stamina>(player).copied() else {
         return;
     };
-    let new = Stamina {
-        cur_temporary: value,
-        ..old
-    };
+    let new = Stamina { cur_temporary: value, ..old };
     write(world, player, old, new);
 }
 
-/// `StaminaLimitChanged`: keeps the limit, clamps `cur_persist`; skips a player already gone.
+/// `StaminaLimitChanged`: keeps the limit and clamps `cur_persist`.
+///
+/// Skips a player already gone.
 pub fn set_limit(world: &mut World, player: Entity, limit: StaminaValue) {
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
     };
+
     let mut recovery = entity.entry::<StaminaRecovery>().or_default();
     recovery.get_mut().limit = limit;
     let old = *entity
         .entry::<Stamina>()
-        .or_insert(Stamina {
-            cur_persist: limit,
-            cur_temporary: StaminaValue(0),
-        })
+        .or_insert(Stamina { cur_persist: limit, cur_temporary: StaminaValue(0) })
         .get();
 
     let mut clamped = old;
@@ -278,6 +288,7 @@ fn write(world: &mut World, player: Entity, old: Stamina, new: Stamina) {
         return;
     }
     world.entity_mut(player).insert(new);
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -295,10 +306,8 @@ fn write(world: &mut World, player: Entity, old: Stamina, new: Stamina) {
             prop(PROP_CUR_TEMPORARY_STAMINA, new.cur_temporary),
         );
     }
-    let notify = PlayerPropNotify {
-        prop_map,
-        ..PlayerPropNotify::default()
-    };
+
+    let notify = PlayerPropNotify { prop_map, ..PlayerPropNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -317,7 +326,7 @@ fn hundredths(points: f32) -> i32 {
     (points * 100.0).round() as i32
 }
 
-/// The 200 ms timer, official `procStaminaInTimer`, for every player's living current avatar.
+/// The 200 ms timer: ticks every player's living current avatar.
 pub(crate) fn stamina_tick(world: &mut World, _: Fired) {
     tick_players(world);
 }
@@ -329,6 +338,7 @@ fn tick_players(world: &mut World) {
         .iter(world)
         .map(|(player, team)| (player, team.current))
         .collect();
+
     for (player, avatar) in current {
         tick_avatar(world, player, avatar);
     }
@@ -339,9 +349,11 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
     if stopped || world.get::<InScene>(avatar).is_none() || !is_alive(world, avatar) {
         return;
     }
+
     let Some(state) = world.get::<Motion>(avatar).map(|motion| motion.state) else {
         return;
     };
+
     let costs = world
         .get_resource::<StaminaCosts>()
         .copied()
@@ -362,23 +374,7 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
             change_avatar_stamina(world, player, avatar, -cost, StaminaReason::Motion, false);
         }
         TickKind::Hold => {}
-        TickKind::Recover => {
-            if let Some(vehicles) = world
-                .get_resource::<StaminaHooks>()
-                .and_then(|hooks| hooks.vehicles)
-            {
-                (vehicles.tick)(world, player, STAMINA_TICK);
-            }
-
-            let now = world.resource::<WallClock>().now();
-            let last_cost = world
-                .get::<StaminaRecovery>(player)
-                .map_or(UnixMillis(0), |recovery| recovery.last_cost);
-            if now > last_cost.saturating_add(costs.recover_wait) {
-                let gain = hundredths(recover_speed(world, avatar) * tick);
-                change_stamina(world, player, gain, StaminaReason::Recover);
-            }
-        }
+        TickKind::Recover => recover(world, player, avatar, &costs, tick),
     }
 
     let in_dash = world
@@ -388,6 +384,25 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         let slot = alert_slot(in_monster_alert(world, player));
         let cost = hundredths(costs.dash_per_second[slot] * tick);
         change_stamina(world, player, -cost, StaminaReason::Motion);
+    }
+}
+
+/// Steps the driven vehicle, then recovers the avatar's stamina once the wait has passed.
+fn recover(world: &mut World, player: Entity, avatar: Entity, costs: &StaminaCosts, tick: f32) {
+    if let Some(vehicles) = world
+        .get_resource::<StaminaHooks>()
+        .and_then(|hooks| hooks.vehicles)
+    {
+        (vehicles.tick)(world, player, STAMINA_TICK);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let last_cost = world
+        .get::<StaminaRecovery>(player)
+        .map_or(UnixMillis(0), |recovery| recovery.last_cost);
+    if now > last_cost.saturating_add(costs.recover_wait) {
+        let gain = hundredths(recover_speed(world, avatar) * tick);
+        change_stamina(world, player, gain, StaminaReason::Recover);
     }
 }
 
@@ -448,7 +463,7 @@ fn recover_speed(world: &World, avatar: Entity) -> f32 {
         .unwrap_or(DEFAULT_RECOVER_SPEED)
 }
 
-/// Official `Avatar::setIsInDash`: dashing, or a jump whose first param says it is a dash jump.
+/// Dashing, or a jump whose first param says it is a dash jump.
 pub(crate) fn is_in_dash(was: bool, motion: &MotionInfo) -> bool {
     match motion.state {
         MotionState::DASH | MotionState::DANGER_DASH => true,
@@ -465,16 +480,19 @@ pub(crate) fn is_in_dash(was: bool, motion: &MotionInfo) -> bool {
     }
 }
 
-/// What a motion change costs; `None` when the state did not change, as `Entity::setMotionState`.
+/// What a motion change costs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MotionCost {
-    /// Points; negative is a cost.
+    /// Points, a negative one being a cost.
     pub delta: f32,
     pub last_sub: f32,
-    /// The state official keeps; 0, `NOTIFY` and `LAND_SPEED` are seen but never kept.
+    /// The state kept.
+    ///
+    /// 0, `NOTIFY` and `LAND_SPEED` are seen but never kept.
     pub kept: MotionState,
 }
 
+/// `None` when the state did not change or the client forced a position.
 pub(crate) fn motion_cost(
     prev: &StaminaMotion,
     next: MotionState,
@@ -492,6 +510,37 @@ pub(crate) fn motion_cost(
         return None;
     }
 
+    let (sub, swimming) = motion_sub(prev, next, cur_points, slope, costs, in_alert);
+    let from_land = matches!(
+        prev.state,
+        MotionState::WALK
+            | MotionState::RUN
+            | MotionState::DASH
+            | MotionState::DANGER_DASH
+            | MotionState::DASH_BEFORE_SHAKE
+    );
+    let add = if swimming && from_land && sub + costs.walk_to_swim > cur_points {
+        costs.walk_to_swim
+    } else {
+        0.0
+    };
+
+    Some(MotionCost {
+        delta: add - sub,
+        last_sub: sub,
+        kept: if transient { prev.state } else { next },
+    })
+}
+
+/// The points entering `next` takes, and whether `next` is a swimming state.
+fn motion_sub(
+    prev: &StaminaMotion,
+    next: MotionState,
+    cur_points: f32,
+    slope: f32,
+    costs: &StaminaCosts,
+    in_alert: bool,
+) -> (f32, bool) {
     let mut swimming = false;
     let sub = match next {
         MotionState::CLIMB_JUMP => costs.climb_jump_cost(slope),
@@ -517,27 +566,11 @@ pub(crate) fn motion_cost(
         MotionState::DASH_BEFORE_SHAKE => costs.dash_start[alert_slot(in_alert)],
         _ => 0.0,
     };
-    let from_land = matches!(
-        prev.state,
-        MotionState::WALK
-            | MotionState::RUN
-            | MotionState::DASH
-            | MotionState::DANGER_DASH
-            | MotionState::DASH_BEFORE_SHAKE
-    );
-    let add = if swimming && from_land && sub + costs.walk_to_swim > cur_points {
-        costs.walk_to_swim
-    } else {
-        0.0
-    };
-    Some(MotionCost {
-        delta: add - sub,
-        last_sub: sub,
-        kept: if transient { prev.state } else { next },
-    })
+
+    (sub, swimming)
 }
 
-/// Degrees between up and the back of an avatar at Unity euler `rot`, official `getSlopeAngle`.
+/// Degrees between up and the back of an avatar at Unity euler `rot`.
 pub(crate) fn slope_angle(rot: Vec3) -> f32 {
     let (pitch, yaw) = (rot.x.to_radians(), rot.y.to_radians());
     let back = Vec3::new(
@@ -549,6 +582,7 @@ pub(crate) fn slope_angle(rot: Vec3) -> f32 {
     if length <= f32::EPSILON {
         return 0.0;
     }
+
     (back.y / length).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
@@ -568,53 +602,76 @@ pub(crate) fn on_entity_move(
     let Some(avatar) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
         return keep;
     };
+
     let owned = world.get::<Avatar>(avatar).is_some()
         && owner_of(world, avatar).is_some_and(|(player, _)| player == ctx.player);
     if !owned {
         return keep;
     }
 
-    let prev = world
-        .get::<StaminaMotion>(avatar)
-        .copied()
-        .unwrap_or_default();
-    let mut next = StaminaMotion {
-        in_dash: is_in_dash(prev.in_dash, motion),
-        ..prev
-    };
+    apply_motion(world, ctx, avatar, motion, info.scene_time);
+
+    keep
+}
+
+/// Reads what the world says about the avatar and prices the motion step.
+fn read_motion_cost(
+    world: &World,
+    player: Entity,
+    avatar: Entity,
+    prev: &StaminaMotion,
+    motion: &MotionInfo,
+) -> Option<MotionCost> {
     let costs = world
         .get_resource::<StaminaCosts>()
         .copied()
         .unwrap_or_default();
-    let cur_points = world.get::<Stamina>(ctx.player).map_or(0.0, |stamina| {
+    let cur_points = world.get::<Stamina>(player).map_or(0.0, |stamina| {
         (stamina.cur_persist.0 + stamina.cur_temporary.0) as f32 / 100.0
     });
     let rot = world
         .get::<Transform>(avatar)
         .map_or(Vec3::default(), |transform| transform.rot);
-    let in_alert = in_monster_alert(world, ctx.player);
-    let cost = motion_cost(
-        &prev,
+    let in_alert = in_monster_alert(world, player);
+
+    motion_cost(
+        prev,
         motion.state,
         cur_points,
         slope_angle(rot),
         &costs,
         in_alert,
-    );
+    )
+}
+
+/// Stores the avatar's new motion state, announces a change and charges its cost.
+fn apply_motion(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    avatar: Entity,
+    motion: &MotionInfo,
+    scene_time: u32,
+) {
+    let prev = world
+        .get::<StaminaMotion>(avatar)
+        .copied()
+        .unwrap_or_default();
+    let mut next = StaminaMotion { in_dash: is_in_dash(prev.in_dash, motion), ..prev };
+
+    let cost = read_motion_cost(world, ctx.player, avatar, &prev, motion);
     if let Some(cost) = cost {
         next.state = cost.kept;
         next.last_sub = cost.last_sub;
     }
+
     let left = next.state != prev.state;
     if left {
-        next.changed_ms = info.scene_time;
+        next.changed_ms = scene_time;
     }
     world.entity_mut(avatar).insert(next);
+
     if cost.is_some() {
-        let held = info
-            .scene_time
-            .checked_sub(prev.changed_ms)
-            .filter(|_| left);
+        let held = scene_time.checked_sub(prev.changed_ms).filter(|_| left);
         let changed = AvatarMotionChanged {
             player: ctx.player,
             avatar,
@@ -627,7 +684,7 @@ pub(crate) fn on_entity_move(
         emit(world, changed);
     }
 
-    // Official keeps the new state first and charges even a zero cost: it runs the drown check.
+    // Charges even a zero cost: it runs the drown check, after the new state is kept.
     if let Some(cost) = cost {
         let delta = hundredths(cost.delta);
         change_avatar_stamina(
@@ -639,11 +696,9 @@ pub(crate) fn on_entity_move(
             false,
         );
     }
-
-    keep
 }
 
-/// Official `onSceneAvatarStaminaStepReq`: one climbing or swimming step of the current avatar.
+/// Charges one climbing or swimming step of the current avatar.
 pub(crate) fn on_stamina_step(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -660,16 +715,35 @@ pub(crate) fn on_stamina_step(
     {
         return rsp(Retcode::FAIL);
     }
+
     let Some(avatar) = world.get::<ActiveTeam>(ctx.player).map(|team| team.current) else {
         return rsp(Retcode::FAIL);
     };
+
     if !is_alive(world, avatar) {
         return rsp(Retcode::AVATAR_NOT_ALIVE);
     }
+
     if world.get::<InScene>(avatar).is_none() {
         return rsp(Retcode::AVATAR_NOT_ON_SCENE);
     }
 
+    let client_rot = client_rot.filter(|_| req.use_client_rot);
+    let cost = step_cost(world, avatar, client_rot);
+    change_avatar_stamina(
+        world,
+        ctx.player,
+        avatar,
+        -hundredths(cost),
+        StaminaReason::Motion,
+        false,
+    );
+
+    rsp(Retcode::SUCC)
+}
+
+/// The points of one step in the avatar's motion state, on the client's rotation when given.
+fn step_cost(world: &World, avatar: Entity, client_rot: Option<Vec3>) -> f32 {
     let costs = world
         .get_resource::<StaminaCosts>()
         .copied()
@@ -680,51 +754,44 @@ pub(crate) fn on_stamina_step(
     let own_rot = world
         .get::<Transform>(avatar)
         .map_or(Vec3::default(), |transform| transform.rot);
-    let rot = match (req.use_client_rot, client_rot) {
-        (true, Some(rot)) => rot,
-        _ => own_rot,
-    };
-    let cost = match state {
+    let rot = client_rot.unwrap_or(own_rot);
+
+    match state {
         MotionState::CLIMB => costs.climb_cost(slope_angle(rot)),
         MotionState::SWIM_MOVE | MotionState::SWIM_IDLE | MotionState::SWIM_JUMP => costs.swim,
         _ => 0.0,
-    };
-    change_avatar_stamina(
-        world,
-        ctx.player,
-        avatar,
-        -hundredths(cost),
-        StaminaReason::Motion,
-        false,
-    );
-    rsp(Retcode::SUCC)
+    }
 }
 
-/// Runtime only, on an avatar: official `stopTimer` until the avatar enters a scene again.
+/// Runtime only, on an avatar: its stamina timer stays off until it enters a scene again.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct TimerStopped;
 
-/// 039's `avatar_left`: official `clearMotionState` from `Scene::entityDisappear`.
+/// `InfoHooks::avatar_left`: resets the motion state to standby.
 pub(crate) fn clear_motion_state(world: &mut World, avatar: Entity) {
     if let Some(mut kept) = world.get_mut::<StaminaMotion>(avatar) {
         kept.state = MotionState::STANDBY;
         kept.in_dash = false;
     }
+
     if let Some(mut motion) = world.get_mut::<Motion>(avatar) {
         motion.state = MotionState::STANDBY;
     }
 }
 
-/// 039's `avatar_entered`: official `initTimer` on scene entry.
+/// `InfoHooks::avatar_entered`: restarts the stamina timer on scene entry.
 pub(crate) fn restart_timer(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<TimerStopped>();
 }
 
-/// Official `PlayerAvatarComp::onDisconnect` takes the current avatar off; the hold keeps it in.
+/// Does the leave-scene work for the current avatar on disconnect.
+///
+/// The hold keeps it in the scene.
 pub fn on_disconnect(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let Some(avatar) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
         return;
     };
@@ -760,10 +827,7 @@ mod tests {
     fn player(scene: &mut Scene, start: Stamina, limit: u32) -> Entity {
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
         let player = scene.player;
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         let recovery = StaminaRecovery {
             last_cost: UnixMillis(0),
             limit: StaminaValue(limit),
@@ -776,6 +840,7 @@ mod tests {
             .world
             .entity_mut(avatar)
             .insert(motion(MotionState::STANDBY));
+
         avatar
     }
 
@@ -810,7 +875,6 @@ mod tests {
     fn a_cost_takes_persist_first_then_temporary() {
         let mut scene = Scene::new();
         player(&mut scene, stamina(1_000, 500), 10_000);
-
         change_stamina(
             &mut scene.world,
             scene.player,
@@ -825,7 +889,6 @@ mod tests {
     fn stamina_never_exceeds_the_limit() {
         let mut scene = Scene::new();
         player(&mut scene, stamina(9_900, 0), 10_000);
-
         let after = change_stamina(&mut scene.world, scene.player, 500, StaminaReason::ItemUse);
 
         assert_eq!(after, StaminaValue(10_000));
@@ -835,7 +898,6 @@ mod tests {
     fn stamina_never_goes_below_zero() {
         let mut scene = Scene::new();
         player(&mut scene, stamina(100, 0), 10_000);
-
         change_stamina(
             &mut scene.world,
             scene.player,
@@ -878,7 +940,6 @@ mod tests {
     #[test]
     fn a_limit_for_a_player_without_stamina_starts_it_full() {
         let mut scene = Scene::new();
-
         set_limit(&mut scene.world, scene.player, StaminaValue(10_000));
 
         assert_eq!(current(&scene), stamina(10_000, 0));
@@ -964,6 +1025,7 @@ mod tests {
     fn standing(scene: &Scene, avatar: Entity) -> (StaminaMotion, MotionState) {
         let kept = *scene.world.get::<StaminaMotion>(avatar).unwrap();
         let sent = scene.world.get::<Motion>(avatar).unwrap().state;
+
         (kept, sent)
     }
 
@@ -1032,10 +1094,9 @@ mod tests {
             max: |_, _| None,
             change: |_, _, _| {},
         };
-        scene.world.insert_resource(StaminaHooks {
-            in_monster_alert: None,
-            vehicles: Some(hooks),
-        });
+        scene
+            .world
+            .insert_resource(StaminaHooks { in_monster_alert: None, vehicles: Some(hooks) });
 
         tick(&mut scene);
         scene
@@ -1098,10 +1159,7 @@ mod tests {
         let mut entry = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: scene.entity_id(avatar),
-                motion_info: Some(MotionInfo {
-                    state,
-                    ..MotionInfo::default()
-                }),
+                motion_info: Some(MotionInfo { state, ..MotionInfo::default() }),
                 scene_time,
                 ..EntityMoveInfo::default()
             }),
@@ -1219,12 +1277,7 @@ mod tests {
             sent_ms: None,
         };
         let req = SceneAvatarStaminaStepReq {
-            rot: Some(Vector {
-                x: -40.0,
-                y: 0.0,
-                z: 0.0,
-                ..Vector::default()
-            }),
+            rot: Some(Vector { x: -40.0, y: 0.0, z: 0.0, ..Vector::default() }),
             use_client_rot: true,
             ..SceneAvatarStaminaStepReq::default()
         };
@@ -1244,14 +1297,12 @@ mod tests {
         scene.field(current, 0);
         scene.field(other, 1);
 
-        let kept = StaminaMotion {
-            state,
-            ..StaminaMotion::default()
-        };
+        let kept = StaminaMotion { state, ..StaminaMotion::default() };
         scene
             .world
             .entity_mut(current)
             .insert((motion(state), kept));
+
         [current, other]
     }
 
@@ -1342,7 +1393,6 @@ mod tests {
     fn swimming_in_with_no_stamina_drowns_at_once() {
         let mut scene = Scene::new();
         let [fielded, _] = team_in(&mut scene, MotionState::FLY, stamina(0, 0));
-
         move_to(&mut scene, fielded, MotionState::SWIM_IDLE);
 
         assert_eq!(life(&scene, fielded), LifeState::Dead);
@@ -1368,14 +1418,11 @@ mod tests {
     }
 
     #[test]
-    fn the_dash_flag_follows_the_official_motion_rules() {
+    fn the_dash_flag_follows_the_motion_state() {
         let info = |state, param: Option<f32>| MotionInfo {
             state,
             params: param
-                .map(|x| Vector {
-                    x,
-                    ..Vector::default()
-                })
+                .map(|x| Vector { x, ..Vector::default() })
                 .into_iter()
                 .collect(),
             ..MotionInfo::default()
@@ -1393,12 +1440,9 @@ mod tests {
     }
 
     #[test]
-    fn motion_changes_cost_as_official_set_motion_state() {
+    fn motion_changes_cost_by_the_state_entered() {
         let costs = StaminaCosts::default();
-        let from = |state| StaminaMotion {
-            state,
-            ..StaminaMotion::default()
-        };
+        let from = |state| StaminaMotion { state, ..StaminaMotion::default() };
 
         let roll = motion_cost(
             &from(MotionState::RUN),

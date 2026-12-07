@@ -9,7 +9,9 @@ use tracing::warn;
 
 use crate::table::{Row, Table};
 
-/// `SnezhnayaTrainOverallExcelConfigData`, one row; only the player train column is read.
+/// `SnezhnayaTrainOverallExcelConfigData`, one row.
+///
+/// Only the player train column is read.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SnezhnayaTrainOverallRow {
@@ -122,6 +124,7 @@ pub(crate) fn first_paths(
             if !first {
                 warn!("{path}: row {index}: repeated curve {} dropped", row.id);
             }
+
             first
         })
         .map(|(_, row)| row)
@@ -138,7 +141,9 @@ pub struct SnezhnayaTrainTables {
 }
 
 impl SnezhnayaTrainTables {
-    /// The gadget a player's call brings; None without the overall table.
+    /// The gadget a player's call brings.
+    ///
+    /// None without the overall table.
     pub fn player_train(&self) -> Option<GadgetId> {
         self.overall
             .iter()
@@ -153,7 +158,9 @@ impl SnezhnayaTrainTables {
             .find(|track| track.scene_id == scene && track.gadget_id == gadget_id)
     }
 
-    /// One route line per curve of the track, in its order; None when a curve is missing.
+    /// One route line per curve of the track, in its order.
+    ///
+    /// None when a curve is missing.
     pub fn route_lines(&self, track: &SnezhnayaTrainTrackRow) -> Option<Vec<Vec<u32>>> {
         track
             .curve_ids
@@ -162,7 +169,9 @@ impl SnezhnayaTrainTables {
             .collect()
     }
 
-    /// The points of the curve `route_id` names in `scene`; None when the pack lacks it there.
+    /// The points of the curve `route_id` names in `scene`.
+    ///
+    /// None when the pack lacks it there.
     pub fn path_in(&self, scene: SceneId, route_id: u32) -> Option<&[Vec3]> {
         let path = self.paths.get(route_id)?;
 
@@ -197,6 +206,7 @@ mod tests {
             track(2, 73144074, vec![1, 9]),
         ];
         let curves = vec![curve(1, vec![11, 12]), curve(2, vec![21])];
+
         SnezhnayaTrainTables {
             tracks: Table::from_rows(TRACK_EXCEL, tracks).unwrap(),
             curves: Table::from_rows(CURVE_EXCEL, curves).unwrap(),
@@ -234,9 +244,7 @@ mod tests {
 
     #[test]
     fn the_player_train_is_the_overall_rows_gadget() {
-        let overall = vec![SnezhnayaTrainOverallRow {
-            player_train_gadget_id: GadgetId(73094085),
-        }];
+        let overall = vec![SnezhnayaTrainOverallRow { player_train_gadget_id: GadgetId(73094085) }];
         let tables = SnezhnayaTrainTables {
             overall: Table::from_rows("overall", overall).unwrap(),
             ..SnezhnayaTrainTables::default()
@@ -252,6 +260,7 @@ mod tests {
 
         let found = tables.track_of(SceneId(3), GadgetId(73144074));
         assert_eq!(found.map(|track| track.id), Some(2));
+
         assert!(tables.track_of(SceneId(5), GadgetId(73144074)).is_none());
         assert!(tables.track_of(SceneId(3), GadgetId(73094085)).is_none());
     }
@@ -275,6 +284,7 @@ mod tests {
             scene_id: SceneId(3),
             points: vec![point(1.0), point(2.0)],
         };
+
         let tables = SnezhnayaTrainTables {
             paths: Table::from_rows("paths", vec![path]).unwrap(),
             ..SnezhnayaTrainTables::default()

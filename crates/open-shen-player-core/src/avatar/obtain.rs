@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     ActionReasonType, AddNoGachaAvatarCardNotify, AddNoGachaAvatarCardTransferItem, AvatarAddNotify,
 };
 use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, ResourcePack};
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, SkillDepotId};
 use tracing::{error, warn};
 
 use super::level::raise_to_level;
@@ -23,7 +23,7 @@ pub enum ObtainOutcome {
     Created {
         guid: Guid,
     },
-    /// A duplicate; empty when neither the card change table nor 7.2's rule gives anything.
+    /// A duplicate, empty when neither the card change table nor 7.2's rule gives anything.
     Converted {
         items: Vec<ItemCount>,
     },
@@ -33,7 +33,7 @@ pub enum ObtainOutcome {
     Failed,
 }
 
-/// The official `is_notify`: the born avatar reaches the client in the login burst instead.
+/// Whether the notify is sent: the born avatar reaches the client in the login burst instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddNotify {
     Send,
@@ -66,76 +66,103 @@ fn obtain_by_card(
         );
         return ObtainOutcome::Unknown;
     };
+
     if by_id(world, player, avatar_id).is_some() {
         return convert_duplicate(world, player, avatar_id, card, reason);
     }
+
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
     };
-    let avatar = match spawn_object(world, player, guid) {
-        Ok(avatar) => avatar,
-        Err(error) => {
-            error!("avatar {} not spawned: {error}", avatar_id.0);
-            return ObtainOutcome::Failed;
-        }
+
+    let Some(avatar) = spawn_avatar(world, player, guid, avatar_id) else {
+        return ObtainOutcome::Failed;
     };
+
     let born = world.resource::<WallClock>().now();
-    let mut depots = AvatarDepots {
-        current: row.skill_depot_id,
-        depots: BTreeMap::new(),
-    };
-    depots.open_current(data.avatar(), 0);
     world.entity_mut(avatar).insert((
         Avatar { avatar_id },
-        AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born,
-        },
-        depots,
+        AvatarCore { level: 1, exp: 0, promote_level: 0, born },
+        fresh_depots(&data, row.skill_depot_id),
         AvatarFetter::default(),
     ));
-    // Official `addFormalAvatar` fails without its initial weapon.
+    // Fails without its initial weapon.
     let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {
         error!(
             "avatar {} not obtained without its initial weapon",
             avatar_id.0
         );
         world.despawn(avatar);
+
         return ObtainOutcome::Failed;
     };
+
     wear_initial_weapon(world, avatar, weapon);
+    register_avatar(world, player, avatar, avatar_id);
+
+    if notify == AddNotify::Send {
+        announce_added(world, player, avatar, guid);
+    }
+
+    emit_player(
+        world,
+        player,
+        PlayerEventKind::AvatarObtained { guid, avatar_id, reason },
+    );
+
+    ObtainOutcome::Created { guid }
+}
+
+/// Spawns the avatar object, logging the failure.
+fn spawn_avatar(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+    avatar_id: AvatarId,
+) -> Option<Entity> {
+    match spawn_object(world, player, guid) {
+        Ok(avatar) => Some(avatar),
+        Err(error) => {
+            error!("avatar {} not spawned: {error}", avatar_id.0);
+            None
+        }
+    }
+}
+
+/// The depot at promote level 0, with its skills and talents opened.
+fn fresh_depots(data: &ResourcePack, depot: SkillDepotId) -> AvatarDepots {
+    let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
+    depots.open_current(data.avatar(), 0);
+
+    depots
+}
+
+/// Tells the client about the new avatar, and puts it in the team when there is room.
+fn announce_added(world: &mut World, player: Entity, avatar: Entity, guid: Guid) {
+    let in_team = team::takes_new_avatar(world, player);
+    send_add_notify(world, player, avatar, in_team);
+    if in_team {
+        team::append_to_current(world, player, guid);
+    }
+}
+
+/// Builds the props and scene info, joins the roster and unlocks the avatar's pictures.
+fn register_avatar(world: &mut World, player: Entity, avatar: Entity, avatar_id: AvatarId) {
     props::rebuild_base(world, avatar);
     props::rebuild_equip(world, avatar);
     props::rebuild_talent(world, avatar);
     props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
+
     let mut player_entity = world.entity_mut(player);
     let mut roster = player_entity.entry::<Roster>().or_default().into_mut();
     roster.0.insert(avatar_id, avatar);
+
     let by_avatar = ProfilePictureUnlockType::ByAvatar;
     profile::unlock_pictures(world, player, by_avatar, avatar_id.0);
-    if notify == AddNotify::Send {
-        let in_team = team::takes_new_avatar(world, player);
-        send_add_notify(world, player, avatar, in_team);
-        if in_team {
-            team::append_to_current(world, player, guid);
-        }
-    }
-    emit_player(
-        world,
-        player,
-        PlayerEventKind::AvatarObtained {
-            guid,
-            avatar_id,
-            reason,
-        },
-    );
-    ObtainOutcome::Created { guid }
 }
 
-/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then its initial level, 1 when blank.
+/// The avatar id, then its initial level, 1 when blank.
 pub(crate) fn gain_from_card(
     world: &mut World,
     player: Entity,
@@ -147,6 +174,7 @@ pub(crate) fn gain_from_card(
         warn!("card {card} names no avatar; nothing obtained");
         return;
     };
+
     let initial_level = params
         .get(1)
         .and_then(|level| level.parse().ok())
@@ -163,6 +191,7 @@ pub(crate) fn gain_from_card(
     if !matches!(outcome, ObtainOutcome::Created { .. }) {
         return;
     }
+
     if let Some(avatar) = by_id(world, player, avatar_id) {
         raise_to_level(world, avatar, initial_level);
     }
@@ -176,6 +205,7 @@ pub(crate) fn gain_from_card(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -184,15 +214,13 @@ pub(crate) fn gain_from_card(
 fn grant_initial_weapon(world: &mut World, player: Entity, item_id: ItemId) -> Option<Entity> {
     let report = grant_equipment(world, player, item_id, EquipInit::NEW_WEAPON);
     let guid = report.obtained.first()?.guid?;
+
     world.resource::<GuidIndex>().get(guid)
 }
 
 /// The avatar is not in the roster yet, so none of the wear checks apply.
 fn wear_initial_weapon(world: &mut World, avatar: Entity, weapon: Entity) {
-    let equipment = Equipment {
-        weapon: Some(weapon),
-        ..Default::default()
-    };
+    let equipment = Equipment { weapon: Some(weapon), ..Default::default() };
     world.entity_mut(avatar).insert(equipment);
     world.entity_mut(weapon).insert(EquippedBy(avatar));
 }
@@ -222,6 +250,7 @@ pub fn constellation_item(tables: &AvatarTables, avatar_id: AvatarId) -> Option<
         .iter()
         .find(|id| **id != 0)?;
     let item = tables.talents.get(*first)?.main_cost_item_id;
+
     (item.0 != 0).then_some(item)
 }
 
@@ -241,6 +270,7 @@ pub fn add_talent_material(
         );
         return;
     };
+
     let line = ItemCount { item, count };
     grant(world, player, &[line], reason.into());
 }
@@ -252,10 +282,11 @@ pub fn constellation_count(world: &World, player: Entity, avatar_id: AvatarId) -
     let held = item.map_or(0, |item| crate::item::count(world, player, item));
     let owned = by_id(world, player, avatar_id);
     let unlocked = owned.map_or(0, |avatar| super::talent_count(world, avatar));
+
     unlocked.saturating_add(held)
 }
 
-/// Official 3.4's card change award for the repeat this copy makes, then 7.2's Stella Fortuna rule.
+/// The 3.4 card change award for the repeat this copy makes, then 7.2's Stella Fortuna rule.
 pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Vec<ItemCount> {
     let growth = RareGrowth::read(pack);
     let mut items: Vec<ItemCount> = growth
@@ -264,13 +295,14 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
         .into_iter()
         .collect();
 
-    // 056's count stands in for official's stored repeat count, so this copy is one past it.
+    // The constellation count stands in for the stored repeat count, so this copy is one past it.
     let repeat = talents.saturating_add(1);
     match card_change_award(pack.avatar(), avatar_id, repeat) {
         Some(award) => items.extend(award),
         None => items.extend(growth.and_then(|growth| {
             let below = talents < growth.constellations;
             let item = constellation_item(pack.avatar(), avatar_id).filter(|_| below)?;
+
             Some(ItemCount { item, count: 1 })
         })),
     }
@@ -278,7 +310,9 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
     items
 }
 
-/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`; 225 and 7016 unread.
+/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`.
+///
+/// The values 225 and 7016 are unread.
 struct RareGrowth {
     stars: u32,
     item: ItemId,
@@ -297,11 +331,8 @@ impl RareGrowth {
         let &[stars, _, item, _, constellations, ..] = param.as_slice() else {
             return None;
         };
-        Some(Self {
-            stars,
-            item: ItemId(item),
-            constellations,
-        })
+
+        Some(Self { stars, item: ItemId(item), constellations })
     }
 
     /// The item's tutorial: a five-star character already at six constellations gives one.
@@ -313,10 +344,8 @@ impl RareGrowth {
     ) -> Option<ItemCount> {
         let maxed = talents >= self.constellations && self.stars == 5 && self.item.0 != 0;
         let five_star = is_five_star(tables, avatar_id)?;
-        (maxed && five_star).then_some(ItemCount {
-            item: self.item,
-            count: 1,
-        })
+
+        (maxed && five_star).then_some(ItemCount { item: self.item, count: 1 })
     }
 }
 
@@ -381,6 +410,7 @@ fn convert_duplicate(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -411,6 +441,7 @@ mod tests {
     fn obtain_other(harness: &mut Harness, notify: AddNotify) -> ObtainOutcome {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
+
         obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify)
     }
 
@@ -425,12 +456,7 @@ mod tests {
         let avatar = by_id(world, harness.player, OTHER_AVATAR).unwrap();
         assert_eq!(world.get::<ObjectGuid>(avatar), Some(&ObjectGuid(guid)));
         assert_eq!(world.get::<Avatar>(avatar).unwrap().avatar_id, OTHER_AVATAR);
-        let core = AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born: NOW,
-        };
+        let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
         assert_eq!(world.get::<AvatarCore>(avatar), Some(&core));
         let depots = world.get::<AvatarDepots>(avatar).unwrap();
         assert_eq!(depots.current, SkillDepotId(9003));
@@ -473,6 +499,7 @@ mod tests {
             avatar_id: OTHER_AVATAR,
             reason: ActionReasonType::ADD_AVATAR,
         };
+
         assert!(harness.events().contains(&obtained));
     }
 
@@ -480,12 +507,7 @@ mod tests {
     fn a_skipped_add_notify_sends_nothing() {
         let mut harness = Harness::spawned();
         let outcome = obtain_other(&mut harness, AddNotify::Skip);
-        assert_eq!(
-            outcome,
-            ObtainOutcome::Created {
-                guid: Guid::new(UID, 1)
-            }
-        );
+        assert_eq!(outcome, ObtainOutcome::Created { guid: Guid::new(UID, 1) });
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert!(!kinds.contains(&MessageKind::AvatarAddNotify));
     }
@@ -531,10 +553,7 @@ mod tests {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness, AddNotify::Skip);
         let again = obtain_other(&mut harness, AddNotify::Send);
-        let items = vec![ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: CONSTELLATION, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         assert_eq!(count(&harness.world, harness.player), 1);
         let player = harness.player;
@@ -593,6 +612,7 @@ mod tests {
         set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
         harness.sent();
         let aether = by_id(&harness.world, player, AETHER).unwrap();
+
         harness.world.get::<ObjectGuid>(aether).unwrap().0
     }
 
@@ -644,6 +664,7 @@ mod tests {
         else {
             panic!("not created");
         };
+
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
         first.avatars = vec![aether, lumine, aether];
@@ -664,6 +685,7 @@ mod tests {
         else {
             panic!("not created");
         };
+
         // The test pack has three obtainable avatars, so the four slots repeat two of them.
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
@@ -686,10 +708,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let aether = born_aether(&mut harness);
-        let facts = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(facts);
 
         obtain_other(&mut harness, AddNotify::Send);
@@ -754,10 +773,7 @@ mod tests {
 
         let again = obtain_other(&mut harness, AddNotify::Send);
 
-        let items = vec![ItemCount {
-            item: STELLA,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: STELLA, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         assert_eq!(
             crate::item::count(&harness.world, harness.player, STELLA),
@@ -774,10 +790,7 @@ mod tests {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness, AddNotify::Skip);
         set_talents(&mut harness, 5);
-        let held = ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        };
+        let held = ItemCount { item: CONSTELLATION, count: 1 };
         grant(
             &mut harness.world,
             harness.player,
@@ -787,10 +800,7 @@ mod tests {
 
         let again = obtain_other(&mut harness, AddNotify::Send);
 
-        let items = vec![ItemCount {
-            item: STELLA,
-            count: 1,
-        }];
+        let items = vec![ItemCount { item: STELLA, count: 1 }];
         assert_eq!(again, ObtainOutcome::Converted { items });
         let count = constellation_count(&harness.world, harness.player, OTHER_AVATAR);
         assert_eq!(count, 6);
@@ -806,26 +816,30 @@ mod tests {
         let avatar = AvatarRow {
             id: OTHER_AVATAR,
             quality_type: QualityType::Purple,
-            skill_depot_id: open_shen_types::SkillDepotId(9003),
+            skill_depot_id: SkillDepotId(9003),
             ..Default::default()
         };
+
         let depot = AvatarSkillDepotRow {
-            id: open_shen_types::SkillDepotId(9003),
+            id: SkillDepotId(9003),
             talents: vec![0, 901],
             ..Default::default()
         };
+
         let talent = AvatarTalentRow {
             talent_id: 901,
             main_cost_item_id: CONSTELLATION,
             main_cost_item_count: 1,
             ..Default::default()
         };
+
         let rare_growth = ConstValueRow {
             name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
             value: ["5", "225", "104300", "7016", "6"]
                 .map(str::to_owned)
                 .to_vec(),
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
@@ -839,10 +853,7 @@ mod tests {
         });
 
         assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 6), []);
-        let constellation = ItemCount {
-            item: CONSTELLATION,
-            count: 1,
-        };
+        let constellation = ItemCount { item: CONSTELLATION, count: 1 };
         assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 5), [constellation]);
     }
 
@@ -873,10 +884,11 @@ mod tests {
             }
         }
 
-        /// Official 3.4's shape: 1, then 2 to 6 for the constellation item, 7 for starglitter.
+        /// The 3.4 shape: 1, then 2 to 6 for the constellation item, 7 for starglitter.
         fn row(avatar_id: AvatarId, constellation: ItemId, glitter: u32) -> AvatarCardChangeRow {
             let below_six = vec![line(constellation, 1), line(STARGLITTER, glitter)];
             let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];
+
             AvatarCardChangeRow {
                 avatar_id,
                 repeat_transfer_list: vec![
@@ -901,17 +913,20 @@ mod tests {
                 skill_depot_id: depot(id),
                 ..Default::default()
             });
+
             let depots = avatars.map(|(id, _, _)| AvatarSkillDepotRow {
                 id: depot(id),
                 talents: vec![id.0 % 1000],
                 ..Default::default()
             });
+
             let talents = avatars.map(|(id, _, item)| AvatarTalentRow {
                 talent_id: id.0 % 1000,
                 main_cost_item_id: item,
                 main_cost_item_count: 1,
                 ..Default::default()
             });
+
             let rare_growth = ConstValueRow {
                 name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
                 value: ["5", "225", "104300", "7016", "6"]
@@ -931,6 +946,7 @@ mod tests {
                 const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
                 ..Default::default()
             });
+
             pack
         }
 

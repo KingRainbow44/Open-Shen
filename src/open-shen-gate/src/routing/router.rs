@@ -39,12 +39,7 @@ impl Router {
         table: Arc<SessionTable>,
         driver: mpsc::Sender<DriverCmd>,
     ) -> Self {
-        Self {
-            deps,
-            table,
-            driver,
-            reports: JoinSet::new(),
-        }
+        Self { deps, table, driver, reports: JoinSet::new() }
     }
 
     pub async fn run(
@@ -66,28 +61,13 @@ impl Router {
 
     fn handle(&mut self, game: ServerId, event: TunnelEvent) {
         match event {
-            TunnelEvent::Frame {
-                session,
-                kind,
-                client_seq,
-                flags,
-                body,
-                ..
-            } => {
-                let input = TunnelInput::Frame {
-                    kind,
-                    client_seq,
-                    body,
-                    flags,
-                };
+            TunnelEvent::Frame { session, kind, client_seq, flags, body, .. } => {
+                let input = TunnelInput::Frame { kind, client_seq, body, flags };
                 self.deliver_to(game, session, input);
             }
-            TunnelEvent::Fanout {
-                sessions,
-                kind,
-                flags,
-                body,
-            } => self.fanout(game, &sessions, kind, flags, &body),
+            TunnelEvent::Fanout { sessions, kind, flags, body } => {
+                self.fanout(game, &sessions, kind, flags, &body)
+            }
             TunnelEvent::Closed { session, reason } => {
                 self.deliver_to(game, session, TunnelInput::Closed(reason));
             }
@@ -131,6 +111,7 @@ impl Router {
                 return;
             }
         };
+
         for (version, handles) in fanout_groups(&self.table, game, sessions) {
             count_left_out(&packet, version);
             let mut encoded = Vec::new();
@@ -141,13 +122,10 @@ impl Router {
                     continue;
                 }
             };
+
             let body = Bytes::from(encoded);
             for handle in handles {
-                let input = TunnelInput::Encoded {
-                    cmd_id,
-                    body: body.clone(),
-                    flags,
-                };
+                let input = TunnelInput::Encoded { cmd_id, body: body.clone(), flags };
                 self.deliver(&handle, input);
             }
         }
@@ -161,12 +139,15 @@ impl Router {
                 self.deliver(&handle, TunnelInput::Lost);
             }
         }
+
         let Some(tunnel) = self.deps.forget_lost(game) else {
             return;
         };
+
         if matches!(reason, LostReason::PeerClosed | LostReason::LocalClose) {
             return;
         }
+
         let incarnation = tunnel.peer().incarnation.get();
         let broker = self.deps.broker.clone();
         self.reports.spawn(async move {
@@ -184,10 +165,8 @@ impl Router {
                     let id = handle.id.get();
                     warn!("session {id} cannot keep up with its game, closing ({count} so far)");
                 }
-                let close = DriverCmd::Close {
-                    conv: handle.conv,
-                    reason: CloseReason::WaitSndMax,
-                };
+
+                let close = DriverCmd::Close { conv: handle.conv, reason: CloseReason::WaitSndMax };
                 if self.driver.try_send(close).is_err() {
                     debug!(
                         "udp task busy, session {} closes on its own",
@@ -210,17 +189,21 @@ pub(crate) fn fanout_groups(
         let Some(handle) = table.get(*session) else {
             continue;
         };
+
         let Some(version) = handle.version.get().copied() else {
             continue;
         };
+
         if handle.game() != Some(game) {
             continue;
         }
+
         match groups.iter_mut().find(|(grouped, _)| *grouped == version) {
             Some((_, handles)) => handles.push(handle),
             None => groups.push((version, vec![handle])),
         }
     }
+
     groups
 }
 
@@ -238,6 +221,7 @@ pub(crate) async fn report_unreachable(
         incarnation,
         ..ServerUnreachableNotify::default()
     };
+
     let route = broker.topic(&node::SERVER_UNREACHABLE);
     if let Err(error) = broker.publish(&route, &report, context).await {
         broker_failed(&FAILED, &error);
@@ -277,11 +261,7 @@ mod tests {
         let table = Arc::new(SessionTable::default());
         let (driver, commands) = mpsc::channel(8);
         let router = Router::new(deps, table.clone(), driver);
-        Setup {
-            router,
-            table,
-            commands,
-        }
+        Setup { router, table, commands }
     }
 
     fn session(
@@ -337,10 +317,7 @@ mod tests {
         let mut setup = setup(&bus);
         let (here, mut inbox) = session(&setup.table, Some(GAME), 4);
         setup.router.handle(GAME, frame(here.id));
-        let Some(TunnelInput::Frame {
-            kind, client_seq, ..
-        }) = tunnel_input(&mut inbox)
-        else {
+        let Some(TunnelInput::Frame { kind, client_seq, .. }) = tunnel_input(&mut inbox) else {
             panic!("no frame delivered");
         };
         assert_eq!((kind, client_seq), (MessageKind::PingRsp, ClientSeq(4)));
@@ -351,10 +328,7 @@ mod tests {
         let bus = InProcessBus::new();
         let mut setup = setup(&bus);
         let (here, mut inbox) = session(&setup.table, Some(GAME), 4);
-        let closed = TunnelEvent::Closed {
-            session: here.id,
-            reason: CloseReason::ServerKick,
-        };
+        let closed = TunnelEvent::Closed { session: here.id, reason: CloseReason::ServerKick };
         setup.router.handle(GAME, closed);
         let transfer = TunnelEvent::Transfer {
             session: here.id,
@@ -487,12 +461,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let ServerUnreachableNotify {
-            kind,
-            server_id,
-            incarnation: reported,
-            ..
-        } = report.message;
+        let ServerUnreachableNotify { kind, server_id, incarnation: reported, .. } = report.message;
         assert_eq!((kind, server_id), (ServiceKind::Game as u32, GAME.get()));
         assert_eq!(reported, incarnation);
         assert!(setup.router.deps.tunnels()[&GAME].tunnels.is_empty());

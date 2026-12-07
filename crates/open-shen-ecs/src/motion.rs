@@ -2,7 +2,9 @@
 
 use open_shen_proto::game::MotionState;
 
-/// Official 3.4 tests only `FLY`; the 7.2 client glides in the three split states instead.
+/// 3.4 tests only `FLY`.
+///
+/// The 7.2 client glides in the three split states instead.
 pub fn is_gliding(state: MotionState) -> bool {
     matches!(
         state,

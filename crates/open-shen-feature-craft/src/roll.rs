@@ -1,4 +1,4 @@
-//! The random draws official craft code takes from `std`, over `WorldRng`.
+//! The random draws of the craft code, over `WorldRng`.
 
 use std::collections::BTreeMap;
 
@@ -18,9 +18,11 @@ pub(crate) fn binomial(rng: &mut WorldRng, trials: u32, probability: f64) -> u32
     if probability <= 0.0 {
         return 0;
     }
+
     if probability >= 1.0 {
         return trials;
     }
+
     if trials <= EXACT_TRIALS {
         return (0..trials).filter(|_| unit(rng) < probability).count() as u32;
     }
@@ -32,13 +34,15 @@ pub(crate) fn binomial(rng: &mut WorldRng, trials: u32, probability: f64) -> u32
     draw.round().clamp(0.0, f64::from(trials)) as u32
 }
 
-/// Box-Muller; `1 - unit` keeps the log off zero.
+/// Box-Muller.
+///
+/// `1 - unit` keeps the log off zero.
 fn standard_normal(rng: &mut WorldRng) -> f64 {
     let radius = (-2.0 * (1.0 - unit(rng)).ln()).sqrt();
     radius * (std::f64::consts::TAU * unit(rng)).cos()
 }
 
-/// Adds saturating, as official `SAFE_ADD` into an item map.
+/// Adds saturating into an item map.
 pub(crate) fn add(map: &mut BTreeMap<ItemId, u32>, item: ItemId, count: u32) {
     let held = map.entry(item).or_default();
     *held = held.saturating_add(count);

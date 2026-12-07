@@ -22,6 +22,7 @@ pub(crate) fn carry_riders(
     let CombatData::EntityMove(info) = &entry.combat_data else {
         return keep;
     };
+
     let Some(vehicle) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
         return keep;
     };
@@ -87,6 +88,7 @@ mod tests {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
@@ -105,12 +107,14 @@ mod tests {
             pos: BOARDED_AT,
             rot: Vec3::ZERO,
         };
+
         let skiff = create_player_vehicle(&mut harness.world, spawn).unwrap();
         let board = VehicleInteractReq {
             entity_id: harness.entity_id(skiff).raw(),
             interact_type: VehicleInteractType::IN,
             ..VehicleInteractReq::default()
         };
+
         harness.notify(OWNER, board);
         harness.sent_kinds();
 
@@ -136,6 +140,7 @@ mod tests {
             pos: BOARDED_AT,
             rot: Vec3::ZERO,
         };
+
         let skiff = create_player_vehicle(&mut harness.world, spawn).unwrap();
         harness.give_hp(skiff, 1_000.0);
         let board = VehicleInteractReq {
@@ -143,6 +148,7 @@ mod tests {
             interact_type: VehicleInteractType::IN,
             ..VehicleInteractReq::default()
         };
+
         harness.notify(OWNER, board);
         assert!(riding(&harness.world, OWNER).is_some());
         harness.sent::<VehicleInteractRsp>();

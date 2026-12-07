@@ -20,13 +20,13 @@ use crate::ops::{
     UidOutcome,
 };
 
-/// 015's offline op limit, checked by the senders too.
+/// Largest offline op payload, checked by the senders too.
 const MAX_OFFLINE_OP_PAYLOAD: usize = 64 * 1024;
 const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
-/// Every 3.4 `GachaType` at once; the history page asks for two.
+/// Every 3.4 `GachaType` at once. The history page asks for two.
 const MAX_GACHA_TYPES: usize = 8;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -119,7 +119,9 @@ pub(crate) fn block_writes(
         let count = req.blocks.len();
         return Err(InvalidRequest::TooManyBlocks { count, max });
     }
+
     unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
+
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
         writes.push(BlockWrite {
@@ -128,6 +130,7 @@ pub(crate) fn block_writes(
             blob: SealedBlob::from_stored(block.blob),
         });
     }
+
     Ok((owner, writes))
 }
 
@@ -169,19 +172,13 @@ pub(crate) fn trim(req: TrimOfflineOpsReq) -> Result<Trim, InvalidRequest> {
     let mut dead = Vec::with_capacity(req.dead.len());
     for letter in req.dead {
         if letter.seq > req.upto_seq {
-            return Err(InvalidRequest::DeadAboveUpto {
-                seq: letter.seq,
-                upto: req.upto_seq,
-            });
+            return Err(InvalidRequest::DeadAboveUpto { seq: letter.seq, upto: req.upto_seq });
         }
         reason(&letter.reason)?;
         dead.push((OfflineOpSeq(letter.seq), letter.reason));
     }
-    Ok(Trim {
-        uid: owner,
-        upto: OfflineOpSeq(req.upto_seq),
-        dead,
-    })
+
+    Ok(Trim { uid: owner, upto: OfflineOpSeq(req.upto_seq), dead })
 }
 
 pub(crate) fn dead_op(
@@ -191,6 +188,7 @@ pub(crate) fn dead_op(
     reason(&req.reason)?;
     let replay_request =
         NonZeroU64::new(req.replay_request).ok_or(InvalidRequest::ZeroReplayRequest)?;
+
     Ok(DeadOfflineOpRow {
         uid: uid(req.uid)?,
         op: OfflineOpRow {
@@ -215,15 +213,19 @@ pub(crate) fn find_by(req: FindPlayerReq) -> Result<(FindBy, u32), InvalidReques
         0 => DEFAULT_FIND_LIMIT,
         limit => limit.min(MAX_FIND_LIMIT),
     };
+
     Ok((by, limit))
 }
 
-/// Begin and commit; `block_ids` has no cap, a player may hold more blocks than one save carries.
+/// Validates a begin or commit request.
+///
+/// `block_ids` has no cap, since a player may hold more blocks than one save carries.
 pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
     unique_block_ids(req.block_ids.iter().copied())?;
+
     Ok(ImportRequest {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
@@ -233,21 +235,27 @@ pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidReque
     })
 }
 
-/// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap; versions are ignored.
+/// Validates one page of an import's blocks, ignoring versions.
+///
+/// At most `MAX_BLOCK_PAGE` blocks, so the page fits under the broker cap.
 pub(crate) fn import_blocks(req: ImportBlocksReq) -> Result<ImportBlocks, InvalidRequest> {
     if req.expected_data_version == u32::MAX {
         return Err(InvalidRequest::VersionExhausted);
     }
+
     if req.blocks.len() > MAX_BLOCK_PAGE as usize {
         let count = req.blocks.len();
         let max = MAX_BLOCK_PAGE as usize;
         return Err(InvalidRequest::TooManyBlocks { count, max });
     }
+
     unique_block_ids(req.blocks.iter().map(|block| block.block_id))?;
+
     let blocks = req.blocks.into_iter().map(|block| {
         let blob = SealedBlob::from_stored(block.blob);
         (BlockId(block.block_id), blob)
     });
+
     Ok(ImportBlocks {
         uid: uid(req.uid)?,
         expected: DataVersion(req.expected_data_version),
@@ -303,6 +311,7 @@ pub(crate) fn gacha_writes(
             at: UnixMillis(req.at_ms),
         })
         .collect();
+
     Ok((owner, writes))
 }
 
@@ -335,15 +344,13 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
     }
 }
 
-/// The uid lookup reply; a ban keeps its uid, end and reason for the gate's `BLACK_UID`.
+/// Builds the uid lookup reply.
+///
+/// A ban keeps its uid, end and reason for the gate's `BLACK_UID`.
 pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
     let retcode = outcome.retcode().0;
     match outcome {
-        UidOutcome::Ready {
-            uid,
-            created,
-            finished_res_collections,
-        } => GetPlayerUidRsp {
+        UidOutcome::Ready { uid, created, finished_res_collections } => GetPlayerUidRsp {
             retcode,
             uid: uid.0,
             created,
@@ -357,10 +364,7 @@ pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
             ban_reason: reason,
             ..GetPlayerUidRsp::default()
         },
-        UidOutcome::Deleted => GetPlayerUidRsp {
-            retcode,
-            ..GetPlayerUidRsp::default()
-        },
+        UidOutcome::Deleted => GetPlayerUidRsp { retcode, ..GetPlayerUidRsp::default() },
     }
 }
 
@@ -371,7 +375,9 @@ fn banned_until_ms(until: UnixMillis) -> u64 {
     }
 }
 
-/// `ACCOUNT_NOT_EXIST` for no row or a refused reactivate; a permanent ban reads as `u64::MAX`.
+/// Builds the standing reply, `ACCOUNT_NOT_EXIST` for no row or a refused reactivate.
+///
+/// A permanent ban reads as `u64::MAX`.
 pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
     let Some(row) = row else {
         return UidStandingRsp {
@@ -379,6 +385,7 @@ pub(crate) fn standing(row: Option<UidRow>) -> UidStandingRsp {
             ..UidStandingRsp::default()
         };
     };
+
     UidStandingRsp {
         retcode: Retcode::SUCC.0,
         banned_until_ms: row.banned_until.map_or(0, banned_until_ms),
@@ -443,6 +450,7 @@ pub(crate) fn loaded_player(loaded: LoadedPlayer) -> LoadPlayerRsp {
         created_at_ms: loaded.created_at.map_or(0, |at| at.0),
         ..LoadPlayerRsp::default()
     };
+
     if let Some(record) = loaded.record {
         reply.exists = true;
         reply.data_version = record.data_version.0;
@@ -451,6 +459,7 @@ pub(crate) fn loaded_player(loaded: LoadedPlayer) -> LoadPlayerRsp {
         reply.blob = record.blob.as_bytes().to_vec();
         reply.updated_at_ms = record.updated_at.0;
     }
+
     reply
 }
 
@@ -501,10 +510,7 @@ mod tests {
     fn a_save_with_data_version_zero_is_invalid() {
         assert_eq!(player_write(save(0)), Err(InvalidRequest::ZeroVersion));
         assert_eq!(player_write(save(1)).unwrap().data_version, DataVersion(1));
-        let home = SaveHomeReq {
-            owner_uid: 7,
-            ..SaveHomeReq::default()
-        };
+        let home = SaveHomeReq { owner_uid: 7, ..SaveHomeReq::default() };
         assert_eq!(home_write(home), Err(InvalidRequest::ZeroVersion));
     }
 
@@ -526,10 +532,7 @@ mod tests {
 
     #[test]
     fn a_nickname_over_64_bytes_is_invalid() {
-        let long = SavePlayerReq {
-            nickname: "x".repeat(65),
-            ..save(1)
-        };
+        let long = SavePlayerReq { nickname: "x".repeat(65), ..save(1) };
         assert_eq!(player_write(long), Err(InvalidRequest::NicknameTooLong(65)));
     }
 
@@ -568,10 +571,7 @@ mod tests {
             blob: b"mail".to_vec(),
             ..MultiBlob::default()
         };
-        SaveMultiBlobReq {
-            blob: Some(blob),
-            ..SaveMultiBlobReq::default()
-        }
+        SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() }
     }
 
     #[test]
@@ -614,11 +614,7 @@ mod tests {
 
     #[test]
     fn a_block_listed_twice_in_one_save_is_invalid() {
-        let block = |block_id| BlockData {
-            block_id,
-            data_version: 1,
-            ..BlockData::default()
-        };
+        let block = |block_id| BlockData { block_id, data_version: 1, ..BlockData::default() };
         let req = SaveBlocksReq {
             uid: 7,
             blocks: vec![block(3), block(4), block(3)],
@@ -637,20 +633,13 @@ mod tests {
             uid: 7,
             blocks: (1..)
                 .take(count)
-                .map(|block_id| BlockData {
-                    block_id,
-                    data_version: 1,
-                    ..BlockData::default()
-                })
+                .map(|block_id| BlockData { block_id, data_version: 1, ..BlockData::default() })
                 .collect(),
             ..SaveBlocksReq::default()
         };
         let max = DbgateConfig::default().max_blocks_per_save;
 
-        let over = InvalidRequest::TooManyBlocks {
-            count: max + 1,
-            max,
-        };
+        let over = InvalidRequest::TooManyBlocks { count: max + 1, max };
         assert_eq!(block_writes(blocks(max + 1), max), Err(over));
         assert_eq!(block_writes(blocks(max), max).unwrap().1.len(), max);
 
@@ -663,10 +652,7 @@ mod tests {
     fn a_block_id_of_zero_is_invalid_since_no_page_can_return_it() {
         let req = SaveBlocksReq {
             uid: 7,
-            blocks: vec![BlockData {
-                data_version: 1,
-                ..BlockData::default()
-            }],
+            blocks: vec![BlockData { data_version: 1, ..BlockData::default() }],
             ..SaveBlocksReq::default()
         };
         let max = DbgateConfig::default().max_blocks_per_save;
@@ -701,11 +687,7 @@ mod tests {
             uid: 7,
             blocks: block_ids
                 .iter()
-                .map(|&block_id| BlockData {
-                    block_id,
-                    blob: vec![1],
-                    ..BlockData::default()
-                })
+                .map(|&block_id| BlockData { block_id, blob: vec![1], ..BlockData::default() })
                 .collect(),
             ..ImportBlocksReq::default()
         };
@@ -722,10 +704,7 @@ mod tests {
         let max = MAX_BLOCK_PAGE as usize;
         assert_eq!(
             too_many,
-            InvalidRequest::TooManyBlocks {
-                count: max + 1,
-                max
-            }
+            InvalidRequest::TooManyBlocks { count: max + 1, max }
         );
         assert_eq!(good.blocks.len(), max);
     }
@@ -780,11 +759,7 @@ mod tests {
 
     #[test]
     fn a_park_without_a_replay_request_is_invalid() {
-        let park = ParkOfflineOpReq {
-            uid: 7,
-            seq: 3,
-            ..ParkOfflineOpReq::default()
-        };
+        let park = ParkOfflineOpReq { uid: 7, seq: 3, ..ParkOfflineOpReq::default() };
         assert_eq!(
             dead_op(park, UnixMillis(1)).unwrap_err(),
             InvalidRequest::ZeroReplayRequest
@@ -826,11 +801,7 @@ mod tests {
 
     #[test]
     fn a_uid_ban_answers_black_uid_with_its_uid_end_and_reason() {
-        let banned = |until| UidOutcome::Banned {
-            uid: Uid(7),
-            until,
-            reason: "spam".into(),
-        };
+        let banned = |until| UidOutcome::Banned { uid: Uid(7), until, reason: "spam".into() };
         let timed = uid_rsp(banned(UnixMillis(5000)));
         assert_eq!((timed.retcode, timed.uid), (Retcode::BLACK_UID.0, 7));
         assert_eq!(

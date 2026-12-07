@@ -69,6 +69,7 @@ pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerErro
     if spec.repeat == Repeat::Every(Duration::ZERO) {
         return Err(TimerError::ZeroPeriod);
     }
+
     let due = match spec.clock {
         Clock::Wall => Due::Wall(
             world
@@ -88,10 +89,12 @@ pub fn schedule(world: &mut World, spec: TimerSpec) -> Result<TimerId, TimerErro
             }
         }
     };
+
     let mut timers = world.resource_mut::<Timers>();
     let id = TimerId(timers.next_id);
     timers.next_id += 1;
     timers.insert(id, due, spec);
+
     Ok(id)
 }
 
@@ -99,7 +102,9 @@ pub fn cancel(world: &mut World, id: TimerId) -> bool {
     world.resource_mut::<Timers>().remove(id).is_some()
 }
 
-/// Wall time of the earliest due timer; paused clocks contribute nothing.
+/// Wall time of the earliest due timer.
+///
+/// Paused clocks contribute nothing.
 pub fn next_deadline(world: &World) -> Option<UnixMillis> {
     earliest(world, None).map(|(at, _)| at)
 }
@@ -115,9 +120,11 @@ pub fn fire_due(world: &mut World, after_each: &mut dyn FnMut(&mut World)) -> u3
         let Some((at, id)) = earliest(world, Some(watermark)) else {
             break;
         };
+
         if at > now {
             break;
         }
+
         let mut timers = world.resource_mut::<Timers>();
         let (due, spec) = timers
             .remove(id)
@@ -125,6 +132,7 @@ pub fn fire_due(world: &mut World, after_each: &mut dyn FnMut(&mut World)) -> u3
         if world.get_entity(spec.owner).is_err() {
             continue;
         }
+
         if let Repeat::Every(period) = spec.repeat {
             let next = match due {
                 Due::Wall(at) => Due::Wall(UnixMillis(next_after(at.0, now.0, period))),
@@ -133,24 +141,24 @@ pub fn fire_due(world: &mut World, after_each: &mut dyn FnMut(&mut World)) -> u3
                         .get::<PausableClock>(clock)
                         .expect("earliest skips timers whose clock is gone")
                         .projected_ms(now);
-                    Due::Game {
-                        clock,
-                        at_ms: next_after(at_ms, game_now, period),
-                    }
+                    Due::Game { clock, at_ms: next_after(at_ms, game_now, period) }
                 }
             };
             world.resource_mut::<Timers>().insert(id, next, spec);
         }
+
         let event = Fired {
             id,
             owner: spec.owner,
             payload: spec.payload,
             late: now.saturating_since(at),
         };
+
         (spec.callback)(world, event);
         fired += 1;
         after_each(world);
     }
+
     fired
 }
 
@@ -192,6 +200,7 @@ impl Timers {
                 spec
             }
         };
+
         spec.map(|spec| (due, spec))
     }
 }
@@ -207,22 +216,27 @@ fn earliest(world: &World, watermark: Option<TimerId>) -> Option<(UnixMillis, Ti
         let Some(clock) = world.get::<PausableClock>(*clock) else {
             continue;
         };
+
         if clock.state() == ClockState::Paused {
             continue;
         }
+
         let Some((at_ms, id)) = game_timers.keys().find(|(_, id)| below(*id)) else {
             continue;
         };
+
         let game_now = clock.projected_ms(now);
         let at = if *at_ms >= game_now {
             UnixMillis(now.0.saturating_add(at_ms - game_now))
         } else {
             UnixMillis(now.0.saturating_sub(game_now - at_ms))
         };
+
         if best.is_none_or(|current| (at, *id) < current) {
             best = Some((at, *id));
         }
     }
+
     best
 }
 
@@ -236,6 +250,7 @@ fn drop_dead_clocks(world: &mut World) {
             .flat_map(|(_, game_timers)| game_timers.keys().map(|(_, id)| *id))
             .collect()
     };
+
     let mut timers = world.resource_mut::<Timers>();
     for id in dead {
         timers.remove(id);
@@ -246,6 +261,7 @@ fn drop_dead_clocks(world: &mut World) {
 fn next_after(due: u64, now: u64, period: Duration) -> u64 {
     let period = millis(period).max(1);
     let periods = now.saturating_sub(due) / period + 1;
+
     due.saturating_add(periods.saturating_mul(period))
 }
 
@@ -273,6 +289,7 @@ mod tests {
         world.init_resource::<Timers>();
         world.init_resource::<Log>();
         let owner = world.spawn_empty().id();
+
         (world, owner)
     }
 
@@ -346,13 +363,11 @@ mod tests {
         for payload in [5, 4, 6] {
             schedule(&mut world, wall(owner, 10, payload)).unwrap();
         }
+
         let clock = world.spawn(PausableClock::new(0, UnixMillis(0))).id();
         schedule(
             &mut world,
-            TimerSpec {
-                clock: Clock::Game(clock),
-                ..wall(owner, 10, 7)
-            },
+            TimerSpec { clock: Clock::Game(clock), ..wall(owner, 10, 7) },
         )
         .unwrap();
 
@@ -367,10 +382,7 @@ mod tests {
         let clock = world.spawn(PausableClock::new(0, UnixMillis(0))).id();
         schedule(
             &mut world,
-            TimerSpec {
-                clock: Clock::Game(clock),
-                ..wall(owner, 1_000, 1)
-            },
+            TimerSpec { clock: Clock::Game(clock), ..wall(owner, 1_000, 1) },
         )
         .unwrap();
 
@@ -400,6 +412,7 @@ mod tests {
             clock: Clock::Game(clock),
             ..wall(owner, delay_ms, payload)
         };
+
         schedule(&mut world, game(100, 1)).unwrap();
 
         set_now(&mut world, 150);
@@ -431,10 +444,7 @@ mod tests {
         let (mut world, owner) = world(0);
         schedule(
             &mut world,
-            TimerSpec {
-                callback: reschedule,
-                ..wall(owner, 0, 1)
-            },
+            TimerSpec { callback: reschedule, ..wall(owner, 0, 1) },
         )
         .unwrap();
 
@@ -500,10 +510,7 @@ mod tests {
         let clock = world.spawn(PausableClock::new(0, UnixMillis(0))).id();
         let id = schedule(
             &mut world,
-            TimerSpec {
-                clock: Clock::Game(clock),
-                ..wall(owner, 10, 1)
-            },
+            TimerSpec { clock: Clock::Game(clock), ..wall(owner, 10, 1) },
         )
         .unwrap();
         world.despawn(clock);
@@ -555,10 +562,7 @@ mod tests {
         let clock = world.spawn(PausableClock::new(0, UnixMillis(0))).id();
         schedule(
             &mut world,
-            TimerSpec {
-                clock: Clock::Game(clock),
-                ..wall(owner, 100, 1)
-            },
+            TimerSpec { clock: Clock::Game(clock), ..wall(owner, 100, 1) },
         )
         .unwrap();
         schedule(&mut world, wall(owner, 500, 2)).unwrap();

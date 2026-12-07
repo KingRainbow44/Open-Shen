@@ -25,8 +25,9 @@ use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
     ForwardDuelInit, ForwardPickCall, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
+use crate::matching::MATCH_OPEN_STATE;
 use crate::progress::GcgLeveledUp;
-use crate::tavern::V72_SIT_POINT;
+use crate::tavern::{INVITE_OPEN_STATE, SCENE_BUILDER_OPEN_STATE, V72_SIT_POINT};
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -50,7 +51,7 @@ pub(crate) const INVITE_SIT: u32 = 104;
 pub(crate) const INVITE_STAND: u32 = 105;
 /// The stand point 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs with its sit point 8.
 pub(crate) const V72_STAND: u32 = 9;
-/// The arena schedule `NOW` falls in; schedule 1 ended before it.
+/// The arena schedule `NOW` falls in, as schedule 1 ended before it.
 pub(crate) const ARENA_SCHEDULE: u32 = 2;
 /// PvE challenge 1001 of this schedule plays game 1.
 pub(crate) const PVE_SCHEDULE: u32 = 5_143_001;
@@ -92,6 +93,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<CreateInviteDuel>(|world, intent| {
             captured(world).invite_creates.push(intent);
         });
+
         r.on_intent::<LeaveDungeon>(|world, intent| captured(world).leaves.push(intent));
         r.on_intent::<BackToDuel>(|world, intent| captured(world).backs.push(intent));
         r.on_intent::<GiveUpDuel>(|world, intent| captured(world).give_ups.push(intent));
@@ -104,26 +106,19 @@ const CAPTURE: Plugin = Plugin {
     },
 };
 
-/// Game 1 as world challenge 1; levels 1 to 3; slots 1 and 2 open at once, 3 and 4 at 2 and 3.
+/// Game 1 as world challenge 1, levels 1 to 3.
+///
+/// Slots 1 and 2 open at once, 3 and 4 at 2 and 3.
 pub(crate) fn gcg_tables() -> GcgTables {
-    let characters = (1..=4).map(|id| GcgCharRow {
-        id,
-        ..GcgCharRow::default()
-    });
-    let cards = (101..=120).map(|id| GcgCardRow {
-        id,
-        ..GcgCardRow::default()
-    });
-    let level = |level, exp| GcgLevelRow {
-        level,
-        exp,
-        reward_id: RewardId(0),
-    };
+    let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
+    let cards = (101..=120).map(|id| GcgCardRow { id, ..GcgCardRow::default() });
+    let level = |level, exp| GcgLevelRow { level, exp, reward_id: RewardId(0) };
     let slot = |id, unlock_cond: &str, unlock_param| GcgDeckStorageRow {
         id,
         unlock_cond: unlock_cond.to_owned(),
         unlock_param,
     };
+
     let slots = vec![
         slot(1, "", 0),
         slot(2, "", 0),
@@ -131,25 +126,16 @@ pub(crate) fn gcg_tables() -> GcgTables {
         slot(4, "DUEL_LEVEL", 3),
     ];
 
-    let game = GcgGameRow {
-        id: 1,
-        ..GcgGameRow::default()
-    };
-    let reward = GcgGameRewardRow {
-        level_id: 1,
-        ..GcgGameRewardRow::default()
-    };
-    let world_level = GcgWorldLevelRow {
-        id: 1,
-        level_id: 1,
-        ..GcgWorldLevelRow::default()
-    };
+    let game = GcgGameRow { id: 1, ..GcgGameRow::default() };
+    let reward = GcgGameRewardRow { level_id: 1, ..GcgGameRewardRow::default() };
+    let world_level = GcgWorldLevelRow { id: 1, level_id: 1, ..GcgWorldLevelRow::default() };
     let face = GcgCardFaceRow {
         id: 10101,
         card_id: 101,
         card_face_type: "GCG_CARD_FACE_GOLD".into(),
         item_id: FACE_ITEM.0,
     };
+
     let cosmetic = |id, item: ItemId| GcgDeckCosmeticRow {
         id,
         item_id: item.0,
@@ -191,10 +177,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
 }
 
 fn guide_group() -> GcgGameGroupRow {
-    GcgGameGroupRow {
-        id: GUIDE_GROUP,
-        level_list: vec![1],
-    }
+    GcgGameGroupRow { id: GUIDE_GROUP, level_list: vec![1] }
 }
 
 fn arena_schedules() -> Vec<GcgArenaScheduleRow> {
@@ -213,10 +196,7 @@ fn pve_challenge() -> GcgPveChallengeRow {
     GcgPveChallengeRow {
         id: PVE_CHALLENGE,
         schedule_id: PVE_SCHEDULE,
-        level_list: vec![GcgPveLevel {
-            id: 1,
-            base_score: 1000,
-        }],
+        level_list: vec![GcgPveLevel { id: 1, base_score: 1000 }],
         affix_lists: vec![vec![101], vec![100_121]],
     }
 }
@@ -234,27 +214,21 @@ fn pve_affixes() -> Vec<GcgPveAffixRow> {
         param: 102_001,
         score: 1500,
     };
+
     vec![challenge, skill]
 }
 
 fn stages(id: u32, schedule_id: u32) -> Table<GcgPveStageRow> {
-    let stage = GcgPveStageRow {
-        id,
-        schedule_id,
-        game_id: 1,
-        rounds: 0,
-    };
+    let stage = GcgPveStageRow { id, schedule_id, game_id: 1, rounds: 0 };
     Table::from_rows("stages", vec![stage]).unwrap()
 }
 
-/// Game 1's enemy cards 3 and 4; card 2 scores in another game only.
+/// Game 1's enemy cards 3 and 4.
+///
+/// Card 2 scores in another game only.
 fn infinite_scores() -> Vec<GcgPveInfiniteScoreRow> {
-    let score = |id, game_id, card_id, score| GcgPveInfiniteScoreRow {
-        id,
-        game_id,
-        card_id,
-        score,
-    };
+    let score =
+        |id, game_id, card_id, score| GcgPveInfiniteScoreRow { id, game_id, card_id, score };
     vec![
         score(1, 1, 3, 800),
         score(2, 1, 4, 300),
@@ -275,20 +249,12 @@ fn pve_round_limit() -> GcgChallengeRow {
 
 /// 7.2's row: three losses or five wins end a run.
 pub(crate) fn arena_value() -> GcgArenaValueRow {
-    GcgArenaValueRow {
-        id: 1,
-        match_id: 201,
-        fail_limit: 3,
-        win_limit: 5,
-    }
+    GcgArenaValueRow { id: 1, match_id: 201, fail_limit: 3, win_limit: 5 }
 }
 
 /// Three sitting points, each seating using all of them.
 fn tavern_points() -> Vec<GcgScenePointRow> {
-    let sit = |id| GcgScenePointRow {
-        id,
-        motion_type: GcgPointMotionType::Sit,
-    };
+    let sit = |id| GcgScenePointRow { id, motion_type: GcgPointMotionType::Sit };
     vec![sit(101), sit(102), sit(103)]
 }
 
@@ -307,43 +273,40 @@ fn tavern_seatings() -> Vec<GcgSceneDistributionRow> {
 }
 
 fn tavern_regulars() -> Vec<GcgSceneConstNpcRow> {
-    let regular = |id| GcgSceneConstNpcRow {
-        id,
-        level_id: id,
-        ..GcgSceneConstNpcRow::default()
-    };
+    let regular = |id| GcgSceneConstNpcRow { id, level_id: id, ..GcgSceneConstNpcRow::default() };
     (1..=3).map(regular).collect()
 }
 
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let closed = |id| OpenStateRow {
-        id,
-        ..OpenStateRow::default()
-    };
+    let closed = |id| OpenStateRow { id, ..OpenStateRow::default() };
     let open_states = vec![
         closed(LEVEL_OPEN_STATE.0),
         closed(DECK_SYSTEM_OPEN_STATE.0),
-        closed(crate::tavern::INVITE_OPEN_STATE.0),
-        closed(crate::matching::MATCH_OPEN_STATE.0),
-        closed(crate::tavern::SCENE_BUILDER_OPEN_STATE.0),
+        closed(INVITE_OPEN_STATE.0),
+        closed(MATCH_OPEN_STATE.0),
+        closed(SCENE_BUILDER_OPEN_STATE.0),
     ];
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
+
     let init_deck = ConstValueRow {
         name: "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK".into(),
         value: vec!["1; 2".into(), "101; 101; 102; 103".into()],
     };
+
     let pvp_game = ConstValueRow {
         name: "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID".into(),
         value: vec!["10".into()],
     };
+
     let regulars = ConstValueRow {
         name: "CONST_VALUE_GCG_TAVERN_CONST_NPC_COUNT".into(),
         value: vec![TAVERN_REGULARS.to_string()],
     };
+
     let invite_points = ConstValueRow {
         name: "CONST_VALUE_GCG_TAVERN_POINT_ID".into(),
         value: vec![
@@ -351,23 +314,23 @@ pub(crate) fn test_pack() -> ResourcePack {
             "104:108".into(),
         ],
     };
+
     let unlock_item = MaterialRow {
         id: CHARACTER_UNLOCK_ITEM,
         item_type: ItemType::Material,
         stack_limit: 999,
         ..MaterialRow::default()
     };
+
     let gain = |id, use_op, param: &str, stack_limit| MaterialRow {
         id,
         item_type: ItemType::Material,
         stack_limit,
         use_on_gain: true,
-        item_use: vec![ItemUse {
-            use_op,
-            use_param: vec![param.to_owned()],
-        }],
+        item_use: vec![ItemUse { use_op, use_param: vec![param.to_owned()] }],
         ..MaterialRow::default()
     };
+
     let materials = vec![
         unlock_item,
         gain(CARD_ITEM, ItemUseOp::GainGcgCard, "101", 2),
@@ -384,19 +347,23 @@ pub(crate) fn test_pack() -> ResourcePack {
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });
+
     let duel_scene = SceneRow {
         id: DUEL_SCENE,
         scene_type: SceneType::Dungeon,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("scenes", vec![duel_scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack.set_gcg(gcg_tables());
     pack.set_quest(QuestTables::default());
     pack.set_watcher(WatcherTables::default());
     pack.set_weapon(WeaponTables::default());
+
     pack
 }
 
@@ -421,6 +388,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -440,6 +408,7 @@ impl Harness {
             .unwrap();
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -459,10 +428,7 @@ impl Harness {
 
     pub fn give(&mut self, item_id: ItemId, count: u32) {
         let reason = ActionReason::new(ActionReasonType::GM);
-        let line = ItemCount {
-            item: item_id,
-            count,
-        };
+        let line = ItemCount { item: item_id, count };
         item::grant(&mut self.world, self.player, &[line], reason);
         self.settle();
     }

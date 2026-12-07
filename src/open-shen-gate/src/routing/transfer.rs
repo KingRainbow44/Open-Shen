@@ -37,6 +37,7 @@ impl Routing {
             self.phase = Phase::Closed;
             return transfer_failed();
         };
+
         let handle = out.handle();
         handle.set_game(None);
         let (deps, context) = (self.deps.clone(), self.context.clone());
@@ -47,8 +48,10 @@ impl Routing {
             let granted = begin_transfer(&deps, &context, uid, session, intent, &closing).await;
             Step::TransferAnswered(granted)
         }));
+
         self.phase = Phase::Transferring { target };
         self.deadline = Some(Instant::now() + TRANSFER_DEADLINE);
+
         None
     }
 
@@ -60,7 +63,9 @@ impl Routing {
         let Phase::Transferring { target } = &self.phase else {
             return None;
         };
+
         let target = target.clone();
+
         match grant {
             Some(grant) => {
                 self.open_tunnel(grant, Some(target), out.handle());
@@ -71,7 +76,7 @@ impl Routing {
     }
 }
 
-/// Counted; the official gate closes a transfer that does not land with reason 11 too.
+/// Counts a transfer that did not land, which closes the session with reason 11.
 pub(super) fn transfer_failed() -> Option<CloseReason> {
     counter!(TRANSFERS, "outcome" => "transfer_failed").increment(1);
     Some(CloseReason::TransferFailed)
@@ -93,7 +98,7 @@ fn transfer_intent(uid: Uid, target: &TransferTarget) -> login_begin_req::Intent
     }
 }
 
-/// The cached login, sent again as the official gate does, aimed only at the gate's target.
+/// The cached login sent again, aimed only at the gate's target.
 pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) -> OutFrame {
     let mut replay = login.clone();
     replay.is_transfer = true;
@@ -105,10 +110,13 @@ pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) ->
         Some(transfer_target::Target::HomeOwnerUid(owner)) => replay.target_home_owner_uid = owner,
         None => {}
     }
+
     OutFrame::encode(&Packet::PlayerLoginReq(Box::new(replay)), ClientSeq::NONE)
 }
 
-/// Asks node until it grants or refuses for good; the old game's `Offline` may still be in flight.
+/// Asks node until it grants or refuses for good.
+///
+/// The old game's `Offline` may still be in flight.
 async fn begin_transfer(
     deps: &RoutingDeps,
     context: &Context,
@@ -122,6 +130,7 @@ async fn begin_transfer(
         let Ok(answer) = begin_login(deps, context, uid, session, intent.clone()).await else {
             return None;
         };
+
         match answer.outcome {
             LoginOutcome::STILL_ONLINE_ELSEWHERE | LoginOutcome::NODE_RECOVERING => {
                 debug!("transfer for {uid} answered {:?}, retrying", answer.outcome);
@@ -180,6 +189,7 @@ mod tests {
             let mut seen = seen.lock().unwrap();
             let fresh = request.intent == Some(login_begin_req::Intent::Fresh(true));
             seen.push(request);
+
             let (outcome, game) = if fresh {
                 (LoginOutcome::GRANTED, GAME)
             } else {
@@ -187,8 +197,10 @@ mod tests {
                 let fresh = seen
                     .iter()
                     .filter(|seen| seen.intent == Some(fresh.clone()));
+
                 transfer(seen.len() - fresh.count())
             };
+
             LoginBeginRsp {
                 outcome,
                 game_server_id: game.get(),
@@ -197,6 +209,7 @@ mod tests {
             }
         })
         .await;
+
         (requests, task)
     }
 
@@ -244,13 +257,7 @@ mod tests {
     }
 
     async fn replayed_login(game: &mut Tunnel) -> (ClientSeq, Box<PlayerLoginReq>) {
-        let TunnelEvent::Frame {
-            kind,
-            client_seq,
-            body,
-            ..
-        } = next_event(game).await
-        else {
+        let TunnelEvent::Frame { kind, client_seq, body, .. } = next_event(game).await else {
             panic!("expected the replayed login");
         };
         assert_eq!(kind, MessageKind::PlayerLoginReq);
@@ -264,16 +271,19 @@ mod tests {
     async fn transfer_reopens_on_the_target_game_with_the_cached_login() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+
         let (requests, _node) = node(&bus, |_| (LoginOutcome::GRANTED, OTHER_GAME)).await;
         let mut first = game_listener(&bus, GAME).await;
         let mut second = game_listener(&bus, OTHER_GAME).await;
         let mut harness = Harness::new(&deps);
         let _old = routed(&bus, &mut harness, &mut first).await;
+
         assert_eq!(harness.tunnel(TunnelInput::Transfer(to_player(HOST))), None);
         assert_eq!(harness.handle().game(), None);
         assert!(harness.routing.deadline().is_some());
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
+
         let mut target = second.accept().await.unwrap();
         let TunnelEvent::Opened { session, open, .. } = next_event(&mut target).await else {
             panic!("expected Opened on the target game");
@@ -281,12 +291,14 @@ mod tests {
         assert_eq!(session, harness.handle().id);
         assert_eq!((open.uid, open.login_epoch), (UID, 72));
         assert_eq!(open.transfer, to_player(HOST).target);
+
         let (client_seq, replay) = replayed_login(&mut target).await;
         assert_eq!(client_seq, ClientSeq::NONE);
         assert!(replay.is_transfer);
         assert_eq!((replay.target_uid, replay.token.as_str()), (HOST, "combo"));
         assert_eq!(harness.handle().game(), Some(OTHER_GAME));
         assert_eq!(harness.routing.deadline(), None);
+
         let intent = requests.lock().unwrap()[1].intent.clone();
         assert_eq!(
             intent,
@@ -431,10 +443,8 @@ mod tests {
         .await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
-        harness.routing.login = Some(CachedLogin {
-            request: Box::default(),
-            client_seq: ClientSeq(3),
-        });
+        harness.routing.login =
+            Some(CachedLogin { request: Box::default(), client_seq: ClientSeq(3) });
         let _listener = game_listener(&bus, GAME).await;
         let tunnel = deps.tunnel(GAME).await.unwrap();
         harness.routing.phase = Phase::Routed { tunnel };
@@ -541,6 +551,7 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         let mut game = routed(&bus, &mut harness, &mut listener).await;
+
         game_transfers(&game, harness.handle().id, &to_player(HOST));
         assert_eq!(harness.tunnel(TunnelInput::Transfer(to_player(HOST))), None);
         assert_eq!(harness.client(packet(), ClientSeq(8)), None);
@@ -548,12 +559,15 @@ mod tests {
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.client(packet(), ClientSeq(9)), None);
         assert_eq!(harness.step().await, None);
+
         assert!(matches!(
             next_event(&mut game).await,
             TunnelEvent::Opened { .. }
         ));
+
         let (client_seq, _) = replayed_login(&mut game).await;
         assert_eq!(client_seq, ClientSeq::NONE);
+
         let more = tokio::time::timeout(Duration::from_secs(1), game.rx.recv()).await;
         assert!(
             more.is_err(),

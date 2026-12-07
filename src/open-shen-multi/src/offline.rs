@@ -33,7 +33,7 @@ pub(crate) enum Appended {
     Queued(u64),
     /// Definitely not queued.
     Refused(String),
-    /// Maybe queued; only a resend under the same request id can tell.
+    /// Maybe queued. Only a resend under the same request id can tell.
     Unsettled(String),
 }
 
@@ -76,8 +76,10 @@ impl OfflineService {
         let Some(op) = request.op.filter(|op| op.op.is_some()) else {
             return Err(Fail::bad_request("no op to queue"));
         };
+
         let request_id =
             NonZeroU64::new(request.request_id).map_or_else(random_request, OfflineOpRequestId);
+
         // One short try, so the answer lands inside the caller's own request timeout.
         let reply = send(
             &self.broker,
@@ -98,14 +100,12 @@ impl OfflineService {
         Ok(answer)
     }
 
-    /// Off the reply path, so a slow node locate never holds it; dropping the service aborts it.
+    /// Off the reply path, so a slow node locate never holds it.
+    ///
+    /// Dropping the service aborts it.
     fn push(&self, uid: Uid, seq: u64) {
         let pusher = self.pusher.clone();
-        let notify = OfflineOpNotify {
-            uid: uid.0,
-            seq,
-            ..OfflineOpNotify::default()
-        };
+        let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
 
         let mut pushes = self.pushes.lock().expect("push set lock poisoned");
         while pushes.try_join_next().is_some() {}
@@ -180,7 +180,9 @@ fn answer(reply: Result<AppendOfflineOpRsp, BrokerError>) -> Result<AddOfflineOp
     })
 }
 
-/// The caller may resend under its own request id; a drawn one would queue the op twice.
+/// The caller may resend under its own request id.
+///
+/// A drawn one would queue the op twice.
 fn unsettled(reason: String) -> Fail {
     Fail {
         status: FailStatus::Unavailable,
@@ -226,6 +228,7 @@ async fn send(
     let route = broker.route(&dbgate::OFFLINE_OP_APPEND);
     let tries = tries.max(1);
     let mut left = tries;
+
     loop {
         let context = Context::default();
         let reply = match timeout {
@@ -275,14 +278,15 @@ fn judge_result(result: AppendResult, seq: u64) -> Appended {
     }
 }
 
-/// Only a request dbgate never accepted is refused; a lost one may still have been queued.
+/// Only a request dbgate never accepted is refused.
+///
+/// A lost one may still have been queued.
 fn judge_failure(error: &BrokerError) -> Appended {
     match error {
         BrokerError::PayloadTooLarge { .. }
-        | BrokerError::Remote {
-            status: FailStatus::BadRequest,
-            ..
-        } => Appended::Refused(error.to_string()),
+        | BrokerError::Remote { status: FailStatus::BadRequest, .. } => {
+            Appended::Refused(error.to_string())
+        }
         _ => Appended::Unsettled(error.to_string()),
     }
 }
@@ -350,10 +354,7 @@ mod tests {
     }
 
     fn offline(fixture: &Fixture, partitions: u16) -> OfflineService {
-        let config = MultiConfig {
-            partitions,
-            ..MultiConfig::default()
-        };
+        let config = MultiConfig { partitions, ..MultiConfig::default() };
         OfflineService::new(broker(&fixture.bus, ServiceKind::Multi, 2), &config)
     }
 
@@ -378,10 +379,7 @@ mod tests {
                         ..PlayerLocation::default()
                     })
                     .collect();
-                let reply = LocatePlayersRsp {
-                    players,
-                    ..LocatePlayersRsp::default()
-                };
+                let reply = LocatePlayersRsp { players, ..LocatePlayersRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -482,10 +480,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(elsewhere.status, FailStatus::BadRequest);
-        let empty = AddOfflineOpReq {
-            op: None,
-            ..add_request(7, 1)
-        };
+        let empty = AddOfflineOpReq { op: None, ..add_request(7, 1) };
         let refused = service.add(Partition(1), empty).await.unwrap_err();
         assert_eq!(refused.status, FailStatus::BadRequest);
         assert!(fixture.db().appends.is_empty());

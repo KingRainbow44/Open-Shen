@@ -8,11 +8,13 @@ use tracing::debug;
 use crate::exec::{ExecCtx, ExecError};
 use crate::values::scene_and_id;
 
-/// Official `Creature::tag_set_`, the tags `ChangeTag` set; a dying entity sends no removal.
+/// The tags `ChangeTag` set.
+///
+/// A dying entity sends no removal.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct EntityTags(pub BTreeSet<String>);
 
-/// Official `changeTagHandler` into `Creature::changeTag`, on the target.
+/// Changes a tag on the target.
 pub(super) fn change_tag(
     world: &mut World,
     ctx: &ExecCtx,
@@ -21,6 +23,7 @@ pub(super) fn change_tag(
     let ActionParams::Tag(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let entity = ctx.target;
     let mut holder = world.entity_mut(entity);
     let tags = &mut holder.entry::<EntityTags>().or_default().into_mut().0;
@@ -34,21 +37,21 @@ pub(super) fn change_tag(
         debug!("{entity}: tag {} changed off any scene", params.tag);
         return Ok(());
     };
+
     let notify = EntityTagChangeNotify {
         tag: params.tag.clone(),
         entity_id,
         is_add: params.is_add,
         ..EntityTagChangeNotify::default()
     };
-    let everyone = Recipient::Scene {
-        scene,
-        except: None,
-    };
+
+    let everyone = Recipient::Scene { scene, except: None };
     send(world, everyone, notify);
+
     Ok(())
 }
 
-/// Official `toClient`'s `tag_list`.
+/// The entity's `tag_list`.
 pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     if let Some(tags) = world.get::<EntityTags>(entity) {
         info.tag_list = tags.0.iter().cloned().collect();
@@ -67,10 +70,7 @@ mod tests {
     use crate::exec::testing::{Stage, action, on_added};
 
     fn change(tag: &str, is_add: bool) -> Site {
-        let params = ChangeTagParams {
-            tag: tag.to_owned(),
-            is_add,
-        };
+        let params = ChangeTagParams { tag: tag.to_owned(), is_add };
         action(ActionKind::ChangeTag, ActionParams::Tag(params))
     }
 
@@ -139,10 +139,8 @@ mod tests {
             is_add: false,
             ..EntityTagChangeNotify::default()
         };
-        let everyone = Recipient::Scene {
-            scene,
-            except: None,
-        };
+
+        let everyone = Recipient::Scene { scene, except: None };
         assert_eq!(stage.harness.sent(), [(everyone, notify)]);
     }
 
@@ -156,9 +154,11 @@ mod tests {
             target: loose,
             ..hook_ctx(avatar, avatar, id, None)
         };
+
         let Site::Action(action) = change("Moon", true) else {
             unreachable!()
         };
+
         stage.harness.clear_sent();
 
         change_tag(&mut stage.harness.world, &ctx, &action).unwrap();

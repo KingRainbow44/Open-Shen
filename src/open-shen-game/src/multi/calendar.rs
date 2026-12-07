@@ -23,7 +23,7 @@ use tracing::{debug, warn};
 use super::ServerCalls;
 use crate::runtime::defer;
 
-/// Multi's `CalendarKind` codes; a test pins them to multi's enum.
+/// Multi's `CalendarKind` codes, pinned to multi's enum by a test.
 #[cfg(feature = "feature-activity")]
 const ACTIVITY_KIND: u32 = 1;
 #[cfg(feature = "feature-gacha")]
@@ -34,7 +34,7 @@ const BATTLE_PASS_SEASON_KIND: u32 = 3;
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
 
-/// The world's fetch in flight; the next `refresh` cancels it, so retries never pile up.
+/// The world's fetch in flight, which the next `refresh` cancels so retries never pile up.
 #[derive(Resource)]
 struct CalendarFetch(CancellationToken);
 
@@ -42,7 +42,7 @@ struct CalendarFetch(CancellationToken);
 #[derive(Resource)]
 struct AppliedRevision(u64);
 
-/// The newest calendar this game fetched; a new world applies it before its first login burst.
+/// The newest calendar this game fetched, which a new world applies before its first login burst.
 #[derive(Resource, Clone, Default)]
 pub struct LatestCalendar(Arc<Mutex<Option<Calendar>>>);
 
@@ -80,7 +80,7 @@ pub(crate) struct Calendar {
     pub(crate) seasons: Vec<RawSeasonEntry>,
 }
 
-/// Picks out each built-in owner's kind as that feature reads it; other kinds are dropped.
+/// Picks out each built-in owner's kind as that feature reads it, dropping other kinds.
 pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
     let mut calendar = Calendar {
         revision: rsp.revision,
@@ -91,6 +91,7 @@ pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
         #[cfg(feature = "feature-shop")]
         seasons: Vec::new(),
     };
+
     for entry in rsp.entries {
         match entry.kind {
             #[cfg(feature = "feature-activity")]
@@ -145,7 +146,7 @@ fn raw_season(entry: CalendarEntryBin) -> RawSeasonEntry {
     }
 }
 
-/// The calendar from multi's region partition; a refusal comes back as its retcode's text.
+/// The calendar from multi's region partition, with a refusal coming back as its retcode's text.
 pub(crate) async fn fetch(broker: &Broker, context: &Context) -> Result<Calendar, String> {
     let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
     let request = GetGlobalActivityReq::default();
@@ -180,7 +181,7 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
     }
 }
 
-/// `fetch` again after pauses doubling from 1 s to 60 s; `None` once `stop` resolves first.
+/// `fetch` again after pauses doubling from 1 s to 60 s, or `None` once `stop` resolves first.
 pub(crate) async fn fetch_retrying(
     broker: &Broker,
     context: &Context,
@@ -206,6 +207,7 @@ pub(crate) async fn fetch_retrying(
             () = tokio::time::sleep(pause) => {}
             () = &mut stop => return None,
         }
+
         pause = (pause * 2).min(RETRY_PAUSE_CAP);
     }
 }
@@ -229,6 +231,7 @@ pub(crate) fn refresh(world: &mut World) {
     if let Some(CalendarFetch(earlier)) = world.remove_resource::<CalendarFetch>() {
         earlier.cancel();
     }
+
     world.insert_resource(CalendarFetch(superseded.clone()));
 
     // Deferred for the env: shutdown waits on this task, so it must end on the game's stop.
@@ -244,6 +247,7 @@ pub(crate) fn refresh(world: &mut World) {
                     () = superseded.cancelled() => {}
                 }
             };
+
             fetch_retrying(&broker, &context, stop).await
         };
 
@@ -308,6 +312,7 @@ mod tests {
             params: vec![20],
             ..EntryConditionBin::default()
         }];
+
         banner.payload = vec![8, 1];
         let rsp = GetGlobalActivityRsp {
             revision: 4,
@@ -325,6 +330,7 @@ mod tests {
             conditions: vec![(3, vec![20])],
             payload: vec![8, 1],
         };
+
         assert_eq!(calendar.revision, 4);
         assert_eq!(calendar.banners, [expected]);
     }
@@ -346,6 +352,7 @@ mod tests {
             params: vec![40],
             ..EntryConditionBin::default()
         }];
+
         let rsp = GetGlobalActivityRsp {
             revision: 4,
             entries: vec![activity, entry(2, 7), entry(3, 9)],
@@ -362,6 +369,7 @@ mod tests {
             conditions: vec![(14, vec![40])],
             payload: Vec::new(),
         };
+
         assert_eq!(calendar.activities, [expected]);
     }
 
@@ -419,9 +427,11 @@ mod tests {
             if let Some(last) = last {
                 gaps.push(last.elapsed().as_secs());
             }
+
             last = Some(Instant::now());
             fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
         }
+
         let fetch = next_fetch(&mut fetches).await;
         gaps.push(last.unwrap().elapsed().as_secs());
         fetch.reply(&answered(Retcode::SUCC, 6)).await.unwrap();
@@ -543,6 +553,7 @@ mod tests {
                 .get_resource::<AppliedRevision>()
                 .map(|applied| applied.0)
         });
+
         let applied = applied.await.unwrap();
 
         assert_eq!(applied, Some(9));

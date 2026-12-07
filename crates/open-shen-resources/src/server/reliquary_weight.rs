@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::excel::item::{ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryPowerupRow};
 
-/// `{"mainPropId": 10002, "weight": 1334}`; seeded, not official.
+/// Seeded row: `{"mainPropId": 10002, "weight": 1334}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct MainStatWeightRow {
@@ -13,7 +13,7 @@ pub(crate) struct MainStatWeightRow {
     weight: u32,
 }
 
-/// `{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}`; seeded, not official.
+/// Seeded row: `{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SubStatWeightRow {
@@ -22,7 +22,7 @@ pub(crate) struct SubStatWeightRow {
     upgrade_weight: u32,
 }
 
-/// `{"multiple": 2, "weight": 9}`; seeded, not official.
+/// Seeded row: `{"multiple": 2, "weight": 9}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PowerupWeightRow {
@@ -41,6 +41,7 @@ pub(crate) fn weigh_main_props(
     for (slot, weight) in slots.into_iter().zip(weights) {
         props[slot].weight = weight.weight;
     }
+
     Ok(())
 }
 
@@ -55,6 +56,7 @@ pub(crate) fn weigh_affixes(
         affixes[slot].weight = weight.weight;
         affixes[slot].upgrade_weight = weight.upgrade_weight;
     }
+
     Ok(())
 }
 
@@ -68,6 +70,7 @@ pub(crate) fn weigh_powerups(
     for (slot, weight) in slots.into_iter().zip(weights) {
         powerups[slot].weight = weight.weight;
     }
+
     Ok(())
 }
 
@@ -88,6 +91,7 @@ pub(crate) fn slots(
                 key: id.to_string(),
             });
         }
+
         let Some(&slot) = by_id.get(&id) else {
             return Err(PackError::Invalid {
                 path: path.to_owned(),
@@ -95,8 +99,10 @@ pub(crate) fn slots(
                 message: format!("id {id} has no excel row"),
             });
         };
+
         slots.push(slot);
     }
+
     Ok(slots)
 }
 
@@ -123,13 +129,11 @@ mod tests {
         let mut props = main_props();
         let weights = serde_json::from_str(r#"[{"mainPropId": 10002, "weight": 1334}]"#).unwrap();
         weigh_main_props(MAIN_PATH, &mut props, weights).unwrap();
+
         let weighed: Vec<_> = props.iter().map(|prop| (prop.id, prop.weight)).collect();
         assert_eq!(weighed, [(10001, 0), (10002, 1334)]);
 
-        let mut affixes = vec![ReliquaryAffixRow {
-            id: 101021,
-            ..ReliquaryAffixRow::default()
-        }];
+        let mut affixes = vec![ReliquaryAffixRow { id: 101021, ..ReliquaryAffixRow::default() }];
         let weights =
             serde_json::from_str(r#"[{"affixId": 101021, "weight": 150, "upgradeWeight": 1000}]"#)
                 .unwrap();
@@ -140,16 +144,14 @@ mod tests {
     #[test]
     fn powerup_weights_land_on_their_multiple() {
         let mut powerups: Vec<_> = [1, 2, 5]
-            .map(|powerup_multiple| ReliquaryPowerupRow {
-                powerup_multiple,
-                weight: 0,
-            })
+            .map(|powerup_multiple| ReliquaryPowerupRow { powerup_multiple, weight: 0 })
             .into();
         let weights = serde_json::from_str(
             r#"[{"multiple": 5, "weight": 1}, {"multiple": 1, "weight": 90}]"#,
         )
         .unwrap();
         weigh_powerups(POWERUP_PATH, &mut powerups, weights).unwrap();
+
         let weighed: Vec<_> = powerups
             .iter()
             .map(|row| (row.powerup_multiple, row.weight))
@@ -184,10 +186,7 @@ mod tests {
                 {"affixId": 7, "weight": 2, "upgradeWeight": 2}]"#,
         )
         .unwrap();
-        let mut affixes = vec![ReliquaryAffixRow {
-            id: 7,
-            ..ReliquaryAffixRow::default()
-        }];
+        let mut affixes = vec![ReliquaryAffixRow { id: 7, ..ReliquaryAffixRow::default() }];
         let error = weigh_affixes(SUB_PATH, &mut affixes, weights).unwrap_err();
         assert_eq!(
             error.to_string(),

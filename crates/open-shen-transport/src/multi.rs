@@ -116,6 +116,7 @@ mod tests {
             endpoints: vec![endpoint],
             ..ServerInfo::default()
         };
+
         assert_eq!(PartitionMap::from_servers(&[multi]), Some(map(4)));
     }
 

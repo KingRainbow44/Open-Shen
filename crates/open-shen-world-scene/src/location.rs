@@ -21,15 +21,17 @@ pub struct PlayerLocation {
     pub rot: Vec3,
     pub last_valid_pos: Vec3,
     pub last_valid_rot: Vec3,
-    /// The scene `last_valid_*` belongs to; None until `place_player`.
+    /// The scene `last_valid_*` belongs to. None until `place_player`.
     pub last_valid_scene: Option<Entity>,
 }
 
-/// Wall ms the next ground move may become the last valid position; 0 is unset, as official.
+/// Wall ms the next ground move may become the last valid position.
+///
+/// 0 is unset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastValidTimer(pub u64);
 
-/// Player-scope saved state (official `PlayerSceneCompBin` fields 3 to 6).
+/// Player-scope saved state.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SavedPresence {
     pub cur_scene: Option<SceneId>,
@@ -40,7 +42,7 @@ pub struct SavedPresence {
     pub resume_at_prev: bool,
 }
 
-/// Ranges a quest registered for this player; runtime only.
+/// Ranges a quest registered for this player, runtime only.
 #[derive(Component, Clone, Debug, Default)]
 pub struct QuestSceneRanges(pub Vec<QuestSceneRange>);
 
@@ -61,6 +63,7 @@ pub fn register_quest_scene_range(world: &mut World, uid: Uid, range: QuestScene
         );
         return;
     };
+
     let mut player = world.entity_mut(player);
     let mut ranges = player.take::<QuestSceneRanges>().unwrap_or_default();
     ranges.0.retain(|held| held.quest != range.quest);
@@ -82,18 +85,22 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
     let outside = |range: &QuestSceneRange| {
         range.scene_id != scene_id || range.center.distance(pos) > range.radius_m
     };
+
     let Some(ranges) = world.get::<QuestSceneRanges>(player) else {
         return;
     };
+
     let (left, kept): (Vec<QuestSceneRange>, Vec<QuestSceneRange>) =
         ranges.0.iter().copied().partition(|range| outside(range));
     if left.is_empty() {
         return;
     }
+
     world.entity_mut(player).insert(QuestSceneRanges(kept));
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     for range in left {
         let quest = range.quest;
         emit(world, LeftQuestSceneRange { uid, quest });
@@ -102,19 +109,24 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
 
 pub(crate) const LOCATION_PERIOD: Duration = Duration::from_secs(5);
 
-/// Wall timer; a lone player does not need to hear where it is.
+/// Broadcasts every player's location to the world on the wall timer.
+///
+/// A lone player does not need to hear where it is.
 pub(crate) fn broadcast_locations(world: &mut World, _: Fired) {
     if world.resource::<PlayerIndex>().len() < 2 {
         return;
     }
+
     let notify = world_locations(world);
     send(world, Recipient::World { except: None }, notify);
+
     let mut scenes: Vec<(SceneId, Entity)> = placed_players(world)
         .iter()
         .map(|(_, _, _, presence)| (presence.scene_id, presence.scene))
         .collect();
     scenes.sort_by_key(|(scene_id, _)| *scene_id);
     scenes.dedup();
+
     for (_, scene) in scenes {
         let notify = scene_locations(world, scene);
         let players = players_in_scene(world, scene);
@@ -133,6 +145,7 @@ fn placed_players(world: &mut World) -> Vec<Placed> {
         })
         .collect();
     placed.sort_by_key(|(peer, uid, _, _)| (peer.is_none(), *peer, *uid));
+
     placed
 }
 

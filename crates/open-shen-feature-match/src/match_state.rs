@@ -41,7 +41,7 @@ impl MatchTarget {
         }
     }
 
-    /// The general or card game match id; 0 for the others, as official `match_id`.
+    /// The general or card game match id, 0 for the others.
     pub const fn match_id(self) -> u32 {
         match self {
             Self::General { match_id, .. } | Self::Gcg { match_id } => match_id,
@@ -49,7 +49,7 @@ impl MatchTarget {
         }
     }
 
-    /// `params`: the unit's, as official `match_param_vec` takes them from multi's start notify.
+    /// `params`: the unit's, from multi's start notify.
     pub(crate) fn info(self, params: &[u32]) -> PlayerMatchInfoNotify {
         let mut notify = PlayerMatchInfoNotify {
             match_type: self.match_type(),
@@ -62,6 +62,7 @@ impl MatchTarget {
             Self::General { .. } => notify.match_param_list = params.to_vec(),
             Self::Gcg { .. } => {}
         }
+
         notify
     }
 }
@@ -83,7 +84,7 @@ impl MatchReply {
     }
 }
 
-/// Mirror of multi's `RemoveReason`; the game maps one onto the other.
+/// Mirror of multi's `RemoveReason`, which the game maps one onto the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveReason {
     Cancelled,
@@ -98,7 +99,9 @@ pub enum RemoveReason {
 }
 
 impl RemoveReason {
-    /// Official `notifyMatchUnitRemoved`'s reasons; `Transferred` to `MP_UNAVAILABLE` is agent.
+    /// Maps to the client's reasons.
+    ///
+    /// `Transferred` to `MP_UNAVAILABLE` is a guess.
     pub const fn match_reason(self) -> MatchReason {
         match self {
             Self::Cancelled => MatchReason::PLAYER_CANCEL,
@@ -121,7 +124,9 @@ pub enum MatchState {
     /// Answered and sent to multi, its reply pending.
     Starting {
         target: MatchTarget,
-        /// The unit's `match_param_list` sent to multi; a hide and seek start's met maps.
+        /// The unit's `match_param_list` sent to multi.
+        ///
+        /// It holds a hide and seek start's met maps.
         params: Vec<u32>,
     },
     Queued {
@@ -130,7 +135,7 @@ pub enum MatchState {
         begin: UnixMillis,
         estimate: Duration,
     },
-    /// Dungeon and mp play: this world hosts; agreed guests are on their way.
+    /// Dungeon and mp play: this world hosts, and agreed guests are on their way.
     Hosting {
         target: MatchTarget,
         begin: UnixMillis,
@@ -146,7 +151,7 @@ pub struct Confirming {
     pub target: MatchTarget,
     /// The unit's params, kept for the info notify of a rematch.
     pub params: Vec<u32>,
-    /// The host a guest was offered to; `None` for a team.
+    /// The host a guest was offered to, `None` for a team.
     pub host: Option<Uid>,
     pub deadline: UnixMillis,
     pub reply: Option<MatchReply>,
@@ -154,7 +159,7 @@ pub struct Confirming {
     pub agreed: BTreeSet<Uid>,
     /// Kept for the info notify of a rematch.
     pub estimate: Duration,
-    /// A team's profiles from its confirm, host first; empty for a guest offer.
+    /// A team's profiles from its confirm, host first, empty for a guest offer.
     pub members: Vec<MatchPlayer>,
 }
 
@@ -174,23 +179,26 @@ impl MatchState {
     }
 }
 
-/// 032's route of 033's `PlayerJoinedWorld`, run in the host's world.
+/// The route of `PlayerJoinedWorld`, run in the host's world.
 pub fn on_member_joined(world: &mut World, host: Uid, uid: Uid) {
     join::report_member(world, host, uid, true);
 }
 
-/// 032's route of 033's `PlayerLeftWorld`; a guest leaving also refuses its open invite.
+/// The route of `PlayerLeftWorld`.
+///
+/// A guest leaving also refuses its open invite.
 pub fn on_member_left(world: &mut World, host: Uid, uid: Uid) {
     join::report_member(world, host, uid, false);
     invite::on_guest_left(world, host, uid);
 }
 
-/// Official `onDungeonCandidateTeamInviteReq`: the inviting player's match is interrupted.
+/// The inviting player's match is interrupted.
 pub fn on_team_started(world: &mut World, host: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         debug!("candidate team of {host}, who is not in this world");
         return;
     };
+
     let idle = world
         .get::<MatchState>(player)
         .is_none_or(MatchState::is_idle);
@@ -200,14 +208,11 @@ pub fn on_team_started(world: &mut World, host: Uid) {
 
     request(
         world,
-        CancelMatch {
-            uid: host,
-            reason: RemoveReason::Interrupted,
-        },
+        CancelMatch { uid: host, reason: RemoveReason::Interrupted },
     );
 }
 
-/// Official `broadcastPlayerMatchInfoNotify`, to every player of the world.
+/// Sends the match info to every player of the world.
 pub(crate) fn broadcast_info(world: &mut World, player: Entity) {
     let Some(notify) = info_notify(world, player) else {
         return;
@@ -218,18 +223,10 @@ pub(crate) fn broadcast_info(world: &mut World, player: Entity) {
 fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
     let (target, params, begin, estimate, host) = match world.get::<MatchState>(player)? {
         MatchState::Idle | MatchState::Starting { .. } | MatchState::Confirming(_) => return None,
-        MatchState::Queued {
-            target,
-            params,
-            begin,
-            estimate,
-        } => (*target, params.as_slice(), *begin, *estimate, None),
-        MatchState::Hosting {
-            target,
-            begin,
-            estimate,
-            ..
-        } => (
+        MatchState::Queued { target, params, begin, estimate } => {
+            (*target, params.as_slice(), *begin, *estimate, None)
+        }
+        MatchState::Hosting { target, begin, estimate, .. } => (
             *target,
             &[][..],
             *begin,
@@ -246,17 +243,23 @@ fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
     })
 }
 
-/// Official `clearMatchInfo`: `Idle`, the stop to the others of the world, enter after apply.
+/// Back to `Idle`.
+///
+/// The others of the world get the stop.
+/// Enter after apply.
 pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(mut state) = world.get_mut::<MatchState>(player) else {
         return;
     };
+
     if state.is_idle() {
         return;
     }
+
     let target = state.target();
     *state = MatchState::Idle;
 
@@ -266,8 +269,10 @@ pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
         host_uid: uid.0,
         ..PlayerMatchStopNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
+
     if let Some(MatchTarget::MpPlay(play_id)) = target
         && reason != MatchReason::FINISH
     {
@@ -322,11 +327,7 @@ mod tests {
     #[test]
     fn a_target_fills_its_own_id_field_of_the_info_notify() {
         let dungeon = MatchTarget::Dungeon(DungeonId(5101)).info(&[]);
-        let general = MatchTarget::General {
-            match_id: 7,
-            param: 3,
-        }
-        .info(&[1_001_039, 1_001_040]);
+        let general = MatchTarget::General { match_id: 7, param: 3 }.info(&[1_001_039, 1_001_040]);
 
         assert_eq!((dungeon.dungeon_id, dungeon.match_id), (5101, 0));
         assert_eq!(dungeon.match_type, MatchType::DUNGEON);

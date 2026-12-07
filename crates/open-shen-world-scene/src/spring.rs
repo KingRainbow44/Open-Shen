@@ -1,4 +1,4 @@
-//! Official `PlayerWorldScene`'s spring: the pool the Statues of The Seven heal from.
+//! The spring: the pool the Statues of The Seven heal from.
 
 use std::time::Duration;
 
@@ -12,18 +12,18 @@ const RECOVER_TIME: &str = "CONST_VALUE_SPRING_RECOVER_TIME";
 const RECOVER_PARAM: &str = "CONST_VALUE_SPRING_RECOVER_PARAM";
 const AUTO_RECOVER_DELAY: &str = "CONST_VALUE_SPRING_AUTO_RECOVER_DELAY";
 
-/// Official's float compare slack in `useSpring` and `changeCurHp`.
+/// Float compare slack for spring and HP changes.
 const EPSILON: f32 = 0.000_000_119_209_29;
 
-/// The scene's pool; official `SceneBin.cur_spring_volume` and `last_spring_recover_time_ms`.
+/// The scene's pool: its current volume and when it last recovered.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpringPool {
     pub cur: f32,
-    /// 0 until the scene first runs, official `PlayerWorldScene::init`.
+    /// 0 until the scene first runs.
     pub last_recover_ms: u64,
 }
 
-/// The spring consts; slots read in the order official's config check lists them.
+/// The spring consts, read slot by slot in the config check's order.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct SpringRules {
     pub full_recover: Duration,
@@ -47,10 +47,13 @@ impl Default for SpringRules {
 }
 
 impl SpringRules {
-    /// `None` when a row is missing; the defaults are the 7.2 values.
+    /// `None` when a row is missing.
+    ///
+    /// The defaults are the 7.2 values.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let number = |name: &str, slot: usize| consts.get(name)?.get(slot)?.parse::<f32>().ok();
         let seconds = |name: &str, slot: usize| number(name, slot).map(Duration::from_secs_f32);
+
         Some(Self {
             full_recover: seconds(RECOVER_TIME, 0)?,
             recover_interval: seconds(RECOVER_TIME, 1)?,
@@ -75,7 +78,9 @@ pub struct SpringHeal {
     pub hp: f32,
 }
 
-/// Official `Avatar::useSpring`'s amounts; `None` heals nothing and leaves the pool alone.
+/// The amounts a spring use gives.
+///
+/// `None` heals nothing and leaves the pool alone.
 pub fn spring_heal(
     pool: f32,
     cur_hp: f32,
@@ -97,38 +102,43 @@ pub fn spring_heal(
         }
         SpringUse::Manual => max_hp * rules.recover_hp_percent / 100.0,
     };
+
     let hp = wanted.min(max_hp - cur_hp);
     if hp < EPSILON || rules.hp_per_volume < EPSILON {
         return None;
     }
 
     let volume = (hp / rules.hp_per_volume).min(pool);
-    Some(SpringHeal {
-        volume,
-        hp: volume * rules.hp_per_volume + EPSILON,
-    })
+
+    Some(SpringHeal { volume, hp: volume * rules.hp_per_volume + EPSILON })
 }
 
-/// Official `changeCurSpringVolume`: kept within 0 and `max`; false for a zero delta.
+/// Keeps the pool within 0 and `max`.
+///
+/// False for a zero delta.
 pub fn change_pool(pool: &mut SpringPool, delta: f32, max: f32) -> bool {
     if delta == 0.0 {
         return false;
     }
-
     pool.cur = (pool.cur + delta).max(0.0).min(max);
+
     true
 }
 
-/// Official `PlayerWorldScene::onTimer`'s refill, whole intervals only; true when `cur` moved.
+/// Refills the pool, whole intervals only.
+///
+/// True when `cur` moved.
 pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules) -> bool {
     let interval = rules.recover_interval.as_millis() as u64;
     if interval == 0 || now_ms < pool.last_recover_ms + interval {
         return false;
     }
+
     if max <= 0.0 || pool.cur >= max {
         pool.last_recover_ms = now_ms;
         return false;
     }
+
     let full = rules.full_recover.as_secs_f32();
     if full <= 0.0 {
         return false;
@@ -141,14 +151,18 @@ pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules
     change_pool(pool, count as f32 * step, max)
 }
 
-/// The pool of one of the owner's scenes; the default while the owner is away.
+/// The pool of one of the owner's scenes.
+///
+/// The default while the owner is away.
 pub fn spring_pool(world: &World, scene: SceneId) -> SpringPool {
     owned_world(world)
         .and_then(|owned| owned.scenes.get(&scene))
         .map_or_else(SpringPool::default, |owned| owned.spring)
 }
 
-/// Runs `edit` on the scene's saved pool; false while the owner is away.
+/// Runs `edit` on the scene's saved pool.
+///
+/// False while the owner is away.
 pub fn edit_spring_pool(
     world: &mut World,
     scene: SceneId,
@@ -157,6 +171,7 @@ pub fn edit_spring_pool(
     let Some(mut owned) = owned_world_mut(world) else {
         return false;
     };
+
     let pool = &mut owned
         .bypass_change_detection()
         .scenes
@@ -209,12 +224,14 @@ mod tests {
             let owned = harness.world.entity(owner).get_ref::<OwnedWorld>().unwrap();
             owned.last_changed()
         };
+
         harness.world.increment_change_tick();
         let before = saved_at(&harness);
 
         let zero = edit_spring_pool(&mut harness.world, BIG_WORLD_MAIN_SCENE, |pool| {
             change_pool(pool, 0.0, 500.0)
         });
+
         let untouched = saved_at(&harness);
         edit_spring_pool(&mut harness.world, BIG_WORLD_MAIN_SCENE, |pool| {
             pool.last_recover_ms = 15_000;
@@ -232,6 +249,7 @@ mod tests {
             name: name.to_owned(),
             value: values.iter().map(|value| (*value).to_owned()).collect(),
         };
+
         let rows = vec![
             row(RECOVER_TIME, &["1500", "15"]),
             row(RECOVER_PARAM, &["1", "10", "0.3", "0.1"]),
@@ -288,10 +306,7 @@ mod tests {
 
     #[test]
     fn the_pool_stays_within_zero_and_its_max() {
-        let mut pool = SpringPool {
-            cur: 100.0,
-            last_recover_ms: 0,
-        };
+        let mut pool = SpringPool { cur: 100.0, last_recover_ms: 0 };
 
         assert!(change_pool(&mut pool, 900.0, 500.0));
         assert_eq!(pool.cur, 500.0);
@@ -302,10 +317,7 @@ mod tests {
 
     #[test]
     fn the_pool_refills_whole_intervals_at_its_max_over_the_full_time() {
-        let mut pool = SpringPool {
-            cur: 0.0,
-            last_recover_ms: 1_000,
-        };
+        let mut pool = SpringPool { cur: 0.0, last_recover_ms: 1_000 };
 
         assert!(!recover(&mut pool, 1500.0, 15_999, &rules()));
         assert!(recover(&mut pool, 1500.0, 40_000, &rules()));
@@ -315,10 +327,7 @@ mod tests {
 
     #[test]
     fn a_full_or_empty_capped_pool_only_moves_its_clock() {
-        let mut full = SpringPool {
-            cur: 1500.0,
-            last_recover_ms: 0,
-        };
+        let mut full = SpringPool { cur: 1500.0, last_recover_ms: 0 };
         let mut none = SpringPool::default();
 
         assert!(!recover(&mut full, 1500.0, 20_000, &rules()));

@@ -27,15 +27,13 @@ impl TryFrom<String> for GateEndpoint {
             None if host.contains(':') => return Err(refused()),
             None => host,
         };
+
         let port: u16 = port.parse().map_err(|_| refused())?;
         if host.is_empty() || port == 0 {
             return Err(refused());
         }
 
-        Ok(Self {
-            host: host.to_owned(),
-            port,
-        })
+        Ok(Self { host: host.to_owned(), port })
     }
 }
 
@@ -50,16 +48,13 @@ struct GateEntry<'a> {
     port: u16,
 }
 
-/// The 7.2 client asks before its security tunnel and dials official addresses on a failure.
+/// The 7.2 client asks before its security tunnel and dials its built-in addresses on a failure.
 pub(crate) async fn gate_address(State(state): State<SdkState>) -> Response {
     let Some(gate) = &state.config.gate_address else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let list = GateList {
-        address_list: [GateEntry {
-            ip: &gate.host,
-            port: gate.port,
-        }],
+        address_list: [GateEntry { ip: &gate.host, port: gate.port }],
     };
 
     Api::ok(list).into_response()
@@ -74,10 +69,7 @@ mod tests {
     }
 
     fn gate(host: &str, port: u16) -> Result<GateEndpoint, String> {
-        Ok(GateEndpoint {
-            host: host.to_owned(),
-            port,
-        })
+        Ok(GateEndpoint { host: host.to_owned(), port })
     }
 
     #[test]

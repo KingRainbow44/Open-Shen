@@ -1,4 +1,4 @@
-//! The light stone (official `WidgetLightStone`): level, energy cap, charge and sky crystal hint.
+//! The light stone: level, energy cap, charge and sky crystal hint.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::chain_level;
@@ -12,7 +12,7 @@ use crate::slot::WidgetSlots;
 use crate::state::{DetectorHint, WidgetState};
 use crate::use_plan::WidgetEffect;
 
-/// What the seam's sky crystal search found, in official `doSkyCrystalDetector` order.
+/// What the seam's sky crystal search found, in detector order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SkyCrystalFound {
     /// The held hint's point is still there.
@@ -24,7 +24,7 @@ pub enum SkyCrystalFound {
     NotFound,
 }
 
-/// Official `checkAndRefreshLightStoneAbilityGroup`: on while slotted with its play enabled.
+/// On while slotted with its play enabled.
 pub fn group_effect(
     config: &WidgetConfig,
     slotted: bool,
@@ -37,7 +37,9 @@ pub fn group_effect(
     }
 }
 
-/// `group_effect` of the light stone on the action panel; `None` with none there.
+/// `group_effect` of the light stone on the action panel.
+///
+/// `None` with none there.
 pub fn slotted_group_effect(
     world: &World,
     player: Entity,
@@ -47,35 +49,38 @@ pub fn slotted_group_effect(
     group_effect(&config, true, play_enabled)
 }
 
-/// Official `getLightStoneLevel` of the light stone on the action panel, 0 with none there.
+/// The light stone level of the light stone on the action panel, 0 with none there.
 pub fn slotted_level(world: &World, player: Entity) -> u32 {
     slotted(world, player).map_or(0, |config| level(world, player, &config))
 }
 
-/// Official `getLightStoneLevel`: its gadget chain's level, 0 without a record.
+/// Its gadget chain's level, 0 without a record.
 pub fn level(world: &World, player: Entity, config: &WidgetConfig) -> u32 {
     let chain = config.gadget_chain.unwrap_or_default();
     chain_level(world, player, chain).unwrap_or(0)
 }
 
-/// Official `getQuickUseCdGroupId`: the level's group, the last past the array, 0 for none.
+/// The level's group, the last past the array, 0 for none.
 pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId {
     let groups = &config.level_groups;
     let at = usize::try_from(level).ok().and_then(|at| groups.get(at));
+
     at.or(groups.last()).copied().unwrap_or(CdGroupId(0))
 }
 
-/// Official `getLightStoneEnergyLimit`: 0 past the array.
+/// 0 past the array.
 pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32 {
     let at = usize::try_from(level).ok();
     let limit = at.and_then(|at| config.level_energy_limits.get(at));
+
     limit.copied().unwrap_or(0)
 }
 
-/// Official `isVarCanBeModified` and `getMaxVarValue`: `None` off the action panel.
+/// `None` off the action panel.
 pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32> {
     let config = slotted(world, player)?;
     let level = level(world, player, &config);
+
     Some(energy_limit(&config, level) as f32)
 }
 
@@ -84,10 +89,11 @@ fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let data = &world.resource::<GameData>().0;
     let config = WidgetConfig::find(data, material)?;
+
     (config.kind == Some(WidgetKind::LightStone)).then_some(config)
 }
 
-/// Official `onQuickUse` up to the energy spend: the energy left after paying the cost.
+/// The quick use up to the energy spend: the energy left after paying the cost.
 pub fn check_charge(
     config: &WidgetConfig,
     level: u32,
@@ -97,11 +103,12 @@ pub fn check_charge(
     if level < config.quick_use_open_level {
         return Err(Retcode::WIDGET_LIGHT_STONE_LEVEL_NOT_ENOUGH);
     }
+
     if !in_own_world {
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
 
-    // Official adds a float epsilon before truncating, so 2.9999999 still counts as 3.
+    // A float epsilon is added before truncating, so 2.9999999 still counts as 3.
     let energy = (energy + f32::EPSILON) as i64;
     let cost = i64::from(config.quick_use_cost);
     if energy < cost {
@@ -116,7 +123,7 @@ pub fn check_charge(
     Ok((energy - cost) as f32)
 }
 
-/// Official `doSkyCrystalDetector` on the player's side: the hint kept, dropped or replaced.
+/// The sky crystal detector on the player's side: the hint kept, dropped or replaced.
 pub fn settle_search(
     world: &mut World,
     player: Entity,
@@ -129,6 +136,7 @@ pub fn settle_search(
         SkyCrystalFound::NotFound => Retcode::WIDGET_SKY_CRYSTAL_NOT_FOUND,
         SkyCrystalFound::Found(_) => Retcode::SUCC,
     };
+
     if found == SkyCrystalFound::HintStanding {
         return answer(retcode, None);
     }
@@ -139,6 +147,7 @@ pub fn settle_search(
         SkyCrystalFound::Found(hint) => Some(hint),
         _ => None,
     };
+
     let data = state
         .sky_crystal
         .is_some()
@@ -203,16 +212,14 @@ mod tests {
     fn light_stone_level_groups_fall_back_to_the_last() {
         let mut harness = Harness::new();
         let config = stone(&harness);
-        let bare = WidgetConfig {
-            level_groups: Vec::new(),
-            ..config.clone()
-        };
+        let bare = WidgetConfig { level_groups: Vec::new(), ..config.clone() };
 
         let unrecorded = level(&harness.world, harness.player, &config);
         chain_at(&mut harness, 2);
 
         assert_eq!(unrecorded, 0);
         assert_eq!(level(&harness.world, harness.player, &config), 2);
+
         let groups = [0, 1, 2, 7].map(|at| cd_group(&config, at).0);
         assert_eq!(groups, [25, 25, 27, 27]);
         assert_eq!(cd_group(&bare, 1), CdGroupId(0));
@@ -225,6 +232,7 @@ mod tests {
         harness.give(LIGHT_STONE, 1);
         harness.slot(LIGHT_STONE);
         chain_at(&mut harness, 2);
+
         let permissions = PermissionSet::empty();
         let cx = UseContext {
             scene: SceneId(3),
@@ -233,6 +241,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
 
         let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
@@ -262,14 +271,12 @@ mod tests {
     fn the_light_stone_group_is_on_only_while_slotted_with_its_play_enabled() {
         let mut harness = Harness::new();
         let config = stone(&harness);
-        let bare = WidgetConfig {
-            ability_group: None,
-            ..config.clone()
-        };
+        let bare = WidgetConfig { ability_group: None, ..config.clone() };
         let attach = WidgetEffect::AttachAbility {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
         };
+
         let detach = WidgetEffect::DetachAbility {
             group: LIGHT_STONE_ABILITY.to_owned(),
             scope: AbilityScope::Team,
@@ -293,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn a_light_stone_charge_is_refused_in_official_order() {
+    fn a_light_stone_charge_is_refused_in_a_fixed_check_order() {
         let harness = Harness::new();
         let config = stone(&harness);
         let short = WidgetConfig {
@@ -327,10 +334,7 @@ mod tests {
     fn a_charge_leaves_the_truncated_energy_less_the_cost() {
         let harness = Harness::new();
         let config = stone(&harness);
-        let dearer = WidgetConfig {
-            quick_use_cost: 2,
-            ..config.clone()
-        };
+        let dearer = WidgetConfig { quick_use_cost: 2, ..config.clone() };
 
         assert_eq!(check_charge(&config, 1, true, 2.7), Ok(1.0));
         assert_eq!(check_charge(&dearer, 2, true, 2.0), Ok(0.0));

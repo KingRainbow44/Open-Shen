@@ -11,18 +11,22 @@ pub trait Message: Default {
     /// The canonical numbering's descriptor set and this message's index in it.
     fn descriptor() -> (&'static DescriptorSet, u32);
     fn to_dynamic(&self) -> DynamicMessage;
-    /// Values of the wrong kind for a field are skipped; generated decoders never produce them.
+    /// Values of the wrong kind for a field are skipped.
+    ///
+    /// Generated decoders never produce them.
     fn from_dynamic(dynamic: DynamicMessage) -> Self;
 
     fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         let mut message = Self::default();
         message.merge(&mut Reader::new(bytes))?;
+
         Ok(message)
     }
 
     fn encode_to_vec(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.encoded_len());
         self.encode(&mut out);
+
         out
     }
 
@@ -30,6 +34,7 @@ pub trait Message: Default {
         let (set, index) = Self::descriptor();
         let mut out = String::new();
         json::write_json(set, index, &self.to_dynamic(), &mut out);
+
         out
     }
 }
@@ -119,10 +124,7 @@ mod tests {
                 Some(Some(Value::U32(seq))) => *seq,
                 _ => 0,
             };
-            Self {
-                seq,
-                unknown_fields: dynamic.unknown_fields,
-            }
+            Self { seq, unknown_fields: dynamic.unknown_fields }
         }
     }
 
@@ -131,10 +133,7 @@ mod tests {
         assert_eq!(Ping::decode(&[]), Ok(Ping::default()));
         assert_eq!(Ping::default().encode_to_vec(), []);
         assert_eq!(Ping::default().to_json(), "{}");
-        let ping = Ping {
-            seq: 150,
-            unknown_fields: UnknownFields::default(),
-        };
+        let ping = Ping { seq: 150, unknown_fields: UnknownFields::default() };
         assert_eq!(Ping::decode(&ping.encode_to_vec()), Ok(ping));
     }
 }

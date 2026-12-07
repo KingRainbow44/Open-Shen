@@ -50,7 +50,9 @@ macro_rules! watcher_type {
 }
 
 watcher_type! {
-    /// Every `TRIGGER_*` name of the 7.1 client and the 7.2 data; codes from the 3.4 enum.
+    /// Every `TRIGGER_*` name of the 7.1 client and the 7.2 data.
+    ///
+    /// Codes from the 3.4 enum.
     pub enum WatcherTriggerType {
         None = Some(0) => "TRIGGER_NONE",
         CombatConfigCommon = Some(1) => "TRIGGER_COMBAT_CONFIG_COMMON",
@@ -785,7 +787,7 @@ watcher_type! {
 }
 
 impl WatcherTriggerType {
-    /// In the 3.4 enum, so an official class may exist for it.
+    /// In the 3.4 enum, so the server may have a class for it.
     pub const fn is_official(self) -> bool {
         self.code().is_some()
     }
@@ -793,10 +795,12 @@ impl WatcherTriggerType {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
-    fn official_codes_match_the_3_4_enum() {
+    fn codes_match_the_3_4_enum() {
         assert_eq!(WatcherTriggerType::FinishQuestAnd.code(), Some(700));
         assert_eq!(WatcherTriggerType::CombatConfigCommon.code(), Some(1));
         assert_eq!(
@@ -807,7 +811,7 @@ mod tests {
 
     #[test]
     fn every_name_round_trips_and_codes_are_unique() {
-        let mut codes = std::collections::BTreeSet::new();
+        let mut codes = BTreeSet::new();
         for &kind in WatcherTriggerType::ALL {
             assert_eq!(
                 WatcherTriggerType::from_excel_name(kind.excel_name()),
@@ -817,6 +821,7 @@ mod tests {
                 assert!(codes.insert(code), "{kind:?} repeats code {code}");
             }
         }
+
         assert_eq!(codes.len(), 383);
     }
 }

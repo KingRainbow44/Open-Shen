@@ -1,4 +1,4 @@
-//! World events into quest triggers and daily progress; the quest's world reads and range intents.
+//! World events into quest triggers and daily progress, and the quest's world reads and intents.
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-gcg")]
@@ -55,12 +55,14 @@ use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::world::{SceneLocation, WorldState, owned_world, owned_world_mut};
 use tracing::debug;
 
-/// Official `getDefaultWorldMainSceneId`: pattern groups live only here.
+/// Pattern groups live only in the main world scene.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(world_reads()));
+
     r.on_player(PlayerPhase::Login, resume_at_rewind_move);
+
     r.on_event(entered_scene);
     r.on_event(left_quest_scene_range);
     r.on_event(gadget_state_changed);
@@ -81,6 +83,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(avatar_skill_started);
     r.on_event(dungeon_settled);
     r.on_event(dungeon_statue_claimed);
+
     r.on_intent(register_scene_range);
     r.on_intent(unregister_scene_range);
 }
@@ -131,29 +134,33 @@ fn world_reads() -> WorldReads {
     }
 }
 
-/// Official `Scene::findEntity` on the player's scene; a gadget off any group reads 0 and 0.
+/// A gadget of the player's scene.
+///
+/// One off any group reads 0 and 0.
 fn talk_gadget(world: &World, player: Entity, entity_id: EntityId) -> Option<(GroupId, ConfigId)> {
     let presence = world.get::<ScenePresence>(player)?;
     let entity = entity_by_id(world, presence.scene, entity_id)?;
     world.get::<Gadget>(entity)?;
 
     let from = world.get::<FromGroup>(entity);
+
     Some(from.map_or((GroupId(0), ConfigId(0)), |from| {
         (from.group_id, from.config_id)
     }))
 }
 
-/// Official `ROLLBACK_QUEST` defers its move while the current avatar is not `LIFE_ALIVE`.
+/// A rollback quest defers its move while the current avatar is not alive.
 fn cur_avatar_dead(world: &World, player: Entity) -> bool {
     let life = current_avatar(world, player).and_then(|avatar| world.get::<Life>(avatar));
     life.is_some_and(|life| life.state != LifeState::Alive)
 }
 
-/// Official `initAndBeginEnterScene` logs in at a pending rollback move of the own world.
+/// Logs in at a pending rollback move, when it is in the player's own world.
 fn resume_at_rewind_move(world: &mut World, player: Entity) {
     let Some(rewind) = take_rewind_move(world, player) else {
         return;
     };
+
     let owner = world.resource::<WorldState>().owner;
     let own = world
         .get::<PlayerUid>(player)
@@ -193,6 +200,7 @@ fn log_in_at_room(world: &mut World, player: Entity, rewind: PendingRewindMove) 
         last_valid_pos: rewind.pos,
         last_valid_rot: rewind.rot,
     };
+
     let Some(mut owned) = owned_world_mut(world) else {
         return;
     };
@@ -203,6 +211,7 @@ fn log_in_at_room(world: &mut World, player: Entity, rewind: PendingRewindMove) 
 fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let (vehicle, _) = riding(world, uid)?;
+
     world.get::<Gadget>(vehicle).map(|gadget| gadget.gadget_id)
 }
 
@@ -222,6 +231,7 @@ pub(super) fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let mut scenes = scripts.0.iter();
     let (&scene_id, _) = scenes.find(|(_, groups)| groups.entries.contains_key(&group_id))?;
+
     Some(scene_id)
 }
 
@@ -229,10 +239,13 @@ fn group_pos(world: &World, group_id: GroupId) -> Option<Vec3> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let mut scenes = scripts.0.values();
     let (_, entry) = scenes.find_map(|groups| groups.entries.get(&group_id))?;
+
     Some(entry.pos)
 }
 
-/// For seam code outside this file; a world without the quest plugin has no `WorldReads`.
+/// For seam code outside this file.
+///
+/// A world without the quest plugin has no `WorldReads`.
 pub(super) fn raise(world: &mut World, player: Entity, quest_trigger: QuestTrigger) {
     if world.contains_resource::<WorldReads>() {
         trigger(world, player, quest_trigger);
@@ -246,13 +259,13 @@ fn to_player(world: &mut World, uid: Uid, quest_trigger: QuestTrigger) {
     trigger(world, player, quest_trigger);
 }
 
-/// Official `Scene::getOwnPlayer`: the world owner hears the scene's group and gadget events.
+/// The world owner hears the scene's group and gadget events.
 fn to_owner(world: &mut World, quest_trigger: QuestTrigger) {
     let owner = world.resource::<WorldOwner>().uid;
     to_player(world, owner, quest_trigger);
 }
 
-/// Official `triggerEnterSceneEvent`: only the owner's own big world, room or home is theirs.
+/// Only the owner's own big world, room or home is theirs.
 fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
     let own = event.owner_uid == event.uid;
     let kind = match event.kind {
@@ -261,31 +274,32 @@ fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
         SceneKind::HomeWorld if own => Entered::MyHomeWorld,
         _ => Entered::Other,
     };
-    QuestTrigger::EnterScene {
-        scene_id: event.scene_id,
-        kind,
-    }
+
+    QuestTrigger::EnterScene { scene_id: event.scene_id, kind }
 }
 
 fn entered_scene(world: &mut World, event: &EnteredScene) {
     to_player(world, event.uid, enter_trigger(event));
+
     if !enters_dungeon(event) {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if let Some(dungeon_id) = cur_dungeon(world, player) {
         trigger(world, player, QuestTrigger::EnterDungeon { dungeon_id });
     }
 }
 
-/// Official `onEnterDungeon`: only an entry of type `ENTER_DUNGEON` into a dungeon scene counts.
+/// Only an entry of type `ENTER_DUNGEON` into a dungeon scene counts.
 fn enters_dungeon(event: &EnteredScene) -> bool {
     event.kind == SceneKind::Dungeon && event.enter_type == EnterType::ENTER_DUNGEON
 }
 
-/// Official `playerSettle`: success finishes the dungeon for each player, anything else fails it.
+/// Success finishes the dungeon for each player, anything else fails it.
 fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     let dungeon_id = event.dungeon_id;
     let settled = match event.result.outcome {
@@ -294,12 +308,13 @@ fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
             QuestTrigger::FailDungeon { dungeon_id }
         }
     };
+
     for player in &event.players {
         to_player(world, player.uid, settled);
     }
 }
 
-/// Official `onDungeonOpenStatue`, to the player whose claim went through.
+/// To the player whose claim went through.
 fn dungeon_statue_claimed(world: &mut World, event: &DungeonStatueClaimed) {
     let dungeon_id = event.dungeon_id;
     to_player(
@@ -309,24 +324,25 @@ fn dungeon_statue_claimed(world: &mut World, event: &DungeonStatueClaimed) {
     );
 }
 
-/// Official `onEvtDoSkillSuccNotify` raises `SkillEvent` for any skill but the normal attack.
+/// Any skill but the normal attack counts.
 fn skill_succeeded(world: &mut World, event: &SkillSucceeded) {
     let data = world.resource::<GameData>().0.clone();
     let depots = world.get::<AvatarDepots>(event.caster);
     if first_skill(data.avatar(), depots) == Some(event.skill_id) {
         return;
     }
+
     let skill_id = event.skill_id;
     to_player(world, event.uid, QuestTrigger::Skill { skill_id });
 }
 
-/// Official `Avatar::getFirstSkillId`: the current depot's first skill.
+/// The current depot's first skill.
 fn first_skill(tables: &AvatarTables, depots: Option<&AvatarDepots>) -> Option<SkillId> {
     let depot = tables.skill_depots.get(depots?.current)?;
     depot.skills.first().copied()
 }
 
-/// Official `AbilityAvatarSkillStartEvent`, to the avatar's owner.
+/// To the avatar's owner.
 fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
     let Some((player, _)) = owner_of(world, event.avatar) else {
         return;
@@ -335,7 +351,7 @@ fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
     trigger(world, player, QuestTrigger::Skill { skill_id });
 }
 
-/// Official `SealBattleEndEvent`, to the battle's starter only.
+/// To the battle's starter only.
 #[cfg(feature = "world-play")]
 fn seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
     let ended = QuestTrigger::SealBattle {
@@ -357,7 +373,7 @@ fn left_quest_scene_range(world: &mut World, event: &LeftQuestSceneRange) {
     to_player(world, event.uid, left);
 }
 
-/// Group gadgets only, as official `isQuestGroupGadgetConfigID` reads group and config.
+/// Group gadgets only, since the trigger names a group and a config.
 fn gadget_state_changed(world: &mut World, event: &GadgetStateChanged) {
     if event.group_id == GroupId(0) {
         return;
@@ -370,71 +386,71 @@ fn gadget_state_changed(world: &mut World, event: &GadgetStateChanged) {
     to_owner(world, changed);
 }
 
-/// Official `Group::internalHandleEvent`: the player of the avatar that set the trigger off.
+/// To the player of the avatar that set the trigger off.
 fn group_trigger_fired(world: &mut World, event: &GroupTriggerFired) {
     let Some(uid) = event.uid else {
         return;
     };
+
     let Some(fired) = fired_trigger(world.resource::<GameData>().0.scene(), event) else {
         return;
     };
     to_player(world, uid, fired);
 }
 
-/// Official `findSceneTriggerId`: contents name the excel id; a trigger without one raises nothing.
+/// The trigger's contents name the excel id.
+///
+/// A trigger without one raises nothing.
 fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<QuestTrigger> {
     let trigger_id = scene.trigger_id(event.scene_id, event.group_id, &event.trigger_name)?;
     Some(QuestTrigger::GroupTrigger { trigger_id })
 }
 
-/// Official `onClearGroupMonster`: the group's id, then the main world's pattern group holding it.
+/// Raises the group's id, then the main world's pattern group holding it.
 fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
-    let cleared = QuestTrigger::GroupCleared {
-        group_id: event.group_id,
-    };
+    let cleared = QuestTrigger::GroupCleared { group_id: event.group_id };
     to_owner(world, cleared);
 
-    let Some(GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    }) = main_world_pattern(world, event.group_id)
+    let Some(GroupOrigin::Pattern { pattern_id, parent_quest }) =
+        main_world_pattern(world, event.group_id)
     else {
         return;
     };
     let parent_quest = MainQuestId(parent_quest);
     to_owner(
         world,
-        QuestTrigger::PatternGroupCleared {
-            pattern_id,
-            parent_quest,
-        },
+        QuestTrigger::PatternGroupCleared { pattern_id, parent_quest },
     );
 }
 
-/// Official `findPatternGroup` on the main world scene, whichever scene cleared the id.
+/// The main world scene's pattern group, whichever scene cleared the id.
 fn main_world_pattern(world: &World, group: GroupId) -> Option<GroupOrigin> {
     let scene = scene_entity(world, MAIN_WORLD_SCENE)?;
     let key = GroupKey { scene, group };
     let found = world.resource::<PatternGroupIndex>().get(key)?;
+
     Some(world.get::<Group>(found)?.origin)
 }
 
-/// Official `Monster::onDie`: `KillMonster` to the killer's player, `MonsterDie` to the owner.
+/// `KillMonster` to the killer's player, `MonsterDie` to the owner.
 fn monster_died(world: &mut World, event: &MonsterDied) {
     let monster_id = event.monster_id;
     if let Some(killer) = event.killer {
         to_player(world, killer, QuestTrigger::KillMonster { monster_id });
     }
+
     to_owner(world, QuestTrigger::MonsterDie { monster_id });
+
     let daily = DailyEvent::Monster {
         monster_id,
         config_id: event.config_id,
         group_id: event.group_id,
     };
+
     daily_to_owner(world, daily);
 }
 
-/// Official `Gadget::onDie`: the scene owner hears every gadget's death by its gadget id.
+/// The scene owner hears every gadget's death by its gadget id.
 fn gadget_died(world: &mut World, event: &GadgetDied) {
     let gadget_id = event.gadget_id;
     to_owner(world, QuestTrigger::GadgetDestroyed { gadget_id });
@@ -443,10 +459,11 @@ fn gadget_died(world: &mut World, event: &GadgetDied) {
         config_id: event.config_id,
         group_id: event.group_id,
     };
+
     daily_to_owner(world, daily);
 }
 
-/// Official `QuestGadgetComp::interact`: only a quest gadget raises it, to its user.
+/// Only a quest gadget raises it, to its user.
 fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     if event.kind != InteractKind::QuestGadget {
         return;
@@ -464,13 +481,15 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     to_player(world, event.uid, QuestTrigger::EnterVehicle { gadget_id });
 }
 
-/// World-gadget's exit hook; it runs inside `exit`, before a leaving rider's save.
+/// World-gadget's exit hook.
+///
+/// It runs inside `exit`, before a leaving rider's save.
 fn vehicle_left(world: &mut World, event: &VehicleExited) {
     let gadget_id = event.gadget_id;
     to_player(world, event.uid, QuestTrigger::LeaveVehicle { gadget_id });
 }
 
-/// Official `PlayerDailyTaskComp`'s scene hooks: the scene owner's commissions count.
+/// The scene owner's commissions count.
 fn daily_to_owner(world: &mut World, event: DailyEvent) {
     let owner = world.resource::<WorldOwner>().uid;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
@@ -479,13 +498,17 @@ fn daily_to_owner(world: &mut World, event: DailyEvent) {
     daily::on_event(world, player, event);
 }
 
-/// The owner's commissions and quests count the chest; the opener earns its encounter points.
+/// The owner's commissions and quests count the chest.
+///
+/// The opener earns its encounter points.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let daily = DailyEvent::Chest {
         config_id: event.config_id,
         group_id: event.group_id,
     };
+
     daily_to_owner(world, daily);
+
     let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -500,7 +523,7 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
     to_owner(world, opened);
 }
 
-/// Official `Group::getCityId` reads the group's block entry area, not the gadget's own.
+/// The group's block entry area, not the gadget's own.
 fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
     let scene = scene_entity(world, scene_id)?;
     world
@@ -520,7 +543,7 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     daily_to_owner(world, daily);
 }
 
-/// Official `onPlayerEnterRegionEvent`; leaving a region accepts nothing.
+/// Leaving a region accepts nothing.
 fn player_entered_region(world: &mut World, event: &PlayerEnteredRegion) {
     if event.movement != RegionMove::Enter {
         return;
@@ -532,14 +555,16 @@ fn player_entered_region(world: &mut World, event: &PlayerEnteredRegion) {
     to_player(world, event.uid, entered);
 }
 
-/// Official `checkCond`'s `PLAYER_ENTER_REGION`: the group active in the player's scene.
+/// The current avatar stands in the region of the group active in the player's scene.
 fn in_group_region(world: &World, player: Entity, group_id: GroupId, config_id: ConfigId) -> bool {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return false;
     };
+
     let Some(group) = find_active_group(world, presence.scene, group_id) else {
         return false;
     };
+
     let (Some(region), Some(avatar)) = (
         member(world, group, MemberKind::Region, config_id),
         current_avatar(world, player),
@@ -557,43 +582,46 @@ fn level_tag_changed(world: &mut World, event: &LevelTagChanged) {
     to_owner(world, QuestTrigger::LevelTag { level_tag });
 }
 
-/// Official `updateGameTimeQuest` on the hour timer; the event's hour alone has no day.
+/// Reads the game minutes, since the event's hour alone has no day.
 fn game_hour_passed(world: &mut World, event: &GameHourPassed) {
     let minutes = game_minutes(world);
     to_player(world, event.owner, QuestTrigger::GameTime { minutes });
 }
 
-/// Official `updateGameTimeQuest` when the time is set.
+/// Raises the new time when it is set.
 fn game_time_changed(world: &mut World, event: &GameTimeChanged) {
     let minutes = event.minutes;
     to_player(world, event.owner, QuestTrigger::GameTime { minutes });
 }
 
-/// No scene and a running transfer both read as nowhere, as official `isNotInSceneRange`.
+/// No scene and a running transfer both read as nowhere.
 fn location(world: &World, player: Entity) -> Option<(SceneId, Vec3)> {
     let presence = world.get::<ScenePresence>(player)?;
     if is_entering(world, player) {
         return None;
     }
     let pos = world.get::<PlayerLocation>(player)?.pos;
+
     Some((presence.scene_id, pos))
 }
 
-/// Official `getCurScene`: an unanswered entry keeps the presence, a goto keeps it throughout.
+/// An unanswered entry keeps the presence, and a goto keeps it throughout.
 fn cur_scene(world: &World, player: Entity) -> Option<SceneId> {
     world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id)
 }
 
-/// Official `getCurLevelTagIdVec`: the owner's level tags that belong to the player's scene.
+/// The owner's level tags that belong to the player's scene.
 fn level_tags(world: &World, player: Entity) -> Vec<u32> {
     let (Some(presence), Some(owned)) = (world.get::<ScenePresence>(player), owned_world(world))
     else {
         return Vec::new();
     };
+
     let data = &world.resource::<GameData>().0;
     let rows = &data.scene().level_tags;
+
     owned
         .level_tags
         .iter()
@@ -605,11 +633,12 @@ fn level_tags(world: &World, player: Entity) -> Vec<u32> {
         .collect()
 }
 
-/// Official reads the active group in the scene the group's script belongs to.
+/// Reads the active group in the scene the group's script belongs to.
 fn group_gadget_state(world: &World, group_id: GroupId, config_id: ConfigId) -> Option<u32> {
     let scene = scene_entity(world, group_scene(world, group_id)?)?;
     let group = find_active_group(world, scene, group_id)?;
     let gadget = member(world, group, MemberKind::Gadget, config_id)?;
+
     gadget_state(world, gadget)
 }
 
@@ -646,14 +675,17 @@ mod tests {
             energy_skill: SkillId(10068),
             ..AvatarSkillDepotRow::default()
         };
+
         let empty = AvatarSkillDepotRow {
             id: SkillDepotId(501),
             ..AvatarSkillDepotRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![empty, wind]).unwrap(),
             ..AvatarTables::default()
         };
+
         let on = |depot| AvatarDepots {
             current: SkillDepotId(depot),
             depots: BTreeMap::new(),
@@ -677,10 +709,7 @@ mod tests {
     #[test]
     fn only_an_enter_dungeon_entry_into_a_dungeon_raises_the_dungeon_content() {
         let raises = |kind, enter_type| {
-            let event = EnteredScene {
-                enter_type,
-                ..entered(kind, 10001)
-            };
+            let event = EnteredScene { enter_type, ..entered(kind, 10001) };
             enters_dungeon(&event)
         };
 
@@ -712,6 +741,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         world.entity_mut(host).insert(rewind);
 
         resume_at_rewind_move(&mut world, host);
@@ -722,10 +752,7 @@ mod tests {
         assert!(saved.resume_at_prev);
         assert!(world.get::<PendingRewindMove>(host).is_none());
 
-        let dungeon = PendingRewindMove {
-            scene_id: SceneId(1001),
-            ..rewind
-        };
+        let dungeon = PendingRewindMove { scene_id: SceneId(1001), ..rewind };
         world
             .entity_mut(host)
             .insert((dungeon, SavedPresence::default()));
@@ -745,16 +772,13 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        let row = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let row = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let rows = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
         let scenes = SceneTables {
             scenes: Table::from_rows("scenes", rows).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(scenes);
         world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -766,11 +790,13 @@ mod tests {
             prev_rot: Vec3::ZERO,
             resume_at_prev: true,
         };
+
         let rewind = PendingRewindMove {
             scene_id: SceneId(1005),
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         world.entity_mut(host).insert((left_at, rewind));
 
         resume_at_rewind_move(&mut world, host);
@@ -784,6 +810,7 @@ mod tests {
         let Ok(Resolved::Here(dest)) = resolve(&world, host, &TransferDest::Resume) else {
             panic!("the login entry did not resolve in this world");
         };
+
         assert_eq!(
             (dest.scene_id, dest.pos, dest.rot),
             (SceneId(1005), rewind.pos, rewind.rot)
@@ -809,12 +836,13 @@ mod tests {
         }
     }
 
-    /// Logs the owner in, saved in Mondstadt with every step live; where the login entry heads.
+    /// Logs the owner in, saved in Mondstadt with every step live, as the login entry heads.
     fn login_entry_with(rewinds: &[Rewind]) -> (SceneId, Vec3) {
         use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldRole};
         use open_shen_player_quest::scripts::{
             AvatarScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
         };
+
         use open_shen_player_quest::{Gate, QuestScripts, force_accept};
         use open_shen_resources::{MainQuestRow, QuestTables, SceneRow, SubQuestRow};
         use open_shen_world_scene::enter::{
@@ -834,11 +862,7 @@ mod tests {
         registrar.persist(LEVEL);
         let registry: Arc<Registry> = Arc::new(registrar.finish().unwrap());
 
-        let row = |id, scene_type| SceneRow {
-            id: SceneId(id),
-            scene_type,
-            ..SceneRow::default()
-        };
+        let row = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
         let scenes = vec![row(3, SceneType::World), row(1005, SceneType::Room)];
         let subs = rewinds.iter().map(|rewind| SubQuestRow {
             id: rewind.step,
@@ -846,10 +870,10 @@ mod tests {
             is_rewind: true,
             ..SubQuestRow::default()
         });
-        let mains = rewinds.iter().map(|rewind| MainQuestRow {
-            id: rewind.main,
-            ..MainQuestRow::default()
-        });
+
+        let mains = rewinds
+            .iter()
+            .map(|rewind| MainQuestRow { id: rewind.main, ..MainQuestRow::default() });
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
@@ -868,28 +892,20 @@ mod tests {
                 name: rewind.step.to_string().into(),
                 placed: None,
             };
-            let avatar = AvatarScript {
-                point,
-                offline_dungeon_id: DungeonId(0),
-            };
-            let script = QuestScript {
-                avatar: Some(avatar),
-                ..QuestScript::default()
-            };
+            let avatar = AvatarScript { point, offline_dungeon_id: DungeonId(0) };
+            let script = QuestScript { avatar: Some(avatar), ..QuestScript::default() };
             let parent = ParentQuestScript {
                 rewind: [(rewind.step, script)].into(),
                 ..ParentQuestScript::default()
             };
             (rewind.main, parent)
         });
+
         let (scripts, _) = QuestScripts::resolve(parents.collect(), |scene_id, name| {
             let rewind = rewinds
                 .iter()
                 .find(|rewind| rewind.scene_id == scene_id && rewind.step.to_string() == name)?;
-            Some(Placement {
-                pos: rewind.pos,
-                rot: Vec3::ZERO,
-            })
+            Some(Placement { pos: rewind.pos, rot: Vec3::ZERO })
         });
 
         let mut world = testing::world(&registry, HOST);
@@ -908,6 +924,7 @@ mod tests {
             cur_scene: Some(SceneId(3)),
             ..SavedPresence::default()
         };
+
         world.entity_mut(host).insert(logged_out);
         let location = SceneLocation {
             pos: mondstadt,
@@ -915,16 +932,16 @@ mod tests {
             last_valid_pos: mondstadt,
             last_valid_rot: Vec3::ZERO,
         };
+
         let mut owned = owned_world_mut(&mut world).unwrap();
         owned.scenes.entry(SceneId(3)).or_default().owner_location = Some(location);
 
         registry.run_player_hooks(&mut world, PlayerPhase::Login, host);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut world, host, login).unwrap();
 
         let dest = world.get::<Entering>(host).unwrap().dest;
+
         (dest.scene_id, dest.pos)
     }
 
@@ -935,7 +952,7 @@ mod tests {
         assert_eq!(entry, (SceneId(1005), ROOM_1005_PLAYER_POS));
     }
 
-    /// Official `tryRollbackAllParentQuest` walks mains in id order; the first move is kept.
+    /// The mains are walked in id order, and the first move is kept.
     #[test]
     fn a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point() {
         let rewind_351 = Vec3::new(2739.658, 194.6, -1711.08);
@@ -958,6 +975,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         let points = [(Arc::from("Q10101BookRoute2"), point)].into();
         world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
         let read = world_reads().dummy_point;
@@ -977,10 +995,12 @@ mod tests {
             group_id: GroupId(133003901),
             trigger_name: "ENTER_REGION_546".to_owned(),
         };
+
         let scene = SceneTables {
             triggers: Table::from_rows("TriggerExcelConfigData.json", vec![row]).unwrap(),
             ..SceneTables::default()
         };
+
         let fired = |name: &str| GroupTriggerFired {
             owner: Uid(10001),
             uid: Some(Uid(10001)),

@@ -951,7 +951,7 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `the_home_pools_default_to_astaps_resource_rows`, `a_bag_override_replaces_only_its_own_store`,
   `a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error`,
   `an_inbox_capacity_above_the_channel_limit_is_a_config_error`,
-  `the_coop_section_defaults_to_the_official_windows_with_the_run_out_refusal_on`,
+  `the_coop_section_defaults_to_the_stock_windows_with_the_run_out_refusal_on`,
   `the_team_section_defaults_to_four_presets_of_twenty_teams`,
   `the_sections_of_unbuilt_owners_load_only_while_empty`.
 - `runtime/clock.rs`: `now_follows_paused_tokio_time`, `instant_at_is_when_now_reaches_that_time`,

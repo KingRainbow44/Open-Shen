@@ -32,6 +32,7 @@ fn on_search(
     let points = points(world, req.offering_id);
     let from = avatar_pos(world, ctx.player);
     let result = pari::search(world, ctx.player, req.offering_id, &points, from);
+
     OfferingPariSearchRsp {
         offering_id: req.offering_id,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -53,14 +54,18 @@ fn on_take_finish_reward(
         Ok(item_list) => rsp.item_list = item_list,
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
-/// The row's hint gadgets in its groups' scripts; a group without a script adds none.
+/// The row's hint gadgets in its groups' scripts.
+///
+/// A group without a script adds none.
 fn points(world: &mut World, offering_id: u32) -> Vec<PariPoint> {
     let Some(row) = pari::row(world, offering_id) else {
         return Vec::new();
     };
+
     // A hint group in no block takes the scene of a listed one; its script still loads.
     let row_scene = row
         .hint_group_id_list
@@ -73,10 +78,12 @@ fn points(world: &mut World, offering_id: u32) -> Vec<PariPoint> {
             debug!("pari {offering_id}: hint group {group} is in no scene");
             continue;
         };
+
         let Ok(script) = load::group_script(world, scene, group) else {
             debug!("pari {offering_id}: hint group {group} has no script");
             continue;
         };
+
         let dead = dead_gadgets(world, scene, group);
         let hints = script
             .gadgets

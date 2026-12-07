@@ -43,9 +43,9 @@ const APPEND_PAUSE_CAP: Duration = Duration::from_secs(30);
 pub(crate) enum Relayed {
     /// Inserted now or by an earlier relay of the same seq.
     Inserted,
-    /// Definitely not inserted; the op parks with this reason.
+    /// Definitely not inserted, so the op parks with this reason.
     Refused(String),
-    /// Maybe not inserted; the cursor holds and a retry relays it again.
+    /// Maybe not inserted, so the cursor holds and a retry relays it again.
     Held(String),
 }
 
@@ -72,6 +72,7 @@ fn send_mail(world: &mut World, mut intent: SendMail) {
     if let Some(request_id) = unsaved_request(world, intent.to, &op) {
         return queue(world, intent.to, op, Some(request_id));
     }
+
     if !intent.mail.items.is_empty() {
         return queue(world, intent.to, op, None);
     }
@@ -110,6 +111,7 @@ fn unsaved_request(world: &mut World, uid: Uid, op: &OfflineOp) -> Option<u64> {
     let mut entity = world.entity_mut(player);
     let ordinal = entity.get::<UnsavedMails>().map_or(0, |sent| sent.0);
     entity.insert(UnsavedMails(ordinal + 1));
+
     Some(unsaved_request_id(ordinal, &op.encode_to_vec()))
 }
 
@@ -125,7 +127,7 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
     }
 }
 
-/// Official `grantRewardsOrSendMail` mails by `addExcelMail`, so a named row sets expiry and star.
+/// Mails by excel row, so a named row sets expiry and star.
 fn overflow_outgoing(
     data: &ResourcePack,
     settings: &MailSettings,
@@ -135,6 +137,7 @@ fn overflow_outgoing(
     for mail in &mut mails {
         template_expiry_and_star(data, mail);
     }
+
     mails
 }
 
@@ -146,6 +149,7 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
         mail: Some(mail),
         ..SendMailReq::default()
     };
+
     match send(&calls, to, &request).await {
         Ok(retcode) if retcode == Retcode::SUCC => {}
         Ok(retcode) => return warn!("mail {title:?} to {to} refused: {}", retcode_name(retcode)),
@@ -160,11 +164,12 @@ async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) 
     }
 }
 
-/// Official `addExcelMail`: the row's `expireDays` unless the sender named one, starred by `isStar`.
+/// The row's `expireDays` unless the sender named one, starred by `isStar`.
 fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
     let MailContent::Template { config_id, .. } = mail.content else {
         return;
     };
+
     let Some(row) = data.drops().mails.get(config_id) else {
         return;
     };
@@ -175,11 +180,12 @@ fn template_expiry_and_star(data: &ResourcePack, mail: &mut OutgoingMail) {
     }
 }
 
-/// Any item-less template mail takes its row's reward; a missing reward row refuses the mail.
+/// Any item-less template mail takes its row's reward, and a missing reward row refuses the mail.
 fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Result<(), RewardError> {
     let MailContent::Template { config_id, .. } = mail.content else {
         return Ok(());
     };
+
     let row = data.drops().mails.get(config_id);
     let reward = row.map_or(RewardId(0), |row| row.reward_id);
     if !mail.items.is_empty() || reward == RewardId(0) {
@@ -201,10 +207,7 @@ fn attach_template_reward(data: &ResourcePack, mail: &mut OutgoingMail) -> Resul
 }
 
 fn send_mail_op(mail: MailBody) -> OfflineOp {
-    let send = SendMailOp {
-        mail: Some(mail),
-        ..SendMailOp::default()
-    };
+    let send = SendMailOp { mail: Some(mail), ..SendMailOp::default() };
     OfflineOp {
         op: Some(offline_op::Op::SendMail(send)),
         ..OfflineOp::default()
@@ -229,6 +232,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
         request_id,
         ..AppendOfflineOpReq::default()
     };
+
     let route = env.broker.route(&dbgate::OFFLINE_OP_APPEND);
     let context = Context::for_player(to);
     let mut tries = 1;
@@ -249,6 +253,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
                 if stopping.is_cancelled() {
                     tries = APPEND_TRIES;
                 }
+
                 pause = (pause * 2).min(APPEND_PAUSE_CAP);
             }
             Err(error) => break error.to_string(),
@@ -266,6 +271,7 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
         Some(offline_op::Op::SendMail(send)) => send.mail.as_ref(),
         _ => None,
     };
+
     let items = mail.map(|mail| mail.items.as_slice()).unwrap_or_default();
     let title = mail.map(title).unwrap_or_default();
     error!("mail {title:?} to {to} lost with its items {items:?}: {failure}");
@@ -285,13 +291,11 @@ fn retryable(error: &BrokerError) -> bool {
 /// Sends a queued `SendMail` op to the recipient's multi partition as that op's seq.
 pub(crate) async fn relay(calls: &ServerCalls, uid: Uid, row: &OfflineOpRow) -> Relayed {
     let mail = match OfflineOp::decode(&row.payload) {
-        Ok(OfflineOp {
-            op: Some(offline_op::Op::SendMail(send)),
-            ..
-        }) => send.mail,
+        Ok(OfflineOp { op: Some(offline_op::Op::SendMail(send)), .. }) => send.mail,
         Ok(op) => return Relayed::Refused(format!("kind 4 carries {:?}", op.op)),
         Err(error) => return Relayed::Refused(format!("payload does not decode: {error}")),
     };
+
     let request = SendMailReq {
         to_uid: uid.0,
         mail,
@@ -324,14 +328,16 @@ pub(crate) fn refetch_here(world: &mut World, uid: Uid) {
     }
 }
 
-/// The generated enum has no lookup by name; its numbers stay below 10 000.
+/// The generated enum has no lookup by name, and its numbers stay below 10 000.
 pub(crate) fn reason_named(name: &str) -> Option<ActionReasonType> {
     (0..10_000)
         .map(ActionReasonType)
         .find(|reason| reason.name() == Some(name))
 }
 
-/// `[game.mail]` as the world resource; `load_config` already refused what this can't read.
+/// `[game.mail]` as the world resource.
+///
+/// `load_config` already refused what this can't read.
 pub(crate) fn settings(section: &MailSection) -> MailSettings {
     let defaults = MailSettings::default();
     let overflow_by_reason = section
@@ -353,6 +359,7 @@ fn first_login_mail(mail: &FirstLoginMail) -> OutgoingMail {
         Some(section) => text(section),
         None => template(mail.template.unwrap_or_default()),
     };
+
     let items = mail
         .items
         .iter()
@@ -383,34 +390,29 @@ fn text(section: &MailTextSection) -> MailContent {
 }
 
 fn template(config_id: u32) -> MailContent {
-    MailContent::Template {
-        config_id,
-        arguments: Vec::new(),
-    }
+    MailContent::Template { config_id, arguments: Vec::new() }
 }
 
-/// Multi's `MailBody`; `expire_days` 0 is the template's or multi's default.
+/// Multi's `MailBody`.
+///
+/// `expire_days` 0 is the template's or multi's default.
 fn mail_body(mail: &OutgoingMail) -> MailBody {
     let content = match &mail.content {
-        MailContent::Template {
-            config_id,
-            arguments,
-        } => mail_body::Content::Template(MailTemplate {
-            config_id: *config_id,
-            arguments: arguments.clone(),
-            ..MailTemplate::default()
-        }),
-        MailContent::Text {
-            title,
-            content,
-            sender,
-        } => mail_body::Content::Text(MailText {
+        MailContent::Template { config_id, arguments } => {
+            mail_body::Content::Template(MailTemplate {
+                config_id: *config_id,
+                arguments: arguments.clone(),
+                ..MailTemplate::default()
+            })
+        }
+        MailContent::Text { title, content, sender } => mail_body::Content::Text(MailText {
             title: title.clone(),
             content: content.clone(),
             sender: sender.clone(),
             ..MailText::default()
         }),
     };
+
     let importance = match mail.importance {
         MailImportance::Normal => ImportanceBin::NORMAL,
         MailImportance::Starred => ImportanceBin::STARRED,
@@ -428,10 +430,7 @@ fn mail_body(mail: &OutgoingMail) -> MailBody {
 }
 
 fn attachment(item: &MailAttachment) -> AttachmentBin {
-    let count = ItemCount {
-        item: item.item,
-        count: item.count,
-    };
+    let count = ItemCount { item: item.item, count: item.count };
     AttachmentBin {
         item: Some(count.into()),
         level: item.level,
@@ -457,10 +456,11 @@ fn unsaved_request_id(ordinal: u64, payload: &[u8]) -> u64 {
     let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
+
     hash.max(1)
 }
 
-/// 036's retcodes no resend can fix; not `PLAYER_NOT_EXIST`, the owner here is just unsaved yet.
+/// Retcodes no resend can fix, not `PLAYER_NOT_EXIST`, as the owner here is just unsaved yet.
 fn refuses(retcode: Retcode) -> bool {
     [
         Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
@@ -493,16 +493,13 @@ mod tests {
     use crate::runtime::testing::{Harness, Multi, until, within};
     use crate::save::offline::tests::{UID, answer_park, grant_op, grant_table, row, state};
 
-    const MAIL_GLUE: Plugin = Plugin {
-        name: "test-mail-glue",
-        api: 1,
-        build: register,
-    };
+    const MAIL_GLUE: Plugin = Plugin { name: "test-mail-glue", api: 1, build: register };
 
     fn mail_registry() -> Registry {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(MAIL_GLUE);
+
         registrar.finish().unwrap()
     }
 
@@ -563,6 +560,7 @@ mod tests {
         let mut harness = harness().await;
         let multi = harness.multi().await;
         log_in(&mut harness, ops).await;
+
         (harness, multi)
     }
 
@@ -572,10 +570,7 @@ mod tests {
     }
 
     fn answered(retcode: Retcode) -> SendMailRsp {
-        SendMailRsp {
-            retcode: retcode.0,
-            ..SendMailRsp::default()
-        }
+        SendMailRsp { retcode: retcode.0, ..SendMailRsp::default() }
     }
 
     async fn reaches(harness: &Harness, expected: (u32, OfflineOpSeq)) {
@@ -604,6 +599,7 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
+
         let body = send.mail.unwrap();
         assert_eq!((body.items.len(), body.expire_days), (2, 7));
         assert_eq!(title(&body), "Welcome");
@@ -614,11 +610,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_keyed_mail_is_appended_under_its_key_also_in_an_unsaved_session() {
         let (mut harness, _multi) = logged_in(&[]).await;
-        let mail = SendKeyedMail {
-            to: Uid(UID),
-            mail: outgoing(&[]),
-            key: 42,
-        };
+        let mail = SendKeyedMail { to: Uid(UID), mail: outgoing(&[]), key: 42 };
 
         push(&harness, mail).await;
 
@@ -634,10 +626,7 @@ mod tests {
         let (mut harness, _multi) = logged_in(&[]).await;
         push(
             &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: outgoing(&[(104_001, 1)]),
-            },
+            SendMail { to: Uid(UID), mail: outgoing(&[(104_001, 1)]) },
         )
         .await;
 
@@ -663,10 +652,7 @@ mod tests {
     fn later_session(cx: &mut crate::runtime::WorldCx<'_>) {
         save_now(cx);
         let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
-        let info = LoginInfo {
-            kind: LoginKind::Fresh,
-            is_new: false,
-        };
+        let info = LoginInfo { kind: LoginKind::Fresh, is_new: false };
         cx.world.entity_mut(player).insert(info);
     }
 
@@ -675,14 +661,7 @@ mod tests {
         let (mut harness, mut multi) = logged_in(&[]).await;
         harness.world(UID).run(later_session).await.unwrap();
 
-        push(
-            &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: outgoing(&[]),
-            },
-        )
-        .await;
+        push(&harness, SendMail { to: Uid(UID), mail: outgoing(&[]) }).await;
 
         let send = multi.next_send().await;
         assert_eq!(send.message.to_uid, UID);
@@ -697,10 +676,7 @@ mod tests {
     async fn an_overflow_of_sixty_item_kinds_appends_two_mails() {
         let (mut harness, _multi) = logged_in(&[]).await;
         let items = (1..=60)
-            .map(|id| ItemCount {
-                item: ItemId(104_000 + id),
-                count: 1,
-            })
+            .map(|id| ItemCount { item: ItemId(104_000 + id), count: 1 })
             .collect();
         let overflow = SendOverflowMail {
             uid: Uid(UID),
@@ -719,8 +695,10 @@ mod tests {
             let Some(offline_op::Op::SendMail(send)) = op.op else {
                 panic!("a SendMail op expected, got {op:?}");
             };
+
             sizes.push(send.mail.unwrap().items.len());
         }
+
         sizes.sort_unstable();
         assert_eq!(sizes, [10, 50]);
         harness.shutdown().await;
@@ -731,10 +709,7 @@ mod tests {
         let (mut harness, _multi) = logged_in(&[]).await;
         let overflow = SendOverflowMail {
             uid: Uid(UID),
-            items: vec![ItemCount {
-                item: ItemId(104_001),
-                count: 1,
-            }],
+            items: vec![ItemCount { item: ItemId(104_001), count: 1 }],
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
             mail_config_id: 0,
@@ -747,6 +722,7 @@ mod tests {
         let Some(offline_op::Op::SendMail(send)) = op.op else {
             panic!("a SendMail op expected, got {op:?}");
         };
+
         let mail = send.mail.unwrap();
         assert_eq!(mail.item_limit_type, 56);
         assert_eq!(mail.reason_type, ActionReasonType::GM.0 as u32);
@@ -758,10 +734,7 @@ mod tests {
         let (mut harness, mut multi) = logged_in(&[]).await;
         push(
             &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: outgoing(&[(104_001, 1)]),
-            },
+            SendMail { to: Uid(UID), mail: outgoing(&[(104_001, 1)]) },
         )
         .await;
 
@@ -774,6 +747,7 @@ mod tests {
             result: AppendResult::APPENDED,
             ..AppendOfflineOpRsp::default()
         };
+
         append.reply(&appended).await.unwrap();
 
         let send = multi.next_send().await;
@@ -853,14 +827,7 @@ mod tests {
         let (mut harness, mut multi) = logged_in(&[]).await;
         let mail = outgoing(&[]);
 
-        push(
-            &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: mail.clone(),
-            },
-        )
-        .await;
+        push(&harness, SendMail { to: Uid(UID), mail: mail.clone() }).await;
 
         let append = harness.dbgate.next_append().await.message;
         let op = send_mail_op(mail_body(&mail));
@@ -875,14 +842,7 @@ mod tests {
         let (mut harness, mut multi) = logged_in(&[]).await;
         harness.world(UID).run(save_now).await.unwrap();
 
-        push(
-            &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: outgoing(&[]),
-            },
-        )
-        .await;
+        push(&harness, SendMail { to: Uid(UID), mail: outgoing(&[]) }).await;
 
         let append = harness.dbgate.next_append().await.message;
         assert_eq!(append.request_id, unsaved_request_id(0, &append.payload));
@@ -895,10 +855,7 @@ mod tests {
         let (mut harness, _multi) = logged_in(&[]).await;
         push(
             &harness,
-            SendMail {
-                to: Uid(UID),
-                mail: outgoing(&[(104_001, 1)]),
-            },
+            SendMail { to: Uid(UID), mail: outgoing(&[(104_001, 1)]) },
         )
         .await;
         let first = harness.dbgate.next_append().await;
@@ -954,10 +911,7 @@ mod tests {
             first_login: vec![FirstLoginMail {
                 text: None,
                 template: Some(1002),
-                items: vec![crate::config::MailItemLine {
-                    item: 201,
-                    count: 1600,
-                }],
+                items: vec![crate::config::MailItemLine { item: 201, count: 1600 }],
                 expire_days: None,
             }],
             overflow_by_reason: [("GACHA".to_owned(), 1001)].into(),
@@ -984,14 +938,12 @@ mod tests {
             expire_days: 3,
             is_star: id == STARRED_TEMPLATE,
         });
+
         let rewards = rewards.iter().map(|&(id, lines)| RewardRow {
             reward_id: RewardId(id),
             reward_item_list: lines
                 .iter()
-                .map(|&(item, count)| ItemCount {
-                    item: ItemId(item),
-                    count,
-                })
+                .map(|&(item, count)| ItemCount { item: ItemId(item), count })
                 .collect(),
         });
 
@@ -1001,14 +953,12 @@ mod tests {
             rewards: Table::from_rows("rewards", rewards.collect()).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
     fn templated(config_id: u32, items: &[(u32, u32)]) -> OutgoingMail {
-        OutgoingMail {
-            content: template(config_id),
-            ..outgoing(items)
-        }
+        OutgoingMail { content: template(config_id), ..outgoing(items) }
     }
 
     fn counted(mail: &OutgoingMail) -> Vec<(u32, u32)> {
@@ -1064,10 +1014,7 @@ mod tests {
     #[test]
     fn a_template_mail_takes_its_rows_expiry_and_star() {
         let pack = reward_pack(&[(84, 0), (STARRED_TEMPLATE, 0)], &[]);
-        let mut plain = OutgoingMail {
-            expire_days: None,
-            ..templated(84, &[])
-        };
+        let mut plain = OutgoingMail { expire_days: None, ..templated(84, &[]) };
         let mut starred = OutgoingMail {
             expire_days: None,
             ..templated(STARRED_TEMPLATE, &[])
@@ -1091,10 +1038,7 @@ mod tests {
         let pack = reward_pack(&[(STARRED_TEMPLATE, 0)], &[]);
         let overflow = SendOverflowMail {
             uid: Uid(UID),
-            items: vec![ItemCount {
-                item: ItemId(104_001),
-                count: 1,
-            }],
+            items: vec![ItemCount { item: ItemId(104_001), count: 1 }],
             reason: ActionReasonType::GM,
             item_limit: ItemLimitType::NONE,
             mail_config_id: STARRED_TEMPLATE,
@@ -1113,14 +1057,8 @@ mod tests {
     fn a_named_expiry_or_an_unknown_template_keeps_what_was_sent() {
         let pack = reward_pack(&[(84, 0)], &[]);
         let mut named = templated(84, &[]);
-        let mut unknown = OutgoingMail {
-            expire_days: None,
-            ..templated(2, &[])
-        };
-        let mut text = OutgoingMail {
-            expire_days: None,
-            ..outgoing(&[])
-        };
+        let mut unknown = OutgoingMail { expire_days: None, ..templated(2, &[]) };
+        let mut text = OutgoingMail { expire_days: None, ..outgoing(&[]) };
 
         template_expiry_and_star(&pack, &mut named);
         template_expiry_and_star(&pack, &mut unknown);

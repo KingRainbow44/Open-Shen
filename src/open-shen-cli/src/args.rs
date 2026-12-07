@@ -568,7 +568,9 @@ fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
         .map_err(|error| format!("{text:?} is not RFC 3339: {error}"))
 }
 
-/// `KIND:P,...`, as in `3:20,1`; `KIND:` takes no params.
+/// `KIND:P,...`, as in `3:20,1`.
+///
+/// `KIND:` takes no params.
 fn parse_condition(text: &str) -> Result<ConditionArg, String> {
     let malformed = || format!("{text:?} is not KIND:P,...");
     let (kind, params) = text.split_once(':').ok_or_else(malformed)?;
@@ -583,7 +585,9 @@ fn parse_condition(text: &str) -> Result<ConditionArg, String> {
     Ok(ConditionArg { kind, params })
 }
 
-/// `<Message>.<field>=<number>`; the message is everything before the last dot.
+/// `<Message>.<field>=<number>`.
+///
+/// The message is everything before the last dot.
 fn parse_remap(text: &str) -> Result<RemapArg, String> {
     let malformed = || format!("{text:?} is not <Message>.<field>=<number>");
     let (path, number) = text.split_once('=').ok_or_else(malformed)?;
@@ -591,6 +595,7 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
     if message.is_empty() || field.is_empty() {
         return Err(malformed());
     }
+
     let number = number.parse().map_err(|_| malformed())?;
 
     Ok(RemapArg {
@@ -600,12 +605,15 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
     })
 }
 
-/// A token sent over plain `http://` must not leave the host; userinfo would hide the real host.
+/// A token sent over plain `http://` must not leave the host.
+///
+/// Userinfo would hide the real host.
 pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
     let uri: Uri = endpoint
         .parse()
         .map_err(|error| format!("endpoint {endpoint}: {error}"))?;
     let authority = uri.authority().map(Authority::as_str).unwrap_or_default();
+
     if authority.contains('@') {
         return Err(format!("endpoint {endpoint} carries userinfo"));
     }
@@ -665,11 +673,8 @@ mod tests {
 
     #[test]
     fn give_parses_uid_item_and_default_count() {
-        let Command::Player(PlayerCommand::Give {
-            uid,
-            item_id,
-            count,
-        }) = parse(&["player", "give", "100000001", "202"]).command
+        let Command::Player(PlayerCommand::Give { uid, item_id, count }) =
+            parse(&["player", "give", "100000001", "202"]).command
         else {
             panic!("not a give");
         };
@@ -693,14 +698,8 @@ mod tests {
             panic!("not a mail");
         };
         let expected = [
-            ItemArg {
-                item_id: 202,
-                count: 1000,
-            },
-            ItemArg {
-                item_id: 104_003,
-                count: 5,
-            },
+            ItemArg { item_id: 202, count: 1000 },
+            ItemArg { item_id: 104_003, count: 5 },
         ];
         assert_eq!(items, expected);
         assert!(parse_item("202").is_err());
@@ -712,9 +711,7 @@ mod tests {
         let limit_of = |extra: &[&str]| {
             let mail = ["player", "mail", "100000001", "Hi", "Welcome"];
             let args: Vec<&str> = mail.iter().chain(extra).copied().collect();
-            let Command::Player(PlayerCommand::Mail {
-                item_limit_type, ..
-            }) = parse(&args).command
+            let Command::Player(PlayerCommand::Mail { item_limit_type, .. }) = parse(&args).command
             else {
                 panic!("not a mail");
             };
@@ -746,12 +743,8 @@ mod tests {
     #[test]
     fn quest_parses_uid_action_id_and_force() {
         let args = ["player", "quest", "100000001", "accept", "35501", "--force"];
-        let Command::Player(PlayerCommand::Quest {
-            uid,
-            action,
-            quest_id,
-            force,
-        }) = parse(&args).command
+        let Command::Player(PlayerCommand::Quest { uid, action, quest_id, force }) =
+            parse(&args).command
         else {
             panic!("not a quest");
         };
@@ -782,11 +775,8 @@ mod tests {
     #[test]
     fn recharge_parses_uid_kind_and_config_id() {
         let args = ["player", "recharge", "100000001", "card", "101"];
-        let Command::Player(PlayerCommand::Recharge {
-            uid,
-            kind,
-            config_id,
-        }) = parse(&args).command
+        let Command::Player(PlayerCommand::Recharge { uid, kind, config_id }) =
+            parse(&args).command
         else {
             panic!("not a recharge");
         };
@@ -799,9 +789,7 @@ mod tests {
     #[test]
     fn recharge_battle_pass_needs_no_config_id_and_the_others_do() {
         let args = ["player", "recharge", "100000001", "battle-pass"];
-        let Command::Player(PlayerCommand::Recharge {
-            kind, config_id, ..
-        }) = parse(&args).command
+        let Command::Player(PlayerCommand::Recharge { kind, config_id, .. }) = parse(&args).command
         else {
             panic!("not a recharge");
         };
@@ -903,13 +891,8 @@ mod tests {
             "--allow-ip",
             "10.0.0.1",
         ];
-        let Command::Maintenance(MaintenanceCommand::Set {
-            region,
-            begin,
-            end,
-            allow_ips,
-            ..
-        }) = parse(&args).command
+        let Command::Maintenance(MaintenanceCommand::Set { region, begin, end, allow_ips, .. }) =
+            parse(&args).command
         else {
             panic!("not a maintenance set");
         };
@@ -937,26 +920,15 @@ mod tests {
             "7:",
         ];
         let Command::Activity(ActivityCommand::Calendar(CalendarCommand::Set(
-            CalendarSet::Activity {
-                schedule_id,
-                activity_id,
-                conditions,
-                ..
-            },
+            CalendarSet::Activity { schedule_id, activity_id, conditions, .. },
         ))) = parse(&args).command
         else {
             panic!("not a calendar set");
         };
         assert_eq!((schedule_id, activity_id), (5_072_001, 5072));
         let expected = [
-            ConditionArg {
-                kind: 3,
-                params: vec![20, 1],
-            },
-            ConditionArg {
-                kind: 7,
-                params: Vec::new(),
-            },
+            ConditionArg { kind: 3, params: vec![20, 1] },
+            ConditionArg { kind: 7, params: Vec::new() },
         ];
         assert_eq!(conditions, expected);
         assert!(parse_condition("3").is_err());
@@ -1010,12 +982,8 @@ mod tests {
             "Traveler",
             "pass",
         ];
-        let Command::Player(PlayerCommand::AuditResult {
-            uid,
-            kind,
-            content,
-            verdict,
-        }) = parse(&args).command
+        let Command::Player(PlayerCommand::AuditResult { uid, kind, content, verdict }) =
+            parse(&args).command
         else {
             panic!("not an audit result");
         };
@@ -1044,18 +1012,13 @@ mod tests {
             "ip-black-list",
         ];
 
-        let Command::Player(PlayerCommand::RenameAuditResult {
-            uid,
-            rename_id,
-            name,
-            verdict,
-        }) = parse(&verdict).command
+        let Command::Player(PlayerCommand::RenameAuditResult { uid, rename_id, name, verdict }) =
+            parse(&verdict).command
         else {
             panic!("not a rename audit result");
         };
-        let Command::Player(PlayerCommand::RenameReset {
-            avatar_id, reason, ..
-        }) = parse(&reset).command
+        let Command::Player(PlayerCommand::RenameReset { avatar_id, reason, .. }) =
+            parse(&reset).command
         else {
             panic!("not a rename reset");
         };
@@ -1105,9 +1068,7 @@ mod tests {
             "--expected-version",
             "4",
         ];
-        let Command::Player(PlayerCommand::Import {
-            expected_version, ..
-        }) = parse(&args).command
+        let Command::Player(PlayerCommand::Import { expected_version, .. }) = parse(&args).command
         else {
             panic!("not an import");
         };

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-/// Official gate's receive count: a window opens on its first frame and is judged at its end.
+/// A window opens on the first frame and is judged at its end.
 pub(crate) struct RateWindow {
     window: Duration,
     max_frames: u32,
@@ -18,15 +18,12 @@ pub(crate) struct Judged {
 
 impl RateWindow {
     pub fn new(window: Duration, max_frames: u32) -> Self {
-        Self {
-            window,
-            max_frames,
-            start: None,
-            frames: 0,
-        }
+        Self { window, max_frames, start: None, frames: 0 }
     }
 
-    /// Counts one frame; `Some` when it closes a window, a flood over `max_frames` pro-rated.
+    /// Counts one frame against the window.
+    ///
+    /// `Some` when it closes a window, a flood over `max_frames` pro-rated.
     pub fn hit(&mut self, now: Instant) -> Option<Judged> {
         self.frames = self.frames.saturating_add(1);
         let Some(start) = self.start else {
@@ -43,16 +40,12 @@ impl RateWindow {
         let frames = std::mem::take(&mut self.frames);
         let allowed = elapsed.as_millis() * u128::from(self.max_frames) / window_ms;
         let flood = u128::from(frames) > allowed;
-        // Official keeps the old start after a flood, so the next frame closes a window at once.
+        // The old start stays after a flood, so the next frame closes a window at once.
         if !flood {
             self.start = Some(now);
         }
 
-        Some(Judged {
-            frames,
-            elapsed,
-            flood,
-        })
+        Some(Judged { frames, elapsed, flood })
     }
 }
 

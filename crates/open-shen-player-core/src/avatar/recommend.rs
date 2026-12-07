@@ -1,4 +1,4 @@
-//! The recommendation requests, from `Server/GameplayRecommendation.json` as official 3.4's.
+//! The recommendation requests, from `Server/GameplayRecommendation.json`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::get_gameplay_recommendation_req::Detail as Request;
@@ -43,6 +43,7 @@ fn reliquary_answer(
         element_type: req.element_type,
         ..Default::default()
     };
+
     let Some(row) = data.avatar().recommendations.get(req.avatar_id) else {
         return rsp;
     };
@@ -85,7 +86,9 @@ pub(crate) fn on_get_gameplay_recommendation(
     recommendation(&world.resource::<GameData>().0, &req)
 }
 
-/// The guide opens only on a `SUCC` list; a refused entry falls back to the client's skill order.
+/// The guide opens only on a `SUCC` list.
+///
+/// A refused entry falls back to the client's skill order.
 pub(crate) fn on_batch_get_gameplay_recommendation(
     world: &mut World,
     _: &HandlerCtx,
@@ -112,7 +115,7 @@ fn batch_answer(
     }
 }
 
-/// Official `onGetGameplayRecommendationReq`: an avatar without a row is `AVATAR_ID_ERROR`.
+/// An avatar without a row is `AVATAR_ID_ERROR`.
 fn recommendation(
     data: &ResourcePack,
     req: &GetGameplayRecommendationReq,
@@ -122,6 +125,7 @@ fn recommendation(
         r#type: req.r#type,
         ..Default::default()
     };
+
     let Some(row) = data.avatar().recommendations.get(req.avatar_id) else {
         rsp.retcode = Retcode::AVATAR_ID_ERROR.0;
         return rsp;
@@ -178,6 +182,7 @@ fn recommendation(
         }
         None => rsp.retcode = -1,
     }
+
     rsp
 }
 
@@ -208,7 +213,7 @@ fn weapons(row: &GameplayRecommendationRow, element: u32) -> Vec<GameplayRecomme
         .collect()
 }
 
-/// Official `composeGameplayRecommendationReliquaryMainPropDataList`, in config order.
+/// The main props in config order.
 fn main_props(
     slots: &[RecommendedMainProps],
     element: u32,
@@ -245,10 +250,7 @@ mod tests {
     use crate::basic::testing::{AETHER, OTHER_AVATAR, test_pack};
 
     fn skill_req(avatar_id: u32, skill_depot_id: u32) -> GetGameplayRecommendationReq {
-        let skill = GameplayRecommendationSkillRequest {
-            skill_depot_id,
-            ..Default::default()
-        };
+        let skill = GameplayRecommendationSkillRequest { skill_depot_id, ..Default::default() };
         GetGameplayRecommendationReq {
             avatar_id,
             r#type: 3,
@@ -276,11 +278,7 @@ mod tests {
     }
 
     fn weapon(use_weapon_id: u32, weapon_tier: WeaponTier) -> GameplayRecommendationWeaponData {
-        GameplayRecommendationWeaponData {
-            weapon_tier,
-            use_weapon_id,
-            ..Default::default()
-        }
+        GameplayRecommendationWeaponData { weapon_tier, use_weapon_id, ..Default::default() }
     }
 
     fn share(main_prop_id: u32, permillage: u32) -> GameplayRecommendationReliquaryMainPropData {
@@ -310,17 +308,20 @@ mod tests {
             r#type: 3,
             ..Default::default()
         };
+
         let skills = GameplayRecommendationSkillResponse {
             skill_id_list: vec![3, 1, 2],
             skill_depot_id: 9901,
             ..Default::default()
         };
+
         let recommended = GetGameplayRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             r#type: 3,
             detail: Some(Response::SkillResponse(skills)),
             ..Default::default()
         };
+
         let expected = BatchGetGameplayRecommendationRsp {
             rsp_list: vec![refused, recommended],
             option_flag: true,
@@ -330,6 +331,7 @@ mod tests {
             avatar_id: AETHER.0,
             ..Default::default()
         };
+
         assert_eq!(rsp, expected);
     }
 
@@ -337,10 +339,8 @@ mod tests {
     fn a_depot_or_slot_without_config_answers_succ_with_nothing() {
         let rsp = recommendation(&test_pack(), &skill_req(OTHER_AVATAR.0, 9902));
 
-        let empty = GameplayRecommendationSkillResponse {
-            skill_depot_id: 9902,
-            ..Default::default()
-        };
+        let empty =
+            GameplayRecommendationSkillResponse { skill_depot_id: 9902, ..Default::default() };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.detail, Some(Response::SkillResponse(empty)));
     }
@@ -348,15 +348,13 @@ mod tests {
     #[test]
     fn a_slot_answers_its_main_props_plain_or_for_its_element() {
         let data = test_pack();
-        let plain = GameplayRecommendationReliquaryRequest {
-            equip_type: 4,
-            ..Default::default()
-        };
+        let plain = GameplayRecommendationReliquaryRequest { equip_type: 4, ..Default::default() };
         let element = GameplayRecommendationElementReliquaryRequest {
             equip_type: 4,
             element_type: 7,
             ..Default::default()
         };
+
         let req = |detail| GetGameplayRecommendationReq {
             avatar_id: OTHER_AVATAR.0,
             detail: Some(detail),
@@ -371,6 +369,7 @@ mod tests {
             equip_type: 4,
             ..Default::default()
         };
+
         assert_eq!(plain.detail, Some(Response::ReliquaryResponse(sands)));
         let elemental = GameplayRecommendationElementReliquaryResponse {
             main_prop_data_list: vec![share(10007, 1000)],
@@ -378,6 +377,7 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let expected = Some(Response::ElementReliquaryResponse(elemental));
         assert_eq!(element.detail, expected);
     }
@@ -385,10 +385,8 @@ mod tests {
     #[test]
     fn the_character_screen_gets_each_slots_main_props_plain_or_for_its_element() {
         let data = test_pack();
-        let plain = GetReliquaryRecommendationReq {
-            avatar_id: OTHER_AVATAR.0,
-            ..Default::default()
-        };
+        let plain =
+            GetReliquaryRecommendationReq { avatar_id: OTHER_AVATAR.0, ..Default::default() };
         let element = GetReliquaryRecommendationReq {
             avatar_id: OTHER_AVATAR.0,
             element_type: 7,
@@ -403,11 +401,13 @@ mod tests {
             equip_type: 4,
             ..Default::default()
         };
+
         let expected = GetReliquaryRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             reliquary_response_list: vec![sands],
             ..Default::default()
         };
+
         assert_eq!(plain, expected);
         let elemental = GameplayRecommendationElementReliquaryResponse {
             main_prop_data_list: vec![share(10007, 1000)],
@@ -415,12 +415,14 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let expected = GetReliquaryRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             element_type: 7,
             element_reliquary_response_list: vec![elemental],
             ..Default::default()
         };
+
         assert_eq!(element, expected);
     }
 
@@ -460,6 +462,7 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let element_sets = Response::ElementReliquarySetResponse(element_sets);
         assert_eq!(element, rsp(element_sets));
     }
@@ -467,10 +470,8 @@ mod tests {
     #[test]
     fn the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element() {
         let data = test_pack();
-        let element = GameplayRecommendationElementWeaponRequest {
-            element_type: 7,
-            ..Default::default()
-        };
+        let element =
+            GameplayRecommendationElementWeaponRequest { element_type: 7, ..Default::default() };
 
         let plain = recommendation(&data, &req(Request::WeaponRequest(Default::default())));
         let element = recommendation(&data, &req(Request::ElementWeaponRequest(element)));
@@ -482,12 +483,14 @@ mod tests {
             ],
             ..Default::default()
         };
+
         assert_eq!(plain, rsp(Response::WeaponResponse(weapons)));
         let element_weapons = GameplayRecommendationElementWeaponResponse {
             weapon_list: vec![weapon(11401, WeaponTier::WeaponTier_MID)],
             element_type: 7,
             ..Default::default()
         };
+
         assert_eq!(
             element,
             rsp(Response::ElementWeaponResponse(element_weapons))
@@ -496,10 +499,7 @@ mod tests {
 
     #[test]
     fn a_request_without_a_detail_is_refused_with_minus_one() {
-        let req = GetGameplayRecommendationReq {
-            avatar_id: OTHER_AVATAR.0,
-            ..Default::default()
-        };
+        let req = GetGameplayRecommendationReq { avatar_id: OTHER_AVATAR.0, ..Default::default() };
 
         assert_eq!(recommendation(&test_pack(), &req).retcode, -1);
     }

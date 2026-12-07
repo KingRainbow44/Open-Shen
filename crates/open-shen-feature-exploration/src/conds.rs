@@ -16,7 +16,7 @@ pub(crate) fn register(world: &mut World) {
     );
 }
 
-/// Params are `[offering_id, level]`, official `OPEN_STATE_OFFERING_LEVEL`.
+/// Params are `[offering_id, level]`.
 fn offering_level(world: &World, player: Entity, [offering_id, level]: [u32; 2]) -> bool {
     offering::level(world, player, offering_id) >= level
 }
@@ -26,7 +26,7 @@ fn city_reputation_level(world: &World, player: Entity, [city, level]: [u32; 2])
     reputation::level(world, player, CityId(city)).is_some_and(|current| current >= level)
 }
 
-/// Params are `[city_id, count]`, recovered: 7.2's one use reads city 6 and one tribe.
+/// Params are `[city_id, count]`.
 fn tribal_finish_num(world: &World, player: Entity, [city, count]: [u32; 2]) -> bool {
     tribal::finish_num(world, player, CityId(city)) >= count
 }

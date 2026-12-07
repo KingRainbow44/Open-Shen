@@ -1,4 +1,4 @@
-//! `QuestTransmitReq`: a quest's transmit point, after official 3.4 `onQuestTransmitReq`.
+//! `QuestTransmitReq`: teleports the player to a quest's transmit point.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::scripts::{ScriptPoint, TransmitPointScript};
@@ -67,14 +67,16 @@ fn transmit(
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
     };
+
     let current = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id);
     entered_scene(&at, current).map_err(Refusal::Fail)?;
 
-    // Official `jumpToScene` skips `isInTransfer`; 7.2 can leave a same-scene jump unanswered.
+    // Replaces a running transfer: the 7.2 client can leave a same-scene jump unanswered.
     begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit)
         .map_err(Refusal::Transfer)?;
+
     Ok(())
 }
 
@@ -87,10 +89,13 @@ fn running_parent(
     if state != Some(ParentQuestState::None) {
         return Err("parent not running");
     }
+
     Ok(main)
 }
 
-/// Official reuses the current scene only by id, and never creates a dungeon scene here.
+/// A dungeon scene is reused only when it is the current one.
+///
+/// None is created here.
 fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'static str> {
     if dest.kind == SceneKind::Dungeon && current != Some(dest.scene_id) {
         return Err("dungeon scene not entered");
@@ -99,7 +104,9 @@ fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'s
     Ok(())
 }
 
-/// The pose resolved at load; a `[3_340100040:x,y,z,...]` name is no dummy point to look up.
+/// The pose resolved at load.
+///
+/// A `[3_340100040:x,y,z,...]` name is no dummy point to look up.
 fn destination(point: &ScriptPoint) -> Option<TransferDest> {
     let placed = point.placed?;
     Some(TransferDest::Pos {
@@ -109,7 +116,7 @@ fn destination(point: &ScriptPoint) -> Option<TransferDest> {
     })
 }
 
-/// Official `findTransmitPointConfig` looks in `quest_data` only, never in `rewind_data`.
+/// Looks in `quest_data` only, never in `rewind_data`.
 fn transmit_point(
     scripts: &QuestScripts,
     main: MainQuestId,
@@ -172,6 +179,7 @@ mod tests {
             quest: BTreeMap::from([(FIGHT, fight), (QuestId(35723), QuestScript::default())]),
             ..ParentQuestScript::default()
         };
+
         QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None).0
     }
 
@@ -213,6 +221,7 @@ mod tests {
             pos: Vec3::new(3231.22, 483.676, 4261.957),
             rot: Vec3::new(0.0, 60.481, 0.0),
         };
+
         let mut point = ScriptPoint {
             scene_id: SceneId(3),
             name: "[3_340100040:3231.220,483.676,4261.957,0.000,60.481,0.000]".into(),
@@ -224,6 +233,7 @@ mod tests {
             pos: placement.pos,
             rot: Some(placement.rot),
         };
+
         assert_eq!(destination(&point), Some(placed));
         point.placed = None;
         assert_eq!(destination(&point), None);
@@ -251,6 +261,7 @@ mod tests {
             rot: Vec3::ZERO,
             dungeon: None,
         };
+
         let dungeon = dest(20134, SceneKind::Dungeon);
         let big_world = dest(3, SceneKind::BigWorld);
 

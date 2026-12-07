@@ -18,6 +18,7 @@ impl PgStore {
             .connect(&config.url)
             .await?;
         let applied = migrate(&MIGRATOR, &mut *pool.acquire().await?).await?;
+
         Ok((Self { pool }, applied))
     }
 }

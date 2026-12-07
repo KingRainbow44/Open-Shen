@@ -1,4 +1,4 @@
-//! Official `DungeonFightStatistic`: a scene's hit, kill and skill sums per avatar.
+//! A scene's hit, kill and skill sums per avatar.
 
 use std::collections::BTreeMap;
 
@@ -16,10 +16,10 @@ use crate::kill::{MAX_OWNER_HOPS, gadget_owner};
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct DungeonFightStatistic {
     pub kills: BTreeMap<AvatarId, u32>,
-    /// Official `max_single_damage_pair`: the avatar of the highest hit on a monster, truncated.
+    /// The avatar of the highest hit on a monster, damage truncated.
     pub highest_hit: (AvatarId, u32),
     pub damage_taken: BTreeMap<AvatarId, f32>,
-    /// Official `normal_skill_count_map`: the depot's `skills[1]`, the elemental skill.
+    /// Casts of the depot's `skills[1]`, the elemental skill.
     pub normal_skills: BTreeMap<AvatarId, u32>,
     pub bursts: BTreeMap<AvatarId, u32>,
 }
@@ -31,7 +31,7 @@ impl DungeonFightStatistic {
         }
     }
 
-    /// Official compares against the kept value as a float and keeps the truncated damage.
+    /// A hit is compared with the kept truncated value as a float.
     pub(crate) fn add_damage_dealt(&mut self, avatar: AvatarId, reason: HpReason, damage: f32) {
         if counts(reason) && damage > self.highest_hit.1 as f32 {
             self.highest_hit = (avatar, damage as u32);
@@ -42,7 +42,7 @@ impl DungeonFightStatistic {
         *self.kills.entry(avatar).or_default() += 1;
     }
 
-    /// Official `initSkillDepot` types: the energy skill is a burst, `skills[1]` a normal skill.
+    /// The energy skill counts as a burst, `skills[1]` as a normal skill.
     pub(crate) fn add_skill(
         &mut self,
         avatar: AvatarId,
@@ -60,7 +60,7 @@ impl DungeonFightStatistic {
     }
 }
 
-/// Official `onCreatureHurt` counts only `CHANGE_HP_SUB_AVATAR` and `CHANGE_HP_SUB_MONSTER`.
+/// Only HP lost to an avatar or a monster counts.
 fn counts(reason: HpReason) -> bool {
     matches!(reason, HpReason::SubAvatar | HpReason::SubMonster)
 }
@@ -71,14 +71,16 @@ enum Counted {
     Dealt(AvatarId),
 }
 
-/// Official `DungeonScene::onCreatureHurt`'s statistic, after the hit's `doHurt`.
+/// Adds an applied hit to the scene's statistic, when the scene keeps one.
 pub(crate) fn on_hurt(world: &mut World, hit: &AcceptedHit) {
     let Some(scene) = world.get::<InScene>(hit.defender).map(|at| at.scene) else {
         return;
     };
+
     let Some(counted) = counted_hit(world, hit) else {
         return;
     };
+
     let Some(mut statistic) = world.get_mut::<DungeonFightStatistic>(scene) else {
         return;
     };
@@ -97,7 +99,7 @@ fn counted_hit(world: &World, hit: &AcceptedHit) -> Option<Counted> {
     }
 }
 
-/// Official `onMonsterDie`'s statistic: a kill by an avatar, or by a gadget it tops.
+/// Counts a monster kill by an avatar, or by a gadget it owns.
 pub(crate) fn on_killed(world: &mut World, scene: Entity, killed: Entity, killer: Option<Entity>) {
     let monster = world.get::<EntityKind>(killed) == Some(&EntityKind(EntityCategory::Monster));
     let avatar = killer.and_then(|killer| attacking_avatar(world, killer));
@@ -108,20 +110,23 @@ pub(crate) fn on_killed(world: &mut World, scene: Entity, killed: Entity, killer
     }
 }
 
-/// Official `onSkillEvent`'s statistic: the caster's skill typed by its depot.
+/// Counts the caster's skill by its slot in the avatar's depot.
 pub(crate) fn on_skill(world: &mut World, scene: Entity, caster: Entity, skill: SkillId) {
     if world.get::<DungeonFightStatistic>(scene).is_none() {
         return;
     }
+
     let Some(avatar) = avatar_id(world, caster) else {
         return;
     };
+
     let Some(depot) = world
         .get::<AvatarSceneInfo>(caster)
         .map(|info| info.0.skill_depot_id)
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().skill_depots.get(SkillDepotId(depot)) else {
         return;
@@ -136,7 +141,7 @@ fn avatar_id(world: &World, entity: Entity) -> Option<AvatarId> {
     world.get::<Avatar>(entity).map(|avatar| avatar.avatar_id)
 }
 
-/// Official: the attacker as an avatar, else its top owner as one.
+/// The attacker as an avatar, else its top owner as one.
 fn attacking_avatar(world: &World, attacker: Entity) -> Option<AvatarId> {
     if let Some(avatar) = avatar_id(world, attacker) {
         return Some(avatar);
@@ -149,6 +154,7 @@ fn attacking_avatar(world: &World, attacker: Entity) -> Option<AvatarId> {
             None => return avatar_id(world, top),
         }
     }
+
     None
 }
 
@@ -218,6 +224,7 @@ mod tests {
             .world
             .entity_mut(stage)
             .insert(DungeonFightStatistic::default());
+
         (scene, avatar, monster)
     }
 
@@ -259,7 +266,6 @@ mod tests {
     #[test]
     fn a_monster_killed_by_an_avatar_counts_a_kill() {
         let (mut scene, avatar, monster) = counting_scene();
-
         hit(&mut scene, avatar, monster, HpReason::SubAvatar, 600.0);
 
         assert_eq!(statistic(&scene).kills, BTreeMap::from([(AVATAR_ID, 1)]));

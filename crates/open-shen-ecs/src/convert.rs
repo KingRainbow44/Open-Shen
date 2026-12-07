@@ -2,12 +2,7 @@ use open_shen_proto::game::Vector;
 use open_shen_types::Vec3;
 
 pub fn to_vector(v: Vec3) -> Vector {
-    Vector {
-        x: v.x,
-        y: v.y,
-        z: v.z,
-        ..Default::default()
-    }
+    Vector { x: v.x, y: v.y, z: v.z, ..Default::default() }
 }
 
 pub fn from_vector(v: &Vector) -> Vec3 {

@@ -27,7 +27,7 @@ impl Ret for i64 {
     }
 }
 
-/// Official `void` functions: scripts get nothing back, failed or not.
+/// `void` functions: scripts get nothing back, failed or not.
 impl Ret for () {
     fn failure() -> Self {}
 }
@@ -38,7 +38,9 @@ impl Ret for bool {
     }
 }
 
-/// Fails with 0.0 as `GetRegionalPlayVarValue` does; `GetGadgetHpPercent` fails with -1.0.
+/// Fails with 0.0 as `GetRegionalPlayVarValue` does.
+///
+/// `GetGadgetHpPercent` fails with -1.0.
 impl Ret for f32 {
     fn failure() -> Self {
         0.0
@@ -57,7 +59,7 @@ impl<T> Ret for Vec<T> {
     }
 }
 
-/// A value official reports as 0, not -1, when the call fails (its `uint32_t` getters).
+/// A value reported as 0, not -1, when the call fails (the `uint32_t` getters).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OrZero(pub i64);
 
@@ -73,7 +75,9 @@ impl IntoLua for OrZero {
     }
 }
 
-/// Registers `f` as `ScriptLib.<name>`; a bad `context` or argument gets `R::failure()`.
+/// Registers `f` as `ScriptLib.<name>`.
+///
+/// A bad `context` or argument gets `R::failure()`.
 pub fn bind<A, R>(
     lua: &Lua,
     lib: &Table,
@@ -89,8 +93,10 @@ where
             return Ok(R::failure());
         };
         let args = arguments(lua, args);
+
         Ok(hosted(name, &context, |world| call(world, name, f, args)))
     })?;
+
     bind_function(lib, name, function)
 }
 
@@ -109,7 +115,9 @@ pub(crate) fn context_table(name: &'static str, context: Value) -> Option<Table>
     }
 }
 
-/// Lends the world to `f`; a context kept past its call lends none and gets `R::failure()`.
+/// Lends the world to `f`.
+///
+/// A context kept past its call lends none and gets `R::failure()`.
 pub(crate) fn hosted<R: Ret>(
     name: &'static str,
     context: &Table,
@@ -127,11 +135,13 @@ pub fn bind_function(lib: &Table, name: &'static str, function: Function) -> mlu
         let message = format!("ScriptLib.{name} is not in the catalogue");
         return Err(mlua::Error::runtime(message));
     }
+
     if !lib.raw_get::<Value>(name)?.is_nil() {
         return Err(mlua::Error::runtime(format!(
             "ScriptLib.{name} is bound twice"
         )));
     }
+
     lib.raw_set(name, function)
 }
 
@@ -145,6 +155,7 @@ pub(crate) fn call<A, R: Ret>(
         error!("ScriptLib.{name} called outside a script call");
         return R::failure();
     };
+
     let group = frame.group_id;
     let _span = trace_span!("scriptlib", function = name, group = group.0).entered();
     let mut cx = ScriptCx { world, frame };
@@ -175,6 +186,7 @@ impl BindingFailures {
     fn hit(&mut self, name: &'static str) -> Option<u32> {
         let count = self.0.entry(name).or_default();
         *count += 1;
+
         (*count == 1 || count.is_power_of_two()).then_some(*count)
     }
 }
@@ -210,6 +222,7 @@ pub(crate) fn log_without_context(name: &'static str, reason: &str) {
 #[cfg(test)]
 mod tests {
     use open_shen_world_group::CurrentCall;
+    use open_shen_world_group::consts::EventType;
     use open_shen_world_group::trigger::TriggerTable;
     use open_shen_world_group::variable;
 
@@ -230,6 +243,7 @@ mod tests {
             trigger: "x".into(),
         };
         world.insert_resource(call);
+
         world
     }
 
@@ -334,6 +348,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
+
         (harness, group)
     }
 
@@ -387,7 +402,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
-        let timer = open_shen_world_group::consts::EventType::TimerEvent;
+        let timer = EventType::TimerEvent;
         harness.raise(group, timer, Default::default());
         assert_eq!(harness.log(), ["7 -1"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(0));

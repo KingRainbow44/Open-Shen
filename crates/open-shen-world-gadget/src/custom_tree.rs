@@ -1,4 +1,4 @@
-//! A custom gadget's part tree, as official `convertCustomTreeInfo` and `checkCustomTreeInfo`.
+//! A custom gadget's part tree: its conversion and checks.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -8,7 +8,7 @@ use open_shen_types::{GadgetId, ItemId};
 
 pub(crate) const CUSTOM_GADGET: &str = "CustomGadget";
 
-/// Official `CustomCommonNodeInfo`; a `parent_index` of -1 is the root piece.
+/// A `parent_index` of -1 is the root piece.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeNode {
     pub parent_index: i32,
@@ -60,7 +60,9 @@ impl Node {
     }
 }
 
-/// `None` where official refuses the tree; `max_parts` is `CUSTOM_GADGET_PARTS_MAX_NUM`.
+/// `None` where the tree is refused.
+///
+/// `max_parts` is `CUSTOM_GADGET_PARTS_MAX_NUM`.
 pub fn check_tree(
     home: &HomeTables,
     gadgets: &GadgetTables,
@@ -87,10 +89,12 @@ pub fn check_tree(
                 }
                 continue;
             };
+
             let filled = fill_slot(home, gadgets, slot_row, &mut tree[child], &mut parts)?;
             if filled {
                 queue.push_back(child);
             }
+
             checked_children += 1;
         }
     }
@@ -98,12 +102,12 @@ pub fn check_tree(
     (checked_children + 1 == tree.len()).then_some(parts)
 }
 
-/// Official `convertCustomTreeInfo` alone: each node's parent is the root or an earlier node.
+/// Whether each node's parent is the root or an earlier node.
 pub fn converts(nodes: &[TreeNode]) -> bool {
     build(GadgetId(0), nodes).is_some()
 }
 
-/// Official `convertCustomTreeInfo`: the root first, each node under an earlier one.
+/// The root first, each node under an earlier one.
 fn build(root: GadgetId, nodes: &[TreeNode]) -> Option<Vec<Node>> {
     let mut tree = vec![Node::new(root, 0)];
     for node in nodes {
@@ -111,6 +115,7 @@ fn build(root: GadgetId, nodes: &[TreeNode]) -> Option<Vec<Node>> {
         if parent >= tree.len() {
             return None;
         }
+
         let index = tree.len();
         tree[parent].children.insert(node.slot.clone(), index);
         tree.push(Node::new(GadgetId(0), node.config_id));
@@ -119,7 +124,9 @@ fn build(root: GadgetId, nodes: &[TreeNode]) -> Option<Vec<Node>> {
     Some(tree)
 }
 
-/// Official `checkCustomSlotInfo` for a filled slot; `Some(true)` when the part has slots too.
+/// A filled slot.
+///
+/// `Some(true)` when the part has slots too.
 fn fill_slot(
     home: &HomeTables,
     gadgets: &GadgetTables,
@@ -130,6 +137,7 @@ fn fill_slot(
     if child.checked || !slot.optional_parts.contains(&child.config_id) {
         return None;
     }
+
     let config = home.custom_configs.get(child.config_id)?;
     if !slot.default_parts.contains(&child.config_id) {
         let counts = if slot.pass_parts.contains(&child.config_id) {
@@ -190,6 +198,7 @@ mod tests {
             },
             slot(2, &[FLOWER]),
         ];
+
         Table::from_rows("custom slots", rows).unwrap()
     }
 
@@ -205,6 +214,7 @@ mod tests {
             config(FLOWER, 77215030),
             config(KEY_PART, 77215031),
         ];
+
         Table::from_rows("custom configs", rows).unwrap()
     }
 

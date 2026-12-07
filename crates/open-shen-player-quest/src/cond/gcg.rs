@@ -5,14 +5,18 @@ use open_shen_resources::QuestCond;
 use crate::cond::CondCx;
 use crate::reads::WorldReads;
 
-/// Official `checkCond`: `params[0]` a level; holds below the player's level or at a full bar.
+/// Whether Invokation exp overflows at the level in `params[0]`.
+///
+/// Holds below the player's level or at a full bar.
 pub(super) fn gcg_exp_overflow(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&level) = cond.params.first() else {
         return false;
     };
+
     let Ok(level) = u32::try_from(level) else {
         return false;
     };
+
     (WorldReads::of(cx.world).gcg_exp_overflow)(cx.world, cx.player, level)
 }
 
@@ -35,6 +39,7 @@ mod tests {
             quest: QUEST,
             main: MAIN,
         };
+
         gcg_exp_overflow(&cx, &cond)
     }
 

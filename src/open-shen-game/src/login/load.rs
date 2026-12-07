@@ -42,6 +42,7 @@ pub(crate) async fn load(
     let Some(entry) = waits.get(uid) else {
         return from_dbgate(broker, uid, context).await;
     };
+
     let mut loaded = match &entry.envelope {
         Some(envelope) => LoadedPlayer {
             envelope: envelope.clone(),
@@ -53,7 +54,9 @@ pub(crate) async fn load(
         },
         None => from_dbgate(broker, uid, context).await?,
     };
+
     loaded.from_wait = Some(entry.version);
+
     match entry.coverage {
         BlockCoverage::Every => loaded.blocks.clear(),
         BlockCoverage::Unacked if entry.envelope.is_some() => {
@@ -64,6 +67,7 @@ pub(crate) async fn load(
     }
 
     overlay_waiting(&mut loaded.blocks, &entry.blocks);
+
     Ok(loaded)
 }
 
@@ -72,20 +76,19 @@ async fn from_dbgate(
     uid: Uid,
     context: &Context,
 ) -> Result<LoadedPlayer, LoginError> {
-    let request = LoadPlayerReq {
-        uid: uid.0,
-        ..LoadPlayerReq::default()
-    };
+    let request = LoadPlayerReq { uid: uid.0, ..LoadPlayerReq::default() };
     let route = broker.route(&dbgate::PLAYER_LOAD);
     let rsp = broker.request(&route, &request, context).await?;
     if rsp.retcode != Retcode::SUCC.0 {
         return Err(LoginError::LoadRefused(rsp.retcode));
     }
+
     let created_at = UnixMillis(rsp.created_at_ms);
     let rows = match rsp.next_block_id {
         0 => rsp.blocks,
         next => block_pages(broker, uid, rsp.blocks, next, context).await?,
     };
+
     if !rsp.exists {
         return Ok(LoadedPlayer {
             envelope: Arc::default(),
@@ -96,10 +99,12 @@ async fn from_dbgate(
             from_wait: None,
         });
     }
+
     let blocks = open_blocks(uid, rows).await?;
     let blob = SealedBlob::from_stored(rsp.blob);
     let opened = tokio::task::spawn_blocking(move || open_player(uid, &blob)).await;
     let envelope = opened.map_err(|_| LoginError::DecodeTask)??;
+
     Ok(LoadedPlayer {
         envelope: Arc::new(envelope),
         version: DataVersion(rsp.data_version),
@@ -125,6 +130,7 @@ async fn block_pages(
             after_block_id: after,
             ..LoadBlocksReq::default()
         };
+
         let rsp = broker.request(&route, &request, context).await?;
         if rsp.retcode != Retcode::SUCC.0 {
             return Err(LoginError::LoadRefused(rsp.retcode));
@@ -134,6 +140,7 @@ async fn block_pages(
         if rsp.next_block_id == 0 {
             return Ok(rows);
         }
+
         after = rsp.next_block_id;
     }
 }
@@ -170,6 +177,7 @@ fn versions_only(rows: Vec<BlockData>) -> BTreeMap<BlockId, LoadedBlock> {
         };
         blocks.insert(BlockId(row.block_id), emptied);
     }
+
     blocks
 }
 

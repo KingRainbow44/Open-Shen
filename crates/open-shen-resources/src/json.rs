@@ -53,6 +53,7 @@ pub fn read_dir<T: DeserializeOwned>(
             Err(error) => errors.push(error),
         }
     }
+
     if errors.is_empty() {
         Ok(files)
     } else {
@@ -68,12 +69,8 @@ fn json_error(relative: &str, error: &serde_json::Error) -> PackError {
         .strip_suffix(&format!(" at line {line} column {column}"))
         .unwrap_or(&message)
         .to_owned();
-    PackError::Json {
-        path: relative.to_owned(),
-        line,
-        column,
-        message,
-    }
+
+    PackError::Json { path: relative.to_owned(), line, column, message }
 }
 
 #[cfg(test)]
@@ -109,7 +106,9 @@ mod tests {
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
                 fs::write(path, contents).unwrap();
             }
+
             let pack = PackDir::open(&ResourcesConfig { path: root.clone() }).unwrap();
+
             Self { root, pack }
         }
     }
@@ -129,15 +128,10 @@ mod tests {
 
         let error = read_json::<Vec<Row>>(&temp.pack, "Server/Broken.json").unwrap_err();
 
-        let PackError::Json {
-            path,
-            line,
-            column,
-            message,
-        } = &error
-        else {
+        let PackError::Json { path, line, column, message } = &error else {
             panic!("{error:?}");
         };
+
         assert_eq!(
             (path.as_str(), *line, *column),
             ("Server/Broken.json", 3, 9)
@@ -166,6 +160,7 @@ mod tests {
         let PackError::Io { path, source } = &error else {
             panic!("{error:?}");
         };
+
         assert_eq!(path, "ExcelBinOutput/Absent.json");
         assert_eq!(source.kind(), ErrorKind::NotFound);
     }
@@ -220,6 +215,7 @@ mod tests {
         let [PackError::Io { path, source }] = errors.as_slice() else {
             panic!("{errors:?}");
         };
+
         assert_eq!(path, "Server/Kind");
         assert_eq!(source.kind(), ErrorKind::InvalidFilename);
     }

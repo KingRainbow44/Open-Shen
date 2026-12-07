@@ -17,7 +17,7 @@ pub struct InviteFlow {
     pub timer: Option<TimerId>,
 }
 
-/// Settled once every guest answered, as official `onGuestReplyDraftInvite` counts.
+/// Settled once every guest answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InviteOutcome {
     Pending,
@@ -43,12 +43,15 @@ impl InviteFlow {
         if answer.is_some() {
             return Err(Retcode::FAIL);
         }
+
         *answer = Some(reply);
 
         Ok(self.outcome())
     }
 
-    /// A guest leaving refuses, whatever it answered before (agent); `None` for no guest.
+    /// A guest leaving refuses, whatever it answered before.
+    ///
+    /// `None` for no guest.
     pub fn leave(&mut self, guest: Uid) -> Option<InviteOutcome> {
         *self.guests.get_mut(&guest)? = Some(MatchReply::Refuse);
         Some(self.outcome())
@@ -72,6 +75,7 @@ impl InviteFlow {
                 Some(MatchReply::Agree) => {}
             }
         }
+
         refused.map_or(InviteOutcome::AllAgreed, InviteOutcome::Refused)
     }
 }
@@ -82,7 +86,7 @@ pub enum Stage {
     TwiceConfirm,
 }
 
-/// On the owner's entity while a flow runs; runtime only.
+/// On the owner's entity while a flow runs, as runtime state only.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ActiveInvite {
     /// The draft id.
@@ -102,9 +106,11 @@ pub(crate) fn start(world: &mut World, owner: Entity, mut invite: ActiveInvite) 
         callback: on_deadline,
         payload: 0,
     };
+
     if let Ok(timer) = schedule(world, spec) {
         invite.flow.timer = Some(timer);
     }
+
     world.entity_mut(owner).insert(invite);
 }
 
@@ -114,6 +120,7 @@ pub(crate) fn finish(world: &mut World, owner: Entity) -> Option<ActiveInvite> {
     if let Some(timer) = invite.flow.timer {
         cancel(world, timer);
     }
+
     Some(invite)
 }
 
@@ -127,6 +134,7 @@ fn on_deadline(world: &mut World, fired: Fired) {
     let Some(invite) = world.get::<ActiveInvite>(fired.owner) else {
         return;
     };
+
     if invite.flow.timer != Some(fired.id) {
         return;
     }
@@ -140,6 +148,7 @@ pub(crate) fn on_guest_left(world: &mut World, host: Uid, guest: Uid) {
     let Some(owner) = owner_of(world, Some(host)) else {
         return;
     };
+
     let mut invite = world
         .get_mut::<ActiveInvite>(owner)
         .expect("owner_of found the invite");

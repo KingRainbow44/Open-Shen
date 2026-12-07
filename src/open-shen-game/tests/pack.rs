@@ -58,7 +58,7 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const PROLOGUE: GroupId = GroupId(133003901);
 const PAIMON_REGION: i64 = 84;
 const MEET_PAIMON: QuestId = QuestId(35100);
-/// 35503's quest actor asks for Dvalin's tear; 35504 finishes on holding it.
+/// 35503's quest actor asks for Dvalin's tear, and 35504 finishes on holding it.
 const FIND_THE_TEAR: QuestId = QuestId(35503);
 const INVESTIGATE: QuestId = QuestId(35504);
 const DVALINS_TEAR: ItemId = ItemId(100135);
@@ -69,7 +69,7 @@ const HILICHURL: MonsterId = MonsterId(21010101);
 const TEAR_SPOT: Vec3 = Vec3::new(2346.192, 212.284, -1133.123);
 /// Lists the tear under 35503's `quest_data` and 35504's `rewind_data`.
 const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
-/// The Stormterror fight; its win sends the client's transmit request for point 1.
+/// The Stormterror fight, where its win sends the client's transmit request for point 1.
 const STORMTERROR_FIGHT: QuestId = QuestId(35722);
 /// Lists 35722's transmit point 1 at scene 3's `Q35707Player`.
 const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
@@ -77,26 +77,28 @@ const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
 const PLACED_POINT_STEP: QuestId = QuestId(400428);
 const PLACED_POINT_SHARE: &str = "Quest/Share/Q4004ShareConfig.lua";
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
-/// 38003's quest actor asks for chest 70211021 by the statue; its drop 1010500 holds this tear.
+/// 38003's quest actor asks for chest 70211021 by the statue, and its drop 1010500 holds this tear.
 const STATUE_CHEST: QuestId = QuestId(38003);
 const STATUE_CHEST_SHARE: &str = "Quest/Share/Q380ShareConfig.lua";
 const STATUE_CHEST_SPOT: Vec3 = Vec3::new(2353.067, 283.9, -1732.409);
 const STATUE_CHEST_DROP: u32 = 1010500;
 const STATUE_TEAR: ItemId = ItemId(100158);
-/// Main 380's chapter; a lower player level leaves its quests unstarted.
+/// Main 380's chapter.
+///
+/// A lower player level leaves its quests unstarted.
 const CHAPTER_1002_LEVEL: i64 = 10;
 const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
 /// 35404's `NOTIFY_GROUP_LUA` group: the quest start sets a `born` timer that creates 3834.
 const AIRBORNE_SLIMES: GroupId = GroupId(133003439);
 const USE_AMBER: QuestId = QuestId(35404);
 const SLIME_TARGET: ConfigId = ConfigId(3834);
-/// 36001 refreshes it to suite 1 and hilichurl 1442; its init suite 2 is empty.
+/// 36001 refreshes it to suite 1 and hilichurl 1442, and its init suite 2 is empty.
 const LONE_HILICHURL: GroupId = GroupId(133003435);
 /// 36003 refreshes it from init suite 2's camp to suite 1's hilichurls 623, 1443 and 1444.
 const HILICHURL_CAMP: GroupId = GroupId(133003136);
 /// A `dynamic_load` group of block 3003, about 420 m from where the owner stands.
 const DYNAMIC_CAMP: GroupId = GroupId(133003007);
-/// Groups the quest exec tests load; each sits in block 3003 with the prologue group.
+/// Groups the quest exec tests load, each in block 3003 with the prologue group.
 const QUEST_GROUP_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3_group133003007.lua",
     "Scene/3/scene3_group133003136.lua",
@@ -104,7 +106,7 @@ const QUEST_GROUP_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3_group133003439.lua",
 ];
 
-/// Exactly what the prologue group needs; its block lists groups the cache leaves out.
+/// Exactly what the prologue group needs, as its block lists groups the cache leaves out.
 const PROLOGUE_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3.lua",
     "Scene/3/scene3_block3003.lua",
@@ -139,10 +141,7 @@ fn pack_dir() -> Option<PackDir> {
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -191,6 +190,7 @@ impl Prologue {
                 ]
                 .contains(&name.as_str())
         });
+
         let config = GroupLoadConfig::default();
         let scripts = group_scripts(
             sources.collect(),
@@ -214,6 +214,7 @@ impl Prologue {
             data: Arc::new(data),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(-8704.0, -6656.0),
             size: Vec2::new(16384.0, 16384.0),
@@ -221,6 +222,7 @@ impl Prologue {
             born_rot: Vec3::ZERO,
             die_y: -1100.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(scripts.inputs.clone());
@@ -247,21 +249,16 @@ impl Prologue {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let avatar = spawn_avatar(&mut world, player, scene);
         let group = load_group(&mut world, scene, PROLOGUE, GroupOrigin::Block).unwrap();
-        let mut prologue = Self {
-            world,
-            registry,
-            react: parts.react,
-            group,
-            avatar,
-        };
+        let mut prologue = Self { world, registry, react: parts.react, group, avatar };
         prologue.settle();
 
         prologue
     }
 
-    /// What 046's region pass raises when the avatar steps into `region`.
+    /// What the region pass raises when the avatar steps into `region`.
     fn enter_region(&mut self, region: i64) {
         let evt = ScriptEvent {
             param1: region,
@@ -290,12 +287,15 @@ impl Prologue {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
@@ -308,15 +308,13 @@ impl Prologue {
         let entity = CreateEntityInfo {
             level: 1,
             pos: Some(to_vector(TEAR_SPOT)),
-            rot: Some(Vector {
-                y: 78.99,
-                ..Vector::default()
-            }),
+            rot: Some(Vector { y: 78.99, ..Vector::default() }),
             scene_id: BIG_WORLD.0,
             entity: Some(create_entity_info::Entity::ItemId(DVALINS_TEAR.0)),
             entity_create_info: Some(create_entity_info::EntityCreateInfo::Gadget(gadget)),
             ..CreateEntityInfo::default()
         };
+
         self.request(QuestCreateEntityReq {
             entity: Some(entity),
             parent_quest_id: 355,
@@ -328,10 +326,7 @@ impl Prologue {
     /// The eye follows the current avatar, so a pickup sees what stands near it.
     fn stand_at(&mut self, pos: Vec3) {
         let avatar = self.in_scene(self.avatar.raw()).unwrap();
-        let field = OnField {
-            slot: 0,
-            weapon_id: EntityId::from_raw(0),
-        };
+        let field = OnField { slot: 0, weapon_id: EntityId::from_raw(0) };
         let mut avatar = self.world.entity_mut(avatar);
         avatar.insert((field, CurrentAvatar));
         avatar.get_mut::<Transform>().unwrap().pos = pos;
@@ -367,6 +362,7 @@ impl Prologue {
             affixes: &[],
             is_elite: false,
         };
+
         let monster = spawn_monster(&mut self.world, spawn).unwrap();
         self.settle();
 
@@ -407,12 +403,7 @@ impl Prologue {
 
     /// What player-quest's `REFRESH_GROUP_SUITE` exec requests.
     fn refresh_group_suite(&mut self, group_id: GroupId, suite: u32) {
-        let refresh = RefreshGroupSuite {
-            uid: OWNER,
-            scene_id: BIG_WORLD,
-            group_id,
-            suite,
-        };
+        let refresh = RefreshGroupSuite { uid: OWNER, scene_id: BIG_WORLD, group_id, suite };
         request(&mut self.world, refresh);
         self.settle();
     }
@@ -438,10 +429,8 @@ fn spawn_avatar(world: &mut World, player: Entity, scene: Entity) -> EntityId {
         authority: AuthorityRule::Owner(OWNER),
         id: SpawnId::Allocate,
     };
-    let meet = VisionContext {
-        kind: VisionType::MEET,
-        param: 0,
-    };
+
+    let meet = VisionContext { kind: VisionType::MEET, param: 0 };
     let spawned = spawn_entities(world, vec![(Some(object), spec)], meet).unwrap();
 
     world.get::<InScene>(spawned[0]).unwrap().id
@@ -466,6 +455,7 @@ fn tokens(source: &str) -> Vec<&str> {
             while at < bytes.len() && bytes[at] != byte && bytes[at] != b'\n' {
                 at += if bytes[at] == b'\\' { 2 } else { 1 };
             }
+
             at += 1;
         } else if byte.is_ascii_alphabetic() || byte == b'_' {
             let start = at;
@@ -484,6 +474,7 @@ fn tokens(source: &str) -> Vec<&str> {
             at += 1;
         }
     }
+
     tokens
 }
 
@@ -512,6 +503,7 @@ fn name_list<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
         if !is_name(pair[0]) {
             break;
         }
+
         names.push(pair[0]);
         if pair.get(1) != Some(&",") {
             break;
@@ -521,7 +513,9 @@ fn name_list<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     names
 }
 
-/// A plain function name and the parameters; `A.b` and `A:b` declare nothing of `A`.
+/// A plain function name and the parameters.
+///
+/// `A.b` and `A:b` declare nothing of `A`.
 fn function_names<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     let Some(open) = tokens.iter().position(|token| *token == "(") else {
         return Vec::new();
@@ -562,6 +556,7 @@ fn undeclared_tables<'a>(tokens: &[&'a str]) -> BTreeSet<&'a str> {
             _ => {}
         }
     }
+
     read.difference(&declared).copied().collect()
 }
 
@@ -580,6 +575,7 @@ fn walking_up_to_paimon_finishes_35100() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     prologue.accept(MEET_PAIMON);
     assert_eq!(prologue.state(MEET_PAIMON), QuestState::Unfinished);
@@ -593,6 +589,7 @@ fn every_global_table_the_pack_scripts_read_is_installed() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut readers: BTreeMap<String, String> = BTreeMap::new();
     for (name, source) in pack.read_scripts().unwrap() {
         let source = String::from_utf8_lossy(&source);
@@ -602,6 +599,7 @@ fn every_global_table_the_pack_scripts_read_is_installed() {
                 .or_insert_with(|| name.clone());
         }
     }
+
     assert!(
         readers.contains_key("QuestState"),
         "the sweep found no table"
@@ -623,6 +621,7 @@ fn the_tear_35503_asks_for_spawns_and_picking_it_finishes_35504() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     prologue.accept(FIND_THE_TEAR);
     prologue.accept(INVESTIGATE);
@@ -638,6 +637,7 @@ fn the_tear_35503_asks_for_spawns_and_picking_it_finishes_35504() {
         gadget_entity_id: created.entity_id,
         ..GadgetInteractReq::default()
     });
+
     assert_eq!(picked.retcode, Retcode::SUCC.0);
     let player = prologue.player();
     let held = open_shen_player_core::item::count(&prologue.world, player, DVALINS_TEAR);
@@ -650,6 +650,7 @@ fn opening_the_chest_38003_asks_for_gives_the_tear_that_finishes_it() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let player = prologue.player();
     set_prop(
@@ -666,11 +667,13 @@ fn opening_the_chest_38003_asks_for_gives_the_tear_that_finishes_it() {
         is_show_cutscene: true,
         ..create_gadget_info::Chest::default()
     };
+
     let gadget = CreateGadgetInfo {
         born_type: GadgetBornType::IN_AIR,
         chest: Some(chest),
         ..CreateGadgetInfo::default()
     };
+
     let entity = CreateEntityInfo {
         level: 1,
         pos: Some(to_vector(STATUE_CHEST_SPOT)),
@@ -679,18 +682,21 @@ fn opening_the_chest_38003_asks_for_gives_the_tear_that_finishes_it() {
         entity_create_info: Some(create_entity_info::EntityCreateInfo::Gadget(gadget)),
         ..CreateEntityInfo::default()
     };
+
     let created: QuestCreateEntityRsp = prologue.request(QuestCreateEntityReq {
         entity: Some(entity),
         parent_quest_id: 380,
         quest_id: STATUE_CHEST.0,
         ..QuestCreateEntityReq::default()
     });
+
     assert_eq!(created.retcode, Retcode::SUCC.0);
 
     let opened: GadgetInteractRsp = prologue.request(GadgetInteractReq {
         gadget_entity_id: created.entity_id,
         ..GadgetInteractReq::default()
     });
+
     assert_eq!(opened.retcode, Retcode::SUCC.0);
     let held = open_shen_player_core::item::count(&prologue.world, player, STATUE_TEAR);
     assert_eq!(held, 1);
@@ -702,6 +708,7 @@ fn a_destroy_request_removes_a_created_tear_once() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     prologue.accept(FIND_THE_TEAR);
     let created = prologue.ask_for_the_tear();
@@ -724,6 +731,7 @@ fn leaving_removes_the_tear_its_creator_left_behind() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     prologue.accept(FIND_THE_TEAR);
     let created = prologue.ask_for_the_tear();
@@ -741,6 +749,7 @@ fn an_item_the_share_config_does_not_list_is_refused() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     prologue.accept(FIND_THE_TEAR);
     let mut req = QuestCreateEntityReq {
@@ -748,6 +757,7 @@ fn an_item_the_share_config_does_not_list_is_refused() {
         quest_id: FIND_THE_TEAR.0,
         ..QuestCreateEntityReq::default()
     };
+
     req.entity = Some(CreateEntityInfo {
         scene_id: BIG_WORLD.0,
         entity: Some(create_entity_info::Entity::ItemId(201)),
@@ -764,6 +774,7 @@ fn destroying_paimon_with_no_quest_npc_created_answers_fail_and_removes_nothing(
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let npcs = |world: &mut World| {
         world
@@ -771,6 +782,7 @@ fn destroying_paimon_with_no_quest_npc_created_answers_fail_and_removes_nothing(
             .iter(world)
             .count()
     };
+
     let before = npcs(&mut prologue.world);
 
     let rsp: QuestDestroyNpcRsp = prologue.request(QuestDestroyNpcReq {
@@ -778,6 +790,7 @@ fn destroying_paimon_with_no_quest_npc_created_answers_fail_and_removes_nothing(
         parent_quest_id: 351,
         ..QuestDestroyNpcReq::default()
     });
+
     assert_eq!(rsp.retcode, Retcode::FAIL.0);
     assert_eq!((rsp.npc_id, rsp.parent_quest_id), (PAIMON, 351));
     assert_eq!(npcs(&mut prologue.world), before);
@@ -788,17 +801,20 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let entity = CreateEntityInfo {
         scene_id: BIG_WORLD.0,
         entity: Some(create_entity_info::Entity::NpcId(PAIMON)),
         ..CreateEntityInfo::default()
     };
+
     let created: QuestCreateEntityRsp = prologue.request(QuestCreateEntityReq {
         entity: Some(entity),
         parent_quest_id: 352,
         ..QuestCreateEntityReq::default()
     });
+
     assert_eq!(created.retcode, Retcode::SUCC.0);
     let paimon = prologue.in_scene(created.entity_id).unwrap();
     let npc = prologue.world.get::<open_shen_world_gadget::Npc>(paimon);
@@ -809,6 +825,7 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
         parent_quest_id: 351,
         ..QuestDestroyNpcReq::default()
     });
+
     assert_eq!(other.retcode, Retcode::FAIL.0);
     assert!(prologue.in_scene(created.entity_id).is_some());
 
@@ -817,6 +834,7 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
         parent_quest_id: 352,
         ..QuestDestroyNpcReq::default()
     });
+
     assert_eq!(own.retcode, Retcode::SUCC.0);
     assert!(prologue.in_scene(created.entity_id).is_none());
 }
@@ -832,6 +850,7 @@ fn the_stormterror_win_transmits_to_35722s_point_in_mondstadt() {
         quest_id: STORMTERROR_FIGHT.0,
         ..QuestTransmitReq::default()
     });
+
     assert_eq!(rsp.retcode, Retcode::SUCC.0);
     assert_eq!((rsp.quest_id, rsp.point_id), (STORMTERROR_FIGHT.0, 1));
     let entering = prologue.world.get::<Entering>(prologue.player()).unwrap();
@@ -879,6 +898,7 @@ fn a_transmit_to_an_unlisted_point_or_a_quest_with_no_row_answers_fail() {
         );
         assert_eq!((rsp.quest_id, rsp.point_id), (quest.0, point_id));
     }
+
     assert!(prologue.world.get::<Entering>(prologue.player()).is_none());
 }
 
@@ -912,6 +932,7 @@ fn a_second_transmit_replaces_an_entry_the_client_never_answered() {
         quest_id: STORMTERROR_FIGHT.0,
         ..QuestTransmitReq::default()
     };
+
     let token = |prologue: &Prologue| {
         let entering = prologue.world.get::<Entering>(prologue.player());
         entering.map(|entering| entering.token)
@@ -934,15 +955,14 @@ fn a_drowned_hilichurl_dies_and_a_drowned_boss_lives() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let hilichurl = prologue.spawn_monster(HILICHURL);
     let boss = prologue.spawn_monster(BOREAS);
 
     for entity_id in [hilichurl, boss] {
-        let rsp: SceneEntityDrownRsp = prologue.request(SceneEntityDrownReq {
-            entity_id,
-            ..SceneEntityDrownReq::default()
-        });
+        let rsp: SceneEntityDrownRsp =
+            prologue.request(SceneEntityDrownReq { entity_id, ..SceneEntityDrownReq::default() });
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
     }
 
@@ -957,6 +977,7 @@ fn the_start_of_35404_creates_its_airborne_target_once_the_born_timer_fires() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let scene = prologue.scene();
     let group = load_group(
@@ -974,6 +995,7 @@ fn the_start_of_35404_creates_its_airborne_target_once_the_born_timer_fires() {
         source_name: USE_AMBER.0.to_string(),
         ..ScriptEvent::default()
     };
+
     let started = GroupEvent::new(EventType::QuestStart, GroupTarget::Group(group), evt);
     raise(&mut prologue.world, started);
     prologue.settle();
@@ -989,6 +1011,7 @@ fn notifying_the_start_of_35404_loads_its_group_and_creates_the_target() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     assert!(prologue.group(AIRBORNE_SLIMES).is_none());
 
@@ -999,6 +1022,7 @@ fn notifying_the_start_of_35404_loads_its_group_and_creates_the_target() {
         quest: USE_AMBER,
         event: QuestLuaEvent::Started,
     };
+
     request(&mut prologue.world, notify);
     prologue.settle();
     prologue.advance(Duration::from_secs(2));
@@ -1014,6 +1038,7 @@ fn refreshing_an_unloaded_group_loads_it_at_the_named_suite() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     assert!(prologue.group(LONE_HILICHURL).is_none());
 
@@ -1031,6 +1056,7 @@ fn refreshing_the_loaded_camp_to_suite_1_spawns_its_hilichurls() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     let scene = prologue.scene();
     let group = load_group(
@@ -1062,6 +1088,7 @@ fn registering_a_dynamic_group_at_its_init_suite_loads_it() {
     let Some(pack) = pack_dir() else {
         return;
     };
+
     let mut prologue = Prologue::new(&pack);
     assert!(prologue.group(DYNAMIC_CAMP).is_none());
 
@@ -1072,6 +1099,7 @@ fn registering_a_dynamic_group_at_its_init_suite_loads_it() {
         revise_level: 0,
         suite: InitSuite::Refresh,
     };
+
     request(&mut prologue.world, register);
     prologue.settle();
 

@@ -22,11 +22,12 @@ use tracing::debug;
 use super::avatar_pos;
 use super::detect::{DeadOneoffs, every_point_got, unit};
 
-/// Official `onSetActionPanel` and `onClearActionPanel` past the slot: the SGVs, then the group.
+/// Updates the play's variables when a stone is slotted or cleared, then its ability group.
 pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let enabled = light_stone_slot_changed(world, player, event.slotted);
     let data = world.resource::<GameData>().0.clone();
     let Some(config) = WidgetConfig::find(&data, event.material) else {
@@ -34,17 +35,11 @@ pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
     };
 
     if let Some(effect) = group_effect(&config, event.slotted, enabled) {
-        request(
-            world,
-            ApplyWidgetEffect {
-                uid: event.uid,
-                effect,
-            },
-        );
+        request(world, ApplyWidgetEffect { uid: event.uid, effect });
     }
 }
 
-/// The light stone play's `onEnabled` and `onDisabled`: the slotted stone's group follows.
+/// The slotted stone's group follows the light stone play being enabled or disabled.
 pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bool) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -55,7 +50,11 @@ pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bo
     }
 }
 
-/// Official `WidgetLightStone::onQuickUse` past the cooldown; the search's retcode rides the Rsp.
+/// Spends the stone's energy, then searches for a sky crystal.
+///
+/// Runs after the cooldown.
+///
+/// An error is the response's retcode.
 pub(super) fn use_light_stone(
     world: &mut World,
     player: Entity,
@@ -76,12 +75,13 @@ pub(super) fn use_light_stone(
     if level < config.detector_open_level {
         return Ok(None);
     }
+
     let found = look_for_sky_crystal(world, player, &config);
 
     Ok(Some(settle_search(world, player, found)))
 }
 
-/// Official `doSkyCrystalDetector` up to the find, in its order.
+/// The sky crystal search up to the find: old hint, collected points, avatar, nearest point.
 fn look_for_sky_crystal(
     world: &mut World,
     player: Entity,
@@ -98,9 +98,11 @@ fn look_for_sky_crystal(
     let Some(scripts) = world.get_resource::<SceneScripts>().cloned() else {
         return SkyCrystalFound::NotFound;
     };
+
     if every_point_got(world, &scripts, config.gather_point_type, &mut dead) {
         return SkyCrystalFound::AllCollected;
     }
+
     let Some(from) = avatar_pos(world, player) else {
         return SkyCrystalFound::NoAvatar;
     };
@@ -109,6 +111,7 @@ fn look_for_sky_crystal(
     let Some(groups) = scene.and_then(|scene| scripts.0.get(&scene)) else {
         return SkyCrystalFound::NotFound;
     };
+
     let scene = scene.unwrap_or_default();
     let range = config.grid_search_range;
     let near = groups
@@ -133,7 +136,7 @@ fn look_for_sky_crystal(
     SkyCrystalFound::Found(hint)
 }
 
-/// Official keeps any height: the nearest point closer than `nearby_radius` in 3D.
+/// The nearest point closer than `nearby_radius` in 3D, whatever its height.
 fn nearest_within<'a>(
     from: Vec3,
     nearby_radius: u32,
@@ -146,6 +149,7 @@ fn nearest_within<'a>(
         if distance >= radius {
             continue;
         }
+
         if best.is_none_or(|(closest, _)| distance < closest) {
             best = Some((distance, point));
         }
@@ -154,7 +158,7 @@ fn nearest_within<'a>(
     best.map(|(_, point)| point)
 }
 
-/// Official moves the hint on x and height, not z, by up to half `hintRadius`.
+/// Moves the hint on x and height, not z, by up to half the hint radius.
 fn scatter_sky(centre: Vec3, hint_radius: u32, turn: f32, reach: f32) -> Vec3 {
     let angle = turn * TAU;
     let distance = hint_radius as f32 * reach / 2.0;
@@ -194,7 +198,7 @@ mod tests {
     const LIGHT_STONE: ItemId = ItemId(220006);
     const CHAIN: u32 = 100003;
 
-    /// Groups 25, 25, 27 and caps 1, 3, 4 for levels 0 to 2; the search opens at 2.
+    /// Groups 25, 25, 27 and caps 1, 3, 4 for levels 0 to 2, and the search opens at 2.
     fn light_stone_pack() -> ResourcePack {
         let row = WidgetRow {
             material: LIGHT_STONE,
@@ -208,12 +212,14 @@ mod tests {
             sky_crystal_detector_open_level: 2,
             ..WidgetRow::default()
         };
+
         let mut widgets: WidgetTables = [row].into_iter().collect();
         let group = CdGroupRow {
             success_s: 10.0,
             fail_s: 0.0,
             is_under_time_scale: false,
         };
+
         widgets.cd_groups.extend([(25, group), (27, group)]);
         let material = MaterialRow {
             id: LIGHT_STONE,
@@ -221,6 +227,7 @@ mod tests {
             stack_limit: 1,
             ..MaterialRow::default()
         };
+
         let play = RegionalPlayConfig {
             name: "LightStone".to_owned(),
             play_type: RegionalPlayType::LightStone,
@@ -235,6 +242,7 @@ mod tests {
             offering_id: 0,
             sgvs: Default::default(),
         };
+
         let plays = BTreeMap::from([("LightStone".to_owned(), play)]);
         let exploration = ExplorationTables {
             regional_plays: RegionalPlayConfigs::new("plays", plays).unwrap(),
@@ -250,6 +258,7 @@ mod tests {
         });
         pack.set_widget(widgets);
         pack.set_exploration(exploration);
+
         pack
     }
 
@@ -265,22 +274,21 @@ mod tests {
             data: Arc::new(light_stone_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         world.insert_resource(LightStoneLimit(slotted_energy_limit));
         let save = SaveEnvelope::default();
         let player = registry
             .restore_player(&mut world, UID, &save, WorldRole::Owner)
             .unwrap();
-        let stone = ItemCount {
-            item: LIGHT_STONE,
-            count: 1,
-        };
+        let stone = ItemCount { item: LIGHT_STONE, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut world, player, &[stone], reason);
         let slots = WidgetSlots {
             quick_use: Some(LIGHT_STONE),
             ..WidgetSlots::default()
         };
+
         let chains = GadgetChains(BTreeMap::from([(CHAIN, level)]));
         world.entity_mut(player).insert((slots, chains));
         enter_scene(&mut world, player, SCENE, |_, _| {});
@@ -301,6 +309,7 @@ mod tests {
             in_own_world: true,
             permissions: &permissions,
         };
+
         let req = QuickUseWidgetReq::default();
         let plan = check_quick_use(world, player, &req, &cx)?;
 

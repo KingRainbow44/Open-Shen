@@ -1,11 +1,13 @@
-//! `[game]` and its sections; logic crates get their values through world resources, not serde.
+//! `[game]` and its sections, whose values reach logic crates through world resources, not serde.
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
+use open_shen_feature_mail::system::MAX_ATTACHMENTS;
 use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
@@ -19,7 +21,7 @@ use crate::login::ping::TIMESCALE_LIMIT;
 use crate::runtime::RuntimeConfig;
 use crate::save::Backoff;
 
-const TICK_HZ_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
+const TICK_HZ_RANGE: RangeInclusive<u32> = 1..=60;
 
 #[derive(Clone, Debug)]
 pub struct GameConfig {
@@ -31,11 +33,13 @@ pub struct GameConfig {
     pub hotfix: Vec<HotfixConfig>,
 }
 
-/// The `[game]` table; only `[game.tunnel]` has no default, since its `listen` has none.
+/// The `[game]` table.
+///
+/// Only `[game.tunnel]` has no default, since its `listen` has none.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
-    /// Official `Config::getRegionId`, sent in `PlayerDataNotify`.
+    /// Sent to the client in `PlayerDataNotify`.
     #[serde(default)]
     pub region_id: u32,
     #[serde(default)]
@@ -104,7 +108,7 @@ pub struct WorldSection {
     pub interact_log: InteractLogSection,
 }
 
-/// Only `climate_meter` starts on: official always runs the meter.
+/// Only `climate_meter` starts on.
 impl Default for WorldSection {
     fn default() -> Self {
         Self {
@@ -124,7 +128,7 @@ impl Default for WorldSection {
     }
 }
 
-/// World-dungeon's switches, both stricter than official.
+/// World-dungeon's switches, and each one on makes the dungeon rules stricter.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DungeonSection {
@@ -132,7 +136,7 @@ pub struct DungeonSection {
     pub forbid_restart: bool,
 }
 
-/// Player-quest's switch, stricter than official.
+/// Player-quest's switch, and on makes the quest rules stricter.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuestSection {
@@ -146,7 +150,7 @@ pub struct SpeedCheckSection {
     pub kick: bool,
 }
 
-/// Official `MAX_SPLIT_COUNT`, inferred as 30.
+/// How many pieces a drop splits into at most, and the default 30 is inferred.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DropSection {
@@ -155,9 +159,7 @@ pub struct DropSection {
 
 impl Default for DropSection {
     fn default() -> Self {
-        Self {
-            max_split_count: 30,
-        }
+        Self { max_split_count: 30 }
     }
 }
 
@@ -178,7 +180,7 @@ impl Default for GatherSection {
     }
 }
 
-/// The interact log throttle; 3.4 has no official values.
+/// The interact log throttle, and the defaults are guesses.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InteractLogSection {
@@ -189,11 +191,7 @@ pub struct InteractLogSection {
 
 impl Default for InteractLogSection {
     fn default() -> Self {
-        Self {
-            interval_ms: 60_000,
-            limit: 1,
-            min_count: 1,
-        }
+        Self { interval_ms: 60_000, limit: 1, min_count: 1 }
     }
 }
 
@@ -203,9 +201,8 @@ pub struct CombatSection {
     pub check_hit_sender: bool,
     pub max_hit_damage: Option<f32>,
     pub recompute_damage: bool,
-    /// The official `is_abyss_kill_limbo_monster`.
     pub abyss_kill_limbo_monster: bool,
-    /// Monster and gadget server buffs; official 3.4 never enables them.
+    /// Monster and gadget server buffs, off by default.
     pub creature_buffs: bool,
 }
 
@@ -221,7 +218,7 @@ impl Default for CombatSection {
     }
 }
 
-/// Official `modifier_id_error_num` without a config; 4294967295 lifts the bound.
+/// A modifier id above `max_instanced_modifier_id` is an error, and 4294967295 lifts the bound.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbilitySection {
@@ -244,15 +241,15 @@ pub struct GroupsSection {
     pub unload_delay_ms: u64,
     pub max_unloads_per_pass: u32,
     pub pass_every_ms: u64,
-    /// Stands in for a vision level name the server does not know; no 7.2 row names one.
+    /// Stands in for a vision level name the server does not know, as no 7.2 row names one.
     pub half_remote_level: VisionLevelName,
-    /// Official `lua_script_cache_map_clear_time`: a group script no world fetched this long goes.
+    /// A group script no world fetched for this long is dropped.
     pub script_idle_ms: u64,
-    /// Official `lua_gc_interval`, how often idle group scripts are looked for.
+    /// How often idle group scripts are looked for.
     pub script_evict_every_ms: u64,
-    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1; on by default (human).
+    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, on by default.
     pub unlisted_npc_born: bool,
-    /// Beyond official 3.4: an open mp play also registers its born, reborn and reward groups.
+    /// An open mp play also registers its born, reborn and reward groups.
     pub mp_play_head_groups: bool,
 }
 
@@ -308,7 +305,7 @@ pub struct AuditSection {
     pub nickname_monthly_limit: u32,
     pub signature_monthly_limit: u32,
     pub auto_pass_hours: u32,
-    /// The item rename callout's `queue_key`; official `item_queue_key` defaults to empty.
+    /// The item rename callout's `queue_key`, empty by default.
     pub rename_queue_key: String,
 }
 
@@ -332,23 +329,21 @@ pub struct DailySection {
     pub timezone: TimeZone,
 }
 
-/// Official resets at 4 am on its host's clock, so an unset zone is the host's.
+/// The daily reset is at 4 am, so an unset zone is the host's.
 impl Default for DailySection {
     fn default() -> Self {
-        Self {
-            timezone: TimeZone::host(),
-        }
+        Self { timezone: TimeZone::host() }
     }
 }
 
-/// Official `is_segment_crc_open` with its `crc_dir`: unset is off.
+/// The segment CRC check reads its trees from `dir`, and unset is off.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SegmentCrcSection {
     pub dir: Option<PathBuf>,
 }
 
-/// Developer switches, all off by default; none belongs on a public server.
+/// Developer switches, all off by default, and none belongs on a public server.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DebugSection {
@@ -358,13 +353,13 @@ pub struct DebugSection {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PlayerSection {
-    /// Official: a relog keeps only `needStore` skills' cooldowns; off, every one comes back.
+    /// On keeps only `needStore` skills' cooldowns across a relog, off brings every one back.
     pub official_cooldown_restore: bool,
     pub bag: BagSection,
     pub teams: TeamsSection,
 }
 
-/// Four formal teams and 20 in all, the 7.x limit (official 3.4 holds 10).
+/// Four formal teams and 20 in all, the 7.x limit.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TeamsSection {
@@ -374,14 +369,11 @@ pub struct TeamsSection {
 
 impl Default for TeamsSection {
     fn default() -> Self {
-        Self {
-            default_teams: 4,
-            max_teams: 20,
-        }
+        Self { default_teams: 4, max_teams: 20 }
     }
 }
 
-/// An unset store keeps the pack's 7.2 constant; the 7.2 pack has no Legendary Key limit.
+/// An unset store keeps the pack's 7.2 constant, as the 7.2 pack has no Legendary Key limit.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BagSection {
@@ -411,48 +403,51 @@ pub struct BagLimit {
     pub hard: u32,
 }
 
-/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`; unset keeps each row's own begin time.
+/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`.
+///
+/// Unset keeps each row's own begin time.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShopSection {
     #[serde(deserialize_with = "rfc3339_millis")]
     pub rotate_anchor: Option<UnixMillis>,
-    /// Client top-ups complete at once for free; off, they are refused with 661.
+    /// Client top-ups complete at once for free, and when off they are refused with 661.
     pub free_recharge: bool,
 }
 
 impl Default for ShopSection {
     fn default() -> Self {
-        Self {
-            rotate_anchor: None,
-            free_recharge: true,
-        }
+        Self { rotate_anchor: None, free_recharge: true }
     }
 }
 
-/// RFC 3339 with its offset; an instant before 1970 is refused, as `UnixMillis` cannot hold it.
+/// RFC 3339 with its offset, refusing an instant before 1970 as `UnixMillis` cannot hold it.
 fn rfc3339_millis<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<UnixMillis>, D::Error> {
     let Some(text) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
+
     let anchor: jiff::Timestamp = text
         .parse()
         .map_err(|error| D::Error::custom(format!("rotate_anchor {text:?}: {error}")))?;
     let millis = u64::try_from(anchor.as_millisecond())
         .map_err(|_| D::Error::custom(format!("rotate_anchor {text:?} is before 1970")))?;
+
     Ok(Some(UnixMillis(millis)))
 }
 
-/// Feature-craft's limits; a 0 cap refuses every Escoffier cook until the real one is known.
+/// Feature-craft's limits.
+///
+/// A 0 cap refuses every Escoffier cook until the real one is known.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CraftSection {
     pub escoffier_weekly_cook_cap: u32,
 }
 
-/// Official's server-side gacha switches, all off by default.
+/// Server-side gacha switches, all off by default.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GachaSection {
@@ -464,10 +459,10 @@ pub struct GachaSection {
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ActivitySection {
-    /// 7.2-client stand-in, looser than official: plots behind pages the client lacks.
+    /// 7.2-client stand-in for plots behind pages the client lacks.
     #[serde(alias = "delivery_plot_stand_in")]
     pub retired_page_stand_in: bool,
-    /// Stricter than official 3.4: bonus activities open only in `Server/BonusActivitySchedule`.
+    /// Bonus activities open only inside `Server/BonusActivitySchedule`.
     pub bonus_activity_windows: bool,
 }
 
@@ -488,7 +483,7 @@ pub struct GcgSection {
     pub match_punish_secs: Vec<u64>,
 }
 
-/// `Default` ships AstaPS-Resource's pool rows and no slot fallback.
+/// `Default` ships the stock pool rows and no slot fallback.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HomeSection {
@@ -496,7 +491,7 @@ pub struct HomeSection {
     pub limited_shop_pools: Vec<LimitedShopPool>,
     /// Index is trust level - 1.
     pub furniture_make_slots_fallback: Option<Vec<u32>>,
-    /// Beyond official, which lands at the exterior's born point; on by default (human).
+    /// Leaving a room lands at the main house, not the exterior's born point, on by default.
     pub leave_room_at_main_house: bool,
 }
 
@@ -504,11 +499,7 @@ impl Default for HomeSection {
     fn default() -> Self {
         let limited_shop_pools = DEFAULT_SHOP_POOLS
             .iter()
-            .map(|&(level, pool_id, count)| LimitedShopPool {
-                level,
-                pool_id,
-                count,
-            })
+            .map(|&(level, pool_id, count)| LimitedShopPool { level, pool_id, count })
             .collect();
         Self {
             limited_shop_pools,
@@ -526,7 +517,7 @@ pub struct LimitedShopPool {
     pub count: u32,
 }
 
-/// AstaPS-Resource's `HomeWorldLeastShopExcelConfigData`: level, pool id, count.
+/// The default `HomeWorldLeastShopExcelConfigData` rows: level, pool id, count.
 const DEFAULT_SHOP_POOLS: [(u32, u32, u32); 30] = [
     (1, 1, 2),
     (1, 2, 2),
@@ -567,9 +558,9 @@ pub struct CoopSection {
     /// Past the 7.2 client's 10 s apply prompt, so the host client's own decline lands first.
     pub apply_ttl_ms: u64,
     pub enter_ttl_ms: u64,
-    /// Beyond official, which leaves the visitor on "Pending Approval"; on by default (human).
+    /// Refuses a run-out home apply, else the visitor stays on "Pending Approval", on by default.
     pub refuse_home_apply_run_out: bool,
-    /// Beyond official: an apply the 7.2 client would drop after the agree, for a `banType` step.
+    /// Refuses an apply the 7.2 client would drop after the agree, for a `banType` step.
     pub refuse_quest_banned_apply: bool,
 }
 
@@ -585,7 +576,9 @@ impl Default for CoopSection {
     }
 }
 
-/// `[game.console]`; `chat` and the contact fields act only with the `feature-social` feature.
+/// `[game.console]`.
+///
+/// `chat` and the contact fields need the `feature-social` feature.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
@@ -617,7 +610,7 @@ impl Default for ConsoleConfig {
 }
 
 impl ConsoleConfig {
-    /// `None` for a name that is no 7.2 text map; the config load refuses it.
+    /// `None` for a name that is no 7.2 text map, which the config load refuses.
     pub fn lang(&self) -> Option<Lang> {
         Lang::ALL
             .into_iter()
@@ -678,29 +671,29 @@ pub struct MailItemLine {
     pub count: u32,
 }
 
-/// `[game.login_save]`; the official values where 3.4 has one.
+/// `[game.login_save]`: login, reconnect, ping and save timings.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LoginSaveConfig {
     pub login_timeout_ms: u64,
     pub login_req_timeout_ms: u64,
-    /// The official `time_wait_reconnect`.
+    /// How long a dropped session is kept for a reconnect.
     pub reconnect_grace_ms: u64,
     pub ping_timeout_ms: u64,
     /// A transfer whose save is not acknowledged by then closes with `TransferFailed`.
     pub transfer_timeout_ms: u64,
-    /// The official `Player::onTimer` period.
+    /// Period of the player's housekeeping tick.
     pub check_interval_ms: u64,
-    /// The official `timer_save_time_interval`.
+    /// Period of the player's periodic save.
     pub save_interval_ms: u64,
-    /// The official `home_timer_save_time_interval`.
+    /// Period of the home's periodic save.
     pub home_save_interval_ms: u64,
     pub retry_base_ms: u64,
     pub retry_cap_ms: u64,
     pub save_drain_timeout_ms: u64,
-    /// The official ping anti-cheat checks; they only log and count.
+    /// Ping anti-cheat checks, which only log and count.
     pub ping_checks: bool,
-    /// The official `unity_engine_timescale_limit`.
+    /// The largest client timescale a ping may report.
     pub ping_timescale_limit: f32,
 }
 
@@ -769,16 +762,38 @@ impl LoginSaveConfig {
     }
 }
 
-/// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks the runtime's limits.
+/// Reads `[game]` (which needs `[game.tunnel]`) and `[resources]`, checking the runtime's limits.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     let game: GameSections = doc.section("game")?;
-    let runtime = &game.runtime;
+    check_runtime(&game.runtime)?;
+    check_login_save(&game.login_save)?;
+    check_combat(&game.combat)?;
+    check_lua(&game.lua)?;
+    check_groups(&game.groups)?;
+    check_audit(&game.audit)?;
+    check_console(&game.console)?;
+    check_mail(&game.mail)?;
+    check_teams(game.player.teams)?;
+
+    let resources = doc.section("resources")?;
+    let broker: BrokerConfig = doc.section("broker")?;
+
+    Ok(GameConfig {
+        game,
+        resources,
+        heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
+        hotfix: read_hotfix(doc)?,
+    })
+}
+
+fn check_runtime(runtime: &RuntimeConfig) -> Result<(), ConfigError> {
     if !TICK_HZ_RANGE.contains(&runtime.tick_hz) {
         return Err(invalid_runtime(
             "tick_hz",
             format!("{} is outside 1..=60", runtime.tick_hz),
         ));
     }
+
     let at_least_one = [
         ("inbox_capacity", runtime.inbox_capacity as u64),
         ("idle_unload_ms", runtime.idle_unload_ms),
@@ -791,6 +806,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     if let Some((key, _)) = at_least_one.into_iter().find(|&(_, value)| value == 0) {
         return Err(invalid_runtime(key, "must be at least 1".into()));
     }
+
     if runtime.inbox_capacity > Semaphore::MAX_PERMITS {
         let detail = format!(
             "{} is above {}",
@@ -799,7 +815,11 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         );
         return Err(invalid_runtime("inbox_capacity", detail));
     }
-    let login_save = &game.login_save;
+
+    Ok(())
+}
+
+fn check_login_save(login_save: &LoginSaveConfig) -> Result<(), ConfigError> {
     let positive = [
         ("check_interval_ms", login_save.check_interval_ms),
         ("home_save_interval_ms", login_save.home_save_interval_ms),
@@ -812,6 +832,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             detail: "must be at least 1".into(),
         });
     }
+
     let limit = login_save.ping_timescale_limit;
     if !(limit.is_finite() && limit > 0.0) {
         return Err(ConfigError::Invalid {
@@ -820,21 +841,8 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             detail: format!("{limit} is not a positive number"),
         });
     }
-    check_combat(&game.combat)?;
-    check_lua(&game.lua)?;
-    check_groups(&game.groups)?;
-    check_audit(&game.audit)?;
-    check_console(&game.console)?;
-    check_mail(&game.mail)?;
-    check_teams(game.player.teams)?;
-    let resources = doc.section("resources")?;
-    let broker: BrokerConfig = doc.section("broker")?;
-    Ok(GameConfig {
-        game,
-        resources,
-        heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
-        hotfix: read_hotfix(doc)?,
-    })
+
+    Ok(())
 }
 
 fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
@@ -847,6 +855,7 @@ fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
         key: "hotfix",
         detail,
     })?;
+
     Ok(hotfix)
 }
 
@@ -889,19 +898,17 @@ fn check_groups(section: &GroupsSection) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
+/// An `http` or `https` url and a timeout above zero.
 fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.audit".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.audit".into(), key, detail };
     if section.timeout_ms == 0 {
         return Err(invalid("timeout_ms", "must be at least 1".into()));
     }
+
     let Some(url) = &section.url else {
         return Ok(());
     };
+
     match reqwest::Url::parse(url) {
         Ok(parsed) if matches!(parsed.scheme(), "http" | "https") => Ok(()),
         Ok(parsed) => Err(invalid(
@@ -913,45 +920,39 @@ fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
 }
 
 fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.console".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.console".into(), key, detail };
     if section.lang().is_none() {
         let detail = format!("{} is not a text map language", section.language);
         return Err(invalid("language", detail));
     }
+
     if section.reply_timeout_ms == 0 {
         return Err(invalid("reply_timeout_ms", "must be at least 1".into()));
     }
+
     Ok(())
 }
 
 fn check_teams(section: TeamsSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.player.teams".into(),
-        key,
-        detail,
-    };
-    // Official `isFormalTeam` is `team_id <= 4`, and saves keep the born presets.
+    let invalid =
+        |key, detail| ConfigError::Invalid { path: "game.player.teams".into(), key, detail };
+
+    // Saves keep the born presets, so the formal team count cannot move.
     if section.default_teams != 4 {
         let detail = "formal teams are fixed at 4".into();
         return Err(invalid("default_teams", detail));
     }
+
     if section.max_teams < section.default_teams {
         let detail = format!("{} is below default_teams", section.max_teams);
         return Err(invalid("max_teams", detail));
     }
+
     Ok(())
 }
 
 fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
-    let invalid = |key, detail| ConfigError::Invalid {
-        path: "game.mail".into(),
-        key,
-        detail,
-    };
+    let invalid = |key, detail| ConfigError::Invalid { path: "game.mail".into(), key, detail };
     if let Some(name) = section
         .overflow_by_reason
         .keys()
@@ -970,11 +971,13 @@ fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
             let detail = |detail| format!("entry {index}: {detail}");
             check_mail_text(text).map_err(|error| invalid("first_login", detail(error)))?;
         }
+
         if mail.text.is_some() == mail.template.is_some() {
             let detail = format!("entry {index} needs exactly one of text and template");
             return Err(invalid("first_login", detail));
         }
-        if mail.items.len() > open_shen_feature_mail::system::MAX_ATTACHMENTS {
+
+        if mail.items.len() > MAX_ATTACHMENTS {
             let detail = format!("entry {index} carries {} items, over 50", mail.items.len());
             return Err(invalid("first_login", detail));
         }
@@ -1000,11 +1003,7 @@ fn check_mail_text(text: &MailTextSection) -> Result<(), String> {
 }
 
 fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
-    ConfigError::Invalid {
-        path: "game.runtime".into(),
-        key,
-        detail,
-    }
+    ConfigError::Invalid { path: "game.runtime".into(), key, detail }
 }
 
 #[cfg(test)]
@@ -1023,6 +1022,7 @@ mod tests {
     fn a_game_table_with_only_the_tunnel_loads_every_section_default() {
         let config = load("").unwrap();
         let game = &config.game;
+
         assert_eq!(game.runtime.tick_hz, 10);
         assert_eq!(game.tunnel.listen, "mem");
         assert!(!game.world.area_polygon_check && !game.world.world_spawns);
@@ -1077,6 +1077,7 @@ mod tests {
             let activity = load(&section).unwrap().game.activity;
             assert!(!activity.retired_page_stand_in, "{key}");
         }
+
         assert!(load("[game.activity]\nunknown = true\n").is_err());
     }
 
@@ -1084,23 +1085,25 @@ mod tests {
     fn idle_group_script_eviction_reads_its_two_keys_and_refuses_a_zero_period() {
         let section = "[game.groups]\nscript_idle_ms = 1000\nscript_evict_every_ms = 500\n";
         let groups = load(section).unwrap().game.groups;
+        let zero = load("[game.groups]\nscript_evict_every_ms = 0\n");
+
         assert_eq!(groups.script_idle(), Duration::from_secs(1));
         assert_eq!(groups.script_evict_every(), Duration::from_millis(500));
         assert!(load("[game.groups]\nscript_idle_ms = 0\n").is_ok());
-        let zero = load("[game.groups]\nscript_evict_every_ms = 0\n");
         assert!(zero.is_err());
     }
 
     #[test]
     fn the_console_section_defaults_and_reads_its_language() {
         let console = load("").unwrap().game.console;
+        let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();
+
         assert!(console.chat && console.stdin);
         assert_eq!(console.contact_name, "Server");
         assert_eq!(console.contact_avatar_id, 10000005);
         assert_eq!(console.contact_name_card_id, 210001);
         assert_eq!(console.reply_timeout(), Duration::from_secs(10));
         assert_eq!(console.lang(), Some(Lang::En));
-        let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();
         assert_eq!(chinese.game.console.lang(), Some(Lang::Chs));
         assert!(!chinese.game.console.stdin);
     }
@@ -1118,6 +1121,7 @@ mod tests {
         assert!(load("").unwrap().hotfix.is_empty());
         let dispatch_only = load("[dispatch]\npublic_url = \"x\"\n").unwrap();
         assert!(dispatch_only.hotfix.is_empty());
+
         let entry = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_data_version = 5\n\
                      [dispatch.hotfix.res_version_config]\nversion = 6\n";
         let hotfix = load(entry).unwrap().hotfix;
@@ -1125,6 +1129,7 @@ mod tests {
         assert_eq!(hotfix[0].version, "OSRELWin7.2.0");
         assert_eq!(hotfix[0].client_data_version, 5);
         assert_eq!(hotfix[0].res_version_config.as_ref().unwrap().version, 6);
+
         let typo = load("[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_md5 = \"\"\n");
         assert!(typo.is_err());
     }
@@ -1160,13 +1165,7 @@ mod tests {
         for bad in ["0.0", "-1.0", "nan", "inf"] {
             let error = load(&format!("[game.combat]\nmax_hit_damage = {bad}\n")).unwrap_err();
             assert!(
-                matches!(
-                    error,
-                    ConfigError::Invalid {
-                        key: "max_hit_damage",
-                        ..
-                    }
-                ),
+                matches!(error, ConfigError::Invalid { key: "max_hit_damage", .. }),
                 "{bad}: {error}"
             );
         }
@@ -1177,13 +1176,7 @@ mod tests {
     fn an_inbox_capacity_of_zero_is_a_config_error() {
         let error = load("[game.runtime]\ninbox_capacity = 0\n").unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "inbox_capacity",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "inbox_capacity", .. }),
             "{error}"
         );
     }
@@ -1193,13 +1186,7 @@ mod tests {
         let text = format!("[game.runtime]\ninbox_capacity = {}\n", i64::MAX);
         let error = load(&text).unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "inbox_capacity",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "inbox_capacity", .. }),
             "{error}"
         );
     }
@@ -1232,6 +1219,7 @@ mod tests {
                 "{url}: {error}"
             );
         }
+
         for url in ["http://audit.local/check", "https://audit.local/check"] {
             assert!(load(&format!("[game.audit]\nurl = \"{url}\"\n")).is_ok());
         }
@@ -1241,13 +1229,7 @@ mod tests {
     fn a_zero_audit_timeout_is_a_config_error() {
         let error = load("[game.audit]\ntimeout_ms = 0\n").unwrap_err();
         assert!(
-            matches!(
-                error,
-                ConfigError::Invalid {
-                    key: "timeout_ms",
-                    ..
-                }
-            ),
+            matches!(error, ConfigError::Invalid { key: "timeout_ms", .. }),
             "{error}"
         );
     }
@@ -1376,19 +1358,15 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_home_pools_default_to_astaps_resource_rows() {
+    fn the_home_pools_default_to_the_stock_rows() {
         let pools = load("").unwrap().game.home.limited_shop_pools;
         assert_eq!(pools.len(), 30);
-        let level_four = LimitedShopPool {
-            level: 4,
-            pool_id: 2,
-            count: 3,
-        };
+        let level_four = LimitedShopPool { level: 4, pool_id: 2, count: 3 };
         assert!(pools.contains(&level_four));
     }
 
     #[test]
-    fn the_coop_section_defaults_to_the_official_windows_with_the_run_out_refusal_on() {
+    fn the_coop_section_defaults_to_the_stock_windows_with_the_run_out_refusal_on() {
         let coop = load("").unwrap().game.coop;
         assert_eq!(coop.applying_window_ms, 10_000);
         assert_eq!(coop.apply_ttl_ms, 15_000);
@@ -1420,10 +1398,12 @@ check_every_ms = 5000
             Err(ConfigError::Invalid { path, key, .. }) => (path, key),
             other => panic!("expected an invalid team section, got {other:?}"),
         };
+
         for formal in [0, 3, 5] {
             let odd = refused(&format!("[game.player.teams]\ndefault_teams = {formal}\n"));
             assert_eq!(odd, ("game.player.teams".into(), "default_teams"));
         }
+
         let short = refused("[game.player.teams]\nmax_teams = 3\n");
         assert_eq!(short, ("game.player.teams".into(), "max_teams"));
         assert!(load("[game.player.teams]\ndefault_teams = 4\nmax_teams = 4\n").is_ok());
@@ -1478,6 +1458,7 @@ check_every_ms = 5000
                 ("t".repeat(title), "c".repeat(content), "s".repeat(sender));
             format!("{{ title = \"{title}\", content = \"{content}\", sender = \"{sender}\" }}")
         };
+
         let overflow = |text: String| format!("[game.mail]\noverflow = {text}\n");
         let first_login = |text: String| format!("[[game.mail.first_login]]\ntext = {text}\n");
 
@@ -1489,7 +1470,7 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn login_save_defaults_are_the_official_values() {
+    fn login_save_defaults_hold_the_stock_values() {
         let config = load("").unwrap();
         let login_save = config.game.login_save;
         assert_eq!(login_save.reconnect_grace(), Duration::from_secs(120));

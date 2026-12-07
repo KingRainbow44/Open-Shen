@@ -1,4 +1,4 @@
-//! The home gallery kinds (official `BaseHomeGallery`'s three), recording into the home group.
+//! The home gallery kinds, recording into the home group.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -65,7 +65,7 @@ const SEEK: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `HomeRacingGallery`'s `winner_uid_` and `use_time_`, on the gallery entity.
+/// A racing gallery's winner and use time, on the gallery entity.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HomeRacing {
     pub winner: Option<Uid>,
@@ -80,7 +80,7 @@ pub struct HomeBalloon {
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct HomeSeek {
-    /// Each gallery player's card at the start; official `home_group_player_info_map_`.
+    /// Each gallery player's card at the start.
     pub players: BTreeMap<Uid, HomeGroupPlayerInfo>,
     pub scores: BTreeMap<Uid, u32>,
     pub tide_total: u32,
@@ -94,7 +94,7 @@ pub(crate) fn register(world: &mut World) {
     }
 }
 
-/// Official `getControlGroupId`: the group the row's furniture config names for the scene.
+/// The group the row's furniture config names for the scene.
 fn furniture_group(world: &World, gallery: Entity) -> Option<GroupId> {
     let held = world.get::<Gallery>(gallery)?;
     let scene_id = world.get::<SceneRoot>(held.scene)?.id;
@@ -112,20 +112,22 @@ fn init(world: &mut World, gallery: Entity, state: impl Component) -> Result<(),
     if let Some(mut held) = entity.get_mut::<Gallery>() {
         held.control_group = group;
     }
+
     entity.insert(state);
+
     Ok(())
 }
 
-/// Official `isCurSceneValid`.
 fn furniture_scene(world: &World, gallery: Entity) -> bool {
     furniture_group(world, gallery).is_some()
 }
 
-/// Official `BaseHomeGallery::onPlayerEnter`: a started gallery tells a player not in it.
+/// A started gallery tells a player not in it.
 fn tell_in_playing(world: &mut World, gallery: Entity, uid: Uid) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let started = matches!(held.stage, GalleryStage::Started { .. });
     if !started || held.players.contains(&uid) {
         return;
@@ -135,14 +137,16 @@ fn tell_in_playing(world: &mut World, gallery: Entity, uid: Uid) {
         gallery_id: held.id.0,
         ..HomeGalleryInPlayingNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `BaseHomeGallery::onPlayerLeaveScene`; after 051's, so its leave event still fires.
+/// After the other left-scene handlers, so its leave event still fires.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
+
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
     };
@@ -151,6 +155,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
         let Some(held) = world.get::<Gallery>(gallery) else {
             continue;
         };
+
         let id = held.id;
         let stopped = matches!(held.stage, GalleryStage::Stopped(_));
         let guest = held.owner != left.uid && starter(world, gallery).is_some();
@@ -164,10 +169,8 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
             held.players.retain(|uid| *uid != left.uid);
             held.player_count = held.player_count.saturating_sub(1);
         }
-        let notify = GalleryStopNotify {
-            gallery_id: id.0,
-            ..GalleryStopNotify::default()
-        };
+
+        let notify = GalleryStopNotify { gallery_id: id.0, ..GalleryStopNotify::default() };
         send(world, Recipient::Player(left.uid), notify);
     }
 }
@@ -186,7 +189,7 @@ fn number(update: &ScoreUpdate, key: &str) -> Option<u32> {
     u32::try_from(value).ok()
 }
 
-/// Official `HomeRacingGallery::updatePlayerScore`: `uid` names the winner, in the scene and race.
+/// `uid` names the winner, in the scene and race.
 fn score_racing(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let winner = number(update, "uid").filter(|uid| *uid != 0).map(Uid);
     let winner = winner.ok_or(Retcode::FAIL)?;
@@ -194,20 +197,21 @@ fn score_racing(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     let GalleryStage::Started { start_s, .. } = held.stage else {
         return Err(Retcode::FAIL);
     };
+
     let in_scene = players_in_scene(world, held.scene).contains(&winner);
     if !in_scene || !held.players.contains(&winner) {
         return Err(Retcode::FAIL);
     }
 
     let use_time_s = scene_s(world, held.scene).saturating_sub(start_s);
-    world.entity_mut(gallery).insert(HomeRacing {
-        winner: Some(winner),
-        use_time_s,
-    });
+    world
+        .entity_mut(gallery)
+        .insert(HomeRacing { winner: Some(winner), use_time_s });
+
     Ok(())
 }
 
-/// Official `HomeRacingGallery::onStop`: only a Lua success records, and only with its winner.
+/// Only a Lua success records, and only with its winner.
 fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
     let (Some(held), Some(racing)) = (
         world.get::<Gallery>(gallery),
@@ -215,6 +219,7 @@ fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
     ) else {
         return;
     };
+
     let (id, scene, group, racing) = (held.id, held.scene, held.control_group, *racing);
     let success = reason == StopReason::LuaSuccess;
     if (success && racing.winner.is_none()) || home_root(world).is_none() {
@@ -224,13 +229,12 @@ fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
     let mut rank = Rank::default();
     if let Some(winner) = racing.winner.filter(|_| success) {
         let present = players_in_scene(world, scene).contains(&winner);
-        let run = Run::Racing {
-            use_time_s: racing.use_time_s,
-        };
+        let run = Run::Racing { use_time_s: racing.use_time_s };
         let added = (present && group.0 != 0).then(|| add_run(world, group, winner, run).ok());
         let Some(Some(added)) = added else {
             return;
         };
+
         rank = added;
     }
 
@@ -240,6 +244,7 @@ fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
         reason: stop_reason(reason),
         ..RacingGallerySettleInfo::default()
     };
+
     let notify = HomeRacingGallerySettleNotify {
         settle_info: Some(settle_info),
         gallery_id: id.0,
@@ -247,10 +252,11 @@ fn stop_racing(world: &mut World, gallery: Entity, reason: StopReason) {
         rank: rank.rank,
         ..HomeRacingGallerySettleNotify::default()
     };
+
     tell_players(world, gallery, notify);
 }
 
-/// Official `HomeBalloonGallery::updatePlayerScore`: `score` adds one hit.
+/// `score` adds one hit.
 fn score_balloon(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let add_score = number(update, "score").ok_or(Retcode::FAIL)?;
     let id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id;
@@ -265,7 +271,9 @@ fn score_balloon(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Re
         trigger_entity_id: update.source_entity.map_or(0, |entity| entity.raw()),
         ..HomeBalloonGalleryScoreNotify::default()
     };
+
     tell_players(world, gallery, notify);
+
     Ok(())
 }
 
@@ -280,13 +288,13 @@ fn fill_balloon(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::HomeBalloonInfo(balloon_info));
 }
 
-/// The starter, official `getOwner`, while in this world.
+/// The starter, while in this world.
 fn starter(world: &World, gallery: Entity) -> Option<Uid> {
     let owner = world.get::<Gallery>(gallery)?.owner;
     world.resource::<PlayerIndex>().get(owner).map(|_| owner)
 }
 
-/// Official `HomeBalloonGallery::onStop`: a time-up records the starter's run.
+/// A time-up records the starter's run.
 fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
     let (Some(held), Some(balloon)) = (
         world.get::<Gallery>(gallery),
@@ -294,6 +302,7 @@ fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
     ) else {
         return;
     };
+
     let (id, group, balloon) = (held.id, held.control_group, *balloon);
     let Some(owner) = starter(world, gallery).filter(|_| home_root(world).is_some()) else {
         return;
@@ -301,14 +310,12 @@ fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
 
     let mut rank = Rank::default();
     if reason == StopReason::TimeUp {
-        let run = Run::Balloon {
-            score: balloon.score,
-            hit_count: balloon.hit_count,
-        };
+        let run = Run::Balloon { score: balloon.score, hit_count: balloon.hit_count };
         let added = (group.0 != 0).then(|| add_run(world, group, owner, run).ok());
         let Some(Some(added)) = added else {
             return;
         };
+
         rank = added;
     }
 
@@ -319,6 +326,7 @@ fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
         reason: stop_reason(reason),
         ..BalloonGallerySettleInfo::default()
     };
+
     let notify = HomeBalloonGallerySettleNotify {
         settle_info: Some(settle_info),
         is_new_record: rank.is_new_record,
@@ -326,29 +334,33 @@ fn stop_balloon(world: &mut World, gallery: Entity, reason: StopReason) {
         rank: rank.rank,
         ..HomeBalloonGallerySettleNotify::default()
     };
+
     tell_players(world, gallery, notify);
 }
 
-/// Official `HomeSeekFurnitureGallery::onStart`: each player's card and a score of 0.
+/// Each player's card and a score of 0.
 fn start_seek(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let mut seek = HomeSeek::default();
     for uid in held.players.clone() {
         let mut player = group_player(world, uid);
-        // Official copies only the avatar and costume of the card's picture here.
+        // Only the avatar and costume of the card's picture are copied here.
         if let Some(picture) = &mut player.profile_picture {
             picture.picture_id = 0;
             picture.frame_id = 0;
         }
+
         seek.players.insert(uid, player);
         seek.scores.insert(uid, 0);
     }
+
     world.entity_mut(gallery).insert(seek);
 }
 
-/// Official `HomeSeekFurnitureGallery::updatePlayerScore`; a missing `stage_time` reads 0.
+/// A missing `stage_time` reads 0.
 fn score_seek(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let mut seek = world.get_mut::<HomeSeek>(gallery).ok_or(Retcode::FAIL)?;
     let score = number(update, "score").unwrap_or(0);
@@ -357,15 +369,19 @@ fn score_seek(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Resul
         let held = seek.scores.get_mut(&uid).ok_or(Retcode::FAIL)?;
         *held = held.saturating_add(score);
     }
+
     if let Some(total) = number(update, "cur_tide_total_num") {
         seek.tide_total = total;
     }
+
     if let Some(left) = number(update, "cur_tide_left_num") {
         seek.tide_left = left;
     }
+
     seek.tide_duration_s = number(update, "stage_time").unwrap_or(0);
 
     mark_info(world, gallery);
+
     Ok(())
 }
 
@@ -387,7 +403,7 @@ fn fill_seek(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::HomeSeekFurnitureInfo(seek_info));
 }
 
-/// Official `HomeSeekFurnitureGallery::onStop`: the scores as one round, a time-up records it.
+/// The scores as one round, a time-up records it.
 fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
     let (Some(held), Some(seek)) = (
         world.get::<Gallery>(gallery),
@@ -395,16 +411,14 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
     ) else {
         return;
     };
+
     let (id, group) = (held.id, held.control_group);
     let mut scores: Vec<SeekScore> = seek
         .scores
         .iter()
         .filter_map(|(uid, score)| {
             let player = seek.players.get(uid)?.clone();
-            Some(SeekScore {
-                player,
-                score: *score,
-            })
+            Some(SeekScore { player, score: *score })
         })
         .collect();
     if starter(world, gallery).is_none() || home_root(world).is_none() {
@@ -412,10 +426,7 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
     }
 
     scores.sort_by_key(|score| Reverse(score.score));
-    let round = SeekRound {
-        timestamp_s: now_s(world),
-        scores,
-    };
+    let round = SeekRound { timestamp_s: now_s(world), scores };
     if reason == StopReason::TimeUp
         && (group.0 == 0 || add_seek_round(world, group, round.clone()).is_err())
     {
@@ -428,6 +439,7 @@ fn stop_seek(world: &mut World, gallery: Entity, reason: StopReason) {
         gallery_id: id.0,
         ..HomeSeekFurnitureGalleryScoreNotify::default()
     };
+
     tell_players(world, gallery, notify);
 }
 
@@ -477,6 +489,7 @@ mod tests {
             ability_group_list: vec![BALLOON_ABILITY_GROUP.to_owned()],
             ..row(BALLOON_GALLERY, "GALLERY_TYPE_HOME_BALLOON", BALLOON_PIECE)
         };
+
         let rows = vec![
             row(RACING_GALLERY, "GALLERY_TYPE_HOME_RACING", GROUP_PIECE),
             balloon,
@@ -486,16 +499,19 @@ mod tests {
             target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
             target_abilities: Vec::new(),
         };
+
         let groups = [(BALLOON_ABILITY_GROUP.to_owned(), group)].into();
         let mut pack = live_pack();
         pack.set_avatar(AvatarTables {
             ability_groups: AbilityGroupTable::from_files(vec![groups]),
             ..AvatarTables::default()
         });
+
         pack.set_dungeon(DungeonTables {
             galleries: Table::from_rows("galleries", rows).unwrap(),
             ..DungeonTables::default()
         });
+
         let mut world = live_world_from(pack);
         choose_first_module(&mut world, 1).unwrap();
         let root = home_root(&world).unwrap();
@@ -510,7 +526,9 @@ mod tests {
             };
             world.entity_mut(player).insert(presence);
         }
+
         world.resource_mut::<Outbox>().take();
+
         (world, scene)
     }
 
@@ -530,6 +548,7 @@ mod tests {
             uid: Some(uid),
             ..ScoreUpdate::default()
         };
+
         update_player_score(world, gallery, &update)
     }
 
@@ -546,6 +565,7 @@ mod tests {
     fn sent<T: TryFrom<Packet>>(world: &mut World) -> Vec<T> {
         let sent = world.resource_mut::<Outbox>().take();
         let packets = sent.into_iter().map(|entry| entry.packet);
+
         packets
             .filter_map(|packet| T::try_from(packet).ok())
             .collect()
@@ -578,10 +598,7 @@ mod tests {
         world
             .entity_mut(scene)
             .insert(PausableClock::new(42_000, MONDAY));
-        let stage = GalleryStage::Started {
-            start_s: 2,
-            end_s: 602,
-        };
+        let stage = GalleryStage::Started { start_s: 2, end_s: 602 };
         world.get_mut::<Gallery>(gallery).unwrap().stage = stage;
         score(&mut world, gallery, OWNER, &[("uid", GUEST.0.into())]).unwrap();
         world.resource_mut::<Outbox>().take();
@@ -592,12 +609,14 @@ mod tests {
         let [notify] = sent.as_slice() else {
             panic!("one settle expected: {sent:?}");
         };
+
         assert_eq!((notify.rank, notify.is_new_record), (1, true));
         let settle = notify.settle_info.clone().unwrap();
         assert_eq!((settle.winner_uid, settle.use_time), (GUEST.0, 40));
         let Some(GroupRecord::Racing(runs)) = record(&world, RACING_GROUP) else {
             panic!("a racing record");
         };
+
         assert_eq!((runs[0].player.uid, runs[0].use_time_s), (GUEST.0, 40));
     }
 
@@ -613,6 +632,7 @@ mod tests {
         let [notify] = sent.as_slice() else {
             panic!("one settle expected: {sent:?}");
         };
+
         assert_eq!((notify.rank, notify.is_new_record), (0, false));
         assert_eq!(record(&world, RACING_GROUP), None);
     }
@@ -647,6 +667,7 @@ mod tests {
         let [notify] = sent.as_slice() else {
             panic!("one settle expected: {sent:?}");
         };
+
         let settle = notify.settle_info.clone().unwrap();
         assert_eq!(
             (settle.score, settle.hit_count, settle.owner_uid),
@@ -681,6 +702,7 @@ mod tests {
         let [notify] = sent.as_slice() else {
             panic!("one score notify expected: {sent:?}");
         };
+
         let round = notify.record.clone().unwrap();
         let scores: Vec<(u32, u32)> = round
             .engaged_player_score_list
@@ -705,10 +727,7 @@ mod tests {
     }
 
     fn leave(world: &mut World, uid: Uid) {
-        let left = LeftScene {
-            uid,
-            scene_id: EXTERIOR,
-        };
+        let left = LeftScene { uid, scene_id: EXTERIOR };
         on_left_scene(world, &left);
     }
 
@@ -725,6 +744,7 @@ mod tests {
         let [entry] = sent.as_slice() else {
             panic!("one notify expected: {sent:?}");
         };
+
         assert_eq!(entry.to, Recipient::Player(GUEST));
         let notify = GalleryStopNotify::try_from(entry.packet.clone()).unwrap();
         assert_eq!(notify.gallery_id, BALLOON_GALLERY.0);
@@ -781,10 +801,7 @@ mod tests {
         let (mut world, scene) = gallery_world(&[OWNER, GUEST]);
         let gallery = start(&mut world, scene, BALLOON_GALLERY, &[OWNER, GUEST]);
         let held_at_start = holds_balloon_group(&world, GUEST);
-        let left = LeftScene {
-            uid: GUEST,
-            scene_id: EXTERIOR,
-        };
+        let left = LeftScene { uid: GUEST, scene_id: EXTERIOR };
 
         emit(&mut world, left);
         deliver(&mut world);
@@ -840,6 +857,7 @@ mod tests {
         let [entry] = sent.as_slice() else {
             panic!("one notify expected: {sent:?}");
         };
+
         assert_eq!(entry.to, Recipient::Player(GUEST));
         let notify = HomeGalleryInPlayingNotify::try_from(entry.packet.clone()).unwrap();
         assert_eq!(notify.gallery_id, BALLOON_GALLERY.0);

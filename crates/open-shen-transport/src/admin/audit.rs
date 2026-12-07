@@ -8,7 +8,9 @@ use crate::identity::Scope;
 use crate::proto::{AppendAuditReq, AuditEntry};
 
 impl AdminRouter {
-    /// One row in sdk's audit table; a failed append only logs, the op's answer stands.
+    /// One row in sdk's audit table.
+    ///
+    /// A failed append only logs, the op's answer stands.
     pub async fn audit(&self, entry: AuditEntry) {
         info!(
             target: "audit",
@@ -20,10 +22,7 @@ impl AdminRouter {
             entry.outcome
         );
         let route = self.broker.route(&sdk::AUDIT_APPEND);
-        let request = AppendAuditReq {
-            entry: Some(entry),
-            ..AppendAuditReq::default()
-        };
+        let request = AppendAuditReq { entry: Some(entry), ..AppendAuditReq::default() };
         match self
             .broker
             .request(&route, &request, &Context::new_trace())

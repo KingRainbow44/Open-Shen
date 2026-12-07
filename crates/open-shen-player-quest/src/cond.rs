@@ -25,7 +25,7 @@ use crate::{coop, daily, giving, personal_line, talk, time_var};
 pub struct CondCx<'w> {
     pub world: &'w World,
     pub player: Entity,
-    /// The quest whose accept conds run; `QUEST_COND_CITY_REPUTATION_REQUEST` reads it.
+    /// The quest whose accept conds run, which `QUEST_COND_CITY_REPUTATION_REQUEST` reads.
     pub quest: QuestId,
     /// The parent whose quest vars `QUEST_COND_QUEST_VAR_*` read.
     pub main: MainQuestId,
@@ -51,7 +51,9 @@ const fn official(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) ->
     }
 }
 
-/// An official cond over feature-activity's records; without that plugin its quests are blocked.
+/// A cond over feature-activity's records.
+///
+/// Without that plugin its quests are blocked.
 const fn activity(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
     CondHandler {
         kind,
@@ -61,7 +63,9 @@ const fn activity(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) ->
     }
 }
 
-/// An official cond over feature-exploration's records; without that plugin its quests are blocked.
+/// A cond over feature-exploration's records.
+///
+/// Without that plugin its quests are blocked.
 const fn exploration(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
     CondHandler {
         kind,
@@ -71,7 +75,9 @@ const fn exploration(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool)
     }
 }
 
-/// An official cond over feature-gcg's records; without that plugin its quests are blocked.
+/// A cond over feature-gcg's records.
+///
+/// Without that plugin its quests are blocked.
 const fn gcg(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
     CondHandler {
         kind,
@@ -90,7 +96,7 @@ const fn recovered(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
     official(QuestCondType::StateNotEqual, state::state_not_equal),
@@ -233,7 +239,7 @@ pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
     Handlers::BUILT.cond(kind)
 }
 
-/// Official `checkCond`: 0 while no notify runs, so a `[0]` cond holds outside one too.
+/// 0 while no notify runs, so a `[0]` cond holds outside one too.
 fn lua_notify(cx: &CondCx, cond: &QuestCond) -> bool {
     let raised = cx
         .world
@@ -249,7 +255,7 @@ pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool {
     comb.eval(&holds)
 }
 
-/// An unknown or unsupported kind holds, as official `checkCond`'s `default:`, unless strict.
+/// An unknown or unsupported kind holds, unless strict.
 pub(crate) fn holds(cx: &CondCx, cond: &QuestCond) -> bool {
     let handlers = Handlers::of(cx.world);
     if let Some(handler) = cond.kind.known().and_then(|kind| handlers.cond(kind)) {
@@ -272,6 +278,7 @@ fn unsupported_once(kind: &TypeName<QuestCondType>, strict: bool) {
         TypeName::Known(kind) => kind.excel_name().to_owned(),
         TypeName::Unknown(name) => name.to_string(),
     };
+
     let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
     if !seen.insert(name.clone()) {
         return;
@@ -282,6 +289,7 @@ fn unsupported_once(kind: &TypeName<QuestCondType>, strict: bool) {
     } else {
         "true, as official"
     };
+
     debug!("quest cond {name} has no handler; it reads {reading}");
 }
 
@@ -294,7 +302,7 @@ mod tests {
     use crate::exec::EXECS;
     use crate::handler::is_sorted_without_repeats;
 
-    /// Plan 059's M5 cond rows whose driver is built.
+    /// Cond rows whose driver is built.
     const M5_CONDS: [QuestCondType; 25] = [
         QuestCondType::CompleteTalk,
         QuestCondType::LuaNotify,
@@ -323,7 +331,7 @@ mod tests {
         QuestCondType::IsDaytime,
     ];
 
-    /// Plan 059's M5 content rows whose driver is built.
+    /// Content rows whose driver is built.
     const M5_CONTENTS: [QuestContentType; 47] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
@@ -374,13 +382,13 @@ mod tests {
         QuestContentType::UnlockTransPointWithType,
     ];
 
-    /// Plan 060's slice A rows beyond 059's M5 lists.
+    /// Further rows beyond the first lists.
     const TALK_CONDS: [QuestCondType; 2] = [
         QuestCondType::ItemGivingActived,
         QuestCondType::ItemGivingFinished,
     ];
 
-    /// Plan 059's M7 dungeon content rows.
+    /// Dungeon content rows.
     const DUNGEON_CONTENTS: [QuestContentType; 6] = [
         QuestContentType::EnterDungeon,
         QuestContentType::FinishDungeon,
@@ -454,7 +462,7 @@ mod tests {
         QuestCondType::PlayerTeamNotContainsAvatar,
     ];
 
-    /// Plan 059's M8+ rows over feature-exploration's records.
+    /// Rows over feature-exploration's records.
     const EXPLORATION_CONDS: [QuestCondType; 3] = [
         QuestCondType::CityLevelEqualGreater,
         QuestCondType::CityReputationRequest,
@@ -463,7 +471,7 @@ mod tests {
 
     const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
 
-    /// Plan 059's M8+ rows over feature-gcg's level and settles.
+    /// Rows over feature-gcg's level and settles.
     const GCG_CONDS: [QuestCondType; 1] = [QuestCondType::GcgExpOverflow];
 
     const GCG_CONTENTS: [QuestContentType; 1] = [QuestContentType::GcgLevelWin];
@@ -475,7 +483,7 @@ mod tests {
 
     const TOWER_CONTENTS: [QuestContentType; 1] = [QuestContentType::FinishTowerLevel];
 
-    /// Plan 059's M8+ leaf content rows whose driver is built.
+    /// Leaf content rows whose driver is built.
     const LEAF_CONTENTS: [QuestContentType; 9] = [
         QuestContentType::SealBattleResult,
         QuestContentType::EnterMyHomeWorld,
@@ -490,7 +498,7 @@ mod tests {
 
     const EXPLORATION_EXECS: [QuestExecType; 1] = [QuestExecType::ModifyAranaraCollectionState];
 
-    /// Plan 059's M8+ rows over feature-activity's records.
+    /// Rows over feature-activity's records.
     const ACTIVITY_CONDS: [QuestCondType; 3] = [
         QuestCondType::ActivityCond,
         QuestCondType::ActivityEnd,
@@ -564,7 +572,7 @@ mod tests {
         QuestExecType::DeactiveItemGiving,
     ];
 
-    /// Plan 060's slice B rows.
+    /// The daily task conds.
     const TASK_CONDS: [QuestCondType; 7] = [
         QuestCondType::DailyTaskStart,
         QuestCondType::DailyTaskVarGt,
@@ -575,7 +583,7 @@ mod tests {
         QuestCondType::MainCoopEnterSavePoint,
     ];
 
-    /// Plan 060's coop graph step rows.
+    /// Coop graph step rows.
     const COOP_CONTENTS: [QuestContentType; 2] = [
         QuestContentType::MainCoopEnterSavePoint,
         QuestContentType::MainCoopEnterAnySavePoint,
@@ -589,7 +597,7 @@ mod tests {
         QuestExecType::FailMaincoop,
     ];
 
-    /// Plan 059's M5 exec rows whose effect is built on main.
+    /// Exec rows whose effect is built on main.
     const M5_EXECS: [QuestExecType; 62] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
@@ -667,22 +675,13 @@ mod tests {
     }];
 
     fn cond(kind: TypeName<QuestCondType>, level: i64) -> QuestCond {
-        QuestCond {
-            kind,
-            params: vec![level],
-            ..QuestCond::default()
-        }
+        QuestCond { kind, params: vec![level], ..QuestCond::default() }
     }
 
     fn eval_with(strict: bool, comb: LogicType, conds: &[QuestCond]) -> bool {
         let mut world = World::new();
-        world.insert_resource(Handlers {
-            conds: TEST_CONDS,
-            ..Handlers::BUILT
-        });
-        world.insert_resource(QuestConfig {
-            strict_unsupported_cond: strict,
-        });
+        world.insert_resource(Handlers { conds: TEST_CONDS, ..Handlers::BUILT });
+        world.insert_resource(QuestConfig { strict_unsupported_cond: strict });
         let cx = CondCx {
             world: &world,
             player: Entity::PLACEHOLDER,
@@ -705,12 +704,15 @@ mod tests {
         for kind in M5_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in TALK_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in TASK_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
         }
+
         assert_eq!(
             CONDS.len(),
             M5_CONDS.len()
@@ -724,15 +726,19 @@ mod tests {
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in TALK_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in LEAF_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in COOP_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
+
         assert_eq!(
             CONTENTS.len(),
             M5_CONTENTS.len()
@@ -750,12 +756,15 @@ mod tests {
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in TALK_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
         }
+
         for kind in TASK_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
         }
+
         assert_eq!(
             EXECS.len(),
             M5_EXECS.len()
@@ -776,11 +785,13 @@ mod tests {
             let provenance = handlers.cond(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
+
         let contents = M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS);
         for kind in contents.chain(LEAF_CONTENTS) {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
+
         for kind in M5_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
@@ -823,12 +834,14 @@ mod tests {
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
+
         for kind in EXPLORATION_CONTENTS {
             let entry = handlers
                 .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
+
         for kind in EXPLORATION_EXECS {
             let entry = handlers
                 .exec(kind)
@@ -848,6 +861,7 @@ mod tests {
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
+
         for kind in GCG_CONTENTS {
             let entry = handlers
                 .content(kind)
@@ -867,12 +881,14 @@ mod tests {
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
+
         for kind in ACTIVITY_CONTENTS {
             let entry = handlers
                 .content(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }
+
         for kind in ACTIVITY_EXECS {
             let entry = handlers
                 .exec(kind)
@@ -890,10 +906,12 @@ mod tests {
             let provenance = handlers.cond(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");
         }
+
         for kind in RECOVERED_CONTENTS {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");
         }
+
         for kind in RECOVERED_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");
@@ -909,6 +927,7 @@ mod tests {
             params: params.to_vec(),
             ..QuestCond::default()
         };
+
         let holds = |world: &World, params: &[i64]| {
             let cx = CondCx {
                 world,
@@ -930,7 +949,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_or_unsupported_cond_holds_as_official_s_default() {
+    fn an_unknown_or_unsupported_cond_holds_by_default() {
         let level = TypeName::Known(QuestCondType::PlayerLevelEqualGreater);
         let unsupported = TypeName::Known(QuestCondType::StateEqual);
         let unknown = TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into());

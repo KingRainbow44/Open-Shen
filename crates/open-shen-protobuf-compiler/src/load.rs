@@ -23,19 +23,13 @@ pub(crate) struct SourceFile {
 impl SourceFile {
     #[cfg(test)]
     pub(crate) fn new(name: &str, text: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            text: text.to_owned(),
-        }
+        Self { name: name.to_owned(), text: text.to_owned() }
     }
 }
 
 /// Every `*.proto` directly under `dir`, sorted by name, and the paths read.
 pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf>), CompileError> {
-    let io = |source| CompileError::Io {
-        path: dir.to_owned(),
-        source,
-    };
+    let io = |source| CompileError::Io { path: dir.to_owned(), source };
     let mut paths = Vec::new();
     for entry in fs::read_dir(dir).map_err(io)? {
         let path = entry.map_err(io)?.path();
@@ -43,13 +37,12 @@ pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf
             paths.push(path);
         }
     }
+
     paths.sort();
     let mut files = Vec::with_capacity(paths.len());
     for path in &paths {
-        let text = fs::read_to_string(path).map_err(|source| CompileError::Io {
-            path: path.clone(),
-            source,
-        })?;
+        let text = fs::read_to_string(path)
+            .map_err(|source| CompileError::Io { path: path.clone(), source })?;
         let name = path
             .file_name()
             .expect("read_dir entries have names")
@@ -57,6 +50,7 @@ pub(crate) fn read_proto_dir(dir: &Path) -> Result<(Vec<SourceFile>, Vec<PathBuf
             .into_owned();
         files.push(SourceFile { name, text });
     }
+
     Ok((files, paths))
 }
 
@@ -74,7 +68,9 @@ impl FileResolver for MemoryResolver {
     }
 }
 
-/// Compiles `open` with `available` importable beside it; None once a Parse error is reported.
+/// Compiles `open` with `available` importable beside it.
+///
+/// None once a Parse error is reported.
 pub(crate) fn compile(
     open: &[SourceFile],
     available: &[SourceFile],
@@ -85,21 +81,23 @@ pub(crate) fn compile(
     for file in available.iter().chain(open) {
         files.insert(file.name.clone(), file.text.clone());
     }
-    let mut compiler = Compiler::with_file_resolver(MemoryResolver {
-        files,
-        google: GoogleFileResolver::new(),
-    });
+
+    let mut compiler =
+        Compiler::with_file_resolver(MemoryResolver { files, google: GoogleFileResolver::new() });
     for file in open {
         if let Err(error) = compiler.open_file(&file.name) {
             let location = error.file().unwrap_or(&file.name).to_owned();
             diags.error(DiagnosticKind::Parse, &location, error.to_string());
+
             return None;
         }
     }
+
     if let Err(error) = compiler.open_file(OPTIONS_IMPORT) {
         diags.error(DiagnosticKind::Parse, OPTIONS_IMPORT, error.to_string());
         return None;
     }
+
     Some(compiler.descriptor_pool())
 }
 
@@ -132,6 +130,7 @@ pub(crate) fn check_version_imports(
             ok = false;
             continue;
         };
+
         for import in imports {
             let allowed = import == OPTIONS_IMPORT
                 || own.contains(&import.as_str())
@@ -143,6 +142,7 @@ pub(crate) fn check_version_imports(
             }
         }
     }
+
     ok
 }
 
@@ -159,6 +159,7 @@ pub(crate) fn check_internal_imports(
             ok = false;
             continue;
         };
+
         for import in imports {
             let allowed = import == OPTIONS_IMPORT
                 || own.contains(&import.as_str())
@@ -171,6 +172,7 @@ pub(crate) fn check_internal_imports(
             }
         }
     }
+
     ok
 }
 

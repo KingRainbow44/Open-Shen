@@ -20,6 +20,7 @@ impl GamePayload {
     pub fn from_packet(packet: &Packet) -> Self {
         let mut body = Vec::new();
         packet.encode_base(&mut body);
+
         Self {
             kind: u32::from(packet.kind().to_u16()),
             body,
@@ -27,7 +28,9 @@ impl GamePayload {
         }
     }
 
-    /// `UnknownKind` for a command this build predates; the caller logs it and drops the message.
+    /// `UnknownKind` for a command this build predates.
+    ///
+    /// The caller logs it and drops the message.
     pub fn to_packet(&self) -> Result<Packet, GamePayloadError> {
         let kind = u16::try_from(self.kind)
             .ok()
@@ -79,10 +82,7 @@ mod tests {
         let unknown = [u32::from(u16::MAX), u32::from(u16::MAX) + 1];
 
         for kind in unknown {
-            let payload = GamePayload {
-                kind,
-                ..GamePayload::default()
-            };
+            let payload = GamePayload { kind, ..GamePayload::default() };
             let refused = payload.to_packet();
             assert!(
                 matches!(refused, Err(GamePayloadError::UnknownKind(found)) if found == kind),

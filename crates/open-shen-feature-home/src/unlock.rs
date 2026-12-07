@@ -17,16 +17,16 @@ use open_shen_resources::ItemUseOp;
 use open_shen_types::{ItemId, SceneId, Uid};
 use tracing::{debug, warn};
 
-use crate::snapshot::HomeSnapshot;
-use crate::trust::TrustRewards;
-use crate::{OPEN_STATE_ENTER, send_to, watchers};
+use crate::{
+    OPEN_STATE, OPEN_STATE_ENTER, send_to, snapshot::HomeSnapshot, trust::TrustRewards, watchers,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HomeModuleId(pub u32);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeUnlock {
-    /// Official `init_home_module_id_`: set by the first realm choice, the home exists from then.
+    /// Set by the first realm choice, the home exists from then.
     pub first_module: Option<HomeModuleId>,
     pub modules: BTreeSet<HomeModuleId>,
     pub seen_modules: BTreeSet<HomeModuleId>,
@@ -35,11 +35,13 @@ pub struct HomeUnlock {
     pub suites: BTreeSet<u32>,
     pub bgms: BTreeSet<u32>,
     pub friend_option: FriendEnterHomeOption,
-    /// Official `PlayerHomeModule` scenes: each scene entered, with the blocks granted (052).
+    /// Each scene entered, with the blocks granted.
     pub scenes: BTreeMap<(HomeModuleId, SceneId), BTreeSet<u32>>,
 }
 
-/// The first realm is chosen; the game builds the home aggregate from its default save.
+/// The first realm is chosen.
+///
+/// The game builds the home aggregate from its default save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeCreated {
     pub uid: Uid,
@@ -57,7 +59,7 @@ pub struct FriendEnterHomeOptionChanged {
 
 impl Event for FriendEnterHomeOptionChanged {}
 
-/// The full sets after a change, for 052's module, suite and bgm checks.
+/// The full sets after a change, for world-home's module, suite and bgm checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeUnlocksChanged {
     pub uid: Uid,
@@ -89,7 +91,7 @@ fn unlocks_mut(world: &mut World, player: Entity) -> Mut<'_, HomeUnlock> {
     crate::part_mut(world, player)
 }
 
-/// 052's default furniture: `scene` of `module` entered and `blocks` granted.
+/// World-home's default furniture: `scene` of `module` entered and `blocks` granted.
 pub fn record_granted(
     world: &mut World,
     player: Entity,
@@ -105,7 +107,7 @@ pub fn record_granted(
         .extend(blocks);
 }
 
-/// Official `chooseModuleByClient`: a free realm, up to the trust rank's free realm count.
+/// A free realm, up to the trust rank's free realm count.
 pub fn choose_module(
     world: &mut World,
     player: Entity,
@@ -115,14 +117,17 @@ pub fn choose_module(
     if unlock.modules.contains(&module) {
         return Ok(());
     }
+
     if !basic::is_open(world, player, OPEN_STATE_ENTER) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.home();
     if !tables.modules.get(module.0).is_some_and(|row| row.is_free) {
         return Err(Retcode::FAIL);
     }
+
     if !unlock.modules.is_empty() {
         let level = HomeSnapshot::of(world, player).level();
         let allowed = tables
@@ -133,16 +138,20 @@ pub fn choose_module(
             let row = tables.modules.get(held.0);
             row.is_some_and(|row| row.is_free)
         });
+
         if free.count() as u32 >= allowed {
             return Err(Retcode::FAIL);
         }
     }
 
     unlock_module(world, player, module, false);
+
     Ok(())
 }
 
-/// Official `unlockModule`, the first realm when none is; the item path also sends the notify.
+/// The first realm when none is.
+///
+/// The item path also sends the notify.
 pub fn unlock_module(world: &mut World, player: Entity, module: HomeModuleId, notify: bool) {
     let mut unlock = unlocks_mut(world, player);
     let first = unlock.first_module.is_none();
@@ -150,6 +159,7 @@ pub fn unlock_module(world: &mut World, player: Entity, module: HomeModuleId, no
     if !unlock.modules.insert(module) && !first {
         return debug!("home module {} already unlocked", module.0);
     }
+
     notify_comp_info(world, player);
     if notify {
         let unlocked = HomeModuleUnlockNotify {
@@ -158,27 +168,32 @@ pub fn unlock_module(world: &mut World, player: Entity, module: HomeModuleId, no
         };
         send_to(world, player, unlocked);
     }
+
     unlocks_changed(world, player);
+
     if first && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, HomeCreated { uid, module });
     }
 }
 
-/// The item is already used, so a bad param or a known id only logs, as official.
+/// The item is already used, so a bad param or a known id only logs.
 pub(crate) fn on_item_used(world: &mut World, player: Entity, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
         return;
     };
+
     for item_use in &row.item_use {
         if !OPS.contains(&item_use.use_op) {
             continue;
         }
+
         let param = item_use.use_param.first();
         let Some(id) = param.and_then(|param| param.trim().parse::<u32>().ok()) else {
             warn!("item {item} names no home unlock id: {param:?}");
             continue;
         };
+
         match item_use.use_op {
             ItemUseOp::UnlockHomeModule => unlock_module(world, player, HomeModuleId(id), true),
             ItemUseOp::UnlockFurnitureFormula => unlock_formula(world, player, ItemId(id)),
@@ -192,11 +207,13 @@ fn unlock_formula(world: &mut World, player: Entity, furniture: ItemId) {
     if !unlocks_mut(world, player).formulas.insert(furniture) {
         return debug!("furniture formula {furniture} already unlocked");
     }
+
     let notify = UnlockedFurnitureFormulaDataNotify {
         furniture_id_list: vec![furniture.0],
         is_all: false,
         ..UnlockedFurnitureFormulaDataNotify::default()
     };
+
     send_to(world, player, notify);
     let count = unlocks(world, player).formulas.len() as u32;
     watchers::formulas_unlocked(world, player, count);
@@ -206,11 +223,13 @@ fn unlock_suite(world: &mut World, player: Entity, suite: u32) {
     if !unlocks_mut(world, player).suites.insert(suite) {
         return debug!("furniture suite {suite} already unlocked");
     }
+
     let notify = UnlockedFurnitureSuiteDataNotify {
         furniture_suite_id_list: vec![suite],
         is_all: false,
         ..UnlockedFurnitureSuiteDataNotify::default()
     };
+
     send_to(world, player, notify);
     unlocks_changed(world, player);
 }
@@ -219,10 +238,12 @@ fn unlock_bgm(world: &mut World, player: Entity, bgm: u32) {
     if !unlocks_mut(world, player).bgms.insert(bgm) {
         return debug!("home bgm {bgm} already unlocked");
     }
+
     let notify = HomeNewUnlockedBgmIdListNotify {
         new_unlocked_bgm_id_list: vec![bgm],
         ..HomeNewUnlockedBgmIdListNotify::default()
     };
+
     send_to(world, player, notify);
     unlocks_changed(world, player);
     let count = unlocks(world, player).bgms.len() as u32;
@@ -233,6 +254,7 @@ fn unlocks_changed(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let unlock = unlocks(world, player);
     let changed = HomeUnlocksChanged {
         uid,
@@ -240,42 +262,48 @@ fn unlocks_changed(world: &mut World, player: Entity) {
         suites: unlock.suites,
         bgms: unlock.bgms,
     };
+
     emit(world, changed);
 }
 
-/// Official `setSeenModuleId`: an unlocked realm, once.
+/// Marks an unlocked realm as seen, once.
 pub fn set_seen(world: &mut World, player: Entity, module: HomeModuleId) -> Result<(), Retcode> {
     let mut unlock = unlocks_mut(world, player);
     if !unlock.modules.contains(&module) || !unlock.seen_modules.insert(module) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
-/// Official `onSetFriendEnterHomeOptionReq`.
+/// Sets who may enter the player's home.
 pub fn set_friend_option(
     world: &mut World,
     player: Entity,
     option: FriendEnterHomeOption,
 ) -> Result<(), Retcode> {
-    if !basic::is_open(world, player, crate::OPEN_STATE) {
+    if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::HOME_STATE_NOT_OPEN);
     }
+
     if !(0..=2).contains(&option.0) {
         return Err(Retcode::FAIL);
     }
+
     if unlocks(world, player).friend_option == option {
         return Ok(());
     }
+
     unlocks_mut(world, player).friend_option = option;
     notify_comp_info(world, player);
     if let Some(&PlayerUid(owner)) = world.get::<PlayerUid>(player) {
         emit(world, FriendEnterHomeOptionChanged { owner, option });
     }
+
     Ok(())
 }
 
-/// Official `sendHomeCompInfoNotify`.
+/// Sends the seen and unlocked realms, taken level rewards and friend option.
 pub(crate) fn notify_comp_info(world: &mut World, player: Entity) {
     let unlock = unlocks(world, player);
     let taken = world
@@ -289,10 +317,12 @@ pub(crate) fn notify_comp_info(world: &mut World, player: Entity) {
         friend_enter_home_option: unlock.friend_option,
         ..PlayerHomeCompInfo::default()
     };
+
     let notify = PlayerHomeCompInfoNotify {
         comp_info: Some(comp_info),
         ..PlayerHomeCompInfoNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -316,7 +346,7 @@ pub(crate) fn notify_all_suites(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `sendAllUnlockedBgmIdListNotify`: every bgm row unlocked by default or by item.
+/// Every bgm row unlocked by default or by item.
 pub(crate) fn notify_all_bgms(world: &mut World, player: Entity) {
     let notify = HomeAllUnlockedBgmIdListNotify {
         all_unlocked_bgm_id_list: all_unlocked_bgms(world, player),
@@ -330,10 +360,11 @@ fn all_unlocked_bgms(world: &World, player: Entity) -> Vec<u32> {
     let unlocked = unlocks(world, player).bgms;
     let rows = data.home().bgms.iter();
     let rows = rows.filter(|row| row.is_default_unlock || unlocked.contains(&row.bgm_id));
+
     rows.map(|row| row.bgm_id).collect()
 }
 
-/// No response type exists; official answers with the notify alone.
+/// No response type exists, so the notify alone answers.
 pub(crate) fn on_get_comp_info(world: &mut World, ctx: &HandlerCtx, _: GetPlayerHomeCompInfoReq) {
     notify_comp_info(world, ctx.player);
 }
@@ -353,7 +384,7 @@ pub(crate) fn on_choose_module(
     }
 }
 
-/// Official stops at the first refused id, answering the ones before it.
+/// Stops at the first refused id, answering the ones before it.
 pub(crate) fn on_module_seen(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -367,6 +398,7 @@ pub(crate) fn on_module_seen(
         }
         rsp.seen_module_id_list.push(module_id);
     }
+
     rsp
 }
 
@@ -389,7 +421,7 @@ mod tests {
     use open_shen_player_core::item::{self, ItemStacks, UseTargets};
 
     use super::*;
-    use crate::testing::*;
+    use crate::{OPEN_STATE, OPEN_STATE_ENTER, testing::*};
 
     fn use_item(harness: &mut Harness, item_id: ItemId) {
         harness.give(item_id, 1);
@@ -417,7 +449,7 @@ mod tests {
     #[test]
     fn choosing_a_non_free_module_first_is_refused() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
 
         let paid = choose_module(
             &mut harness.world,
@@ -432,7 +464,7 @@ mod tests {
     #[test]
     fn choosing_the_first_module_creates_the_home_once() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
         let free = HomeModuleId(FREE_MODULE);
 
         choose_module(&mut harness.world, harness.player, free).unwrap();
@@ -443,17 +475,14 @@ mod tests {
         assert_eq!(unlock.first_module, Some(free));
         assert_eq!(
             harness.recorded::<HomeCreated>(),
-            [HomeCreated {
-                uid: UID,
-                module: free
-            }]
+            [HomeCreated { uid: UID, module: free }]
         );
     }
 
     #[test]
     fn a_second_free_module_needs_a_trust_rank_with_room_for_it() {
         let mut harness = Harness::new();
-        harness.open(crate::OPEN_STATE_ENTER);
+        harness.open(OPEN_STATE_ENTER);
         let other = HomeModuleId(OTHER_FREE_MODULE);
         choose_module(
             &mut harness.world,
@@ -516,10 +545,7 @@ mod tests {
         assert_eq!(unlock.modules, BTreeSet::from([free, paid]));
         assert_eq!(
             harness.recorded::<HomeCreated>(),
-            [HomeCreated {
-                uid: UID,
-                module: paid
-            }]
+            [HomeCreated { uid: UID, module: paid }]
         );
         let sent = harness.sent();
         let infos: Vec<PlayerHomeCompInfoNotify> = sent
@@ -590,7 +616,7 @@ mod tests {
         let direct = FriendEnterHomeOption::DIRECT;
 
         let closed = set_friend_option(&mut harness.world, harness.player, direct);
-        harness.open(crate::OPEN_STATE);
+        harness.open(OPEN_STATE);
         let bad = set_friend_option(&mut harness.world, harness.player, FriendEnterHomeOption(7));
         set_friend_option(&mut harness.world, harness.player, direct).unwrap();
         harness.settle();
@@ -599,10 +625,7 @@ mod tests {
         assert_eq!(bad, Err(Retcode::FAIL));
         assert_eq!(
             harness.recorded::<FriendEnterHomeOptionChanged>(),
-            [FriendEnterHomeOptionChanged {
-                owner: UID,
-                option: direct
-            }]
+            [FriendEnterHomeOptionChanged { owner: UID, option: direct }]
         );
     }
 }

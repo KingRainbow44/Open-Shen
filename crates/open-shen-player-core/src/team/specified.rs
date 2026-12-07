@@ -1,4 +1,4 @@
-//! A scene's specified avatars, official `initEnterSceneAvatar`'s `specified_avatar_list` branch.
+//! A scene's specified avatars.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Guid, SceneId};
@@ -7,14 +7,14 @@ use tracing::warn;
 use super::active::{place_active, write_active};
 use crate::avatar;
 
-/// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it, as official.
+/// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct SpecifiedTeam {
     pub(crate) guids: Vec<Guid>,
     pub(crate) lead: Guid,
 }
 
-/// Each listed id's formal avatar in list order, cut to `max`; official never takes a trial.
+/// Each listed id's formal avatar in list order, cut to `max`, a trial is never taken.
 pub fn specified_avatars(
     ids: &[AvatarId],
     max: u32,
@@ -30,6 +30,7 @@ pub fn specified_avatars(
             picked.push(guid);
         }
     }
+
     picked
 }
 
@@ -40,18 +41,22 @@ pub fn enter_scene(world: &mut World, player: Entity, scene_id: SceneId) {
         set_specified(world, player, &[], 0);
         return;
     };
+
     let ids = &row.specified_avatar_list;
     if !set_specified(world, player, ids, row.max_specified_avatar_num) && !ids.is_empty() {
         warn!("{player} owns no specified avatar of scene {scene_id}, its selected team fields");
     }
 }
 
-/// The picked avatars become `ActiveTeam`, the first leading; none owned drops the list (false).
+/// The picked avatars become `ActiveTeam`, the first leading.
+///
+/// None owned drops the list (false).
 pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u32) -> bool {
     let guids = specified_avatars(ids, max, |id| {
         let avatar = avatar::by_id(world, player, id)?;
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0)
     });
+
     let held = match guids.first() {
         Some(&lead) => {
             world
@@ -64,24 +69,26 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
             false
         }
     };
-    // Official `initEnterSceneAvatar` fields the scene's team without `changeCurAvatar`.
+
+    // Fields the scene's team without the switch's quest accept checks.
     place_active(world, player);
+
     held
 }
 
-/// Official `setSceneTeamAndAddToScene` for held guids, trials too; an empty list drops it.
+/// Sets the scene team for held guids, trials too, an empty list drops it.
 pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     set_scene_team_led(world, player, guids, lead);
 }
 
-/// `set_scene_team` led by `lead`, official's `cur_avatar_guid` argument; an empty list drops it.
+/// `set_scene_team` led by `lead`, an empty list drops it.
 pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
     hold_scene_team(world, player, guids, lead);
     write_active(world, player);
 }
 
-/// A team lent on scene entry: `set_scene_team` without official `changeCurAvatar`.
+/// A team lent on scene entry: `set_scene_team` without a current avatar change.
 pub fn set_entry_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     hold_scene_team(world, player, guids, lead);
@@ -92,15 +99,12 @@ fn hold_scene_team(world: &mut World, player: Entity, guids: &[Guid], lead: Guid
     if guids.is_empty() {
         world.entity_mut(player).remove::<SpecifiedTeam>();
     } else {
-        let team = SpecifiedTeam {
-            guids: guids.to_vec(),
-            lead,
-        };
+        let team = SpecifiedTeam { guids: guids.to_vec(), lead };
         world.entity_mut(player).insert(team);
     }
 }
 
-/// Official `beginEnterScene`: a listed scene refuses a player who owns none of its avatars.
+/// A listed scene refuses a player who owns none of its avatars.
 pub fn may_enter(world: &World, player: Entity, ids: &[AvatarId], max: u32) -> bool {
     ids.is_empty()
         || !specified_avatars(ids, max, |id| {
@@ -134,6 +138,7 @@ mod tests {
             AvatarId(4) => Some(Guid(40)),
             _ => None,
         };
+
         let ids = [AvatarId(1), AvatarId(3), AvatarId(2), AvatarId(4)];
 
         assert_eq!(specified_avatars(&ids, 1, owned), [Guid(30)]);
@@ -168,6 +173,7 @@ mod tests {
             ObtainOutcome::Created { guid } => guid,
             outcome => panic!("no avatar: {outcome:?}"),
         };
+
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
         first.avatars.push(other);
@@ -175,6 +181,7 @@ mod tests {
         write_active(&mut harness.world, player);
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (aether, other)
     }
 

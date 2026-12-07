@@ -1,6 +1,8 @@
 use crate::script::CardTag;
 
-/// The 7.1 client's `GCGTagType` values; 4.0 to 7.1 only ever added members, so 7.2 reads these.
+/// The 7.1 client's `GCGTagType` values.
+///
+/// 4.0 to 7.1 only ever added members, so 7.2 reads these.
 const TAG_VALUES: [(&str, u32); 63] = [
     ("GCG_TAG_UNIQUE", 1),
     ("GCG_TAG_SLOWLY", 2),
@@ -68,7 +70,9 @@ const TAG_VALUES: [(&str, u32); 63] = [
 ];
 
 impl CardTag {
-    /// The client's `GCGTagType` value; `None` for a name the client enum lacks.
+    /// The client's `GCGTagType` value.
+    ///
+    /// `None` for a name the client enum lacks.
     pub fn wire(&self) -> Option<u32> {
         TAG_VALUES
             .iter()

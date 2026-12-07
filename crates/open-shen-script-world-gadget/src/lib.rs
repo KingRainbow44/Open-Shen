@@ -19,11 +19,7 @@ use open_shen_world_ability::Executors;
 use open_shen_world_gadget::{GadgetDieHooks, MonsterDieHooks};
 use open_shen_world_group::VmInstallers;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script-world-gadget",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script-world-gadget", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
@@ -68,6 +64,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             monster::install(lua, &lib)?;
             platform::install(lua, &lib)?;
             play::install(lua, &lib)?;
+
             vehicle::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

@@ -63,15 +63,15 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SkipTeyvatTime", skip_teyvat_time)
 }
 
-/// Official -1 without the context player in the scene, or when 039's skip refuses.
+/// Answers -1 without the context player in the scene, or when the time skip refuses.
 fn skip_teyvat_time(
     cx: &mut ScriptCx,
     (skip_teyvat_minute, sim_speed): (u32, u32),
 ) -> Result<i64, ScriptError> {
-    let uid = cx.frame.uid.ok_or(ScriptError::BadArgument {
-        name: "context",
-        message: "no uid".to_owned(),
-    })?;
+    let uid = cx
+        .frame
+        .uid
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no uid".to_owned() })?;
     let player = scene_player(cx, uid.0).ok_or(ScriptError::NoPlayer(uid))?;
     let scene = cx.frame.scene;
     skip_game_time(cx.world, player, scene, skip_teyvat_minute, sim_speed).map_err(|error| {
@@ -80,10 +80,11 @@ fn skip_teyvat_time(
             message: error.to_string(),
         }
     })?;
+
     Ok(0)
 }
 
-/// Official -1 when the area is already in that state or has no weather row.
+/// Answers -1 when the area is already in that state or has no weather row.
 fn set_weather_area_state(
     cx: &mut ScriptCx,
     (height_area_id, open): (u32, u32),
@@ -102,7 +103,7 @@ fn set_weather_area_state(
     Ok(0)
 }
 
-/// Official -1 when the area is not open in the frame's scene or the context player is offline.
+/// Answers -1 when the area is not open in the frame's scene or the context player is offline.
 fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, ScriptError> {
     let scene = frame_scene_id(cx)?;
     let uid = cx.frame.uid.unwrap_or(Uid(0));
@@ -113,22 +114,23 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
         .ok_or(ScriptError::NoPlayer(uid))?;
     let area = WeatherAreaId(height_area_id);
     weather::enter_weather_area(cx.world, scene, player, area).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "height_area_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "height_area_id", message: error.to_string() }
     })?;
 
     Ok(0)
 }
 
-/// Official -1 for an area with no config in the frame's scene; a closed one closes again.
+/// Answers -1 for an area with no config in the frame's scene.
+///
+/// A closed one closes again.
 fn close_climate_area(cx: &mut ScriptCx, area: u32) -> Result<i64, ScriptError> {
     let scene = frame_scene_id(cx)?;
     modify_climate(cx, scene, area, 0, 0.0)
 }
 
-/// Official 0 without a change when the area already has the type, an unknown area reading 0.
+/// Modifies a climate polygon param.
+///
+/// Answers 0 without a change when the area already has the type, and for an unknown area.
 fn modify_climate_polygon_param_table(
     cx: &mut ScriptCx,
     (area, params): (u32, Table),
@@ -144,6 +146,7 @@ fn modify_climate_polygon_param_table(
     if climate_area_type(cx.world, scene, area) == climate_type {
         return Ok(0);
     }
+
     modify_climate(cx, scene, area, climate_type, meter_inherit_ratio)
 }
 
@@ -171,13 +174,10 @@ fn del_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<i64, 
     scene_tag(cx, scene_id, tag, TagOp::Remove)
 }
 
-/// Official `processSceneTag` skips a tag of another scene and still answers 0.
+/// A tag of another scene is skipped and still answers 0.
 fn scene_tag(cx: &mut ScriptCx, scene_id: u32, tag: u32, op: TagOp) -> Result<i64, ScriptError> {
     let scene = tag_scene(cx, scene_id)?;
-    let op = SceneTagOp {
-        tag: SceneTagId(tag),
-        op,
-    };
+    let op = SceneTagOp { tag: SceneTagId(tag), op };
     if let Err(error) = set_scene_tag(cx.world, scene, op) {
         debug!("group {} skipped a scene tag: {error}", cx.frame.group_id);
     }
@@ -190,7 +190,9 @@ fn check_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<boo
     Ok(active_scene_tags(cx.world, scene).contains(&SceneTagId(tag)))
 }
 
-/// Scene 0 is the frame's; official finds no scene without the owner or out of its reach.
+/// Finds a scene, where scene 0 is the frame's.
+///
+/// None is found without the owner or out of its reach.
 fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
     owner_player(cx)?;
     let scene = match scene_id {
@@ -210,6 +212,7 @@ fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
 fn get_level_tag_name_by_id(cx: &mut ScriptCx, level_tag_id: u32) -> Result<String, ScriptError> {
     let data = &cx.world.resource::<GameData>().0;
     let row = data.scene().level_tags.get(level_tag_id);
+
     row.map(|row| row.level_tag_name.clone())
         .ok_or_else(|| ScriptError::BadArgument {
             name: "level_tag_id",
@@ -217,7 +220,9 @@ fn get_level_tag_name_by_id(cx: &mut ScriptCx, level_tag_id: u32) -> Result<Stri
         })
 }
 
-/// Official `findWeatherByPosition` at the group's block position; off the mesh is no climate.
+/// The climate at the group's block position.
+///
+/// Off the mesh is no climate.
 fn get_current_group_weather(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let held = cx
@@ -249,21 +254,19 @@ fn play_cut_scene(
     cut_scene(cx, cutscene_id, wait_time, Vec::new())
 }
 
-/// Official refuses an empty list and any inner list that is not all numbers.
+/// An empty list and any inner list that is not all numbers are refused.
 fn play_cut_scene_with_param(
     cx: &mut ScriptCx,
     (cutscene_id, wait_time, params): (u32, u32, Vec<Vec<f64>>),
 ) -> Result<i64, ScriptError> {
     if params.is_empty() {
-        return Err(ScriptError::BadArgument {
-            name: "param_list",
-            message: "empty".to_owned(),
-        });
+        return Err(ScriptError::BadArgument { name: "param_list", message: "empty".to_owned() });
     }
+
     cut_scene(cx, cutscene_id, wait_time, params)
 }
 
-/// Official `SceneMiscComp::playCutScene`, `wait_time` in seconds; 039 keeps the wait.
+/// Plays a cut scene, with `wait_time` in seconds, and keeps the wait.
 fn cut_scene(
     cx: &mut ScriptCx,
     cutscene_id: u32,
@@ -287,16 +290,13 @@ fn cut_scene(
     };
 
     cutscene::play_cut_scene(cx.world, cx.frame.scene, played).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "cutscene_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "cutscene_id", message: error.to_string() }
     })?;
 
     Ok(0)
 }
 
-/// Official `playCutSceneEnd`: `EVENT_CUTSCENE_END` on the group, which `findGroup` may load.
+/// Raises `EVENT_CUTSCENE_END` on the group, which may be loaded for it.
 pub(crate) fn on_cut_scene_ended(world: &mut World, ended: &CutSceneEnded) {
     let Some(group) = find_or_load_group(world, ended.scene, ended.group_id) else {
         debug!(
@@ -305,10 +305,12 @@ pub(crate) fn on_cut_scene_ended(world: &mut World, ended: &CutSceneEnded) {
         );
         return;
     };
+
     let finished = match ended.outcome {
         CutSceneOutcome::Finished => 1,
         CutSceneOutcome::TimedOut => 0,
     };
+
     let event = ScriptEvent {
         event_type: i64::from(EventType::CutsceneEnd.code()),
         param1: i64::from(ended.cutscene_id),
@@ -324,13 +326,10 @@ pub(super) fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
     cx.world
         .get::<SceneRoot>(cx.frame.scene)
         .map(|root| root.id)
-        .ok_or(ScriptError::BadArgument {
-            name: "context",
-            message: "no scene".to_owned(),
-        })
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no scene".to_owned() })
 }
 
-/// Official `Scene::getSceneTimeMs` / 1000, as `uint32_t`.
+/// The scene time in seconds, as unsigned.
 fn get_scene_time_seconds(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let ms = cx
         .world
@@ -339,7 +338,7 @@ fn get_scene_time_seconds(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError>
     Ok((ms / 1000) as u32 as i64)
 }
 
-/// Official `ConstValueExcelConfigMgr::getTimeOffsetSec`: 3600 times the daily reset hour.
+/// Answers 3600 times the daily reset hour.
 fn get_time_offset_sec(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let rules = cx
         .world
@@ -349,7 +348,7 @@ fn get_time_offset_sec(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(3600 * i64::from(rules.reset_hour))
 }
 
-/// Official `getSceneOwnerId`: the world owner.
+/// The world owner.
 fn get_scene_owner_uid(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(cx.frame.owner_uid.0.into())
 }
@@ -359,20 +358,21 @@ fn get_game_hour(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(hour.into())
 }
 
-/// `{hour, minute_in_day}`, official's push order.
+/// Answers `{hour, minute_in_day}`.
 fn get_game_time_passed(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let (hour, minute) = game_time_of_day(cx.world);
     Ok(vec![hour, minute])
 }
 
-/// Official `getGameHour` and `getGameMinuteInDay`: a 1440 minute day of 60 minute hours.
+/// A 1440 minute day of 60 minute hours.
 fn game_time_of_day(world: &World) -> (u32, u32) {
     let minute = game_minutes(world) % u64::from(MINUTES_PER_DAY);
     let minute = u32::try_from(minute).expect("a minute of the day fits u32");
+
     (minute / 60, minute)
 }
 
-/// Official `TimeUtils::getTimeByDate` at midnight, returned as `uint32_t`.
+/// The time at midnight of the date, as unsigned.
 fn get_server_time_by_date(
     cx: &mut ScriptCx,
     (year, month, day): (i32, i32, i32),
@@ -382,24 +382,26 @@ fn get_server_time_by_date(
         let instant = zone.day_start(day, 0);
         u32::try_from(instant.as_secs()).unwrap_or(u32::MAX)
     });
+
     Ok(secs.into())
 }
 
-/// Official `getTimeWeekDay`: Monday 1 to Sunday 7, local time.
+/// Answers the weekday in local time, Monday 1 to Sunday 7.
 fn get_server_time_by_week(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let now = cx.world.resource::<WallClock>().now();
     Ok(time_zone(cx.world).week_day(now, 0).into())
 }
 
-/// Official returns the offset as `uint32_t`, so west of UTC wraps.
+/// The offset is returned as unsigned, so west of UTC wraps.
 fn get_gmt_offset(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok((gmt_offset_secs(cx.world) as u32).into())
 }
 
-/// Official `TimeUtils::gmtoff`: the region's offset now, 0 in a world without `DailyRules`.
+/// The region's offset now, 0 in a world without `DailyRules`.
 fn gmt_offset_secs(world: &World) -> i64 {
     let now = world.resource::<WallClock>().now();
     let now_ms = i64::try_from(now.0).unwrap_or(i64::MAX);
+
     (time_zone(world).to_local(now) - now_ms) / 1000
 }
 
@@ -409,7 +411,7 @@ fn time_zone(world: &World) -> TimeZone {
         .map_or_else(TimeZone::default, |rules| rules.timezone)
 }
 
-/// Local days since the epoch; a date `timegm` would roll over is `None`, as official.
+/// Counts the local days since the epoch, `None` for a date `timegm` would roll over.
 fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let month = u32::try_from(month)
         .ok()
@@ -417,6 +419,7 @@ fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let day = u32::try_from(day)
         .ok()
         .filter(|day| (1..=days_in_month(year, month)).contains(day))?;
+
     Some(days_from_civil(year.into(), month, day))
 }
 
@@ -438,16 +441,17 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let month_from_march = i64::from((month + 9) % 12);
     let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+
     era * 146_097 + day_of_era - 719_468
 }
 
-/// Official `SceneTeam::getPlayerUidVec`: the scene's players, host first.
+/// The scene's players, host first.
 fn get_scene_uid_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let uids = players_in_scene(cx.world, cx.frame.scene);
     Ok(uids.into_iter().map(|uid| uid.0).collect())
 }
 
-/// Unix seconds, official `TimeUtils::getNow`.
+/// Answers the server time in unix seconds.
 fn get_server_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let now = cx.world.resource::<WallClock>().now();
     Ok(i64::try_from(now.0 / 1000).unwrap_or(i64::MAX))
@@ -485,6 +489,7 @@ mod tests {
         let skip = |minutes: u32| {
             format!("Record(context, ScriptLib.SkipTeyvatTime(context, {minutes}, 1))")
         };
+
         let calls = [skip(0), skip(1441), skip(480)].join("\n");
         let script = group_script(
             &[],
@@ -493,10 +498,7 @@ mod tests {
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
-        let from = |uid| ScriptEvent {
-            uid: Some(uid),
-            ..ScriptEvent::default()
-        };
+        let from = |uid| ScriptEvent { uid: Some(uid), ..ScriptEvent::default() };
         let start = open_shen_world_scene::time::game_minutes(&harness.world);
 
         harness.notify(group);
@@ -520,7 +522,7 @@ mod tests {
         assert_eq!(moved, start + 480);
     }
 
-    /// Runs `call` once after `setup`, in time zone `zone`; the log.
+    /// Runs `call` once after `setup`, in time zone `zone`, giving the log.
     fn run(zone: &str, setup: impl FnOnce(&mut World), call: &str) -> Vec<String> {
         let script = group_script(
             &[],
@@ -529,12 +531,12 @@ mod tests {
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
-        harness.world.insert_resource(DailyRules {
-            reset_hour: 4,
-            timezone: zone.parse().unwrap(),
-        });
+        harness
+            .world
+            .insert_resource(DailyRules { reset_hour: 4, timezone: zone.parse().unwrap() });
         setup(&mut harness.world);
         harness.notify(group);
+
         harness.log()
     }
 
@@ -569,10 +571,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        let from_owner = ScriptEvent {
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let from_owner = ScriptEvent { uid: Some(OWNER), ..ScriptEvent::default() };
 
         harness.raise(group, EventType::LuaNotify, from_owner);
         let weather = harness.world.get::<PlayerWeather>(player).unwrap();
@@ -608,7 +607,9 @@ mod tests {
         ResourceTable::from_rows(name, rows).unwrap()
     }
 
-    /// Runs `call` once over `tables`; the log and what went out.
+    /// Runs `call` once over `tables`.
+    ///
+    /// The log and what went out.
     fn run_over(
         tables: SceneTables,
         call: &str,
@@ -628,6 +629,7 @@ mod tests {
         let sent = harness.world.resource_mut::<Outbox>().take();
         let sent = sent.into_iter().map(|out| (out.to, out.packet)).collect();
         let log = harness.log();
+
         (harness, log, sent)
     }
 
@@ -639,6 +641,7 @@ mod tests {
             is_default_valid,
             ..SceneTagRow::default()
         };
+
         let tables = SceneTables {
             scenes: rows(
                 "SceneExcelConfigData.json",
@@ -655,9 +658,11 @@ mod tests {
             ),
             ..SceneTables::default()
         };
+
         let call = |name: &str, scene: u32, tag: u32| {
             format!("Record(context, ScriptLib.{name}(context, {scene}, {tag}))")
         };
+
         let calls = [
             call("CheckSceneTag", 0, 1),
             call("CheckSceneTag", 3, 2),
@@ -697,7 +702,6 @@ mod tests {
             level_tags: rows("LevelTagExcelConfigData.json", vec![level_tag]),
             ..SceneTables::default()
         };
-
         let (_, log, _) = run_over(
             tables,
             "Record(context, ScriptLib.GetLevelTagNameById(context, 7))\n\
@@ -717,12 +721,14 @@ mod tests {
             is_default_valid: true,
             ..WeatherRow::default()
         };
+
         let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
         let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
         let shape = WeatherAreaShape {
             polygon: AreaPolygon { road_points },
             ..WeatherAreaShape::default()
         };
+
         let areas = [(101, shape)].into();
         let tables = SceneTables {
             scenes: rows("SceneExcelConfigData.json", vec![scene_row(3)]),
@@ -741,7 +747,9 @@ mod tests {
         assert_eq!(log, ["7 3", "7 0"]);
     }
 
-    /// Scene 3's climate area 1 is `ColdMonster` (3) by config; area 9 has no config.
+    /// Scene 3's climate area 1 is `ColdMonster` (3) by config.
+    ///
+    /// Area 9 has no config.
     fn climate_tables() -> SceneTables {
         let types = ClimateAreaTypes {
             areas: [(1, 3)].into(),
@@ -769,9 +777,7 @@ mod tests {
             modify_climate(1, "climate_type = 3, meter_inherit_ratio = 0"),
             modify_climate(1, "climate_type = 4, meter_inherit_ratio = 0.5"),
         ];
-
         let (harness, log, _) = run_over(climate_tables(), &calls.join("\n"));
-
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 0", "7 0", "7 0"]);
         assert_eq!(climate_area_type(&harness.world, SCENE_3, 1), 4);
     }
@@ -812,6 +818,7 @@ mod tests {
             extra_param_list,
             ..CutSceneBeginNotify::default()
         };
+
         notify.into()
     }
 
@@ -825,15 +832,13 @@ mod tests {
         );
 
         assert_eq!(log, ["7 0", "7 0", "7 -1"]);
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let waiting = CutSceneBeginNotify {
             cutscene_id: 200201,
             is_wait_others: true,
             ..CutSceneBeginNotify::default()
         };
+
         let sent: Vec<_> = sent
             .into_iter()
             .filter(|(_, packet)| packet.kind() == CutSceneBeginNotify::KIND)
@@ -878,6 +883,7 @@ mod tests {
             cutscene_id: 9,
             outcome: CutSceneOutcome::Finished,
         };
+
         emit(&mut harness.world, ended);
         harness.settle();
         assert_eq!(harness.log(), ["7 9 1 9"]);
@@ -893,10 +899,7 @@ mod tests {
         );
 
         assert_eq!(log, ["7 0", "7 -1", "7 -1"]);
-        let scene = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: harness.scene, except: None };
         let params = vec![vec![1.0, 2.5], Vec::new()];
         assert_eq!(sent, [(scene, cutscene(9, params))]);
     }
@@ -974,10 +977,9 @@ mod tests {
             .world
             .entity_mut(harness.scene)
             .insert(PausableClock::new(62_999, now));
-        harness.world.insert_resource(DailyRules {
-            reset_hour: 5,
-            ..DailyRules::default()
-        });
+        harness
+            .world
+            .insert_resource(DailyRules { reset_hour: 5, ..DailyRules::default() });
 
         harness.notify(group);
 

@@ -47,11 +47,11 @@ pub enum Target {
     /// A host's big world, or one's own when the uid is the player's.
     Player(Uid),
     Home(Uid),
-    /// One's own big world, leaving a home or kicked; the own uid with the return's fields.
+    /// One's own big world, leaving a home or kicked, with the own uid and the return's fields.
     Own(Return),
 }
 
-/// Official keeps a move's own reason out of a home, and enters from the own home as a jump.
+/// A return to the own world: its transfer reason, and whether it left the own home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Return {
     pub uid: Uid,
@@ -149,13 +149,9 @@ pub struct PlayerLeftWorld {
 
 impl Event for PlayerLeftWorld {}
 
-/// The co-op handlers; after world-scene and player-core, before the seam.
+/// The co-op handlers, after world-scene and player-core and before the seam.
 pub fn plugin() -> Plugin {
-    Plugin {
-        name: "game-coop",
-        api: PLUGIN_API,
-        build,
-    }
+    Plugin { name: "game-coop", api: PLUGIN_API, build }
 }
 
 fn build(r: &mut Registrar) {
@@ -182,6 +178,7 @@ pub(crate) fn send_now(cx: &WorldCx<'_>, uid: Uid, packet: Packet) {
         );
         return;
     };
+
     let mut batch = OutboundBatch::default();
     batch.frames(
         session.key.session,
@@ -206,11 +203,13 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         let back = Return {
             reason: TransferReason::TeamBack,
             from: ArrivalFrom::Elsewhere,
             ..own
         };
+
         for target in [
             Target::Player(Uid(20002)),
             Target::Home(Uid(30003)),
@@ -219,6 +218,7 @@ mod tests {
         ] {
             assert_eq!(Target::from_proto(&target.to_proto()), Some(target));
         }
+
         assert_eq!(Target::from_proto(&TransferTarget::default()), None);
     }
 
@@ -229,6 +229,7 @@ mod tests {
             reason: TransferReason::TransPoint,
             from: ArrivalFrom::OwnHome,
         };
+
         let wire = Target::Own(own).to_proto();
         let player = transfer_target::Target::PlayerUid(20002);
         assert_eq!(wire.target, Some(player));
@@ -280,7 +281,7 @@ mod tests {
     }
 
     #[test]
-    fn the_coop_times_default_to_the_official_windows() {
+    fn the_coop_times_default_to_the_stock_windows() {
         let times = CoopTimes::default();
         assert_eq!(times.applying_window, Duration::from_secs(10));
         assert_eq!(times.enter_ttl, Duration::from_secs(60));

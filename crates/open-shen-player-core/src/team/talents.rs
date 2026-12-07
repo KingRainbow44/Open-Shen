@@ -7,7 +7,7 @@ use open_shen_types::{AbilityHash, Guid};
 use super::facts::FieldAvatars;
 use crate::avatar::{AvatarDepots, info, props, skill};
 
-/// One field avatar as official `foreachTeamTalentFromOtherTeamAvatars` reads it.
+/// One field avatar as the team talent walk reads it.
 struct Member {
     avatar: Entity,
     player: Entity,
@@ -15,7 +15,7 @@ struct Member {
     talents: Vec<(u32, GrantedTalent)>,
 }
 
-/// `Phase::Player` and the seam's team hook, official `TalentComp::onSceneTeamChange`.
+/// `Phase::Player` and the seam's team hook.
 pub fn rebuild(world: &mut World) {
     let field = world
         .get_resource::<FieldAvatars>()
@@ -38,6 +38,7 @@ pub fn rebuild(world: &mut World) {
     for avatar in benched {
         changed |= write(world, avatar, Vec::new(), Vec::new());
     }
+
     for target in &members {
         let talents = shared_with(target, &members);
         let abilities = added_abilities(&data, &talents);
@@ -57,6 +58,7 @@ fn is_member(members: &[Member], avatar: Entity) -> bool {
 fn member(world: &World, data: &ResourcePack, avatar: Entity) -> Option<Member> {
     let depots = world.get::<AvatarDepots>(avatar)?;
     let state = depots.current_state()?;
+
     Some(Member {
         avatar,
         player: owner_of(world, avatar)?.0,
@@ -70,7 +72,7 @@ fn member(world: &World, data: &ResourcePack, avatar: Entity) -> Option<Member> 
     })
 }
 
-/// Official `team_talent_map_`: the player's other members' talents by source guid, then id.
+/// The player's other members' talents by source guid, then id.
 fn shared_with(target: &Member, members: &[Member]) -> Vec<GrantedTalent> {
     let mut keyed: Vec<(Guid, u32, &GrantedTalent)> = Vec::new();
     for source in members
@@ -81,7 +83,9 @@ fn shared_with(target: &Member, members: &[Member]) -> Vec<GrantedTalent> {
             keyed.push((source.guid, *id, talent));
         }
     }
+
     keyed.sort_by_key(|(guid, id, _)| (*guid, *id));
+
     keyed
         .into_iter()
         .map(|(_, _, talent)| talent.clone())
@@ -97,6 +101,7 @@ fn added_abilities(data: &ResourcePack, talents: &[GrantedTalent]) -> Vec<Abilit
             }
         }
     }
+
     abilities
 }
 
@@ -111,7 +116,9 @@ fn team_talents_of(talents: &GrantedTalents) -> impl Iterator<Item = &GrantedTal
         .map(|(_, talent)| talent)
 }
 
-/// True when the team talents differ; abilities and the raised skill levels follow from them.
+/// True when the team talents differ.
+///
+/// Abilities and the raised skill levels follow from them.
 fn write(
     world: &mut World,
     avatar: Entity,
@@ -136,6 +143,7 @@ fn write(
         info::write_scene_info(world, avatar);
         skill::notify_extra_levels(world, avatar, &extra_before);
     }
+
     changed
 }
 
@@ -155,7 +163,7 @@ mod tests {
     const DEPOT: SkillDepotId = SkillDepotId(9003);
     const TEAM_PASSIVE: ProudSkillId = ProudSkillId(903_301);
     const OWN_PASSIVE: ProudSkillId = ProudSkillId(903_101);
-    /// Depot 9003's first skill, proud skill group 9301; the team passive raises it by one.
+    /// Depot 9003's first skill, proud skill group 9301, which the team passive raises by one.
     const NORMAL_ATTACK: SkillId = SkillId(90031);
     const NORMAL_ATTACK_GROUP: u32 = 9301;
 
@@ -171,20 +179,16 @@ mod tests {
             inherent_proud: prouds.iter().copied().collect(),
             ..DepotState::default()
         };
+
         let depots = AvatarDepots {
             current: DEPOT,
             depots: BTreeMap::from([(DEPOT, state)]),
         };
-        let core = AvatarCore {
-            level: 1,
-            exp: 0,
-            promote_level: 0,
-            born: NOW,
-        };
-        let avatar = Avatar {
-            avatar_id: OTHER_AVATAR,
-        };
+
+        let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
+        let avatar = Avatar { avatar_id: OTHER_AVATAR };
         let guid = ObjectGuid(Guid::new(uid, seq));
+
         harness
             .world
             .spawn((avatar, core, depots, guid, ChildOf(player)))

@@ -24,7 +24,7 @@ pub(super) fn register_gadget(r: &mut Registrar) {
     r.on_event(player_left_world);
 }
 
-/// Official `disconnectSession(13)`, unheld: a held entity would keep its world-scene kick mark.
+/// Kicks without holding the entity, which would keep its world-scene kick mark.
 fn speed_kick(world: &mut World, event: &SpeedKick) {
     let uid = event.uid;
     defer(world, move |cx| {
@@ -55,7 +55,7 @@ fn player_joined_world(world: &mut World, _: &PlayerJoinedWorld) {
     rescale_monsters(world);
 }
 
-/// Official skips the owner's own leave; 033 raises `PlayerLeftWorld` for guests only.
+/// Only guests raise `PlayerLeftWorld`, so the owner's own leave never rescales.
 fn player_left_world(world: &mut World, _: &PlayerLeftWorld) {
     rescale_monsters(world);
 }
@@ -79,6 +79,7 @@ mod tests {
         registrar.add(crate::login::plugin());
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
@@ -93,6 +94,7 @@ mod tests {
             .run(|cx| cx.world.resource::<PlayerIndex>().get(UID).is_some())
             .await
             .unwrap();
+
         (reason, held)
     }
 
@@ -160,14 +162,14 @@ mod tests {
             data: Arc::new(test_pack()),
             now: UnixMillis(1_000_000),
         };
+
         let mut parts = registry.new_world(&init, &|_| {});
         let paused = PlayerEvent {
             uid: UID,
             player: parts.world.spawn_empty().id(),
-            kind: PlayerEventKind::PauseChanged {
-                state: ClockState::Paused,
-            },
+            kind: PlayerEventKind::PauseChanged { state: ClockState::Paused },
         };
+
         emit(&mut parts.world, paused);
         let limits = SettleLimits::default();
         settle(

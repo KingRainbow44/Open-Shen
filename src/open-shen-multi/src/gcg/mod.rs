@@ -39,7 +39,7 @@ use crate::status::Offline;
 use room::DuelId;
 use service::{DuelIds, IdPool, Shard, Shared};
 
-/// Room timers are milliseconds apart; a pass every 100 ms keeps them within one.
+/// Room timers are milliseconds apart. A pass every 100 ms keeps them within one.
 const TICK_EVERY: Duration = Duration::from_millis(100);
 const QUEUE: usize = 256;
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
@@ -112,7 +112,9 @@ impl Partitioned {
     }
 }
 
-/// Serves the `gcg.duel.*` subjects of each partition; returns where node's offline players go.
+/// Serves the `gcg.duel.*` subjects of each partition.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
@@ -212,11 +214,7 @@ async fn start_partition(
         tasks.spawn(run_shard(shard, inbox, partition));
         shards.push(commands);
     }
-    let served = Partitioned {
-        shards,
-        ids,
-        partitions: map,
-    };
+    let served = Partitioned { shards, ids, partitions: map };
 
     serve(broker, config, &served, partition, tasks).await?;
     Ok(served)
@@ -239,12 +237,7 @@ async fn serve(
             let id = to.allocate();
             let (reply, answer) = oneshot::channel();
             let sender = from.id;
-            let command = Command::Create {
-                id,
-                request: Box::new(request),
-                sender,
-                reply,
-            };
+            let command = Command::Create { id, request: Box::new(request), sender, reply };
             ask(to.shard(id), command, answer).await
         }
     };
@@ -268,16 +261,7 @@ async fn serve(
             let (reply, answer) = oneshot::channel();
             let shard = to.of(request.duel_id)?;
             let sender = from.id;
-            ask(
-                shard,
-                Command::Back {
-                    request,
-                    sender,
-                    reply,
-                },
-                answer,
-            )
-            .await
+            ask(shard, Command::Back { request, sender, reply }, answer).await
         }
     };
     serve_rpc(broker, &multi::GCG_DUEL_BACK, tag, &limit, tasks, back).await?;
@@ -319,11 +303,7 @@ async fn serve(
             let (reply, answer) = oneshot::channel();
             let shard = to.of(request.draft_id)?;
             let sender = from.id;
-            let command = Command::PickCall {
-                request,
-                sender,
-                reply,
-            };
+            let command = Command::PickCall { request, sender, reply };
             ask(shard, command, answer).await
         }
     };
@@ -391,12 +371,7 @@ async fn run_shard(
 
 async fn handle(shard: &mut Shard, command: Command) {
     match command {
-        Command::Create {
-            id,
-            request,
-            sender,
-            reply,
-        } => {
+        Command::Create { id, request, sender, reply } => {
             let _ = reply.send(shard.create(id, *request, sender).await);
         }
         Command::Init(notify) => shard.init(notify).await,
@@ -404,11 +379,7 @@ async fn handle(shard: &mut Shard, command: Command) {
         Command::Ask { request, reply } => {
             let _ = reply.send(shard.ask(&request).await);
         }
-        Command::Back {
-            request,
-            sender,
-            reply,
-        } => {
+        Command::Back { request, sender, reply } => {
             let _ = reply.send(shard.back(&request, sender));
         }
         Command::GiveUp { request, reply } => {
@@ -418,11 +389,7 @@ async fn handle(shard: &mut Shard, command: Command) {
         Command::Gm { request, reply } => {
             let _ = reply.send(shard.gm(&request).await);
         }
-        Command::PickCall {
-            request,
-            sender,
-            reply,
-        } => {
+        Command::PickCall { request, sender, reply } => {
             let _ = reply.send(shard.pick_call(request, sender).await);
         }
         Command::Offline(players) => shard.offline(&players),

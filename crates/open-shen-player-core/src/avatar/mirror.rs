@@ -17,12 +17,12 @@ use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon, item_proto, spawn_trial_equip};
 use crate::team;
 
-/// The official `AvatarSnapshotType`; 3.4 names three, 7.2 ones are recovered as their users are.
+/// The snapshot kinds: 3.4 names three, 7.2 ones are recovered as their users are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SnapshotKind(pub u32);
 
 impl SnapshotKind {
-    /// Official `AVATAR_SNAPSHOT_TYPE_NONE`, shared with the instable spray's copies.
+    /// Shared with the instable spray's copies.
     pub const CRYSTAL_LINK: Self = Self(0);
     /// Same value as `CRYSTAL_LINK`: removing either kind removes both kinds' copies.
     pub const INSTABLE_SPRAY: Self = Self(0);
@@ -37,19 +37,20 @@ pub struct MirrorAvatar {
     pub source: Guid,
 }
 
-/// Loaded gear; `Spawned` dresses the mirror in it under fresh guids.
+/// Loaded gear that `Spawned` dresses the mirror in under fresh guids.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct PendingGear(pub(super) Vec<TrialGear>);
 
-/// Off the team at once; despawned in `Phase::Player`, after the scene has let it go.
+/// Off the team at once and despawned in `Phase::Player`, after the scene has let it go.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing;
 
-/// This player's mirrors in guid order; those being removed left out.
+/// This player's mirrors in guid order, those being removed left out.
 pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
+
     let mut found: Vec<(Guid, Entity)> = children
         .iter()
         .copied()
@@ -58,6 +59,7 @@ pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
         .filter_map(|child| Some((world.get::<ObjectGuid>(child)?.0, child)))
         .collect();
     found.sort_unstable_by_key(|(guid, _)| *guid);
+
     found
 }
 
@@ -87,7 +89,7 @@ pub fn mirror_of(world: &World, player: Entity, source: Guid, kind: SnapshotKind
         .map(|(guid, _)| *guid)
 }
 
-/// Official `addMirrorAvatars`: replaces an earlier snapshot of the same source and kind.
+/// Replaces an earlier snapshot of the same source and kind.
 pub fn snapshot(
     world: &mut World,
     player: Entity,
@@ -104,13 +106,8 @@ pub fn snapshot(
     ) else {
         return Err(Retcode::FAIL);
     };
-    let depots = AvatarDepots {
-        current: depots.current,
-        depots: depots
-            .current_state()
-            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
-            .unwrap_or_default(),
-    };
+
+    let depots = current_depot_only(depots);
     let fashion = world.get::<AvatarFashion>(from).copied();
     let fetter = world.get::<AvatarFetter>(from).cloned();
     let extra = world.get::<AvatarExtraProps>(from).cloned();
@@ -121,6 +118,7 @@ pub fn snapshot(
     let stale = of_kind(world, player, |mirror| {
         *mirror == MirrorAvatar { kind, source }
     });
+
     let guid = next_guid(world, player).ok_or(Retcode::FAIL)?;
     let copy = spawn_object(world, player, guid).map_err(|_| Retcode::FAIL)?;
     take_off(world, player, &stale);
@@ -130,14 +128,35 @@ pub fn snapshot(
     if let Some(fashion) = fashion {
         entity.insert(fashion);
     }
+
     if let Some(fetter) = fetter {
         entity.insert(fetter);
     }
+
     if let Some(extra) = extra {
         entity.insert(extra);
     }
+
     dress(world, player, copy, gear);
 
+    notify_added(world, player, copy);
+
+    Ok(guid)
+}
+
+/// The depots cut down to the current one.
+fn current_depot_only(depots: &AvatarDepots) -> AvatarDepots {
+    AvatarDepots {
+        current: depots.current,
+        depots: depots
+            .current_state()
+            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
+            .unwrap_or_default(),
+    }
+}
+
+/// Tells the online owner about the copy as a new avatar.
+fn notify_added(world: &mut World, player: Entity, copy: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let add = AvatarAddNotify {
             avatar: avatar_info(world, copy),
@@ -146,7 +165,6 @@ pub fn snapshot(
         };
         send(world, Recipient::Player(uid), add);
     }
-    Ok(guid)
 }
 
 fn gear_of(world: &World, item: Entity) -> Option<TrialGear> {
@@ -158,7 +176,7 @@ fn gear_of(world: &World, item: Entity) -> Option<TrialGear> {
         .map(|relic| TrialGear::Reliquary(relic.clone()))
 }
 
-/// Spawns the gear under fresh guids and rebuilds what the avatar is made of; nothing is sent.
+/// Spawns the gear under fresh guids and rebuilds what the avatar is made of, sending nothing.
 fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>) {
     let data = world.resource::<GameData>().0.clone();
     let mut equipment = Equipment::default();
@@ -172,6 +190,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
                 .and_then(|row| EquipSlot::from_equip_type(row.equip_type)),
         };
         let spawned = spawn_trial_equip(world, player, avatar, piece);
+
         match (slot, spawned) {
             (Some(EquipSlot::Weapon), Ok(item)) => equipment.weapon = Some(item),
             (Some(slot), Ok(item)) => equipment.relics[slot.code() as usize - 1] = Some(item),
@@ -182,6 +201,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
             (_, Err(error)) => warn!("mirror {avatar} drops gear: {error}"),
         }
     }
+
     world.entity_mut(avatar).insert(equipment);
 
     props::rebuild_base(world, avatar);
@@ -192,10 +212,11 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
     info::write_scene_info(world, avatar);
 }
 
-/// Every mirror of `kind` off the team, then despawned with its gear; returns how many.
+/// Despawns every mirror of `kind` off the team with its gear, returning how many.
 pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32 {
     let found = of_kind(world, player, |mirror| mirror.kind == kind);
     take_off(world, player, &found);
+
     u32::try_from(found.len()).unwrap_or(u32::MAX)
 }
 
@@ -203,14 +224,16 @@ fn take_off(world: &mut World, player: Entity, found: &[(Guid, Entity)]) {
     if found.is_empty() {
         return;
     }
+
     for (_, avatar) in found {
         world.entity_mut(*avatar).insert(Removing);
     }
+
     let gone: Vec<Guid> = found.iter().map(|(guid, _)| *guid).collect();
     team::write_active_without(world, player, &gone);
 }
 
-/// Official `MirrorAvatar::toClient` lists its gear as a trial avatar's.
+/// Lists its gear as a trial avatar's.
 pub(super) fn gear_info(world: &World, avatar: Entity) -> Option<TrialAvatarInfo> {
     world.get::<MirrorAvatar>(avatar)?;
     Some(TrialAvatarInfo {
@@ -248,12 +271,10 @@ pub(super) fn despawn_removed(
         }
         world.despawn(avatar);
     }
+
     for (uid, mut avatar_guid_list) in by_owner {
         avatar_guid_list.sort_unstable();
-        let notify = AvatarDelNotify {
-            avatar_guid_list,
-            ..Default::default()
-        };
+        let notify = AvatarDelNotify { avatar_guid_list, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -293,7 +314,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
+
         (by_id(&harness.world, player, avatar_id).unwrap(), guid)
     }
 
@@ -307,6 +330,7 @@ mod tests {
         wear(&mut harness.world, plan);
         harness.settle();
         harness.sent();
+
         (avatar, guid)
     }
 
@@ -411,6 +435,7 @@ mod tests {
             let original = world.get::<ObjectGuid>(original.unwrap()).unwrap().0;
             assert_ne!(world.get::<ObjectGuid>(gear).unwrap().0, original);
         }
+
         assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);
         let relic = world.get::<Reliquary>(necklace).unwrap();
         let original = world.get::<Reliquary>(theirs.relics[1].unwrap()).unwrap();

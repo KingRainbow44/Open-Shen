@@ -80,12 +80,7 @@ pub fn set_deck(
     world.entity_mut(player).insert(sys);
     notify(world, player, uid, slot, &given, valid, switched);
 
-    Ok(DeckSet {
-        slot,
-        cards,
-        given: given.len(),
-        valid,
-    })
+    Ok(DeckSet { slot, cards, given: given.len(), valid })
 }
 
 /// The action cards: `named` as given, then fillers (owned ones first) up to the deck size.
@@ -106,6 +101,7 @@ pub fn build(
         cards.extend(std::iter::repeat_n(filler, copies));
         missing -= copies;
     }
+
     if missing > 0 {
         return Err(GmDeckError::NotEnoughFillers(missing));
     }
@@ -121,6 +117,7 @@ fn check_characters(
     if characters.len() != limits.characters {
         return Err(GmDeckError::CharacterCount(limits.characters));
     }
+
     for (index, id) in characters.iter().enumerate() {
         if !deck::is_character(tables, *id) {
             return Err(GmDeckError::NotCharacter(id.0));
@@ -142,14 +139,17 @@ fn check_named(
     if named.len() > limits.cards {
         return Err(GmDeckError::TooManyCards(limits.cards));
     }
+
     if let Some(id) = named.iter().find(|id| !deck::is_action_card(tables, **id)) {
         return Err(GmDeckError::NotActionCard(id.0));
     }
+
     for (id, used) in deck::uses(named) {
         let most = max_copies(tables, limits, id);
         if used > most {
             return Err(GmDeckError::TooManyCopies(id.0, most));
         }
+
         let character = talent_character(tables, id);
         if character != 0 && !characters.contains(&GcgCardId(character)) {
             return Err(GmDeckError::TalentWithoutCharacter(id.0, character));
@@ -172,6 +172,7 @@ fn fillers(sys: &GcgDeckSystem, named: &[GcgCardId], tables: &GcgTables) -> Vec<
     }
 
     fillers.sort_by_key(|id| (sys.owned(*id) == 0, *id));
+
     fillers
 }
 
@@ -190,7 +191,7 @@ fn max_copies(tables: &GcgTables, limits: &DeckLimits, card: GcgCardId) -> usize
     limits.copies.min(owned)
 }
 
-/// Writes the deck on `slot`, makes it current and gives the copies it lacks; the new totals.
+/// Writes the deck on `slot`, makes it current, gives the copies it lacks and returns the totals.
 pub fn write(
     sys: &mut GcgDeckSystem,
     slot: DeckSlot,
@@ -209,16 +210,11 @@ pub fn write(
         }
     }
 
-    let old = sys.decks.remove(&slot).unwrap_or(Deck {
-        created_at: now,
-        ..Deck::default()
-    });
-    let deck = Deck {
-        characters,
-        cards,
-        saved_at: now,
-        ..old
-    };
+    let old = sys
+        .decks
+        .remove(&slot)
+        .unwrap_or(Deck { created_at: now, ..Deck::default() });
+    let deck = Deck { characters, cards, saved_at: now, ..old };
     sys.decks.insert(slot, deck);
     sys.current = Some(slot);
 
@@ -237,9 +233,11 @@ fn notify(
     for &(card, total) in given {
         items::send_gained(world, uid, Gained::Card(card, total));
     }
+
     if !given.is_empty() {
         watchers::report_cards_added(world, player);
     }
+
     watchers::report_deck_saved(world, player);
     crate::send_deck_data(world, player, uid);
 
@@ -249,7 +247,9 @@ fn notify(
         is_valid: valid,
         ..GCGDSDeckUpdateNotify::default()
     };
+
     send(world, to(), update);
+
     if switched {
         let current = GCGDSCurDeckChangeNotify {
             deck_id: slot.0,
@@ -278,11 +278,8 @@ mod tests {
             106 => GcgCardType::Assist,
             _ => GcgCardType::Modify,
         };
-        let cards = (101..=110).map(|id| GcgCardRow {
-            id,
-            card_type: kind(id),
-            ..GcgCardRow::default()
-        });
+        let cards =
+            (101..=110).map(|id| GcgCardRow { id, card_type: kind(id), ..GcgCardRow::default() });
         let deck_cards = (101..=110)
             .filter(|id| *id != 103)
             .map(|id| GcgDeckCardRow {
@@ -302,6 +299,7 @@ mod tests {
         for &(id, count) in cards {
             sys.cards.entry(GcgCardId(id)).or_default().count = count;
         }
+
         sys
     }
 
@@ -360,10 +358,7 @@ mod tests {
     #[test]
     fn too_few_legal_fillers_refuse_the_deck() {
         let mut tables = deck_tables();
-        let only = vec![GcgDeckCardRow {
-            id: 104,
-            related_character_id: 0,
-        }];
+        let only = vec![GcgDeckCardRow { id: 104, related_character_id: 0 }];
         tables.deck_cards = Table::from_rows("deck cards", only).unwrap();
 
         let cards = build(
@@ -386,6 +381,7 @@ mod tests {
             created_at: UnixMillis(5),
             ..Deck::default()
         };
+
         sys.decks.insert(DeckSlot(2), old);
         sys.current = Some(DeckSlot(1));
 

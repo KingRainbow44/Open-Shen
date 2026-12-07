@@ -1,4 +1,4 @@
-//! Random PvP matching: official `checkCanMatch` and the punishment for refusing a match.
+//! Random PvP matching: the start checks and the punishment for refusing a match.
 
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use crate::duel::{DuelProfile, check_free, enter_deck};
 use crate::festival::match_game;
 use crate::model::{GameId, GcgDeck, GcgProgress};
 
-/// Official `OPEN_STATE_GCG_MATCH`.
+/// The open state of random card game matching.
 pub const MATCH_OPEN_STATE: OpenStateId = OpenStateId(3302);
 
 /// The match rows' `punishTimeList`, which 7.2 rows lack: `game.gcg.match_punish_secs`.
@@ -36,7 +36,7 @@ pub struct QueuedMatch {
 pub struct MatchSeat {
     pub deck: GcgDeck,
     pub player: DuelProfile,
-    /// The game the match plays; 0 is the default PvP game.
+    /// The game the match plays, where 0 is the default PvP game.
     pub game_id: GameId,
 }
 
@@ -51,7 +51,7 @@ impl MatchSeat {
     }
 }
 
-/// Official `checkCanMatch` and a festival's own check, then `checkCanEnterGame` without a level.
+/// The match checks, a festival's own check, then the enter checks without a level.
 pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<MatchSeat, Retcode> {
     if !is_open(world, player, MATCH_OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -65,10 +65,12 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
     if now < progress.ban_match_until {
         return Err(Retcode::GCG_BAN_MATCH);
     }
+
     let data = &world.resource::<GameData>().0;
     if data.gcg().matches.get(match_id).is_none() {
         return Err(Retcode::FAIL);
     }
+
     let punished = progress.matches.get(&match_id);
     if punished.is_some_and(|record| now < record.punish_end) {
         return Err(Retcode::GCG_MATCH_IN_PUNISH);
@@ -81,6 +83,7 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
             return Err(Retcode::GCG_ARENA_START_CHALLENGE_IN_MP_MODE);
         }
         check_free(world, player).map_err(|error| error.retcode())?;
+
         arena::run_deck(world, player).ok_or(Retcode::FAIL)?
     } else {
         enter_deck(world, player, None)
@@ -88,19 +91,16 @@ pub fn check_can_match(world: &World, player: Entity, match_id: u32) -> Result<M
             .deck
     };
 
-    Ok(MatchSeat {
-        game_id,
-        ..MatchSeat::of(world, player, deck)
-    })
+    Ok(MatchSeat { game_id, ..MatchSeat::of(world, player, deck) })
 }
 
-/// Agent pick: the arena value row's `matchId` queues the running run's arena duels.
+/// Whether the arena value row's `matchId` queues the running run's arena duels (a guess).
 pub fn is_arena_match(tables: &GcgTables, match_id: u32) -> bool {
     let value = tables.arena_values.get(arena::VALUE_ROW);
     value.is_some_and(|row| row.match_id == match_id)
 }
 
-/// The ban or punishment end official `checkCanMatch` writes into the start answer with `retcode`.
+/// The ban or punishment end written into the start answer with `retcode`.
 pub fn refusal_end(progress: &GcgProgress, match_id: u32, retcode: Retcode) -> Option<UnixMillis> {
     match retcode {
         Retcode::GCG_BAN_MATCH => Some(progress.ban_match_until),
@@ -112,7 +112,7 @@ pub fn refusal_end(progress: &GcgProgress, match_id: u32, retcode: Retcode) -> O
     }
 }
 
-/// Official `onMatchConfirmRefuse`: the punishment grows with each refusal, capped at the last.
+/// The punishment grows with each refusal, capped at the last.
 pub fn on_match_refused(
     progress: &mut GcgProgress,
     punish: &[Duration],
@@ -131,11 +131,12 @@ pub fn on_match_refused(
     record.punish_end = UnixMillis(now.0.saturating_add(millis));
 }
 
-/// A match without a row keeps no record, as official `getMatchData`.
+/// A match without a row keeps no record.
 pub fn refuse_match(world: &mut World, uid: Uid, match_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return debug!("{uid} refused card game match {match_id} after leaving");
     };
+
     let data = world.resource::<GameData>().0.clone();
     if data.gcg().matches.get(match_id).is_none() {
         return debug!("{uid} refused card game match {match_id}, which has no row");
@@ -175,17 +176,16 @@ mod tests {
     fn match_harness() -> Harness {
         let mut harness = Harness::new();
         let mut pack = test_pack();
-        let matches = vec![GcgMatchRow {
-            id: MATCH,
-            ..GcgMatchRow::default()
-        }];
+        let matches = vec![GcgMatchRow { id: MATCH, ..GcgMatchRow::default() }];
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
+
         harness
     }
 
@@ -197,10 +197,12 @@ mod tests {
             card_back: 7,
             ..Deck::default()
         };
+
         let mut sys = GcgDeckSystem::default();
         for card in [1, 2, 101, 102, 103, 104] {
             sys.cards.entry(GcgCardId(card)).or_default().count = 1;
         }
+
         sys.decks.insert(DeckSlot(1), deck);
         sys.current = Some(DeckSlot(1));
         harness.world.entity_mut(harness.player).insert(sys);
@@ -229,6 +231,7 @@ mod tests {
         edit_progress(&mut harness, |progress| {
             progress.matches.entry(MATCH).or_default().punish_end = LATER;
         });
+
         assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_MATCH_IN_PUNISH));
         edit_progress(&mut harness, |progress| progress.matches.clear());
         assert!(check(&harness, MATCH).is_ok());
@@ -247,29 +250,29 @@ mod tests {
             open_day: 1,
             close_day: 10,
         };
+
         let game = GcgGameRow {
             id: GUIDE_GAME.0,
             mode_type: GcgFestivalMode::Paimon,
             ..GcgGameRow::default()
         };
-        let matches = vec![GcgMatchRow {
-            id: MATCH,
-            ..GcgMatchRow::default()
-        }];
+
+        let matches = vec![GcgMatchRow { id: MATCH, ..GcgMatchRow::default() }];
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches).unwrap(),
             festivals: Table::from_rows("festivals", vec![festival]).unwrap(),
             games: Table::from_rows("games", vec![game]).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
 
         let closed = check(&harness, MATCH);
-        harness.world.insert_resource(GcgFestivalReads {
-            open_schedules: |_, _| vec![GUIDE_SCHEDULE],
-        });
+        harness
+            .world
+            .insert_resource(GcgFestivalReads { open_schedules: |_, _| vec![GUIDE_SCHEDULE] });
         let open = check(&harness, MATCH);
 
         assert_eq!(closed, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
@@ -281,21 +284,20 @@ mod tests {
         const ARENA_MATCH: u32 = 201;
         let mut harness = Harness::new();
         let mut pack = test_pack();
-        let matches = [MATCH, ARENA_MATCH].map(|id| GcgMatchRow {
-            id,
-            ..GcgMatchRow::default()
-        });
+        let matches = [MATCH, ARENA_MATCH].map(|id| GcgMatchRow { id, ..GcgMatchRow::default() });
         let value = GcgArenaValueRow {
             id: 1,
             match_id: ARENA_MATCH,
             fail_limit: 3,
             win_limit: 5,
         };
+
         pack.set_gcg(GcgTables {
             matches: Table::from_rows("matches", matches.to_vec()).unwrap(),
             arena_values: Table::from_rows("arena values", vec![value]).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -306,10 +308,8 @@ mod tests {
             characters: ids(&[3, 4, 5]),
             cards: ids(&[201, 202]),
         };
-        let arena = GcgArena {
-            deck: Some(deck),
-            ..GcgArena::default()
-        };
+
+        let arena = GcgArena { deck: Some(deck), ..GcgArena::default() };
         harness.world.entity_mut(harness.player).insert(arena);
 
         let idle = check(&harness, ARENA_MATCH);
@@ -325,10 +325,7 @@ mod tests {
         assert_eq!(seat.deck.characters, ids(&[3, 4, 5]));
         assert_eq!(seat.deck.cards, ids(&[201, 202]));
         assert_eq!(plain, Err(Retcode::GCG_CUR_DECK_INVALID));
-        let co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(co_op);
         assert_eq!(
             check(&harness, ARENA_MATCH),
@@ -346,6 +343,7 @@ mod tests {
             game_id: GameId(10),
             custom_params: Vec::new(),
         };
+
         harness.world.entity_mut(harness.player).insert(active);
         assert_eq!(
             check(&harness, ARENA_MATCH),
@@ -355,10 +353,7 @@ mod tests {
 
     #[test]
     fn a_ban_or_a_punishment_refusal_names_its_end() {
-        let mut progress = GcgProgress {
-            ban_match_until: LATER,
-            ..GcgProgress::default()
-        };
+        let mut progress = GcgProgress { ban_match_until: LATER, ..GcgProgress::default() };
         progress.matches.entry(MATCH).or_default().punish_end = NOW;
 
         let end = |retcode| refusal_end(&progress, MATCH, retcode);
@@ -388,10 +383,11 @@ mod tests {
         let active = GcgActiveDuel {
             duel_id: 5,
             verify_code: 7,
-            business: crate::model::BusinessType::Match,
-            game_id: crate::model::GameId(10),
+            business: BusinessType::Match,
+            game_id: GameId(10),
             custom_params: Vec::new(),
         };
+
         harness.world.entity_mut(harness.player).insert(active);
         assert_eq!(check(&harness, MATCH), Err(Retcode::GCG_ALREADY_IN_DUEL));
     }
@@ -427,9 +423,7 @@ mod tests {
     #[test]
     fn refusing_a_match_without_a_row_records_nothing() {
         let mut harness = match_harness();
-        let rules = MatchRules {
-            punish: vec![Duration::from_secs(60)],
-        };
+        let rules = MatchRules { punish: vec![Duration::from_secs(60)] };
         harness.world.insert_resource(rules);
 
         refuse_match(&mut harness.world, UID, MATCH + 1);

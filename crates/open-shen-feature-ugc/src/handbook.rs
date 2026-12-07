@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_resources::{BeyondHandbookWatcherRow, Table};
 
-/// Every login, as the add keeps saved progress; when official adds them is 079's.
+/// Every login, as the add keeps saved progress.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let pack = world.resource::<GameData>().0.clone();
     let Some(activity) = pack.try_activity() else {

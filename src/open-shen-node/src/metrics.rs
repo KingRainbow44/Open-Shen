@@ -51,9 +51,11 @@ pub(crate) fn gauges(store: &NodeStore) {
         };
         players[index] += 1;
     }
+
     for (state, count) in ["pending", "online", "save_wait"].into_iter().zip(players) {
         gauge!("open_shen_node_players", "state" => state).set(f64::from(count));
     }
+
     gauge!("open_shen_node_homes").set(store.homes.len() as f64);
     for kind in ServiceKind::ALL {
         for (state, label) in [
@@ -69,6 +71,7 @@ pub(crate) fn gauges(store: &NodeStore) {
                 .set(count as f64);
         }
     }
+
     gauge!("open_shen_node_commands").set(distinct_commands(store) as f64);
     let recovering = matches!(store.mode(), Mode::Recovering { .. });
     gauge!("open_shen_node_recovering").set(f64::from(u8::from(recovering)));

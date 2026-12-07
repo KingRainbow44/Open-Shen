@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarAddNotify, AvatarDelNotify, AvatarInfo, AvatarTeamUpdateNotify, Retcode,
     TrialAvatarGrantRecord, TrialAvatarInfo,
 };
-use open_shen_resources::{ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
+use open_shen_resources::{AvatarTables, ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
 use open_shen_types::{AvatarId, Guid, ItemId, MainQuestId, QuestId, SkillDepotId};
 use tracing::{debug, warn};
 
@@ -29,47 +29,43 @@ const WORLD_LEVEL_FORMULA: &str = "CONST_VALUE_WORLD_LEVEL_FORMULA";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TrialId(pub u32);
 
-/// Official `TrialAvatarGrantRecord`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrialGrant {
     /// `quest` is the granting sub quest, which the wire record leaves out.
     Quest { main: MainQuestId, quest: QuestId },
-    /// The char amusement dungeon's lending; never saved, as official keeps it in the dungeon.
+    /// The char amusement dungeon's lending, never saved because the dungeon keeps it.
     Activity,
-    /// The mist trial dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The mist trial dungeon's lending, never saved and recalled on leaving the dungeon.
     MistTrial,
-    /// The trial avatar activity dungeon's lending; never saved, recalled on leaving it.
+    /// The trial avatar activity dungeon's lending, never saved and recalled on leaving it.
     TrialAvatarActivity,
-    /// An Imaginarium Theater act's guest; never saved, recalled on leaving the act.
+    /// An Imaginarium Theater act's guest, never saved and recalled on leaving the act.
     RoleCombat,
-    /// The crystal link dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The crystal link dungeon's lending, never saved and recalled on leaving the dungeon.
     CrystalLink,
-    /// A Vintage hunting gallery's traveller; never saved, recalled when the gallery stops.
+    /// A Vintage hunting gallery's traveller, never saved and recalled when the gallery stops.
     VintageHunting,
-    /// An Irodori master gallery's traveller; never saved, recalled when the gallery stops.
+    /// An Irodori master gallery's traveller, never saved and recalled when the gallery stops.
     IrodoriMaster,
-    /// The instable spray dungeon's lending; never saved, recalled on leaving the dungeon.
+    /// The instable spray dungeon's lending, never saved and recalled on leaving the dungeon.
     InstableSpray,
 }
 
 impl TrialGrant {
-    /// Official `GRANT_REASON_BY_QUEST`.
     const BY_QUEST: u32 = 1;
-    /// The reason official `CharAmusementMultistagePlay` writes.
+    /// The reason the char amusement multistage play writes.
     const BY_ACTIVITY: u32 = 13;
-    /// Official `GRANT_REASON_BY_MIST_TRIAL_ACTIVITY`.
     const BY_MIST_TRIAL: u32 = 4;
-    /// Official `GRANT_REASON_BY_TRIAL_AVATAR_ACTIVITY`.
     const BY_TRIAL_AVATAR_ACTIVITY: u32 = 2;
     /// Not recovered from the 7.2 client, so the Theater's guests claim no reason.
     const BY_ROLE_COMBAT: u32 = 0;
-    /// The reason official `CrystalLinkActivity` writes.
+    /// The reason the crystal link activity writes.
     const BY_CRYSTAL_LINK: u32 = 7;
-    /// The reason official `VintageHuntingGallery` writes.
+    /// The reason the vintage hunting gallery writes.
     const BY_VINTAGE_HUNTING: u32 = 12;
-    /// The reason official `IrodoriMasterGallery` writes.
+    /// The reason the irodori master gallery writes.
     const BY_IRODORI_MASTER: u32 = 8;
-    /// The reason official `InstableSprayActivity` writes.
+    /// The reason the instable spray activity writes.
     const BY_INSTABLE_SPRAY: u32 = 10;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
@@ -89,10 +85,7 @@ impl TrialGrant {
 
     pub const fn from_record(reason: u32, id: u32, quest: QuestId) -> Option<Self> {
         match reason {
-            Self::BY_QUEST => Some(Self::Quest {
-                main: MainQuestId(id),
-                quest,
-            }),
+            Self::BY_QUEST => Some(Self::Quest { main: MainQuestId(id), quest }),
             _ => None,
         }
     }
@@ -118,25 +111,27 @@ pub struct TrialAvatar {
     pub grant: TrialGrant,
 }
 
-/// Official `is_force_grant`: `Force` skips the combat force comparison.
+/// `Force` skips the combat force comparison.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantMode {
     Compare,
     Force,
 }
 
-/// The official `is_notify` of `delTrialAvatar`: the login cleanup sends nothing.
+/// Whether the notify is sent: the login cleanup sends nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DelNotify {
     Send,
     Skip,
 }
 
-/// Off the team at once; despawned in `Phase::Player`, after the scene has taken it off the field.
+/// Off the team at once.
+///
+/// Despawned in `Phase::Player`, after the scene has taken it off the field.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing(DelNotify);
 
-/// Everything a trial avatar is built from; checked whole before a guid is taken.
+/// Everything a trial avatar is built from, checked whole before a guid is taken.
 #[derive(Debug)]
 struct Loadout {
     avatar_id: AvatarId,
@@ -148,14 +143,16 @@ struct Loadout {
     costume: Option<CostumeId>,
 }
 
-/// This player's trial avatars in guid order, so in grant order; those being removed left out.
+/// This player's trial avatars in guid order, so in grant order, those being removed left out.
 pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     if !holds_trial(world, player) {
         return Vec::new();
     }
+
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
+
     let mut found: Vec<(Guid, Entity)> = children
         .iter()
         .copied()
@@ -164,10 +161,13 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
         .filter_map(|child| Some((world.get::<ObjectGuid>(child)?.0, child)))
         .collect();
     found.sort_unstable_by_key(|(guid, _)| *guid);
+
     found
 }
 
-/// Scans the few trial avatars; the player's children hold its weapons and artifacts too.
+/// Scans the few trial avatars.
+///
+/// The player's children hold its weapons and artifacts too.
 fn holds_trial(world: &World, player: Entity) -> bool {
     let Some(mut trials) = world.try_query_filtered::<&ChildOf, With<TrialAvatar>>() else {
         return false;
@@ -190,7 +190,9 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
         .map(|(_, avatar)| avatar)
 }
 
-/// Official `setUpTrialAvatarInTeam` without the lock team; `None` when the formal one stays.
+/// Grants the trial avatar without the lock team.
+///
+/// `None` when the formal one stays.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -206,6 +208,7 @@ pub fn grant(
     if taken {
         return Err(Retcode::FAIL);
     }
+
     let guid = next_guid(world, player).ok_or(Retcode::FAIL)?;
     let avatar = spawn_object(world, player, guid).map_err(|_| Retcode::FAIL)?;
 
@@ -213,27 +216,33 @@ pub fn grant(
     if let Err(error) = build(world, player, avatar, trial, loadout) {
         warn!("trial avatar {} not granted: {error}", trial_id.0);
         world.despawn(avatar);
+
         return Err(Retcode::FAIL);
     }
+
     if mode == GrantMode::Compare && formal_outweighs(world, player, avatar, avatar_id) {
         debug!(
             "trial avatar {} not granted: the fielded formal one weighs as much",
             trial_id.0
         );
         world.despawn(avatar);
+
         return Ok(None);
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Ok(Some(guid));
     };
+
     let add = AvatarAddNotify {
         avatar: avatar_info(world, avatar),
         is_in_team: false,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), add);
     send_temp_team(world, player);
-    // Official's activity lending only adds the avatar; its seam fields the team itself.
+    // An activity lending only adds the avatar; its seam fields the team itself.
     if matches!(grant, TrialGrant::Quest { .. }) {
         team::lead_with(world, player, guid);
     }
@@ -241,7 +250,7 @@ pub fn grant(
     Ok(Some(guid))
 }
 
-/// The `AvatarInfo` `grant` would lend now, built and despawned again; nothing is sent.
+/// The `AvatarInfo` `grant` would lend now, built and despawned again without sending anything.
 pub fn preview(
     world: &mut World,
     player: Entity,
@@ -262,10 +271,11 @@ pub fn preview(
     };
 
     world.despawn(avatar);
+
     info
 }
 
-/// Official `addTrialAvatar` refuses an avatar another trial holds; this lending's own is reused.
+/// An avatar another trial holds is refused, this lending's own is reused.
 pub fn taken_by_another(
     world: &World,
     player: Entity,
@@ -276,6 +286,7 @@ pub fn taken_by_another(
     let Some(row) = data.avatar().trials.get(trial_id.0) else {
         return false;
     };
+
     let avatar_id = row.avatar_id();
     let lent = TrialAvatar { trial_id, grant };
 
@@ -290,6 +301,7 @@ fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: Ava
     let Some(formal) = super::by_id(world, player, avatar_id) else {
         return false;
     };
+
     let fielded = world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| team.avatars.contains(&formal));
@@ -302,10 +314,11 @@ fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: Ava
         warn!("{FORCE_PARAM} is missing or malformed; the trial avatar is used");
         return false;
     };
+
     weighted_force(world, trial, &params) <= weighted_force(world, formal, &params)
 }
 
-/// Official `delTrialAvatar`; false when this player has no trial avatar of `trial_id`.
+/// False when this player has no trial avatar of `trial_id`.
 pub fn remove(world: &mut World, player: Entity, trial_id: TrialId, notify: DelNotify) -> bool {
     let found: Vec<Entity> = trial_avatars(world, player)
         .into_iter()
@@ -317,10 +330,11 @@ pub fn remove(world: &mut World, player: Entity, trial_id: TrialId, notify: DelN
         })
         .collect();
     take_off(world, player, &found, notify);
+
     !found.is_empty()
 }
 
-/// Every trial avatar `grant` lent, removed as `remove` does; returns how many.
+/// Removes every trial avatar `grant` lent as `remove` does, returning how many.
 pub fn remove_by_grant(
     world: &mut World,
     player: Entity,
@@ -337,6 +351,7 @@ pub fn remove_by_grant(
         })
         .collect();
     take_off(world, player, &found, notify);
+
     u32::try_from(found.len()).unwrap_or(u32::MAX)
 }
 
@@ -345,18 +360,21 @@ fn take_off(world: &mut World, player: Entity, avatars: &[Entity], notify: DelNo
     if avatars.is_empty() {
         return;
     }
+
     let mut gone = Vec::with_capacity(avatars.len());
     for avatar in avatars {
         world.entity_mut(*avatar).insert(Removing(notify));
         gone.extend(world.get::<ObjectGuid>(*avatar).map(|guid| guid.0));
     }
+
     if notify == DelNotify::Send {
         send_temp_team(world, player);
     }
+
     team::write_active_without(world, player, &gone);
 }
 
-/// Official `notifyTempAvatarTeam`: team 0, which no preset has, so only the temp list.
+/// Team 0, which no preset has, so only the temp list.
 fn send_temp_team(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -368,10 +386,11 @@ fn send_temp_team(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// `AvatarInfo.trial_avatar_info`; `None` for a formal avatar.
+/// `AvatarInfo.trial_avatar_info`: `None` for a formal avatar.
 pub(crate) fn trial_info(world: &World, avatar: Entity) -> Option<TrialAvatarInfo> {
     let trial = world.get::<TrialAvatar>(avatar)?;
     let (grant_reason, from_parent_quest_id) = trial.grant.record();
+
     Some(TrialAvatarInfo {
         trial_avatar_id: trial.trial_id.0,
         trial_equip_list: info::worn(world, avatar)
@@ -386,7 +405,7 @@ pub(crate) fn trial_info(world: &World, avatar: Entity) -> Option<TrialAvatarInf
     })
 }
 
-/// Official `PlayerWorld::getAdjustedLevel` over `[min, max, city]` of the world level formula.
+/// The adjusted level over `[min, max, city]` of the world level formula.
 pub fn adjusted_level(standard: u32, monster_level: u32, formula: [i32; 3]) -> u32 {
     let [min, max, city] = formula;
     let monster_level = i32::try_from(monster_level).unwrap_or(i32::MAX);
@@ -397,6 +416,7 @@ pub fn adjusted_level(standard: u32, monster_level: u32, formula: [i32; 3]) -> u
 
     let step = (max - min) as f32 / divisor as f32;
     let level = step * standard.saturating_sub(1) as f32 + monster_level as f32 + min as f32 + 0.5;
+
     match level as i64 {
         adjusted @ 1..=10_000 => adjusted as u32,
         _ => standard,
@@ -412,7 +432,7 @@ pub fn promote_at(caps: &[(u32, u32)], level: u32) -> (u32, u32) {
         .map_or((0, level), |(promote, cap)| (*promote, *cap))
 }
 
-/// `Spawned`: a loaded trial avatar gets its level, depot and gear again, as official init.
+/// `Spawned`: a loaded trial avatar gets its level, depot and gear again.
 pub(super) fn rebuild_loaded(world: &mut World, player: Entity) {
     for (guid, avatar) in trial_avatars(world, player) {
         let trial = *world
@@ -460,7 +480,7 @@ fn avatar_id_of(world: &World, avatar: Entity) -> Option<AvatarId> {
     world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
 }
 
-/// What official `initTrialConfig` reads per list: the row's server column or the template's.
+/// What is read per list: the row's server column or the template's.
 struct TrialSpec<'a> {
     /// `None`: the avatar row's initial weapon at the trial level, as before the seed.
     weapon: Option<(ItemId, u32)>,
@@ -513,7 +533,7 @@ impl<'a> TrialSpec<'a> {
     }
 }
 
-/// Official `TrialAvatar::initTrialConfig` from the row's columns and the level template.
+/// Built from the row's columns and the level template.
 fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
@@ -538,11 +558,42 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         id if id == avatar_id.0 => traveler_depot(world, player)?,
         id => SkillDepotId(id),
     };
-    let depot_row = tables.skill_depots.get(depot)?;
-    let mut depots = AvatarDepots {
-        current: depot,
-        depots: BTreeMap::new(),
+
+    let depots = open_depot(tables, depot, promote_level, &spec)?;
+
+    let (weapon_id, weapon_level) = match spec.weapon {
+        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
+        None => (avatar_row.initial_weapon, level),
     };
+    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
+
+    let mut relics = Vec::new();
+    for id in spec.relics {
+        relics.push(trial_relic(&data, *id)?);
+    }
+
+    let costume = trial_costume(tables, row, avatar_id);
+
+    Some(Loadout {
+        avatar_id,
+        level,
+        promote_level,
+        depots,
+        weapon,
+        relics,
+        costume,
+    })
+}
+
+/// The depot opened at the promote level, with the trial's skill levels, talents and proud skills.
+fn open_depot(
+    tables: &AvatarTables,
+    depot: SkillDepotId,
+    promote_level: u32,
+    spec: &TrialSpec,
+) -> Option<AvatarDepots> {
+    let depot_row = tables.skill_depots.get(depot)?;
+    let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
     depots.open_current(tables, promote_level);
     let state = depots.depots.get_mut(&depot).expect("opened above");
     if spec.skill_level != 0 {
@@ -551,6 +602,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
             .values_mut()
             .for_each(|skill| *skill = spec.skill_level);
     }
+
     let talents = spec
         .talents
         .iter()
@@ -567,51 +619,45 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         }
     }
 
-    let (weapon_id, weapon_level) = match spec.weapon {
-        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
-        None => (avatar_row.initial_weapon, level),
-    };
+    Some(depots)
+}
+
+/// The costume the row names, else the avatar's replace costume, else none.
+fn trial_costume(
+    tables: &AvatarTables,
+    row: &TrialAvatarRow,
+    avatar_id: AvatarId,
+) -> Option<CostumeId> {
+    let replace = tables.replace_costumes.get(avatar_id);
+
+    match (row.specified_costume_id, replace) {
+        (0, Some(replace)) => Some(CostumeId(replace.replace_costume_id)),
+        (0, None) => None,
+        (specified, _) => Some(CostumeId(specified)),
+    }
+}
+
+fn trial_weapon(data: &ResourcePack, weapon_id: ItemId, level: u32) -> Option<Weapon> {
     let weapon_row = data.weapon().weapons.get(weapon_id)?;
-    let weapon_caps: Vec<(u32, u32)> = data
+    let caps: Vec<(u32, u32)> = data
         .weapon()
         .promotes
         .get(weapon_row.weapon_promote_id)
         .iter()
         .map(|promote| (promote.promote_level, promote.unlock_max_level))
         .collect();
-    let (weapon_promote, weapon_level) = promote_at(&weapon_caps, weapon_level);
-    let weapon = Weapon {
+    let (promote_level, level) = promote_at(&caps, level);
+
+    Some(Weapon {
         item_id: weapon_id,
-        level: weapon_level,
-        exp: 0,
-        promote_level: weapon_promote,
-        refinement: 0,
-    };
-
-    let mut relics = Vec::new();
-    for id in spec.relics {
-        relics.push(trial_relic(&data, *id)?);
-    }
-
-    let replace = tables.replace_costumes.get(avatar_id);
-    let costume = match (row.specified_costume_id, replace) {
-        (0, Some(replace)) => Some(CostumeId(replace.replace_costume_id)),
-        (0, None) => None,
-        (specified, _) => Some(CostumeId(specified)),
-    };
-
-    Some(Loadout {
-        avatar_id,
         level,
+        exp: 0,
         promote_level,
-        depots,
-        weapon,
-        relics,
-        costume,
+        refinement: 0,
     })
 }
 
-/// Official `getDynamicLevelByWorldLevel`; world level 0, or a pack without the formula, keeps it.
+/// World level 0, or a pack without the formula, keeps it.
 fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, base: u32) -> u32 {
     if !row.is_dynamic_level || world_level == 0 {
         return base;
@@ -632,6 +678,7 @@ fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, ba
         .world_levels
         .get(world_level)
         .map(|row| row.monster_level);
+
     match (formula.as_deref(), monster_level) {
         (Some(&[min, max, city]), Some(monster_level)) => {
             adjusted_level(base, monster_level, [min, max, city])
@@ -644,6 +691,7 @@ fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, ba
 fn traveler_depot(world: &World, player: Entity) -> Option<SkillDepotId> {
     let guid = super::choose_avatar(world, player)?;
     let traveler = super::by_guid(world, player, guid)?;
+
     Some(world.get::<AvatarDepots>(traveler)?.current)
 }
 
@@ -658,10 +706,11 @@ fn trial_relic(data: &ResourcePack, id: u32) -> Option<(usize, Reliquary)> {
         main_prop: row.main_prop_id,
         append_props: row.append_prop_list.clone(),
     };
+
     Some((slot, relic))
 }
 
-/// Spawns the gear and writes everything the avatar is made of; nothing is sent.
+/// Spawns the gear and writes everything the avatar is made of, sending nothing.
 fn build(
     world: &mut World,
     player: Entity,
@@ -676,26 +725,24 @@ fn build(
         promote_level: loadout.promote_level,
         born,
     };
-    let avatar_id = Avatar {
-        avatar_id: loadout.avatar_id,
-    };
+
+    let avatar_id = Avatar { avatar_id: loadout.avatar_id };
     let fashion = AvatarFashion {
         costume: loadout.costume,
         ..AvatarFashion::default()
     };
+
     world
         .entity_mut(avatar)
         .insert((avatar_id, core, loadout.depots, trial, fashion));
 
     let weapon = spawn_trial_equip(world, player, avatar, TrialGear::Weapon(loadout.weapon))?;
-    let mut equipment = Equipment {
-        weapon: Some(weapon),
-        ..Default::default()
-    };
+    let mut equipment = Equipment { weapon: Some(weapon), ..Default::default() };
     for (slot, relic) in loadout.relics {
         let relic = spawn_trial_equip(world, player, avatar, TrialGear::Reliquary(relic))?;
         equipment.relics[slot] = Some(relic);
     }
+
     world.entity_mut(avatar).insert(equipment);
 
     props::rebuild_base(world, avatar);
@@ -703,6 +750,7 @@ fn build(
     props::rebuild_talent(world, avatar);
     props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
+
     Ok(())
 }
 
@@ -733,14 +781,9 @@ mod tests {
 
     const LENT: TrialGrant = TrialGrant::TrialAvatarActivity;
     const MAIN: MainQuestId = MainQuestId(306);
-    const GRANT: TrialGrant = TrialGrant::Quest {
-        main: MAIN,
-        quest: QuestId(30602),
-    };
-    const OTHER_GRANT: TrialGrant = TrialGrant::Quest {
-        main: MainQuestId(307),
-        quest: QuestId(30702),
-    };
+    const GRANT: TrialGrant = TrialGrant::Quest { main: MAIN, quest: QuestId(30602) };
+    const OTHER_GRANT: TrialGrant =
+        TrialGrant::Quest { main: MainQuestId(307), quest: QuestId(30702) };
 
     fn granted(harness: &mut Harness) -> (Guid, Entity) {
         let player = harness.player;
@@ -748,6 +791,7 @@ mod tests {
             .unwrap()
             .unwrap();
         harness.settle();
+
         (guid, by_guid(&harness.world, player, guid).unwrap())
     }
 
@@ -777,6 +821,7 @@ mod tests {
             .unwrap()
             .unwrap();
         harness.settle();
+
         by_guid(&harness.world, player, guid).unwrap()
     }
 
@@ -853,6 +898,7 @@ mod tests {
             let mut harness = Harness::spawned();
             born(&mut harness);
             let avatar = lent(&mut harness, trial);
+
             worn_costume(&harness.world, avatar)
         };
 
@@ -1103,6 +1149,7 @@ mod tests {
         let ObtainOutcome::Created { guid: formal } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         level_up(&mut harness, formal, 20);
         let quest = GRANT;
 
@@ -1231,8 +1278,10 @@ mod tests {
         let mut lend = |trial_id| {
             let mode = GrantMode::Force;
             let lent = grant(&mut harness.world, player, trial_id, LENT, mode);
+
             lent.unwrap().unwrap()
         };
+
         let first = lend(TRIAL);
         let second = lend(LUMINE_TRIAL);
         set_entry_team(&mut harness.world, player, &[first, second]);
@@ -1556,10 +1605,7 @@ mod tests {
         let mut harness = Harness::spawned();
         born(&mut harness);
         let (guid, avatar) = granted(&mut harness);
-        let missing = TrialAvatar {
-            trial_id: TrialId(42),
-            grant: GRANT,
-        };
+        let missing = TrialAvatar { trial_id: TrialId(42), grant: GRANT };
         harness.world.entity_mut(avatar).insert(missing);
         let envelope = harness.snapshot();
 
@@ -1602,6 +1648,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         assert!(trial_avatars(&harness.world, player).is_empty());
         assert_eq!(by_guid(&harness.world, player, guid), None);
         assert_eq!(Guid::new(UID, 1), guid);
@@ -1613,6 +1660,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &Area::ALL).unwrap();
         let envelope = SaveEnvelope::default();
@@ -1652,6 +1700,7 @@ mod tests {
             ));
             harness.settle();
         }
+
         assert!(trial_avatars(&harness.world, player).is_empty());
     }
 }

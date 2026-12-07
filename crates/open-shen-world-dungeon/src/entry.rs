@@ -1,4 +1,4 @@
-//! What a dungeon entrance lists, official `getDungeonEntryPointInfo`.
+//! What a dungeon entrance lists.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{DungeonId, PointId, QuestId, SceneId};
 
-/// One Adventurer's Handbook entrance of official `onGetDailyDungeonEntryInfoReq`.
+/// One Adventurer's Handbook entrance.
 #[derive(Debug, PartialEq, Eq)]
 pub struct DailyEntrance {
     /// The `DungeonEntryExcelConfigData` id.
@@ -27,7 +27,7 @@ pub struct EntranceList {
     pub recommend: Option<DungeonId>,
 }
 
-/// The player side of a listing: the level and the dungeons passed (official `isDungeonPassed`).
+/// The player side of a listing: the level and the dungeons passed.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress<'a> {
     pub level: u32,
@@ -35,15 +35,16 @@ pub struct Progress<'a> {
 }
 
 impl Progress<'_> {
-    /// Official skips a dungeon whose row names a `prevDungeonId` not yet passed.
+    /// A dungeon whose row names a `prevDungeonId` not yet passed is skipped.
     fn has_unlocked(&self, data: &ResourcePack, dungeon: DungeonId) -> bool {
         let row = data.dungeon().dungeons.get(dungeon);
         let row = row.expect("point_dungeons keeps only dungeons with a row");
+
         row.prev_dungeon_id == DungeonId(0) || self.passed.contains(&row.prev_dungeon_id)
     }
 }
 
-/// An entrance's dungeons by the part official reads them from, each with a row.
+/// An entrance's dungeons by the part they are read from, each with a row.
 #[derive(Clone)]
 struct PointDungeons {
     own: Vec<DungeonId>,
@@ -56,11 +57,12 @@ impl PointDungeons {
         let mut dungeons = self.own;
         dungeons.extend(self.daily);
         dungeons.extend(self.rostered);
+
         dungeons
     }
 }
 
-/// Official `findDungeonQuestConfigMap`: quests whose `ENTER_DUNGEON` finish names this point.
+/// Quests whose `ENTER_DUNGEON` finish names this point.
 pub fn quest_dungeons(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -72,18 +74,21 @@ pub fn quest_dungeons(
             if content.kind.known() != Some(QuestContentType::EnterDungeon) {
                 continue;
             }
+
             let param = |index| content.params.get(index).copied().unwrap_or(0);
-            // An empty scene means any scene; official refuses to load data with an unparsable one.
+            // An empty scene means any scene; an unparsable one refuses to load the data.
             let scene = match &*content.param_str {
                 "" => Some(0),
                 text => text.parse::<u32>().ok(),
             };
+
             let named = param(1) != 0
                 && param(1) == i64::from(point_id.0)
                 && scene.is_some_and(|scene| scene == 0 || scene == scene_id.0);
             let Ok(dungeon) = u32::try_from(param(0)) else {
                 continue;
             };
+
             if named {
                 quests.entry(DungeonId(dungeon)).or_default().push(sub.id);
             }
@@ -93,7 +98,7 @@ pub fn quest_dungeons(
     quests
 }
 
-/// Official `getDungeonEntryPointInfo`; `started` is the start time of an unfinished quest.
+/// `started` is the start time of an unfinished quest.
 pub fn entrance_list(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -111,10 +116,11 @@ pub fn entrance_list(
     let quest_listed: Vec<DungeonId> = live.into_iter().map(|(_, dungeon)| dungeon).collect();
 
     let mut point = point_dungeons(data, scene_id, point_id, week_day, roster)?;
-    // Official skips quest dungeons and gates `dungeonIds` alone; daily and roster may repeat one.
+    // Quest dungeons are skipped and `dungeonIds` alone is gated; daily and roster may repeat one.
     point.own.retain(|&dungeon| {
         !quest_listed.contains(&dungeon) && progress.has_unlocked(data, dungeon)
     });
+
     let own = point.into_list();
 
     let recommend = quest_listed
@@ -124,13 +130,10 @@ pub fn entrance_list(
     let mut dungeons = quest_listed;
     dungeons.extend(own);
 
-    Some(EntranceList {
-        dungeons,
-        recommend,
-    })
+    Some(EntranceList { dungeons, recommend })
 }
 
-/// Official `checkDungeonExists`; `started` as in `entrance_list`, `roster` as in `dungeons_at`.
+/// `started` as in `entrance_list`, `roster` as in `dungeons_at`.
 pub fn dungeon_exists(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -144,12 +147,13 @@ pub fn dungeon_exists(
     let quest_live = quests
         .get(&dungeon_id)
         .is_some_and(|quests| quests.iter().any(|&quest| started(quest).is_some()));
+
     quest_live
         || dungeons_at(data, scene_id, point_id, week_day, roster)
             .is_some_and(|dungeons| dungeons.contains(&dungeon_id))
 }
 
-/// `dungeonIds`, the daily domains of `week_day`, then `roster`'s open pools; None off an entrance.
+/// `dungeonIds`, the daily domains of `week_day`, then `roster`'s open pools, none off an entrance.
 pub fn dungeons_at(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -181,7 +185,7 @@ fn point_dungeons(
             .get(random_id)
             .map(|daily| daily.on(week_day).iter().copied().collect())
             .unwrap_or_default();
-        // Official `checkRandomDungeonRefresh` fails here and ends the random part.
+        // An empty day list ends the random part.
         if day.is_empty() {
             break;
         }
@@ -196,14 +200,10 @@ fn point_dungeons(
         .collect();
     let own = point.dungeon_ids.iter().copied().filter(has_row).collect();
 
-    Some(PointDungeons {
-        own,
-        daily,
-        rostered,
-    })
+    Some(PointDungeons { own, daily, rostered })
 }
 
-/// Official `getLevelDungeonRecommendDungeonId`: the last unlocked by `limitLevel`, else the first.
+/// The last unlocked by `limitLevel`, else the first.
 pub fn recommend(
     data: &ResourcePack,
     dungeons: &[DungeonId],
@@ -214,8 +214,9 @@ pub fn recommend(
         .iter()
         .filter_map(|&dungeon| Some((rows.get(dungeon)?.limit_level, dungeon)))
         .collect();
-    // Stable, so equal levels keep the list order as official's multimap does.
+    // Stable, so equal levels keep the list order.
     by_level.sort_by_key(|&(level, _)| level);
+
     by_level
         .iter()
         .rev()
@@ -224,7 +225,9 @@ pub fn recommend(
         .map(|&(_, dungeon)| dungeon)
 }
 
-/// Unlocked `isShowInAdvHandbook` entrances in config id order; Err: a point off the scene.
+/// Unlocked `isShowInAdvHandbook` entrances in config id order.
+///
+/// Err: a point off the scene.
 pub fn daily_entrances(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -240,7 +243,7 @@ pub fn daily_entrances(
         let point_id = row.dungeon_entry_id;
         let mut point =
             point_dungeons(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
-        // Official 3.4 sends no list, so the 7.2 one skips the gate the recommendation takes.
+        // 3.4 sends no list, so the 7.2 one skips the gate the recommendation takes.
         let dungeons = point.clone().into_list();
         let has_unlocked = |dungeon: &DungeonId| progress.has_unlocked(data, *dungeon);
         point.own.retain(has_unlocked);
@@ -258,7 +261,7 @@ pub fn daily_entrances(
     Ok(listed)
 }
 
-/// Official `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else `satisfiedCond` by `condComb`.
+/// `isDefaultOpen`, else `satisfiedCond` by `condComb`.
 pub fn is_explorable(
     row: &DungeonEntryRow,
     player_level: u32,
@@ -274,6 +277,7 @@ pub fn is_explorable(
         DungeonEntryCond::QUEST => finished(QuestId(cond.param1)),
         _ => false,
     };
+
     match row.cond_comb {
         LogicType::None => conds.first().is_some_and(holds),
         LogicType::Or => conds.iter().any(holds),
@@ -282,7 +286,7 @@ pub fn is_explorable(
     }
 }
 
-/// Official's loader stops at the last condition present, so trailing padding counts as absent.
+/// Stops at the last condition present, so trailing padding counts as absent.
 fn explore_conds(row: &DungeonEntryRow) -> &[DungeonEntryCond] {
     let present = |cond: &DungeonEntryCond| !cond.cond_type.is_empty() || cond.param1 != 0;
     let used = row
@@ -290,10 +294,11 @@ fn explore_conds(row: &DungeonEntryRow) -> &[DungeonEntryCond] {
         .iter()
         .rposition(present)
         .map_or(0, |last| last + 1);
+
     &row.satisfied_cond[..used]
 }
 
-/// Official `isExploreDungeonEntry`: the 3.4 entry types 1 to 6, three spelt `DUNGEN_`.
+/// The 3.4 entry types 1 to 6, three spelt `DUNGEN_`.
 const EXPLORE_TYPES: [&str; 6] = [
     "DUNGEN_ENTRY_TYPE_AVATAR_EXP",
     "DUNGEN_ENTRY_TYPE_WEAPON_PROMOTE",
@@ -303,14 +308,14 @@ const EXPLORE_TYPES: [&str; 6] = [
     "DUNGEON_ENTRY_TYPE_OBSCURAE",
 ];
 
-/// An entrance that turned explorable: official `DungeonEntryToBeExploreNotify`'s ids.
+/// An entrance that turned explorable, as the notify's ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToBeExplored {
     pub config_id: u32,
     pub point_id: PointId,
 }
 
-/// Official `updateDungeonEntryExploreStateOnLogin`: the explore entrances `explorable` refuses.
+/// The explore entrances `explorable` refuses.
 pub fn unexplorable(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -322,7 +327,7 @@ pub fn unexplorable(
         .collect()
 }
 
-/// Official `onTriggerDungeonEntryEvent`: the held entrances of the scene `explorable` now passes.
+/// The held entrances of the scene `explorable` now passes.
 pub fn newly_explorable(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -331,14 +336,11 @@ pub fn newly_explorable(
 ) -> Vec<ToBeExplored> {
     explore_entrances(data, scene_id)
         .filter(|row| held.contains(&row.dungeon_entry_id) && explorable(row))
-        .map(|row| ToBeExplored {
-            config_id: row.id,
-            point_id: row.dungeon_entry_id,
-        })
+        .map(|row| ToBeExplored { config_id: row.id, point_id: row.dungeon_entry_id })
         .collect()
 }
 
-/// Official login's other set: the explore entrances `explorable` passes, still locked.
+/// The login's other set: the explore entrances `explorable` passes, still locked.
 pub fn to_be_explored_at_login(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -351,7 +353,7 @@ pub fn to_be_explored_at_login(
         .collect()
 }
 
-/// Official `onGetDungeonEntryExploreConditionReq`'s `DungeonEntryCond`.
+/// The `DungeonEntryCond` the explore condition request answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExploreHint {
     Unnamed,
@@ -361,7 +363,7 @@ pub enum ExploreHint {
     Several,
 }
 
-/// None is official's `FAIL`: no condition left under `LOGIC_NONE`, or a comb past `LOGIC_OR`.
+/// None: no condition left under `LOGIC_NONE`, or a comb past `LOGIC_OR`.
 pub fn explore_hint(row: &DungeonEntryRow) -> Option<ExploreHint> {
     let conds = explore_conds(row);
     match row.cond_comb {
@@ -377,7 +379,7 @@ pub fn explore_hint(row: &DungeonEntryRow) -> Option<ExploreHint> {
     }
 }
 
-/// Official names a quest without its id here, unlike a level.
+/// A quest is named without its id here, unlike a level.
 fn first_hint(cond: &DungeonEntryCond) -> ExploreHint {
     match cond.cond_type.as_str() {
         DungeonEntryCond::LEVEL => ExploreHint::Level(cond.param1),
@@ -452,17 +454,20 @@ mod tests {
             dungeon_ids: ids(listed),
             ..ScenePoint::default()
         };
+
         let daily_domain = ScenePoint {
             kind: ScenePointKind::DungeonEntry,
             dungeon_ids: ids(listed),
             dungeon_random_list: random.to_vec(),
             ..ScenePoint::default()
         };
+
         let waypoint = ScenePoint {
             kind: ScenePointKind::SceneTransPoint,
             dungeon_ids: vec![DungeonId(5008)],
             ..ScenePoint::default()
         };
+
         let trial = ScenePoint {
             kind: ScenePointKind::DungeonEntry,
             dungeon_ids: ids(listed),
@@ -470,6 +475,7 @@ mod tests {
             dungeon_roster_list: vec![1, 2],
             ..ScenePoint::default()
         };
+
         let points = ScenePoints {
             points: [
                 (ENTRANCE, entrance),
@@ -487,16 +493,19 @@ mod tests {
             entries: Table::from_rows("DungeonEntryExcelConfigData.json", entries).unwrap(),
             ..DungeonTables::default()
         });
+
         pack.set_scene(SceneTables {
             points: HashMap::from([(SCENE, points)]),
             ..SceneTables::default()
         });
+
         pack.set_quest(QuestTables::new(
             Table::default(),
             Table::default(),
             Table::default(),
             Table::default(),
         ));
+
         pack
     }
 
@@ -514,7 +523,7 @@ mod tests {
         pack(&levels, &[5008, 5009, 5010, 5011, 5012])
     }
 
-    /// The daily domain lists 1, 2 and 3 on Monday, unlocking at 1, 30 and 40; the entrance none.
+    /// Daily domain lists 1, 2 and 3 on Monday, unlocking at 1, 30 and 40, none on the entrance.
     fn handbook(entries: Vec<DungeonEntryRow>) -> ResourcePack {
         let levels = [(1, 1), (2, 30), (3, 40)];
         daily_pack(&levels, &[], &[17], vec![monday(17, &[3, 1, 2])], entries)
@@ -530,7 +539,7 @@ mod tests {
         }
     }
 
-    /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002; 1003 has no row.
+    /// Valley rows 5008 and 5009, quest dungeons 1001 and 1002, and 1003 has no row.
     fn quest_pack(listed: &[u32], subs: Vec<SubQuestRow>) -> ResourcePack {
         let data = pack(&[(5008, 25), (5009, 30), (1001, 1), (1002, 1)], listed);
         with_quests(data, subs)
@@ -544,6 +553,7 @@ mod tests {
             Table::default(),
             Table::default(),
         ));
+
         data
     }
 
@@ -580,7 +590,9 @@ mod tests {
         false
     }
 
-    /// Each roster's open pool; a roster not named is closed.
+    /// Each roster's open pool.
+    ///
+    /// A roster not named is closed.
     fn open(pools: &[(u32, &[u32])]) -> impl Fn(u32) -> BTreeSet<DungeonId> {
         let pools: HashMap<u32, BTreeSet<DungeonId>> = pools
             .iter()
@@ -596,10 +608,7 @@ mod tests {
     const NOTHING_PASSED: &BTreeSet<DungeonId> = &BTreeSet::new();
 
     fn fresh(level: u32) -> Progress<'static> {
-        Progress {
-            level,
-            passed: NOTHING_PASSED,
-        }
+        Progress { level, passed: NOTHING_PASSED }
     }
 
     /// 5008 and 5009 (needs 5008), Monday's 1 and 2 (needs 1), roster dungeon 4 (needs 5009).
@@ -610,6 +619,7 @@ mod tests {
             prev_dungeon_id: DungeonId(prev),
             ..DungeonRow::default()
         };
+
         let rows = vec![
             row(5008, 25, 0),
             row(5009, 35, 5008),
@@ -619,15 +629,14 @@ mod tests {
         ];
         let dailies = vec![monday(17, &[1, 2])];
         let entries = vec![entrance(11, DAILY_DOMAIN, true)];
+
         rows_pack(rows, &[5008, 5009], &[17], dailies, entries)
     }
 
     fn panel(data: &ResourcePack, passed: &[u32]) -> EntranceList {
         let passed = ids(passed).into_iter().collect();
-        let progress = Progress {
-            level: 60,
-            passed: &passed,
-        };
+        let progress = Progress { level: 60, passed: &passed };
+
         entrance_list(
             data,
             SCENE,
@@ -642,10 +651,7 @@ mod tests {
 
     fn handbook_row(data: &ResourcePack, passed: &[u32]) -> DailyEntrance {
         let passed = ids(passed).into_iter().collect();
-        let progress = Progress {
-            level: 60,
-            passed: &passed,
-        };
+        let progress = Progress { level: 60, passed: &passed };
         let listed = daily_entrances(
             data,
             SCENE,
@@ -655,6 +661,7 @@ mod tests {
             nothing_finished,
             closed,
         );
+
         listed.unwrap().remove(0)
     }
 
@@ -949,10 +956,7 @@ mod tests {
     }
 
     fn cond(cond_type: &str, param1: u32) -> DungeonEntryCond {
-        DungeonEntryCond {
-            cond_type: cond_type.to_owned(),
-            param1,
-        }
+        DungeonEntryCond { cond_type: cond_type.to_owned(), param1 }
     }
 
     /// Level 10 or quest 35802, as every 7.2 domain row asks.
@@ -1072,15 +1076,18 @@ mod tests {
             scene_id: SceneId(5),
             ..gated(4, TRIAL, "DUNGEN_ENTRY_TYPE_RELIQUARY")
         };
+
         let default_open = DungeonEntryRow {
             is_default_open: true,
             ..gated(5, PointId(48), "DUNGEN_ENTRY_TYPE_RELIQUARY")
         };
+
         let obscurae = DungeonEntryRow {
             cond_comb: LogicType::None,
             satisfied_cond: vec![cond(DungeonEntryCond::LEVEL, 20)],
             ..gated(1001, DAILY_DOMAIN, "DUNGEON_ENTRY_TYPE_OBSCURAE")
         };
+
         handbook(vec![weapons, normal, elsewhere, default_open, obscurae])
     }
 
@@ -1109,14 +1116,8 @@ mod tests {
         let reached = newly_explorable(&data, SCENE, &held, at(10));
         let both = newly_explorable(&data, SCENE, &held, at(20));
 
-        let weapons = ToBeExplored {
-            config_id: 2,
-            point_id: ENTRANCE,
-        };
-        let obscurae = ToBeExplored {
-            config_id: 1001,
-            point_id: DAILY_DOMAIN,
-        };
+        let weapons = ToBeExplored { config_id: 2, point_id: ENTRANCE };
+        let obscurae = ToBeExplored { config_id: 1001, point_id: DAILY_DOMAIN };
         assert_eq!(reached, [weapons]);
         assert_eq!(both, [weapons, obscurae]);
     }
@@ -1208,6 +1209,7 @@ mod tests {
             dungeons: ids(&[1001, 5008, 5009]),
             recommend: Some(DungeonId(1001)),
         };
+
         assert_eq!(list, Some(expected));
     }
 
@@ -1278,6 +1280,7 @@ mod tests {
             dungeons: ids(&[5008, 5009]),
             recommend: Some(DungeonId(5009)),
         };
+
         assert_eq!(list, Some(expected));
     }
 
@@ -1321,6 +1324,7 @@ mod tests {
             dungeons: ids(&[1, 5010, 1]),
             recommend: Some(DungeonId(1)),
         };
+
         assert_eq!(list, Some(expected));
     }
 
@@ -1528,6 +1532,7 @@ mod tests {
                 roster,
             )
         };
+
         let first_pool = open(&[(1, &[110])]);
 
         assert!(exists(TRIAL, 110, &first_pool));

@@ -4,7 +4,9 @@ use serde::{Deserialize, Deserializer};
 use crate::excel::item_counts;
 use crate::table::Row;
 
-/// `exp` is what level `level` needs to reach the next; the last level carries none.
+/// `exp` is what level `level` needs to reach the next.
+///
+/// The last level carries none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlayerLevelRow {
@@ -59,16 +61,19 @@ pub enum OpenStateCondType {
     Unknown,
 }
 
-/// The dump pads `cond` to ten entries with `{}`; those are dropped here.
+/// Drops the `{}` entries the dump pads `cond` with, up to ten.
 fn open_state_conds<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<OpenStateCond>, D::Error> {
     let mut conds = Vec::<OpenStateCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != OpenStateCondType::None);
+
     Ok(conds)
 }
 
-/// `PlayerLevelLockExcelConfigData`; the first row, world level 0, is the cap before any unlock.
+/// `PlayerLevelLockExcelConfigData`.
+///
+/// The first row, world level 0, is the cap before any unlock.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelLockRow {
@@ -83,7 +88,7 @@ pub struct LevelLockRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ProfilePictureRow {
     pub id: u32,
-    /// The 7.2 dump scrambles the key; its values name themselves.
+    /// The 7.2 dump scrambles the key. Its values name themselves.
     #[serde(alias = "FBFBNKHLFAO")]
     pub unlock_type: ProfilePictureUnlockType,
     pub unlock_param: u32,
@@ -181,6 +186,7 @@ mod tests {
 
         assert!(row.allow_client_open);
         assert!(!row.default_state);
+
         let conds: Vec<_> = row
             .cond
             .iter()
@@ -227,10 +233,7 @@ mod tests {
         assert_eq!(row.transform_base_count, 1);
         assert_eq!(
             row.transform_results,
-            [ItemCount {
-                item: ItemId(202),
-                count: 10
-            }]
+            [ItemCount { item: ItemId(202), count: 10 }]
         );
     }
 

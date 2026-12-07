@@ -56,6 +56,7 @@ impl ModuleState {
             room_scene: row.default_room_scene_id,
             scenes: BTreeMap::new(),
         };
+
         module.add_default_scene(tables, row.world_scene_id, outdoor)?;
 
         let exterior = &module.scenes[&module.exterior];
@@ -87,10 +88,11 @@ impl ModuleState {
         let arrangement =
             SceneArrangement::from_default(scene, save, exterior, outdoor, first_guid);
         self.scenes.insert(scene, arrangement);
+
         Ok(())
     }
 
-    /// The 7.2 rows of realms 1 and 2 name a default room their exterior's main house does not open.
+    /// The 7.2 rows of realms 1 and 2 name a default room their main house does not open.
     pub(crate) fn follow_house(
         &mut self,
         tables: &HomeTables,
@@ -100,13 +102,15 @@ impl ModuleState {
         let Some(room) = exterior.and_then(|exterior| house_room(tables, exterior)) else {
             return Ok(());
         };
+
         if room == self.room_scene {
             return Ok(());
         }
+
         self.change_room(tables, room, outdoor)
     }
 
-    /// Official `changeRoomScene`: the old room's arrangement goes, the new one starts default.
+    /// The old room's arrangement goes, the new one starts default.
     pub(crate) fn change_room(
         &mut self,
         tables: &HomeTables,
@@ -118,7 +122,9 @@ impl ModuleState {
         if old != room {
             self.scenes.remove(&old);
         }
+
         self.room_scene = room;
+
         Ok(())
     }
 
@@ -127,7 +133,7 @@ impl ModuleState {
         [self.exterior, self.room_scene]
     }
 
-    /// Official `getFurnitureArrangeCountMap`: the exterior's and the current room's counts.
+    /// The exterior's and the current room's counts.
     pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32> {
         let mut counts = BTreeMap::new();
         for scene in self.live_scenes() {
@@ -138,6 +144,7 @@ impl ModuleState {
                 *counts.entry(id).or_default() += count;
             }
         }
+
         counts
     }
 
@@ -148,23 +155,25 @@ impl ModuleState {
             .collect()
     }
 
-    /// Official `HomeModuleData::modifyHomeAvatarCostume`: every placed copy of `avatar` wears it.
+    /// Every placed copy of `avatar` wears it.
     pub(crate) fn wear_costume(&mut self, avatar: AvatarId, costume_id: u32) {
         let blocks = self
             .scenes
             .values_mut()
             .flat_map(|scene| scene.blocks.values_mut());
         let npcs = blocks.flat_map(|block| &mut block.npcs);
+
         for npc in npcs.filter(|npc| npc.avatar_id == avatar) {
             npc.costume_id = costume_id;
         }
     }
 
-    /// Official level up: exterior blocks up to the outdoor count of `level` unlock.
+    /// A level up unlocks the exterior blocks up to the outdoor count of `level`.
     pub(crate) fn unlock_blocks(&mut self, outdoor: u32) {
         let Some(exterior) = self.scenes.get_mut(&self.exterior) else {
             return;
         };
+
         for block in exterior.blocks.values_mut() {
             if block.block_id <= outdoor {
                 block.unlocked = true;
@@ -177,6 +186,7 @@ impl ModuleState {
 fn house_room(tables: &HomeTables, exterior: &SceneArrangement) -> Option<SceneId> {
     let house = exterior.main_house?;
     let room = tables.furniture.get(house.furniture_id)?.room_scene_id;
+
     tables.default_saves.contains_key(&room).then_some(room)
 }
 
@@ -185,7 +195,9 @@ pub fn current_module(world: &World) -> Option<&ModuleState> {
     modules.modules.get(&modules.current?)
 }
 
-/// Official `notifyHomeAvatarCostumeChange` in the owner's home; both notifies go to everyone in it.
+/// Changes a companion's costume in the owner's home.
+///
+/// Both notifies go to everyone in it.
 pub fn change_companion_costume(world: &mut World, avatar: AvatarId, costume_id: u32) {
     let root = home_root(world);
     let modules = root.and_then(|root| world.get_mut::<HomeModules>(root));
@@ -201,17 +213,19 @@ pub fn change_companion_costume(world: &mut World, avatar: AvatarId, costume_id:
         costume_id,
         ..HomeAvatarCostumeChangeNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
 
     send_mark_points(world, Recipient::World { except: None });
 }
 
-/// Official `modifyHomeAvatarCostume` over a map: the current module's companions, no notify.
+/// Dresses the current module's companions from a map, no notify.
 pub fn dress_companions(world: &mut World, worn: &BTreeMap<AvatarId, u32>) {
     let root = home_root(world);
     let Some(mut modules) = root.and_then(|root| world.get_mut::<HomeModules>(root)) else {
         return;
     };
+
     let current = modules.current;
     let Some(module) = current.and_then(|current| modules.modules.get_mut(&current)) else {
         return;
@@ -222,7 +236,7 @@ pub fn dress_companions(world: &mut World, worn: &BTreeMap<AvatarId, u32>) {
     }
 }
 
-/// 075's `HomeCreated`: the first module, with its scenes made live.
+/// Feature-home's `HomeCreated`: the first module, with its scenes made live.
 pub fn choose_first_module(world: &mut World, module_id: u32) -> Result<(), HomeError> {
     let root = home_root(world).ok_or(HomeError::NotHome)?;
     if world
@@ -236,20 +250,26 @@ pub fn choose_first_module(world: &mut World, module_id: u32) -> Result<(), Home
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!("first home module {module_id} chosen without live scenes: {error}");
     }
+
     announce_current(world);
+
     Ok(())
 }
 
-/// Owner only, no visitors; the owner goes to the new exterior's born point.
+/// Owner only, no visitors.
+///
+/// The owner goes to the new exterior's born point.
 pub fn change_module(world: &mut World, uid: Uid, module_id: u32) -> Result<(), HomeError> {
     require(world, uid, HomeAction::ChangeModule)?;
     if !visitors(world).is_empty() {
         return Err(HomeError::Refused(Retcode::HOME_HAS_GUEST));
     }
+
     let data = world.resource::<GameData>().0.clone();
     if data.home().modules.get(module_id).is_none() {
         return Err(HomeError::UnknownModule(module_id));
     }
+
     let root = home_root(world).ok_or(HomeError::NotHome)?;
     let unlocked = world
         .get::<HomeUnlocks>(root)
@@ -263,6 +283,7 @@ pub fn change_module(world: &mut World, uid: Uid, module_id: u32) -> Result<(), 
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!("home module {module_id} chosen without live scenes: {error}");
     }
+
     announce_current(world);
     crate::scenes::send_to_exterior(world, uid, TransferReason::ChangeHomeModule);
     // The owner still stands in the old exterior until the transfer ends; `on_left_scene` waits.
@@ -288,17 +309,20 @@ pub(crate) fn drop_if_unused(world: &mut World, scene: Entity) {
     if live.is_some_and(|live| live.exterior == scene || live.room == scene) {
         return;
     }
+
     if world.get_entity(scene).is_err() || !players_in_scene(world, scene).is_empty() {
         return;
     }
+
     despawn_scene(world, scene);
 }
 
-/// The new current module's live scenes and comfort, for 075's snapshot.
+/// The new current module's live scenes and comfort, for feature-home's snapshot.
 fn announce_current(world: &mut World) {
     let Some(module) = current_module(world).cloned() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let owner = owner_of_root(world);
     let level = home_root(world)
@@ -312,10 +336,12 @@ fn announce_current(world: &mut World) {
             emit(world, changed);
         }
     }
+
     let modules = vec![ModuleComfort {
         module_id: module.module_id,
         comfort: comfort.total,
     }];
+
     emit(world, HomeComfortChanged { owner, modules });
 }
 
@@ -333,11 +359,13 @@ fn select_module(world: &mut World, root: Entity, module_id: u32) -> Result<(), 
         }
         Entry::Occupied(_) => None,
     };
+
     modules.current = Some(module_id);
 
     let Some(module) = created else {
         return Ok(());
     };
+
     let mut entity = world.entity_mut(root);
     if let Some(mut custom) = entity.get_mut::<HomeCustomFurniture>() {
         for arrangement in module.scenes.values() {
@@ -533,10 +561,7 @@ mod tests {
     }
 
     fn left(scene_id: SceneId) -> LeftScene {
-        LeftScene {
-            uid: OWNER,
-            scene_id,
-        }
+        LeftScene { uid: OWNER, scene_id }
     }
 
     #[test]
@@ -558,6 +583,7 @@ mod tests {
             let scenes = events.iter().map(|event| (event.module_id, event.scene_id));
             scenes.collect::<Vec<_>>()
         };
+
         assert_eq!(scenes(&first), [(1, EXTERIOR), (1, ROOM)]);
         assert_eq!(scenes(&second), [(2, SECOND_EXTERIOR), (2, ROOM)]);
         assert!(first.iter().all(|event| event.owner == OWNER));
@@ -598,11 +624,9 @@ mod tests {
     fn place(module: &mut ModuleState, scene: SceneId, avatar_id: AvatarId, costume_id: u32) {
         let arrangement = module.scenes.get_mut(&scene).unwrap();
         let block = arrangement.blocks.values_mut().next().unwrap();
-        block.npcs.push(PlacedNpc {
-            avatar_id,
-            costume_id,
-            ..PlacedNpc::default()
-        });
+        block
+            .npcs
+            .push(PlacedNpc { avatar_id, costume_id, ..PlacedNpc::default() });
     }
 
     fn costumes(module: &ModuleState) -> Vec<(AvatarId, u32)> {
@@ -611,6 +635,7 @@ mod tests {
             .values()
             .flat_map(|scene| scene.blocks.values());
         let npcs = scenes.flat_map(|block| &block.npcs);
+
         npcs.map(|npc| (npc.avatar_id, npc.costume_id)).collect()
     }
 
@@ -661,6 +686,7 @@ mod tests {
         let [told, map] = sent.as_slice() else {
             panic!("the notify and the map expected: {sent:?}");
         };
+
         let everyone = Recipient::World { except: None };
         assert_eq!((&told.to, &map.to), (&everyone, &everyone));
         let told = HomeAvatarCostumeChangeNotify::try_from(told.packet.clone()).unwrap();
@@ -674,6 +700,7 @@ mod tests {
             Some(Extra::NpcData(npc)) => Some((npc.avatar_id, npc.costume_id)),
             _ => None,
         });
+
         assert_eq!(npc, Some((COMPANION.0, 7)));
     }
 }

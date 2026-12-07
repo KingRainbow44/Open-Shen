@@ -8,14 +8,16 @@ use open_shen_types::SceneId;
 
 use crate::event::{PlayerEventKind, emit_player};
 
-/// The layers quests unlocked and the groups the client asked to open; absent equals empty.
+/// The layers quests unlocked and the groups the client asked to open, where absent equals empty.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapLayers {
     pub(crate) layers: BTreeSet<u32>,
     pub(crate) groups: BTreeSet<u32>,
 }
 
-/// Recovered `SET_MAP_LAYER_UNLOCK_STATE`; a layer placed in no scene refuses the whole list.
+/// Recovered `SET_MAP_LAYER_UNLOCK_STATE`.
+///
+/// A layer placed in no scene refuses the whole list.
 pub fn set_map_layers(
     world: &mut World,
     player: Entity,
@@ -39,12 +41,14 @@ pub fn set_map_layers(
             held.layers.remove(&layer)
         };
     }
+
     if !changed {
         return Ok(false);
     }
 
     world.entity_mut(player).insert(held);
     emit_player(world, player, PlayerEventKind::MapLayersChanged);
+
     Ok(true)
 }
 
@@ -66,6 +70,7 @@ pub fn unlock_map_layer_group(
 
     world.entity_mut(player).insert(held);
     emit_player(world, player, PlayerEventKind::MapLayersChanged);
+
     Ok(true)
 }
 
@@ -78,14 +83,15 @@ pub(super) fn on_unlock_map_layer_group(
         Ok(_) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
-
     UnlockMapLayerGroupRsp {
         retcode: retcode.0,
         ..UnlockMapLayerGroupRsp::default()
     }
 }
 
-/// 7.2's report of the layer walked into; nothing keeps it, and the client drops the reply.
+/// 7.2's report of the layer walked into.
+///
+/// Nothing keeps it, and the client drops the reply.
 pub(super) fn on_enter_map_layer(
     _: &mut World,
     _: &HandlerCtx,
@@ -97,7 +103,9 @@ pub(super) fn on_enter_map_layer(
     }
 }
 
-/// Every map layer scene with its unlocked layers; the 7.2 client adds its own defaults.
+/// Every map layer scene with its unlocked layers.
+///
+/// The 7.2 client adds its own defaults.
 pub fn map_layer_scenes(world: &World, player: Entity) -> BTreeMap<SceneId, BTreeSet<u32>> {
     let tables = world.resource::<GameData>().0.scene();
     let mut scenes = empty_layer_scenes(world);

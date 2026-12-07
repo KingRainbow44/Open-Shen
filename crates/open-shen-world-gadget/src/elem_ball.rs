@@ -1,4 +1,4 @@
-//! Official `generateElemBallHandler`: an ability's energy balls, one set per scene player.
+//! An ability's energy balls, one set per scene player.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -16,7 +16,7 @@ use tracing::{debug, warn};
 
 use crate::trifle::{DropOrigin, TRIFLE_LIFETIME, spawn_trifle};
 
-/// Official refuses an action that would make more balls than this.
+/// An action that would make more balls than this is refused.
 const MAX_BALLS: u32 = 20;
 
 /// `LevelControl` skips nothing until the level entity configs are named.
@@ -28,13 +28,16 @@ pub(crate) fn generate_elem_ball(
     let ActionParams::ElemBall(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
         return Ok(());
     };
+
     let AbilityData::AbilityActionGenerateElemBall(payload) = ctx.payload else {
         debug!("{}: element balls without their payload", ctx.entity);
         return Ok(());
     };
+
     let (pos, rot) = (vec3(payload.pos.as_ref()), vec3(payload.rot.as_ref()));
     if !valid_pos(world, scene, pos) || !valid_rot(rot) {
         debug!(
@@ -43,6 +46,7 @@ pub(crate) fn generate_elem_ball(
         );
         return Ok(());
     }
+
     if params.drop_type == DropElemBallType::BigWorldOnly
         && world.get::<SceneBigWorld>(scene).is_none()
     {
@@ -53,6 +57,7 @@ pub(crate) fn generate_elem_ball(
     if energy <= 0.0 {
         return Ok(());
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(count) = data
         .item()
@@ -63,6 +68,7 @@ pub(crate) fn generate_elem_ball(
         debug!("material {} gives no energy per ball", params.config_id);
         return Ok(());
     };
+
     if count > MAX_BALLS {
         warn!(
             "{}: {count} balls of {} refused, over {MAX_BALLS}",
@@ -71,10 +77,7 @@ pub(crate) fn generate_elem_ball(
         return Ok(());
     }
 
-    let ball = ItemCount {
-        item: params.config_id,
-        count: 1,
-    };
+    let ball = ItemCount { item: params.config_id, count: 1 };
     for owner in players_in_scene(world, scene) {
         let origin = DropOrigin {
             scene,
@@ -95,10 +98,12 @@ pub(crate) fn generate_elem_ball(
     Ok(())
 }
 
-/// Balls worth `energy` of the material's first item use; None when it gives no energy per ball.
+/// Balls worth `energy` of the material's first item use.
+///
+/// None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
     let item_use = row.item_use.first()?;
-    // 7.x, after Starlight (kitkat-multiverse) 7.0: 3.4 has no phlogiston op and refuses it.
+    // 7.x only: 3.4 has no phlogiston op and refuses it.
     let per_ball = if item_use.use_op == ItemUseOp::AddPhlogiston {
         item_use.use_param.first()?.trim().parse().ok()?
     } else {
@@ -107,6 +112,7 @@ fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
             EnergyGain::All(amount) | EnergyGain::Flat(amount) => amount,
         }
     };
+
     if per_ball <= 0.0 {
         return None;
     }
@@ -203,11 +209,8 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
-        Fixture {
-            harness,
-            scene,
-            avatar,
-        }
+
+        Fixture { harness, scene, avatar }
     }
 
     fn action(base_energy: f32, drop_type: DropElemBallType) -> ConfigAction {
@@ -227,12 +230,7 @@ mod tests {
     }
 
     fn vector(at: Vec3) -> Vector {
-        Vector {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            ..Vector::default()
-        }
+        Vector { x: at.x, y: at.y, z: at.z, ..Vector::default() }
     }
 
     fn payload(rot: Vec3) -> AbilityData {
@@ -269,10 +267,12 @@ mod tests {
                     let Visibility::OwnerOnly { uid, .. } = visibility else {
                         panic!("{visibility:?}");
                     };
+
                     (*uid, *at)
                 })
                 .collect();
             found.sort_by_key(|(uid, _)| uid.0);
+
             found
         }
     }
@@ -372,7 +372,9 @@ mod tests {
     const TRAVELER: AvatarId = AvatarId(10_000_007);
     const ANEMO_PARTICLE: ItemId = ItemId(2021);
 
-    /// The harness over the real pack's tables; None while `OPEN_SHEN_TEST_PACK` is unset.
+    /// The harness over the real pack's tables.
+    ///
+    /// None while `OPEN_SHEN_TEST_PACK` is unset.
     fn real_harness() -> Option<Harness> {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
@@ -424,6 +426,7 @@ mod tests {
             ..AbilityMetaAddAbility::default()
         };
         let head = AbilityInvokeEntryHead::default();
+
         entry(
             entity_id,
             head,
@@ -445,10 +448,7 @@ mod tests {
     }
 
     fn invoke(harness: &mut Harness, invokes: Vec<AbilityInvokeEntry>) {
-        let notify = AbilityInvocationsNotify {
-            invokes,
-            ..AbilityInvocationsNotify::default()
-        };
+        let notify = AbilityInvocationsNotify { invokes, ..AbilityInvocationsNotify::default() };
         harness.notify(OWNER, notify);
     }
 
@@ -460,9 +460,10 @@ mod tests {
 
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
-        harness.world.entity_mut(avatar).insert(Avatar {
-            avatar_id: TRAVELER,
-        });
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Avatar { avatar_id: TRAVELER });
         let id = harness.entity_id(avatar).raw();
 
         let cooldown = AbilityInvokeEntryHead {
@@ -471,10 +472,8 @@ mod tests {
             instanced_ability_id: 21,
             ..AbilityInvokeEntryHead::default()
         };
-        let logged = AbilityInvokeEntryHead {
-            local_id: 131_603,
-            ..cooldown.clone()
-        };
+
+        let logged = AbilityInvokeEntryHead { local_id: 131_603, ..cooldown.clone() };
         let none = AbilityData::Raw {
             argument: AbilityInvokeArgument::ABILITY_NONE,
             origin: 0,
@@ -490,10 +489,7 @@ mod tests {
             ],
         );
 
-        let started = AvatarSkillStarted {
-            avatar,
-            skill_id: SkillId(10_067),
-        };
+        let started = AvatarSkillStarted { avatar, skill_id: SkillId(10_067) };
         assert_eq!(harness.events::<AvatarSkillStarted>(), [started]);
     }
 
@@ -509,18 +505,13 @@ mod tests {
         let spec = SpawnSpec {
             scene,
             category: EntityCategory::Monster,
-            transform: Transform {
-                pos: AT,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: AT, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
-        let meet = VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        };
+
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0];
         let (avatar_id, monster_id) = (
             harness.entity_id(avatar).raw(),
@@ -534,14 +525,10 @@ mod tests {
             modifier_config_local_id: 0,
             ..AbilityInvokeEntryHead::default()
         };
+
         let generate = AbilityInvokeEntryHead {
             instanced_modifier_id: 5,
-            local_id: LocalId::ModifierAction {
-                modifier: 0,
-                config: 0,
-                action: 1,
-            }
-            .encode(),
+            local_id: LocalId::ModifierAction { modifier: 0, config: 0, action: 1 }.encode(),
             ..AbilityInvokeEntryHead::default()
         };
 
@@ -572,6 +559,7 @@ mod tests {
     fn anemo_particles(harness: &mut Harness) -> usize {
         let world = &mut harness.world;
         let mut query = world.query::<&Trifle>();
+
         query
             .iter(world)
             .filter(|trifle| trifle.item.item == ANEMO_PARTICLE)
@@ -597,6 +585,7 @@ mod tests {
             forward_type: ForwardType::ONLY_SERVER,
             ..entry
         };
+
         let drop_ball = |modifier_local: i32, instanced: u32, action: i32| {
             let head = AbilityInvokeEntryHead {
                 modifier_config_local_id: modifier_local,
@@ -604,10 +593,8 @@ mod tests {
                 instanced_ability_id: 22,
                 ..AbilityInvokeEntryHead::default()
             };
-            let generate = AbilityInvokeEntryHead {
-                local_id: action,
-                ..head.clone()
-            };
+            let generate = AbilityInvokeEntryHead { local_id: action, ..head.clone() };
+
             vec![
                 only_server(add_modifier(id, head)),
                 only_server(entry(id, generate, payload(Vec3::ZERO))),

@@ -1,4 +1,6 @@
-//! Web event rows, their watchers and schedules, checked as official 3.4 loads them.
+//! Web event rows, their watchers and schedules, checked as 3.4 loads them.
+
+use std::collections::BTreeSet;
 
 use open_shen_types::UnixMillis;
 use serde::{Deserialize, Deserializer};
@@ -17,17 +19,17 @@ const WATCHER_EXCEL: &str = "ExcelBinOutput/H5ActivityWatcherExcelConfigData.jso
 const SCHEDULE_OVERLAY: &str = "Server/H5ActivitySchedule.json";
 const RED_POINT_OVERLAY: &str = "Server/RedPointConfig.json";
 
-/// Official `checkH5ActivityExcelConfig` refuses a larger id.
+/// A larger id is refused.
 const MAX_ACTIVITY_ID: u32 = 2000;
 const SECONDS_PER_DAY: u32 = 86_400;
 
-/// Official `H5ActivityCondConfig` with its `paramStr` parsed as `rewriteH5ActivityCondConfigVec`.
+/// A cond with its `paramStr` parsed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum H5ActivityCond {
     PlayerLevel(u32),
     /// A zone-less wall clock time, read in the region's zone.
     RegisterTimeGreatEqual(LocalTime),
-    /// The schedule's reset day counted from 1; only a watcher may carry it.
+    /// The schedule's reset day counted from 1. Only a watcher may carry it.
     DayCountGreatEqual(u32),
 }
 
@@ -79,7 +81,7 @@ pub struct H5ActivityRow {
     pub cond_comb: LogicType,
     #[serde(deserialize_with = "conds")]
     pub cond_list: Vec<H5ActivityCond>,
-    /// Official `h5_activity_watcher_id_list`, the watcher rows naming this activity, by id.
+    /// The watcher rows naming this activity, by id.
     #[serde(skip)]
     pub watcher_ids: Vec<u32>,
 }
@@ -92,7 +94,9 @@ impl Row for H5ActivityRow {
     }
 }
 
-/// `H5ActivityWatcherExcelConfigData`; no reward, the web page pays.
+/// `H5ActivityWatcherExcelConfigData`.
+///
+/// No reward, the web page pays.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct H5ActivityWatcherRow {
@@ -124,7 +128,7 @@ pub struct H5ActivityScheduleRow {
     pub begin_time: UnixMillis,
     #[serde(deserialize_with = "utc")]
     pub end_time: UnixMillis,
-    /// Absent closes at `end_time`, as official `rewriteDbH5ActivityConfig`.
+    /// Absent closes at `end_time`.
     #[serde(default, deserialize_with = "utc")]
     pub content_close_time: UnixMillis,
     #[serde(default)]
@@ -179,7 +183,7 @@ impl Row for RedPointConfigRow {
 pub struct H5ActivityTables {
     pub activities: Table<H5ActivityRow>,
     pub watchers: Table<H5ActivityWatcherRow>,
-    /// Empty without `Server/H5ActivitySchedule.json`; ended rows are kept, as official.
+    /// Empty without `Server/H5ActivitySchedule.json`. Ended rows are kept.
     pub schedules: Table<H5ActivityScheduleRow>,
     /// Empty without `Server/RedPointConfig.json`.
     pub red_points: Table<RedPointConfigRow>,
@@ -196,6 +200,7 @@ impl H5ActivityTables {
                 errors.push(error);
                 (Table::default(), Table::default())
             });
+
         let schedules = read_rows(pack, SCHEDULE_OVERLAY, Presence::Optional)
             .and_then(|rows| check_schedules(SCHEDULE_OVERLAY, rows, &activities))
             .unwrap_or_else(|error| {
@@ -210,12 +215,7 @@ impl H5ActivityTables {
                 Table::default()
             });
 
-        Self {
-            activities,
-            watchers,
-            schedules,
-            red_points,
-        }
+        Self { activities, watchers, schedules, red_points }
     }
 
     pub(crate) fn row_counts(&self) -> [usize; 4] {
@@ -228,7 +228,9 @@ impl H5ActivityTables {
     }
 }
 
-/// Official `rewriteConfig` and `checkH5ActivityExcelConfig`; each activity gains its watcher ids.
+/// Checks each activity.
+///
+/// Each one gains its watcher ids.
 fn check_activities(
     mut activities: Vec<H5ActivityRow>,
     watchers: Vec<H5ActivityWatcherRow>,
@@ -238,15 +240,18 @@ fn check_activities(
             .cond_list
             .iter()
             .any(|cond| matches!(cond, H5ActivityCond::DayCountGreatEqual(_)));
+
         if activity.h5_activity_id > MAX_ACTIVITY_ID {
             let message = format!("web event id {} is past 2000", activity.h5_activity_id);
             return Err(invalid(ACTIVITY_EXCEL, row, message));
         }
+
         if day_count {
             let message = "a day count cond only fits a watcher".to_owned();
             return Err(invalid(ACTIVITY_EXCEL, row, message));
         }
     }
+
     let known = |id| activities.iter().any(|row| row.h5_activity_id == id);
     if let Some(row) = watchers.iter().position(|w| !known(w.h5_activity_id)) {
         let message = format!("web event {} has no row", watchers[row].h5_activity_id);
@@ -265,7 +270,7 @@ fn check_activities(
     Ok((Table::from_rows(ACTIVITY_EXCEL, activities)?, watchers))
 }
 
-/// Official `rewriteDbH5ActivityConfig` and `checkDbH5ActivityConfig`.
+/// Checks the schedules against the activities.
 fn check_schedules(
     path: &str,
     mut rows: Vec<H5ActivityScheduleRow>,
@@ -275,6 +280,7 @@ fn check_schedules(
         if schedule.content_close_time == UnixMillis(0) {
             schedule.content_close_time = schedule.end_time;
         }
+
         let (begin, end, close) = (
             schedule.begin_time,
             schedule.end_time,
@@ -283,15 +289,18 @@ fn check_schedules(
         if begin == UnixMillis(0) || end == UnixMillis(0) {
             return Err(invalid(path, row, "a zero begin or end".to_owned()));
         }
+
         if close < begin || close > end {
             let message = format!("content close {} is outside its window", close.0);
             return Err(invalid(path, row, message));
         }
+
         if !activities.contains(schedule.activity_id) {
             let message = format!("web event {} has no row", schedule.activity_id);
             return Err(invalid(path, row, message));
         }
     }
+
     if let Some(row) = first_overlap(&rows) {
         let message = format!("web event {} is open twice at once", rows[row].activity_id);
         return Err(invalid(path, row, message));
@@ -300,16 +309,19 @@ fn check_schedules(
     Table::from_rows(path, rows)
 }
 
-/// Official sweep over each `[begin, content close)`; a close sorts before a begin at one instant.
+/// Sweeps each `[begin, content close)`.
+///
+/// A close sorts before a begin at one instant.
 fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
     let mut edges: Vec<(UnixMillis, bool, usize)> = Vec::new();
     for (row, schedule) in rows.iter().enumerate() {
         edges.push((schedule.begin_time, true, row));
         edges.push((schedule.content_close_time, false, row));
     }
+
     edges.sort();
 
-    let mut open = std::collections::BTreeSet::new();
+    let mut open = BTreeSet::new();
     for (_, is_begin, row) in edges {
         let activity = rows[row].activity_id;
         if !is_begin {
@@ -322,7 +334,7 @@ fn first_overlap(rows: &[H5ActivityScheduleRow]) -> Option<usize> {
     None
 }
 
-/// Official `loadDbRedPointConfig`; a repeated id fails it too.
+/// A repeated id fails it too.
 fn check_red_points(
     path: &str,
     rows: Vec<RedPointConfigRow>,
@@ -332,13 +344,16 @@ fn check_red_points(
         if trigger == UnixMillis(0) || expire == UnixMillis(0) {
             return Err(invalid(path, row, "a zero trigger or expire".to_owned()));
         }
+
         if trigger >= expire {
             return Err(invalid(path, row, "an empty window".to_owned()));
         }
+
         if point.daily_refresh_second != 0 && !point.is_daily_refresh {
             let message = "a daily refresh second on a row that does not refresh".to_owned();
             return Err(invalid(path, row, message));
         }
+
         let second = point.daily_refresh_second;
         if second >= SECONDS_PER_DAY {
             let message = format!("daily refresh second {second} is past the day");
@@ -350,11 +365,7 @@ fn check_red_points(
 }
 
 fn invalid(path: &str, row: usize, message: String) -> PackError {
-    PackError::Invalid {
-        path: path.to_owned(),
-        row,
-        message,
-    }
+    PackError::Invalid { path: path.to_owned(), row, message }
 }
 
 #[cfg(test)]
@@ -501,6 +512,7 @@ mod tests {
             content_close_time: UnixMillis(close),
             ..schedule(1, 1002, 100, 200)
         };
+
         let bad = [
             schedule(1, 1002, 0, 200),
             closing(99),
@@ -515,6 +527,7 @@ mod tests {
                 "{row:?}"
             );
         }
+
         for edge in [closing(100), closing(200)] {
             assert!(check_schedules(SCHEDULE_OVERLAY, vec![edge], &known()).is_ok());
         }
@@ -553,10 +566,8 @@ mod tests {
             daily_refresh_second: second,
             ..red_point(1, 100, 200)
         };
-        let stray = RedPointConfigRow {
-            daily_refresh_second: 60,
-            ..red_point(1, 100, 200)
-        };
+
+        let stray = RedPointConfigRow { daily_refresh_second: 60, ..red_point(1, 100, 200) };
         let bad = [
             red_point(1, 0, 200),
             red_point(1, 100, 0),
@@ -572,6 +583,7 @@ mod tests {
                 "{row:?}"
             );
         }
+
         let repeated = vec![red_point(1, 100, 200), red_point(1, 300, 400)];
         assert!(check_red_points(RED_POINT_OVERLAY, repeated).is_err());
         assert!(check_red_points(RED_POINT_OVERLAY, vec![daily(86_399)]).is_ok());
@@ -601,7 +613,9 @@ mod tests {
             matches!(overlapping, PackError::Invalid { .. }),
             "{overlapping}"
         );
+
         assert_eq!(back_to_back.len(), 3);
+
         assert!(closed_early.is_ok());
     }
 }

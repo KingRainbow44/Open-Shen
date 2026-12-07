@@ -15,7 +15,7 @@ use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Currency, CurrencyDebt, count};
 use crate::team::facts::WorldFacts;
 
-/// The client's `PropType` numbers; names follow the `PROP_*` names of the 7.x client.
+/// The client's `PropType` numbers, named after the `PROP_*` names of the 7.x client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u32)]
 pub enum PlayerProp {
@@ -77,7 +77,7 @@ pub enum PlayerProp {
 pub enum PropOwner {
     /// Stored in `PlayerProps`.
     Basic,
-    /// An entry of the item map; read there, never stored here.
+    /// An entry of the item map, read there and never stored here.
     Currency,
     /// The shared `Stamina` component world-combat writes.
     Stamina,
@@ -149,7 +149,7 @@ impl PlayerProp {
         Self::ALL.into_iter().find(|prop| prop.id() == id)
     }
 
-    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`); for `/prop`.
+    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`), for `/prop`.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -251,7 +251,7 @@ impl PlayerProp {
         }
     }
 
-    /// Inclusive min and max; `None` for an unbounded prop.
+    /// Inclusive min and max, `None` for an unbounded prop.
     pub const fn bounds(self) -> Option<(i64, i64)> {
         match self {
             Self::PlayerLevel => Some((1, 60)),
@@ -289,7 +289,7 @@ impl PlayerProp {
     }
 }
 
-/// `Basic` and `Feature` props; an absent prop reads 0.
+/// `Basic` and `Feature` props, where an absent prop reads 0.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PlayerProps(pub(crate) BTreeMap<PlayerProp, i64>);
 
@@ -337,6 +337,7 @@ impl StaminaRules {
         let extra = consts.u32("CONST_VALUE_EXTRA_STAMINA_LIMIT")?;
         let dive = consts.u32("CONST_VALUE_DIVE_STAMINA_LIMIT")?;
         let tps = consts.u32("CONST_VALUE_TPS_STAMINA_LIMIT")?;
+
         Some(Self {
             base: StaminaValue(base * 100),
             max: StaminaValue((base + extra) * 100),
@@ -371,6 +372,7 @@ pub fn set_prop_and_notify(world: &mut World, player: Entity, prop: PlayerProp, 
         prop_map: BTreeMap::from([(prop.id(), prop_value(prop, value))]),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -385,13 +387,16 @@ pub(crate) fn write_prop(
         warn!("refused to set {prop:?}, which player-core does not store");
         return;
     }
+
     let Some(props) = world.get::<PlayerProps>(player) else {
         return;
     };
+
     let mut value = clamp(prop, value);
     if let Some(max) = prop.max_of() {
         value = value.min(props.get(max));
     }
+
     let mut changes = vec![(prop, props.get(prop), value)];
     if let Some(current) = prop.current_of() {
         let current_value = props.get(current);
@@ -399,14 +404,17 @@ pub(crate) fn write_prop(
             changes.push((current, current_value, value));
         }
     }
+
     changes.retain(|(_, old, new)| old != new);
     if changes.is_empty() {
         return;
     }
+
     let mut props = world.get_mut::<PlayerProps>(player).expect("checked above");
     for (prop, _, new) in &changes {
         props.0.insert(*prop, *new);
     }
+
     if notify == PropNotify::Queued {
         let mut entity = world.entity_mut(player);
         let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
@@ -414,6 +422,7 @@ pub(crate) fn write_prop(
             pending.before.entry(*prop).or_insert(*old);
         }
     }
+
     for (prop, old, new) in changes {
         after_change(world, player, prop, old, new);
     }
@@ -481,7 +490,9 @@ pub fn all_props(world: &World, player: Entity) -> BTreeMap<PlayerProp, i64> {
         .collect()
 }
 
-/// Queues a currency prop for the round's `PlayerPropNotify`; `old` is its value before the change.
+/// Queues a currency prop for the round's `PlayerPropNotify`.
+///
+/// `old` is its value before the change.
 pub(crate) fn queue_currency_notify(world: &mut World, player: Entity, prop: PlayerProp, old: i64) {
     let mut entity = world.entity_mut(player);
     let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
@@ -493,7 +504,7 @@ pub fn level(world: &World, player: Entity) -> u32 {
     prop(world, player, PlayerProp::PlayerLevel).max(0) as u32
 }
 
-/// Official `isStateOpen`: a row the pack lacks, or one with `defaultState`, reads open unstored.
+/// A row the pack lacks, or one with `defaultState`, reads open unstored.
 pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
     let data = &world.resource::<GameData>().0;
     match data.avatar().open_states.get(id.0) {
@@ -506,7 +517,7 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
 
 const STAMINA_HUNDREDTHS: i64 = 100;
 
-/// Official `addPersistStaminaLimit`: capped at the extra limit, the prop sent even unchanged.
+/// Capped at the extra limit, the prop sent even unchanged.
 pub fn add_stamina_limit(
     world: &mut World,
     player: Entity,
@@ -522,13 +533,16 @@ pub fn add_stamina_limit(
     if new == old {
         return;
     }
-    // The prop is in hundredths but official reports the change in shown stamina.
+
+    // The prop is in hundredths but the change is reported in shown stamina.
     let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
     flush_prop_notifies(world, player);
 }
 
-/// Sent after the round's `PlayerPropNotify`; official sends a prop before its reason.
+/// Sent after the round's `PlayerPropNotify`.
+///
+/// The client wants a prop before its reason.
 pub(crate) fn queue_reason(
     world: &mut World,
     player: Entity,
@@ -578,12 +592,14 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let queued = world
         .get::<PendingPropNotify>(player)
         .is_some_and(|notify| !notify.before.is_empty() || !notify.reasons.is_empty());
     if !queued {
         return;
     }
+
     let mut notify = world
         .get_mut::<PendingPropNotify>(player)
         .expect("checked above");
@@ -599,31 +615,26 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
         send(
             world,
             Recipient::Player(uid),
-            PlayerPropNotify {
-                prop_map,
-                ..Default::default()
-            },
+            PlayerPropNotify { prop_map, ..Default::default() },
         );
     }
+
     for reason in reasons {
         send(world, Recipient::Player(uid), reason);
     }
 }
 
-/// Official `onSetPlayerPropReq`: co-op permission and the spring props; the rest is ignored.
+/// Handles co-op permission and the spring props, ignoring the rest.
 pub(crate) fn on_set_player_prop(
     world: &mut World,
     ctx: &HandlerCtx,
     req: SetPlayerPropReq,
 ) -> SetPlayerPropRsp {
     let retcode = set_from_client(world, ctx.player, &req.prop_list);
-    SetPlayerPropRsp {
-        retcode: retcode.0,
-        ..Default::default()
-    }
+    SetPlayerPropRsp { retcode: retcode.0, ..Default::default() }
 }
 
-/// Official's match check on the co-op permission is left out: no match state exists yet.
+/// The match check on the co-op permission is left out: no match state exists yet.
 fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Retcode {
     let is_spring = |value: &PropValue| {
         matches!(
@@ -631,6 +642,7 @@ fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Re
             Some(PlayerProp::IsSpringAutoUse | PlayerProp::SpringAutoUsePercent)
         )
     };
+
     if props.iter().any(is_spring) && !WorldFacts::of(world, player).in_own_world {
         return Retcode::NOT_IN_SELF_SCENE;
     }
@@ -651,6 +663,7 @@ fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Re
             _ => {}
         }
     }
+
     Retcode::SUCC
 }
 
@@ -663,7 +676,7 @@ mod tests {
     use super::*;
     use crate::basic::testing::Harness;
 
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn const_row(name: &str, value: &str) -> ConstValueRow {
         ConstValueRow {
@@ -745,6 +758,7 @@ mod tests {
         for (name, id) in golden {
             assert_eq!(PlayerProp::from_id(id).map(PlayerProp::name), Some(name));
         }
+
         assert_eq!(PlayerProp::from_id(10021), None);
     }
 
@@ -752,10 +766,7 @@ mod tests {
     fn currency_props_are_read_from_the_material_map() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let mora = ItemCount {
-            item: ItemId(202),
-            count: 300,
-        };
+        let mora = ItemCount { item: ItemId(202), count: 300 };
         let reason = open_shen_proto::game::ActionReasonType::GADGET_INTERACT.into();
         crate::item::grant(&mut harness.world, player, &[mora], reason);
         harness.settle();
@@ -778,10 +789,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let debt = BTreeMap::from([(Currency::Mora, 70), (Currency::GcgCoin, 5)]);
-        harness
-            .world
-            .entity_mut(player)
-            .insert(crate::item::CurrencyDebt(debt));
+        harness.world.entity_mut(player).insert(CurrencyDebt(debt));
 
         let world = &harness.world;
         assert_eq!(prop(world, player, PlayerProp::WaitSubScoin), 70);
@@ -1082,10 +1090,8 @@ mod tests {
 
     fn set_by_client(harness: &mut Harness, props: Vec<PropValue>) -> i32 {
         let ctx = harness.ctx();
-        let req = SetPlayerPropReq {
-            prop_list: props,
-            ..Default::default()
-        };
+        let req = SetPlayerPropReq { prop_list: props, ..Default::default() };
+
         on_set_player_prop(&mut harness.world, &ctx, req).retcode
     }
 
@@ -1116,6 +1122,7 @@ mod tests {
                 client_prop(PlayerProp::SpringAutoUsePercent, 50),
             ]
         };
+
         assert_eq!(set_by_client(&mut harness, spring()), 0);
         let world = &harness.world;
         assert_eq!(prop(world, player, PlayerProp::IsSpringAutoUse), 1);
@@ -1141,11 +1148,12 @@ mod tests {
     fn spring_props_away_from_home_refuse_the_whole_request() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let guest = crate::team::facts::WorldFacts {
+        let guest = WorldFacts {
             players: 2,
             in_own_world: false,
             ..Default::default()
         };
+
         harness.world.entity_mut(player).insert(guest);
         let mixed = vec![
             client_prop(PlayerProp::MpSettingType, 1),

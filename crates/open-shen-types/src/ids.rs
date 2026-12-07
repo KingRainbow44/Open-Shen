@@ -47,11 +47,11 @@ id!(
     AbilityHash(u32)
 );
 id!(
-    /// Official `ItemLimitType`, the code a `Server/ChestDrop` row's `sourceType` carries.
+    /// The code a `Server/ChestDrop` row's `sourceType` carries.
     ItemLimitType(u32)
 );
 id!(
-    /// A calendar entry's id; a new one for the same activity starts it over.
+    /// A calendar entry's id. A new one for the same activity starts it over.
     ActivityScheduleId(u32)
 );
 
@@ -185,6 +185,7 @@ impl AbilityHash {
             hash = hash.wrapping_mul(131).wrapping_add(bytes[i] as u32);
             i += 1;
         }
+
         Self(hash)
     }
 }
@@ -229,6 +230,7 @@ mod tests {
 
         assert_eq!(serde_json::to_string(&Uid(10001)).unwrap(), "10001");
         assert_eq!(serde_json::from_str::<Uid>("10001").unwrap(), Uid(10001));
+
         let guid = Guid::new(Uid(1), 2);
         assert_eq!(serde_json::to_string(&guid).unwrap(), "4294967298");
         assert_eq!(

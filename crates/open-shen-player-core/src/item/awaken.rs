@@ -1,4 +1,4 @@
-//! Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and `weaponAwaken`.
+//! Weapon refinement: the request check and the refinement itself.
 
 use std::iter::repeat_n;
 
@@ -38,22 +38,20 @@ pub struct Awakened {
     pub new: u32,
 }
 
-/// Official per-step rule: each step pays `costs[refinement]` and adds its delta up to `max`.
+/// Each step pays `costs[refinement]` and adds its delta up to `max`.
 pub fn refine(
     refinement: u32,
     max: u32,
     deltas: impl IntoIterator<Item = u32>,
     costs: &[u32],
 ) -> Result<Refined, Retcode> {
-    let mut refined = Refined {
-        refinement,
-        mora: 0,
-    };
+    let mut refined = Refined { refinement, mora: 0 };
     let mut stepped = false;
     for delta in deltas {
         if refined.refinement >= max {
             return Err(Retcode::AWAKEN_LEVEL_MAX);
         }
+
         let cost = costs
             .get(refined.refinement as usize)
             .copied()
@@ -68,10 +66,13 @@ pub fn refine(
     if !stepped {
         return Err(Retcode::FAIL);
     }
+
     Ok(refined)
 }
 
-/// Official `checkWeaponAwaken`, after the handler's own checks; `copies` are fed in list order.
+/// Runs after the handler's own checks.
+///
+/// `copies` are fed in list order.
 pub fn check_awaken(
     world: &World,
     player: Entity,
@@ -95,36 +96,37 @@ pub fn check_awaken(
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_AWAKEN) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if copies.contains(&target) {
         return Err(Retcode::FAIL);
     }
+
     let deltas = copy_deltas
         .into_iter()
         .chain(repeat_n(1, materials as usize));
     let refined = refine(weapon.refinement, max, deltas, &row.awaken_costs)?;
 
     let reason = ActionReasonType::WEAPON_AWAKEN;
-    let mora = Cost(vec![ItemCount {
-        item: MORA,
-        count: refined.mora,
-    }]);
-    // Official answers a short Mora with this fixed retcode, not the currency's own.
+    let mora = Cost(vec![ItemCount { item: MORA, count: refined.mora }]);
+    // A short Mora answers this fixed retcode, not the currency's own.
     let mora =
         check_cost(world, player, &mora, reason).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     let same_id = copies.iter().all(|guid| {
         owned_weapon(world, player, *guid).is_some_and(|(_, copy)| copy.item_id == weapon.item_id)
     });
+
     if !same_id {
         return Err(Retcode::FAIL);
     }
+
     let copies = check_equipment_cost(world, player, copies, reason).map_err(|_| Retcode::FAIL)?;
     let mut material = Cost(Vec::new());
     if materials > 0 {
-        material.0.push(ItemCount {
-            item: row.awaken_material,
-            count: materials,
-        });
+        material
+            .0
+            .push(ItemCount { item: row.awaken_material, count: materials });
     }
+
     let material = check_cost(world, player, &material, reason)?;
 
     Ok(AwakenPlan {
@@ -153,11 +155,13 @@ fn copy_deltas(
     } else {
         copies.len() as u32
     };
+
     let wrong = if by_material {
         copies.len() as u32
     } else {
         materials
     };
+
     if fed == 0 || wrong != 0 {
         return Err(Retcode::FAIL);
     }
@@ -174,16 +178,18 @@ fn copy_deltas(
         if !feedable {
             return Err(Retcode::FAIL);
         }
+
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
+
         deltas.push(copy.refinement.saturating_add(1));
     }
 
     Ok(deltas)
 }
 
-/// Official `findEquipAffixMaxLevel` over the non-zero skill affixes; 0 when there are none.
+/// The max level over the non-zero skill affixes, 0 when there are none.
 fn max_refinement(pack: &ResourcePack, row: &WeaponRow) -> u32 {
     let mut max = 0;
     for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {
@@ -202,21 +208,15 @@ fn max_refinement(pack: &ResourcePack, row: &WeaponRow) -> u32 {
 
 /// Pays, raises the refinement and refreshes the weapon and its wearer.
 pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened {
-    let AwakenPlan {
-        weapon: entity,
-        refinement,
-        cost,
-    } = plan;
+    let AwakenPlan { weapon: entity, refinement, cost } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return Awakened::default();
     };
+
     let player = cost.player();
     pay(world, cost);
 
-    let after = Weapon {
-        refinement,
-        ..before
-    };
+    let after = Weapon { refinement, ..before };
     changed(world, player, entity, after);
 
     let data = world.resource::<GameData>().0.clone();
@@ -237,11 +237,7 @@ pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened {
         emit_player(world, player, kind);
     }
 
-    Awakened {
-        affixes,
-        old: before.refinement,
-        new: refinement,
-    }
+    Awakened { affixes, old: before.refinement, new: refinement }
 }
 
 /// The 7.2 shape: copies in `item_guid_list`, the awaken material's count beside them.
@@ -277,6 +273,7 @@ pub fn on_weapon_awaken(
     rsp.old_affix_level_map = affix_map(&awakened.affixes, awakened.old);
     rsp.cur_affix_level_map = affix_map(&awakened.affixes, awakened.new);
     rsp.target_weapon_awaken_level = awakened.new;
+
     rsp
 }
 
@@ -310,23 +307,21 @@ mod tests {
         );
         let guid = copy(&mut harness, item, 0);
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
+
         (harness, entity, guid)
     }
 
     /// An unlocked weapon at `refinement`.
     fn copy(harness: &mut Harness, item: ItemId, refinement: u32) -> Guid {
         let player = harness.player;
-        let init = EquipInit::Weapon {
-            level: 1,
-            promote_level: 0,
-            refinement,
-        };
+        let init = EquipInit::Weapon { level: 1, promote_level: 0, refinement };
         let report = grant_equipment(&mut harness.world, player, item, init);
         let guid = report.obtained[0].guid.unwrap();
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.world.entity_mut(entity).insert(EquipLock::Unlocked);
         harness.settle();
         harness.sent();
+
         guid
     }
 
@@ -345,13 +340,7 @@ mod tests {
     #[test]
     fn refining_with_a_rank_two_fodder_adds_two_ranks() {
         let refined = refine(0, 4, [2], &COSTS).unwrap();
-        assert_eq!(
-            refined,
-            Refined {
-                refinement: 2,
-                mora: 2000
-            }
-        );
+        assert_eq!(refined, Refined { refinement: 2, mora: 2000 });
     }
 
     #[test]
@@ -364,13 +353,7 @@ mod tests {
     #[test]
     fn each_step_pays_the_cost_of_the_rank_it_starts_at() {
         let refined = refine(0, 4, [1, 2], &COSTS).unwrap();
-        assert_eq!(
-            refined,
-            Refined {
-                refinement: 3,
-                mora: 6000
-            }
-        );
+        assert_eq!(refined, Refined { refinement: 3, mora: 6000 });
     }
 
     #[test]
@@ -401,11 +384,7 @@ mod tests {
 
         assert_eq!(
             awakened,
-            Awakened {
-                affixes: vec![111_501],
-                old: 0,
-                new: 2,
-            }
+            Awakened { affixes: vec![111_501], old: 0, new: 2 }
         );
         assert_eq!(refinement(&harness, entity), 2);
         let summary = harness.world.get::<EquipSummary>(entity).unwrap();
@@ -413,10 +392,7 @@ mod tests {
         assert!(!exists(&harness, fodder));
         assert_eq!(count(&harness.world, player, MORA), 1000);
         harness.settle();
-        let refined = PlayerEventKind::WeaponRefined {
-            guid,
-            refinement: 2,
-        };
+        let refined = PlayerEventKind::WeaponRefined { guid, refinement: 2 };
         assert!(harness.events().contains(&refined));
     }
 
@@ -481,10 +457,7 @@ mod tests {
         assert_eq!(count(&harness.world, player, AWAKEN_MATERIAL), 1);
         assert_eq!(count(&harness.world, player, MORA), 7000);
 
-        let mora = [ItemCount {
-            item: MORA,
-            count: 5000,
-        }];
+        let mora = [ItemCount { item: MORA, count: 5000 }];
         grant(
             &mut harness.world,
             player,
@@ -548,6 +521,7 @@ mod tests {
             ActionReasonType::ADD_AVATAR,
             crate::avatar::AddNotify::Skip,
         );
+
         crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap()
     }
 

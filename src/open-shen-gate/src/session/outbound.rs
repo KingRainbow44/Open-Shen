@@ -49,6 +49,7 @@ impl<'s> Outbound<'s> {
                 return Ok(());
             }
         };
+
         let kind = packet.kind();
         self.session.shared.peaks.record_body(kind, body.len());
         let head_seq = self.queue(version, cmd_id, &body, client_seq, flush, key);
@@ -58,6 +59,7 @@ impl<'s> Outbound<'s> {
             // `body` is pre-stamp; a pushed CombatInvocationsNotify carries head_seq too.
             debug!(dir, kind = ?kind, cmd_id, len, head_seq, body = packet.to_json(), "server packet");
         }
+
         Ok(())
     }
 
@@ -88,6 +90,7 @@ impl<'s> Outbound<'s> {
                 ),
             }
         }
+
         Ok(())
     }
 
@@ -96,22 +99,23 @@ impl<'s> Outbound<'s> {
         self.session.cipher.switch_to_session(pad);
     }
 
-    /// Closes once everything queued so far is acked, or at `deadline`; only the first call counts.
+    /// Closes once everything queued so far is acked, or at `deadline`.
+    ///
+    /// Only the first call counts.
     pub fn close_after_flush(&mut self, reason: CloseReason, deadline: Instant) {
         if self.session.closing.is_some() {
             return;
         }
+
         self.session.closing = Some(reason);
         let conv = self.session.handle.conv;
-        let command = DriverCmd::CloseAfterFlush {
-            conv,
-            reason,
-            deadline,
-        };
+        let command = DriverCmd::CloseAfterFlush { conv, reason, deadline };
         self.session.queued.push(command);
     }
 
-    /// `None` until detection; its `cmd_id` tells whether this client has a message.
+    /// `None` until detection.
+    ///
+    /// Its `cmd_id` tells whether this client has a message.
     pub fn version(&self) -> Option<Version> {
         self.session.handle.version.get().copied()
     }
@@ -124,11 +128,14 @@ impl<'s> Outbound<'s> {
         self.version().ok_or(SessionError::NoVersion)
     }
 
-    /// Responses echo their request; the rest count up, as the 7.2 client drops moves at 0.
+    /// Responses echo their request.
+    ///
+    /// The rest count up, as the 7.2 client drops moves at 0.
     fn head_seq(&mut self, client_seq: ClientSeq) -> ClientSeq {
         if client_seq != ClientSeq::NONE {
             return client_seq;
         }
+
         let pushed = &mut self.session.pushed_seq;
         *pushed = pushed.wrapping_add(1).max(1);
         ClientSeq(*pushed)
@@ -161,11 +168,7 @@ impl<'s> Outbound<'s> {
         let conv = self.session.handle.conv;
         for message in messages {
             gate_metrics::count_frame(Direction::Outbound, version.name());
-            let command = DriverCmd::Send {
-                conv,
-                message,
-                flush,
-            };
+            let command = DriverCmd::Send { conv, message, flush };
             self.session.queued.push(command);
         }
 
@@ -178,6 +181,7 @@ fn stamp_combat_seq(version: Version, cmd_id: CmdId, seq: ClientSeq, body: &[u8]
     if version.kind(cmd_id) != Some(MessageKind::CombatInvocationsNotify) {
         return Cow::Borrowed(body);
     }
+
     let stamp = Packet::CombatInvocationsNotify(Box::new(CombatInvocationsNotify {
         client_sequence_id: seq.0,
         ..CombatInvocationsNotify::default()
@@ -228,6 +232,7 @@ fn left_out_arguments(packet: &Packet, version: Version) -> Vec<&'static str> {
         }
         _ => {}
     }
+
     arguments
 }
 
@@ -248,6 +253,7 @@ fn seal_frames(
         sent_ms: UnixMillis::now().0,
         ..Default::default()
     };
+
     let mut frames = plain_frames(cmd_id, &head, body, max_message_bytes);
     for frame in &mut frames {
         cipher.seal(frame, key);
@@ -321,20 +327,12 @@ mod tests {
     async fn head_carries_the_client_seq_and_sent_ms() {
         let (mut core, mut commands) = detected();
         let before = UnixMillis::now();
-        let rsp = Packet::PingRsp(Box::new(PingRsp {
-            seq: 4,
-            ..Default::default()
-        }));
+        let rsp = Packet::PingRsp(Box::new(PingRsp { seq: 4, ..Default::default() }));
         Outbound::new(&mut core)
             .send(&rsp, ClientSeq(12), Flush::Now, OutboundKey::Region)
             .unwrap();
         core.flush_queued().await.unwrap();
-        let Ok(DriverCmd::Send {
-            conv,
-            mut message,
-            flush,
-        }) = commands.try_recv()
-        else {
+        let Ok(DriverCmd::Send { conv, mut message, flush }) = commands.try_recv() else {
             panic!("nothing queued");
         };
         assert_eq!((conv, flush), (core.handle.conv, Flush::Now));
@@ -520,11 +518,8 @@ mod tests {
         assert!(commands.try_recv().is_err());
         core.flush_queued().await.unwrap();
         assert!(matches!(commands.try_recv(), Ok(DriverCmd::Send { .. })));
-        let Ok(DriverCmd::CloseAfterFlush {
-            conv: closed,
-            reason,
-            deadline: at,
-        }) = commands.try_recv()
+        let Ok(DriverCmd::CloseAfterFlush { conv: closed, reason, deadline: at }) =
+            commands.try_recv()
         else {
             panic!("no close after the frame");
         };

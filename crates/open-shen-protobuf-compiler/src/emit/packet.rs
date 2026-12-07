@@ -10,6 +10,7 @@ pub(crate) fn commands(schema: &Schema) -> Vec<MessageId> {
         .filter(|id| schema.message(*id).command_id.is_some())
         .collect();
     ids.sort_by(|a, b| variant(schema, *a).cmp(variant(schema, *b)));
+
     ids
 }
 
@@ -19,6 +20,7 @@ pub(crate) fn standalones(schema: &Schema) -> Vec<MessageId> {
         .filter(|id| schema.message(*id).standalone)
         .collect();
     ids.sort_by(|a, b| variant(schema, *a).cmp(variant(schema, *b)));
+
     ids
 }
 
@@ -39,15 +41,18 @@ pub(crate) fn emit_message_kind(w: &mut Writer, schema: &Schema) {
     for line in VARIANT_ALLOWS.lines() {
         w.line(line);
     }
+
     w.line("#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]");
     if !commands.is_empty() {
         w.line("#[repr(u16)]");
     }
+
     w.open("pub enum MessageKind {");
     for id in &commands {
         let id_value = schema.message(*id).command_id.expect("commands have ids");
         w.line(format!("{} = {id_value},", variant(schema, *id)));
     }
+
     w.close("}");
     w.open("impl MessageKind {");
     let all: Vec<String> = commands
@@ -64,6 +69,7 @@ pub(crate) fn emit_message_kind(w: &mut Writer, schema: &Schema) {
         let name = variant(schema, *id);
         w.line(format!("Self::{name} => {},", literal(name)));
     }
+
     w.close("}");
     w.close("}");
     w.open("pub const fn to_u16(self) -> u16 {");
@@ -72,6 +78,7 @@ pub(crate) fn emit_message_kind(w: &mut Writer, schema: &Schema) {
     } else {
         w.line("self as u16");
     }
+
     w.close("}");
     w.open("pub fn from_u16(value: u16) -> ::core::option::Option<MessageKind> {");
     w.open("match value {");
@@ -82,6 +89,7 @@ pub(crate) fn emit_message_kind(w: &mut Writer, schema: &Schema) {
             variant(schema, *id)
         ));
     }
+
     w.line("_ => ::core::option::Option::None,");
     w.close("}");
     w.close("}");
@@ -94,6 +102,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
     for line in VARIANT_ALLOWS.lines() {
         w.line(line);
     }
+
     w.line("#[derive(Clone, Debug, PartialEq)]");
     w.open("pub enum Packet {");
     for id in &commands {
@@ -103,6 +112,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             paths.message(schema, *id)
         ));
     }
+
     w.close("}");
 
     let match_inner = |w: &mut Writer, body: &dyn Fn(MessageId) -> String| {
@@ -110,6 +120,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             w.line("match *self {}");
             return;
         }
+
         w.open("match self {");
         for id in &commands {
             w.line(format!(
@@ -118,6 +129,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
                 body(*id)
             ));
         }
+
         w.close("}");
     };
 
@@ -131,8 +143,10 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             let name = variant(schema, *id);
             w.line(format!("Self::{name}(_) => MessageKind::{name},"));
         }
+
         w.close("}");
     }
+
     w.close("}");
     w.open("pub fn encode_base(&self, out: &mut ::std::vec::Vec<u8>) {");
     match_inner(w, &|id| {
@@ -141,6 +155,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             codec_suffix(&schema.message(id).rust_path)
         )
     });
+
     w.close("}");
     w.open(format!(
         "pub fn decode_base(kind: MessageKind, body: &[u8]) -> ::core::result::Result<Packet, {RT}::DecodeError> {{"
@@ -165,8 +180,10 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             w.line(format!("Ok(Self::{name}(::std::boxed::Box::new(m)))"));
             w.close("}");
         }
+
         w.close("}");
     }
+
     w.close("}");
     w.line("/// Field numbers in the inner message's top-level `unknown_fields`, wire order, deduplicated.");
     w.open("pub fn unknown_field_numbers(&self) -> ::std::vec::Vec<u32> {");
@@ -180,6 +197,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
                 variant(schema, *id)
             ));
         }
+
         w.line("};");
         w.line("let mut numbers = ::std::vec::Vec::new();");
         w.open("for field in unknown.iter() {");
@@ -189,6 +207,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
         w.close("}");
         w.line("numbers");
     }
+
     w.close("}");
     w.open("pub fn to_json(&self) -> ::std::string::String {");
     match_inner(w, &|id| {
@@ -197,6 +216,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             paths.message(schema, id)
         )
     });
+
     w.close("}");
     w.close("}");
 
@@ -205,6 +225,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
     ));
     w.line("    const KIND: MessageKind;");
     w.line("}");
+
     for id in &commands {
         let name = variant(schema, *id);
         let ty = paths.message(schema, *id);
@@ -228,6 +249,7 @@ pub(crate) fn emit_packet(w: &mut Writer, schema: &Schema, paths: &Paths) {
             w.line("other => Err(other),");
             w.close("}");
         }
+
         w.close("}");
         w.close("}");
     }
@@ -239,6 +261,7 @@ pub(crate) fn emit_standalone_ref(w: &mut Writer, schema: &Schema, paths: &Paths
     for line in VARIANT_ALLOWS.lines() {
         w.line(line);
     }
+
     w.line("#[derive(Clone, Copy, Debug)]");
     w.open("pub enum StandaloneRef<'a> {");
     for id in &standalones {
@@ -248,10 +271,12 @@ pub(crate) fn emit_standalone_ref(w: &mut Writer, schema: &Schema, paths: &Paths
             paths.message(schema, *id)
         ));
     }
+
     if standalones.is_empty() {
         w.line("#[doc(hidden)]");
         w.line("__Never(::core::convert::Infallible, ::core::marker::PhantomData<&'a ()>),");
     }
+
     w.close("}");
 }
 
@@ -287,6 +312,7 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
             literal(name)
         ));
     }
+
     w.line("_ => ::core::option::Option::None,");
     w.close("}");
     w.close("}");
@@ -318,6 +344,7 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
             .collect();
         w.line(format!("{} => &[{}],", literal(name), entries.join(", ")));
     }
+
     w.line("_ => &[],");
     w.close("}");
     w.close("}");

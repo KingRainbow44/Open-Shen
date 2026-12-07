@@ -36,7 +36,9 @@ pub struct ReviveState {
     pub dead_since: Option<UnixMillis>,
 }
 
-/// From the all-dead death; named apart from world-combat's `DieInfo`.
+/// From the all-dead death.
+///
+/// Named apart from world-combat's `DieInfo`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DungeonDeath {
     pub die_type: PlayerDieType,
@@ -44,7 +46,7 @@ pub struct DungeonDeath {
     pub killer: Option<Killer>,
 }
 
-/// The murderer's config id, which the die prompt names (official `setMurdererEntityProtoInfo`).
+/// The murderer's config id, which the die prompt names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Killer {
     Monster(MonsterId),
@@ -79,12 +81,12 @@ impl DieOption {
     }
 }
 
-/// Official `getAllPlayerReviveCount`, what the die prompt shows.
+/// What the die prompt shows.
 pub fn revives_used(instance: &DungeonScene) -> u32 {
     instance.revive.values().map(|state| state.used).sum()
 }
 
-/// Official `getLeftReviveCount`: one pool for the whole instance.
+/// One pool for the whole instance.
 pub fn revives_left(instance: &DungeonScene) -> u32 {
     instance
         .def
@@ -93,7 +95,9 @@ pub fn revives_left(instance: &DungeonScene) -> u32 {
         .saturating_sub(revives_used(instance))
 }
 
-/// Official `getDungeonReviveWaitTime`, the prompt's wait; the row's interval is the real cooldown.
+/// Seconds the revive prompt waits.
+///
+/// The row's interval is the real cooldown.
 fn revive_wait_secs(world: &World) -> u32 {
     world
         .resource::<GameData>()
@@ -104,13 +108,16 @@ fn revive_wait_secs(world: &World) -> u32 {
         .unwrap_or(DEFAULT_REVIVE_WAIT_SECS)
 }
 
-/// The seam calls it when a player's whole team died; a repeat before the revive is ignored.
+/// The seam calls it when a player's whole team died.
+///
+/// A repeat before the revive is ignored.
 pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDeath) {
     let now = world.resource::<WallClock>().now();
     let wait_time = revive_wait_secs(world);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+
     if matches!(
         instance.phase,
         DungeonPhase::Settled(_) | DungeonPhase::Closing(_)
@@ -118,13 +125,16 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         quit_all_died(world, uid);
         return;
     }
+
     if instance.phase != DungeonPhase::Running {
         return;
     }
+
     let state = instance.revive.entry(uid).or_default();
     if state.dead_since.is_some() {
         return;
     }
+
     state.dead_since = Some(now);
     let mut notify = DungeonPlayerDieNotify {
         revive_count: revives_used(&instance),
@@ -135,6 +145,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         entity: death.killer.map(Killer::notify_entity),
         ..DungeonPlayerDieNotify::default()
     };
+
     let source_name = instance.def.id.0.to_string();
 
     let evt = ScriptEvent {
@@ -142,6 +153,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
         source_name,
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(
         EventType::DungeonAllAvatarDie,
         GroupTarget::Scene(scene),
@@ -152,7 +164,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)` once the run is settled.
+/// Quits the dungeon with `ALL_DIED` once the run is settled.
 fn quit_all_died(world: &mut World, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -162,7 +174,7 @@ fn quit_all_died(world: &mut World, uid: Uid) {
     }
 }
 
-/// Official `reviveBySlip`, for a team with HP left: no prompt, no revive spent, no HP restored.
+/// For a team with HP left: no prompt, no revive spent, no HP restored.
 pub fn revive_by_slip(
     world: &mut World,
     player: Entity,
@@ -178,7 +190,6 @@ pub fn revive_by_slip(
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, scene_id) = (instance.def.id, instance.def.scene_id);
     let point = slip_revive_point(instance);
-    // Official `getPeerNumber`: the player's index in the scene team, 0 when absent.
     let peer = instance
         .players
         .iter()
@@ -201,6 +212,7 @@ pub fn revive_by_slip(
         param3: i64::from(die_type.code()),
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(
         EventType::DungeonAvatarSlipDie,
         GroupTarget::Scene(scene),
@@ -214,17 +226,22 @@ pub fn revive_by_slip(
     Ok(())
 }
 
-/// The newest way or slip point by activation second, the slip point on a tie; None is born.
+/// The newest way or slip point by activation second, the slip point on a tie.
+///
+/// None sends the player to the born point.
 pub(crate) fn slip_revive_point(instance: &DungeonScene) -> Option<PointId> {
     let way = instance.way_points.last();
     let slip = instance.slip_points.last();
     if way.is_some() && slip.is_some() && instance.way_stamp > instance.slip_stamp {
         return way.copied();
     }
+
     slip.or(way).copied()
 }
 
-/// `Replay` restarts and `Cancel` gives up; `Revive` is refused with no revive left or too early.
+/// `Replay` restarts and `Cancel` gives up.
+///
+/// `Revive` is refused with no revive left or too early.
 pub fn die_option(
     world: &mut World,
     player: Entity,
@@ -245,6 +262,47 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         .get::<PlayerUid>(player)
         .ok_or(DungeonError::NotInDungeon)?
         .0;
+    check_revive(world, player, scene, uid)?;
+
+    let instance = world
+        .get::<DungeonScene>(scene)
+        .ok_or(DungeonError::NotInDungeon)?;
+    let id = instance.def.id;
+    let dest = way_point_dest(instance);
+    if let TransferDest::Point { point_id, .. } = &dest {
+        refresh_point_groups(world, scene, *point_id);
+    }
+
+    revive_dead_avatars(world, player);
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        let state = instance.revive.entry(uid).or_default();
+        state.used += 1;
+        state.dead_since = None;
+    }
+
+    begin_transfer(world, player, dest, TransferReason::DungeonReviveOnWaypoint)
+        .map_err(|retcode| DungeonError::Refused(id, retcode))?;
+    let evt = ScriptEvent {
+        uid: Some(uid),
+        source_name: id.0.to_string(),
+        ..ScriptEvent::default()
+    };
+
+    raise(
+        world,
+        GroupEvent::new(EventType::DungeonRevive, GroupTarget::Scene(scene), evt),
+    );
+    debug!("{uid} revived in dungeon {id}");
+
+    Ok(())
+}
+
+fn check_revive(
+    world: &World,
+    player: Entity,
+    scene: Entity,
+    uid: Uid,
+) -> Result<(), DungeonError> {
     let now = world.resource::<WallClock>().now();
     let instance = world
         .get::<DungeonScene>(scene)
@@ -258,12 +316,15 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
     if settled && instance.def.revive.ban_after_settle {
         return refuse(Retcode::CUR_DUNGEON_SETTLED);
     }
+
     if revives_left(instance) == 0 {
         return refuse(Retcode::DUNGEON_REVIVE_EXCEED_MAX_COUNT);
     }
+
     if !all_avatars_dead(world, player) {
         return refuse(Retcode::FAIL);
     }
+
     let state = instance.revive.get(&uid).copied().unwrap_or_default();
     let cooling = state
         .dead_since
@@ -271,51 +332,28 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
     if cooling {
         return refuse(Retcode::DUNGEON_REVIVE_FAIL);
     }
-    if let Err(retcode) = can_transfer(world, player) {
-        return refuse(retcode);
-    }
-    let dest = match instance.way_points.last() {
-        Some(point_id) => TransferDest::Point {
-            scene_id: instance.def.scene_id,
-            point_id: *point_id,
-        },
-        None => TransferDest::Born {
-            scene_id: instance.def.scene_id,
-        },
-    };
 
-    if let TransferDest::Point { point_id, .. } = &dest {
-        refresh_point_groups(world, scene, *point_id);
-    }
-    revive_dead_avatars(world, player);
-    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        let state = instance.revive.entry(uid).or_default();
-        state.used += 1;
-        state.dead_since = None;
-    }
-    begin_transfer(world, player, dest, TransferReason::DungeonReviveOnWaypoint)
-        .map_err(|retcode| DungeonError::Refused(id, retcode))?;
-    let evt = ScriptEvent {
-        uid: Some(uid),
-        source_name: id.0.to_string(),
-        ..ScriptEvent::default()
-    };
-    raise(
-        world,
-        GroupEvent::new(EventType::DungeonRevive, GroupTarget::Scene(scene), evt),
-    );
-    debug!("{uid} revived in dungeon {id}");
-    Ok(())
+    can_transfer(world, player).or_else(refuse)
 }
 
-/// Official `getAndProcDungeonRevivePoint`: each loaded group of the point still holding a monster.
+fn way_point_dest(instance: &DungeonScene) -> TransferDest {
+    let scene_id = instance.def.scene_id;
+    match instance.way_points.last() {
+        Some(&point_id) => TransferDest::Point { scene_id, point_id },
+        None => TransferDest::Born { scene_id },
+    }
+}
+
+/// Each loaded group of the point still holding a monster.
 fn refresh_point_groups(world: &mut World, scene: Entity, point_id: PointId) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     if instance.multi_player {
         return;
     }
+
     let scene_id = instance.def.scene_id;
     let group_ids = world
         .resource::<GameData>()
@@ -332,28 +370,32 @@ fn refresh_point_groups(world: &mut World, scene: Entity, point_id: PointId) {
             debug!("revive point {point_id:?} names group {group_id:?}, not loaded");
             continue;
         };
+
         let has_monster = world
             .get::<GroupMembers>(group)
             .is_some_and(|members| members.of_kind(MemberKind::Monster).next().is_some());
         if !has_monster {
             continue;
         }
+
         let suite = match world.get::<SuiteState>(group).map_or(0, |state| state.main) {
             0 => SuiteRef::Next,
             main => SuiteRef::Index(main),
         };
+
         let request = RefreshRequest {
             suite,
             exclude_current: false,
             chest_records: ChestRecords::Keep,
         };
+
         if let Err(error) = refresh(world, group, request) {
             warn!("revive point {point_id:?} refresh of group {group_id:?} refused: {error}");
         }
     }
 }
 
-/// Official `getReviveHpPercent`: full in a trial avatar dungeon, else the hurt revive percent.
+/// Full in a trial avatar dungeon, else the hurt revive percent.
 fn revive_ratio(world: &World, play: PlayType) -> f32 {
     if play == PlayType::TrialAvatar {
         return 1.0;
@@ -372,6 +414,7 @@ pub(crate) fn revive_dead_avatars(world: &mut World, player: Entity) {
         .and_then(|scene| world.get::<DungeonScene>(scene))
         .map_or(PlayType::None, |instance| instance.def.play);
     let ratio = revive_ratio(world, play);
+
     for avatar in on_field(world, player) {
         let dead = world
             .get::<Life>(avatar)
@@ -401,6 +444,7 @@ mod tests {
     use open_shen_world_group::remove_by_config;
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::set_suite;
+    use open_shen_world_scene::enter::ScenePresence;
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -417,6 +461,7 @@ mod tests {
             murderer: None,
             killer: None,
         };
+
         on_all_dead(&mut harness.world, scene, uid, death);
         harness.settle();
     }
@@ -490,6 +535,7 @@ mod tests {
             cur_point: uid.0,
             ..StrengthenPointData::default()
         };
+
         [(4, point)].into()
     }
 
@@ -525,6 +571,7 @@ mod tests {
             murderer: None,
             killer: None,
         };
+
         on_all_dead(&mut harness.world, scene, OWNER, death);
         harness.settle();
 
@@ -639,9 +686,7 @@ mod tests {
         all_dead(&mut harness, OWNER);
         harness.advance(Duration::from_secs(10));
         let player = harness.player(OWNER);
-        let born = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let born = TransferDest::Born { scene_id: DUNGEON_SCENE };
         begin_transfer(
             &mut harness.world,
             player,
@@ -663,6 +708,7 @@ mod tests {
             way_point_id: WAY_POINT.0,
             ..DungeonWayPointActivateReq::default()
         };
+
         let rsp: DungeonWayPointActivateRsp = harness.request(OWNER, way);
         assert_eq!(rsp.retcode, 0);
         all_dead(&mut harness, OWNER);
@@ -699,6 +745,7 @@ mod tests {
             is_quit_immediately: true,
             ..DungeonDieOptionReq::default()
         };
+
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);
@@ -723,6 +770,7 @@ mod tests {
             die_option: PlayerDieOption::OPT_CANCEL,
             ..DungeonDieOptionReq::default()
         };
+
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);
@@ -739,7 +787,7 @@ mod tests {
         assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
     }
 
-    // The 7.2 strengthen prompt's Leave Domain is this quit; official settles it as a cancel.
+    // The 7.2 strengthen prompt's Leave Domain is this quit; it settles as a cancel.
     #[test]
     fn a_quit_request_with_the_whole_team_down_settles_as_cancelled() {
         let mut harness = Harness::new();
@@ -750,6 +798,7 @@ mod tests {
             is_quit_immediately: true,
             ..PlayerQuitDungeonReq::default()
         };
+
         let rsp: PlayerQuitDungeonRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);
@@ -774,6 +823,7 @@ mod tests {
             die_option: PlayerDieOption::OPT_CANCEL,
             ..DungeonDieOptionReq::default()
         };
+
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
         assert_eq!(rsp.retcode, 0);
         harness.arrive(OWNER);
@@ -796,6 +846,7 @@ mod tests {
         open_shen_world_combat::all_avatar_die(&mut harness.world, player, HpReason::SubAbyss)
             .unwrap();
         harness.settle();
+
         player
     }
 
@@ -846,11 +897,10 @@ mod tests {
         revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
         harness.arrive(OWNER);
 
-        let entered = harness
-            .world
-            .get::<open_shen_world_scene::enter::ScenePresence>(player);
+        let entered = harness.world.get::<ScenePresence>(player);
         assert_eq!(entered.unwrap().scene_id, DUNGEON_SCENE);
         assert_eq!(field_hp(&harness), [AVATAR_HP * 0.9, AVATAR_HP * 0.9]);
+
         for avatar in on_field(&harness.world, player) {
             let life = harness.world.get::<Life>(avatar).unwrap();
             assert_eq!(life.state, LifeState::Alive);

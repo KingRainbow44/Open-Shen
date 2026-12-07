@@ -18,10 +18,8 @@ pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, 
         "reset" => clock_op::Change::Reset(true),
         _ => return Err(ArgError::UnknownChoice(verb)),
     };
-    let clock = ClockOp {
-        change: Some(change),
-        ..ClockOp::default()
-    };
+
+    let clock = ClockOp { change: Some(change), ..ClockOp::default() };
 
     Ok(AdminOp {
         op: Some(admin_op::Op::Clock(clock)),
@@ -29,7 +27,9 @@ pub(super) fn parse(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, 
     })
 }
 
-/// Unix millis of an RFC 3339 instant; one before 1970 is refused, as `UnixMillis` holds none.
+/// Unix millis of an RFC 3339 instant.
+///
+/// One before 1970 is refused, as `UnixMillis` holds none.
 fn instant_ms(word: &str) -> Result<u64, ArgError> {
     let bad = || ArgError::BadFormat {
         what: "time",
@@ -48,10 +48,12 @@ fn shift_ms(word: &str) -> Result<i64, ArgError> {
         example: SHIFT_EXAMPLE,
         got: word.to_owned(),
     };
+
     let (sign, mut rest) = match word.strip_prefix('-') {
         Some(rest) => (-1, rest),
         None => (1, word.strip_prefix('+').unwrap_or(word)),
     };
+
     if rest.is_empty() {
         return Err(bad());
     }
@@ -90,11 +92,7 @@ mod tests {
 
     fn change(line: &str) -> Result<clock_op::Change, ArgError> {
         let (index, quests) = (NameIndex::default(), QuestTables::default());
-        let names = Names {
-            index: &index,
-            lang: Lang::En,
-            quests: &quests,
-        };
+        let names = Names { index: &index, lang: Lang::En, quests: &quests };
         let words = tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
 
@@ -104,15 +102,12 @@ mod tests {
         let Some(admin_op::Op::Clock(ClockOp { change, .. })) = parsed.op else {
             panic!("{line} parsed into another op");
         };
+
         Ok(change.expect("a parsed clock op names its change"))
     }
 
     fn bad(what: &'static str, example: &'static str, got: &str) -> ArgError {
-        ArgError::BadFormat {
-            what,
-            example,
-            got: got.to_owned(),
-        }
+        ArgError::BadFormat { what, example, got: got.to_owned() }
     }
 
     #[test]
@@ -129,6 +124,7 @@ mod tests {
             let expected = Err(bad("time", INSTANT_EXAMPLE, refused));
             assert_eq!(change(&format!("set {refused}")), expected, "{refused}");
         }
+
         assert_eq!(change("set"), Err(ArgError::Missing("time")));
     }
 

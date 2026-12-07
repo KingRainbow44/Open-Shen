@@ -1,4 +1,4 @@
-//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, the calendar fetch, reload.
+//! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, calendar fetch, reload.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,13 +17,15 @@ use tracing::{debug, warn};
 use crate::multi::{calendar, calls};
 use crate::runtime::{RuntimeEnv, defer};
 
-/// The gacha tables `gacha reload` last read; a world started later swaps them in at init.
+/// The gacha tables `gacha reload` last read.
+///
+/// A world started later swaps them in at init.
 #[derive(Resource, Clone, Default)]
 pub struct GachaReload {
     /// `resources.path`, read again on each reload.
     pack: PathBuf,
     latest: Arc<Mutex<Option<Arc<GachaTables>>>>,
-    /// Held across a whole reload; apart from `latest`, which a world starting mid-reload reads.
+    /// Held across a whole reload, apart from `latest`, which a world starting mid-reload reads.
     running: Arc<Mutex<()>>,
 }
 
@@ -42,7 +44,9 @@ impl GachaReload {
     }
 }
 
-/// Blocking, one at a time: checks the gacha area read again, then swaps it in; rows and worlds.
+/// Reads the pack's gacha tables again, checks them, then swaps them into every world.
+///
+/// Blocking, and one reload runs at a time. Returns the row count and the worlds swapped.
 pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
     let _running = env
         .gacha
@@ -50,9 +54,7 @@ pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
 
-    let config = ResourcesConfig {
-        path: env.gacha.pack.clone(),
-    };
+    let config = ResourcesConfig { path: env.gacha.pack.clone() };
     let pack = PackDir::open(&config).map_err(|error| error.to_string())?;
     let tables = GachaTables::load(&pack).map_err(|errors| LoadError(errors).to_string())?;
     let rows = check_reload(&env.data, &tables).map_err(|error| error.to_string())?;
@@ -100,6 +102,7 @@ fn swap_in_reloaded(world: &mut World) {
 /// Fire and forget: the pulls are already in the save, the records only feed the history page.
 fn append_records(world: &mut World, intent: AppendGachaRecords) {
     let uid = intent.uid;
+
     let request = AppendGachaRecordsReq {
         uid: uid.0,
         gacha_type: intent.gacha_type.code(),
@@ -108,6 +111,7 @@ fn append_records(world: &mut World, intent: AppendGachaRecords) {
         item_ids: intent.items.iter().map(|item| item.0).collect(),
         ..AppendGachaRecordsReq::default()
     };
+
     defer(world, move |cx| {
         let broker = cx.env().broker.clone();
         cx.env().login.spawn(async move {
@@ -122,7 +126,9 @@ fn append_records(world: &mut World, intent: AppendGachaRecords) {
     });
 }
 
-/// Answered on the world once sdk replies; a player gone by then gets nothing.
+/// Answered on the world once sdk replies.
+///
+/// A player gone by then gets nothing.
 fn issue_authkey(world: &mut World, intent: IssueAuthkey) {
     let calls = calls(world);
     defer(world, move |cx| {
@@ -131,12 +137,14 @@ fn issue_authkey(world: &mut World, intent: IssueAuthkey) {
         let Some(online) = env.login.locator.get(uid) else {
             return debug!("authkey for {uid}, who went offline, dropped");
         };
+
         let request = IssueAuthkeyReq {
             account_id: online.account.0,
             uid: uid.0,
             region: env.broker.scope().as_str().to_owned(),
             ..IssueAuthkeyReq::default()
         };
+
         let broker = env.broker.clone();
         calls.spawn_then(issue(broker, request, uid), move |cx, result| {
             on_authkey_issued(cx.world, &intent.ctx, &intent.req, result);
@@ -147,6 +155,7 @@ fn issue_authkey(world: &mut World, intent: IssueAuthkey) {
 async fn issue(broker: Broker, request: IssueAuthkeyReq, uid: Uid) -> Result<String, Retcode> {
     let route = broker.route(&sdk::AUTHKEY_ISSUE);
     let context = Context::for_player(uid);
+
     match broker.request(&route, &request, &context).await {
         Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => Ok(rsp.authkey),
         Ok(rsp) => Err(Retcode(rsp.retcode)),

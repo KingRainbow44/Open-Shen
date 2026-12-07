@@ -1,4 +1,4 @@
-//! Official `LanternRiteActivity`'s Lua-use value and its salvage stages' group link bundles.
+//! Lantern rite Lua-use value and its salvage stages' group link bundles.
 
 use std::collections::BTreeMap;
 
@@ -47,11 +47,11 @@ const CHALLENGE_TYPES: [SalvagePlayType; 3] = [
     SalvagePlayType::Boss,
 ];
 
-/// Official `lua_use_val_`: never saved, so a relog reads 0 as official's fresh activity does.
+/// The Lua-use value: never saved, so a relog reads 0.
 #[derive(Component, Clone, Debug, Default)]
 pub struct LuaUseValues(BTreeMap<ActivityId, u32>);
 
-/// Official `findOpenningActivity<LanternRiteActivity>`.
+/// The player's opening lantern rite activity, if any.
 pub fn opening_lantern_rite(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::SeaLamp24).map(|(activity, _)| activity)
 }
@@ -71,7 +71,7 @@ pub fn set_lua_use_value(world: &mut World, player: Entity, activity: ActivityId
     values.get_mut().0.insert(activity, value);
 }
 
-/// Official `doFireworksReform`; with no base start request the reform is always the reset one.
+/// With no base start request the reform is always the reset one.
 pub(crate) fn on_do_fireworks_reform(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -83,6 +83,7 @@ pub(crate) fn on_do_fireworks_reform(
             ..LanternRiteDoFireworksReformRsp::default()
         };
     };
+
     if is_content_closed(world, ctx.player, activity) {
         return LanternRiteDoFireworksReformRsp {
             retcode: Retcode::LANTERN_RITE_FIREWORKS_CONTENT_CLOSED.0,
@@ -95,6 +96,7 @@ pub(crate) fn on_do_fireworks_reform(
         true => Retcode::LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK,
         false => Retcode::LANTERN_RITE_FIREWORKS_REFORM_PARAM_ERROR,
     };
+
     debug!(
         "{} cannot reform fireworks with none started: {retcode:?}",
         ctx.uid
@@ -108,7 +110,7 @@ pub(crate) fn on_do_fireworks_reform(
     }
 }
 
-/// Official `clientRequestUpdateSalvageBundleMark`: only a land or sea mark moves.
+/// Only a land or sea mark moves.
 pub(crate) fn on_update_bundle_mark(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -148,7 +150,7 @@ pub(crate) fn on_update_bundle_mark(
     }
 }
 
-/// Official marks right after its registers; 069 runs ours from the queue, so this follows them.
+/// Marked right after the registers, which the queue runs first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkOpenedStage {
     uid: Uid,
@@ -167,7 +169,7 @@ pub(crate) fn mark_opened_stage(world: &mut World, intent: MarkOpenedStage) {
     track_nearest(world, player, intent.activity, intent.stage_id, &marked);
 }
 
-/// Official `updateSalveBundleTrackingMark`: each type's nearest held, unfinished bundle.
+/// Each type's nearest held, unfinished bundle.
 fn track_nearest(
     world: &mut World,
     player: Entity,
@@ -180,14 +182,17 @@ fn track_nearest(
         debug!("lantern rite {activity:?}: no salvage stage {stage_id} to mark");
         return;
     };
+
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return;
     };
+
     let open = detail.open_salvage_stages.contains(&stage_id);
     if !open || is_finished(stage, &detail) {
         debug!("lantern rite {activity:?}: stage {stage_id} not open or finished, no mark");
         return;
     }
+
     let reads = group_bundle::reads(world);
     let Some(from) = (reads.player_pos)(world, player) else {
         debug!("lantern rite {activity:?}: no world to measure the marks from");
@@ -200,6 +205,7 @@ fn track_nearest(
             SalvagePlayType::Sea => &stage.sea_group_link_list,
             _ => continue,
         };
+
         let nearest = nearest_bundle(world, player, activity, bundles, from);
         let code = play_type.code();
         let old = detail.tracking_bundles.get(&code).copied();
@@ -208,15 +214,17 @@ fn track_nearest(
             group_bundle::show_mark(world, player, old, false);
             detail.tracking_bundles.remove(&code);
         }
+
         if let Some(bundle) = nearest {
             group_bundle::show_mark(world, player, bundle, true);
             detail.tracking_bundles.insert(code, bundle);
         }
     }
+
     write_detail(world, player, activity, &detail);
 }
 
-/// Official measures on the plane and keeps the first of equally near bundles.
+/// Measures on the plane and keeps the first of equally near bundles.
 fn nearest_bundle(
     world: &World,
     player: Entity,
@@ -229,6 +237,7 @@ fn nearest_bundle(
         (reads.is_registered)(world, player, bundle)
             && !(reads.is_finished)(world, player, activity.0, bundle)
     };
+
     let placed = bundles
         .iter()
         .filter(|&&bundle| open(bundle))
@@ -245,7 +254,7 @@ fn nearest_bundle(
         .map(|(bundle, _)| bundle)
 }
 
-/// Official `clearSalvageBundleMark`: hides each tracked bundle still held.
+/// Hides each tracked bundle still held.
 fn clear_marks(world: &mut World, player: Entity, detail: &mut LanternRiteDetailBin) {
     let reads = group_bundle::reads(world);
     for bundle in std::mem::take(&mut detail.tracking_bundles).into_values() {
@@ -265,14 +274,18 @@ fn on_exec(
         return false;
     }
     close_content(world, player, activity);
+
     true
 }
 
-/// Official `closeContent`, once; its vehicle recycle is not built.
+/// Closes the content, once.
+///
+/// The vehicle recycle is not built.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.is_content_closed {
         debug!("lantern rite {activity:?}: the content is already closed");
         return;
@@ -285,11 +298,12 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     send_info(world, player, activity);
 }
 
-/// Official `unregisterSalvageGroupBundle`: each stage's held land, sea and challenge bundles.
+/// Each stage's held land, sea and challenge bundles.
 fn unregister_salvage_bundles(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let is_registered = group_bundle::reads(world).is_registered;
 
@@ -300,11 +314,7 @@ fn unregister_salvage_bundles(world: &mut World, player: Entity) {
         let links = challenges.map(|row| row.group_link_id);
         for bundle_id in land.chain(sea).chain(links) {
             if is_registered(world, player, bundle_id) {
-                let unregister = UnregisterGroupBundle {
-                    uid,
-                    bundle_id,
-                    force: true,
-                };
+                let unregister = UnregisterGroupBundle { uid, bundle_id, force: true };
                 request(world, unregister);
             }
         }
@@ -337,11 +347,12 @@ fn open_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official opens a stage by a server-only exec; here once its `unlockCondId` cond holds.
+/// A stage opens here once its `unlockCondId` cond holds.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut due: Vec<&SalvageStageRow> = Vec::new();
     for stage in data.activity().salvage.stages.iter() {
@@ -350,6 +361,7 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
             due.push(stage);
         }
     }
+
     if due.is_empty() {
         return false;
     }
@@ -357,26 +369,22 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     for stage in &due {
         insert_sorted(&mut detail.open_salvage_stages, stage.stage_id);
     }
+
     write_detail(world, player, activity, &detail);
     for stage in due {
         register_stage(world, player, activity, &data, stage, &detail);
         if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
             let stage_id = stage.stage_id;
-            request(
-                world,
-                MarkOpenedStage {
-                    uid,
-                    activity,
-                    stage_id,
-                },
-            );
+            request(world, MarkOpenedStage { uid, activity, stage_id });
         }
     }
 
     true
 }
 
-/// The cond row evaluated as the base evaluates one; 7.2's cond group never lists it.
+/// The cond row evaluated as the base evaluates one.
+///
+/// 7.2's cond group never lists it.
 fn unlock_holds(
     world: &World,
     player: Entity,
@@ -387,12 +395,14 @@ fn unlock_holds(
     let Some(row) = data.activity().conds.get(cond_id) else {
         return false;
     };
+
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let Some(record) = record else {
         return false;
     };
+
     let hook = |item: &ActivityCondItem| cond(world, player, activity, item);
 
     with_ctx(world, player, activity, record, |ctx| {
@@ -400,7 +410,7 @@ fn unlock_holds(
     })
 }
 
-/// Official `tryRegisterSalvageStageBundle`: land, sea, then each unlocked challenge's bundle.
+/// Land, sea, then each unlocked challenge's bundle.
 fn register_stage(
     world: &mut World,
     player: Entity,
@@ -422,23 +432,27 @@ fn register_stage(
     }
 }
 
-/// Official `onGroupBundleFinishEvent`: a land or sea bundle of an open stage, recorded once.
+/// A land or sea bundle of an open stage, recorded once.
 fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(stage) = data.activity().salvage.bundle_stage(bundle_id) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.is_content_closed {
         debug!("lantern rite {activity:?}: bundle {bundle_id} finished after the close, ignored");
         return;
     }
+
     if !detail.open_salvage_stages.contains(&stage.stage_id) {
         debug!("lantern rite {activity:?}: bundle {bundle_id} of a closed stage, ignored");
         return;
     }
+
     if detail.finished_salvage_bundles.contains(&bundle_id) {
         debug!("lantern rite {activity:?}: bundle {bundle_id} finished again, ignored");
         return;
@@ -463,7 +477,7 @@ fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId, b
     send_info(world, player, activity);
 }
 
-/// Official `NEW_ACTIVITY_COND_FINISH_SALVAGE_STAGE`: param 0's stage finished.
+/// Param 0's stage finished.
 fn cond(
     world: &World,
     player: Entity,
@@ -482,14 +496,15 @@ fn cond(
     Some(stage.is_some_and(|stage| is_finished(stage, &detail)))
 }
 
-/// Official `updateSalvageChallengeUnlock`'s check, so a stage with neither list reads finished.
+/// The unlock check, so a stage with neither list reads finished.
 fn is_finished(stage: &SalvageStageRow, detail: &LanternRiteDetailBin) -> bool {
     let land = stage.land_group_link_list.iter();
     let mut bundles = land.chain(&stage.sea_group_link_list);
+
     bundles.all(|bundle| detail.finished_salvage_bundles.contains(bundle))
 }
 
-/// Official unlocks a stage's score challenges, carriage and escort, once the stage finishes.
+/// Unlocks a stage's score challenges, carriage and escort, once the stage finishes.
 fn is_unlocked(play_type: SalvagePlayType, stage_finished: bool) -> bool {
     let score = matches!(
         play_type,
@@ -498,7 +513,7 @@ fn is_unlocked(play_type: SalvagePlayType, stage_finished: bool) -> bool {
     stage_finished || !score
 }
 
-/// The stage's challenge rows in official's map order: by play type, list order within one.
+/// The stage's challenge rows in map order: by play type, list order within one.
 fn challenges<'a>(data: &'a ResourcePack, stage: &SalvageStageRow) -> Vec<&'a SalvageChallengeRow> {
     let table = &data.activity().salvage.challenges;
     let mut rows = Vec::new();
@@ -508,12 +523,15 @@ fn challenges<'a>(data: &'a ResourcePack, stage: &SalvageStageRow) -> Vec<&'a Sa
             _ => debug!("salvage challenge {id}: no carriage, escort or boss row"),
         }
     }
+
     rows.sort_by_key(|row| row.play_type.code());
 
     rows
 }
 
-/// Official `LanternRiteActivity::toClient`'s salvage half; projection and fireworks go empty.
+/// The salvage half of the info.
+///
+/// Projection and fireworks go empty.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<LanternRiteDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -531,7 +549,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     ))
 }
 
-/// Official `LanternSalvageStage::toClient`: land, sea, then the challenges in map order.
+/// Land, sea, then the challenges in map order.
 fn stage_info(
     data: &ResourcePack,
     detail: &LanternRiteDetailBin,
@@ -553,7 +571,7 @@ fn stage_info(
     }
 }
 
-/// Official `SalvageBundleChallenge::toClient`; a stage without the list has no such challenge.
+/// A stage without the list has no such challenge.
 fn bundle_info(
     play_type: SalvagePlayType,
     bundles: &[u32],
@@ -577,7 +595,7 @@ fn bundle_info(
     })
 }
 
-/// Official `SalvageScoreChallenge` and `SalvageBossChallenge::toClient`; no gallery sets a score.
+/// No gallery sets a score.
 fn challenge_info(challenge: &SalvageChallengeRow, stage_finished: bool) -> SalvageChallengeInfo {
     let challenge_detail = if challenge.play_type == SalvagePlayType::Boss {
         ChallengeDetail::BossChallengeId(challenge.id)
@@ -628,6 +646,7 @@ mod tests {
         let sent = infos
             .iter()
             .filter_map(|notify| notify.activity_info.as_ref());
+
         sent.filter(|info| info.activity_id == LANTERN).count()
     }
 
@@ -654,7 +673,9 @@ mod tests {
     const NEAR: Vec3 = Vec3::new(10.0, 0.0, 5.0);
     const FAR: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 
-    /// The player stands high above the origin; the marks measure on the plane only.
+    /// The player stands high above the origin.
+    ///
+    /// The marks measure on the plane only.
     fn place(harness: &mut Harness, hints: &[(u32, Vec3)]) {
         let mut caught = harness.world.resource_mut::<Caught>();
         caught.hint_places.extend(hints.iter().copied());
@@ -670,6 +691,7 @@ mod tests {
         let tracking = state(harness).tracking_bundles;
         let mut pairs: Vec<(u32, u32)> = tracking.into_iter().collect();
         pairs.sort_unstable();
+
         pairs
     }
 
@@ -702,7 +724,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reform_with_none_started_is_refused_with_officials_reset_checks() {
+    fn a_reform_with_none_started_is_refused_with_the_reset_checks() {
         let mut harness = Harness::open(LANTERN);
 
         let other = reform(&mut harness, 1, 101);
@@ -719,9 +741,7 @@ mod tests {
     #[test]
     fn a_reform_without_a_lantern_rite_answers_activity_close() {
         let mut harness = Harness::open(BANNER);
-
         let rsp = reform(&mut harness, 1, 101);
-
         assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
         assert_eq!((rsp.stage_id, rsp.challenge_id), (0, 0));
     }
@@ -731,6 +751,7 @@ mod tests {
         let action = NewActivityActionType::CloseLanternRiteContent;
         let ran = on_exec(world, player, ActivityId(LANTERN), action);
         harness.settle();
+
         ran
     }
 
@@ -757,10 +778,12 @@ mod tests {
         harness.sent();
 
         assert!(close(&mut harness));
+
         let unregistered = harness.unregistered_bundles();
         let mut forced = harness.caught().unregistered_bundles.iter();
         let forced = forced.all(|intent| intent.force);
         let sent = infos_sent(&mut harness);
+
         close(&mut harness);
 
         assert_eq!(unregistered, [first_land, second_land, SALVAGE_SEA, boss]);
@@ -769,10 +792,12 @@ mod tests {
         assert_eq!(harness.unregistered_bundles().len(), 4);
         assert!(!info_sent(&mut harness));
         assert!(state(&harness).is_content_closed);
+
         let info = activity_info(&harness.world, harness.player, ActivityId(LANTERN));
         let Some(Detail::LanternRiteActivityInfo(detail)) = info.unwrap().detail else {
             panic!("no lantern rite detail");
         };
+
         assert!(detail.is_content_closed);
     }
 
@@ -783,6 +808,7 @@ mod tests {
         place(&mut harness, &[(first_land, NEAR), (second_land, FAR)]);
         unlock_stage_one(&mut harness);
         close(&mut harness);
+
         let marks_before = marks(&harness);
 
         harness.finish_bundle(LANTERN, first_land);
@@ -838,6 +864,7 @@ mod tests {
         place(&mut harness, &[(first_land, FAR), (second_land, NEAR)]);
         unlock_stage_one(&mut harness);
         assert_eq!(marks(&harness), [(second_land, true)]);
+
         let moved = [(first_land, NEAR), (second_land, FAR), (SALVAGE_SEA, NEAR)];
         place(&mut harness, &moved);
 
@@ -850,6 +877,7 @@ mod tests {
         assert_eq!(answer(&land), (0, 1, 1));
         assert_eq!(answer(&carriage), (Retcode::FAIL.0, 1, 3));
         assert_eq!(answer(&closed_stage), (0, 2, 2));
+
         let expected = [
             (second_land, true),
             (second_land, false),
@@ -862,9 +890,7 @@ mod tests {
     #[test]
     fn a_mark_request_without_a_lantern_rite_answers_activity_close() {
         let mut harness = Harness::open(BANNER);
-
         let rsp = mark(&mut harness, 1, 1);
-
         assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
         assert_eq!((rsp.stage_id, rsp.challenge_type), (0, 0));
     }
@@ -916,6 +942,7 @@ mod tests {
         let mut harness = Harness::open(LANTERN);
         let [first_land, second_land, late_land] = SALVAGE_LAND;
         let [carriage, escort, _] = SALVAGE_CHALLENGES;
+
         unlock_stage_one(&mut harness);
         day(&mut harness, 3);
         assert_eq!(state(&harness).open_salvage_stages, [1, 3]);
@@ -971,6 +998,7 @@ mod tests {
             let list = stage.challenge_info_list.iter();
             list.map(|c| (c.challenge_type, c.is_unlock)).collect()
         };
+
         assert_eq!(shape(&stages[0]), [(1, true), (2, true), (3, false)]);
         assert_eq!(shape(&stages[1]), [(1, true), (4, false)]);
         assert_eq!(shape(&stages[2]), [(5, true)]);
@@ -978,10 +1006,12 @@ mod tests {
         let Some(ChallengeDetail::BundleInfo(land)) = &first[0].challenge_detail else {
             panic!("no land bundle info");
         };
+
         assert_eq!(land.finished_bundle_list, [first_land]);
         let Some(ChallengeDetail::ScoreChallengeInfo(score)) = &first[2].challenge_detail else {
             panic!("no carriage score info");
         };
+
         assert_eq!((score.salvage_challenge_id, score.max_score), (1, 0));
         let boss = &stages[2].challenge_info_list[0].challenge_detail;
         assert_eq!(boss, &Some(ChallengeDetail::BossChallengeId(3)));

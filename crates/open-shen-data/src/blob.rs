@@ -18,7 +18,7 @@ pub enum BlobKind {
 }
 
 impl BlobKind {
-    /// Sealed size ceiling; a player plus dbgate's 30-block page is 8.4 MiB, under the 10 MiB cap.
+    /// Sealed size ceiling. A player plus a 30-block `dbgate` page stays under 10 MiB.
     pub const fn max_sealed(self) -> usize {
         match self {
             Self::Player | Self::Home => 896 * 1024,
@@ -36,13 +36,16 @@ impl SealedBlob {
             let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
             return Err(BlobError::TooLargeUncompressed(len));
         }
+
         let declared = payload.len() as u32;
         let mut frame = MAGIC.to_vec();
         frame.extend([FRAME_VERSION, kind as u8, 0, 0]);
         frame.extend(declared.to_le_bytes());
+
         let mut encoder = zstd::stream::Encoder::new(frame, ZSTD_LEVEL)?;
         encoder.include_checksum(true)?;
         encoder.write_all(payload)?;
+
         let frame = encoder.finish()?;
         if frame.len() > kind.max_sealed() {
             return Err(BlobError::TooLargeSealed {
@@ -51,10 +54,11 @@ impl SealedBlob {
                 limit: kind.max_sealed(),
             });
         }
+
         Ok(Self(frame))
     }
 
-    /// Checks size, header and checksum by decompressing into a counting sink; dbgate calls this.
+    /// Checks size, header and checksum by decompressing into a counting sink. `dbgate` calls this.
     pub fn verify(&self, kind: BlobKind) -> Result<(), BlobError> {
         if self.0.len() > kind.max_sealed() {
             return Err(BlobError::TooLargeSealed {
@@ -64,6 +68,7 @@ impl SealedBlob {
             });
         }
         let declared = self.check_header(kind)?;
+
         self.decompress_into(declared, &mut io::sink())
     }
 
@@ -71,6 +76,7 @@ impl SealedBlob {
         let declared = self.check_header(kind)?;
         let mut payload = Vec::with_capacity(declared as usize);
         self.decompress_into(declared, &mut payload)?;
+
         Ok(payload)
     }
 
@@ -90,12 +96,11 @@ impl SealedBlob {
             let rest = (MAX_UNCOMPRESSED as u64 + 1).saturating_sub(actual);
             actual += io::copy(&mut decoder.take(rest), &mut io::sink())?;
         }
+
         if actual != u64::from(declared) {
-            return Err(BlobError::LengthMismatch {
-                declared,
-                actual: actual as usize,
-            });
+            return Err(BlobError::LengthMismatch { declared, actual: actual as usize });
         }
+
         Ok(())
     }
 
@@ -103,27 +108,30 @@ impl SealedBlob {
         let Some(header) = self.0.first_chunk::<HEADER_LEN>() else {
             return Err(BlobError::Truncated);
         };
+
         let magic = [header[0], header[1], header[2], header[3]];
         if magic != MAGIC {
             return Err(BlobError::BadMagic(magic));
         }
+
         if header[4] != FRAME_VERSION {
             return Err(BlobError::UnknownVersion(header[4]));
         }
+
         if header[5] != kind as u8 {
-            return Err(BlobError::WrongKind {
-                expected: kind,
-                found: header[5],
-            });
+            return Err(BlobError::WrongKind { expected: kind, found: header[5] });
         }
+
         let reserved = [header[6], header[7]];
         if reserved != [0, 0] {
             return Err(BlobError::Reserved(reserved));
         }
+
         let declared = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
         if declared as usize > MAX_UNCOMPRESSED {
             return Err(BlobError::TooLargeUncompressed(declared));
         }
+
         Ok(declared)
     }
 }
@@ -166,6 +174,7 @@ mod tests {
         let mut bytes = MAGIC.to_vec();
         bytes.extend([FRAME_VERSION, kind, 0, 0]);
         bytes.extend(declared.to_le_bytes());
+
         bytes
     }
 
@@ -202,10 +211,7 @@ mod tests {
         let error = sealed.open(BlobKind::Player).unwrap_err();
         assert!(matches!(
             error,
-            BlobError::WrongKind {
-                expected: BlobKind::Player,
-                found: 2
-            }
+            BlobError::WrongKind { expected: BlobKind::Player, found: 2 }
         ));
     }
 
@@ -215,6 +221,7 @@ mod tests {
         let mut bytes = SealedBlob::seal(BlobKind::Home, &payload).unwrap().0;
         let middle = HEADER_LEN + (bytes.len() - HEADER_LEN) / 2;
         bytes[middle] ^= 0x40;
+
         let corrupt = SealedBlob::from_stored(bytes);
         assert!(corrupt.verify(BlobKind::Home).is_err());
         assert!(corrupt.open(BlobKind::Home).is_err());
@@ -243,17 +250,14 @@ mod tests {
                 state ^= state << 13;
                 state ^= state >> 7;
                 state ^= state << 17;
+
                 state as u8
             })
             .collect();
         let error = SealedBlob::seal(BlobKind::Block, &noise).unwrap_err();
         assert!(matches!(
             error,
-            BlobError::TooLargeSealed {
-                kind: BlobKind::Block,
-                limit: 262_144,
-                ..
-            }
+            BlobError::TooLargeSealed { kind: BlobKind::Block, limit: 262_144, .. }
         ));
     }
 
@@ -262,6 +266,7 @@ mod tests {
         let fits = SealedBlob::seal(BlobKind::Block, &[0; 1024]).unwrap();
         let mut bytes = fits.0.clone();
         bytes.resize(BlobKind::Block.max_sealed() + 1, 0);
+
         let error = SealedBlob::from_stored(bytes)
             .verify(BlobKind::Block)
             .unwrap_err();
@@ -307,10 +312,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             error,
-            BlobError::LengthMismatch {
-                declared: 9,
-                actual: 100
-            }
+            BlobError::LengthMismatch { declared: 9, actual: 100 }
         ));
     }
 
@@ -319,6 +321,7 @@ mod tests {
         let mut bytes = header_with(1, 9);
         let bomb = zstd::stream::encode_all(&vec![0; MAX_UNCOMPRESSED + 4096][..], 3).unwrap();
         bytes.extend(bomb);
+
         let error = SealedBlob::from_stored(bytes)
             .verify(BlobKind::Player)
             .unwrap_err();
@@ -337,10 +340,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(
             error,
-            BlobError::LengthMismatch {
-                declared: 9,
-                actual: 10
-            }
+            BlobError::LengthMismatch { declared: 9, actual: 10 }
         ));
     }
 }

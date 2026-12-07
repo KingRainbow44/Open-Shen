@@ -7,7 +7,9 @@ use tracing::{error, info};
 
 use crate::DispatchError;
 
-/// Lists this dispatch in `region`'s node until `shutdown`; superseded ends it with `Err`.
+/// Lists this dispatch in `region`'s node until `shutdown`.
+///
+/// Superseded ends it with `Err`.
 pub(crate) async fn register_with_node(
     broker: Broker,
     region: Region,
@@ -24,12 +26,14 @@ pub(crate) async fn register_with_node(
         load,
         interval,
     );
+
     let name = region.as_str();
     loop {
         let event = tokio::select! {
             () = shutdown.cancelled() => break,
             event = events.recv() => event,
         };
+
         match event {
             Some(PresenceEvent::Registered { node }) => {
                 info!("listed by node {} in region {name}", node.get());
@@ -48,6 +52,8 @@ pub(crate) async fn register_with_node(
             }
         }
     }
+
     presence.stop().await;
+
     Ok(())
 }

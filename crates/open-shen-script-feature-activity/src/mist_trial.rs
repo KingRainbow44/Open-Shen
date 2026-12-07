@@ -20,7 +20,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetMistTrialServerGlobalValue", set_floor_level)
 }
 
-/// Official never reads `challenge_index`; 0 even when no player has the activity open.
+/// `challenge_index` is never read, 0 even when no player has the activity open.
 fn fail_dungeon_challenge(cx: &mut ScriptCx, _challenge_index: Value) -> Result<i64, ScriptError> {
     let dungeon = dungeon_of(cx)?;
     if cx.frame.group.is_none() {
@@ -34,6 +34,7 @@ fn fail_dungeon_challenge(cx: &mut ScriptCx, _challenge_index: Value) -> Result<
             .get(*uid)
             .is_some_and(|player| opening_schedule(world, player).is_some())
     };
+
     let uids: Vec<Uid> = players_in_scene(world, cx.frame.scene)
         .into_iter()
         .filter(has_mist_trial)
@@ -77,12 +78,13 @@ fn set_floor_level(cx: &mut ScriptCx, floor_level: u32) -> Result<i64, ScriptErr
         floor_level,
         ..MistTrialFloorLevelNotify::default()
     };
+
     send(cx.world, Recipient::Player(uid), notify);
 
     Ok(0)
 }
 
-/// Official `dynamic_pointer_cast<DungeonScene>` on the context's scene.
+/// The dungeon scene of the context's scene.
 fn dungeon_of(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     cx.world
         .get::<DungeonScene>(cx.frame.scene)
@@ -99,10 +101,7 @@ pub(crate) fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Enti
 }
 
 fn refused(name: &'static str, message: &str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: message.to_owned(),
-    }
+    ScriptError::BadArgument { name, message: message.to_owned() }
 }
 
 #[cfg(test)]
@@ -135,6 +134,7 @@ mod tests {
             dungeon_id: 7100,
             ..MistTrialDunegonFailNotify::default()
         };
+
         assert_eq!(harness.sent_of::<MistTrialDunegonFailNotify>(), [notify]);
     }
 
@@ -162,6 +162,7 @@ mod tests {
             floor_level: 3,
             ..MistTrialFloorLevelNotify::default()
         };
+
         assert_eq!(harness.sent_of::<MistTrialFloorLevelNotify>(), [notify]);
     }
 

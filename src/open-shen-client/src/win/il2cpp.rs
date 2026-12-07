@@ -9,7 +9,7 @@ use tracing::warn;
 /// A `System.String`: `i32` length at +16, then UTF-16LE units at +20.
 const LENGTH_OFFSET: usize = 16;
 const CHARS_OFFSET: usize = 20;
-/// No URL or key the hooks read comes near this; longer is not a string we want.
+/// No URL or key the hooks read comes near this. Longer is not a string we want.
 const MAX_UNITS: usize = 8192;
 
 /// `Marshal.PtrToStringAnsi(nint ptr)` as il2cpp compiles it: the trailing `MethodInfo*`.
@@ -32,24 +32,30 @@ pub(super) unsafe fn read_managed_string(string: *const c_void) -> Option<String
     if string.is_null() {
         return None;
     }
+
     let base = string.cast::<u8>();
     // SAFETY: a live `System.String` holds its length at +16.
     let length = unsafe { base.add(LENGTH_OFFSET).cast::<i32>().read_unaligned() };
     let length = usize::try_from(length)
         .ok()
         .filter(|&len| len <= MAX_UNITS)?;
+
     // SAFETY: the string's `length` UTF-16 units follow at +20.
     let units = unsafe { std::slice::from_raw_parts(base.add(CHARS_OFFSET).cast::<u16>(), length) };
+
     String::from_utf16(units).ok()
 }
 
-/// A string on the game's managed heap; `None` before `hooks` resolved `PtrToStringAnsi`.
+/// A string on the game's managed heap.
+///
+/// `None` before `hooks` resolved `PtrToStringAnsi`.
 pub(super) fn new_managed_string(text: &CStr) -> Option<*mut c_void> {
     let address = *PTR_TO_STRING_ANSI.get()?;
     // SAFETY: `address` is the resolved `PtrToStringAnsi`, whose signature the alias spells out.
     let ptr_to_string_ansi = unsafe { std::mem::transmute::<usize, PtrToStringAnsiFn>(address) };
     // SAFETY: a NUL-terminated string; the method ignores its `MethodInfo*`, so null is fine.
     let string = unsafe { ptr_to_string_ansi(text.as_ptr().cast(), std::ptr::null()) };
+
     (!string.is_null()).then_some(string)
 }
 

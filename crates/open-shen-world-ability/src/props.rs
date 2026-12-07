@@ -1,4 +1,4 @@
-//! Modifier properties: official `AbilityComp::addProperty`, its piles and their fight props.
+//! Modifier properties, their piles and their fight props.
 
 use std::collections::BTreeMap;
 
@@ -13,14 +13,14 @@ use crate::modifier::ModifierKey;
 /// One config property of an applied modifier, evaluated when the modifier was applied.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModifierProperty {
-    /// The ability prop, spelt as in official's 3.4 table.
+    /// The ability prop, spelt as in the 3.4 table.
     pub prop: &'static str,
     pub value: f32,
     /// The modifier's `isLimitedProperties`.
     pub limited: bool,
 }
 
-/// Official `AbilityDataMgr` constructor: each 3.4 ability prop and the fight props it moves.
+/// Each 3.4 ability prop and the fight props it moves.
 const FIGHT_PROPS: &[(&str, &[FightProp])] = &[
     ("Actor_MaxHPRatio", &[FightProp::HpPercent]),
     ("Actor_MaxHPDelta", &[FightProp::Hp]),
@@ -196,7 +196,7 @@ const FIGHT_PROPS: &[(&str, &[FightProp])] = &[
     ),
 ];
 
-/// Official `defineAbilityClampFightProp`: the whole ability value stays in this prop's row.
+/// The whole ability value stays in this prop's row.
 const CLAMPED: &[(FightProp, &str)] = &[
     (FightProp::Critical, "Actor_CriticalDelta"),
     (FightProp::AntiCritical, "Actor_AntiCriticalDelta"),
@@ -225,22 +225,22 @@ const CLAMPED: &[(FightProp, &str)] = &[
     ),
 ];
 
-/// A `Sum` pile with default 0 that official reads for fall damage, not a fight prop.
+/// A `Sum` pile with default 0 that fall damage reads, not a fight prop.
 const FALLING_DAMAGE_RATIO: &str = "Actor_FallingDamageRatio";
 
-/// Official `addProperties` refills a non-avatar whose max HP one of these moves.
+/// A non-avatar whose max HP one of these moves is refilled.
 const MAX_HP_PROPS: [&str; 2] = ["Actor_MaxHPRatio", "Actor_MaxHPDelta"];
 
-/// Official `PileValue` with stack method `Sum` and its default 0.
+/// A pile with stack method `Sum` and its default 0.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Pile {
     entries: BTreeMap<ModifierKey, ModifierProperty>,
-    /// Official `setLimit` from the last limited add, kept after that entry goes.
+    /// From the last limited add, kept after that entry goes.
     limit: Option<(f32, f32)>,
 }
 
 impl Pile {
-    /// Official `updateValue`: unlimited entries summed, plus the limited sum in the limit.
+    /// Unlimited entries summed, plus the limited sum in the limit.
     fn value(&self) -> f32 {
         let (min, max) = self.limit.unwrap_or_default();
         let sum = |limited: bool| -> f32 {
@@ -261,27 +261,23 @@ impl Pile {
     }
 }
 
-/// One entity's piles by ability prop, official `AbilityComp::property_map_`.
+/// One entity's piles by ability prop.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct PropPiles(BTreeMap<&'static str, Pile>);
 
 impl PropPiles {
-    /// Official `addProperty`: a limited entry without a row counts as unlimited.
+    /// A limited entry without a row counts as unlimited.
     fn add(&mut self, key: ModifierKey, property: &ModifierProperty, rows: &AbilityProps) {
         let pile = self.0.entry(property.prop).or_default();
         let row = rows.get(property.prop).filter(|_| property.limited);
         if let Some(row) = row {
             pile.limit = Some((row.overall_min.min(row.overall_max), row.overall_max));
         }
+
         let limited = row.is_some();
 
-        pile.entries.insert(
-            key,
-            ModifierProperty {
-                limited,
-                ..*property
-            },
-        );
+        pile.entries
+            .insert(key, ModifierProperty { limited, ..*property });
     }
 
     fn remove(&mut self, key: ModifierKey) {
@@ -316,7 +312,9 @@ pub(crate) fn evaluate(
         .collect()
 }
 
-/// Official `addProperties`: the piles, the ability source, and a max HP refill on a non-avatar.
+/// Adds to the piles and the ability source.
+///
+/// A non-avatar gets a max HP refill.
 pub(crate) fn add_properties(
     world: &mut World,
     entity: Entity,
@@ -329,6 +327,7 @@ pub(crate) fn add_properties(
     for property in properties {
         piles.add(key, property, rows);
     }
+
     write_source(world, entity, piles, rows);
 
     let refill = properties.iter().any(|it| MAX_HP_PROPS.contains(&it.prop));
@@ -337,11 +336,12 @@ pub(crate) fn add_properties(
     }
 }
 
-/// Official `delProperties`; the limit a limited entry set stays.
+/// The limit a limited entry set stays.
 pub(crate) fn remove_properties(world: &mut World, entity: Entity, key: ModifierKey) {
     let Some(mut piles) = world.get::<PropPiles>(entity).cloned() else {
         return;
     };
+
     piles.remove(key);
     let data = world.resource::<GameData>().0.clone();
 
@@ -359,16 +359,20 @@ fn write_source(world: &mut World, entity: Entity, piles: PropPiles, rows: &Abil
     if let Some(ratio) = falling {
         held.insert(FallingDamageRatio(ratio));
     }
+
     if !damage.is_empty() {
         held.insert(DamageProps(damage));
     }
+
     held.insert(piles);
     if let Some(mut sources) = held.get_mut::<PropSources>() {
         PropSources::set(&mut sources, PropSource::Ability, map);
     }
 }
 
-/// Every pile into its fight props, then official `AbilityClampFightPropValue`; zeros left out.
+/// Every pile into its fight props, then clamped.
+///
+/// Zeros left out.
 fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
     let mut props: Vec<(FightProp, f32)> = Vec::new();
     for (name, pile) in &piles.0 {
@@ -376,6 +380,7 @@ fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
         let Some((_, targets)) = FIGHT_PROPS.iter().find(|(prop, _)| prop == name) else {
             continue;
         };
+
         for target in *targets {
             match props.iter_mut().find(|(prop, _)| prop == target) {
                 Some((_, sum)) => *sum += value,
@@ -383,12 +388,14 @@ fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
             }
         }
     }
+
     for (prop, value) in &mut props {
         let clamp = CLAMPED.iter().find(|(clamped, _)| clamped == prop);
         if let Some(row) = clamp.and_then(|(_, name)| rows.get(name)) {
             *value = value.clamp(row.overall_min.min(row.overall_max), row.overall_max);
         }
     }
+
     props.retain(|(_, value)| *value != 0.0);
     props.sort_by_key(|(prop, _)| prop.code());
 
@@ -411,11 +418,7 @@ mod tests {
     }
 
     fn property(prop: &'static str, value: f32, limited: bool) -> ModifierProperty {
-        ModifierProperty {
-            prop,
-            value,
-            limited,
-        }
+        ModifierProperty { prop, value, limited }
     }
 
     fn rows(rows: &[(&str, f32, f32)]) -> AbilityProps {
@@ -435,6 +438,7 @@ mod tests {
         for (id, property) in held {
             piles.add(key(*id), property, rows);
         }
+
         piles
     }
 
@@ -562,6 +566,7 @@ mod tests {
             is_limited_properties: false,
             element: None,
         };
+
         let evaluated = evaluate(&config, |_, _| -0.5);
         assert_eq!(
             evaluated,
@@ -601,6 +606,7 @@ mod tests {
             is_limited_properties: false,
             element: None,
         };
+
         let evaluated = evaluate(&config, |_, value| match value {
             DynamicFloat::Const(value) => *value,
             _ => 0.0,
@@ -642,6 +648,7 @@ mod tests {
             let hp = vec![property("Actor_MaxHPRatio", 1.0, false)];
             apply_modifier(&mut stage.harness.world, entity, buff(entity, id, hp)).unwrap();
         }
+
         stage.harness.settle();
 
         assert_eq!(stage.hp(avatar), 1000.0);

@@ -44,7 +44,7 @@ impl SumoTables {
         [self.stages.len()]
     }
 
-    /// Official `findScheduleStageIdVec`.
+    /// The stage ids of a schedule.
     pub fn stages_of(&self, schedule_id: u32) -> Vec<u32> {
         let mut stages: Vec<u32> = self
             .stages
@@ -53,6 +53,7 @@ impl SumoTables {
             .map(|row| row.id)
             .collect();
         stages.sort_unstable();
+
         stages
     }
 }
@@ -69,21 +70,13 @@ mod tests {
 
         let row: SumoStageRow = serde_json::from_str(json).unwrap();
 
-        let expected = SumoStageRow {
-            id: 2,
-            schedule_id: 5_094_001,
-            open_day: 2,
-        };
+        let expected = SumoStageRow { id: 2, schedule_id: 5_094_001, open_day: 2 };
         assert_eq!(row, expected);
     }
 
     #[test]
     fn a_schedule_finds_only_its_own_stages_by_id() {
-        let stage = |id, schedule_id| SumoStageRow {
-            id,
-            schedule_id,
-            ..SumoStageRow::default()
-        };
+        let stage = |id, schedule_id| SumoStageRow { id, schedule_id, ..SumoStageRow::default() };
         let rows = vec![
             stage(3, 5_094_001),
             stage(1, 5_094_001),

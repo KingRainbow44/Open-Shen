@@ -1,4 +1,4 @@
-//! Official `FleurFairMultistagePlay`, without its settle notifies or stats.
+//! The fleur fair play, without its settle notifies or stats.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::multistage_play_info::Detail as InfoDetail;
 use open_shen_proto::game::{FleurFairBuffEnergyNotify, InBattleFleurFairInfo, MultistagePlayInfo};
-use open_shen_resources::FleurFairDungeonRow;
+use open_shen_resources::{FleurFairDungeonRow, ResourcePack};
 use open_shen_types::{RewardId, Uid};
 use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
@@ -21,7 +21,7 @@ use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
 use crate::events::{FleurFairDungeonFinished, FleurFairDungeonWon};
 
-/// Official `data::MultistageStageType` codes of the fleur fair stages.
+/// `MultistageStageType` codes of the fleur fair stages.
 pub const GALLERY: u32 = 4;
 pub const BOSS: u32 = 5;
 pub const PREVIEW: u32 = 6;
@@ -34,20 +34,18 @@ pub struct FleurFairReads {
 
 impl Default for FleurFairReads {
     fn default() -> Self {
-        Self {
-            section: |_, _| None,
-        }
+        Self { section: |_, _| None }
     }
 }
 
-/// Official `FleurFairDungeonPlayerInfo`, without its group stats.
+/// One player's fleur fair state, without group stats.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FleurFairPlayer {
     pub energy: u32,
     pub min_energy: u32,
     /// The names the boss stage gives, by the grades the energy reached.
     pub ability_groups: Vec<String>,
-    /// Official `ability_group_vec`'s size: every reached grade with a group row, named or not.
+    /// Every reached grade with a group row, named or not.
     pub buff_num: u32,
 }
 
@@ -55,7 +53,7 @@ pub struct FleurFairPlayer {
 pub struct FleurFairPlay {
     pub activity_id: u32,
     pub section_id: u32,
-    /// One drawn per room, official `gallery_id_vec`.
+    /// One drawn per room.
     pub gallery_ids: Vec<u32>,
     /// By energy grade, the drawn `ActivityAbilityGroupExcelConfigData` index.
     pub ability_groups: BTreeMap<u32, u32>,
@@ -63,7 +61,7 @@ pub struct FleurFairPlay {
     pub energy_limit: u32,
     pub success_reward_id: u32,
     pub players: BTreeMap<Uid, FleurFairPlayer>,
-    /// The dungeon team; a player leaving the scene drops out.
+    /// The dungeon team, which drops a player leaving the scene.
     pub team: BTreeSet<Uid>,
     pub preview_stage_index: u32,
     pub preview_display_duration: u32,
@@ -71,11 +69,11 @@ pub struct FleurFairPlay {
     pub preview_entered: BTreeSet<Uid>,
     pub gallery_cost_s: u32,
     pub boss_cost_s: u32,
-    /// Official fills it only from the GM gallery overrides, not built.
+    /// Filled only from GM gallery overrides, which are not built.
     pub gallery_temp_values: BTreeMap<String, i32>,
 }
 
-/// Official `initByParamTable` and the activity's `initDungeonParam`.
+/// Builds the play from the dungeon row and the activity's params.
 pub(super) fn new(
     world: &mut World,
     scene: Entity,
@@ -83,11 +81,10 @@ pub(super) fn new(
 ) -> Result<FleurFairPlay, PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let present = players_in_scene(world, scene);
-    let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
-    let owner = owner.filter(|owner| present.contains(owner));
-    let Some(owner) = owner.or_else(|| present.first().copied()) else {
+    let Some(owner) = section_owner(world, scene, &present) else {
         return refused("no player in the fleur fair scene");
     };
+
     let reads = world
         .get_resource::<FleurFairReads>()
         .copied()
@@ -95,21 +92,20 @@ pub(super) fn new(
     let Some((activity_id, section_id)) = (reads.section)(world, owner) else {
         return refused("the scene owner has no opening fleur fair");
     };
+
     let data = world.resource::<GameData>().0.clone();
-    let row = data
-        .activity()
-        .fleur_fair_dungeons
-        .iter()
-        .find(|row| row.activity_id == activity_id && row.section_id == section_id);
-    let Some(row) = row else {
+    let Some(row) = section_row(&data, activity_id, section_id) else {
         return refused("the fleur fair section has no dungeon row");
     };
+
     if row.gallery_weights.is_empty() || row.ability_groups.is_empty() {
         return refused("the fleur fair section lacks its gallery and ability group columns");
     }
+
     let Some(dungeon) = world.get::<DungeonScene>(scene) else {
         return refused("fleur fair needs a dungeon scene");
     };
+
     let team = dungeon.team.clone();
     if !players.iter().all(|uid| present.contains(uid)) {
         return refused("a fleur fair uid is not in the scene");
@@ -119,6 +115,7 @@ pub(super) fn new(
     let Some(gallery_ids) = draw_galleries(row, &mut rng) else {
         return refused("a fleur fair room drew no gallery");
     };
+
     let ability_groups = draw_ability_groups(row, &mut rng);
 
     let player = FleurFairPlayer {
@@ -126,6 +123,7 @@ pub(super) fn new(
         min_energy: row.initial_energy,
         ..FleurFairPlayer::default()
     };
+
     Ok(FleurFairPlay {
         activity_id,
         section_id,
@@ -140,7 +138,27 @@ pub(super) fn new(
     })
 }
 
-/// Official `weightSelectOne` per room; none when a room has no weight, as official refuses.
+/// The scene owner when present, else the first player in the scene.
+fn section_owner(world: &World, scene: Entity, present: &[Uid]) -> Option<Uid> {
+    let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
+    let owner = owner.filter(|owner| present.contains(owner));
+
+    owner.or_else(|| present.first().copied())
+}
+
+/// The dungeon row of `section_id` in `activity_id`.
+fn section_row(
+    data: &ResourcePack,
+    activity_id: u32,
+    section_id: u32,
+) -> Option<&FleurFairDungeonRow> {
+    data.activity()
+        .fleur_fair_dungeons
+        .iter()
+        .find(|row| row.activity_id == activity_id && row.section_id == section_id)
+}
+
+/// Draws a gallery per room by weight, `None` when a room has no weight.
 fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Option<Vec<u32>> {
     let mut galleries = Vec::with_capacity(row.gallery_weights.len());
     for room in &row.gallery_weights {
@@ -151,7 +169,7 @@ fn draw_galleries(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> Option<Vec<u
     Some(galleries)
 }
 
-/// Official `randomSelect` of one index per grade; the load leaves no pool empty.
+/// Draws one index per grade, as the load leaves no pool empty.
 fn draw_ability_groups(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> BTreeMap<u32, u32> {
     let mut drawn = BTreeMap::new();
     for (grade, pool) in row.energy_grade_list.iter().zip(&row.ability_groups) {
@@ -164,7 +182,7 @@ fn draw_ability_groups(row: &FleurFairDungeonRow, rng: &mut WorldRng) -> BTreeMa
     drawn
 }
 
-/// Official `initPreviewStage`, `initGalleryStage` and `initBossStage`.
+/// Sets up the preview, gallery or boss stage.
 pub(super) fn init_stage(
     world: &mut World,
     play: Entity,
@@ -176,6 +194,7 @@ pub(super) fn init_stage(
         prepare_ability_groups(world, play);
         return Ok(());
     }
+
     let mut held = world
         .get_mut::<FleurFairPlay>(play)
         .ok_or(refused("not a fleur fair play"))?;
@@ -202,17 +221,19 @@ pub(super) fn init_stage(
     Ok(())
 }
 
-/// Official `prepareAbilityGroupToAllPlayer`: each scene player's names for the grades reached.
+/// Each scene player's names for the grades reached.
 fn prepare_ability_groups(world: &mut World, play: Entity) {
     let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
         return;
     };
+
     let present = players_in_scene(world, scene);
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().ability_groups;
     let Some(mut held) = world.get_mut::<FleurFairPlay>(play) else {
         return;
     };
+
     let drawn = held.ability_groups.clone();
 
     for uid in present {
@@ -228,18 +249,21 @@ fn prepare_ability_groups(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onStageStart`; a gallery stage's start only logs.
+/// A gallery stage's start only logs.
 pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (stage_type, scene) = (stage.stage_type, stage.scene);
+
     match stage_type {
         PREVIEW => {
             let present = players_in_scene(world, scene);
             let Some(mut held) = world.get_mut::<FleurFairPlay>(play) else {
                 return;
             };
+
             if held.preview_stage_index == 0 {
                 held.preview_entered.extend(present);
                 try_all_entered(world, play);
@@ -250,7 +274,7 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `addAbilityGroupToAllPlayer` or `delAbilityGroup` on each scene player.
+/// Attaches or detaches the ability groups on each scene player.
 fn change_ability_groups(world: &mut World, play: Entity, attach: bool) {
     let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
         return;
@@ -269,7 +293,9 @@ fn change_player_groups(world: &mut World, play: Entity, uid: Uid, attach: bool)
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let names = names.iter().map(String::as_str);
+
     if attach {
         attach_ability_groups(world, player, GroupTarget::Avatars, names);
     } else {
@@ -277,17 +303,20 @@ fn change_player_groups(world: &mut World, play: Entity, uid: Uid, attach: bool)
     }
 }
 
-/// Official `tryNotifyGroupAllPlayerEnter`: only in a co-op dungeon, once the whole team is in.
+/// Raises the all-entered event once the whole team is in, only in a co-op dungeon.
 fn try_all_entered(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let Some(held) = world.get::<FleurFairPlay>(play) else {
         return;
     };
+
     if stage.stage_type != PREVIEW || !held.team.is_subset(&held.preview_entered) {
         return;
     }
+
     let co_op = world
         .get::<DungeonScene>(stage.scene)
         .is_some_and(|dungeon| dungeon.multi_player);
@@ -301,15 +330,17 @@ fn try_all_entered(world: &mut World, play: Entity) {
         source_name: stage.stage_name.clone(),
         ..ScriptEvent::default()
     };
+
     let kind = EventType::FleurFairDungeonAllPlayerEnter;
     raise(world, GroupEvent::new(kind, EventTarget::Group(group), evt));
 }
 
-/// Official `onStageEnd`; the gallery and boss settle notifies are not sent.
+/// The gallery and boss settle notifies are not sent.
 pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (stage_type, begin_s) = (stage.stage_type, stage.begin_s);
     let cost_s = crate::gallery::scene_s(world, stage.scene).saturating_sub(begin_s);
     let Some(mut held) = world.get_mut::<FleurFairPlay>(play) else {
@@ -324,11 +355,12 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onEnd`: each scene player loses its groups and gets its finish event.
+/// Each scene player loses its groups and gets its finish event.
 pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, uid_values) = (stage.scene, stage.uid_values.clone());
     let Some(held) = world.get::<FleurFairPlay>(play).cloned() else {
         return;
@@ -347,12 +379,11 @@ pub(super) fn on_end(world: &mut World, play: Entity, success: bool) {
             uid_values: uid_values.get(&uid).cloned().unwrap_or_default(),
             buff_num: player.buff_num,
         };
+
         emit(world, finished);
     }
 
-    let ended = EndedFleurFair {
-        success_reward_id: held.success_reward_id,
-    };
+    let ended = EndedFleurFair { success_reward_id: held.success_reward_id };
     world.entity_mut(scene).insert(ended);
 }
 
@@ -362,7 +393,7 @@ struct EndedFleurFair {
     success_reward_id: u32,
 }
 
-/// Official `onDungeonSettle`'s grant: each settled player on a win; the activity check is 062's.
+/// Grants each settled player on a win.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let ended = take_ended::<EndedFleurFair>(world, settled.scene);
     if settled.result.outcome != DungeonOutcome::Success {
@@ -378,15 +409,12 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     };
 
     for settle in &settled.players {
-        let won = FleurFairDungeonWon {
-            uid: settle.uid,
-            reward_id: RewardId(reward_id),
-        };
+        let won = FleurFairDungeonWon { uid: settle.uid, reward_id: RewardId(reward_id) };
         emit(world, won);
     }
 }
 
-/// Official `toClient`'s `fleur_fair_info`; the 7.2 message (field 1631) has none of its fields.
+/// Fills nothing: the 7.2 message (field 1631) has none of the fleur fair fields.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(held) = world.get::<FleurFairPlay>(play) else {
         return;
@@ -410,7 +438,7 @@ pub fn energy(world: &World, play: Entity, uid: Uid) -> u32 {
         .map_or(0, |player| player.energy)
 }
 
-/// Official `addPlayerEnergy`, or `subPlayerEnergy` of the magnitude below 0, floored at 0.
+/// Adds `delta` energy, floored at 0.
 pub fn add_energy(world: &mut World, play: Entity, uid: Uid, delta: i32) {
     let held = energy(world, play, uid);
     let energy = if delta < 0 {
@@ -422,11 +450,12 @@ pub fn add_energy(world: &mut World, play: Entity, uid: Uid, delta: i32) {
     set_energy(world, play, uid, energy);
 }
 
-/// Official `setPlayerEnergy`: capped at the section's limit, told to the player in the scene.
+/// Capped at the section's limit, told to the player in the scene.
 pub fn set_energy(world: &mut World, play: Entity, uid: Uid, energy: u32) {
     let Some(mut held) = world.get_mut::<FleurFairPlay>(play) else {
         return;
     };
+
     let energy = energy.min(held.energy_limit);
     let player = held.players.entry(uid).or_default();
     player.min_energy = player.min_energy.min(energy);
@@ -434,11 +463,12 @@ pub fn set_energy(world: &mut World, play: Entity, uid: Uid, energy: u32) {
     notify_energy(world, play, uid);
 }
 
-/// Official `notifyPlayerEnergy`, to the uid only while it is in the play's scene.
+/// Notifies the uid's energy, only while it is in the play's scene.
 fn notify_energy(world: &mut World, play: Entity, uid: Uid) {
     let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
         return;
     };
+
     if !players_in_scene(world, scene).contains(&uid) {
         return;
     }
@@ -447,6 +477,7 @@ fn notify_energy(world: &mut World, play: Entity, uid: Uid) {
         energy: energy(world, play, uid),
         ..FleurFairBuffEnergyNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -464,15 +495,17 @@ pub fn gallery_temp_value(world: &World, play: Entity, key: &str) -> i32 {
         .unwrap_or(0)
 }
 
-/// Official `onFinishGalleryStageByUid`; its notify has no command to send.
+/// Finishes the uid's gallery stage, as its notify has no command to send.
 pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(), PlayError> {
     let refused = |why| Err(PlayError::MultistageRefused(why));
     let Some(stage) = world.get::<MultistagePlay>(play) else {
         return refused("no play");
     };
+
     if stage.stage_type != GALLERY {
         return refused("not a fleur fair gallery stage");
     }
+
     if !players_in_scene(world, stage.scene).contains(&uid) {
         return refused("the uid is not in the fleur fair scene");
     }
@@ -480,11 +513,12 @@ pub fn finish_gallery_stage(world: &World, play: Entity, uid: Uid) -> Result<(),
     Ok(())
 }
 
-/// Official `onPostEnterScene`, a same-scene transfer included.
+/// Counts a finished transfer as entering the play, a same-scene one included.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     for play in fleur_fair_plays(world, scene) {
         let stage_type = world
             .get::<MultistagePlay>(play)
@@ -492,21 +526,24 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         let Some(mut held) = world.get_mut::<FleurFairPlay>(play) else {
             continue;
         };
+
         let player = FleurFairPlayer {
             energy: held.initial_energy,
             min_energy: held.initial_energy,
             ..FleurFairPlayer::default()
         };
+
         held.players.entry(event.uid).or_insert(player);
         if stage_type == Some(PREVIEW) && held.preview_entered.insert(event.uid) {
             try_all_entered(world, play);
         }
+
         notify_energy(world, play, event.uid);
         super::notify_player(world, play, event.uid);
     }
 }
 
-/// Official `onLeaveScene`, as a leave hook: a last leaver's scene despawns before any event.
+/// Runs as a leave hook: a last leaver's scene despawns before any event.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(scene) = world
         .get::<ScenePresence>(player)
@@ -514,6 +551,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -592,6 +630,7 @@ mod tests {
         harness.settle();
         harness.drain();
         harness.sequence();
+
         play
     }
 
@@ -646,6 +685,7 @@ mod tests {
             min_energy: 100,
             ..FleurFairPlayer::default()
         };
+
         assert_eq!(held.players, BTreeMap::from([(OWNER, player)]));
         assert_eq!(held.team, BTreeSet::from([OWNER]));
     }
@@ -806,6 +846,7 @@ mod tests {
         let Some(InfoDetail::FleurFairInfo(fleur_fair)) = info.detail else {
             panic!("no fleur_fair_info");
         };
+
         assert_eq!(fleur_fair.gallery_id_list, FLEUR_FAIR_GALLERIES);
         assert_eq!(fleur_fair.ability_group_id_list, [13, 19, 18]);
         assert_eq!(
@@ -922,6 +963,7 @@ mod tests {
             uid_values: BTreeMap::from([("watcher_hit_by_floor".to_owned(), 2)]),
             buff_num: 3,
         };
+
         assert_eq!(harness.events::<FleurFairDungeonFinished>(), [finished]);
     }
 
@@ -959,10 +1001,7 @@ mod tests {
         multistage::end(&mut lost.world, lost_play, false);
         lost.settle();
 
-        let reward = FleurFairDungeonWon {
-            uid: OWNER,
-            reward_id: RewardId(FLEUR_FAIR_REWARD),
-        };
+        let reward = FleurFairDungeonWon { uid: OWNER, reward_id: RewardId(FLEUR_FAIR_REWARD) };
         assert_eq!(won.events::<FleurFairDungeonWon>(), [reward]);
         assert!(lost.events::<FleurFairDungeonWon>().is_empty());
     }

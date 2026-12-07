@@ -1,4 +1,4 @@
-//! Official `BlossomChestComp`: a ley line chest every player in the world claims once.
+//! A ley line chest every player in the world claims once.
 
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
@@ -33,10 +33,12 @@ use crate::state::{set_state, write_interactable};
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
-/// Official `interact` gives the rest of a co-op world this long once the first claim lands.
+/// The rest of a co-op world gets this long once the first claim lands.
 const COOP_LIFE: u32 = 10;
 
-/// On a group chest made by `CreateBlossomChestByGroupId`; others of its kind stay refused.
+/// On a group chest made by `CreateBlossomChestByGroupId`.
+///
+/// Others of its kind stay refused.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BlossomChest {
     pub blossom_chest_id: u32,
@@ -48,7 +50,9 @@ pub struct BlossomChest {
     pub dead_time: u32,
 }
 
-/// Official `OpenBlossomChestEvent`, once per claim; `refresh_type` is the chest row's code.
+/// Raised once per claim.
+///
+/// `refresh_type` is the chest row's code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlossomChestOpened {
     pub uid: Uid,
@@ -75,7 +79,7 @@ pub struct BlossomChestPlan {
     pub item_limit: ItemLimitType,
 }
 
-/// Official `Group::createGadget` with a `BlossomChestParam`; a live gadget there is refused.
+/// A live gadget there is refused.
 pub fn create(
     world: &mut World,
     group: Entity,
@@ -105,10 +109,11 @@ pub fn create(
     Ok(gadget)
 }
 
-/// The reward point a group chest answers to, official `genRewardPointKey`.
+/// The reward point a group chest answers to.
 fn point_key(world: &World, gadget: Entity) -> Option<(GroupId, ConfigId)> {
     let from = world.get::<FromGroup>(gadget)?;
     let group_id = world.get::<Group>(from.group)?.key.group;
+
     Some((group_id, from.config_id))
 }
 
@@ -122,13 +127,14 @@ pub(crate) fn take_pending(
     pending.0.remove(&(group, config_id))
 }
 
-/// Official `getModifiedCreateGadgetId`: the row's chest gadget outranks script and gather.
+/// The row's chest gadget outranks script and gather.
 pub(crate) fn chest_gadget(world: &World, chest: &BlossomChest) -> Option<GadgetId> {
     let data = &world.resource::<GameData>().0;
     let row = data
         .exploration()
         .blossom_chests
         .get(chest.blossom_chest_id)?;
+
     (row.chest_gadget_id != GadgetId(0)).then_some(row.chest_gadget_id)
 }
 
@@ -136,7 +142,9 @@ pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool {
     world.get::<BlossomChest>(gadget).is_some()
 }
 
-/// Official `interactCheck`'s claim checks in its order; official opens resin once they pass.
+/// The claim checks in order.
+///
+/// Resin opens once they pass.
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -146,15 +154,19 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     if state != GadgetState::DEFAULT && state != GadgetState::CHEST_OPENED {
         return Err(Retcode::CHEST_IS_LOCKED);
     }
+
     if chest.dead_time != 0 && now_s(world) >= chest.dead_time {
         return Err(Retcode::BLOSSOM_CHEST_LIFE_TIME_OVER);
     }
+
     if !chest.qualify.contains(&uid) {
         return Err(Retcode::BLOSSOM_CHEST_NO_QUALIFICATION);
     }
+
     if !chest.remain.contains(&uid) {
         return Err(Retcode::BLOSSOM_CHEST_HAS_TAKEN);
     }
+
     if is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BLOSSOM_CHEST_GUEST_WORLD_LEVEL);
     }
@@ -162,7 +174,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// `check`, then official `interactCheck`'s cost, up to the bag check; read-only.
+/// Plans a claim without changing anything: `check`, then the cost, up to the bag check.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -211,7 +223,7 @@ pub fn plan(
     })
 }
 
-/// Official `createBlossomChestByGroup`: the refresh row's limit, else `BLOSSOM_CHEST_DROP`.
+/// The refresh row's limit, else `BLOSSOM_CHEST_DROP`.
 fn item_limit(data: &ResourcePack, refresh_id: u32) -> ItemLimitType {
     let row = data.exploration().blossom_refreshes.get(refresh_id);
     match row.map_or(ItemLimitType::NONE, |row| row.item_limit_type) {
@@ -220,7 +232,7 @@ fn item_limit(data: &ResourcePack, refresh_id: u32) -> ItemLimitType {
     }
 }
 
-/// Official compares the guest's own world against the host's.
+/// Compares the guest's own world against the host's.
 pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     let level = |player: Option<Entity>| {
         player
@@ -234,7 +246,9 @@ pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     level(Some(guest)) < level(host)
 }
 
-/// Official `getCostItemParam` for original resin, once per claim; a zero count costs nothing.
+/// The original resin cost, once per claim.
+///
+/// A zero count costs nothing.
 fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     (row.resin != 0).then_some(ItemCount {
         item: ORIGINAL_RESIN,
@@ -242,19 +256,22 @@ fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     })
 }
 
-/// Official `interact` after the items: the claim, state 102, then the chest goes or waits.
+/// Applies a claim after the items: the claim, state 102, then the chest goes or waits.
 pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) else {
         return;
     };
+
     chest.remain.remove(&plan.uid);
     let (everyone_claimed, dead_time) = (chest.remain.is_empty(), chest.dead_time);
     if let Some(key) = point_key(world, plan.gadget) {
         world.resource_mut::<RewardPoints>().interact(key, plan.uid);
     }
+
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("blossom chest {} not set opened: {error}", plan.gadget);
     }
+
     report_opened(world, plan);
 
     let coop = world
@@ -264,17 +281,19 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
         destroy(world, plan.gadget);
         return;
     }
+
     if dead_time == 0 {
         let dead_time = now_s(world).saturating_add(COOP_LIFE);
         if let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) {
             chest.dead_time = dead_time;
         }
+
         start_life_timer(world, plan.gadget, dead_time);
         notify_info(world, plan.gadget);
     }
 }
 
-/// Official `interact`'s `OpenBlossomChestEvent`; a chest without its row raises nothing.
+/// A chest without its row raises nothing.
 fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
     let gadget_id = world
         .get::<Gadget>(plan.gadget)
@@ -293,10 +312,11 @@ fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
         gadget_id,
         refresh_type: row.refresh_type.code().unwrap_or(0),
     };
+
     emit(world, opened);
 }
 
-/// Official `start`: a chest back from its save with a `dead_time` keeps counting down.
+/// A chest back from its save with a `dead_time` keeps counting down.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let dead_time = world
         .get::<BlossomChest>(gadget)
@@ -321,6 +341,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
             timed.push((gadget, chest.dead_time));
         }
     }
+
     // Equal deadlines fire in timer id order, which these schedules hand out.
     timed.sort_unstable_by_key(|&(gadget, _)| entity_id_order(world, gadget));
 
@@ -330,7 +351,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
+/// A timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
     let timer = TimerSpec {
@@ -355,29 +376,34 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
+/// Destroys the chest: interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(key) = point_key(world, gadget) {
         world.resource_mut::<RewardPoints>().destroy(key);
     }
+
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = from {
         report_death(world, gadget, from, Some(source_eid), None);
     }
+
     leave_dead(world, gadget);
 
     let Some(from) = from else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid: Some(source_eid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -385,17 +411,19 @@ fn destroy(world: &mut World, gadget: Entity) {
     );
 }
 
-/// Official `notifyBlossomChestInfo`, to the chest's viewers.
+/// Sends the chest's info to its viewers.
 fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let Some(info) = world
         .get::<BlossomChest>(gadget)
         .and_then(|chest| chest_info(world, chest))
     else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -406,10 +434,11 @@ fn notify_info(world: &mut World, gadget: Entity) {
         blossom_chest_info: Some(info),
         ..BlossomChestInfoNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Official `fillBlossomChestInfo`; `None` without its chest row, as official fails it.
+/// Builds the chest's info, `None` without its chest row.
 fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data
@@ -420,6 +449,7 @@ fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
         debug!("blossom chest {} has no row", chest.blossom_chest_id);
         return None;
     };
+
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
 
     Some(BlossomChestInfo {
@@ -433,14 +463,16 @@ fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
     })
 }
 
-/// 039's `InfoHooks::entity`, after the gadget's own: the chest content.
+/// Runs after the gadget's own info: the chest content.
 pub(crate) fn blossom_chest_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(chest) = world.get::<BlossomChest>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let content = chest_info(world, chest).map(scene_gadget_info::Content::BlossomChest);
     gadget.content = content;
 }
@@ -511,6 +543,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
         harness.sent_kinds();
+
         (harness, group)
     }
 
@@ -519,6 +552,7 @@ mod tests {
         let chest = chest_for(uids, blossom_chest_id);
         let gadget = create(&mut harness.world, group, ConfigId(1), chest).unwrap();
         harness.settle();
+
         (harness, gadget)
     }
 
@@ -565,6 +599,7 @@ mod tests {
             refresh_id: 1,
             ..BlossomChestInfo::default()
         };
+
         assert_eq!(
             info,
             Some(scene_gadget_info::Content::BlossomChest(expected))
@@ -579,7 +614,6 @@ mod tests {
             let (harness, gadget) = created(&[OWNER], blossom_chest_id);
             harness.world.get::<Gadget>(gadget).unwrap().gadget_id
         };
-
         assert_eq!(gadget_of(BLOSSOM_CHEST), BLOSSOM_CHEST_GADGET);
         assert_eq!(gadget_of(FREE_BLOSSOM_CHEST), CHEST);
     }
@@ -602,10 +636,12 @@ mod tests {
             chest.dead_time = 0;
             chest.qualify.insert(OWNER);
         });
+
         assert_eq!(refused(&harness), Retcode::BLOSSOM_CHEST_HAS_TAKEN);
         edit(&mut harness, gadget, |chest| {
             chest.remain.insert(OWNER);
         });
+
         assert!(try_plan(&harness, OWNER, gadget, normal).is_ok());
     }
 
@@ -634,18 +670,12 @@ mod tests {
         let normal = try_plan(&harness, OWNER, gadget, ResinCostType::NORMAL).unwrap();
         let condensed = try_plan(&harness, OWNER, gadget, ResinCostType::CONDENSE).unwrap();
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(
             (normal.cost, normal.drop, normal.drop_count),
             (Some(ClaimCost::Items(resin)), DROP, 1)
         );
-        let one = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: CONDENSED_RESIN, count: 1 };
         let condensed_cost = Some(ClaimCost::Items(one));
         assert_eq!((condensed.cost, condensed.drop_count), (condensed_cost, 3));
     }
@@ -661,6 +691,7 @@ mod tests {
         edit(&mut harness, gadget, |chest| {
             chest.refresh_id = DRAGON_SPINE_REFRESH
         });
+
         assert_eq!(limit(&harness), ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP);
     }
 
@@ -691,10 +722,7 @@ mod tests {
         let planned = try_plan(&harness, OWNER, gadget, reunion).unwrap();
         let twice = plan(&harness.world, harness.player(OWNER), gadget, reunion, 2);
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(
             (planned.cost, planned.drop_count),
             (Some(ClaimCost::Items(resin)), 2)
@@ -708,7 +736,6 @@ mod tests {
         harness
             .world
             .insert_resource(ReunionPrivilegeRead(mora_privilege));
-
         let refused = try_plan(&harness, OWNER, gadget, ResinCostType::REUNION_PRIVILEGE);
 
         assert_eq!(refused, Err(Retcode::FAIL));
@@ -720,10 +747,7 @@ mod tests {
 
         let planned = try_plan(&harness, OWNER, gadget, ResinCostType::OP_ACTIVITY).unwrap();
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(planned.cost, Some(ClaimCost::Items(resin)));
         assert_eq!(planned.refresh_id, 1);
     }
@@ -736,10 +760,7 @@ mod tests {
         let double = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 2).unwrap();
         let triple = plan(&harness.world, player, gadget, ResinCostType::NORMAL, 3);
 
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 40,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 40 };
         assert_eq!(
             (double.cost, double.drop_count),
             (Some(ClaimCost::Items(resin)), 2)
@@ -754,10 +775,7 @@ mod tests {
         let transient = try_plan(&harness, OWNER, gadget, ResinCostType::TIMING).unwrap();
         let primogems = try_plan(&harness, OWNER, gadget, ResinCostType::HCOIN).unwrap();
 
-        let one = ItemCount {
-            item: TRANSIENT_RESIN,
-            count: 1,
-        };
+        let one = ItemCount { item: TRANSIENT_RESIN, count: 1 };
         let transient_cost = Some(ClaimCost::Items(one));
         assert_eq!((transient.cost, transient.drop_count), (transient_cost, 3));
         let primogem_cost = Some(ClaimCost::Primogems);
@@ -802,6 +820,7 @@ mod tests {
             gadget_id: BLOSSOM_CHEST_GADGET,
             refresh_type: 1,
         };
+
         assert_eq!(harness.events::<BlossomChestOpened>(), [opened]);
     }
 
@@ -813,6 +832,7 @@ mod tests {
             chest.remain.remove(&OWNER);
             chest.dead_time = dead_time;
         });
+
         let expected = harness.world.get::<BlossomChest>(gadget).unwrap().clone();
         let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
         let group = harness.group(scene, 7).unwrap();
@@ -903,6 +923,7 @@ mod tests {
             let points = harness.world.resource::<RewardPoints>();
             points.get(key.0, key.1).cloned()
         };
+
         let created = point(&harness).unwrap();
         assert_eq!(created.create_time, now_s(&harness));
         assert_eq!(created.remain, BTreeSet::from([OWNER, GUEST]));

@@ -1,10 +1,10 @@
-//! The official `FightPropComp::calc*` formulas over a prop lookup.
+//! The fight prop formulas over a prop lookup.
 
 use open_shen_types::FightProp;
 
 pub type Lookup<'a> = &'a dyn Fn(FightProp) -> f32;
 
-/// HP below this is stored as 0, as `FightPropComp::setCurHp`.
+/// HP below this is stored as 0.
 const HP_FLOOR: f32 = 0.01;
 
 /// `max(0, 1 + prop)`, the clamp every percent multiplier takes.
@@ -71,7 +71,6 @@ mod tests {
             (FightProp::Hp, 100.0),
             (FightProp::HpMpPercent, 0.2),
         ]);
-
         close(max_hp(&p), (1000.0 * 1.5 + 100.0) * 1.2);
     }
 
@@ -82,7 +81,6 @@ mod tests {
             (FightProp::HpPercent, 0.466),
             (FightProp::Hp, 4_780.0),
         ]);
-
         close(max_hp(&p), 23_630.12);
     }
 
@@ -93,7 +91,6 @@ mod tests {
             (FightProp::HpPercent, -2.0),
             (FightProp::Hp, 50.0),
         ]);
-
         close(max_hp(&p), 50.0);
     }
 
@@ -101,7 +98,6 @@ mod tests {
     fn max_hp_never_goes_below_zero_or_nan() {
         let negative = props(&[(FightProp::BaseHp, 100.0), (FightProp::Hp, -500.0)]);
         let nan = props(&[(FightProp::BaseHp, f32::NAN)]);
-
         assert_eq!(max_hp(&negative), 0.0);
         assert_eq!(max_hp(&nan), 0.0);
     }
@@ -114,7 +110,6 @@ mod tests {
             (FightProp::Attack, 10.0),
             (FightProp::AttackMpPercent, 0.25),
         ]);
-
         close(cur_attack(&p), 200.0);
     }
 
@@ -127,14 +122,12 @@ mod tests {
             (FightProp::HpMpPercent, 1.0),
             (FightProp::AttackMpPercent, 1.0),
         ]);
-
         close(cur_defense(&p), 150.0);
     }
 
     #[test]
     fn cur_speed_reads_speed_percent_in_whole_percent() {
         let p = props(&[(FightProp::BaseSpeed, 6.0), (FightProp::SpeedPercent, 50.0)]);
-
         close(cur_speed(&p), 9.0);
     }
 

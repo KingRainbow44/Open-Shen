@@ -1020,7 +1020,7 @@ Unit tests:
 - `avatar_route.rs`: `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
   `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
   `a_script_speed_overrides_each_array_points_velocity`,
-  `facing_is_officials_direction_to_rotation_in_radians`,
+  `facing_is_the_direction_to_rotation_in_radians`,
   `an_unknown_point_array_or_point_is_refused`, `an_empty_or_overlong_point_list_is_refused`,
   `a_player_outside_the_scene_is_refused`.
 
@@ -1444,7 +1444,7 @@ feature each proves:
 - [11-27-2026] (12:29:35) On `fix/world-scene-route-facing` (WLD-103): `avatar_route.rs` faces each
   lead and array point with official `directionToRotation(dir, false)` as decompiled, replacing
   the look rotation; the open question is closed. Tests
-  `facing_is_officials_direction_to_rotation_in_radians` and the two-point route test were seen
+  `facing_is_the_direction_to_rotation_in_radians` and the two-point route test were seen
   failing first. Not run in-game.
 - [11-27-2026] (23:15:00) V9-1 on `fix/world-scene-area-after-relog` (WLD-407): after a relog to a
   held player the 7.2 client mostly sends no `EnterWorldAreaReq`, so the cleared `CurrentArea`

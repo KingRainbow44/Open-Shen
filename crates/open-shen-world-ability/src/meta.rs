@@ -1,11 +1,14 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
-    AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
+    AbilityMetaModifierChange, AbilityMetaModifierDurabilityChange, AbilityMetaSetPoseParameter,
+    AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction, AbilityScalarValueEntry,
+    ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
-use open_shen_resources::DynamicFloat;
+use open_shen_resources::{AbilityKey, ConfigAbility, ConfigModifier, DynamicFloat};
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
     ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
@@ -28,12 +31,12 @@ use crate::modifier::{
     AppliedModifier, Durability, ModifierKey, ModifierScope, Modifiers, apply_modifier,
     remove_modifier,
 };
-use crate::props;
+use crate::props::{self, ModifierProperty};
 use crate::reaction_source;
 use crate::sync::PoseParameters;
 use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_value};
 
-/// Official `metaRemoteInvokeHandler`; every argument not matched here is relayed only.
+/// Every argument not matched here is relayed only.
 pub(crate) fn handle(
     world: &mut World,
     sender: &InvokeCtx,
@@ -59,26 +62,9 @@ fn handle_state(
             modifier_change(world, sender, entity, &head, change)
         }
         AbilityData::AbilityMetaSpecialFloatArgument(argument) => {
-            let value = argument.is_on.then_some(argument.argument_value);
-            if value.is_some_and(|value| !value.is_finite()) {
-                debug!("{entity}: special float argument is not finite, dropped");
-                return Ok(());
-            }
-            instance_mut(world, entity, &head, |instance| {
-                instance.special_argument = value
-            })
+            special_float_argument(world, entity, &head, argument)
         }
-        AbilityData::AbilityMetaOverrideParam(value) => {
-            let (key, name) = key_of(value.key.as_ref())?;
-            world.resource_mut::<KeyNames>().remember(key, name);
-            let Some(value) = float_of(value) else {
-                debug!("{entity}: override {key:?} without a finite float, dropped");
-                return Ok(());
-            };
-            instance_mut(world, entity, &head, |instance| {
-                instance.overrides.set(key, value)
-            })
-        }
+        AbilityData::AbilityMetaOverrideParam(value) => override_param(world, entity, &head, value),
         AbilityData::AbilityMetaClearOverrideParam(key) => {
             let (key, _) = key_of(Some(key))?;
             instance_mut(world, entity, &head, |instance| {
@@ -86,20 +72,7 @@ fn handle_state(
             })
         }
         AbilityData::AbilityMetaReinitOverridemap(map) => {
-            let mut values = Vec::with_capacity(map.override_map.len());
-            for value in &map.override_map {
-                let (key, name) = key_of(value.key.as_ref())?;
-                world.resource_mut::<KeyNames>().remember(key, name);
-                if let Some(value) = float_of(value) {
-                    values.push((key, value));
-                }
-            }
-            instance_mut(world, entity, &head, |instance| {
-                instance.overrides.clear();
-                for (key, value) in values {
-                    instance.overrides.set(key, value);
-                }
-            })
+            reinit_override_map(world, entity, &head, &map.override_map)
         }
         AbilityData::AbilityMetaGlobalFloatValue(value) => {
             set_global_value(world, entity, value).map(drop)
@@ -122,16 +95,7 @@ fn handle_state(
         AbilityData::Raw { argument, .. }
             if *argument == AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY =>
         {
-            let id = InstancedAbilityId(head.instanced_ability_id);
-            if remove_ability(world, entity, id) {
-                return Ok(());
-            }
-
-            let error = missing_instance(world, entity, id);
-            if matches!(error, AbilityError::Unseen(..)) {
-                remove_child_modifiers(world, entity, id);
-            }
-            Err(error)
+            remove_ability_entry(world, entity, &head)
         }
         AbilityData::AbilityMetaSetModifierApplyEntity(apply) => {
             if let Some(modifier) = modifier_mut(world, entity, &head) {
@@ -140,27 +104,7 @@ fn handle_state(
             Ok(())
         }
         AbilityData::AbilityMetaModifierDurabilityChange(change) => {
-            let key = modifier_key(&head);
-            let finite =
-                change.remain_durability.is_finite() && change.reduce_durability.is_finite();
-            let parent = parent_of(world, sender, entity, &head);
-            let Some(modifier) = modifier_mut(world, entity, &head) else {
-                return Err(missing_modifier(world, entity, parent, &head));
-            };
-            if !finite {
-                debug!("{entity}: modifier {key:?} durability is not finite, dropped");
-                return Ok(());
-            }
-            // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
-            if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
-                debug!("{entity}: modifier {key:?} durability without named values, kept");
-                return Ok(());
-            }
-            modifier.durability = Some(Durability {
-                remaining: change.remain_durability,
-                reduce_ratio: change.reduce_durability,
-            });
-            Ok(())
+            durability_change(world, sender, entity, &head, change)
         }
         AbilityData::AbilityMetaDurabilityIsZero(zero) => {
             if let Some(modifier) = modifier_mut(world, entity, &head) {
@@ -169,39 +113,168 @@ fn handle_state(
             Ok(())
         }
         AbilityData::AbilityMetaTriggerElementReaction(trigger) => {
-            let report = ReactionReport {
-                target: entity,
-                trigger: EntityId::from_raw(trigger.trigger_entity_id),
-                reaction: ReactionType(trigger.element_reaction_type),
-            };
-            record_reaction(world, report);
+            trigger_element_reaction(world, entity, trigger);
             Ok(())
         }
         AbilityData::AbilityMetaAddSpecialEnergyValue(value) => {
-            let delta = value.special_energy_delta;
-            if !delta.is_finite() {
-                debug!("{entity}: special energy delta is not finite, dropped");
-                return Ok(());
-            }
-
-            // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
-            add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
+            add_special_energy_delta(world, entity, value.special_energy_delta);
             Ok(())
         }
         AbilityData::AbilityMetaSetPoseParameter(pose) => {
-            if let Some(value) = &pose.value {
-                world
-                    .entity_mut(entity)
-                    .entry::<PoseParameters>()
-                    .or_default()
-                    .into_mut()
-                    .0
-                    .insert(value.name_id, value.clone());
-            }
+            set_pose_parameter(world, entity, pose);
             Ok(())
         }
         _ => Ok(()),
     }
+}
+
+fn special_float_argument(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    argument: &AbilityMetaSpecialFloatArgument,
+) -> Result<(), AbilityError> {
+    let value = argument.is_on.then_some(argument.argument_value);
+    if value.is_some_and(|value| !value.is_finite()) {
+        debug!("{entity}: special float argument is not finite, dropped");
+        return Ok(());
+    }
+
+    instance_mut(world, entity, head, |instance| {
+        instance.special_argument = value
+    })
+}
+
+fn override_param(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    entry: &AbilityScalarValueEntry,
+) -> Result<(), AbilityError> {
+    let (key, name) = key_of(entry.key.as_ref())?;
+    world.resource_mut::<KeyNames>().remember(key, name);
+    let Some(value) = float_of(entry) else {
+        debug!("{entity}: override {key:?} without a finite float, dropped");
+        return Ok(());
+    };
+
+    instance_mut(world, entity, head, |instance| {
+        instance.overrides.set(key, value)
+    })
+}
+
+/// Replaces the whole override map.
+///
+/// An entry without a finite float is skipped.
+fn reinit_override_map(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    entries: &[AbilityScalarValueEntry],
+) -> Result<(), AbilityError> {
+    let mut values = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (key, name) = key_of(entry.key.as_ref())?;
+        world.resource_mut::<KeyNames>().remember(key, name);
+        if let Some(value) = float_of(entry) {
+            values.push((key, value));
+        }
+    }
+
+    instance_mut(world, entity, head, |instance| {
+        instance.overrides.clear();
+        for (key, value) in values {
+            instance.overrides.set(key, value);
+        }
+    })
+}
+
+fn remove_ability_entry(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> Result<(), AbilityError> {
+    let id = InstancedAbilityId(head.instanced_ability_id);
+    if remove_ability(world, entity, id) {
+        return Ok(());
+    }
+
+    let error = missing_instance(world, entity, id);
+    if matches!(error, AbilityError::Unseen(..)) {
+        remove_child_modifiers(world, entity, id);
+    }
+
+    Err(error)
+}
+
+fn durability_change(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    change: &AbilityMetaModifierDurabilityChange,
+) -> Result<(), AbilityError> {
+    let key = modifier_key(head);
+    let finite = change.remain_durability.is_finite() && change.reduce_durability.is_finite();
+    let parent = parent_of(world, sender, entity, head);
+    let Some(modifier) = modifier_mut(world, entity, head) else {
+        return Err(missing_modifier(world, entity, parent, head));
+    };
+
+    if !finite {
+        debug!("{entity}: modifier {key:?} durability is not finite, dropped");
+        return Ok(());
+    }
+
+    // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
+    if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
+        debug!("{entity}: modifier {key:?} durability without named values, kept");
+        return Ok(());
+    }
+
+    modifier.durability = Some(Durability {
+        remaining: change.remain_durability,
+        reduce_ratio: change.reduce_durability,
+    });
+
+    Ok(())
+}
+
+fn trigger_element_reaction(
+    world: &mut World,
+    entity: Entity,
+    trigger: &AbilityMetaTriggerElementReaction,
+) {
+    let report = ReactionReport {
+        target: entity,
+        trigger: EntityId::from_raw(trigger.trigger_entity_id),
+        reaction: ReactionType(trigger.element_reaction_type),
+    };
+
+    record_reaction(world, report);
+}
+
+fn add_special_energy_delta(world: &mut World, entity: Entity, delta: f32) {
+    if !delta.is_finite() {
+        debug!("{entity}: special energy delta is not finite, dropped");
+        return;
+    }
+    // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
+    add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
+}
+
+fn set_pose_parameter(world: &mut World, entity: Entity, pose: &AbilityMetaSetPoseParameter) {
+    let Some(value) = &pose.value else {
+        return;
+    };
+
+    world
+        .entity_mut(entity)
+        .entry::<PoseParameters>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert(value.name_id, value.clone());
 }
 
 fn instance_mut(
@@ -283,7 +356,9 @@ fn modifier_mut<'w>(
         .get_mut(modifier_key(head))
 }
 
-/// Official `metaHandlerModifierChange`: stored on the entry entity, parent on `target_id`.
+/// Adds, changes or removes a modifier on the entry entity.
+///
+/// The parent ability is held by the entity on `target_id`.
 fn modifier_change(
     world: &mut World,
     sender: &InvokeCtx,
@@ -300,37 +375,84 @@ fn modifier_change(
         };
     }
 
-    // An unresolved `target_id` has no parent instance, as official; only the name is left.
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
-    let held = parent
-        .and_then(|parent| world.get::<Abilities>(parent))
-        .and_then(|abilities| abilities.get(parent_ability))
-        .map(|instance| (instance.config.clone(), instance.override_name));
-    let (config, parent_override) = match held {
-        Some(held) => held,
-        None => {
-            let name = match key_of(change.parent_ability_name.as_ref()) {
-                Ok((key, _)) => key.0,
-                Err(_) => AbilityHash(0),
-            };
-            let data = world.resource::<GameData>().0.clone();
-            let Some(config) = data.ability().configs.by_hash(name).cloned() else {
-                if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
-                    return Err(AbilityError::Unseen(parent, parent_ability));
-                }
-                return Err(AbilityError::UnknownAbility(name));
-            };
-            let parent_override = key_of(change.parent_ability_override.as_ref())
-                .map_or(DEFAULT_OVERRIDE, |(key, _)| key);
-            (config, parent_override)
-        }
-    };
+    let (config, parent_override) = parent_config(world, change, parent, parent_ability)?;
     let local_id = change.modifier_local_id;
     let modifier_config = u32::try_from(local_id)
         .ok()
         .and_then(|index| config.modifier(index))
         .ok_or(AbilityError::NoModifierConfig(config.hash, local_id))?;
 
+    // Step 1: Evaluate the modifier's config against the parent ability.
+    let evaluated = evaluate_modifier(
+        world,
+        entity,
+        parent,
+        parent_ability,
+        &config,
+        modifier_config,
+    );
+
+    // Step 2: Apply the modifier.
+    let modifier = AppliedModifier {
+        id: key.1,
+        scope: key.0,
+        parent_entity: parent,
+        parent_ability,
+        parent_name: config.hash,
+        parent_override,
+        config_index: local_id.unsigned_abs(),
+        state: modifier_config.state,
+        apply_entity_id: change.apply_entity_id,
+        attached: change.attached_instanced_modifier.clone(),
+        is_attached_parent_ability: change.is_attached_parent_ability,
+        is_mute_remote: change.is_mute_remote,
+        durability: None,
+        is_durability_zero: change.is_durability_zero,
+        server_buff_uid: head.server_buff_uid,
+        properties: sent_properties(change),
+        hp_threshold_ratio: evaluated.hp_threshold_ratio,
+        ability_properties: evaluated.ability_properties,
+        duration: evaluated.duration,
+        element: evaluated.element,
+        applied_at: world.resource::<WallClock>().now(),
+        added_by: Some(sender.uid),
+    };
+
+    apply_modifier(world, entity, modifier)?;
+
+    // Step 3: Record the reaction source and the server buff.
+    reaction_source::record(
+        world,
+        entity,
+        parent,
+        config.hash,
+        &modifier_config.name,
+        change.apply_entity_id,
+    );
+    if head.server_buff_uid != 0 {
+        record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
+    }
+
+    Ok(())
+}
+
+/// The values of a modifier config that depend on the world when it is applied.
+struct EvaluatedModifier {
+    hp_threshold_ratio: Option<f32>,
+    ability_properties: Vec<ModifierProperty>,
+    duration: Option<Duration>,
+    element: Option<(AbilityHash, f32)>,
+}
+
+fn evaluate_modifier(
+    world: &World,
+    entity: Entity,
+    parent: Option<Entity>,
+    parent_ability: InstancedAbilityId,
+    config: &ConfigAbility,
+    modifier_config: &ConfigModifier,
+) -> EvaluatedModifier {
     let caster = parent.unwrap_or(entity);
     let instance = parent
         .and_then(|parent| world.get::<Abilities>(parent))
@@ -352,6 +474,7 @@ fn modifier_change(
             value,
         )
     };
+
     let eval = |what: &str, value: &DynamicFloat| eval_from(None, what, value);
     let hp_threshold_ratio = modifier_config
         .hp_threshold_ratio
@@ -373,56 +496,83 @@ fn modifier_change(
             eval_from(holder, "elementDurability", &element.durability),
         )
     });
-    let properties = change
+
+    EvaluatedModifier {
+        hp_threshold_ratio,
+        ability_properties,
+        duration,
+        element,
+    }
+}
+
+/// The finite properties the client sent with the change, by key.
+fn sent_properties(change: &AbilityMetaModifierChange) -> Vec<(AbilityKey, f32)> {
+    change
         .properties
         .iter()
         .filter_map(|property| {
             let (key, _) = key_of(property.key.as_ref()).ok()?;
             property.value.is_finite().then_some((key, property.value))
         })
-        .collect();
-    let modifier = AppliedModifier {
-        id: key.1,
-        scope: key.0,
-        parent_entity: parent,
-        parent_ability,
-        parent_name: config.hash,
-        parent_override,
-        config_index: local_id.unsigned_abs(),
-        state: modifier_config.state,
-        apply_entity_id: change.apply_entity_id,
-        attached: change.attached_instanced_modifier.clone(),
-        is_attached_parent_ability: change.is_attached_parent_ability,
-        is_mute_remote: change.is_mute_remote,
-        durability: None,
-        is_durability_zero: change.is_durability_zero,
-        server_buff_uid: head.server_buff_uid,
-        properties,
-        hp_threshold_ratio,
-        ability_properties,
-        duration,
-        element,
-        applied_at: world.resource::<WallClock>().now(),
-        added_by: Some(sender.uid),
-    };
-    apply_modifier(world, entity, modifier)?;
-    let name = &modifier_config.name;
-    reaction_source::record(
-        world,
-        entity,
-        parent,
-        config.hash,
-        name,
-        change.apply_entity_id,
-    );
-    if head.server_buff_uid != 0 {
-        record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
-    }
-
-    Ok(())
+        .collect()
 }
 
-/// Official `metaHandleAddNewAbility`: the client's id, or the next free one for 0.
+/// The held parent's config and override name, else the config named in the change.
+fn parent_config(
+    world: &World,
+    change: &AbilityMetaModifierChange,
+    parent: Option<Entity>,
+    parent_ability: InstancedAbilityId,
+) -> Result<(Arc<ConfigAbility>, AbilityKey), AbilityError> {
+    // An unresolved `target_id` has no parent instance; only the name is left.
+    let held = parent
+        .and_then(|parent| world.get::<Abilities>(parent))
+        .and_then(|abilities| abilities.get(parent_ability))
+        .map(|instance| (instance.config.clone(), instance.override_name));
+    if let Some(held) = held {
+        return Ok(held);
+    }
+
+    let name = match key_of(change.parent_ability_name.as_ref()) {
+        Ok((key, _)) => key.0,
+        Err(_) => AbilityHash(0),
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(config) = data.ability().configs.by_hash(name).cloned() else {
+        if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
+            return Err(AbilityError::Unseen(parent, parent_ability));
+        }
+        return Err(AbilityError::UnknownAbility(name));
+    };
+
+    let parent_override =
+        key_of(change.parent_ability_override.as_ref()).map_or(DEFAULT_OVERRIDE, |(key, _)| key);
+
+    Ok((config, parent_override))
+}
+
+/// The finite float overrides of an ability, remembering each key's name.
+fn float_overrides(
+    world: &mut World,
+    entries: &[AbilityScalarValueEntry],
+) -> Vec<(AbilityKey, f32)> {
+    let mut overrides = Vec::with_capacity(entries.len());
+    for value in entries {
+        let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
+            continue;
+        };
+
+        world.resource_mut::<KeyNames>().remember(key, key_name);
+        if let Some(value) = float_of(value) {
+            overrides.push((key, value));
+        }
+    }
+
+    overrides
+}
+
+/// The client's id, or the next free one for 0.
 fn add_new_ability(
     world: &mut World,
     entity: Entity,
@@ -439,16 +589,7 @@ fn add_new_ability(
         .clone();
     let override_name =
         key_of(ability.ability_override.as_ref()).map_or(DEFAULT_OVERRIDE, |(key, _)| key);
-    let mut overrides = Vec::with_capacity(ability.override_map.len());
-    for value in &ability.override_map {
-        let Ok((key, key_name)) = key_of(value.key.as_ref()) else {
-            continue;
-        };
-        world.resource_mut::<KeyNames>().remember(key, key_name);
-        if let Some(value) = float_of(value) {
-            overrides.push((key, value));
-        }
-    }
+    let overrides = float_overrides(world, &ability.override_map);
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
@@ -474,6 +615,7 @@ fn add_new_ability(
     if let Some(id) = id {
         detach_ability(world, entity, id);
     }
+
     let mut holder = world.entity_mut(entity);
     let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
     let id = abilities.insert(id, config, override_name, Origin::Client);
@@ -481,8 +623,10 @@ fn add_new_ability(
     for (key, value) in overrides {
         instance.overrides.set(key, value);
     }
+
     seed_talent_specials(world, entity, &[id]);
     attach_ability(world, entity, id);
+
     Ok(())
 }
 
@@ -502,7 +646,7 @@ mod tests {
         AbilityOverrideRow, AbilityState, AbilityTables, DefaultAbilities, SpecialOverrides,
         key_hash,
     };
-    use open_shen_types::{FightProp, Vec3};
+    use open_shen_types::{EntityCategory, FightProp, Vec3};
     use open_shen_world_combat::{
         AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
     };
@@ -531,11 +675,8 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let ctx = harness.ctx(OWNER);
             let sender = crate::invoke::invoke_ctx(&harness.world, &ctx).unwrap();
-            Self {
-                harness,
-                avatar,
-                sender,
-            }
+
+            Self { harness, avatar, sender }
         }
 
         fn run(
@@ -618,6 +759,7 @@ mod tests {
             }],
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
     }
 
@@ -697,10 +839,12 @@ mod tests {
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 2,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
 
@@ -731,10 +875,12 @@ mod tests {
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 3,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
 
@@ -744,6 +890,7 @@ mod tests {
             value: 0.35,
             limited: false,
         };
+
         assert_eq!(modifier.ability_properties, [buff]);
         assert_eq!(modifier.duration, Some(Duration::from_secs(5)));
     }
@@ -774,6 +921,7 @@ mod tests {
                 modifier_local_id: local_id,
                 ..AbilityMetaModifierChange::default()
             };
+
             meta.run(head, AbilityData::AbilityMetaModifierChange(change))
                 .unwrap();
         }
@@ -826,6 +974,7 @@ mod tests {
 
         let buff = heal_buff(meta);
         assert!(!buff.modifier_added);
+
         buff.uid.0
     }
 
@@ -845,6 +994,7 @@ mod tests {
             server_buff_uid: uid,
             ..AbilityMetaModifierChange::default()
         };
+
         (head, AbilityData::AbilityMetaModifierChange(change))
     }
 
@@ -948,6 +1098,7 @@ mod tests {
             instanced_modifier_id: 4,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
@@ -961,7 +1112,9 @@ mod tests {
         assert_eq!(modifier.parent_ability, parent);
     }
 
-    /// The monster's `E_Element` on the avatar; caster `Gauge` 4, `BuffRatio` 7.
+    /// The monster's `E_Element` on the avatar.
+    ///
+    /// Caster `Gauge` 4, `BuffRatio` 7.
     fn holder_element(
         defaults: DefaultAbilities,
         holder: &[(&str, f32)],
@@ -969,10 +1122,7 @@ mod tests {
     ) -> AppliedModifier {
         let mut meta = Meta::new();
         let mut pack = crate::testing::pack();
-        pack.set_ability(AbilityTables {
-            defaults,
-            ..crate::testing::ability_tables()
-        });
+        pack.set_ability(AbilityTables { defaults, ..crate::testing::ability_tables() });
         meta.harness.world.insert_resource(GameData(Arc::new(pack)));
 
         let scene = meta.sender.scene;
@@ -998,12 +1148,15 @@ mod tests {
             instanced_modifier_id: 5,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 4,
             ..AbilityMetaModifierChange::default()
         };
+
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
+
         meta.modifier(5).unwrap()
     }
 
@@ -1023,6 +1176,7 @@ mod tests {
             evaluate_global_value_abilities: vec!["Test_Guarded".to_owned()],
             ..DefaultAbilities::default()
         };
+
         let global_value = holder_element(global_value, &HOLDER, &[]);
 
         for modifier in [level_element, global_value] {
@@ -1059,13 +1213,14 @@ mod tests {
     #[test]
     fn modifier_change_with_an_unknown_target_uses_the_named_config_and_no_parent() {
         let mut meta = Meta::new();
-        let unknown = open_shen_types::EntityId::new(open_shen_types::EntityCategory::Monster, 999);
+        let unknown = EntityId::new(EntityCategory::Monster, 999);
         let head = AbilityInvokeEntryHead {
             target_id: unknown.unwrap().raw(),
             instanced_ability_id: 1,
             instanced_modifier_id: 4,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             parent_ability_name: Some(named("Test_Guarded")),
             modifier_local_id: 1,
@@ -1080,6 +1235,7 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
+
         meta.run(on(1), remove).unwrap();
 
         let modifier = meta.modifier(4).unwrap();
@@ -1098,10 +1254,12 @@ mod tests {
             origin: 72,
             bytes: Vec::new(),
         };
+
         let change = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
         });
+
         let head = AbilityInvokeEntryHead {
             instanced_ability_id: 40,
             instanced_modifier_id: 4,
@@ -1216,6 +1374,7 @@ mod tests {
             }),
             ..scalar("Hidden", 1.0)
         };
+
         let map = AbilityMetaReInitOverrideMap {
             override_map: vec![scalar("Speed", 4.0), hashed],
             ..AbilityMetaReInitOverrideMap::default()
@@ -1292,10 +1451,12 @@ mod tests {
             param_name_list: vec!["LimboHPRatio".to_owned()],
             param_value_list: vec![0.5],
         };
+
         let tables = AbilityTables {
             special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
             ..crate::testing::ability_tables()
         };
+
         let mut pack = crate::testing::pack();
         pack.set_ability(watch_guarded_adds(&mut meta.harness.world, tables));
         meta.harness.world.insert_resource(GameData(Arc::new(pack)));
@@ -1379,11 +1540,13 @@ mod tests {
             }),
             ..AbilityMetaAddAbility::default()
         };
+
         let head = AbilityInvokeEntryHead {
             instanced_ability_id: id.0,
             instanced_modifier_id: 7,
             ..AbilityInvokeEntryHead::default()
         };
+
         let change = AbilityMetaModifierChange {
             modifier_local_id: 3,
             ..AbilityMetaModifierChange::default()
@@ -1402,6 +1565,7 @@ mod tests {
             value: 0.25,
             limited: false,
         };
+
         assert_eq!(meta.modifier(7).unwrap().ability_properties, [buff]);
     }
 
@@ -1440,6 +1604,7 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
+
         meta.run(on(1), remove).unwrap();
         let added = AbilityMetaAddAbility {
             ability: Some(AbilityAppliedAbility {
@@ -1484,10 +1649,8 @@ mod tests {
             origin: 0,
             bytes: Vec::new(),
         };
-        assert_eq!(
-            meta.instance(1).config.hash,
-            crate::testing::AVATAR_CONFIG_ABILITY
-        );
+
+        assert_eq!(meta.instance(1).config.hash, AVATAR_CONFIG_ABILITY);
 
         meta.run(on(1), remove).unwrap();
 
@@ -1547,6 +1710,7 @@ mod tests {
                 AbilityMetaModifierDurabilityChange::default(),
             )
         };
+
         let change = AbilityMetaModifierDurabilityChange {
             remain_durability: 20.0,
             reduce_durability: 0.5,
@@ -1594,6 +1758,7 @@ mod tests {
             element_reaction_type: 3,
             ..AbilityMetaTriggerElementReaction::default()
         };
+
         let entry = AbilityInvokeEntry {
             head: Some(on(0)),
             ability_data: AbilityData::AbilityMetaTriggerElementReaction(trigger),
@@ -1611,6 +1776,7 @@ mod tests {
             source_uid: Some(OWNER),
             by_avatar: true,
         };
+
         assert_eq!(
             meta.harness.events::<ElementReactionTriggered>(),
             [triggered]

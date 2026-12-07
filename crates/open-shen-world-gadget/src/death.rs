@@ -1,4 +1,4 @@
-//! The gadget death pipeline in official `Gadget::onDie` order; the seam rolls the drop it names.
+//! The gadget death pipeline, whose drop the seam rolls.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
@@ -17,11 +17,15 @@ use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::death::Death as MonsterDeath;
 use crate::monster::{Monster, MonsterWeapon};
 
-/// A gadget killed through its HP; ids are 0 outside any group.
+/// A gadget killed through its HP.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GadgetDied {
     pub scene: Entity,
-    /// Still in the scene while subscribers run, gone by `ANY_GADGET_DIE`; the drop's source.
+    /// Still in the scene while subscribers run, gone by `ANY_GADGET_DIE`.
+    ///
+    /// The drop's source.
     pub entity_id: EntityId,
     pub pos: Vec3,
     pub rot: Vec3,
@@ -31,25 +35,29 @@ pub struct GadgetDied {
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
-    /// The killer, else the world owner; the world owner alone when the script bans guests.
+    /// The killer, else the world owner.
+    ///
+    /// The world owner alone when the script bans guests.
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once under its limit type.
     pub drop: Option<DieDrop>,
-    /// The killing change's ability name, for official `triggerKillGadgetsBySpecificSkill`.
+    /// The killing change's ability name, for kills by a specific skill.
     pub ability: Option<String>,
 }
 
 impl Event for GadgetDied {}
 
-/// Run while a gadget killed through its HP is still there; 053 runs its controller's `OnDie`.
+/// Hooks run while a gadget killed through its HP is still there.
+///
+/// The script crate registers the controller's `OnDie` here.
 #[derive(Resource, Default)]
 pub struct GadgetDieHooks(pub Vec<fn(&mut World, Entity)>);
 
-/// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
+/// The script's nonzero `drop_id`, never on a chest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DieDrop {
     pub drop: DropId,
-    /// Official `getGadgetItemLimitType`, resolved at spawn: the roll counts under it.
+    /// Resolved at spawn: the roll counts under it.
     pub item_limit: ItemLimitType,
 }
 
@@ -57,10 +65,14 @@ pub struct DieDrop {
 #[derive(Component)]
 pub(crate) struct ScriptDeath;
 
-/// On a dead gadget or monster until its queued leave runs; a group removal leaves it to that.
+/// On a dead gadget or monster until its queued leave runs.
+///
+/// A group removal leaves it to that.
 #[derive(Component)]
 pub(crate) struct Dying {
-    /// The signal queue's `clears` at the death; a later clear dropped the queued leave.
+    /// The signal queue's `clears` at the death.
+    ///
+    /// A later clear dropped the queued leave.
     clears: u64,
     /// Set once `finish_stranded` reran the leave, so a leave that panics runs at most twice.
     retried: bool,
@@ -69,10 +81,7 @@ pub(crate) struct Dying {
 impl Dying {
     pub(crate) fn now(world: &World) -> Self {
         let clears = world.resource::<SignalQueue>().clears();
-        Self {
-            clears,
-            retried: false,
-        }
+        Self { clears, retried: false }
     }
 }
 
@@ -91,6 +100,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if world.get::<ScriptDeath>(died.entity).is_some() {
         return;
     }
+
     let ability = died.ability.as_ref().map(|ability| ability.name.clone());
     let Some(event) = gadget_died(world, died.entity, died.killer, died.ban_drop, ability) else {
         return;
@@ -99,16 +109,18 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if let Some(from) = world.get::<FromGroup>(died.entity).copied() {
         record_oneoff_death(world, from);
     }
+
     die(world, died.entity, event);
 }
 
-/// Official `onDie` for what a script took from `old_hp` to zero, ahead of its next step.
+/// Kills the gadget for what a script took from `old_hp` to zero, ahead of its next step.
 pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp: f32) {
     if world.get::<Monster>(gadget).is_some() {
         let death = MonsterDeath::by_script(None, reason);
         crate::monster::death::die_by_script(world, gadget, death, old_hp);
         return;
     }
+
     let Some(event) = gadget_died(world, gadget, None, false, None) else {
         return;
     };
@@ -116,12 +128,13 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         record_oneoff_death(world, from);
     }
+
     world.entity_mut(gadget).insert(ScriptDeath);
 
     die(world, gadget, event);
 }
 
-/// Official `Gadget::onDie` order: `dropDie` and the quest event, `OnDie`, then the group event.
+/// Runs the death in order: the drop and the quest event, `OnDie`, then the group event.
 fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
     let (source_eid, killer) = (event.entity_id, event.killer);
     let from = world.get::<FromGroup>(gadget).copied();
@@ -153,15 +166,14 @@ pub(crate) fn finish_stranded(world: &mut World, dying: &mut QueryState<(Entity,
         let Some(mut dying) = world.get_mut::<Dying>(entity) else {
             continue;
         };
+
         if dying.retried {
             warn!("the leave of dead {entity} failed twice; left in place");
             world.entity_mut(entity).remove::<Dying>();
             continue;
         }
-        *dying = Dying {
-            clears,
-            retried: true,
-        };
+
+        *dying = Dying { clears, retried: true };
 
         if world.get::<Monster>(entity).is_some() {
             crate::monster::death::finish_dying(world, entity);
@@ -182,6 +194,7 @@ fn gadget_died(
         Some(gadget) => gadget.gadget_id,
         None => world.get::<MonsterWeapon>(gadget)?.gadget_id,
     };
+
     let in_scene = world.get::<InScene>(gadget).copied()?;
     let at = world.get::<Transform>(gadget).copied().unwrap_or_default();
     let from = world.get::<FromGroup>(gadget).copied();
@@ -211,7 +224,8 @@ fn leave(world: &mut World, gadget: Entity) {
     for hook in hooks {
         hook(world, gadget);
     }
-    // Official `GatherComp::setGatherTime`: a broken gather point respawns like a picked one.
+
+    // A broken gather point respawns like a picked one.
     if let Some(from) = from
         && world.get::<Gather>(gadget).is_some()
     {
@@ -220,12 +234,14 @@ fn leave(world: &mut World, gadget: Entity) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
-    // Official `MonsterWeaponGadget::leaveScene`: `delWeaponGadget` with `is_by_die`.
+
+    // The weapon gadget goes with its monster, flagged as dying.
     if let Some(weapon) = world.get::<MonsterWeapon>(gadget).copied()
         && let Some(mut owner) = world.get_mut::<Monster>(weapon.monster)
     {
         owner.weapons.retain(|held| *held != gadget);
     }
+
     despawn_entities(world, &[gadget], DIE);
     if let Some(from) = from {
         record_death(world, gadget, from);
@@ -282,6 +298,7 @@ mod tests {
         let gadget = harness.gadget(group, 1).expect("spawned by the builder");
         harness.log();
         harness.sent::<SceneEntityDisappearNotify>();
+
         (harness, group, gadget)
     }
 
@@ -382,6 +399,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let change = HpChange {
             ability: Some(Arc::new(ability)),
             ..HpChange::new(-100.0, HpReason::SubGear)
@@ -449,6 +467,7 @@ mod tests {
                 remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
                 harness.settle();
             }
+
             let scene = harness.world.get::<Group>(group).unwrap().key.scene;
             unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
             harness.settle();
@@ -471,6 +490,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.settle();
@@ -498,6 +518,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         harness.world.resource_mut::<SignalQueue>().clear();
         harness.settle();
@@ -526,6 +547,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         harness.world.resource_mut::<SignalQueue>().clear();
 
@@ -621,6 +643,7 @@ mod tests {
                 149 + config
             )
         });
+
         let source = format!(
             "gadgets = {{ {} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \

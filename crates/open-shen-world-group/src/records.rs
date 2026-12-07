@@ -19,20 +19,20 @@ pub struct GroupRecords {
     pub oneoff_dead: BTreeMap<(MemberKind, ConfigId), u32>,
     pub opened_chests: BTreeSet<ConfigId>,
     pub gather_refresh: BTreeMap<ConfigId, UnixMillis>,
-    /// Official `group_refresh_time_map_`: the time a day-begin save type's points count from.
+    /// The time a day-begin save type's points count from.
     pub gather_save_refresh: BTreeMap<GatherSaveType, UnixMillis>,
     /// Saved trigger counts by trigger config id, taken when the trigger is added again.
     pub trigger_counts: BTreeMap<ConfigId, u32>,
     pub last_refresh: UnixMillis,
     pub revise_level: u32,
-    /// Official `Group::is_replaceable_` and `replaceable_version_`.
+    /// Whether the group is replaceable, with the version it was set at.
     pub is_replaceable: bool,
     pub replaceable_version: u32,
 }
 
-/// Official: a save keeps its flag only past the entry's version, or under `new_bin_only`.
+/// A save keeps its flag only past the entry's version, or under `new_bin_only`.
 pub(crate) fn replaceable(entry: Option<Replaceable>, saved: Option<(bool, u32)>) -> (bool, u32) {
-    // Official stores the entry's version + 1, so a flag set after this load outlives the entry.
+    // Stores the entry's version + 1, so a flag set after this load outlives the entry.
     match (entry, saved) {
         (Some(entry), Some((_, version))) if !entry.new_bin_only && version <= entry.version => {
             (entry.value, entry.version.saturating_add(1))
@@ -48,7 +48,9 @@ impl GroupRecords {
         self.dead.contains(&(kind, config)) || self.oneoff_dead.contains_key(&(kind, config))
     }
 
-    /// Dead lists clear on a refresh; one-off records stay, chest records unless `Clear`.
+    /// Dead lists clear on a refresh.
+    ///
+    /// One-off records stay, chest records unless `Clear`.
     pub(crate) fn clean_for_refresh(&mut self, chest: ChestRecords) {
         self.dead.clear();
         if chest == ChestRecords::Clear {
@@ -74,6 +76,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     let Some(group_ref) = world.get::<Group>(group) else {
         return;
     };
+
     let script = group_ref.script.clone();
     let (scene, scene_id) = (group_ref.key.scene, group_ref.scene_id);
     let version = group_ref
@@ -86,6 +89,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     {
         members.0.remove(&key);
     }
+
     if death == DeathKind::Killed {
         record_deleted(world, from);
         if script_oneoff(world, &script, from) == Some(true)
@@ -94,6 +98,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
             records.oneoff_dead.insert(key, version);
         }
     }
+
     on_tide_member_died(world, group, member);
     on_pool_member_died(world, group, member);
     // A retired scene's id finds the fresh instance, which this clear is not about.
@@ -103,20 +108,17 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
         && !is_retired(world, scene)
     {
         let uid = None;
-        let cleared = GroupMonstersCleared {
-            scene_id,
-            group_id: from.group_id,
-            uid,
-        };
+        let cleared = GroupMonstersCleared { scene_id, group_id: from.group_id, uid };
         emit(world, cleared);
     }
 }
 
-/// Official `onGroupGadgetDieEvent` order: a one-off is recorded at the kill, before it settles.
+/// A one-off is recorded at the kill, before it settles.
 pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     let Some(group_ref) = world.get::<Group>(from.group) else {
         return;
     };
+
     if script_oneoff(world, &group_ref.script, from) != Some(true) {
         return;
     }
@@ -132,11 +134,12 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
     }
 }
 
-/// Official `addDeletedEntityRecord`: only a monster or gadget of the current suite is kept dead.
+/// Records a deletion, keeping dead only a monster or gadget of the current suite.
 pub fn record_deleted(world: &mut World, from: FromGroup) {
     let Some(group) = world.get::<Group>(from.group) else {
         return;
     };
+
     let suite = world
         .get::<SuiteState>(from.group)
         .map_or(0, |state| state.main);
@@ -149,14 +152,16 @@ pub fn record_deleted(world: &mut World, from: FromGroup) {
     }
 }
 
-/// Official `isInitConfigId`; a flow group's disk number indexes `suites` there too.
+/// A flow group's disk number indexes `suites` there too.
 fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     if script.init_config.suite == 0 {
         return false;
     }
+
     let Some(suite) = suite_script(script, suite) else {
         return false;
     };
+
     match from.kind {
         MemberKind::Monster => suite.monsters.contains(&from.config_id),
         MemberKind::Gadget => suite.gadgets.contains(&from.config_id),
@@ -164,7 +169,9 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     }
 }
 
-/// `None` when the script has no such monster or gadget; 017's viewpoint overlay adds gadgets.
+/// `None` when the script has no such monster or gadget.
+///
+/// The viewpoint overlay adds gadgets.
 fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script
@@ -181,7 +188,7 @@ fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option
     }
 }
 
-/// Every viewpoint is one-off, against the scripts that leave some without `isOneoff` (048).
+/// Every viewpoint is one-off, against the scripts that leave some without `isOneoff`.
 fn overlay_oneoff(world: &World, from: FromGroup) -> bool {
     world
         .resource::<GameData>()
@@ -191,7 +198,7 @@ fn overlay_oneoff(world: &World, from: FromGroup) -> bool {
         .contains(from.group_id, from.config_id)
 }
 
-/// No living monster and no running tide (047 and 050).
+/// No living monster and no running tide.
 pub fn group_cleared(world: &World, group: Entity) -> bool {
     let monsters = world
         .get::<GroupMembers>(group)
@@ -202,6 +209,7 @@ pub fn group_cleared(world: &World, group: Entity) -> bool {
             .values()
             .any(|tide| tide.state != TideState::Finished)
     });
+
     !monsters && !tides
 }
 
@@ -225,6 +233,7 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -244,6 +253,7 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -272,6 +282,7 @@ suites = { { monsters = { 2 }, rand_weight = 100 }, { monsters = { 1 }, rand_wei
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ONEOFF)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -293,13 +304,8 @@ suites = { { monsters = { 2 }, rand_weight = 100 }, { monsters = { 1 }, rand_wei
 
     #[test]
     fn a_save_keeps_its_replaceable_flag_only_past_the_entry_version_or_new_bin_only() {
-        let entry = |value, version, new_bin_only| {
-            Some(Replaceable {
-                value,
-                version,
-                new_bin_only,
-            })
-        };
+        let entry =
+            |value, version, new_bin_only| Some(Replaceable { value, version, new_bin_only });
         assert_eq!(replaceable(entry(true, 2, false), None), (true, 3));
         assert_eq!(replaceable(None, None), (false, 0));
         assert_eq!(replaceable(None, Some((true, 0))), (true, 0));

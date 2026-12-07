@@ -6,7 +6,9 @@ use open_shen_world_combat::{EnergyGain, add_energy};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `AbilityReviveElemEnergyMixin::handleMixinInvokeEntry`; the client keeps the period.
+/// Revives elemental energy.
+///
+/// The client keeps the period.
 pub(super) fn revive_elem_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -16,6 +18,7 @@ pub(super) fn revive_elem_energy(
     let MixinParams::ReviveElemEnergy(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let base = eval(world, ctx, &mixin.type_name, &params.base_energy);
     let ratio = eval(world, ctx, &mixin.type_name, &params.ratio);
 
@@ -26,11 +29,13 @@ pub(super) fn revive_elem_energy(
         PropChangeReason::ABILITY,
         &[],
     );
+
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::AbilityInvokeEntryHead;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{DynamicFloat, LocalId, MixinKind, ReviveElemEnergyParams, key_hash};
     use open_shen_types::FightProp;
@@ -47,19 +52,15 @@ mod tests {
             base_energy: DynamicFloat::Const(1.0),
             ratio: DynamicFloat::Key(key_hash("Ratio")),
         };
-        let site = LocalId::ModifierMixin {
-            modifier: 0,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+
+        let site = LocalId::ModifierMixin { modifier: 0, mixin: 0, config: 0, action: 0 };
         let revive = mixin(
             MixinKind::ReviveElemEnergy,
             MixinParams::ReviveElemEnergy(params),
         );
         let id = stage.ability_with(avatar, vec![(site, revive)], &[("Ratio", 4.0)], 1);
         stage.apply(avatar, id, 0, 3);
-        let head = open_shen_proto::game::AbilityInvokeEntryHead {
+        let head = AbilityInvokeEntryHead {
             instanced_ability_id: id.0,
             instanced_modifier_id: 3,
             local_id: site.encode(),

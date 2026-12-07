@@ -6,11 +6,11 @@ use super::{ContentCx, ContentEvent, Step};
 use crate::tables;
 use crate::trigger::QuestTrigger;
 
-/// Official `onGCGLevelSettleEvent`'s win flag.
+/// The win flag of a card game level settle.
 const WON: i64 = 1;
 const LOST: i64 = 2;
 
-/// Official `isQuestContentParamMatch`: exactly the level and the win flag, so a loss can fail.
+/// Exactly the level and the win flag, so a loss can fail.
 pub(super) fn gcg_level_win(
     _: &ContentCx,
     content: &QuestContent,
@@ -19,9 +19,11 @@ pub(super) fn gcg_level_win(
     let ContentEvent::World(QuestTrigger::GcgLevelSettle { level_id, won }) = *event else {
         return None;
     };
+
     let [level, flag] = content.params[..] else {
         return None;
     };
+
     let settled = if won { WON } else { LOST };
 
     (level == i64::from(level_id) && flag == settled).then_some(Step::Add(1))
@@ -33,13 +35,10 @@ pub(super) fn gcg_guide_progress(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::GcgLevelSettle {
-        level_id,
-        won: true,
-    }) = *event
-    else {
+    let ContentEvent::World(QuestTrigger::GcgLevelSettle { level_id, won: true }) = *event else {
         return None;
     };
+
     let group = u32::try_from(*content.params.first()?).ok()?;
 
     let data = tables(cx.world);
@@ -67,6 +66,7 @@ mod tests {
             start_game_minutes: 0,
         };
         let settle = ContentEvent::World(QuestTrigger::GcgLevelSettle { level_id, won });
+
         gcg_level_win(
             &cx,
             &content(QuestContentType::GcgLevelWin, params),
@@ -95,6 +95,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let guide = content(QuestContentType::GcgGuideProgress, &[GCG_GUIDE_GROUP, 0]);
         let other = content(
             QuestContentType::GcgGuideProgress,

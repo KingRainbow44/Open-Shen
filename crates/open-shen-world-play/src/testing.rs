@@ -62,7 +62,7 @@ pub(crate) const SCENE_PLAY: u32 = 2;
 pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
 /// `SCENE_PLAY`'s reward column per world level, 0 to 2.
 pub(crate) const SCENE_PLAY_DROPS: [u32; 3] = [500, 501, 502];
-/// Entry 2's single prepare; one more than the count period, so the two never fire together.
+/// Entry 2's single prepare, one more than the count period so the two never fire together.
 pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 /// Scene play 3, entry 3: `SCENE_PLAY` with born point 902 and safe point 901 of group 9.
 pub(crate) const MOVING_PLAY: u32 = 3;
@@ -136,7 +136,7 @@ pub(crate) const FLEUR_FAIR_ACTIVITY: u32 = 2003;
 pub(crate) const FLEUR_FAIR_GALLERIES: [u32; 2] = [6006, 6003];
 /// Section 1's `successRewardId`.
 pub(crate) const FLEUR_FAIR_REWARD: u32 = 3_011_401;
-/// Ability group indexes 13 and 19, section 1's grades 100 and 200; 18 (300) has no name.
+/// Ability group indexes 13 and 19 with section 1's grades 100 and 200, while 18 (300) has no name.
 pub(crate) const FLEUR_GROUPS: [&str; 2] = [
     "ActivityAbility_FleurFair_Test0",
     "ActivityAbility_FleurFair_Test1",
@@ -152,7 +152,9 @@ pub(crate) const CHESS_CURSE: u32 = 3;
 /// The tower gadget `CHESS_CARD` strengthens.
 pub(crate) const CHESS_TOWER: u32 = 70350281;
 /// Chess gears: 1 builds `CHESS_TOWER` for 500 (400 back), 4 a rotating tower once per map for
-/// 300 (100 back), 2 is banned in `DUNGEON`; the map holds `CHESS_TOWER_LIMIT` towers.
+/// 300 (100 back).
+///
+/// 2 is banned in `DUNGEON` and the map holds `CHESS_TOWER_LIMIT` towers.
 pub(crate) const CHESS_GEARS: [u32; 3] = [1, 4, 2];
 /// A chess gear whose gadget no table knows, so it never spawns.
 pub(crate) const CHESS_UNKNOWN_GEAR: u32 = 3;
@@ -161,22 +163,22 @@ pub(crate) const CHESS_TOWER_LIMIT: u32 = 2;
 /// Group 9's foundation gadgets, outside its suite, near the points 902 to 904.
 pub(crate) const FOUNDATIONS: [ConfigId; 3] = [ConfigId(93), ConfigId(94), ConfigId(95)];
 pub(crate) const FOUNDATION_GADGET: u32 = 70350280;
-/// Irodori gear 1 costs 100 (40 back), one per map; gear 2 is not in the map's limits.
+/// Irodori gear 1 costs 100 (40 back) and is one per map, while gear 2 is not in the map's limits.
 pub(crate) const IRODORI_GEAR_COST: u32 = 100;
 /// Irodori cards: one more gear 1 tower, then a refund of 80% of the cost.
 pub(crate) const IRODORI_GEAR_NUM_CARD: u32 = 11;
 pub(crate) const IRODORI_REFUND_CARD: u32 = 12;
-/// Each chess level's offer size and refresh cost; one refresh is free.
+/// Each chess level's offer size and refresh cost, with one refresh free.
 pub(crate) const CHESS_OFFER: usize = 3;
 pub(crate) const CHESS_REFRESH_COST: u32 = 50;
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
 pub(crate) const HIDE_GALLERY: GalleryId = GalleryId(7055);
-/// Hide and seek activity 5111's default hunter and prey skills, by slot; 0 where it has none.
+/// Hide and seek activity 5111's default hunter and prey skills by slot, 0 where it has none.
 pub(crate) const HUNTER_SKILLS: [u32; 3] = [1, 2, 0];
 pub(crate) const PREY_SKILLS: [u32; 3] = [11, 0, 12];
-/// The 7.2 v4 table's defaults; its ids 1 to 11 overlap the 3.4 rows with other skills.
+/// The 7.2 v4 table's defaults, whose ids 1 to 11 overlap the 3.4 rows with other skills.
 pub(crate) const V4_HUNTER_SKILLS: [u32; 3] = [2, 4, 6];
 pub(crate) const V4_PREY_SKILLS: [u32; 3] = [8, 10, 11];
 /// Group 9's points 902 to 905, `HIDE_MAP`'s transport points.
@@ -209,9 +211,12 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
 pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records gallery, seal and multistage events with params, a seal end only while the seal
-/// is still listed; holds the seal gadget and the chess escape limit variable. Its `will_unload`
-/// trigger joins the suite only in the `dynamic_load` variants.
+/// Group 9 records gallery, seal and multistage events with params.
+///
+/// A seal end records only while the seal is still listed.
+///
+/// Holds the seal gadget and the chess escape limit variable. Its `will_unload` trigger joins the
+/// suite only in the `dynamic_load` variants.
 const CONTROL_SCRIPT: &str = r#"
 variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
 gadgets = {
@@ -330,10 +335,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                     .push(format!("{group} {tag}"));
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))?;
 
     let listed = vm
@@ -352,18 +354,13 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
                 })
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
+
     vm.install_global("Listed", Value::Function(listed))
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -415,6 +412,7 @@ fn galleries() -> Vec<GalleryRow> {
         param: param.map(str::to_owned).to_vec(),
         ..row(id, gallery_type, BIG_WORLD)
     };
+
     vec![
         GalleryRow {
             can_interrupt_by_client: true,
@@ -540,6 +538,7 @@ fn vintage_hunts() -> ResourceTable<VintageHuntingRow> {
         ..stage(1, HUNT_FIRST)
     };
     let rows = vec![first, stage(2, HUNT_SECOND), stage(3, HUNT_THIRD)];
+
     ResourceTable::from_rows("vintage hunts", rows).unwrap()
 }
 
@@ -584,7 +583,7 @@ fn trials() -> Vec<TrialAvatarRow> {
     ]
 }
 
-/// Stage 1 runs levels 9, 11 and 13 on galleries 28009, 28011 and 28013; stage 5 is random.
+/// Stage 1 runs levels 9, 11 and 13 on galleries 28009, 28011 and 28013, and stage 5 is random.
 pub(crate) fn char_amusement() -> CharAmusementTables {
     let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
@@ -592,11 +591,13 @@ pub(crate) fn char_amusement() -> CharAmusementTables {
         trial_avatar_list: trials.to_vec(),
         ..CharAmusementLevelRow::default()
     };
+
     let stage = |stage_id, level_list: &[u32]| CharAmusementStageRow {
         stage_id,
         level_list: level_list.to_vec(),
         ..CharAmusementStageRow::default()
     };
+
     let levels = vec![
         level(9, 28009, &[6003, 6044]),
         level(11, 28011, &[6035]),
@@ -607,6 +608,7 @@ pub(crate) fn char_amusement() -> CharAmusementTables {
         stage(NO_TRIAL_STAGE, &[13, 9]),
         stage(5, &[]),
     ];
+
     CharAmusementTables {
         levels: ResourceTable::from_rows("levels", levels).unwrap(),
         stages: ResourceTable::from_rows("stages", stages).unwrap(),
@@ -636,6 +638,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         skill_id: 0,
         gallery_ability_group_index: None,
     };
+
     let skills = vec![
         skill(HUNTER_SKILLS[0], Hunter, Common),
         skill(HUNTER_SKILLS[1], Hunter, Skill1),
@@ -657,6 +660,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         skill_id: 0,
         gallery_ability_group_index: None,
     };
+
     let v4_skills = vec![
         v4_skill(1, Hunter, Common, false),
         v4_skill(2, Hunter, Common, true),
@@ -704,6 +708,7 @@ fn ability_groups() -> AbilityGroupTable {
         };
         (name.to_owned(), group)
     });
+
     AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
 }
 
@@ -729,6 +734,7 @@ fn chess() -> ChessTables {
         level(1, CHESS_INITIAL_BUILD[0], 20),
         level(2, CHESS_INITIAL_BUILD[1], 25),
     ];
+
     ChessTables {
         maps: ResourceTable::from_rows("ActivityChessMapExcelConfigData.json", vec![map]).unwrap(),
         levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", levels).unwrap(),
@@ -758,6 +764,7 @@ fn chess_gears() -> Vec<ChessGearRow> {
         ban_dungeon_list: vec![DUNGEON.0],
         ..gear(CHESS_GEARS[2], 70350282, 500, 400)
     };
+
     vec![
         gear(CHESS_GEARS[0], CHESS_TOWER, 500, 400),
         rotating,
@@ -810,10 +817,11 @@ fn chess_cards() -> Vec<ChessCardRow> {
         card_count: 1,
         ..ChessCardRow::default()
     };
+
     vec![strengthen, refresh, curse]
 }
 
-/// Section 1 plays `DUNGEON` with one gallery per room; section 2's second room weighs nothing.
+/// Section 1 plays `DUNGEON` with one gallery per room, and section 2's second room weighs nothing.
 fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     let section = FleurFairDungeonRow {
         id: 20031,
@@ -837,6 +845,7 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         ..section.clone()
     };
     let sections = vec![section, weightless_room];
+
     ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", sections).unwrap()
 }
 
@@ -852,10 +861,11 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
         row(19, FLEUR_GROUPS[1]),
         row(18, ""),
     ];
+
     ResourceTable::from_rows("ActivityAbilityGroupExcelConfigData.json", rows).unwrap()
 }
 
-/// `DUNGEON` plays map 1, entrances 1 and 2 and exit 3; gears 1 and 2 are `IRODORI_TOWERS`.
+/// `DUNGEON` plays map 1 with entrances 1 and 2 and exit 3, and gears 1 and 2 are `IRODORI_TOWERS`.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -867,6 +877,7 @@ fn irodori_chess() -> IrodoriChessTables {
         all_gear_limits: Some(14),
         ..IrodoriChessMapRow::default()
     };
+
     let gear = |gear_id, gadget_id| IrodoriChessGearRow {
         gear_id,
         gadget_id,
@@ -875,6 +886,7 @@ fn irodori_chess() -> IrodoriChessTables {
         demolition_refund: Some(40),
         ..IrodoriChessGearRow::default()
     };
+
     let gears = vec![gear(1, IRODORI_TOWERS[0]), gear(2, IRODORI_TOWERS[1])];
     let card = |card_id, effect_type, effect_param1, target_param_list| IrodoriChessCardRow {
         card_id,
@@ -886,6 +898,7 @@ fn irodori_chess() -> IrodoriChessTables {
         },
         ..IrodoriChessCardRow::default()
     };
+
     let cards = vec![
         card(
             IRODORI_GEAR_NUM_CARD,
@@ -900,6 +913,7 @@ fn irodori_chess() -> IrodoriChessTables {
             Vec::new(),
         ),
     ];
+
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
         gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", gears).unwrap(),
@@ -922,10 +936,7 @@ fn scene_play() -> MpPlayGroupRow {
         single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
         is_direct_to_bag: true,
         reward_vec: SCENE_PLAY_DROPS
-            .map(|drop_id| MpPlayReward {
-                drop_id: DropId(drop_id),
-                reward_preview: 0,
-            })
+            .map(|drop_id| MpPlayReward { drop_id: DropId(drop_id), reward_preview: 0 })
             .to_vec(),
         ability_group_list: vec![1, 2, 3],
         server_lua_call_group_list: vec![CONTROL_GROUP],
@@ -992,6 +1003,7 @@ fn gadget_rows(seal: GadgetRow) -> Vec<GadgetRow> {
         gadget_type: gadget_type.to_owned(),
         ..GadgetRow::default()
     };
+
     let towers = [
         CHESS_TOWER,
         CHESS_ROTATING_TOWER,
@@ -1000,6 +1012,7 @@ fn gadget_rows(seal: GadgetRow) -> Vec<GadgetRow> {
     ];
     let mut rows = vec![seal, row(FOUNDATION_GADGET, "Foundation")];
     rows.extend(towers.map(|tower| row(tower, "Gear")));
+
     rows
 }
 
@@ -1009,6 +1022,7 @@ fn pack() -> ResourcePack {
         gadget_type: "SealGadget".to_owned(),
         ..GadgetRow::default()
     };
+
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables {
@@ -1016,6 +1030,7 @@ fn pack() -> ResourcePack {
         ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
+
     pack.set_activity(ActivityTables {
         char_amusement: char_amusement(),
         hide_and_seek: hide_and_seek(),
@@ -1029,36 +1044,40 @@ fn pack() -> ResourcePack {
         vintage_hunting_monsters: vintage_hunting_monsters(),
         mechanicus_map_points: ResourceTable::from_rows(
             "MechanicusMapPointExcelConfigData.json",
-            vec![MechanicusMapPointRow {
-                id: MECHANICUS_POINT,
-            }],
+            vec![MechanicusMapPointRow { id: MECHANICUS_POINT }],
         )
         .unwrap(),
         ..ActivityTables::default()
     });
+
     pack.set_weapon(WeaponTables::default());
     let chess_params = ConstValueRow {
         name: "CONST_VALUE_CHESS_PARAMS".to_owned(),
         value: vec!["0.6".to_owned()],
     };
+
     let chess_cards = ConstValueRow {
         name: "CONST_VALUE_CHESS_CARD_CONFIG".to_owned(),
         value: ["0.5", "0", "1:0,1:3"].map(str::to_owned).to_vec(),
     };
+
     let rotation = ConstValueRow {
         name: "CONST_VALUE_MECHANICUS_ROTATION_PARAM".to_owned(),
         value: ["180", "90", "-180", "90"].map(str::to_owned).to_vec(),
     };
+
     let consts = vec![chess_params, chess_cards, rotation];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", consts).unwrap(),
         ..ItemTables::default()
     });
+
     pack.set_scene(scene_tables());
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadget_rows(seal)).unwrap(),
         ..GadgetTables::default()
     });
+
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
@@ -1068,6 +1087,7 @@ fn pack() -> ResourcePack {
         dungeon_type: "DUNGEON_CHAR_AMUSEMENT".to_owned(),
         ..DungeonRow::default()
     };
+
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
@@ -1095,10 +1115,13 @@ fn pack() -> ResourcePack {
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
-/// How block 1 lists group 9; a `dynamic_load` group loads only while registered.
+/// How block 1 lists group 9.
+///
+/// A `dynamic_load` group loads only while registered.
 #[derive(Clone, Copy)]
 enum ControlGroupEntry {
     Static,
@@ -1129,6 +1152,7 @@ fn sources(entry: ControlGroupEntry) -> Vec<(String, Vec<u8>)> {
         ControlGroupEntry::Dynamic => ("x = 10, y = 0, z = 10", ", dynamic_load = true"),
         ControlGroupEntry::DistantDynamic => ("x = 1900, y = 0, z = 1900", ", dynamic_load = true"),
     };
+
     let files = [
         (
             format!("Scene/{scene}/scene{scene}.lua"),
@@ -1147,6 +1171,7 @@ fn sources(entry: ControlGroupEntry) -> Vec<(String, Vec<u8>)> {
             "replacements = {}".to_owned(),
         ),
     ];
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -1195,12 +1220,14 @@ impl Harness {
             ]
             .concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         // No unload pass mid-test: it would drop the control group the harness loaded by hand.
         let config = GroupLoadConfig {
             pass_every: Duration::from_secs(3600),
             ..GroupLoadConfig::default()
         };
+
         let scripts = load_scene_scripts(
             &mut startup,
             &[BIG_WORLD],
@@ -1208,10 +1235,7 @@ impl Harness {
             &vision_table(),
             &config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1222,6 +1246,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layouts = [(BIG_WORLD, layout()), (OTHER_SCENE, layout())];
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
@@ -1232,20 +1257,21 @@ impl Harness {
             world.insert_resource(Sequence::default());
             world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness.restore(OWNER, WorldRole::Owner);
         harness.give_avatar(OWNER);
         let player = harness.player(OWNER);
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut harness.world, player, login).unwrap();
         harness.arrive(OWNER);
+
         harness
     }
 
@@ -1265,15 +1291,15 @@ impl Harness {
         self.give_avatar(uid);
         let player = self.player(uid);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: BIG_WORLD,
-            },
+            dest: TransferDest::Born { scene_id: BIG_WORLD },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut self.world, player, arrival).unwrap();
         self.arrive(uid);
         set_mode(&mut self.world, WorldMode::Multi);
+
         player
     }
 
@@ -1293,6 +1319,7 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         let mut entry = self.world.entity_mut(avatar);
         let mut props = FightProps::default();
         {
@@ -1301,19 +1328,17 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000001),
-            },
+            Avatar { avatar_id: AvatarId(10000001) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,
             HpGuards::default(),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            current: avatar,
-            avatars: vec![avatar],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
     }
 
     pub fn player(&self, uid: Uid) -> Entity {
@@ -1335,24 +1360,28 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         let ready: EnterSceneReadyRsp = self.request(uid, ready);
         assert_eq!(ready.retcode, 0);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         let init: SceneInitFinishRsp = self.request(uid, init);
         assert_eq!(init.retcode, 0);
         let done = EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         let done: EnterSceneDoneRsp = self.request(uid, done);
         assert_eq!(done.retcode, 0);
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         let post: PostEnterSceneRsp = self.request(uid, post);
         assert_eq!(post.retcode, 0);
     }
@@ -1382,6 +1411,7 @@ impl Harness {
         let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
             panic!("no notify handler for {:?}", M::KIND);
         };
+
         handler(&mut self.world, &ctx, message.into());
         self.settle();
     }
@@ -1393,8 +1423,10 @@ impl Harness {
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 
@@ -1427,8 +1459,10 @@ impl Harness {
         if let Some(group) = open_shen_world_group::find_group(&self.world, scene, CONTROL_GROUP) {
             return group;
         }
+
         let group = load_group(&mut self.world, scene, CONTROL_GROUP, GroupOrigin::Block).unwrap();
         self.settle();
+
         group
     }
 
@@ -1480,6 +1514,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {

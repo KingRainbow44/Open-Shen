@@ -5,14 +5,16 @@ use super::equipment::{Reliquary, Weapon};
 use super::stacks::ItemStacks;
 use super::{ItemClass, classify};
 
-/// Soft limits gate the bag checks and the bag screen; past the hard limit a grant loses items.
+/// Soft limits gate the bag checks and the bag screen.
+///
+/// Past the hard limit a grant loses items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
     pub soft: u32,
     pub hard: u32,
 }
 
-/// Material and furniture limits count kinds; weapon and artifact limits count pieces.
+/// Material and furniture limits count kinds, while weapon and artifact limits count pieces.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BagLimits {
     pub weapons: Limit,
@@ -37,7 +39,7 @@ impl Default for BagLimits {
     }
 }
 
-/// `[game.player.bag]`; a store set here replaces the pack's limit for it.
+/// `[game.player.bag]`, where a store set here replaces the pack's limit for it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BagOverrides {
     pub weapons: Option<Limit>,
@@ -46,7 +48,7 @@ pub struct BagOverrides {
     pub furniture_kinds: Option<Limit>,
 }
 
-/// Official `getLegendaryKeyLimit`; the 7.2 client has no such constant, so it is a setting.
+/// The 7.2 client has no such constant, so it is a setting.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LegendaryKeyLimit(pub u32);
 
@@ -90,7 +92,9 @@ impl BagLimits {
         }
     }
 
-    /// The kind limit of a stack class; `None` for currencies, applied items and equipment.
+    /// The kind limit of a stack class.
+    ///
+    /// `None` for currencies, applied items and equipment.
     pub(super) fn kinds(&self, class: ItemClass) -> Option<Limit> {
         match class {
             ItemClass::Material => Some(self.material_kinds),
@@ -118,7 +122,7 @@ fn child_count<C: Component>(world: &World, player: Entity) -> u32 {
     u32::try_from(children).unwrap_or(u32::MAX)
 }
 
-/// Official `getTotalMaterialNum` and its furniture twin: never the currencies kept beside them.
+/// Material and furniture totals: never the currencies kept beside them.
 pub(super) fn stack_kinds(
     world: &World,
     player: Entity,
@@ -132,6 +136,7 @@ pub(super) fn stack_kinds(
         .iter()
         .filter(|(id, _)| classify(pack, *id) == Some(class))
         .count();
+
     u32::try_from(kinds).unwrap_or(u32::MAX)
 }
 
@@ -150,6 +155,7 @@ mod tests {
             furniture_kinds: limit(2600, 3000),
             weight: 30_000,
         };
+
         assert_eq!(BagLimits::default(), expected);
 
         let harness = Harness::spawned();
@@ -168,11 +174,13 @@ mod tests {
             furniture_kinds: Some(small),
             ..BagOverrides::default()
         };
+
         let expected = BagLimits {
             relics: small,
             furniture_kinds: small,
             ..BagLimits::default()
         };
+
         assert_eq!(BagLimits::default().overridden(&overrides), expected);
         let none = BagOverrides::default();
         assert_eq!(BagLimits::default().overridden(&none), BagLimits::default());

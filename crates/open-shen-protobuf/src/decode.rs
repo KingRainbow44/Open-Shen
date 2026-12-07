@@ -10,11 +10,7 @@ pub struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub fn new(buf: &'a [u8]) -> Self {
-        Self {
-            buf,
-            pos: 0,
-            depth: 0,
-        }
+        Self { buf, pos: 0, depth: 0 }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -25,7 +21,9 @@ impl<'a> Reader<'a> {
         self.pos
     }
 
-    /// The unread rest of the buffer; a payload decodes from it at its nested reader's depth.
+    /// The unread rest of the buffer.
+    ///
+    /// A payload decodes from it at its nested reader's depth.
     pub fn remaining(&self) -> &'a [u8] {
         &self.buf[self.pos.min(self.buf.len())..]
     }
@@ -38,15 +36,13 @@ impl<'a> Reader<'a> {
         if field == 0 || field > u64::from(MAX_FIELD_NUMBER) {
             return Err(DecodeError::InvalidFieldNumber { offset });
         }
+
         let bits = (raw & 7) as u8;
         match WireType::from_bits(bits) {
-            None => Err(DecodeError::InvalidWireType {
-                wire_type: bits,
-                offset,
-            }),
-            Some(WireType::StartGroup | WireType::EndGroup) => Err(DecodeError::Group {
-                field: field as u32,
-            }),
+            None => Err(DecodeError::InvalidWireType { wire_type: bits, offset }),
+            Some(WireType::StartGroup | WireType::EndGroup) => {
+                Err(DecodeError::Group { field: field as u32 })
+            }
             Some(_) => Ok(raw as u32),
         }
     }
@@ -58,16 +54,20 @@ impl<'a> Reader<'a> {
             let Some(&byte) = self.buf.get(self.pos) else {
                 return Err(DecodeError::Truncated { offset });
             };
+
             self.pos += 1;
             // The tenth byte holds bit 63 only; anything more is an eleventh byte or overflow.
             if index == 9 && byte > 0x01 {
                 return Err(DecodeError::VarintOverflow { offset });
             }
+
             value |= u64::from(byte & 0x7f) << (7 * index);
+
             if byte < 0x80 {
                 return Ok(value);
             }
         }
+
         Err(DecodeError::VarintOverflow { offset })
     }
 
@@ -89,6 +89,7 @@ impl<'a> Reader<'a> {
         let offset = self.pos;
         let len = self.read_varint()?;
         let len = usize::try_from(len).map_err(|_| DecodeError::Truncated { offset })?;
+
         self.take(len, offset)
     }
 
@@ -97,29 +98,22 @@ impl<'a> Reader<'a> {
         std::str::from_utf8(bytes).map_err(|_| DecodeError::InvalidUtf8 { field })
     }
 
-    /// Length-delimited sub-reader one level deeper; fails past RECURSION_LIMIT.
+    /// Length-delimited sub-reader one level deeper.
+    ///
+    /// Fails past RECURSION_LIMIT.
     pub fn nested(&mut self) -> Result<Reader<'a>, DecodeError> {
         if self.depth >= RECURSION_LIMIT {
-            return Err(DecodeError::RecursionLimit {
-                limit: RECURSION_LIMIT,
-            });
+            return Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT });
         }
         let buf = self.read_bytes()?;
-        Ok(Reader {
-            buf,
-            pos: 0,
-            depth: self.depth + 1,
-        })
+
+        Ok(Reader { buf, pos: 0, depth: self.depth + 1 })
     }
 
     /// Length-delimited sub-reader at the same depth, for packed repeated scalars.
     pub fn packed(&mut self) -> Result<Reader<'a>, DecodeError> {
         let buf = self.read_bytes()?;
-        Ok(Reader {
-            buf,
-            pos: 0,
-            depth: self.depth,
-        })
+        Ok(Reader { buf, pos: 0, depth: self.depth })
     }
 
     pub fn skip(&mut self, tag: u32) -> Result<(), DecodeError> {
@@ -128,10 +122,8 @@ impl<'a> Reader<'a> {
 
     pub fn read_unknown(&mut self, tag: u32, into: &mut UnknownFields) -> Result<(), DecodeError> {
         let value = self.read_value(tag)?;
-        into.push(UnknownField {
-            field: wire::tag_field(tag),
-            value,
-        });
+        into.push(UnknownField { field: wire::tag_field(tag), value });
+
         Ok(())
     }
 
@@ -144,13 +136,10 @@ impl<'a> Reader<'a> {
                 .read_bytes()
                 .map(|bytes| UnknownValue::LengthDelimited(bytes.to_vec())),
             Some(WireType::Fixed32) => self.read_fixed32().map(UnknownValue::Fixed32),
-            Some(WireType::StartGroup | WireType::EndGroup) => Err(DecodeError::Group {
-                field: wire::tag_field(tag),
-            }),
-            None => Err(DecodeError::InvalidWireType {
-                wire_type: bits,
-                offset: self.pos,
-            }),
+            Some(WireType::StartGroup | WireType::EndGroup) => {
+                Err(DecodeError::Group { field: wire::tag_field(tag) })
+            }
+            None => Err(DecodeError::InvalidWireType { wire_type: bits, offset: self.pos }),
         }
     }
 
@@ -162,8 +151,10 @@ impl<'a> Reader<'a> {
         let Some(end) = end else {
             return Err(DecodeError::Truncated { offset });
         };
+
         let bytes = &self.buf[self.pos..end];
         self.pos = end;
+
         Ok(bytes)
     }
 }
@@ -181,6 +172,7 @@ mod tests {
             put_bytes(&mut outer, &message);
             message = outer;
         }
+
         message
     }
 
@@ -191,11 +183,13 @@ mod tests {
             pos: reader.pos,
             depth: reader.depth,
         };
+
         while !current.is_empty() {
             current.read_tag()?;
             current = current.nested()?;
             levels += 1;
         }
+
         Ok(levels)
     }
 
@@ -253,10 +247,7 @@ mod tests {
         );
         assert_eq!(
             Reader::new(&[0x0e]).read_tag(),
-            Err(DecodeError::InvalidWireType {
-                wire_type: 6,
-                offset: 0
-            })
+            Err(DecodeError::InvalidWireType { wire_type: 6, offset: 0 })
         );
     }
 
@@ -283,9 +274,7 @@ mod tests {
         let past_limit = wrap(RECURSION_LIMIT + 1);
         assert_eq!(
             descend(&mut Reader::new(&past_limit)),
-            Err(DecodeError::RecursionLimit {
-                limit: RECURSION_LIMIT
-            })
+            Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT })
         );
     }
 

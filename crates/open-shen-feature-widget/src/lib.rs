@@ -32,17 +32,13 @@ use open_shen_types::{ItemId, Uid};
 
 use crate::use_plan::WidgetEffect;
 
-/// The game's burst ranks; a test pins them to its table.
+/// Login burst ranks, pinned to the rank table by a test.
 const RANK_WIDGET: LoginRank = LoginRank(4000);
 const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-widget",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-widget", api: 1, build };
 
-/// Official `notifyPlayerWidgetInfoToOthers`; the seam sends the other players their copy.
+/// The seam sends the other players their copy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetSlotsChanged {
     pub uid: Uid,
@@ -51,7 +47,7 @@ pub struct WidgetSlotsChanged {
 
 impl Event for WidgetSlotsChanged {}
 
-/// Official light stone `onSetActionPanel` or `onClearActionPanel`, which the seam finishes.
+/// Light stone set or clear of the action panel, which the seam finishes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LightStoneSlotChanged {
     pub uid: Uid,
@@ -70,7 +66,9 @@ pub struct ApplyWidgetEffect {
 
 impl Intent for ApplyWidgetEffect {}
 
-/// The expiry timer dropped some of the player's anchor points; the seam takes their gadgets.
+/// The expiry timer dropped some of the player's anchor points.
+///
+/// The seam takes their gadgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnchorPointsExpired {
     pub uid: Uid,
@@ -107,7 +105,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
 }
 
-/// `AllWidgetDataNotify`, then official `PlayerMiracleRingComp::notifyAllData`.
+/// `AllWidgetDataNotify`, then the miracle ring's all-data notify.
 fn notify_all(world: &mut World, player: Entity) {
     handlers::notify_all(world, player);
     miracle_ring::notify_all(world, player);
@@ -127,7 +125,6 @@ mod tests {
     #[test]
     fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         for (name, rank) in [
             ("RANK_WIDGET", RANK_WIDGET),
             ("RANK_FIREWORKS", RANK_FIREWORKS),

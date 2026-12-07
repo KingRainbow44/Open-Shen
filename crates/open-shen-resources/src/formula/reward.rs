@@ -1,4 +1,4 @@
-//! Official 3.4 `RewardExcelConfigMgr::getItemParamsByRewardIds` for one reward.
+//! Resolves the items of one reward.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,9 @@ use open_shen_types::{ItemCount, ItemId, RewardId};
 
 use crate::load::ResourcePack;
 
-/// Official's -1 cases; nothing of the reward is granted.
+/// The failure cases.
+///
+/// Nothing of the reward is granted.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RewardError {
     #[error("reward {0} has no row")]
@@ -26,10 +28,9 @@ pub fn items(pack: &ResourcePack, reward: RewardId) -> Result<Vec<ItemCount>, Re
     let mut merged: BTreeMap<ItemId, u32> = BTreeMap::new();
     for line in &row.reward_item_list {
         let count = merged.entry(line.item).or_default();
-        *count = count.checked_add(line.count).ok_or(RewardError::Overflow {
-            reward,
-            item: line.item,
-        })?;
+        *count = count
+            .checked_add(line.count)
+            .ok_or(RewardError::Overflow { reward, item: line.item })?;
     }
 
     Ok(merged
@@ -46,10 +47,7 @@ mod tests {
     use crate::table::Table;
 
     fn line(item: u32, count: u32) -> ItemCount {
-        ItemCount {
-            item: ItemId(item),
-            count,
-        }
+        ItemCount { item: ItemId(item), count }
     }
 
     fn pack(rows: Vec<RewardRow>) -> ResourcePack {
@@ -58,6 +56,7 @@ mod tests {
             rewards: Table::from_rows("rewards", rows).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -86,10 +85,7 @@ mod tests {
         );
         assert_eq!(
             items(&pack, RewardId(1)),
-            Err(RewardError::Overflow {
-                reward: RewardId(1),
-                item: ItemId(202)
-            })
+            Err(RewardError::Overflow { reward: RewardId(1), item: ItemId(202) })
         );
     }
 }

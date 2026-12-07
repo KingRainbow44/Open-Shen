@@ -652,7 +652,7 @@ pub fn settle_search(world: &mut World, player: Entity, found: SkyCrystalFound)
   `the_light_stone_group_is_on_only_while_slotted_with_its_play_enabled`,
   `a_slotted_light_stone_gets_its_group_back_when_the_player_spawns` (`slot.rs`),
   `the_light_stone_entering_or_leaving_quick_use_tells_the_seam` (`slot.rs`),
-  `a_light_stone_charge_is_refused_in_official_order`,
+  `a_light_stone_charge_is_refused_in_a_fixed_check_order`,
   `a_charge_leaves_the_truncated_energy_less_the_cost`,
   `a_find_stores_the_hint_and_answers_its_data`,
   `a_standing_hint_answers_hint_already_exist_and_keeps_it`,
@@ -1096,7 +1096,7 @@ Unit tests:
   `the_attach_avatar_slot_adds_and_removes_its_ability_group`,
   `a_feather_or_trigger_carries_its_ability_group_in_quick_use`,
   `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`,
-  `the_slot_list_names_both_slots_in_official_order`,
+  `the_slot_list_names_both_slots_in_order`,
   `a_slotted_generator_gets_its_group_back_when_the_player_spawns`,
   `a_slotted_feather_gets_its_group_back_with_the_seelie_when_the_player_spawns`.
 - `cooldown.rs`: `a_group_cooldown_blocks_every_widget_of_the_group`,
@@ -1160,7 +1160,7 @@ Unit tests:
   `the_nearest_point_past_the_nearby_radius_is_found`,
   `the_hint_centre_lands_within_half_the_hint_radius`,
   `every_point_is_got_only_against_the_main_world_count`,
-  `the_treasure_detector_is_refused_in_official_order`.
+  `the_treasure_detector_is_refused_in_check_order`.
 - Game `seam/widget/treasure_detector.rs`:
   `a_found_spot_s_entity_reaches_the_scene_and_dies_with_its_timer`,
   `a_new_use_kills_the_last_entity_and_its_timer`,
@@ -1761,7 +1761,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     called from the seam's `widget/detect.rs` (`search_treasure`), with tests
     `the_detector_finds_a_spot_in_range_and_marks_the_region`,
     `the_detector_answers_far_away_not_found_and_finished_today` and
-    `the_treasure_detector_is_refused_in_official_order` (FEA-205).
+    `the_treasure_detector_is_refused_in_check_order` (FEA-205).
   - STALE, the treasure spot answer: the detection answers inside the quick use, so the
     `on_treasure_spots` call and the `WidgetTreasureSpots` event of the design are not meant any
     more; ticked as covered by FEA-205.
@@ -1953,8 +1953,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     `ConfigWidgetBackground`; `IJBCBPNOOIB` extends the base class with one field of its own.
     They stay without a kind: the 3.4 server builds a widget only for an exact registered class.
   - The live pack now resolves 89 of 104 widgets. Tests seen failing first:
-    `the_runtime_read_types_take_their_official_class_kind`,
-    `a_class_official_builds_no_widget_for_has_no_kind` and the pack test
+    `the_runtime_read_types_take_their_class_kind`,
+    `a_class_that_builds_no_widget_has_no_kind` and the pack test
     `the_recovered_and_legacy_names_resolve_89_of_the_7_2_widgets`. In-game: FEA-201's check
     reworded for 220065, not run.
 - [12-04-2026] (02:47:15) On `fix/game-sorush-and-airflow` (B-36, QST-171), client recovery by

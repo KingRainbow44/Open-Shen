@@ -12,10 +12,10 @@ use tracing::debug;
 use super::audit::{AuditCallout, post};
 use crate::save::offline::OfflineOpRejected;
 
-/// Official `AVATAR_RENAME_AUDIT_SOURCE_ITEM`, the only source that parks a rename here.
+/// The only rename source that parks a rename here.
 const SOURCE_ITEM: u32 = 1;
 
-/// One parked item rename, as official `asyncAvatarRenameAuditRequest` posts it.
+/// One parked item rename.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RenameAuditRequest {
     pub uid: Uid,
@@ -27,7 +27,7 @@ pub(crate) struct RenameAuditRequest {
     pub auto_fail_at: UnixMillis,
 }
 
-/// Official `AvatarRenameAuditData`, printed with its proto field names.
+/// The callout's JSON body, keyed by the audit service's proto field names.
 #[derive(Debug, Serialize)]
 struct RenameAuditBody<'a> {
     aid: String,
@@ -74,10 +74,8 @@ fn body<'a>(callout: &'a AuditCallout, request: &'a RenameAuditRequest) -> Renam
             auto_fail_secs,
         }],
     };
-    let aux = |name, value: &str| AuxField {
-        name,
-        value: value.to_owned(),
-    };
+
+    let aux = |name, value: &str| AuxField { name, value: value.to_owned() };
 
     RenameAuditBody {
         entity_id: format!("{}_{uid}_{rename_id}", request.region),
@@ -99,7 +97,9 @@ fn body<'a>(callout: &'a AuditCallout, request: &'a RenameAuditRequest) -> Renam
     }
 }
 
-/// Posts a parked rename; the verdict comes back as the `AvatarRenameAuditResult` offline op.
+/// Posts a parked rename.
+///
+/// The verdict comes back as the `AvatarRenameAuditResult` offline op.
 pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &RenameAuditRequest) {
     let Some(url) = &callout.url else {
         debug!(
@@ -108,11 +108,14 @@ pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &Rena
         );
         return;
     };
+
     let body = body(callout, request);
     let _ = post(http, url, callout.timeout, "ItemRename", request.uid, &body).await;
 }
 
-/// The `AvatarRenameAuditResult` offline op; a verdict that changed nothing parks with why.
+/// Applies the `AvatarRenameAuditResult` offline op.
+///
+/// A verdict that changed nothing parks with why.
 pub(crate) fn on_rename_audit_result(
     world: &mut World,
     player: Entity,
@@ -121,14 +124,18 @@ pub(crate) fn on_rename_audit_result(
     let Some(offline_op::Op::AvatarRenameAuditResult(verdict)) = &op.op else {
         return Err(OfflineOpRejected("not a rename audit result".to_owned()));
     };
+
     let (rename_id, name, pass) = (verdict.rename_id, &verdict.name, verdict.pass);
 
     let outcome = rename_audit::on_audit_result(world, player, rename_id, name, pass);
     debug!("rename {rename_id} verdict pass={pass} for {player}: {outcome:?}");
+
     verdict_applied(rename_id, name, outcome)
 }
 
-/// The `ResetAvatarRename` offline op; a reset that cleared nothing parks with why.
+/// Applies the `ResetAvatarRename` offline op.
+///
+/// A reset that cleared nothing parks with why.
 pub(crate) fn on_reset_avatar_rename(
     world: &mut World,
     player: Entity,
@@ -137,13 +144,16 @@ pub(crate) fn on_reset_avatar_rename(
     let Some(offline_op::Op::ResetAvatarRename(reset)) = &op.op else {
         return Err(OfflineOpRejected("not a rename reset".to_owned()));
     };
+
     let Some(reason) = reset_reason(reset.reason) else {
         let reason = format!("rename reset reason {} is unknown", reset.reason.0);
         return Err(OfflineOpRejected(reason));
     };
+
     let avatar = AvatarId(reset.avatar_id);
 
     let outcome = rename_audit::reset(world, player, avatar, reason);
+
     reset_applied(avatar, outcome)
 }
 
@@ -246,11 +256,12 @@ mod tests {
                 { "name": "lang", "value": "en" }
             ]
         });
+
         assert_eq!(json, expected);
     }
 
     #[test]
-    fn each_reset_reason_maps_to_official_and_an_unknown_one_is_refused() {
+    fn each_reset_reason_maps_to_its_own_and_an_unknown_one_is_refused() {
         let reasons = [
             (ResetAvatarRenameReason::NONE, ResetReason::None),
             (
@@ -308,24 +319,24 @@ mod tests {
             rename_item_id: ItemId(1301),
             ..AvatarRenameRow::default()
         };
+
         let mut pack = test_pack();
         pack.set_avatar(AvatarTables {
             renames: Table::from_rows("renames", vec![row]).unwrap(),
             ..AvatarTables::default()
         });
+
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
         world.init_resource::<Outbox>();
         world.insert_resource(GameData(Arc::new(pack)));
         let player = spawn_player(&mut world, Uid(10001)).unwrap();
+
         (world, player)
     }
 
     fn op(op: offline_op::Op) -> OfflineOp {
-        OfflineOp {
-            op: Some(op),
-            ..OfflineOp::default()
-        }
+        OfflineOp { op: Some(op), ..OfflineOp::default() }
     }
 
     #[test]
@@ -345,6 +356,7 @@ mod tests {
                 ..ResetAvatarRename::default()
             }))
         };
+
         rename_by_quest(&mut world, player, AvatarId(10_000_075), "Kuni");
 
         let verdict = on_rename_audit_result(&mut world, player, &unknown_row);

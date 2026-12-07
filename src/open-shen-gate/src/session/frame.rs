@@ -30,46 +30,50 @@ pub(crate) enum FrameError {
 }
 
 impl<'a> Frame<'a> {
-    /// One KCP message is exactly one frame; trailing bytes are a `Length` error.
+    /// One KCP message is exactly one frame.
+    ///
+    /// Trailing bytes are a `Length` error.
     pub fn parse(message: &'a [u8], limits: &LimitsConfig) -> Result<Self, FrameError> {
         if message.len() < FRAME_OVERHEAD {
             return Err(FrameError::TooShort(message.len()));
         }
+
         let word = |at: usize| u16::from_be_bytes([message[at], message[at + 1]]);
         let head_magic = word(0);
         if head_magic != HEAD_MAGIC {
             return Err(FrameError::HeadMagic(head_magic));
         }
+
         let head_len = word(4);
         if usize::from(head_len) > limits.max_head_bytes {
             return Err(FrameError::HeadTooLarge(head_len));
         }
+
         let body_len = u32::from_be_bytes([message[6], message[7], message[8], message[9]]);
         // u64: a u32 body length plus the rest wraps a 32-bit usize.
         let declared = FRAME_OVERHEAD as u64 + u64::from(head_len) + u64::from(body_len);
         if declared != message.len() as u64 {
-            return Err(FrameError::Length {
-                declared,
-                actual: message.len(),
-            });
+            return Err(FrameError::Length { declared, actual: message.len() });
         }
+
         let tail_magic = word(message.len() - 2);
         if tail_magic != TAIL_MAGIC {
             return Err(FrameError::TailMagic(tail_magic));
         }
+
         let (head, rest) = message[10..message.len() - 2].split_at(usize::from(head_len));
-        Ok(Self {
-            cmd_id: CmdId(word(2)),
-            head,
-            body: rest,
-        })
+
+        Ok(Self { cmd_id: CmdId(word(2)), head, body: rest })
     }
 }
 
-/// `head` must fit a `u16` and `body` a `u32`; the encoders never come near either.
+/// `head` must fit a `u16` and `body` a `u32`.
+///
+/// The encoders never come near either.
 pub(crate) fn write_frame(cmd_id: CmdId, head: &[u8], body: &[u8], out: &mut Vec<u8>) {
     let head_len = u16::try_from(head.len()).expect("a PacketHead is a few dozen bytes");
     let body_len = u32::try_from(body.len()).expect("KCP caps a message far below 4 GiB");
+
     out.reserve(FRAME_OVERHEAD + head.len() + body.len());
     out.extend_from_slice(&HEAD_MAGIC.to_be_bytes());
     out.extend_from_slice(&cmd_id.0.to_be_bytes());
@@ -138,10 +142,7 @@ mod tests {
     fn parse_rejects_trailing_bytes() {
         let mut bytes = GOLDEN.to_vec();
         bytes.push(0);
-        let error = FrameError::Length {
-            declared: 14,
-            actual: 15,
-        };
+        let error = FrameError::Length { declared: 14, actual: 15 };
         assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
     }
 
@@ -149,10 +150,7 @@ mod tests {
     fn parse_rejects_a_frame_shorter_than_its_lengths() {
         let mut bytes = GOLDEN;
         bytes[9] = 0x03;
-        let error = FrameError::Length {
-            declared: 15,
-            actual: 14,
-        };
+        let error = FrameError::Length { declared: 15, actual: 14 };
         assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
     }
 
@@ -160,10 +158,7 @@ mod tests {
     fn the_largest_body_length_is_a_length_error_not_an_overflow() {
         let mut bytes = GOLDEN;
         bytes[6..10].copy_from_slice(&u32::MAX.to_be_bytes());
-        let error = FrameError::Length {
-            declared: 12 + u64::from(u32::MAX),
-            actual: 14,
-        };
+        let error = FrameError::Length { declared: 12 + u64::from(u32::MAX), actual: 14 };
         assert_eq!(Frame::parse(&bytes, &limits()), Err(error));
     }
 

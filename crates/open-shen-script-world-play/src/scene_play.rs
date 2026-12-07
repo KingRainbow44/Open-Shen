@@ -1,4 +1,4 @@
-//! The scene play battle calls on world-play's `scene_play`, as official `findScenePlayBattlePtr`.
+//! The scene play battle calls on world-play's `scene_play`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,14 +43,16 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// A battle official's lookup found: its scene, play and the group the call named.
+/// A battle `find` located: its scene, play and the group the call named.
 struct Found {
     scene: Entity,
     play_id: u32,
     group: Entity,
 }
 
-/// `{ group_id, progress_stage, duration, start_cd, mode }`; a first threshold above 0 gets a 0.
+/// `{ group_id, progress_stage, duration, start_cd, mode }`.
+///
+/// A first threshold above 0 gets a 0.
 fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let found = find(cx, params.get("group_id").unwrap_or_default())?;
     let duration = whole_number(&params, "duration")?;
@@ -64,6 +66,7 @@ fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     if stages[0] != 0 {
         stages.insert(0, 0);
     }
+
     if stages.windows(2).any(|pair| pair[1] <= pair[0]) {
         return Err(bad("progress_stage", "thresholds must rise"));
     }
@@ -78,11 +81,13 @@ fn prestart(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
             .flatten()
             .unwrap_or(0),
     };
+
     scene_play::prestart(cx.world, found.scene, found.play_id, param).map_err(refused)?;
+
     Ok(0)
 }
 
-/// Official `createGeneralRewardGadget`, entry's config only; no item limit or reward point.
+/// Creates the reward gadget from the entry's config only: no item limit, no reward point.
 fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let found = find(cx, params.get("group_id").unwrap_or_default())?;
     let config_id: u32 = params.get("config_id").unwrap_or_default();
@@ -91,9 +96,11 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let Some(row) = data.dungeon().mp_play_groups.get(entry_id) else {
         return Err(bad("group_id", "the play's entry is not in the pack"));
     };
+
     if row.general_reward_config_id != ConfigId(config_id) {
         return Err(bad("config_id", "not the entry's general reward config"));
     }
+
     if row.is_direct_to_bag {
         return Ok(0);
     }
@@ -107,13 +114,16 @@ fn create_reward(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
         resin: row.resin_cost,
         ..GeneralReward::for_players(RewardId(0), players)
     };
+
     let config = ConfigId(config_id);
     spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward)?;
 
     Ok(0)
 }
 
-/// Each world player's column at its own world level; a player past the columns gets none.
+/// Each world player's column at its own world level.
+///
+/// A player past the columns gets none.
 fn player_drops(
     world: &World,
     column_drop: impl Fn(u32) -> Option<DropId>,
@@ -124,11 +134,13 @@ fn player_drops(
         let Some(drop_id) = column_drop(level) else {
             continue;
         };
+
         let drop = RewardDrop {
             drop_id: drop_id.0,
             drop_num: 1,
             ..RewardDrop::default()
         };
+
         drops.insert(uid, drop);
     }
 
@@ -138,6 +150,7 @@ fn player_drops(
 fn fail(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let found = find(cx, group_id)?;
     scene_play::fail(cx.world, found.scene, found.play_id).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -149,12 +162,14 @@ fn progress(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
 fn stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let found = find(cx, group_id)?;
     let battle = battle_of(cx, &found)?;
+
     Ok(battle.param.stage(battle.progress))
 }
 
 fn stage_begin(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let found = find(cx, group_id)?;
     let battle = battle_of(cx, &found)?;
+
     Ok(battle.param.stage_begin(battle.progress))
 }
 
@@ -168,7 +183,7 @@ fn host_uid(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
     Ok(OrZero(battle_of(cx, &found)?.owner.0.into()))
 }
 
-/// Official takes a whole number; `BigAster.lua` adds a float, read as one and cut toward 0.
+/// `BigAster.lua` adds a float, which is cut toward 0 to a whole number.
 fn add_progress(
     cx: &mut ScriptCx,
     (group_id, add_progress): (u32, f64),
@@ -182,7 +197,9 @@ fn add_progress(
     } else {
         scene_play::sub_progress(cx.world, found.scene, found.play_id, amount)
     };
+
     moved.map_err(refused)?;
+
     Ok(0)
 }
 
@@ -201,13 +218,14 @@ fn set_uid_value(
     let found = find(cx, group_id)?;
     scene_play::set_uid_value(cx.world, found.scene, found.play_id, Uid(uid), &key, value)
         .map_err(refused)?;
+
     Ok(0)
 }
 
 /// `(group_id, config_id, {uid}, op, param_str, {param}, {target}, param_index, param_duration)`.
 type UidOpArguments = (u32, u32, Value, u32, String, Value, Value, u32, u32);
 
-/// The lists are read before the battle is looked up, as official.
+/// Runs a uid op on the play's battle, failing on a bad list before the battle is looked up.
 fn uid_op(cx: &mut ScriptCx, arguments: UidOpArguments) -> Result<i64, ScriptError> {
     let (group_id, config_id, uids, op, param_str, params, targets, index, duration) = arguments;
     let uids = whole_list(&uids)
@@ -227,7 +245,9 @@ fn uid_op(cx: &mut ScriptCx, arguments: UidOpArguments) -> Result<i64, ScriptErr
         index,
         duration,
     };
+
     scene_play::uid_op(cx.world, found.scene, found.play_id, found.group, op).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -239,15 +259,17 @@ fn set_team_entity_gadget(
     let (scene, play_id) = (found.scene, found.play_id);
     scene_play::set_team_entity_gadget(cx.world, scene, play_id, GadgetId(gadget_id))
         .map_err(refused)?;
+
     Ok(0)
 }
 
-/// Official `findScenePlayBattlePtr`: the group (0 the frame's), the owner here, its play's battle.
+/// The scene play battle of `group_id` (0 is the frame's group), run for the world's owner.
 fn find(cx: &mut ScriptCx, group_id: u32) -> Result<Found, ScriptError> {
     let named = match group_id {
         0 => cx.frame.group_id,
         other => GroupId(other),
     };
+
     let group = cx
         .load_group_or_own(GroupId(group_id))
         .map_err(|_| no_battle(named))?;
@@ -259,18 +281,16 @@ fn find(cx: &mut ScriptCx, group_id: u32) -> Result<Found, ScriptError> {
     {
         return Err(no_battle(named));
     }
+
     let data = &cx.world.resource::<GameData>().0;
     let entry = data.dungeon().mp_play_entry_of_group(named);
     let Some(play_id) = entry.map(|entry| entry.play_id) else {
         return Err(no_battle(named));
     };
 
-    let found = Found {
-        scene: cx.frame.scene,
-        play_id,
-        group,
-    };
+    let found = Found { scene: cx.frame.scene, play_id, group };
     battle_of(cx, &found)?;
+
     Ok(found)
 }
 
@@ -292,7 +312,7 @@ fn refused(error: PlayError) -> ScriptError {
     bad_owned("group_id", error.to_string())
 }
 
-/// Official `getTableValue`: a missing or non-number key fails the call.
+/// A missing or non-number key fails the call.
 fn whole_number(params: &Table, key: &'static str) -> Result<u32, ScriptError> {
     match params.get::<Option<u32>>(key) {
         Ok(Some(value)) => Ok(value),
@@ -300,7 +320,7 @@ fn whole_number(params: &Table, key: &'static str) -> Result<u32, ScriptError> {
     }
 }
 
-/// Official `getTableValueAsVector`: a table of whole numbers; anything else fails.
+/// A table of whole numbers, and anything else is `None`.
 fn whole_list(value: &Value) -> Option<Vec<u32>> {
     let Value::Table(table) = value else {
         return None;
@@ -348,6 +368,7 @@ mod tests {
     fn with_battle(body: &str) -> Harness {
         let mut harness = Harness::new(body);
         enable_battle(&mut harness);
+
         harness
     }
 
@@ -393,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn scene_play_battle_calls_answer_officials_failure_without_a_battle() {
+    fn scene_play_battle_calls_fail_without_a_battle() {
         let mut body = String::new();
         for group in [0, 9, 133_001_413] {
             body += &format!(
@@ -417,6 +438,7 @@ mod tests {
                    {{ group_id = {group}, config_id = 92 }}))\n"
             );
         }
+
         let answers = [
             "-1", "-1", "-1", "-1", "-1", "-1", "-1", "0", "0", "-1", "-1", "-1", "-1", "-1",
         ];
@@ -459,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn prestart_reads_its_table_as_official_and_progress_moves_once_started() {
+    fn prestart_reads_its_table_and_progress_moves_once_started() {
         let body = "Record(context, ScriptLib.PrestartScenePlayBattle(context, \
                 { group_id = 9, progress_stage = { 100, 100 }, duration = 60, start_cd = 0 }))\n\
              Record(context, ScriptLib.PrestartScenePlayBattle(context, \
@@ -550,6 +572,7 @@ mod tests {
         for (player, level) in players {
             harness.world.entity_mut(player).insert(WorldLevel(level));
         }
+
         // Enabled after the guests: a direct battle is interrupted when a second player enters.
         enable_battle(&mut harness);
 
@@ -561,6 +584,7 @@ mod tests {
             drop_num: 1,
             ..RewardDrop::default()
         };
+
         let drops = BTreeMap::from([(OWNER, drop(1)), (GUEST, drop(0))]);
         assert_eq!(reward.player_drops, drops);
         assert_eq!(reward.drop, None);

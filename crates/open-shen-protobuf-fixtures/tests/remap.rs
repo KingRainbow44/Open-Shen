@@ -16,6 +16,7 @@ static TURN: Mutex<()> = Mutex::new(());
 fn turn() -> MutexGuard<'static, ()> {
     let guard = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     Version::V99.clear_remaps();
+
     guard
 }
 
@@ -24,21 +25,15 @@ fn encode(packet: impl Into<Packet>) -> Vec<u8> {
     Version::V99
         .encode(&packet.into(), &mut out)
         .expect("encodes");
+
     out
 }
 
 fn ping(seq: u32) -> PingReq {
-    PingReq {
-        seq,
-        ..PingReq::default()
-    }
+    PingReq { seq, ..PingReq::default() }
 }
 
-const SEQ_TO_20: FieldRemap<'static> = FieldRemap {
-    message: "PingReq",
-    field: "seq",
-    number: 20,
-};
+const SEQ_TO_20: FieldRemap<'static> = FieldRemap { message: "PingReq", field: "seq", number: 20 };
 
 #[test]
 fn remapped_field_is_written_and_read_at_its_new_number() {
@@ -77,10 +72,7 @@ fn field_less_message_stays_compiled_and_empty_under_a_remap() {
     let mut out = Vec::new();
     __codec::encode_empty_info(&EmptyInfo::default(), &mut out);
     let len = __codec::len_empty_info(&EmptyInfo::default());
-    let refused = Version::V99.remap(&[FieldRemap {
-        message: "EmptyInfo",
-        ..SEQ_TO_20
-    }]);
+    let refused = Version::V99.remap(&[FieldRemap { message: "EmptyInfo", ..SEQ_TO_20 }]);
     Version::V99.clear_remaps();
     assert!(out.is_empty());
     assert_eq!(len, 0);
@@ -93,11 +85,7 @@ fn field_less_message_stays_compiled_and_empty_under_a_remap() {
 #[test]
 fn remap_leaves_other_messages_on_the_compiled_path() {
     let _turn = turn();
-    let rsp = PingRsp {
-        retcode: 1,
-        client_time: 2,
-        ..PingRsp::default()
-    };
+    let rsp = PingRsp { retcode: 1, client_time: 2, ..PingRsp::default() };
     let before = encode(rsp.clone());
     Version::V99.remap(&[SEQ_TO_20]).unwrap();
     assert_eq!(encode(rsp), before);
@@ -118,21 +106,12 @@ fn clear_remaps_restores_the_compiled_numbers() {
 #[test]
 fn remap_to_a_number_already_used_in_the_message_is_refused() {
     let _turn = turn();
-    let clash = FieldRemap {
-        number: 9,
-        ..SEQ_TO_20
-    };
+    let clash = FieldRemap { number: 9, ..SEQ_TO_20 };
     assert_eq!(
         Version::V99.remap(&[clash]),
-        Err(RemapError::DuplicateNumber {
-            message: "PingReq".to_owned(),
-            number: 9
-        })
+        Err(RemapError::DuplicateNumber { message: "PingReq".to_owned(), number: 9 })
     );
-    let unknown = FieldRemap {
-        message: "Nope",
-        ..SEQ_TO_20
-    };
+    let unknown = FieldRemap { message: "Nope", ..SEQ_TO_20 };
     assert_eq!(
         Version::V99.remap(&[unknown]),
         Err(RemapError::UnknownMessage("Nope".to_owned()))
@@ -167,6 +146,7 @@ fn remapped_encoder_counts_left_out_ids_and_raw_entries() {
         }],
         ..SceneEntityAppearNotify::default()
     };
+
     Version::V98
         .encode(&appear.into(), &mut Vec::new())
         .unwrap();
@@ -178,11 +158,13 @@ fn remapped_encoder_counts_left_out_ids_and_raw_entries() {
         },
         ..CombatInvokeEntry::default()
     };
+
     let notify = CombatInvocationsNotify {
         invoke_list: vec![from_v99.clone()],
         last: Some(from_v99),
         ..CombatInvocationsNotify::default()
     };
+
     Version::V98
         .encode(&notify.into(), &mut Vec::new())
         .unwrap();

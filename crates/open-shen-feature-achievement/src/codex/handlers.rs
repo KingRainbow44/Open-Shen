@@ -1,5 +1,3 @@
-//! Official `CodexHandler` and `PlayerCodexComp::notifyAllData`.
-
 use std::collections::HashSet;
 
 use open_shen_ecs::prelude::*;
@@ -16,7 +14,9 @@ use super::state::Codex;
 use super::types::CodexType;
 use crate::send_to;
 
-/// A repeated id fails the whole query; an entry not unlocked counts 0 in both lists.
+/// A repeated id fails the whole query.
+///
+/// An entry not unlocked counts 0 in both lists.
 pub(crate) fn on_query_kills(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -24,10 +24,7 @@ pub(crate) fn on_query_kills(
 ) -> QueryCodexMonsterBeKilledNumRsp {
     let mut seen = HashSet::new();
     if !req.codex_id_list.iter().all(|id| seen.insert(*id)) {
-        return QueryCodexMonsterBeKilledNumRsp {
-            retcode: Retcode::FAIL.0,
-            ..Default::default()
-        };
+        return QueryCodexMonsterBeKilledNumRsp { retcode: Retcode::FAIL.0, ..Default::default() };
     }
 
     let codex = world.get::<Codex>(ctx.player).cloned().unwrap_or_default();
@@ -37,6 +34,7 @@ pub(crate) fn on_query_kills(
         .iter()
         .map(|&id| entry_counts(&codex, index, id))
         .unzip();
+
     QueryCodexMonsterBeKilledNumRsp {
         be_killed_num_list: killed,
         be_captured_num_list: captured,
@@ -45,11 +43,14 @@ pub(crate) fn on_query_kills(
     }
 }
 
-/// 3.4's killed and captured counts; a capture entry answers captures in both, a fish one kills.
+/// 3.4's killed and captured counts.
+///
+/// A capture entry answers captures in both, a fish one kills.
 fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) {
     if !codex.is_unlocked(CodexType::Animal, codex_id) {
         return (0, 0);
     }
+
     let killed = codex.killed.get(&codex_id).copied().unwrap_or(0);
     let captured = codex.captured.get(&codex_id).copied().unwrap_or(0);
 
@@ -60,7 +61,9 @@ fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) 
     }
 }
 
-/// The recent tutorial list's length, in the second slot; official's config refuses a 0.
+/// The recent tutorial list's length, in the second slot.
+///
+/// A 0 is refused.
 const CODEX_GUIDE: &str = "CONST_VALUE_CODEX_GUIDE_PAPAM";
 
 /// Echoes each id it newly marks viewed, then reads and pays the tutorials among them.
@@ -77,6 +80,7 @@ pub(crate) fn on_view(world: &mut World, ctx: &HandlerCtx, req: ViewCodexReq) ->
 
     let codex = world.get::<Codex>(ctx.player);
     rsp.recent_viewed_pushtips_list = codex.map(Codex::recent_newest_first).unwrap_or_default();
+
     rsp
 }
 
@@ -98,7 +102,7 @@ fn remember_recent(world: &mut World, player: Entity, codex_ids: &[u32]) {
     }
 }
 
-/// Official `tryReadPushTipsAndTakeReward`: one tip already finished refuses every reward.
+/// One tip already finished refuses every reward.
 fn read_and_reward(world: &mut World, player: Entity, codex_ids: &[u32], rsp: &mut ViewCodexRsp) {
     if codex_ids.is_empty() {
         return;
@@ -129,6 +133,7 @@ fn mark_viewed(world: &mut World, player: Entity, req: ViewCodexReq) -> ViewCode
         let Some(kind) = CodexType::from_code(requested.r#type.0 as u32) else {
             continue;
         };
+
         let data = codex.types.entry(kind).or_default();
         let viewed: Vec<u32> = requested
             .codex_id_list
@@ -142,10 +147,8 @@ fn mark_viewed(world: &mut World, player: Entity, req: ViewCodexReq) -> ViewCode
             ..Default::default()
         });
     }
-    ViewCodexRsp {
-        type_data_list,
-        ..Default::default()
-    }
+
+    ViewCodexRsp { type_data_list, ..Default::default() }
 }
 
 pub(crate) fn on_set_read(
@@ -165,6 +168,7 @@ pub(crate) fn on_set_read(
         }
         false => Retcode::FAIL,
     };
+
     SetCodexPushtipsReadRsp {
         retcode: retcode.0,
         type_id: req.type_id,
@@ -173,7 +177,7 @@ pub(crate) fn on_set_read(
     }
 }
 
-/// Rank 3500: per type the unviewed ids, then the viewed ones, as official.
+/// Rank 3500: per type the unviewed ids, then the viewed ones.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let codex = world.get::<Codex>(player).cloned().unwrap_or_default();
     let index = world.resource::<CodexIndex>();
@@ -186,6 +190,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
                 .iter()
                 .filter(|id| index.knows(kind, **id))
                 .partition(|id| data.viewed.contains(id));
+
             CodexTypeData {
                 r#type: ProtoCodexType(kind.code() as i32),
                 have_viewed_list: [vec![false; unviewed.len()], vec![true; viewed.len()]].concat(),
@@ -204,6 +209,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         last_read_pushtips_type_id: last_read_type,
         ..Default::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -221,11 +227,10 @@ mod tests {
     use crate::testing::{GEM, Harness};
 
     fn query(harness: &mut Harness, ids: &[u32]) -> QueryCodexMonsterBeKilledNumRsp {
-        let req = QueryCodexMonsterBeKilledNumReq {
-            codex_id_list: ids.to_vec(),
-            ..Default::default()
-        };
+        let req =
+            QueryCodexMonsterBeKilledNumReq { codex_id_list: ids.to_vec(), ..Default::default() };
         let ctx = harness.ctx();
+
         harness.run(|world, _| on_query_kills(world, &ctx, req))
     }
 
@@ -238,11 +243,9 @@ mod tests {
     }
 
     fn view(harness: &mut Harness, data: Vec<CodexTypeData>) -> ViewCodexRsp {
-        let req = ViewCodexReq {
-            type_data_list: data,
-            ..Default::default()
-        };
+        let req = ViewCodexReq { type_data_list: data, ..Default::default() };
         let ctx = harness.ctx();
+
         harness.run(|world, _| on_view(world, &ctx, req))
     }
 
@@ -300,9 +303,7 @@ mod tests {
     #[test]
     fn a_repeated_codex_id_fails_the_query() {
         let mut harness = Harness::new();
-
         let rsp = query(&mut harness, &[SLIME_CODEX, SLIME_CODEX]);
-
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert!(rsp.codex_id_list.is_empty());
     }
@@ -332,6 +333,7 @@ mod tests {
         assert_eq!(first.type_data_list[0].codex_id_list, [BIRD_CODEX]);
         assert_eq!(first.type_data_list[0].have_viewed_list, [true]);
         assert_eq!(again.type_data_list[0].codex_id_list, [SLIME_CODEX]);
+
         let codex = harness.world.get::<Codex>(harness.player).unwrap();
         let animal = &codex.types[&CodexType::Animal];
         assert_eq!(animal.viewed.len(), 2);
@@ -431,15 +433,13 @@ mod tests {
         record_in(&mut harness, CodexInput::AnimalSeen { monster_id: BIRD });
         record_in(
             &mut harness,
-            CodexInput::WeaponPromoted {
-                item: SWORD,
-                promote_level: 2,
-            },
+            CodexInput::WeaponPromoted { item: SWORD, promote_level: 2 },
         );
         view(
             &mut harness,
             vec![type_data(ProtoCodexType::ANIMAL, &[SLIME_CODEX])],
         );
+
         let mut codex = harness.world.get_mut::<Codex>(harness.player).unwrap();
         codex
             .types
@@ -454,6 +454,7 @@ mod tests {
 
         let full: Vec<CodexDataFullNotify> = harness.sent_of();
         assert_eq!(full.len(), 1);
+
         let animal = full[0]
             .type_data_list
             .iter()
@@ -461,6 +462,7 @@ mod tests {
             .unwrap();
         assert_eq!(animal.codex_id_list, [BIRD_CODEX, SLIME_CODEX]);
         assert_eq!(animal.have_viewed_list, [false, true]);
+
         let weapon = full[0]
             .type_data_list
             .iter()
@@ -476,12 +478,9 @@ mod tests {
     fn set_read_needs_an_unlocked_push_tip_entry() {
         let mut harness = Harness::new();
         let set = |harness: &mut Harness, codex_id| {
-            let req = SetCodexPushtipsReadReq {
-                type_id: 6,
-                codex_id,
-                ..Default::default()
-            };
+            let req = SetCodexPushtipsReadReq { type_id: 6, codex_id, ..Default::default() };
             let ctx = harness.ctx();
+
             harness.run(|world, _| on_set_read(world, &ctx, req))
         };
 
@@ -494,6 +493,7 @@ mod tests {
         assert_eq!(unknown.retcode, Retcode::FAIL.0);
         assert_eq!(read.retcode, Retcode::SUCC.0);
         assert_eq!((read.codex_id, read.type_id), (TIP_CODEX, 6));
+
         let codex = harness.world.get::<Codex>(harness.player).unwrap();
         assert_eq!(codex.last_read_push_tip, Some((TIP_CODEX, 6)));
     }

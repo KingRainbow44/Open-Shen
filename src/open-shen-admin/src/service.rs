@@ -30,7 +30,9 @@ impl Admin {
         Self { router, scope }
     }
 
-    /// The token's caller; a miss of any node is audited and refused naming that node.
+    /// Checks the token holds every node and returns its caller.
+    ///
+    /// A miss is audited and refused, naming that node.
     async fn check<T>(
         &self,
         request: &Request<T>,
@@ -116,7 +118,9 @@ impl Admin {
         Ok(Response::new(standing))
     }
 
-    /// The node check of a dead-letter call; returns the caller, region, uid and seq.
+    /// Checks the node of a dead-letter call.
+    ///
+    /// Returns the caller, region, uid and seq.
     async fn dead_op(
         &self,
         request: &Request<v1::DeadOpRequest>,
@@ -163,7 +167,9 @@ impl Admin {
     }
 }
 
-/// The interceptor put it there; a request without one never got past it.
+/// The interceptor put it there.
+///
+/// A request without one never got past it.
 fn token<T>(request: &Request<T>) -> Result<TokenCaller, Status> {
     let token = request.extensions().get::<TokenCaller>().cloned();
 
@@ -198,9 +204,7 @@ fn account_reply(
     account: Result<open_shen_transport::proto::AccountInfo, AdminError>,
 ) -> Result<Response<v1::AccountReply>, Status> {
     let account = account.map_err(bad)?;
-    let reply = v1::AccountReply {
-        account: Some(convert::account(account)),
-    };
+    let reply = v1::AccountReply { account: Some(convert::account(account)) };
 
     Ok(Response::new(reply))
 }
@@ -268,9 +272,7 @@ impl AdminService for Admin {
         let found = self.router.find_players(&call.caller, region, find).await;
 
         let players = found.map_err(bad)?.into_iter().map(convert::player_row);
-        let reply = v1::FindPlayersReply {
-            players: players.collect(),
-        };
+        let reply = v1::FindPlayersReply { players: players.collect() };
 
         Ok(Response::new(reply))
     }
@@ -288,9 +290,7 @@ impl AdminService for Admin {
         let located = self.router.player_status(&call.caller, region, uids).await;
 
         let players = located.map_err(bad)?.into_iter().map(convert::presence);
-        let reply = v1::PlayerStatusReply {
-            players: players.collect(),
-        };
+        let reply = v1::PlayerStatusReply { players: players.collect() };
 
         Ok(Response::new(reply))
     }
@@ -310,13 +310,7 @@ impl AdminService for Admin {
         let call = self
             .check(&request, name, region.as_ref(), target, &nodes)
             .await?;
-        let run = AdminRequest {
-            caller: call.caller,
-            region,
-            target,
-            server,
-            op,
-        };
+        let run = AdminRequest { caller: call.caller, region, target, server, op };
         let ran = self.router.run(run).await.map_err(bad)?;
 
         Ok(Response::new(v1::OpReply { output: ran.lines }))
@@ -364,9 +358,7 @@ impl AdminService for Admin {
         let listed = self.router.list_servers(&call.caller, region, kind).await;
 
         let servers = listed.map_err(bad)?.into_iter().map(convert::server);
-        let reply = v1::ListServersReply {
-            servers: servers.collect(),
-        };
+        let reply = v1::ListServersReply { servers: servers.collect() };
 
         Ok(Response::new(reply))
     }
@@ -781,8 +773,6 @@ impl AdminService for Admin {
 
         let rows = listed.map_err(bad)?.into_iter().map(convert::audit_row);
 
-        Ok(Response::new(v1::ListAuditReply {
-            rows: rows.collect(),
-        }))
+        Ok(Response::new(v1::ListAuditReply { rows: rows.collect() }))
     }
 }

@@ -21,7 +21,7 @@ use crate::config::MultiConfig;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
 
-/// The game refreshes every 60 s; three missed refreshes drop the listing.
+/// The game refreshes every 60 s. Three missed refreshes drop the listing.
 const LISTING_TTL: Duration = Duration::from_secs(180);
 /// About what the client's co-op list shows.
 const JOIN_LIST_LIMIT: usize = 20;
@@ -30,7 +30,9 @@ const QUEUE: usize = 256;
 
 type Tasks = JoinSet<(MultiService, Partition)>;
 
-/// The client's `MpSettingType`; its `NO_ENTER` is `Refuse`.
+/// The client's `MpSettingType`.
+///
+/// Its `NO_ENTER` is `Refuse`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MpSetting {
     Refuse,
@@ -65,7 +67,9 @@ pub(crate) struct MpListing {
     pub(crate) refreshed: Instant,
 }
 
-/// Node's login epoch, then the game's count within it; the derived order is the publish order.
+/// Node's login epoch, then the game's count within it.
+///
+/// The derived order is the publish order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ListingVersion {
     pub(crate) login_epoch: u64,
@@ -75,10 +79,7 @@ pub(crate) struct ListingVersion {
 impl ListingVersion {
     /// Node's offline for `login_epoch` outranks everything that login published.
     fn offline(login_epoch: u64) -> Self {
-        Self {
-            login_epoch,
-            sequence: u64::MAX,
-        }
+        Self { login_epoch, sequence: u64::MAX }
     }
 
     fn from_bin(bin: Option<MpStatusVersion>) -> Option<Self> {
@@ -98,14 +99,16 @@ struct Tombstone {
 #[derive(Debug, Default)]
 pub(crate) struct MpDirectory {
     by_uid: HashMap<Uid, MpListing>,
-    /// Guest to host, from the hosts' guest lists; a guest's own role answers first.
+    /// Guest to host, from the hosts' guest lists. A guest's own role answers first.
     host_of: HashMap<Uid, Uid>,
     /// Kept for the listing TTL, so an update still in flight can't relist a removed uid.
     removed: HashMap<Uid, Tombstone>,
 }
 
 impl MpDirectory {
-    /// Relists and rebuilds `host_of`; a versioned update older than the uid's last is dropped.
+    /// Relists and rebuilds `host_of`.
+    ///
+    /// A versioned update older than the uid's last is dropped.
     pub(crate) fn update(&mut self, listing: MpListing) {
         let uid = listing.uid;
         if listing.version.is_some() && self.last_version(uid) > listing.version {
@@ -124,7 +127,7 @@ impl MpDirectory {
         self.by_uid.insert(uid, listing);
     }
 
-    /// Unlists unless newer than `version`, kept as a tombstone; `None` always unlists.
+    /// Unlists unless newer than `version`, kept as a tombstone. `None` always unlists.
     pub(crate) fn remove(
         &mut self,
         uid: Uid,
@@ -135,10 +138,7 @@ impl MpDirectory {
             if self.last_version(uid) > Some(version) {
                 return false;
             }
-            let removed = Tombstone {
-                version,
-                removed: now,
-            };
+            let removed = Tombstone { version, removed: now };
             self.removed.insert(uid, removed);
         }
 
@@ -167,7 +167,9 @@ impl MpDirectory {
         self.host_of.get(&uid).copied()
     }
 
-    /// All but the viewer and its blacklist, as official; at most `limit`, `below(n)` in `0..n`.
+    /// All but the viewer and its blacklist.
+    ///
+    /// At most `limit`, `below(n)` in `0..n`.
     pub(crate) fn joinable(
         &self,
         viewer: Uid,
@@ -226,11 +228,10 @@ impl MpListing {
         if bin.uid == 0 {
             return Err(Fail::bad_request("listing without a uid"));
         }
+
         let role = match (bin.host_uid, bin.guests.is_empty()) {
             (0, true) => WorldRole::Solo,
-            (0, false) => WorldRole::Hosting {
-                guests: bin.guests.into_iter().map(Uid).collect(),
-            },
+            (0, false) => WorldRole::Hosting { guests: bin.guests.into_iter().map(Uid).collect() },
             (host, true) => WorldRole::GuestOf(Uid(host)),
             (_, false) => return Err(Fail::bad_request("a guest listing its own guests")),
         };
@@ -297,7 +298,9 @@ enum Command {
     },
 }
 
-/// Serves the directory on partition 0; returns where node's offline players go.
+/// Serves the directory on partition 0.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
@@ -377,6 +380,7 @@ async fn ask(sender: &mpsc::Sender<Command>, command: Command) -> Result<(), Fai
 async fn serve(mut inbox: mpsc::Receiver<Command>, mut offline: mpsc::Receiver<Vec<Offline>>) {
     let mut directory = MpDirectory::default();
     let mut expiry = tokio::time::interval(EXPIRE_EVERY);
+
     loop {
         tokio::select! {
             command = inbox.recv() => {
@@ -415,6 +419,7 @@ impl MpDirectory {
                     listings: joinable.into_iter().map(MpListing::to_bin).collect(),
                     ..GetMpStatusListRsp::default()
                 };
+
                 if reply.send(rsp).is_err() {
                     debug!("an mp list caller gave up before its reply");
                 }
@@ -471,10 +476,7 @@ mod tests {
     }
 
     fn version(login_epoch: u64, sequence: u64) -> Option<ListingVersion> {
-        Some(ListingVersion {
-            login_epoch,
-            sequence,
-        })
+        Some(ListingVersion { login_epoch, sequence })
     }
 
     fn versioned(uid: u32, at: Instant, login_epoch: u64, sequence: u64) -> MpListing {
@@ -499,14 +501,10 @@ mod tests {
         let mut directory = MpDirectory::default();
         let mut refusing = listing(2, WorldRole::Solo, now);
         refusing.setting = MpSetting::Refuse;
-        let full = WorldRole::Hosting {
-            guests: vec![Uid(31), Uid(32), Uid(33)],
-        };
+        let full = WorldRole::Hosting { guests: vec![Uid(31), Uid(32), Uid(33)] };
         let mut blocks_viewer = listing(5, WorldRole::Solo, now);
         blocks_viewer.blacklist = vec![Uid(1)];
-        let hosting = WorldRole::Hosting {
-            guests: vec![Uid(71), Uid(72)],
-        };
+        let hosting = WorldRole::Hosting { guests: vec![Uid(71), Uid(72)] };
         let mut free = listing(8, WorldRole::Solo, now);
         free.setting = MpSetting::Free;
         for entry in [
@@ -550,16 +548,12 @@ mod tests {
     fn updating_a_host_rebuilds_host_of_for_its_guests() {
         let now = Instant::now();
         let mut directory = MpDirectory::default();
-        let two = WorldRole::Hosting {
-            guests: vec![Uid(2), Uid(3)],
-        };
+        let two = WorldRole::Hosting { guests: vec![Uid(2), Uid(3)] };
         directory.update(listing(1, two, now));
         assert_eq!(directory.host_of(Uid(2)), Some(Uid(1)));
         assert_eq!(directory.host_of(Uid(3)), Some(Uid(1)));
 
-        let one = WorldRole::Hosting {
-            guests: vec![Uid(3)],
-        };
+        let one = WorldRole::Hosting { guests: vec![Uid(3)] };
         directory.update(listing(1, one, now));
         assert_eq!(directory.host_of(Uid(2)), None);
         assert_eq!(directory.host_of(Uid(3)), Some(Uid(1)));
@@ -731,20 +725,14 @@ mod tests {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
 
-        let viewer = GetMpStatusListReq {
-            viewer: 3,
-            ..GetMpStatusListReq::default()
-        };
+        let viewer = GetMpStatusListReq { viewer: 3, ..GetMpStatusListReq::default() };
         let list = game.route_part(&multi::MP_STATUS_LIST, 0);
         let listed = game.request(&list, &viewer, &Context::default()).await;
         let mut uids: Vec<u32> = listed.unwrap().listings.iter().map(|l| l.uid).collect();
         uids.sort_unstable();
         assert_eq!(uids, [1, 2]);
         let get = game.route_part(&multi::MP_STATUS_GET, 0);
-        let guest = GetMpStatusReq {
-            uid: 2,
-            ..GetMpStatusReq::default()
-        };
+        let guest = GetMpStatusReq { uid: 2, ..GetMpStatusReq::default() };
         let got = game
             .request(&get, &guest, &Context::default())
             .await
@@ -753,10 +741,7 @@ mod tests {
         assert_eq!(got.host.unwrap().guests, [2]);
 
         let remove = game.topic_part(&multi::MP_STATUS_REMOVE, 0);
-        let gone = RemoveMpStatusNotify {
-            uid: 2,
-            ..RemoveMpStatusNotify::default()
-        };
+        let gone = RemoveMpStatusNotify { uid: 2, ..RemoveMpStatusNotify::default() };
         game.publish(&remove, &gone, &Context::default())
             .await
             .unwrap();
@@ -792,10 +777,7 @@ mod tests {
         let update = game.topic_part(&multi::MP_STATUS_UPDATE, 0);
         let remove = game.topic_part(&multi::MP_STATUS_REMOVE, 0);
         let get = game.route_part(&multi::MP_STATUS_GET, 0);
-        let one = GetMpStatusReq {
-            uid: 1,
-            ..GetMpStatusReq::default()
-        };
+        let one = GetMpStatusReq { uid: 1, ..GetMpStatusReq::default() };
         let gone = RemoveMpStatusNotify {
             uid: 1,
             version: stamped(1, 7, 3).version,

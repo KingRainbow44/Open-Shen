@@ -407,9 +407,7 @@ fn region_searches_from_bin(bin: RegionSearchCompBin) -> RegionSearches {
         (bin.id, play)
     };
 
-    RegionSearches {
-        plays: bin.plays.into_iter().map(play).collect(),
-    }
+    RegionSearches { plays: bin.plays.into_iter().map(play).collect() }
 }
 
 /// A guest's opens and closes, carried home to its own world.
@@ -438,12 +436,7 @@ pub const REGION_SEARCH_PENDING: PersistEntry = PersistEntry {
 
 fn pending_to_bin(pending: &PendingChanges) -> RegionSearchPendingBin {
     let change = |change: &PlayChange| match *change {
-        PlayChange::Open {
-            play_id,
-            activity_id,
-            schedule_id,
-            replaces,
-        } => RegionSearchChangeBin {
+        PlayChange::Open { play_id, activity_id, schedule_id, replaces } => RegionSearchChangeBin {
             is_open: true,
             play_id,
             activity_id,
@@ -451,10 +444,9 @@ fn pending_to_bin(pending: &PendingChanges) -> RegionSearchPendingBin {
             replaces: replaces.unwrap_or(0),
             ..RegionSearchChangeBin::default()
         },
-        PlayChange::Close { play_id } => RegionSearchChangeBin {
-            play_id,
-            ..RegionSearchChangeBin::default()
-        },
+        PlayChange::Close { play_id } => {
+            RegionSearchChangeBin { play_id, ..RegionSearchChangeBin::default() }
+        }
     };
 
     RegionSearchPendingBin {
@@ -466,9 +458,7 @@ fn pending_to_bin(pending: &PendingChanges) -> RegionSearchPendingBin {
 fn pending_from_bin(bin: RegionSearchPendingBin) -> PendingChanges {
     let change = |bin: RegionSearchChangeBin| {
         if !bin.is_open {
-            return PlayChange::Close {
-                play_id: bin.play_id,
-            };
+            return PlayChange::Close { play_id: bin.play_id };
         }
         PlayChange::Open {
             play_id: bin.play_id,
@@ -502,11 +492,8 @@ pub const DEATH_ZONE: PersistEntry = PersistEntry {
 };
 
 fn death_zones_to_bin(zones: &DeathZones) -> DeathZoneCompBin {
-    let zone = |(&id, &is_open): (&u32, &bool)| DeathZoneBin {
-        id,
-        is_open,
-        ..DeathZoneBin::default()
-    };
+    let zone =
+        |(&id, &is_open): (&u32, &bool)| DeathZoneBin { id, is_open, ..DeathZoneBin::default() };
 
     DeathZoneCompBin {
         zones: zones.0.iter().map(zone).collect(),
@@ -519,7 +506,9 @@ fn death_zones_from_bin(bin: DeathZoneCompBin) -> DeathZones {
     DeathZones(zones.map(|zone| (zone.id, zone.is_open)).collect())
 }
 
-/// Official `toBin`'s var map and last play; the held plays and a guest's map stay runtime only.
+/// The var map and last play.
+///
+/// The held plays and a guest's map stay runtime only.
 pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
     tag: "feature-exploration/regional-play",
     scope: PersistScope::Player,
@@ -546,11 +535,8 @@ pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
 fn regional_plays_to_bin(plays: &RegionalPlays) -> RegionalPlayCompBin {
     let known = plays.vars.iter().map(|(var, &value)| (var.id(), value));
     let unknown = plays.unknown_vars.iter().map(|(&id, &value)| (id, value));
-    let var = |(r#type, value)| RegionalPlayVarBin {
-        r#type,
-        value,
-        ..RegionalPlayVarBin::default()
-    };
+    let var =
+        |(r#type, value)| RegionalPlayVarBin { r#type, value, ..RegionalPlayVarBin::default() };
 
     RegionalPlayCompBin {
         vars: known.chain(unknown).map(var).collect(),
@@ -559,7 +545,7 @@ fn regional_plays_to_bin(plays: &RegionalPlays) -> RegionalPlayCompBin {
     }
 }
 
-/// Official `fromBin`: an unknown var id is kept, a duplicated one fails the part.
+/// An unknown var id is kept, a duplicated one fails the part.
 fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, PartError> {
     let mut plays = RegionalPlays::default();
     let mut seen = BTreeSet::new();
@@ -573,6 +559,7 @@ fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, Pa
             None => plays.unknown_vars.insert(id, saved.value),
         };
     }
+
     plays.last_play = Some(bin.last_play_name).filter(|name| !name.is_empty());
 
     Ok(plays)
@@ -1112,9 +1099,7 @@ fn fishing_to_bin(record: FishingRecord) -> FishingCompBin {
 }
 
 fn fishing_from_bin(bin: FishingCompBin) -> FishingRecord {
-    FishingRecord {
-        last_rod: ItemId(bin.last_fish_rod),
-    }
+    FishingRecord { last_rod: ItemId(bin.last_fish_rod) }
 }
 
 fn routines_to_bin(routines: &Routines) -> RoutineCompBin {
@@ -1172,22 +1157,16 @@ mod tests {
     fn decode<M: Message + Default>(bin: impl Message) -> M {
         let mut bytes = Vec::new();
         bin.encode(&mut bytes);
+
         M::decode(&bytes[..]).unwrap()
     }
 
     #[test]
     fn cities_round_trip() {
         let cities = Cities(BTreeMap::from([
-            (
-                CityId(1),
-                CityRecord {
-                    level: 4,
-                    crystals: 3,
-                },
-            ),
+            (CityId(1), CityRecord { level: 4, crystals: 3 }),
             (CityId(2), CityRecord::default()),
         ]));
-
         let loaded = cities_from_bin(decode(cities_to_bin(&cities)));
 
         assert_eq!(loaded, cities);
@@ -1205,7 +1184,6 @@ mod tests {
             pari_got: BTreeSet::from([(GroupId(133101047), ConfigId(47001))]),
         };
         let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
-
         let loaded = offerings_from_bin(decode(offerings_to_bin(&offerings)));
 
         assert_eq!(loaded, offerings);
@@ -1256,14 +1234,9 @@ mod tests {
             ),
             (
                 6,
-                AreaPoints {
-                    points: 1,
-                    events: 1,
-                    ..AreaPoints::default()
-                },
+                AreaPoints { points: 1, events: 1, ..AreaPoints::default() },
             ),
         ]));
-
         let loaded = explore_from_bin(decode(explore_to_bin(&explore)));
 
         assert_eq!(loaded, explore);
@@ -1271,10 +1244,7 @@ mod tests {
 
     #[test]
     fn city_reputation_round_trips() {
-        let accepted = RequestSlot {
-            quest: QuestId(7070101),
-            reward_taken: true,
-        };
+        let accepted = RequestSlot { quest: QuestId(7070101), reward_taken: true };
         let record = CityReputation {
             level: 4,
             exp: 120,
@@ -1298,17 +1268,13 @@ mod tests {
 
     #[test]
     fn investigations_round_trip() {
-        let chapter = ChapterRecord {
-            progress: 3,
-            reward_taken: true,
-        };
+        let chapter = ChapterRecord { progress: 3, reward_taken: true };
         let records = Investigations {
             chapters: BTreeMap::from([(1, chapter), (2, ChapterRecord::default())]),
             targets_finished: BTreeSet::from([2001]),
             targets_rewarded: BTreeSet::from([1001, 1002, 1003]),
             daily_notify_read: true,
         };
-
         let loaded = investigation_from_bin(decode(investigation_to_bin(&records)));
 
         assert_eq!(loaded, records);
@@ -1336,10 +1302,7 @@ mod tests {
 
     #[test]
     fn bounties_round_trip() {
-        let pair = HuntingPair {
-            refresh_id: 78,
-            monster: 35012,
-        };
+        let pair = HuntingPair { refresh_id: 78, monster: 35012 };
         let offer = HuntingOffer {
             pair,
             city: CityId(5),
@@ -1362,10 +1325,7 @@ mod tests {
 
     #[test]
     fn natlan_bounties_round_trip() {
-        let taken = TakenBounty {
-            region: 101,
-            tribe: TribeId(2),
-        };
+        let taken = TakenBounty { region: 101, tribe: TribeId(2) };
         let bounties = NatlanBounties {
             taken: Some(taken),
             last_refresh: 1_795_003_200,
@@ -1382,14 +1342,8 @@ mod tests {
 
     #[test]
     fn natlan_donations_round_trip() {
-        let donated = DonationSlot {
-            donation_id: 1001,
-            tribe: Some(TribeId(2)),
-        };
-        let open = DonationSlot {
-            donation_id: 1008,
-            tribe: None,
-        };
+        let donated = DonationSlot { donation_id: 1001, tribe: Some(TribeId(2)) };
+        let open = DonationSlot { donation_id: 1008, tribe: None };
         let donations = NatlanDonations {
             slots: vec![donated, open],
             last_refresh: 1_795_003_200,
@@ -1403,7 +1357,6 @@ mod tests {
     #[test]
     fn aranara_states_round_trip() {
         let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
-
         let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
 
         assert_eq!(loaded, record);
@@ -1411,9 +1364,7 @@ mod tests {
 
     #[test]
     fn the_last_fishing_rod_round_trips_and_starts_at_0() {
-        let record = FishingRecord {
-            last_rod: ItemId(150002),
-        };
+        let record = FishingRecord { last_rod: ItemId(150002) };
 
         let loaded = fishing_from_bin(decode(fishing_to_bin(record)));
         let fresh = fishing_from_bin(FishingCompBin::default());
@@ -1424,10 +1375,7 @@ mod tests {
 
     #[test]
     fn routines_round_trip() {
-        let finished = RoutineProgress {
-            progress: 4,
-            finished: true,
-        };
+        let finished = RoutineProgress { progress: 4, finished: true };
         let record = RoutineTypeRecord {
             finished_num: 1,
             last_refresh: 1_795_003_200,
@@ -1465,7 +1413,6 @@ mod tests {
     #[test]
     fn death_zones_round_trip() {
         let zones = DeathZones(BTreeMap::from([(330101, true), (330111, false)]));
-
         let loaded = death_zones_from_bin(decode(death_zones_to_bin(&zones)));
 
         assert_eq!(loaded, zones);
@@ -1508,7 +1455,6 @@ mod tests {
     #[test]
     fn a_saved_var_this_build_does_not_know_is_written_back() {
         let saved = saved_vars(&[(2500, 40.0), (9999, 7.0)]);
-
         let loaded = regional_plays_from_bin(saved.clone()).unwrap();
 
         assert_eq!(regional_plays_to_bin(&loaded), saved);
@@ -1517,7 +1463,6 @@ mod tests {
     #[test]
     fn a_var_saved_twice_fails_the_load() {
         let loaded = regional_plays_from_bin(saved_vars(&[(9999, 1.0), (9999, 2.0)]));
-
         assert!(matches!(loaded, Err(PartError::Invalid(_))));
     }
 
@@ -1540,9 +1485,7 @@ mod tests {
             searches: [(10_010_101, search)].into(),
             is_entered: true,
         };
-        let held = RegionSearches {
-            plays: [(1001, play)].into(),
-        };
+        let held = RegionSearches { plays: [(1001, play)].into() };
 
         let loaded = region_searches_from_bin(decode(region_searches_to_bin(&held)));
 

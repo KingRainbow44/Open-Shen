@@ -75,22 +75,12 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let core = world.get::<AvatarCore>(avatar)?;
     let guid = world.get::<ObjectGuid>(avatar)?.0;
-    let props = [
-        (AvatarProp::Level, core.level),
-        (AvatarProp::Exp, core.exp),
-        (AvatarProp::BreakLevel, core.promote_level),
-        (AvatarProp::SatiationVal, 0),
-        (AvatarProp::SatiationPenaltyTime, 0),
-    ];
     let depots = world.get::<AvatarDepots>(avatar);
     let depot = depots.and_then(AvatarDepots::current_state);
     let mut info = AvatarInfo {
         avatar_id: avatar_id.0,
         guid: guid.0,
-        prop_map: props
-            .into_iter()
-            .map(|(prop, value)| (prop as u32, avatar_prop(prop, value)))
-            .collect(),
+        prop_map: prop_map(core),
         life_state: LifeState::Alive.code(),
         fight_prop_map: world
             .get::<PropSources>(avatar)
@@ -123,11 +113,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         unlocked_skill_depot_id_list: depots
             .map(|depots| depots.depots.keys().map(|depot| depot.0).collect())
             .unwrap_or_default(),
-        equip_guid_list: worn(world, avatar)
-            .filter(|item| world.get::<EquipSummary>(*item).is_some())
-            .filter_map(|item| world.get::<ObjectGuid>(item))
-            .map(|guid| guid.0.0)
-            .collect(),
+        equip_guid_list: equip_guids(world, avatar),
         fetter_info: super::fetter::fetter_info(world, avatar).or(Some(AvatarFetterInfo {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
@@ -153,14 +139,45 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .unwrap_or_default(),
         ..Default::default()
     };
+
+    apply_world_fill(world, avatar, &mut info);
+
+    Some(info)
+}
+
+/// The level, exp, break level and satiation props of the avatar.
+fn prop_map(core: &AvatarCore) -> BTreeMap<u32, PropValue> {
+    let props = [
+        (AvatarProp::Level, core.level),
+        (AvatarProp::Exp, core.exp),
+        (AvatarProp::BreakLevel, core.promote_level),
+        (AvatarProp::SatiationVal, 0),
+        (AvatarProp::SatiationPenaltyTime, 0),
+    ];
+
+    props
+        .into_iter()
+        .map(|(prop, value)| (prop as u32, avatar_prop(prop, value)))
+        .collect()
+}
+
+/// The guids of the worn gear that has an `EquipSummary`.
+fn equip_guids(world: &World, avatar: Entity) -> Vec<u64> {
+    worn(world, avatar)
+        .filter(|item| world.get::<EquipSummary>(*item).is_some())
+        .filter_map(|item| world.get::<ObjectGuid>(item))
+        .map(|guid| guid.0.0)
+        .collect()
+}
+
+/// Lets the registered view add the fields only the world knows.
+fn apply_world_fill(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     if let Some(fill) = world
         .get_resource::<WorldAvatarView>()
         .and_then(|view| view.fill_info)
     {
-        fill(world, avatar, &mut info);
+        fill(world, avatar, info);
     }
-
-    Some(info)
 }
 
 fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
@@ -173,7 +190,7 @@ fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
     }
 }
 
-/// Official `SkillComp::toClient` lists a skill only with a cooldown left or a charge delta.
+/// A skill is listed only with a cooldown left or a charge delta.
 fn skill_map(
     world: &World,
     avatar: Entity,
@@ -196,6 +213,7 @@ fn skill_map(
         let Some(row) = tables.skills.get(skill) else {
             continue;
         };
+
         let delta = deltas.get(&skill).copied().unwrap_or(0);
         let (pass_cd_time, full_cd_time_list) = cooling.remove(&skill).unwrap_or_default();
         let info = AvatarSkillInfo {
@@ -204,6 +222,7 @@ fn skill_map(
             max_charge_count: super::skill::max_charge_count(row.max_charge_num, delta),
             ..Default::default()
         };
+
         map.insert(skill.0, info);
     }
 
@@ -215,6 +234,7 @@ fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> 
     let Some(cooldowns) = world.get::<SkillCooldowns>(avatar) else {
         return BTreeMap::new();
     };
+
     let now = owner_of(world, avatar)
         .and_then(|(player, _)| world.get::<PausableClock>(player))
         .map_or(0, PausableClock::now_ms);
@@ -226,6 +246,7 @@ fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> 
         if settled.left_ms(now) == 0 {
             continue;
         }
+
         let passed = settled.passed_ms(now);
         cooling.insert(*skill, (passed, settled.full_cd_ms.into_iter().collect()));
     }
@@ -233,7 +254,7 @@ fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> 
     cooling
 }
 
-/// Official `notifySkillInfo`: to the avatar's own player, only when a skill is listed.
+/// To the avatar's own player, only when a skill is listed.
 pub fn notify_skill_info(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
@@ -243,7 +264,7 @@ pub fn notify_skill_info(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `notifySkillInfo`'s message; `None` with nothing to list.
+/// `None` with nothing to list.
 pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
     let guid = world.get::<ObjectGuid>(avatar)?.0;
     let depots = world.get::<AvatarDepots>(avatar)?;
@@ -252,16 +273,13 @@ pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInf
         return None;
     }
 
-    Some(AvatarSkillInfoNotify {
-        guid: guid.0,
-        skill_map,
-        ..Default::default()
-    })
+    Some(AvatarSkillInfoNotify { guid: guid.0, skill_map, ..Default::default() })
 }
 
 fn all_avatars(world: &World, player: Entity) -> Vec<Entity> {
     let trials = super::trial::trial_avatars(world, player);
     let mirrors = super::mirror::mirrors(world, player);
+
     world
         .get::<Roster>(player)
         .into_iter()
@@ -285,10 +303,11 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
         ..Default::default()
     };
     team::fill_avatar_data(world, player, &mut notify);
+
     notify
 }
 
-/// One entry per avatar `AvatarDataNotify` lists, as official; `None` without a view.
+/// One entry per avatar `AvatarDataNotify` lists, `None` without a view.
 fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiationDataNotify> {
     let read = world.get_resource::<WorldAvatarView>()?.satiation_data?;
     let satiation_data_list = all_avatars(world, player)
@@ -296,10 +315,8 @@ fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiatio
         .filter(|avatar| avatar_info(world, *avatar).is_some())
         .filter_map(|avatar| read(world, avatar))
         .collect();
-    Some(AvatarSatiationDataNotify {
-        satiation_data_list,
-        ..Default::default()
-    })
+
+    Some(AvatarSatiationDataNotify { satiation_data_list, ..Default::default() })
 }
 
 /// The avatar part of the login burst.
@@ -307,6 +324,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = avatar_data_notify(world, player);
     send(world, Recipient::Player(uid), data);
     let skins = super::skin::weapon_skin_data(world, player);
@@ -314,9 +332,11 @@ pub fn notify_all(world: &mut World, player: Entity) {
     if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
         send(world, Recipient::Player(uid), expeditions);
     }
+
     if let Some(satiation) = satiation_data_notify(world, player) {
         send(world, Recipient::Player(uid), satiation);
     }
+
     // The 7.2 crafting bench page stops in its set-up until this notify has created its lists.
     send(
         world,
@@ -330,6 +350,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
     let Some(info) = avatar_info(world, avatar) else {
         return;
     };
+
     let uid = owner_of(world, avatar).map_or(0, |(_, uid)| uid.0);
     let scene = SceneAvatarInfo {
         uid,
@@ -357,13 +378,14 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         born_time: info.born_time,
         ..Default::default()
     };
+
     let mut entity = world.entity_mut(avatar);
     if entity.get::<AvatarSceneInfo>().map(|current| &current.0) != Some(&scene) {
         entity.insert(AvatarSceneInfo(scene));
     }
 }
 
-/// Official `EquipComp` order: by `EquipType`, the five relic slots, then the weapon.
+/// By `EquipType`: the five relic slots, then the weapon.
 pub(super) fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     equipment
@@ -395,12 +417,15 @@ pub(crate) fn scene_relic(world: &World, relic: Entity) -> Option<SceneReliquary
     })
 }
 
-/// World-scene sets the entity id; official always sends the ability and renderer blocks.
+/// World-scene sets the entity id.
+///
+/// The ability and renderer blocks are always sent.
 pub(crate) fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
     let weapon = world.get::<Equipment>(avatar)?.weapon?;
     let summary = world.get::<EquipSummary>(weapon)?;
     let data = &world.resource::<GameData>().0;
     let row = data.weapon().weapons.get(summary.item_id)?;
+
     Some(SceneWeaponInfo {
         gadget_id: row.gadget_id.0,
         item_id: summary.item_id.0,
@@ -424,6 +449,7 @@ pub(super) fn send_changed_props(world: &mut World, avatar: Entity, before: &Ava
     ) else {
         return;
     };
+
     let pairs = [
         (AvatarProp::Exp, before.exp, core.exp),
         (
@@ -441,15 +467,17 @@ pub(super) fn send_changed_props(world: &mut World, avatar: Entity, before: &Ava
     if prop_map.is_empty() {
         return;
     }
+
     let notify = AvatarPropNotify {
         prop_map,
         avatar_guid: guid.0,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// The one pair official `Creature::toClient` puts in `SceneEntityInfo.prop_list`.
+/// The one pair that goes into `SceneEntityInfo.prop_list`.
 pub fn level_prop_pair(core: &AvatarCore) -> PropPair {
     PropPair {
         r#type: AvatarProp::Level as u32,
@@ -505,15 +533,13 @@ mod tests {
         );
         assert!(matches!(outcome, ObtainOutcome::Created { .. }));
         harness.sent();
+
         by_id(&harness.world, player, OTHER_AVATAR).unwrap()
     }
 
     fn unlock_every_talent(harness: &mut Harness, avatar: Entity) {
         let player = harness.player;
-        let items = [ItemCount {
-            item: CONSTELLATION,
-            count: 3,
-        }];
+        let items = [ItemCount { item: CONSTELLATION, count: 3 }];
         crate::item::grant(
             &mut harness.world,
             player,
@@ -525,6 +551,7 @@ mod tests {
             let plan = check_unlock_talent(&harness.world, player, guid, TalentId(talent));
             unlock_talent(&mut harness.world, plan.unwrap());
         }
+
         harness.settle();
         harness.sent();
     }
@@ -557,6 +584,7 @@ mod tests {
             start_ms: now,
             full_cd_ms: full_cd_ms.iter().copied().collect(),
         };
+
         let cooldowns = SkillCooldowns(
             [
                 (SkillId(90032), cooling(&[6_000, 6_000])),
@@ -574,6 +602,7 @@ mod tests {
             max_charge_count: 1,
             ..Default::default()
         };
+
         assert_eq!(info.skill_map, [(90032, expected)].into());
     }
 
@@ -636,6 +665,7 @@ mod tests {
             fill_info: Some(hurt_and_dead),
             ..WorldAvatarView::default()
         };
+
         harness.world.insert_resource(view);
 
         let info = avatar_info(&harness.world, avatar).unwrap();
@@ -693,6 +723,7 @@ mod tests {
             satiation_data: Some(finishing_at_seven),
             ..WorldAvatarView::default()
         };
+
         harness.world.insert_resource(view);
 
         notify_all(&mut harness.world, player);
@@ -720,9 +751,7 @@ mod tests {
     fn an_avatar_missing_from_the_pack_is_kept_and_hidden() {
         let mut harness = Harness::spawned();
         let avatar = obtain_other(&mut harness);
-        let unknown = Avatar {
-            avatar_id: AvatarId(42),
-        };
+        let unknown = Avatar { avatar_id: AvatarId(42) };
         harness.world.entity_mut(avatar).insert(unknown);
         let envelope = harness.snapshot();
 

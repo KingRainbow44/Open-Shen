@@ -37,7 +37,9 @@ pub(crate) type ZoneFilter = (
     )>,
 );
 
-/// React schedule, before the area sync: holds the zone names a moved player now stands in.
+/// Holds the zone names a moved player now stands in.
+///
+/// Runs before the area sync.
 pub(crate) fn sync_zone_abilities(
     world: &mut World,
     players: &mut QueryState<ZoneQuery, ZoneFilter>,
@@ -70,7 +72,9 @@ pub(crate) fn sync_zone_abilities(
     }
 }
 
-/// React schedule, after the area sync: one rebuild sees both, so a hand-off keeps its instance.
+/// Rebuilds the zone abilities of players whose zones or areas moved.
+///
+/// Runs after the area sync, so one rebuild sees both and a hand-off keeps its instance.
 pub(crate) fn refresh_zone_abilities(
     world: &mut World,
     players: &mut QueryState<Entity, With<ZonesMoved>>,
@@ -91,6 +95,7 @@ fn zone_names(
     let Some((scene, pos)) = at else {
         return Vec::new();
     };
+
     let area = area.filter(|area| area.scene == scene);
     if area.is_some_and(|area| !area_admits_zones(data, area)) {
         return Vec::new();
@@ -180,19 +185,11 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
         let player = harness.player(OWNER);
 
-        Standing {
-            harness,
-            player,
-            avatar,
-            team,
-        }
+        Standing { harness, player, avatar, team }
     }
 
     fn stand_at(standing: &mut Standing, pos: Vec3) {
-        let location = PlayerLocation {
-            pos,
-            ..PlayerLocation::default()
-        };
+        let location = PlayerLocation { pos, ..PlayerLocation::default() };
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(location);
         standing.harness.settle();
@@ -265,11 +262,7 @@ mod tests {
         let mut standing = standing();
         let dungeon = standing.harness.level_dungeon();
         let root = *standing.harness.world.get::<SceneRoot>(dungeon).unwrap();
-        let presence = ScenePresence {
-            scene: dungeon,
-            scene_id: root.id,
-            kind: root.kind,
-        };
+        let presence = ScenePresence { scene: dungeon, scene_id: root.id, kind: root.kind };
         let player = standing.player;
         standing.harness.world.entity_mut(player).insert(presence);
 
@@ -394,12 +387,10 @@ mod tests {
                 .map(|instance| instance.id)
                 .collect()
         };
+
         let before = ids(&standing);
 
-        let location = PlayerLocation {
-            pos: IN_GROUP_ZONE,
-            ..PlayerLocation::default()
-        };
+        let location = PlayerLocation { pos: IN_GROUP_ZONE, ..PlayerLocation::default() };
         let mut player = standing.harness.world.entity_mut(standing.player);
         player.remove::<CurrentArea>();
         player.insert(location);
@@ -420,12 +411,14 @@ mod tests {
                 .map(|instance| instance.id)
                 .collect()
         };
+
         let before = ids(&standing);
         let area = CurrentArea {
             scene: SceneId(3),
             level1: AreaId(GROUP_AREA),
             level2: AreaId(0),
         };
+
         let location = PlayerLocation::default();
         let mut player = standing.harness.world.entity_mut(standing.player);
         player.insert((area, location));
@@ -455,11 +448,9 @@ mod tests {
                 pos: Vec3::ZERO,
                 same_scene: SameScene::No,
             },
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(standing.player).insert(entering);
 
         for hook in world.resource::<InfoHooks>().joining.clone() {

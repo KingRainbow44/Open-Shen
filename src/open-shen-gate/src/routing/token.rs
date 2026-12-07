@@ -24,9 +24,11 @@ use crate::throttle::Throttle;
 
 /// The value the 7.x client computes `client_version_hash` with.
 pub(crate) const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f";
-/// The sdk's fixed country until `sdk.country` exists.
+/// The country every token reply reports.
 pub(crate) const COUNTRY_CODE: &str = "US";
-/// The pause before sdk is asked again; no responders fails at once.
+/// The pause before sdk is asked again.
+///
+/// No responders fails at once.
 pub(crate) const SDK_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_ACCOUNT_UID: usize = 64;
 const MAX_ACCOUNT_TOKEN: usize = 512;
@@ -49,14 +51,17 @@ impl Routing {
             send_response(out, response, client_seq, OutboundKey::Current);
             return None;
         }
+
         if !matches!(self.phase, Phase::AwaitToken) {
             debug!("token request while the first is still being answered, dropped");
             return None;
         }
+
         let account = match check_request(&request) {
             Ok(account) => account,
             Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
         };
+
         // Set before sdk is asked, so a ban committed during the check still finds the session.
         let _ = out.handle().account.set(account);
         let (deps, context) = (self.deps.clone(), self.context.clone());
@@ -64,10 +69,9 @@ impl Routing {
         self.pending = Some(Box::pin(async move {
             Step::Verified(verify_token(&deps, &context, account, &token).await)
         }));
-        self.phase = Phase::Verifying {
-            request,
-            client_seq,
-        };
+
+        self.phase = Phase::Verifying { request, client_seq };
+
         None
     }
 
@@ -79,20 +83,21 @@ impl Routing {
         let Phase::Verifying { client_seq, .. } = self.phase else {
             return None;
         };
-        let Verified {
-            account,
-            updated_at_ms,
-        } = match verified {
+
+        let Verified { account, updated_at_ms } = match verified {
             Ok(verified) => verified,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
+
         out.handle()
             .account_updated_at
             .store(updated_at_ms, Ordering::Relaxed);
+
         let (deps, context) = (self.deps.clone(), self.context.clone());
         self.pending = Some(Box::pin(async move {
             Step::UidFound(find_uid(&deps, &context, account).await)
         }));
+
         None
     }
 
@@ -104,22 +109,24 @@ impl Routing {
         if !matches!(self.phase, Phase::Verifying { .. }) {
             return None;
         }
-        let Phase::Verifying {
-            request,
-            client_seq,
-        } = std::mem::replace(&mut self.phase, Phase::Rejected)
+
+        let Phase::Verifying { request, client_seq } =
+            std::mem::replace(&mut self.phase, Phase::Rejected)
         else {
             unreachable!("checked just above");
         };
+
         let found = match found {
             Ok(found) => found,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
+
         let uid = found.uid;
         let (response, seed) = match self.success_response(&request, found) {
             Ok(issued) => issued,
             Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
         };
+
         let token = request.account_token.clone();
         send_response(out, response.clone(), client_seq, OutboundKey::Region);
         out.switch_to_session(session_pad(seed));
@@ -129,10 +136,11 @@ impl Routing {
         self.issued = Some(Issued { token, response });
         self.phase = Phase::AwaitLogin;
         self.deadline = Some(Instant::now() + self.deps.login_deadline);
+
         None
     }
 
-    /// The success response and the session seed, as the official `genSecretSeed` draws it.
+    /// The success response and the session seed.
     fn success_response(
         &self,
         request: &GetPlayerTokenReq,
@@ -154,6 +162,7 @@ impl Routing {
             finish_collection_id_list: found.finish_collection_id_list,
             ..GetPlayerTokenRsp::default()
         });
+
         let key = KeyId(request.key_id);
         if request.key_id == 0 || !self.deps.keys.has_key(key) {
             if request.key_id != 0 {
@@ -165,6 +174,7 @@ impl Routing {
             response.secret_key_seed = server.0;
             return Ok((response, SessionSeed::plain(server)));
         }
+
         let keys = &self.deps.keys;
         let rules = self.deps.seed_rules;
         let exchange = keys
@@ -173,8 +183,10 @@ impl Routing {
                 debug!("client_rand_key refused: {error}");
                 Retcode::FAIL
             })?;
+
         response.server_rand_key = exchange.server_rand_key;
         response.sign = exchange.sign;
+
         Ok((response, exchange.session))
     }
 
@@ -188,6 +200,7 @@ impl Routing {
         send_response(out, response, client_seq, OutboundKey::Region);
         self.phase = Phase::Rejected;
         self.deadline = Some(Instant::now() + self.deps.login_deadline);
+
         None
     }
 }
@@ -216,7 +229,7 @@ fn send_response(
     }
 }
 
-/// Field lengths and the account id, as the official `isAccountValidLogin` checks them.
+/// Field lengths and the account id.
 fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     let fits = |field: &str, max: usize| !field.is_empty() && field.len() <= max;
     if !fits(&request.account_uid, MAX_ACCOUNT_UID)
@@ -225,6 +238,7 @@ fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     {
         return Err(Retcode::FAIL);
     }
+
     match request.account_uid.parse::<u32>() {
         Ok(account) if account != 0 && request.account_uid.bytes().all(|b| b.is_ascii_digit()) => {
             Ok(AccountId(account))
@@ -259,6 +273,7 @@ async fn verify_token(
         combo_token: token.into(),
         ..VerifyTokenReq::default()
     };
+
     let route = deps.broker.route(&sdk::TOKEN_VERIFY);
     let until_reached = async {
         loop {
@@ -274,8 +289,10 @@ async fn verify_token(
             tokio::time::sleep(SDK_RETRY_INTERVAL).await;
         }
     };
+
     let deadline = Instant::now() + deps.sdk_retry_window;
     let verified = tokio::time::timeout_at(deadline, until_reached).await;
+
     verified.unwrap_or_else(|_| {
         if let Some(count) = GAVE_UP.hit() {
             warn!(
@@ -296,11 +313,11 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Veri
         }
         return Err(refuse::sdk_refusal(&response, UnixMillis::now()));
     }
+
     match &response.account {
-        Some(verified) if verified.account_id == account.0 => Ok(Verified {
-            account,
-            updated_at_ms: verified.updated_at_ms,
-        }),
+        Some(verified) if verified.account_id == account.0 => {
+            Ok(Verified { account, updated_at_ms: verified.updated_at_ms })
+        }
         _ => {
             warn!("sdk verified account {account} but answered for another or none");
             Err(refuse::sdk_refusal(&response, UnixMillis::now()))
@@ -325,6 +342,7 @@ async fn find_uid(
         account_id: account.0,
         ..GetPlayerUidReq::default()
     };
+
     let route = deps.broker.route(&dbgate::PLAYER_UID);
     let response = match deps.broker.request(&route, &request, context).await {
         Ok(response) => response,
@@ -333,11 +351,13 @@ async fn find_uid(
             return Err(Retcode::FAIL.into());
         }
     };
+
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         info!("dbgate refused account {account}: {retcode:?}");
         return Err(refuse::uid_refusal(&response, UnixMillis::now()));
     }
+
     match response.uid {
         0 => Err(Retcode::FAIL.into()),
         uid => Ok(FoundUid {
@@ -423,10 +443,9 @@ mod tests {
                 (request.account_id, request.combo_token.as_str()),
                 (7, "combo")
             );
-            let account = retcode.is_success().then(|| AccountInfo {
-                account_id: account,
-                ..AccountInfo::default()
-            });
+            let account = retcode
+                .is_success()
+                .then(|| AccountInfo { account_id: account, ..AccountInfo::default() });
             let banned = retcode == Retcode::ACCOUNT_FREEZE;
             VerifyTokenRsp {
                 retcode: retcode.0,
@@ -443,10 +462,7 @@ mod tests {
     async fn token_flow(harness: &mut Harness, packet: Packet) -> Option<CloseReason> {
         assert_eq!(harness.client(packet, ClientSeq(4)), None);
         harness.routing.pending = None;
-        let verified = Verified {
-            account: AccountId(7),
-            updated_at_ms: 0,
-        };
+        let verified = Verified { account: AccountId(7), updated_at_ms: 0 };
         assert_eq!(harness.step_with(Step::Verified(Ok(verified))), None);
         harness.step().await
     }
@@ -465,10 +481,7 @@ mod tests {
 
         let verified = verified_account(response, AccountId(7)).ok();
 
-        let expected = Verified {
-            account: AccountId(7),
-            updated_at_ms: 30,
-        };
+        let expected = Verified { account: AccountId(7), updated_at_ms: 30 };
         assert_eq!(verified, Some(expected));
     }
 
@@ -814,6 +827,7 @@ mod tests {
     async fn oversized_token_fields_are_refused() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+
         let cases: [fn(&mut GetPlayerTokenReq); 6] = [
             |request| request.account_uid = String::new(),
             |request| request.account_uid = "1".repeat(65),
@@ -822,16 +836,19 @@ mod tests {
             |request| request.client_rand_key = "k".repeat(1025),
             |request| request.account_uid = "seven".into(),
         ];
+
         for change in cases {
             let mut harness = Harness::new(&deps);
             let Packet::GetPlayerTokenReq(mut bad) = request("combo") else {
                 unreachable!();
             };
+
             change(&mut bad);
             assert_eq!(
                 harness.client(Packet::GetPlayerTokenReq(bad), ClientSeq(1)),
                 None
             );
+
             assert!(!harness.has_pending());
             let retcode = refusal(&mut harness).await;
             assert_eq!(retcode, Retcode::FAIL);
@@ -913,10 +930,7 @@ mod tests {
         let (deps, _events) = deps(&bus);
         let sdk = sdk_broker(&bus);
         let verified = VerifyTokenRsp {
-            account: Some(AccountInfo {
-                account_id: 7,
-                ..AccountInfo::default()
-            }),
+            account: Some(AccountInfo { account_id: 7, ..AccountInfo::default() }),
             ..VerifyTokenRsp::default()
         };
         let checked = answer_once(&sdk, sdk.route(&sdk::TOKEN_VERIFY), verified).await;

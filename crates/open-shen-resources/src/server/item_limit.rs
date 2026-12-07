@@ -6,14 +6,14 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::server::drop::DropCountLimits;
 
-/// Official `ItemIndexKey`: weapons and artifacts by rank, every other item by its id.
+/// Weapons and artifacts by rank, every other item by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ItemLimitKey {
     pub item_type: ItemType,
     pub index: u32,
 }
 
-/// Official `ItemLimitRefreshType`: when a limit type's counts start again.
+/// When a limit type's counts start again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ItemLimitRefresh {
     #[default]
@@ -29,25 +29,29 @@ pub enum ItemLimitRefresh {
     Weekly,
 }
 
-/// Official `OutputLimitConfig`: one limit type's caps; a key without one is never capped.
+/// One limit type's caps.
+///
+/// A key without one is never capped.
 #[derive(Debug, Default, PartialEq)]
 pub struct OutputLimit {
     pub refresh: ItemLimitRefresh,
     pub caps: HashMap<ItemLimitKey, u32>,
-    /// Official `can_forbid_output_item_limit_config_map_`: rows setting `isForbidOutput`.
+    /// Rows setting `isForbidOutput`.
     pub forbiddable: HashSet<ItemLimitKey>,
-    /// Official `forbid_alert_item_limit_config_map_`: rows setting `isForbidAlert`.
+    /// Rows setting `isForbidAlert`.
     pub alert_free: HashSet<ItemLimitKey>,
-    /// Official `OutputControlLimitData`'s caps on how often the limit type itself hands out.
+    /// Caps on how often the limit type itself hands out.
     pub output_counts: DropCountLimits,
 }
 
-/// Official `ItemLimitExcelConfigMgr`'s output limits, by limit type; empty without the overlays.
+/// The output limits by limit type.
+///
+/// Empty without the overlays.
 #[derive(Debug, Default, PartialEq)]
 pub struct ItemLimits(pub HashMap<ItemLimitType, OutputLimit>);
 
 impl ItemLimits {
-    /// Official `findOutputLimitConfig`.
+    /// The output limit of a limit type.
     pub fn get(&self, limit: ItemLimitType) -> Option<&OutputLimit> {
         self.0.get(&limit)
     }
@@ -81,23 +85,20 @@ pub(crate) struct OutputControlLimitJson {
     history_limit: u32,
     #[serde(default)]
     activity_limit: u32,
-    /// Only mutes official's daily count error log, which nothing here writes.
+    /// Only mutes the daily count error log, which nothing here writes.
     #[serde(default, rename = "isForbidAlertOnDailyLimit")]
     _is_forbid_alert_on_daily_limit: bool,
 }
 
-/// Official `rewriteConfig`: a cap row whose limit type has no refresh row never refreshes.
+/// A cap row whose limit type has no refresh row never refreshes.
 pub(crate) fn item_limits(
     caps_path: &str,
     caps: Vec<ItemLimitJson>,
     controls_path: &str,
     controls: Vec<OutputControlLimitJson>,
 ) -> Result<ItemLimits, PackError> {
-    let duplicate = |path: &str, row, key: String| PackError::DuplicateKey {
-        path: path.to_owned(),
-        row,
-        key,
-    };
+    let duplicate =
+        |path: &str, row, key: String| PackError::DuplicateKey { path: path.to_owned(), row, key };
 
     let mut limits: HashMap<ItemLimitType, OutputLimit> = HashMap::new();
     for (row, control) in controls.into_iter().enumerate() {
@@ -115,14 +116,12 @@ pub(crate) fn item_limits(
             return Err(duplicate(controls_path, row, key));
         }
     }
+
     let controlled: Vec<ItemLimitType> = limits.keys().copied().collect();
 
     let mut other_sources: HashMap<ItemLimitKey, bool> = HashMap::new();
     for (row, cap) in caps.into_iter().enumerate() {
-        let key = ItemLimitKey {
-            item_type: cap.item_type,
-            index: cap.index_value,
-        };
+        let key = ItemLimitKey { item_type: cap.item_type, index: cap.index_value };
         let allowed = *other_sources
             .entry(key)
             .or_insert(cap.is_allow_unspecified_item_limit);
@@ -133,20 +132,23 @@ pub(crate) fn item_limits(
                 message: format!("{key:?} disagrees on isAllowUnspecifiedItemLimit"),
             });
         }
+
         let limit = limits.entry(cap.item_limit_type).or_default();
         if limit.caps.insert(key, cap.output_limit).is_some() {
             let key = format!("{} {key:?}", cap.item_limit_type);
             return Err(duplicate(caps_path, row, key));
         }
+
         if cap.is_forbid_output {
             limit.forbiddable.insert(key);
         }
+
         if cap.is_forbid_alert {
             limit.alert_free.insert(key);
         }
     }
 
-    // Official `rewriteOutputLimitConfig`: only the forbid-all switch makes these zeros refuse.
+    // Only the forbid-all switch makes these zeros refuse.
     let closed = other_sources.into_iter().filter(|(_, allowed)| !allowed);
     for (key, _) in closed {
         for limit_type in &controlled {
@@ -158,7 +160,7 @@ pub(crate) fn item_limits(
     Ok(ItemLimits(limits))
 }
 
-/// 0 is none, as in the drop rows: the pack writes official's empty column as 0.
+/// 0 is none, as in the drop rows: the pack writes an empty column as 0.
 fn count_limit(count: u32) -> Option<u32> {
     (count > 0).then_some(count)
 }
@@ -173,6 +175,7 @@ mod tests {
     fn load(caps: &str, controls: &str) -> Result<ItemLimits, PackError> {
         let caps = serde_json::from_str(caps).unwrap();
         let controls = serde_json::from_str(controls).unwrap();
+
         item_limits(CAPS, caps, CONTROLS, controls)
     }
 
@@ -194,11 +197,13 @@ mod tests {
 
         let investigation = limits.get(ItemLimitType(7)).unwrap();
         assert_eq!(investigation.refresh, ItemLimitRefresh::Persistent);
+
         let realm_currency = key(ItemType::Virtual, 204);
         let four_star = key(ItemType::Weapon, 4);
         let caps = HashMap::from([(realm_currency, 100), (four_star, 20)]);
         assert_eq!(investigation.caps, caps);
         assert_eq!(investigation.forbiddable, HashSet::from([realm_currency]));
+
         let daily = limits.get(ItemLimitType(22)).unwrap();
         assert_eq!(daily.refresh, ItemLimitRefresh::Daily);
         assert_eq!(daily.caps, HashMap::from([(realm_currency, 0)]));
@@ -221,6 +226,7 @@ mod tests {
         let daily = limits.get(ItemLimitType(22)).unwrap();
         assert_eq!(daily.caps, HashMap::from([(primogem, 0)]));
         assert!(daily.forbiddable.is_empty());
+
         assert_eq!(limits.get(ItemLimitType(7)).unwrap().caps[&primogem], 100);
     }
 
@@ -258,6 +264,7 @@ mod tests {
             history: None,
             activity: Some(2),
         };
+
         assert_eq!(limit.output_counts, counts);
         assert_eq!(
             limit.alert_free,

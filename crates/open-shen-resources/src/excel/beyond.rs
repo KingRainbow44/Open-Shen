@@ -8,7 +8,9 @@ use crate::table::Row;
 pub(crate) const HANDBOOK_WATCHER_EXCEL: &str =
     "ExcelBinOutput/BeyondHandbookWatcherExcelConfigData.json";
 
-/// `BeyondHandbookWatcherExcelConfigData`; no reward, the handbook entry naming it pays.
+/// `BeyondHandbookWatcherExcelConfigData`.
+///
+/// No reward, the handbook entry naming it pays.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BeyondHandbookWatcherRow {

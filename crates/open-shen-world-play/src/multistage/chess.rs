@@ -1,4 +1,4 @@
-//! Official `ChessMultistagePlay` and its `TowerDefensePlay` points; cards live next door.
+//! The chess play and its tower defense points, with cards next door.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,17 +32,17 @@ use crate::error::PlayError;
 use crate::events::ChessDungeonSettled;
 use crate::gallery::scene_s;
 
-/// Official `data::MultistageStageType` codes of the chess stages.
+/// `MultistageStageType` codes of the chess stages.
 pub const BUILD: u32 = 7;
 pub const KILL: u32 = 8;
 
-/// Official 3.4's row holds only `chess_mp_building_point_factor_`, bounded to (0, 1].
+/// The 3.4 row holds only `chess_mp_building_point_factor_`, bounded to (0, 1].
 const PARAMS_CONST: &str = "CONST_VALUE_CHESS_PARAMS";
 const MAX_ESCAPABLE_VAR: &str = "max_escapable_monsters";
 /// The Lua param table's list of `ChessCardTag` numbers no card of the play may carry.
 pub const BAN_CARD_TAGS: &str = "ban_card_tag_list";
 
-/// Official `regValueSetters`' keys.
+/// The keys a script may set.
 pub(super) const VALUE_KEYS: [&str; 6] = [
     "round",
     "rounds",
@@ -52,7 +52,7 @@ pub(super) const VALUE_KEYS: [&str; 6] = [
     "stage_bonus_building_points",
 ];
 
-/// Filled by the game seam; until then no player has an opening chess.
+/// Filled by the game seam, so no player has an opening chess until then.
 #[derive(Resource, Clone, Copy)]
 pub struct ChessReads {
     /// The level of the uid's opening `CHESS` activity, `None` offline or without one.
@@ -65,7 +65,7 @@ impl Default for ChessReads {
     }
 }
 
-/// Official `ChessMystery`, set whole by `SetChessMystery`.
+/// The mystery data, set whole by `SetChessMystery`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChessMystery {
     pub entrance_points: BTreeMap<u32, u32>,
@@ -74,7 +74,7 @@ pub struct ChessMystery {
     pub pools: BTreeMap<u32, Vec<(u32, u32)>>,
 }
 
-/// Official `ChessPlayer` and `TowerDefensePlay::PlayerInfo` together.
+/// One player's chess and tower defense state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChessPlayer {
     pub level: u32,
@@ -83,7 +83,7 @@ pub struct ChessPlayer {
     pub obtained_points: u32,
     pub free_refresh_limit: u32,
     pub free_refresh_count: u32,
-    /// How many offers the player has been dealt; 0 before the first.
+    /// How many offers the player has been dealt, 0 before the first.
     pub candidate_index: u32,
     pub candidates: Vec<CandidateCard>,
 }
@@ -93,7 +93,7 @@ pub struct ChessPlay {
     pub map_id: u32,
     pub is_teach: bool,
     pub total_round: u32,
-    /// Official `TowerDefensePlay::current_round_`, which only rises.
+    /// Only rises.
     pub round: u32,
     pub left_monsters: u32,
     pub escaped_monsters: u32,
@@ -140,7 +140,41 @@ pub(super) struct Outbox {
     pub kill_gears: u32,
 }
 
-/// Official `initByParamTable`; the offers are dealt once the play is keyed.
+/// A chess player for each team uid whose level has a row.
+fn team_players(
+    world: &World,
+    dungeon: &DungeonScene,
+    tables: &ChessTables,
+) -> BTreeMap<Uid, ChessPlayer> {
+    let reads = world
+        .get_resource::<ChessReads>()
+        .copied()
+        .unwrap_or_default();
+    let mut players = BTreeMap::new();
+    for uid in &dungeon.team {
+        let Some(level) = (reads.level)(world, *uid) else {
+            continue;
+        };
+
+        let Some(row) = tables.levels.get(level) else {
+            warn!("chess level {level} of {uid} has no row");
+            continue;
+        };
+
+        let player = ChessPlayer {
+            level,
+            building_points: row.initial_build,
+            free_refresh_limit: row.free_card_count,
+            ..ChessPlayer::default()
+        };
+
+        players.insert(*uid, player);
+    }
+
+    players
+}
+
+/// Builds the play, and the offers are dealt once the play is keyed.
 pub(super) fn new(
     world: &World,
     scene: Entity,
@@ -152,47 +186,31 @@ pub(super) fn new(
     let Some(dungeon) = world.get::<DungeonScene>(scene) else {
         return refused("chess needs a dungeon scene");
     };
+
     let data = &world.resource::<GameData>().0;
     let tables = &data.activity().chess;
     let Some(map) = tables.map_of_dungeon(dungeon.def.id.0) else {
         return refused("chess needs its dungeon's map row");
     };
+
     let total_round = params.get("rounds").copied().unwrap_or(0);
     if total_round == 0 {
         return refused("chess needs rounds");
     }
 
-    let reads = world
-        .get_resource::<ChessReads>()
-        .copied()
-        .unwrap_or_default();
-    let mut players = BTreeMap::new();
-    for uid in &dungeon.team {
-        let Some(level) = (reads.level)(world, *uid) else {
-            continue;
-        };
-        let Some(row) = tables.levels.get(level) else {
-            warn!("chess level {level} of {uid} has no row");
-            continue;
-        };
-        let player = ChessPlayer {
-            level,
-            building_points: row.initial_build,
-            free_refresh_limit: row.free_card_count,
-            ..ChessPlayer::default()
-        };
-        players.insert(*uid, player);
-    }
+    let players = team_players(world, dungeon, tables);
     let Some(valid_level) = players.values().map(|player| player.level).max() else {
         return refused("no chess team player has a level row");
     };
+
     let cards = chess_card::init_pools(tables, valid_level, ban_card_tags)?;
-    // Official keeps a chess player for every online team uid, with or without a level.
+    // Every online team uid gets a chess player, with or without a level.
     let index = world.resource::<PlayerIndex>();
     let found = |uid: &Uid| dungeon.team.contains(uid) && index.get(*uid).is_some();
     if !uids.iter().all(found) {
         return refused("find chess player failed");
     }
+
     let Some(level_row) = tables.levels.get(valid_level) else {
         return refused("no chess team player has a level row");
     };
@@ -209,11 +227,12 @@ pub(super) fn new(
     })
 }
 
-/// The rest of official `initByParamTable`, once the play is keyed: offers and the escape limit.
+/// The rest of the init, once the play is keyed: offers and the escape limit.
 pub(super) fn on_init(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let (scene, group_id, uids) = (held.scene, held.group, held.players.clone());
     with_cards(world, play, |chess, env| {
         for uid in &uids {
@@ -222,6 +241,7 @@ pub(super) fn on_init(world: &mut World, play: Entity) {
             }
         }
     });
+
     let limit = world
         .get::<ChessPlay>(play)
         .map_or(0, |chess| chess.max_escapable_monsters);
@@ -266,57 +286,24 @@ pub(super) fn with_cards<R>(
     let kill_gears = out.kill_gears;
     send_outbox(world, play, out);
     foundation::kill_random_gears(world, play, kill_gears);
+
     Some(result)
 }
 
-fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
+/// Sends the pick notifies and infos, then raises `MechanicusPickedCard` for each taken card.
+fn send_outbox(world: &mut World, play: Entity, mut out: Outbox) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
-    let (scene, group_id) = (held.scene, held.group);
-    let data = world.resource::<GameData>().0.clone();
-    let tables = &data.activity().chess;
 
-    for (uid, notify) in out.picks {
+    let (scene, group_id) = (held.scene, held.group);
+
+    for (uid, notify) in std::mem::take(&mut out.picks) {
         send(world, Recipient::Player(uid), notify);
     }
-    if let Some(chess) = world.get::<ChessPlay>(play) {
-        let uids: Vec<Uid> = if out.all_player_infos {
-            chess.players.keys().copied().collect()
-        } else {
-            out.player_infos.into_iter().collect()
-        };
-        let infos: Vec<(Uid, ChessPlayerInfoNotify)> = uids
-            .into_iter()
-            .filter(|uid| chess.players.contains_key(uid))
-            .map(|uid| {
-                let player_info = chess_card::player_info(chess, uid, tables);
-                let notify = ChessPlayerInfoNotify {
-                    player_info: Some(player_info),
-                    ..ChessPlayerInfoNotify::default()
-                };
-                (uid, notify)
-            })
-            .collect();
-        let selected = out.selected_cards.then(|| ChessSelectedCardsNotify {
-            selected_card_info_list: chess_effect::selected_card_infos(chess),
-            ..ChessSelectedCardsNotify::default()
-        });
 
-        for (uid, notify) in infos {
-            send(world, Recipient::Player(uid), notify);
-        }
-        if let Some(notify) = selected {
-            send(
-                world,
-                Recipient::Scene {
-                    scene,
-                    except: None,
-                },
-                notify,
-            );
-        }
-    }
+    send_infos(world, play, scene, &out);
+
     let Some(group) = find_group(world, scene, group_id) else {
         return;
     };
@@ -337,7 +324,48 @@ fn send_outbox(world: &mut World, play: Entity, out: Outbox) {
     }
 }
 
-/// Official `regValueSetters`; `max_escapable_monsters` only logs, as official.
+/// The player infos the card step asked for, and the selected cards to the scene.
+fn send_infos(world: &mut World, play: Entity, scene: Entity, out: &Outbox) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().chess;
+
+    let Some(chess) = world.get::<ChessPlay>(play) else {
+        return;
+    };
+
+    let uids: Vec<Uid> = if out.all_player_infos {
+        chess.players.keys().copied().collect()
+    } else {
+        out.player_infos.iter().copied().collect()
+    };
+
+    let infos: Vec<(Uid, ChessPlayerInfoNotify)> = uids
+        .into_iter()
+        .filter(|uid| chess.players.contains_key(uid))
+        .map(|uid| {
+            let player_info = chess_card::player_info(chess, uid, tables);
+            let notify = ChessPlayerInfoNotify {
+                player_info: Some(player_info),
+                ..ChessPlayerInfoNotify::default()
+            };
+            (uid, notify)
+        })
+        .collect();
+    let selected = out.selected_cards.then(|| ChessSelectedCardsNotify {
+        selected_card_info_list: chess_effect::selected_card_infos(chess),
+        ..ChessSelectedCardsNotify::default()
+    });
+
+    for (uid, notify) in infos {
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    if let Some(notify) = selected {
+        send(world, Recipient::Scene { scene, except: None }, notify);
+    }
+}
+
+/// Sets a script value, and `max_escapable_monsters` only logs.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -348,6 +376,7 @@ pub(super) fn set_value(
         let set = with_cards(world, play, |chess, env| set_round(chess, value, env));
         return set.ok_or(PlayError::MultistageRefused("not a chess play"));
     }
+
     let mut chess = world
         .get_mut::<ChessPlay>(play)
         .ok_or(PlayError::MultistageRefused("not a chess play"))?;
@@ -359,10 +388,11 @@ pub(super) fn set_value(
         "stage_bonus_building_points" => chess.stage_bonus_building_points = value,
         _ => return Err(PlayError::NoPlayValueSetter(key.to_owned())),
     }
+
     Ok(())
 }
 
-/// Official `TowerDefensePlay::setCurrentRound`: only a rise, which starts the round's effects.
+/// Sets the round and starts its effects, warning on a value that is not a rise.
 fn set_round(chess: &mut ChessPlay, value: u32, env: &mut CardEnv) {
     if value <= chess.round {
         warn!("chess round {value} is not past {}", chess.round);
@@ -373,7 +403,7 @@ fn set_round(chess: &mut ChessPlay, value: u32, env: &mut CardEnv) {
     chess_effect::on_new_round(chess, env);
 }
 
-/// Official `setEscapedMonsters`: a rise also counts toward the current round.
+/// Sets the escaped monster count, adding a rise to the current round's count.
 fn set_escaped_monsters(chess: &mut ChessPlay, value: u32) {
     if value > chess.escaped_monsters {
         let round = chess.round_escaped.entry(chess.round).or_default();
@@ -382,14 +412,16 @@ fn set_escaped_monsters(chess: &mut ChessPlay, value: u32) {
     chess.escaped_monsters = value;
 }
 
-/// Official `onStageEnd`: a kill stage's seconds by round.
+/// A kill stage's seconds by round.
 pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     if held.stage_type != KILL {
         return;
     }
+
     let seconds = scene_s(world, held.scene).saturating_sub(held.begin_s);
 
     if let Some(mut chess) = world.get_mut::<ChessPlay>(play) {
@@ -410,11 +442,12 @@ pub(super) fn on_end(world: &mut World, play: Entity, scene: Entity) {
         .insert(EndedChess { chess, tower_count });
 }
 
-/// Official `toClient`'s `chess_info`.
+/// Fills the client's `chess_info`.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let Some(chess) = world.get::<ChessPlay>(play) else {
         return;
     };
+
     let data = &world.resource::<GameData>().0;
     let tables = &data.activity().chess;
     let player_info_map = chess
@@ -450,7 +483,7 @@ pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32 {
         .map_or(0, |player| player.building_points)
 }
 
-/// Official `addBuildingPoints`, or `subBuildingPoints` of the magnitude below 0.
+/// Adds `delta` building points, or subtracts its magnitude below 0.
 pub fn add_building_points(
     world: &mut World,
     play: Entity,
@@ -461,7 +494,7 @@ pub fn add_building_points(
     added.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// Official `addBuildingPoints` with `is_ignore_mp`, a tower's refund.
+/// Adds points ignoring the co-op factor, a tower's refund.
 pub(super) fn refund_points(
     world: &mut World,
     play: Entity,
@@ -473,10 +506,11 @@ pub(super) fn refund_points(
         env.mp_factor = 1.0;
         add_points(chess, uid, delta, env)
     });
+
     added.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// A uid out of the scene changes nothing and passes, as official; a short subtraction is 9254.
+/// A uid out of the scene changes nothing and passes, and a short subtraction is 9254.
 pub(super) fn add_points(
     chess: &mut ChessPlay,
     uid: Uid,
@@ -486,6 +520,7 @@ pub(super) fn add_points(
     if !env.present.contains(&uid) {
         return Ok(());
     }
+
     let active = chess
         .players
         .keys()
@@ -506,6 +541,7 @@ pub(super) fn add_points(
         } else {
             delta.unsigned_abs()
         };
+
         player.building_points = player
             .building_points
             .checked_add(gain)
@@ -517,10 +553,11 @@ pub(super) fn add_points(
     if delta != 0 {
         chess_effect::on_points_change(chess, env);
     }
+
     Ok(())
 }
 
-/// Official's float product truncated back to a whole number.
+/// The float product truncated back to a whole number.
 fn scaled(delta: i32, factor: f32) -> u32 {
     let product = (delta as f32 * factor) as i32;
     product.unsigned_abs()
@@ -533,21 +570,23 @@ fn mp_factor(world: &World) -> f32 {
     let factor = slots
         .and_then(|slots| slots.first())
         .and_then(|slot| slot.parse::<f32>().ok());
+
     factor
         .filter(|factor| *factor > 0.0 && *factor <= 1.0)
         .unwrap_or(1.0)
 }
 
-/// Official `setChessMystery`; false for a play that is not a chess one.
+/// Sets the mystery, false for a play that is not a chess one.
 pub fn set_mystery(world: &mut World, play: Entity, mystery: ChessMystery) -> bool {
     let Some(mut chess) = world.get_mut::<ChessPlay>(play) else {
         return false;
     };
     chess.mystery = mystery;
+
     true
 }
 
-/// Official `getMonsterPoolIdVecByRound`: the round's pool ids, empty for a round with none.
+/// The round's pool ids, empty for a round with none.
 pub fn monster_pools(world: &World, play: Entity, round: u32) -> Vec<u32> {
     let pools = world
         .get::<ChessPlay>(play)
@@ -557,15 +596,17 @@ pub fn monster_pools(world: &World, play: Entity, round: u32) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-/// Official `onDungeonSettle` for each settled player in the play; a cancel settles nothing.
+/// Settles each settled player in the play, and a cancel settles nothing.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let ended = take_ended::<EndedChess>(world, settled.scene);
     if settled.result.outcome == DungeonOutcome::Cancel {
         return;
     }
+
     let Some(EndedChess { chess, tower_count }) = settled_chess(world, settled.scene, ended) else {
         return;
     };
+
     let success = settled.result.outcome == DungeonOutcome::Success;
     let scene_time_ms = world
         .get::<PausableClock>(settled.scene)
@@ -580,15 +621,18 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
         if !chess.players.contains_key(&uid) || (reads.level)(world, uid).is_none() {
             continue;
         }
+
         let info = InBattleChessSettleInfo {
             is_success: success,
             scene_time_ms,
             ..InBattleChessSettleInfo::default()
         };
+
         let notify = MultistagePlaySettleNotify {
             detail: Some(SettleDetail::ChessSettleInfo(info)),
             ..MultistagePlaySettleNotify::default()
         };
+
         send(world, Recipient::Player(uid), notify);
         let event = ChessDungeonSettled {
             uid,
@@ -596,11 +640,14 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
             success,
             tower_count,
         };
+
         emit(world, event);
     }
 }
 
-/// Official `onLeaveScene`'s punish case; ask from a leave hook, the last leaver's scene goes next.
+/// Whether the leaver leaves a running play.
+///
+/// Ask from a leave hook, the last leaver's scene goes next.
 pub fn leaves_running_play(world: &World, player: Entity) -> bool {
     let Some(scene) = world
         .get::<ScenePresence>(player)
@@ -608,9 +655,11 @@ pub fn leaves_running_play(world: &World, player: Entity) -> bool {
     else {
         return false;
     };
+
     let unsettled = world.get::<DungeonScene>(scene).is_some_and(|dungeon| {
         matches!(dungeon.phase, DungeonPhase::Created | DungeonPhase::Running)
     });
+
     let plays = world.get::<SceneMultistagePlays>(scene);
     let running = plays
         .into_iter()
@@ -625,13 +674,14 @@ fn settled_chess(world: &World, scene: Entity, ended: Option<EndedChess>) -> Opt
     let Some(play) = scene_chess_play(world, scene) else {
         return ended;
     };
+
     let chess = world.get::<ChessPlay>(play)?.clone();
     let tower_count = foundation::count_towers(world, play, None);
 
     Some(EndedChess { chess, tower_count })
 }
 
-/// The scene's first chess play, official `findPlay<ChessMultistagePlay>`.
+/// The scene's first chess play.
 fn scene_chess_play(world: &World, scene: Entity) -> Option<Entity> {
     let plays = world.get::<SceneMultistagePlays>(scene)?;
     plays
@@ -646,7 +696,7 @@ fn player_chess_play(world: &World, player: Entity) -> Option<Entity> {
     scene_chess_play(world, scene)
 }
 
-/// Official `pickCard`.
+/// Picks a card from the player's offer.
 pub fn pick_card(
     world: &mut World,
     play: Entity,
@@ -660,7 +710,7 @@ pub fn pick_card(
     picked.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// Official `manualRefreshCards`; its request has no command id in any schema yet.
+/// Refreshes the player's offer, as its request has no command id in any schema yet.
 pub fn manual_refresh_cards(world: &mut World, play: Entity, uid: Uid) -> Result<(), Retcode> {
     let refreshed = with_cards(world, play, |chess, env| {
         chess_card::manual_refresh(chess, uid, env)
@@ -668,7 +718,7 @@ pub fn manual_refresh_cards(world: &mut World, play: Entity, uid: Uid) -> Result
     refreshed.unwrap_or(Err(Retcode::FAIL))
 }
 
-/// Official `onChessPickCardReq`, answered on the base schema: the 7.2 client has no command id.
+/// Answers a pick request on the base schema: the 7.2 client has no command id.
 pub(crate) fn on_pick_card_req(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -687,7 +737,7 @@ pub(crate) fn on_pick_card_req(
     }
 }
 
-/// Official `onMonsterDie`: each kill's score, the cards' kill modifiers on it, to every player.
+/// Each kill's score, the cards' kill modifiers on it, to every player.
 pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let Some(play) = scene_chess_play(world, died.scene) else {
         return;
@@ -706,14 +756,16 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     });
 }
 
-/// Official `onPlayerEnter`: a player with no offer yet is dealt one, then hears the stage.
+/// A player with no offer yet is dealt one, then hears the stage.
 pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(scene) = scene_entity(world, entered.scene_id) else {
         return;
     };
+
     let Some(play) = scene_chess_play(world, scene) else {
         return;
     };
+
     let dealt = world
         .get::<ChessPlay>(play)
         .and_then(|chess| chess.players.get(&entered.uid))
@@ -728,17 +780,20 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
             chess_card::refresh_offer(chess, entered.uid, false, env);
         });
     }
+
     notify_stage(world, play);
 }
 
-/// Official `onLeaveScene`'s card case: a leaver of an unsettled play puts its offer back.
+/// A leaver of an unsettled play puts its offer back.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     if !leaves_running_play(world, player) {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(play) = player_chess_play(world, player) else {
         return;
     };
@@ -795,6 +850,7 @@ mod tests {
     fn init(harness: &mut Harness, params: &BTreeMap<String, u32>) -> Result<Entity, PlayError> {
         let scene = harness.scene();
         let players = BTreeSet::from([OWNER]);
+
         multistage::init(
             &mut harness.world,
             scene,
@@ -810,6 +866,7 @@ mod tests {
         harness.world.insert_resource(ChessReads { level: levels });
         harness.load_control_group();
         make_dungeon(harness, team);
+
         init(harness, &rounds(3)).unwrap()
     }
 
@@ -861,7 +918,7 @@ mod tests {
     }
 
     #[test]
-    fn building_points_add_subtract_and_answer_officials_codes() {
+    fn building_points_add_subtract_and_answer_refusal_codes() {
         let mut harness = Harness::new();
         let play = play(&mut harness, &[OWNER]);
         let start = CHESS_INITIAL_BUILD[1];
@@ -991,6 +1048,7 @@ mod tests {
             exit_point_ids: vec![21],
             ..ChessMystery::default()
         };
+
         set_mystery(&mut harness.world, play, mystery);
         multistage::set_value(&mut harness.world, play, "round", 1).unwrap();
         harness.drain();
@@ -1012,6 +1070,7 @@ mod tests {
         let Some(InfoDetail::ChessInfo(chess_info)) = info.detail else {
             panic!("no chess info");
         };
+
         assert_eq!((chess_info.round, chess_info.total_round), (1, 3));
         assert_eq!(chess_info.max_escapable_monsters, 25);
         let owner = &chess_info.player_info_map[&OWNER.0];
@@ -1051,11 +1110,13 @@ mod tests {
             success: true,
             tower_count: 0,
         };
+
         assert_eq!(won.events::<ChessDungeonSettled>(), vec![expected]);
         let notifies = won.sent::<MultistagePlaySettleNotify>();
         let Some(SettleDetail::ChessSettleInfo(info)) = &notifies[0].1.detail else {
             panic!("no chess settle info");
         };
+
         assert!(info.is_success);
         assert!(cancelled.events::<ChessDungeonSettled>().is_empty());
         assert_eq!(find(&won.world, won_scene, CONTROL_GROUP, 1), None);
@@ -1247,13 +1308,11 @@ mod tests {
                 }
             }
         }
+
         let owner = held.players.get_mut(&OWNER).unwrap();
         owner.candidates = cards
             .iter()
-            .map(|card_id| CandidateCard {
-                card_id: *card_id,
-                ..CandidateCard::default()
-            })
+            .map(|card_id| CandidateCard { card_id: *card_id, ..CandidateCard::default() })
             .collect();
     }
 
@@ -1312,6 +1371,7 @@ mod tests {
         let Some(InfoDetail::ChessInfo(chess_info)) = info.detail else {
             panic!("no chess info");
         };
+
         assert_eq!(chess_info.ban_card_tag_list, [water]);
         assert_eq!(
             chess_info.player_info_map[&OWNER.0]
@@ -1455,6 +1515,7 @@ mod tests {
                 .flatten()
                 .any(|card| *card == CHESS_REFRESH_CARD)
         };
+
         assert!(!anywhere(pools) && !anywhere(standby));
     }
 
@@ -1542,6 +1603,7 @@ mod tests {
             owner_uid: OWNER,
             enter_type: EnterType::ENTER_SELF,
         };
+
         emit(&mut harness.world, entered);
         harness.settle();
 
@@ -1560,6 +1622,7 @@ mod tests {
         with_cards(&mut harness.world, play, |chess, env| {
             chess_card::refresh_offer(chess, GUEST, false, env);
         });
+
         let dealt = chess(&harness, play).players[&GUEST].candidates.len();
         assert_eq!(scene, harness.scene());
 
@@ -1574,7 +1637,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pick_request_answers_its_card_and_officials_code() {
+    fn the_pick_request_answers_its_card_and_refusal_code() {
         let mut harness = Harness::new();
         play(&mut harness, &[OWNER]);
 

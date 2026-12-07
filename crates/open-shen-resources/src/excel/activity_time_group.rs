@@ -25,16 +25,12 @@ impl Row for ActivityTimeGroupRow {
     }
 }
 
-/// Official `checkNewActivityTimeGroupConfig`, less its dynamic load check of each group's Lua.
+/// The time group checks, less the load check of each group's Lua.
 pub(crate) fn check_time_groups(
     path: &str,
     rows: Vec<ActivityTimeGroupRow>,
 ) -> Result<Table<ActivityTimeGroupRow>, PackError> {
-    let invalid = |row, message| PackError::Invalid {
-        path: path.to_owned(),
-        row,
-        message,
-    };
+    let invalid = |row, message| PackError::Invalid { path: path.to_owned(), row, message };
 
     let mut seen = BTreeSet::new();
     for (row, group) in rows.iter().enumerate() {
@@ -42,12 +38,14 @@ pub(crate) fn check_time_groups(
             let message = format!("duration {:?} is not two hours", group.duration);
             return Err(invalid(row, message));
         };
+
         if begin > 23 || end == 0 || end > 24 {
             return Err(invalid(
                 row,
                 format!("invalid duration {:?}", group.duration),
             ));
         }
+
         if let Some(twice) = group.group_id_list.iter().find(|id| !seen.insert(**id)) {
             return Err(invalid(row, format!("group {twice} is in two time groups")));
         }

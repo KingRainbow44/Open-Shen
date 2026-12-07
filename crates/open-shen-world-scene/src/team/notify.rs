@@ -36,14 +36,14 @@ fn weapon_guid(world: &World, avatar: Entity) -> u64 {
         .map_or(0, |weapon| guid_of(world, weapon))
 }
 
-/// Official `Entity::isOnScene`: placed in sight, so false from a goto's ready until its done.
+/// Placed in sight, so false from a goto's ready until its done.
 fn on_scene(world: &World, avatar: Entity) -> bool {
     world
         .get::<Visibility>(avatar)
         .is_some_and(|visibility| *visibility != Visibility::Hidden)
 }
 
-/// Official `SceneTeam::isInMpMode`: a guest is here or the host is away, whatever the mode.
+/// A guest is here or the host is away, whatever the mode.
 fn team_in_mp(players: &[(Uid, Entity)], owner: Uid) -> bool {
     players.len() > 1 || !players.iter().any(|(uid, _)| *uid == owner)
 }
@@ -74,24 +74,27 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
                 scene_entity_info: Some(build_entity_info(world, avatar)),
                 ..SceneTeamAvatar::default()
             };
+
             // The 7.2 client takes this peer as the avatar's authority; 0 skips its ability init.
             if is_in_mp {
                 let info = world.get::<AvatarSceneInfo>(avatar);
-                entry.scene_avatar_info = info.map(|info| SceneAvatarInfo {
-                    peer_id,
-                    ..info.0.clone()
-                });
+                entry.scene_avatar_info =
+                    info.map(|info| SceneAvatarInfo { peer_id, ..info.0.clone() });
             }
+
             for hook in &world.resource::<InfoHooks>().team_avatar {
                 hook(world, avatar, &mut entry);
             }
+
             // The seam's hook goes by the world mode, which stays multi for a lone host.
             if !is_in_mp {
                 entry.avatar_info = None;
             }
+
             scene_team_avatar_list.push(entry);
         }
     }
+
     SceneTeamUpdateNotify {
         scene_team_avatar_list,
         is_in_mp,
@@ -99,20 +102,23 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
     }
 }
 
-/// Ability blocks start empty, as AstaPS sends them, for the ability hooks to fill.
+/// Ability blocks start empty, for the ability hooks to fill.
 fn team_enter_info(world: &World, team: Option<Entity>) -> TeamEnterSceneInfo {
     let mut info = TeamEnterSceneInfo {
         team_ability_info: Some(AbilitySyncStateInfo::default()),
         ability_control_block: Some(AbilityControlBlock::default()),
         ..TeamEnterSceneInfo::default()
     };
+
     let Some(team) = team else {
         return info;
     };
+
     info.team_entity_id = entity_id_of(world, team);
     for hook in &world.resource::<InfoHooks>().team_enter {
         hook(world, team, &mut info);
     }
+
     info
 }
 
@@ -120,14 +126,34 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return PlayerEnterSceneInfoNotify::default();
     };
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let team = uid.and_then(|uid| team_entity(world, uid, presence.scene));
     let field = on_field(world, player);
+
     let current = field
         .iter()
         .copied()
         .find(|avatar| world.get::<CurrentAvatar>(*avatar).is_some());
-    let avatar_enter_info = field
+
+    let avatar_enter_info = avatar_enter_infos(world, &field);
+    let mp_level_entity_info = mp_level_info(world, presence.scene);
+
+    PlayerEnterSceneInfoNotify {
+        team_enter_info: Some(team_enter_info(world, team)),
+        mp_level_entity_info,
+        avatar_enter_info,
+        cur_avatar_entity_id: current.map_or(0, |avatar| entity_id_of(world, avatar)),
+        enter_scene_token: world
+            .get::<Entering>(player)
+            .map_or(0, |entering| entering.token.0),
+        ..PlayerEnterSceneInfoNotify::default()
+    }
+}
+
+/// One enter info per field avatar, each through the `avatar_enter` hooks.
+fn avatar_enter_infos(world: &World, field: &[Entity]) -> Vec<AvatarEnterSceneInfo> {
+    field
         .iter()
         .map(|avatar| {
             let mut info = AvatarEnterSceneInfo {
@@ -146,8 +172,12 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             }
             info
         })
-        .collect();
-    let mp_level_entity_info = mp_level(world, presence.scene).map(|level| {
+        .collect()
+}
+
+/// The scene's multiplayer level entity, through the `mp_level_enter` hooks.
+fn mp_level_info(world: &World, scene: Entity) -> Option<MPLevelEntityInfo> {
+    mp_level(world, scene).map(|level| {
         let mut info = MPLevelEntityInfo {
             entity_id: entity_id_of(world, level),
             authority_peer_id: host_peer(world).map_or(0, |peer| peer.0),
@@ -158,20 +188,10 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             hook(world, level, &mut info);
         }
         info
-    });
-    PlayerEnterSceneInfoNotify {
-        team_enter_info: Some(team_enter_info(world, team)),
-        mp_level_entity_info,
-        avatar_enter_info,
-        cur_avatar_entity_id: current.map_or(0, |avatar| entity_id_of(world, avatar)),
-        enter_scene_token: world
-            .get::<Entering>(player)
-            .map_or(0, |entering| entering.token.0),
-        ..PlayerEnterSceneInfoNotify::default()
-    }
+    })
 }
 
-/// Official `notifyAllTeamEntity`: the other players' teams, by uid, never the receiver's own.
+/// The other players' teams, by uid, never the receiver's own.
 pub(crate) fn sync_team_entity(
     world: &World,
     scene: Entity,
@@ -194,6 +214,7 @@ pub(crate) fn sync_team_entity(
             })
         })
         .collect();
+
     SyncTeamEntityNotify {
         team_entity_info_list,
         scene_id,

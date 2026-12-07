@@ -36,6 +36,7 @@ impl CommandRegistry {
                 }
             }
         }
+
         Ok(Self { specs, by_name })
     }
 
@@ -70,14 +71,17 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     if !is_valid_name(spec.name) {
         return Err(CommandError::BadName(spec.name));
     }
+
     if let Some(alias) = spec.aliases.iter().find(|alias| !is_valid_alias(alias)) {
         return Err(CommandError::BadName(alias));
     }
+
     match (spec.node, &spec.kind) {
         (Some(node), _) => check_node(node)?,
         (None, SpecKind::Builtin(_)) => {}
         (None, _) => return Err(CommandError::MissingNode(spec.name)),
     }
+
     match (&spec.kind, spec.target) {
         (SpecKind::Custom(_), TargetRule::None) => Err(CommandError::CustomNeedsTarget(spec.name)),
         (
@@ -170,6 +174,7 @@ mod tests {
         for name in ["give", "G", "Item", "GIVE"] {
             assert_eq!(registry.get(name).map(|spec| spec.name), Some("give"));
         }
+
         assert_eq!(registry.get("H").map(|spec| spec.name), Some("heal"));
         assert!(registry.get("gi").is_none());
     }
@@ -231,6 +236,7 @@ mod tests {
             let built = CommandRegistry::new(vec![spec("give", &[], node)]);
             assert_eq!(built.err(), Some(CommandError::BadNode(node)), "{node:?}");
         }
+
         let longest = "command.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         assert!(CommandRegistry::new(vec![spec("give", &[], longest)]).is_ok());
     }
@@ -258,12 +264,10 @@ mod tests {
     fn a_local_or_account_command_with_a_target_fails_the_build() {
         let local = |target| CommandSpec {
             target,
-            kind: SpecKind::Local {
-                check: no_args,
-                exec: report,
-            },
+            kind: SpecKind::Local { check: no_args, exec: report },
             ..spec("report", &[], "command.report")
         };
+
         let account = |target| CommandSpec {
             target,
             kind: SpecKind::Account(grant),
@@ -276,6 +280,7 @@ mod tests {
             let built = CommandRegistry::new(vec![account(target)]);
             assert_eq!(built.err(), Some(CommandError::NoTargetAllowed("grant")));
         }
+
         let server_wide = vec![local(TargetRule::None), account(TargetRule::None)];
         assert!(CommandRegistry::new(server_wide).is_ok());
     }
@@ -310,19 +315,14 @@ mod tests {
 
     #[test]
     fn only_a_builtin_may_have_no_node() {
-        let help = CommandSpec {
-            node: None,
-            ..spec("help", &[], "command.help")
-        };
+        let help = CommandSpec { node: None, ..spec("help", &[], "command.help") };
         let give = CommandSpec {
             node: None,
             kind: SpecKind::Op(give_op),
             ..spec("give", &[], "command.give")
         };
-        let rain = CommandSpec {
-            node: None,
-            ..custom("rain", TargetRule::Online)
-        };
+
+        let rain = CommandSpec { node: None, ..custom("rain", TargetRule::Online) };
 
         assert!(CommandRegistry::new(vec![help]).is_ok());
         assert_eq!(
@@ -341,10 +341,7 @@ mod tests {
             spec("give", &[], "command.give"),
             spec("heal", &[], "command.heal"),
             spec("kick", &[], "command.kick"),
-            CommandSpec {
-                node: None,
-                ..spec("help", &["?"], "command.help")
-            },
+            CommandSpec { node: None, ..spec("help", &["?"], "command.help") },
         ])
         .unwrap();
         let held = PermissionSet::parse("command.*,-command.heal").unwrap();

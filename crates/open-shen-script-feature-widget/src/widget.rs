@@ -16,6 +16,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetWidgetClientDetectorCoolDown",
         set_detector_cool_down,
     )?;
+
     bind(
         lua,
         lib,
@@ -24,7 +25,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `findSlotWidget(ActionPanel)`: only the quick-use slot counts.
+/// Only the quick-use slot counts.
 fn is_widget_equipped(
     cx: &mut ScriptCx,
     (uid, material_id): (u32, u32),
@@ -34,10 +35,11 @@ fn is_widget_equipped(
         .world
         .get::<WidgetSlots>(player)
         .and_then(|slots| slots.get(SlotTag::QuickUse));
+
     Ok(slotted == Some(ItemId(material_id)))
 }
 
-/// 5 is official's `NOT_FOUND_CONFIG` for a material whose widget is no client detector.
+/// 5 is `NOT_FOUND_CONFIG` for a material whose widget is no client detector.
 fn set_detector_cool_down(
     cx: &mut ScriptCx,
     (material_id, is_success): (u32, bool),
@@ -48,6 +50,7 @@ fn set_detector_cool_down(
         false => UseOutcome::Fail,
     };
     let result = cooldown::set_detector_result(cx.world, owner, ItemId(material_id), outcome);
+
     Ok(result.err().map_or(0, |retcode| retcode.0.into()))
 }
 
@@ -58,10 +61,11 @@ fn is_in_capture_match_tags(
     scene_owner(cx)?;
     let data = &cx.world.resource::<GameData>().0;
     let tags = capture::match_tags(data, ItemId(material_id), MonsterId(monster_id));
+
     Ok(tags.contains(&capture_tag))
 }
 
-/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+/// Only a player standing in the frame's scene.
 fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
     cx.world
         .resource::<PlayerIndex>()
@@ -74,7 +78,6 @@ fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
         .ok_or(ScriptError::NoPlayer(uid))
 }
 
-/// Official `Scene::getOwnPlayer`.
 fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
@@ -114,13 +117,16 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["0"]);
+
         let owner = harness.player(OWNER);
-        let cd = harness.world.get::<Cooldowns>(owner).unwrap();
-        assert!(cd.groups.contains_key(&DETECTOR_GROUP));
+        let cooldowns = harness.world.get::<Cooldowns>(owner).unwrap();
+        assert!(cooldowns.groups.contains_key(&DETECTOR_GROUP));
+
         let sent = harness.sent::<WidgetCoolDownNotify>();
         let [(to, notify)] = sent.as_slice() else {
             panic!("one cooldown notify, got {sent:?}");
         };
+
         assert_eq!(*to, Recipient::Player(OWNER));
         let data = &notify.group_cool_down_data_list[0];
         assert_eq!(
@@ -136,7 +142,6 @@ mod tests {
             "Record(context, ScriptLib.SetWidgetClientDetectorCoolDown(context, 220018, false))
              Record(context, ScriptLib.SetWidgetClientDetectorCoolDown(context, 101001, false))",
         );
-
         assert_eq!(harness.call(), ["5", "5"]);
         assert!(harness.sent::<WidgetCoolDownNotify>().is_empty());
     }
@@ -162,7 +167,6 @@ mod tests {
              Record(context, ScriptLib.IsInWidgetCaptureMonsterMatchTags(context, 220043, 28030301, 1003))
              Record(context, ScriptLib.IsInWidgetCaptureMonsterMatchTags(context, 220003, 28030301, 1001))",
         );
-
         assert_eq!(harness.call(), ["true", "false", "false", "false"]);
     }
 }

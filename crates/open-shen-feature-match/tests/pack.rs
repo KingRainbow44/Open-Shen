@@ -7,7 +7,9 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, areas).unwrap())
 }
 
@@ -16,6 +18,7 @@ fn the_7_2_punish_table_bans_a_first_force_quit_for_a_minute() {
     let Some(data) = real_pack(&[Area::Dungeon]) else {
         return;
     };
+
     let punishes = &data.dungeon().match_punishes;
 
     assert_eq!(punishes.get(1).unwrap().punish_secs, 60);
@@ -28,6 +31,7 @@ fn the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities() {
     let Some(data) = real_pack(&[Area::Dungeon]) else {
         return;
     };
+
     let drafts = &data.dungeon().drafts;
 
     let galleries = drafts

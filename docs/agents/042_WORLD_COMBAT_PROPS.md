@@ -775,7 +775,7 @@ Unit tests:
 - `props/init.rs`: `a_monster_at_level_90_gets_curve_scaled_base_props`,
   `an_unknown_monster_fails_init`, `a_saved_hp_above_the_new_max_is_clamped`,
   `an_avatar_saved_dead_stays_dead_with_its_saved_hp`,
-  `adjusted_level_follows_the_official_formula` (values computed by hand from the 7.2 world level
+  `adjusted_level_follows_the_world_level_formula` (values computed by hand from the 7.2 world level
   rows in the task),
   `a_non_positive_adjusted_level_falls_back_to_the_base_level`,
   `a_two_player_monster_gets_the_first_mp_percent_column`,
@@ -783,7 +783,7 @@ Unit tests:
   `refresh_mp_props_ignores_a_monster_without_an_mp_row`,
   `a_gadget_without_a_combat_block_gets_no_props`, `a_prop_row_scales_each_base_by_its_curve`,
   `a_config_property_gives_flat_props`, `a_creator_property_gadget_gets_no_props`,
-  `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`,
+  `a_prop_row_without_a_curve_at_the_level_gets_no_props`,
   `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`.
 - `persist.rs`: `avatar_combat_state_round_trips_hp_energy_and_life`,
   `avatars_are_saved_in_ascending_guid_order`, `stamina_round_trips_both_values`.

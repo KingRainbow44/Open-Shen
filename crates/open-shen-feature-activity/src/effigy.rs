@@ -1,4 +1,4 @@
-//! Official `EffigyActivity`'s daily records: each challenge day's best score.
+//! Effigy daily records: each challenge day's best score.
 
 use std::collections::BTreeMap;
 
@@ -32,7 +32,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Effigy)
 };
 
-/// Whether `getChallengeScore` counts a picked time limit.
+/// Whether the challenge score counts a picked time limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TimeLimit {
     Counted,
@@ -47,7 +47,7 @@ pub(crate) struct EffigyRun<'a> {
     pub(crate) conditions: &'a [u32],
 }
 
-/// Official `getChallengeScore`; 0 without the challenge or its difficulty row.
+/// 0 without the challenge or its difficulty row.
 pub(crate) fn challenge_score(
     tables: &EffigyTables,
     challenge_id: u32,
@@ -58,6 +58,7 @@ pub(crate) fn challenge_score(
     if tables.challenges.get(challenge_id).is_none() {
         return 0;
     }
+
     let Some(row) = tables.difficulty(challenge_id, difficulty) else {
         return 0;
     };
@@ -68,21 +69,23 @@ pub(crate) fn challenge_score(
     let counted = picks.filter(|pick| {
         pick.condition_type != EffigyConditionType::TimeLimit || time_limit == TimeLimit::Counted
     });
+
     let total = counted.fold(f64::from(row.base_score), |total, pick| {
         total + f64::from(pick.score)
     });
 
-    // Saturating cast: a negative total clamps to 0 as official's `>= 0` check does.
+    // Saturating cast: a negative total clamps to 0.
     (total * f64::from(row.score_ratio)).ceil() as u32
 }
 
-/// Official `onSettleLoopDungeonChallenge`: an empty result off the finish challenge index.
+/// An empty result off the finish challenge index.
 pub(crate) fn settle_challenge(
     world: &mut World,
     player: Entity,
     run: EffigyRun,
     end: ChallengeEnd,
 ) -> Option<EffigyChallengeDungeonResultInfo> {
+    // Step 1: Check the challenge ended on the finishing index.
     let (activity, _) = opening_of_type(world, player, NewActivityType::Effigy)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().effigy;
@@ -91,11 +94,54 @@ pub(crate) fn settle_challenge(
     let (Some(finish), Some(challenge)) = (finish, challenge) else {
         return Some(EffigyChallengeDungeonResultInfo::default());
     };
+
     if finish.finish_challenge_index != end.index {
         return Some(EffigyChallengeDungeonResultInfo::default());
     }
 
-    let score = |time_limit| {
+    // Step 2: Score the run and raise the best score.
+    let scored = ScoredRun { tables, run, end };
+    let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
+    let Raised { cur, best, beat_best } = scored.raise_best(&mut saved, challenge.day_index);
+
+    let result = EffigyChallengeDungeonResultInfo {
+        challenge_id: run.challenge_id,
+        is_success: end.success,
+        challenge_score: cur,
+        challenge_max_score: best,
+        ..EffigyChallengeDungeonResultInfo::default()
+    };
+
+    write_detail(world, player, activity, &saved);
+    if beat_best {
+        let total = saved.max_scores.values().sum::<u32>();
+        let kind = WatcherTriggerType::EffigyChallengeScore;
+        watcher::report_with(world, player, kind, &total, refresh_to_total);
+    }
+
+    send_info(world, player, activity);
+
+    Some(result)
+}
+
+/// A run's tables, picks and end, which its score and best score are read against.
+struct ScoredRun<'a> {
+    tables: &'a EffigyTables,
+    run: EffigyRun<'a>,
+    end: ChallengeEnd,
+}
+
+/// The run's score, the saved best after it and whether it raised the best.
+struct Raised {
+    cur: u32,
+    best: u32,
+    beat_best: bool,
+}
+
+impl ScoredRun<'_> {
+    /// The run's score under `time_limit`.
+    fn score(&self, time_limit: TimeLimit) -> u32 {
+        let Self { tables, run, .. } = self;
         challenge_score(
             tables,
             run.challenge_id,
@@ -103,45 +149,35 @@ pub(crate) fn settle_challenge(
             run.conditions,
             time_limit,
         )
-    };
-    let mut cur = score(TimeLimit::Counted);
-    let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
-    let best = saved.max_scores.entry(challenge.day_index).or_default();
-    let mut raised = false;
-    if end.success {
-        if end.in_limit_time == 0 {
-            cur = score(TimeLimit::Dropped);
-        }
-        if cur > *best {
-            *best = cur;
-            raised = true;
-        }
     }
 
-    let result = EffigyChallengeDungeonResultInfo {
-        challenge_id: run.challenge_id,
-        is_success: end.success,
-        challenge_score: cur,
-        challenge_max_score: *best,
-        ..EffigyChallengeDungeonResultInfo::default()
-    };
-    write_detail(world, player, activity, &saved);
-    if raised {
-        let total = saved.max_scores.values().sum::<u32>();
-        let kind = WatcherTriggerType::EffigyChallengeScore;
-        watcher::report_with(world, player, kind, &total, refresh_to_total);
-    }
-    send_info(world, player, activity);
+    /// Raises the day's saved best when a won run beats it.
+    fn raise_best(&self, saved: &mut EffigyDetailBin, day_index: u32) -> Raised {
+        let end = self.end;
+        let mut cur = self.score(TimeLimit::Counted);
+        let best = saved.max_scores.entry(day_index).or_default();
+        let mut beat_best = false;
+        if end.success {
+            if end.in_limit_time == 0 {
+                cur = self.score(TimeLimit::Dropped);
+            }
 
-    Some(result)
+            if cur > *best {
+                *best = cur;
+                beat_best = true;
+            }
+        }
+
+        Raised { cur, best: *best, beat_best }
+    }
 }
 
-/// Official `EffigyChallengeScoreWatcher` reads no params, only the summed bests.
+/// The effigy challenge score watcher reads no params, only the summed bests.
 fn refresh_to_total(_: &WatcherConfig, total: &u32) -> Option<Step> {
     Some(Step::Set(*total))
 }
 
-/// Official `onSettleLoopDungeon`: only a cancelled run's result is filled.
+/// Only a cancelled run's result is filled.
 pub(crate) fn settle_dungeon(
     world: &World,
     player: Entity,
@@ -152,6 +188,7 @@ pub(crate) fn settle_dungeon(
     if end != DungeonEnd::Cancelled {
         return Some(EffigyChallengeDungeonResultInfo::default());
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().effigy;
     let Some(challenge) = tables.challenges.get(run.challenge_id) else {
@@ -176,7 +213,7 @@ pub(crate) fn settle_dungeon(
     })
 }
 
-/// Official `selectEffigyChallengeCondition`: the world hears the picks' score, nothing is kept.
+/// The world hears the picks' score, nothing is kept.
 pub(crate) fn on_select_condition(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -187,7 +224,7 @@ pub(crate) fn on_select_condition(
         debug!("{} cannot pick effigy conditions: {retcode:?}", ctx.uid);
     }
 
-    // Official echoes nothing of the picks.
+    // Nothing of the picks is echoed.
     SelectEffigyChallengeConditionRsp {
         retcode: selected.err().unwrap_or(Retcode::SUCC).0,
         ..SelectEffigyChallengeConditionRsp::default()
@@ -205,6 +242,7 @@ fn select_condition(
     if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().effigy;
     let challenge = tables.challenges.get(req.challenge_id);
@@ -227,12 +265,13 @@ fn select_condition(
         difficulty_id: req.difficulty_id,
         ..EffigyChallengeInfoNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
 
     Ok(())
 }
 
-/// Official `takeEffigyFirstPassReward`; the reply names the challenge once the effigy is open.
+/// The reply names the challenge once the effigy is open.
 pub(crate) fn on_take_first_pass_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -248,6 +287,7 @@ pub(crate) fn on_take_first_pass_reward(
 
     let retcode = taken.err().unwrap_or(Retcode::SUCC);
     let echoed = retcode != Retcode::ACTIVITY_CLOSE;
+
     TakeEffigyFirstPassRewardRsp {
         challenge_id: if echoed { req.challenge_id } else { 0 },
         retcode: retcode.0,
@@ -269,10 +309,12 @@ fn take_first_pass_reward(
     if day_challenges(tables).get(&day) != Some(&challenge_id) {
         return Err(Retcode::FAIL);
     }
+
     let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
     if saved.first_pass_taken.contains(&day) {
         return Err(Retcode::EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN);
     }
+
     if saved.max_scores.get(&day).is_none_or(|best| *best == 0) {
         return Err(Retcode::FAIL);
     }
@@ -281,6 +323,7 @@ fn take_first_pass_reward(
         warn!("effigy challenge {challenge_id} has no first pass reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::EFFIGY_FIRST_PASS_REWARD,
         ItemLimitType::ACTIVITY_EFFIGY_REWARD,
@@ -292,19 +335,23 @@ fn take_first_pass_reward(
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
+
     Ok(())
 }
 
-/// Official `onPreStart` keys a daily record by day; a later row of the same day wins.
+/// A daily record is keyed by day.
+///
+/// A later row of the same day wins.
 fn day_challenges(tables: &EffigyTables) -> BTreeMap<u32, u32> {
     let mut days = BTreeMap::new();
     for challenge in tables.challenges.iter() {
         days.insert(challenge.day_index, challenge.id);
     }
+
     days
 }
 
-/// Official `toClient`: each challenge day with its best, then the summed bests.
+/// Each challenge day with its best, then the summed bests.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<EffigyDetailBin>(world, player, activity)?;
@@ -349,11 +396,7 @@ mod tests {
     }
 
     fn end(index: u32, success: bool, in_limit_time: i64) -> ChallengeEnd {
-        ChallengeEnd {
-            index,
-            success,
-            in_limit_time,
-        }
+        ChallengeEnd { index, success, in_limit_time }
     }
 
     fn settle(
@@ -364,6 +407,7 @@ mod tests {
         let player = harness.player;
         let result = settle_challenge(&mut harness.world, player, run(difficulty), end);
         harness.settle();
+
         result
     }
 
@@ -384,6 +428,7 @@ mod tests {
                 Detail::EffigyInfo(detail) => Some(detail),
                 _ => None,
             });
+
         details.collect()
     }
 
@@ -401,6 +446,7 @@ mod tests {
         assert_eq!(score(PRIMER, &[LEVEL_EASED], TimeLimit::Counted), 50);
         assert_eq!(score(PRIMER, &[LEVEL_EASED; 2], TimeLimit::Counted), 0);
         assert_eq!(score(NORMAL, &PICKS, TimeLimit::Counted), 0);
+
         let late = challenge_score(tables, LATE_CHALLENGE, PRIMER, &[], TimeLimit::Counted);
         assert_eq!(late, 0);
     }
@@ -421,9 +467,7 @@ mod tests {
     #[test]
     fn a_win_out_of_time_scores_without_its_time_limit() {
         let mut harness = Harness::open(EFFIGY);
-
         let won = settle(&mut harness, HARD, end(FINISH_INDEX, true, 0)).unwrap();
-
         assert_eq!(scores(&won), (CHALLENGE, true, 278, 278));
         assert_eq!(harness.watcher_cur(EFFIGY_SCORE_WATCHER), 278);
     }
@@ -469,6 +513,7 @@ mod tests {
             .collect();
         assert_eq!(days, [(1, CHALLENGE, 235), (3, LATE_CHALLENGE, 0)]);
         assert_eq!(detail.cur_score, 235);
+
         let first_begin = u32::try_from(BEGIN.0 / 1000).unwrap();
         assert_eq!(detail.daily_info_list[0].begin_time, first_begin);
         assert!(detail.daily_info_list[1].begin_time > first_begin);
@@ -511,6 +556,7 @@ mod tests {
             difficulty_id: HARD,
             ..EffigyChallengeInfoNotify::default()
         };
+
         assert_eq!(told, [expected]);
         assert_eq!(saved(&harness), EffigyDetailBin::default());
     }
@@ -522,10 +568,11 @@ mod tests {
 
         let early = select(&mut harness, LATE_CHALLENGE, &[]);
         let unknown = select(&mut harness, 404, &[]);
-        harness.world.insert_resource(WorldOwner {
-            uid: UID,
-            kind: WorldKind::Home,
-        });
+
+        harness
+            .world
+            .insert_resource(WorldOwner { uid: UID, kind: WorldKind::Home });
+
         let home = select(&mut harness, CHALLENGE, &PICKS);
         let mut closed = Harness::new();
         let no_effigy = select(&mut closed, CHALLENGE, &PICKS);
@@ -545,10 +592,12 @@ mod tests {
         let again = take_first_pass(&mut harness, CHALLENGE);
 
         assert_eq!((taken.retcode, taken.challenge_id), (0, CHALLENGE));
+
         let has_taken = Retcode::EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN.0;
         assert_eq!((again.retcode, again.challenge_id), (has_taken, CHALLENGE));
         assert_eq!(harness.count(GEM), 5);
         assert_eq!(saved(&harness).first_pass_taken, [1]);
+
         let details = effigy_details(&mut harness);
         let taken_days: Vec<bool> = details[0]
             .daily_info_list

@@ -6,11 +6,7 @@ use open_shen_protobuf::Message;
 use open_shen_protobuf_fixtures_internal::proto::{GrantItemsReq, GrantItemsRsp, ReplyStatus};
 
 fn item(item: u32, count: u32) -> ItemCount {
-    ItemCount {
-        item,
-        count,
-        ..ItemCount::default()
-    }
+    ItemCount { item, count, ..ItemCount::default() }
 }
 
 #[test]
@@ -32,6 +28,7 @@ fn common_messages_round_trip_through_an_internal_message() {
         by_slot: BTreeMap::from([(1, item(5, 6))]),
         ..GrantItemsReq::default()
     };
+
     let bytes = req.encode_to_vec();
     assert_eq!(&bytes[..2], [0x08, 0x09]);
     assert_eq!(GrantItemsReq::decode(&bytes), Ok(req.clone()));

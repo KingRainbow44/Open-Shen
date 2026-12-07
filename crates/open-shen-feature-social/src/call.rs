@@ -57,7 +57,7 @@ pub enum SocialRequest {
         count: u32,
     },
     PullRecent,
-    /// Published; nothing answers it.
+    /// The chat read mark of `peer`, which is only logged.
     ReadChat {
         peer: Uid,
     },
@@ -81,7 +81,7 @@ pub enum BriefPurpose {
     Blacklist,
     Detail,
     Blocked,
-    /// The 7.2 `GetBeyondPlayerInfoReq` poll; the reply echoes `reason`.
+    /// The 7.2 `GetBeyondPlayerInfoReq` poll, whose reply echoes `reason`.
     Online {
         reason: u32,
     },
@@ -215,7 +215,9 @@ fn on_briefs(
     }
 }
 
-/// The reply as `T`; another shape is the glue's bug and answers as `SVR_ERROR`.
+/// The reply as `T`.
+///
+/// Another shape is the glue's bug and answers as `SVR_ERROR`.
 pub(crate) fn expect<T>(
     reply: Result<SocialReply, Retcode>,
     pick: impl FnOnce(SocialReply) -> Option<T>,
@@ -233,10 +235,6 @@ pub(crate) fn done(reply: Result<SocialReply, Retcode>) -> Result<(), Retcode> {
 /// Pushes `request` for the player whose request `ctx` waits on, after any record retry.
 pub(crate) fn call(world: &mut World, ctx: &HandlerCtx, request: SocialRequest) {
     cache::retry(world, ctx.player);
-    let call = SocialCall {
-        uid: ctx.uid,
-        ctx: Some(*ctx),
-        request,
-    };
+    let call = SocialCall { uid: ctx.uid, ctx: Some(*ctx), request };
     open_shen_ecs::prelude::request(world, call);
 }

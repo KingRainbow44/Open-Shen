@@ -6,7 +6,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupEvent;
 use tracing::debug;
 
-/// `GroupEventHooks`: matching rows write the world owner's var, as official Lua's quest writes go.
+/// `GroupEventHooks`: matching rows write the world owner's var.
 pub(crate) fn on_group_event(world: &mut World, group_id: GroupId, event: &GroupEvent) {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.quest().group_var_writers.get(group_id);
@@ -37,6 +37,7 @@ pub(crate) fn on_group_event(world: &mut World, group_id: GroupId, event: &Group
 fn fires(row: &GroupVarWriterRow, event: &GroupEvent) -> bool {
     let member = i64::from(row.config_id.0);
     let evt = &event.evt;
+
     match (row.event, event.kind) {
         (GroupVarEvent::GadgetState, EventType::GadgetStateChange) => {
             evt.param2 == member && evt.param1 == i64::from(row.param)
@@ -73,10 +74,7 @@ mod tests {
     }
 
     fn on_member(harness: &mut Harness, kind: EventType, config_id: i64) {
-        let evt = ScriptEvent {
-            param1: config_id,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: config_id, ..ScriptEvent::default() };
         harness.raise(kind, evt);
     }
 
@@ -160,6 +158,7 @@ mod tests {
             uid: Some(GUEST),
             ..ScriptEvent::default()
         };
+
         harness.raise(EventType::GadgetStateChange, evt);
 
         assert_eq!(global(&harness, OWNER, 7006702), 1);

@@ -39,7 +39,7 @@ pub(crate) const GROUP_1: u32 = 91;
 /// `FLOOR_1`'s first level id.
 pub(crate) const LEVEL_1: u32 = GROUP_1 * 100 + 1;
 
-/// The reward group's star chests for floor index 3; `FLOOR_3`'s own row names others.
+/// The reward group's star chests for floor index 3, while `FLOOR_3`'s own row names others.
 pub(crate) const GROUP_STARS_3: RewardId = RewardId(8301);
 pub(crate) const GROUP_STARS_6: RewardId = RewardId(8302);
 pub(crate) const GROUP_STARS_9: RewardId = RewardId(8303);
@@ -76,7 +76,7 @@ fn detail(floors: &[u32], open: &str) -> TowerScheduleDetail {
     }
 }
 
-/// `SCHEDULE`'s row; tests copy it under another id.
+/// `SCHEDULE`'s row, which tests copy under another id.
 pub(crate) fn schedule_row(schedule_id: u32) -> TowerScheduleRow {
     TowerScheduleRow {
         schedule_id,
@@ -132,6 +132,7 @@ pub(crate) fn tower_tables() -> TowerTables {
         reward_group: 1,
         ..schedule_row(PREVIOUS_SCHEDULE)
     };
+
     let floors = vec![
         floor(FLOOR_1, 1, 1),
         floor(FLOOR_2, 2, 2),
@@ -154,6 +155,7 @@ pub(crate) fn tower_tables() -> TowerTables {
         reward_id_9_stars: GROUP_STARS_9,
         reward_id_room: vec![GROUP_ROOM_1],
     };
+
     TowerTables {
         schedules: Table::from_rows("schedules", vec![previous, schedule_row(SCHEDULE)]).unwrap(),
         floors: Table::from_rows("floors", floors).unwrap(),
@@ -211,12 +213,9 @@ fn drop_tables(reward_controls: Vec<RewardControlRow>) -> DropTables {
 }
 
 fn avatar_tables() -> AvatarTables {
-    let avatar = |id| AvatarRow {
-        id,
-        initial_weapon: BLADE,
-        ..AvatarRow::default()
-    };
+    let avatar = |id| AvatarRow { id, initial_weapon: BLADE, ..AvatarRow::default() };
     let avatars = vec![avatar(KEQING), avatar(BENNETT), avatar(XIANGLING)];
+
     AvatarTables {
         avatars: Table::from_rows("avatars", avatars).unwrap(),
         ..AvatarTables::default()
@@ -226,18 +225,17 @@ fn avatar_tables() -> AvatarTables {
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_item(item_tables(Vec::new()));
     pack.set_drops(drop_tables(Vec::new()));
     pack.set_tower(tower_tables());
     pack.set_watcher(WatcherTables::default());
+
     pack
 }
 
@@ -281,6 +279,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -288,6 +287,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -307,21 +307,22 @@ impl Harness {
                 AddNotify::Skip,
             );
         }
+
         let player = harness.player;
         harness
             .registry
             .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
         harness.settle();
         harness.sent();
+
         harness
     }
 
-    /// Gives the pack a closed `OPEN_STATE` row; 7.2 has none, which reads as open.
+    /// Gives the pack a closed `OPEN_STATE` row.
+    ///
+    /// 7.2 has none, which reads as open.
     pub fn close_tower(&mut self) {
-        let closed = OpenStateRow {
-            id: crate::OPEN_STATE.0,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: crate::OPEN_STATE.0, ..OpenStateRow::default() };
         let mut pack = test_pack();
         let mut avatars = avatar_tables();
         avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
@@ -340,16 +341,15 @@ impl Harness {
     pub fn set_tower_capping(&mut self, tables: TowerTables, capped: RewardId) {
         let once = RewardControlRow {
             reward_id: capped,
-            count_limits: DropCountLimits {
-                history: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..RewardControlRow::default()
         };
+
         let switch = ConstValueRow {
             name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".to_owned(),
             value: vec!["1".to_owned()],
         };
+
         let mut pack = test_pack();
         pack.set_tower(tables);
         pack.set_item(item_tables(vec![switch]));
@@ -384,6 +384,7 @@ impl Harness {
             tower_team_list,
             ..TowerTeamSelectReq::default()
         };
+
         crate::team::select_teams(&mut self.world, self.player, &req).unwrap();
         self.settle();
         self.sent();
@@ -402,12 +403,15 @@ impl Harness {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
+
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
     }
 

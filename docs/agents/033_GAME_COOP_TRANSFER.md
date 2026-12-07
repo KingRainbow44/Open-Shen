@@ -1362,7 +1362,7 @@ Unit tests:
   `everyone_in_a_dropped_home_goes_back_to_its_own_world_even_when_dropped_twice`,
   `a_visitor_allowed_into_a_home_as_it_is_dropped_is_turned_back`,
   `a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out`,
-  `with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official`,
+  `with_the_run_out_refusal_off_the_visitor_hears_nothing`,
   `an_owners_answer_after_the_run_out_refusal_is_dropped`,
   `a_wait_runs_out_into_a_refusal_even_after_the_clock_was_set_back`,
   `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
@@ -1371,7 +1371,7 @@ Unit tests:
   `a_repeat_apply_replaces_the_earlier_one`,
   `a_pending_visit_is_taken_once_and_not_after_it_runs_out`,
   `the_visitor_awaits_only_its_owners_answer_inside_ten_seconds`,
-  `an_owner_who_must_confirm_is_asked`, `the_owners_checks_refuse_in_official_order`,
+  `an_owner_who_must_confirm_is_asked`, `the_owners_checks_refuse_in_a_fixed_order`,
   `a_direct_owner_agrees_even_in_a_match`,
   `only_a_prior_check_refusal_answers_waiting_prior_check`; the cross-game flow is in-game only.
 - `matchjoin.rs`: `pre_approved_guests_are_admitted_without_an_apply`,
@@ -2548,7 +2548,7 @@ the feature each proves:
   wall timer on the visitor that leaves an answered or renewed wait alone). Agent pick: reason
   `SYSTEM_JUDGE`, as the visitor's game has no owner nickname for `PLAYER_JUDGE`'s toast. Tests
   `a_visitor_whose_owner_never_answers_is_refused_when_its_wait_runs_out` and
-  `with_the_run_out_refusal_off_the_visitor_hears_nothing_as_official`, seen failing on `todo!()`
+  `with_the_run_out_refusal_off_the_visitor_hears_nothing`, seen failing on `todo!()`
   stubs first. HOM-65's run-out check is reworded and unticked; not run.
 - [11-28-2026] (18:01:27) Backlog q146 answered (human): "Keep (recommended)". An online owner's
   home enter option keeps coming from its game over `home.owner_facts` (HOM-15), and an offline
@@ -2666,7 +2666,7 @@ the feature each proves:
   caller asks: transfer on start, stop and timeout, the match punish, the relogin and reborn guard
   points, the enter callback, the owner's leave stopping it. Tests seen failing on `todo!()`
   stubs first: world-scene `a_guard_starts_only_on_a_world_scene_holding_its_owner`,
-  `an_unattached_guard_stops_after_official_60_s_and_an_attached_one_runs_on`,
+  `an_unattached_guard_stops_after_60_s_and_an_attached_one_runs_on`,
   `the_guard_kicks_each_player_in_its_scene_it_does_not_guard_but_the_owner`,
   `a_guarded_players_arrival_counts_as_entered_and_its_leave_drops_it`,
   `a_guarded_player_jumps_only_for_a_white_or_allowed_reason`, `a_running_guard_unlists_its_scene`;

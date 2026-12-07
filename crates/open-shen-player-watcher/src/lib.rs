@@ -31,13 +31,9 @@ pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, WeeklyBoss, feed};
 pub use persist::WATCHERS;
 pub use state::{WatcherConfig, WatcherId, WatcherKind, WatcherProgress, WatcherStatus, Watchers};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "player-watcher",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "player-watcher", api: 1, build };
 
-/// The game's `RANK_WATCHER`; a test pins it to the game's burst table.
+/// The game's `RANK_WATCHER`, which a test pins to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(2400);
 
 fn build(registrar: &mut Registrar) {
@@ -71,6 +67,7 @@ fn login_burst(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let watchers = client::all_data(world, player);
     let tips = push_tips::all_data(world, player);
     let catalogs = global::catalog_all_data(world, player);

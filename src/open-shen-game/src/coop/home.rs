@@ -18,11 +18,11 @@ use open_shen_world_scene::events::CrossWorldTransfer;
 use tracing::{debug, error, warn};
 
 use super::{Return, Target, send_now};
-use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
+use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
 use crate::save::{LeaveReason, leave_stopping_world, leave_world};
 
-/// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
+/// The game's claim on the home its world hosts, not node's `HomeClaim` outcome.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeClaim {
     pub owner: Uid,
@@ -34,7 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_cross_world_transfer);
 }
 
-/// Only one's own big world is reachable by a transfer; the home path is not built yet.
+/// Only one's own big world is reachable by a transfer, as the home path is not built yet.
 pub(crate) fn reachable(uid: Uid, dest: &CrossWorldDest) -> bool {
     dest.kind == WorldKind::Big && dest.owner == uid
 }
@@ -42,6 +42,7 @@ pub(crate) fn reachable(uid: Uid, dest: &CrossWorldDest) -> bool {
 fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
     let uid = event.uid;
     let dest = &event.dest;
+
     if reachable(uid, dest) {
         let (return_to, reason) = (return_location(world, &dest.dest), event.reason);
         defer(world, move |cx| {
@@ -49,17 +50,20 @@ fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
         });
         return;
     }
+
     match dest.kind {
         WorldKind::Home => warn!("{uid} cannot enter the home of {}: not hosted", dest.owner),
         WorldKind::Big => warn!("{uid} cannot move into the world of {}", dest.owner),
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     world.entity_mut(player).remove::<LeavingWorld>();
 }
 
-/// Where `dest` stands, looked up in the scene point table for a point; `None` resumes.
+/// Where `dest` stands, looked up in the scene point table for a point, with `None` resuming.
 fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3, Vec3)> {
     match dest {
         TransferDest::Pos { scene_id, pos, rot } => {
@@ -72,6 +76,7 @@ fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3,
             if point.tran_pos == Vec3::ZERO {
                 return Some((*scene_id, point.pos, point.rot));
             }
+
             Some((*scene_id, point.tran_pos, point.tran_rot))
         }
         _ => None,
@@ -87,17 +92,20 @@ fn back_to_own_world(
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     if let Some((scene_id, pos, rot)) = at {
         set_return_location(cx.world, player, scene_id, pos, rot);
     }
+
     if cx.key().kind == WorldKind::Home {
         return leave_home(cx, uid, reason);
     }
+
     let back = own_return(cx.key(), uid, reason);
     leave_world(cx, uid, LeaveReason::Transfer(back));
 }
 
-/// Official `quitHome`: the quit notify straight onto the session, then the own world.
+/// Sends the quit notify straight onto the session, then leaves for the own world.
 pub(crate) fn leave_home(cx: &mut WorldCx<'_>, uid: Uid, reason: TransferReason) {
     quit_home(cx, uid, reason, leave_world);
 }
@@ -111,16 +119,19 @@ fn quit_home(
     if cx.world.resource::<PlayerIndex>().get(uid).is_none() {
         return;
     }
+
     let quit = PlayerQuitFromHomeNotify {
         reason: QuitReason::BACK_TO_MY_WORLD,
         ..PlayerQuitFromHomeNotify::default()
     };
+
     send_now(cx, uid, quit.into());
+
     let back = own_return(cx.key(), uid, reason);
     leave(cx, uid, LeaveReason::Transfer(back));
 }
 
-/// Official `jumpToScene` reads `cur_world_owner_uid_`: only the player's own home is a jump.
+/// Only leaving the player's own home arrives as a jump.
 fn own_return(left: WorldKey, uid: Uid, reason: TransferReason) -> Target {
     let from = if left.kind == WorldKind::Home && left.owner == uid {
         ArrivalFrom::OwnHome
@@ -130,13 +141,12 @@ fn own_return(left: WorldKey, uid: Uid, reason: TransferReason) -> Target {
     Target::Own(Return { uid, reason, from })
 }
 
-/// A home's save landed, failed or met a newer row; a stop save's ack or a newer row releases.
+/// A home's save landed, failed or met a newer row.
+///
+/// A stop save's ack or a newer row releases.
 pub(crate) fn on_home_save_event(env: &RuntimeEnv, owner: Uid, event: SaveEvent) {
     match event {
-        SaveEvent::Acked {
-            after_ack: AfterAck::ReleaseHome,
-            ..
-        } => {
+        SaveEvent::Acked { after_ack: AfterAck::ReleaseHome, .. } => {
             let releasing = env.clone();
             env.login
                 .spawn(async move { release_after_save(&releasing, owner).await });
@@ -168,13 +178,16 @@ async fn release_after_save(env: &RuntimeEnv, owner: Uid) {
     if hosted(env, owner).is_some() {
         return debug!("home of {owner} runs here again, its claim stays");
     }
+
     // An idle home is unlisted before its stop save is queued.
     if let Some(stopping) = last.as_ref() {
         stopping.finished().await;
     }
+
     if home_save_waits(env, owner) {
         return debug!("a later save of the home of {owner} waits, its ack releases");
     }
+
     if let Some(epoch) = env.homes.held(owner) {
         release(env, owner, epoch).await;
     }
@@ -186,7 +199,7 @@ pub(super) fn home_save_waits(env: &RuntimeEnv, owner: Uid) -> bool {
     env.saves.with_latest(owner, |jobs| jobs.iter().any(home))
 }
 
-/// Publishes `R.node.home.release` and forgets the claim; the owner's lock is the caller's.
+/// Publishes `R.node.home.release` and forgets the claim, leaving the owner's lock to the caller.
 pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
     env.homes.released(owner, epoch);
 
@@ -196,6 +209,7 @@ pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
         home_epoch: epoch,
         ..ReleaseHomeNotify::default()
     };
+
     let context = Context::for_player(owner);
     if let Err(error) = env.broker.publish(&route, &notify, &context).await {
         warn!("home release for {owner} not published: {error}");
@@ -292,6 +306,7 @@ pub(super) fn unload_dropped(
     if !drops(claim, owner, epoch) {
         return None;
     }
+
     // Without its claim neither the stop nor an owner's leave saves the home.
     cx.world.remove_resource::<HomeClaim>();
     #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -311,11 +326,8 @@ pub(super) fn unload_dropped(
     claim
 }
 
-pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
-    let key = WorldKey {
-        kind: WorldKind::Home,
-        owner,
-    };
+pub(super) fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<WorldHandle> {
+    let key = WorldKey { kind: WorldKind::Home, owner };
     env.directory.get(key)
 }
 
@@ -338,11 +350,7 @@ mod tests {
     const OWNER: Uid = Uid(20001);
 
     fn claim(epoch: u64) -> HomeClaim {
-        HomeClaim {
-            owner: OWNER,
-            epoch,
-            version: DataVersion(3),
-        }
+        HomeClaim { owner: OWNER, epoch, version: DataVersion(3) }
     }
 
     #[test]
@@ -361,25 +369,13 @@ mod tests {
     #[test]
     fn only_the_own_home_returns_to_the_own_world_as_a_jump() {
         let reason = TransferReason::TransPoint;
-        let own_home = WorldKey {
-            kind: WorldKind::Home,
-            owner: OWNER,
-        };
-        let back = |from| {
-            Target::Own(Return {
-                uid: OWNER,
-                reason,
-                from,
-            })
-        };
+        let own_home = WorldKey { kind: WorldKind::Home, owner: OWNER };
+        let back = |from| Target::Own(Return { uid: OWNER, reason, from });
         assert_eq!(
             own_return(own_home, OWNER, reason),
             back(ArrivalFrom::OwnHome)
         );
-        let friends_home = WorldKey {
-            owner: GUEST,
-            ..own_home
-        };
+        let friends_home = WorldKey { owner: GUEST, ..own_home };
         assert_eq!(
             own_return(friends_home, OWNER, reason),
             back(ArrivalFrom::Elsewhere)
@@ -397,15 +393,9 @@ mod tests {
             owner: GUEST,
             dest: TransferDest::Resume,
         };
+
         let reason = TransferReason::TransPoint;
-        emit(
-            &mut world,
-            CrossWorldTransfer {
-                uid: OWNER,
-                dest,
-                reason,
-            },
-        );
+        emit(&mut world, CrossWorldTransfer { uid: OWNER, dest, reason });
         testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
         assert!(world.get::<LeavingWorld>(player).is_none());
         assert_eq!(world.resource::<PlayerIndex>().get(OWNER), Some(player));

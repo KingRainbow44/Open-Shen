@@ -52,9 +52,11 @@ impl DynamicFloat {
                 Token::Op(op) => {
                     let right = stack.pop()?;
                     let left = stack.pop()?;
+
                     op.apply(left, right)
                 }
             };
+
             stack.push(value);
         }
 
@@ -108,14 +110,14 @@ impl Op {
             Self::Add => left + right,
             Self::Sub => left - right,
             Self::Mul => left * right,
-            // Official `evaluate` keeps the dividend below this, not infinity.
+            // Keeps the dividend below this, not infinity.
             Self::Div if right.abs() < 0.0001 => left,
             Self::Div => left / right,
         }
     }
 }
 
-/// Official `createNodeFromStr`: `%key` is `key` and a numeric string is that number.
+/// `%key` is `key` and a numeric string is that number.
 fn string_token(text: &str) -> Token {
     if let Some(key) = text.strip_prefix('%') {
         return Token::Key(key_hash(key));
@@ -164,6 +166,7 @@ mod tests {
     fn a_percent_string_is_the_key_without_its_prefix() {
         let key = parse(r#""%GV_FuelSpeed""#).unwrap();
         assert_eq!(key, DynamicFloat::Key(key_hash("GV_FuelSpeed")));
+
         let expr = parse(r#"["%Ratio", 2, "MUL"]"#).unwrap();
         let ratio = key_hash("Ratio");
         assert_eq!(
@@ -173,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn a_numeric_string_is_a_constant_as_official() {
+    fn a_numeric_string_is_a_constant() {
         assert_eq!(parse(r#""12""#).unwrap(), DynamicFloat::Const(12.0));
         let expr = parse(r#"["1.5", 2, "MUL"]"#).unwrap();
         assert_eq!(expr.eval(|_| 0.0), Some(3.0));

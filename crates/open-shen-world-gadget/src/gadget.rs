@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_resources::{ChestDropFixRow, ConfigCommon};
+use open_shen_resources::{ChestDropFixRow, ConfigCommon, GadgetRow, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::exec::EntityTags;
 use open_shen_world_ability::init_gadget_abilities;
@@ -32,8 +32,10 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
 use crate::amber_wind;
-use crate::blossom_chest::{chest_gadget, start as start_blossom_chest, take_pending};
-use crate::boss_chest;
+use crate::blossom_chest::{
+    BlossomChest, chest_gadget, start as start_blossom_chest, take_pending,
+};
+use crate::boss_chest::{self, BossChest};
 use crate::chest::{Chest, opened_start};
 use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
@@ -48,7 +50,7 @@ use crate::gear::Gear;
 use crate::guest_ban::GuestBanDrop;
 use crate::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
 use crate::monster::level::group_spawn_level;
-use crate::persist::SavedGadgets;
+use crate::persist::{GadgetPart, SavedGadgets};
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
@@ -74,24 +76,24 @@ pub struct Gadget {
     pub interact_id: Option<u32>,
 }
 
-/// 043's `KillHooks::gadget_owner`.
+/// The gadget's owner, for kill attribution.
 pub(crate) fn owner(world: &World, gadget: Entity) -> Option<Entity> {
     world.get::<Gadget>(gadget)?.owner
 }
 
-/// 043's `KillHooks::gadget_type`.
+/// The gadget's type code, for kill attribution.
 pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
-/// 039's `InfoHooks::movable`: anything but a gadget of an immovable type.
+/// Anything but a gadget of an immovable type.
 pub(crate) fn movable(world: &World, entity: Entity) -> bool {
     world
         .get::<Gadget>(entity)
         .is_none_or(|gadget| !GadgetType::IMMOVABLE.contains(&gadget.kind))
 }
 
-/// 045's `LuaCallHooks::gadget_id`.
+/// The gadget id behind a Lua call's entity.
 pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
     Some(world.get::<Gadget>(gadget)?.gadget_id)
 }
@@ -100,26 +102,26 @@ pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DraftBoard(pub u32);
 
-/// Official `OfferingComp`: the 7.2 client redraws an open offering panel only through this gadget.
+/// The 7.2 client redraws an open offering panel only through this gadget.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Offering(pub u32);
 
-/// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
+/// Using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestGadget;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 
-/// Official `state_begin_time_` in unix seconds: the spawn, the last change or a reset.
+/// In unix seconds: the spawn, the last change or a reset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StateBeginTime(pub u32);
 
-/// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
+/// From the script's `talk_state` and `SetGadgetTalkByConfigId`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TalkState(pub u32);
 
-/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
+/// On the statue gadget: who claimed it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatueClaims(pub BTreeSet<Uid>);
 
@@ -143,7 +145,9 @@ impl Interactable {
     }
 }
 
-/// `script` is the group entry for group gadgets; `entity` an entity to spawn onto.
+/// `script` is the group entry for group gadgets.
+///
+/// `entity` an entity to spawn onto.
 pub struct GadgetSpawn<'a> {
     pub entity: Option<Entity>,
     pub scene: Entity,
@@ -159,37 +163,24 @@ pub struct GadgetSpawn<'a> {
     pub level: u32,
 }
 
-pub(crate) const BORN: VisionContext = VisionContext {
-    kind: VisionType::BORN,
-    param: 0,
-};
+pub(crate) const BORN: VisionContext = VisionContext { kind: VisionType::BORN, param: 0 };
 
-pub(crate) const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-pub(crate) const REFRESH: VisionContext = VisionContext {
-    kind: VisionType::REFRESH,
-    param: 0,
-};
+pub(crate) const REFRESH: VisionContext = VisionContext { kind: VisionType::REFRESH, param: 0 };
 
-pub(crate) const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+pub(crate) const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
 
-pub(crate) const PICKUP: VisionContext = VisionContext {
-    kind: VisionType::PICKUP,
-    param: 0,
-};
+pub(crate) const PICKUP: VisionContext = VisionContext { kind: VisionType::PICKUP, param: 0 };
 
-/// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
+/// Marks the gadget dead, then sends `VISION_DIE`.
+///
+/// Notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
     leave_dead_as(world, gadget, DIE);
 }
 
-/// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
+/// Like `leave_dead` with another disappear, as env animals leave with `VISION_PICKUP`.
 pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     if world.get::<InScene>(gadget).is_none() {
         return;
@@ -198,11 +189,12 @@ pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     despawn_entities(world, &[gadget], vision);
 }
 
-/// Official `Creature::changeLifeState(LIFE_DEAD)`'s notify, to the entity's viewers.
+/// The dead-state notify, to the entity's viewers.
 pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
+
     let viewers = viewers_of(world, entity);
     if !viewers.is_empty() {
         let notify = LifeStateChangeNotify {
@@ -231,13 +223,30 @@ pub(crate) fn spawn_gadget_as(
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    // Official `Gadget::init` refuses any gadget here; drops and client gadgets still spawn bare.
+    let level = spawn_vision_level(world, &data, row, &spawn)?;
+    let (entity, saved_at) = create_gadget(world, row, kind, &spawn);
+
+    init_gadget_abilities(world, entity, spawn.gadget_id);
+    insert_init_tags(world, entity, spawn.gadget_id);
+
+    enter_scene(world, entity, &spawn, saved_at, level, appear)
+}
+
+/// Refuses a script gadget with no combat curve, then picks the vision level.
+fn spawn_vision_level(
+    world: &World,
+    data: &ResourcePack,
+    row: &GadgetRow,
+    spawn: &GadgetSpawn,
+) -> Result<VisionLevel, SpawnError> {
+    // Drops and client gadgets still spawn bare.
     let refused =
         spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
     if refused {
         return Err(SpawnError::NoGadgetCurve(spawn.gadget_id, spawn.level));
     }
-    // Official `GadgetScriptConfig::getVisionLevel`: the script's gadget, not the gather swap.
+
+    // The script's gadget, not the gather swap.
     let level = match spawn.script {
         Some(script) => script
             .vision_level
@@ -252,6 +261,19 @@ pub(crate) fn spawn_gadget_as(
             }),
         None => vision_level(world, &row.vision_level),
     };
+
+    Ok(level)
+}
+
+/// Creates the gadget entity with its state, kind and drop components.
+///
+/// Answers the entity and the pose a saved platform resumes at.
+fn create_gadget(
+    world: &mut World,
+    row: &GadgetRow,
+    kind: GadgetType,
+    spawn: &GadgetSpawn,
+) -> (Entity, Option<Pose>) {
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -263,10 +285,12 @@ pub(crate) fn spawn_gadget_as(
             .unwrap_or(0),
         interact_id: spawn.script.and_then(|script| script.interact_id),
     };
+
     let entity = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
     };
+
     let begin = StateBeginTime(now_s(world));
     world
         .entity_mut(entity)
@@ -274,13 +298,16 @@ pub(crate) fn spawn_gadget_as(
     if let Some(owner) = spawn.owner {
         inherit_origin_owner(world, entity, owner);
     }
+
     if let Some(draft_id) = spawn.script.and_then(|script| script.draft_id) {
         world.entity_mut(entity).insert(DraftBoard(draft_id));
     }
+
     if world.get::<TalkState>(entity).is_none() {
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));
     }
+
     let saved_at = insert_platform(world, entity, spawn.scene, kind, spawn.script);
     insert_kind(
         world,
@@ -303,12 +330,24 @@ pub(crate) fn spawn_gadget_as(
         let die_drop = die_drop(world, spawn.scene, script, DropId(drop));
         world.entity_mut(entity).insert(die_drop);
     }
+
     let ban = spawn.script.map(|script| script.guest_ban_drop);
     if let Some(ban) = ban.filter(|ban| *ban != 0) {
         world.entity_mut(entity).insert(GuestBanDrop(ban));
     }
-    init_gadget_abilities(world, entity, spawn.gadget_id);
-    insert_init_tags(world, entity, spawn.gadget_id);
+
+    (entity, saved_at)
+}
+
+/// Spawns the gadget into the scene, undoing a fresh entity on failure.
+fn enter_scene(
+    world: &mut World,
+    entity: Entity,
+    spawn: &GadgetSpawn,
+    saved_at: Option<Pose>,
+    level: VisionLevel,
+    appear: VisionContext,
+) -> Result<Entity, SpawnError> {
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,
@@ -320,23 +359,26 @@ pub(crate) fn spawn_gadget_as(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     match spawn_entities(world, vec![(Some(entity), spec)], appear) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
             if spawn.entity.is_none() {
                 world.despawn(entity);
             }
+
             Err(error.into())
         }
     }
 }
 
-/// Official `initByConfigWithParam`'s `changeTag(.., false)` (no notify) and authority flags.
+/// Changes the tag without a notify, and sets the authority flags.
 pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
     };
+
     if let Some(config) = data.ability().gadgets.get(&row.json_name) {
         insert_config_tags(world, entity, &config.entity_tags.init_tags);
         insert_authority_prefs(world, entity, &config.common);
@@ -354,7 +396,9 @@ pub(crate) fn insert_authority_prefs(world: &mut World, entity: Entity, common: 
     }
 }
 
-/// Adds `init_tags` to the entity's `EntityTags`; none inserts no component.
+/// Adds `init_tags` to the entity's `EntityTags`.
+///
+/// None inserts no component.
 pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &[String]) {
     if init_tags.is_empty() {
         return;
@@ -365,16 +409,19 @@ pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &
     tags.extend(init_tags.iter().cloned());
 }
 
-/// Official `TimeUtils::getNow`, unix seconds.
+/// The current time in unix seconds.
 pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// An empty name is Normal; a name 040 lacks takes 046's `half_remote_level`.
+/// An empty name is Normal.
+///
+/// A name the vision table lacks takes `half_remote_level`.
 pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     if name.is_empty() {
         return VisionLevel::Normal;
     }
+
     VisionLevel::from_name(name).unwrap_or_else(|| {
         world
             .get_resource::<GroupLoadConfig>()
@@ -382,12 +429,10 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// A script gadget's `drop_id`, its roll under official `getGadgetItemLimitType`.
+/// A script gadget's `drop_id`, its roll under the gadget's item limit.
 fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -> DieDrop {
     let data = &world.resource::<GameData>().0;
-    let spawned_by = SpawnedBy::Script {
-        is_oneoff: script.is_oneoff,
-    };
+    let spawned_by = SpawnedBy::Script { is_oneoff: script.is_oneoff };
     let tag = script.drop_tag.as_deref();
     let dungeon = in_dungeon(world, scene);
     let chest_drops = &data.drops().chest_drops;
@@ -398,7 +443,9 @@ fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -
     }
 }
 
-/// Official `addGadgetComp`'s platform, first; returns where a saved or flow platform starts.
+/// The platform goes first.
+///
+/// Returns where a saved or flow platform starts.
 fn insert_platform(
     world: &mut World,
     entity: Entity,
@@ -417,12 +464,13 @@ fn insert_platform(
     } else {
         None
     };
+
     world.entity_mut(entity).insert(platform);
 
     saved_at
 }
 
-/// Official `addGadgetComp` order after the platform: gather config, then the excel type.
+/// Inserts the kind components: after the platform, the gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,
@@ -437,12 +485,14 @@ fn insert_kind(
         world.entity_mut(entity).insert(Gather::from_row(row));
         return;
     }
+
     match kind {
         GadgetType::Chest => {
             let mut chest = Chest::from_script(script, drop_fix(world, entity, scene).as_ref());
             let spawned_by = script.map_or(SpawnedBy::Other, |script| SpawnedBy::Script {
                 is_oneoff: script.is_oneoff,
             });
+
             let (tag, level) = (chest.drop_tag.as_deref(), chest.level);
             let dungeon = in_dungeon(world, scene);
             chest.item_limit =
@@ -455,7 +505,7 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
-        // Official drops a gadget with no valid offering id; we keep it, minus the comp.
+        // No valid offering id: the gadget still spawns, minus the `Offering` comp.
         GadgetType::OfferingGadget => {
             let offering_id = script.map_or(0, |script| script.offering_id);
             if offering_id != 0 {
@@ -475,9 +525,7 @@ fn insert_kind(
         }
         GadgetType::EchoShell if script.and_then(|script| script.interact_id).is_none() => {
             let voice_id = script.and_then(|script| script.arguments.first().copied());
-            let shell = EchoShell {
-                voice_id: voice_id.unwrap_or(0),
-            };
+            let shell = EchoShell { voice_id: voice_id.unwrap_or(0) };
             world.entity_mut(entity).insert(shell);
         }
         GadgetType::UIInteractGadget if script.and_then(|script| script.interact_id).is_none() => {
@@ -508,6 +556,7 @@ fn drop_fix(world: &World, entity: Entity, scene: Entity) -> Option<ChestDropFix
     let from = world.get::<FromGroup>(entity)?;
     let scene = world.get::<SceneRoot>(scene)?.id;
     let data = &world.resource::<GameData>().0;
+
     data.drops()
         .chest_drop_fixes
         .get(scene, from.group_id, from.config_id)
@@ -522,9 +571,10 @@ pub(crate) fn script_start(world: &World, script: &GadgetScript) -> (u32, Intera
         .unwrap_or(GadgetState::DEFAULT);
     let data = world.resource::<GameData>().0.clone();
     let gather = gather_row_for(&data, script.gadget_id, script.point_type);
-    // Official `GatherComp::initByConfig` runs after the script flag is applied.
+    // Runs after the script flag is applied.
     let gather_disabled = gather.is_some_and(|row| row.init_disable_interact);
     let interact = Interactable::from_enabled(script.is_enable_interact && !gather_disabled);
+
     (state, interact)
 }
 
@@ -541,37 +591,12 @@ pub(crate) fn build_member(
     let mut saved_chest = None;
     let mut saved_boss_chest = None;
     if let Some(part) = part {
-        saved_chest = part.blossom_chest;
-        saved_boss_chest = part.boss_chest;
-        state = part.state;
-        interact = part.interact;
-        world
-            .entity_mut(spec.entity)
-            .insert(TalkState(part.talk_state));
-        let worktop = Worktop::for_script(Some(script));
-        // Official `WorktopComp::fromBin` skips the options unless the worktop is persistent.
-        if let Some(options) = part.worktop
-            && worktop.persistent
-        {
-            world
-                .entity_mut(spec.entity)
-                .insert(Worktop { options, ..worktop });
-        }
-        if let Some(platform) = part.platform {
-            world.entity_mut(spec.entity).insert(platform);
-        }
-        if let Some(fish_pool) = part.fish_pool {
-            world
-                .entity_mut(spec.entity)
-                .insert(SavedFishPool(fish_pool));
-        }
-        if let Some(tree) = part.custom_tree {
-            world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
-        }
-        if let Some(reward) = part.general_reward {
-            world.entity_mut(spec.entity).insert(reward);
-        }
+        let restored = restore_part(world, spec, script, part);
+        (state, interact) = (restored.state, restored.interact);
+        saved_chest = restored.chest;
+        saved_boss_chest = restored.boss_chest;
     }
+
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
     let chest = take_pending(world, spec.group, spec.config_id).or(saved_chest);
     let gadget_id = chest
@@ -582,10 +607,12 @@ pub(crate) fn build_member(
     if let Some(chest) = chest {
         world.entity_mut(spec.entity).insert(chest);
     }
+
     let boss_chest = boss_chest::prepare(world, spec.group, spec.scene, script, saved_boss_chest);
     if let Some(boss_chest) = boss_chest {
         world.entity_mut(spec.entity).insert(boss_chest);
     }
+
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
@@ -599,7 +626,70 @@ pub(crate) fn build_member(
         script: Some(script),
         level: group_spawn_level(world, spec.group, spec.level),
     };
+
     let gadget = spawn_gadget(world, spawn)?;
+    start_member(world, spec, gadget);
+
+    Ok(gadget)
+}
+
+/// What a saved part hands back to the spawn that takes it.
+struct RestoredPart {
+    state: u32,
+    interact: Interactable,
+    chest: Option<BlossomChest>,
+    boss_chest: Option<BossChest>,
+}
+
+/// Puts a saved part's components on the member's entity, returning the rest for the spawn.
+fn restore_part(
+    world: &mut World,
+    spec: &MemberSpec,
+    script: &GadgetScript,
+    part: GadgetPart,
+) -> RestoredPart {
+    let restored = RestoredPart {
+        state: part.state,
+        interact: part.interact,
+        chest: part.blossom_chest,
+        boss_chest: part.boss_chest,
+    };
+    world
+        .entity_mut(spec.entity)
+        .insert(TalkState(part.talk_state));
+    let worktop = Worktop::for_script(Some(script));
+    // The options are skipped unless the worktop is persistent.
+    if let Some(options) = part.worktop
+        && worktop.persistent
+    {
+        world
+            .entity_mut(spec.entity)
+            .insert(Worktop { options, ..worktop });
+    }
+
+    if let Some(platform) = part.platform {
+        world.entity_mut(spec.entity).insert(platform);
+    }
+
+    if let Some(fish_pool) = part.fish_pool {
+        world
+            .entity_mut(spec.entity)
+            .insert(SavedFishPool(fish_pool));
+    }
+
+    if let Some(tree) = part.custom_tree {
+        world.entity_mut(spec.entity).insert(CustomGadgetTree(tree));
+    }
+
+    if let Some(reward) = part.general_reward {
+        world.entity_mut(spec.entity).insert(reward);
+    }
+
+    restored
+}
+
+/// Starts a spawned member's chest, reward and save refresh, and raises its `GadgetCreate`.
+fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     start_blossom_chest(world, gadget);
     boss_chest::start(world, gadget);
     crate::reward::start(world, gadget);
@@ -608,10 +698,10 @@ pub(crate) fn build_member(
         source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
     start_save_refresh(world, spec.group, gadget);
-    Ok(gadget)
 }
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.
@@ -620,10 +710,12 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         despawn_entities(world, &[entity], REFRESH);
         return;
     }
+
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);
         return;
     }
+
     if crate::is_alive(world, entity) {
         let outcome = kill(world, entity, HpReason::SubScript, None);
         // Its group already let it go, so a blocked kill must not leave it behind.
@@ -632,6 +724,7 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
             return;
         }
     }
+
     despawn_entities(world, &[entity], DIE);
 }
 
@@ -644,7 +737,9 @@ pub(crate) fn record_left(world: &mut World, entity: Entity) {
     record_deleted(world, from);
 }
 
-/// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
+/// Records the death and raises `ANY_GADGET_DIE` naming `killer`.
+///
+/// The entity may be gone.
 pub(crate) fn report_death(
     world: &mut World,
     entity: Entity,
@@ -687,17 +782,19 @@ pub(crate) fn raise_death(
     );
 }
 
-/// 039's `InfoHooks::entity`: the gadget member of appear notifies.
+/// Fills the gadget member of the entity's appear info.
 pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(gadget) = world.get::<Gadget>(entity) else {
         return;
     };
+
     let from = world.get::<FromGroup>(entity);
     let entity_id = |other: Option<Entity>| {
         other
             .and_then(|other| world.get::<InScene>(other))
             .map_or(0, |in_scene| in_scene.id.raw())
     };
+
     let trifle = world.get::<Trifle>(entity);
     let content = if let Some(trifle) = trifle {
         Some(crate::trifle::content(
@@ -762,6 +859,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             })
         })
     };
+
     let gadget_info = SceneGadgetInfo {
         gadget_id: gadget.gadget_id.0,
         group_id: from.map_or(0, |from| from.group_id.0),
@@ -780,7 +878,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         is_enable_interact: world
             .get::<Interactable>(entity)
             .is_some_and(|interact| interact.is_enabled()),
-        // Official `GadgetViewComp::toClient` sends the gadget id here.
+        // The view sends the gadget id here.
         interact_id: if world.get::<View>(entity).is_some() {
             gadget.gadget_id.0
         } else {
@@ -795,8 +893,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         content,
         ..SceneGadgetInfo::default()
     };
+
     info.entity = Some(scene_entity_info::Entity::Gadget(gadget_info));
-    // Bramble chests lock their prompt in an ability; only defaulted, so 044's hook wins.
+    // Bramble chests lock their prompt in an ability; only defaulted, so the hook wins.
     info.entity_authority_info
         .get_or_insert_default()
         .ability_info
@@ -816,6 +915,7 @@ mod tests {
     use open_shen_world_scene::entity::ConfigRef;
 
     use super::*;
+    use crate::testing::WORKTOP;
     use crate::testing::{
         CHEST, CRATE, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT,
         LEVELED, NEARBY_PLANT, NEARBY_POINT, OFFERING_TREE, OWNER, PLAIN, SEARCH_POINT,
@@ -837,6 +937,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+
         (harness, scene, gadget)
     }
 
@@ -893,10 +994,7 @@ mod tests {
         let config = hooks.group_member.unwrap()(&harness.world, gadget);
         let gadget_id = hooks.gadget_id.unwrap()(&harness.world, gadget);
 
-        let expected = ConfigRef {
-            group: GroupId(7),
-            config: ConfigId(1),
-        };
+        let expected = ConfigRef { group: GroupId(7), config: ConfigId(1) };
         assert_eq!(config, Some(expected));
         assert_eq!(gadget_id, Some(PLAIN));
     }
@@ -917,6 +1015,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
+
         assert_eq!(gadget.gadget_talk_state, 6800004);
     }
 
@@ -990,8 +1089,10 @@ mod tests {
             ));
             let (harness, _, gadget) = loaded(&source);
             let held = harness.world.get::<Gadget>(gadget).unwrap().gadget_id;
+
             (held, harness.world.get::<Visibility>(gadget).copied())
         };
+
         let normal = Some(Visibility::Range(VisionLevel::Normal));
         assert_eq!(spawned(""), (NEARBY_PLANT, normal));
         let remote = Some(Visibility::Range(VisionLevel::Remote));
@@ -1011,8 +1112,10 @@ mod tests {
             let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
                 panic!("no gadget member");
             };
+
             gadget.born_type
         };
+
         assert_eq!(born(IN_AIR_POINT), GadgetBornType::IN_AIR);
         assert_eq!(born(1001), GadgetBornType::NONE);
     }
@@ -1030,6 +1133,7 @@ mod tests {
             let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
                 panic!("no gadget member");
             };
+
             gadget.draft_id
         };
 
@@ -1051,10 +1155,8 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
-        let expected = OfferingInfo {
-            offering_id: 1,
-            ..OfferingInfo::default()
-        };
+
+        let expected = OfferingInfo { offering_id: 1, ..OfferingInfo::default() };
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::OfferingInfo(expected))
@@ -1074,6 +1176,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
+
         assert_eq!(gadget.content, None);
     }
 
@@ -1113,6 +1216,7 @@ mod tests {
             is_forbid_guest: true,
             ..GatherGadgetInfo::default()
         };
+
         assert_eq!(
             info.content,
             Some(scene_gadget_info::Content::GatherGadget(gather))
@@ -1149,6 +1253,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(info)) = &appeared[0].entity else {
             panic!("no gadget member");
         };
+
         assert_eq!(info.gadget_state, GadgetState::CHEST_BRAMBLE);
     }
 
@@ -1159,7 +1264,7 @@ mod tests {
         let spawn = GadgetSpawn {
             entity: None,
             scene,
-            gadget_id: crate::testing::WORKTOP,
+            gadget_id: WORKTOP,
             pos: AT,
             rot: Vec3::ZERO,
             born: GadgetBornType::NONE,
@@ -1169,6 +1274,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let worktop = spawn_gadget(&mut harness.world, spawn).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[3, 1]).unwrap();
         let mut info = SceneEntityInfo::default();
@@ -1176,10 +1282,8 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
-        let expected = WorktopInfo {
-            option_list: vec![1, 3],
-            ..WorktopInfo::default()
-        };
+
+        let expected = WorktopInfo { option_list: vec![1, 3], ..WorktopInfo::default() };
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::Worktop(expected))
@@ -1203,6 +1307,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let operator = spawn_gadget(&mut harness.world, spawn).unwrap();
         let room = RoguelikeOperator {
             cell_config_id: 3,
@@ -1210,6 +1315,7 @@ mod tests {
             cell_type: 5,
             cell_state: 3,
         };
+
         harness.world.entity_mut(operator).insert(room);
 
         let mut info = SceneEntityInfo::default();
@@ -1218,6 +1324,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("no gadget member");
         };
+
         let expected = RoguelikeGadgetInfo {
             cell_config_id: 3,
             cell_type: 5,
@@ -1225,6 +1332,7 @@ mod tests {
             cell_id: 2,
             ..RoguelikeGadgetInfo::default()
         };
+
         assert_eq!(
             gadget.content,
             Some(scene_gadget_info::Content::RoguelikeGadgetInfo(expected))
@@ -1242,6 +1350,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let statue = harness.world.spawn(gadget).id();
 
         let opened = |harness: &Harness| {
@@ -1250,6 +1359,7 @@ mod tests {
             let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
                 panic!("no gadget member");
             };
+
             match gadget.content {
                 Some(scene_gadget_info::Content::StatueGadget(content)) => {
                     content.opened_statue_uid_list
@@ -1283,11 +1393,9 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
-        let synced = AbilitySyncStateInfo {
-            is_inited: true,
-            ..AbilitySyncStateInfo::default()
-        };
+        let synced = AbilitySyncStateInfo { is_inited: true, ..AbilitySyncStateInfo::default() };
         let mut info = SceneEntityInfo::default();
         info.entity_authority_info
             .get_or_insert_default()
@@ -1317,6 +1425,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let error = spawn_gadget(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownGadget(GadgetId(1))));
         assert_eq!(harness.world.entities().len(), before);
@@ -1333,6 +1442,7 @@ mod tests {
             half_remote_level: VisionLevel::Remote,
             ..GroupLoadConfig::default()
         };
+
         harness.world.insert_resource(config);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -1402,13 +1512,17 @@ mod tests {
              suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
              function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
         );
+
         let (mut harness, _, gadget) = loaded(&source);
         let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
+
         open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, RemoveMode::Kill);
         harness.settle();
+
         assert!(harness.world.get_entity(gadget).is_err());
         assert_eq!(harness.gadget(group, 1), None);
         assert!(harness.log().is_empty());
+
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
         assert!(records.oneoff_dead.is_empty());

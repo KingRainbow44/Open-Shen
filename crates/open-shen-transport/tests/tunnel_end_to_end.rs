@@ -29,6 +29,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let scope = Scope::Region(Region::new("dev").unwrap());
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
     Broker::in_process(bus, identity, &config)
 }
 
@@ -63,6 +64,7 @@ async fn try_start_listener(
         max_handshakes: DEFAULT_MAX_HANDSHAKES,
     };
     let identity = TunnelIdentity::generate().unwrap();
+
     TunnelListener::start(&game, &config, identity, CancellationToken::new()).await
 }
 
@@ -91,10 +93,7 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
 
     let request = out(ClientSeq(5));
     let mut batch = OutboundBatch::default();
-    let open = TunnelSessionOpen {
-        uid: 10001,
-        ..TunnelSessionOpen::default()
-    };
+    let open = TunnelSessionOpen { uid: 10001, ..TunnelSessionOpen::default() };
     batch.session_open(session(), &open, None);
     batch.frames(session(), std::slice::from_ref(&request));
     tx.send(batch).unwrap();
@@ -102,23 +101,15 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
     let mut game = next(listener.accept()).await;
     assert_eq!(game.peer.kind, ServiceKind::Gate);
     match next(game.rx.recv()).await {
-        TunnelEvent::Opened {
-            session: opened,
-            open,
-            ..
-        } => {
+        TunnelEvent::Opened { session: opened, open, .. } => {
             assert_eq!(opened, session());
             assert_eq!(open.uid, 10001);
         }
         _ => panic!("expected Opened"),
     }
+
     match next(game.rx.recv()).await {
-        TunnelEvent::Frame {
-            session: from,
-            client_seq,
-            body: got,
-            ..
-        } => {
+        TunnelEvent::Frame { session: from, client_seq, body: got, .. } => {
             assert_eq!((from, client_seq), (session(), ClientSeq(5)));
             assert_eq!(got, body());
         }
@@ -139,24 +130,17 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
             if to == session() && *got == body()
     ));
     match next(gate_events.recv()).await.1 {
-        TunnelEvent::Fanout {
-            sessions,
-            flags,
-            body: got,
-            ..
-        } => {
+        TunnelEvent::Fanout { sessions, flags, body: got, .. } => {
             assert_eq!(sessions, Arc::from([session()]));
             assert_eq!(got, body());
             assert!(flags.is_batch_end());
         }
         _ => panic!("expected a Fanout"),
     }
+
     assert!(matches!(
         next(gate_events.recv()).await.1,
-        TunnelEvent::Closed {
-            reason: CloseReason::ServerKick,
-            ..
-        }
+        TunnelEvent::Closed { reason: CloseReason::ServerKick, .. }
     ));
 }
 
@@ -186,6 +170,7 @@ async fn session_messages_flow_both_ways_over_a_tcp_endpoint_advertised_by_host_
             listener => break listener.unwrap(),
         }
     };
+
     messages_flow_through(&bus, listener).await;
 }
 

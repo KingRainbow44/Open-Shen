@@ -1,4 +1,4 @@
-//! Official `GadgetPlayComp` with its one play, `GadgetCruciblePlay`, from a `crucible_config`.
+//! Gadget plays, with their one play, the crucible, from a `crucible_config`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -24,13 +24,13 @@ use tracing::warn;
 use crate::error::PlayError;
 use crate::gadget::now_s;
 
-/// Official `GadgetCruciblePlay::getPlayType`.
+/// The play type of a crucible.
 const CRUCIBLE_PLAY_TYPE: u32 = 1;
 
-/// Slot 0 official `mp_play_crucible_score_param_`, slot 1 its `element_name_vec_`.
+/// Slot 0 the crucible score param, slot 1 its element name list.
 const CRUCIBLE_CONFIG: &str = "CONST_VALUE_CRUCIBLE_CONFIG";
 
-/// Official `calculateBattleInfo` reads a player's balls of an element under this suffix.
+/// A player's balls of an element are read under this suffix.
 const BALL_SUFFIX: &str = "_ball";
 
 /// A running play's timers, cancelled when it stops.
@@ -40,23 +40,27 @@ struct PlayTimers {
     stop: Option<TimerId>,
 }
 
-/// Official `GadgetCruciblePlay`.
+/// A crucible play's state.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GadgetPlay {
     pub duration_s: u32,
     pub start_cd_s: u32,
-    /// Starts at 0; the play wins when its progress reaches the last.
+    /// Starts at 0.
+    ///
+    /// The play wins when its progress reaches the last.
     pub progress_stage: Vec<u32>,
     pub mp_play_id: u32,
     pub progress: u32,
     /// Unix seconds, 0 while not started.
     pub start_time: u32,
-    /// Official `uid_value_map_`, kept until the play stops.
+    /// Kept until the play stops.
     pub uid_values: BTreeMap<Uid, BTreeMap<String, u32>>,
     timers: PlayTimers,
 }
 
-/// A play's stage moved; script-world-gadget runs the controller's `OnPlayStageChange`.
+/// A play's stage moved.
+///
+/// Script-world-gadget runs the controller's `OnPlayStageChange`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetPlayStageChanged {
     pub gadget: Entity,
@@ -67,42 +71,46 @@ pub struct GadgetPlayStageChanged {
 
 impl Event for GadgetPlayStageChanged {}
 
-/// The scene owner's open mp play of an id with its prepare end, official `findMpPlayPtr`.
+/// The scene owner's open mp play of an id with its prepare end.
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayRead(pub fn(&World, Entity, u32) -> Option<u32>);
 
-/// Official `MpPlayRewardComp`: the reward gadget of an mp play's win, its appear kept current.
+/// The reward gadget of an mp play's win, its appear kept current.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MpPlayRewardPoint {
     pub mp_play_id: u32,
     pub info: MpPlayRewardInfo,
 }
 
-/// Official `onBattleStart`, `calculateBattleInfo`'s watcher pass and `onBattleStop`, by scene.
+/// Battle start, the watcher pass and battle stop, by scene.
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayBattleHooks {
     pub start: fn(&mut World, Entity, u32),
     /// Feeds the battle's crucible events and answers each player's title.
     pub scored: fn(&mut World, Entity, u32, &BattleInfo) -> BTreeMap<Uid, BattleTitle>,
     pub stop: fn(&mut World, Entity, MpPlayBattleEnd),
-    /// Official `onPlayerJoin` of a player entering the world mid-battle.
+    /// A player entering the world mid-battle.
     pub join: fn(&mut World, Uid, u32),
-    /// Official `onPlayerExit` of a player leaving the world mid-battle.
+    /// A player leaving the world mid-battle.
     pub exit: fn(&mut World, Uid, u32),
 }
 
-/// Official `MpPlayBattleResult`; `team_score` is official `score`.
+/// The mp play's battle result.
+///
+/// `team_score` is the score.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MpPlayBattleEnd {
     pub mp_play_id: u32,
     pub is_win: bool,
     pub cost_time: u32,
     pub team_score: u32,
-    /// Official `uid_score_map`, every world player's element score.
+    /// Every world player's element score.
     pub uid_scores: BTreeMap<Uid, u32>,
 }
 
-/// Official `CONST_VALUE_CRUCIBLE_CONFIG`; a test world without the row scores nothing.
+/// `CONST_VALUE_CRUCIBLE_CONFIG`.
+///
+/// A test world without the row scores nothing.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrucibleScoring {
     /// A battle scores the seconds of this budget it left unused.
@@ -111,14 +119,14 @@ pub struct CrucibleScoring {
     pub element_names: Vec<String>,
 }
 
-/// What official `calculateBattleInfo` works out at a stop.
+/// What a stop works out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BattleInfo {
-    /// Official `uid_score_map_`: the sum of a player's element values, 0 without any.
+    /// The sum of a player's element values, 0 without any.
     pub uid_scores: BTreeMap<Uid, u32>,
     /// The first player with the highest nonzero element score.
     pub max_score: Option<(Uid, u32)>,
-    /// Each player's nonzero `<element>_ball` values, official `CrucibleSubmitBall`.
+    /// Each player's nonzero `<element>_ball` values.
     pub balls: Vec<SubmittedBalls>,
     /// The first player with the most balls, if any submitted one.
     pub max_ball: Option<(Uid, u32)>,
@@ -131,14 +139,14 @@ pub struct SubmittedBalls {
     pub num: u32,
 }
 
-/// A player's settle title, official `uid_watcher_map_`, with what its watcher counts.
+/// A player's settle title, with what its watcher counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BattleTitle {
     pub watcher_id: u32,
     pub trigger: TitleTrigger,
 }
 
-/// Official `calculateBattleInfo` shows a value only for these two triggers.
+/// A value shows only for these two triggers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleTrigger {
     MaxScore,
@@ -163,12 +171,12 @@ impl CrucibleScoring {
         }
     }
 
-    /// Official `getBattleScore`: the budget less the cost, 0 past the budget.
+    /// The budget less the cost, 0 past the budget.
     pub fn battle_score(&self, cost_time: u32) -> u32 {
         self.score_budget_s.saturating_sub(cost_time)
     }
 
-    /// Official `calculateBattleInfo`'s scores and balls over the play's uid values.
+    /// The scores and balls over the play's uid values.
     pub fn battle_info(
         &self,
         uid_values: &BTreeMap<Uid, BTreeMap<String, u32>>,
@@ -207,7 +215,7 @@ impl CrucibleScoring {
         named.fold(0, |sum, value| sum.saturating_add(*value))
     }
 
-    /// Official skips a name that reads as no `ElementType`.
+    /// A name that reads as no `ElementType` is skipped.
     fn balls(&self, uid: Uid, values: Option<&BTreeMap<String, u32>>) -> Vec<SubmittedBalls> {
         let mut balls = Vec::new();
         for name in &self.element_names {
@@ -215,6 +223,7 @@ impl CrucibleScoring {
             if element == ElementType::Unknown {
                 continue;
             }
+
             let key = format!("{name}{BALL_SUFFIX}");
             let num = values
                 .and_then(|values| values.get(&key))
@@ -230,7 +239,7 @@ impl CrucibleScoring {
 }
 
 impl BattleInfo {
-    /// Official `uid_watcher_value_map_`: the top value behind a player's title, else 0.
+    /// The top value behind a player's title, else 0.
     pub fn title_score(&self, uid: Uid, title: Option<&BattleTitle>) -> u32 {
         let top = match title.map(|title| title.trigger) {
             Some(TitleTrigger::MaxScore) => self.max_score,
@@ -243,7 +252,7 @@ impl BattleInfo {
     }
 }
 
-/// Official title pass: each watcher, in priority order, goes to the first untitled finisher.
+/// Hands out titles: each watcher, in priority order, goes to the first untitled finisher.
 pub fn assign_titles(
     watchers: &[u32],
     players: &[Uid],
@@ -264,7 +273,9 @@ pub fn assign_titles(
 }
 
 impl GadgetPlay {
-    /// Official `initCrucible`: a duration, two stages or more, the first 0; else no play.
+    /// A duration, two stages or more, the first 0.
+    ///
+    /// Else no play.
     pub fn from_config(config: &CrucibleConfig) -> Option<Self> {
         let valid = config.duration_s != 0
             && config.progress_stage.len() > 1
@@ -286,7 +297,7 @@ impl GadgetPlay {
         self.start_time != 0
     }
 
-    /// Official `getCurStage`: the last stage whose threshold the progress reached.
+    /// The last stage whose threshold the progress reached.
     pub fn stage(&self) -> u32 {
         let reached = self
             .progress_stage
@@ -297,7 +308,7 @@ impl GadgetPlay {
         u32::try_from(reached).unwrap_or(u32::MAX)
     }
 
-    /// Official `getCurStageBeginProgress`.
+    /// The progress the current stage began at.
     pub fn stage_begin(&self) -> u32 {
         let stage = usize::try_from(self.stage()).unwrap_or(usize::MAX);
         self.progress_stage.get(stage).copied().unwrap_or_default()
@@ -331,7 +342,7 @@ impl GadgetPlay {
     }
 }
 
-/// Official `GadgetPlayComp::initByConfig`; a script gadget with a crucible config gets its play.
+/// A script gadget with a crucible config gets its play.
 pub(crate) fn attach(world: &mut World, gadget: Entity, config: Option<&CrucibleConfig>) {
     let Some(config) = config else {
         return;
@@ -340,17 +351,18 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, config: Option<&Crucible
         Some(play) => {
             world.entity_mut(gadget).insert(play);
         }
-        // Official fails the whole gadget's creation here; the gadget still spawns.
+        // An invalid config leaves the gadget without a play; it still spawns.
         None => warn!("gadget {gadget}: crucible config {config:?} is invalid, no gadget play"),
     }
 }
 
-/// Official `GadgetPlayComp::startPlay`.
+/// Starts the play.
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     let held = play(world, gadget)?;
     if held.is_started() {
         return Err(PlayError::Started(gadget));
     }
+
     let (start_cd_s, duration_s, mp_play_id) = (held.start_cd_s, held.duration_s, held.mp_play_id);
     if open_mp_play(world, gadget, mp_play_id).is_none() {
         return Err(PlayError::MpPlayClosed(mp_play_id));
@@ -360,6 +372,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
         0 => None,
         delay => schedule_play_timer(world, gadget, delay, on_start_cd_over),
     };
+
     let stop_delay_s = duration_s.saturating_add(start_cd_s);
     let stop = schedule_play_timer(world, gadget, stop_delay_s, on_time_up);
     let start_time = now_s(world);
@@ -376,6 +389,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
         play_type: CRUCIBLE_PLAY_TYPE,
         ..GadgetPlayStartNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
     raise_play_event(world, gadget, EventType::GadgetPlayStart, 0);
 
@@ -386,21 +400,23 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     Ok(())
 }
 
-/// Official `GadgetPlayComp::stopPlay`, a loss.
+/// A loss.
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     if !play(world, gadget)?.is_started() {
         return Err(PlayError::NotStarted(gadget));
     }
 
     finish(world, gadget, Outcome::Lost);
+
     Ok(())
 }
 
-/// Official `GadgetPlayComp::addProgress`: a negative amount takes progress away.
+/// A negative amount takes progress away.
 pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<(), PlayError> {
     if !play(world, gadget)?.is_started() {
         return Err(PlayError::NotStarted(gadget));
     }
+
     if amount == 0 {
         return Ok(());
     }
@@ -416,25 +432,23 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     } else {
         held.progress.saturating_add(change).min(last)
     };
+
     let won = amount > 0 && held.progress == last;
     let (cur_stage, final_stage, progress) = (held.stage(), held.final_stage(), held.progress);
 
-    // Official runs `OnPlayStageChange` inline; the event runs it once this call returns.
+    // `OnPlayStageChange` runs from the event, once this call returns.
     if cur_stage != old_stage {
-        let changed = GadgetPlayStageChanged {
-            gadget,
-            old_stage,
-            cur_stage,
-            final_stage,
-        };
+        let changed = GadgetPlayStageChanged { gadget, old_stage, cur_stage, final_stage };
         emit(world, changed);
     }
+
     let notify = |entity_id| GadgetPlayDataNotify {
         progress,
         play_type: CRUCIBLE_PLAY_TYPE,
         entity_id,
         ..GadgetPlayDataNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
     if won {
         finish(world, gadget, Outcome::Won);
@@ -443,7 +457,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     Ok(())
 }
 
-/// Official `getUidValue`: 0 for a value never set.
+/// Reads a uid value, 0 for a value never set.
 pub fn uid_value(world: &World, gadget: Entity, uid: Uid, key: &str) -> Result<u32, PlayError> {
     let value = play(world, gadget)?
         .uid_values
@@ -454,7 +468,7 @@ pub fn uid_value(world: &World, gadget: Entity, uid: Uid, key: &str) -> Result<u
     in_int32(value)
 }
 
-/// Official `setUidValue`, on a stopped play too.
+/// Sets a uid value, also on a stopped play.
 pub fn set_uid_value(
     world: &mut World,
     gadget: Entity,
@@ -471,10 +485,11 @@ pub fn set_uid_value(
         .entry(uid)
         .or_default()
         .insert(key.to_owned(), value);
+
     Ok(())
 }
 
-/// Official's value bound: the int32 a script reads back.
+/// The int32 a script reads back.
 fn in_int32(value: u32) -> Result<u32, PlayError> {
     match i32::try_from(value) {
         Ok(_) => Ok(value),
@@ -491,7 +506,7 @@ pub struct UidOp {
     pub params: Vec<u32>,
 }
 
-/// Official `notifyUidOp`: `GadgetPlayUidOpNotify` to the viewers, on a stopped play too.
+/// Sends `GadgetPlayUidOpNotify` to the viewers, on a stopped play too.
 pub fn notify_uid_op(world: &mut World, gadget: Entity, op: UidOp) -> Result<(), PlayError> {
     play(world, gadget)?;
     if op.uids.is_empty() {
@@ -507,7 +522,9 @@ pub fn notify_uid_op(world: &mut World, gadget: Entity, op: UidOp) -> Result<(),
         play_type: CRUCIBLE_PLAY_TYPE,
         ..GadgetPlayUidOpNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
+
     Ok(())
 }
 
@@ -517,11 +534,12 @@ pub fn play(world: &World, gadget: Entity) -> Result<&GadgetPlay, PlayError> {
         .ok_or(PlayError::NoPlay(gadget))
 }
 
-/// 039's `InfoHooks::entity`: official `toClient`'s `play_info`.
+/// The `play_info` of the client info.
 pub(crate) fn play_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(held) = world.get::<GadgetPlay>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
@@ -530,7 +548,7 @@ pub(crate) fn play_info(world: &World, entity: Entity, info: &mut SceneEntityInf
     gadget.play_info = Some(held.info(prepare_end_time));
 }
 
-/// 039's `InfoHooks::leaving`: official `onBeforeLeaveScene` stops a running play as a loss.
+/// A running play stops as a loss.
 pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
     lose_if_started(world, gadget);
 }
@@ -544,11 +562,12 @@ fn lose_if_started(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Official `onWorldPlayerChangeEvent` on entering: the player joins each started play halfway.
+/// Joins the entering player to each started play halfway.
 pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let Some(hooks) = world.get_resource::<MpPlayBattleHooks>().copied() else {
         return;
     };
@@ -558,11 +577,14 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onWorldPlayerChangeEvent` on leaving; the owner leaving also loses each play.
+/// Handles a player leaving.
+///
+/// The owner leaving also loses each play.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let hooks = world.get_resource::<MpPlayBattleHooks>().copied();
 
     for (gadget, mp_play_id) in started_plays(world) {
@@ -574,7 +596,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
         }
     }
 
-    // Official destroys the world with its owner (`PlayerWorld::onLogout`); ours stays loaded.
+    // The world stays loaded when its owner logs out, so each started play is lost here.
     if uid == world.resource::<WorldState>().owner {
         for (gadget, _) in started_plays(world) {
             finish(world, gadget, Outcome::Lost);
@@ -582,7 +604,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onWorldMpModeChangeEvent`: a world no longer multiplayer loses each started play.
+/// A world no longer multiplayer loses each started play.
 pub fn on_quit_mp_mode(world: &mut World) {
     if world.resource::<WorldState>().mode == WorldMode::Multi {
         return;
@@ -612,19 +634,21 @@ enum Outcome {
     Lost,
 }
 
-/// Official `GadgetPlayBase::stop` with the crucible's `getBattleScore` and `calculateBattleInfo`.
+/// Stops the play with the crucible's score and battle info.
 fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     let Some(held) = world.get::<GadgetPlay>(gadget) else {
         return;
     };
+
     let now = now_s(world);
     let began = held.start_time.saturating_add(held.start_cd_s);
-    // Official keeps the whole duration when the play stops inside its countdown.
+    // The whole duration is kept when the play stops inside its countdown.
     let cost_time = if now > began {
         now - began
     } else {
         held.duration_s
     };
+
     let timers = held.timers;
     let mp_play_id = held.mp_play_id;
     let is_win = outcome == Outcome::Won;
@@ -650,6 +674,7 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         score: team_score,
         ..GadgetPlayStopNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
 
     if let Some((hooks, scene)) = hooks {
@@ -669,13 +694,15 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         held.uid_values.clear();
         held.timers = PlayTimers::default();
     }
+
     for timer in [timers.cd, timers.stop].into_iter().flatten() {
         cancel(world, timer);
     }
+
     raise_play_event(world, gadget, EventType::GadgetPlayStop, is_win.into());
 }
 
-/// Official `getPlayerVec`: the world's players, here by uid.
+/// The world's players, here by uid.
 fn world_players(world: &World) -> Vec<Uid> {
     world
         .resource::<PlayerIndex>()
@@ -684,7 +711,7 @@ fn world_players(world: &World) -> Vec<Uid> {
         .collect()
 }
 
-/// Official `GadgetCruciblePlay::fillPlayerInfo`; no nickname or picture.
+/// Builds the uid infos, with no nickname or picture.
 fn uid_infos(
     players: &[Uid],
     info: &BattleInfo,
@@ -706,12 +733,14 @@ fn uid_infos(
 fn battle_hooks(world: &World, gadget: Entity) -> Option<(MpPlayBattleHooks, Entity)> {
     let scene = world.get::<InScene>(gadget)?.scene;
     let hooks = world.get_resource::<MpPlayBattleHooks>()?;
+
     Some((*hooks, scene))
 }
 
 fn open_mp_play(world: &World, gadget: Entity, mp_play_id: u32) -> Option<u32> {
     let scene = world.get::<InScene>(gadget)?.scene;
     let read = world.get_resource::<MpPlayRead>()?;
+
     (read.0)(world, scene, mp_play_id)
 }
 
@@ -734,17 +763,17 @@ fn schedule_play_timer(
         .ok()
 }
 
-/// Official `onCdTimer`: the countdown is over and the play runs.
+/// The countdown is over and the play runs.
 fn on_start_cd_over(world: &mut World, fired: Fired) {
     raise_play_event(world, fired.owner, EventType::GadgetPlayStartCd, 0);
 }
 
-/// Official `onStopTimer`: the duration ran out, a loss.
+/// The duration ran out, a loss.
 fn on_time_up(world: &mut World, fired: Fired) {
     lose_if_started(world, fired.owner);
 }
 
-/// Official's play events: the play type, the gadget's config id, then `param3`.
+/// The play events: the play type, the gadget's config id, then `param3`.
 fn raise_play_event(world: &mut World, gadget: Entity, kind: EventType, param3: i64) {
     let Some(from) = world.get::<FromGroup>(gadget).copied() else {
         return;
@@ -768,6 +797,7 @@ fn notify_viewers<M: Command>(world: &mut World, gadget: Entity, notify: impl Fn
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -827,12 +857,14 @@ mod tests {
         if let Some(read) = mp_play {
             harness.world.insert_resource(read);
         }
+
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let gadget = harness.gadget(group, 1).expect("in suite 1");
         harness.log();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -842,6 +874,7 @@ mod tests {
         harness.settle();
         harness.log();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -913,6 +946,7 @@ mod tests {
             prepare_end_time: PREPARE_END,
             ..GadgetCrucibleInfo::default()
         };
+
         let expected = GadgetPlayInfo {
             play_type: 1,
             duration: 900,
@@ -921,6 +955,7 @@ mod tests {
             play_info: Some(gadget_play_info::PlayInfo::CrucibleInfo(crucible)),
             ..GadgetPlayInfo::default()
         };
+
         assert_eq!(info, expected);
     }
 
@@ -973,12 +1008,7 @@ mod tests {
             .map(|(_, notify)| notify.progress)
             .collect();
         assert_eq!(data, [299, 300]);
-        let changed = GadgetPlayStageChanged {
-            gadget,
-            old_stage: 0,
-            cur_stage: 1,
-            final_stage: 2,
-        };
+        let changed = GadgetPlayStageChanged { gadget, old_stage: 0, cur_stage: 1, final_stage: 2 };
         assert_eq!(harness.events::<GadgetPlayStageChanged>(), [changed]);
 
         add_progress(&mut harness.world, gadget, 10_000).unwrap();
@@ -1024,6 +1054,7 @@ mod tests {
                     watcher_id: TOP_SCORER_WATCHER,
                     trigger: TitleTrigger::MaxScore,
                 };
+
                 BTreeMap::from([(OWNER, title)])
             },
             stop: |world, _, end| log(world, format!("{end:?}")),
@@ -1106,6 +1137,7 @@ mod tests {
             team_score: 890,
             uid_scores: BTreeMap::from([(OWNER, 40)]),
         };
+
         let scored = format!("scored 33 {:?}", Some((OWNER, 40)));
         let battles = &harness.world.resource::<Battles>().0;
         assert_eq!(
@@ -1120,6 +1152,7 @@ mod tests {
             battle_watcher_id: TOP_SCORER_WATCHER,
             ..GadgetPlayUidInfo::default()
         };
+
         assert_eq!(
             (notify.score, notify.uid_info_list.clone()),
             (890, vec![owner])
@@ -1132,6 +1165,7 @@ mod tests {
             name: CRUCIBLE_CONFIG.to_owned(),
             value: value.iter().map(|slot| (*slot).to_owned()).collect(),
         };
+
         let values = |rows| ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap();
 
         let read = CrucibleScoring::from_const_values(&values(vec![row(&[
@@ -1148,7 +1182,6 @@ mod tests {
     #[test]
     fn the_battle_score_is_the_budget_left_and_nothing_past_it() {
         let scoring = scoring(900, &[]);
-
         assert_eq!(scoring.battle_score(240), 660);
         assert_eq!(scoring.battle_score(900), 0);
         assert_eq!(scoring.battle_score(901), 0);
@@ -1159,6 +1192,7 @@ mod tests {
         for &(uid, key, value) in entries {
             values.entry(uid).or_default().insert(key.to_owned(), value);
         }
+
         values
     }
 
@@ -1207,7 +1241,6 @@ mod tests {
     fn titles_go_in_watcher_order_to_the_first_finisher_without_one() {
         let third = Uid(3);
         let done = [(OWNER, 10), (GUEST, 10), (OWNER, 11), (third, 12)];
-
         let titles = assign_titles(&[10, 11, 12], &[OWNER, GUEST, third], |uid, id| {
             done.contains(&(uid, id))
         });
@@ -1222,10 +1255,8 @@ mod tests {
             max_ball: Some((GUEST, 4)),
             ..BattleInfo::default()
         };
-        let title = |trigger| BattleTitle {
-            watcher_id: 1,
-            trigger,
-        };
+
+        let title = |trigger| BattleTitle { watcher_id: 1, trigger };
 
         assert_eq!(
             info.title_score(OWNER, Some(&title(TitleTrigger::MaxScore))),
@@ -1302,10 +1333,7 @@ mod tests {
         };
 
         notify_uid_op(&mut harness.world, gadget, op.clone()).unwrap();
-        let empty = UidOp {
-            uids: Vec::new(),
-            ..op
-        };
+        let empty = UidOp { uids: Vec::new(), ..op };
         let refused = notify_uid_op(&mut harness.world, gadget, empty);
 
         let sent = harness.sent::<GadgetPlayUidOpNotify>();

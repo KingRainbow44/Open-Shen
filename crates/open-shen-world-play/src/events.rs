@@ -7,11 +7,11 @@ use open_shen_types::{ConfigId, DungeonId, GroupId, RewardId, SceneId, Uid};
 use crate::gallery::{GalleryId, GalleryResult};
 use crate::seal::SealKind;
 
-/// Official `GalleryStartEvent`, once the gallery is past its prepare.
+/// Raised once the gallery is past its prepare.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryStarted {
     pub scene: Entity,
-    /// This run's; a later run of the same gallery id spawns a new one.
+    /// This run's, as a later run of the same gallery id spawns a new one.
     pub gallery: Entity,
     pub gallery_id: GalleryId,
     pub owner: Uid,
@@ -20,7 +20,7 @@ pub struct GalleryStarted {
 
 impl Event for GalleryStarted {}
 
-/// One per gallery player still in the world; 032 builds 062's `PlaySettle` from it.
+/// One per gallery player still in the world, and `PlaySettle` is built from it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GallerySettled {
     pub scene: Entity,
@@ -33,7 +33,7 @@ pub struct GallerySettled {
 
 impl Event for GallerySettled {}
 
-/// Official `SealBattleEndEvent` to the starter; quests read it as `SEAL_BATTLE_RESULT`.
+/// Sent to the starter, and quests read it as `SEAL_BATTLE_RESULT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SealBattleEnded {
     pub uid: Uid,
@@ -46,19 +46,19 @@ pub struct SealBattleEnded {
 
 impl Event for SealBattleEnded {}
 
-/// Official `ChessMultistagePlay::onDungeonSettle`'s `ChessActivity::onDungeonSettle`, per player.
+/// The chess play's dungeon settle, one per player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChessDungeonSettled {
     pub uid: Uid,
     pub dungeon_id: DungeonId,
     pub success: bool,
-    /// Official `countTowerNum`: the play's standing towers, as at its end once it ended.
+    /// The play's standing towers, as at its end once it ended.
     pub tower_count: u32,
 }
 
 impl Event for ChessDungeonSettled {}
 
-/// Official `MechanicusDungeonSettleEvent`, per settled play player; a cancel raises none.
+/// One per settled play player, and a cancel raises none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MechanicusDungeonSettled {
     pub uid: Uid,
@@ -69,7 +69,7 @@ pub struct MechanicusDungeonSettled {
 
 impl Event for MechanicusDungeonSettled {}
 
-/// Official `FleurFairDungeonFinishEvent`, one per scene player at the fleur fair play's end.
+/// One per scene player at the fleur fair play's end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FleurFairDungeonFinished {
     pub uid: Uid,
@@ -86,7 +86,7 @@ pub struct FleurFairDungeonFinished {
 
 impl Event for FleurFairDungeonFinished {}
 
-/// Official `onDungeonSettle` on a won dungeon, per settled player: the section's success reward.
+/// On a won dungeon, one per settled player: the section's success reward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FleurFairDungeonWon {
     pub uid: Uid,
@@ -104,19 +104,19 @@ pub struct CharAmusementTeamSwitch {
 
 impl Event for CharAmusementTeamSwitch {}
 
-/// Official `onEnd`'s `CharAmusementActivity::onMultistagePlayEnd`, one per scene player.
+/// One per scene player at the char amusement play's end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CharAmusementEnded {
     pub uid: Uid,
     pub stage_id: u32,
     pub success: bool,
-    /// The gallery stages' summed cost times; 0 on a failure, as official.
+    /// The gallery stages' summed cost times, and 0 on a failure.
     pub cost_time_s: u32,
 }
 
 impl Event for CharAmusementEnded {}
 
-/// Official `onEnd`'s `HideAndSeekActivity::onHideAndSeekEnd`, for the owner's activity.
+/// The hide and seek end, for the owner's activity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HideAndSeekEnded {
     pub owner: Uid,
@@ -125,7 +125,7 @@ pub struct HideAndSeekEnded {
 
 impl Event for HideAndSeekEnded {}
 
-/// Official `onPostEnterScene`'s first entry: the game seam counts the player's identity.
+/// The first entry into the scene: the game seam counts the player's identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HideAndSeekEntered {
     pub uid: Uid,
@@ -135,7 +135,7 @@ pub struct HideAndSeekEntered {
 
 impl Event for HideAndSeekEntered {}
 
-/// Official `doPlayerDisappearPunish`'s players at a matched seek's settle, for the game to ban.
+/// The players at a matched seek's settle, for the game to ban.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HideAndSeekDisappeared {
     pub activity_id: u32,
@@ -154,7 +154,7 @@ pub enum Disappearance {
     Away { secs: u32 },
 }
 
-/// Official `ScenePlayBattleSettleEvent` to every world player, plus its result event on a win.
+/// Sent to every world player, plus its result event on a win.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayBattleSettled {
     pub owner: Uid,

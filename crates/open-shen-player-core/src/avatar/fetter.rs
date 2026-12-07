@@ -19,7 +19,7 @@ use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
 use crate::team::team_product_avatars;
 
-/// Formal avatars only, as official `FormalAvatar` alone holds a `FetterComp`.
+/// Formal avatars only: nothing else holds a `FetterComp`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct AvatarFetter {
     pub level: u32,
@@ -28,22 +28,18 @@ pub struct AvatarFetter {
 }
 
 impl Default for AvatarFetter {
-    /// Official `FetterComp::init` raises level 0 to 1.
+    /// Level 0 is raised to 1.
     fn default() -> Self {
-        Self {
-            level: 1,
-            exp: 0,
-            rewarded: BTreeSet::new(),
-        }
+        Self { level: 1, exp: 0, rewarded: BTreeSet::new() }
     }
 }
 
-/// Avatar entity, runtime only: the entries the client last got, official `fetter_data_map_`.
+/// Avatar entity, runtime only: the entries the client last got.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
-/// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
-/// `UnlockTransPointEvent`, the 7.2 pose unlock and basic's first `LoginOnBirthday` mark.
+/// A fact entries wait on: a finished quest or parent quest, an unlocked point, a pose
+/// unlock (7.2) or basic's first `LoginOnBirthday` mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
     Quest(QuestId),
@@ -53,7 +49,9 @@ pub enum FetterFact {
     PlayerBirthday,
 }
 
-/// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
+/// The client's `FetterState`.
+///
+/// `CONCEAL` has no 7.2 row to set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 enum FetterState {
@@ -62,7 +60,9 @@ enum FetterState {
     Finish = 3,
 }
 
-/// Official `addExpNumber`: `need` is a level's `needExp`; the exp is dropped at the top level.
+/// `need` is a level's `needExp`.
+///
+/// The exp is dropped at the top level.
 pub fn walk_exp(
     need: &dyn Fn(u32) -> Option<u32>,
     max_level: u32,
@@ -76,12 +76,15 @@ pub fn walk_exp(
         let Some(needed) = need(level) else {
             break;
         };
+
         if exp < needed {
             break;
         }
+
         exp -= needed;
         level += 1;
     }
+
     if level >= max_level {
         exp = 0;
     }
@@ -89,18 +92,23 @@ pub fn walk_exp(
     (level, exp)
 }
 
-/// True when the level or exp moved; sends nothing, the caller batches the notify.
+/// True when the level or exp moved.
+///
+/// Sends nothing, the caller batches the notify.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     // A mirror carries its source's friendship for display; it stays frozen.
     if !is_formal(world, avatar) {
         return false;
     }
+
     let Some(fetter) = world.get::<AvatarFetter>(avatar).cloned() else {
         return false;
     };
+
     if exp == 0 {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let levels = &data.avatar().fetter_levels;
     let max_level = levels.iter().map(|row| row.fetter_level).max().unwrap_or(0);
@@ -110,6 +118,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     if (level, exp) == (fetter.level, fetter.exp) {
         return false;
     }
+
     let leveled = level != fetter.level;
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.level = level;
@@ -121,7 +130,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     true
 }
 
-/// Official raises it after the walk, so once however many levels the add passed.
+/// Raised after the walk, so once however many levels the add passed.
 fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
     let player = owner_of(world, avatar).map(|(player, _)| player);
@@ -134,7 +143,7 @@ fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     }
 }
 
-/// Official `addMyAvatarFetterExpForTeam`: the team product avatars but the travelers.
+/// The team product avatars but the travelers.
 pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
     let data = world.resource::<GameData>().0.clone();
     let mut changed = Vec::new();
@@ -147,10 +156,11 @@ pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
             changed.push(avatar);
         }
     }
+
     send_fetter_data(world, player, &changed);
 }
 
-/// Official `addMyAvatarFetterExpForIds`: each listed avatar gets the full `exp`, one notify.
+/// Each listed avatar gets the full `exp`, one notify.
 pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp: u32) {
     let mut changed = Vec::new();
     for &avatar_id in avatars {
@@ -160,10 +170,11 @@ pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp:
             changed.push(avatar);
         }
     }
+
     send_fetter_data(world, player, &changed);
 }
 
-/// Official `checkFetterRelatedAvatars`: each formal avatar with an entry naming `fact` rechecks.
+/// Each formal avatar with an entry naming `fact` rechecks.
 pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
     for avatar in super::avatars(world, player) {
         if names_fact(world, avatar, fact) {
@@ -172,7 +183,9 @@ pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
     }
 }
 
-/// `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`; the pose's own entry finishes, true when it was new.
+/// `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`.
+///
+/// The pose's own entry finishes, true when it was new.
 pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: PhotographPoseId) -> bool {
     let mut player_entity = world.entity_mut(player);
     let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
@@ -181,10 +194,11 @@ pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: Photograp
     }
 
     refresh_related(world, player, FetterFact::Pose(pose));
+
     true
 }
 
-/// Official `addExp`, `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
+/// Rechecks the waiting entries when an avatar levels or promotes, or a point unlocks.
 pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     match event.kind {
@@ -201,7 +215,7 @@ pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `FetterComp::init`: what the login burst shows is what later rechecks compare to.
+/// What the login burst shows is what later rechecks compare to.
 pub(super) fn remember_shown(world: &mut World, player: Entity) {
     for avatar in super::avatars(world, player) {
         if let Some(info) = fetter_info(world, avatar) {
@@ -212,23 +226,25 @@ pub(super) fn remember_shown(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkRefreshFetterCompAndNotifyClient`: a notify only once an entry moved.
+/// A notify only once an entry moved.
 fn refresh(world: &mut World, player: Entity, avatar: Entity) {
     let Some(info) = fetter_info(world, avatar) else {
         return;
     };
+
     let shown = world.get::<ShownFetters>(avatar).map(|shown| &shown.0);
     if shown != Some(&info.fetter_list) {
         send_fetter_data(world, player, &[avatar]);
     }
 }
 
-/// Official `fetter_*_avatars_map`: whether one of the avatar's entries waits on `fact`.
+/// Whether one of the avatar's entries waits on `fact`.
 fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .fetters
         .get(avatar_id)
@@ -237,7 +253,7 @@ fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
         .any(|cond| cond_names(cond, fact))
 }
 
-/// A point entry is `[scene, point]`; official indexes it by the point alone.
+/// A point entry is `[scene, point]`, indexed by the point alone.
 fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
     match (fact, cond.cond_type, cond.param_list.as_slice()) {
         (FetterFact::Quest(quest), FetterCondType::FinishQuest, [id, ..]) => *id == quest.0,
@@ -251,11 +267,12 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
     }
 }
 
-/// One `AvatarFetterDataNotify` keyed by guid; nothing when `avatars` is empty.
+/// One `AvatarFetterDataNotify` keyed by guid, nothing when `avatars` is empty.
 fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let mut notify = AvatarFetterDataNotify::default();
     for &avatar in avatars {
         let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
@@ -265,12 +282,15 @@ fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
             notify.fetter_info_map.insert(guid.0, info);
         }
     }
+
     if !notify.fetter_info_map.is_empty() {
         send(world, Recipient::Player(uid), notify);
     }
 }
 
-/// `AvatarInfo.fetter_info`; `None` for an avatar with no friendship.
+/// `AvatarInfo.fetter_info`.
+///
+/// `None` for an avatar with no friendship.
 pub(super) fn fetter_info(world: &World, avatar: Entity) -> Option<AvatarFetterInfo> {
     let fetter = world.get::<AvatarFetter>(avatar)?;
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
@@ -291,7 +311,7 @@ pub(super) fn fetter_info(world: &World, avatar: Entity) -> Option<AvatarFetterI
     })
 }
 
-/// Official `checkRefreshFettersInVec`; the indices are 1-based, of the conds that pass.
+/// The indices are 1-based, of the conds that pass.
 fn fetter_data(
     world: &World,
     avatar: Entity,
@@ -324,17 +344,15 @@ fn fetter_data(
     }
 }
 
-/// Official `checkFetterCondition`; a cond short of params is false, the avatar birthday unbuilt.
+/// A cond short of params is false, the avatar birthday unbuilt.
 fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &FetterCond) -> bool {
     let Some(player) = owner_of(world, avatar).map(|(player, _)| player) else {
         return false;
     };
+
     let core = world.get::<AvatarCore>(avatar);
     let quest = |kind| {
-        let key = CondKey {
-            kind,
-            params: [cond.param_list[0], 0],
-        };
+        let key = CondKey { kind, params: [cond.param_list[0], 0] };
         cond::eval(world, player, key)
     };
 
@@ -363,7 +381,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     }
 }
 
-/// Official `getFetterLevelReward`: the reward id is known once the card row is found.
+/// The reward id is known once the card row is found.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
@@ -374,12 +392,14 @@ pub fn take_level_reward(
     else {
         return (None, Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let (Some(avatar_id), Some(fetter)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
         world.get::<AvatarFetter>(avatar).cloned(),
     ) else {
         return (None, Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let card = data
         .avatar()
@@ -390,9 +410,11 @@ pub fn take_level_reward(
     let Some(reward_id) = card.map(|card| card.reward_id) else {
         return (None, Retcode::NOT_FOUND_CONFIG);
     };
+
     if fetter.rewarded.contains(&fetter_level) {
         return (Some(reward_id), Retcode::FETTER_REWARD_ALREADY_GOT);
     }
+
     if fetter.level < fetter_level {
         return (Some(reward_id), Retcode::FETTER_REWARD_LEVEL_NOT_ENOUGH);
     }
@@ -400,6 +422,7 @@ pub fn take_level_reward(
     let Ok(items) = reward::items(&data, reward_id) else {
         return (Some(reward_id), Retcode::FAIL);
     };
+
     let reason = ActionReason::limited(
         ActionReasonType::FETTER_LEVEL_REWARD,
         ItemLimitType::FETTER_LEVEL_REWARD,
@@ -407,9 +430,11 @@ pub fn take_level_reward(
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return (Some(reward_id), retcode);
     }
+
     if check_and_record_reward(world, player, reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.rewarded.insert(fetter_level);
     send_fetter_data(world, player, &[avatar]);
@@ -423,6 +448,7 @@ fn untaken_level(world: &World, player: Entity, guid: Guid) -> Option<u32> {
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let fetter = world.get::<AvatarFetter>(avatar)?;
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .fetter_cards
         .get(avatar_id)
@@ -442,6 +468,7 @@ pub(crate) fn on_avatar_fetter_level_reward(
         0 => untaken_level(world, ctx.player, guid).unwrap_or(0),
         level => level,
     };
+
     let (reward_id, retcode) = take_level_reward(world, ctx.player, guid, fetter_level);
     // The 7.2 client's reward display reads only the list, never `reward_id`.
     let granted = reward_id.filter(|_| retcode == Retcode::SUCC);
@@ -494,8 +521,10 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -569,6 +598,7 @@ mod tests {
         let (mut harness, avatar, guid) = with_avatar();
         harness.login();
         harness.sent();
+
         (harness, avatar, guid)
     }
 
@@ -588,6 +618,7 @@ mod tests {
                 .collect();
             notifies.push(infos);
         }
+
         notifies
     }
 
@@ -601,11 +632,7 @@ mod tests {
         let (mut harness, _, guid) = shown_avatar();
         let ctx = harness.ctx();
         let birthday = |month, day| SetPlayerBirthdayReq {
-            birthday: Some(Birthday {
-                month,
-                day,
-                ..Birthday::default()
-            }),
+            birthday: Some(Birthday { month, day, ..Birthday::default() }),
             ..SetPlayerBirthdayReq::default()
         };
 
@@ -615,6 +642,7 @@ mod tests {
         let [(sent_guid, entries)] = notifies[0].as_slice() else {
             panic!("one avatar per notify: {notifies:?}");
         };
+
         assert_eq!(*sent_guid, guid.0);
         assert_eq!(
             state_of(entries, BIRTHDAY_FETTER),
@@ -642,6 +670,7 @@ mod tests {
         let [(sent_guid, entries)] = notifies[0].as_slice() else {
             panic!("one avatar per notify: {notifies:?}");
         };
+
         assert_eq!(*sent_guid, guid.0);
         let finished = state_of(entries, QUEST_FETTER);
         assert_eq!(finished, FetterState::Finish as u32);
@@ -654,11 +683,7 @@ mod tests {
     fn a_promotion_refreshes_the_avatar_s_entries_and_a_level_up_only_when_one_moved() {
         let (mut harness, avatar, guid) = shown_avatar();
         let player = harness.player;
-        let level_up = PlayerEventKind::AvatarLevelUp {
-            guid,
-            old_level: 1,
-            new_level: 2,
-        };
+        let level_up = PlayerEventKind::AvatarLevelUp { guid, old_level: 1, new_level: 2 };
 
         emit_player(&mut harness.world, player, level_up);
         harness.settle();
@@ -669,10 +694,7 @@ mod tests {
             .get_mut::<AvatarCore>(avatar)
             .unwrap()
             .promote_level = 1;
-        let promoted = PlayerEventKind::AvatarPromoted {
-            guid,
-            promote_level: 1,
-        };
+        let promoted = PlayerEventKind::AvatarPromoted { guid, promote_level: 1 };
         emit_player(&mut harness.world, player, promoted);
         harness.settle();
 
@@ -687,10 +709,7 @@ mod tests {
     fn a_pose_item_unlocks_its_pose_and_finishes_its_entry_once() {
         let (mut harness, _, guid) = shown_avatar();
         let player = harness.player;
-        let gain = [open_shen_types::ItemCount {
-            item: POSE_ITEM,
-            count: 1,
-        }];
+        let gain = [open_shen_types::ItemCount { item: POSE_ITEM, count: 1 }];
         let reason = ActionReasonType::GADGET_INTERACT.into();
 
         crate::item::grant(&mut harness.world, player, &gain, reason);
@@ -782,10 +801,7 @@ mod tests {
         crate::team::append_to_current(&mut harness.world, player, guid);
         harness.settle();
         let traveler = by_id(&harness.world, player, AETHER).unwrap();
-        let in_co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let in_co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(in_co_op);
 
         harness.world.insert_resource(FieldAvatars(vec![traveler]));
@@ -808,10 +824,7 @@ mod tests {
             &mut harness.world,
             player,
             crate::basic::testing::TRIAL,
-            crate::avatar::TrialGrant::Quest {
-                main: open_shen_types::MainQuestId(306),
-                quest: open_shen_types::QuestId(30602),
-            },
+            crate::avatar::TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
             crate::avatar::GrantMode::Force,
         )
         .unwrap()
@@ -906,10 +919,7 @@ mod tests {
         let (mut harness, avatar, guid) = with_avatar();
         harness.world.get_mut::<AvatarFetter>(avatar).unwrap().level = 10;
         let ctx = harness.ctx();
-        let req = AvatarFetterLevelRewardReq {
-            avatar_guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarFetterLevelRewardReq { avatar_guid: guid.0, ..Default::default() };
 
         let rsp = on_avatar_fetter_level_reward(&mut harness.world, &ctx, req);
 
@@ -938,11 +948,7 @@ mod tests {
     #[test]
     fn friendship_round_trips() {
         let (mut harness, avatar, _) = with_avatar();
-        let fetter = AvatarFetter {
-            level: 4,
-            exp: 120,
-            rewarded: [10].into(),
-        };
+        let fetter = AvatarFetter { level: 4, exp: 120, rewarded: [10].into() };
         harness.world.entity_mut(avatar).insert(fetter.clone());
 
         let envelope = harness.snapshot();

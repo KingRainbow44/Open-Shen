@@ -91,6 +91,7 @@ export async function page(
         await writeCached(path, { title, missing: true, error, fetched });
         return undefined;
     }
+
     if (reply.parse === undefined) {
         throw new Error(
             `wiki API refused ${title}: ${reply.error?.info ?? "no parse"}`
@@ -125,6 +126,7 @@ export async function category(
 
     const titles: string[] = [];
     let next: Record<string, string> = {};
+
     for (;;) {
         // Category replies are trusted to follow the API's documented shape.
         const reply = (await cache.request({
@@ -145,6 +147,7 @@ export async function category(
     }
 
     await writeCached(path, titles);
+
     return titles;
 }
 
@@ -167,6 +170,7 @@ export function fandomRequest(root: string): WikiRequest {
             if (response.status >= SERVER_ERROR) {
                 response = await spacedFetch(rate, url);
             }
+
             if (!response.ok) {
                 throw new Error(
                     `wiki API answered ${response.status} for ${query}`

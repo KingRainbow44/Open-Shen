@@ -1,4 +1,4 @@
-//! The Graven Innocence excels official's camp, race, photo and carve stages read.
+//! The Graven Innocence excels the camp, race, photo and carve stages read.
 
 use serde::Deserialize;
 
@@ -13,7 +13,9 @@ pub struct GravenInnocenceCampStageRow {
     pub open_day: u32,
 }
 
-/// `GravenInnocenceCampLevelExcelConfigData`; the bundle's one group holds the challenge.
+/// `GravenInnocenceCampLevelExcelConfigData`.
+///
+/// The bundle's one group holds the challenge.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GravenInnocenceCampLevelRow {
@@ -44,14 +46,16 @@ pub struct GravenInnocencePhotoStageRow {
     pub open_day: u32,
 }
 
-/// `GravenInnocenceExcelConfigData`; `photoGroupVarName` is an official 3.4 server column.
+/// `GravenInnocenceExcelConfigData`.
+///
+/// `photoGroupVarName` is a 3.4 server column.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GravenInnocenceRow {
     pub activity_id: u32,
     pub photo_succ_reminder_id: u32,
     pub photo_fail_reminder_id: u32,
-    /// The hint group's variable set once its monsters are cleared; empty without the column.
+    /// The hint group's variable set once its monsters are cleared. Empty without the column.
     pub photo_group_var_name: String,
 }
 

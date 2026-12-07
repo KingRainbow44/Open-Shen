@@ -5,7 +5,9 @@ use crate::phase::{Awaiting, Phase};
 use crate::setup::ReserveCard;
 use crate::state::{Duel, Zone};
 
-/// One side's board as a viewer sees it; the opponent's dice show only as a count.
+/// One side's board as a viewer sees it.
+///
+/// The opponent's dice show only as a count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldView {
     pub controller: Controller,
@@ -22,7 +24,7 @@ pub struct FieldView {
     pub passed: bool,
     pub card_back: u32,
     pub field_show: u32,
-    /// The side's whole reserve lineup, entered cards included, as official `waiting_list`.
+    /// The side's whole reserve lineup, entered cards included.
     pub reserve: Vec<ReserveCard>,
     pub discover_refreshes: u32,
 }
@@ -54,6 +56,7 @@ impl Duel {
             Awaiting::Discover { offered, .. } => offered.as_slice(),
             _ => &[],
         };
+
         let cards = self
             .cards
             .values()
@@ -135,52 +138,36 @@ impl Duel {
 
 fn render_msg(msg: Msg, viewer: Controller) -> Msg {
     match msg {
-        Msg::NewCard { card } => Msg::NewCard {
-            card: redact(card, viewer),
-        },
-        Msg::CardUpdate { card } => Msg::CardUpdate {
-            card: redact(card, viewer),
-        },
+        Msg::NewCard { card } => Msg::NewCard { card: redact(card, viewer) },
+        Msg::CardUpdate { card } => Msg::CardUpdate { card: redact(card, viewer) },
         Msg::CardHenshin { card, skills } => {
             let card = redact(card, viewer);
             let skills = if card.show { skills } else { Vec::new() };
 
             Msg::CardHenshin { card, skills }
         }
-        Msg::DiceRoll {
-            controller, count, ..
-        } if controller != viewer => Msg::DiceRoll {
-            controller,
-            faces: Vec::new(),
-            count,
-        },
+        Msg::DiceRoll { controller, count, .. } if controller != viewer => {
+            Msg::DiceRoll { controller, faces: Vec::new(), count }
+        }
         Msg::DiceReroll { controller, .. } if controller != viewer => Msg::DiceReroll {
             controller,
             selected: Vec::new(),
             faces: Vec::new(),
         },
-        Msg::AddDice {
-            controller,
-            before,
-            after,
-            reason,
-        } if controller != viewer => Msg::DiceCount {
-            controller,
-            before: before.len(),
-            after: after.len(),
-            reason,
-        },
-        Msg::CostRevise { controller, .. } if controller != viewer => Msg::CostRevise {
-            controller,
-            revise: None,
-        },
-        Msg::DiscoverRefresh {
-            controller, count, ..
-        } if controller != viewer => Msg::DiscoverRefresh {
-            controller,
-            offered: Vec::new(),
-            count,
-        },
+        Msg::AddDice { controller, before, after, reason } if controller != viewer => {
+            Msg::DiceCount {
+                controller,
+                before: before.len(),
+                after: after.len(),
+                reason,
+            }
+        }
+        Msg::CostRevise { controller, .. } if controller != viewer => {
+            Msg::CostRevise { controller, revise: None }
+        }
+        Msg::DiscoverRefresh { controller, count, .. } if controller != viewer => {
+            Msg::DiscoverRefresh { controller, offered: Vec::new(), count }
+        }
         other => other,
     }
 }
@@ -211,6 +198,7 @@ mod tests {
     use crate::catalog::CardCatalog;
     use crate::dice::{Dice, Element};
     use crate::ids::SkillId;
+    use crate::ids::TokenKey;
     use crate::ops::Operation;
     use crate::output::{ActionKind, Reason};
     use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started, with_card};
@@ -219,7 +207,7 @@ mod tests {
     fn opponent_hand_cards_render_with_id_zero() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = Duel::new(&catalog, setup(), 1).unwrap();
-        let packs = duel.start(&catalog, crate::testing::T0);
+        let packs = duel.start(&catalog, T0);
         let draw_b = packs
             .iter()
             .find(|pack| pack.action == ActionKind::Draw && pack.controller == Some(Controller::B))
@@ -237,6 +225,7 @@ mod tests {
                 })
                 .collect()
         };
+
         assert_eq!(cards(&seen_by_a).len(), 5);
         assert!(
             cards(&seen_by_a)
@@ -272,27 +261,18 @@ mod tests {
             show: true,
             revealed: false,
         };
+
         let skills = vec![SkillId(1)];
         let henshin = Pack {
             action: ActionKind::PlayCard,
             controller: Some(Controller::B),
-            msgs: vec![Msg::CardHenshin {
-                card: card.clone(),
-                skills: skills.clone(),
-            }],
+            msgs: vec![Msg::CardHenshin { card: card.clone(), skills: skills.clone() }],
         };
 
         let seen_by_a = duel.render(&henshin, Controller::A);
 
-        let hidden = CardSnapshot {
-            id: CardId(0),
-            show: false,
-            ..card
-        };
-        let back = Msg::CardHenshin {
-            card: hidden,
-            skills: Vec::new(),
-        };
+        let hidden = CardSnapshot { id: CardId(0), show: false, ..card };
+        let back = Msg::CardHenshin { card: hidden, skills: Vec::new() };
         assert_eq!(seen_by_a.msgs, [back]);
         assert_eq!(duel.render(&henshin, Controller::B), henshin);
     }
@@ -307,6 +287,7 @@ mod tests {
             .fold(CardCatalog::for_tests(), |catalog, offer| {
                 catalog.card(offer, GcgCardType::Event, &[], &[])
             });
+
         let catalog = with_card(catalog, event, GcgCardType::Event, body).build();
 
         let mut duel = in_main(&catalog, [0, 0]);
@@ -319,6 +300,7 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         let packs = duel.apply(&catalog, Controller::A, play, T0).unwrap();
 
         let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
@@ -344,6 +326,7 @@ mod tests {
                 })
                 .collect()
         };
+
         let seen_by_b = new_cards(Controller::B);
         let seen_by_a = new_cards(Controller::A);
 
@@ -382,6 +365,7 @@ mod tests {
             offered: Vec::new(),
             count: 2,
         };
+
         assert_eq!(seen_by_b, [count_only]);
         assert_eq!(seen_by_a, refreshed.msgs);
     }
@@ -397,6 +381,7 @@ mod tests {
                 .cloned()
                 .collect()
         };
+
         let picker = removed(&duel.view(Controller::A));
         let opponent = removed(&duel.view(Controller::B));
 
@@ -453,6 +438,7 @@ mod tests {
             after: vec![(0, DieFace::Omni), (1, pyro), (2, pyro)],
             reason: Reason::Effect,
         };
+
         let pack = Pack {
             action: ActionKind::Trigger,
             controller: Some(Controller::B),
@@ -502,6 +488,7 @@ mod tests {
                 |msg| matches!(msg, Msg::CardUpdate { card } if card.guid == guid && card.show),
             )
         };
+
         let leaves = |guid: CardGuid| {
             seen.iter().position(|msg| match msg {
                 Msg::RemoveCards { cards, .. } | Msg::MoveCard { cards, .. } => {
@@ -510,14 +497,17 @@ mod tests {
                 _ => false,
             })
         };
+
         let shown = |guid: CardGuid| match &seen[update(guid).unwrap()] {
             Msg::CardUpdate { card } => card.clone(),
             _ => unreachable!(),
         };
+
         for guid in [support, event] {
             assert!(update(guid) < leaves(guid), "{guid:?}: {seen:?}");
             assert_eq!(shown(guid).zone, Zone::Hand);
         }
+
         assert_eq!(shown(support).id, TestCatalog::SUPPORT);
         assert_eq!(shown(event).id, duel.cards[&event].id);
     }
@@ -530,6 +520,7 @@ mod tests {
             let guid = duel.add_card(TestCatalog::EVENT, Controller::A, Zone::Hand);
             duel.fields[0].hand.push(guid);
         }
+
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
 
@@ -561,6 +552,7 @@ mod tests {
                 })
                 .unwrap()
         };
+
         let (index, own) = reveal(Controller::A);
         assert!(index < moved);
         assert_eq!(own.id, duel.cards[&burned].id);
@@ -578,14 +570,13 @@ mod tests {
             let op = Operation::Redraw { cards: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         let reroll = Operation::Reroll { dice: vec![0, 1] };
         let rerolled = duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
         duel.apply(
@@ -618,6 +609,7 @@ mod tests {
                 })
                 .collect()
         };
+
         let opponent = [
             seen_by(&rerolled, Controller::B),
             seen_by(&tuned, Controller::B),
@@ -628,12 +620,7 @@ mod tests {
         ));
         assert!(matches!(
             &opponent[1][..],
-            [Msg::DiceCount {
-                controller: Controller::A,
-                before: 3,
-                after: 3,
-                ..
-            }]
+            [Msg::DiceCount { controller: Controller::A, before: 3, after: 3, .. }]
         ));
         let own = seen_by(&tuned, Controller::A);
         let shown = |msg: &Msg| matches!(msg, Msg::AddDice { before, .. } if before.len() == 3);
@@ -652,7 +639,7 @@ mod tests {
         assert!(view.cards.iter().all(|card| card.zone != Zone::Deck));
         let character = &view.cards[0];
         assert_eq!(character.zone, Zone::Character);
-        assert!(character.tokens.contains(&(crate::ids::TokenKey::HP, 10)));
+        assert!(character.tokens.contains(&(TokenKey::HP, 10)));
     }
 
     #[test]
@@ -663,6 +650,7 @@ mod tests {
             controller: Controller::B,
             revise: Some(crate::CostRevise::default()),
         };
+
         let pack = Pack {
             action: ActionKind::NotifyCost,
             controller: None,
@@ -672,10 +660,7 @@ mod tests {
         let seen_by_a = duel.render(&pack, Controller::A);
         let seen_by_b = duel.render(&pack, Controller::B);
 
-        let hidden = Msg::CostRevise {
-            controller: Controller::B,
-            revise: None,
-        };
+        let hidden = Msg::CostRevise { controller: Controller::B, revise: None };
         assert_eq!(seen_by_a.msgs, [hidden]);
         assert_eq!(seen_by_b.msgs, [revise]);
     }

@@ -1,4 +1,4 @@
-//! An angler's steps, official `playerEnterFishing` to `doExitFishing`, and the cast filter.
+//! An angler's steps, from entering to exiting a pool, and the cast filter.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -37,7 +37,7 @@ pub(super) enum Filter {
     Wait,
 }
 
-/// Official `playerEnterFishing` up to the team swap, which the seam runs between this and `enter`.
+/// Checks entering a pool, up to the team swap the seam runs between this and `enter`.
 pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<Enter, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let scene = world
@@ -56,9 +56,11 @@ pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<E
     if plane_distance(world, avatar, pool) > rules.max_distance {
         return Err(Retcode::FISHING_MAX_DISTANCE);
     }
+
     if world.get::<InCombat>(avatar).is_some() {
         return Err(Retcode::FISHING_IN_COMBAT);
     }
+
     if held.anglers.contains_key(&uid) {
         return Ok(Enter::Angling);
     }
@@ -66,16 +68,18 @@ pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<E
     Ok(Enter::New(pool))
 }
 
-/// The rest of `playerEnterFishing`: the angler, the old pool left, the ability groups.
+/// Seats the player as an angler of `pool`: leaves the old pool, attaches the ability groups.
 pub fn enter(world: &mut World, player: Entity, pool: Entity) {
     let Some(uid) = player_uid(world, player) else {
         return;
     };
+
     let before = angling_pool(world, uid).filter(|before| *before != pool);
     let now = now_s(world);
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
         return;
     };
+
     let pool_id = held.pool_id;
     held.anglers.insert(uid, Angler::new(now));
 
@@ -87,17 +91,19 @@ pub fn enter(world: &mut World, player: Entity, pool: Entity) {
     let Some(row) = data.gadget().fish_pools.get(pool_id) else {
         return;
     };
+
     if !row.ability_group.is_empty() {
         let names = [row.ability_group.as_str()];
         attach_ability_groups(world, player, AbilityTarget::Avatars, names);
     }
+
     if !row.team_ability_group.is_empty() {
         let names = [row.team_ability_group.as_str()];
         attach_ability_groups(world, player, AbilityTarget::Team, names);
     }
 }
 
-/// Official `playerStartFishing`; a second start is 0 and raises nothing.
+/// A second start is 0 and raises nothing.
 pub fn start(world: &mut World, player: Entity, rod: EntityId) -> Result<(), Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -107,8 +113,10 @@ pub fn start(world: &mut World, player: Entity, rod: EntityId) -> Result<(), Ret
         if first {
             angler.rod = Some(rod);
         }
+
         first
     });
+
     if started != Some(true) {
         return Ok(());
     }
@@ -123,11 +131,15 @@ pub fn start(world: &mut World, player: Entity, rod: EntityId) -> Result<(), Ret
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     raise_pool_event(world, pool, EventType::FishingStart, evt);
+
     Ok(())
 }
 
-/// Official `playerCastRod`; `has_bait` is the seam's bag check. Returns the fish it shocked.
+/// Casts the line and returns the fish it shocked.
+///
+/// `has_bait` is the seam's bag check.
 pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Result<u32, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -146,9 +158,11 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     if !bait.pool_id_list.is_empty() && !bait.pool_id_list.contains(&pool_id) {
         return Err(Retcode::FISH_BAIT_LIMIT);
     }
+
     if !has_bait {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
+
     let pool_pos = position(world, pool).ok_or(Retcode::FAIL)?;
     if cast.pos.xz().distance(pool_pos.xz()) > world.resource::<FishingRules>().max_distance {
         return Err(Retcode::FISHING_MAX_DISTANCE);
@@ -165,7 +179,9 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     Ok(filter(world, pool, uid, Filter::Cast))
 }
 
-/// Official `castRodByGm`, `target` else the first fish; also mid-cast, as 7.2 bites only then.
+/// Casts for a GM at `target`, else the first fish.
+///
+/// Also mid-cast, as 7.2 bites only then.
 pub fn cast_by_gm(
     world: &mut World,
     player: Entity,
@@ -182,9 +198,11 @@ pub fn cast_by_gm(
     ) {
         return Err(Retcode::FISH_STATE_ERROR);
     }
+
     if !has_bait {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
+
     let fish = live_fish(world, pool)
         .into_iter()
         .find(|fish| target.is_none_or(|target| fish.id == target))
@@ -195,12 +213,14 @@ pub fn cast_by_gm(
         FishState::Cast => angler.cast_pos,
         _ => position(world, pool).unwrap_or_default(),
     };
+
     with_angler(world, pool, uid, |angler| {
         angler.set_state(FishState::Choose, now);
         angler.cast_pos = cast_pos;
         angler.bait = bait;
         angler.fish = Some(fish.entity);
     });
+
     if let Some(peer) = peer_of(world, uid) {
         force_authority(world, fish.entity, peer);
     }
@@ -209,11 +229,15 @@ pub fn cast_by_gm(
         fish_id: fish.id.raw(),
         ..FishChosenNotify::default()
     };
+
     send(world, Recipient::Player(uid), chosen);
+
     Ok(fish.id)
 }
 
-/// Official `fishBite` before its bait cost, which the seam pays; the bait to pay.
+/// Checks before the bait cost, which the seam pays.
+///
+/// Returns the bait to pay.
 pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -221,6 +245,7 @@ pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     if angler.state != FishState::Choose {
         return Err(Retcode::FISH_STATE_ERROR);
     }
+
     if !angler.fish.is_some_and(|fish| is_live_fish(world, fish)) {
         return Err(Retcode::FISH_GONE_AWAY);
     }
@@ -228,27 +253,26 @@ pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     Ok(angler.bait)
 }
 
-/// The rest of `fishBite`, once the bait is paid.
+/// Marks the angler as biting and tells the scene the bait is gone, once the bait is paid.
 pub fn bite(world: &mut World, player: Entity) {
     let Some(uid) = player_uid(world, player) else {
         return;
     };
+
     let Some(pool) = angling_pool(world, uid) else {
         return;
     };
+
     let now = now_s(world);
     with_angler(world, pool, uid, |angler| {
         angler.set_state(FishState::Bite, now)
     });
 
-    let gone = FishBaitGoneNotify {
-        uid: uid.0,
-        ..FishBaitGoneNotify::default()
-    };
+    let gone = FishBaitGoneNotify { uid: uid.0, ..FishBaitGoneNotify::default() };
     send_scene(world, pool, gone);
 }
 
-/// Official `fishBattleBegin`.
+/// Begins the fish battle.
 pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -261,10 +285,11 @@ pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode> {
     with_angler(world, pool, uid, |angler| {
         angler.set_state(FishState::Qte, now)
     });
+
     Ok(())
 }
 
-/// Official `fishBattleEnd`'s checks; out of the QTE it fails the cast as `CANCEL`.
+/// Checks whether the battle ended, failing the cast as `CANCEL` out of the QTE.
 pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -274,6 +299,7 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
     if data.gadget().fish_pools.get(pool_id).is_none() {
         return Err(Retcode::FAIL);
     }
+
     if angler.state != FishState::Qte {
         fail(
             world,
@@ -284,6 +310,7 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
             FishBattleResult::CANCEL,
         );
         with_angler(world, pool, uid, |held| *held = angler);
+
         return Ok(BattleEnd::Cancelled);
     }
 
@@ -292,21 +319,17 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
     if angler.changed_s.saturating_add(battle_min_s) > now {
         return Err(Retcode::FISHING_BATTLE_TOO_SHORT);
     }
+
     let fish = angler
         .fish
         .filter(|fish| is_live_fish(world, *fish))
         .ok_or(Retcode::FAIL)?;
     let fish_id = world.get::<Fish>(fish).map_or(0, |held| held.fish_id);
 
-    Ok(BattleEnd::Hooked(Catch {
-        pool,
-        pool_id,
-        fish,
-        fish_id,
-    }))
+    Ok(BattleEnd::Hooked(Catch { pool, pool_id, fish, fish_id }))
 }
 
-/// Official `onFishingSucc`'s pool half and `tryGrantFishReward`'s daily limit.
+/// The pool's half of a catch and the daily limit.
 pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), PoolLimit> {
     if let Some(mut save) = world.get_mut::<FishPoolSave>(catch.pool) {
         match save.cached.get(&catch.fish_id).copied() {
@@ -319,6 +342,7 @@ pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), PoolLimit> {
             None => {}
         }
     }
+
     let now = now_s(world);
     refresh_daily(world, catch.pool, now, Notify::Silent);
 
@@ -326,24 +350,28 @@ pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), PoolLimit> {
     let Some(row) = data.gadget().fish_pools.get(catch.pool_id) else {
         return Ok(());
     };
+
     if row.exclude_fish.contains(&catch.fish_id) {
         return Ok(());
     }
+
     let today = world
         .get::<FishPoolSave>(catch.pool)
         .map_or(0, |save| save.today);
     if row.daily_limit_num != 0 && today >= row.daily_limit_num {
         return Err(PoolLimit);
     }
+
     if let Some(mut save) = world.get_mut::<FishPoolSave>(catch.pool) {
         save.today += 1;
     }
 
     notify_pool_data(world, catch.pool);
+
     Ok(())
 }
 
-/// Official `isFishPoolEmpty` after a host's catch: true, with state 202, when nothing is left.
+/// Answers true, with state 202, when nothing is left after a host's catch.
 pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool {
     let empty = world
         .get::<FishPoolSave>(catch.pool)
@@ -353,19 +381,22 @@ pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool 
     }
 
     set_pool_state(world, catch.pool, STATE_EMPTY);
+
     true
 }
 
-/// The end of `fishBattleEnd`: the fish leaves, the cast ends, `FISHING_QTE_FINISH`.
+/// Ends the battle: the fish leaves, the cast ends and `FISHING_QTE_FINISH` is raised.
 pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: BattleEnded) {
     let Some(uid) = player_uid(world, player) else {
         return;
     };
+
     let vision = if end.result == FishBattleResult::SUCC {
         VisionType::FISH_QTE_SUCC
     } else {
         VisionType::FISH_BIG_SHOCK
     };
+
     kill_fish(world, catch.pool, catch.fish, vision);
 
     let now = now_s(world);
@@ -383,10 +414,11 @@ pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: Batt
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     raise_pool_event(world, catch.pool, EventType::FishingQteFinish, evt);
 }
 
-/// Official `playerExitFishing` on the player's current pool, if any.
+/// Exits the player's current pool, if any.
 pub fn exit(world: &mut World, player: Entity, notify: Notify) {
     let Some(uid) = player_uid(world, player) else {
         return;
@@ -396,7 +428,7 @@ pub fn exit(world: &mut World, player: Entity, notify: Notify) {
     }
 }
 
-/// Official `doExitFishing`, then `ExitFishingRsp` when notified.
+/// Takes the angler out of the pool, then sends `ExitFishingRsp` when notified.
 pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notify) {
     let Some(mut angler) = world
         .get_mut::<FishPool>(pool)
@@ -404,6 +436,7 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     else {
         return;
     };
+
     fail(
         world,
         pool,
@@ -433,17 +466,16 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     }
 
     emit(world, AnglerExited { uid, pool, pool_id });
-    let evt = ScriptEvent {
-        uid: Some(uid),
-        ..ScriptEvent::default()
-    };
+    let evt = ScriptEvent { uid: Some(uid), ..ScriptEvent::default() };
     raise_pool_event(world, pool, EventType::FishingStop, evt);
     if notify == Notify::Send {
         send(world, Recipient::Player(uid), ExitFishingRsp::default());
     }
 }
 
-/// Official `delRodLocalGadget`: only the angler's own client gadgets; the ids are the client's.
+/// Keeps the ids that are the angler's own client gadgets.
+///
+/// The ids are the client's.
 fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) -> Vec<Entity> {
     ids.into_iter()
         .flatten()
@@ -456,7 +488,7 @@ fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) 
         .collect()
 }
 
-/// Official `failFishing` on an angler the caller holds and writes back.
+/// Fails an angler the caller holds and writes back.
 pub(super) fn fail(
     world: &mut World,
     pool: Entity,
@@ -473,6 +505,7 @@ pub(super) fn fail(
         } else {
             shock_fish(world, pool, fish, now);
         }
+
         if result == FishBattleResult::TIMEOUT && angler.state > FishState::Choose {
             let evt = ScriptEvent {
                 param1: fish_id.into(),
@@ -482,11 +515,9 @@ pub(super) fn fail(
             raise_pool_event(world, pool, EventType::FishingTimeoutFlee, evt);
         }
     }
+
     if angler.state == FishState::Choose {
-        let gone = FishBaitGoneNotify {
-            uid: uid.0,
-            ..FishBaitGoneNotify::default()
-        };
+        let gone = FishBaitGoneNotify { uid: uid.0, ..FishBaitGoneNotify::default() };
         send_scene(world, pool, gone);
     }
 
@@ -503,11 +534,12 @@ pub(super) fn fail(
     }
 }
 
-/// Official `shockFish` with its notify.
+/// Shocks the fish with its notify.
 fn shock_fish(world: &mut World, pool: Entity, fish: Entity, now: u32) {
     if let Some(mut held) = world.get_mut::<Fish>(fish) {
         held.last_shock_s = now;
     }
+
     let Some(id) = world.get::<InScene>(fish).map(|at| at.id) else {
         return;
     };
@@ -518,14 +550,16 @@ fn shock_fish(world: &mut World, pool: Entity, fish: Entity, now: u32) {
         reason: FishEscapeReason::SHOCKED,
         ..FishEscapeNotify::default()
     };
+
     send_scene(world, pool, escape);
 }
 
-/// Official `anglerFilterFish`: fish in reach of the cast flee, are attracted or are chosen.
+/// Sorts the fish in reach of the cast: they flee, are attracted or are chosen.
 pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) -> u32 {
     let Some(angler) = angler_of(world, pool, uid) else {
         return 0;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let now = now_s(world);
     let shock_s = world.resource::<FishingRules>().shock_s;
@@ -534,19 +568,16 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
 
     let mut seen = Vec::new();
     let mut sightings = Vec::new();
-    for PoolFish {
-        entity: fish,
-        id,
-        fish: held,
-    } in live_fish(world, pool)
-    {
+    for PoolFish { entity: fish, id, fish: held } in live_fish(world, pool) {
         if occupied.contains(&fish) {
             continue;
         }
+
         let (Some(row), Some(pos)) = (data.gadget().fish.get(held.fish_id), position(world, fish))
         else {
             continue;
         };
+
         let tags = fish_feature_tags(&data, row.monster_id);
         sightings.push(Sighting {
             distance: angler.cast_pos.xz().distance(pos.xz()),
@@ -555,8 +586,10 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
             calm: held.last_shock_s.saturating_add(shock_s) < now,
             feature: bait.and_then(|bait| bait.feature_for(&tags)),
         });
+
         seen.push((fish, id));
     }
+
     let filtered = filter_fish(&sightings, mode == Filter::Cast);
 
     for &index in &filtered.flee {
@@ -564,24 +597,26 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
             held.last_shock_s = now;
         }
     }
+
     if let Some(index) = filtered.chosen {
         let (fish, id) = seen[index];
         with_angler(world, pool, uid, |angler| {
             angler.set_state(FishState::Choose, now);
             angler.fish = Some(fish);
         });
+
         if let Some(peer) = peer_of(world, uid) {
             force_authority(world, fish, peer);
         }
-        let chosen = FishChosenNotify {
-            fish_id: id.raw(),
-            ..FishChosenNotify::default()
-        };
+
+        let chosen = FishChosenNotify { fish_id: id.raw(), ..FishChosenNotify::default() };
         send(world, Recipient::Player(uid), chosen);
     }
+
     let ids = |indices: &[usize]| -> Vec<u32> {
         indices.iter().map(|index| seen[*index].1.raw()).collect()
     };
+
     if !filtered.attract.is_empty() {
         let attract = FishAttractNotify {
             fish_id_list: ids(&filtered.attract),
@@ -591,6 +626,7 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
         };
         send_scene(world, pool, attract);
     }
+
     if mode == Filter::Cast && !filtered.flee.is_empty() {
         let escape = FishEscapeNotify {
             fish_id_list: ids(&filtered.flee),
@@ -600,6 +636,7 @@ pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) ->
             ..FishEscapeNotify::default()
         };
         send_scene(world, pool, escape);
+
         return u32::try_from(filtered.flee.len()).unwrap_or(u32::MAX);
     }
 
@@ -624,7 +661,7 @@ struct Filtered {
     flee: Vec<usize>,
 }
 
-/// The pure half of `anglerFilterFish`, over sightings in entity id order.
+/// Picks which sighted fish the cast keeps, over sightings in entity id order.
 fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
     let mut filtered = Filtered::default();
     let mut least = f32::MAX;
@@ -633,9 +670,11 @@ fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
             filtered.flee.push(index);
             continue;
         }
+
         let Some(feature) = sighting.feature.filter(|_| sighting.calm) else {
             continue;
         };
+
         if sighting.distance > sighting.attract_range * feature.bonus_range {
             continue;
         }
@@ -647,6 +686,7 @@ fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
             filtered.chosen = Some(index);
         }
     }
+
     if let Some(chosen) = filtered.chosen {
         filtered.attract.retain(|index| *index != chosen);
     }
@@ -730,11 +770,7 @@ mod tests {
         let cast = filter_fish(&sightings, true);
         assert_eq!(
             cast,
-            Filtered {
-                chosen: Some(2),
-                attract: vec![1],
-                flee: vec![0],
-            }
+            Filtered { chosen: Some(2), attract: vec![1], flee: vec![0] }
         );
         let wait = filter_fish(&sightings, false);
         assert_eq!((wait.chosen, wait.flee.len()), (Some(0), 0));
@@ -751,21 +787,15 @@ mod tests {
         world.insert_resource(WallClock::new(UnixMillis(1_000_000)));
         let scene = world.spawn_empty().id();
         let player = world.spawn(PlayerUid(ANGLER)).id();
-        let transform = Transform {
-            pos: POOL_POS,
-            rot: Vec3::ZERO,
-        };
+        let transform = Transform { pos: POOL_POS, rot: Vec3::ZERO };
         let pool = world.spawn(transform).id();
         let mut fish = BTreeSet::new();
         for raw in [0x0200_0002, 0x0200_0001] {
             let id = EntityId::from_raw(raw);
-            let held = Fish {
-                fish_id: 1,
-                pool,
-                last_shock_s: 0,
-            };
+            let held = Fish { fish_id: 1, pool, last_shock_s: 0 };
             fish.insert(world.spawn((InScene { scene, id }, held)).id());
         }
+
         let held = FishPool {
             pool_id: 1002,
             areas: Vec::new(),
@@ -774,6 +804,7 @@ mod tests {
             fish,
             anglers: BTreeMap::from([(ANGLER, Angler::new(0))]),
         };
+
         world.entity_mut(pool).insert(held);
 
         (world, player, pool)
@@ -784,6 +815,7 @@ mod tests {
         let notifies = sent
             .into_iter()
             .filter_map(|outbound| FishChosenNotify::try_from(outbound.packet).ok());
+
         notifies.map(|notify| notify.fish_id).collect()
     }
 
@@ -805,6 +837,7 @@ mod tests {
         with_angler(&mut world, pool, ANGLER, |angler| {
             angler.set_state(FishState::End, 0)
         });
+
         let named = EntityId::from_raw(0x0200_0002);
         assert_eq!(
             cast_by_gm(&mut world, player, BAIT, true, Some(named)),
@@ -845,6 +878,7 @@ mod tests {
             });
             busy.push(cast_by_gm(&mut world, player, BAIT, true, None));
         }
+
         let outsider = world.spawn(PlayerUid(OTHER)).id();
         let not_angling = cast_by_gm(&mut world, outsider, BAIT, true, None);
 

@@ -10,15 +10,15 @@ use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::effect::SUPPORTS_MAX;
 use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
-use crate::script::CardTag;
+use crate::script::{CardMark, CardTag};
 use crate::state::{CardState, Life, Zone};
 
 pub(super) const OMNI: u32 = DieFace::Omni.wire();
 
-/// Dice per `GCGDiceSideType`, so iteration runs Cryo to Anemo, then Omni, as official maps do.
+/// Dice per `GCGDiceSideType`, so iteration runs Cryo to Anemo, then Omni.
 pub(super) type DiceCounts = BTreeMap<u32, u32>;
 
-/// Official `ActionPlanPriorReviseType`: each multiplies its cost count into a plan's priority.
+/// Each multiplies its cost count into a plan's priority.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PlanRevise {
     /// Element dice of any element.
@@ -29,7 +29,7 @@ pub enum PlanRevise {
     CostVoid,
 }
 
-/// A cost as official `std::map<GCGCostType, uint32_t>`.
+/// A cost as counts per cost type.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct CostCounts {
     pub(super) elements: BTreeMap<Element, u32>,
@@ -53,16 +53,14 @@ impl CostCounts {
                 CostKind::SpecialEnergy | CostKind::SkirkSpecialEnergy => {}
             }
         }
+
         counts.elements.retain(|_, count| *count > 0);
 
         counts
     }
 
     pub(super) fn unaligned(count: u32) -> Self {
-        Self {
-            unaligned: count,
-            ..Self::default()
-        }
+        Self { unaligned: count, ..Self::default() }
     }
 
     pub(super) fn total(&self) -> u32 {
@@ -71,7 +69,7 @@ impl CostCounts {
         dice + self.matching + self.unaligned + self.energy + self.legend
     }
 
-    /// Official `calculatePriority`: each revise times its cost count, 0 for a free cost.
+    /// Each revise times its cost count, 0 for a free cost.
     pub(super) fn priority(&self, revise: &BTreeMap<PlanRevise, i32>) -> i32 {
         if self.total() == 0 {
             return 0;
@@ -91,7 +89,9 @@ impl CostCounts {
         priority
     }
 
-    /// Official `payPlan`: element costs, then matching, then unaligned; `None` when short.
+    /// Element costs, then matching, then unaligned.
+    ///
+    /// `None` when short.
     pub(super) fn pay(&self, dice: &DiceCounts, living: &BTreeSet<u32>) -> Option<DiceCounts> {
         let mut payer = Payer::new(dice.clone(), living.clone());
         let paid = self
@@ -105,7 +105,9 @@ impl CostCounts {
     }
 }
 
-/// Which element set a die belongs to; official `tryPayDiceWithFilter` weighs unused ones higher.
+/// Which element set a die belongs to.
+///
+/// Unused ones weigh higher when paying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Owner {
     Living,
@@ -135,19 +137,14 @@ impl Payer {
             .filter(|side| !living.contains(side))
             .collect();
 
-        Self {
-            dice,
-            chosen: DiceCounts::new(),
-            living,
-            unused,
-        }
+        Self { dice, chosen: DiceCounts::new(), living, unused }
     }
 
     fn count(&self, side: u32) -> u32 {
         self.dice.get(&side).copied().unwrap_or(0)
     }
 
-    /// Official `useAndChooseDice`; a face used up leaves the map.
+    /// A face used up leaves the map.
     fn take(&mut self, side: u32, count: u32) -> bool {
         let left = self.count(side);
         if left < count {
@@ -158,12 +155,13 @@ impl Payer {
             0 => self.dice.remove(&side),
             rest => self.dice.insert(side, rest),
         };
+
         *self.chosen.entry(side).or_default() += count;
 
         true
     }
 
-    /// Official `tryPaySpecifyDice`: the element's own dice, then Omni.
+    /// The element's own dice, then Omni.
     fn element(&mut self, side: u32, need: u32) -> bool {
         let mut need = need;
         for face in [side, OMNI] {
@@ -177,7 +175,7 @@ impl Payer {
         need == 0
     }
 
-    /// Official `GCG_COST_DICE_SAME`: the face that covers it, else the biggest face plus Omni.
+    /// The face that covers it, else the biggest face plus Omni.
     fn matching(&mut self, need: u32) -> bool {
         let alternatives = self.alternatives();
         let full = alternatives
@@ -194,6 +192,7 @@ impl Payer {
         else {
             return false;
         };
+
         let rest = need - best.count;
 
         self.count(OMNI) >= rest && self.take(best.side, best.count) && self.take(OMNI, rest)
@@ -206,16 +205,12 @@ impl Payer {
 
         unused
             .chain(living)
-            .map(|(side, owner)| Alternative {
-                side,
-                owner,
-                count: self.count(side),
-            })
+            .map(|(side, owner)| Alternative { side, owner, count: self.count(side) })
             .filter(|alternative| alternative.count > 0)
             .collect()
     }
 
-    /// Official `GCG_COST_DICE_VOID`: unused, then living elements, smallest face first, then Omni.
+    /// Unused, then living elements, smallest face first, then Omni.
     fn unaligned(&mut self, need: u32) -> bool {
         let mut need = need;
         for owner in [Owner::Unused, Owner::Living] {
@@ -225,10 +220,12 @@ impl Payer {
                 .filter(|alternative| alternative.owner == owner)
                 .collect();
             faces.sort_by_key(|alternative| alternative.count);
+
             for face in faces {
                 let used = face.count.min(need);
                 self.take(face.side, used);
                 need -= used;
+
                 if need == 0 {
                     return true;
                 }
@@ -239,7 +236,7 @@ impl Payer {
     }
 }
 
-/// Official `calculatePayPriority`: per Omni die, and per die of a living character's element.
+/// Per Omni die, and per die of a living character's element.
 fn pay_priority(params: &CardPlanParams, living: &BTreeSet<u32>, chosen: &DiceCounts) -> i32 {
     let mut priority = 0i32;
     for (side, count) in chosen {
@@ -267,7 +264,7 @@ pub(super) fn dice_counts(faces: &[DieFace]) -> DiceCounts {
     counts
 }
 
-/// Official `calSelectDiceSet`: the first dice of each chosen face, in display order.
+/// The first dice of each chosen face, in display order.
 pub(super) fn select(faces: &[DieFace], chosen: &DiceCounts) -> Option<Vec<u32>> {
     let mut left = chosen.clone();
     let selected: Vec<u32> = (0..)
@@ -279,7 +276,7 @@ pub(super) fn select(faces: &[DieFace], chosen: &DiceCounts) -> Option<Vec<u32>>
     left.values().all(|count| *count == 0).then_some(selected)
 }
 
-/// Official `foreachFieldStageCard`'s zones.
+/// The zones a card counts as on the table in.
 fn on_table(card: &CardState) -> bool {
     matches!(
         card.zone,
@@ -291,7 +288,7 @@ pub(super) fn has_any(tags: &[CardTag], filter: &[CardTag]) -> bool {
     filter.iter().any(|tag| tags.contains(tag))
 }
 
-/// One candidate the plan manager may execute (official `ActionPlanBase`).
+/// One candidate the plan manager may execute.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Plan {
     pub(super) priority: i32,
@@ -317,36 +314,31 @@ pub(super) enum PlanAction {
 }
 
 impl Plan {
-    /// Official `doPlan`; `None` when the chosen dice are not all there.
+    /// The operation that executes the plan.
+    ///
+    /// `None` when the chosen dice are not all there.
     pub(super) fn operation(&self, faces: &[DieFace]) -> Option<Operation> {
         let dice = select(faces, &self.dice)?;
 
         let op = match &self.action {
-            PlanAction::Attack { skill } => Operation::Attack {
-                skill: *skill,
-                dice,
-            },
+            PlanAction::Attack { skill } => Operation::Attack { skill: *skill, dice },
             PlanAction::PlayCard { card, targets } => Operation::PlayCard {
                 card: *card,
                 dice,
                 targets: targets.clone(),
                 replace: None,
             },
-            PlanAction::Switch { character } => Operation::SelectOnStage {
-                character: *character,
-                dice,
-            },
-            PlanAction::Tune { card } => Operation::Tune {
-                card: *card,
-                die: *dice.first()?,
-            },
+            PlanAction::Switch { character } => {
+                Operation::SelectOnStage { character: *character, dice }
+            }
+            PlanAction::Tune { card } => Operation::Tune { card: *card, die: *dice.first()? },
         };
 
         Some(op)
     }
 }
 
-/// A living character a plain switch may go to (official `InnerAlternativeCardInfo`).
+/// A living character a plain switch may go to.
 struct SwitchTarget {
     character: CardGuid,
     hp: u32,
@@ -355,7 +347,7 @@ struct SwitchTarget {
 }
 
 impl<'a> Tick<'a> {
-    /// Official `getCurCharacterExistDiceSideSet`: living characters' element sides.
+    /// Living characters' element sides.
     pub(super) fn living_sides(&self) -> BTreeSet<u32> {
         self.field()
             .characters
@@ -378,19 +370,21 @@ impl<'a> Tick<'a> {
                 .is_some_and(|state| state.energy >= need)
     }
 
-    /// Official `getAIDirectUseSkillTotalNum` against a node's per-round limit; 0 is none.
+    /// Whether the skills used this round reach a node's per-round limit.
+    ///
+    /// A limit of 0 means none.
     fn skill_limit_reached(&self, limit: u32) -> bool {
         limit != 0 && self.field().round_vars.skills >= limit
     }
 
-    /// Dice a switch to `to` costs now (official `getReviseOnStageChangeCostPreview`).
+    /// Dice a switch to `to` costs now.
     fn switch_dice(&self, to: CardGuid) -> u32 {
         let (revised, _) = self.duel.switch_cost(self.catalog, self.who, Some(to));
 
         u32::try_from(revised.cost.dice_count()).unwrap_or(u32::MAX)
     }
 
-    /// The card's printed cost, which official reserve and reboot pricing reads unrevised.
+    /// The card's printed cost, which reserve and reboot pricing reads unrevised.
     pub(super) fn printed_cost(&self, card: CardGuid) -> CostCounts {
         let def = self.catalog.card(self.duel.cards[&card].id);
 
@@ -403,12 +397,13 @@ impl<'a> Tick<'a> {
         def.map(|def| def.tags.as_slice()).unwrap_or_default()
     }
 
-    /// The character's skills official `checkAICanUseSkill` allows, with their revised costs.
+    /// The character's skills the AI may use, with their revised costs.
     fn usable_skills(&self, character: CardGuid, tags: &[SkillTag]) -> Vec<(SkillId, CostCounts)> {
         let id = self.duel.cards[&character].id;
         let Some(def) = self.catalog.character(id) else {
             return Vec::new();
         };
+
         if !self.duel.can_attack(self.catalog, character) {
             return Vec::new();
         }
@@ -418,9 +413,11 @@ impl<'a> Tick<'a> {
             let Some(skill_def) = self.catalog.skill(*skill) else {
                 continue;
             };
+
             let Some(cost) = &skill_def.cost else {
                 continue;
             };
+
             let usable = skill_def.tag != Some(SkillTag::Passive)
                 && skill_def.run != SkillRun::Unwritten
                 && !skill_def.not_active
@@ -438,11 +435,12 @@ impl<'a> Tick<'a> {
         skills
     }
 
-    /// Official `createCurCharacterAttackPlan`.
+    /// Attack plans for the active character.
     pub(super) fn attack_plans(&self, params: &SkillPlanParams) -> Vec<Plan> {
         let Some(active) = self.duel.active(self.who) else {
             return Vec::new();
         };
+
         if self.skill_limit_reached(params.max_skills_per_round) || !self.alive(active) {
             return Vec::new();
         }
@@ -454,9 +452,11 @@ impl<'a> Tick<'a> {
             if !self.has_energy(active, cost.energy) {
                 continue;
             }
+
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
+
             plans.push(Plan {
                 priority: params.base.saturating_add(cost.priority(&params.revise)),
                 action: PlanAction::Attack { skill },
@@ -467,11 +467,12 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// Official `createChangeToCanAttackCharacterPlan`: a switch paid with a skill's dice in mind.
+    /// A switch paid with a skill's dice in mind.
     pub(super) fn switch_to_attack_plans(&self, params: &SkillPlanParams) -> Vec<Plan> {
         let Some(active) = self.duel.active(self.who) else {
             return Vec::new();
         };
+
         if self.skill_limit_reached(params.max_skills_per_round) {
             return Vec::new();
         }
@@ -483,18 +484,20 @@ impl<'a> Tick<'a> {
             if *character == active || !self.alive(*character) {
                 continue;
             }
+
             let switch_dice = self.switch_dice(*character);
+
             for (_, mut cost) in self.usable_skills(*character, &params.skill_tags) {
                 if !self.has_energy(*character, cost.energy) {
                     continue;
                 }
+
                 cost.unaligned += switch_dice;
+
                 if let Some(chosen) = self.switch_dice_for(&cost, switch_dice, &dice, &living) {
                     plans.push(Plan {
                         priority: params.base.saturating_add(cost.priority(&params.revise)),
-                        action: PlanAction::Switch {
-                            character: *character,
-                        },
+                        action: PlanAction::Switch { character: *character },
                         dice: chosen,
                     });
                 }
@@ -504,7 +507,9 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// The switch's own dice once `with_skill` is affordable; a free switch sends none.
+    /// The switch's own dice once `with_skill` is affordable.
+    ///
+    /// A free switch sends none.
     fn switch_dice_for(
         &self,
         with_skill: &CostCounts,
@@ -520,7 +525,7 @@ impl<'a> Tick<'a> {
         CostCounts::unaligned(switch_dice).pay(dice, living)
     }
 
-    /// Official `createPlayCardPlan`.
+    /// Plans for playing hand cards.
     pub(super) fn card_plans(&self, params: &CardPlanParams) -> Vec<Plan> {
         let living = self.living_sides();
         let dice = dice_counts(self.field().dice.faces());
@@ -529,12 +534,15 @@ impl<'a> Tick<'a> {
             if !self.card_ai_allows(*card, params.max_times_per_round) {
                 continue;
             }
+
             let Some((cost, targets)) = self.playable_cost(*card, &params.tags) else {
                 continue;
             };
+
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
+
             let id = self.duel.cards[card].id;
             let fix = self.catalog.card_ai(id).map_or(0, |ai| ai.priority_fix);
             let priority = params
@@ -544,10 +552,7 @@ impl<'a> Tick<'a> {
                 .saturating_add(pay_priority(params, &living, &chosen));
             plans.push(Plan {
                 priority,
-                action: PlanAction::PlayCard {
-                    card: *card,
-                    targets,
-                },
+                action: PlanAction::PlayCard { card: *card, targets },
                 dice: chosen,
             });
         }
@@ -555,7 +560,7 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// Official `createPlayCardPlan`'s tag round limit, `block_ai_card_id` and dice bounds.
+    /// The card AI row's tag round limit, `block_ai_card_id` and dice bounds.
     fn card_ai_allows(&self, card: CardGuid, max_times_per_round: u32) -> bool {
         let limited = max_times_per_round != 0
             && self
@@ -565,16 +570,18 @@ impl<'a> Tick<'a> {
         if limited {
             return false;
         }
+
         let Some(ai) = self.catalog.card_ai(self.duel.cards[&card].id) else {
             return true;
         };
 
         let dice = self.field().dice.len();
         let blocked = ai.blocking.iter().any(|id| self.has_in_play(*id));
+
         !blocked && dice >= ai.min_dice && (ai.max_dice == 0 || dice <= ai.max_dice)
     }
 
-    /// Official `getRoundPlayCardTimesWithCardTag`: this round's plays of every card with `tag`.
+    /// This round's plays of every card with `tag`.
     fn plays_with_tag(&self, tag: &CardTag) -> u32 {
         let mut plays = 0;
         for (id, times) in &self.field().round_vars.played {
@@ -590,7 +597,7 @@ impl<'a> Tick<'a> {
         plays
     }
 
-    /// Official `checkAICanUseSkill` and `checkSkillIntentionNeedBlock` on the skill's AI row.
+    /// The skill AI row allows the skill and does not block its intention.
     fn skill_ai_allows(&self, skill: SkillId) -> bool {
         let Some(ai) = self.catalog.skill_ai(skill) else {
             return true;
@@ -604,7 +611,7 @@ impl<'a> Tick<'a> {
         !summoned_out && !blocked
     }
 
-    /// Own cards that `counts`, which official reads off the zones.
+    /// Own cards that `counts`, read off the zones.
     fn in_zone_count(&self, counts: impl Fn(&CardState) -> bool) -> u32 {
         let cards = self.duel.cards.values();
         let own = cards.filter(|card| card.owner == self.who && counts(card));
@@ -612,19 +619,19 @@ impl<'a> Tick<'a> {
         u32::try_from(own.count()).unwrap_or(u32::MAX)
     }
 
-    /// Official `foreachFieldStageCard`: an own card of `id` on the table.
+    /// An own card of `id` on the table.
     fn has_in_play(&self, id: CardId) -> bool {
         self.in_zone_count(|card| on_table(card) && card.id == id) > 0
     }
 
-    /// Official `getDeckCardProtectedPriority`; 0 for a character the deck row gives none.
+    /// 0 for a character the deck row gives none.
     pub(super) fn protected_priority(&self, character: CardGuid) -> u32 {
         let id = self.duel.cards[&character].id;
 
         self.protected.get(&id).copied().unwrap_or(0)
     }
 
-    /// A playable hand card carrying a `tags` tag: its revised cost and official target choice.
+    /// A playable hand card carrying a `tags` tag: its revised cost and its target choice.
     fn playable_cost(
         &self,
         card: CardGuid,
@@ -636,14 +643,17 @@ impl<'a> Tick<'a> {
         if !tags.is_empty() && !has_any(&def.tags, tags) {
             return None;
         }
+
         let room = match def.kind {
             CardKind::Event | CardKind::Modify => true,
             CardKind::Assist => self.field().supports.len() < SUPPORTS_MAX,
             _ => false,
         };
+
         if !room {
             return None;
         }
+
         let targets = self.card_targets(card)?;
         if !self.duel.may_play(self.catalog, card, &targets) {
             return None;
@@ -654,7 +664,7 @@ impl<'a> Tick<'a> {
             .card_cost(self.catalog, self.who, card, None, cost);
         let cost = CostCounts::of(Some(&revised.cost));
         let legend_spent = cost.legend > 0 && self.field().used_legend;
-        // Official pays energy from the first target, and refuses a card with none.
+        // Energy is paid from the first target, and a card with none is refused.
         let energy_held = cost.energy == 0
             || targets
                 .first()
@@ -663,7 +673,7 @@ impl<'a> Tick<'a> {
         (!legend_spent && energy_held).then_some((cost, targets))
     }
 
-    /// Official `createRebootPlan`: tuning one die away with each hand card.
+    /// Tuning one die away with each hand card.
     pub(super) fn tune_plans(&self, params: &RebootParams) -> Vec<Plan> {
         let field = self.field();
         let limited = params.max_per_round != 0 && field.round_vars.tunes >= params.max_per_round;
@@ -677,13 +687,15 @@ impl<'a> Tick<'a> {
         for card in &field.hand {
             let untunable = self.duel.cards[card]
                 .marks
-                .contains_key(&crate::script::CardMark::Untunable);
+                .contains_key(&CardMark::Untunable);
             if untunable || has_any(self.card_tags(*card), &params.exclude_tags) {
                 continue;
             }
+
             let Some(chosen) = CostCounts::unaligned(1).pay(&dice, &living) else {
                 continue;
             };
+
             let printed = self.printed_cost(*card);
             plans.push(Plan {
                 priority: params.base.saturating_add(printed.priority(&params.revise)),
@@ -695,7 +707,7 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// Official `createChangeCharacterPlan`: one plain switch to the first of the sorted targets.
+    /// One plain switch to the first of the sorted targets.
     pub(super) fn change_plans(&self, params: &ChangeParams) -> Vec<Plan> {
         let (Some(sort), Some(active)) = (params.sort, self.duel.active(self.who)) else {
             return Vec::new();
@@ -721,9 +733,7 @@ impl<'a> Tick<'a> {
             priority: params
                 .base
                 .saturating_add(first.cost.priority(&params.revise)),
-            action: PlanAction::Switch {
-                character: first.character,
-            },
+            action: PlanAction::Switch { character: first.character },
             dice: first.dice,
         }]
     }
@@ -736,17 +746,14 @@ impl<'a> Tick<'a> {
             if Some(*character) == excluded || !self.alive(*character) {
                 continue;
             }
+
             let cost = CostCounts::unaligned(self.switch_dice(*character));
             let Some(chosen) = cost.pay(&dice, &living) else {
                 continue;
             };
+
             let hp = self.duel.character(*character).map_or(0, |state| state.hp);
-            targets.push(SwitchTarget {
-                character: *character,
-                hp,
-                cost,
-                dice: chosen,
-            });
+            targets.push(SwitchTarget { character: *character, hp, cost, dice: chosen });
         }
 
         targets
@@ -761,8 +768,10 @@ mod tests {
     };
 
     use super::*;
+    use crate::ai::AiTree;
     use crate::ai::PhaseKind;
     use crate::catalog::CardCatalog;
+    use crate::dice::CostItem;
     use crate::dice::Dice;
     use crate::ids::{Controller, TokenKey};
     use crate::script::{Place, Side, Target};
@@ -790,10 +799,7 @@ mod tests {
     fn cost(items: &[(CostKind, u8)]) -> CostCounts {
         let items = items
             .iter()
-            .map(|(kind, count)| crate::dice::CostItem {
-                kind: *kind,
-                count: *count,
-            })
+            .map(|(kind, count)| CostItem { kind: *kind, count: *count })
             .collect();
 
         CostCounts::of(Some(&Cost(items)))
@@ -920,10 +926,7 @@ mod tests {
         tick.board.plans = tick.attack_plans(&params);
         tick.sort_and_exec();
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         assert_eq!(tick.board.chosen, Some(normal));
     }
 
@@ -937,10 +940,7 @@ mod tests {
         tick.board.plans = tick.tune_plans(&RebootParams::default());
         tick.sort_and_exec();
 
-        let first = Operation::Tune {
-            card: hand[0],
-            die: 0,
-        };
+        let first = Operation::Tune { card: hand[0], die: 0 };
         assert_eq!(tick.board.chosen, Some(first));
     }
 
@@ -953,7 +953,7 @@ mod tests {
             .get_mut(&hand[0])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::Untunable, 1);
+            .insert(CardMark::Untunable, 1);
         let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
 
         let plans = tick.tune_plans(&RebootParams::default());
@@ -982,11 +982,13 @@ mod tests {
 
         assert!(!plans.is_empty());
         let faces = duel.field(Controller::A).dice.faces();
+
         for plan in &plans {
             let op = plan.operation(faces).unwrap();
             let Operation::SelectOnStage { dice, .. } = &op else {
                 panic!("{op:?} is not a switch");
             };
+
             assert!(dice.is_empty(), "{op:?}");
             let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
             assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
@@ -1024,11 +1026,13 @@ mod tests {
                 .iter()
                 .any(|plan| plan.action == PlanAction::Switch { character: pyro })
         );
+
         for plan in &plans {
             let op = plan.operation(faces).unwrap();
             let Operation::SelectOnStage { character, dice } = &op else {
                 panic!("{op:?} is not a switch");
             };
+
             assert_eq!(dice.is_empty(), *character == pyro, "{op:?}");
             let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
             assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
@@ -1072,9 +1076,7 @@ mod tests {
     }
 
     fn plans_skill(plans: &[Plan], skill: u32) -> bool {
-        let attack = PlanAction::Attack {
-            skill: SkillId(skill),
-        };
+        let attack = PlanAction::Attack { skill: SkillId(skill) };
 
         plans.iter().any(|plan| plan.action == attack)
     }
@@ -1127,7 +1129,9 @@ mod tests {
             blocking_card_count: count,
             ..GcgSkillAiRow::default()
         };
+
         let params = SkillPlanParams::default();
+
         for (count, held_back) in [(1, true), (2, false)] {
             let catalog = holds_back(row(count));
             let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
@@ -1159,11 +1163,13 @@ mod tests {
             blocking_card_count: 1,
             ..GcgSkillAiRow::default()
         });
+
         let mut duel = main_with(&catalog, vec![DieFace::Omni; 8]);
         let elementals = SkillPlanParams {
             skill_tags: vec![SkillTag::Elemental],
             ..SkillPlanParams::default()
         };
+
         let before = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action)
             .switch_to_attack_plans(&elementals)
             .len();
@@ -1195,9 +1201,7 @@ mod tests {
 
         let plans = tick.attack_plans(&SkillPlanParams::default());
 
-        let refused = PlanAction::Attack {
-            skill: SkillId(11012),
-        };
+        let refused = PlanAction::Attack { skill: SkillId(11012) };
         assert!(!plans.is_empty());
         assert!(plans.iter().all(|plan| plan.action != refused), "{plans:?}");
     }
@@ -1236,6 +1240,7 @@ mod tests {
     fn artifact_catalog(ai: Option<GcgCardAiRow>) -> CardCatalog {
         let artifact = TestCatalog::EVENT.0 + 1;
         let catalog = CardCatalog::for_tests().tags(artifact, &["GCG_TAG_ARTIFACT"]);
+
         match ai {
             Some(row) => catalog.card_ai(row).build(),
             None => catalog.build(),
@@ -1275,6 +1280,7 @@ mod tests {
             blocking_card_ids: vec![TestCatalog::SUPPORT.0],
             ..GcgCardAiRow::default()
         };
+
         let catalog = artifact_catalog(Some(row));
         let mut duel = holding(&catalog, artifact);
         assert_eq!(artifact_plans(&catalog, &duel).len(), 1);
@@ -1321,6 +1327,7 @@ mod tests {
             ai_priority_fix: 250,
             ..GcgCardAiRow::default()
         };
+
         let catalog = artifact_catalog(Some(row));
         let duel = holding(&catalog, artifact);
 
@@ -1341,10 +1348,9 @@ mod tests {
         conds: &[(GcgChooseCondType, u32)],
         sorts: &[(GcgChooseSortType, bool)],
     ) -> GcgChooseRow {
-        let conds = conds.iter().map(|&(kind, value)| GcgChooseCond {
-            kind: Some(kind),
-            value,
-        });
+        let conds = conds
+            .iter()
+            .map(|&(kind, value)| GcgChooseCond { kind: Some(kind), value });
         let sorts = sorts.iter().map(|&(kind, larger)| GcgChooseSort {
             kind: Some(kind),
             larger,
@@ -1361,7 +1367,9 @@ mod tests {
         }
     }
 
-    /// The test catalog with `card` choosing by `row`; Hydro and Pyro wield catalysts.
+    /// The test catalog with `card` choosing by `row`.
+    ///
+    /// Hydro and Pyro wield catalysts.
     fn choosing(
         card: u32,
         kind: GcgCardType,
@@ -1505,6 +1513,7 @@ mod tests {
             target_exclude_tags: vec![3],
             ..GcgCardAiRow::default()
         };
+
         let catalog = choosing(WEAPON, GcgCardType::Modify, &[(CostKind::Matching, 2)], row)
             .card_ai(exclude)
             .build();
@@ -1536,6 +1545,7 @@ mod tests {
             for (character, hp) in characters.iter().zip([8, 3, 5]) {
                 set_hp(&mut duel, *character, hp);
             }
+
             let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
 
             let plans = tick.card_plans(&CardPlanParams::default());
@@ -1753,6 +1763,7 @@ mod tests {
             id: CHOICE + 1,
             ..summon_choice(GcgChooseCamp::Friendly, &[newest])
         };
+
         let catalog = summon_choosing(summon_choice(GcgChooseCamp::Friendly, &[newest]))
             .choose(HEAL, &[CHOICE, CHOICE + 1])
             .choose_row(second)
@@ -1788,7 +1799,7 @@ mod tests {
         let mut duel = main_with(&catalog, dice);
         let weapon = duel.field(Controller::A).hand[0];
         duel.cards.get_mut(&weapon).unwrap().id = CardId(WEAPON);
-        let tree = crate::ai::AiTree {
+        let tree = AiTree {
             root: crate::ai::xml::parse("ai_easy_1", EASY_ACTION.as_bytes()).unwrap(),
             protected: BTreeMap::new(),
         };
@@ -1799,6 +1810,7 @@ mod tests {
         let Operation::PlayCard { card, targets, .. } = op else {
             panic!("{op:?} is not a card play");
         };
+
         assert_eq!((card, targets), (weapon, vec![hydro]));
     }
 }

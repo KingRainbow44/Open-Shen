@@ -4,22 +4,18 @@ use crate::input::WatcherEvent;
 use crate::state::{WatcherConfig, Watchers};
 use crate::stats::{Activity, Record};
 
-/// Official `FlyWatcher`.
 pub(super) fn fly(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Fly)
 }
 
-/// Official `DashWatcher`.
 pub(super) fn dash(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Dash)
 }
 
-/// Official `ClimbWatcher`.
 pub(super) fn climb(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Climb)
 }
 
-/// Official `CurAvatarHurtWatcher`.
 pub(super) fn cur_avatar_hurt(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     interval(event, Activity::Hurt)
 }
@@ -28,7 +24,7 @@ fn interval(event: &WatcherEvent, activity: Activity) -> Option<Step> {
     (*event == WatcherEvent::Interval(activity)).then_some(Step::Add(1))
 }
 
-/// Official `CurAvatarAbilityStateWatcher`: p0 a 3.4 `AbilityState` bit.
+/// P0 a 3.4 `AbilityState` bit.
 pub(super) fn cur_avatar_ability_state(
     _: &Cx,
     config: &WatcherConfig,
@@ -38,10 +34,11 @@ pub(super) fn cur_avatar_ability_state(
         return None;
     };
     let state = config.param(0)?;
+
     codes.contains(&state).then_some(Step::Add(1))
 }
 
-/// Official `CurAvatarHurtBySpecificAbilityWatcher`: p0 the ability names.
+/// P0 the ability names.
 pub(super) fn cur_avatar_hurt_by_specific_ability(
     _: &Cx,
     config: &WatcherConfig,
@@ -53,7 +50,7 @@ pub(super) fn cur_avatar_hurt_by_specific_ability(
     lists(config, ability).then_some(Step::Add(1))
 }
 
-/// Official `KilledBySpecificAbilityWatcher`: p0 the ability names.
+/// P0 the ability names.
 pub(super) fn killed_by_specific_ability(
     _: &Cx,
     config: &WatcherConfig,
@@ -65,14 +62,16 @@ pub(super) fn killed_by_specific_ability(
     lists(config, ability).then_some(Step::Add(1))
 }
 
-/// Every 7.2 row names one ability; `;` and `,` both read as separators, as `id_set`.
+/// Every 7.2 row names one ability.
+///
+/// `;` and `,` both read as separators, as `id_set`.
 fn lists(config: &WatcherConfig, ability: &str) -> bool {
     config.params[0]
         .split([';', ','])
         .any(|name| name.trim() == ability)
 }
 
-/// Official `MaxDashTimeWatcher`: progress follows the record, on its event and on add.
+/// Progress follows the record, on its event and on add.
 pub(super) fn max_dash_time(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     raised(event, Record::DashTime)?;
     max_dash_time_refresh(cx, config)
@@ -82,7 +81,6 @@ pub(super) fn max_dash_time_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> 
     follow(cx, Record::DashTime)
 }
 
-/// Official `MaxFlyTimeWatcher`.
 pub(super) fn max_fly_time(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     raised(event, Record::FlyTime)?;
     max_fly_time_refresh(cx, config)
@@ -92,7 +90,7 @@ pub(super) fn max_fly_time_refresh(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     follow(cx, Record::FlyTime)
 }
 
-/// Official `MaxFlyMapDistanceWatcher`: as the others, but only once the record is above 0.
+/// As the others, but only once the record is above 0.
 pub(super) fn max_fly_map_distance(
     cx: &Cx,
     config: &WatcherConfig,
@@ -107,21 +105,17 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
     if watchers.records.max_fly_distance <= 0.0 {
         return None;
     }
+
     follow(cx, Record::FlyDistance)
 }
 
-/// Official `MaxCriticalDamageWatcher`: as the fly distance, once the record is above 0.
-/// Official `AbilityStatePassTimeWatcher`: p0 the 3.4 state bit, p1 the least hold in ms.
+/// P0 the 3.4 state bit, p1 the least hold in ms.
 pub(super) fn ability_state_pass_time(
     _: &Cx,
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::AbilityStatePassed {
-        state,
-        pass_time_ms,
-    } = *event
-    else {
+    let WatcherEvent::AbilityStatePassed { state, pass_time_ms } = *event else {
         return None;
     };
     let least_ms = u64::from(config.param(1).unwrap_or(0));
@@ -143,6 +137,7 @@ pub(super) fn max_critical_damage_refresh(cx: &Cx, _: &WatcherConfig) -> Option<
     if watchers.records.max_critical_damage <= 0.0 {
         return None;
     }
+
     follow(cx, Record::CriticalDamage)
 }
 
@@ -150,7 +145,7 @@ fn raised(event: &WatcherEvent, record: Record) -> Option<()> {
     (*event == WatcherEvent::RecordRaised(record)).then_some(())
 }
 
-/// Official `tryCorrectProgress`: the record's whole part, which may also lower progress.
+/// The record's whole part, which may also lower progress.
 fn follow(cx: &Cx, record: Record) -> Option<Step> {
     let value = cx.world.get::<Watchers>(cx.player)?.records.get(record);
     Some(Step::Set(value as u32))
@@ -198,6 +193,7 @@ mod tests {
             let id = WatcherId::new(WatcherKind::Activity, 5_006_001 + index);
             harness.progress(id).unwrap().cur
         };
+
         assert_eq!([cur(0), cur(1), cur(2), cur(3)], [0, 1, 0, 2]);
     }
 
@@ -211,9 +207,7 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        harness.feed(WatcherEvent::IntervalAbilityStates {
-            codes: vec![1, 4_194_304],
-        });
+        harness.feed(WatcherEvent::IntervalAbilityStates { codes: vec![1, 4_194_304] });
         harness.feed(WatcherEvent::IntervalAbilityStates { codes: vec![512] });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
@@ -239,9 +233,7 @@ mod tests {
             "SceneObj_Storm_Lightning",
         ));
         harness.feed(WatcherEvent::IntervalHurtByAbility("ClimateAbility_Cold"));
-        let killed = |ability: &str| WatcherEvent::KilledByAbility {
-            ability: ability.to_owned(),
-        };
+        let killed = |ability: &str| WatcherEvent::KilledByAbility { ability: ability.to_owned() };
         harness.feed(killed("ClimateAbility_Cold"));
         harness.feed(killed("SceneObj_Storm_Lightning"));
 
@@ -254,10 +246,7 @@ mod tests {
         let mut harness = Harness::new();
         set_records(
             &mut harness,
-            Records {
-                max_dash_ms: 4_200.9,
-                ..Records::default()
-            },
+            Records { max_dash_ms: 4_200.9, ..Records::default() },
         );
         let fly = WatcherId::new(WatcherKind::Achievement, 81021);
         harness.add(
@@ -303,10 +292,7 @@ mod tests {
 
         set_records(
             &mut harness,
-            Records {
-                max_fly_distance: 120.5,
-                ..Records::default()
-            },
+            Records { max_fly_distance: 120.5, ..Records::default() },
         );
         harness.feed(WatcherEvent::RecordRaised(Record::FlyDistance));
 

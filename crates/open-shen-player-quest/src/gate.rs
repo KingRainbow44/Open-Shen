@@ -34,7 +34,7 @@ pub enum BlockReason {
     NoExhibitionData(u32),
     /// A type string this build cannot parse.
     UnknownTypeName(Box<str>),
-    /// Neither an official nor a recovered handler.
+    /// Neither a transcribed nor a recovered handler.
     Unsupported(HandlerKind),
     /// A handler whose plugin is not in this build.
     NeedsPlugin {
@@ -83,7 +83,7 @@ pub enum Startability {
     Blocked(Vec<BlockReason>),
 }
 
-/// Uncached, for the report and the pack tests; world code reads `Startabilities`.
+/// Uncached, for the report and the pack tests, as world code reads `Startabilities`.
 pub fn startability(pack: &ResourcePack, main: MainQuestId, plugins: &[&str]) -> Startability {
     let exhibitions = exhibitions_of(pack);
     startability_with(pack.quest(), exhibitions, main, plugins, &Handlers::BUILT)
@@ -109,6 +109,7 @@ pub(crate) fn startability_with(
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
         check_row(row, exhibitions, plugins, handlers, &mut reasons);
     }
+
     let talks = tables.talk.talks_of(main).iter();
     for talk in talks.filter_map(|&id| tables.talk.talks.get(id)) {
         for exec in &talk.finish_exec {
@@ -134,6 +135,7 @@ fn check_row(
     if row.accept.is_none() {
         reasons.insert(BlockReason::NoAcceptData(row.id));
     }
+
     if row.finish_cond.is_empty() {
         reasons.insert(BlockReason::NoFinishData(row.id));
     }
@@ -143,12 +145,14 @@ fn check_row(
             reasons.insert(reason);
         }
     });
+
     if row.fail_cond.iter().any(fails_on_running_scenery) {
         reasons.insert(BlockReason::NeedsPlugin {
             kind: HandlerKind::Content(QuestContentType::SceneryStateEqual),
             plugin: UNBUILT_SCENERY_END,
         });
     }
+
     for content in row.finish_cond.iter().chain(&row.fail_cond) {
         if let Some(id) = unrecorded_exhibition(content, exhibitions) {
             reasons.insert(BlockReason::NoExhibitionData(id));
@@ -177,7 +181,9 @@ fn fails_on_running_scenery(content: &QuestContent) -> bool {
     content.kind == scenery && content.param_str.trim().parse() == Ok(SceneryState::Running.code())
 }
 
-/// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
+/// Each type the row's accept conds, contents and execs name.
+///
+/// `Err` holds an unparsed name.
 pub(crate) fn each_type<'r>(
     row: &'r SubQuestRow,
     mut visit: impl FnMut(Result<HandlerKind, &'r str>),
@@ -186,10 +192,13 @@ pub(crate) fn each_type<'r>(
     for cond in accept.map_or(&[][..], |accept| &accept.conds) {
         visit(type_of(&cond.kind, HandlerKind::Cond));
     }
+
     for content in row.finish_cond.iter().chain(&row.fail_cond) {
         visit(type_of(&content.kind, HandlerKind::Content));
     }
+
     let begin = accept.map_or(&[][..], |accept| &accept.begin_exec);
+
     for exec in begin.iter().chain(&row.finish_exec).chain(&row.fail_exec) {
         visit(type_of(&exec.kind, HandlerKind::Exec));
     }
@@ -236,7 +245,9 @@ impl Memo {
     }
 }
 
-/// Shared by every world; a `Weak` holds a dropped pack's address, so no new pack can reuse it.
+/// Shared by every world.
+///
+/// A `Weak` holds a dropped pack's address, so no new pack can reuse it.
 static MEMOS: Mutex<Vec<Arc<Memo>>> = Mutex::new(Vec::new());
 
 /// `startability_with` on a world's pack, plugins and handlers, each main worked out once.
@@ -262,6 +273,7 @@ impl Startabilities {
                 by_main: Mutex::default(),
             });
             memos.push(memo.clone());
+
             memo
         });
 
@@ -277,12 +289,7 @@ impl Startabilities {
     }
 
     fn read<T>(&self, main: MainQuestId, look: impl FnOnce(&Startability) -> T) -> T {
-        let Memo {
-            plugins,
-            handlers,
-            by_main,
-            ..
-        } = &*self.memo;
+        let Memo { plugins, handlers, by_main, .. } = &*self.memo;
         let mut by_main = by_main.lock().unwrap_or_else(PoisonError::into_inner);
         let found = by_main.entry(main).or_insert_with(|| {
             let exhibitions = exhibitions_of(&self.pack);
@@ -302,9 +309,12 @@ mod tests {
     };
 
     use super::*;
-    use crate::cond::{CondCx, CondHandler};
-    use crate::content::ContentHandler;
-    use crate::handler::Provenance;
+    use crate::{
+        cond::{CondCx, CondHandler},
+        content::CONTENTS,
+        content::ContentHandler,
+        handler::Provenance,
+    };
 
     const MAIN: MainQuestId = MainQuestId(351);
 
@@ -413,6 +423,7 @@ mod tests {
             param_str: param_str.into(),
             ..QuestContent::default()
         };
+
         let mut named = accepted(35100, vec![]);
         named.fail_cond.push(range("Q10101BookRoute2"));
         let mut placed = accepted(35100, vec![]);
@@ -422,10 +433,7 @@ mod tests {
         placed.finish_cond.push(range(
             "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]",
         ));
-        let handlers = Handlers {
-            contents: crate::content::CONTENTS,
-            ..TEST_HANDLERS
-        };
+        let handlers = Handlers { contents: CONTENTS, ..TEST_HANDLERS };
 
         assert_eq!(
             startability_with(&tables(vec![named]), None, MAIN, &[], &handlers),
@@ -444,15 +452,14 @@ mod tests {
             ..QuestContent::default()
         });
         sub.fail_cond.extend(fail);
+
         tables(vec![sub])
     }
 
     #[test]
     fn a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does() {
-        let handlers = Handlers {
-            contents: crate::content::CONTENTS,
-            ..TEST_HANDLERS
-        };
+        let handlers = Handlers { contents: CONTENTS, ..TEST_HANDLERS };
+
         let shop = with_content(QuestContentType::ShopSellOut, None);
         let pot = with_content(QuestContentType::FinishAnyFoodCook, None);
         let widget = with_content(QuestContentType::SpecificWidgetAttached, None);
@@ -502,10 +509,8 @@ mod tests {
 
     #[test]
     fn a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main() {
-        let handlers = Handlers {
-            contents: crate::content::CONTENTS,
-            ..TEST_HANDLERS
-        };
+        let handlers = Handlers { contents: CONTENTS, ..TEST_HANDLERS };
+
         let row = PlayerExhibitionRow {
             id: 13502001,
             series_id: 13502,
@@ -516,6 +521,7 @@ mod tests {
             is_disuse: false,
             param: Vec::new(),
         };
+
         let recorded = ExhibitionTables::new(vec![row], vec![], vec![], vec![]).unwrap();
         let empty = ExhibitionTables::default();
         let mut sub = accepted(35100, vec![]);
@@ -524,6 +530,7 @@ mod tests {
             params: vec![13502001, 0],
             ..QuestContent::default()
         });
+
         let gallery = tables(vec![sub]);
         let plugins = ["feature-activity"];
         let gate =
@@ -537,16 +544,15 @@ mod tests {
 
     #[test]
     fn a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not() {
-        let handlers = Handlers {
-            contents: crate::content::CONTENTS,
-            ..TEST_HANDLERS
-        };
+        let handlers = Handlers { contents: CONTENTS, ..TEST_HANDLERS };
+
         let scenery = |state: &str| QuestContent {
             kind: TypeName::Known(QuestContentType::SceneryStateEqual),
             params: vec![101001, 0],
             param_str: state.into(),
             ..QuestContent::default()
         };
+
         let running = with_content(QuestContentType::FinishPlot, Some(scenery("2")));
         let pausing = with_content(QuestContentType::SceneryStateEqual, Some(scenery("1")));
 
@@ -597,6 +603,7 @@ mod tests {
             kind: TypeName::Known(QuestCondType::ActivityOpen),
             ..QuestCond::default()
         };
+
         let tables = tables(vec![accepted(35100, vec![recovered])]);
 
         let plugins = ["feature-activity"];
@@ -613,6 +620,7 @@ mod tests {
             kind: TypeName::Known(QuestCondType::StateEqual),
             ..QuestCond::default()
         };
+
         let subs = vec![
             accepted(35100, vec![state.clone(), state.clone()]),
             accepted(35101, vec![state]),
@@ -630,10 +638,7 @@ mod tests {
         );
     }
 
-    static CORE_CONDS: &[CondHandler] = &[CondHandler {
-        needs: Needs::Core,
-        ..TEST_CONDS[0]
-    }];
+    static CORE_CONDS: &[CondHandler] = &[CondHandler { needs: Needs::Core, ..TEST_CONDS[0] }];
 
     /// A world over `subs` with the test handlers and no registry, so no plugins.
     fn world_over(subs: Vec<SubQuestRow>) -> World {
@@ -642,6 +647,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(TEST_HANDLERS);
+
         world
     }
 
@@ -676,10 +682,7 @@ mod tests {
         let mut world = world_over(vec![activity_quest()]);
         assert!(!Startabilities::of(&world).is_startable(MAIN));
 
-        world.insert_resource(Handlers {
-            conds: CORE_CONDS,
-            ..TEST_HANDLERS
-        });
+        world.insert_resource(Handlers { conds: CORE_CONDS, ..TEST_HANDLERS });
         let core = Startabilities::of(&world).is_startable(MAIN);
 
         let mut pack = ResourcePack::for_tests("7.2.0");

@@ -16,16 +16,12 @@ mod watchers;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
-/// The game's burst ranks; a test pins them to its table.
+/// The game's burst ranks, which a test pins to its table.
 const RANK_COOK: LoginRank = LoginRank(1300);
 const RANK_FORGE: LoginRank = LoginRank(2100);
 const RANK_COMBINE: LoginRank = LoginRank(4300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-craft",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-craft", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -37,6 +33,7 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.init_resource::<cook::CookRules>();
     });
+
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
@@ -59,7 +56,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_COMBINE, combine::notify_all);
 }
 
-/// Official `PlayerCookComp::notifyAllData`: cook data, then compound data.
+/// Cook data, then compound data.
 fn notify_cook(world: &mut World, player: Entity) {
     cook::notify_all(world, player);
     compound::notify_all(world, player);

@@ -41,6 +41,7 @@ pub(crate) fn raised_by(world: &World, group: Entity, event: &GroupEvent) -> Vec
     let (Some(rows), Some(held)) = (rows, world.get::<Group>(group)) else {
         return Vec::new();
     };
+
     let Some(seen) = seen(held, event).filter(|seen| named(rows, *seen)) else {
         return Vec::new();
     };
@@ -59,11 +60,13 @@ pub(crate) fn feed(world: &mut World, raised: Vec<Raised>) {
         if !unmoved(world, &count) {
             continue;
         }
+
         let (group, index, position) = (count.group, count.index, count.position);
         let run = (index, count.trans_no.as_str());
         let Some(effects) = with_cond(world, group, run, position, Cond::on_table_count) else {
             continue;
         };
+
         debug!("challenge {} of {group} counted from the table", index.0);
         apply(world, group, run, position, effects);
     }
@@ -88,6 +91,7 @@ fn raised_in(
     let (Some(held), Some(slots)) = (world.get::<Group>(group), slots(world, group)) else {
         return Vec::new();
     };
+
     let running = slots
         .challenges
         .values()
@@ -98,6 +102,7 @@ fn raised_in(
         let Some(row) = rows.get(challenge.id.0) else {
             continue;
         };
+
         let positions = row
             .counts
             .iter()
@@ -111,6 +116,7 @@ fn raised_in(
             if repeated || fed_on_another_event(world, group, cond, seen.event) {
                 continue;
             }
+
             raised.push(Raised {
                 group,
                 index: challenge.index,
@@ -124,7 +130,9 @@ fn raised_in(
     raised
 }
 
-/// The `Trigger` or `Lua` condition at `param_index`; no challenge type composes two.
+/// The `Trigger` or `Lua` condition at `param_index`.
+///
+/// No challenge type composes two.
 fn counted_cond(challenge: &Challenge, param_index: u32) -> Option<usize> {
     challenge.conds.iter().position(|cond| {
         matches!(cond.kind, CondKind::Trigger | CondKind::Lua) && cond.param_index == param_index
@@ -141,10 +149,13 @@ fn fed_on_another_event(
     let Some(table) = world.get::<TriggerTable>(group) else {
         return false;
     };
+
     let member = i64::from(event_type(member).code());
+
     table.scripts().any(|script| {
         let event = u32::try_from(script.event).unwrap_or(0);
         let tag = script.tag.as_deref().unwrap_or_default();
+
         script.event != member && cond.counts_trigger(&[event], tag)
     })
 }
@@ -168,8 +179,10 @@ fn seen(held: &Group, event: &GroupEvent) -> Option<Seen> {
             .gadgets
             .iter()
             .find(|gadget| gadget.config_id == config)?;
+
         Some(gadget.gadget_id.0)
     };
+
     let (event, id, state) = match event.kind {
         EventType::AnyMonsterDie => {
             let config = config(evt.param1);
@@ -177,23 +190,20 @@ fn seen(held: &Group, event: &GroupEvent) -> Option<Seen> {
                 .monsters
                 .iter()
                 .find(|monster| monster.config_id == config)?;
+
             (ChallengeCountEvent::MonsterDie, monster.monster_id.0, None)
         }
         EventType::AnyGadgetDie => (ChallengeCountEvent::GadgetDie, gadget_id(evt.param1)?, None),
         EventType::GadgetStateChange => {
             let state = u32::try_from(evt.param1).ok()?;
             let id = gadget_id(evt.param2)?;
+
             (ChallengeCountEvent::GadgetState, id, Some(state))
         }
         _ => return None,
     };
 
-    Some(Seen {
-        event,
-        id,
-        state,
-        group: held.key.group,
-    })
+    Some(Seen { event, id, state, group: held.key.group })
 }
 
 fn names(count: &ChallengeCount, seen: Seen) -> bool {
@@ -292,6 +302,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
             ],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -302,13 +313,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
         let (stub, neighbour) = (loaded(8), loaded(9));
         let (counting, variable) = (loaded(10), loaded(11));
 
-        Groups {
-            harness,
-            stub,
-            neighbour,
-            counting,
-            variable,
-        }
+        Groups { harness, stub, neighbour, counting, variable }
     }
 
     impl Groups {
@@ -350,10 +355,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     }
 
     fn died(config: i64) -> ScriptEvent {
-        ScriptEvent {
-            param1: config,
-            ..ScriptEvent::default()
-        }
+        ScriptEvent { param1: config, ..ScriptEvent::default() }
     }
 
     fn count(event: ChallengeCountEvent, param: u32, state: Option<u32>) -> ChallengeCount {
@@ -367,12 +369,7 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     }
 
     fn seen(event: ChallengeCountEvent, id: u32, state: Option<u32>) -> Seen {
-        Seen {
-            event,
-            id,
-            state,
-            group: OWN,
-        }
+        Seen { event, id, state, group: OWN }
     }
 
     #[test]
@@ -395,19 +392,10 @@ suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
     #[test]
     fn an_other_group_count_matches_only_a_member_of_the_group_it_names() {
         let own = count(ChallengeCountEvent::MonsterDie, 43, None);
-        let other = ChallengeCount {
-            other_group: Some(NEIGHBOUR_GROUP),
-            ..own
-        };
+        let other = ChallengeCount { other_group: Some(NEIGHBOUR_GROUP), ..own };
         let died_at_home = seen(ChallengeCountEvent::MonsterDie, 43, None);
-        let died_next_door = Seen {
-            group: NEIGHBOUR_GROUP,
-            ..died_at_home
-        };
-        let died_elsewhere = Seen {
-            group: GroupId(10),
-            ..died_at_home
-        };
+        let died_next_door = Seen { group: NEIGHBOUR_GROUP, ..died_at_home };
+        let died_elsewhere = Seen { group: GroupId(10), ..died_at_home };
 
         assert!(raises(&own, died_at_home, OWN));
         assert!(!raises(&own, died_next_door, OWN));

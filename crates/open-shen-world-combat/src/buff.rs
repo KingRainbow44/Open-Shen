@@ -1,4 +1,4 @@
-//! Server buffs, official `BuffComp` on each avatar and the team buffs of `PlayerAvatarComp`.
+//! Server buffs on each avatar and the team buffs on the player.
 
 use std::time::Duration;
 
@@ -23,7 +23,7 @@ pub struct BuffId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ServerBuffUid(pub u32);
 
-/// Official `Buff`'s clock, in the player's game time (`PausableClock`).
+/// A buff's clock, in the player's game time (`PausableClock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuffTime {
     Permanent,
@@ -75,7 +75,7 @@ pub struct AvatarBuff {
     pub source: BuffSource,
     /// Server allocated: the smallest id no other buff of this avatar holds.
     pub modifier_id: u32,
-    /// False until the client reports the modifier (official `onadded_avatars_set_`).
+    /// False until the client reports the modifier.
     pub modifier_added: bool,
 }
 
@@ -94,11 +94,11 @@ pub struct TeamBuff {
     pub uid: ServerBuffUid,
     pub id: BuffId,
     pub time: BuffTime,
-    /// Official `onadded_avatars_set_`: only a report takes a guid out, not leaving the field.
+    /// Only a client report takes a guid out, not leaving the field.
     pub pending: Vec<Guid>,
 }
 
-/// On the player: the team buffs and the buff uid counter (official `last_server_buff_uid_`).
+/// On the player: the team buffs and the buff uid counter.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TeamBuffs {
     pub(crate) last_uid: u32,
@@ -111,7 +111,7 @@ impl TeamBuffs {
     }
 }
 
-/// The row fields the add rules read; copied so the pack is not borrowed across writes.
+/// The row fields the add rules read, copied so the pack is not borrowed across writes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rule {
     pub(crate) time_s: f32,
@@ -128,7 +128,7 @@ impl Rule {
         }
     }
 
-    /// Official `Buff::start`: below 0 is permanent, else the given time or `(int)(1000 * time)`.
+    /// Below 0 is permanent, else the given time or `(int)(1000 * time)`.
     pub(crate) fn start(self, duration_ms: u32, now_ms: u64) -> BuffTime {
         if self.time_s < 0.0 {
             return BuffTime::Permanent;
@@ -137,6 +137,7 @@ impl Rule {
             0 => (1000.0 * self.time_s) as i32 as u32,
             given => given,
         };
+
         BuffTime::Until(now_ms.saturating_add(duration_ms.into()))
     }
 }
@@ -151,6 +152,7 @@ fn rule(world: &World, buff: BuffId, kind: ServerBuffType) -> Result<Rule, Comba
     if row.server_buff_type != kind {
         return Err(CombatError::WrongBuffType(buff));
     }
+
     Ok(Rule::of(row))
 }
 
@@ -174,7 +176,9 @@ fn now_ms(world: &World, player: Entity) -> Result<u64, CombatError> {
         .ok_or(CombatError::NoPlayerClock(player))
 }
 
-/// Official `BuffComp::addBuff(id, time)`; `duration_ms` 0 takes the row's `time`.
+/// Adds an avatar buff.
+///
+/// `duration_ms` 0 takes the row's `time`.
 pub fn add_avatar_buff(
     world: &mut World,
     avatar: Entity,
@@ -193,6 +197,7 @@ pub fn add_avatar_buff(
         }
         BuffStackType::Extend | BuffStackType::Stack => {}
     }
+
     del_avatar_group(world, avatar, rule.group, buff);
     let uid = next_uid(world, player);
     attach(
@@ -205,10 +210,13 @@ pub fn add_avatar_buff(
     );
     schedule_expiry(world, player, avatar, time, now);
     sweep_avatar(world, avatar);
+
     Ok(())
 }
 
-/// Official `PlayerAvatarComp::addTeamBuff`; `duration_ms` 0 takes the row's `time`.
+/// Adds a team buff.
+///
+/// `duration_ms` 0 takes the row's `time`.
 pub fn add_team_buff(
     world: &mut World,
     player: Entity,
@@ -224,22 +232,19 @@ pub fn add_team_buff(
         BuffStackType::Extend if extend_team(world, player, buff, time, now) => return Ok(()),
         BuffStackType::Extend | BuffStackType::Stack => {}
     }
+
     let group = rule.group;
     del_team_buff(world, player, |world, id| {
         group != 0 && id != buff && group_of(world, id) == group
     });
+
     let uid = next_uid(world, player);
     let field = on_field(world, player);
     let pending = field
         .iter()
         .filter_map(|avatar| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0))
         .collect();
-    let team = TeamBuff {
-        uid,
-        id: buff,
-        time,
-        pending,
-    };
+    let team = TeamBuff { uid, id: buff, time, pending };
     world
         .entity_mut(player)
         .entry::<TeamBuffs>()
@@ -250,12 +255,14 @@ pub fn add_team_buff(
     for avatar in field {
         attach(world, avatar, uid, buff, BuffSource::Team, Pending::Yes);
     }
+
     schedule_expiry(world, player, player, time, now);
     sweep_team(world, player);
+
     Ok(())
 }
 
-/// Official `PlayerAvatarComp::addServerBuff`: the row type picks the avatar or its team.
+/// The row's type picks the avatar or its team.
 pub fn add_server_buff(
     world: &mut World,
     avatar: Entity,
@@ -276,7 +283,9 @@ pub fn add_server_buff(
     }
 }
 
-/// Official `Buff::extend`: only a running buff moves; a held one counts as extended anyway.
+/// Only a running buff moves.
+///
+/// A held one counts as extended anyway.
 fn extend_own(
     world: &mut World,
     avatar: Entity,
@@ -288,17 +297,22 @@ fn extend_own(
     let Some(mut buffs) = world.get_mut::<ServerBuffs>(avatar) else {
         return false;
     };
+
     let Some(held) = buffs.0.iter_mut().find(|held| held.id == buff) else {
         return false;
     };
+
     let BuffSource::Own(held_time) = &mut held.source else {
         return true;
     };
+
     let Some(extended) = extended(*held_time, time, now) else {
         return true;
     };
+
     *held_time = extended;
     schedule_expiry(world, player, avatar, extended, now);
+
     true
 }
 
@@ -306,18 +320,24 @@ fn extend_team(world: &mut World, player: Entity, buff: BuffId, time: BuffTime, 
     let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
         return false;
     };
+
     let Some(held) = team.buffs.iter_mut().find(|held| held.id == buff) else {
         return false;
     };
+
     let Some(extended) = extended(held.time, time, now) else {
         return true;
     };
+
     held.time = extended;
     schedule_expiry(world, player, player, extended, now);
+
     true
 }
 
-/// The held expiry plus the new buff's duration; `None` for a paused or permanent one.
+/// The held expiry plus the new buff's duration.
+///
+/// `None` for a paused or permanent one.
 pub(crate) fn extended(held: BuffTime, time: BuffTime, now: u64) -> Option<BuffTime> {
     let (BuffTime::Until(held_at), BuffTime::Until(at)) = (held, time) else {
         return None;
@@ -329,6 +349,7 @@ fn next_uid(world: &mut World, player: Entity) -> ServerBuffUid {
     let mut entity = world.entity_mut(player);
     let mut team = entity.entry::<TeamBuffs>().or_default().into_mut();
     team.last_uid += 1;
+
     ServerBuffUid(team.last_uid)
 }
 
@@ -338,7 +359,7 @@ enum Pending {
     No,
 }
 
-/// Official `internalAddBuff` and `notifyBuffAdd`: a fresh modifier id, then the avatar's notify.
+/// Gives the avatar the buff under a fresh modifier id, then sends its notify.
 fn attach(
     world: &mut World,
     avatar: Entity,
@@ -357,12 +378,12 @@ fn attach(
         modifier_id,
         modifier_added: pending == Pending::No,
     };
+
     buffs.0.push(added);
 
     notify(world, avatar, ServerBuffChangeType::ADD_SERVER_BUFF, &added);
 }
 
-/// Official `getSmallestUnusedServerModifierId`.
 fn smallest_unused_modifier(buffs: &ServerBuffs) -> u32 {
     (1..)
         .find(|id| buffs.iter().all(|buff| buff.modifier_id != *id))
@@ -382,7 +403,6 @@ fn notify(world: &mut World, avatar: Entity, change: ServerBuffChangeType, buff:
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `Buff::toClient` with the avatar's guid.
 fn to_client(world: &World, buff: &AvatarBuff) -> ServerBuff {
     ServerBuff {
         server_buff_uid: buff.uid.0,
@@ -399,11 +419,13 @@ fn detach(world: &mut World, avatar: Entity, doomed: impl Fn(&World, &AvatarBuff
     let Some(buffs) = world.get::<ServerBuffs>(avatar) else {
         return;
     };
+
     let (gone, kept): (Vec<AvatarBuff>, Vec<AvatarBuff>) =
         buffs.0.iter().partition(|buff| doomed(world, buff));
     if gone.is_empty() {
         return;
     }
+
     world.entity_mut(avatar).insert(ServerBuffs(kept));
 
     for buff in &gone {
@@ -411,12 +433,12 @@ fn detach(world: &mut World, avatar: Entity, doomed: impl Fn(&World, &AvatarBuff
     }
 }
 
-/// Official `BuffComp::delBuff`: every entry of the id, team copies included.
+/// Removes every entry of the id, team copies included.
 pub fn del_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId) {
     detach(world, avatar, |_, held| held.id == buff);
 }
 
-/// Official `BuffComp::delAllBuffByGroupId`, which also reaches the avatar's team copies.
+/// Removes the group's other buffs, team copies included.
 fn del_avatar_group(world: &mut World, avatar: Entity, group: u32, except: BuffId) {
     if group == 0 {
         return;
@@ -426,11 +448,12 @@ fn del_avatar_group(world: &mut World, avatar: Entity, group: u32, except: BuffI
     });
 }
 
-/// Official `delTeamBuff` for each id `doomed` picks: off the player, then off every copy.
+/// Removes each id `doomed` picks: off the player, then off every copy.
 fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, BuffId) -> bool) {
     let Some(team) = world.get::<TeamBuffs>(player) else {
         return;
     };
+
     let ids: Vec<BuffId> = team
         .buffs
         .iter()
@@ -440,22 +463,23 @@ fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, Buff
     if ids.is_empty() {
         return;
     }
+
     if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
         team.buffs.retain(|buff| !ids.contains(&buff.id));
     }
 
-    // Not `on_field`: 041's leave takes every avatar off the field before `LeftScene`.
+    // Not `on_field`: leaving takes every avatar off the field before `LeftScene`.
     for avatar in avatars_of(world, player) {
         detach(world, avatar, |_, held| ids.contains(&held.id));
     }
 }
 
-/// Official `PlayerAvatarComp::delTeamBuff` for one id.
+/// Removes one team buff id, off the player and every copy.
 pub fn del_team_buff_id(world: &mut World, player: Entity, buff: BuffId) {
     del_team_buff(world, player, |_, id| id == buff);
 }
 
-/// Official `PlayerAvatarComp::delAllBuffs`: the team buffs, then every buff of the field avatars.
+/// Removes the team buffs, then every buff of the field avatars.
 pub fn del_all_buffs(world: &mut World, player: Entity) {
     if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
         team.buffs.clear();
@@ -470,7 +494,7 @@ pub fn del_all_buffs(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `BuffComp::onMsTimer`: the avatar's own expired buffs go.
+/// Removes the avatar's own expired buffs.
 fn sweep_avatar(world: &mut World, avatar: Entity) {
     let Some(now) = owner_of(world, avatar).and_then(|(player, _)| now_ms(world, player).ok())
     else {
@@ -483,11 +507,12 @@ fn sweep_avatar(world: &mut World, avatar: Entity) {
     );
 }
 
-/// Official `checkAvatarBuff`: expired team buffs go from the player and every avatar holding them.
+/// Removes expired team buffs from the player and every avatar holding them.
 fn sweep_team(world: &mut World, player: Entity) {
     let (Ok(now), Some(team)) = (now_ms(world, player), world.get::<TeamBuffs>(player)) else {
         return;
     };
+
     let expired: Vec<ServerBuffUid> = team
         .buffs
         .iter()
@@ -497,6 +522,7 @@ fn sweep_team(world: &mut World, player: Entity) {
     if expired.is_empty() {
         return;
     }
+
     if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
         team.buffs.retain(|buff| !expired.contains(&buff.uid));
     }
@@ -522,11 +548,14 @@ fn avatars_of(world: &World, player: Entity) -> Vec<Entity> {
 const OWN_EXPIRY: u64 = 0;
 const TEAM_EXPIRY: u64 = 1;
 
-/// A game clock timer at the expiry; an extended or deleted buff leaves a timer that finds nothing.
+/// A game clock timer at the expiry.
+///
+/// An extended or deleted buff leaves a timer that finds nothing.
 fn schedule_expiry(world: &mut World, player: Entity, holder: Entity, time: BuffTime, now: u64) {
     let BuffTime::Until(at) = time else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Game(player),
         delay: Duration::from_millis(at.saturating_sub(now)),
@@ -539,6 +568,7 @@ fn schedule_expiry(world: &mut World, player: Entity, holder: Entity, time: Buff
             OWN_EXPIRY
         },
     };
+
     if let Err(error) = schedule(world, spec) {
         debug!("{holder}'s buff expiry was not scheduled: {error}");
     }
@@ -551,7 +581,7 @@ fn on_expiry(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `BuffComp::toClient`, for the appear infos and the life state notifies.
+/// The buffs as the client lists them, for the appear infos and the life state notifies.
 pub fn server_buff_list(world: &World, avatar: Entity) -> Vec<ServerBuff> {
     world
         .get::<ServerBuffs>(avatar)
@@ -559,14 +589,16 @@ pub fn server_buff_list(world: &World, avatar: Entity) -> Vec<ServerBuff> {
         .unwrap_or_default()
 }
 
-/// Official `BuffComp::tryRecordModifierAdded`, for 044's `META_MODIFIER_CHANGE`.
+/// Records the client's `META_MODIFIER_CHANGE` report that the modifier was added.
 pub fn record_modifier_added(world: &mut World, avatar: Entity, uid: ServerBuffUid) {
     let Some(mut buffs) = world.get_mut::<ServerBuffs>(avatar) else {
         return;
     };
+
     let Some(buff) = buffs.0.iter_mut().find(|buff| buff.uid == uid) else {
         return;
     };
+
     buff.modifier_added = true;
     if buff.source != BuffSource::Team {
         return;
@@ -577,16 +609,20 @@ pub fn record_modifier_added(world: &mut World, avatar: Entity, uid: ServerBuffU
     else {
         return;
     };
+
     let guid = guid.0;
     let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
         return;
     };
+
     if let Some(held) = team.buffs.iter_mut().find(|held| held.uid == uid) {
         held.pending.retain(|pending| *pending != guid);
     }
 }
 
-/// Official `getInstancedModifierIdByBuffUid`; 0 for a uid the avatar does not hold.
+/// The modifier id of a held buff.
+///
+/// 0 for a uid the avatar does not hold.
 pub fn buff_modifier_id(world: &World, avatar: Entity, uid: ServerBuffUid) -> u32 {
     world
         .get::<ServerBuffs>(avatar)
@@ -594,25 +630,28 @@ pub fn buff_modifier_id(world: &World, avatar: Entity, uid: ServerBuffUid) -> u3
         .map_or(0, |buff| buff.modifier_id)
 }
 
-/// Official `onRemoveFromSceneTeam`, then `onAddToSceneTeam`, for every avatar of the player.
+/// Drops the team copies off avatars that left the field, then hands them to those on it.
 pub(crate) fn on_team_changed(world: &mut World, changed: &SceneTeamChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(changed.uid) else {
         return;
     };
+
     let field = on_field(world, player);
     for avatar in avatars_of(world, player) {
         if !field.contains(&avatar) {
             detach(world, avatar, |_, held| held.source == BuffSource::Team);
         }
     }
+
     give_team_buffs(world, player, &field);
 }
 
-/// Official `addAllTeamBuffToAvatar`: every live team buff an avatar lacks, pending if listed.
+/// Gives each avatar every live team buff it lacks, pending if its guid is listed.
 fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
     let (Ok(now), Some(team)) = (now_ms(world, player), world.get::<TeamBuffs>(player)) else {
         return;
     };
+
     let live: Vec<TeamBuff> = team
         .buffs
         .iter()
@@ -627,6 +666,7 @@ fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
             if held {
                 continue;
             }
+
             let listed = world
                 .get::<ObjectGuid>(avatar)
                 .is_some_and(|guid| buff.pending.contains(&guid.0));
@@ -636,11 +676,12 @@ fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
     }
 }
 
-/// Official `PlayerAvatarComp::onLeaveScene`: leave scene team buffs go, the rest pause.
+/// Team buffs that go on leaving the scene are removed, the rest pause.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(left.uid) else {
         return;
     };
+
     del_team_buff(world, player, |world, id| {
         let data = &world.resource::<GameData>().0;
         data.item()
@@ -652,6 +693,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let Ok(now) = now_ms(world, player) else {
         return;
     };
+
     if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
         for buff in &mut team.buffs {
             buff.time = buff.time.pause(now);
@@ -659,35 +701,15 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     }
 }
 
-/// Official `tryRecoverAllTeamBuff` and `tryRecoverAllBuff` at the scene entry.
+/// On scene entry, resumes the paused buffs and re-arms their timers.
 pub(crate) fn recover_on_entry(world: &mut World, player: Entity) {
     let Ok(now) = now_ms(world, player) else {
         return;
     };
+
     let mut resumed = Vec::new();
-    if let Some(mut team) = world.get_mut::<TeamBuffs>(player) {
-        for buff in &mut team.buffs {
-            let time = buff.time.resume(now);
-            if time != buff.time {
-                resumed.push((player, time));
-            }
-            buff.time = time;
-        }
-    }
-    for avatar in avatars_of(world, player) {
-        let Some(mut buffs) = world.get_mut::<ServerBuffs>(avatar) else {
-            continue;
-        };
-        for buff in &mut buffs.0 {
-            if let BuffSource::Own(time) = &mut buff.source {
-                let resumed_time = time.resume(now);
-                if resumed_time != *time {
-                    resumed.push((avatar, resumed_time));
-                }
-                *time = resumed_time;
-            }
-        }
-    }
+    resume_team_buffs(world, player, now, &mut resumed);
+    resume_avatar_buffs(world, player, now, &mut resumed);
     for (holder, time) in resumed {
         schedule_expiry(world, player, holder, time, now);
     }
@@ -697,6 +719,50 @@ pub(crate) fn recover_on_entry(world: &mut World, player: Entity) {
     sweep_team(world, player);
     for avatar in field {
         sweep_avatar(world, avatar);
+    }
+}
+
+/// Resumes the team buffs, pushing each whose clock changed with its new time.
+fn resume_team_buffs(
+    world: &mut World,
+    player: Entity,
+    now: u64,
+    resumed: &mut Vec<(Entity, BuffTime)>,
+) {
+    let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
+        return;
+    };
+
+    for buff in &mut team.buffs {
+        let time = buff.time.resume(now);
+        if time != buff.time {
+            resumed.push((player, time));
+        }
+        buff.time = time;
+    }
+}
+
+/// Resumes each avatar's own buffs, pushing each whose clock changed with its new time.
+fn resume_avatar_buffs(
+    world: &mut World,
+    player: Entity,
+    now: u64,
+    resumed: &mut Vec<(Entity, BuffTime)>,
+) {
+    for avatar in avatars_of(world, player) {
+        let Some(mut buffs) = world.get_mut::<ServerBuffs>(avatar) else {
+            continue;
+        };
+
+        for buff in &mut buffs.0 {
+            if let BuffSource::Own(time) = &mut buff.source {
+                let resumed_time = time.resume(now);
+                if resumed_time != *time {
+                    resumed.push((avatar, resumed_time));
+                }
+                *time = resumed_time;
+            }
+        }
     }
 }
 
@@ -801,6 +867,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert(PausableClock::new(1_000_000, START));
+
         (scene, first, second)
     }
 
@@ -1011,9 +1078,7 @@ mod tests {
     #[test]
     fn an_unknown_buff_id_fails() {
         let (mut scene, first, _) = stage();
-
         let added = add_avatar_buff(&mut scene.world, first, BuffId(7), 0);
-
         assert!(matches!(added, Err(CombatError::UnknownBuff(BuffId(7)))));
         assert!(held(&scene, first).is_empty());
     }
@@ -1173,10 +1238,7 @@ mod tests {
                 .remove::<open_shen_world_scene::team::OnField>();
         }
 
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: open_shen_types::SceneId(3),
-        };
+        let left = LeftScene { uid: OWNER, scene_id: open_shen_types::SceneId(3) };
         on_left_scene(&mut scene.world, &left);
         pass(&mut scene, 500_000);
 

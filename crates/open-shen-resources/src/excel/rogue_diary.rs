@@ -1,4 +1,4 @@
-//! The rogue diary's dungeon, round, room, card and coin tables, and official's navigation.
+//! The rogue diary's dungeon, round, room, card and coin tables, and its navigation.
 
 use open_shen_types::SceneId;
 use serde::Deserialize;
@@ -43,7 +43,9 @@ pub struct RogueDiaryRoundConfig {
     pub round_room_config_list: Vec<u32>,
 }
 
-/// `RogueDiaryRoundRoomExcelConfigData`; keys named from official 3.4's `RogueDiaryRoundData`.
+/// `RogueDiaryRoundRoomExcelConfigData`.
+///
+/// Keys named from 3.4's round data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueDiaryRoundRoomRow {
@@ -96,7 +98,9 @@ impl Row for RogueDiaryRoomRow {
     }
 }
 
-/// `RogueDiaryCardWeightExcelConfigData`; keys from official 3.4's `RogueDiaryCardWeightData`.
+/// `RogueDiaryCardWeightExcelConfigData`.
+///
+/// Keys from 3.4's card weight data.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueDiaryCardWeightRow {
@@ -116,7 +120,7 @@ impl Row for RogueDiaryCardWeightRow {
     }
 }
 
-/// Official `RogueDiaryResourceType`: what a resource row's coins pay for.
+/// What a resource row's coins pay for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RogueDiaryResourceType {
     #[serde(rename = "ROGUE_DIARY_USE_REROLL")]
@@ -148,7 +152,7 @@ impl Row for RogueDiaryResourceRow {
     }
 }
 
-/// Official `RogueDiaryBuffType` as a card pool row numbers it.
+/// The buff type as a card pool row numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "u32")]
 pub enum RogueDiaryBuffType {
@@ -168,7 +172,7 @@ impl From<u32> for RogueDiaryBuffType {
     }
 }
 
-/// `Server/RogueDiaryCardPool.json`: official 3.4's server-only `RogueDiaryCardDepotExcelConfig`.
+/// `Server/RogueDiaryCardPool.json`: 3.4's server-only card depot table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RogueDiaryCardPoolRow {
@@ -189,7 +193,7 @@ impl Row for RogueDiaryCardPoolRow {
     }
 }
 
-/// Official `RogueDiaryBuffEffectType`.
+/// The effect type of a diary buff.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RogueDiaryBuffEffectType {
     #[serde(rename = "ROGUE_DIARY_BUFF_EFFECT_ABILITY")]
@@ -205,7 +209,7 @@ pub enum RogueDiaryBuffEffectType {
 pub struct RogueDiaryBuffRow {
     pub id: u32,
     pub effect_type: RogueDiaryBuffEffectType,
-    /// Server-only (079 "Rogue diary card abilities"); empty until the pack seeds it.
+    /// Server-only. Empty until the pack seeds it.
     pub ability_group: String,
 }
 
@@ -274,7 +278,7 @@ impl RogueDiaryTables {
         ]
     }
 
-    /// Official `getRogueDungeonNextRoundAndRoom`: rounds and rooms count from 1, (0, 0) is before.
+    /// Rounds and rooms count from 1, (0, 0) is before.
     pub fn next_round_and_room(
         &self,
         dungeon_id: u32,
@@ -282,6 +286,7 @@ impl RogueDiaryTables {
         room: u32,
     ) -> Option<(u32, u32)> {
         let dungeon = self.dungeons.get(dungeon_id)?;
+
         if (round, room) == (0, 0) {
             return Some((1, 1));
         }
@@ -290,15 +295,17 @@ impl RogueDiaryTables {
         if room < 1 || room > room_count {
             return None;
         }
+
         if room < room_count {
             return Some((round, room + 1));
         }
+
         let is_last_round = round_count(dungeon) == round;
 
         (!is_last_round).then_some((round + 1, 1))
     }
 
-    /// Official `isRogueDungeonFinalRoom`: the last room of the dungeon's last round.
+    /// The last room of the dungeon's last round.
     pub fn is_dungeon_final_room(&self, dungeon_id: u32, round: u32, room: u32) -> bool {
         let Some(dungeon) = self.dungeons.get(dungeon_id) else {
             return false;
@@ -307,29 +314,31 @@ impl RogueDiaryTables {
         round_count(dungeon) == round && round_room_count(dungeon, round) == Some(room)
     }
 
-    /// Official `isRogueDungeonRoundFinalRoom`: the last room of a valid round.
+    /// The last room of a valid round.
     pub fn is_round_final_room(&self, dungeon_id: u32, round: u32, room: u32) -> bool {
         let dungeon = self.dungeons.get(dungeon_id);
         dungeon.and_then(|dungeon| round_room_count(dungeon, round)) == Some(room)
     }
 
-    /// Official `getRogueDungeonHpCorrection`: 0 for a round outside the dungeon's rounds.
+    /// 0 for a round outside the dungeon's rounds.
     pub fn hp_correction(&self, dungeon_id: u32, round: u32) -> u32 {
         let Some(dungeon) = self.dungeons.get(dungeon_id) else {
             return 0;
         };
+
         if round == 0 || round > round_count(dungeon) {
             return 0;
         }
 
         let index = usize::try_from(round - 1).unwrap_or(usize::MAX);
+
         dungeon
             .round_list
             .get(index)
             .map_or(0, |config| config.hp_correction)
     }
 
-    /// Official `getStageDungeonPreRoundCount`: the rounds of the difficulty's earlier dungeons.
+    /// The rounds of the difficulty's earlier dungeons.
     pub fn pre_round_count(
         &self,
         stage: &RogueDiaryStageRow,
@@ -340,6 +349,7 @@ impl RogueDiaryTables {
         let Some(at) = dungeons.iter().position(|&id| id == dungeon) else {
             return 0;
         };
+
         let earlier = dungeons[..at]
             .iter()
             .filter_map(|&id| self.dungeons.get(id));
@@ -347,7 +357,7 @@ impl RogueDiaryTables {
         earlier.map(round_count).sum()
     }
 
-    /// Official `getRandSrCardWeightMap` and its R twin: a depot's cards of a type, held ones out.
+    /// A depot's cards of a type, held ones out.
     pub fn depot_cards(
         &self,
         depot_id: u32,
@@ -365,24 +375,26 @@ impl RogueDiaryTables {
         cards
     }
 
-    /// Official `card_rand_weight_map`: each SR count with its weight, weightless rows out.
+    /// Each SR count with its weight, weightless rows out.
     pub fn sr_count_weights(&self) -> Vec<(u32, u32)> {
         let weighted = self.card_weights.iter().filter(|row| row.weight > 0);
         weighted.map(|row| (row.sr_count, row.weight)).collect()
     }
 
-    /// Official `getRogueDairyResourceCost`, 0 without a row.
+    /// 0 without a row.
     pub fn resource_cost(&self, resource_type: RogueDiaryResourceType) -> u32 {
         let mut rows = self.resources.iter();
         let row = rows.find(|row| row.resource_type == resource_type);
+
         row.map_or(0, |row| row.value)
     }
 }
 
-/// Official `dungeon_round_count_map`: stage 4's dungeons end on an empty round that isn't one.
+/// Stage 4's dungeons end on an empty round that isn't one.
 fn round_count(dungeon: &RogueDiaryDungeonRow) -> u32 {
     let rounds = dungeon.round_list.iter();
     let with_rooms = rounds.take_while(|config| config.room_count > 0).count();
+
     u32::try_from(with_rooms).unwrap_or(u32::MAX)
 }
 
@@ -392,6 +404,7 @@ fn round_room_count(dungeon: &RogueDiaryDungeonRow, round: u32) -> Option<u32> {
         return None;
     }
     let index = usize::try_from(round.checked_sub(1)?).ok()?;
+
     dungeon
         .round_list
         .get(index)
@@ -421,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn a_round_room_and_a_card_weight_read_their_7_2_keys_as_official_3_4_names_them() {
+    fn a_round_room_and_a_card_weight_read_their_7_2_keys_as_3_4_names_them() {
         let round_rooms: Table<RogueDiaryRoundRoomRow> = rows(
             r#"[{"CECKCOGFKKI": [{"FLKNKLONLNO": [33002, 33003], "FNMJEGAOOBA": [33001]},
                 {"FLKNKLONLNO": [33012], "FNMJEGAOOBA": []}], "MGAPGMFEDEO": 1, "id": 1001}]"#,
@@ -439,6 +452,7 @@ mod tests {
         assert_eq!(round.rooms[0].normal_room_config_list, [33002, 33003]);
         assert_eq!(round.rooms[0].hard_room_config_list, [33001]);
         assert!(round.rooms[1].hard_room_config_list.is_empty());
+
         assert_eq!(tables.card_weights.get(4).unwrap().retry_weight, 10);
         assert_eq!(tables.sr_count_weights(), [(1, 40)]);
     }
@@ -524,12 +538,15 @@ mod tests {
         assert_eq!((room.normal_tide_id, room.hard_tide_id), (33001, 0));
         assert_eq!(room.challenge_id, 111198);
         assert_eq!(rooms.get(33002).unwrap().hard_tide_id, 33102);
+
         let buff = buffs.get(2).unwrap();
         assert_eq!(buff.effect_type, RogueDiaryBuffEffectType::Ability);
         assert_eq!(buff.ability_group, "ActivityAbility_RogueV2_ExtraAttack");
+
         let bare = buffs.get(28).unwrap();
         assert_eq!(bare.effect_type, RogueDiaryBuffEffectType::None);
         assert!(bare.ability_group.is_empty());
+
         let preview = previews.get(2013).unwrap();
         assert_eq!(preview.world_scene_id, SceneId(6));
         assert_eq!(preview.room_scene_id, SceneId(20130));

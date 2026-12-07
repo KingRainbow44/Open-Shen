@@ -1,4 +1,4 @@
-//! Story co-op after official `PlayerCoopComp`: chapters, their point graph and the running coop.
+//! Story co-op: chapters, their point graph and the running coop.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,13 +32,12 @@ use crate::trigger::{accept_by_cond, update};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoopBook {
-    /// Unlocked chapters only, official's `STATE_ACCEPT`.
+    /// Unlocked chapters only.
     pub(crate) chapters: BTreeMap<u32, CoopChapter>,
     pub(crate) viewed: BTreeSet<u32>,
     pub(crate) point: u32,
-    /// Official `main_coop_map_[0]`, the running coop.
     pub(crate) main: Option<MainCoop>,
-    /// Official `main_coop_map`'s quest keys: the running coop as each point quest started.
+    /// The running coop as each point quest started, by quest key.
     pub(crate) snapshots: BTreeMap<QuestId, MainCoop>,
 }
 
@@ -48,7 +47,6 @@ pub(crate) struct CoopChapter {
     /// Ending save point -> times finished with it.
     pub seen_endings: BTreeMap<u32, u32>,
     pub taken_rewards: BTreeSet<u32>,
-    /// Official `cg_set`: the chapter's pictures unlocked.
     pub cgs: BTreeSet<u32>,
 }
 
@@ -59,7 +57,7 @@ pub(crate) struct CoopPoint {
     pub start: MainCoop,
 }
 
-/// Official `CoopPoint::State`.
+/// A coop point's progress, as the client numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PointState {
     #[default]
@@ -79,7 +77,7 @@ pub(crate) struct MainCoop {
     pub temp_vars: BTreeMap<u32, i32>,
 }
 
-/// Official `MainCoop::Status`.
+/// A main coop's status, as the client numbers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MainCoopStatus {
     #[default]
@@ -144,19 +142,18 @@ fn book(world: &World, player: Entity) -> Option<&CoopBook> {
     world.get::<CoopBook>(player)
 }
 
-/// Official `checkChapterOpen`: the begin time passed.
 fn opening(world: &World, chapter: u32) -> bool {
     let data = tables(world);
     let row = data.quest().coop.chapters.get(chapter);
+
     row.is_some_and(|row| has_passed(world, &row.begin_time_str))
 }
 
-/// Official `getCoopPointChapterId`; 0 for no point.
 fn point_chapter(coop: &CoopTables, point: u32) -> u32 {
     coop.points.get(point).map_or(0, |row| row.chapter_id)
 }
 
-/// Official `findCoopPoint`: the point of an unlocked chapter.
+/// The point of an unlocked chapter.
 fn find_point(world: &World, player: Entity, point: u32) -> Option<&CoopPoint> {
     let chapter = point_chapter(&tables(world).quest().coop, point);
     book(world, player)?
@@ -166,7 +163,7 @@ fn find_point(world: &World, player: Entity, point: u32) -> Option<&CoopPoint> {
         .get(&point)
 }
 
-/// Official `getCoopChapterEndFinishCount`: the chapter's `POINT_END` points finished.
+/// The chapter's `POINT_END` points finished.
 fn finished_ends(coop: &CoopTables, id: u32, chapter: &CoopChapter) -> u32 {
     let ends = coop
         .chapter_points(id)
@@ -175,10 +172,11 @@ fn finished_ends(coop: &CoopTables, id: u32, chapter: &CoopChapter) -> u32 {
         let point = chapter.points.get(&row.id);
         point.is_some_and(|point| point.state == PointState::Finished)
     });
+
     finished.count() as u32
 }
 
-/// Official `checkCoopCond`; a kind it does not know holds.
+/// A kind it does not know holds.
 fn holds(world: &World, player: Entity, cond: &CoopCond) -> bool {
     let data = tables(world);
     let coop = &data.quest().coop;
@@ -187,12 +185,13 @@ fn holds(world: &World, player: Entity, cond: &CoopCond) -> bool {
         let chapter = book(world, player).and_then(|book| book.chapters.get(&id));
         chapter.map_or(0, |chapter| finished_ends(coop, id, chapter))
     };
+
     match cond.cond_type {
         CoopCondType::FinishQuest => is_quest_finished(world, player, QuestId(arg(0))),
         CoopCondType::PlayerLevel => level(world, player) >= arg(0),
         CoopCondType::CoopPointFinish => find_point(world, player, arg(0))
             .is_some_and(|point| point.state == PointState::Finished),
-        // Fetter levels are not built.
+        // Always false: avatar fetter levels are not tracked.
         CoopCondType::AvatarFetterLevel => false,
         CoopCondType::ChapterEndAllFinish => {
             let (finished, total) = (ends_finished(arg(0)), coop.end_count(arg(0)));
@@ -203,7 +202,7 @@ fn holds(world: &World, player: Entity, cond: &CoopCond) -> bool {
     }
 }
 
-/// The 1-based indices of the conds that fail, as official's `lock_reason_list`.
+/// The 1-based indices of the conds that fail.
 fn lock_reasons(world: &World, player: Entity, conds: &[CoopCond]) -> Vec<u32> {
     let failing = conds
         .iter()
@@ -221,7 +220,7 @@ fn point_proto(id: u32, point: &CoopPoint) -> wire::CoopPoint {
     }
 }
 
-/// Official `fillInProtoChapter`; `catch_up_cgs` runs first, as official unlocks while filling.
+/// `catch_up_cgs` runs first, so the pictures unlock while filling.
 fn unlocked_proto(
     world: &World,
     player: Entity,
@@ -236,6 +235,7 @@ fn unlocked_proto(
         state: reward_state(world, player, chapter, row),
         ..Default::default()
     };
+
     let points = chapter.points.iter();
 
     wire::CoopChapter {
@@ -261,12 +261,13 @@ fn cg_protos(coop: &CoopTables, id: u32, chapter: &CoopChapter) -> Vec<wire::Coo
     coop.chapter_cgs(id).map(cg).collect()
 }
 
-/// Official `fillInProtoChapter`'s unlock: pictures whose conds now hold join without a notify.
+/// Pictures whose conds now hold join without a notify.
 fn catch_up_cgs(world: &mut World, player: Entity, chapter: u32) -> Vec<u32> {
     let held = newly_held_cgs(world, player, chapter);
     if held.is_empty() {
         return held;
     }
+
     let mut book = world.get_mut::<CoopBook>(player);
     let unlocked = book
         .as_mut()
@@ -274,6 +275,7 @@ fn catch_up_cgs(world: &mut World, player: Entity, chapter: u32) -> Vec<u32> {
     if let Some(unlocked) = unlocked {
         unlocked.cgs.extend(held.iter().copied());
     }
+
     held
 }
 
@@ -282,6 +284,7 @@ fn newly_held_cgs(world: &World, player: Entity, chapter: u32) -> Vec<u32> {
     let Some(unlocked) = book(world, player).and_then(|book| book.chapters.get(&chapter)) else {
         return Vec::new();
     };
+
     let data = tables(world);
     let cgs = data.quest().coop.chapter_cgs(chapter);
     let locked = cgs.filter(|row| !unlocked.cgs.contains(&row.id));
@@ -290,10 +293,11 @@ fn newly_held_cgs(world: &World, player: Entity, chapter: u32) -> Vec<u32> {
             .iter()
             .all(|cond| holds(world, player, cond))
     });
+
     held.map(|row| row.id).collect()
 }
 
-/// Official `refreshChapterConds`' picture half: one `CoopCgUpdateNotify` per opening chapter.
+/// The picture half of a chapter cond refresh: one `CoopCgUpdateNotify` per opening chapter.
 fn refresh_cgs(world: &mut World, player: Entity) {
     let chapters: Vec<u32> = book(world, player)
         .map(|book| book.chapters.keys().copied().collect())
@@ -302,23 +306,23 @@ fn refresh_cgs(world: &mut World, player: Entity) {
         if !opening(world, chapter) {
             continue;
         }
+
         let cg_list = catch_up_cgs(world, player, chapter);
         let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
             continue;
         };
-        let notify = wire::CoopCgUpdateNotify {
-            cg_list,
-            ..Default::default()
-        };
+
+        let notify = wire::CoopCgUpdateNotify { cg_list, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
 
-/// Official `tryShowCoopCg`: the pictures this point shows, whether unlocked or not.
+/// The pictures this point shows, whether unlocked or not.
 fn show_cgs(world: &mut World, player: Entity, point: u32) {
     if find_point(world, player, point).is_none() {
         return;
     }
+
     let data = tables(world);
     let cg_list: Vec<u32> = data
         .quest()
@@ -329,15 +333,13 @@ fn show_cgs(world: &mut World, player: Entity, point: u32) {
     let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
         return;
     };
-    let notify = wire::CoopCgShowNotify {
-        cg_list,
-        ..Default::default()
-    };
+
+    let notify = wire::CoopCgShowNotify { cg_list, ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `checkPictureValid`: a known picture, the traveller's gender, then unlocked.
+/// A known picture, the traveller's gender, then unlocked.
 pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let row = data.quest().coop.cgs.get(cg).ok_or(Retcode::FAIL)?;
@@ -347,17 +349,22 @@ pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retco
     picture_fits(row.cg_type, born_male(world, player), unlocked)
 }
 
-/// `checkPictureValid` past its row; a player without a born avatar fits neither gender.
+/// The picture check past its row.
+///
+/// A player without a born avatar fits neither gender.
 fn picture_fits(cg_type: CoopCgType, male: Option<bool>, unlocked: bool) -> Result<(), Retcode> {
     let fits = match cg_type {
         CoopCgType::Male => male == Some(true),
         CoopCgType::Female => male == Some(false),
         CoopCgType::None | CoopCgType::Unknown => true,
     };
+
     if !fits {
         return Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR);
     }
+
     let locked = Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK;
+
     unlocked.then_some(()).ok_or(locked)
 }
 
@@ -378,7 +385,6 @@ fn reward_state(
     }
 }
 
-/// Official `fillInOpeningProtoChapter`.
 fn opening_proto(world: &World, row: &CoopChapterRow, reasons: Vec<u32>) -> wire::CoopChapter {
     use wire::coop_chapter::State;
 
@@ -387,6 +393,7 @@ fn opening_proto(world: &World, row: &CoopChapterRow, reasons: Vec<u32>) -> wire
     } else {
         State::COND_NOT_MEET
     };
+
     wire::CoopChapter {
         id: row.id,
         state,
@@ -402,9 +409,11 @@ fn opening_locks(world: &World, player: Entity) -> Vec<(u32, Vec<u32>)> {
     let Some(book) = book(world, player) else {
         return Vec::new();
     };
+
     let rows = data.quest().coop.chapters.iter();
     let waiting = rows.filter(|row| !book.chapters.contains_key(&row.id));
     let open = waiting.filter(|row| has_passed(world, &row.begin_time_str));
+
     open.map(|row| (row.id, lock_reasons(world, player, &row.unlock_cond)))
         .collect()
 }
@@ -417,9 +426,11 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     for chapter in unlocked {
         catch_up_cgs(world, player, chapter);
     }
+
     let (Some(uid), Some(book)) = (uid(world, player), book(world, player)) else {
         return;
     };
+
     let data = tables(world);
     let locks = opening_locks(world, player);
     let unlocked = book
@@ -430,6 +441,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         let row = data.quest().coop.chapters.get(*id)?;
         Some(opening_proto(world, row, reasons.clone()))
     });
+
     let notify = wire::CoopDataNotify {
         chapter_list: unlocked.chain(opening).collect(),
         viewed_chapter_list: book.viewed.iter().copied().collect(),
@@ -437,17 +449,17 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         is_have_progress: book.main.is_some(),
         ..Default::default()
     };
+
     let main = book.main.as_ref().map(main_proto);
 
     world
         .entity_mut(player)
         .insert(SentLocks(locks.into_iter().collect()));
     send(world, Recipient::Player(uid), notify);
+
     if let Some(main) = main {
-        let update = wire::MainCoopUpdateNotify {
-            main_coop_list: vec![main],
-            ..Default::default()
-        };
+        let update =
+            wire::MainCoopUpdateNotify { main_coop_list: vec![main], ..Default::default() };
         send(world, Recipient::Player(uid), update);
     }
 }
@@ -464,25 +476,24 @@ fn main_proto(main: &MainCoop) -> wire::MainCoop {
     }
 }
 
-/// Official `notifyMainCoop`: the running coop, when there is one.
+/// The running coop, when there is one.
 fn notify_main(world: &mut World, player: Entity) {
     let main = book(world, player).and_then(|book| book.main.as_ref());
     let (Some(uid), Some(main)) = (audience(world, player), main.map(main_proto)) else {
         return;
     };
-    let notify = wire::MainCoopUpdateNotify {
-        main_coop_list: vec![main],
-        ..Default::default()
-    };
+
+    let notify = wire::MainCoopUpdateNotify { main_coop_list: vec![main], ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `refreshChapterConds`: an opening chapter whose lock reasons changed is resent.
+/// An opening chapter whose lock reasons changed is resent.
 pub(crate) fn refresh(world: &mut World, player: Entity) {
     if book(world, player).is_none() {
         return;
     }
+
     refresh_cgs(world, player);
     let locks = opening_locks(world, player);
     let sent = world.get::<SentLocks>(player).map(|sent| sent.0.clone());
@@ -504,18 +515,17 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(uid) = audience(world, player).filter(|_| !chapter_list.is_empty()) else {
         return;
     };
-    let notify = wire::CoopChapterUpdateNotify {
-        chapter_list,
-        ..Default::default()
-    };
+
+    let notify = wire::CoopChapterUpdateNotify { chapter_list, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `initStartCoopPointConfig`; false without a config or with a default confidence of 0.
+/// False without a config or with a default confidence of 0.
 pub(crate) fn init_start(main: &mut MainCoop, config: Option<&MainCoopConfig>) -> bool {
     let Some(config) = config.filter(|config| config.default_confidence != 0) else {
         return false;
     };
+
     main.self_confidence = config.default_confidence;
     for (&key, var) in &config.temp_vars {
         main.temp_vars.insert(key, var.value);
@@ -524,19 +534,15 @@ pub(crate) fn init_start(main: &mut MainCoop, config: Option<&MainCoopConfig>) -
     true
 }
 
-/// Official `CoopChapter::initWhenCreate`: every point unstarted but the start point.
+/// Every point unstarted but the start point.
 fn new_chapter(coop: &CoopTables, chapter: u32) -> Option<CoopChapter> {
     let fresh = |row: &CoopPointRow| {
-        let start = MainCoop {
-            id: chapter,
-            ..MainCoop::default()
-        };
-        let point = CoopPoint {
-            state: PointState::Unstarted,
-            start,
-        };
+        let start = MainCoop { id: chapter, ..MainCoop::default() };
+        let point = CoopPoint { state: PointState::Unstarted, start };
+
         (row.id, point)
     };
+
     let mut points: BTreeMap<u32, CoopPoint> = coop.chapter_points(chapter).map(fresh).collect();
     if points.is_empty() {
         return None;
@@ -548,17 +554,15 @@ fn new_chapter(coop: &CoopTables, chapter: u32) -> Option<CoopChapter> {
         return None;
     }
 
-    Some(CoopChapter {
-        points,
-        ..CoopChapter::default()
-    })
+    Some(CoopChapter { points, ..CoopChapter::default() })
 }
 
-/// Official `unlockCoopChapter`.
+/// Unlocks a coop chapter and pays its open material.
 pub fn unlock_chapter(world: &mut World, player: Entity, chapter: u32) -> Result<(), Retcode> {
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
     }
+
     let unlocked = book(world, player).is_none_or(|book| book.chapters.contains_key(&chapter));
     let data = tables(world);
     let row = data
@@ -570,16 +574,20 @@ pub fn unlock_chapter(world: &mut World, player: Entity, chapter: u32) -> Result
     if unlocked {
         return Err(Retcode::FAIL);
     }
+
     if !lock_reasons(world, player, &row.unlock_cond).is_empty() {
         return Err(Retcode::COOP_COND_NOT_MEET);
     }
+
     if row.open_material_id.0 == 0 || row.open_material_num == 0 {
         return Err(Retcode::FAIL);
     }
+
     let cost = Cost(vec![ItemCount {
         item: row.open_material_id,
         count: row.open_material_num,
     }]);
+
     let reason = ActionReasonType::UNLOCK_COOP_CHAPTER;
     let token = check_cost(world, player, &cost, reason).map_err(|code| Retcode(code.0))?;
     let Some(state) = new_chapter(&data.quest().coop, chapter) else {
@@ -590,13 +598,14 @@ pub fn unlock_chapter(world: &mut World, player: Entity, chapter: u32) -> Result
     if let Some(mut book) = world.get_mut::<CoopBook>(player) {
         book.chapters.insert(chapter, state);
     }
+
     pay(world, token);
     notify_chapter(world, player, chapter);
+
     Ok(())
 }
 
-/// Official `startCoopPoint` and `internalStartCoopPoint`: the started coop, and whether the
-/// point is a start point.
+/// The started coop, and whether the point is a start point.
 pub fn start_point(
     world: &mut World,
     player: Entity,
@@ -605,23 +614,28 @@ pub fn start_point(
     if WorldFacts::of(world, player).in_mp() {
         return Err(Retcode::FAIL);
     }
+
     let data = tables(world);
     let row = data.quest().coop.points.get(point).ok_or(Retcode::FAIL)?;
     let chapter = row.chapter_id;
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
     }
+
     if book(world, player).is_none_or(|book| book.point == point) {
         return Err(Retcode::FAIL);
     }
+
     let state = find_point(world, player, point).ok_or(Retcode::FAIL)?;
     if state.state == PointState::Unstarted {
         return Err(Retcode::COOP_POINT_LOCKED);
     }
+
     let quest = row.accept_quest;
     if data.quest().subs.get(quest).is_none() {
         return Err(Retcode::FAIL);
     }
+
     let mut main = state.start.clone();
     main.status = MainCoopStatus::Running;
     let is_start = row.point_type == CoopPointType::Start;
@@ -629,12 +643,14 @@ pub fn start_point(
     if book(world, player).is_some_and(|book| book.main.is_some()) {
         clear_progress(world, player);
     }
+
     cancel_series(world, player, chapter);
     if let Some(mut book) = world.get_mut::<CoopBook>(player) {
         book.point = point;
         book.main = Some(main.clone());
         book.snapshots.clear();
     }
+
     notify_main(world, player);
     if is_start {
         accept_by_cond(world, player, QuestCondType::MainCoopStart, None);
@@ -646,46 +662,20 @@ pub fn start_point(
         };
         push(world, player, accept);
     }
+
     notify_progress(world, player);
 
     Ok((main_proto(&main), is_start))
 }
 
-/// Official `saveMainCoop`; the coop's save points after it.
+/// The coop's save points after it.
 pub fn save_main_coop(
     world: &mut World,
     player: Entity,
     req: &wire::SaveMainCoopReq,
 ) -> Result<Vec<u32>, Retcode> {
     let data = tables(world);
-    let coop = &data.quest().coop;
-    let config = coop.configs.get(&req.id);
-    let listed = |point| config.is_some_and(|config| config.save_points.contains_key(&point));
-    if !listed(req.save_point_id) {
-        return Err(Retcode::FAIL);
-    }
-    if WorldFacts::of(world, player).in_mp() {
-        return Err(Retcode::FAIL);
-    }
-    let book = book(world, player).ok_or(Retcode::FAIL)?;
-    if !book.chapters.contains_key(&req.id) || point_chapter(coop, book.point) != req.id {
-        return Err(Retcode::FAIL);
-    }
-    if !opening(world, req.id) {
-        return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
-    }
-    let main = book.main.as_ref().filter(|main| main.id == req.id);
-    let main = main.ok_or(Retcode::FAIL)?;
-    if main.save_points.contains(&req.save_point_id) {
-        return Err(Retcode::FAIL);
-    }
-    if !main.save_points.iter().all(|&point| listed(point)) {
-        return Err(Retcode::FAIL);
-    }
-    let max = config.map_or(0, |config| config.max_confidence);
-    if req.self_confidence > max {
-        return Err(Retcode::FAIL);
-    }
+    check_save(world, player, &data.quest().coop, req)?;
 
     let temp_vars: BTreeMap<u32, i32> = req.temp_var_map.iter().map(|(&k, &v)| (k, v)).collect();
     let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
@@ -698,32 +688,69 @@ pub fn save_main_coop(
 
     if let Some(uid) = uid(world, player) {
         for (key, value) in temp_vars {
-            let set = MainCoopVarSet {
-                uid,
-                coop_id: req.id,
-                key,
-                value,
-            };
+            let set = MainCoopVarSet { uid, coop_id: req.id, key, value };
             emit(world, set);
         }
     }
+
     notify_main(world, player);
     reached(world, player, req.id, req.save_point_id);
+
     Ok(save_points)
 }
 
-/// Official `triggerSaveMainCoop`, then `MainCoopSavePointEvent` for the quests.
+/// Refuses a save of a point the running coop may not reach or a confidence it may not hold.
+fn check_save(
+    world: &World,
+    player: Entity,
+    coop: &CoopTables,
+    req: &wire::SaveMainCoopReq,
+) -> Result<(), Retcode> {
+    let config = coop.configs.get(&req.id);
+    let listed = |point| config.is_some_and(|config| config.save_points.contains_key(&point));
+    if !listed(req.save_point_id) {
+        return Err(Retcode::FAIL);
+    }
+
+    if WorldFacts::of(world, player).in_mp() {
+        return Err(Retcode::FAIL);
+    }
+
+    let book = book(world, player).ok_or(Retcode::FAIL)?;
+    if !book.chapters.contains_key(&req.id) || point_chapter(coop, book.point) != req.id {
+        return Err(Retcode::FAIL);
+    }
+
+    if !opening(world, req.id) {
+        return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
+    }
+
+    let main = book.main.as_ref().filter(|main| main.id == req.id);
+    let main = main.ok_or(Retcode::FAIL)?;
+    if main.save_points.contains(&req.save_point_id) {
+        return Err(Retcode::FAIL);
+    }
+
+    if !main.save_points.iter().all(|&point| listed(point)) {
+        return Err(Retcode::FAIL);
+    }
+
+    let max = config.map_or(0, |config| config.max_confidence);
+    if req.self_confidence > max {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// Saves the coop, then raises `MainCoopSavePointEvent` for the quests.
 fn reached(world: &mut World, player: Entity, coop: u32, point: u32) {
     let main = book(world, player).and_then(|book| book.main.as_ref());
     let save_points = main
         .map(|main| main.save_points.clone())
         .unwrap_or_default();
     if let Some(uid) = uid(world, player) {
-        let saved = MainCoopSaved {
-            uid,
-            coop_id: coop,
-            save_points,
-        };
+        let saved = MainCoopSaved { uid, coop_id: coop, save_points };
         emit(world, saved);
     }
 
@@ -731,17 +758,17 @@ fn reached(world: &mut World, player: Entity, coop: u32, point: u32) {
     accept_by_cond(world, player, QuestCondType::MainCoopEnterSavePoint, None);
 }
 
-/// Official `canFinishMainCoopInCurProgress`: an end point, when one is configured, must follow
-/// the current point.
+/// An end point, when one is configured, must follow the current point.
 fn can_finish(world: &World, player: Entity, coop: &CoopTables, id: u32, ending: u32) -> bool {
     let Some(end) = coop.end_point(id, ending) else {
         return true;
     };
     let current = book(world, player).map_or(0, |book| book.point);
+
     find_point(world, player, end).is_some() && coop.is_edge(current, end)
 }
 
-/// Official `finishMainCoop`.
+/// Finishes the running main coop at `ending`, when its point and chapter allow.
 pub fn finish_main_coop(
     world: &mut World,
     player: Entity,
@@ -750,27 +777,7 @@ pub fn finish_main_coop(
 ) -> Result<(), Retcode> {
     let data = tables(world);
     let coop = &data.quest().coop;
-    let book = book(world, player).ok_or(Retcode::FAIL)?;
-    if book.main.as_ref().is_none_or(|main| main.id != id) {
-        return Err(Retcode::FAIL);
-    }
-    let config = coop.configs.get(&id);
-    let is_end = config.and_then(|config| config.save_points.get(&ending));
-    if is_end != Some(&true) {
-        return Err(Retcode::FAIL);
-    }
-    if WorldFacts::of(world, player).in_mp() {
-        return Err(Retcode::FAIL);
-    }
-    if !book.chapters.contains_key(&id) || point_chapter(coop, book.point) != id {
-        return Err(Retcode::FAIL);
-    }
-    if !opening(world, id) {
-        return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
-    }
-    if !can_finish(world, player, coop, id, ending) {
-        return Err(Retcode::FAIL);
-    }
+    check_finish(world, player, coop, id, ending)?;
 
     let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
     if ending != 0
@@ -778,6 +785,7 @@ pub fn finish_main_coop(
     {
         *chapter.seen_endings.entry(ending).or_default() += 1;
     }
+
     if let Some(main) = book.main.as_mut() {
         main.save_points.push(ending);
         main.status = MainCoopStatus::Finished;
@@ -789,29 +797,71 @@ pub fn finish_main_coop(
         finish_point(world, player, end);
         show_cgs(world, player, end);
     }
+
     clear_progress(world, player);
     notify_progress(world, player);
     notify_chapter(world, player, id);
+
     Ok(())
 }
 
-/// Official `onQuestFinish`'s `tryFinishCoopPoint`: the started, current point naming the quest.
+/// Refuses a finish at `ending` the running coop, its chapter or its end point do not allow.
+fn check_finish(
+    world: &World,
+    player: Entity,
+    coop: &CoopTables,
+    id: u32,
+    ending: u32,
+) -> Result<(), Retcode> {
+    let book = book(world, player).ok_or(Retcode::FAIL)?;
+    if book.main.as_ref().is_none_or(|main| main.id != id) {
+        return Err(Retcode::FAIL);
+    }
+
+    let config = coop.configs.get(&id);
+    let is_end = config.and_then(|config| config.save_points.get(&ending));
+    if is_end != Some(&true) {
+        return Err(Retcode::FAIL);
+    }
+
+    if WorldFacts::of(world, player).in_mp() {
+        return Err(Retcode::FAIL);
+    }
+
+    if !book.chapters.contains_key(&id) || point_chapter(coop, book.point) != id {
+        return Err(Retcode::FAIL);
+    }
+
+    if !opening(world, id) {
+        return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
+    }
+
+    if !can_finish(world, player, coop, id, ending) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// Finishes the started, current point naming the quest.
 pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestId) {
     let Some(point) = tables(world).quest().coop.point_of_end_quest(quest) else {
         return;
     };
+
     let state = find_point(world, player, point).map(|point| point.state);
     if state.is_none_or(|state| state == PointState::Unstarted) {
         debug!("coop point {point} is not started, quest {quest:?} finishes nothing");
         return;
     }
+
     if book(world, player).is_none_or(|book| book.point != point) {
         debug!("coop point {point} is not the current one, quest {quest:?} finishes nothing");
         return;
     }
 
     finish_point(world, player, point);
-    // Official shows them again for an already finished point too.
+    // The pictures show again for an already finished point too.
     show_cgs(world, player, point);
 }
 
@@ -823,9 +873,11 @@ pub(crate) fn enter_reached_point(world: &mut World, player: Entity, point: u32)
     if world.get::<CoopBook>(player).is_none() {
         world.entity_mut(player).insert(CoopBook::default());
     }
+
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let chapter_state = match book.chapters.entry(chapter) {
         Entry::Occupied(entry) => entry.into_mut(),
         Entry::Vacant(entry) => {
@@ -835,6 +887,7 @@ pub(crate) fn enter_reached_point(world: &mut World, player: Entity, point: u32)
             entry.insert(state)
         }
     };
+
     let reached = chapter_state.points.get_mut(&point);
     if let Some(reached) = reached.filter(|reached| reached.state == PointState::Unstarted) {
         reached.state = PointState::Started;
@@ -845,13 +898,14 @@ pub(crate) fn enter_reached_point(world: &mut World, player: Entity, point: u32)
     }
 }
 
-/// Official `canAcceptCoopPointNormalQuest`: a quest with coop points waits for one of them.
+/// A quest with coop points waits for one of them.
 pub(crate) fn can_accept_quest(world: &World, player: Entity, quest: QuestId) -> bool {
     let data = tables(world);
     let coop = &data.quest().coop;
     let Some(points) = coop.quest_points.get(&quest) else {
         return true;
     };
+
     let current = book(world, player).map_or(0, |book| book.point);
 
     match coop.point_of_accept_quest(quest) {
@@ -860,7 +914,7 @@ pub(crate) fn can_accept_quest(world: &World, player: Entity, quest: QuestId) ->
     }
 }
 
-/// Official `onQuestStart`'s `processCoopQuestStart`.
+/// Starts the coop point a quest belongs to.
 pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let coop = &data.quest().coop;
@@ -872,6 +926,7 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
     let Some(points) = coop.quest_points.get(&quest).filter(|_| rewind) else {
         return;
     };
+
     let Some(current) = book(world, player)
         .filter(|book| book.main.is_some())
         .map(|book| book.point)
@@ -888,10 +943,12 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
         }
         return;
     };
+
     if point == current {
         restore_or_snapshot(world, player, quest);
         return;
     }
+
     if !coop.is_edge(current, point) || find_point(world, player, point).is_none() {
         warn!("coop point {current} has no edge to {point}, quest {quest} moves nothing");
         return;
@@ -902,18 +959,21 @@ pub(crate) fn on_quest_started(world: &mut World, player: Entity, quest: QuestId
         let running = book.main.clone().unwrap_or_default();
         book.snapshots = BTreeMap::from([(quest, running)]);
     }
+
     remove_point_quests(world, player, &coop.quests_of_point(current));
 }
 
-/// Official `processCoopQuestStart`'s own-point arm: a held snapshot comes back, else one is taken.
+/// The own-point arm: a held snapshot comes back, else one is taken.
 fn restore_or_snapshot(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let Some(running) = book.main.clone() else {
         return;
     };
+
     let Some(snapshot) = book.snapshots.get(&quest).cloned() else {
         book.snapshots.insert(quest, running);
         return;
@@ -925,12 +985,13 @@ fn restore_or_snapshot(world: &mut World, player: Entity, quest: QuestId) {
             .and_then(|config| config.temp_vars.get(&var))
             .is_some_and(|var| var.is_coop_var)
     };
+
     book.main = Some(restored(&running, &snapshot, is_coop_var));
 
     notify_main(world, player);
 }
 
-/// Official `updateCurMainCoop`: the snapshot over the running coop, its coop vars kept.
+/// The snapshot over the running coop, its coop vars kept.
 fn restored(
     running: &MainCoop,
     snapshot: &MainCoop,
@@ -948,24 +1009,23 @@ fn restored(
         }
     }
 
-    MainCoop {
-        temp_vars,
-        ..snapshot.clone()
-    }
+    MainCoop { temp_vars, ..snapshot.clone() }
 }
 
-/// Official `onRollbackRemoveQuest`: the steps after the target lose their snapshots.
+/// The steps after the target lose their snapshots.
 pub(crate) fn on_rollback(world: &mut World, player: Entity, main: MainQuestId, to: QuestId) {
     let data = tables(world);
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let holds = book.point != 0 && book.main.is_some() && book.snapshots.contains_key(&to);
     if !holds {
         return;
     }
 
     let later = data.quest().subs_of(main).iter().rev();
+
     for quest in later.take_while(|&&quest| quest != to) {
         book.snapshots.remove(quest);
     }
@@ -989,6 +1049,7 @@ pub(crate) fn repair_point(world: &mut World, player: Entity) {
         path.push(next);
         point = next;
     }
+
     if point == saved {
         return;
     }
@@ -997,6 +1058,7 @@ pub(crate) fn repair_point(world: &mut World, player: Entity) {
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let running = book.main.clone().unwrap_or_default();
     for &step in &path[1..] {
         let chapter = point_chapter(&data.quest().coop, step);
@@ -1004,18 +1066,20 @@ pub(crate) fn repair_point(world: &mut World, player: Entity) {
             .chapters
             .get_mut(&chapter)
             .and_then(|chapter| chapter.points.get_mut(&step));
+
         if let Some(state) = state.filter(|state| state.state == PointState::Unstarted) {
             state.state = PointState::Started;
             state.start = running.clone();
         }
     }
+
     book.point = point;
     book.snapshots.clear();
 
     warn!("coop point {saved} was saved behind its quests, moved to {point}");
 }
 
-/// The post point whose start quest has run, the move official made when it started.
+/// The post point whose start quest has run, the move made when it started.
 fn ran_post_point(world: &World, player: Entity, point: u32) -> Option<u32> {
     let data = tables(world);
     let quests = data.quest();
@@ -1027,9 +1091,11 @@ fn ran_post_point(world: &World, player: Entity, point: u32) -> Option<u32> {
             let rewind = quests.subs.get(quest).is_some_and(|row| row.is_rewind);
             rewind && quests.coop.quest_points.contains_key(&quest)
         });
+
         let started = moves
             .and_then(|quest| book.quest(quest))
             .is_some_and(|live| live.state != QuestState::Unstarted);
+
         started && find_point(world, player, *next).is_some()
     };
 
@@ -1042,6 +1108,7 @@ fn enter_point(world: &mut World, player: Entity, point: u32) {
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let running = book.main.clone().unwrap_or_default();
     let Some(state) = book
         .chapters
@@ -1050,35 +1117,38 @@ fn enter_point(world: &mut World, player: Entity, point: u32) {
     else {
         return;
     };
+
     if state.state == PointState::Unstarted {
         state.state = PointState::Started;
     }
+
     state.start = running;
     let proto = point_proto(point, state);
     book.point = point;
 
     if let Some(uid) = audience(world, player) {
-        let notify = wire::CoopPointUpdateNotify {
-            coop_point: Some(proto),
-            ..Default::default()
-        };
+        let notify = wire::CoopPointUpdateNotify { coop_point: Some(proto), ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     notify_progress(world, player);
 }
 
-/// Official `tryRemoveCoopPointQuest`: the left point's quests go, their parent's record too.
+/// The left point's quests go, their parent's record too.
 fn remove_point_quests(world: &mut World, player: Entity, quests: &[QuestId]) {
     let data = tables(world);
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
+
     let mut live = Vec::new();
     for &quest in quests {
         if book.quest(quest).is_some() {
             live.push(quest);
         }
+
         let main = data.quest().subs.get(quest).map(|row| row.main);
+
         if let Some(parent) = main.and_then(|main| book.parents.get_mut(&main)) {
             parent.children.remove(&quest);
         }
@@ -1089,6 +1159,7 @@ fn remove_point_quests(world: &mut World, player: Entity, quests: &[QuestId]) {
         tell: Tell::Client,
         kind: RemoveKind::Rollback,
     });
+
     push_all(world, player, removals);
 }
 
@@ -1098,6 +1169,7 @@ fn finish_point(world: &mut World, player: Entity, point: u32) {
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let chapters = &mut book.chapters;
     let state = chapters
         .get_mut(&chapter)
@@ -1105,20 +1177,19 @@ fn finish_point(world: &mut World, player: Entity, point: u32) {
     let Some(state) = state.filter(|state| state.state != PointState::Finished) else {
         return;
     };
+
     state.state = PointState::Finished;
     let proto = point_proto(point, state);
 
     if let Some(uid) = audience(world, player) {
-        let notify = wire::CoopPointUpdateNotify {
-            coop_point: Some(proto),
-            ..Default::default()
-        };
+        let notify = wire::CoopPointUpdateNotify { coop_point: Some(proto), ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     refresh(world, player);
 }
 
-/// Official `reloadChapterStartCoopPointConfig`: each start coop follows the current config.
+/// Each start coop follows the current config.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let data = tables(world);
     let coop = &data.quest().coop;
@@ -1132,35 +1203,40 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
             debug!("coop chapter {id}: its start point is not saved");
             continue;
         };
+
         if !init_start(&mut point.start, coop.configs.get(&id)) {
             debug!("coop chapter {id}: no start config to reload");
         }
     }
 }
 
-/// Official `cancelCookTask`: the progress goes, the chapter stays unlocked.
+/// The progress goes, the chapter stays unlocked.
 pub fn cancel_task(world: &mut World, player: Entity, chapter: u32) -> Result<(), Retcode> {
     if WorldFacts::of(world, player).in_mp() {
         return Err(Retcode::FAIL);
     }
+
     let unlocked = book(world, player).is_some_and(|book| book.chapters.contains_key(&chapter));
     if !unlocked {
         return Err(Retcode::FAIL);
     }
+
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
     }
 
     clear_progress(world, player);
     notify_progress(world, player);
+
     Ok(())
 }
 
-/// Official `clearCoopProgress`: the coop goes out `INVALID`, then its series' quests cancel.
+/// The coop goes out `INVALID`, then its series' quests cancel.
 fn clear_progress(world: &mut World, player: Entity) {
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
+
     let point = std::mem::take(&mut book.point);
     let main = book.main.take();
     book.snapshots.clear();
@@ -1177,13 +1253,15 @@ fn clear_progress(world: &mut World, player: Entity) {
         };
         send(world, Recipient::Player(uid), notify);
     }
+
     let chapters = BTreeSet::from([point_chapter, main_id]);
+
     for chapter in chapters.into_iter().filter(|&chapter| chapter != 0) {
         cancel_series(world, player, chapter);
     }
 }
 
-/// Official `clearCoopQuestSeries`: every live parent of the coop's quest series cancels.
+/// Every live parent of the coop's quest series cancels.
 fn cancel_series(world: &mut World, player: Entity, chapter: u32) {
     let data = tables(world);
     let Some(series) = data
@@ -1195,9 +1273,11 @@ fn cancel_series(world: &mut World, player: Entity, chapter: u32) {
     else {
         return;
     };
+
     if series == 0 {
         return;
     }
+
     let mains = data.quest().mains.iter().filter(|row| row.series == series);
 
     for main in mains {
@@ -1207,7 +1287,6 @@ fn cancel_series(world: &mut World, player: Entity, chapter: u32) {
     }
 }
 
-/// Official `notifyCoopProgress`.
 fn notify_progress(world: &mut World, player: Entity) {
     let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
         return;
@@ -1217,30 +1296,28 @@ fn notify_progress(world: &mut World, player: Entity) {
         is_have_progress: book.main.is_some(),
         ..Default::default()
     };
-
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyChapterUpdate`: an unlocked chapter only, else nothing.
+/// An unlocked chapter only, else nothing.
 fn notify_chapter(world: &mut World, player: Entity, chapter: u32) {
     catch_up_cgs(world, player, chapter);
     let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
         return;
     };
+
     let Some(unlocked) = book.chapters.get(&chapter) else {
         debug!("coop chapter {chapter} is not unlocked, no chapter update");
         return;
     };
+
     let proto = unlocked_proto(world, player, chapter, unlocked);
-    let notify = wire::CoopChapterUpdateNotify {
-        chapter_list: vec![proto],
-        ..Default::default()
-    };
+    let notify = wire::CoopChapterUpdateNotify { chapter_list: vec![proto], ..Default::default() };
 
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `takeCoopReward`: once per reward, from an unlocked chapter, its conds met.
+/// Once per reward, from an unlocked chapter, its conds met.
 pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(), Retcode> {
     let data = tables(world);
     let row = data.quest().coop.rewards.get(reward).ok_or(Retcode::FAIL)?;
@@ -1249,9 +1326,11 @@ pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(),
     if chapter.taken_rewards.contains(&reward) {
         return Err(Retcode::COOP_REWARD_HAS_TAKEN);
     }
+
     if !lock_reasons(world, player, &row.reward_cond).is_empty() {
         return Err(Retcode::COOP_COND_NOT_MEET);
     }
+
     let items = data
         .drops()
         .rewards
@@ -1267,23 +1346,27 @@ pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(),
     if check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     if let Some(mut book) = world.get_mut::<CoopBook>(player)
         && let Some(chapter) = book.chapters.get_mut(&row.chapter_id)
     {
         chapter.taken_rewards.insert(reward);
     }
+
     Ok(())
 }
 
-/// Official `setChapterViewed`.
+/// Marks a coop chapter as viewed, once.
 pub fn set_viewed(world: &mut World, player: Entity, chapter: u32) -> Result<(), Retcode> {
     if !opening(world, chapter) {
         return Err(Retcode::COOP_CHAPTER_NOT_OPEN);
     }
+
     let mut book = world.get_mut::<CoopBook>(player).ok_or(Retcode::FAIL)?;
     if !book.viewed.insert(chapter) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
@@ -1297,7 +1380,6 @@ fn param(cond: &QuestCond, index: usize) -> u32 {
     u32::try_from(value).unwrap_or(0)
 }
 
-/// Official `isMainCoopHasSavePoint`.
 fn has_save_point(world: &World, player: Entity, id: u32, point: u32) -> bool {
     let main = live(world, player, id);
     main.is_some_and(|main| main.save_points.contains(&point))
@@ -1312,7 +1394,9 @@ pub(crate) fn main_coop_enter_save_point(cx: &CondCx, cond: &QuestCond) -> bool 
     has_save_point(cx.world, cx.player, param(cond, 0), param(cond, 1))
 }
 
-/// The content's p0 and p1, the coop and its save point; official skips a content with fewer.
+/// The content's p0 and p1, the coop and its save point.
+///
+/// A content with fewer is skipped.
 fn save_point_params(content: &QuestContent) -> Option<(u32, u32)> {
     let [coop, point, ..] = content.params[..] else {
         return None;
@@ -1330,10 +1414,11 @@ pub(crate) fn main_coop_enter_save_point_content(
         return None;
     };
     let matches = save_point_params(content) == Some((coop, point));
+
     matches.then_some(Step::Set(1))
 }
 
-/// Official `Quest::initContentProgress`: already reached when the held coop has the save point.
+/// Already reached when the held coop has the save point.
 pub(crate) fn main_coop_enter_save_point_now(
     cx: &ContentCx,
     content: &QuestContent,
@@ -1354,7 +1439,9 @@ pub(crate) fn main_coop_enter_any_save_point(
     first_is(content, coop).then_some(Step::Add(1))
 }
 
-/// Official `tryFailMainCoop`: param 0 is the fail text; the series' running coop fails.
+/// Param 0 is the fail text.
+///
+/// The series' running coop fails.
 pub(crate) fn fail_maincoop(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let textmap_id = exec
         .params
@@ -1369,6 +1456,7 @@ pub(crate) fn fail_maincoop(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     let Some(coop) = data.quest().coop.main_of_series(series).map(|row| row.id) else {
         return Ok(());
     };
+
     let running =
         live(cx.world, cx.player, coop).is_some_and(|main| main.status == MainCoopStatus::Running);
     if !running {
@@ -1382,12 +1470,15 @@ pub(crate) fn fail_maincoop(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     let Some(uid) = audience(cx.world, cx.player) else {
         return Ok(());
     };
+
     let notify = wire::MainCoopFailNotify {
         chapter_id: coop,
         textmap_id: textmap_id.to_string(),
         ..Default::default()
     };
+
     send(cx.world, Recipient::Player(uid), notify);
+
     Ok(())
 }
 
@@ -1412,10 +1503,7 @@ pub(crate) fn on_start_point(
     ctx: &HandlerCtx,
     req: wire::StartCoopPointReq,
 ) -> wire::StartCoopPointRsp {
-    let mut rsp = wire::StartCoopPointRsp {
-        coop_point: req.coop_point,
-        ..Default::default()
-    };
+    let mut rsp = wire::StartCoopPointRsp { coop_point: req.coop_point, ..Default::default() };
     match start_point(world, ctx.player, req.coop_point) {
         Ok((main, is_start)) => {
             rsp.start_main_coop = Some(main);
@@ -1432,10 +1520,7 @@ pub(crate) fn on_save_main_coop(
     ctx: &HandlerCtx,
     req: wire::SaveMainCoopReq,
 ) -> wire::SaveMainCoopRsp {
-    let mut rsp = wire::SaveMainCoopRsp {
-        id: req.id,
-        ..Default::default()
-    };
+    let mut rsp = wire::SaveMainCoopRsp { id: req.id, ..Default::default() };
     match save_main_coop(world, ctx.player, &req) {
         Ok(save_points) => rsp.save_point_id_list = save_points,
         Err(code) => rsp.retcode = code.0,
@@ -1494,7 +1579,7 @@ pub(crate) fn on_set_viewed(
     }
 }
 
-/// Official `onSaveCoopDialogReq`: both ids echoed with 0; 3.4's `saveCoopDialog` stores nothing.
+/// Echoes both ids with 0, since 3.4 stores nothing here.
 pub(crate) fn on_save_dialog(
     _: &mut World,
     _: &HandlerCtx,
@@ -1516,29 +1601,30 @@ mod tests {
     use open_shen_types::ItemId;
 
     use super::*;
-    use crate::gate::Gate;
-    use crate::ops::AcceptSource;
-    use crate::state::{ParentQuestState, QuestState};
-    use crate::testing::{
-        COOP_CG, COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
-        COOP_LOOSE_ENDING, COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST,
-        COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_REWARD_ITEMS, COOP_SAVE, Harness,
-        MATERIAL, QUEST, REWARD_MORA, content, kinds, of, run_exec,
+    use crate::{
+        error::QuestError,
+        gate::Gate,
+        ops::AcceptSource,
+        state::{ParentQuestState, QuestState},
+        testing::{
+            COOP_CG, COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
+            COOP_LOOSE_ENDING, COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST,
+            COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_REWARD_ITEMS, COOP_SAVE,
+            Harness, MATERIAL, QUEST, REWARD_MORA, content, kinds, of, run_exec,
+        },
     };
 
     fn chapters(harness: &mut Harness) -> Vec<(u32, wire::coop_chapter::State, Vec<u32>)> {
         let data = harness.only_sent::<wire::CoopDataNotify>();
         let chapters = data.chapter_list.into_iter();
+
         chapters
             .map(|chapter| (chapter.id, chapter.state, chapter.lock_reason_list))
             .collect()
     }
 
     fn give_material(harness: &mut Harness) {
-        let items = [ItemCount {
-            item: MATERIAL,
-            count: 1,
-        }];
+        let items = [ItemCount { item: MATERIAL, count: 1 }];
         let reason = ActionReason::new(ActionReasonType::TAKE_COOP_REWARD);
         grant(&mut harness.world, harness.player, &items, reason);
     }
@@ -1569,6 +1655,7 @@ mod tests {
         harness.settle();
         harness.sent();
         harness.clear_events();
+
         harness
     }
 
@@ -1579,6 +1666,7 @@ mod tests {
         harness.settle();
         harness.sent();
         harness.clear_events();
+
         harness
     }
 
@@ -1639,6 +1727,7 @@ mod tests {
         notify_all(&mut harness.world, harness.player);
         let data = harness.only_sent::<wire::CoopDataNotify>();
         let mut chapters = data.chapter_list.into_iter();
+
         chapters.find(|chapter| chapter.id == COOP_CHAPTER).unwrap()
     }
 
@@ -1746,7 +1835,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unlock_refuses_in_official_order_then_pays_and_starts_the_chapter() {
+    fn an_unlock_refuses_in_check_order_then_pays_and_starts_the_chapter() {
         use wire::coop_point::State;
 
         let mut harness = Harness::with_live_quest();
@@ -1796,18 +1885,10 @@ mod tests {
             default_confidence: 3,
             max_confidence: 5,
             save_points: BTreeMap::new(),
-            temp_vars: BTreeMap::from([(
-                1,
-                CoopTempVar {
-                    is_coop_var: false,
-                    value: 2,
-                },
-            )]),
+            temp_vars: BTreeMap::from([(1, CoopTempVar { is_coop_var: false, value: 2 })]),
         };
-        let zero = MainCoopConfig {
-            default_confidence: 0,
-            ..config.clone()
-        };
+
+        let zero = MainCoopConfig { default_confidence: 0, ..config.clone() };
         let mut main = MainCoop {
             temp_vars: BTreeMap::from([(9, 9)]),
             ..MainCoop::default()
@@ -1821,7 +1902,7 @@ mod tests {
     }
 
     #[test]
-    fn a_point_start_refuses_in_official_order() {
+    fn a_point_start_refuses_in_check_order() {
         let mut harness = unlocked();
         let player = harness.player;
 
@@ -1899,7 +1980,7 @@ mod tests {
     }
 
     #[test]
-    fn a_save_refuses_in_official_order() {
+    fn a_save_refuses_in_check_order() {
         let mut harness = unlocked();
         let player = harness.player;
 
@@ -1956,6 +2037,7 @@ mod tests {
             main: COOP_MAIN,
             start_game_minutes: 0,
         };
+
         let entered = content(
             QuestContentType::MainCoopEnterSavePoint,
             &[i64::from(COOP_CHAPTER), i64::from(COOP_SAVE)],
@@ -1968,10 +2050,7 @@ mod tests {
             QuestContentType::MainCoopEnterAnySavePoint,
             &[i64::from(COOP_CHAPTER)],
         );
-        let event = ContentEvent::CoopSavePoint {
-            coop: COOP_CHAPTER,
-            point: 202,
-        };
+        let event = ContentEvent::CoopSavePoint { coop: COOP_CHAPTER, point: 202 };
 
         assert_eq!(main_coop_enter_save_point_now(&cx, &entered), Some(1));
         assert_eq!(main_coop_enter_save_point_now(&cx, &other), None);
@@ -2118,6 +2197,7 @@ mod tests {
             temp_vars: BTreeMap::from([(1, 11), (2, 20), (4, 41)]),
             ..snapshot
         };
+
         assert_eq!(restored, expected);
     }
 
@@ -2152,6 +2232,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
+
         let snapshot = coop_book(&harness).snapshots[&COOP_FOLLOW].clone();
         coop_book_mut(&mut harness).main = Some(coop_with(&[(1, 9)], 5));
         harness.sent();
@@ -2229,10 +2310,7 @@ mod tests {
 
         assert_eq!(before, [true, true, true]);
         assert_eq!(after, [false, true, true]);
-        assert!(matches!(
-            refused,
-            Err(crate::error::QuestError::CoopPoint(_))
-        ));
+        assert!(matches!(refused, Err(QuestError::CoopPoint(_))));
     }
 
     #[test]
@@ -2261,6 +2339,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         };
+
         harness.push(accept);
         coop_book_mut(&mut harness).point = COOP_POINT;
         set_point(&mut harness, COOP_MIDDLE, PointState::Unstarted);
@@ -2285,6 +2364,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
+
         let stale = coop_with(&[], 1);
         let mut book = coop_book_mut(&mut harness);
         book.point = COOP_POINT;
@@ -2301,10 +2381,7 @@ mod tests {
     #[test]
     fn the_point_and_end_conds_read_the_points() {
         let mut harness = unlocked();
-        let cond = |cond_type, args: &[u32]| CoopCond {
-            cond_type,
-            args: args.to_vec(),
-        };
+        let cond = |cond_type, args: &[u32]| CoopCond { cond_type, args: args.to_vec() };
         let point_done = cond(CoopCondType::CoopPointFinish, &[COOP_END]);
         let one_end = cond(CoopCondType::ChapterEndFinishCount, &[COOP_CHAPTER, 1]);
         let all_ends = cond(CoopCondType::ChapterEndAllFinish, &[COOP_CHAPTER]);
@@ -2363,10 +2440,8 @@ mod tests {
             quest: QUEST,
             main: COOP_MAIN,
         };
-        let cond = |params: &[i64]| QuestCond {
-            params: params.to_vec(),
-            ..QuestCond::default()
-        };
+
+        let cond = |params: &[i64]| QuestCond { params: params.to_vec(), ..QuestCond::default() };
         let chapter = i64::from(COOP_CHAPTER);
 
         assert!(main_coop_start(&cx, &cond(&[chapter])));
@@ -2408,6 +2483,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         running(&mut harness);
         unlock_directly(&mut harness, COOP_CHAPTER);
         harness.sent();
@@ -2489,6 +2565,7 @@ mod tests {
             history: [(COOP_REWARD_ITEMS, 1)].into(),
             ..RewardCounts::default()
         };
+
         harness.world.entity_mut(player).insert(granted);
         unlock_directly(&mut harness, COOP_CHAPTER);
 
@@ -2501,7 +2578,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_refuses_in_official_order_then_clears_the_progress() {
+    fn a_cancel_refuses_in_check_order_then_clears_the_progress() {
         let mut harness = Harness::new();
         let player = harness.player;
         running(&mut harness);

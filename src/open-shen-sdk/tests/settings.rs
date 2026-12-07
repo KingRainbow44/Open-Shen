@@ -30,6 +30,7 @@ async fn a_setting_put_is_listed_by_prefix() {
         (put.value.as_str(), put.updated_by.as_str()),
         (window, "console 1")
     );
+
     settings
         .put(&key("maintenance/eu"), "{}", "console 1", NOW)
         .await
@@ -38,6 +39,7 @@ async fn a_setting_put_is_listed_by_prefix() {
         .put(&key("other"), "1", "console 1", NOW)
         .await
         .unwrap();
+
     let listed: Vec<String> = settings
         .list("maintenance/")
         .await

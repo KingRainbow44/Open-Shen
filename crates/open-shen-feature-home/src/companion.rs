@@ -21,7 +21,7 @@ use crate::{send_to, watchers};
 pub struct Companions {
     pub talks: BTreeMap<AvatarId, BTreeSet<u32>>,
     pub finished_events: BTreeMap<AvatarId, BTreeSet<u32>>,
-    /// Official `reward_event_id_map_`, keyed by the event's `order` and served highest first.
+    /// Keyed by the event's `order` and served highest first.
     pub pending: BTreeMap<u32, RewardEvent>,
 }
 
@@ -41,7 +41,7 @@ fn companions_mut(world: &mut World, player: Entity) -> Mut<'_, Companions> {
     crate::part_mut(world, player)
 }
 
-/// Official `recordHomeAvatarTalkIdFinish`; the talk id is not checked against the npc row.
+/// The talk id is not checked against the npc row.
 pub fn talk(
     world: &mut World,
     player: Entity,
@@ -54,6 +54,7 @@ pub fn talk(
     {
         return Err(Retcode::HOME_AVATAR_NOT_SHOW);
     }
+
     let mut companions = companions_mut(world, player);
     let talks = companions.talks.entry(avatar_id).or_default();
     let new = talks.insert(talk_id);
@@ -61,10 +62,11 @@ pub fn talk(
     if new {
         watchers::talk_finished(world, player, avatar_id);
     }
+
     Ok(info)
 }
 
-/// Official `isEventCanReward`; 7.2 rows carry no level or friendship condition.
+/// 7.2 rows carry no level or friendship condition.
 fn can_reward(companions: &Companions, snapshot: &HomeSnapshot, row: &HomeEventRow) -> bool {
     let finished = companions.finished_events.get(&row.avatar_id);
     !finished.is_some_and(|finished| finished.contains(&row.event_id))
@@ -72,7 +74,7 @@ fn can_reward(companions: &Companions, snapshot: &HomeSnapshot, row: &HomeEventR
         && snapshot.shows_suite(row.suite_id)
 }
 
-/// Official `updateAllRewardEventIdMap` after a layout change; stale entries drop (agent).
+/// Rebuilds the reward map after a layout change, dropping stale entries.
 pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let events = &data.home().events;
@@ -85,10 +87,13 @@ pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
         let Some(row) = row.filter(|row| can_reward(&view, &snapshot, row)) else {
             return false;
         };
-        // Official rebuilds the map, so a moved or replaced suite carries its new guid.
+
+        // The map is rebuilt, so a moved or replaced suite carries its new guid.
         event.guid = snapshot.suite_guid(row.suite_id).unwrap_or(0);
+
         true
     });
+
     let rows = events
         .iter()
         .filter(|row| row.event_type == HomeEventType::Reward);
@@ -103,14 +108,16 @@ pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
             companions.pending.insert(row.order, event);
         }
     }
+
     if companions.pending == before {
         return;
     }
+
     world.entity_mut(player).insert(companions);
     notify_events(world, player, true);
 }
 
-/// Official `getEventReward`: only the head event pays, once.
+/// Only the head event pays, once.
 pub fn take_reward(
     world: &mut World,
     player: Entity,
@@ -123,16 +130,20 @@ pub fn take_reward(
     let Some(row) = row.filter(|row| can_reward(&companions, &snapshot, row)) else {
         return Err(Retcode::HOME_EVENT_COND_NOT_SATISFIED);
     };
+
     let Some((&order, head)) = companions.pending.iter().next_back() else {
         return Err(Retcode::FAIL);
     };
+
     if head.event_id != event_id {
         return Err(Retcode::FAIL);
     }
+
     let items = reward::items(&data, row.reward_id).map_err(|error| {
         warn!("home event {event_id} reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::HOME_EVENT_REWARD,
         ItemLimitType::HOME_EVENT_REWARD,
@@ -145,9 +156,11 @@ pub fn take_reward(
     if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     watchers::reward_taken(world, player, row.avatar_id);
     notify_events(world, player, false);
     notify_finished(world, player);
+
     Ok(items)
 }
 
@@ -162,7 +175,7 @@ fn event_info(row: &HomeEventRow, event: &RewardEvent) -> HomeAvatarRewardEventI
     }
 }
 
-/// Official `notifyHomeAvatarEventData`: the head event, then the rest.
+/// The head event, then the rest.
 fn notify_events(world: &mut World, player: Entity, is_event_trigger: bool) {
     let data = world.resource::<GameData>().0.clone();
     let events = &data.home().events;
@@ -179,10 +192,11 @@ fn notify_events(world: &mut World, player: Entity, is_event_trigger: bool) {
         is_event_trigger,
         ..HomeAvatarRewardEventNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
-/// Official `notifyHomeAvatarEventData`, sent again once the owner's home scene is ready.
+/// Sends the event data again once the owner's home scene is ready.
 pub fn notify_event_data(world: &mut World, player: Entity) {
     notify_events(world, player, false);
 }
@@ -204,7 +218,7 @@ fn talk_info(avatar_id: AvatarId, talks: &BTreeSet<u32>) -> HomeAvatarTalkFinish
     }
 }
 
-/// Official `HomeAvatar::notifyAllData`.
+/// Resends every companion's talks, events and finished state.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let talks = companions(world, player).talks;
     let notify = HomeAvatarTalkFinishInfoNotify {
@@ -214,6 +228,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
             .collect(),
         ..HomeAvatarTalkFinishInfoNotify::default()
     };
+
     send_to(world, player, notify);
     notify_events(world, player, false);
     notify_finished(world, player);
@@ -229,10 +244,7 @@ pub(crate) fn on_talk(
             avatar_talk_info: Some(info),
             ..HomeAvatarTalkRsp::default()
         },
-        Err(retcode) => HomeAvatarTalkRsp {
-            retcode: retcode.0,
-            ..HomeAvatarTalkRsp::default()
-        },
+        Err(retcode) => HomeAvatarTalkRsp { retcode: retcode.0, ..HomeAvatarTalkRsp::default() },
     }
 }
 
@@ -258,6 +270,7 @@ pub(crate) fn on_reward_get(
         }
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
@@ -354,6 +367,7 @@ mod tests {
             suites: vec![(SUITE, SUITE_GUID + 1)],
             ..ArrangementFacts::default()
         };
+
         snapshot::on_arrangement(&mut harness.world, harness.player, moved);
 
         let pending = companions(&harness.world, harness.player).pending;
@@ -369,7 +383,6 @@ mod tests {
     fn removing_the_suite_drops_its_pending_events() {
         let mut harness = Harness::new();
         arrange(&mut harness, vec![COMPANION], vec![SUITE]);
-
         arrange(&mut harness, vec![COMPANION], vec![]);
 
         assert!(

@@ -12,8 +12,8 @@ use std::time::Duration;
 use metrics::NoopRecorder;
 use open_shen_admin::{AdminConfig, TokenAuth};
 use open_shen_bootstrap::{
-    CommonConfig, ConfigDoc, ConfigError, Exit, LoggingConfig, RunMode, ServerArgs, ShutdownSignal,
-    block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
+    CommonConfig, ConfigDoc, ConfigError, Exit, LogGuard, LoggingConfig, RunMode, ServerArgs,
+    ShutdownSignal, block_on_and_stop, init_logging, install_metrics, log_config, parse_args, ping,
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
@@ -53,7 +53,9 @@ pub struct PlannedServer {
     pub stage: Stage,
 }
 
-/// What this build can start, in start order; each server's section is named after its kind.
+/// What this build can start, in start order.
+///
+/// Each server's section is named after its kind.
 const STARTABLE: [PlannedServer; 8] = [
     planned(ServiceKind::Node, Stage::Registry),
     planned(ServiceKind::Dbgate, Stage::Storage),
@@ -101,11 +103,13 @@ struct LoadedServer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Silence {
     StopStart,
-    /// The game answers once its pack is loaded; until it announces, node grants no login.
+    /// The game answers once its pack is loaded. Until it announces, node grants no login.
     KeepStarting,
 }
 
-/// Why the stages stopped starting; the server's own failure was logged as it ended.
+/// Why the stages stopped starting.
+///
+/// The server's own failure was logged as it ended.
 #[derive(Debug, PartialEq, Eq)]
 enum StartError {
     Silent(ServiceKind),
@@ -114,7 +118,9 @@ enum StartError {
 
 type ServerFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
 
-/// A server about to spawn; its `identity`'s ping gates the next stage.
+/// A server about to spawn.
+///
+/// Its `identity`'s ping gates the next stage.
 struct Starting {
     stage: Stage,
     identity: Identity,
@@ -163,10 +169,12 @@ pub fn main() -> ExitCode {
             },
         },
     };
+
     ExitCode::from(exit as u8)
 }
 
 async fn start(explicit: Option<&Path>) -> Exit {
+    // Step 1: Load the config and start logging.
     let mut doc = match ConfigDoc::load(explicit) {
         Ok(doc) => doc,
         Err(error) => {
@@ -174,20 +182,13 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
-    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
-        Ok(logging) => logging,
-        Err(error) => {
-            eprintln!("config: {error}");
-            return Exit::BadConfig;
-        }
-    };
-    let _logging = match init_logging(&logging) {
+
+    let _logging = match start_logging(&mut doc) {
         Ok(guard) => guard,
-        Err(error) => {
-            eprintln!("logging: {error}");
-            return Exit::BadConfig;
-        }
+        Err(exit) => return exit,
     };
+
+    // Step 2: Plan the servers and prepare their database folders.
     log_config(&doc);
     let (common, servers) = match configure(&mut doc) {
         Ok(configured) => configured,
@@ -196,15 +197,12 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::BadConfig;
         }
     };
-    for server in &servers {
-        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
-            continue;
-        };
-        if let Err(error) = std::fs::create_dir_all(&folder) {
-            error!("creating {}: {error}", folder.display());
-            return Exit::Failed;
-        }
+
+    if let Err(exit) = create_sqlite_folders(&servers) {
+        return exit;
     }
+
+    // Step 3: Install the metrics exporter and the signal handlers.
     let exporter = match install_metrics(&common.metrics, PROCESS, &common.server) {
         Ok(exporter) => exporter,
         Err(error) => {
@@ -212,6 +210,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     };
+
     let signal = match ShutdownSignal::install() {
         Ok(signal) => signal,
         Err(error) => {
@@ -219,6 +218,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             return Exit::Failed;
         }
     };
+
     let shutdown = signal.token();
     let metrics = exporter.map(|exporter| {
         tokio::spawn(async move {
@@ -227,22 +227,68 @@ async fn start(explicit: Option<&Path>) -> Exit {
             }
         })
     });
+
+    // Step 4: Run the servers until they stop.
     let budget = shutdown_budget(&common, &servers);
+    run_servers(servers, &common, &shutdown, budget, metrics).await
+}
+
+fn start_logging(doc: &mut ConfigDoc) -> Result<LogGuard, Exit> {
+    let logging = match doc.section_or_default::<LoggingConfig>("logging") {
+        Ok(logging) => logging,
+        Err(error) => {
+            eprintln!("config: {error}");
+            return Err(Exit::BadConfig);
+        }
+    };
+
+    init_logging(&logging).map_err(|error| {
+        eprintln!("logging: {error}");
+        Exit::BadConfig
+    })
+}
+
+fn create_sqlite_folders(servers: &[LoadedServer]) -> Result<(), Exit> {
+    for server in servers {
+        let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
+            continue;
+        };
+
+        if let Err(error) = std::fs::create_dir_all(&folder) {
+            error!("creating {}: {error}", folder.display());
+            return Err(Exit::Failed);
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_servers(
+    servers: Vec<LoadedServer>,
+    common: &CommonConfig,
+    shutdown: &CancellationToken,
+    budget: ShutdownBudget,
+    metrics: Option<tokio::task::JoinHandle<()>>,
+) -> Exit {
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
+
     let servers = servers
         .into_iter()
         .map(|server| starting(server, &bus, &common.broker))
         .collect();
-    let started = start_stages(&mut runner, &bus, &common.broker, servers, &shutdown).await;
+
+    let started = start_stages(&mut runner, &bus, &common.broker, servers, shutdown).await;
     let teardown = shutdown.child_token();
     if started.is_err() {
         teardown.cancel();
     }
+
     let outcome = runner.wait(teardown, budget).await;
     if let Some(metrics) = metrics {
         metrics.abort();
     }
+
     match outcome {
         RunOutcome::Clean if started.is_ok() => Exit::Clean,
         _ => Exit::Failed,
@@ -260,6 +306,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "required by the all-in-one".into(),
         });
     };
+
     if common.server.shutdown_timeout_ms == 0 {
         return Err(ConfigError::Invalid {
             path: "server".into(),
@@ -267,6 +314,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             detail: "0 would abort every stage at once".into(),
         });
     }
+
     default_databases(doc, &region)?;
     default_sdk_pack(doc)?;
     let planned = plan_servers(doc);
@@ -274,6 +322,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
         let sections: Vec<&str> = STARTABLE.iter().map(|server| server.kind.label()).collect();
         return Err(ConfigError::MissingSection(sections.join("] or [")));
     }
+
     let mut servers = Vec::new();
     for PlannedServer { kind, stage } in planned {
         servers.push(LoadedServer {
@@ -282,6 +331,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             config: load(doc, kind)?,
         });
     }
+
     merge_dispatch_into_sdk(&mut servers);
     let budget = shutdown_budget(&common, &servers);
     if !budget.world_reserve.is_zero() && budget.total <= budget.world_reserve {
@@ -294,6 +344,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             ),
         });
     }
+
     Ok((common, servers))
 }
 
@@ -314,7 +365,9 @@ fn shutdown_budget(common: &CommonConfig, servers: &[LoadedServer]) -> ShutdownB
     }
 }
 
-/// Servers whose section is present, in start order; warns when a login needs a missing one.
+/// Servers whose section is present, in start order.
+///
+/// Warns when a login needs a missing one.
 pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
     let planned: Vec<PlannedServer> = STARTABLE
         .into_iter()
@@ -328,6 +381,7 @@ pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
     if !missing.is_empty() {
         warn!("no {} running: a client cannot log in", missing.join(", "));
     }
+
     planned
 }
 
@@ -338,10 +392,12 @@ fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
             .iter()
             .position(|server| server.identity.kind == kind)
     };
+
     let (Some(sdk_at), Some(dispatch_at)) = (at(ServiceKind::Sdk), at(ServiceKind::Dispatch))
     else {
         return;
     };
+
     let dispatch = servers.remove(dispatch_at);
     let sdk = servers.remove(sdk_at);
     let (ServerConfig::Sdk(sdk_config), ServerConfig::Dispatch(dispatch_config)) =
@@ -349,12 +405,14 @@ fn merge_dispatch_into_sdk(servers: &mut Vec<LoadedServer>) {
     else {
         unreachable!("found by their kinds");
     };
+
     let merged = ServerConfig::SdkWithDispatch(sdk_config, dispatch.identity, dispatch_config);
     let server = LoadedServer {
         stage: sdk.stage,
         identity: sdk.identity,
         config: merged,
     };
+
     servers.insert(sdk_at, server);
 }
 
@@ -365,17 +423,20 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
     for backend in BROKER_BACKENDS {
         overridden |= doc.remove(backend)?.is_some();
     }
+
     if overridden {
         warn!(
             "broker.kind and its hub or nats table are ignored: the all-in-one runs every server \
              on its in-process broker"
         );
     }
+
     if doc.has("sdk") && doc.has("dispatch") && doc.has("sdk.http.listen") {
         let sdk: toml::Value = doc.section("sdk.http.listen")?;
         if !doc.has("dispatch.http.listen") {
             doc.set("dispatch.http.listen", sdk.clone())?;
         }
+
         let dispatch: toml::Value = doc.section("dispatch.http.listen")?;
         if dispatch != sdk {
             warn!(
@@ -383,6 +444,7 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
             );
         }
     }
+
     if doc.has("game") {
         let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
         let advertise = doc.remove("game.tunnel.advertise")?;
@@ -392,6 +454,7 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
             );
         }
     }
+
     Ok(())
 }
 
@@ -401,12 +464,14 @@ fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigE
         let url = format!("sqlite://{DATA_DIR}/region-{}.db", region.as_str());
         doc.set("dbgate.database.url", url)?;
     }
+
     if doc.has("sdk") && !doc.has("sdk.database.url") {
         doc.set(
             "sdk.database.url",
             format!("sqlite://{DATA_DIR}/accounts.db"),
         )?;
     }
+
     Ok(())
 }
 
@@ -418,6 +483,7 @@ fn default_sdk_pack(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
 
     let path: toml::Value = doc.section("resources.path")?;
     doc.set("sdk.pack_path", path)?;
+
     Ok(())
 }
 
@@ -437,9 +503,11 @@ fn sqlite_folder(url: &str) -> Option<PathBuf> {
     if file == ":memory:" || query.split('&').any(|pair| pair == "mode=memory") {
         return None;
     }
+
     // sqlx percent-decodes the file name, so `%20` is a space on disk.
     let file = percent_decode_str(file).decode_utf8().ok()?;
     let folder = Path::new(&*file).parent()?;
+
     (!folder.as_os_str().is_empty()).then(|| folder.to_path_buf())
 }
 
@@ -487,7 +555,9 @@ fn load_admin(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
     Ok(config)
 }
 
-/// Starts each stage once the one before answers its pings; a signal starts no further stage.
+/// Starts each stage once the one before answers its pings.
+///
+/// A signal starts no further stage.
 async fn start_stages(
     runner: &mut StageRunner,
     bus: &InProcessBus,
@@ -502,6 +572,7 @@ async fn start_stages(
         while let Some(next) = servers.next_if(|server| server.stage == stage) {
             group.push(next);
         }
+
         let identities: Vec<Identity> =
             group.iter().map(|server| server.identity.clone()).collect();
         for server in group {
@@ -509,6 +580,7 @@ async fn start_stages(
             info!("{} {id} starting", kind.label());
             runner.spawn(stage, kind, server.run);
         }
+
         for identity in identities {
             let answered = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
@@ -517,6 +589,7 @@ async fn start_stages(
                 }
                 answered = answers_ping(bus, broker, &identity, READY_TIMEOUT) => answered,
             };
+
             if answered {
                 continue;
             }
@@ -534,16 +607,13 @@ async fn start_stages(
             }
         }
     }
+
     Ok(())
 }
 
 /// Gives the server its own broker on `bus` and runs it inside its span.
 fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> Starting {
-    let LoadedServer {
-        stage,
-        identity,
-        config: server,
-    } = server;
+    let LoadedServer { stage, identity, config: server } = server;
     let (kind, id) = (identity.kind, identity.id.get());
     let broker = Broker::in_process(bus, identity.clone(), config);
     let dispatch_broker = match &server {
@@ -552,6 +622,7 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
         }
         _ => None,
     };
+
     let span = info_span!("server", kind = kind.label(), id);
     let run = move |token| -> ServerFuture {
         let run = async move {
@@ -570,11 +641,8 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
         };
         Box::pin(run.instrument(span))
     };
-    Starting {
-        stage,
-        identity,
-        run: Box::new(run),
-    }
+
+    Starting { stage, identity, run: Box::new(run) }
 }
 
 async fn run(
@@ -616,10 +684,12 @@ async fn answers_ping(
     if target.kind.is_global() {
         return true;
     }
+
     let prober = Identity {
         incarnation: Incarnation::random(),
         ..target.clone()
     };
+
     let prober = Broker::in_process(bus, prober, config);
     let deadline = Instant::now() + timeout;
     let answered = loop {
@@ -632,9 +702,11 @@ async fn answers_ping(
         }
         sleep(PING_RETRY.min(left)).await;
     };
+
     if let Err(error) = prober.close().await {
         warn!("broker close: {error}");
     }
+
     answered
 }
 
@@ -747,14 +819,12 @@ mod tests {
                     Fake::Silent => token.cancelled().await,
                     Fake::Fails => return Err("store unreachable".into()),
                 }
+
                 Ok(())
             })
         };
-        Starting {
-            stage,
-            identity,
-            run: Box::new(run),
-        }
+
+        Starting { stage, identity, run: Box::new(run) }
     }
 
     /// Every start since `from`, as offsets, in start order.
@@ -773,6 +843,7 @@ mod tests {
             total: Duration::from_secs(1),
             world_reserve: Duration::ZERO,
         };
+
         runner.wait(stopped, budget).await;
     }
 
@@ -962,6 +1033,7 @@ mod tests {
             kind: ServiceKind::Dbgate,
             error: "store unreachable".into(),
         };
+
         assert_eq!(ready, Err(ended));
         assert!(from.elapsed() < READY_TIMEOUT);
         assert_eq!(
@@ -1159,6 +1231,7 @@ mod tests {
         let ServerConfig::Admin(admin) = &servers[0].config else {
             panic!("admin planned alone");
         };
+
         assert!(admin.listen.ip().is_loopback() && admin.tls.is_none());
         assert_eq!(admin.tokens.len(), 1);
     }
@@ -1256,6 +1329,7 @@ mod tests {
         for (url, folder) in folders {
             assert_eq!(sqlite_folder(url), Some(PathBuf::from(folder)), "{url}");
         }
+
         let none = [
             "sqlite::memory:",
             "sqlite://:memory:",
@@ -1335,6 +1409,7 @@ mod tests {
             total: Duration::from_secs(90),
             world_reserve: Duration::from_secs(55),
         };
+
         assert_eq!(shutdown_budget(&common, &servers), budget);
 
         let mut gameless = doc("[server]\nregion = \"dev\"\n[node]\n");
@@ -1361,8 +1436,10 @@ mod tests {
                 ),
             ];
             let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+
             configure(&mut example).map(|_| ())
         };
+
         let error = budget("55000").expect_err("no room above the save drain");
         assert!(
             matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),

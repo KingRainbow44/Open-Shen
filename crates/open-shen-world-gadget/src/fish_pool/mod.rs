@@ -1,4 +1,4 @@
-//! Fish pools and their fish, official `FishPoolComp` and `MonsterFishComp`.
+//! Fish pools and their fish.
 
 mod angler;
 mod stock;
@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
+use open_shen_proto::Command;
 use open_shen_proto::game::{
     FishBattleResult, FishPoolInfo, SceneEntityInfo, SceneFishInfo, VisionType, scene_entity_info,
     scene_gadget_info, scene_monster_info,
 };
-use open_shen_resources::{ConstValues, FishStockType, ResourcePack};
+use open_shen_resources::{ConstValues, FishStockType, FishingZone, ResourcePack};
 use open_shen_types::{EntityId, ItemId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::CreatureHurt;
 use open_shen_world_group::consts::EventType;
@@ -37,7 +38,7 @@ const TICK_EVERY: Duration = Duration::from_secs(1);
 const STATE_EMPTY: u32 = 202;
 const FISHING: &str = "CONST_VALUE_FISHING";
 
-/// `CONST_VALUE_FISHING`; agent slot order, 3.4's getters are not in the sources.
+/// `CONST_VALUE_FISHING` in slot order, which is guessed: 3.4 has no getters for it.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FishingRules {
     pub shock_s: u32,
@@ -74,7 +75,7 @@ impl FishingRules {
     }
 }
 
-/// Official `FishState`, ordered as official compares it.
+/// Ordered as the states compare.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FishState {
     #[default]
@@ -86,7 +87,7 @@ pub enum FishState {
     End,
 }
 
-/// Official `FishStock`.
+/// How many fish a stock holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FishStock {
     pub gen_num: u32,
@@ -95,11 +96,12 @@ pub struct FishStock {
 }
 
 impl FishStock {
-    /// Official `getLeftNum`.
+    /// How many of `wanted` are left.
     fn left(self, wanted: u32) -> u32 {
         if self.max_num == 0 {
             return wanted;
         }
+
         wanted.min(self.max_num.saturating_sub(self.gen_num))
     }
 
@@ -108,18 +110,18 @@ impl FishStock {
     }
 }
 
-/// The saved half of a pool, official `GadgetFishPoolBin`.
+/// The saved half of a pool.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FishPoolSave {
     pub stocks: BTreeMap<FishStockType, FishStock>,
     pub today: u32,
     pub today_refreshed_s: u32,
-    /// Fish id to fish owed, official `cached_fish_map`.
+    /// Fish id to fish owed.
     pub cached: BTreeMap<u32, u32>,
 }
 
 impl FishPoolSave {
-    /// Official `isFishPoolEmpty`.
+    /// Whether the pool holds no fish.
     fn is_empty(&self) -> bool {
         self.cached.is_empty() && self.stocks.values().all(|stock| stock.spent())
     }
@@ -140,7 +142,7 @@ pub struct FishPool {
     anglers: BTreeMap<Uid, Angler>,
 }
 
-/// On each fish monster, official `MonsterFishComp`.
+/// On each fish monster.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fish {
     pub fish_id: u32,
@@ -190,7 +192,7 @@ impl Angler {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Enter {
-    /// Already angling at this pool, official's early 0.
+    /// Already angling at this pool.
     Angling,
     New(Entity),
 }
@@ -199,7 +201,7 @@ pub enum Enter {
 pub struct Cast {
     pub pos: Vec3,
     pub bait: ItemId,
-    /// The bobber the client made, official `rod_entity_id` of the cast.
+    /// The bobber the client made, the rod entity of the cast.
     pub bladder: EntityId,
 }
 
@@ -213,7 +215,7 @@ pub struct Catch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BattleEnd {
-    /// Not in the QTE: failed as `CANCEL`, official answers 0.
+    /// Not in the QTE: failed as `CANCEL`, answers 0.
     Cancelled,
     Hooked(Catch),
 }
@@ -225,7 +227,7 @@ pub struct BattleEnded {
     pub max_bonus_time: u32,
 }
 
-/// The pool's `dailyLimitNum` is reached, official `FISH_NO_REWARD_REASON_POOL_LIMIT`.
+/// The pool's `dailyLimitNum` is reached (`FISH_NO_REWARD_REASON_POOL_LIMIT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoolLimit;
 
@@ -235,7 +237,7 @@ pub enum Notify {
     Silent,
 }
 
-/// Every exit, so the seam restores the team this pool's enter swapped (official `recoverAvatar`).
+/// Every exit, so the seam restores the team this pool's enter swapped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnglerExited {
     pub uid: Uid,
@@ -245,13 +247,14 @@ pub struct AnglerExited {
 
 impl Event for AnglerExited {}
 
-/// `insert_kind` for type `FishPool`: official `initByConfig` needs the script's `fishing_id`.
+/// Attaches the pool for `insert_kind` on type `FishPool`, which needs the script's `fishing_id`.
 pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScript>) {
     let Some((pool_id, areas)) =
         script.and_then(|script| Some((script.fishing_id?, script.fishing_areas.clone())))
     else {
         return;
     };
+
     let saved = world
         .entity_mut(pool)
         .take::<SavedFishPool>()
@@ -265,6 +268,7 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
         fish: BTreeSet::new(),
         anglers: BTreeMap::new(),
     };
+
     world.entity_mut(pool).insert((held, saved));
 
     let now = now_s(world);
@@ -278,12 +282,13 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
         callback: tick,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("fish pool {pool_id} at {pool} never refreshes: {error}");
     }
 }
 
-/// The pool whose anglers hold `uid`, official `PlayerFishingComp::cur_fish_pool_wtr_`.
+/// The pool whose anglers hold `uid`.
 pub fn angling_pool(world: &World, uid: Uid) -> Option<Entity> {
     let mut pools = world.try_query::<(Entity, &FishPool)>()?;
     pools
@@ -292,7 +297,7 @@ pub fn angling_pool(world: &World, uid: Uid) -> Option<Entity> {
         .map(|(pool, _)| pool)
 }
 
-/// The fish monster's feature tags, which a bait's features and 061's watchers match.
+/// The fish monster's feature tags, which a bait's features and the watchers match.
 pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
     let group = data
         .monster()
@@ -302,7 +307,7 @@ pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
     data.ability().feature_tags.tags(group).to_vec()
 }
 
-/// Official `MonsterFishComp::doHurt`: hitting a fish scatters its pool.
+/// Scatters a fish's pool when the fish is hit.
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(pool) = world.get::<Fish>(hurt.target).map(|fish| fish.pool) else {
         return;
@@ -311,12 +316,12 @@ pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     disperse(world, pool, now);
 }
 
-/// `InfoHooks::player_leaving`, official `PlayerFishingComp::onLeaveScene` and `onDisconnect`.
+/// The player's fishing ends on leaving the scene or disconnecting.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     exit(world, player, Notify::Send);
 }
 
-/// `InfoHooks::leaving`: a pool takes its anglers and fish along, official `onBeforeLeaveScene`.
+/// A pool takes its anglers and fish along.
 pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
     if let Some(pool) = world.get::<Fish>(entity).map(|fish| fish.pool) {
         if let Some(mut held) = world.get_mut::<FishPool>(pool) {
@@ -324,12 +329,14 @@ pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
         }
         return;
     }
+
     let Some(uids) = world
         .get::<FishPool>(entity)
         .map(|held| held.anglers.keys().copied().collect::<Vec<Uid>>())
     else {
         return;
     };
+
     for uid in uids {
         exit_pool(world, entity, uid, Notify::Send);
     }
@@ -341,14 +348,16 @@ pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
     despawn_entities(world, &fish, MISS);
 }
 
-/// 039's `InfoHooks::entity`: a pool's `fish_pool_info`.
+/// Runs after the gadget's own info: a pool's `fish_pool_info`.
 pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(held) = world.get::<FishPool>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let pool = FishPoolInfo {
         pool_id: held.pool_id,
         fish_area_list: held.areas.clone(),
@@ -357,17 +366,20 @@ pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEnti
             .map_or(0, |save| save.today),
         ..FishPoolInfo::default()
     };
+
     gadget.content = Some(scene_gadget_info::Content::FishPoolInfo(pool));
 }
 
-/// 039's `InfoHooks::entity`: a fish's `fish_info`, official `MonsterFishComp::toClient`.
+/// Runs after the gadget's own info: a fish's `fish_info`.
 pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(fish) = world.get::<Fish>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Monster(monster)) = &mut info.entity else {
         return;
     };
+
     let fish_info = SceneFishInfo {
         fish_id: fish.fish_id,
         fish_pool_entity_id: world.get::<InScene>(fish.pool).map_or(0, |at| at.id.raw()),
@@ -378,6 +390,7 @@ pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInf
         last_shock_time: fish.last_shock_s,
         ..SceneFishInfo::default()
     };
+
     monster.content = Some(scene_monster_info::Content::FishInfo(fish_info));
 }
 
@@ -399,11 +412,12 @@ fn with_angler<R>(
     held.anglers.get_mut(&uid).map(change)
 }
 
-/// Fish of anglers at a bite or in the QTE, official `getOccupiedFish`.
+/// Fish of anglers at a bite or in the QTE.
 fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return BTreeSet::new();
     };
+
     held.anglers
         .values()
         .filter(|angler| matches!(angler.state, FishState::Bite | FishState::Qte))
@@ -411,7 +425,7 @@ fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
         .collect()
 }
 
-/// The pool's fish in the scene, in entity id order as official's map holds them.
+/// The pool's fish in the scene, in entity id order.
 fn live_fish(world: &World, pool: Entity) -> Vec<PoolFish> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return Vec::new();
@@ -450,10 +464,11 @@ fn set_pool_state(world: &mut World, pool: Entity, state: u32) {
     }
 }
 
-fn fishing_zone(world: &World, pool: Entity) -> Option<open_shen_resources::FishingZone> {
+fn fishing_zone(world: &World, pool: Entity) -> Option<FishingZone> {
     let gadget_id = world.get::<Gadget>(pool)?.gadget_id;
     let data = &world.resource::<GameData>().0;
     let json_name = &data.gadget().gadgets.get(gadget_id)?.json_name;
+
     data.gadget().configs.fishing_zone(json_name).copied()
 }
 
@@ -463,7 +478,7 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
         .map(|transform| transform.pos)
 }
 
-/// Official `getPlaneDistance`; a missing position is never in reach.
+/// A missing position is never in reach.
 fn plane_distance(world: &World, from: Entity, to: Entity) -> f32 {
     match (position(world, from), position(world, to)) {
         (Some(from), Some(to)) => from.xz().distance(to.xz()),
@@ -471,18 +486,11 @@ fn plane_distance(world: &World, from: Entity, to: Entity) -> f32 {
     }
 }
 
-fn send_scene<M: open_shen_proto::Command>(world: &mut World, pool: Entity, message: M) {
+fn send_scene<M: Command>(world: &mut World, pool: Entity, message: M) {
     let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) else {
         return;
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        message,
-    );
+    send(world, Recipient::Scene { scene, except: None }, message);
 }
 
 fn raise_pool_event(world: &mut World, pool: Entity, kind: EventType, evt: ScriptEvent) {
@@ -500,18 +508,9 @@ mod tests {
 
     #[test]
     fn a_stock_with_no_max_is_unlimited_and_a_spent_one_gives_nothing() {
-        let unlimited = FishStock {
-            gen_num: 50,
-            max_num: 0,
-        };
-        let capped = FishStock {
-            gen_num: 5,
-            max_num: 7,
-        };
-        let spent = FishStock {
-            gen_num: 7,
-            max_num: 7,
-        };
+        let unlimited = FishStock { gen_num: 50, max_num: 0 };
+        let capped = FishStock { gen_num: 5, max_num: 7 };
+        let spent = FishStock { gen_num: 7, max_num: 7 };
 
         assert_eq!(unlimited.left(4), 4);
         assert_eq!(capped.left(4), 2);
@@ -521,14 +520,12 @@ mod tests {
 
     #[test]
     fn a_pool_is_empty_only_with_nothing_owed_and_every_stock_spent() {
-        let spent = FishStock {
-            gen_num: 7,
-            max_num: 7,
-        };
+        let spent = FishStock { gen_num: 7, max_num: 7 };
         let mut save = FishPoolSave {
             stocks: BTreeMap::from([(FishStockType::Day, spent)]),
             ..FishPoolSave::default()
         };
+
         assert!(save.is_empty());
 
         save.cached.insert(1, 1);

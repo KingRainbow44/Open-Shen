@@ -5,7 +5,9 @@ use crate::ops::Operation;
 use crate::phase::Awaiting;
 use crate::state::Duel;
 
-/// Official `GCGMonsterController::onTick`; `None` plays the wait's default operation.
+/// The monster's choice per tick.
+///
+/// `None` plays the wait's default operation.
 pub(super) fn monster_choice(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -18,22 +20,17 @@ pub(super) fn monster_choice(
         Awaiting::DieSelect { .. } => None,
         _ => return None,
     };
+
     if let Some(skill) = attack {
-        return Some(Operation::Attack {
-            skill,
-            dice: Vec::new(),
-        });
+        return Some(Operation::Attack { skill, dice: Vec::new() });
     }
 
     let character = standby_with_usable_skill(duel, catalog, who)?;
 
-    Some(Operation::SelectOnStage {
-        character,
-        dice: Vec::new(),
-    })
+    Some(Operation::SelectOnStage { character, dice: Vec::new() })
 }
 
-/// Official `isAttackOpValid` over `card`'s intention: the first skill its energy covers.
+/// The first skill of `card`'s intention its energy covers.
 fn usable_skill(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -43,6 +40,7 @@ fn usable_skill(
     if !duel.can_attack(catalog, card) {
         return None;
     }
+
     let energy = duel.character(card)?.energy;
     let intended = duel.field(who).intentions.get(&card)?;
 
@@ -53,7 +51,7 @@ fn usable_skill(
     })
 }
 
-/// Official `findValidCardGuid`: the first backstage character with a usable intended skill.
+/// The first backstage character with a usable intended skill.
 fn standby_with_usable_skill(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -120,10 +118,7 @@ mod tests {
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::Attack {
-            skill: SkillId(11012),
-            dice: Vec::new(),
-        };
+        let expected = Operation::Attack { skill: SkillId(11012), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 
@@ -134,10 +129,7 @@ mod tests {
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::SelectOnStage {
-            character: slot(&duel, 2),
-            dice: Vec::new(),
-        };
+        let expected = Operation::SelectOnStage { character: slot(&duel, 2), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 
@@ -156,10 +148,8 @@ mod tests {
         let catalog = CardCatalog::for_tests().build();
         let rows: &[(usize, &[u32])] = &[(1, &[12011])];
         let mut setup: DuelSetup = setup();
-        setup.seats[Controller::B.index()].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 2,
-        }];
+        setup.seats[Controller::B.index()].reserve =
+            vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
         setup.seats[Controller::B.index()].intentions = rows
             .iter()
             .map(|(slot, skills)| PlannedIntention {
@@ -192,18 +182,12 @@ mod tests {
         let active = slot(&duel, 0);
         set_hp(&mut duel, active, 1);
         give_omni(&mut duel, Controller::A, 8);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let op = monster_decides(&duel, &catalog);
 
-        let expected = Operation::SelectOnStage {
-            character: slot(&duel, 2),
-            dice: Vec::new(),
-        };
+        let expected = Operation::SelectOnStage { character: slot(&duel, 2), dice: Vec::new() };
         assert_eq!(op, expected);
     }
 }

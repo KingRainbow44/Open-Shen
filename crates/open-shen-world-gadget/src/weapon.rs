@@ -19,7 +19,7 @@ use tracing::debug;
 use crate::ability::MEET;
 use crate::gadget::DIE;
 
-/// Official `AvatarWeaponGadget`: the field avatar's weapon, `ChildOf(holder)`, never saved.
+/// The field avatar's weapon, `ChildOf(holder)`, never saved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WeaponGadget {
     pub item: Entity,
@@ -80,11 +80,7 @@ fn wanted(world: &World, avatar: Entity) -> Option<Wanted> {
     let (_, uid) = owner_of(world, avatar)?;
 
     Some(Wanted {
-        weapon: WeaponGadget {
-            item,
-            gadget_id: row.gadget_id,
-            holder: avatar,
-        },
+        weapon: WeaponGadget { item, gadget_id: row.gadget_id, holder: avatar },
         scene: in_scene.scene,
         id: field.weapon_id,
         transform: world.get::<Transform>(avatar).copied().unwrap_or_default(),
@@ -97,11 +93,12 @@ fn matches_wanted(world: &World, entity: Entity, weapon: WeaponGadget) -> bool {
         return false;
     };
     let in_scene = world.get::<InScene>(entity);
+
     wanted.weapon == weapon
         && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
 }
 
-/// Official `leaveScene(VISION_DIE)`; hidden, so no viewer hears of it.
+/// Removes the weapon, hidden so no viewer hears of it.
 fn remove(world: &mut World, weapon: Entity) {
     if world.get::<InScene>(weapon).is_some() {
         despawn_entities(world, &[weapon], DIE);
@@ -110,7 +107,7 @@ fn remove(world: &mut World, weapon: Entity) {
     }
 }
 
-/// Hidden, as official `addGridlessEntity`, under the id 041 reserved with the avatar.
+/// Spawns the weapon hidden, under the id reserved with the avatar.
 fn spawn(world: &mut World, wanted: Wanted) {
     static REFUSED: AtomicU32 = AtomicU32::new(0);
 
@@ -126,6 +123,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
         authority: AuthorityRule::Owner(wanted.uid),
         id: SpawnId::Reserved(wanted.id),
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(weapon), spec)], MEET) {
         world.despawn(weapon);
         let count = REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
@@ -135,10 +133,12 @@ fn spawn(world: &mut World, wanted: Wanted) {
     }
 }
 
-/// Official `Creature`'s level until something sets one, and nothing sets a weapon's.
+/// A creature's level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// Official `WeaponGadget::init` for every weapon; props first, so ability modifiers act on them.
+/// Initialises every weapon.
+///
+/// Props first, so ability modifiers act on them.
 pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
     init_weapon_props(world, weapon, gadget_id, owner);
     init_gadget_abilities(world, weapon, gadget_id);
@@ -157,6 +157,7 @@ fn init_weapon_props(world: &mut World, weapon: Entity, gadget_id: GadgetId, own
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_proto::game::VisionType;
     use open_shen_proto::game::{AvatarEquipChangeNotify, SceneEntityAppearNotify};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ConfigAbility, ConfigEntity, EntityAbility, ResourcePack,
@@ -190,6 +191,7 @@ mod tests {
             weapons: Table::from_rows("WeaponExcelConfigData.json", rows.into()).unwrap(),
             ..WeaponTables::default()
         });
+
         pack
     }
 
@@ -205,6 +207,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let gadget = ConfigEntity {
             abilities: vec![EntityAbility {
                 ability_name: SWORD_ABILITY.to_owned(),
@@ -212,6 +215,7 @@ mod tests {
             }],
             ..ConfigEntity::default()
         };
+
         let tables = AbilityTables {
             configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
             gadgets: [("Weapon_Sword_Metal".to_owned(), gadget)].into(),
@@ -220,10 +224,13 @@ mod tests {
 
         let mut pack = two_weapon_pack();
         pack.set_ability(tables);
+
         pack
     }
 
-    /// As 041's `reserve_weapon_ids`; the harness's own weapon id shares the avatar's index.
+    /// Mirrors `reserve_weapon_ids`.
+    ///
+    /// The harness's own weapon id shares the avatar's index.
     fn reserve_weapon_id(world: &mut World, scene: Entity) -> EntityId {
         let mut alloc = world.get::<EntityIdAlloc>(scene).unwrap().clone();
         let id = alloc
@@ -234,6 +241,7 @@ mod tests {
             )
             .unwrap();
         world.entity_mut(scene).insert(alloc);
+
         id
     }
 
@@ -256,11 +264,7 @@ mod tests {
             harness.world.get_mut::<OnField>(avatar).unwrap().weapon_id = weapon_id;
             harness.sent::<SceneEntityAppearNotify>();
 
-            Self {
-                harness,
-                scene,
-                avatar,
-            }
+            Self { harness, scene, avatar }
         }
 
         fn item(&mut self, item_id: ItemId) -> Entity {
@@ -279,11 +283,9 @@ mod tests {
             self.harness
                 .world
                 .entity_mut(self.avatar)
-                .insert(Equipment {
-                    weapon: Some(item),
-                    ..Equipment::default()
-                });
+                .insert(Equipment { weapon: Some(item), ..Equipment::default() });
             self.harness.settle();
+
             item
         }
 
@@ -442,10 +444,9 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Reserved(fixture.weapon_id()),
         };
-        let meet = VisionContext {
-            kind: open_shen_proto::game::VisionType::MEET,
-            param: 0,
-        };
+
+        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
+
         spawn_entities(&mut fixture.harness.world, vec![(None, spec)], meet).unwrap();
 
         fixture.equip(SWORD);

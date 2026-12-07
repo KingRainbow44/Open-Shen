@@ -1,4 +1,4 @@
-//! Post-3.4 execs on player records with no system on main, and official `OPEN_BORED`.
+//! Post-3.4 execs on player records with no system on main, and `OPEN_BORED`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
@@ -34,24 +34,28 @@ pub(crate) fn unlock_events_item_of(
     Ok(())
 }
 
-/// No 7.2 row; an avatar id, whose team member the world makes current as a `ChangeAvatarReq`.
+/// No 7.2 row.
+///
+/// An avatar id, whose team member the world makes current as a `ChangeAvatarReq`.
 pub(super) fn change_current_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let change = ChangeCurrentAvatar {
         uid: cx.uid,
         avatar_id: AvatarId(ExecParams::of(exec).u32(0)?),
     };
-
     request(cx.world, change);
+
     Ok(())
 }
 
-/// No 7.2 row; agent pick: the quest checks of the exec's own parent quest.
+/// No 7.2 row.
+///
+/// Agent pick: the quest checks of the exec's own parent quest.
 pub(super) fn clear_quest_check_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     crate::check::clear(cx.world, cx.player, cx.main);
     Ok(())
 }
 
-/// Official `PlayerBoredComp::open(true)`; the bored play the switch enables is not built.
+/// The bored play the switch enables is not built.
 pub(super) fn open_bored(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     exec_state(cx.world, cx.player).bored_open = true;
     Ok(())
@@ -128,6 +132,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Honour,
         });
+
         let unlock = unlock_events_item;
 
         run_exec(&mut harness, QUEST, MAIN, unlock, &["4004", "10101"]).unwrap();
@@ -161,10 +166,7 @@ mod tests {
             &["lumine"],
         );
 
-        let change = ChangeCurrentAvatar {
-            uid: UID,
-            avatar_id: AvatarId(10000005),
-        };
+        let change = ChangeCurrentAvatar { uid: UID, avatar_id: AvatarId(10000005) };
         assert_eq!(harness.intents(), [format!("{change:?}")]);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
     }

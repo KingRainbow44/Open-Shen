@@ -20,7 +20,7 @@ pub(crate) const PAGE_FILE: &str = "gacha_details.html";
 const NO_PACK: &str = "Wish details are unavailable on this server.";
 const NO_BANNER: &str = "This wish is not available.";
 
-/// The client appends the history page's query too; only these are read.
+/// The client appends the history page's query too, and only these fields are read.
 #[derive(Deserialize)]
 pub struct DetailsQuery {
     #[serde(default)]
@@ -34,7 +34,9 @@ pub struct DetailsQuery {
     pub up4: String,
 }
 
-/// Up items a url carries; an empty list keeps the row's.
+/// Up items a url carries.
+///
+/// An empty list keeps the row's.
 struct UpOverrides {
     five: Vec<ItemId>,
     four: Vec<ItemId>,
@@ -51,7 +53,9 @@ impl UpOverrides {
     }
 }
 
-/// `GET /gacha/details`; needs no authkey, since nothing on it is the player's.
+/// `GET /gacha/details`.
+///
+/// Needs no authkey, since nothing on it is the player's.
 #[derive(Clone)]
 pub struct DetailsPage {
     pack: Option<Arc<ResourcePack>>,
@@ -61,10 +65,7 @@ pub struct DetailsPage {
 impl DetailsPage {
     /// `page` replaces the compiled-in template when given.
     pub fn new(pack: Option<Arc<ResourcePack>>, page: Option<&str>) -> Self {
-        Self {
-            pack,
-            page: page.unwrap_or(PAGE).into(),
-        }
+        Self { pack, page: page.unwrap_or(PAGE).into() }
     }
 
     pub fn router(self) -> Router {
@@ -91,6 +92,7 @@ pub(crate) fn item_ids(raw: &str) -> Vec<ItemId> {
         .next()
         .unwrap_or_default();
     let ids = listed.split(',').filter_map(|id| id.parse().ok());
+
     ids.map(ItemId).collect()
 }
 
@@ -134,6 +136,7 @@ fn rates(
         else {
             continue;
         };
+
         let (stars, base) = (stars(rarity), percent(base));
         // The up chance is in thousandths, as the 3.4 database held it.
         let (names, share) = match banner.up.iter().find(|up| up.rarity == rarity) {
@@ -143,10 +146,12 @@ fn rates(
             }
             None => (String::new(), String::new()),
         };
+
         rows.push(format!(
             "<tr><td>{stars}-Star</td><td>{base}</td><td>{names}</td><td>{share}</td></tr>"
         ));
     }
+
     rows.join("\n")
 }
 
@@ -176,6 +181,7 @@ fn items(pack: &ResourcePack, pool: &[GachaPoolRow], lang: Lang) -> String {
              <tbody>\n{rows}\n</tbody>\n</table>"
         ));
     }
+
     sections.join("\n")
 }
 
@@ -200,12 +206,14 @@ async fn details(
         five: item_ids(&query.up5),
         four: item_ids(&query.up4),
     };
+
     let page = render(
         &details.page,
         "",
         &rates(pack, banner, rule, &overrides, lang),
         &items(pack, pool, lang),
     );
+
     (StatusCode::OK, Html(page))
 }
 

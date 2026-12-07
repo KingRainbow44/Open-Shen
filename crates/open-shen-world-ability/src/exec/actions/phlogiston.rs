@@ -24,6 +24,7 @@ pub(super) fn change_phlogiston(
     };
 
     route_phlogiston(world, ctx, params.target_type, change);
+
     Ok(())
 }
 
@@ -40,10 +41,7 @@ mod tests {
     use crate::exec::testing::{Stage, action};
     use crate::testing::OWNER;
 
-    const SITE: LocalId = LocalId::AbilityAction {
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityAction { config: 0, action: 0 };
 
     fn change(cost_type: FrigidCostType, target_type: PhlogistonTarget) -> Site {
         let params = ChangePhlogistonActionParams {
@@ -61,6 +59,7 @@ mod tests {
         let avatar = stage.avatar;
         let id = stage.ability(avatar, vec![(SITE, site)], &[]);
         stage.invoke(avatar, id, SITE, None, AbilityData::default());
+
         stage.harness.events::<PhlogistonChanged>()
     }
 
@@ -75,6 +74,7 @@ mod tests {
             player: stage.harness.player(OWNER),
             change: PhlogistonChange::By(-16.0),
         };
+
         assert_eq!(changed, [spent]);
     }
 
@@ -107,10 +107,7 @@ mod tests {
         let id = stage.ability(vehicle, vec![(SITE, site)], &[]);
         stage.invoke(vehicle, id, SITE, None, AbilityData::default());
 
-        let spent = VehiclePhlogistonChanged {
-            vehicle,
-            change: PhlogistonChange::By(-16.0),
-        };
+        let spent = VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-16.0) };
         assert_eq!(stage.harness.events::<PhlogistonChanged>(), []);
         assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }

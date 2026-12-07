@@ -1,4 +1,4 @@
-//! Official `ElectroherculesBattleActivity`: its stages, their open state and the level start.
+//! Electrohercules Battle activity: stages, their open state and the level start.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -29,10 +29,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::ElectroherculesBattle)
 };
 
-/// Official `onPreStart` seeds each level's best as this: no finish yet.
+/// Seeds each level's best as this: no finish yet.
 const NO_FINISH_TIME: u32 = u32::MAX;
 
-/// Official `isGalleryStartOrSettleValid` before its world checks, which the seam runs.
+/// Whether a gallery start or settle is valid, before the world checks the seam runs.
 pub fn check_stage(world: &World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::ElectroherculesBattle)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -42,10 +42,12 @@ pub fn check_stage(world: &World, player: Entity, stage_id: u32) -> Result<(), R
     if record.is_none_or(|record| record.content_closed) {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     if !data.activity().electrohercules.stages.contains(stage_id) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let detail = read_detail::<ElectroherculesDetailBin>(world, player, activity);
     if !detail.is_some_and(|detail| is_stage_open(&detail, stage_id)) {
         return Err(Retcode::FAIL);
@@ -54,7 +56,7 @@ pub fn check_stage(world: &World, player: Entity, stage_id: u32) -> Result<(), R
     Ok(())
 }
 
-/// Official `findLevelConfigByStageAndDifficulty`, `FAIL` without a level.
+/// The level config by stage and difficulty, `FAIL` without a level.
 pub fn level_of(
     world: &World,
     stage_id: u32,
@@ -65,10 +67,11 @@ pub fn level_of(
         .activity()
         .electrohercules
         .level_of(stage_id, difficulty);
+
     level.cloned().ok_or(Retcode::FAIL)
 }
 
-/// Official `onGalleryElectroherculesBattleSettleEvent`; the seam passes its world check.
+/// The seam passes its world check.
 pub fn gallery_settled(
     world: &mut World,
     player: Entity,
@@ -77,6 +80,7 @@ pub fn gallery_settled(
     finish_time: u32,
     world_check: Result<(), Retcode>,
 ) {
+    // Step 1: Report the finish and drop a failed stage check.
     let kind = WatcherTriggerType::ElectroherculesBattleFinishLevel;
     watcher::report_with(world, player, kind, &level_id, finish_level_step);
 
@@ -84,35 +88,29 @@ pub fn gallery_settled(
     if let Err(retcode) = checked {
         return debug!("electrohercules stage {stage_id} settled: {retcode:?}");
     }
+
+    // Step 2: Check the level belongs to the stage.
     let Some((activity, _)) =
         opening_of_type(world, player, NewActivityType::ElectroherculesBattle)
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().electrohercules;
     let Some(level) = tables.levels.get(level_id) else {
         return debug!("electrohercules level {level_id} has no row");
     };
+
     let listed = tables.stages.get(stage_id);
     if !listed.is_some_and(|stage| stage.level_id_list.contains(&level_id)) {
         return debug!("electrohercules level {level_id} is not of stage {stage_id}");
     }
 
+    // Step 3: Record the best finish time.
     let mut detail =
         read_detail::<ElectroherculesDetailBin>(world, player, activity).unwrap_or_default();
-    let record = detail
-        .levels
-        .entry(level_id)
-        .or_insert_with(|| ElectroherculesLevelBin {
-            min_finish_time: NO_FINISH_TIME,
-            ..ElectroherculesLevelBin::default()
-        });
-    let is_new_record = finish_time < record.min_finish_time;
-    if is_new_record {
-        record.min_finish_time = finish_time;
-    }
-    record.is_finish = true;
+    let is_new_record = record_finish_time(&mut detail, level_id, finish_time);
     write_detail(world, player, activity, &detail);
 
     let notify = ElectroherculesBattleSettleNotify {
@@ -123,23 +121,45 @@ pub fn gallery_settled(
         is_new_record,
         ..ElectroherculesBattleSettleNotify::default()
     };
+
     send_to(world, player, notify);
     send_info(world, player, activity);
 }
 
-/// Official `ElectroherculesBattleFinishLevelWatcher`: `param[0]` the level.
+/// Books a finish time for a level, returning whether it beat the best.
+fn record_finish_time(detail: &mut ElectroherculesDetailBin, level_id: u32, time: u32) -> bool {
+    let record = detail
+        .levels
+        .entry(level_id)
+        .or_insert_with(|| ElectroherculesLevelBin {
+            min_finish_time: NO_FINISH_TIME,
+            ..ElectroherculesLevelBin::default()
+        });
+
+    let is_new_record = time < record.min_finish_time;
+    if is_new_record {
+        record.min_finish_time = time;
+    }
+
+    record.is_finish = true;
+
+    is_new_record
+}
+
+/// `param[0]` the level.
 fn finish_level_step(config: &WatcherConfig, &level_id: &u32) -> Option<Step> {
     (config.param(0) == Some(level_id)).then_some(Step::Add(1))
 }
 
-/// Official `execAction`'s `ELECTROHERCULES_BATTLE_OPEN_LEVEL`: one stage, then the info.
+/// `ELECTROHERCULES_BATTLE_OPEN_LEVEL`: one stage, then the info.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage_id: u32) {
     let Some(mut detail) = read_detail::<ElectroherculesDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().electrohercules;
-    // Official looks the param up as a level id before it finds the stage.
+    // The param is looked up as a level id before the stage is found.
     if !tables.levels.contains(stage_id) || !tables.stages.contains(stage_id) {
         return debug!("electrohercules {activity:?}: no stage {stage_id} to open");
     }
@@ -148,6 +168,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     if detail.open_stages.get(at) != Some(&stage_id) {
         detail.open_stages.insert(at, stage_id);
     }
+
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 }
@@ -157,6 +178,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ElectroherculesDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().electrohercules;
 
@@ -165,9 +187,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         let CondAction::OpenElectroherculesStage(stage_id) = action else {
             continue;
         };
+
         if !tables.levels.contains(stage_id) || !tables.stages.contains(stage_id) {
             continue;
         }
+
         if let Err(at) = detail.open_stages.binary_search(&stage_id) {
             detail.open_stages.insert(at, stage_id);
             changed = true;
@@ -183,7 +207,7 @@ fn is_stage_open(detail: &ElectroherculesDetailBin, stage_id: u32) -> bool {
     detail.open_stages.binary_search(&stage_id).is_ok()
 }
 
-/// Official `toClient`: every stage row with its levels and their records.
+/// Every stage row with its levels and their records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<ElectroherculesDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -207,7 +231,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     ))
 }
 
-/// A level never settled reads as official `onPreStart` seeds it.
+/// A level never settled reads as seeded: no finish yet.
 fn level_info(saved: &ElectroherculesDetailBin, level_id: u32) -> ElectroherculesBattleLevelInfo {
     let record = saved.levels.get(&level_id);
 
@@ -249,6 +273,7 @@ mod tests {
             watchers: vec![FINISH_WATCHER],
             ..NewActivityRow::default()
         });
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = "1".into();
@@ -261,6 +286,7 @@ mod tests {
             progress: 10,
             ..ActivityWatcherRow::default()
         });
+
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let stage = |id, level_id_list| ElectroherculesStageRow { id, level_id_list };
@@ -269,6 +295,7 @@ mod tests {
             gallery_id,
             level_difficulty: format!("ELECTROHERCULES_BATTLE_DIFFICULTY_{difficulty}"),
         };
+
         tables.electrohercules = ElectroherculesTables {
             stages: Table::from_rows("stages", vec![stage(1, vec![16]), stage(2, vec![1, 2])])
                 .unwrap(),
@@ -282,10 +309,12 @@ mod tests {
             )
             .unwrap(),
         };
+
         edit(&mut tables);
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -306,12 +335,15 @@ mod tests {
         else {
             panic!("no electrohercules detail");
         };
+
         let stages = detail.stage_info_list.iter().map(|stage| {
             let levels = stage.level_info_list.iter();
             assert!(levels.clone().all(|level| !level.is_finish));
             let levels = levels.map(|level| level.level_id).collect();
+
             (stage.stage_id, stage.is_stage_open, levels)
         });
+
         stages.collect()
     }
 
@@ -335,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stage_check_follows_officials_order() {
+    fn the_stage_checks_run_in_a_fixed_order() {
         let closed = Harness::new();
         let refused = check_stage(&closed.world, closed.player, 2);
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
@@ -376,6 +408,7 @@ mod tests {
             let execs = vec![cond_exec(action, 2, None), cond_exec(action, 16, None)];
             add_day_one_cond(tables, ELECTROHERCULES, 5_173_003, execs);
         });
+
         let mut harness = Harness::open_in(ELECTROHERCULES, pack);
         let live = listed(&harness);
         let as_skipped_execs = |world: &mut World, player: Entity| {
@@ -406,12 +439,14 @@ mod tests {
         else {
             panic!("no electrohercules detail");
         };
+
         let levels = detail
             .stage_info_list
             .iter()
             .flat_map(|stage| &stage.level_info_list);
         let mut levels = levels.filter(|level| level.level_id == level_id);
         let level = levels.next().unwrap();
+
         (level.is_finish, level.min_finish_time)
     }
 
@@ -433,6 +468,7 @@ mod tests {
                 notify.is_new_record,
             )
         };
+
         let shown: Vec<_> = notifies.iter().map(shown).collect();
         assert_eq!(shown, [(GALLERY, 1, 50, true), (GALLERY, 1, 60, false)]);
         assert_eq!(level_record(&harness, 1), (true, 50));

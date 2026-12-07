@@ -127,31 +127,24 @@ pub(crate) fn restore(
 
     let running = catalog.fingerprint();
     if bin.rules_fingerprint != running {
-        return Err(RestoreError::Fingerprint {
-            stored: bin.rules_fingerprint,
-            running,
-        });
+        return Err(RestoreError::Fingerprint { stored: bin.rules_fingerprint, running });
     }
 
     let id = NonZeroU32::new(bin.duel_id).ok_or(RestoreError::Invalid("duel id 0"))?;
     let setup = DuelSetup::from_bin(DuelSetupBin::decode(bin.setup.as_slice())?)?;
+
     let [first, second]: [SeatBin; 2] = bin
         .seats
         .try_into()
         .map_err(|_| RestoreError::Invalid("a room has two seats"))?;
     let shows = [show(&first), show(&second)];
     let seats = [seat(&first)?, seat(&second)?];
+
     let server_seq: [u32; 2] = bin
         .server_seq
         .try_into()
         .map_err(|_| RestoreError::Invalid("one server seq per seat"))?;
-    let mut ops = Vec::with_capacity(bin.ops.len());
-    for logged in bin.ops {
-        let controller =
-            Controller::from_wire(logged.controller).ok_or(RestoreError::Invalid("controller"))?;
-        let op = Operation::from_bin(OperationBin::decode(logged.op.as_slice())?)?;
-        ops.push((controller, op));
-    }
+    let ops = replayed_ops(bin.ops)?;
 
     let new = NewRoom {
         id: DuelId(id),
@@ -171,7 +164,21 @@ pub(crate) fn restore(
         seed: bin.seed,
     };
     let room = Room::replayed(new, ops, server_seq, catalog, now)?;
+
     Ok(Restored::Room(Box::new(room)))
+}
+
+fn replayed_ops(logged: Vec<OpBin>) -> Result<Vec<(Controller, Operation)>, RestoreError> {
+    let mut ops = Vec::with_capacity(logged.len());
+
+    for entry in logged {
+        let controller =
+            Controller::from_wire(entry.controller).ok_or(RestoreError::Invalid("controller"))?;
+        let op = Operation::from_bin(OperationBin::decode(entry.op.as_slice())?)?;
+        ops.push((controller, op));
+    }
+
+    Ok(ops)
 }
 
 /// A room that cannot be replayed ends for its players with no winner, as a disconnect.
@@ -204,10 +211,7 @@ fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
     let mut settles = Vec::with_capacity(bins.len());
     for bin in bins {
         match GcgSettle::decode(bin.settle.as_slice()) {
-            Ok(settle) => settles.push(Settle {
-                uid: Uid(bin.uid),
-                settle,
-            }),
+            Ok(settle) => settles.push(Settle { uid: Uid(bin.uid), settle }),
             Err(error) => error!("stored card game settle for {} dropped: {error}", bin.uid),
         }
     }
@@ -217,17 +221,11 @@ fn pending_settles(bins: &[SettleBin]) -> Vec<Settle> {
 
 fn seat(bin: &SeatBin) -> Result<Seat, RestoreError> {
     if bin.uid == 0 {
-        return Ok(Seat::Ai {
-            deck: DeckId(bin.ai_deck),
-        });
+        return Ok(Seat::Ai { deck: DeckId(bin.ai_deck) });
     }
 
     let game = ServerId::new(bin.game).ok_or(RestoreError::Invalid("a player seat's game"))?;
-    Ok(Seat::Player {
-        uid: Uid(bin.uid),
-        game,
-        link: Link::Loading,
-    })
+    Ok(Seat::Player { uid: Uid(bin.uid), game, link: Link::Loading })
 }
 
 fn show(bin: &SeatBin) -> SeatShow {
@@ -241,7 +239,9 @@ fn show(bin: &SeatBin) -> SeatShow {
     }
 }
 
-/// Skips an undecodable challenge alone; the duel goes on without showing it.
+/// Skips an undecodable challenge alone.
+///
+/// The duel goes on without showing it.
 fn challenges(bins: &[Vec<u8>]) -> Vec<GcgDuelChallenge> {
     let mut challenges = Vec::with_capacity(bins.len());
     for bin in bins {
@@ -343,11 +343,7 @@ mod tests {
     fn settle_bin_encoding_matches_the_golden_bytes() {
         let settle = Settle {
             uid: Uid(2),
-            settle: GcgSettle {
-                duel_id: 3,
-                is_win: true,
-                ..GcgSettle::default()
-            },
+            settle: GcgSettle { duel_id: 3, is_win: true, ..GcgSettle::default() },
         };
         let golden = [
             0x08, 0x03, 0x6A, 0x08, 0x08, 0x02, 0x12, 0x04, 0x08, 0x03, 0x28, 0x01,
@@ -455,13 +451,7 @@ mod tests {
         let endless_swarm = GCGGameBusinessType::ACTIVITY_PVE_INFINITE.0;
         let bin = RoomBin {
             business_type: u32::try_from(endless_swarm).unwrap(),
-            seats: vec![
-                SeatBin {
-                    uid: 1,
-                    ..SeatBin::default()
-                },
-                SeatBin::default(),
-            ],
+            seats: vec![SeatBin { uid: 1, ..SeatBin::default() }, SeatBin::default()],
             ..RoomBin::default()
         };
 

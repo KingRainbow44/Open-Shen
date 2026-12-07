@@ -1,4 +1,4 @@
-//! Official `HandballGallery`: the ball's place Lua sets, sent in the gallery info.
+//! The ball's place Lua sets, sent in the gallery info.
 
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::*;
@@ -23,7 +23,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// On the gallery entity; `None` until Lua places the ball.
+/// On the gallery entity, `None` until Lua places the ball.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct HandballBall(pub Option<BallPlace>);
 
@@ -57,16 +57,19 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(HandballBall(Some(place))) = world.get::<HandballBall>(gallery) else {
         return;
     };
+
     let ball_place_info = PlaceInfo {
         pos: Some(to_vector(place.pos)),
         rot: Some(to_vector(place.rot)),
         ..PlaceInfo::default()
     };
+
     let handball = SceneGalleryHandballInfo {
         ball_place_info: Some(ball_place_info),
         is_have_ball: true,
         ..SceneGalleryHandballInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::HandballInfo(handball));
 }
 
@@ -84,6 +87,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
         harness.drain();
+
         gallery
     }
 
@@ -102,6 +106,7 @@ mod tests {
         let Some(scene_gallery_info::Info::HandballInfo(ball)) = info else {
             panic!("{info:?}");
         };
+
         assert!(ball.is_have_ball);
         let place = ball.ball_place_info.unwrap();
         let sent = place.pos.unwrap();

@@ -1743,7 +1743,7 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `enter_persistent_dungeon_answers_the_entry_retcode`,
   `enter_persistent_dungeon_answers_0_and_lands_at_the_given_place`,
   `get_opening_dungeon_list_by_roster_id_reads_the_week_pool`,
-  `tower_count_time_status_answers_official_codes`,
+  `tower_count_time_status_answers_0_off_a_dungeon_and_minus_1_when_refused`,
   `tower_mirror_team_set_up_is_minus_1_off_a_tower_level`,
   `tower_mirror_team_set_up_answers_0_for_a_chosen_team`.
 - The facade feature `script-world-dungeon` (022, in `all-scripts`) turns on the game's feature of
@@ -2276,7 +2276,7 @@ rest -1).
   `stop_fishing_needs_the_player_in_the_frames_scene`; in `open-shen-script-player-quest`'s
   `giving.rs`,
   `a_gadget_giving_needs_a_scripted_gadget_and_a_restartable_giving`,
-  `active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes`,
+  `active_gadget_item_giving_answers_0_for_a_listed_gadget_and_minus_one_otherwise`,
   `get_giving_item_list_answers_a_table_and_an_empty_one_on_a_miss`,
   `a_gadget_giving_change_raises_its_event_on_the_group_in_the_players_scene`.
 - In-game, on the files' entries in `INDEX.md`: the permission operator of group 133307139
@@ -2596,7 +2596,7 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
 - Tests (`roguelike.rs`, through Lua on the crate's harness, which gains a
   `ROGUELIKE_DUNGEON` (2008) and a `ROGUE_DIARY` (2013) activity; any of its dungeons stands in,
   as official checks no dungeon type):
-  `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`,
+  `the_rogue_cell_calls_fail_the_same_way_in_any_dungeon`,
   `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`,
   `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`,
   `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`,
@@ -2777,7 +2777,7 @@ foundation calls find `findPlay<SceneMultistagePlay>` and then its `TowerDefense
   `the_mechanicus_monster_pool_is_set_and_read_whole`,
   `set_mechanicus_challenge_state_finds_no_card`,
   `create_foundation_spawns_into_the_frames_group_under_the_play`,
-  `the_chess_and_foundation_calls_answer_officials_failure`.
+  `the_chess_and_foundation_calls_fail_on_a_mechanicus_play`.
 - In-game: none. 7.2 keeps the mechanicus and chess dungeons (7000 to 7013, 57, 7400 to 7411)
   but their controller module, `Common/V2_0/TowerDefense_Challenge_V2.0`, is empty, so nothing
   inits type 1 or 5 (079#tower-defense-controller-scripts).
@@ -2921,7 +2921,7 @@ call answers from it, and official's value below for a missing battle, in
   `CreateAsterMidGeneralRewardGadget` -1 (were 0).
 - Tests (`scene_play.rs` through Lua on group 9 of the crate's harness):
   `every_scene_play_battle_name_is_bound_before_its_first_call`,
-  `scene_play_battle_calls_answer_officials_failure_without_a_battle`,
+  `scene_play_battle_calls_fail_without_a_battle`,
   `scene_play_battle_calls_answer_the_same_for_wrong_arguments`. (`aster.rs`, on group 7 of the
   activity harness with Aster difficulty 1):
   `create_aster_mid_general_reward_gadget_gives_every_world_player_the_difficulty_drop`,
@@ -2974,9 +2974,9 @@ Both kinds are built: 051 "Irodori chess play" (WLD-389) and "Fleur fair play" (
   answering -1 first: `the_irodori_chess_calls_answer_officials_failure` (`tower_defense.rs`),
   `the_fleur_fair_play_calls_answer_officials_failure` and
   `the_fleur_fair_section_is_0_in_and_out_of_a_dungeon` (`fleur_fair.rs`). Since WLD-389 the
-  first is `the_irodori_chess_calls_answer_officials_failure_without_the_play`, beside
+  first is `the_irodori_chess_calls_fail_without_the_play`, beside
   `irodori_chess_points_cards_and_tower_values_read_the_play` in an Irodori chess dungeon. Since
-  WLD-349 the second is `the_fleur_fair_play_calls_answer_officials_failure_without_the_play`,
+  WLD-349 the second is `the_fleur_fair_play_calls_fail_without_the_play`,
   beside `the_fleur_fair_calls_read_and_change_the_play` in a fleur fair dungeon.
 - In-game: none here; WLD-349 and WLD-389 hold the checks. The pack's `Common/WindFlora_Main`
   inits type 2 and its gallery scripts call the fleur fair names

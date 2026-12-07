@@ -84,7 +84,7 @@ impl SessionTable {
         self.read().get(&key).map(|entry| entry.route.clone())
     }
 
-    /// Re-points `session`; false once it closed or a newer session took its key.
+    /// Re-points `session`, returning false once it closed or a newer session took its key.
     pub fn set_route(&self, session: &SessionRef, route: Route) -> bool {
         match self.write().get_mut(&session.key) {
             Some(entry) if entry.session.same_session(session) => {
@@ -107,10 +107,11 @@ impl SessionTable {
         self.read().is_empty()
     }
 
-    /// Closes the session on its gate and forgets it; its world, if any, is the caller's.
+    /// Closes the session on its gate and forgets it, leaving its world, if any, to the caller.
     pub fn kick(&self, key: SessionKey, reason: CloseReason) -> Option<Route> {
         let entry = self.write().remove(&key)?;
         entry.session.close(reason);
+
         Some(entry.route)
     }
 
@@ -120,21 +121,27 @@ impl SessionTable {
         if !entries.get(&session.key)?.session.same_session(session) {
             return None;
         }
+
         let entry = entries.remove(&session.key)?;
         drop(entries);
         entry.session.close(reason);
+
         Some(entry.route)
     }
 
-    /// Forgets `session` while it still waits on its transfer; false once it closed or moved on.
+    /// Forgets `session` while it still waits on its transfer.
+    ///
+    /// Returns `false` once it closed or moved on.
     pub(crate) fn end_transfer(&self, session: &SessionRef) -> bool {
         let mut entries = self.write();
         let waiting = entries.get(&session.key).is_some_and(|entry| {
             entry.session.same_session(session) && matches!(entry.route, Route::Transferring { .. })
         });
+
         if waiting {
             entries.remove(&session.key);
         }
+
         waiting
     }
 
@@ -154,25 +161,25 @@ impl SessionTable {
     /// Returns the entry the same key replaced.
     fn open(&self, session: SessionRef) -> Option<Entry> {
         let key = session.key;
-        let entry = Entry {
-            route: Route::Login,
-            session,
-        };
+        let entry = Entry { route: Route::Login, session };
+
         self.write().insert(key, entry)
     }
 
     fn own_route(&self, key: SessionKey, reader: ReaderId) -> Option<Route> {
         let entries = self.read();
         let entry = entries.get(&key)?;
+
         (entry.session.reader == reader).then(|| entry.route.clone())
     }
 
-    /// Only while `reader` still owns the entry; a replacement tunnel keeps its own.
+    /// Only while `reader` still owns the entry, as a replacement tunnel keeps its own.
     fn close(&self, key: SessionKey, reader: ReaderId) -> Option<Entry> {
         let mut entries = self.write();
         if entries.get(&key)?.session.reader != reader {
             return None;
         }
+
         entries.remove(&key)
     }
 
@@ -196,7 +203,7 @@ impl SessionTable {
     }
 }
 
-/// One per accepted tunnel; ends with the tunnel, which `stop` closes once its queue is written.
+/// One per accepted tunnel, ending with the tunnel, which `stop` closes once its queue is written.
 pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: CancellationToken) {
     let Tunnel { peer, tx, mut rx } = tunnel;
     let mut reader = Reader {
@@ -206,6 +213,7 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: Cancellati
         leaves: JoinSet::new(),
         env,
     };
+
     let mut closing = false;
     loop {
         tokio::select! {
@@ -225,6 +233,7 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: Cancellati
             },
         }
     }
+
     while reader.leaves.join_next().await.is_some() {}
 }
 
@@ -232,46 +241,30 @@ struct Reader {
     id: ReaderId,
     gate: ServerId,
     tunnel: TunnelTx,
-    /// World calls that detach a closed session; awaited off the read path.
+    /// World calls that detach a closed session, awaited off the read path.
     leaves: JoinSet<()>,
     env: RuntimeEnv,
 }
 
 impl Reader {
     fn key(&self, session: SessionId) -> SessionKey {
-        SessionKey {
-            gate: self.gate,
-            session,
-        }
+        SessionKey { gate: self.gate, session }
     }
 
     fn on_event(&mut self, event: TunnelEvent) {
         match event {
-            TunnelEvent::Opened {
-                session,
-                open,
-                trace,
-            } => {
+            TunnelEvent::Opened { session, open, trace } => {
                 let key = self.key(session);
-                let session = SessionRef {
-                    key,
-                    tunnel: self.tunnel.clone(),
-                    reader: self.id,
-                };
+                let session = SessionRef { key, tunnel: self.tunnel.clone(), reader: self.id };
                 if let Some(stale) = self.env.sessions.open(session.clone()) {
                     self.left(stale, CloseReason::ClientClose);
                 }
+
                 trace!("session {} opened", key.session.get());
                 login::on_session_open(&self.env, session, open, trace);
             }
             TunnelEvent::Frame {
-                session,
-                kind,
-                client_seq,
-                body,
-                sent_ms,
-                rtt_ms,
-                ..
+                session, kind, client_seq, body, sent_ms, rtt_ms, ..
             } => {
                 let key = self.key(session);
                 self.on_frame(key, kind, client_seq, sent_ms, rtt_ms, body);
@@ -314,6 +307,7 @@ impl Reader {
             }
             return;
         };
+
         let (uid, world) = match route {
             Route::InWorld { uid, world } => (uid, world),
             Route::Login => return self.on_login_frame(key, kind, client_seq, &body),
@@ -325,6 +319,7 @@ impl Reader {
                 return;
             }
         };
+
         let packet = InboundPacket {
             uid,
             client_seq,
@@ -334,17 +329,14 @@ impl Reader {
             body,
             received: Instant::now(),
         };
+
         match world.try_packet(packet) {
             Ok(()) => {}
             // Dropping one message would desync the client; waiting would stall the whole gate.
             Err(InboundError::Full) => {
                 count_dropped(DropReason::Full);
                 warn!("world inbox full, kicking session {}", key.session.get());
-                let session = SessionRef {
-                    key,
-                    tunnel: self.tunnel.clone(),
-                    reader: self.id,
-                };
+                let session = SessionRef { key, tunnel: self.tunnel.clone(), reader: self.id };
                 if let Some(route) = self
                     .env
                     .sessions
@@ -389,7 +381,7 @@ impl Reader {
     }
 }
 
-/// Only while the world still holds this session for `uid`; a newer one stays.
+/// Only while the world still holds this session for `uid`, as a newer one stays.
 fn leave(
     uid: Uid,
     session: SessionRef,
@@ -444,7 +436,9 @@ mod tests {
             world.init_resource::<SeenSentMs>();
             world.init_resource::<SeenRtt>();
         });
+
         registrar.on_notify(record);
+
         registrar.finish().unwrap()
     }
 
@@ -492,6 +486,7 @@ mod tests {
             sent_ms: Some(UnixMillis(1_795_046_400_123)),
             ..ping(1)
         };
+
         gate.send(7, &[stamped, ping(2)]);
         let expected = [Some(UnixMillis(1_795_046_400_123)), None];
         let sent_ms = || world.run(|cx| cx.world.resource::<SeenSentMs>().0.clone());
@@ -514,10 +509,7 @@ mod tests {
         let reader = spawn_reader(game_end, &env);
         let world = in_world(&env, &gate, 7, 10001).await;
 
-        let stamped = OutFrame {
-            rtt_ms: Some(87),
-            ..ping(2)
-        };
+        let stamped = OutFrame { rtt_ms: Some(87), ..ping(2) };
         gate.send(7, &[ping(1), stamped, ping(3)]);
         let expected = [None, Some(PlayerRtt(87)), Some(PlayerRtt(87))];
         let rtts = || world.run(|cx| cx.world.resource::<SeenRtt>().0.clone());
@@ -541,10 +533,7 @@ mod tests {
         gate.open(7);
         until(|| env.sessions.route(gate.key(7)).is_some()).await;
         let (world, mut inbox) = WorldHandle::unserved(big(10001), 1);
-        let route = Route::InWorld {
-            uid: Uid(10001),
-            world,
-        };
+        let route = Route::InWorld { uid: Uid(10001), world };
         let session = env.sessions.session(gate.key(7)).unwrap();
         assert!(env.sessions.set_route(&session, route));
 
@@ -556,6 +545,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         assert!(env.sessions.route(gate.key(7)).is_none());
         assert!(matches!(inbox.recv().await, Some(WorldInput::Packet(_))));
         assert!(matches!(
@@ -661,10 +651,7 @@ mod tests {
             })
             .await
             .unwrap();
-        let route = Route::InWorld {
-            uid: Uid(10002),
-            world: world.clone(),
-        };
+        let route = Route::InWorld { uid: Uid(10002), world: world.clone() };
         let session = env.sessions.session(key).unwrap();
         assert!(env.sessions.set_route(&session, route));
 
@@ -702,10 +689,7 @@ mod tests {
         .await;
 
         let world = env.directory.get_or_start(big(10001), &env);
-        let route = Route::InWorld {
-            uid: Uid(10001),
-            world,
-        };
+        let route = Route::InWorld { uid: Uid(10001), world };
         assert!(!env.sessions.set_route(&old, route));
         assert!(matches!(env.sessions.route(key), Some(Route::Login)));
         env.shutdown.cancel();
@@ -795,6 +779,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         assert!(!reader.is_finished());
         stop.cancel();

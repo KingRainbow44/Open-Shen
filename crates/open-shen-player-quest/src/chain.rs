@@ -9,8 +9,9 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_resources::formula::accept_cycle::{StepEvent, cycles};
 use open_shen_resources::{
-    CoopTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow, TypeName,
+    CoopTables, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
+    QuestExec, QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow,
+    TypeName,
 };
 use open_shen_types::{EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
 
@@ -39,7 +40,7 @@ const MAX_WAITS: u32 = 4;
 /// A walk taking more actions than this per step is looping.
 const ACTIONS_PER_STEP: usize = 10;
 
-/// `Official` when some step carries official 3.4's accept row (080, Evidence class 2).
+/// `Official` when some step carries a 3.4 accept row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Era {
     Official,
@@ -50,15 +51,17 @@ pub enum Era {
 pub enum Class {
     /// Read from the server's own state by the real handler.
     Server,
-    /// Another main's quest or var; assumed, that main is walked on its own.
+    /// Another main's quest or var, assumed. That main is walked on its own.
     External,
-    /// A player action the client reports; assumed to happen once.
+    /// A player action the client reports, assumed to happen once.
     Client,
-    /// A global var only server group Lua writes; assumed once, it needs the group's script.
+    /// A global var only server group Lua writes, assumed once and needing the group's script.
     Group,
 }
 
-/// A client event a step needs; kinds are excel names, `QUEST_CONTENT_GADGET_STATE_CHANGE`.
+/// A client event a step needs.
+///
+/// Kinds are excel names, `QUEST_CONTENT_GADGET_STATE_CHANGE`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Touch {
     Talk(TalkId),
@@ -103,7 +106,9 @@ pub struct Touchpoint {
     pub touch: Touch,
 }
 
-/// Why a chain stops; a kind is the excel name of the cond or content that never holds.
+/// Why a chain stops.
+///
+/// A kind is the excel name of the cond or content that never holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stall {
     NoAcceptRow,
@@ -174,7 +179,7 @@ pub struct ChainReport {
     pub outcome: Outcome,
     pub touchpoints: Vec<Touchpoint>,
     pub external: Vec<Touchpoint>,
-    /// Global vars group Lua writes, assumed set; each needs its groups' scripts.
+    /// Global vars group Lua writes, assumed set, each needing its groups' scripts.
     pub server_data: Vec<Touchpoint>,
     /// Times eight days were let pass for a time var.
     pub waits: u32,
@@ -248,7 +253,9 @@ impl ChainCheck {
         let Some(kind) = cond.kind.known() else {
             return Class::Server;
         };
+
         let first = cond.params.first().copied().unwrap_or(0);
+
         match kind {
             QuestCondType::StateEqual
             | QuestCondType::StateNotEqual
@@ -289,7 +296,9 @@ impl ChainCheck {
         let Some(kind) = content.kind.known() else {
             return Class::Server;
         };
+
         let first = content.params.first().copied().unwrap_or(0);
+
         match kind {
             QuestContentType::QuestStateEqual | QuestContentType::QuestStateNotEqual => {
                 self.quest_class(main, first)
@@ -316,7 +325,9 @@ impl ChainCheck {
         }
     }
 
-    /// A quest of another main is external; one with no row stays the server's, a data gap.
+    /// A quest of another main is external.
+    ///
+    /// One with no row stays the server's, a data gap.
     fn quest_class(&self, main: MainQuestId, quest: i64) -> Class {
         let row = u32::try_from(quest)
             .ok()
@@ -327,7 +338,7 @@ impl ChainCheck {
         }
     }
 
-    /// A quest var no exec writes is the 7.2 client's quest Lua's, sent as `QuestUpdateQuestVarReq`.
+    /// A quest var no exec writes is the 7.2 client's quest Lua's: `QuestUpdateQuestVarReq`.
     fn quest_var_class(&self, main: MainQuestId, index: i64) -> Class {
         let written = u32::try_from(index)
             .is_ok_and(|index| self.writers.quest_vars.contains(&(main, index)));
@@ -343,6 +354,7 @@ impl ChainCheck {
         let group_only = u32::try_from(key).is_ok_and(|key| {
             !self.writers.global_vars.contains_key(&key) && self.var_groups.contains_key(&key)
         });
+
         if group_only {
             Class::Group
         } else {
@@ -355,7 +367,6 @@ impl ChainCheck {
         if content.kind.known() != Some(QuestContentType::FinishItemGiving) {
             return None;
         }
-
         let giving = u32::try_from(*content.params.first()?).ok()?;
 
         (!self.writers.givings.contains(&giving)).then_some(giving)
@@ -364,6 +375,7 @@ impl ChainCheck {
     fn group_touch(&self, key: i64) -> Touch {
         let var = u32::try_from(key).unwrap_or(0);
         let groups = self.var_groups.get(&var).cloned().unwrap_or_default();
+
         Touch::GroupVar { var, groups }
     }
 
@@ -383,7 +395,9 @@ impl ChainCheck {
     }
 }
 
-/// External when only other mains write `key`; nobody writing it leaves it the server's.
+/// External when only other mains write `key`.
+///
+/// Nobody writing it leaves it the server's.
 fn written_elsewhere(
     writers: &BTreeMap<u32, BTreeSet<MainQuestId>>,
     main: MainQuestId,
@@ -396,7 +410,9 @@ fn written_elsewhere(
     }
 }
 
-/// A time var's `params[0]` names its main; 0 is the step's own.
+/// A time var's `params[0]` names its main.
+///
+/// 0 is the step's own.
 fn main_class(main: MainQuestId, named: i64) -> Class {
     if named == 0 || named == i64::from(main.0) {
         Class::Server
@@ -415,7 +431,7 @@ struct Writers {
     progress: BTreeMap<u32, BTreeSet<MainQuestId>>,
     /// Each item's granters, by the main of the step whose gain items hold it.
     granted: BTreeMap<u32, BTreeSet<MainQuestId>>,
-    /// Every giving a quest exec opens; no 7.2 step hands in to one only an activity opens.
+    /// Every giving a quest exec opens. No 7.2 step hands in to one only an activity opens.
     givings: BTreeSet<u32>,
 }
 
@@ -427,11 +443,14 @@ impl Writers {
                 let granters = writers.granted.entry(gain.item.0).or_default();
                 granters.insert(sub.main);
             }
+
             let begin = sub.accept.iter().flat_map(|accept| &accept.begin_exec);
+
             for exec in begin.chain(&sub.finish_exec).chain(&sub.fail_exec) {
                 writers.quest_exec(sub.main, exec);
             }
         }
+
         for talk in tables.talk.talks.iter() {
             for exec in &talk.finish_exec {
                 writers.talk_exec(talk.quest_id, exec);
@@ -476,6 +495,7 @@ impl Writers {
             }
             _ => return,
         };
+
         let indexes = indexes.unwrap_or_default().into_iter();
         self.quest_vars.extend(indexes.map(|index| (main, index)));
     }
@@ -505,7 +525,7 @@ impl Writers {
     }
 }
 
-/// What the walk already used; each fires once.
+/// What the walk already used, each firing once.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Spent {
     Talk(TalkId),
@@ -535,7 +555,7 @@ struct Walk<'a> {
     ended_once: BTreeSet<QuestId>,
     /// Steps whose finish exec only rolls a quest back, the branch a player declines.
     declines: BTreeSet<QuestId>,
-    /// Client accept conds counted true once; a state, so they hold for every later accept.
+    /// Client accept conds counted true once. As a state, they hold for every later accept.
     held_conds: BTreeSet<CondKey>,
     /// Quest var indexes a played talk's begin conds read, which the client may no longer pick.
     vars_read: BTreeSet<u32>,
@@ -548,7 +568,34 @@ fn cond_key(cond: &QuestCond) -> CondKey {
     (type_name(&cond.kind), cond.params.clone())
 }
 
-/// Which accepts an action pass may make; the server's own come before any player action.
+/// Marks assumable conds true in order until the comb holds, returning the marked indexes.
+fn assume_until_met(comb: LogicType, holds: &mut [bool], assumable: &[bool]) -> Vec<usize> {
+    let mut used = Vec::new();
+    let open: Vec<usize> = (0..assumable.len())
+        .filter(|&index| assumable[index] && !holds[index])
+        .collect();
+    for index in open {
+        holds[index] = true;
+        used.push(index);
+
+        if comb.eval(holds) {
+            break;
+        }
+    }
+
+    used
+}
+
+/// How each cond of an accept row stands.
+struct CondProbe {
+    holds: Vec<bool>,
+    assumable: Vec<bool>,
+    leans_on_held: bool,
+}
+
+/// Which accepts an action pass may make.
+///
+/// The server's own come before any player action.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Accepts {
     Unassisted,
@@ -564,6 +611,7 @@ impl<'a> Walk<'a> {
             data: check.data.clone(),
             now: START,
         };
+
         let parts = check.registry.new_world(&init, &|_| {});
         let (mut world, react) = (parts.world, parts.react);
         let player = check
@@ -606,15 +654,18 @@ impl<'a> Walk<'a> {
         let Some(&first) = entrance.or(self.steps.first()) else {
             return;
         };
+
         if let Some(point) = entry_point(&self.data.quest().coop, &self.steps, first) {
             coop::enter_reached_point(&mut self.world, self.player, point);
             self.settled();
         }
+
         if self.state(first) == QuestState::None
             && force_accept(&mut self.world, self.player, first, Gate::Skip).is_err()
         {
             return;
         }
+
         self.spent.insert(Spent::Accept(first));
         self.hold_client_conds(first);
         self.settled();
@@ -627,6 +678,7 @@ impl<'a> Walk<'a> {
                 return;
             }
         }
+
         self.tripped = true;
     }
 
@@ -679,6 +731,7 @@ impl<'a> Walk<'a> {
         let Some(step) = live.or_else(|| self.first_in(QuestState::None)) else {
             return false;
         };
+
         let data = self.data.clone();
         let talks = data.quest().talk.talks_of(self.main);
 
@@ -720,22 +773,26 @@ impl<'a> Walk<'a> {
         if self.state(step) != QuestState::Unfinished {
             return false;
         }
+
         let data = self.data.clone();
         let Some(row) = data.quest().subs.get(step) else {
             return false;
         };
+
         let progress = self.progress(step);
         for (index, content) in row.finish_cond.iter().enumerate() {
             let count = progress.get(index).copied().unwrap_or(0);
             if count >= content.target() {
                 continue;
             }
+
             let times = content.target() - count;
             let acted = match self.check.content_class(self.main, content) {
                 Class::Server => false,
                 Class::Client => self.drive(step, index, content, times),
                 class => self.assume_content(step, index, content, class),
             };
+
             if acted {
                 return true;
             }
@@ -744,7 +801,9 @@ impl<'a> Walk<'a> {
         false
     }
 
-    /// Fires the content's event; a plot or Lua key counted `times` more is raised that often.
+    /// Fires the content's event.
+    ///
+    /// A plot or Lua key counted `times` more is raised that often.
     fn drive(&mut self, step: QuestId, index: usize, content: &QuestContent, times: u32) -> bool {
         if self.check.unopened_giving(content).is_some() {
             return false;
@@ -762,10 +821,13 @@ impl<'a> Walk<'a> {
                 if !self.spent.insert(Spent::Plot(plot)) {
                     return false;
                 }
+
                 for _ in 0..times {
                     finish_plot(&mut self.world, self.player, plot);
                 }
+
                 self.touch(step, Touch::Plot(plot));
+
                 true
             }
             Some(QuestContentType::LuaNotify) => self.notify(step, &content.param_str, times),
@@ -783,6 +845,7 @@ impl<'a> Walk<'a> {
         if !self.spent.insert(Spent::Content(step, index)) {
             return false;
         }
+
         reach(&mut self.world, self.player, step, index);
 
         let touch = Touch::Content(type_name(&content.kind));
@@ -795,6 +858,7 @@ impl<'a> Walk<'a> {
             }
             Class::Server | Class::Client => self.touch(step, touch),
         }
+
         true
     }
 
@@ -807,16 +871,20 @@ impl<'a> Walk<'a> {
         if self.spent.contains(&Spent::Talk(talk)) {
             return false;
         }
+
         if !self.can_begin(talk) && !self.pick_client_vars(step, talk) {
             return false;
         }
+
         self.spent.insert(Spent::Talk(talk));
         self.note_vars_read(talk);
 
         if on_talk(&mut self.world, self.player, NPC, talk).is_err() {
             self.refused_talks.push(talk);
         }
+
         self.touch(step, Touch::Talk(talk));
+
         true
     }
 
@@ -828,7 +896,9 @@ impl<'a> Walk<'a> {
         for _ in 0..times {
             lua_notify(&mut self.world, self.player, key);
         }
+
         self.touch(step, Touch::LuaNotify(key.into()));
+
         true
     }
 
@@ -838,6 +908,7 @@ impl<'a> Walk<'a> {
         let Some(row) = data.quest().talk.talks.get(talk) else {
             return false;
         };
+
         let mut picks = Vec::new();
         let mut holds = Vec::with_capacity(row.begin_cond.len());
         for talk_cond in &row.begin_cond {
@@ -845,25 +916,24 @@ impl<'a> Walk<'a> {
             holds.push(pick.is_some() || self.talk_cond_holds(row, talk_cond));
             picks.extend(pick);
         }
+
         if picks.is_empty() || !row.begin_cond_comb.eval(&holds) {
             return false;
         }
 
         let writes: Vec<VarWrite> = picks
             .iter()
-            .map(|&(index, value)| VarWrite {
-                index,
-                value,
-                op: VarOp::Set,
-            })
+            .map(|&(index, value)| VarWrite { index, value, op: VarOp::Set })
             .collect();
         if write_quest_vars(&mut self.world, self.player, self.main, &writes).is_err() {
             return false;
         }
+
         self.settled();
 
         let touch = Touch::Cond(QuestCondType::QuestVarEqual.excel_name().into());
         self.touch(step, touch);
+
         true
     }
 
@@ -872,6 +942,7 @@ impl<'a> Walk<'a> {
         if talk_cond.kind.known() != Some(QuestCondType::QuestVarEqual) {
             return None;
         }
+
         let named = talk_cond.number(2).unwrap_or(0);
         let own = named == 0 || named == i64::from(self.main.0);
         let index = talk_cond.number(0)?;
@@ -888,10 +959,12 @@ impl<'a> Walk<'a> {
         let Some(row) = self.data.quest().talk.talks.get(talk) else {
             return;
         };
+
         let read = row.begin_cond.iter().filter(|cond| {
             let kind = cond.kind.known().map(Kind::Cond);
             kind.is_some_and(Kind::reads_quest_var)
         });
+
         let indexes: Vec<u32> = read
             .filter_map(|cond| u32::try_from(cond.number(0)?).ok())
             .collect();
@@ -918,6 +991,7 @@ impl<'a> Walk<'a> {
         } else {
             row.quest_id
         };
+
         let cond = QuestCond {
             kind: talk_cond.kind.clone(),
             params: (0..talk_cond.params.len())
@@ -930,6 +1004,7 @@ impl<'a> Walk<'a> {
             .kind
             .known()
             .is_some_and(|kind| Kind::Cond(kind).reads_quest_var());
+
         // A talk's var cond reads the vars as they stand, so two clashing talks never both begin.
         match self.check.cond_class(self.main, &cond) {
             _ if reads_vars => main != self.main || self.holds(QuestId(0), main, &cond),
@@ -953,6 +1028,7 @@ impl<'a> Walk<'a> {
         if class == Class::External {
             return true;
         }
+
         match cond.kind.known() {
             Some(QuestCondType::CompleteTalk) => {
                 let talk = first_talk(&cond.params);
@@ -963,11 +1039,12 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Accepts a step whose conds hold, its client and external ones counted true; once each.
+    /// Accepts a step whose conds hold, its client and external ones counted true, once each.
     fn try_accept(&mut self, step: QuestId, accepts: Accepts) -> bool {
         if self.spent.contains(&Spent::Accept(step)) || self.state(step) != QuestState::None {
             return false;
         }
+
         let data = self.data.clone();
         let Some(row) = data
             .quest()
@@ -978,55 +1055,23 @@ impl<'a> Walk<'a> {
             return false;
         };
 
-        let mut holds = Vec::with_capacity(row.conds.len());
-        let mut assumable = Vec::with_capacity(row.conds.len());
-        let mut leans_on_held = false;
-        for cond in &row.conds {
-            match self.check.cond_class(self.main, cond) {
-                Class::Server => {
-                    holds.push(self.holds(step, self.main, cond));
-                    assumable.push(false);
-                }
-                Class::Group => {
-                    holds.push(self.holds(step, self.main, cond));
-                    assumable.push(true);
-                }
-                class => {
-                    let held = class == Class::Client && self.held_conds.contains(&cond_key(cond));
-                    leans_on_held |= held;
-                    holds.push(held);
-                    assumable.push(self.can_assume(cond, class));
-                }
-            }
-        }
+        let CondProbe { mut holds, assumable, leans_on_held } = self.probe_conds(step, &row.conds);
+
         if row.cond_comb.eval(&holds) {
             self.spent.insert(Spent::Accept(step));
-            // The server's own handler never sees a held client cond, so that accept is a GM one.
+            // A held client cond is only assumed, so that accept is a GM one.
             if leans_on_held {
                 return force_accept(&mut self.world, self.player, step, Gate::Skip).is_ok();
             }
             return accept(&mut self.world, self.player, step, AcceptSource::Cond).is_ok();
         }
 
-        let mut used = Vec::new();
-        let open: Vec<usize> = (0..assumable.len())
-            .filter(|&index| assumable[index] && !holds[index])
-            .collect();
-        for index in open {
-            holds[index] = true;
-            used.push(index);
-            if row.cond_comb.eval(&holds) {
-                break;
-            }
-        }
+        let used = assume_until_met(row.cond_comb, &mut holds, &assumable);
         if !row.cond_comb.eval(&holds) {
             return false;
         }
-        let assisted = used.iter().any(|&index| {
-            let class = self.check.cond_class(self.main, &row.conds[index]);
-            matches!(class, Class::Client | Class::Group)
-        });
-        if assisted && accepts == Accepts::Unassisted {
+
+        if self.is_assisted(&row.conds, &used) && accepts == Accepts::Unassisted {
             return false;
         }
 
@@ -1034,12 +1079,53 @@ impl<'a> Walk<'a> {
         for index in used {
             self.assume_cond(step, &row.conds[index]);
         }
+
         self.settled();
         if self.state(step) == QuestState::None {
             let forced = force_accept(&mut self.world, self.player, step, Gate::Skip);
             return forced.is_ok();
         }
+
         true
+    }
+
+    /// Which conds of an accept row hold now, and which could be assumed.
+    ///
+    /// Also whether one leans on a held client cond.
+    fn probe_conds(&self, step: QuestId, conds: &[QuestCond]) -> CondProbe {
+        let mut probe = CondProbe {
+            holds: Vec::with_capacity(conds.len()),
+            assumable: Vec::with_capacity(conds.len()),
+            leans_on_held: false,
+        };
+        for cond in conds {
+            match self.check.cond_class(self.main, cond) {
+                Class::Server => {
+                    probe.holds.push(self.holds(step, self.main, cond));
+                    probe.assumable.push(false);
+                }
+                Class::Group => {
+                    probe.holds.push(self.holds(step, self.main, cond));
+                    probe.assumable.push(true);
+                }
+                class => {
+                    let held = class == Class::Client && self.held_conds.contains(&cond_key(cond));
+                    probe.leans_on_held |= held;
+                    probe.holds.push(held);
+                    probe.assumable.push(self.can_assume(cond, class));
+                }
+            }
+        }
+
+        probe
+    }
+
+    /// Whether an assumed cond is a client or group one, which an unassisted pass refuses.
+    fn is_assisted(&self, conds: &[QuestCond], used: &[usize]) -> bool {
+        used.iter().any(|&index| {
+            let class = self.check.cond_class(self.main, &conds[index]);
+            matches!(class, Class::Client | Class::Group)
+        })
     }
 
     fn assume_cond(&mut self, step: QuestId, cond: &QuestCond) {
@@ -1057,6 +1143,7 @@ impl<'a> Walk<'a> {
             }
             Class::Server | Class::Client => {}
         }
+
         self.hold(cond);
 
         match cond.kind.known() {
@@ -1088,6 +1175,7 @@ impl<'a> Walk<'a> {
         else {
             return;
         };
+
         for cond in &accept.conds {
             if self.check.cond_class(self.main, cond) == Class::Client {
                 self.hold(cond);
@@ -1095,11 +1183,14 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Lets eight days pass when a step waits on a time var; the time var timer does the rest.
+    /// Lets eight days pass when a step waits on a time var.
+    ///
+    /// The time var timer does the rest.
     fn wait(&mut self) -> bool {
         if self.waits >= MAX_WAITS || !self.waits_on_time() {
             return false;
         }
+
         self.waits += 1;
 
         let now = self.world.resource::<WallClock>().now();
@@ -1107,6 +1198,7 @@ impl<'a> Walk<'a> {
         self.world.resource_mut::<WallClock>().set(later);
         fire_due(&mut self.world, &mut |_| {});
         self.settled();
+
         true
     }
 
@@ -1122,6 +1214,7 @@ impl<'a> Walk<'a> {
                 )
             )
         };
+
         let timed_cond = |cond: &QuestCond| {
             matches!(
                 cond.kind.known(),
@@ -1171,14 +1264,17 @@ impl<'a> Walk<'a> {
             let step = failed.or(self.steps.first().copied()).unwrap_or(QuestId(0));
             return self.stalled(step, Stall::Failed);
         }
+
         if let Some(step) = self.first_in(QuestState::Unfinished) {
             return self.stalled(step, self.why_live(step));
         }
+
         if let Some(step) = self.blocker() {
             return self.stalled(step, self.why_pending(step));
         }
 
         let last = self.steps.last().copied().unwrap_or(QuestId(0));
+
         self.stalled(failed.unwrap_or(last), Stall::NoFinishParent)
     }
 
@@ -1245,16 +1341,19 @@ impl<'a> Walk<'a> {
         let Some(row) = self.data.quest().subs.get(step) else {
             return Stall::Cycle;
         };
+
         let reached = self.reached(step, &row.finish_cond);
         let talked = |(index, content): (usize, &QuestContent)| {
             reached[index] && content.kind.known() == Some(QuestContentType::CompleteTalk)
         };
+
         let any_talked = row.finish_cond.iter().enumerate().any(talked);
 
         for (index, content) in row.finish_cond.iter().enumerate() {
             if reached[index] {
                 continue;
             }
+
             let mut others = vec![true; reached.len()];
             others[index] = false;
             let required = !row.finish_cond_comb.eval(&others);
@@ -1272,6 +1371,7 @@ impl<'a> Walk<'a> {
 
         let name = type_name(&content.kind);
         let first = content.params.first().copied().unwrap_or(0);
+
         match self.check.content_class(self.main, content) {
             Class::Server => self.why_server(content.kind.known().map(Kind::Content), first, name),
             Class::External => Stall::Cycle,
@@ -1283,6 +1383,7 @@ impl<'a> Walk<'a> {
                 Some(QuestContentType::CompleteAnyTalk) => {
                     let listed = listed_talks(&content.param_str);
                     let talk = listed.first().copied().unwrap_or(TalkId(0));
+
                     self.why_talk(talk, after_a_talk)
                 }
                 Some(QuestContentType::FinishPlot) => {
@@ -1308,7 +1409,9 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// A global var no exec writes is named as such; any other server read just never holds.
+    /// A global var no exec writes is named as such.
+    ///
+    /// Any other server read just never holds.
     fn why_server(&self, kind: Option<Kind>, first: i64, name: Box<str>) -> Stall {
         let key = u32::try_from(first).unwrap_or(0);
         match kind {
@@ -1341,6 +1444,7 @@ impl<'a> Walk<'a> {
                 Class::Server => self.holds(step, self.main, cond),
                 class => self.can_assume(cond, class),
             };
+
             if holds {
                 continue;
             }
@@ -1358,7 +1462,9 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// The main's earliest hangout point upstream of `first`'s; the points before it are other mains'.
+/// The main's earliest hangout point upstream of `first`'s.
+///
+/// The points before it are other mains'.
 fn entry_point(coop: &CoopTables, steps: &[QuestId], first: QuestId) -> Option<u32> {
     let listed = |step: &QuestId| coop.quest_points.get(step);
     let points: BTreeSet<u32> = steps.iter().filter_map(listed).flatten().copied().collect();
@@ -1451,11 +1557,14 @@ fn type_name<T: ExcelName>(kind: &TypeName<T>) -> Box<str> {
     }
 }
 
-/// A rollback that writes no var or progress is a "not now"; one that does is a hub's choice.
+/// A rollback that writes no var or progress is a "not now".
+///
+/// One that does is a hub's choice.
 fn declines(tables: &QuestTables, step: QuestId) -> bool {
     let Some(row) = tables.subs.get(step) else {
         return false;
     };
+
     let kinds = || row.finish_exec.iter().filter_map(|exec| exec.kind.known());
     let rolls_back = kinds().any(|kind| {
         matches!(
@@ -1463,6 +1572,7 @@ fn declines(tables: &QuestTables, step: QuestId) -> bool {
             QuestExecType::RollbackQuest | QuestExecType::RollbackParentQuest
         )
     });
+
     let writes = kinds().any(|kind| {
         matches!(
             kind,
@@ -1486,6 +1596,7 @@ fn writes_vars(tables: &QuestTables, talk: TalkId) -> bool {
     let Some(row) = tables.talk.talks.get(talk) else {
         return false;
     };
+
     let var_exec = |exec: &TalkExec| {
         matches!(
             exec.kind.known(),
@@ -1544,18 +1655,15 @@ pub fn broken_execs(
         let Some(row) = tables.subs.get(quest) else {
             continue;
         };
+
         let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
+
         for exec in begin.chain(&row.finish_exec).chain(&row.fail_exec) {
             let Some(kind) = exec.kind.known() else {
                 continue;
             };
             for missing in missing_targets(tables, exec, kind, groups) {
-                found.push(ExecFinding {
-                    main,
-                    quest,
-                    kind,
-                    missing,
-                });
+                found.push(ExecFinding { main, quest, kind, missing });
             }
         }
     }
@@ -1563,7 +1671,9 @@ pub fn broken_execs(
     found
 }
 
-/// Params as the exec handlers read them; a param they would refuse names nothing.
+/// Params as the exec handlers read them.
+///
+/// A param they would refuse names nothing.
 fn missing_targets(
     tables: &QuestTables,
     exec: &QuestExec,
@@ -1591,6 +1701,7 @@ fn missing_targets(
     };
 
     let named = named.unwrap_or_default().into_iter();
+
     named
         .filter(|group| !groups.contains(group))
         .map(Missing::Group)
@@ -1759,10 +1870,7 @@ mod tests {
     }
 
     fn quests(subs: Vec<SubQuestRow>, global_vars: Vec<QuestGlobalVarRow>) -> QuestTables {
-        let main = MainQuestRow {
-            id: MAIN,
-            ..MainQuestRow::default()
-        };
+        let main = MainQuestRow { id: MAIN, ..MainQuestRow::default() };
         QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
@@ -1791,6 +1899,7 @@ mod tests {
             post_point_list,
             ..CoopPointRow::default()
         };
+
         let points = vec![
             point(
                 COOP_START,
@@ -1805,10 +1914,8 @@ mod tests {
             begin_time_str: "2021-03-16 00:00:00".to_owned(),
             ..CoopChapterRow::default()
         };
-        let config = MainCoopConfig {
-            default_confidence: 1,
-            ..MainCoopConfig::default()
-        };
+
+        let config = MainCoopConfig { default_confidence: 1, ..MainCoopConfig::default() };
 
         CoopTables {
             chapters: Table::from_rows("coop chapters", vec![chapter]).unwrap(),
@@ -1826,7 +1933,7 @@ mod tests {
         check_quests(quests).walk(MAIN)
     }
 
-    /// Official `canAcceptCoopPointNormalQuest` refuses a point's quest outside a running coop.
+    /// A point's quest is refused outside a running coop.
     #[test]
     fn a_hangout_chain_from_its_start_point_reaches_its_end() {
         let coop_start = QuestCond {
@@ -1881,16 +1988,13 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let touched: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, touched);
         assert_eq!(report.era, Era::Official);
     }
 
-    /// Official 3.4 holds it at any hour, so no client event stands behind it.
+    /// 3.4 holds it at any hour, so no client event stands behind it.
     #[test]
     fn an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint() {
         let daytime = QuestCond {
@@ -1898,25 +2002,24 @@ mod tests {
             params: vec![1],
             ..QuestCond::default()
         };
+
         let mut waiting = last(vec![plot(LAST)]);
         if let Some(accept) = waiting.accept.as_mut() {
             accept.conds.push(daytime);
         }
+
         let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
 
         let report = check(subs, Vec::new()).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let plots: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, plots);
     }
 
-    /// Official 3.4's `checkCond` holds a kind it has no case for, so no client event either.
+    /// 3.4 holds a kind it has no case for, so no client event either.
     #[test]
     fn an_unsupported_or_unknown_accept_cond_holds_and_is_no_touchpoint() {
         let unsupported = QuestCond {
@@ -1924,24 +2027,24 @@ mod tests {
             params: vec![1],
             ..QuestCond::default()
         };
+
         let unknown = QuestCond {
             kind: TypeName::Unknown("QUEST_COND_FROM_A_LATER_CLIENT".into()),
             ..QuestCond::default()
         };
+
         let mut waiting = last(vec![plot(LAST)]);
         if let Some(accept) = waiting.accept.as_mut() {
             accept.conds.extend([unsupported, unknown]);
         }
+
         let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), waiting];
 
         let report = check(subs, Vec::new()).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         let plots: Vec<Touchpoint> = [FIRST, LAST]
-            .map(|quest| Touchpoint {
-                quest,
-                touch: Touch::Plot(quest.0),
-            })
+            .map(|quest| Touchpoint { quest, touch: Touch::Plot(quest.0) })
             .into();
         assert_eq!(report.touchpoints, plots);
     }
@@ -1983,6 +2086,7 @@ mod tests {
             quest: LAST,
             touch: Touch::Content("QUEST_CONTENT_FINISH_ITEM_GIVING".into()),
         };
+
         assert_eq!(report.touchpoints.last(), Some(&handed));
     }
 
@@ -2010,10 +2114,7 @@ mod tests {
     }
 
     fn group_touchpoint(quest: QuestId) -> Touchpoint {
-        let touch = Touch::GroupVar {
-            var: GROUP_VAR,
-            groups: [GROUP].into(),
-        };
+        let touch = Touch::GroupVar { var: GROUP_VAR, groups: [GROUP].into() };
         Touchpoint { quest, touch }
     }
 
@@ -2032,10 +2133,7 @@ mod tests {
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
         assert_eq!(report.server_data, [group_touchpoint(LAST)]);
-        let plotted = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Plot(FIRST.0),
-        };
+        let plotted = Touchpoint { quest: FIRST, touch: Touch::Plot(FIRST.0) };
         assert_eq!(report.touchpoints, [plotted]);
     }
 
@@ -2046,6 +2144,7 @@ mod tests {
             params: vec![GROUP_VAR.into(), 1],
             ..QuestCond::default()
         };
+
         let mut next = last(vec![plot(LAST)]);
         next.accept.as_mut().unwrap().conds.push(var_set);
         let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), next];
@@ -2072,6 +2171,7 @@ mod tests {
             quest: LAST,
             touch: Touch::Content("QUEST_CONTENT_QUEST_VAR_EQUAL".into()),
         };
+
         assert_eq!(report.touchpoints.last(), Some(&written));
     }
 
@@ -2081,11 +2181,13 @@ mod tests {
             kind: TypeName::Known(TalkExecType::SetQuestVar),
             params: strings(&["0", "1", "901"]),
         };
+
         let var_set = QuestCond {
             kind: TypeName::Known(QuestCondType::QuestVarEqual),
             params: vec![0, 1],
             ..QuestCond::default()
         };
+
         let mut next = last(vec![plot(LAST)]);
         next.accept.as_mut().unwrap().conds = vec![var_set];
         let subs = vec![step(FIRST, Vec::new(), vec![talked(TALK)]), next];
@@ -2094,10 +2196,7 @@ mod tests {
         let report = check(subs, talks).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
-        let first = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Talk(TALK),
-        };
+        let first = Touchpoint { quest: FIRST, touch: Touch::Talk(TALK) };
         assert_eq!(report.touchpoints.first(), Some(&first));
     }
 
@@ -2114,10 +2213,7 @@ mod tests {
 
         let stall = Stall::ExclusiveTalks(OTHER_TALK);
         assert_eq!(report.outcome, Outcome::Stalls { step: FIRST, stall });
-        let played = Touchpoint {
-            quest: FIRST,
-            touch: Touch::Talk(TALK),
-        };
+        let played = Touchpoint { quest: FIRST, touch: Touch::Talk(TALK) };
         assert_eq!(report.touchpoints, [played]);
     }
 
@@ -2137,7 +2233,7 @@ mod tests {
         }
     }
 
-    /// Official accepts every step whose conds hold on one event, so both hear the talk.
+    /// Every step whose conds hold on one event is accepted, so both hear the talk.
     #[test]
     fn steps_co_accepted_on_a_client_state_cond_are_all_live_before_one_moves() {
         let side = QuestId(90103);
@@ -2170,15 +2266,13 @@ mod tests {
             kind: TypeName::Known(QuestExecType::RollbackQuest),
             params: strings(&[&FIRST.0.to_string()]),
         }];
+
         let mut first = step(FIRST, Vec::new(), vec![plot(FIRST)]);
         first.is_rewind = true;
         let subs = vec![
             first,
             declined,
-            SubQuestRow {
-                order: 3,
-                ..last(vec![plot(LAST)])
-            },
+            SubQuestRow { order: 3, ..last(vec![plot(LAST)]) },
         ];
 
         let report = check(subs, Vec::new()).walk(MAIN);
@@ -2200,6 +2294,7 @@ mod tests {
             quest: FIRST,
             touch: Touch::Cond("QUEST_COND_QUEST_VAR_EQUAL".into()),
         };
+
         assert_eq!(report.touchpoints.first(), Some(&written));
     }
 
@@ -2209,11 +2304,13 @@ mod tests {
             kind: TypeName::Known(TalkExecType::SetQuestVar),
             params: strings(&["0", "1", "901"]),
         };
+
         let var_set = QuestCond {
             kind: TypeName::Known(QuestCondType::QuestVarEqual),
             params: vec![0, 1],
             ..QuestCond::default()
         };
+
         let mut next = last(vec![plot(LAST)]);
         next.accept.as_mut().unwrap().conds.push(var_set);
         let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), next];
@@ -2222,10 +2319,7 @@ mod tests {
         let report = check(subs, talks).walk(MAIN);
 
         assert_eq!(report.outcome, Outcome::ReachesEnd);
-        let chosen = Touchpoint {
-            quest: LAST,
-            touch: Touch::Talk(TALK),
-        };
+        let chosen = Touchpoint { quest: LAST, touch: Touch::Talk(TALK) };
         assert!(report.touchpoints.contains(&chosen));
     }
 
@@ -2235,6 +2329,7 @@ mod tests {
             kind: TypeName::Known(kind),
             params: strings(params),
         };
+
         let mut first = step(FIRST, Vec::new(), vec![plot(FIRST)]);
         first.finish_exec = vec![
             exec(QuestExecType::RollbackQuest, &["90199"]),
@@ -2253,12 +2348,7 @@ mod tests {
 
         let found = broken_execs(&quests, MAIN, &BTreeSet::from([133001]));
 
-        let broken = |kind, missing| ExecFinding {
-            main: MAIN,
-            quest: FIRST,
-            kind,
-            missing,
-        };
+        let broken = |kind, missing| ExecFinding { main: MAIN, quest: FIRST, kind, missing };
         assert_eq!(
             found,
             [

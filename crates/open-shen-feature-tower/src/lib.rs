@@ -19,10 +19,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
-/// Official `OPEN_STATE_TOWER`; the 7.2 open state table has no row for it.
+/// The 7.2 open state table has no row for it.
 pub const OPEN_STATE: OpenStateId = OpenStateId(42);
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank, which a test pins to its table.
 const RANK_TOWER: LoginRank = LoginRank(2600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,7 +34,7 @@ pub struct TowerFloorId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TowerBuffId(pub u32);
 
-/// Bit i set means star condition i + 1 of that level was met; 0b111 is three stars.
+/// Bit i set means star condition i + 1 of that level was met, so 0b111 is three stars.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StarMask(pub u8);
 
@@ -52,11 +52,7 @@ impl StarMask {
     }
 }
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-tower",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-tower", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -75,7 +71,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
 
-/// Official `onOpenStateChangeEvent` and `onDailyRefresh`: both run `checkAndRefresh`.
+/// Opening the tower and the daily refresh both refresh the schedule.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let refresh = match event.kind {
         PlayerEventKind::OpenStateChanged { id, value } => id == OPEN_STATE && value != 0,

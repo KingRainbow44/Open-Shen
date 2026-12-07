@@ -1,4 +1,4 @@
-//! Official `FormalAvatar::is_focus`, saved and sent in `AvatarInfo`.
+//! Saved and sent in `AvatarInfo`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{FocusAvatarReq, FocusAvatarRsp, Retcode};
@@ -6,7 +6,7 @@ use open_shen_types::Guid;
 
 use super::by_guid;
 
-/// Formal avatar entity; absent reads as not focused.
+/// Formal avatar entity, where absent reads as not focused.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AvatarFocus(pub bool);
 
@@ -16,7 +16,7 @@ pub(crate) fn is_focus(world: &World, avatar: Entity) -> bool {
         .is_some_and(|focus| focus.0)
 }
 
-/// Official `onFocusAvatarReq`: a trial or mirror avatar is not found, and nothing is echoed then.
+/// A trial or mirror avatar is not found, and nothing is echoed then.
 pub(crate) fn on_focus_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -29,6 +29,7 @@ pub(crate) fn on_focus_avatar(
         };
     };
     world.entity_mut(avatar).insert(AvatarFocus(req.is_focus));
+
     FocusAvatarRsp {
         avatar_guid: req.avatar_guid,
         is_focus: req.is_focus,
@@ -58,7 +59,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -69,6 +72,7 @@ mod tests {
             is_focus,
             ..Default::default()
         };
+
         on_focus_avatar(&mut harness.world, &ctx, req)
     }
 

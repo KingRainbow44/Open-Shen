@@ -82,18 +82,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -114,10 +108,12 @@ fn widgets() -> WidgetTables {
         tags: vec![WidgetOccupyTag::ActionPanel],
         ..WidgetRow::default()
     };
+
     let net = WidgetRow {
         capture_tag_array: vec![1001, 1003],
         ..row(220043, "ConfigWidgetToyCaptureAnimal", 22)
     };
+
     let rows = [
         row(220003, "ConfigWidgetToyClintDetector", DETECTOR_GROUP.0),
         row(220018, "ConfigWidgetToyCamera", 6),
@@ -129,16 +125,15 @@ fn widgets() -> WidgetTables {
         fail_s: 5.0,
         is_under_time_scale: false,
     };
+
     tables.cd_groups.insert(DETECTOR_GROUP.0, detector);
+
     tables
 }
 
 /// Monster 28030301 carries capture tags 1001 and 1002.
 fn monsters() -> MonsterTables {
-    let tag = |capture_type| CaptureTag {
-        capture_type,
-        ..CaptureTag::default()
-    };
+    let tag = |capture_type| CaptureTag { capture_type, ..CaptureTag::default() };
     let crab = CaptureRow {
         monster_id: MonsterId(28030301),
         tags: vec![tag(1001), tag(1002), tag(0)],
@@ -157,15 +152,18 @@ fn pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_widget(widgets());
     pack.set_monster(monsters());
+
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
@@ -194,20 +192,17 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// The owner and a guest restored, in no scene yet; group 7's `action_call` runs `call`.
+    /// The owner and a guest restored, in no scene yet.
+    ///
+    /// Group 7's `action_call` runs `call`.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -219,6 +214,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -226,6 +222,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -241,15 +238,10 @@ impl Harness {
                 .restore_player(&mut world, uid, &SaveEnvelope::default(), role)
                 .unwrap();
         }
+
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
         harness.world.resource_mut::<Outbox>().take();
 
@@ -302,6 +294,7 @@ impl Harness {
         let wanted = pushed
             .into_iter()
             .filter(|entry| entry.packet.kind() == M::KIND);
+
         wanted
             .map(|entry| {
                 let message = M::try_from(entry.packet).unwrap_or_else(|_| unreachable!());

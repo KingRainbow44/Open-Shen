@@ -6,7 +6,7 @@ use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
 use crate::trigger::{IrodoriKind, QuestTrigger};
 
-/// Official `isParamMatch`: `params` is exactly the activity and the key; official adds 1.
+/// `params` is exactly the activity and the key, and the counter adds 1.
 pub(super) fn activity_trigger_update(
     _: &ContentCx,
     content: &QuestContent,
@@ -19,13 +19,13 @@ pub(super) fn activity_trigger_update(
     (activity_and_key(content)? == (activity_id, key)).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgress`: the record's count, untouched while the activity is not opening.
+/// The record's count, untouched while the activity is not opening.
 pub(super) fn activity_trigger_update_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (activity_id, key) = activity_and_key(content)?;
     (WorldReads::of(cx.world).activity_quest_content)(cx.world, cx.player, activity_id, key)
 }
 
-/// Official default `isParamMatch` on the activity id, set to 1.
+/// Matches the activity id by the default param rule, set to 1.
 pub(super) fn activity_trigger_failed(
     _: &ContentCx,
     content: &QuestContent,
@@ -37,7 +37,7 @@ pub(super) fn activity_trigger_failed(
     first_is(content, activity_id).then_some(Step::Set(1))
 }
 
-/// Recovered: official cond `ACTIVITY_END` as a state, `params[0]` a schedule past its end.
+/// Recovered: cond `ACTIVITY_END` as a state, `params[0]` a schedule past its end.
 pub(super) fn activity_end(
     cx: &ContentCx,
     content: &QuestContent,
@@ -57,9 +57,11 @@ fn schedule_ended(cx: &ContentCx, content: &QuestContent) -> bool {
     let Some(&schedule) = content.params.first() else {
         return false;
     };
+
     let Ok(schedule) = u32::try_from(schedule) else {
         return false;
     };
+
     (WorldReads::of(cx.world).activity_schedule_ended)(cx.world, schedule)
 }
 
@@ -69,10 +71,8 @@ pub(super) fn exhibition_accumulate_gt_eq(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
-        exhibition_id,
-        accumulable,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable }) =
+        *event
     else {
         return None;
     };
@@ -111,7 +111,9 @@ pub(super) fn irodori_poetry_finish_fill_poetry(
     irodori(content, event, IrodoriKind::PoetryFilled)
 }
 
-/// Official `isParamMatch` on the stage, adding 1; its roguelike dungeon check is the event's own.
+/// Matches the stage, adding 1.
+///
+/// Its roguelike dungeon check is the event's own.
 pub(super) fn enter_rogue_dungeon(
     _: &ContentCx,
     content: &QuestContent,
@@ -123,7 +125,7 @@ pub(super) fn enter_rogue_dungeon(
     first_is(content, stage_id).then_some(Step::Add(1))
 }
 
-/// Official default `isParamMatch` on the theme id, set to 1.
+/// Matches the theme id by the default param rule, set to 1.
 fn irodori(content: &QuestContent, event: &ContentEvent, wanted: IrodoriKind) -> Option<Step> {
     let ContentEvent::World(QuestTrigger::Irodori { kind, theme_id }) = *event else {
         return None;
@@ -131,7 +133,7 @@ fn irodori(content: &QuestContent, event: &ContentEvent, wanted: IrodoriKind) ->
     (kind == wanted && first_is(content, theme_id)).then_some(Step::Set(1))
 }
 
-/// Official checks for exactly two params.
+/// Exactly two params are required.
 fn activity_and_key(content: &QuestContent) -> Option<(u32, u32)> {
     let [activity_id, key] = content.params[..] else {
         return None;
@@ -152,11 +154,9 @@ mod tests {
         let mut harness = Harness::new();
         let gallery = content(QuestContentType::ExhibitionAccumulateGtEq, &[13502001, 0]);
         let accumulated = |exhibition_id, accumulable| {
-            ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
-                exhibition_id,
-                accumulable,
-            })
+            ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable })
         };
+
         let unread = exhibition_accumulate_gt_eq_now(&cx(&harness), &gallery);
 
         harness.world.insert_resource(WorldReads {
@@ -232,6 +232,7 @@ mod tests {
         counting(&mut harness, |_, _, activity, key| {
             (activity == 2017).then_some(if key == 4008106 { 2 } else { 0 })
         });
+
         let other = content(QuestContentType::ActivityTriggerUpdate, &[2017, 4008108]);
         let closed = content(QuestContentType::ActivityTriggerUpdate, &[2018, 4008106]);
         let cx = cx(&harness);
@@ -273,6 +274,7 @@ mod tests {
             for (_, _, other) in contents.iter().filter(|(_, _, other)| *other != own) {
                 assert_eq!(step(irodori(*other, 2)), None, "{kind:?} on {other:?}");
             }
+
             assert_eq!(step(updated(2, 0)), None, "{kind:?}");
         }
     }
@@ -307,6 +309,7 @@ mod tests {
             activity_schedule_ended: |_, schedule| schedule == 5328001,
             ..WorldReads::default()
         });
+
         let cx = cx(&harness);
 
         assert_eq!(activity_end_now(&cx, &ended), Some(1));

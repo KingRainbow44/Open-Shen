@@ -30,7 +30,7 @@ pub use wave::{ActWaves, NextWave, act_waves};
 /// 7.2 `OPEN_STATE_ROLE_COMBAT`, opened by quest 7067602.
 pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
 
-/// No 3.4 component; a test pins it to the game's table.
+/// No 3.4 component, and a test pins it to the game's table.
 const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -43,11 +43,7 @@ pub struct DifficultyId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TrialAvatarId(pub u32);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-role-combat",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-role-combat", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

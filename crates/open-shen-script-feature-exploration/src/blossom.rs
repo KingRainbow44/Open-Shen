@@ -42,6 +42,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         refresh_drop_reward,
     )?;
     bind(lua, lib, "RefreshBlossomGroup", refresh_blossom_group)?;
+
     bind(
         lua,
         lib,
@@ -53,12 +54,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 fn get_schedule_state(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
     let (_, id, owner) = camp_group(cx, group_id)?;
     let state = blossom::schedule_state(cx.world, owner, id).ok_or_else(|| no_camp(id))?;
+
     Ok(OrZero(state.into()))
 }
 
 fn get_refresh_type(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
     let (_, id, owner) = camp_group(cx, group_id)?;
     let code = blossom::refresh_type(cx.world, owner, id).ok_or_else(|| no_camp(id))?;
+
     Ok(OrZero(code.into()))
 }
 
@@ -72,9 +75,11 @@ fn set_schedule_state(
         .get::<Variables>(group)
         .map(Variables::to_map)
         .unwrap_or_default();
+
     blossom::set_schedule_state(cx.world, owner, id, state, &variables)
         .map_err(|code| refused(id, code))?;
     send_schedule(cx.world, group, owner, id);
+
     Ok(0)
 }
 
@@ -92,6 +97,7 @@ fn add_progress(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
             uid: Some(cx.frame.owner_uid),
             ..ScriptEvent::default()
         };
+
         let event = GroupEvent::new(
             EventType::BlossomProgressFinish,
             GroupTarget::Group(group),
@@ -99,17 +105,19 @@ fn add_progress(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
         );
         raise(cx.world, event);
     }
+
     Ok(0)
 }
 
-/// Official only checks the group holds a live camp.
+/// Only checks that the group holds a live camp.
 fn refresh_drop_reward(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let (_, id, owner) = camp_group(cx, group_id)?;
     blossom::schedule_state(cx.world, owner, id).ok_or_else(|| no_camp(id))?;
+
     Ok(0)
 }
 
-/// Official runs `ScriptLib.RefreshGroup` on the same table before the next round.
+/// Runs `ScriptLib.RefreshGroup` on the same table, then starts the next round.
 fn refresh_blossom_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id = params.get::<u32>("group_id").unwrap_or(0);
     let (_, id, owner) = camp_group(cx, group_id)?;
@@ -122,9 +130,11 @@ fn refresh_blossom_group(cx: &mut ScriptCx, params: Table) -> Result<i64, Script
             if refresh_group(cx, params)? != 0 {
                 return Ok(-1);
             }
+
             if !blossom::next_round(cx.world, owner, id) {
                 return Err(no_camp(id));
             }
+
             Ok(0)
         }
     }
@@ -142,6 +152,7 @@ fn create_blossom_chest(
         .iter()
         .map(|(uid, _)| uid)
         .collect();
+
     let chest = BlossomChest {
         blossom_chest_id: plan.blossom_chest_id,
         drop: plan.drop_id,
@@ -150,11 +161,9 @@ fn create_blossom_chest(
         remain: players,
         dead_time: 0,
     };
+
     blossom_chest::create(cx.world, group, ConfigId(config_id), chest).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "config_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "config_id", message: error.to_string() }
     })?;
 
     let notify = BlossomChestCreateNotify {
@@ -167,10 +176,11 @@ fn create_blossom_chest(
         Recipient::Players(viewers(cx.world, group)),
         notify,
     );
+
     Ok(0)
 }
 
-/// Official `Scene::findGroup`, 0 the context's own, and the group's owner.
+/// The loaded group (0 is the context's own), its id and the scene owner.
 fn camp_group(cx: &mut ScriptCx, group_id: u32) -> Result<(Entity, GroupId, Entity), ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     let id = if group_id == 0 {
@@ -179,10 +189,11 @@ fn camp_group(cx: &mut ScriptCx, group_id: u32) -> Result<(Entity, GroupId, Enti
         GroupId(group_id)
     };
     let owner = scene_owner(cx)?;
+
     Ok((group, id, owner))
 }
 
-/// Official `broadcastBlossomScheduleInfo`, to the group's viewers.
+/// Sends the camp's schedule to the group's viewers.
 fn send_schedule(world: &mut World, group: Entity, owner: Entity, id: GroupId) {
     let Some(info) = blossom::schedule_info(world, owner, id) else {
         return;
@@ -242,7 +253,6 @@ mod tests {
              Record(context, ScriptLib.GetBlossomScheduleStateByGroupId(context, 99))",
         );
         assert_eq!(harness.call(), ["0", "0", "-1", "0", "0", "0"]);
-
         harness.put_camp();
         assert_eq!(harness.call(), ["2", "1", "0", "0", "0", "0"]);
     }
@@ -295,7 +305,6 @@ mod tests {
              Record(context, ScriptLib.AddBlossomScheduleProgressByGroupId(context, 7))",
         );
         harness.put_camp();
-
         assert_eq!(harness.call(), ["-1"]);
         assert_eq!(harness.camp().progress, 0);
     }
@@ -322,13 +331,13 @@ mod tests {
     fn outcrop_seen(harness: &Harness) -> bool {
         let group = harness.group(CAMP_GROUP);
         let outcrop = harness.member(group, MemberKind::Gadget, OUTCROP_CONFIG);
+
         viewers_of(&harness.world, outcrop) == [OWNER]
     }
 
     #[test]
     fn a_camp_group_loading_among_a_crowd_refreshes_to_its_camp_suite_and_creates_the_outcrop() {
         let harness = Harness::camped();
-
         assert_eq!(harness.camp().round, 2);
         assert!(outcrop_seen(&harness));
     }
@@ -341,7 +350,6 @@ mod tests {
              Record(context, ScriptLib.RefreshBlossomGroup(context, { group_id = 99 }))",
         );
         harness.put_camp();
-
         assert_eq!(harness.call(), ["-1", "-1", "-1"]);
         assert_eq!(harness.camp().round, 1);
     }

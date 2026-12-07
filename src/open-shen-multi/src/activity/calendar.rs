@@ -10,7 +10,9 @@ use crate::proto::CalendarBin;
 const OPERATOR_ORIGIN: u32 = 2;
 const PACK_ORIGIN: u32 = 1;
 
-/// The entry kinds multi knows; each owner crate gives its kind's fields their meaning.
+/// The entry kinds multi knows.
+///
+/// Each owner crate gives its kind's fields their meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub(crate) enum CalendarKind {
@@ -44,7 +46,9 @@ pub(crate) enum EntryError {
     UnknownActivity { id: u32, ref_id: u32 },
 }
 
-/// One `Activity` entry per `Server/ActivitySchedule` row; a row failing the checks is returned.
+/// One `Activity` entry per `Server/ActivitySchedule` row.
+///
+/// A row failing the checks is returned.
 pub(crate) fn pack_entries(tables: &ActivityTables) -> (Vec<CalendarEntryBin>, Vec<EntryError>) {
     let mut entries = Vec::new();
     let mut rejects = Vec::new();
@@ -72,11 +76,9 @@ fn pack_entry(
         ..CalendarEntryBin::default()
     };
     if !activities.contains(row.activity_id) {
-        return Err(EntryError::UnknownActivity {
-            id: row.schedule_id,
-            ref_id: row.activity_id,
-        });
+        return Err(EntryError::UnknownActivity { id: row.schedule_id, ref_id: row.activity_id });
     }
+
     check(&entry, &BTreeSet::new())?;
 
     Ok(entry)
@@ -96,7 +98,9 @@ pub(crate) fn merged(
     operator.iter().chain(kept).cloned().collect()
 }
 
-/// Replaces the entries with the same kind and id; refuses the whole set if one entry is bad.
+/// Replaces the entries with the same kind and id.
+///
+/// Refuses the whole set if one entry is bad.
 pub(crate) fn set(
     calendar: &mut CalendarBin,
     entries: Vec<CalendarEntryBin>,
@@ -108,10 +112,7 @@ pub(crate) fn set(
 
     let before = calendar.entries.clone();
     for entry in entries {
-        let entry = CalendarEntryBin {
-            origin: OPERATOR_ORIGIN,
-            ..entry
-        };
+        let entry = CalendarEntryBin { origin: OPERATOR_ORIGIN, ..entry };
         let key = (entry.kind, entry.id);
         let held = calendar
             .entries
@@ -146,6 +147,7 @@ fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryE
     if CalendarKind::from_code(kind).is_none() {
         return Err(EntryError::UnknownKind { kind, id });
     }
+
     if entry.begin_ms >= entry.end_ms {
         return Err(EntryError::EmptyWindow {
             kind,
@@ -155,10 +157,7 @@ fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryE
         });
     }
     if kind == CalendarKind::GachaBanner as u32 && !banners.contains(&entry.ref_id) {
-        return Err(EntryError::UnknownBanner {
-            id,
-            ref_id: entry.ref_id,
-        });
+        return Err(EntryError::UnknownBanner { id, ref_id: entry.ref_id });
     }
 
     Ok(())
@@ -188,11 +187,7 @@ mod tests {
     }
 
     fn key(kind: u32, id: u32) -> CalendarKeyBin {
-        CalendarKeyBin {
-            kind,
-            id,
-            ..CalendarKeyBin::default()
-        }
+        CalendarKeyBin { kind, id, ..CalendarKeyBin::default() }
     }
 
     #[test]
@@ -207,12 +202,7 @@ mod tests {
         );
         assert_eq!(
             backwards,
-            Err(EntryError::EmptyWindow {
-                kind: 2,
-                id: 20,
-                begin_ms: 300,
-                end_ms: 200
-            })
+            Err(EntryError::EmptyWindow { kind: 2, id: 20, begin_ms: 300, end_ms: 200 })
         );
         let empty = set(&mut calendar, vec![entry(3, 30, 200, 200)]);
         assert!(matches!(empty, Err(EntryError::EmptyWindow { .. })));
@@ -226,17 +216,11 @@ mod tests {
     #[test]
     fn a_banner_entry_naming_a_row_the_pack_lacks_is_refused() {
         let mut calendar = CalendarBin::default();
-        let missing = CalendarEntryBin {
-            ref_id: 404,
-            ..entry(2, 20, 100, 200)
-        };
+        let missing = CalendarEntryBin { ref_id: 404, ..entry(2, 20, 100, 200) };
 
         let refused = set(&mut calendar, vec![missing]);
 
-        let error = EntryError::UnknownBanner {
-            id: 20,
-            ref_id: 404,
-        };
+        let error = EntryError::UnknownBanner { id: 20, ref_id: 404 };
         assert_eq!(refused, Err(error));
         assert!(calendar.entries.is_empty());
     }
@@ -257,10 +241,7 @@ mod tests {
         let mut calendar = CalendarBin::default();
 
         set(&mut calendar, vec![sent.clone()]).unwrap();
-        let stored = CalendarEntryBin {
-            origin: OPERATOR_ORIGIN,
-            ..sent
-        };
+        let stored = CalendarEntryBin { origin: OPERATOR_ORIGIN, ..sent };
         assert_eq!(calendar.entries, [stored]);
     }
 
@@ -307,10 +288,7 @@ mod tests {
     }
 
     fn activity_tables(schedules: Vec<ActivityScheduleRow>) -> ActivityTables {
-        let activity = NewActivityRow {
-            activity_id: 5072,
-            ..NewActivityRow::default()
-        };
+        let activity = NewActivityRow { activity_id: 5072, ..NewActivityRow::default() };
 
         ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
@@ -320,10 +298,7 @@ mod tests {
     }
 
     fn pack_entry(id: u32, end_ms: u64) -> CalendarEntryBin {
-        CalendarEntryBin {
-            origin: PACK_ORIGIN,
-            ..entry(1, id, 100, end_ms)
-        }
+        CalendarEntryBin { origin: PACK_ORIGIN, ..entry(1, id, 100, end_ms) }
     }
 
     #[test]
@@ -347,16 +322,8 @@ mod tests {
         let (entries, rejects) = pack_entries(&activity_tables(rows));
 
         assert_eq!(entries, [pack_entry(5072001, 200)]);
-        let empty = EntryError::EmptyWindow {
-            kind: 1,
-            id: 5072002,
-            begin_ms: 300,
-            end_ms: 300,
-        };
-        let unknown = EntryError::UnknownActivity {
-            id: 9999001,
-            ref_id: 9999,
-        };
+        let empty = EntryError::EmptyWindow { kind: 1, id: 5072002, begin_ms: 300, end_ms: 300 };
+        let unknown = EntryError::UnknownActivity { id: 9999001, ref_id: 9999 };
         assert_eq!(rejects, [empty, unknown]);
     }
 
@@ -370,10 +337,7 @@ mod tests {
         remove(&mut calendar, &[key(1, 10)]);
         let merged_after_removal = merged(&pack, &calendar.entries);
 
-        let operator = CalendarEntryBin {
-            origin: OPERATOR_ORIGIN,
-            ..entry(1, 10, 100, 150)
-        };
+        let operator = CalendarEntryBin { origin: OPERATOR_ORIGIN, ..entry(1, 10, 100, 150) };
         assert_eq!(merged_with_override, [operator, pack[1].clone()]);
         assert_eq!(merged_after_removal, pack);
     }

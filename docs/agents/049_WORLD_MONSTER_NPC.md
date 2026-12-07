@@ -1846,7 +1846,7 @@ feature each proves:
   `a_monster_reads_its_ban_excel_drop_absent_as_false`, world-gadget
   `a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop`,
   `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`, game
-  `the_three_monsters_official_bans_roll_only_their_kill_drop`. In-game check under WLD-315, not
+  `the_three_banned_monsters_roll_only_their_kill_drop`. In-game check under WLD-315, not
   run.
 - [12-01-2026] Poly drop (`MonsterRelOverloadExcelConfigData`, WLD-411), design: official 3.4
   `getCurrentMonsterDropTag` gives a monster whose type (digits 2 to 6 of its id) has a

@@ -4,10 +4,12 @@ use std::num::NonZeroU32;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-/// Attempts remembered across every address; past it the oldest is forgotten first.
+/// Attempts remembered across every address.
+///
+/// Past it the oldest is forgotten first.
 const MAX_TRACKED_ATTEMPTS: usize = 1 << 16;
 
-/// A sliding window of attempts per client address, IPv6 per /64; counts per process.
+/// A sliding window of attempts per client address, IPv6 per /64. Counts per process.
 pub struct AddressLimiter {
     limit: u32,
     window_ms: u64,
@@ -36,7 +38,9 @@ impl AddressLimiter {
         }
     }
 
-    /// Counts the attempt when admitted; `now_ms` must come from one clock per limiter.
+    /// Counts the attempt when admitted.
+    ///
+    /// `now_ms` must come from one clock per limiter.
     pub fn admit(&self, ip: IpAddr, now_ms: u64) -> bool {
         let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
         while recent
@@ -46,15 +50,19 @@ impl AddressLimiter {
         {
             recent.forget_oldest();
         }
+
         let key = per_host(ip);
         if recent.per_address.get(&key).copied().unwrap_or(0) >= self.limit {
             return false;
         }
+
         if recent.attempts.len() >= self.max_tracked {
             recent.forget_oldest();
         }
+
         recent.attempts.push_back((now_ms, key));
         *recent.per_address.entry(key).or_default() += 1;
+
         true
     }
 }
@@ -64,6 +72,7 @@ impl Recent {
         let Some((_, key)) = self.attempts.pop_front() else {
             return;
         };
+
         if let Some(count) = self.per_address.get_mut(&key) {
             *count -= 1;
             if *count == 0 {
@@ -99,6 +108,7 @@ mod tests {
         let recent = limiter.recent.lock().unwrap();
         let mut kept: Vec<_> = recent.per_address.keys().copied().collect();
         kept.sort();
+
         kept
     }
 
@@ -108,6 +118,7 @@ mod tests {
         for minute in 0..5 {
             assert!(limiter.admit(ip("203.0.113.9"), minute * 60_000));
         }
+
         assert!(!limiter.admit(ip("203.0.113.9"), 10 * 60_000));
         assert!(limiter.admit(ip("203.0.113.10"), 10 * 60_000));
         assert!(limiter.admit(ip("203.0.113.9"), HOUR_MS));
@@ -121,9 +132,11 @@ mod tests {
         for _ in 0..5 {
             assert!(limiter.admit(ip("203.0.113.9"), 0));
         }
+
         for minute in 1..60 {
             assert!(!limiter.admit(ip("203.0.113.9"), minute * 60_000));
         }
+
         assert!(limiter.admit(ip("203.0.113.9"), HOUR_MS));
     }
 
@@ -149,6 +162,7 @@ mod tests {
             assert!(limiter.recent.lock().unwrap().attempts.len() <= 3);
             assert!(tracked(&limiter).len() <= 3);
         }
+
         assert_eq!(
             tracked(&limiter),
             [
@@ -166,6 +180,7 @@ mod tests {
         for host in 1..=5 {
             assert!(limiter.admit(ip(&format!("2001:db8::{host}")), 0));
         }
+
         assert!(!limiter.admit(ip("2001:db8::ffff:6"), 0));
         assert!(limiter.admit(ip("2001:db8:0:1::1"), 0));
         assert!(limiter.admit(ip("::ffff:198.51.100.1"), 0));

@@ -144,6 +144,7 @@ impl Script {
             }
             .into()
         };
+
         let moved = |entity_id| {
             CombatData::EntityMove(EntityMoveInfo {
                 entity_id,
@@ -159,6 +160,7 @@ impl Script {
                 ..EntityMoveInfo::default()
             })
         };
+
         let ability = |entry| {
             AbilityInvocationsNotify {
                 invokes: vec![entry],
@@ -166,6 +168,7 @@ impl Script {
             }
             .into()
         };
+
         match input {
             Input::MonsterMove => combat(moved(monster)),
             Input::AvatarMove => combat(moved(actors.avatar)),
@@ -254,12 +257,7 @@ impl Script {
                 ..SetEntityClientDataNotify::default()
             }
             .into(),
-            Input::Ping => PingReq {
-                seq: step,
-                client_time: step,
-                ..PingReq::default()
-            }
-            .into(),
+            Input::Ping => PingReq { seq: step, client_time: step, ..PingReq::default() }.into(),
         }
     }
 }
@@ -327,6 +325,7 @@ async fn coop_at_camp(
         host: host.as_ref().map_or(HOST, |(uid, _)| *uid),
         guest: guest.as_ref().map_or(GUEST, |(uid, _)| *uid),
     };
+
     log_in(
         &mut coop,
         HOST_SESSION,
@@ -352,7 +351,7 @@ async fn coop_at_camp(
     (coop, pair)
 }
 
-/// Loaded from `blob` when one is given, else born; either way open for co-op.
+/// Loaded from `blob` when one is given, else born, and either way open for co-op.
 async fn log_in(coop: &mut Coop, session: u32, uid: Uid, blob: Option<Vec<u8>>) {
     let Some(blob) = blob else {
         coop.born_as(session, uid, HERO).await;
@@ -363,10 +362,7 @@ async fn log_in(coop: &mut Coop, session: u32, uid: Uid, blob: Option<Vec<u8>>) 
 
     coop.gate(session)
         .open_login(session, uid.0, u64::from(session));
-    let login = PlayerLoginReq {
-        client_token: session,
-        ..PlayerLoginReq::default()
-    };
+    let login = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
     coop.gate(session).send_packet(session, login.into(), 1);
     coop.harness.node.commit().await;
     coop.harness.answer_load(Some(blob), 1).await;
@@ -393,11 +389,7 @@ fn open_coop(world: &mut World, uid: Uid, prologue: Prologue) {
 
 fn teleport(world: &mut World, uid: Uid) -> u32 {
     let player = world.resource::<PlayerIndex>().get(uid).unwrap();
-    let dest = TransferDest::Pos {
-        scene_id: BIG_WORLD,
-        pos: CAMP,
-        rot: None,
-    };
+    let dest = TransferDest::Pos { scene_id: BIG_WORLD, pos: CAMP, rot: None };
     match begin_transfer(world, player, dest, TransferReason::Gm).unwrap() {
         TransferStart::Started(token) => token.0,
         TransferStart::OtherWorld => panic!("the camp is in the host's own scene"),
@@ -440,6 +432,7 @@ fn drain(coop: &mut Coop) -> Arc<AtomicU64> {
             counted.fetch_add(1, Ordering::Relaxed);
         }
     });
+
     frames
 }
 
@@ -447,7 +440,9 @@ async fn handled(world: &WorldHandle) -> u64 {
     world.run(|cx| cx.stats().inputs).await.unwrap()
 }
 
-/// Sends `inputs` in order, never more than `IN_FLIGHT` ahead; the wall time until all are handled.
+/// Sends `inputs` in order, never more than `IN_FLIGHT` ahead.
+///
+/// Returns the wall time until all are handled.
 async fn run(coop: &Coop, script: &mut Script, inputs: &[(Input, Uid)]) -> Duration {
     let world = coop.world(HOST);
     let base = handled(&world).await;
@@ -457,13 +452,16 @@ async fn run(coop: &Coop, script: &mut Script, inputs: &[(Input, Uid)]) -> Durat
         while sent > handled(&world).await - base + IN_FLIGHT {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
+
         for &(input, uid) in chunk {
             let packet = script.packet(input, uid);
             let frame = OutFrame::encode(&packet, ClientSeq(script.step));
             coop.harness.gate.send(session_of(uid), &[frame]);
         }
+
         sent += chunk.len() as u64;
     }
+
     while handled(&world).await - base < sent {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
@@ -504,13 +502,16 @@ fn mixed(rounds: usize) -> Vec<(Input, Uid)> {
 fn per_input(elapsed: Duration, count: usize) -> String {
     let count = count as f64;
     let micros = elapsed.as_secs_f64() * 1e6 / count;
+
     format!(
         "{micros:8.0} us/input, {:6.0} inputs/s",
         count / elapsed.as_secs_f64()
     )
 }
 
-/// The actors once the camp's monsters have loaded; a guest owning none sends the host's.
+/// The actors once the camp's monsters have loaded.
+///
+/// A guest owning none sends the host's.
 async fn actors_at_camp(world: &WorldHandle) -> Script {
     let mut found = (Actors::default(), Actors::default());
     for _ in 0..100 {
@@ -527,11 +528,7 @@ async fn actors_at_camp(world: &WorldHandle) -> Script {
         guest.monsters.clone_from(&host.monsters);
     }
 
-    Script {
-        host,
-        guest,
-        step: 0,
-    }
+    Script { host, guest, step: 0 }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -541,6 +538,7 @@ async fn coop_inputs_near_a_monster_camp_cost_the_host_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let frames = drain(&mut coop);
     let world = coop.world(HOST);
@@ -602,6 +600,7 @@ async fn coop_inputs_near_a_camp_cost_the_same_after_a_clock_shift_and_reset() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (mut coop, _) = coop_at_camp(pack.into(), [None, None]).await;
     let _frames = drain(&mut coop);
     let world = coop.world(HOST);
@@ -664,7 +663,7 @@ impl Drop for Stall {
     }
 }
 
-/// The guest on `session` in the host's world goes home and is placed there; its new session.
+/// The guest on `session` in the host's world goes home and is placed there, with its new session.
 async fn leave(coop: &mut Coop, guest: Uid, session: u32) -> u32 {
     let quit = ChangeWorldToSingleModeReq::default();
     coop.gate(session).send_packet(session, quit.into(), 10);
@@ -676,12 +675,13 @@ async fn leave(coop: &mut Coop, guest: Uid, session: u32) -> u32 {
     home
 }
 
-/// The guest on `session` in its own world joins the host's; its session there.
+/// The guest on `session` in its own world joins the host's, returning its session there.
 async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
     let apply = PlayerApplyEnterMpReq {
         target_uid: pair.host.0,
         ..PlayerApplyEnterMpReq::default()
     };
+
     let last = MessageKind::PlayerApplyEnterMpRsp;
     coop.request(session, apply.into(), last).await;
     coop.next(session, MessageKind::PlayerApplyEnterMpResultNotify)
@@ -697,6 +697,7 @@ async fn join(coop: &mut Coop, pair: Pair, session: u32) -> u32 {
     let token = coop.on(pair.host, |world| {
         host_entry(world).map(|entering| entering.token.0)
     });
+
     if let Some(token) = token.await {
         coop.enter(HOST_SESSION, token).await;
     }
@@ -718,6 +719,7 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let level = [
         "warn",
         "open_shen_game::login::enter=debug",
@@ -725,10 +727,7 @@ async fn a_guest_leaving_and_rejoining_three_times_stalls_neither_world() {
         "open_shen_ecs::plugin=debug",
     ]
     .join(",");
-    let logging = LoggingConfig {
-        level,
-        format: LogFormat::Text,
-    };
+    let logging = LoggingConfig { level, format: LogFormat::Text };
     let _log = init_logging(&logging).unwrap();
     let saves = [
         saved("OPEN_SHEN_TEST_HOST_SAVE"),
@@ -768,20 +767,18 @@ async fn a_saved_player_logging_in_to_its_own_world_logs_its_phase_times() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK or OPEN_SHEN_TEST_GUEST_SAVE is unset");
         return;
     };
+
     let level = [
         "warn",
         "open_shen_game::login::enter=debug",
         "open_shen_ecs::plugin=debug",
     ]
     .join(",");
-    let logging = LoggingConfig {
-        level,
-        format: LogFormat::Text,
-    };
+    let logging = LoggingConfig { level, format: LogFormat::Text };
     let _log = init_logging(&logging).unwrap();
     let mut coop = coop_on(pack.into()).await;
 
-    // A running server has worked out 058's startabilities before any guest comes home.
+    // A running server has worked out the startabilities before any guest comes home.
     log_in(&mut coop, HOST_SESSION, HOST, None).await;
     log_in(&mut coop, GUEST_HOME_SESSION, uid, Some(blob)).await;
 

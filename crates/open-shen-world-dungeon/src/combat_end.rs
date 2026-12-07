@@ -1,4 +1,4 @@
-//! Official `PlayerAvatarComp`'s unfinished combat end list (`ServerCombatEndNotify`).
+//! The unfinished combat end list (`ServerCombatEndNotify`).
 
 use std::collections::BTreeSet;
 
@@ -24,15 +24,16 @@ impl CombatEnd {
     }
 }
 
-/// Runtime only, as official's set on the team entity: ends the client has not removed yet.
+/// Runtime only, on the team entity: ends the client has not removed yet.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 struct UnfinishedCombatEnds(BTreeSet<u32>);
 
-/// Official `triggerCombatEnd`: the end joins the list and the whole list goes out.
+/// The end joins the list and the whole list goes out.
 pub fn trigger(world: &mut World, player: Entity, end: CombatEnd) {
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
     };
+
     let mut ends = entity
         .entry::<UnfinishedCombatEnds>()
         .or_default()
@@ -41,7 +42,7 @@ pub fn trigger(world: &mut World, player: Entity, end: CombatEnd) {
     notify(world, player);
 }
 
-/// Official `onClientFinishedCombatEndList`.
+/// Drops the combat end codes the client reports finished.
 pub(crate) fn on_client_removed(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -55,21 +56,23 @@ pub(crate) fn on_client_removed(
     }
 }
 
-/// Official `postEnterScene` resends the list after every entry.
+/// Resends the list after every scene entry.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     if let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) {
         notify(world, player);
     }
 }
 
-/// Official `tryNotifyUnfinishedCombatEndList`: nothing goes out for an empty list.
+/// Nothing goes out for an empty list.
 fn notify(world: &mut World, player: Entity) {
     let Some(ends) = world.get::<UnfinishedCombatEnds>(player) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if ends.0.is_empty() {
         return;
     }
@@ -78,6 +81,7 @@ fn notify(world: &mut World, player: Entity) {
         combat_end_type_list: ends.0.iter().copied().collect(),
         ..ServerCombatEndNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -113,6 +117,7 @@ mod tests {
     fn lists(harness: &mut Harness) -> Vec<Vec<u32>> {
         let sent = harness.sent::<ServerCombatEndNotify>();
         assert!(sent.iter().all(|(to, _)| *to == Recipient::Player(OWNER)));
+
         sent.into_iter()
             .map(|(_, notify)| notify.combat_end_type_list)
             .collect()
@@ -145,6 +150,7 @@ mod tests {
             scene_id: DUNGEON_SCENE,
             reason: TransferReason::Gm,
         };
+
         emit(&mut harness.world, finished);
         harness.settle();
 

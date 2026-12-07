@@ -9,7 +9,7 @@ pub(crate) struct Attendance {
     pub points: u32,
     /// Stages claimed today, each one commission reward.
     pub taken: u32,
-    /// Points earned past the daily max; never reset by the day.
+    /// Points earned past the daily max, which the day never resets.
     pub long_term: u32,
     /// When `points` and `taken` last started a day.
     pub day: UnixMillis,
@@ -34,7 +34,7 @@ pub(crate) struct Rules {
     pub resin_per_stage: u32,
 }
 
-/// An opened chest's tier, by official 3.4's chest names.
+/// An opened chest's tier, by the 3.4 chest names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestTier {
     Common,
@@ -44,7 +44,7 @@ pub enum ChestTier {
 }
 
 impl ChestTier {
-    /// The `_Lv` digit by official 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
+    /// The `_Lv` digit by the 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
     pub(crate) fn of(json_name: &str) -> Self {
         let level = json_name
             .rsplit_once("_Lv")
@@ -97,6 +97,7 @@ impl Attendance {
         if finished_num.saturating_add(self.taken) >= rules.stages {
             return Err(Retcode::DAILY_ATTENDANCE_REWARD_MAX);
         }
+
         let count = self.claimable(rules, finished_num);
         if count == 0 {
             return Err(Retcode::FAIL);
@@ -135,17 +136,10 @@ impl Attendance {
 mod tests {
     use super::*;
 
-    const RULES: Rules = Rules {
-        daily_max: 1600,
-        stages: 4,
-        resin_per_stage: 30,
-    };
+    const RULES: Rules = Rules { daily_max: 1600, stages: 4, resin_per_stage: 30 };
 
     fn with_points(points: u32) -> Attendance {
-        Attendance {
-            points,
-            ..Attendance::default()
-        }
+        Attendance { points, ..Attendance::default() }
     }
 
     #[test]
@@ -195,10 +189,7 @@ mod tests {
 
     #[test]
     fn taking_at_the_shared_cap_is_refused_with_reward_max() {
-        let mut attendance = Attendance {
-            taken: 1,
-            ..with_points(1600)
-        };
+        let mut attendance = Attendance { taken: 1, ..with_points(1600) };
 
         assert_eq!(
             attendance.take(RULES, 3),
@@ -222,6 +213,7 @@ mod tests {
             day: UnixMillis(2),
             ..Attendance::default()
         };
+
         assert_eq!(attendance, expected);
     }
 
@@ -244,10 +236,7 @@ mod tests {
 
     #[test]
     fn spent_resin_moves_one_stage_per_resin_price_from_the_store() {
-        let mut attendance = Attendance {
-            long_term: 2000,
-            ..with_points(0)
-        };
+        let mut attendance = Attendance { long_term: 2000, ..with_points(0) };
 
         attendance.spend_resin(RULES, 40);
         let after_forty = (attendance.points, attendance.resin_carry);
@@ -260,14 +249,8 @@ mod tests {
 
     #[test]
     fn spent_resin_moves_no_more_than_the_store_holds_or_the_bar_has_room_for() {
-        let mut short_store = Attendance {
-            long_term: 100,
-            ..with_points(0)
-        };
-        let mut nearly_full = Attendance {
-            long_term: 1000,
-            ..with_points(1500)
-        };
+        let mut short_store = Attendance { long_term: 100, ..with_points(0) };
+        let mut nearly_full = Attendance { long_term: 1000, ..with_points(1500) };
 
         short_store.spend_resin(RULES, 60);
         nearly_full.spend_resin(RULES, 30);

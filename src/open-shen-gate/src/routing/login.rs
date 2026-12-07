@@ -30,7 +30,9 @@ use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
 use crate::throttle::Throttle;
 
-/// Packets held between `PlayerLoginReq` and the open batch; one more closes the session.
+/// Packets held between `PlayerLoginReq` and the open batch.
+///
+/// One more closes the session.
 pub(crate) const MAX_PARKED: usize = 64;
 
 const NO_GAME_RETRY_INTERVAL: Duration = Duration::from_secs(1);
@@ -54,6 +56,7 @@ impl Routing {
                 return None;
             }
         }
+
         let Some(issued) = self
             .issued
             .as_ref()
@@ -63,10 +66,12 @@ impl Routing {
             send_login_refusal(out, Retcode::FAIL, client_seq);
             return None;
         };
+
         overwrite_session_fields(&mut request, &issued.response, out.handle());
         if self.deps.zero_fresh_transfer_fields {
             zero_transfer_fields(&mut request);
         }
+
         let (deps, context) = (self.deps.clone(), self.context.clone());
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
@@ -74,11 +79,10 @@ impl Routing {
         self.pending = Some(Box::pin(async move {
             Step::LoginAnswered(begin_fresh_login(&deps, &context, uid, session, until).await)
         }));
-        self.login = Some(CachedLogin {
-            request,
-            client_seq,
-        });
+
+        self.login = Some(CachedLogin { request, client_seq });
         self.phase = Phase::LoggingIn;
+
         None
     }
 
@@ -90,6 +94,7 @@ impl Routing {
         if !matches!(self.phase, Phase::LoggingIn) {
             return None;
         }
+
         let answer = match answer {
             Ok(answer) => answer,
             Err(_) => {
@@ -97,12 +102,14 @@ impl Routing {
                 return self.refuse_login(Retcode::FAIL, out);
             }
         };
+
         let granted = grant(&answer);
         if granted.is_none() && answer.outcome == LoginOutcome::GRANTED {
             count_login("malformed_grant");
         } else {
             count_login(refuse::outcome_label(answer.outcome));
         }
+
         match granted {
             Some(grant) => {
                 self.open_tunnel(grant, None, out.handle());
@@ -121,6 +128,7 @@ impl Routing {
             return None;
         };
         let (grant, transfer) = (*grant, transfer.clone());
+
         let tunnel = match ready {
             Ok(tunnel) => tunnel,
             Err(error) => {
@@ -135,25 +143,9 @@ impl Routing {
                 };
             }
         };
-        let Some(login) = &self.login else {
-            unreachable!("Opening is reached only with a cached login");
-        };
-        let mut frames = Vec::with_capacity(1 + self.parked.len());
-        match &transfer {
-            None => frames.push(OutFrame::encode(
-                &Packet::PlayerLoginReq(login.request.clone()),
-                login.client_seq,
-            )),
-            Some(target) => frames.push(transfer::replayed_login(&login.request, target)),
-        }
-        for (packet, head) in self.parked.drain(..) {
-            frames.push(forward::out_frame(&packet, head));
-        }
+
         let handle = out.handle();
-        let mut batch = OutboundBatch::default();
-        let open = session_open(handle, grant, transfer.clone());
-        batch.session_open(handle.id, &open, self.context.trace);
-        batch.frames(handle.id, &frames);
+        let batch = self.open_batch(handle, grant, transfer.as_ref());
         if let Err(error) = tunnel.send(batch) {
             warn!(
                 "session open to game {} not sent: {error}",
@@ -165,12 +157,46 @@ impl Routing {
                 Some(_) => transfer::transfer_failed(),
             };
         }
+
         if transfer.is_some() {
             counter!(TRANSFERS, "outcome" => "routed").increment(1);
         }
+
         self.phase = Phase::Routed { tunnel };
         self.deadline = None;
+
         None
+    }
+
+    /// The `SessionOpen` batch: the login, then every packet parked while it was pending.
+    fn open_batch(
+        &mut self,
+        handle: &SessionHandle,
+        grant: Grant,
+        transfer: Option<&TransferTarget>,
+    ) -> OutboundBatch {
+        let Some(login) = &self.login else {
+            unreachable!("Opening is reached only with a cached login");
+        };
+
+        let mut frames = Vec::with_capacity(1 + self.parked.len());
+        match transfer {
+            None => frames.push(OutFrame::encode(
+                &Packet::PlayerLoginReq(login.request.clone()),
+                login.client_seq,
+            )),
+            Some(target) => frames.push(transfer::replayed_login(&login.request, target)),
+        }
+        for (packet, head) in self.parked.drain(..) {
+            frames.push(forward::out_frame(&packet, head));
+        }
+
+        let mut batch = OutboundBatch::default();
+        let open = session_open(handle, grant, transfer.cloned());
+        batch.session_open(handle.id, &open, self.context.trace);
+        batch.frames(handle.id, &frames);
+
+        batch
     }
 
     pub(super) fn park(&mut self, packet: Packet, head: ClientHead) -> Option<CloseReason> {
@@ -178,7 +204,9 @@ impl Routing {
             warn!("over {MAX_PARKED} packets before the login went out, closing");
             return Some(CloseReason::LoginUnfinished);
         }
+
         self.parked.push((packet, head));
+
         None
     }
 
@@ -218,11 +246,12 @@ impl Routing {
             .take()
             .map_or(ClientSeq::NONE, |login| login.client_seq);
         send_login_refusal(out, retcode, client_seq);
+
         None
     }
 }
 
-/// What the official `queryPlayerStatusResult` takes from the session over the client's word.
+/// The session's issued fields win over whatever the client put in its login.
 fn overwrite_session_fields(
     request: &mut PlayerLoginReq,
     issued: &GetPlayerTokenRsp,
@@ -244,7 +273,7 @@ fn overwrite_session_fields(
     request.client_port = u32::from(handle.peer().port());
 }
 
-/// The official game reads `target_home_owner_uid` on fresh logins, so a client can name a home.
+/// Zeroes the home target, since the game reads `target_home_owner_uid` on fresh logins too.
 fn zero_transfer_fields(request: &mut PlayerLoginReq) {
     request.is_transfer = false;
     request.target_home_owner_uid = 0;
@@ -256,10 +285,8 @@ pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
         return None;
     }
     let game = ServerId::new(answer.game_server_id)?;
-    Some(Grant {
-        game,
-        epoch: answer.login_epoch,
-    })
+
+    Some(Grant { game, epoch: answer.login_epoch })
 }
 
 fn send_login_refusal(out: &mut Outbound<'_>, retcode: Retcode, client_seq: ClientSeq) {
@@ -276,7 +303,9 @@ fn count_login(outcome: &'static str) {
     counter!(LOGINS, "outcome" => outcome).increment(1);
 }
 
-/// Node's answer; a `GRANTED` that `grant` cannot use is aborted at node before it returns.
+/// Asks node to begin the login.
+///
+/// A `GRANTED` that `grant` cannot use is aborted at node before it returns.
 pub(super) async fn begin_login(
     deps: &RoutingDeps,
     context: &Context,
@@ -291,12 +320,14 @@ pub(super) async fn begin_login(
         intent: Some(intent),
         ..LoginBeginReq::default()
     };
+
     let route = deps.broker.route(&node::LOGIN_BEGIN);
     let answer = deps
         .broker
         .request(&route, &request, context)
         .await
         .inspect_err(|error| broker_failed(&FAILED, error))?;
+
     if answer.outcome == LoginOutcome::GRANTED && grant(&answer).is_none() {
         warn!(
             "node granted {uid} game {} with retcode {}, aborted",
@@ -304,6 +335,7 @@ pub(super) async fn begin_login(
         );
         abort_login(deps, context, uid, answer.login_epoch).await;
     }
+
     Ok(answer)
 }
 
@@ -337,7 +369,9 @@ pub(super) async fn abort_login(deps: &RoutingDeps, context: &Context, uid: Uid,
         login_epoch: epoch,
         ..LoginAbortNotify::default()
     };
+
     let route = deps.broker.topic(&node::LOGIN_ABORT);
+
     if let Err(error) = deps.broker.publish(&route, &abort, context).await {
         broker_failed(&FAILED, &error);
     }
@@ -491,18 +525,15 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let mut game = routed(&mut harness, &mut listener).await;
         assert!(matches!(
             next_event(&mut game).await,
             TunnelEvent::Opened { .. }
         ));
-        let TunnelEvent::Frame {
-            session,
-            kind,
-            client_seq,
-            body,
-            ..
-        } = next_event(&mut game).await
+
+        let TunnelEvent::Frame { session, kind, client_seq, body, .. } =
+            next_event(&mut game).await
         else {
             panic!("expected the login frame");
         };
@@ -511,10 +542,12 @@ mod tests {
             (kind, client_seq),
             (MessageKind::PlayerLoginReq, ClientSeq(3))
         );
+
         let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
             unreachable!();
         };
         assert_eq!(forwarded.token, "combo");
+
         assert_eq!(harness.handle().game(), Some(GAME));
         assert!(matches!(harness.routing.phase, Phase::Routed { .. }));
         assert_eq!(harness.routing.deadline(), None);
@@ -528,10 +561,12 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let mut game = routed(&mut harness, &mut listener).await;
         let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
             panic!("expected Opened");
         };
+
         assert_eq!(
             (open.uid, open.account_id, open.login_epoch),
             (UID, 7, EPOCH)
@@ -539,6 +574,7 @@ mod tests {
         assert_eq!(open.client_ip, [10, 1, 2, 3]);
         assert_eq!(open.transfer, None);
         assert!(open.client_version.is_empty());
+
         let requests = requests.lock().unwrap();
         let [request] = &requests[..] else {
             panic!("expected one login.begin");
@@ -593,10 +629,7 @@ mod tests {
         let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
         handle.uid.set(Uid(UID)).unwrap();
 
-        let grant = Grant {
-            game: GAME,
-            epoch: EPOCH,
-        };
+        let grant = Grant { game: GAME, epoch: EPOCH };
         let open = session_open(&handle, grant, None);
 
         assert!(open.protocol_version.is_empty());
@@ -861,17 +894,21 @@ mod tests {
         let mut unreachable = node_topic(&bus, &node::SERVER_UNREACHABLE).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
+
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+
         let aborted = next_message(&mut aborts).await;
         let abort = aborted.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+
         let reported = next_message(&mut unreachable).await;
         let report: ServerUnreachableNotify = reported.message;
         let game = ServiceKind::Game as u32;
@@ -879,6 +916,7 @@ mod tests {
             (report.kind, report.server_id, report.incarnation),
             (game, GAME.get(), 0)
         );
+
         assert!(aborted.context.trace.is_some());
         assert_eq!(reported.context.trace, aborted.context.trace);
         assert_eq!(harness.handle().game(), None);
@@ -1005,6 +1043,7 @@ mod tests {
     async fn a_malformed_grant_is_refused_and_aborted_at_node() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+
         let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
         let route = node.route(&node::LOGIN_BEGIN);
         let _node = answer(&node, route, |_: LoginBeginReq| LoginBeginRsp {
@@ -1013,18 +1052,22 @@ mod tests {
             ..LoginBeginRsp::default()
         })
         .await;
+
         let mut aborts = node_topic(&bus, &node::LOGIN_ABORT).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         let step = harness.routing.next_step().await;
         let counters = Counters::default();
         let closed = metrics::with_local_recorder(&counters, || harness.step_with(step));
         assert_eq!(closed, None);
+
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
+
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
         assert_eq!(counters.get(LOGINS, &[("outcome", "granted")]), 0);
@@ -1071,26 +1114,31 @@ mod tests {
         let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let Packet::PlayerLoginReq(mut forged) = login("combo") else {
             unreachable!();
         };
         forged.gm_uid = 1;
         forged.account_uid = "8".into();
+
         assert_eq!(
             harness.client(Packet::PlayerLoginReq(forged), ClientSeq(3)),
             None
         );
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
+
         let mut game = listener.accept().await.unwrap();
         let _opened = next_event(&mut game).await;
         let TunnelEvent::Frame { kind, body, .. } = next_event(&mut game).await else {
             panic!("expected the login frame");
         };
+
         let Packet::PlayerLoginReq(forwarded) = Packet::decode_base(kind, &body).unwrap() else {
             unreachable!();
         };
         assert_eq!((forwarded.gm_uid, forwarded.account_uid.as_str()), (0, "7"));
+
         let cached = &harness.routing.login.as_ref().unwrap().request;
         assert_eq!((cached.gm_uid, cached.account_uid.as_str()), (0, "7"));
     }
@@ -1101,6 +1149,7 @@ mod tests {
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
+
         let issued = GetPlayerTokenRsp {
             account_uid: "7".into(),
             gm_uid: 2,
@@ -1115,6 +1164,7 @@ mod tests {
             ..GetPlayerTokenRsp::default()
         };
         *harness.routing.issued.as_mut().unwrap().response = issued;
+
         let forged = PlayerLoginReq {
             token: "combo".into(),
             account_uid: "8".into(),
@@ -1133,7 +1183,9 @@ mod tests {
             ..PlayerLoginReq::default()
         };
         let packet = Packet::PlayerLoginReq(Box::new(forged));
+
         assert_eq!(harness.client(packet, ClientSeq(3)), None);
+
         let cached = &harness.routing.login.as_ref().unwrap().request;
         let expected = PlayerLoginReq {
             token: "combo".into(),
@@ -1206,18 +1258,10 @@ mod tests {
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
         let target = TransferTarget::default();
-        let grant = Grant {
-            game: GAME,
-            epoch: EPOCH,
-        };
+        let grant = Grant { game: GAME, epoch: EPOCH };
         let phases = [
-            Phase::Transferring {
-                target: target.clone(),
-            },
-            Phase::Opening {
-                grant,
-                transfer: Some(target),
-            },
+            Phase::Transferring { target: target.clone() },
+            Phase::Opening { grant, transfer: Some(target) },
         ];
         for phase in phases {
             harness.routing.phase = phase;

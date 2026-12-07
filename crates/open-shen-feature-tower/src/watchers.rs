@@ -22,7 +22,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     );
 }
 
-/// Official `triggerDoneTowerStars`; `new_stars` are the ones the pass added to its level.
+/// Reports the stars a pass added to its level to the star watchers.
 pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32) {
     let kind = WatcherTriggerType::TowerStarsNum;
     report_with(world, player, kind, &new_stars, tower_stars_num);
@@ -34,7 +34,7 @@ pub(crate) fn report_stars(world: &mut World, player: Entity, new_stars: u32) {
     report_with(world, player, kind, &stars, done_tower_stars);
 }
 
-/// Official `triggerDoneTowerUnhurt` for an unhurt pass, then `triggerDoneTowerGadgetUnhurt`.
+/// An unhurt pass, then the gadget-unhurt trigger.
 pub(crate) fn report_unhurt(
     world: &mut World,
     player: Entity,
@@ -42,45 +42,33 @@ pub(crate) fn report_unhurt(
     level_index: u32,
     settle: &TowerSettle,
 ) {
-    let level = LevelPassed {
-        floor_index,
-        level_index,
-    };
+    let level = LevelPassed { floor_index, level_index };
     if !settle.hurt {
         let kind = WatcherTriggerType::DoneTowerUnhurt;
         report_with(world, player, kind, &level, finish_tower_level);
     }
 
-    let unhurt = GadgetsUnhurt {
-        level,
-        hurt: &settle.hurt_gadgets,
-    };
+    let unhurt = GadgetsUnhurt { level, hurt: &settle.hurt_gadgets };
     let kind = WatcherTriggerType::DoneTowerGadgetUnhurt;
     report_with(world, player, kind, &unhurt, done_tower_gadget_unhurt);
 }
 
-/// Official `FinishTowerLevelEvent`, heard by the watchers and the quests.
+/// Heard by the watchers and the quests.
 pub(crate) fn report_finish(world: &mut World, player: Entity, floor_index: u32, level_index: u32) {
-    let passed = LevelPassed {
-        floor_index,
-        level_index,
-    };
+    let passed = LevelPassed { floor_index, level_index };
     let kind = WatcherTriggerType::FinishTowerLevel;
     report_with(world, player, kind, &passed, finish_tower_level);
 
-    let finished = QuestTrigger::FinishTowerLevel {
-        floor_index,
-        level_index,
-    };
+    let finished = QuestTrigger::FinishTowerLevel { floor_index, level_index };
     trigger(world, player, finished);
 }
 
-/// Official `TowerStarsNumWatcher`; the cross schedule kind is assumed to count alike.
+/// The cross schedule kind is assumed to count alike.
 fn tower_stars_num(_: &WatcherConfig, &stars: &u32) -> Option<Step> {
     (stars > 0).then_some(Step::Add(stars))
 }
 
-/// Official `DoneTowerStarsWatcher`: `tryCorrectProgress` only ever moves it up here.
+/// Progress only ever moves up here.
 fn done_tower_stars(_: &WatcherConfig, &stars: &u32) -> Option<Step> {
     Some(Step::Max(stars))
 }
@@ -89,32 +77,33 @@ fn done_tower_stars_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     Some(Step::Max(entrance_stars(cx.world, cx.player)))
 }
 
-/// Official `FinishTowerLevelEvent`: the floor's 1-based index in the lineup and the level's.
+/// The floor's 1-based index in the lineup and the level's.
 struct LevelPassed {
     floor_index: u32,
     level_index: u32,
 }
 
-/// Official `DoneTowerGadgetUnhurtEvent`.
 struct GadgetsUnhurt<'a> {
     level: LevelPassed,
     hurt: &'a BTreeSet<GadgetId>,
 }
 
-/// Official `FinishTowerLevelWatcher` and `DoneTowerUnhurtWatcher`: floor 0 or none counts all.
+/// Floor 0 or none counts all.
 fn finish_tower_level(config: &WatcherConfig, passed: &LevelPassed) -> Option<Step> {
     let any_floor = config.param(0).unwrap_or(0) == 0;
     let matched =
         config.param(0) == Some(passed.floor_index) && config.param(1) == Some(passed.level_index);
+
     (any_floor || matched).then_some(Step::Add(1))
 }
 
-/// Official `DoneTowerGadgetUnhurtWatcher`: params floor, level and gadget, every one to match.
+/// Params floor, level and gadget, every one to match.
 fn done_tower_gadget_unhurt(config: &WatcherConfig, passed: &GadgetsUnhurt) -> Option<Step> {
     let gadget = GadgetId(config.param(2).unwrap_or(0));
     let level = &passed.level;
     let matched =
         config.param(0) == Some(level.floor_index) && config.param(1) == Some(level.level_index);
+
     (matched && !passed.hurt.contains(&gadget)).then_some(Step::Add(1))
 }
 
@@ -123,6 +112,7 @@ fn entrance_stars(world: &World, player: Entity) -> u32 {
         return 0;
     };
     let entrance = schedule::entrance(world.resource::<GameData>().0.tower());
+
     records.entrance_stars(&entrance)
 }
 
@@ -182,12 +172,10 @@ mod tests {
         let zero = config(WatcherTriggerType::FinishTowerLevel, ["0", "3"]);
 
         let step = |config, floor_index, level_index| {
-            let passed = LevelPassed {
-                floor_index,
-                level_index,
-            };
+            let passed = LevelPassed { floor_index, level_index };
             finish_tower_level(config, &passed)
         };
+
         assert_eq!(step(&floor_4_level_3, 4, 3), Some(Step::Add(1)));
         assert_eq!(step(&floor_4_level_3, 4, 2), None);
         assert_eq!(step(&floor_4_level_3, 12, 3), None);
@@ -202,17 +190,16 @@ mod tests {
             params: ["2", "2", "70350035", "", ""].map(Box::from),
             progress: 1,
         };
+
         let no_gadget = config(WatcherTriggerType::DoneTowerGadgetUnhurt, ["2", "2"]);
         let monolith = BTreeSet::from([GadgetId(70350035)]);
         let other = BTreeSet::from([GadgetId(70350036)]);
 
         let step = |config, floor_index, level_index, hurt| {
-            let level = LevelPassed {
-                floor_index,
-                level_index,
-            };
+            let level = LevelPassed { floor_index, level_index };
             done_tower_gadget_unhurt(config, &GadgetsUnhurt { level, hurt })
         };
+
         assert_eq!(step(&watcher, 2, 2, &other), Some(Step::Add(1)));
         assert_eq!(step(&watcher, 2, 2, &monolith), None);
         assert_eq!(step(&watcher, 2, 3, &other), None);
@@ -226,6 +213,7 @@ mod tests {
             levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
             star_reward_progress: 0,
         };
+
         let player = harness.player;
         let mut records = harness.world.get_mut::<TowerRecords>(player).unwrap();
         records.floors.insert(TowerFloorId(FLOOR_1), full.clone());

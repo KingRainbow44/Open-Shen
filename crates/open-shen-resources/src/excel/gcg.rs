@@ -185,7 +185,9 @@ pub enum GcgElement {
     Unknown,
 }
 
-/// One `Gcg_DeclaredValueSet` entry; numeric kinds, 7.2's scrambled names too, keep their number.
+/// One `Gcg_DeclaredValueSet` entry.
+///
+/// Numeric kinds, 7.2's scrambled names too, keep their number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "$type")]
 pub enum GcgDeclaredValue {
@@ -317,7 +319,7 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
-    /// The `GCG_TOKEN_*` name of the token its card shows; empty when unset.
+    /// The `GCG_TOKEN_*` name of the token its card shows. Empty when unset.
     pub token_to_show: String,
     #[serde(
         rename = "persistEffectConstraintSkillIdList",
@@ -346,7 +348,7 @@ pub enum GcgChooseCamp {
     Unknown,
 }
 
-/// `GCGChooseExcelConfigData` `condList[].type`, as official `isTargetCardCondValid` reads them.
+/// `GCGChooseExcelConfigData` `condList[].type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum GcgChooseCondType {
@@ -372,7 +374,9 @@ pub struct GcgChooseCond {
     pub value: u32,
 }
 
-/// `GCGChooseExcelConfigData` `sortList[].type`; 7.2 names 3.4's `HP_0` `HP`.
+/// `GCGChooseExcelConfigData` `sortList[].type`.
+///
+/// 7.2 names 3.4's `HP_0` `HP`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum GcgChooseSortType {
@@ -394,7 +398,9 @@ pub struct GcgChooseSort {
     pub tag: String,
 }
 
-/// What one `chooseTargetList` entry of a card may pick; empty `{}` padding is dropped.
+/// What one `chooseTargetList` entry of a card may pick.
+///
+/// Empty `{}` padding is dropped.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgChooseRow {
@@ -462,7 +468,9 @@ impl Row for GcgSkillRow {
     }
 }
 
-/// An NPC deck; 7.2 boss decks hold one to four characters and often no cards.
+/// An NPC deck.
+///
+/// 7.2 boss decks hold one to four characters and often no cards.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckRow {
@@ -474,7 +482,9 @@ pub struct GcgDeckRow {
     pub reserve: Vec<GcgDeckReserveRow>,
 }
 
-/// A reserve entry; an empty one (`{}`) is padding.
+/// A reserve entry.
+///
+/// An empty one (`{}`) is padding.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckReserveRow {
@@ -490,7 +500,9 @@ impl Row for GcgDeckRow {
     }
 }
 
-/// 7.2's scrambled keys, located by value; `turnTime` is named by the 7.2 client.
+/// 7.2's scrambled keys, located by value.
+///
+/// `turnTime` is named by the 7.2 client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgRuleRow {
@@ -499,7 +511,7 @@ pub struct GcgRuleRow {
     pub element_reaction_list: Vec<u32>,
     pub init_time_out: u32,
     pub disconnect_time_out: u32,
-    /// The first side's opening hand; 5 on every 7.2 row, as is the second side's.
+    /// The first side's opening hand. 5 on every 7.2 row, as is the second side's.
     #[serde(alias = "AGHKEPGNNDE")]
     pub first_draw_num: u32,
     #[serde(alias = "NMIOMMNKBEF")]
@@ -551,14 +563,14 @@ pub struct GcgGameRow {
     /// The player's fixed deck, 0 when the player brings their own.
     pub card_group_id: u32,
     pub enemy_card_group_id: u32,
-    /// `AI`, `PVE` or `PVE_ABC`; empty on player against player games.
+    /// `AI`, `PVE` or `PVE_ABC`. Empty on player against player games.
     pub game_type: String,
     pub init_hand: GcgInitHand,
     /// The Heated Battle Mode rule set a festival match plays (7.2 only).
     pub mode_type: GcgFestivalMode,
     /// No reroll after the roll: 7.2 sets it on festival, journey AI and puzzle games.
     pub is_ignore_dice_phase: bool,
-    /// Set with `is_ignore_redraw` on every row; which scrambled key is which is unrecovered.
+    /// Set with `is_ignore_redraw` on every row. Which scrambled key is which is unrecovered.
     #[serde(alias = "CMPDMHLLKPF")]
     pub is_ignore_deck_shuffle: bool,
     #[serde(alias = "PPJGIDMKFIE")]
@@ -606,7 +618,9 @@ impl Row for GcgCardFaceRow {
     }
 }
 
-/// A card back, or with the same columns a table field; the default one has no id.
+/// A card back, or with the same columns a table field.
+///
+/// The default one has no id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgDeckCosmeticRow {
@@ -640,7 +654,7 @@ impl Row for GcgDeckStorageRow {
     }
 }
 
-/// One `condList` entry; `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
+/// One `condList` entry. `GCG_LEVEL` or `FINISH_LEVEL_CHALLENGE`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgLevelCond {
@@ -699,7 +713,7 @@ impl Row for GcgGameRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgChallengeRow {
     pub id: u32,
-    /// `GCG_CHALLENGE_ROUND_NUM` and the other official `GCGChallengeType` names.
+    /// `GCG_CHALLENGE_ROUND_NUM` and the other `GCGChallengeType` names.
     #[serde(rename = "type")]
     pub challenge_type: String,
     pub param_list: Vec<String>,
@@ -816,7 +830,9 @@ impl Row for GcgOtherLevelRow {
     }
 }
 
-/// Keyed by Invokation level; the top level has no `exp`.
+/// Keyed by Invokation level.
+///
+/// The top level has no `exp`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgLevelRow {
@@ -887,9 +903,9 @@ impl Row for GcgProficiencyRewardRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgMatchRow {
     pub id: u32,
-    /// The game a lone player's AI fallback plays; server data, 0 without it.
+    /// The game a lone player's AI fallback plays. Server data, 0 without it.
     pub ai_game_id: u32,
-    /// Official 3.4's AI seat pictures, misspelt as there; server data, empty without it.
+    /// 3.4's AI seat pictures, misspelt as there. Server data, empty without it.
     pub ai_profile_pictrue_list: Vec<u32>,
 }
 
@@ -901,7 +917,9 @@ impl Row for GcgMatchRow {
     }
 }
 
-/// One arena schedule; both times are the region's wall clock, `end_time` its last second.
+/// One arena schedule.
+///
+/// Both times are the region's wall clock, `end_time` its last second.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgArenaScheduleRow {
@@ -920,7 +938,9 @@ impl Row for GcgArenaScheduleRow {
     }
 }
 
-/// The arena's one value row; its other three numbers are unnamed.
+/// The arena's one value row.
+///
+/// Its other three numbers are unnamed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgArenaValueRow {
@@ -950,7 +970,7 @@ pub struct GcgPveChallengeRow {
     pub id: u32,
     pub schedule_id: u32,
     pub level_list: Vec<GcgPveLevel>,
-    /// The challenge affixes, then the skill affixes; the start picks one of each or 0.
+    /// The challenge affixes, then the skill affixes. The start picks one of each or 0.
     #[serde(rename = "DBHGLFOFDIE")]
     pub affix_lists: Vec<Vec<u32>>,
 }
@@ -1005,7 +1025,9 @@ pub enum GcgFestivalMode {
 }
 
 impl GcgFestivalMode {
-    /// The rule sets Open Shen runs; multi refuses a game of any other, matching its match.
+    /// The rule sets Open Shen runs.
+    ///
+    /// Multi refuses a game of any other, matching its match.
     pub const fn is_built(self) -> bool {
         matches!(
             self,
@@ -1023,7 +1045,7 @@ impl GcgFestivalMode {
         matches!(self, Self::Pick | Self::RushPick)
     }
 
-    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode; 0 for none.
+    /// `GCGFestivalModeType`'s number, as invites and watcher params name a mode. 0 for none.
     pub const fn number(self) -> u32 {
         match self {
             Self::None | Self::Unknown => 0,
@@ -1059,7 +1081,9 @@ impl Row for GcgFestivalRow {
     }
 }
 
-/// A PvE challenge's level; `id` is a game id.
+/// A PvE challenge's level.
+///
+/// `id` is a game id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgPveLevel {
@@ -1098,7 +1122,7 @@ pub struct GcgPveStageRow {
     /// A `GCGGameExcelConfigData` id.
     #[serde(rename = "FJDFELKKGJG")]
     pub game_id: u32,
-    /// An Endless Swarm stage's round count, 3 to 5; puzzle rows have none.
+    /// An Endless Swarm stage's round count, 3 to 5. Puzzle rows have none.
     #[serde(rename = "MIAEMIBMCNM", default)]
     pub rounds: u32,
 }
@@ -1130,7 +1154,9 @@ impl Row for GcgPveInfiniteScoreRow {
     }
 }
 
-/// A reward watcher of a card game PvE challenge or stage; the activity row lists only the last's.
+/// A reward watcher of a card game PvE challenge or stage.
+///
+/// The activity row lists only the last's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GcgPveRewardRow {
@@ -1208,7 +1234,7 @@ pub struct GcgPickStageRow {
     pub id: u32,
     pub normal_level_id: u32,
     pub hard_level_id: u32,
-    /// The stage's eight pick group ids; its three other lists are not read.
+    /// The stage's eight pick group ids. Its three other lists are not read.
     #[serde(rename = "DKJKEBIACBM")]
     pub candidates: Vec<u32>,
 }
@@ -1221,7 +1247,7 @@ impl Row for GcgPickStageRow {
     }
 }
 
-/// Anything but a character guest is official's normal guest.
+/// Anything but a character guest is a normal guest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgWeekNpcType {
     #[serde(rename = "WEEK_NPC_NORMAL")]
@@ -1255,7 +1281,7 @@ pub struct GcgWeekLevelRow {
 }
 
 impl GcgWeekLevelRow {
-    /// Official `getWeekNpcLevelId`: the level of the highest cond `gcg_level` reaches, else 0.
+    /// The level of the highest cond `gcg_level` reaches, else 0.
     pub fn level_at(&self, gcg_level: u32) -> u32 {
         self.level_cond_list
             .iter()
@@ -1282,7 +1308,9 @@ pub struct GcgWeekNpcRefresh {
     pub weight: u32,
 }
 
-/// Scrambled on 7.2, located by value; `gcgLevel` equals `dailyRefreshCount` on both 7.2 rows.
+/// Scrambled on 7.2, located by value.
+///
+/// `gcgLevel` equals `dailyRefreshCount` on both 7.2 rows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgWeekRefreshRow {
@@ -1304,7 +1332,9 @@ impl Row for GcgWeekRefreshRow {
     }
 }
 
-/// One tavern seating; which point list is the basic one is a candidate, located by value.
+/// One tavern seating.
+///
+/// Which point list is the basic one is a candidate, located by value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgSceneDistributionRow {
@@ -1402,7 +1432,7 @@ impl GcgLimits {
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
     pub cards: Table<GcgCardRow>,
-    /// The optional `GCGChooseExcelConfigData`; only the NPC's card targets read it.
+    /// The optional `GCGChooseExcelConfigData`. Only the NPC's card targets read it.
     pub chooses: Table<GcgChooseRow>,
     pub skills: Table<GcgSkillRow>,
     pub decks: Table<GcgDeckRow>,
@@ -1430,7 +1460,7 @@ pub struct GcgTables {
     /// Keyed by character card id.
     pub proficiency_rewards: Table<GcgProficiencyRewardRow>,
     pub matches: Table<GcgMatchRow>,
-    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names; empty without it.
+    /// The optional `Server/Gcg/MatchName.json`, every match's AI seat names. Empty without it.
     pub match_names: Vec<GcgMatchNameRow>,
     pub arena_schedules: Table<GcgArenaScheduleRow>,
     pub arena_values: Table<GcgArenaValueRow>,
@@ -1447,7 +1477,7 @@ pub struct GcgTables {
     pub pve_puzzle_rewards: Table<GcgPveRewardRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
-    /// The optional `GCGDeckCardExcelConfigData`; only a pick draft's random cards read it.
+    /// The optional `GCGDeckCardExcelConfigData`. Only a pick draft's random cards read it.
     pub deck_cards: Table<GcgDeckCardRow>,
     /// Keyed by activity schedule id.
     pub festivals: Table<GcgFestivalRow>,
@@ -1458,36 +1488,33 @@ pub struct GcgTables {
     pub scene_points: Table<GcgScenePointRow>,
     pub scene_const_npcs: Table<GcgSceneConstNpcRow>,
     pub limits: GcgLimits,
-    /// The optional `Server/Gcg/CardLimit.json`; a card without a row has no copy limit.
+    /// The optional `Server/Gcg/CardLimit.json`. A card without a row has no copy limit.
     pub card_limits: Table<GcgCardLimitRow>,
-    /// The optional `Server/Gcg/CardPreview.json`; a card without a row is never previewed.
+    /// The optional `Server/Gcg/CardPreview.json`. A card without a row is never previewed.
     pub card_previews: Table<GcgCardPreviewRow>,
-    /// The optional `Server/Gcg/PveIntention.json`; a game without rows sends no intentions.
+    /// The optional `Server/Gcg/PveIntention.json`. A game without rows sends no intentions.
     pub pve_intentions: Table<GcgPveIntentionRow>,
-    /// The optional `Server/GCGPickDraft.json`; a journey stage without a row has no draft.
+    /// The optional `Server/GCGPickDraft.json`. A journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
-    /// The optional `Server/Gcg/DeckAi.json`; a deck without a row plays the default AI tree.
+    /// The optional `Server/Gcg/DeckAi.json`. A deck without a row plays the default AI tree.
     pub deck_ais: Table<GcgDeckAiRow>,
     /// The optional `Server/Gcg/CardAi.json`.
     pub card_ais: Table<GcgCardAiRow>,
     /// The optional `Server/Gcg/RuleAi.json`.
     pub rule_ais: Table<GcgRuleAiRow>,
-    /// The optional `Server/Gcg/SkillAi.json`; a skill without a row is never held back.
+    /// The optional `Server/Gcg/SkillAi.json`. A skill without a row is never held back.
     pub skill_ais: Table<GcgSkillAiRow>,
-    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem; empty without the folder.
+    /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem. Empty without the folder.
     pub ai_trees: BTreeMap<String, Box<[u8]>>,
-    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`; empty without the folder.
+    /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`. Empty without the folder.
     pub scripts: BTreeMap<String, Box<[u8]>>,
-    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`; empty without the folder.
+    /// `BinOutput/GCG/Gcg_DeclaredValueSet` by `skillJson`. Empty without the folder.
     pub declared_values: BTreeMap<String, BTreeMap<i32, GcgDeclaredValue>>,
 }
 
 impl GcgTables {
     pub fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
-        let mut load = GcgLoad {
-            pack,
-            errors: Vec::new(),
-        };
+        let mut load = GcgLoad { pack, errors: Vec::new() };
         let mut tables = Self {
             characters: load.table(CHAR_EXCEL),
             cards: load.table(CARD_EXCEL),
@@ -1547,6 +1574,7 @@ impl GcgTables {
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),
         };
+
         let matches = std::mem::take(&mut tables.matches);
         let festivals = tables.festivals.iter().map(|row| row.match_id);
         let arena = tables.arena_values.iter().map(|row| row.match_id);
@@ -1615,10 +1643,12 @@ impl GcgTables {
         for row in self.boss_levels.iter() {
             ids.extend([row.normal_level_id, row.hard_level_id]);
         }
+
         for row in self.character_levels.iter() {
             ids.extend([row.normal_level_id, row.hard_level_id]);
             ids.extend(row.normal_level_list.iter().map(|gated| gated.level_id));
         }
+
         ids.extend(self.quest_levels.iter().map(|row| row.level_id));
         ids.extend(self.other_levels.iter().map(|row| row.level_id));
         ids.retain(|id| *id != 0);
@@ -1628,7 +1658,7 @@ impl GcgTables {
         ids
     }
 
-    /// Official `getWeekRefreshExcelConfig`: the row with the highest `gcgLevel` up to `level`.
+    /// The row with the highest `gcgLevel` up to `level`.
     pub fn week_refresh(&self, level: u32) -> Option<&GcgWeekRefreshRow> {
         self.week_refreshes
             .iter()
@@ -1678,10 +1708,7 @@ fn with_named_matches(
     for id in named {
         let listed = rows.iter().any(|row| row.id == id);
         if id != 0 && !listed {
-            rows.push(GcgMatchRow {
-                id,
-                ..GcgMatchRow::default()
-            });
+            rows.push(GcgMatchRow { id, ..GcgMatchRow::default() });
         }
     }
 
@@ -1728,7 +1755,9 @@ fn scripts(pack: &PackDir, errors: &mut Vec<PackError>) -> BTreeMap<String, Box<
     })
 }
 
-/// Each `<dir>/*<extension>` file by stem; `None` when the pack lacks the folder.
+/// Each `<dir>/*<extension>` file by stem.
+///
+/// `None` when the pack lacks the folder.
 fn raw_files(
     pack: &PackDir,
     dir: &str,
@@ -1840,6 +1869,7 @@ mod tests {
 
         assert_eq!(row.id, 1001);
         assert_eq!(row.schedule_id, 5_143_001);
+
         let levels: Vec<(u32, u32)> = row
             .level_list
             .iter()
@@ -1867,11 +1897,7 @@ mod tests {
 
     #[test]
     fn a_festival_or_arena_match_id_the_match_table_lacks_reads_as_an_id_only_row() {
-        let match_row = |id, ai_game_id| GcgMatchRow {
-            id,
-            ai_game_id,
-            ..GcgMatchRow::default()
-        };
+        let match_row = |id, ai_game_id| GcgMatchRow { id, ai_game_id, ..GcgMatchRow::default() };
         let matches = vec![match_row(1, 0), match_row(101, 7)];
         let matches = Table::from_rows("matches", matches).unwrap();
 
@@ -1900,6 +1926,7 @@ mod tests {
 
         assert_eq!(festival.mode_type, GcgFestivalMode::Paimon);
         assert!(festival.is_ignore_dice_phase);
+
         assert_eq!(plain.mode_type, GcgFestivalMode::None);
         assert!(!plain.is_ignore_dice_phase);
     }
@@ -1950,6 +1977,7 @@ mod tests {
             (puzzle.id, puzzle.schedule_id, puzzle.game_id),
             (1002, 5_152_001, 60311)
         );
+
         assert!(renamed.is_err(), "{renamed:?}");
     }
 
@@ -2045,10 +2073,7 @@ mod tests {
         let character: GcgCharRow = serde_json::from_str(character).unwrap();
         let card: GcgCardRow = serde_json::from_str(card).unwrap();
 
-        let token = |token: &str, value| GcgRowToken {
-            token: token.to_owned(),
-            value,
-        };
+        let token = |token: &str, value| GcgRowToken { token: token.to_owned(), value };
         assert_eq!(
             character.tokens,
             [
@@ -2108,19 +2133,14 @@ mod tests {
         assert_eq!(
             burst.cost_list,
             [
-                GcgCost {
-                    cost_type: GcgCostType::DiceCryo,
-                    count: 3
-                },
-                GcgCost {
-                    cost_type: GcgCostType::Energy,
-                    count: 3
-                }
+                GcgCost { cost_type: GcgCostType::DiceCryo, count: 3 },
+                GcgCost { cost_type: GcgCostType::Energy, count: 3 }
             ]
         );
         assert_eq!(burst.skill_tag_list, [GcgSkillTag::Burst]);
         assert_eq!(burst.energy_recharge, 0);
         assert!(burst.choose_target_list.is_empty());
+
         assert_eq!(basic.cost_list.len(), 1);
         assert_eq!(basic.energy_recharge, 1);
         assert_eq!(basic.skill_json, "Effect_Damage_Physic_2");
@@ -2165,6 +2185,7 @@ mod tests {
         assert_eq!(row.target_camp, GcgChooseCamp::Friendly);
         assert_eq!(row.card_type, GcgCardType::Character);
         assert_eq!(row.tag_list, ["GCG_TAG_WEAPON_CATALYST"]);
+
         let conds: Vec<_> = row.cond_list.iter().map(|c| (c.kind, c.value)).collect();
         assert_eq!(
             conds,
@@ -2174,6 +2195,7 @@ mod tests {
                 (Some(GcgChooseCondType::Unknown), 2),
             ]
         );
+
         let sorts: Vec<_> = row.sort_list.iter().map(|s| (s.kind, s.larger)).collect();
         assert_eq!(
             sorts,
@@ -2269,6 +2291,7 @@ mod tests {
         assert_eq!(reaction.skill_id, 101);
         assert_eq!(deck.character_list, [1301, 1303, 1203]);
         assert_eq!(deck.card_list, [311302, 311302]);
+
         let reserve: Vec<(u32, u32)> = deck
             .reserve
             .iter()
@@ -2370,14 +2393,12 @@ mod tests {
         assert_eq!(reward.cond_list[0].param_list, [3, 0]);
         assert_eq!(
             reward.challenge_reward_list,
-            [GcgChallengeReward {
-                challenge_id: 1,
-                reward_id: RewardId(4210001)
-            }]
+            [GcgChallengeReward { challenge_id: 1, reward_id: RewardId(4210001) }]
         );
         assert_eq!(character.normal_level_list[1].level_id, 110302);
         assert_eq!(character.normal_level_list[1].gcg_level, 3);
         assert!(character.is_need_unlock);
+
         assert_eq!(proficiency.proficiency_reward_list.len(), 1);
         assert_eq!((level.exp, level.reward_id), (1300, RewardId(4201004)));
         assert_eq!(lock.key(), 2);
@@ -2412,6 +2433,7 @@ mod tests {
             ),
             (1, 4, 2)
         );
+
         let plans = &refresh.npc_refresh_list;
         assert_eq!(plans[0].character_npc_refresh_list, [1, 0, 0, 0]);
         assert_eq!((plans[0].weight, plans[1].weight), (20, 0));
@@ -2446,10 +2468,7 @@ mod tests {
 
     #[test]
     fn the_week_refresh_row_is_the_highest_at_or_below_the_level() {
-        let row = |gcg_level| GcgWeekRefreshRow {
-            gcg_level,
-            ..GcgWeekRefreshRow::default()
-        };
+        let row = |gcg_level| GcgWeekRefreshRow { gcg_level, ..GcgWeekRefreshRow::default() };
         let tables = GcgTables {
             week_refreshes: Table::from_rows("week", vec![row(4), row(1)]).unwrap(),
             ..GcgTables::default()
@@ -2486,6 +2505,7 @@ mod tests {
                 round_limit: 15
             }
         );
+
         let empty = ConstValues::from_rows("const", Vec::new()).unwrap();
         assert!(GcgLimits::from_const_values(&empty).is_err());
     }
@@ -2542,6 +2562,7 @@ mod tests {
 
         let level_ids = tables.level_ids();
         assert!(level_ids.len() > 600);
+
         let missing: Vec<u32> = level_ids
             .into_iter()
             .filter(|id| !tables.games.contains(*id))
@@ -2564,6 +2585,7 @@ mod tests {
         let tables = GcgTables::load(&pack).unwrap();
 
         assert!(tables.festivals.len() > 30);
+
         let played = tables
             .festivals
             .iter()
@@ -2577,6 +2599,7 @@ mod tests {
                 .collect();
             assert_eq!(games.len(), 1, "{:?}: {games:?}", festival.mode_type);
         }
+
         let guide = tables.games.get(21).unwrap();
         assert_eq!(guide.mode_type, GcgFestivalMode::Paimon);
         assert!(guide.is_ignore_dice_phase);
@@ -2597,6 +2620,7 @@ mod tests {
             "Effect_Damage_Physic_2"
         );
         assert_eq!(tables.reactions.get(101).unwrap().skill_id, 101);
+
         let rule = tables.rules.get(2).unwrap();
         assert_eq!(rule.draw_card_num, 2);
         assert_eq!(
@@ -2617,12 +2641,15 @@ mod tests {
             }
         );
         assert_eq!(tables.decks.get(1).unwrap().card_list.len(), 30);
+
         let ganyu_skill = &tables.declared_values["Char_Skill_11012"];
         assert_eq!(ganyu_skill[&-2_060_930_438].number(), Some(1));
+
         let scrambled = |name: &str, key: i32| tables.declared_values[name][&key].number();
         assert_eq!(scrambled("Char_Skill_13022_Ex_1", -2_060_930_438), Some(2));
         assert_eq!(scrambled("Char_Skill_11115", -1_197_212_178), Some(1));
         assert_eq!(scrambled("Char_Skill_23027", -1_131_128_448), Some(1));
+
         assert!(tables.declared_values.len() > 900);
     }
 
@@ -2642,11 +2669,13 @@ mod tests {
         );
         assert_eq!(tables.week_refresh(10).unwrap().refresh_days, 1);
         assert_eq!(tables.week_levels.get(201).unwrap().level_at(3), 2012);
+
         let seating = tables.scene_distributions.get(1).unwrap();
         assert_eq!(
             (seating.cat_suite_index, seating.invite_scene_point),
             (1, 4)
         );
+
         let invite = tables.scene_points.get(seating.invite_scene_point).unwrap();
         assert_eq!(invite.motion_type, GcgPointMotionType::Sit);
         assert_eq!(tables.scene_const_npcs.get(1).unwrap().level_id, 40001);

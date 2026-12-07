@@ -24,9 +24,11 @@ impl NodeStore {
         {
             return HomeClaim::HostedElsewhere(home.game);
         }
+
         // A new epoch even for the holder, so a release it sent before this claim can't match.
         let epoch = self.epochs.next_home();
         self.homes.insert(owner, HomeEntry { game, epoch });
+
         HomeClaim::Granted(epoch)
     }
 

@@ -8,7 +8,7 @@ const TOKEN_MIN: u32 = 1000;
 const TOKEN_MAX: u32 = 99_999;
 
 impl EnterToken {
-    /// Uniform in 1000..=99999 (AstaPS's range), never equal to `previous`.
+    /// Uniform in 1000..=99999, never equal to `previous`.
     pub fn generate(rng: &mut WorldRng, previous: Option<EnterToken>) -> Self {
         loop {
             let token = Self(TOKEN_MIN + rng.next_u32() % (TOKEN_MAX - TOKEN_MIN + 1));
@@ -19,7 +19,9 @@ impl EnterToken {
     }
 }
 
-/// Official `ENTER_SCENE_NOTIFY` to `DONE`; none and post are the absence of `Entering`.
+/// The enter handshake states, from `ENTER_SCENE_NOTIFY` to `DONE`.
+///
+/// None and post are the absence of `Entering`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnterState {
     Notified,
@@ -61,7 +63,9 @@ impl EnterError {
     }
 }
 
-/// Pure transition; the token is checked before the state, as the official handlers do.
+/// Moves the enter state forward, with no side effects.
+///
+/// The token is checked before the state.
 pub fn advance(
     state: EnterState,
     token: EnterToken,
@@ -69,10 +73,7 @@ pub fn advance(
     got: u32,
 ) -> Result<Advanced, EnterError> {
     if got != token.0 {
-        return Err(EnterError::TokenMismatch {
-            expected: token,
-            got,
-        });
+        return Err(EnterError::TokenMismatch { expected: token, got });
     }
     match (state, step) {
         (EnterState::Notified, EnterStep::Ready) => Ok(Advanced::To(EnterState::Ready)),
@@ -118,10 +119,7 @@ mod tests {
     fn a_wrong_token_is_reported_before_the_state() {
         assert_eq!(
             advance(EnterState::Notified, TOKEN, EnterStep::Post, 7),
-            Err(EnterError::TokenMismatch {
-                expected: TOKEN,
-                got: 7
-            })
+            Err(EnterError::TokenMismatch { expected: TOKEN, got: 7 })
         );
     }
 
@@ -129,20 +127,14 @@ mod tests {
     fn a_repeated_step_is_out_of_order() {
         assert_eq!(
             advance(EnterState::Ready, TOKEN, EnterStep::Ready, TOKEN.0),
-            Err(EnterError::OutOfOrder {
-                state: EnterState::Ready,
-                step: EnterStep::Ready
-            })
+            Err(EnterError::OutOfOrder { state: EnterState::Ready, step: EnterStep::Ready })
         );
         assert!(advance(EnterState::Notified, TOKEN, EnterStep::Done, TOKEN.0).is_err());
     }
 
     #[test]
     fn token_mismatch_maps_to_enter_scene_token_invalid() {
-        let mismatch = EnterError::TokenMismatch {
-            expected: TOKEN,
-            got: 1,
-        };
+        let mismatch = EnterError::TokenMismatch { expected: TOKEN, got: 1 };
         assert_eq!(mismatch.retcode(), Retcode::ENTER_SCENE_TOKEN_INVALID);
         assert_eq!(EnterError::NotEntering.retcode(), Retcode::FAIL);
     }

@@ -7,7 +7,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CrystalLinkDungeonTeamSetUp", dungeon_team_set_up)
 }
 
-/// Official `forceSetUpDungeonTeam`'s reads, -1 for an all-dead team; the game fields it.
+/// The forced team setup's reads, -1 for an all-dead team.
 fn dungeon_team_set_up(
     cx: &mut ScriptCx,
     (team_id, params): (u32, Table),
@@ -30,7 +30,9 @@ fn dungeon_team_set_up(
         team_id,
         init_gallery_progress,
     };
+
     request(cx.world, set_up);
+
     Ok(0)
 }
 
@@ -56,6 +58,7 @@ mod tests {
             avatars: vec![member],
             ..CrystalLinkTeam::default()
         };
+
         ActivityDungeon::CrystalLink(CrystalLinkRun {
             level_id,
             upper_part: true,

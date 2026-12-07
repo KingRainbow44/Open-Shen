@@ -3,15 +3,17 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `GalleryExcelConfigData`, named fields only; the scrambled ones are skipped.
+/// `GalleryExcelConfigData`, named fields only.
+///
+/// The scrambled ones are skipped.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GalleryRow {
     pub id: u32,
-    /// `GALLERY_TYPE_GENERAL` and the other official names; 237 in 7.2.
+    /// `GALLERY_TYPE_GENERAL` and the other gallery type names.
     #[serde(rename = "type")]
     pub gallery_type: String,
-    /// 0 on four 7.2 rows, three of them home galleries; official has no wildcard scene.
+    /// 0 on a few 7.2 rows, mostly home galleries. There is no wildcard scene.
     pub scene_id: SceneId,
     pub control_group_id: GroupId,
     /// Registered as dynamic groups on a world scene while the gallery runs.
@@ -26,13 +28,13 @@ pub struct GalleryRow {
     pub is_enable_single_prepare: bool,
     #[serde(rename = "singlePrepareTime")]
     pub single_prepare_secs: u32,
-    /// Official 3.4's co-op prepare flag: its rows match this column, not the input-in-prepare one.
+    /// 3.4's co-op prepare flag: its rows match this column, not the input-in-prepare one.
     pub is_enable_mp_prepare: bool,
     #[serde(rename = "mpPrepareTime")]
     pub mp_prepare_secs: u32,
     pub revive_point_group_id: GroupId,
     pub revive_point_config_id: ConfigId,
-    /// Kind-specific; a luminance stone challenge's is `["7:100,9:100", "8:500", "300", ""]`.
+    /// Kind-specific. A luminance stone challenge's is `["7:100,9:100", "8:500", "300", ""]`.
     pub param: Vec<String>,
     /// Ability group names: the first two go on at the start, all four come off at the stop.
     pub ability_group_list: Vec<String>,

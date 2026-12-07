@@ -17,7 +17,7 @@ pub struct DepotPlan {
     depot: SkillDepotId,
 }
 
-/// Official `avatarChangeElementType`: a statue's level 1 area, unlocked by the world owner.
+/// A statue's level 1 area, unlocked by the world owner.
 pub fn check_change_element(
     world: &World,
     player: Entity,
@@ -56,17 +56,18 @@ pub fn check_change_element(
     check_change_element_to(world, player, element)
 }
 
-/// Official refuses any but `AVATAR_IDENTITY_MASTER`, though 7.2's 10000117 has candidates too.
+/// Any but `AVATAR_IDENTITY_MASTER` is refused, though 7.2's 10000117 has candidates too.
 fn current_is_master(world: &World, player: Entity, tables: &AvatarTables) -> bool {
     let avatar_id = world
         .get::<ActiveTeam>(player)
         .and_then(|team| world.get::<Avatar>(team.current))
         .map(|avatar| avatar.avatar_id);
     let row = avatar_id.and_then(|avatar_id| tables.avatars.get(avatar_id));
+
     row.is_some_and(|row| row.avatar_identity_type == AvatarIdentityType::Master)
 }
 
-/// Official `Avatar::changeElemType` and `changeSkillDepotId`'s checks, on the current avatar.
+/// The checks of an element or depot change, on the current avatar.
 pub fn check_change_element_to(
     world: &World,
     player: Entity,
@@ -98,7 +99,9 @@ impl DepotPlan {
     }
 }
 
-/// Official `changeSkillDepotId` past its checks; the caller zeroes the old element's energy first.
+/// Changes the element past its checks.
+///
+/// The caller zeroes the old element's energy first.
 pub fn change_element(world: &mut World, plan: DepotPlan) {
     let avatar = plan.avatar;
     let (Some(mut depots), Some(core)) = (
@@ -107,6 +110,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let old = depot_element(data.avatar(), depots.current);
     depots.current = plan.depot;
@@ -126,6 +130,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     else {
         return;
     };
+
     let notify = AvatarSkillDepotChangeNotify {
         avatar_guid: avatar_info.guid,
         entity_id: info::entity_id(world, avatar),
@@ -138,14 +143,13 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         unlocked_skill_depot_id_list: avatar_info.unlocked_skill_depot_id_list,
         ..Default::default()
     };
-    let to = match info::scene_of(world, avatar) {
-        Some(scene) => Recipient::Scene {
-            scene,
-            except: None,
-        },
+
+    let recipient = match info::scene_of(world, avatar) {
+        Some(scene) => Recipient::Scene { scene, except: None },
         None => Recipient::Player(owner),
     };
-    send(world, to, notify);
+
+    send(world, recipient, notify);
     info::notify_skill_info(world, avatar);
 
     let changed = PlayerEventKind::ElementChanged {
@@ -153,19 +157,21 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         old,
         new: depot_element(data.avatar(), plan.depot),
     };
+
     emit_player(world, owner_entity, changed);
 }
 
-/// Official `Avatar::getCurElementType` of an avatar entity, a copy included.
+/// The current element of an avatar entity, a copy included.
 pub fn element(world: &World, avatar: Entity) -> ElementType {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return ElementType::None;
     };
     let data = world.resource::<GameData>().0.clone();
+
     depot_element(data.avatar(), depots.current)
 }
 
-/// Official `Avatar::getCurElementType`: the energy skill's element, `None` without one.
+/// The energy skill's element, `None` without one.
 fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
     let skill = tables
         .skill_depots
@@ -174,7 +180,9 @@ fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
     skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
-/// The first candidate whose energy skill costs `element`; a candidate without rows fails it all.
+/// The first candidate whose energy skill costs `element`.
+///
+/// A candidate without rows fails it all.
 fn element_depot(
     tables: &AvatarTables,
     candidates: &[SkillDepotId],
@@ -185,6 +193,7 @@ fn element_depot(
         if depot.energy_skill.0 == 0 {
             continue;
         }
+
         let energy = tables.skills.get(depot.energy_skill).ok_or(Retcode::FAIL)?;
         if energy.cost_elem_type == element {
             return Ok(candidate);
@@ -239,10 +248,7 @@ mod tests {
             .get::<PausableClock>(harness.player)
             .unwrap()
             .now_ms();
-        let cooling = SkillCooldown {
-            start_ms: now,
-            full_cd_ms: [6_000].into(),
-        };
+        let cooling = SkillCooldown { start_ms: now, full_cd_ms: [6_000].into() };
         let cooldowns = SkillCooldowns([(SkillId(90011), cooling)].into());
         harness.world.entity_mut(avatar).insert(cooldowns);
     }
@@ -257,6 +263,7 @@ mod tests {
             .get::<ActiveTeam>(harness.player)
             .unwrap()
             .current;
+
         (harness, avatar)
     }
 
@@ -278,11 +285,9 @@ mod tests {
     /// Aether stands in Teyvat, whose area 1 holds the Wind statue.
     fn at_the_wind_statue() -> (Harness, Entity) {
         let (mut harness, avatar) = born();
-        let facts = WorldFacts {
-            scene_id: TEYVAT,
-            ..WorldFacts::default()
-        };
+        let facts = WorldFacts { scene_id: TEYVAT, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(facts);
+
         (harness, avatar)
     }
 
@@ -314,10 +319,7 @@ mod tests {
         assert_eq!(check(&harness, OTHER_WORLD, 1), Err(Retcode::FAIL));
         assert_eq!(check(&harness, TEYVAT, 42), Err(Retcode::AREA_LOCKED));
 
-        let in_dungeon = WorldFacts {
-            scene_id: DUNGEON,
-            ..WorldFacts::default()
-        };
+        let in_dungeon = WorldFacts { scene_id: DUNGEON, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(in_dungeon);
         assert_eq!(check(&harness, DUNGEON, 1), Err(Retcode::FAIL));
     }
@@ -339,6 +341,7 @@ mod tests {
             in_own_world: false,
             ..WorldFacts::default()
         };
+
         harness.world.entity_mut(guest).insert(facts);
         assert!(unlock_area(&mut harness.world, guest, TEYVAT, 1));
         harness.settle();
@@ -361,10 +364,7 @@ mod tests {
             AddNotify::Skip,
         );
         let avatar = by_id(&harness.world, harness.player, CAND_DEPOT_AVATAR).unwrap();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
 
         let refused = check_change_element(&harness.world, harness.player, TEYVAT, 1);
@@ -444,6 +444,7 @@ mod tests {
             old: ElementType::None,
             new: ElementType::Wind,
         };
+
         assert!(harness.events().contains(&changed));
     }
 
@@ -478,10 +479,7 @@ mod tests {
         let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
         change_element(&mut harness.world, plan.unwrap());
 
-        let scene = Recipient::Scene {
-            scene: Entity::PLACEHOLDER,
-            except: None,
-        };
+        let scene = Recipient::Scene { scene: Entity::PLACEHOLDER, except: None };
         let recipients: Vec<Recipient> = depot_notifies(&mut harness)
             .into_iter()
             .map(|(to, _)| to)

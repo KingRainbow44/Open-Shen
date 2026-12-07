@@ -1580,7 +1580,7 @@ Unit tests (pure modules):
 - `making_room_removes_the_soonest_expiring_mail_without_unclaimed_items`
 - `a_mailbox_of_unclaimed_items_at_the_cap_refuses_a_new_mail_with_full`
 - `a_mail_past_the_byte_budget_makes_room_or_is_full`
-- `a_text_over_the_official_byte_limits_is_refused`
+- `a_text_over_the_byte_limits_is_refused`
 - `claiming_a_mail_marks_it_read_unless_starred`
 - `a_delivered_global_mail_expires_when_its_window_ends`
 - `a_revoked_global_mail_is_settled_without_a_copy`

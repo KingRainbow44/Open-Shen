@@ -24,7 +24,7 @@ const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomePictureFrames(pub BTreeMap<(u32, SceneId, u32), u32>);
 
-/// Official `refreshData`: deployed frames keep their picture, new ones start empty.
+/// Deployed frames keep their picture, new ones start empty.
 pub(crate) fn sync_frames(
     frames: &mut HomePictureFrames,
     tables: &HomeTables,
@@ -38,6 +38,7 @@ pub(crate) fn sync_frames(
             .get(id)
             .is_some_and(|row| row.special_furniture_type == PICTURE_FRAME)
     };
+
     let deployed: Vec<u32> = arrangement
         .blocks
         .values()
@@ -48,12 +49,15 @@ pub(crate) fn sync_frames(
     frames.0.retain(|(module, scene, guid), _| {
         (*module, *scene) != (module_id, scene_id) || deployed.contains(guid)
     });
+
     for guid in deployed {
         frames.0.entry((module_id, scene_id, guid)).or_insert(0);
     }
 }
 
-/// `HomeUpdatePictureFrameInfoReq` world half; `check` is the seam's picture check on the owner.
+/// The world half of `HomeUpdatePictureFrameInfoReq`.
+///
+/// `check` is the seam's picture check on the owner.
 pub fn update_frame(
     world: &mut World,
     uid: Uid,
@@ -63,6 +67,7 @@ pub fn update_frame(
     if role(world, uid) != HomeRole::Owner {
         return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
     }
+
     let root = home_root(world).ok_or(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)?;
     let current = world
         .get::<HomeModules>(root)
@@ -80,6 +85,7 @@ pub fn update_frame(
         .get_mut::<HomePictureFrames>(root)
         .ok_or(Retcode::FAIL)?;
     frames.0.insert(key, info.picture_id);
+
     Ok(())
 }
 
@@ -88,12 +94,14 @@ pub fn frame_list(world: &World) -> Vec<HomePictureFrameInfo> {
     let Some(root) = home_root(world) else {
         return Vec::new();
     };
+
     let current = world
         .get::<HomeModules>(root)
         .and_then(|modules| modules.current);
     let Some(frames) = world.get::<HomePictureFrames>(root) else {
         return Vec::new();
     };
+
     frames
         .0
         .iter()
@@ -106,7 +114,7 @@ pub fn frame_list(world: &World) -> Vec<HomePictureFrameInfo> {
         .collect()
 }
 
-/// Official `HomeOneCustomFurnitureData`; `parts` is rechecked from `nodes` on restore.
+/// `parts` is rechecked from `nodes` on restore.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomFurniture {
     pub scene_id: SceneId,
@@ -137,7 +145,7 @@ impl CustomChange {
     }
 }
 
-/// Official `fromData`: a new or swapped piece starts empty, one gone from the scene is dropped.
+/// A new or swapped piece starts empty, one gone from the scene is dropped.
 pub(crate) fn sync_custom(
     custom: &mut HomeCustomFurniture,
     tables: &HomeTables,
@@ -162,6 +170,7 @@ pub(crate) fn sync_custom(
     for piece in pieces.filter(|piece| is_custom_base(tables, piece.furniture_id)) {
         change.deleted.remove(&piece.guid);
         let entry = custom.0.entry((module_id, piece.guid)).or_default();
+
         if entry.furniture_id != piece.furniture_id {
             *entry = CustomFurniture {
                 scene_id,
@@ -171,6 +180,7 @@ pub(crate) fn sync_custom(
             change.updated.insert(piece.guid);
         }
     }
+
     for guid in &change.deleted {
         custom.0.remove(&(module_id, *guid));
     }
@@ -185,11 +195,12 @@ fn is_custom_base(tables: &HomeTables, id: ItemId) -> bool {
         .is_some_and(|row| row.special_furniture_type == CUSTOM_BASE)
 }
 
-/// Official `initCustomFurnitureData` on a restored home: trees rechecked, every scene synced.
+/// Rechecks the trees of a restored home and syncs every scene.
 pub(crate) fn init_custom(world: &mut World) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let modules = world.get::<HomeModules>(root).cloned().unwrap_or_default();
     let before = world.get::<HomeCustomFurniture>(root).cloned();
@@ -198,6 +209,7 @@ pub(crate) fn init_custom(world: &mut World) {
     for piece in custom.0.values_mut() {
         recheck(&data, piece);
     }
+
     for module in modules.modules.values() {
         for arrangement in module.scenes.values() {
             sync_custom(&mut custom, data.home(), module.module_id, arrangement);
@@ -209,7 +221,7 @@ pub(crate) fn init_custom(world: &mut World) {
     }
 }
 
-/// Official `checkAndInitSubFurnitureData`: a tree the data no longer allows is emptied.
+/// A tree the data no longer allows is emptied.
 fn recheck(data: &ResourcePack, piece: &mut CustomFurniture) {
     let checked = check_piece(data, piece.furniture_id, &piece.nodes);
     if checked.is_none() {
@@ -218,7 +230,7 @@ fn recheck(data: &ResourcePack, piece: &mut CustomFurniture) {
     piece.parts = checked.unwrap_or_default();
 }
 
-/// The tree under the piece's first `furnitureGadgetID`, official `getFurnitureGadgetId`.
+/// The tree under the piece's first `furnitureGadgetID`.
 fn check_piece(data: &ResourcePack, furniture_id: ItemId, nodes: &[TreeNode]) -> Option<TreeParts> {
     let home = data.home();
     let root = home
@@ -227,6 +239,7 @@ fn check_piece(data: &ResourcePack, furniture_id: ItemId, nodes: &[TreeNode]) ->
         .and_then(|row| row.furniture_gadget_ids.first().copied())
         .unwrap_or(GadgetId(0));
     let max_parts = data.item().const_values.u32(PARTS_MAX).unwrap_or(0);
+
     check_tree(home, data.gadget(), max_parts as usize, root, nodes)
 }
 
@@ -238,7 +251,7 @@ pub struct CustomEdit {
     parts: TreeParts,
 }
 
-/// Official `onHomeEditCustomFurnitureReq`'s checks: the owner at home, a module piece, its tree.
+/// The edit checks: the owner at home, a module piece, its tree.
 pub fn check_custom_edit(
     world: &World,
     uid: Uid,
@@ -248,6 +261,7 @@ pub fn check_custom_edit(
     if role(world, uid) != HomeRole::Owner {
         return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
     }
+
     let module = world
         .get::<HomeModules>(root)
         .and_then(|modules| modules.current);
@@ -266,11 +280,7 @@ pub fn check_custom_edit(
     let parts = check_piece(data, piece.furniture_id, &nodes)
         .ok_or(Retcode::HOME_CUSTOM_FURNITURE_INVALID)?;
 
-    Ok(CustomEdit {
-        guid: info.guid,
-        nodes,
-        parts,
-    })
+    Ok(CustomEdit { guid: info.guid, nodes, parts })
 }
 
 /// Items whose owned counts `apply_custom_edit` reads: the module's parts and the edit's.
@@ -292,17 +302,19 @@ fn parts_items(parts: &TreeParts) -> impl Iterator<Item = ItemId> + '_ {
     parts.needed.keys().chain(parts.pass.keys()).copied()
 }
 
-/// Official `fromClient`, then the repair against `owned` and the notify to the whole home.
+/// Reads the client's edit, repairs it against `owned` and notifies the whole home.
 pub fn apply_custom_edit(world: &mut World, edit: CustomEdit, owned: &BTreeMap<ItemId, u32>) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let Some(module) = world
         .get::<HomeModules>(root)
         .and_then(|modules| modules.current)
     else {
         return;
     };
+
     let Some(mut custom) = world.get_mut::<HomeCustomFurniture>(root) else {
         return;
     };
@@ -311,17 +323,15 @@ pub fn apply_custom_edit(world: &mut World, edit: CustomEdit, owned: &BTreeMap<I
         piece.nodes = edit.nodes;
         piece.parts = edit.parts;
     }
+
     let mut updated = repair(&mut custom, module, owned);
     updated.insert(edit.guid);
 
-    let change = CustomChange {
-        updated,
-        ..CustomChange::default()
-    };
+    let change = CustomChange { updated, ..CustomChange::default() };
     notify_custom_change(world, &change);
 }
 
-/// Official `checkAndRepaireCustomFurniture`: pieces in guid order share the owned counts.
+/// Pieces in guid order share the owned counts.
 fn repair(
     custom: &mut HomeCustomFurniture,
     module_id: u32,
@@ -333,6 +343,7 @@ fn repair(
         if *module != module_id {
             continue;
         }
+
         if needs_repair(&piece.parts, &used, owned) {
             repair_piece(piece, &mut used, owned);
             repaired.insert(*guid);
@@ -346,7 +357,6 @@ fn repair(
     repaired
 }
 
-/// Official `isCustomFurnitureNeedRepaire`.
 fn needs_repair(
     parts: &TreeParts,
     used: &BTreeMap<ItemId, u32>,
@@ -363,7 +373,7 @@ fn count_of(counts: &BTreeMap<ItemId, u32>, item: ItemId) -> u32 {
     counts.get(&item).copied().unwrap_or(0)
 }
 
-/// Official `doCustomFurnitureRepaire`: a part past the owned count goes with everything under it.
+/// A part past the owned count goes with everything under it.
 fn repair_piece(
     piece: &mut CustomFurniture,
     used: &mut BTreeMap<ItemId, u32>,
@@ -390,13 +400,16 @@ fn repair_piece(
             *used.entry(item).or_default() += 1;
             *parts.needed.entry(item).or_default() += 1;
         }
+
         if let Some(count) = piece.parts.pass.get(&item) {
             parts.pass.insert(item, *count);
         }
+
         let mut node = node.clone();
         if let Some(parent) = parent.and_then(|parent| new_index.get(&parent)) {
             node.parent_index = *parent;
         }
+
         new_index.insert(index, kept.len() as i32);
         kept.push(node);
     }
@@ -405,7 +418,7 @@ fn repair_piece(
     piece.parts = parts;
 }
 
-/// Official `notifyChangeCustomFurnitureData`: the changed pieces and the module's part counts.
+/// The changed pieces and the module's part counts.
 pub(crate) fn notify_custom_change(world: &mut World, change: &CustomChange) {
     let mut notify = custom_info(world);
     notify
@@ -476,6 +489,7 @@ mod tests {
         arrangement.scene_id = EXTERIOR;
         let block = arrangement.blocks.values_mut().next().unwrap();
         block.deployed = guids.iter().map(|guid| piece(FRAME, *guid)).collect();
+
         arrangement
     }
 
@@ -544,6 +558,7 @@ mod tests {
         let mut arrangement = framed(&[]);
         let block = arrangement.blocks.values_mut().next().unwrap();
         block.deployed = guids.iter().map(|guid| piece(POT, *guid)).collect();
+
         arrangement
     }
 
@@ -586,6 +601,7 @@ mod tests {
         sync_custom(&mut custom, &tables(), 1, &exterior);
         world.entity_mut(root).insert(custom);
         world.resource_mut::<Outbox>().take();
+
         world
     }
 
@@ -686,6 +702,7 @@ mod tests {
             },
             ..CustomFurniture::default()
         };
+
         let mut used = BTreeMap::new();
         let owned = BTreeMap::from([(BASE_SHELF, 1), (FLOWER, 1)]);
 

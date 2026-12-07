@@ -56,14 +56,8 @@ blocks = { 1 }
 block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
 ";
 
-pub(crate) const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
-const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
+const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 /// What `Record` and the test builder wrote, in order.
 #[derive(Resource, Debug, Default)]
@@ -82,6 +76,7 @@ pub(crate) fn group_script(
             "  {{ config_id = {id}, name = \"{name}\", value = {value} }},\n"
         ));
     }
+
     script.push_str("}\ntriggers = {\n");
     let mut names = Vec::new();
     for (index, (event, action)) in triggers.iter().enumerate() {
@@ -92,11 +87,13 @@ pub(crate) fn group_script(
         ));
         names.push(format!("\"{action}\""));
     }
+
     script.push_str(&format!(
         "}}\ninit_config = {{ suite = 1 }}\nsuites = {{ {{ triggers = {{ {} }}, rand_weight = 100 }} }}\n",
         names.join(", ")
     ));
     script.push_str(body);
+
     script
 }
 
@@ -117,17 +114,13 @@ const TEST_PLUGIN: Plugin = Plugin {
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
+
         r.on_event(log_marked_action);
     },
 };
 
 fn log_marked_action(world: &mut World, marked: &PlayerActionMarked) {
-    let PlayerActionMarked {
-        uid,
-        group_id,
-        area_id,
-        params,
-    } = *marked;
+    let PlayerActionMarked { uid, group_id, area_id, params } = *marked;
     let line = format!("marked {uid} {group_id} {area_id} {params:?}");
     world.resource_mut::<Log>().0.push(line);
 }
@@ -142,20 +135,20 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos, "npc"),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos, "region"),
     };
+
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
-        transform: Transform {
-            pos,
-            rot: Vec3::ZERO,
-        },
+        transform: Transform { pos, rot: Vec3::ZERO },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
+
     Ok(spawned)
 }
 
@@ -166,18 +159,20 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
     }
+
     let killed =
         from.filter(|_| matches!(mode, RemoveMode::Kill | RemoveMode::KillIfAlive) && alive);
     if let Some(from) = killed {
         open_shen_world_group::challenge::on_monster_died(world, from);
     }
+
     despawn_entities(world, &[entity], MISS);
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
 }
 
-/// Monsters live, gadgets have no HP, as in the official server.
+/// Monsters live, gadgets have no HP.
 fn test_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)
@@ -191,6 +186,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, value): (Table, Value)| {
             let group: u32 = context.get("group_id")?;
             let text = value.to_string()?;
+
             host(&context, |world: &mut World| {
                 world
                     .resource_mut::<Log>()
@@ -199,14 +195,13 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(crate::install_error)?;
+
     vm.install_global("Record", Value::Function(record))
 }
 
 /// A `Vm` with only the core installer run, for tests that need no world.
 pub(crate) fn bare_vm() -> Vm {
-    let sandbox = SandboxSpec {
-        constants: SANDBOX_TABLES.to_vec(),
-    };
+    let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
     let mut vm = Vm::new(
         ScriptCache::preload(Vec::new()),
         &sandbox,
@@ -214,6 +209,7 @@ pub(crate) fn bare_vm() -> Vm {
     )
     .unwrap();
     crate::install(&mut vm).unwrap();
+
     vm
 }
 
@@ -226,10 +222,7 @@ pub(crate) struct Harness {
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -248,6 +241,7 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     let rain = WeatherRow {
         area_id: 1,
         weather_area_id: 101,
@@ -255,28 +249,33 @@ fn pack() -> ResourcePack {
         default_climate: "CLIMATE_RAIN".to_owned(),
         ..WeatherRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
         ..SceneTables::default()
     });
+
     let mora = MaterialRow {
         id: ItemId(202),
         item_type: ItemType::Virtual,
         ..MaterialRow::default()
     };
+
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables {
         materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
         ..ItemTables::default()
     });
+
     pack.set_weapon(WeaponTables::default());
     let challenge = |id, kind: &str| DungeonChallengeRow {
         id,
         challenge_type: kind.to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     let challenges = vec![
         challenge(1, "CHALLENGE_KILL_COUNT_IN_TIME"),
         challenge(2, "CHALLENGE_LUA_COUNT"),
@@ -288,6 +287,7 @@ fn pack() -> ResourcePack {
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -301,6 +301,7 @@ fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String,
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -316,9 +317,11 @@ fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String,
             (*source).to_owned(),
         ));
     }
+
     for (name, source) in controllers {
         files.push((format!("Gadget/{name}.lua"), (*source).to_owned()));
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -332,9 +335,7 @@ impl Harness {
 
     pub fn with_controllers(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Self {
         let cache = ScriptCache::preload(sources(groups, controllers));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
         for id in 1..100 {
@@ -345,12 +346,10 @@ impl Harness {
                 .gadgets
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
+
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -361,6 +360,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -368,6 +368,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -376,6 +377,7 @@ impl Harness {
             world.insert_resource(Log::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut world = parts.world;
         registry
             .restore_player(
@@ -386,6 +388,7 @@ impl Harness {
             )
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+
         Self {
             world,
             registry,
@@ -419,6 +422,7 @@ impl Harness {
         let group = loaded.unwrap();
         self.settle();
         self.log();
+
         group
     }
 
@@ -450,7 +454,9 @@ impl Harness {
         });
     }
 
-    /// A guest player standing in the scene; it and the owner hold peers, the owner peer 1.
+    /// A guest player standing in the scene.
+    ///
+    /// It and the owner hold peers, the owner peer 1.
     pub fn enter_guest(&mut self, uid: Uid) -> Entity {
         let guest = self
             .registry
@@ -486,21 +492,17 @@ impl Harness {
         let spec = SceneSpawnSpec {
             scene: self.scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
 
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         // Without `Avatar`, leaving the scene despawns it as a plain entity.
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world.entity_mut(avatar).insert((
             marker,
             OnField { slot: 0, weapon_id },
@@ -510,7 +512,9 @@ impl Harness {
         avatar
     }
 
-    /// A bare gadget entity in the scene; the core needs nothing more of one.
+    /// A bare gadget entity in the scene.
+    ///
+    /// The core needs nothing more of one.
     pub fn gadget(&mut self) -> Entity {
         let spec = SceneSpawnSpec {
             scene: self.scene,

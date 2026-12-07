@@ -43,17 +43,17 @@ impl DuelSetup {
     pub fn from_bin(bin: proto::DuelSetupBin) -> Result<Self, StoreError> {
         let first = match bin.first {
             0 => FirstHand::Random,
-            value => FirstHand::Fixed(Controller::from_wire(value).ok_or(StoreError::Invalid {
-                field: "first",
-                value: u64::from(value),
-            })?),
+            value => FirstHand::Fixed(
+                Controller::from_wire(value)
+                    .ok_or(StoreError::Invalid { field: "first", value: u64::from(value) })?,
+            ),
         };
+
         let count = bin.seats.len();
-        let seats: [proto::SeatSetupBin; 2] =
-            bin.seats.try_into().map_err(|_| StoreError::Invalid {
-                field: "seats",
-                value: count as u64,
-            })?;
+        let seats: [proto::SeatSetupBin; 2] = bin
+            .seats
+            .try_into()
+            .map_err(|_| StoreError::Invalid { field: "seats", value: count as u64 })?;
         let timers = bin.timers.map(|timers| PhaseTimers {
             turn_ms: timers.turn_ms,
             start_bonus_ms: timers.start_bonus_ms,
@@ -147,10 +147,7 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
 }
 
 fn reserve_card(bin: proto::ReserveCardBin) -> ReserveCard {
-    ReserveCard {
-        id: CardId(bin.card),
-        cond_count: bin.cond_count,
-    }
+    ReserveCard { id: CardId(bin.card), cond_count: bin.cond_count }
 }
 
 fn planned_intention(bin: proto::PlannedIntentionBin) -> PlannedIntention {
@@ -165,47 +162,37 @@ impl Operation {
     pub fn to_bin(&self) -> proto::OperationBin {
         let guids = |cards: &[CardGuid]| cards.iter().map(|card| card.get()).collect();
         let op = match self {
-            Self::Redraw { cards } => Op::Redraw(proto::RedrawBin {
-                cards: guids(cards),
-                ..Default::default()
-            }),
+            Self::Redraw { cards } => {
+                Op::Redraw(proto::RedrawBin { cards: guids(cards), ..Default::default() })
+            }
             Self::SelectOnStage { character, dice } => Op::SelectOnStage(proto::SelectOnStageBin {
                 character: character.get(),
                 dice: dice.clone(),
                 ..Default::default()
             }),
-            Self::Reroll { dice } => Op::Reroll(proto::RerollBin {
-                dice: dice.clone(),
-                ..Default::default()
-            }),
+            Self::Reroll { dice } => {
+                Op::Reroll(proto::RerollBin { dice: dice.clone(), ..Default::default() })
+            }
             Self::Attack { skill, dice } => Op::Attack(proto::AttackBin {
                 skill: skill.0,
                 dice: dice.clone(),
                 ..Default::default()
             }),
-            Self::PlayCard {
-                card,
-                dice,
-                targets,
-                replace,
-            } => Op::PlayCard(proto::PlayCardBin {
+            Self::PlayCard { card, dice, targets, replace } => Op::PlayCard(proto::PlayCardBin {
                 card: card.get(),
                 dice: dice.clone(),
                 targets: guids(targets),
                 replace: replace.map_or(0, CardGuid::get),
                 ..Default::default()
             }),
-            Self::Tune { card, die } => Op::Tune(proto::TuneBin {
-                card: card.get(),
-                die: *die,
-                ..Default::default()
-            }),
+            Self::Tune { card, die } => {
+                Op::Tune(proto::TuneBin { card: card.get(), die: *die, ..Default::default() })
+            }
             Self::Pass => Op::Pass(proto::PassBin::default()),
             Self::Surrender => Op::Surrender(proto::SurrenderBin::default()),
-            Self::Discover { card } => Op::Discover(proto::DiscoverBin {
-                card: card.get(),
-                ..Default::default()
-            }),
+            Self::Discover { card } => {
+                Op::Discover(proto::DiscoverBin { card: card.get(), ..Default::default() })
+            }
             Self::DiscoverRefresh => Op::DiscoverRefresh(proto::DiscoverRefreshBin::default()),
             Self::ChangeCharacterIndex { characters } => {
                 Op::ChangeCharacterIndex(proto::ChangeCharacterIndexBin {
@@ -222,61 +209,43 @@ impl Operation {
                 faces: faces.iter().map(|face| face.wire()).collect(),
                 ..Default::default()
             }),
-            Self::Gm(GmChange::AddHand { card }) => Op::GmAddHand(proto::GmAddHandBin {
-                card: card.0,
-                ..Default::default()
-            }),
+            Self::Gm(GmChange::AddHand { card }) => {
+                Op::GmAddHand(proto::GmAddHandBin { card: card.0, ..Default::default() })
+            }
         };
 
-        proto::OperationBin {
-            op: Some(op),
-            ..Default::default()
-        }
+        proto::OperationBin { op: Some(op), ..Default::default() }
     }
 
     pub fn from_bin(bin: proto::OperationBin) -> Result<Self, StoreError> {
         let op = match bin.op.ok_or(StoreError::Missing("op"))? {
-            Op::Redraw(bin) => Self::Redraw {
-                cards: guids("cards", bin.cards)?,
-            },
+            Op::Redraw(bin) => Self::Redraw { cards: guids("cards", bin.cards)? },
             Op::SelectOnStage(bin) => Self::SelectOnStage {
                 character: guid("character", bin.character)?,
                 dice: bin.dice,
             },
             Op::Reroll(bin) => Self::Reroll { dice: bin.dice },
-            Op::Attack(bin) => Self::Attack {
-                skill: SkillId(bin.skill),
-                dice: bin.dice,
-            },
+            Op::Attack(bin) => Self::Attack { skill: SkillId(bin.skill), dice: bin.dice },
             Op::PlayCard(bin) => Self::PlayCard {
                 card: guid("card", bin.card)?,
                 dice: bin.dice,
                 targets: guids("targets", bin.targets)?,
                 replace: CardGuid::new(bin.replace),
             },
-            Op::Tune(bin) => Self::Tune {
-                card: guid("card", bin.card)?,
-                die: bin.die,
-            },
+            Op::Tune(bin) => Self::Tune { card: guid("card", bin.card)?, die: bin.die },
             Op::Pass(_) => Self::Pass,
             Op::Surrender(_) => Self::Surrender,
-            Op::Discover(bin) => Self::Discover {
-                card: guid("card", bin.card)?,
-            },
+            Op::Discover(bin) => Self::Discover { card: guid("card", bin.card)? },
             Op::DiscoverRefresh(_) => Self::DiscoverRefresh,
-            Op::ChangeCharacterIndex(bin) => Self::ChangeCharacterIndex {
-                characters: guids("characters", bin.characters)?,
-            },
+            Op::ChangeCharacterIndex(bin) => {
+                Self::ChangeCharacterIndex { characters: guids("characters", bin.characters)? }
+            }
             Op::GmSetHp(bin) => Self::Gm(GmChange::SetHp {
                 character: guid("character", bin.character)?,
                 hp: bin.hp,
             }),
-            Op::GmSetDice(bin) => Self::Gm(GmChange::SetDice {
-                faces: faces("faces", bin.faces)?,
-            }),
-            Op::GmAddHand(bin) => Self::Gm(GmChange::AddHand {
-                card: CardId(bin.card),
-            }),
+            Op::GmSetDice(bin) => Self::Gm(GmChange::SetDice { faces: faces("faces", bin.faces)? }),
+            Op::GmAddHand(bin) => Self::Gm(GmChange::AddHand { card: CardId(bin.card) }),
         };
 
         Ok(op)
@@ -284,10 +253,7 @@ impl Operation {
 }
 
 fn guid(field: &'static str, value: u32) -> Result<CardGuid, StoreError> {
-    CardGuid::new(value).ok_or(StoreError::Invalid {
-        field,
-        value: u64::from(value),
-    })
+    CardGuid::new(value).ok_or(StoreError::Invalid { field, value: u64::from(value) })
 }
 
 fn guids(field: &'static str, values: Vec<u32>) -> Result<Vec<CardGuid>, StoreError> {
@@ -296,10 +262,7 @@ fn guids(field: &'static str, values: Vec<u32>) -> Result<Vec<CardGuid>, StoreEr
 
 fn faces(field: &'static str, values: Vec<u32>) -> Result<Vec<DieFace>, StoreError> {
     let face = |value: u32| {
-        DieFace::from_wire(value).ok_or(StoreError::Invalid {
-            field,
-            value: u64::from(value),
-        })
+        DieFace::from_wire(value).ok_or(StoreError::Invalid { field, value: u64::from(value) })
     };
 
     values.into_iter().map(face).collect()
@@ -345,10 +308,7 @@ mod tests {
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
-            deck: DeckList {
-                characters: vec![CardId(1201)],
-                cards: Vec::new(),
-            },
+            deck: DeckList { characters: vec![CardId(1201)], cards: Vec::new() },
             card_faces: BTreeMap::new(),
             card_back: 0,
             field_show: 0,
@@ -387,11 +347,7 @@ mod tests {
                 slot: 0,
                 skills: vec![SkillId(33021), SkillId(33022)],
             },
-            PlannedIntention {
-                round: 2,
-                slot: 1,
-                skills: vec![SkillId(33031)],
-            },
+            PlannedIntention { round: 2, slot: 1, skills: vec![SkillId(33031)] },
         ];
 
         let bytes = setup.to_bin().encode_to_vec();
@@ -435,14 +391,8 @@ mod tests {
     fn an_endless_swarm_reserve_and_last_round_round_trip_through_the_setup_bin() {
         let mut setup = golden_setup();
         setup.seats[1].reserve = vec![
-            ReserveCard {
-                id: CardId(3201),
-                cond_count: 3,
-            },
-            ReserveCard {
-                id: CardId(3406),
-                cond_count: 0,
-            },
+            ReserveCard { id: CardId(3201), cond_count: 3 },
+            ReserveCard { id: CardId(3406), cond_count: 0 },
         ];
         setup.last_round = Some(4);
 
@@ -485,18 +435,10 @@ mod tests {
         let decoded = proto::DuelSetupBin::decode(GOLDEN_SETUP).unwrap();
         assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
         let ops = [
-            Operation::Redraw {
-                cards: vec![guid(9), guid(4)],
-            },
-            Operation::SelectOnStage {
-                character: guid(2),
-                dice: vec![1],
-            },
+            Operation::Redraw { cards: vec![guid(9), guid(4)] },
+            Operation::SelectOnStage { character: guid(2), dice: vec![1] },
             Operation::Reroll { dice: Vec::new() },
-            Operation::Attack {
-                skill: SkillId(11_011),
-                dice: vec![0, 1, 2],
-            },
+            Operation::Attack { skill: SkillId(11_011), dice: vec![0, 1, 2] },
             play,
             Operation::PlayCard {
                 card: guid(6),
@@ -504,27 +446,18 @@ mod tests {
                 targets: Vec::new(),
                 replace: Some(guid(7)),
             },
-            Operation::Tune {
-                card: guid(8),
-                die: 3,
-            },
+            Operation::Tune { card: guid(8), die: 3 },
             Operation::Pass,
             Operation::Surrender,
             Operation::DiscoverRefresh,
-            Operation::ChangeCharacterIndex {
-                characters: vec![guid(3), guid(1), guid(2)],
-            },
-            Operation::Gm(GmChange::SetHp {
-                character: guid(2),
-                hp: 0,
-            }),
+            Operation::ChangeCharacterIndex { characters: vec![guid(3), guid(1), guid(2)] },
+            Operation::Gm(GmChange::SetHp { character: guid(2), hp: 0 }),
             Operation::Gm(GmChange::SetDice {
                 faces: vec![DieFace::Omni, DieFace::Of(Element::Pyro)],
             }),
-            Operation::Gm(GmChange::AddHand {
-                card: CardId(330_001),
-            }),
+            Operation::Gm(GmChange::AddHand { card: CardId(330_001) }),
         ];
+
         for op in ops {
             let bytes = op.to_bin().encode_to_vec();
             let decoded = proto::OperationBin::decode(bytes.as_slice()).unwrap();
@@ -539,6 +472,7 @@ mod tests {
             op: Some(proto::operation_bin::Op::Tune(proto::TuneBin::default())),
             ..Default::default()
         };
+
         let mut one_seat = golden_setup().to_bin();
         one_seat.seats.pop();
         let mut bad_first = golden_setup().to_bin();
@@ -547,24 +481,15 @@ mod tests {
         assert_eq!(Operation::from_bin(empty), Err(StoreError::Missing("op")));
         assert_eq!(
             Operation::from_bin(no_card),
-            Err(StoreError::Invalid {
-                field: "card",
-                value: 0
-            })
+            Err(StoreError::Invalid { field: "card", value: 0 })
         );
         assert_eq!(
             DuelSetup::from_bin(one_seat),
-            Err(StoreError::Invalid {
-                field: "seats",
-                value: 1
-            })
+            Err(StoreError::Invalid { field: "seats", value: 1 })
         );
         assert_eq!(
             DuelSetup::from_bin(bad_first),
-            Err(StoreError::Invalid {
-                field: "first",
-                value: 3
-            })
+            Err(StoreError::Invalid { field: "first", value: 3 })
         );
     }
 
@@ -607,9 +532,11 @@ mod tests {
                 log.push((who, op.to_bin().encode_to_vec()));
             }
         };
+
         let apply = |duel: &mut Duel, who: Controller, op: Operation| {
             let now = DuelTime(500);
             let out = duel.apply(catalog, who, op.clone(), now).unwrap();
+
             vec![(who, op, out)]
         };
 
@@ -623,10 +550,7 @@ mod tests {
         let applied = duel.tick(catalog, DuelTime(1000));
         record(&mut log, applied);
         let character = duel.field(Controller::B).characters[1];
-        let op = Operation::SelectOnStage {
-            character,
-            dice: Vec::new(),
-        };
+        let op = Operation::SelectOnStage { character, dice: Vec::new() };
         let applied = apply(&mut duel, Controller::B, op);
         record(&mut log, applied);
         let applied = duel.tick(catalog, DuelTime(2500));
@@ -637,10 +561,7 @@ mod tests {
         let applied = duel.tick(catalog, DuelTime(5000));
         record(&mut log, applied);
         let character = duel.field(Controller::A).characters[2];
-        let op = Operation::SelectOnStage {
-            character,
-            dice: vec![0],
-        };
+        let op = Operation::SelectOnStage { character, dice: vec![0] };
         let applied = apply(&mut duel, Controller::A, op);
         record(&mut log, applied);
         let applied = duel.tick(catalog, DuelTime(20_000));
@@ -672,6 +593,7 @@ mod tests {
         for viewer in Controller::ALL {
             assert_eq!(untimed(replayed.view(viewer)), untimed(duel.view(viewer)));
         }
+
         assert_eq!(replayed.round(), duel.round());
     }
 

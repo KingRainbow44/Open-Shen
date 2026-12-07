@@ -12,7 +12,7 @@ use open_shen_player_core::dungeon_records::{
     is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
-    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count,
+    ActionReason, Cost, CostToken, GrantReport, auto_pick_drop_info, check_and_record_output_count,
     check_and_record_reward, check_cost, check_grant, check_loose, classify, flush_item_notifies,
     grant, grant_with_stack_limit, pay, roll_drop,
 };
@@ -55,7 +55,7 @@ const GENERAL_REWARD_REASON: ActionReasonType = ActionReasonType::TAKE_GENERAL_R
 const BOSS_CHEST_REASON: ActionReasonType = ActionReasonType::OPEN_WORLD_BOSS_CHEST;
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
-/// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
+/// LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
 const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
 
 pub(super) fn register(r: &mut Registrar) {
@@ -75,154 +75,8 @@ fn gadget_interact(
 ) -> GadgetInteractRsp {
     let id = EntityId::from_raw(req.gadget_entity_id);
     let op = InteractOp::from_proto(req.op_type);
-    if let Some(gadget) = statue_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        // Official refuses sight and reach before it sets the interact type.
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let (cost_type, times) = (req.resin_cost_type, req.claim_times);
-                let claimed = claim_statue(world, ctx.player, gadget, op, cost_type, times);
-                (
-                    claimed.err().unwrap_or(Retcode::SUCC),
-                    InteractType::OPEN_STATUE,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
+    let (retcode, interact_type) = interact_with(world, ctx.player, &req, id, op);
 
-    if let Some(gadget) = blossom_chest_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let (cost_type, times) = (req.resin_cost_type, req.claim_times);
-                let claimed = claim_blossom_chest(world, ctx.player, gadget, op, cost_type, times);
-                (
-                    claimed.err().unwrap_or(Retcode::SUCC),
-                    InteractType::OPEN_CHEST,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
-
-    if let Some(gadget) = boss_chest_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let claimed = claim_boss_chest(world, ctx.player, gadget, op);
-                (
-                    claimed.err().unwrap_or(Retcode::SUCC),
-                    InteractType::OPEN_CHEST,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
-
-    #[cfg(feature = "world-play")]
-    if let Some(gadget) = super::mp_play_battle::reward_gadget_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let start_only = op == InteractOp::Start;
-                let taken =
-                    super::mp_play_battle::take_reward(world, ctx.player, gadget, start_only);
-                (
-                    taken.err().unwrap_or(Retcode::SUCC),
-                    InteractType::MP_PLAY_REWARD,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
-
-    if let Some(gadget) = general_reward_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let taken = take_general_reward(world, ctx.player, gadget, op, req.resin_cost_type);
-                (
-                    taken.err().unwrap_or(Retcode::SUCC),
-                    InteractType::GENERAL_REWARD,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
-
-    if let Some(gadget) = ui_interact_at(world, ctx.player, id) {
-        interact::record_distance(world, ctx.player, id);
-        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
-            Ok(_) => {
-                let selected = ui_interact::select(world, ctx.player, gadget, req.ui_interact_id);
-                (
-                    selected.err().unwrap_or(Retcode::SUCC),
-                    InteractType::UI_INTERACT,
-                )
-            }
-            Err(retcode) => (retcode, InteractType::NONE),
-        };
-        return GadgetInteractRsp {
-            gadget_entity_id: req.gadget_entity_id,
-            interact_type,
-            gadget_id: req.gadget_id,
-            retcode: retcode.0,
-            op_type: req.op_type,
-            ..GadgetInteractRsp::default()
-        };
-    }
-
-    let planned = interact::plan(world, ctx.player, id, op);
-    interact::record_distance(world, ctx.player, id);
-    let (retcode, interact_type) = match planned {
-        Ok(plan) => {
-            let interact_type = plan.kind.code();
-            let retcode = act(world, ctx.player, plan).err().unwrap_or(Retcode::SUCC);
-            (retcode, interact_type)
-        }
-        Err(retcode) => (retcode, InteractType::NONE),
-    };
     GadgetInteractRsp {
         gadget_entity_id: req.gadget_entity_id,
         interact_type,
@@ -233,7 +87,93 @@ fn gadget_interact(
     }
 }
 
-/// Official `BlossomChestComp`: the roll goes straight to the bag, as `addItemBatch`.
+/// Hands the interact to the first gadget kind that owns the entity, else to the generic plan.
+fn interact_with(
+    world: &mut World,
+    player: Entity,
+    req: &GadgetInteractReq,
+    id: EntityId,
+    op: InteractOp,
+) -> (Retcode, InteractType) {
+    if let Some(gadget) = statue_at(world, player, id) {
+        let (cost_type, times) = (req.resin_cost_type, req.claim_times);
+        return claim_in_reach(world, player, id, InteractType::OPEN_STATUE, |world| {
+            claim_statue(world, player, gadget, op, cost_type, times)
+        });
+    }
+
+    if let Some(gadget) = blossom_chest_at(world, player, id) {
+        let (cost_type, times) = (req.resin_cost_type, req.claim_times);
+        return claim_in_reach(world, player, id, InteractType::OPEN_CHEST, |world| {
+            claim_blossom_chest(world, player, gadget, op, cost_type, times)
+        });
+    }
+
+    if let Some(gadget) = boss_chest_at(world, player, id) {
+        return claim_in_reach(world, player, id, InteractType::OPEN_CHEST, |world| {
+            claim_boss_chest(world, player, gadget, op)
+        });
+    }
+
+    #[cfg(feature = "world-play")]
+    if let Some(gadget) = super::mp_play_battle::reward_gadget_at(world, player, id) {
+        return claim_in_reach(world, player, id, InteractType::MP_PLAY_REWARD, |world| {
+            let start_only = op == InteractOp::Start;
+            super::mp_play_battle::take_reward(world, player, gadget, start_only)
+        });
+    }
+
+    if let Some(gadget) = general_reward_at(world, player, id) {
+        return claim_in_reach(world, player, id, InteractType::GENERAL_REWARD, |world| {
+            take_general_reward(world, player, gadget, op, req.resin_cost_type)
+        });
+    }
+
+    if let Some(gadget) = ui_interact_at(world, player, id) {
+        return claim_in_reach(world, player, id, InteractType::UI_INTERACT, |world| {
+            ui_interact::select(world, player, gadget, req.ui_interact_id)
+        });
+    }
+
+    let planned = interact::plan(world, player, id, op);
+    interact::record_distance(world, player, id);
+    match planned {
+        Ok(plan) => {
+            let interact_type = plan.kind.code();
+            let retcode = act(world, player, plan).err().unwrap_or(Retcode::SUCC);
+            (retcode, interact_type)
+        }
+        Err(retcode) => (retcode, InteractType::NONE),
+    }
+}
+
+/// A gadget out of sight or reach answers `NONE` before its claim runs.
+fn claim_in_reach<T>(
+    world: &mut World,
+    player: Entity,
+    id: EntityId,
+    interact_type: InteractType,
+    claim: impl FnOnce(&mut World) -> Result<T, Retcode>,
+) -> (Retcode, InteractType) {
+    interact::record_distance(world, player, id);
+    match interact::reachable(world, player, id) {
+        Ok(_) => (claim(world).err().unwrap_or(Retcode::SUCC), interact_type),
+        Err(retcode) => (retcode, InteractType::NONE),
+    }
+}
+
+fn check_enabled(world: &World, gadget: Entity) -> Result<(), Retcode> {
+    let enabled = world
+        .get::<Interactable>(gadget)
+        .is_some_and(|interact| interact.is_enabled());
+    if !enabled {
+        return Err(Retcode::GADGET_NOT_INTERACTIVE);
+    }
+
+    Ok(())
+}
+
+/// Claims a blossom chest's reward, the roll going straight to the bag.
 fn claim_blossom_chest(
     world: &mut World,
     player: Entity,
@@ -242,27 +182,14 @@ fn claim_blossom_chest(
     cost_type: ResinCostType,
     times: u32,
 ) -> Result<(), Retcode> {
-    let enabled = world
-        .get::<Interactable>(gadget)
-        .is_some_and(|interact| interact.is_enabled());
-    if !enabled {
-        return Err(Retcode::GADGET_NOT_INTERACTIVE);
-    }
+    check_enabled(world, gadget)?;
     blossom_chest::check(world, player, gadget)?;
     if !is_open(world, player, OPEN_STATE_RESIN) {
         open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
+
     let plan = blossom_chest::plan(world, player, gadget, cost_type, times)?;
-    // Official answers 660 for condensed resin too, where `check_cost` names the material.
-    let payment = match plan.cost {
-        Some(ClaimCost::Items(cost)) => Some(ClaimPayment {
-            token: check_cost(world, player, &Cost(vec![cost]), BLOSSOM_REASON)
-                .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?,
-            purchase: false,
-        }),
-        Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
-        None => None,
-    };
+    let payment = blossom_payment(world, player, plan.cost)?;
     let rolls = match cost_type {
         ResinCostType::OP_ACTIVITY => {
             op_activity_rolls(world, player, BonusOf::Blossom(plan.refresh_id))?
@@ -297,25 +224,39 @@ fn claim_blossom_chest(
     Ok(())
 }
 
-/// A blossom chest `CreateBlossomChestByGroupId` made, in the player's scene.
+fn blossom_payment(
+    world: &World,
+    player: Entity,
+    cost: Option<ClaimCost>,
+) -> Result<Option<ClaimPayment>, Retcode> {
+    let payment = match cost {
+        // Condensed resin answers `RESIN_NOT_ENOUGH` too, where `check_cost` names the material.
+        Some(ClaimCost::Items(cost)) => Some(ClaimPayment {
+            token: check_cost(world, player, &Cost(vec![cost]), BLOSSOM_REASON)
+                .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?,
+            purchase: false,
+        }),
+        Some(cost) => Some(check_claim_cost(world, player, cost, BLOSSOM_REASON)?),
+        None => None,
+    };
+
+    Ok(payment)
+}
+
+/// A blossom chest in the player's scene.
 fn blossom_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     entity_by_id(world, scene, id).filter(|gadget| blossom_chest::is_blossom_chest(world, *gadget))
 }
 
-/// Official `BossChestComp`: original resin only, the roll straight to the bag as `addItemBatch`.
+/// Claims a boss chest with original resin only, the roll going straight to the bag.
 fn claim_boss_chest(
     world: &mut World,
     player: Entity,
     gadget: Entity,
     op: InteractOp,
 ) -> Result<(), Retcode> {
-    let enabled = world
-        .get::<Interactable>(gadget)
-        .is_some_and(|interact| interact.is_enabled());
-    if !enabled {
-        return Err(Retcode::GADGET_NOT_INTERACTIVE);
-    }
+    check_enabled(world, gadget)?;
     let claim = boss_chest::check(world, player, gadget)?;
 
     take_boss_chest(world, player, &claim, op)
@@ -332,13 +273,11 @@ fn take_boss_chest(
     if !is_open(world, player, OPEN_STATE_RESIN) {
         open_state::set(world, player, OPEN_STATE_RESIN, 1);
     }
+
     let token = match cost.resin {
         0 => None,
         resin => {
-            let line = ItemCount {
-                item: ORIGINAL_RESIN,
-                count: resin,
-            };
+            let line = ItemCount { item: ORIGINAL_RESIN, count: resin };
             let token = check_cost(world, player, &Cost(vec![line]), BOSS_CHEST_REASON)
                 .map_err(|_| Retcode::RESIN_NOT_ENOUGH)?;
             Some(token)
@@ -361,16 +300,7 @@ fn take_boss_chest(
     let reason = ActionReason::limited(BOSS_CHEST_REASON, roll.item_limit());
     check_loose(world, player, &items, reason)?;
 
-    match claim.dungeon {
-        Some(dungeon) => count_dungeon_boss_chest_take(world, player, dungeon),
-        None => count_boss_chest_take(
-            world,
-            player,
-            claim.scene_id,
-            claim.group_id,
-            claim.config_id,
-        ),
-    }
+    count_boss_take(world, player, claim);
     if let Some(token) = token {
         pay(world, token);
     }
@@ -384,7 +314,20 @@ fn take_boss_chest(
     Ok(())
 }
 
-/// Official `isTakeNumValid` then `getResinCost`: the week's takes, then the weekly boss discount.
+fn count_boss_take(world: &mut World, player: Entity, claim: &BossChestClaim) {
+    match claim.dungeon {
+        Some(dungeon) => count_dungeon_boss_chest_take(world, player, dungeon),
+        None => count_boss_chest_take(
+            world,
+            player,
+            claim.scene_id,
+            claim.group_id,
+            claim.config_id,
+        ),
+    }
+}
+
+/// Refuses a chest whose week of takes is full, then applies the weekly boss discount.
 fn boss_chest_cost(
     world: &World,
     player: Entity,
@@ -398,12 +341,10 @@ fn boss_chest_cost(
     if full {
         return Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT);
     }
+
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
     if !is_weekly_boss_chest(&rules, claim.dungeon, scene, group) {
-        return Ok(WeeklyBossCost {
-            resin: claim.resin,
-            discounted: false,
-        });
+        return Ok(WeeklyBossCost { resin: claim.resin, discounted: false });
     }
 
     Ok(weekly_boss_cost(world, player, &rules, claim.resin))
@@ -415,7 +356,7 @@ fn boss_chest_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> 
     entity_by_id(world, scene, id).filter(|gadget| boss_chest::is_boss_chest(world, *gadget))
 }
 
-/// Official `toClient`'s `uid_discount_map` on a weekly boss chest: qualified players in its scene.
+/// Fills `uid_discount_map` of a weekly boss chest for the qualified players in its scene.
 fn boss_chest_discounts(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
@@ -430,9 +371,11 @@ fn boss_chest_discounts(world: &World, entity: Entity, info: &mut SceneEntityInf
     ) else {
         return;
     };
+
     let Some(scene_id) = world.get::<SceneRoot>(in_scene.scene).map(|root| root.id) else {
         return;
     };
+
     let rules = WeeklyBossRules::from_pack(&world.resource::<GameData>().0);
     let dungeon = boss_chest::chest_dungeon(world, entity);
     if !is_weekly_boss_chest(&rules, dungeon, scene_id, from.group_id) {
@@ -460,7 +403,7 @@ fn general_reward_at(world: &World, player: Entity, id: EntityId) -> Option<Enti
         .filter(|gadget| general_reward::is_general_reward(world, *gadget))
 }
 
-/// Official `GadgetGeneralRewardComp::interact`; a refused grant or drop charges nothing.
+/// A refused grant or drop charges nothing.
 fn take_general_reward(
     world: &mut World,
     player: Entity,
@@ -468,13 +411,9 @@ fn take_general_reward(
     op: InteractOp,
     cost_type: ResinCostType,
 ) -> Result<(), Retcode> {
-    let enabled = world
-        .get::<Interactable>(gadget)
-        .is_some_and(|interact| interact.is_enabled());
-    if !enabled {
-        return Err(Retcode::GADGET_NOT_INTERACTIVE);
-    }
+    check_enabled(world, gadget)?;
     let plan = general_reward::plan(world, player, gadget, cost_type)?;
+
     let token = match plan.cost {
         Some(cost) => Some(
             check_cost(world, player, &Cost(vec![cost]), GENERAL_REWARD_REASON)
@@ -496,7 +435,7 @@ fn take_general_reward(
     Ok(())
 }
 
-/// Official order: the reward id with no `drop_id`, else its rolls, then every `drop_map` drop.
+/// The reward id when there is no `drop_id`, else its rolls, then every `drop_map` drop.
 fn pay_general_reward(
     world: &mut World,
     player: Entity,
@@ -504,6 +443,7 @@ fn pay_general_reward(
 ) -> Result<(), Retcode> {
     let reason = ActionReason::limited(GENERAL_REWARD_REASON, plan.item_limit);
     let drop = plan.drop.clone().unwrap_or_default();
+
     if drop.drop_id == 0 {
         grant_reward(world, player, plan.reward_id, reason)?;
     } else if drop.drop_num != 0 {
@@ -515,7 +455,6 @@ fn pay_general_reward(
         }
     }
 
-    // Official logs a failed map drop and carries on.
     for (&drop_id, &count) in drop.drop_map.iter().filter(|(_, count)| **count != 0) {
         let dropped = roll_reward_drop(world, player, plan, DropId(drop_id), count)
             .and_then(|items| drop_at(world, player, plan, &items, reason));
@@ -530,7 +469,9 @@ fn pay_general_reward(
     Ok(())
 }
 
-/// Official `checkGrantReward` then `grantReward`; reward id 0 is official's "both empty".
+/// Checks, then grants the reward.
+///
+/// Id 0 means the gadget has neither a drop nor a reward.
 fn grant_reward(
     world: &mut World,
     player: Entity,
@@ -541,6 +482,7 @@ fn grant_reward(
         warn!("general reward with neither a drop nor a reward id pays nothing");
         return Ok(());
     }
+
     let data = world.resource::<GameData>().0.clone();
     let items = reward::items(&data, reward_id).map_err(|error| {
         warn!("{error}, the general reward take is refused");
@@ -580,7 +522,7 @@ fn drop_at(
     drop_at_gadget(world, player, (plan.gadget, plan.uid), items, reason)
 }
 
-/// Official `Scene::dropItems` at the gadget: bag lines in up to their stack room, the rest drop.
+/// Bag lines go in up to their stack room, the rest drop at the gadget.
 pub(super) fn drop_at_gadget(
     world: &mut World,
     player: Entity,
@@ -596,12 +538,10 @@ pub(super) fn drop_at_gadget(
     for line in bag_items(&drops) {
         grant_with_stack_limit(world, player, slice::from_ref(&line), reason);
     }
+
     let origin = drop_origin(world, gadget, uid, reason.reason_type);
     if let Some(origin) = origin {
-        let origin = DropOrigin {
-            item_limit: reason.item_limit,
-            ..origin
-        };
+        let origin = DropOrigin { item_limit: reason.item_limit, ..origin };
         trifle::spawn_world_drops(world, &origin, &drops);
     }
 
@@ -619,7 +559,7 @@ fn statue_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     entity_by_id(world, scene, id).filter(|gadget| statue::is_statue(world, *gadget))
 }
 
-/// Official `StatueComp`: the roll goes straight to the bag, as `addItemBatch`; Start only checks.
+/// Claims a statue's reward, the roll going straight to the bag, and a Start only checks.
 fn claim_statue(
     world: &mut World,
     player: Entity,
@@ -628,24 +568,51 @@ fn claim_statue(
     cost_type: ResinCostType,
     times: u32,
 ) -> Result<(), Retcode> {
-    let enabled = world
-        .get::<Interactable>(gadget)
-        .is_some_and(|interact| interact.is_enabled());
-    if !enabled {
-        return Err(Retcode::GADGET_NOT_INTERACTIVE);
-    }
+    check_enabled(world, gadget)?;
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
-    let rolls = match cost_type {
-        ResinCostType::OP_ACTIVITY => {
-            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))?
-        }
-        _ => Rolls::plain(plan.drop_count),
-    };
+    let rolls = statue_rolls(world, player, &plan, cost_type)?;
     if op == InteractOp::Start {
         return Ok(());
     }
 
+    let items = statue_items(world, player, &plan, rolls)?;
+    let reason = ActionReason::limited(STATUE_REASON, STATUE_ITEM_LIMIT);
+    check_loose(world, player, &items, reason)?;
+
+    pay_claim(world, player, payment);
+    let report = grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
+    spend_reunion_privilege(world, player, cost_type);
+    show_obtained(world, player, &report);
+    statue::apply(world, &plan);
+
+    Ok(())
+}
+
+/// The statue's drop rolls, which an op activity bonus can raise.
+fn statue_rolls(
+    world: &mut World,
+    player: Entity,
+    plan: &statue::StatuePlan,
+    cost_type: ResinCostType,
+) -> Result<Rolls, Retcode> {
+    match cost_type {
+        ResinCostType::OP_ACTIVITY => {
+            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))
+        }
+        _ => Ok(Rolls::plain(plan.drop_count)),
+    }
+}
+
+/// Rolls the statue's drop, and refuses a roll that comes up empty.
+fn statue_items(
+    world: &mut World,
+    player: Entity,
+    plan: &statue::StatuePlan,
+    rolls: Rolls,
+) -> Result<Vec<ItemCount>, Retcode> {
     let roll = InteractReward::Drop {
         drop: plan.drop,
         count: rolls.count,
@@ -655,21 +622,16 @@ fn claim_statue(
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
-    let reason = ActionReason::limited(STATUE_REASON, STATUE_ITEM_LIMIT);
-    check_loose(world, player, &items, reason)?;
 
-    pay_claim(world, player, payment);
-    let report = grant(world, player, &items, reason);
-    flush_item_notifies(world, player);
-    spend_op_bonus(world, player, rolls);
-    spend_reunion_privilege(world, player, cost_type);
+    Ok(items)
+}
+
+/// Tells the claimer which items the claim put in the bag.
+fn show_obtained(world: &mut World, player: Entity, report: &GrantReport) {
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), shown);
     }
-    statue::apply(world, &plan);
-
-    Ok(())
 }
 
 /// A claim's drop rolls, and the op activity schedule whose bonus it spends.
@@ -681,10 +643,7 @@ struct Rolls {
 
 impl Rolls {
     fn plain(count: u32) -> Self {
-        Self {
-            count,
-            op_schedule: None,
-        }
+        Self { count, op_schedule: None }
     }
 }
 
@@ -695,7 +654,7 @@ enum BonusOf {
     Blossom(u32),
 }
 
-/// Official `tryGetMaxDropCountIn*` after the cost check, then `checkDropBonus`.
+/// The roll count an op activity bonus gives, or one roll once past the double limit.
 #[cfg(feature = "feature-activity")]
 fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
     use open_shen_feature_activity::{OpBonusSource, over_double_limit, pick_op_bonus};
@@ -717,7 +676,9 @@ fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<R
     })
 }
 
-/// Without feature-activity no op activity opens; a source no bonus covers still fails.
+/// Without feature-activity no op activity opens.
+///
+/// A source no bonus covers still fails.
 #[cfg(not(feature = "feature-activity"))]
 fn op_activity_rolls(world: &mut World, _: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
     let data = &world.resource::<GameData>().0;
@@ -745,21 +706,18 @@ fn interact_echo_shell(
     super::echo_shell::interact(world, player, plan)
 }
 
-/// Without feature-activity no echo shell activity opens, so official's check answers 860.
+/// Without feature-activity no echo shell activity opens, so it answers `ACTIVITY_CLOSE`.
 #[cfg(not(feature = "feature-activity"))]
 fn interact_echo_shell(_: &mut World, _: Entity, _: InteractPlan) -> Result<(), Retcode> {
     Err(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Official `addUseBonusCount`, right after the claim's `addItemBatch`.
+/// Counts the bonus use right after the claim's grant.
 #[cfg(feature = "feature-activity")]
 fn spend_op_bonus(world: &mut World, player: Entity, rolls: Rolls) {
     use open_shen_feature_activity::{OpBonus, use_op_bonus};
     if let Some(schedule_id) = rolls.op_schedule {
-        let bonus = OpBonus {
-            schedule_id,
-            drop_count: rolls.count,
-        };
+        let bonus = OpBonus { schedule_id, drop_count: rolls.count };
         use_op_bonus(world, player, bonus);
     }
 }
@@ -769,7 +727,7 @@ fn spend_op_bonus(_: &mut World, _: Entity, rolls: Rolls) {
     debug_assert!(rolls.op_schedule.is_none());
 }
 
-/// Official `addPrivilegeCount`, right after the claim's `addItemBatch`.
+/// Counts the privilege use right after the claim's grant.
 #[cfg(feature = "feature-reunion")]
 fn spend_reunion_privilege(world: &mut World, player: Entity, cost_type: ResinCostType) {
     if cost_type != ResinCostType::REUNION_PRIVILEGE {
@@ -787,7 +745,9 @@ fn spend_reunion_privilege(_: &mut World, _: Entity, cost_type: ResinCostType) {
     debug_assert_ne!(cost_type, ResinCostType::REUNION_PRIVILEGE);
 }
 
-/// A checked claim cost; a primogem claim also spends today's resin purchase.
+/// A checked claim cost.
+///
+/// A primogem claim also spends today's resin purchase.
 pub(super) struct ClaimPayment {
     token: CostToken,
     purchase: bool,
@@ -805,6 +765,7 @@ pub(super) fn check_claim_cost(
         ClaimCost::Primogems => (resin::purchase_price(world, player)?, true),
     };
     let token = check_cost(world, player, &Cost(vec![line]), reason)?;
+
     Ok(ClaimPayment { token, purchase })
 }
 
@@ -820,6 +781,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if plan.kind == InteractKind::EchoShell {
         return interact_echo_shell(world, player, plan);
     }
+
     let token = match &plan.cost {
         Some(cost) => Some(check_cost(
             world,
@@ -834,15 +796,39 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     }
 
     let data = world.resource::<GameData>().0.clone();
+    let roll = roll_act(world, player, &plan, &data)?;
+    pay_act(world, player, &plan, token);
+    deliver_act(world, player, plan, &data, roll);
+
+    Ok(())
+}
+
+/// What an act's reward rolled into, and the reason its items arrive under.
+struct ActRoll {
+    items: Vec<ItemCount>,
+    drops: Vec<Landed>,
+    kept: Vec<Landed>,
+    reason: ActionReason,
+    reason_type: ActionReasonType,
+}
+
+/// Rolls the reward and checks the bag takes it, before anything is paid.
+fn roll_act(
+    world: &mut World,
+    player: Entity,
+    plan: &InteractPlan,
+    data: &ResourcePack,
+) -> Result<ActRoll, Retcode> {
     let items = reward_items(world, player, &plan.reward)?;
     let picked = world.get::<Trifle>(plan.gadget).copied();
     let reason_type = picked.map_or(reward_reason(plan.kind), |trifle| trifle.reason);
     let reason = ActionReason::limited(reason_type, plan.reward.item_limit());
 
-    let drops = land(&data, plan.kind, &items, world.resource::<DropConfig>());
-    let kept = kept(&data, plan.kind, &drops);
-    check_reward(world, player, plan.kind, &bag_checked(&data, &kept), reason)?;
-    // Official gather and env animal comps also count the output under the limit type itself.
+    let drops = land(data, plan.kind, &items, world.resource::<DropConfig>());
+    let kept = kept(data, plan.kind, &drops);
+    check_reward(world, player, plan.kind, &bag_checked(data, &kept), reason)?;
+
+    // Gather and env animals also count the output under the limit type itself.
     let self_counted = [
         InteractKind::Gather,
         InteractKind::EnvAnimal,
@@ -853,58 +839,83 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     {
         return Err(Retcode::FAIL);
     }
+
+    Ok(ActRoll { items, drops, kept, reason, reason_type })
+}
+
+/// Pays the cost and applies the chain buff.
+fn pay_act(world: &mut World, player: Entity, plan: &InteractPlan, token: Option<CostToken>) {
     if let Some(token) = token {
         pay(world, token);
     }
+
     if let Some(chain_id) = plan.chain_buff {
         grant_chain_buff(world, player, chain_id);
     }
+}
 
+/// Grants the items, shows the drops and applies the interaction.
+fn deliver_act(
+    world: &mut World,
+    player: Entity,
+    plan: InteractPlan,
+    data: &ResourcePack,
+    roll: ActRoll,
+) {
+    let ActRoll { items, drops, kept, reason, reason_type } = roll;
     if plan.kind == InteractKind::OpenChest
         && auto_picked(world, player, plan.gadget, &items, reason)
     {
         grant(world, player, &items, reason);
         flush_item_notifies(world, player);
         interact::apply(world, plan);
-        return Ok(());
+        return;
     }
 
-    // Official chest, gather, env animal and trifle comps add the items before the die event.
+    // The items are added before the gadget dies.
     let bag = bag_items(&kept);
     if !bag.is_empty() {
         grant_bag(world, player, plan.kind, &bag, reason);
     }
+
     if plan.kind == InteractKind::PickItem {
-        use_on_gain(world, player, &data, &drops);
+        use_on_gain(world, player, data, &drops);
     }
     flush_item_notifies(world, player);
 
+    show_drops(world, &plan, &drops, reason, reason_type);
+    interact::apply(world, plan);
+}
+
+/// Sends the drop hints, then lands a chest's ground drops.
+fn show_drops(
+    world: &mut World,
+    plan: &InteractPlan,
+    drops: &[Landed],
+    reason: ActionReason,
+    reason_type: ActionReasonType,
+) {
     let hint_at = world.get::<Transform>(plan.gadget).map(|at| at.pos);
     if let (Some(at), true) = (hint_at, hints(plan.kind)) {
-        send_drop_hints(world, plan.uid, at, &bag_items(&drops));
+        send_drop_hints(world, plan.uid, at, &bag_items(drops));
     }
 
     if plan.kind == InteractKind::OpenChest
         && let Some(origin) = drop_origin(world, plan.gadget, plan.uid, reason_type)
     {
-        let origin = DropOrigin {
-            item_limit: reason.item_limit,
-            ..origin
-        };
-        trifle::spawn_world_drops(world, &origin, &drops);
+        let origin = DropOrigin { item_limit: reason.item_limit, ..origin };
+        trifle::spawn_world_drops(world, &origin, drops);
     }
-    interact::apply(world, plan);
-
-    Ok(())
 }
 
-/// Official reads the scene owner's level, so a guest gets the host's buff, not its own.
+/// The scene owner's level picks the buff, so a guest gets the host's, not its own.
 fn grant_chain_buff(world: &mut World, player: Entity, chain_id: u32) {
     let owner_uid = world.resource::<WorldOwner>().uid;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner_uid) else {
         debug!("chain {chain_id} buff skipped, owner {owner_uid} not in the world");
         return;
     };
+
     let Some(buff) = chain_buff(world, owner, chain_id) else {
         debug!("chain {chain_id} grants no buff at its owner's level");
         return;
@@ -915,7 +926,7 @@ fn grant_chain_buff(world: &mut World, player: Entity, chain_id: u32) {
     }
 }
 
-/// Official `Scene::dropItem` adds each chest bag line alone, cut at its stack limit.
+/// A chest adds each bag line alone, cut at its stack limit.
 fn grant_bag(
     world: &mut World,
     player: Entity,
@@ -927,12 +938,13 @@ fn grant_bag(
         grant(world, player, bag, reason);
         return;
     }
+
     for line in bag {
         grant_with_stack_limit(world, player, slice::from_ref(line), reason);
     }
 }
 
-/// Official `is_auto_pick_`: the whole roll skips `dropItems` when the strict check passes.
+/// An auto pick chest skips the ground drop for the whole roll when the strict check passes.
 fn auto_picked(
     world: &mut World,
     player: Entity,
@@ -946,7 +958,7 @@ fn auto_picked(
     auto_pick && check_grant(world, player, items, reason).is_ok()
 }
 
-/// A chest roll splits and lands as official `dropItems`; any other reward goes to the bag.
+/// Splits a chest roll into ground and bag drops, and sends any other reward to the bag.
 fn land(
     data: &ResourcePack,
     kind: InteractKind,
@@ -956,10 +968,8 @@ fn land(
     if kind == InteractKind::OpenChest {
         return split_drops(data, items, config.max_split_count);
     }
-    let bag = |item: &ItemCount| Landed {
-        item: *item,
-        landing: Landing::Bag,
-    };
+    let bag = |item: &ItemCount| Landed { item: *item, landing: Landing::Bag };
+
     items.iter().map(bag).collect()
 }
 
@@ -982,12 +992,14 @@ fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed
     kept
 }
 
-/// `grant` uses the `useOnGain` materials `classify` takes; the seam uses the rest.
+/// Whether the seam uses the material, `grant` using the `useOnGain` ones `classify` takes.
 fn used_by_seam(data: &ResourcePack, item: ItemId) -> bool {
     classify(data, item).is_none() && used_on_gain(data, item)
 }
 
-/// Official `addItem` uses a `useOnGain` material at once; only the energy ops do anything yet.
+/// Uses a picked `useOnGain` material at once.
+///
+/// Only the energy ones do anything yet.
 fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
     for drop in drops {
         let item = drop.item.item;
@@ -997,13 +1009,14 @@ fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[
         let Some(row) = data.item().materials.get(item) else {
             continue;
         };
+
         if !use_energy_item(world, player, row, drop.item.count) {
             debug!("picked item {item} is used on gain, which nothing applies yet");
         }
     }
 }
 
-/// Official `notifyDropHint` follows a chest's bag lines and a trifle's pickup, not gathering.
+/// Drop hints follow a chest's bag lines and a trifle's pickup, not gathering.
 const fn hints(kind: InteractKind) -> bool {
     matches!(kind, InteractKind::OpenChest | InteractKind::PickItem)
 }
@@ -1019,7 +1032,7 @@ fn send_drop_hints(world: &mut World, uid: Uid, at: Vec3, items: &[ItemCount]) {
     }
 }
 
-/// Official `GatherComp`, env animals and trifles check strictly; chests take the loose check.
+/// Checks gather, env animals and trifles strictly, and chests loosely.
 fn check_reward(
     world: &mut World,
     player: Entity,
@@ -1040,7 +1053,7 @@ fn check_reward(
     }
 }
 
-/// Official reward reasons (`ChestComp`, `GatherComp`, both env animal comps), not the cost's.
+/// The reward's action reason by kind, not the cost's.
 const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
@@ -1055,7 +1068,9 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     }
 }
 
-/// Rolled at the player's level; loot nobody could pick refuses first, so a retry can't dodge it.
+/// Rolled at the player's level.
+///
+/// Loot nobody could pick refuses first, so a retry can't dodge it.
 pub(super) fn reward_items(
     world: &mut World,
     player: Entity,
@@ -1071,8 +1086,10 @@ pub(super) fn reward_items(
     if reachable.any(|item| lost(&data, item)) {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let limit = reward.item_limit();
+
     roll_drop(world, player, drop, count, level, limit).map_err(|error| {
         warn!("{error}, the interaction is refused");
         Retcode::FAIL
@@ -1085,6 +1102,7 @@ fn lost(data: &ResourcePack, item: ItemId) -> bool {
         return false;
     }
     let dropped = used_on_gain(data, item) || ACTIVITY_COINS.contains(&item);
+
     !dropped || landing(data, item) == Landing::Bag
 }
 
@@ -1144,7 +1162,7 @@ mod tests {
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
     const RARELY_AN_UNROLLABLE_RELIC: DropId = DropId(9_000_003);
-    /// Used on gain, so `classify` refuses it; it drops on the ground.
+    /// Used on gain, so `classify` refuses it and it drops on the ground.
     const PARTICLE: ItemId = ItemId(2024);
     /// `autoEnterBag`, so it skips the ground.
     const SIGIL: ItemId = ItemId(305);
@@ -1152,7 +1170,7 @@ mod tests {
     const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
     const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
     const RARELY_AN_UNKNOWN_BAG_ITEM: DropId = DropId(9_000_005);
-    /// Virtual, so `classify` refuses it; it drops on the ground.
+    /// Virtual, so `classify` refuses it and it drops on the ground.
     const COIN: ItemId = ItemId(131);
     const RARELY_A_COIN: DropId = DropId(9_000_006);
     /// The light stone energy: `classify` takes it, so `grant` uses it on gain.
@@ -1186,6 +1204,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let one_per_stack = MaterialRow {
             id: ONE_PER_STACK,
             item_type: ItemType::Material,
@@ -1193,6 +1212,7 @@ mod tests {
             use_on_gain: false,
             ..MaterialRow::default()
         };
+
         let particle = MaterialRow {
             id: PARTICLE,
             item_type: ItemType::Material,
@@ -1200,6 +1220,7 @@ mod tests {
             use_on_gain: true,
             ..MaterialRow::default()
         };
+
         let sigil = MaterialRow {
             id: SIGIL,
             item_type: ItemType::Material,
@@ -1207,6 +1228,7 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let unknown_bag_item = MaterialRow {
             id: UNKNOWN_BAG_ITEM,
             item_type: ItemType::Material,
@@ -1215,11 +1237,13 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let coin = MaterialRow {
             id: COIN,
             item_type: ItemType::Virtual,
             ..MaterialRow::default()
         };
+
         let light_stone_energy = MaterialRow {
             id: LIGHT_STONE_ENERGY,
             item_type: ItemType::Material,
@@ -1231,6 +1255,7 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let phlogiston = MaterialRow {
             id: PHLOGISTON,
             item_type: ItemType::Material,
@@ -1242,51 +1267,61 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let condensed_resin = MaterialRow {
             id: CONDENSED_RESIN,
             item_type: ItemType::Material,
             stack_limit: 5,
             ..MaterialRow::default()
         };
+
         let transient_resin = MaterialRow {
             id: TRANSIENT_RESIN,
             item_type: ItemType::Material,
             stack_limit: 2000,
             ..MaterialRow::default()
         };
+
         let condense = ConstValueRow {
             name: "CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT".into(),
             value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let timing = ConstValueRow {
             name: "CONST_VALUE_TIMING_RESIN_PARAM".into(),
             value: ["107012", "20", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let weekly_boss = ConstValueRow {
             name: "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM".into(),
             value: ["3", "0.5", "3:133002259", "", "", ""]
                 .map(String::from)
                 .to_vec(),
         };
+
         let resin_param = ConstValueRow {
             name: "CONST_VALUE_RESIN_PARAM".into(),
             value: ["2000", "200", "8", "60", "50,100,100,150,200,200", ""]
                 .map(String::from)
                 .to_vec(),
         };
+
         let output_control = ConstValueRow {
             name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
             value: ["1", "", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let phlogiston_limit = ConstValueRow {
             name: "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT".into(),
             value: ["100", "", "", "", "", ""].map(String::from).to_vec(),
         };
+
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
             ..ReliquaryRow::default()
         };
+
         let relics = vec![relic(RELIC, 9000), relic(UNROLLABLE_RELIC, 9001)];
         let main_prop = |id, prop_depot_id, weight| ReliquaryMainPropRow {
             id,
@@ -1294,11 +1329,9 @@ mod tests {
             prop_type: FightProp::Hp,
             weight,
         };
+
         let main_props = vec![main_prop(90001, 9000, 1), main_prop(90011, 9001, 0)];
-        let chair = FurnitureRow {
-            id: CHAIR,
-            ..FurnitureRow::default()
-        };
+        let chair = FurnitureRow { id: CHAIR, ..FurnitureRow::default() };
         pack.set_item(ItemTables {
             materials: Table::from_rows(
                 "materials",
@@ -1345,6 +1378,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
+
         let rarely_a_relic = DropRow {
             id: RARELY_A_RELIC,
             random_type: 0,
@@ -1362,6 +1396,7 @@ mod tests {
             ],
             ..DropRow::default()
         };
+
         let rarely_an_unrollable_relic = DropRow {
             id: RARELY_AN_UNROLLABLE_RELIC,
             entries: vec![
@@ -1379,6 +1414,7 @@ mod tests {
             random_type: 0,
             ..DropRow::default()
         };
+
         let rarely_a_chair = DropRow {
             id: RARELY_A_CHAIR,
             random_type: 1,
@@ -1396,6 +1432,7 @@ mod tests {
             ],
             ..DropRow::default()
         };
+
         let rarely = |id, item| DropRow {
             id,
             entries: vec![
@@ -1404,15 +1441,12 @@ mod tests {
                     count: CountRange::Fixed(1),
                     weight: 9_999,
                 },
-                DropEntry {
-                    id: item,
-                    count: CountRange::Fixed(1),
-                    weight: 1,
-                },
+                DropEntry { id: item, count: CountRange::Fixed(1), weight: 1 },
             ],
             random_type: 0,
             ..DropRow::default()
         };
+
         let daily_chest = DropRow {
             id: DAILY_CHEST,
             random_type: 1,
@@ -1421,16 +1455,15 @@ mod tests {
                 count: CountRange::Fixed(1),
                 weight: 10_000,
             }],
-            count_limits: DropCountLimits {
-                everyday: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { everyday: Some(1), ..DropCountLimits::default() },
             ..DropRow::default()
         };
+
         let take_reward = RewardRow {
             reward_id: TAKE_REWARD,
             reward_item_list: vec![line(ORE, 3)],
         };
+
         pack.set_drops(DropTables {
             drops: Table::from_rows(
                 "drops",
@@ -1449,16 +1482,19 @@ mod tests {
             rewards: Table::from_rows("rewards", vec![take_reward]).unwrap(),
             ..DropTables::default()
         });
+
         let free_chest = BlossomChestRow {
             id: FREE_BLOSSOM_CHEST,
             ..BlossomChestRow::default()
         };
+
         let resin_chest = BlossomChestRow {
             id: RESIN_BLOSSOM_CHEST,
             resin: 20,
             refresh_type: BlossomRefreshType::Scoin,
             ..BlossomChestRow::default()
         };
+
         let chests = vec![free_chest, resin_chest];
         pack.set_exploration(ExplorationTables {
             blossom_chests: Table::from_rows("blossom chests", chests).unwrap(),
@@ -1471,6 +1507,7 @@ mod tests {
         world.insert_resource(WorldRng::from_seed(7));
         world.insert_resource(BagLimits::default());
         let player = world.spawn(PlayerLevel(level)).id();
+
         (world, player)
     }
 
@@ -1483,22 +1520,26 @@ mod tests {
             bonus_ratio: 2,
             open_level: 1,
         };
+
         let activity = OpActivityRow {
             op_activity_id: 201,
             bonus_value: 3,
             bonus_list: vec![1005],
         };
+
         let schedule = ActivityScheduleRow {
             schedule_id: 201_001,
             activity_id: 201,
             begin_time: UnixMillis(0),
             end_time: UnixMillis(u64::MAX),
         };
+
         let op = OpActivityTables {
             op_activities: Table::from_rows("op activities", vec![activity]).unwrap(),
             op_activity_schedules: Table::from_rows("op schedules", vec![schedule]).unwrap(),
             ..OpActivityTables::default()
         };
+
         ActivityTables {
             op,
             op_activity_bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
@@ -1518,13 +1559,7 @@ mod tests {
     fn a_drop_reward_rolls_its_count_at_the_interacting_players_level() {
         let (mut world, player) = world_at(30);
         let rolled = reward_items(&mut world, player, &drop_reward(3)).unwrap();
-        assert_eq!(
-            rolled,
-            [ItemCount {
-                item: ORE,
-                count: 6
-            }]
-        );
+        assert_eq!(rolled, [ItemCount { item: ORE, count: 6 }]);
 
         let (mut world, player) = world_at(29);
         let below_level = reward_items(&mut world, player, &drop_reward(1));
@@ -1546,11 +1581,7 @@ mod tests {
     }
 
     fn rare_drop(drop: DropId) -> InteractReward {
-        InteractReward::Drop {
-            drop,
-            count: 1,
-            owner_items: ItemLimit::None,
-        }
+        InteractReward::Drop { drop, count: 1, owner_items: ItemLimit::None }
     }
 
     #[test]
@@ -1582,14 +1613,11 @@ mod tests {
     }
 
     fn landed(item: ItemId, count: u32, landing: Landing) -> Landed {
-        Landed {
-            item: line(item, count),
-            landing,
-        }
+        Landed { item: line(item, count), landing }
     }
 
     #[test]
-    fn a_chest_roll_lands_as_official_while_other_rewards_go_to_the_bag() {
+    fn a_chest_roll_lands_part_on_the_ground_while_other_rewards_go_to_the_bag() {
         let (world, _) = world_at(1);
         let data = world.resource::<GameData>().0.clone();
         let items = [line(SIGIL, 2), line(ORE, 3)];
@@ -1661,6 +1689,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let trifle = world.spawn(gadget).id();
         let plan = InteractPlan {
             uid,
@@ -1679,10 +1708,7 @@ mod tests {
 
         assert_eq!(act(&mut world, player, plan), Ok(()));
 
-        let used = PlayerEventKind::ItemUsed {
-            item: LIGHT_STONE_ENERGY,
-            count: 3,
-        };
+        let used = PlayerEventKind::ItemUsed { item: LIGHT_STONE_ENERGY, count: 3 };
         assert_eq!(items_used(&mut world), [used]);
         assert_eq!(held(&world, player, LIGHT_STONE_ENERGY), 0);
     }
@@ -1701,6 +1727,7 @@ mod tests {
                     .push(event.kind.clone());
             }
         });
+
         let registry = registrar.finish().unwrap();
         let mut react = registry.build_react();
         settle(
@@ -1804,10 +1831,7 @@ mod tests {
 
     #[test]
     fn gathering_or_catching_past_a_stack_limit_refuses_where_a_chest_takes_it() {
-        let items = [ItemCount {
-            item: ONE_PER_STACK,
-            count: 2,
-        }];
+        let items = [ItemCount { item: ONE_PER_STACK, count: 2 }];
         let (mut world, player) = world_at(1);
         for (kind, checked) in [
             (InteractKind::Gather, Err(Retcode::ITEM_EXCEED_LIMIT)),
@@ -1830,7 +1854,7 @@ mod tests {
     }
 
     #[test]
-    fn chests_gathering_and_env_animals_grant_under_the_official_reasons() {
+    fn chests_gathering_and_env_animals_grant_under_their_own_reasons() {
         assert_eq!(
             reward_reason(InteractKind::OpenChest),
             ActionReasonType::OPEN_CHEST
@@ -1873,6 +1897,7 @@ mod tests {
             born: GadgetBornType::NONE,
             area_id: 0,
         };
+
         let gadget = Gadget {
             gadget_id: GadgetId(70_590_004),
             kind: GadgetType::GatherObject,
@@ -1881,6 +1906,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let point = world.spawn((gather, gadget, Transform::default())).id();
         let plan = InteractPlan {
             uid,
@@ -1890,10 +1916,7 @@ mod tests {
             op: InteractOp::Finish,
             cost: None,
             reward: InteractReward::Items {
-                items: vec![ItemCount {
-                    item: ORE,
-                    count: 1,
-                }],
+                items: vec![ItemCount { item: ORE, count: 1 }],
                 limit: ItemLimit::Gather,
             },
             effect: InteractEffect::Gather,
@@ -1933,6 +1956,7 @@ mod tests {
             born: GadgetBornType::NONE,
             area_id: 0,
         };
+
         let gadget = Gadget {
             gadget_id: GadgetId(70_540_083),
             kind: GadgetType::GatherObject,
@@ -1941,6 +1965,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let point = world.spawn((gather, gadget, Transform::default())).id();
         let plan = InteractPlan {
             uid,
@@ -2000,6 +2025,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let chest = world.spawn((gadget, state, Interactable::Enabled)).id();
         let plan = InteractPlan {
@@ -2043,6 +2069,7 @@ mod tests {
             statue_drop: LEVEL_30_CHEST,
             ..DungeonRow::default()
         };
+
         let weekly_boss = DungeonRow {
             id: WEEKLY_BOSS_DUNGEON,
             scene_id: SceneId(20_034),
@@ -2050,23 +2077,22 @@ mod tests {
             serial_id: 1003,
             ..DungeonRow::default()
         };
-        let serial = DungeonSerialRow {
-            id: 1003,
-            max_take_num: 1,
-            take_cost: 60,
-        };
+
+        let serial = DungeonSerialRow { id: 1003, max_take_num: 1, take_cost: 60 };
         let trial = DungeonEntryRow {
             id: 1,
             entry_type: DungeonEntryRow::TRIAL.to_owned(),
             cooldown_tips_dungeon_id: vec![WEEKLY_BOSS_DUNGEON],
             ..DungeonEntryRow::default()
         };
+
         let dungeons = DungeonTables {
             dungeons: Table::from_rows("dungeons", vec![row, weekly_boss]).unwrap(),
             serials: Table::from_rows("serials", vec![serial]).unwrap(),
             entries: Table::from_rows("entries", vec![trial]).unwrap(),
             ..DungeonTables::default()
         };
+
         let (mut world, _) = world_with_dungeons(30, dungeons);
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
@@ -2082,6 +2108,7 @@ mod tests {
             scene_id: SceneId(20_007),
             kind: SceneKind::Dungeon,
         };
+
         world.entity_mut(player).insert(presence);
         let gadget = Gadget {
             gadget_id: GadgetId(70_350_001),
@@ -2091,6 +2118,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let active = GadgetStateComp(GadgetState::STATUE_ACTIVE);
         let statue = world.spawn((gadget, active, Interactable::Enabled)).id();
 
@@ -2157,6 +2185,7 @@ mod tests {
         let [items] = shown.as_slice() else {
             panic!("one auto pick notify expected: {shown:?}");
         };
+
         let ore: Vec<_> = items
             .iter()
             .map(|item| (item.item_id, item.guid != 0))
@@ -2265,10 +2294,7 @@ mod tests {
     /// The statue world's player, owning the world, with a blossom chest of that row qualifying it.
     fn blossom_world(blossom_chest_id: u32) -> (World, Entity, Entity) {
         let (mut world, player, _) = statue_world();
-        world.insert_resource(WorldOwner {
-            uid: STATUE_UID,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: STATUE_UID, kind: WorldKind::Big });
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<ResinRules>();
         let gadget = Gadget {
@@ -2279,6 +2305,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let chest = BlossomChest {
             blossom_chest_id,
             drop: LEVEL_30_CHEST,
@@ -2286,6 +2313,7 @@ mod tests {
             remain: [STATUE_UID].into(),
             ..BlossomChest::default()
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let gadget = world
             .spawn((gadget, state, Interactable::Enabled, chest))
@@ -2408,10 +2436,7 @@ mod tests {
     #[test]
     fn a_primogem_claim_past_the_days_purchases_is_refused_and_charges_nothing() {
         let (mut world, player, chest) = blossom_world(RESIN_BLOSSOM_CHEST);
-        let spent = ResinRecord {
-            bought_today: 6,
-            ..ResinRecord::default()
-        };
+        let spent = ResinRecord { bought_today: 6, ..ResinRecord::default() };
         world.entity_mut(player).insert(spent);
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut world, player, &[line(PRIMOGEM, 1_000)], reason);
@@ -2452,14 +2477,8 @@ mod tests {
     #[test]
     fn an_item_reward_is_granted_as_planned_and_none_grants_nothing() {
         let (mut world, player) = world_at(1);
-        let items = vec![ItemCount {
-            item: ORE,
-            count: 1,
-        }];
-        let reward = InteractReward::Items {
-            items: items.clone(),
-            limit: ItemLimit::Gather,
-        };
+        let items = vec![ItemCount { item: ORE, count: 1 }];
+        let reward = InteractReward::Items { items: items.clone(), limit: ItemLimit::Gather };
         assert_eq!(reward_items(&mut world, player, &reward), Ok(items));
         let none = reward_items(&mut world, player, &InteractReward::None);
         assert_eq!(none, Ok(Vec::new()));
@@ -2479,6 +2498,7 @@ mod tests {
             mark_flag: 0,
             interact_id: None,
         };
+
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let gadget = world
             .spawn((gadget, state, Interactable::Enabled, reward))
@@ -2516,6 +2536,7 @@ mod tests {
             resin: 20,
             ..GeneralReward::for_players(TAKE_REWARD, [STATUE_UID].into())
         };
+
         let (mut world, player, gadget) = general_reward_world(reward);
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut world, player, &[line(RESIN, 19)], reason);
@@ -2547,6 +2568,7 @@ mod tests {
             drop_num: 1,
             ..RewardDrop::default()
         };
+
         let reward = GeneralReward::for_drop(drop.clone(), [STATUE_UID].into());
         let (mut world, player, gadget) = general_reward_world(reward);
         let plan = |auto_pick| GeneralRewardPlan {
@@ -2570,6 +2592,7 @@ mod tests {
         let (mut world, player, _) = statue_world();
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<DailyRules>();
+
         (world, player)
     }
 
@@ -2598,24 +2621,15 @@ mod tests {
             last_take: now,
             takes: [((GroupId(133_001_313), ConfigId(259_005)), 1)].into(),
         };
+
         records.boss_chests.scenes.insert(SceneId(3), chests);
         world.entity_mut(player).insert(records);
 
         let refused = boss_chest_cost(&world, player, &claim);
-        let more = boss_chest_cost(
-            &world,
-            player,
-            &BossChestClaim {
-                take_num: 2,
-                ..claim
-            },
-        );
+        let more = boss_chest_cost(&world, player, &BossChestClaim { take_num: 2, ..claim });
 
         assert_eq!(refused, Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT));
-        let full = WeeklyBossCost {
-            resin: 60,
-            discounted: false,
-        };
+        let full = WeeklyBossCost { resin: 60, discounted: false };
         assert_eq!(more, Ok(full));
     }
 
@@ -2630,6 +2644,7 @@ mod tests {
         for _ in 0..3 {
             count_weekly_discount(&mut world, player);
         }
+
         let spent = boss_chest_cost(&world, player, &weekly).unwrap();
 
         let cost = |resin, discounted| WeeklyBossCost { resin, discounted };
@@ -2648,6 +2663,7 @@ mod tests {
             dead_time: u32::MAX,
             dead_level: 30,
         };
+
         let gadget = world.spawn(chest).id();
         let claim = BossChestClaim {
             gadget,
@@ -2688,6 +2704,7 @@ mod tests {
             dungeon: None,
             ..claim
         };
+
         let reason = ActionReason::new(ActionReasonType::GM);
         let take = |world: &mut World| take_boss_chest(world, player, &claim, InteractOp::Finish);
         grant(

@@ -29,7 +29,7 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// First login values besides stamina: diving on as Starlight, co-op after apply as official.
+/// First login values besides stamina: diving on, co-op entry after apply.
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 3] = [
     (PlayerProp::PlayerLevel, 1),
     (PlayerProp::IsDiveable, 1),
@@ -76,7 +76,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         props.insert(PlayerProp::CurPersistDiveStamina, i64::from(stamina.dive.0));
         props.extend(FIRST_LOGIN_PROPS);
     }
-    // Official starts it at 1; older saves lack it and the client then refuses every teleport.
+
+    // Starts at 1; older saves lack it and the client then refuses every teleport.
     props.entry(PlayerProp::IsTransferable).or_insert(1);
 
     // Saves from before the TPS props were numbered lack both.
@@ -102,9 +103,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         DailyReset {
             last_boundary: UnixMillis(bin.last_daily_boundary_ms),
         },
-        Registration {
-            at: UnixMillis(bin.register_time_ms),
-        },
+        Registration { at: UnixMillis(bin.register_time_ms) },
         PausableClock::new(bin.player_time_ms, now),
         GuidSeq(bin.guid_seq),
         LevelRewardsTaken(bin.reward_taken_levels.iter().copied().collect()),
@@ -117,17 +116,14 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             last: UnixMillis(bin.last_login_time_ms),
             cur: UnixMillis(bin.cur_login_time_ms),
         },
-        BirthdayBenefit {
-            last_year: bin.birthday_benefit_year,
-        },
-        ChatBlock {
-            end_secs: bin.chat_block_end_time,
-        },
+        BirthdayBenefit { last_year: bin.birthday_benefit_year },
+        ChatBlock { end_secs: bin.chat_block_end_time },
     ));
     // Saves from before the mark: the birthday mail only goes out on a birthday login.
     if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
         world.entity_mut(root).insert(LoginOnBirthday);
     }
+
     Ok(())
 }
 
@@ -135,6 +131,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
     let audits = root.get::<ContentAudits>().cloned().unwrap_or_default();
     let pivot = root.get::<TickPivot>().copied().unwrap_or_default();
     let logins = root.get::<LoginTimes>().copied().unwrap_or_default();
+
     BasicCompBin {
         profile: root.get::<Profile>().map(profile_to_bin),
         props: root
@@ -190,6 +187,7 @@ fn props_from_bin(saved: &BTreeMap<u32, i64>) -> BTreeMap<PlayerProp, i64> {
             _ => warn!("dropped saved prop {id}, which player-core does not store"),
         }
     }
+
     props
 }
 
@@ -297,6 +295,7 @@ mod tests {
             client_total_tick_secs: 5.0,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -336,11 +335,13 @@ mod tests {
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),
             pictures: BTreeSet::from([ProfilePictureId(4)]),
         };
+
         let pivot = TickPivot {
             client_secs: 1_234.5,
             unix_secs: 1_795_046_370.25,
             total_tick_secs: 1_250.0,
         };
+
         let audits = ContentAudits {
             nickname: ContentAudit {
                 content: "Lumine".to_owned(),
@@ -356,14 +357,17 @@ mod tests {
             },
             month: 2026 * 12 + 11,
         };
+
         let resin = ResinRecord {
             next_add_at: Some(NOW.saturating_add(Duration::from_secs(60))),
             bought_today: 3,
         };
+
         let logins = LoginTimes {
             last: NOW,
             cur: NOW.saturating_add(Duration::from_secs(90_000)),
         };
+
         let mut entity = harness.world.entity_mut(player);
         entity.insert((
             profile.clone(),
@@ -381,9 +385,7 @@ mod tests {
             logins,
             BirthdayBenefit { last_year: 2025 },
             LoginOnBirthday,
-            ChatBlock {
-                end_secs: 1_800_000_000,
-            },
+            ChatBlock { end_secs: 1_800_000_000 },
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -424,9 +426,7 @@ mod tests {
         let benefit = BirthdayBenefit { last_year: 2025 };
         assert_eq!(world.get::<BirthdayBenefit>(player), Some(&benefit));
         assert!(world.get::<LoginOnBirthday>(player).is_some());
-        let block = ChatBlock {
-            end_secs: 1_800_000_000,
-        };
+        let block = ChatBlock { end_secs: 1_800_000_000 };
         assert_eq!(world.get::<ChatBlock>(player), Some(&block));
     }
 
@@ -486,6 +486,7 @@ mod tests {
             unix_secs: 1_795_046_370.0,
             total_tick_secs: 70.0,
         };
+
         let player = harness.player;
         harness.world.entity_mut(player).insert(pivot);
 

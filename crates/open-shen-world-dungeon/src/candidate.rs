@@ -1,4 +1,4 @@
-//! Official `DungeonCandidateTeam`: the host's co-op domain lobby, one per world.
+//! The host's co-op domain lobby, one per world.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,16 +33,18 @@ use crate::def::{DungeonDef, DungeonKind, HACHI, Involve};
 use crate::instance::dungeon_of;
 
 const INVITE_VALID_PARAM: &str = "CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC";
-/// Official `resetAll` falls back to it when the const row is missing.
+/// Used when the const row is missing.
 const DEFAULT_INVITE_VALID_SEC: u32 = 10;
 const NEED_TRANS_DISTANCE_PARAM: &str = "CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE";
-/// Official's accept falls back to it when the const row is missing.
+/// Used when the const row is missing.
 const DEFAULT_NEED_TRANS_DISTANCE_M: u32 = 10;
 const SLOTS: u32 = 4;
-/// Official `match_type` of a team made at a dungeon entrance.
+/// The match type of a team made at a dungeon entrance.
 pub const MATCH_TYPE_REQUEST: u32 = 1;
 
-/// Runtime only; `dungeon_id` `None` means no team.
+/// A dungeon's candidate team, kept at runtime only.
+///
+/// `dungeon_id` `None` means no team.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct CandidateTeam {
     pub dungeon_id: Option<DungeonId>,
@@ -83,25 +85,27 @@ pub enum InviteState {
     Refused,
 }
 
-/// Official `checkEnterActivityDungeon` for a player.
+/// The activity dungeon entry check for a player.
 pub type ActivityCheck = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
-/// Crates above this one register in their `init_world`; with none, nothing refuses.
+/// Crates above this one register in their `init_world`, and with none nothing refuses.
 #[derive(Resource, Default)]
 pub struct CandidateChecks {
-    /// Official `isAnyGalleryStarted`, asked of the creator's scene.
+    /// Asked of the creator's scene.
     pub gallery_started: Vec<fn(&World, Entity) -> bool>,
     /// Asked only for `runs_candidate_activity_check` kinds, by the team and by a lone entry.
     pub activity: Vec<ActivityCheck>,
 }
 
-/// Official `notifyTeamInfo`: the seam sends `DungeonCandidateTeamInfoNotify` with avatar infos.
+/// The seam sends `DungeonCandidateTeamInfoNotify` with avatar infos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CandidateTeamChanged;
 
 impl Event for CandidateTeamChanged {}
 
-/// A leader's invite went out; 071 takes the leader out of matching.
+/// A leader's invite went out.
+///
+/// Matching takes the leader out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CandidateTeamStarted {
     pub host: Uid,
@@ -118,12 +122,14 @@ pub(crate) struct InviteAcceptMove {
 
 impl Event for InviteAcceptMove {}
 
-/// Official `getPlayerSlotCount`: four slots shared out, the leader takes the remainder.
+/// Four slots shared out, the leader takes the remainder.
 pub fn slot_count(players: u32, is_leader: bool) -> u32 {
     if players == 0 {
         return 0;
     }
+
     let share = SLOTS / players;
+
     if is_leader {
         share + SLOTS % players
     } else {
@@ -131,7 +137,7 @@ pub fn slot_count(players: u32, is_leader: bool) -> u32 {
     }
 }
 
-/// Official `enterDungeon`'s team checks: `None` without a team, else every member, leader first.
+/// The team's entry checks: `None` without a team, else every member, leader first.
 pub fn team_players(
     world: &World,
     leader: Entity,
@@ -141,10 +147,12 @@ pub fn team_players(
     let Some(team_dungeon) = team.dungeon_id else {
         return Ok(None);
     };
-    // Official refuses; the 7.2 client cannot send the leave request, so the leader goes alone.
+
+    // The 7.2 client cannot send the leave request, so the leader goes alone.
     if team_dungeon != dungeon {
         return Ok(None);
     }
+
     let index = world.resource::<PlayerIndex>();
     let present: Vec<(&CandidateMember, Entity)> = team
         .members
@@ -158,22 +166,27 @@ pub fn team_players(
         let below = players[1..]
             .iter()
             .any(|player| below_level_limit(world, *player, &def));
+
         if below {
             return Err(Retcode::DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT);
         }
     }
+
     if players.first() != Some(&leader) {
         return Err(Retcode::FAIL);
     }
+
     if present
         .iter()
         .any(|(member, _)| member.state != MemberState::Ready)
     {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY);
     }
+
     if has_repeat_avatar(world, team) {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_HAS_REPEAT_AVATAR);
     }
+
     Ok(Some(players))
 }
 
@@ -181,7 +194,7 @@ fn below_level_limit(world: &World, player: Entity, def: &DungeonDef) -> bool {
     world.get::<PlayerLevel>(player).map_or(0, |level| level.0) < def.limit_level
 }
 
-/// Official `isHasRepeatAvatar`: by avatar id across every member's slots.
+/// By avatar id across every member's slots.
 fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
     let mut seen = Vec::new();
     for guid in team
@@ -194,15 +207,20 @@ fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
         else {
             continue;
         };
+
         if seen.contains(&avatar.avatar_id) {
             return true;
         }
+
         seen.push(avatar.avatar_id);
     }
+
     false
 }
 
-/// Official `getPlayerChooseAvatarMap`: filled slots whose avatar still exists; none, no entry.
+/// Filled slots whose avatar still exists.
+///
+/// A member with none left gets no entry.
 pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>> {
     let mut chosen = BTreeMap::new();
     for member in &world.resource::<CandidateTeam>().members {
@@ -221,7 +239,7 @@ pub fn chosen_avatars(world: &World) -> BTreeMap<Uid, Vec<Guid>> {
     chosen
 }
 
-/// After the team entered: official `resetAll` without a notify.
+/// After the team entered: resets it without a notify.
 pub fn disband_entered(world: &mut World) {
     *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
 }
@@ -230,7 +248,7 @@ fn avatar_entity(world: &World, guid: Guid) -> Option<Entity> {
     world.get_resource::<GuidIndex>()?.get(guid)
 }
 
-/// Official `isInMpMode` for the host: the world's flag, which counts no players, held or gone.
+/// Whether the host is in multiplayer: the world's flag, which counts no players, held or gone.
 fn is_host_in_mp(world: &World, uid: Uid) -> bool {
     world.resource::<WorldOwner>().uid == uid
         && world.resource::<WorldState>().mode == WorldMode::Multi
@@ -252,14 +270,14 @@ fn is_full(team: &CandidateTeam) -> bool {
     team.members.len() >= team.player_limit as usize
 }
 
-/// Official `canJoinTeam`: alive; its formal (not a trial avatar) check is not built.
+/// Whether the avatar is alive, the trial avatar check not being built.
 fn can_join(world: &World, avatar: Entity) -> bool {
     world
         .get::<Life>(avatar)
         .is_none_or(|life| life.state == LifeState::Alive)
 }
 
-/// Official `getPlayerCandidateAvatar`: the current avatar, then the rest of the team.
+/// The current avatar, then the rest of the team.
 fn candidate_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     let Some(team) = world.get::<ActiveTeam>(player) else {
         return Vec::new();
@@ -276,19 +294,22 @@ fn has_valid_avatar(world: &World, player: Entity) -> bool {
         .any(|(_, avatar)| can_join(world, *avatar))
 }
 
-/// Official `refreshAllPlayerSlotInfo`: resize every member's slots, then fill the empty ones.
+/// Resize every member's slots, then fill the empty ones.
 fn refresh_slots(world: &World, team: &mut CandidateTeam) {
     let index = world.resource::<PlayerIndex>();
     team.members
         .retain(|member| index.get(member.uid).is_some());
     let players = team.members.len() as u32;
+
     for (n, member) in team.members.iter_mut().enumerate() {
         let slots = slot_count(players, n == 0) as usize;
         member.avatars.resize(slots, None);
         let player = index.get(member.uid).expect("kept above");
+
         for (guid, avatar) in candidate_avatars(world, player) {
             let chosen = member.avatars.contains(&Some(guid));
             let empty = member.avatars.iter_mut().find(|slot| slot.is_none());
+
             if let Some(empty) = empty
                 && !chosen
                 && can_join(world, avatar)
@@ -299,17 +320,16 @@ fn refresh_slots(world: &World, team: &mut CandidateTeam) {
     }
 }
 
-/// Official `addPlayer`: idle, then everyone's slots refreshed.
+/// Idle, then everyone's slots refreshed.
 fn add_member(world: &World, team: &mut CandidateTeam, uid: Uid) -> Result<(), Retcode> {
     if is_full(team) || team.members.iter().any(|member| member.uid == uid) {
         return Err(Retcode::FAIL);
     }
-    team.members.push(CandidateMember {
-        uid,
-        avatars: Vec::new(),
-        state: MemberState::Idle,
-    });
+
+    team.members
+        .push(CandidateMember { uid, avatars: Vec::new(), state: MemberState::Idle });
     refresh_slots(world, team);
+
     Ok(())
 }
 
@@ -322,6 +342,7 @@ fn invite_valid_ms(world: &World) -> i64 {
     let sec = consts
         .u32_at(INVITE_VALID_PARAM, 0)
         .unwrap_or(DEFAULT_INVITE_VALID_SEC);
+
     i64::from(sec) * 1000
 }
 
@@ -330,10 +351,11 @@ fn gallery_started(world: &World, player: Entity) -> bool {
         return false;
     };
     let hooks = &world.resource::<CandidateChecks>().gallery_started;
+
     hooks.iter().any(|started| started(world, presence.scene))
 }
 
-/// Official `checkEnterSpecialDungeon`'s activity check, for the team and a lone entry alike.
+/// The activity check, for the team and a lone entry alike.
 pub(crate) fn check_activity(
     world: &World,
     player: Entity,
@@ -343,9 +365,11 @@ pub(crate) fn check_activity(
     if !kind.runs_candidate_activity_check() {
         return Ok(());
     }
+
     for check in &world.resource::<CandidateChecks>().activity {
         check(world, player, dungeon_id)?;
     }
+
     Ok(())
 }
 
@@ -353,7 +377,7 @@ fn retcode(result: Result<(), Retcode>) -> i32 {
     result.err().unwrap_or(Retcode::SUCC).0
 }
 
-/// Official `onDungeonCandidateTeamCreateReq`; an older team is replaced without a word.
+/// An older team is replaced without a word.
 pub(crate) fn on_create(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -374,6 +398,7 @@ fn create(
     if !is_host_in_mp(world, ctx.uid) {
         return Err(Retcode::FAIL);
     }
+
     let def = team_dungeon(world, DungeonId(req.dungeon_id))?;
     let scene_id = world
         .get::<ScenePresence>(ctx.player)
@@ -395,10 +420,11 @@ fn create(
     let team = led_team(world, ctx.player, ctx.uid, &def, Some((scene_id, point_id)))?;
     *world.resource_mut::<CandidateTeam>() = team;
     emit(world, CandidateTeamChanged);
+
     Ok(())
 }
 
-/// GM stand-in for a lobby the 7.2 client cannot open; gives the member count.
+/// GM stand-in for a lobby the 7.2 client cannot open, giving the member count.
 pub fn form_by_gm(
     world: &mut World,
     host: Entity,
@@ -434,27 +460,29 @@ pub fn form_by_gm(
     let members = team.members.len();
     *world.resource_mut::<CandidateTeam>() = team;
     emit(world, CandidateTeamChanged);
+
     Ok(members)
 }
 
-/// The invitees official's invite sends a notify to.
+/// The invitees that get an invite notify.
 fn invite_reaches(world: &World, player: Entity, def: &DungeonDef) -> bool {
     dungeon_of(world, player).is_none()
         && has_valid_avatar(world, player)
         && check_activity(world, player, def.id, &def.kind).is_ok()
 }
 
-/// Official create's dungeon checks, after the host check and before the entrance.
+/// Create's dungeon checks, after the host check and before the entrance.
 fn team_dungeon(world: &World, dungeon_id: DungeonId) -> Result<DungeonDef, Retcode> {
     let def =
         DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
     if def.involve != Involve::SingleMultiple {
         return Err(Retcode::FAIL);
     }
+
     Ok(def)
 }
 
-/// Official create's checks after the entrance: a team led by the host, ready.
+/// Create's checks after the entrance: a team led by the host, ready.
 fn led_team(
     world: &World,
     host: Entity,
@@ -471,18 +499,21 @@ fn led_team(
         DungeonKind::Chess | DungeonKind::WindField => 2,
         _ => 4,
     };
+
     let mut team = CandidateTeam {
         dungeon_id: Some(def.id),
         entry_point,
         player_limit,
         ..CandidateTeam::default()
     };
+
     add_member(world, &mut team, uid)?;
     team.members[0].state = MemberState::Ready;
+
     Ok(team)
 }
 
-/// Official `onDungeonCandidateTeamInviteReq`: the last refusal is the answer, the rest still go.
+/// The last refusal is the answer, the rest still go.
 pub(crate) fn on_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -490,6 +521,7 @@ pub(crate) fn on_invite(
 ) -> DungeonCandidateTeamInviteRsp {
     let mut invalid = BTreeSet::new();
     let retcode = retcode(invite(world, ctx, &req, &mut invalid));
+
     DungeonCandidateTeamInviteRsp {
         retcode,
         invalid_player_uids: invalid.into_iter().map(|uid| uid.0).collect(),
@@ -497,23 +529,14 @@ pub(crate) fn on_invite(
     }
 }
 
-/// Official lists only a refused `DUNGEON_HACHI` invitee in `invalid`.
+/// Only a refused `DUNGEON_HACHI` invitee is listed in `invalid`.
 fn invite(
     world: &mut World,
     ctx: &HandlerCtx,
     req: &DungeonCandidateTeamInviteReq,
     invalid: &mut BTreeSet<Uid>,
 ) -> Result<(), Retcode> {
-    let team = world.resource::<CandidateTeam>();
-    let Some(dungeon_id) = team.dungeon_id else {
-        return Err(Retcode::FAIL);
-    };
-    if !is_host_in_mp(world, ctx.uid) || !is_leader(team, ctx.uid) {
-        return Err(Retcode::FAIL);
-    }
-    if is_full(team) {
-        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
-    }
+    let dungeon_id = check_may_invite(world, ctx)?;
     let def =
         DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
 
@@ -522,47 +545,82 @@ fn invite(
     let expires_at = UnixMillis(now.0.saturating_add_signed(valid_ms));
     let mut result = Ok(());
     for uid in req.player_uids.iter().map(|uid| Uid(*uid)) {
-        let Some(invitee) = world.resource::<PlayerIndex>().get(uid) else {
-            continue;
-        };
-        if dungeon_of(world, invitee).is_some() {
-            continue;
-        }
-        if !has_valid_avatar(world, invitee) {
-            result = Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
-            continue;
-        }
-        if let Err(refused) = check_activity(world, invitee, dungeon_id, &def.kind) {
-            if def.kind == DungeonKind::Other(HACHI.to_owned()) {
-                invalid.insert(uid);
-            }
+        if let Err(refused) = invite_one(world, ctx, &def, expires_at, uid, invalid) {
             result = Err(refused);
-            continue;
         }
-        let invite = Invite {
-            expires_at,
-            state: InviteState::Sent,
-        };
-        world
-            .resource_mut::<CandidateTeam>()
-            .invites
-            .insert(uid, invite);
-        let notify = DungeonCandidateTeamInviteNotify {
-            player_uid: ctx.uid.0,
-            dungeon_id: dungeon_id.0,
-            valid_deadline_time_sec: u32::try_from(expires_at.0 / 1000).unwrap_or(u32::MAX),
-            ..DungeonCandidateTeamInviteNotify::default()
-        };
-        send(world, Recipient::Players(vec![uid]), notify);
     }
 
     if result.is_ok() {
         emit(world, CandidateTeamStarted { host: ctx.uid });
     }
+
     result
 }
 
-/// Official `onDungeonCandidateTeamReplyInviteReq`; an accepted member may jump to the entrance.
+/// The team's dungeon, when the sender leads a team in a hosted world with a seat free.
+fn check_may_invite(world: &World, ctx: &HandlerCtx) -> Result<DungeonId, Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    let Some(dungeon_id) = team.dungeon_id else {
+        return Err(Retcode::FAIL);
+    };
+
+    if !is_host_in_mp(world, ctx.uid) || !is_leader(team, ctx.uid) {
+        return Err(Retcode::FAIL);
+    }
+
+    if is_full(team) {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
+    }
+
+    Ok(dungeon_id)
+}
+
+/// Invites one player, skipping one who is absent or already in a dungeon.
+fn invite_one(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    def: &DungeonDef,
+    expires_at: UnixMillis,
+    uid: Uid,
+    invalid: &mut BTreeSet<Uid>,
+) -> Result<(), Retcode> {
+    let Some(invitee) = world.resource::<PlayerIndex>().get(uid) else {
+        return Ok(());
+    };
+
+    if dungeon_of(world, invitee).is_some() {
+        return Ok(());
+    }
+
+    if !has_valid_avatar(world, invitee) {
+        return Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
+    }
+
+    if let Err(refused) = check_activity(world, invitee, def.id, &def.kind) {
+        if def.kind == DungeonKind::Other(HACHI.to_owned()) {
+            invalid.insert(uid);
+        }
+        return Err(refused);
+    }
+
+    let invite = Invite { expires_at, state: InviteState::Sent };
+    world
+        .resource_mut::<CandidateTeam>()
+        .invites
+        .insert(uid, invite);
+    let notify = DungeonCandidateTeamInviteNotify {
+        player_uid: ctx.uid.0,
+        dungeon_id: def.id.0,
+        valid_deadline_time_sec: u32::try_from(expires_at.0 / 1000).unwrap_or(u32::MAX),
+        ..DungeonCandidateTeamInviteNotify::default()
+    };
+
+    send(world, Recipient::Players(vec![uid]), notify);
+
+    Ok(())
+}
+
+/// An accepted member may jump to the entrance.
 pub(crate) fn on_reply_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -590,7 +648,7 @@ pub(crate) fn on_reply_invite(
     }
 }
 
-/// Official's jump: from another scene, or from beyond the const distance of the point's spot.
+/// Jumps from another scene, or from beyond the const distance of the point's spot.
 fn entrance_move(world: &World, player: Entity) -> Option<TransferDest> {
     let (scene_id, point_id) = world.resource::<CandidateTeam>().entry_point?;
     let data = &world.resource::<GameData>().0;
@@ -610,11 +668,7 @@ fn entrance_move(world: &World, player: Entity) -> Option<TransferDest> {
 
     can_transfer(world, player).ok()?;
 
-    Some(TransferDest::Pos {
-        scene_id,
-        pos,
-        rot: Some(rot),
-    })
+    Some(TransferDest::Pos { scene_id, pos, rot: Some(rot) })
 }
 
 fn need_trans_distance_m(world: &World) -> f32 {
@@ -622,6 +676,7 @@ fn need_trans_distance_m(world: &World) -> f32 {
     let meters = consts
         .u32_at(NEED_TRANS_DISTANCE_PARAM, 0)
         .unwrap_or(DEFAULT_NEED_TRANS_DISTANCE_M);
+
     meters as f32
 }
 
@@ -631,6 +686,7 @@ pub(crate) fn on_invite_accept_move(world: &mut World, moved: &InviteAcceptMove)
     };
 
     let reason = TransferReason::DungeonInviteAccept;
+
     if let Err(retcode) = begin_transfer(world, player, moved.dest.clone(), reason) {
         debug!(
             "{} stays where they accepted the team invite: {retcode:?}",
@@ -643,10 +699,12 @@ fn reply_invite(world: &mut World, ctx: &HandlerCtx, is_accept: bool) -> Result<
     if world.resource::<WorldOwner>().uid == ctx.uid {
         return Err(Retcode::FAIL);
     }
+
     let team = world.resource::<CandidateTeam>();
     if team.dungeon_id.is_none() {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_DISMISS);
     }
+
     let leader = team.members.first().ok_or(Retcode::FAIL)?.uid;
     let now = world.resource::<WallClock>().now();
     let pending = team
@@ -667,14 +725,18 @@ fn reply_invite(world: &mut World, ctx: &HandlerCtx, is_accept: bool) -> Result<
             };
             send(world, Recipient::Players(vec![leader]), notify);
         }
+
         return Ok(());
     }
+
     if !live {
         return Err(Retcode::MP_REPLY_TIMEOUT);
     }
+
     if is_full(team) {
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
     }
+
     if !has_valid_avatar(world, ctx.player) {
         return Err(Retcode::MP_REPLY_NO_VALID_AVATAR);
     }
@@ -684,6 +746,7 @@ fn reply_invite(world: &mut World, ctx: &HandlerCtx, is_accept: bool) -> Result<
     add_member(world, &mut team, ctx.uid)?;
     *world.resource_mut::<CandidateTeam>() = team;
     emit(world, CandidateTeamChanged);
+
     Ok(())
 }
 
@@ -699,10 +762,7 @@ pub(crate) fn on_kick(
     req: DungeonCandidateTeamKickReq,
 ) -> DungeonCandidateTeamKickRsp {
     let retcode = retcode(kick(world, ctx, Uid(req.player_uid)));
-    DungeonCandidateTeamKickRsp {
-        retcode,
-        ..DungeonCandidateTeamKickRsp::default()
-    }
+    DungeonCandidateTeamKickRsp { retcode, ..DungeonCandidateTeamKickRsp::default() }
 }
 
 fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {
@@ -714,6 +774,7 @@ fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {
     if !allowed || world.resource::<PlayerIndex>().get(uid).is_none() {
         return Err(Retcode::FAIL);
     }
+
     remove_member(world, uid)?;
     emit(world, CandidateTeamChanged);
     let left = member_left(
@@ -722,6 +783,7 @@ fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {
         DungeonCandidateTeamPlayerLeaveReason::TPLR_BE_KICK,
     );
     emit(world, left);
+
     Ok(())
 }
 
@@ -748,7 +810,7 @@ enum Leave {
     Disconnect,
 }
 
-/// Official `notifyPlayerLeave`, queued so it follows the seam's info notify as official sends it.
+/// Queued so it follows the seam's info notify.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MemberLeft {
     uid: Uid,
@@ -759,7 +821,7 @@ pub(crate) struct MemberLeft {
 
 impl Event for MemberLeft {}
 
-/// Official `handlePlayerLeave`: the leader dismisses the team, anyone else just goes.
+/// The leader dismisses the team, anyone else just goes.
 fn player_leave(world: &mut World, uid: Uid, leave: Leave) -> Result<(), Retcode> {
     if is_leader(world.resource::<CandidateTeam>(), uid) {
         let reason = match leave {
@@ -777,6 +839,7 @@ fn player_leave(world: &mut World, uid: Uid, leave: Leave) -> Result<(), Retcode
         Leave::Die => DungeonCandidateTeamPlayerLeaveReason::TPLR_DIE,
         Leave::Disconnect => DungeonCandidateTeamPlayerLeaveReason::TPLR_DISCONNECT,
     };
+
     let left = member_left(world, uid, reason);
     // The 7.2 client has no leave request id, so a lone leader could never close the team.
     if let [leader] = world.resource::<CandidateTeam>().members.as_slice() {
@@ -792,10 +855,11 @@ fn player_leave(world: &mut World, uid: Uid, leave: Leave) -> Result<(), Retcode
 
     emit(world, CandidateTeamChanged);
     emit(world, left);
+
     Ok(())
 }
 
-/// Official `notifyTeamDismiss` to every member, then `resetAll`.
+/// Tells every member the team is dismissed, then resets it.
 fn dismiss(world: &mut World, uid: Uid, reason: DungeonCandidateTeamDismissReason) {
     let notify = DungeonCandidateTeamDismissNotify {
         reason,
@@ -814,8 +878,10 @@ fn remove_member(world: &mut World, uid: Uid) -> Result<(), Retcode> {
     if team.members.len() == before {
         return Err(Retcode::FAIL);
     }
+
     refresh_slots(world, &mut team);
     *world.resource_mut::<CandidateTeam>() = team;
+
     Ok(())
 }
 
@@ -826,6 +892,7 @@ fn member_left(
 ) -> MemberLeft {
     let mut to = member_uids(world.resource::<CandidateTeam>());
     to.push(uid);
+
     MemberLeft { uid, reason, to }
 }
 
@@ -870,13 +937,14 @@ pub(crate) fn on_set_changing_avatar(
         };
         set_state(world, ctx.uid, Some(MemberState::ChangingAvatar), done)
     };
+
     DungeonCandidateTeamSetChangingAvatarRsp {
         retcode: retcode(result),
         ..DungeonCandidateTeamSetChangingAvatarRsp::default()
     }
 }
 
-/// Official `checkAndSetPlayerState`; `from` `None` sets whatever the state was.
+/// `from` `None` sets whatever the state was.
 fn set_state(
     world: &mut World,
     uid: Uid,
@@ -887,6 +955,7 @@ fn set_state(
     if team.dungeon_id.is_none() {
         return Err(Retcode::FAIL);
     }
+
     let member = team
         .members
         .iter_mut()
@@ -895,8 +964,10 @@ fn set_state(
     if from.is_some_and(|from| member.state != from) {
         return Err(Retcode::FAIL);
     }
+
     member.state = to;
     emit(world, CandidateTeamChanged);
+
     Ok(())
 }
 
@@ -916,7 +987,7 @@ pub(crate) fn on_change_avatar(
     }
 }
 
-/// Official `setPlayerAvatarVec`: one guid per slot, 0 an empty one; repeats wait for entry.
+/// One guid per slot, 0 an empty one, and repeats wait for entry.
 fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result<(), Retcode> {
     let team = world.resource::<CandidateTeam>();
     let member = team
@@ -927,6 +998,7 @@ fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result
     if guids.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     for guid in guids.iter().filter(|guid| guid.0 != 0) {
         let avatar = avatar_entity(world, *guid)
             .filter(|avatar| world.get::<ChildOf>(*avatar).map(ChildOf::parent) == Some(ctx.player))
@@ -935,6 +1007,7 @@ fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result
             return Err(Retcode::FAIL);
         }
     }
+
     if guids.len() != member.avatars.len() {
         return Err(Retcode::FAIL);
     }
@@ -947,11 +1020,13 @@ fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result
     if let Some(member) = team.members.iter_mut().find(|member| member.uid == ctx.uid) {
         member.avatars = slots;
     }
+
     emit(world, CandidateTeamChanged);
+
     Ok(())
 }
 
-/// Official `onPlayerLeaveWorldScene`; leaving the world leaves the scene first.
+/// Leaving the world leaves the scene first.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let in_team = world
         .resource::<CandidateTeam>()
@@ -965,19 +1040,20 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
         .scenes
         .get(left.scene_id)
         .is_some_and(|row| row.scene_type == SceneType::World);
+
     if in_team && world_scene {
         let _ = player_leave(world, left.uid, Leave::Normal);
     }
 }
 
-/// Official `onPlayerDisconnect`, from every disconnect, held or not: the player leaves at once.
+/// From every disconnect, held or not: the player leaves at once.
 pub fn on_disconnect(world: &mut World, uid: Uid) {
     if is_member(world, uid) {
         let _ = player_leave(world, uid, Leave::Disconnect);
     }
 }
 
-/// Official `onPlayerLeaveWorld`, from whatever scene the player stands in.
+/// From whatever scene the player stands in.
 pub(crate) fn on_leaving_world(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -987,7 +1063,7 @@ pub(crate) fn on_leaving_world(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onPlayerCurAvatarDie`.
+/// A candidate whose current avatar died leaves the team.
 pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
     let in_team = world
         .resource::<CandidateTeam>()
@@ -1000,6 +1076,7 @@ pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
         .and_then(|player| world.get::<ActiveTeam>(player))
         .and_then(|team| world.get::<ObjectGuid>(team.current))
         .is_some_and(|guid| guid.0 == died.avatar);
+
     if in_team && current {
         let _ = player_leave(world, died.uid, Leave::Die);
     }
@@ -1039,6 +1116,7 @@ mod tests {
             let mut held = harness.world.get_mut::<Avatar>(avatar).unwrap();
             held.avatar_id = AvatarId(held.avatar_id.0 + 10);
         }
+
         harness
     }
 
@@ -1049,6 +1127,7 @@ mod tests {
             ..DungeonCandidateTeamCreateReq::default()
         };
         let rsp: DungeonCandidateTeamCreateRsp = harness.request(uid, req);
+
         Retcode(rsp.retcode)
     }
 
@@ -1058,6 +1137,7 @@ mod tests {
             ..DungeonCandidateTeamInviteReq::default()
         };
         let rsp: DungeonCandidateTeamInviteRsp = harness.request(OWNER, req);
+
         Retcode(rsp.retcode)
     }
 
@@ -1067,6 +1147,7 @@ mod tests {
             ..DungeonCandidateTeamReplyInviteReq::default()
         };
         let rsp: DungeonCandidateTeamReplyInviteRsp = harness.request(uid, req);
+
         Retcode(rsp.retcode)
     }
 
@@ -1085,6 +1166,7 @@ mod tests {
             let player = harness.player(uid);
             harness.world.entity_mut(player).insert(PlayerLevel(20));
         }
+
         assert_eq!(create(harness, OWNER, dungeon), Retcode::SUCC);
         assert_eq!(invite(harness, GUEST), Retcode::SUCC);
         assert_eq!(reply(harness, GUEST, true), Retcode::SUCC);
@@ -1329,6 +1411,7 @@ mod tests {
             avatars: Vec::new(),
             state: MemberState::Idle,
         };
+
         harness
             .world
             .resource_mut::<CandidateTeam>()
@@ -1460,6 +1543,7 @@ mod tests {
             player_uid: GUEST.0,
             ..DungeonCandidateTeamKickReq::default()
         };
+
         let rsp: DungeonCandidateTeamKickRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);
@@ -1644,6 +1728,7 @@ mod tests {
             )
             .unwrap();
         }
+
         harness.settle();
 
         let refused = invite(&mut harness, GUEST);
@@ -1736,6 +1821,7 @@ mod tests {
             let player = harness.player(uid);
             harness.world.entity_mut(player).insert(PlayerLevel(20));
         }
+
         let held = harness.player(GUEST);
         harness.world.entity_mut(held).insert(Disconnected);
 

@@ -42,7 +42,7 @@ pub struct ContentAudits {
     pub month: u32,
 }
 
-/// From `[game.audit]`; `enabled` is true when its `url` is set.
+/// From `[game.audit]`, where `enabled` is true when its `url` is set.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct AuditRules {
     pub enabled: bool,
@@ -66,7 +66,7 @@ pub struct BornAudit {
     pub nickname: String,
 }
 
-/// The word filter's "unchecked" action; the official handler lets it through.
+/// The word filter's "unchecked" action, which the handler lets through.
 const ACTION_UNCHECKED: u32 = 4;
 
 impl Default for AuditRules {
@@ -137,8 +137,10 @@ pub fn submit(
     if !rules.enabled {
         drop_pending(world, player, kind);
         profile::set_text(world, player, kind, text);
+
         return Ok(());
     }
+
     let current = current_text(world, player, kind);
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let mut audits = world
@@ -149,24 +151,28 @@ pub fn submit(
         AuditState::Waiting => audit.content == text,
         AuditState::None | AuditState::Failed => current == text,
     };
+
     if unchanged {
         return Err(match kind {
             AuditKind::Nickname => Retcode::NICKNAME_NOT_CHANGED,
             AuditKind::Signature => Retcode::SIGNATURE_NOT_CHANGED,
         });
     }
+
     if audit.submit_count >= rules.monthly_limit(kind) {
         return Err(match kind {
             AuditKind::Nickname => Retcode::NICKNAME_MONTHLY_LIMIT,
             AuditKind::Signature => Retcode::SIGNATURE_MONTHLY_LIMIT,
         });
     }
+
     *audit = ContentAudit {
         content: text.to_owned(),
         submit_time: now,
         submit_count: audit.submit_count + 1,
         state: AuditState::Waiting,
     };
+
     request(
         world,
         SubmitAudit {
@@ -177,10 +183,13 @@ pub fn submit(
         },
     );
     send_audit_data(world, player, kind);
+
     Ok(())
 }
 
-/// A verdict for `content`; ignored unless that exact text is `Waiting`.
+/// A verdict for `content`.
+///
+/// Ignored unless that exact text is `Waiting`.
 pub fn on_result(
     world: &mut World,
     player: Entity,
@@ -191,37 +200,45 @@ pub fn on_result(
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return AuditOutcome::NotWaiting;
     };
+
     let audit = audits.get_mut(kind);
     if audit.state != AuditState::Waiting {
         return AuditOutcome::NotWaiting;
     }
+
     if audit.content != content {
         return AuditOutcome::Mismatch;
     }
+
     let outcome = if pass {
         audit.content.clear();
         audit.state = AuditState::None;
         profile::set_text(world, player, kind, content);
+
         AuditOutcome::Applied
     } else {
         audit.state = AuditState::Failed;
         AuditOutcome::Rejected
     };
+
     send_audit_data(world, player, kind);
+
     outcome
 }
 
-/// Passes every `Waiting` audit submitted at least `auto_pass` ago; nothing with the audit off.
+/// Passes every `Waiting` audit submitted at least `auto_pass` ago, nothing with the audit off.
 pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis) {
     let rules = world.resource::<AuditRules>();
     if !rules.enabled {
         return;
     }
+
     let wait = rules.auto_pass;
     for kind in [AuditKind::Nickname, AuditKind::Signature] {
         let Some(audits) = world.get::<ContentAudits>(player) else {
             return;
         };
+
         let audit = audits.get(kind);
         if audit.state == AuditState::Waiting && audit.submit_time.saturating_add(wait) <= now {
             let content = audit.content.clone();
@@ -230,7 +247,9 @@ pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis) {
     }
 }
 
-/// The born nickname call the login defers; `None` when no audit service is configured.
+/// The born nickname call the login defers.
+///
+/// `None` when no audit service is configured.
 pub fn born_audit(world: &World, player: Entity, nickname: &str) -> Option<BornAudit> {
     if !world.resource::<AuditRules>().enabled {
         return None;
@@ -241,7 +260,9 @@ pub fn born_audit(world: &World, player: Entity, nickname: &str) -> Option<BornA
     })
 }
 
-/// The reply's word filter action; `None` (failed or timed out) passes as unchecked.
+/// The reply's word filter action.
+///
+/// `None` (failed or timed out) passes as unchecked.
 pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
     match action {
         Some(0) => Ok(()),
@@ -252,15 +273,19 @@ pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
         Some(_) => Err(Retcode::NICKNAME_WORD_ILLEGAL),
     }
 }
-/// Zeroes both submit counts in a later calendar month; an earlier one (a rewind) changes nothing.
-/// Zeroes both submit counts when `month` is a later calendar month; an earlier one keeps all.
+
+/// Zeroes both submit counts when `month` is a later calendar month.
+///
+/// An earlier one (a rewind) keeps all.
 pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
     };
+
     if month <= audits.month {
         return;
     }
+
     audits.month = month;
     audits.nickname.submit_count = 0;
     audits.signature.submit_count = 0;
@@ -274,6 +299,7 @@ pub(crate) fn audit_info(world: &World, player: Entity, kind: AuditKind) -> Cont
         .get::<ContentAudits>(player)
         .map(|audits| audits.get(kind).clone())
         .unwrap_or_default();
+
     ContentAuditInfo {
         is_open: rules.enabled,
         content: audit.content,
@@ -288,24 +314,20 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let info = Some(audit_info(world, player, kind));
-    let to = Recipient::Player(uid);
+    let recipient = Recipient::Player(uid);
+
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
-            PlayerNicknameAuditDataNotify {
-                info,
-                ..Default::default()
-            },
+            recipient,
+            PlayerNicknameAuditDataNotify { info, ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
-            PlayerSignatureAuditDataNotify {
-                info,
-                ..Default::default()
-            },
+            recipient,
+            PlayerSignatureAuditDataNotify { info, ..Default::default() },
         ),
     }
 }
@@ -323,6 +345,7 @@ fn drop_pending(world: &mut World, player: Entity, kind: AuditKind) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
     };
+
     let audit = audits.get_mut(kind);
     if audit.state != AuditState::None {
         audit.content.clear();
@@ -351,6 +374,7 @@ mod tests {
         let mut harness = Harness::spawned();
         harness.world.resource_mut::<AuditRules>().enabled = true;
         set_name(&mut harness, "Aether");
+
         harness
     }
 
@@ -490,6 +514,7 @@ mod tests {
         for name in ["A1", "A2", "A3", "A4", "A5"] {
             submit(&mut harness.world, player, AuditKind::Nickname, name, NOW).unwrap();
         }
+
         let sixth = submit(&mut harness.world, player, AuditKind::Nickname, "A6", NOW);
         assert_eq!(sixth, Err(Retcode::NICKNAME_MONTHLY_LIMIT));
         assert_eq!(audit(&harness).content, "A5");
@@ -734,10 +759,7 @@ mod tests {
         harness.world.resource_mut::<AuditRules>().enabled = true;
         assert_eq!(
             born_audit(&harness.world, player, "Lumine"),
-            Some(BornAudit {
-                uid: UID,
-                nickname: "Lumine".to_owned(),
-            })
+            Some(BornAudit { uid: UID, nickname: "Lumine".to_owned() })
         );
     }
 

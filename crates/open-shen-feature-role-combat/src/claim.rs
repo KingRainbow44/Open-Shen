@@ -41,7 +41,7 @@ pub(crate) fn on_take_one_off_reward(
     }
 }
 
-/// Nothing is claimable: which rows a season's record opens is not recovered (082).
+/// Nothing is claimable: which rows a season's record opens is not recovered.
 fn claim(world: &World, ctx: &HandlerCtx, tab: &str) -> Retcode {
     let retcode = page_season(world, ctx.player)
         .err()
@@ -50,6 +50,7 @@ fn claim(world: &World, ctx: &HandlerCtx, tab: &str) -> Retcode {
         "{} cannot take the Theater's {tab} rewards: {retcode:?}",
         ctx.uid
     );
+
     retcode
 }
 
@@ -63,10 +64,12 @@ mod tests {
             id_list: vec![1],
             ..RoleCombatTakeStarRewardReq::default()
         };
+
         let round = RoleCombatTakeRewardReq {
             id_list: vec![1],
             ..RoleCombatTakeRewardReq::default()
         };
+
         let one_off = RoleCombatTakeOneOffRewardReq {
             id_list: vec![1],
             ..RoleCombatTakeOneOffRewardReq::default()
@@ -77,6 +80,7 @@ mod tests {
         let one_off: RoleCombatTakeOneOffRewardRsp = harness.request(one_off);
 
         assert!(star.taken_id_list.is_empty());
+
         [star.retcode, round.retcode, one_off.retcode]
     }
 

@@ -1,4 +1,4 @@
-//! The realm music: official `onHomeChangeBgmReq` and `checkHomeBgmUsable`.
+//! The realm music: changing it and checking it is usable.
 
 use std::collections::BTreeSet;
 
@@ -16,7 +16,7 @@ use crate::visitors::{HomeAction, require};
 
 const CHANGE_BGM_FURNITURE: &str = "ChangeBgmFurniture";
 
-/// Official `checkHomeBgmUsable`; `module` says whether `scene` is the exterior or the room.
+/// `module` says whether `scene` is the exterior or the room.
 pub fn check_bgm(
     tables: &HomeTables,
     unlocked: &BTreeSet<u32>,
@@ -32,6 +32,7 @@ pub fn check_bgm(
         let row = tables.furniture.get(id);
         row.is_some_and(|row| row.special_furniture_type == CHANGE_BGM_FURNITURE)
     };
+
     if !scene.arrange_counts().into_keys().any(is_music_box) {
         return Err(Retcode::HOME_BGM_FURNITURE_NOT_FOUND);
     }
@@ -53,7 +54,7 @@ pub fn check_bgm(
     Ok(())
 }
 
-/// Official `onHomeChangeBgmReq`: the owner's scene takes the music, told to its players.
+/// The owner's scene takes the music, told to its players.
 pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcode> {
     let root = home_root(world).ok_or(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD)?;
     require(world, uid, HomeAction::ChangeBgm)
@@ -88,14 +89,8 @@ pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcod
     let scene = module.and_then(|module| module.scenes.get_mut(&presence.scene_id));
     scene.ok_or(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD)?.bgm_id = bgm_id;
 
-    let notify = HomeChangeBgmNotify {
-        bgm_id,
-        ..HomeChangeBgmNotify::default()
-    };
-    let to = Recipient::Scene {
-        scene: presence.scene,
-        except: None,
-    };
+    let notify = HomeChangeBgmNotify { bgm_id, ..HomeChangeBgmNotify::default() };
+    let to = Recipient::Scene { scene: presence.scene, except: None };
     send(world, to, notify);
 
     Ok(())
@@ -118,6 +113,7 @@ mod tests {
         let mut scene = crate::testing::sample();
         let block = scene.blocks.get_mut(&1).unwrap();
         block.deployed.push(piece(MUSIC_BOX, 90));
+
         scene
     }
 
@@ -182,10 +178,7 @@ mod tests {
     #[test]
     fn the_room_takes_only_music_its_row_allows_indoors() {
         let (tables, module, none) = (tables(), module(), BTreeSet::new());
-        let room = SceneArrangement {
-            scene_id: module.room_scene,
-            ..with_music_box()
-        };
+        let room = SceneArrangement { scene_id: module.room_scene, ..with_music_box() };
 
         let exterior_only = check_bgm(&tables, &none, &module, &room, EXTERIOR_ONLY_BGM);
         let room_only = check_bgm(&tables, &none, &module, &room, ROOM_ONLY_BGM);
@@ -203,10 +196,7 @@ mod tests {
         let mut locked = tables.bgms.get(EXTERIOR_ONLY_BGM).unwrap().clone();
         locked.is_default_unlock = false;
         tables.bgms = Table::from_rows("bgms", vec![locked]).unwrap();
-        let room = SceneArrangement {
-            scene_id: module.room_scene,
-            ..with_music_box()
-        };
+        let room = SceneArrangement { scene_id: module.room_scene, ..with_music_box() };
 
         let result = check_bgm(&tables, &none, &module, &room, EXTERIOR_ONLY_BGM);
 
@@ -235,7 +225,9 @@ mod tests {
             scene_id: EXTERIOR,
             kind: SceneKind::HomeWorld,
         };
+
         world.entity_mut(player).insert(presence);
+
         (world, scene)
     }
 
@@ -256,10 +248,8 @@ mod tests {
         let [entry] = sent.as_slice() else {
             panic!("one notify expected: {sent:?}");
         };
-        let to_scene = Recipient::Scene {
-            scene,
-            except: None,
-        };
+
+        let to_scene = Recipient::Scene { scene, except: None };
         assert_eq!(entry.to, to_scene);
         let notify = HomeChangeBgmNotify::try_from(entry.packet.clone()).unwrap();
         assert_eq!(notify.bgm_id, DEFAULT_BGM);
@@ -284,10 +274,7 @@ mod tests {
     #[test]
     fn a_request_outside_a_home_is_refused_as_not_in_a_home_world() {
         let mut world = World::new();
-        world.insert_resource(WorldOwner {
-            uid: OWNER,
-            kind: WorldKind::Big,
-        });
+        world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Big });
 
         let result = change_bgm(&mut world, OWNER, DEFAULT_BGM);
 

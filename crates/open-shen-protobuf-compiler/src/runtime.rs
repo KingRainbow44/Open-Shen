@@ -29,7 +29,7 @@ pub struct LoadOutcome {
 pub struct LoadReport {
     /// What a build's report file would list for these files.
     pub warnings: Vec<Diagnostic>,
-    /// Version fields with no base counterpart; they land in `unknown_fields`.
+    /// Version fields with no base counterpart, which land in `unknown_fields`.
     pub unpaired_fields: usize,
 }
 
@@ -55,7 +55,9 @@ pub struct CompiledVersion<'a> {
     pub first_packets: &'a [(u16, u16)],
 }
 
-/// Pairs `version_dir` with `base` by the build's rules; `shared_files` is base's `SHARED_FILES`.
+/// Pairs `version_dir` with `base` by the build's rules.
+///
+/// `shared_files` is base's `SHARED_FILES`.
 pub fn load_version_schema(
     base: &DescriptorSet,
     shared_files: &[(&str, &str)],
@@ -66,10 +68,7 @@ pub fn load_version_schema(
     let (version_files, _) = load::read_proto_dir(version_dir)?;
     let shared: Vec<SourceFile> = shared_files
         .iter()
-        .map(|(name, text)| SourceFile {
-            name: (*name).to_owned(),
-            text: (*text).to_owned(),
-        })
+        .map(|(name, text)| SourceFile { name: (*name).to_owned(), text: (*text).to_owned() })
         .collect();
     let mut diags = Diagnostics::new(Scope::Version(version.to_owned()));
     let loaded = if version_files.is_empty() {
@@ -79,21 +78,21 @@ pub fn load_version_schema(
             &version_dir.display().to_string(),
             text,
         );
+
         None
     } else {
         load(base, compiled, &shared, &version_files, &mut diags)
     };
+
     let (errors, warnings): (Vec<Diagnostic>, Vec<Diagnostic>) = diags
         .list
         .into_iter()
         .partition(|diagnostic| diagnostic.severity == Severity::Error);
+
     match loaded {
         Some((schema, unpaired_fields)) if errors.is_empty() => Ok(LoadOutcome {
             schema,
-            report: LoadReport {
-                warnings,
-                unpaired_fields,
-            },
+            report: LoadReport { warnings, unpaired_fields },
         }),
         _ => Err(LoadError::Refused { errors }),
     }
@@ -121,6 +120,7 @@ fn load(
         version: names,
         shared: shared.iter().map(|file| file.name.clone()).collect(),
     };
+
     Some((
         loaded_schema(base, compiled.set, &view, &pairing, &pool, &files),
         unpaired_fields,
@@ -141,6 +141,7 @@ fn check_first_packets(
                 .iter()
                 .any(|&(_, id)| id == cmd_id)
     };
+
     for &(command, cmd_id) in compiled.first_packets {
         let index = base
             .messages
@@ -151,6 +152,7 @@ fn check_first_packets(
         if pairing.numbering.cmd_ids.contains_key(&MessageId(index)) || !taken(cmd_id) {
             continue;
         }
+
         let name = &base.messages[index].name;
         let text = format!("{}: first packet {name} has no cmd id", compiled.name);
         diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
@@ -167,7 +169,9 @@ fn simple_name(dotted: &str) -> &str {
     dotted.rsplit('.').next().unwrap_or(dotted)
 }
 
-/// The view `correlate` reads; shared messages are those the shared files define.
+/// The view `correlate` reads.
+///
+/// Shared messages are those the shared files define.
 fn view_of_set(base: &DescriptorSet, shared_names: &HashSet<String>) -> BaseView {
     let index_of: HashMap<&str, usize> = base
         .messages
@@ -194,6 +198,7 @@ fn view_of_set(base: &DescriptorSet, shared_names: &HashSet<String>) -> BaseView
                 .collect(),
         })
         .collect();
+
     BaseView { messages }
 }
 
@@ -212,14 +217,11 @@ fn view_field(base: &DescriptorSet, field: &FieldDescriptor) -> ViewField {
         FieldRule::Map { key } => (false, Some(scalar_of(key))),
         FieldRule::Implicit | FieldRule::Optional => (false, None),
     };
+
     ViewField {
         name: field.name.to_string(),
         alts: field.alts.iter().map(ToString::to_string).collect(),
-        shape: Shape {
-            repeated,
-            map_key,
-            value,
-        },
+        shape: Shape { repeated, map_key, value },
         referent: match field.kind {
             FieldKind::Message(index) => Some(index as usize),
             _ => None,
@@ -241,37 +243,8 @@ fn loaded_schema(
     files: &Files,
 ) -> LoadedSchema {
     let mut set = compiled.clone();
-    let kept = |index: usize| {
-        view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))
-    };
-    for (index, message) in set.messages.to_mut().iter_mut().enumerate() {
-        let shared = view.messages[index].shared;
-        let numbers = pairing.numbering.messages.get(&MessageId(index));
-        for (field_index, field) in message.fields.to_mut().iter_mut().enumerate() {
-            if shared {
-                field.number = base.messages[index].fields[field_index].number;
-                field.mask = None;
-            } else if let Some(numbers) = numbers {
-                let wire = numbers.fields[field_index].as_ref();
-                field.number = wire.map_or(0, |wire| wire.number);
-                // Leaked: `Mask` holds a static slice, and a load is a rare operator action.
-                field.mask = wire
-                    .and_then(|wire| wire.mask.clone())
-                    .map(|steps| Mask::new(Vec::leak(steps)));
-            }
-            if let Some(payload) = &mut field.payload {
-                let base_payload = base.messages[index].fields[field_index].payload.as_ref();
-                let targets = base_payload.expect("version sets keep base's payload fields");
-                let messages = targets
-                    .messages
-                    .iter()
-                    .filter(|entry| kept(entry.1 as usize) || payload.messages.contains(entry))
-                    .copied()
-                    .collect();
-                payload.messages = Cow::Owned(messages);
-            }
-        }
-    }
+    renumber(&mut set, base, view, pairing);
+
     let appended = Appended::new(base, pairing, pool, files);
     appended.push_into(&mut set);
     let mut cmd_ids: Vec<(u32, u16)> = pairing
@@ -285,8 +258,48 @@ fn loaded_schema(
             cmd_ids.push((index, *cmd_id));
         }
     }
+
     cmd_ids.sort_unstable();
+
     LoadedSchema { set, cmd_ids }
+}
+
+/// Gives paired messages the version's numbers and shared ones base's, and trims payload targets.
+fn renumber(set: &mut DescriptorSet, base: &DescriptorSet, view: &BaseView, pairing: &Pairing) {
+    let kept = |index: usize| {
+        view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))
+    };
+
+    for (index, message) in set.messages.to_mut().iter_mut().enumerate() {
+        let shared = view.messages[index].shared;
+        let numbers = pairing.numbering.messages.get(&MessageId(index));
+
+        for (field_index, field) in message.fields.to_mut().iter_mut().enumerate() {
+            if shared {
+                field.number = base.messages[index].fields[field_index].number;
+                field.mask = None;
+            } else if let Some(numbers) = numbers {
+                let wire = numbers.fields[field_index].as_ref();
+                field.number = wire.map_or(0, |wire| wire.number);
+                // Leaked: `Mask` holds a static slice, and a load is a rare operator action.
+                field.mask = wire
+                    .and_then(|wire| wire.mask.clone())
+                    .map(|steps| Mask::new(Vec::leak(steps)));
+            }
+
+            if let Some(payload) = &mut field.payload {
+                let base_payload = base.messages[index].fields[field_index].payload.as_ref();
+                let targets = base_payload.expect("version sets keep base's payload fields");
+                let messages = targets
+                    .messages
+                    .iter()
+                    .filter(|entry| kept(entry.1 as usize) || payload.messages.contains(entry))
+                    .copied()
+                    .collect();
+                payload.messages = Cow::Owned(messages);
+            }
+        }
+    }
 }
 
 /// Version messages and enums base lacks, numbered after base's own.
@@ -334,6 +347,7 @@ impl Appended {
                 message_index.insert(full_name, index);
             }
         }
+
         let used = enums_used_by(&messages);
         let mut enums = Vec::new();
         for enumeration in pool.all_enums() {
@@ -352,18 +366,15 @@ impl Appended {
                 enum_index.insert(full_name, index);
             }
         }
-        Self {
-            messages,
-            enums,
-            message_index,
-            enum_index,
-        }
+
+        Self { messages, enums, message_index, enum_index }
     }
 
     fn push_into(&self, set: &mut DescriptorSet) {
         for message in &self.messages {
             set.messages.to_mut().push(self.message(message));
         }
+
         for enumeration in &self.enums {
             let name = strip_marker(enumeration.name());
             let values = enumeration
@@ -371,9 +382,11 @@ impl Appended {
                 .map(|value| {
                     let constant = enum_constant(name, value.name());
                     let constant = constant.trim_start_matches("r#").to_owned();
+
                     (value.number(), Cow::Owned(constant))
                 })
                 .collect();
+
             set.enums.to_mut().push(EnumDescriptor {
                 name: Cow::Owned(dotted_name(
                     enumeration.full_name(),
@@ -397,9 +410,11 @@ impl Appended {
                 let Kind::Message(entry) = field.kind() else {
                     unreachable!("map fields are entry messages");
                 };
+
                 let key = self.kind(&entry.map_entry_key_field().kind());
                 let value = self.kind(&entry.map_entry_value_field().kind());
                 let Some(key) = key else { continue };
+
                 (value, FieldRule::Map { key })
             } else if field.is_list() {
                 (self.kind(&field.kind()), FieldRule::Repeated)
@@ -408,12 +423,14 @@ impl Appended {
             } else {
                 (self.kind(&field.kind()), FieldRule::Implicit)
             };
+
             // A referent outside the version and shared files (a google type) stays unknown.
             let Some(kind) = value_kind else { continue };
             let oneof = field.containing_oneof().and_then(|oneof| {
                 let position = oneofs.iter().position(|name| name == oneof.full_name())?;
                 u16::try_from(position).ok()
             });
+
             fields.push(FieldDescriptor {
                 name: Cow::Owned(strip_marker(field.name()).to_owned()),
                 alts: Cow::Borrowed(&[]),
@@ -426,6 +443,7 @@ impl Appended {
                 payload: None,
             });
         }
+
         MessageDescriptor {
             name: Cow::Owned(dotted_name(message.full_name(), message.package_name())),
             command: None,
@@ -461,6 +479,7 @@ fn enums_used_by(messages: &[prost_reflect::MessageDescriptor]) -> HashSet<Strin
             used.insert(enumeration.full_name().to_owned());
         }
     }
+
     used
 }
 

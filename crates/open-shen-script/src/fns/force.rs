@@ -21,17 +21,14 @@ fn lock_force(cx: &mut ScriptCx, force_id: u32) -> Result<i64, ScriptError> {
     set_force(cx, force_id, ForceState::Locked)
 }
 
-/// Official `Scene::unlockForce` or `lockForce`, -1 when the set does not change.
+/// Unlocks or locks a force, -1 when the set does not change.
 fn set_force(cx: &mut ScriptCx, force_id: u32, state: ForceState) -> Result<i64, ScriptError> {
     let scene = cx.frame.scene;
     let root = cx
         .world
         .get::<SceneRoot>(scene)
         .copied()
-        .ok_or(ScriptError::BadArgument {
-            name: "context",
-            message: "no scene".to_owned(),
-        })?;
+        .ok_or(ScriptError::BadArgument { name: "context", message: "no scene".to_owned() })?;
     if !root.kind.is_player_scene() {
         let changed = match state {
             ForceState::Unlocked => unlock_instance_force(cx.world, scene, force_id),
@@ -73,7 +70,9 @@ mod tests {
          Record(context, ScriptLib.LockForce(context, 8))\n\
          Record(context, ScriptLib.UnlockForce(context, 9))";
 
-    /// Runs `CALLS` once from group 7 of a scene of `kind`; the harness, log and what went out.
+    /// Runs `CALLS` once from group 7 of a scene of `kind`.
+    ///
+    /// The harness, log and what went out.
     fn run(kind: SceneKind) -> (Harness, Vec<String>, Vec<(Recipient, Packet)>) {
         let script = group_script(
             &[],
@@ -124,10 +123,7 @@ mod tests {
         );
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         assert!(scene_points(&harness.world, owner, SceneId(3)).is_none());
-        let to = Recipient::Scene {
-            scene: harness.scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene: harness.scene, except: None };
         let unlock = |force| -> Packet {
             SceneForceUnlockNotify {
                 force_id_list: vec![force],
@@ -136,10 +132,12 @@ mod tests {
             }
             .into()
         };
+
         let lock = SceneForceLockNotify {
             force_id_list: vec![8],
             ..SceneForceLockNotify::default()
         };
+
         assert_eq!(
             sent,
             [

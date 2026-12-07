@@ -1,4 +1,4 @@
-//! Home tables, arrangements and a bare home world for unit tests; no copied game data.
+//! Home tables, arrangements and a bare home world for unit tests, with no copied game data.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -70,7 +70,7 @@ pub(crate) const RACING_GROUP: GroupId = GroupId(420010001);
 pub(crate) const UNIT: ItemId = ItemId(376102);
 pub(crate) const GROUP_RADIUS: f32 = 10.0;
 pub(crate) const GROUP_HEIGHT: f32 = 3.0;
-/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`; its row's record type is stake.
+/// A stake piece whose config puts `STAKE_GROUP` in `EXTERIOR`, its row's record type being stake.
 pub(crate) const STAKE_PIECE: ItemId = ItemId(376161);
 pub(crate) const STAKE_GROUP: GroupId = GroupId(420070001);
 /// The balloon range's piece: `BALLOON_GROUP` in `EXTERIOR`, record type balloon.
@@ -79,7 +79,7 @@ pub(crate) const BALLOON_GROUP: GroupId = GroupId(420020001);
 /// The seek piece: `SEEK_GROUP` in `EXTERIOR`, record type seek.
 pub(crate) const SEEK_PIECE: ItemId = ItemId(376171);
 pub(crate) const SEEK_GROUP: GroupId = GroupId(420080001);
-/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here; 20 in 7.2.
+/// `CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT` here, which is 20 in 7.2.
 pub(crate) const RECORD_LIMIT: usize = 3;
 pub(crate) const FRAME: ItemId = ItemId(373001);
 /// Custom base furniture on `POT_GADGET`: slot `Base` takes a base, `Flower1` a flower.
@@ -121,7 +121,7 @@ pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
 /// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
 pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
 pub(crate) const SECOND_COMPANION: AvatarId = AvatarId(10000048);
-/// Both companions have a summon row on this suite; `COMPANION` has one on the other too.
+/// Both companions have a summon row on this suite, and `COMPANION` has one on the other too.
 pub(crate) const SUMMON_SUITE: u32 = 31;
 pub(crate) const OTHER_SUMMON_SUITE: u32 = 33;
 pub(crate) const SUMMON_EVENT: u32 = 5;
@@ -191,10 +191,7 @@ fn goods(goods_id: u32, pool_id: u32, weight: u32, buy_limit: u32) -> HomeLimitS
         pool_id,
         weight,
         buy_limit,
-        cost_items: vec![ItemCount {
-            item: ItemId(204),
-            count: 100,
-        }],
+        cost_items: vec![ItemCount { item: ItemId(204), count: 100 }],
         cond: Vec::new(),
     }
 }
@@ -219,6 +216,7 @@ fn exterior_save() -> DefaultArrangement {
     };
     let mut first = block(1);
     first.deploy_furniture_list = vec![default_piece(MAIN_HOUSE)];
+
     DefaultArrangement {
         block_arrangement_info_list: vec![first, block(2)],
         born_pos: Vec3::new(798.0, 319.0, 108.0),
@@ -253,11 +251,13 @@ pub(crate) fn tables() -> HomeTables {
         optional_room_scene_id_vec: vec![ROOM, OTHER_ROOM],
         is_free: id == 1,
     };
+
     let mut quest_goods = goods(202, 2, 1, 1);
     quest_goods.cond = vec![LimitShopCond {
         condition: "HOMEWORLD_LIMIT_SHOP_COND_TYPE_QUEST_FINISH".to_owned(),
         condition_param: vec![7000],
     }];
+
     let plant = HomePlantRow {
         seed_id: SEED,
         field_id: FIELD,
@@ -388,14 +388,8 @@ pub(crate) fn tables() -> HomeTables {
         animals: Table::from_rows(
             "animals",
             vec![
-                HomeAnimalRow {
-                    furniture_id: CAT,
-                    monster_id: MonsterId(28220502),
-                },
-                HomeAnimalRow {
-                    furniture_id: FISH,
-                    monster_id: FISH_MONSTER,
-                },
+                HomeAnimalRow { furniture_id: CAT, monster_id: MonsterId(28220502) },
+                HomeAnimalRow { furniture_id: FISH, monster_id: FISH_MONSTER },
             ],
         )
         .unwrap(),
@@ -424,16 +418,8 @@ pub(crate) fn tables() -> HomeTables {
         least_shop: MultiTable::from_rows(
             "least shop",
             vec![
-                HomeLeastShopRow {
-                    level: 1,
-                    pool_id: 1,
-                    count: 2,
-                },
-                HomeLeastShopRow {
-                    level: 1,
-                    pool_id: 2,
-                    count: 1,
-                },
+                HomeLeastShopRow { level: 1, pool_id: 1, count: 2 },
+                HomeLeastShopRow { level: 1, pool_id: 2, count: 1 },
             ],
         ),
         default_saves: HashMap::from([
@@ -543,10 +529,7 @@ fn raise_fish(pond: &str, fish: &str) -> RaiseFishRow {
 }
 
 fn capacity(max_fish_count: u32) -> FishpondConfig {
-    FishpondConfig {
-        max_fish_count,
-        ..FishpondConfig::default()
-    }
+    FishpondConfig { max_fish_count, ..FishpondConfig::default() }
 }
 
 /// Three levels of one born point each, the lowest first.
@@ -615,6 +598,7 @@ fn custom_slots() -> Table<CustomSlotRow> {
         },
         slot(2, &[FLOWER]),
     ];
+
     Table::from_rows("custom slots", rows).unwrap()
 }
 
@@ -630,6 +614,7 @@ fn custom_configs() -> Table<CustomConfigRow> {
         config(FLOWER, 77215030),
         config(KEY_PART, 77215031),
     ];
+
     Table::from_rows("custom configs", rows).unwrap()
 }
 
@@ -686,17 +671,14 @@ pub(crate) fn const_values() -> ConstValues {
 }
 
 pub(crate) fn scene_tables() -> SceneTables {
-    let scene = |id, scene_type| SceneRow {
-        id,
-        scene_type,
-        ..SceneRow::default()
-    };
+    let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
     let rows = vec![
         scene(EXTERIOR, SceneType::HomeWorld),
         scene(SECOND_EXTERIOR, SceneType::HomeWorld),
         scene(ROOM, SceneType::HomeRoom),
         scene(OTHER_ROOM, SceneType::HomeRoom),
     ];
+
     SceneTables {
         scenes: Table::from_rows("scenes", rows).unwrap(),
         fishpond_points: fish_points(),
@@ -711,21 +693,21 @@ pub(crate) fn pack() -> ResourcePack {
         fishpond_points: fish_points(),
         ..SceneTables::default()
     });
+
     pack.set_item(ItemTables {
         const_values: const_values(),
         ..ItemTables::default()
     });
+
     pack.set_gadget(custom_gadgets());
+
     pack
 }
 
-/// A home world of `OWNER` with its root and this crate's resources; its scenes cannot spawn.
+/// A home world of `OWNER` with its root and this crate's resources, whose scenes cannot spawn.
 pub(crate) fn world() -> World {
     let mut world = World::new();
-    world.insert_resource(WorldOwner {
-        uid: OWNER,
-        kind: WorldKind::Home,
-    });
+    world.insert_resource(WorldOwner { uid: OWNER, kind: WorldKind::Home });
     world.insert_resource(GameData(Arc::new(pack())));
     world.insert_resource(WallClock::new(MONDAY));
     world.insert_resource(WorldRng::from_seed(7));
@@ -737,6 +719,7 @@ pub(crate) fn world() -> World {
     world.init_resource::<SceneIndex>();
     crate::init_resources(&mut world);
     crate::root::spawn_root(&mut world, OWNER);
+
     world
 }
 
@@ -747,6 +730,7 @@ pub(crate) fn crop_gadgets() -> GadgetTables {
         gadget_type: kind.to_owned(),
         ..GadgetRow::default()
     };
+
     let gather = |point_type, gadget_id, item| GatherRow {
         point_type,
         gadget_id,
@@ -754,11 +738,13 @@ pub(crate) fn crop_gadgets() -> GadgetTables {
         is_forbid_guest: true,
         ..GatherRow::default()
     };
+
     let point = |point_type, offset_x| GatherBundlePoint {
         point_type,
         offset_x,
         ..GatherBundlePoint::default()
     };
+
     let gadgets = vec![
         gadget(SPROUT, "Gadget"),
         gadget(TREE_BASE, "Gadget"),
@@ -796,6 +782,7 @@ pub(crate) fn live_world() -> World {
 pub(crate) fn live_world_with(gadgets: GadgetTables) -> World {
     let mut pack = live_pack();
     pack.set_gadget(gadgets);
+
     live_world_from(pack)
 }
 
@@ -811,6 +798,7 @@ pub(crate) fn live_pack() -> ResourcePack {
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
     pack.set_dungeon(DungeonTables::default());
+
     pack
 }
 
@@ -826,6 +814,7 @@ pub(crate) fn live_world_from(pack: ResourcePack) -> World {
         data: Arc::new(pack),
         now: MONDAY,
     };
+
     registry.new_world(&init, &|_| {}).world
 }
 
@@ -833,6 +822,7 @@ pub(crate) fn live_world_from(pack: ResourcePack) -> World {
 pub(crate) fn every_block(module: &ModuleState) -> BTreeMap<SceneId, BTreeSet<u32>> {
     let blocks = |scene: &SceneArrangement| scene.blocks.keys().copied().collect();
     let scenes = module.scenes.iter();
+
     scenes.map(|(&id, scene)| (id, blocks(scene))).collect()
 }
 
@@ -849,7 +839,9 @@ pub(crate) fn piece(id: ItemId, guid: u32) -> Furniture {
     }
 }
 
-/// Exterior block 1 with every kind of entry filled; the field, house and cat are also deployed.
+/// Exterior block 1 with every kind of entry filled.
+///
+/// The field, house and cat are also deployed.
 pub(crate) fn sample() -> SceneArrangement {
     let block = BlockArrangement {
         block_id: 1,
@@ -883,10 +875,7 @@ pub(crate) fn sample() -> SceneArrangement {
             pose: Pose::default(),
             costume_id: 0,
         }],
-        animals: vec![PlacedAnimal {
-            furniture_id: CAT,
-            pose: Pose::default(),
-        }],
+        animals: vec![PlacedAnimal { furniture_id: CAT, pose: Pose::default() }],
         fields: vec![PlacedField {
             guid: 7,
             furniture_id: FIELD,
@@ -897,11 +886,7 @@ pub(crate) fn sample() -> SceneArrangement {
             pos: Vec3::new(792.0, 316.0, 192.0),
             rot: Vec3::new(0.0, 176.0, 0.0),
         }],
-        dot_patterns: vec![DotPattern {
-            data: vec![1, 2, 3],
-            width: 3,
-            height: 1,
-        }],
+        dot_patterns: vec![DotPattern { data: vec![1, 2, 3], width: 3, height: 1 }],
     };
     SceneArrangement {
         scene_id: EXTERIOR,
@@ -920,7 +905,7 @@ pub(crate) fn sample() -> SceneArrangement {
     }
 }
 
-/// Delivers the pending signals and returns the `E` events among them; the rest are dropped.
+/// Delivers the pending signals and returns the `E` events among them, dropping the rest.
 pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
     #[derive(Resource)]
     struct Seen<E: Send + Sync + 'static>(Vec<E>);
@@ -935,6 +920,7 @@ pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
         api: PLUGIN_API,
         build: |r| r.on_event(record::<E>),
     });
+
     let registry = registrar.finish().unwrap();
     world.insert_resource(Seen::<E>(Vec::new()));
     let mut react = Schedule::default();
@@ -944,5 +930,6 @@ pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
         &mut react,
         SettleLimits::default(),
     );
+
     world.remove_resource::<Seen<E>>().unwrap().0
 }

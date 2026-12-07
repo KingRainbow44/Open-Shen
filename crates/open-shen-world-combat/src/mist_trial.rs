@@ -1,4 +1,4 @@
-//! Official `MistTrialDungeonStatProxy`: a mist trial dungeon's per-player fight statistics.
+//! A mist trial dungeon's per-player fight statistics.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,34 +16,34 @@ use crate::hp::HpReason;
 use crate::kill::top_owner;
 use crate::props::notify::avatar_owner;
 
-/// Official `GADGET_STATE_GEAR_STOP`, the state a disabled gear stat counts.
+/// `GADGET_STATE_GEAR_STOP`, the state a disabled gear stat counts.
 const GEAR_STOP: u32 = 202;
 
-/// On a mist trial dungeon's scene entity from its entry, official `enableMistTrialStat`.
+/// On a mist trial dungeon's scene entity from its entry.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MistTrialStats {
     pub dungeon: DungeonId,
-    /// Official `Scene::getOwnerUid`: every monster death counts for them.
+    /// Every monster death counts for them.
     pub owner: Uid,
     focus: Focus,
-    /// Official `player_stat_value_map_`: stat id to value, per player.
+    /// Stat id to value, per player.
     pub values: BTreeMap<Uid, BTreeMap<u32, u32>>,
-    /// Official `player_triggered_element_reaction_type_map_`: reactions a kind stat has seen.
+    /// Reactions a kind stat has seen.
     kinds_seen: BTreeMap<Uid, BTreeMap<u32, BTreeSet<u32>>>,
-    /// Official `damage_beard_`: what monsters and gadgets took off the avatars, truncated.
+    /// What monsters and gadgets took off the avatars, truncated.
     pub damage_borne: u32,
-    /// Official `element_reaction_type_count_map_`, by reaction code.
+    /// By reaction code.
     pub reaction_counts: BTreeMap<u32, u32>,
     pub burst_count: u32,
-    /// Official `strongest_blow_once_`, truncated.
+    /// The strongest single blow, truncated.
     pub strongest_blow: u32,
     /// Guid 0 until a blow lands.
     pub strongest_blow_avatar: Guid,
-    /// Official `dungeon_result_` is set: only hurts and bursts still count.
+    /// The dungeon result is set: only hurts and bursts still count.
     pub settled: bool,
 }
 
-/// Official `init`'s maps from a key to the stat ids it moves.
+/// Maps from a key to the stat ids it moves.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Focus {
     by_type: BTreeMap<MistTrialStatType, BTreeSet<u32>>,
@@ -56,10 +56,10 @@ struct Focus {
     related_reactions: BTreeSet<u32>,
 }
 
-/// Official `updatePlayerStat`'s `triggerMistTrialStatUpdate`, for `DUNGEON_MIST_TRIAL_STAT`.
+/// A stat update for `DUNGEON_MIST_TRIAL_STAT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MistTrialStatRaised {
-    /// Official only reports it while the player is still in this scene.
+    /// Reported only while the player is still in this scene.
     pub scene: Entity,
     pub uid: Uid,
     pub dungeon: DungeonId,
@@ -72,7 +72,7 @@ impl Event for MistTrialStatRaised {}
 type Raised = Vec<(Uid, u32, u32)>;
 
 impl MistTrialStats {
-    /// Official `init`: a stat whose param fails to parse, or a type 3.4 lacks, is left out.
+    /// Leaves out a stat whose param fails to parse, or whose type 3.4 lacks.
     pub fn new(dungeon: DungeonId, owner: Uid, rows: &[&ActivityMistTrialStatRow]) -> Self {
         let mut focus = Focus::default();
         for row in rows {
@@ -87,15 +87,10 @@ impl MistTrialStats {
             focus.by_type.entry(kind).or_default().insert(row.id);
         }
 
-        Self {
-            dungeon,
-            owner,
-            focus,
-            ..Self::default()
-        }
+        Self { dungeon, owner, focus, ..Self::default() }
     }
 
-    /// Official `getStatValue`: 0 for a player or stat never moved.
+    /// 0 for a player or stat never moved.
     pub fn value(&self, uid: Uid, stat_id: u32) -> u32 {
         let values = self.values.get(&uid);
         values
@@ -104,7 +99,7 @@ impl MistTrialStats {
             .unwrap_or(0)
     }
 
-    /// Official `getStatMap`, empty for a player nothing moved.
+    /// Empty for a player nothing moved.
     pub fn player_values(&self, uid: Uid) -> BTreeMap<u32, u32> {
         self.values.get(&uid).cloned().unwrap_or_default()
     }
@@ -117,6 +112,7 @@ impl MistTrialStats {
             .entry(stat_id)
             .or_default();
         *value = value.saturating_add(delta);
+
         (uid, stat_id, delta)
     }
 
@@ -132,14 +128,16 @@ impl MistTrialStats {
         let Some(stats) = stats else {
             return Vec::new();
         };
+
         let mut raised = Vec::new();
         for uid in uids {
             raised.extend(stats.iter().map(|stat_id| self.add(*uid, *stat_id, 1)));
         }
+
         raised
     }
 
-    /// Official `onCreatureHurt` on an avatar: `gear` when no monster tops the attacker.
+    /// Counts a hurt on an avatar, as `gear` when no monster tops the attacker.
     fn avatar_hurt(
         &mut self,
         uid: Uid,
@@ -151,16 +149,21 @@ impl MistTrialStats {
         if gear {
             raised.extend(self.add_typed(uid, MistTrialStatType::AttackByGearCount, 1));
         }
+
         if damage >= 0.0 {
             raised.extend(self.add_typed(uid, MistTrialStatType::BeHurtCount, 1));
         }
+
         if by_monster_or_gadget {
             self.damage_borne = (self.damage_borne as f32 + damage) as u32;
         }
+
         raised
     }
 
-    /// Official `onCreatureHurt` on a monster; the float compares with the kept whole blow.
+    /// Keeps the strongest blow on a monster.
+    ///
+    /// The float compares with the kept whole blow.
     fn monster_hurt(&mut self, avatar: Guid, damage: f32) {
         if damage > self.strongest_blow as f32 {
             self.strongest_blow = damage as u32;
@@ -168,7 +171,9 @@ impl MistTrialStats {
         }
     }
 
-    /// Official `onMonsterDie` past its result check; `killer` is the attacking avatar's player.
+    /// Counts a monster death.
+    ///
+    /// `killer` is the attacking avatar's player.
     fn monster_died(&mut self, killer: Option<Uid>, attack_tag: &str) -> Raised {
         let owner = self.owner;
         let mut raised = self.add_typed(owner, MistTrialStatType::KillMonsterCount, 1);
@@ -176,10 +181,11 @@ impl MistTrialStats {
             let tagged = self.focus.by_attack_tag.get(attack_tag).cloned();
             raised.extend(self.add_keyed(&[killer], tagged.as_ref()));
         }
+
         raised
     }
 
-    /// Official `onMonsterTriggerElementReaction` past its result check.
+    /// Counts a monster reaction that `uid` triggered.
     fn reaction(&mut self, uid: Uid, reaction: u32) -> Raised {
         *self.reaction_counts.entry(reaction).or_default() += 1;
         if !self.focus.related_reactions.contains(&reaction) {
@@ -194,6 +200,7 @@ impl MistTrialStats {
             .filter(|(_, reactions)| reactions.contains(&reaction))
             .map(|(stat_id, _)| *stat_id)
             .collect();
+
         for stat_id in kinds {
             let seen = self
                 .kinds_seen
@@ -205,12 +212,14 @@ impl MistTrialStats {
                 raised.push(self.add(uid, stat_id, 1));
             }
         }
+
         let counted = self.focus.by_reaction.get(&reaction).cloned();
         raised.extend(self.add_keyed(&[uid], counted.as_ref()));
+
         raised
     }
 
-    /// Official `triggerEnergySkillEvent`.
+    /// Counts an element burst.
     fn burst(&mut self, uid: Uid) -> Raised {
         self.burst_count += 1;
         self.add_typed(uid, MistTrialStatType::ElementBurstCount, 1)
@@ -218,9 +227,12 @@ impl MistTrialStats {
 }
 
 impl Focus {
-    /// Keys a stat by its `param[0]` list; false when the list is missing or fails to parse.
+    /// Keys a stat by its `param[0]` list.
+    ///
+    /// False when the list is missing or fails to parse.
     fn key(&mut self, stat_id: u32, kind: MistTrialStatType, param: Option<&String>) -> bool {
         use MistTrialStatType as T;
+
         let keyed = matches!(
             kind,
             T::FinishChallengeCount
@@ -233,47 +245,63 @@ impl Focus {
         if !keyed {
             return true;
         }
+
         let Some(param) = param else {
             return false;
         };
-        let pieces: Vec<&str> = param.split(',').filter(|piece| !piece.is_empty()).collect();
 
+        let pieces: Vec<&str> = param.split(',').filter(|piece| !piece.is_empty()).collect();
         if kind == T::KillMonsterByAttackTag {
-            for tag in pieces {
-                let stats = self.by_attack_tag.entry(tag.to_owned()).or_default();
-                stats.insert(stat_id);
-            }
+            self.key_attack_tags(stat_id, &pieces);
             return true;
         }
+
         let ids: Option<Vec<u32>> = pieces.iter().map(|piece| piece.parse().ok()).collect();
         let Some(ids) = ids else {
             return false;
         };
 
+        self.key_ids(stat_id, kind, &ids);
+
+        true
+    }
+
+    fn key_attack_tags(&mut self, stat_id: u32, tags: &[&str]) {
+        for tag in tags {
+            let stats = self.by_attack_tag.entry((*tag).to_owned()).or_default();
+            stats.insert(stat_id);
+        }
+    }
+
+    fn key_ids(&mut self, stat_id: u32, kind: MistTrialStatType, ids: &[u32]) {
+        use MistTrialStatType as T;
+
         let key_each = |map: &mut BTreeMap<u32, BTreeSet<u32>>| {
-            for id in &ids {
+            for id in ids {
                 map.entry(*id).or_default().insert(stat_id);
             }
         };
+
         match kind {
             T::FinishChallengeCount => key_each(&mut self.by_challenge),
             T::DisableGearCount => key_each(&mut self.by_gear),
             T::ElementReactionCount => {
                 key_each(&mut self.by_reaction);
-                self.related_reactions.extend(&ids);
+                self.related_reactions.extend(ids);
             }
             T::ElementReactionTypeNum => {
-                self.related_reactions.extend(&ids);
+                self.related_reactions.extend(ids);
                 self.kinds.insert(stat_id, ids.iter().copied().collect());
             }
             // Keyed by monster weapon gadgets, whose deaths nothing reports yet.
             _ => {}
         }
-        true
     }
 }
 
-/// Official `enableMistTrialStat` with the level's `statisticsIdList`; a missing row is skipped.
+/// Starts the stats on the scene from the level's `statisticsIdList`.
+///
+/// A missing row is skipped.
 pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, stat_ids: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let stats = &data.activity().mist_trial_stats;
@@ -289,14 +317,16 @@ pub fn enable(world: &mut World, scene: Entity, dungeon: DungeonId, owner: Uid, 
     world.entity_mut(scene).insert(stats);
 }
 
-/// Official `DungeonScene::settle` setting its result; the values stay for the settle to read.
+/// Marks the dungeon result as set.
+///
+/// The values stay for the settle to read.
 pub fn settle(world: &mut World, scene: Entity) {
     if let Some(mut stats) = world.get_mut::<MistTrialStats>(scene) {
         stats.settled = true;
     }
 }
 
-/// Official `onChallengeFinish`: a won challenge's stats move for every player in the scene.
+/// A won challenge's stats move for every player in the scene.
 pub fn on_challenge_finished(world: &mut World, scene: Entity, index: u32, success: bool) {
     let uids = players_in_scene(world, scene);
     update(world, scene, |stats| {
@@ -304,11 +334,12 @@ pub fn on_challenge_finished(world: &mut World, scene: Entity, index: u32, succe
             return Vec::new();
         }
         let keyed = stats.focus.by_challenge.get(&index).cloned();
+
         stats.add_keyed(&uids, keyed.as_ref())
     });
 }
 
-/// Official `onGagdetStateChange`: a gear stopping moves its stats for every player in the scene.
+/// A gear stopping moves its stats for every player in the scene.
 pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: u32) {
     let uids = players_in_scene(world, scene);
     update(world, scene, |stats| {
@@ -316,15 +347,19 @@ pub fn on_gadget_state(world: &mut World, scene: Entity, gadget_id: u32, state: 
             return Vec::new();
         }
         let keyed = stats.focus.by_gear.get(&gadget_id).cloned();
+
         stats.add_keyed(&uids, keyed.as_ref())
     });
 }
 
-/// Official `onMonsterTriggerElementReaction`; the server's own hit reactions reach only watchers.
+/// Counts a monster reaction.
+///
+/// The server's own hit reactions reach only watchers.
 pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
     let Some(uid) = triggered.source_uid.filter(|_| triggered.by_avatar) else {
         return;
     };
+
     let Some(scene) = world.get::<InScene>(triggered.target).map(|at| at.scene) else {
         return;
     };
@@ -337,7 +372,9 @@ pub(crate) fn on_reaction(world: &mut World, triggered: &ElementReactionTriggere
     });
 }
 
-/// Official `onCreatureHurt`, after the hit's `doHurt`; a settled dungeon still counts it.
+/// Counts a hurt on an avatar or monster.
+///
+/// A settled dungeon still counts it.
 pub(crate) fn on_hurt(world: &mut World, hit: &AcceptedHit) {
     if !matches!(
         hit.reason,
@@ -345,50 +382,59 @@ pub(crate) fn on_hurt(world: &mut World, hit: &AcceptedHit) {
     ) {
         return;
     }
+
     let Some(scene) = world.get::<InScene>(hit.defender).map(|at| at.scene) else {
         return;
     };
+
     if world.get::<MistTrialStats>(scene).is_none() {
         return;
     }
 
     match world.get::<EntityKind>(hit.defender).map(|kind| kind.0) {
-        Some(EntityCategory::Avatar) => {
-            let Some((_, uid)) = avatar_owner(world, hit.defender) else {
-                return;
-            };
-            let attacker_kind = hit
-                .attacker
-                .and_then(|attacker| world.get::<EntityKind>(attacker))
-                .map(|kind| kind.0);
-            let by_monster_or_gadget = matches!(
-                attacker_kind,
-                Some(EntityCategory::Monster | EntityCategory::Gadget)
-            );
-            let gear = hit.reason == HpReason::SubGear
-                && hit
-                    .attacker
-                    .is_some_and(|attacker| !monster_tops(world, attacker));
-            update(world, scene, |stats| {
-                stats.avatar_hurt(uid, hit.damage, by_monster_or_gadget, gear)
-            });
-        }
-        Some(EntityCategory::Monster) => {
-            let avatar = hit
-                .attacker
-                .and_then(|attacker| attacking_avatar(world, attacker));
-            let Some((guid, _)) = avatar.and_then(|avatar| avatar_owner(world, avatar)) else {
-                return;
-            };
-            if let Some(mut stats) = world.get_mut::<MistTrialStats>(scene) {
-                stats.monster_hurt(Guid(guid), hit.damage);
-            }
-        }
+        Some(EntityCategory::Avatar) => avatar_hurt(world, scene, hit),
+        Some(EntityCategory::Monster) => monster_hurt(world, scene, hit),
         _ => {}
     }
 }
 
-/// Official `DungeonScene::onMonsterDie`, before the result is set.
+fn avatar_hurt(world: &mut World, scene: Entity, hit: &AcceptedHit) {
+    let Some((_, uid)) = avatar_owner(world, hit.defender) else {
+        return;
+    };
+
+    let attacker_kind = hit
+        .attacker
+        .and_then(|attacker| world.get::<EntityKind>(attacker))
+        .map(|kind| kind.0);
+    let by_monster_or_gadget = matches!(
+        attacker_kind,
+        Some(EntityCategory::Monster | EntityCategory::Gadget)
+    );
+    let gear = hit.reason == HpReason::SubGear
+        && hit
+            .attacker
+            .is_some_and(|attacker| !monster_tops(world, attacker));
+
+    update(world, scene, |stats| {
+        stats.avatar_hurt(uid, hit.damage, by_monster_or_gadget, gear)
+    });
+}
+
+fn monster_hurt(world: &mut World, scene: Entity, hit: &AcceptedHit) {
+    let avatar = hit
+        .attacker
+        .and_then(|attacker| attacking_avatar(world, attacker));
+    let Some((guid, _)) = avatar.and_then(|avatar| avatar_owner(world, avatar)) else {
+        return;
+    };
+
+    if let Some(mut stats) = world.get_mut::<MistTrialStats>(scene) {
+        stats.monster_hurt(Guid(guid), hit.damage);
+    }
+}
+
+/// Counts a monster death, before the dungeon result is set.
 pub(crate) fn on_killed(
     world: &mut World,
     scene: Entity,
@@ -399,6 +445,7 @@ pub(crate) fn on_killed(
     if world.get::<EntityKind>(killed).map(|kind| kind.0) != Some(EntityCategory::Monster) {
         return;
     }
+
     let avatar = killer.and_then(|killer| attacking_avatar(world, killer));
     let killer_uid = avatar
         .and_then(|avatar| avatar_owner(world, avatar))
@@ -412,14 +459,16 @@ pub(crate) fn on_killed(
     });
 }
 
-/// Official `Avatar::onChangeHp`'s `onAvatarHeal`: a rise of an owned avatar's HP, truncated.
+/// Counts a rise of an owned avatar's HP, truncated.
 pub(crate) fn on_heal(world: &mut World, avatar: Entity, delta: f32) {
     if delta <= 0.0 {
         return;
     }
+
     let Some(scene) = world.get::<InScene>(avatar).map(|at| at.scene) else {
         return;
     };
+
     let Some((_, uid)) = avatar_owner(world, avatar) else {
         return;
     };
@@ -432,26 +481,30 @@ pub(crate) fn on_heal(world: &mut World, avatar: Entity, delta: f32) {
     });
 }
 
-/// Official `DungeonScene::onSkillEvent`'s `onEnergySkillEvent`: the caster's depot burst.
+/// Counts the caster's depot burst.
 pub(crate) fn on_skill(world: &mut World, scene: Entity, caster: Entity, skill: SkillId) {
     if world.get::<MistTrialStats>(scene).is_none() {
         return;
     }
+
     let Some((_, uid)) = avatar_owner(world, caster) else {
         return;
     };
+
     let Some(depot) = world
         .get::<AvatarSceneInfo>(caster)
         .map(|info| info.0.skill_depot_id)
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let is_burst = data
         .avatar()
         .skill_depots
         .get(SkillDepotId(depot))
         .is_some_and(|row| row.energy_skill == skill);
+
     if !is_burst {
         return;
     }
@@ -464,17 +517,12 @@ fn update(world: &mut World, scene: Entity, change: impl FnOnce(&mut MistTrialSt
     let Some(mut stats) = world.get_mut::<MistTrialStats>(scene) else {
         return;
     };
+
     let dungeon = stats.dungeon;
     let raised = change(&mut stats);
 
     for (uid, stat_id, delta) in raised {
-        let event = MistTrialStatRaised {
-            scene,
-            uid,
-            dungeon,
-            stat_id,
-            delta,
-        };
+        let event = MistTrialStatRaised { scene, uid, dungeon, stat_id, delta };
         emit(world, event);
     }
 }
@@ -486,7 +534,7 @@ fn monster_tops(world: &World, attacker: Entity) -> bool {
     })
 }
 
-/// Official: the attacker as an avatar, else its top owner as one.
+/// The attacker as an avatar, else its top owner as one.
 fn attacking_avatar(world: &World, attacker: Entity) -> Option<Entity> {
     if world.get::<Avatar>(attacker).is_some() {
         return Some(attacker);
@@ -535,6 +583,7 @@ mod tests {
     fn stats() -> MistTrialStats {
         let rows = rows();
         let rows: Vec<&ActivityMistTrialStatRow> = rows.iter().collect();
+
         MistTrialStats::new(DungeonId(7100), OWNER, &rows)
     }
 
@@ -656,6 +705,7 @@ mod tests {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
         let stage = scene.scene;
         scene.world.entity_mut(stage).insert(stats());
+
         (scene, avatar, monster)
     }
 
@@ -747,7 +797,6 @@ mod tests {
     fn a_reaction_a_monster_triggered_counts_nothing() {
         let (mut scene, _, monster) = dungeon();
         let other = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
-
         on_reaction(&mut scene.world, &reported(monster, other, false));
 
         assert_eq!(held(&scene), stats());

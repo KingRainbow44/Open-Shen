@@ -10,10 +10,10 @@ use crate::exec::actions::change_avatar_stamina;
 use crate::exec::actions::cooldown::start_skill_cd;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `cost_elem_val` floor below which a skill spends no energy.
+/// A skill spends no energy below this `cost_elem_val`.
 const NO_ENERGY_COST: f32 = 1e-7;
 
-/// Official `AbilityAvatarSkillStartEvent`, which the avatar's owner hears.
+/// A skill start, which the avatar's owner hears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarSkillStarted {
     pub avatar: Entity,
@@ -22,7 +22,7 @@ pub struct AvatarSkillStarted {
 
 impl Event for AvatarSkillStarted {}
 
-/// Official `avatarSkillStartHandler`.
+/// Starts the avatar's skill.
 pub(super) fn avatar_skill_start(
     world: &mut World,
     ctx: &ExecCtx,
@@ -31,6 +31,7 @@ pub(super) fn avatar_skill_start(
     let ActionParams::SkillStart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.target;
     if world.get::<Avatar>(avatar).is_none() {
         debug!(
@@ -39,16 +40,15 @@ pub(super) fn avatar_skill_start(
         );
         return Ok(());
     }
-    let started = AvatarSkillStarted {
-        avatar,
-        skill_id: SkillId(params.skill_id),
-    };
+
+    let started = AvatarSkillStarted { avatar, skill_id: SkillId(params.skill_id) };
     emit(world, started);
     let data = world.resource::<GameData>().0.clone();
     let Some(skill) = data.avatar().skills.get(SkillId(params.skill_id)) else {
         debug!("{avatar}: skill {} has no row", params.skill_id);
         return Ok(());
     };
+
     let cd_ratio = eval(world, ctx, &action.type_name, &params.cd_ratio);
     start_skill_cd(world, avatar, SkillId(params.skill_id), cd_ratio);
 
@@ -57,9 +57,11 @@ pub(super) fn avatar_skill_start(
     if skill.cost_elem_val > NO_ENERGY_COST {
         clear_energy(world, avatar);
     }
+
     if spends_special_energy(world, ctx, action, params, skill.special_energy_cost_start) {
         clear_special_energy(world, avatar);
     }
+
     Ok(())
 }
 
@@ -78,7 +80,7 @@ fn spends_special_energy(
     eval(world, ctx, &action.type_name, &params.cost_energy_ratio) > NO_ENERGY_COST
 }
 
-/// Official `reviveElemEnergyHandler`.
+/// Revives the avatar's elemental energy.
 pub(super) fn revive_elem_energy(
     world: &mut World,
     ctx: &ExecCtx,
@@ -87,6 +89,7 @@ pub(super) fn revive_elem_energy(
     let ActionParams::Value(value) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let value = eval(world, ctx, &action.type_name, value);
     add_energy(
         world,
@@ -95,13 +98,14 @@ pub(super) fn revive_elem_energy(
         PropChangeReason::ABILITY,
         &[],
     );
+
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, DynamicFloat};
+    use open_shen_resources::{ActionKind, DynamicFloat, Site};
     use open_shen_types::FightProp;
     use open_shen_world_combat::{FightProps, add_special_energy};
 
@@ -118,7 +122,7 @@ mod tests {
         props.energy().unwrap().1
     }
 
-    fn start(skill: SkillId, ratio: f32) -> open_shen_resources::Site {
+    fn start(skill: SkillId, ratio: f32) -> Site {
         let params = SkillStartParams {
             skill_id: skill.0,
             cost_stamina_ratio: DynamicFloat::Const(ratio),
@@ -130,7 +134,7 @@ mod tests {
         )
     }
 
-    fn free_start(skill: SkillId) -> open_shen_resources::Site {
+    fn free_start(skill: SkillId) -> Site {
         let params = SkillStartParams {
             skill_id: skill.0,
             cost_energy_ratio: DynamicFloat::Const(0.0),

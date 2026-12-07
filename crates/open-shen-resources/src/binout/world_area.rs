@@ -17,12 +17,13 @@ pub struct AreaPolygon {
 }
 
 impl AreaPolygon {
-    /// Official `isInSimplePolygon` on x and z, not the 0.001-slack strip test of area checks.
+    /// Simple polygon test on x and z, not the 0.001-slack strip test of area checks.
     pub fn contains(&self, pos: Vec3) -> bool {
         let points = &self.road_points;
         let Some(mut previous) = points.len().checked_sub(1) else {
             return false;
         };
+
         let mut inside = false;
         for (index, a) in points.iter().enumerate() {
             let b = points[previous];
@@ -33,13 +34,18 @@ impl AreaPolygon {
             } else {
                 pos.z >= a.z && edge > offset
             };
+
             inside ^= crosses;
+
             previous = index;
         }
+
         inside
     }
 
-    /// Plane distance from `pos` to the nearest edge, inside or out; infinite with no points.
+    /// Plane distance from `pos` to the nearest edge, inside or out.
+    ///
+    /// Infinite with no points.
     pub fn distance_xz(&self, pos: Vec3) -> f32 {
         let points = &self.road_points;
         let mut nearest = f32::INFINITY;
@@ -63,6 +69,7 @@ fn segment_distance_xz(a: Vec3, b: Vec3, pos: Vec3) -> f32 {
     };
 
     let (off_x, off_z) = (to_x - along * edge_x, to_z - along * edge_z);
+
     off_x.hypot(off_z)
 }
 
@@ -97,6 +104,7 @@ impl TryFrom<WorldAreaFile> for WorldAreaShapes {
                 return Err(format!("level 1 area {} twice", area.id1));
             }
         }
+
         Ok(Self { level1 })
     }
 }
@@ -133,6 +141,7 @@ mod tests {
         let shapes: WorldAreaShapes = serde_json::from_str(SHAPES).unwrap();
 
         assert_eq!(shapes.level1.keys().copied().collect::<Vec<_>>(), [4, 6]);
+
         let points = &shapes.level1[&4].road_points;
         assert_eq!(points.len(), 4);
         assert_eq!(points[1], Vec3::new(10.0, 5.0, 0.0));

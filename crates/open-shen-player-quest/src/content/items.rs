@@ -42,6 +42,7 @@ pub(super) fn item_less_than(
         return None;
     };
     let below = *content.params.get(1)?;
+
     (first_is(content, item.0) && i64::from(held) < below).then_some(Step::Set(1))
 }
 
@@ -62,6 +63,7 @@ fn item_num(
         return None;
     };
     let wanted = *content.params.get(1)?;
+
     first_is(content, item.0).then(|| Step::Set(u32::from(holds(i64::from(held), wanted))))
 }
 
@@ -112,7 +114,7 @@ pub(super) fn item_num_less_now(cx: &ContentCx, content: &QuestContent) -> Optio
     item_num_now(cx, content, |held, wanted| held < wanted)
 }
 
-/// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
+/// `param` is swapped for the `param_str` list: `"120223,120224"`.
 pub(super) fn obtain_various_item(
     _: &ContentCx,
     content: &QuestContent,
@@ -121,17 +123,19 @@ pub(super) fn obtain_various_item(
     let ContentEvent::Item { item, change, .. } = *event else {
         return None;
     };
+
     let mut listed = content.param_str.split(',').map(|id| id.trim().parse());
     if !listed.any(|id| id == Ok(item.0)) {
         return None;
     }
+
     Some(match change {
         ItemChange::Obtained(count) => Step::Add(count),
         ItemChange::Lost(count) => Step::Sub(count),
     })
 }
 
-/// Official `onObtainItem` and `onLoseItem`: `params[0]` a 3.4 material type code, by the amount.
+/// `params[0]` a 3.4 material type code, by the amount.
 pub(super) fn obtain_material_with_subtype(
     cx: &ContentCx,
     content: &QuestContent,
@@ -140,6 +144,7 @@ pub(super) fn obtain_material_with_subtype(
     let ContentEvent::Item { item, change, .. } = *event else {
         return None;
     };
+
     let code = tables(cx.world)
         .item()
         .materials
@@ -156,7 +161,7 @@ pub(super) fn obtain_material_with_subtype(
     })
 }
 
-/// Official `getPackMaterialCountWithSubtype`: every held material of the type.
+/// Every held material of the type.
 pub(super) fn obtain_material_with_subtype_now(
     cx: &ContentCx,
     content: &QuestContent,
@@ -171,9 +176,11 @@ pub(super) fn obtain_material_with_subtype_now(
             .and_then(|row| row.material_type.code());
         code.map(i64::from) == Some(wanted)
     };
+
     let Some(stacks) = cx.world.get::<ItemStacks>(cx.player) else {
         return Some(0);
     };
+
     let held = stacks.iter().filter(|(item, _)| of_type(*item));
 
     Some(held.map(|(_, stack)| stack.count).sum())
@@ -190,7 +197,7 @@ pub(super) fn use_item(
     first_is(content, item.0).then_some(Step::Add(count))
 }
 
-/// Official `onUseWidgetEvent`: one per use, matched on the widget's material.
+/// One per use, matched on the widget's material.
 pub(super) fn use_widget(
     _: &ContentCx,
     content: &QuestContent,
@@ -223,7 +230,7 @@ fn widget_attached(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
     (WorldReads::of(cx.world).widget_attached)(cx.world, cx.player, material)
 }
 
-/// Official `CAPTURE_SUCC`: one per capture of a listed monster.
+/// One per capture of a listed monster.
 pub(super) fn capture_succ(
     _: &ContentCx,
     content: &QuestContent,
@@ -241,20 +248,18 @@ pub(super) fn avatar_capture_animal(
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::AvatarCaptureAnimal {
-        avatar_id,
-        monster_id,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::AvatarCaptureAnimal { avatar_id, monster_id }) = *event
     else {
         return None;
     };
+
     let (avatar, monster) = content.param_str.split_once(';')?;
     let named: (u32, u32) = (avatar.trim().parse().ok()?, monster.trim().parse().ok()?);
 
     (named == (avatar_id.0, monster_id.0)).then_some(Step::Add(1))
 }
 
-/// Official `CAPTURE_USE_MATERIAL_LIST`: one per capture with a listed widget.
+/// One per capture with a listed widget.
 pub(super) fn capture_use_material_list(
     _: &ContentCx,
     content: &QuestContent,
@@ -266,19 +271,16 @@ pub(super) fn capture_use_material_list(
     listed(content, material_id.0).then_some(Step::Add(1))
 }
 
-/// Official `CAPTURE_USE_CAPTURETAG_LIST`: a listed tag among the widget's the monster also has.
+/// A listed tag among the widget's the monster also has.
 pub(super) fn capture_use_capture_tag_list(
     cx: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::CaptureSucc {
-        monster_id,
-        material_id,
-    }) = *event
-    else {
+    let ContentEvent::World(QuestTrigger::CaptureSucc { monster_id, material_id }) = *event else {
         return None;
     };
+
     let data = tables(cx.world);
     let widget_tags = data.widget().widget(material_id);
     let widget_tags = widget_tags.map_or(&[][..], |row| row.capture_tag_array.as_slice());
@@ -287,7 +289,7 @@ pub(super) fn capture_use_capture_tag_list(
     tag_listed(content, widget_tags, &monster_tags).then_some(Step::Add(1))
 }
 
-/// Official `FISHING_SUCC`: param 0 is 1 to refuse furniture fish, 2 to refuse the rest.
+/// Param 0 is 1 to refuse furniture fish, 2 to refuse the rest.
 pub(super) fn fishing_succ(
     _: &ContentCx,
     content: &QuestContent,
@@ -305,7 +307,9 @@ pub(super) fn fishing_succ(
     (!refused).then_some(Step::Add(1))
 }
 
-/// Official reads every param, not only the first; no param at all matches anything.
+/// Every param counts, not only the first.
+///
+/// No param at all matches anything.
 fn listed(content: &QuestContent, value: u32) -> bool {
     content.params.is_empty() || content.params.contains(&i64::from(value))
 }
@@ -318,6 +322,7 @@ fn tag_listed(content: &QuestContent, widget_tags: &[u32], monster_tags: &BTreeS
     let mut matched = widget_tags
         .iter()
         .filter(|tag| **tag != 0 && monster_tags.contains(tag));
+
     matched.any(|tag| content.params.contains(&i64::from(*tag)))
 }
 
@@ -347,9 +352,7 @@ mod tests {
         let mut harness = Harness::new();
         let lamp = content(QuestContentType::SpecificWidgetAttached, &[220133, 0]);
         let changed = ContentEvent::World(QuestTrigger::WidgetSlotsChanged);
-        let used = ContentEvent::World(QuestTrigger::UseWidget {
-            material_id: ItemId(220133),
-        });
+        let used = ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(220133) });
         let unread = specific_widget_attached(&cx(&harness), &lamp, &changed);
         let unread_now = specific_widget_attached_now(&cx(&harness), &lamp);
 
@@ -372,10 +375,7 @@ mod tests {
     }
 
     fn give(harness: &mut Harness, count: u32) {
-        let line = ItemCount {
-            item: MATERIAL,
-            count,
-        };
+        let line = ItemCount { item: MATERIAL, count };
         grant(
             &mut harness.world,
             harness.player,
@@ -385,10 +385,7 @@ mod tests {
     }
 
     fn take(harness: &mut Harness, count: u32) {
-        let cost = Cost(vec![ItemCount {
-            item: MATERIAL,
-            count,
-        }]);
+        let cost = Cost(vec![ItemCount { item: MATERIAL, count }]);
         let token = check_cost(
             &harness.world,
             harness.player,
@@ -400,22 +397,14 @@ mod tests {
     }
 
     fn changed(held: u32, change: ItemChange) -> ContentEvent {
-        ContentEvent::Item {
-            item: MATERIAL,
-            held,
-            change,
-        }
+        ContentEvent::Item { item: MATERIAL, held, change }
     }
 
     #[test]
     fn a_material_type_content_moves_by_the_amount_of_any_material_of_its_type() {
         let harness = Harness::new();
         let crickets = content(QuestContentType::ObtainMaterialWithSubtype, &[9, 0]);
-        let moved = |item, change| ContentEvent::Item {
-            item,
-            held: 0,
-            change,
-        };
+        let moved = |item, change| ContentEvent::Item { item, held: 0, change };
         let got = |event| obtain_material_with_subtype(&cx(&harness), &crickets, &event);
 
         let caught = moved(CRICKET, ItemChange::Obtained(2));
@@ -517,6 +506,7 @@ mod tests {
             held: 3,
             change: ItemChange::Obtained(3),
         };
+
         assert_eq!(item_num_equal(&cx(&harness), &three, &other), None);
     }
 
@@ -560,6 +550,7 @@ mod tests {
             param_str: format!("7,{}", MATERIAL.0).into(),
             ..content(QuestContentType::ObtainVariousItem, &[0, 0])
         };
+
         let in_params = content(
             QuestContentType::ObtainVariousItem,
             &[7, i64::from(MATERIAL.0)],
@@ -584,14 +575,10 @@ mod tests {
         let harness = Harness::new();
         let widget = content(QuestContentType::UseWidget, &[220009, 0]);
         let used = |material| {
-            ContentEvent::World(QuestTrigger::UseWidget {
-                material_id: ItemId(material),
-            })
+            ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(material) })
         };
-        let from_bag = ContentEvent::ItemUsed {
-            item: ItemId(220009),
-            count: 2,
-        };
+
+        let from_bag = ContentEvent::ItemUsed { item: ItemId(220009), count: 2 };
 
         let got = |event| use_widget(&cx(&harness), &widget, &event);
         assert_eq!(got(used(220009)), Some(Step::Add(1)));
@@ -606,6 +593,7 @@ mod tests {
             monster_id: MonsterId(28030301),
             material_id: ItemId(220043),
         });
+
         let step = |kind, params: &[i64]| {
             let update = content_handler(kind).unwrap().update;
             update(&cx(&harness), &content(kind, params), &caught)
@@ -625,12 +613,8 @@ mod tests {
     #[test]
     fn fishing_succ_filters_furniture_by_param_0_and_an_empty_list_never_counts() {
         let harness = Harness::new();
-        let caught = |furniture| {
-            ContentEvent::World(QuestTrigger::FishingSucc {
-                fish_id: 1,
-                furniture,
-            })
-        };
+        let caught =
+            |furniture| ContentEvent::World(QuestTrigger::FishingSucc { fish_id: 1, furniture });
         let step = |params: &[i64], furniture| {
             let fishing = content(QuestContentType::FishingSucc, params);
             fishing_succ(&cx(&harness), &fishing, &caught(furniture))
@@ -643,9 +627,7 @@ mod tests {
         assert_eq!(step(&[2, 0], true), Some(Step::Add(1)));
         assert_eq!(step(&[2, 0], false), None);
         assert_eq!(step(&[], false), None);
-        let other = ContentEvent::World(QuestTrigger::UseWidget {
-            material_id: ItemId(220009),
-        });
+        let other = ContentEvent::World(QuestTrigger::UseWidget { material_id: ItemId(220009) });
         let any = content(QuestContentType::FishingSucc, &[0, 0]);
         assert_eq!(fishing_succ(&cx(&harness), &any, &other), None);
     }
@@ -668,6 +650,7 @@ mod tests {
             param_str: text.into(),
             ..content(QuestContentType::AvatarCaptureAnimal, &[0, 0])
         };
+
         let badger = named("10000130;28021403");
         let caught = |avatar, monster| {
             ContentEvent::World(QuestTrigger::AvatarCaptureAnimal {

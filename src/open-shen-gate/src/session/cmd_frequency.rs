@@ -5,7 +5,7 @@ use open_shen_proto::MessageKind;
 
 use crate::config::{CmdFrequency, LimitsConfig};
 
-/// What official `checkSinglePacketFreqLimit` makes of one client command.
+/// What the limit table makes of one client command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Pass,
@@ -38,11 +38,14 @@ impl CmdWindows {
         }
     }
 
-    /// Counts one; inside a window only the discard rate holds, the packet past it judges it.
+    /// Counts one packet against its limit.
+    ///
+    /// Inside a window only the discard rate holds, the packet past it judges it.
     pub fn hit(&mut self, kind: MessageKind, now: Instant) -> Verdict {
         let Some(limit) = self.limits.get(&kind) else {
             return Verdict::Pass;
         };
+
         let record = self.records.entry(kind).or_default();
         record.packets += 1;
         let Some(start) = record.start else {
@@ -62,6 +65,7 @@ impl CmdWindows {
         let packets = std::mem::take(&mut record.packets);
         record.start = None;
         let elapsed_ms = elapsed.as_millis() as f32;
+
         if exceeds(packets, limit.disconnect_freq_limit, elapsed_ms) {
             Verdict::Disconnect
         } else if exceeds(packets, limit.discard_packet_freq_limit, elapsed_ms) {
@@ -74,7 +78,7 @@ impl CmdWindows {
     }
 }
 
-/// Rates are packets a second over a span in ms; a rate of 0 is off.
+/// Rates are packets a second over a span in ms, a rate of 0 is off.
 fn exceeds(packets: u32, rate: f32, span_ms: f32) -> bool {
     rate != 0.0 && packets as f32 > 0.001 * rate * span_ms
 }

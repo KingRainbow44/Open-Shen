@@ -1,4 +1,6 @@
-//! Components both sides of the seam share; each has exactly one writer side.
+//! Components both sides of the seam share.
+//!
+//! Each has exactly one writer side.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -13,19 +15,23 @@ pub struct PlayerLevel(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldLevel(pub u32);
 
-/// Runtime only: official `Player::setRtt`, the gate's KCP round trip from the last stamped ping.
+/// Runtime only: the gate's KCP round trip from the last stamped ping.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRtt(pub u32);
 
-/// Runtime only: stamped at login, on a rebind and on any client packet; none never times out.
+/// Runtime only: stamped at login, on a rebind and on any client packet.
+///
+/// None never times out.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastPing(pub UnixMillis);
 
-/// Runtime only: held for reconnect with no session, official `isConnected` false.
+/// Runtime only: held for reconnect with no session.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Disconnected;
 
-/// The session's manifest version name from the gate ("v72"); empty when the gate named none.
+/// The session's manifest version name from the gate ("v72").
+///
+/// Empty when the gate named none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProtocolVersion(pub String);
 
@@ -104,7 +110,7 @@ impl PropSources {
 pub enum AbilitySource {
     SkillDepot,
     Talent,
-    /// Another field avatar's team proud skills, official `team_talent_map_`.
+    /// Another field avatar's team proud skills.
     TeamTalent,
     EquipAffix,
     TeamResonance,
@@ -114,7 +120,9 @@ pub enum AbilitySource {
     ActivityBuff,
 }
 
-/// Ability hashes only; talent `AddAbility` hashes are already expanded here by player-core.
+/// The ability hashes granted to an entity, by source.
+///
+/// Talent `AddAbility` hashes are already expanded here by player-core.
 #[derive(Component, Clone, Debug, Default)]
 pub struct GrantedAbilities(BTreeMap<AbilitySource, Vec<AbilityHash>>);
 
@@ -159,17 +167,19 @@ impl GrantedTalents {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StaminaValue(pub u32);
 
-/// World-combat drains and saves it; player-core fills a missing one on `Spawned`.
+/// World-combat drains and saves it.
+///
+/// Player-core fills a missing one on `Spawned`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stamina {
     pub cur_persist: StaminaValue,
     pub cur_temporary: StaminaValue,
 }
 
-/// Official `updateCdTime` reads the player clock this far ahead.
+/// The cooldown reads the player clock this far ahead.
 const CD_CLOCK_LEAD_MS: u64 = 200;
 
-/// One skill's queued charges, official `Skill`: each use's full cooldown, the oldest first.
+/// One skill's queued charges: each use's full cooldown, the oldest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillCooldown {
     /// Player clock time the oldest queued charge started.
@@ -178,7 +188,7 @@ pub struct SkillCooldown {
 }
 
 impl SkillCooldown {
-    /// Official `updateCdTime`: drops each charge already over and moves the start past it.
+    /// Drops each charge already over and moves the start past it.
     pub fn settle(&mut self, now_ms: u64) {
         let mut passed = self.elapsed_ms(now_ms);
         while let Some(&full) = self.full_cd_ms.front() {
@@ -186,13 +196,14 @@ impl SkillCooldown {
             if full > passed {
                 break;
             }
+
             passed -= full;
             self.start_ms += full;
             self.full_cd_ms.pop_front();
         }
     }
 
-    /// Official `pass_cd_time_ms_`; only true after a `settle` at the same `now_ms`.
+    /// Only true after a `settle` at the same `now_ms`.
     pub fn passed_ms(&self, now_ms: u64) -> u32 {
         if self.full_cd_ms.is_empty() {
             return 0;
@@ -200,10 +211,11 @@ impl SkillCooldown {
         u32::try_from(self.elapsed_ms(now_ms)).unwrap_or(u32::MAX)
     }
 
-    /// Official `getLeftCdTime`.
+    /// The cooldown left at `now_ms`.
     pub fn left_ms(&self, now_ms: u64) -> u32 {
         let total: u64 = self.full_cd_ms.iter().copied().map(u64::from).sum();
         let left = total.saturating_sub(self.elapsed_ms(now_ms));
+
         u32::try_from(left).unwrap_or(u32::MAX)
     }
 
@@ -212,11 +224,13 @@ impl SkillCooldown {
     }
 }
 
-/// World-ability queues and changes them; player-core saves them and lists them in `AvatarInfo`.
+/// World-ability queues and changes them.
+///
+/// Player-core saves them and lists them in `AvatarInfo`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillCooldowns(pub BTreeMap<SkillId, SkillCooldown>);
 
-/// One equip affix's running cooldown, official `EquipComp`'s start time and cd maps.
+/// One equip affix's running cooldown: its start time and cd.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AffixCooldown {
     /// Player clock time the cooldown started.
@@ -230,7 +244,9 @@ impl AffixCooldown {
     }
 }
 
-/// Equip affix id to its cooldown; world-ability starts them, player-core saves them.
+/// Equip affix id to its cooldown.
+///
+/// World-ability starts them, player-core saves them.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AffixCooldowns(pub BTreeMap<u32, AffixCooldown>);
 
@@ -328,6 +344,7 @@ mod tests {
             open_config: "Talent_Open".to_owned(),
             params: vec![0.5],
         };
+
         let mut granted = world.get_mut::<GrantedTalents>(avatar).unwrap();
         GrantedTalents::set(&mut granted, AbilitySource::Talent, vec![talent.clone()]);
         world.clear_trackers();

@@ -1,4 +1,4 @@
-//! Item-granted permanent avatar props, official `ExtraPropComp`, in the `Extra` source.
+//! Item-granted permanent avatar props, in the `Extra` source.
 
 use std::collections::BTreeMap;
 
@@ -6,11 +6,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::AvatarTables;
 use tracing::warn;
 
-/// Official `extra_prop_map_`: `AvatarExtraPropExcelConfigData` id to its use count.
+/// `AvatarExtraPropExcelConfigData` id to its use count.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarExtraProps(pub BTreeMap<u32, u32>);
 
-/// Official `addExtraProp`: the count rises by `count`, capped at the row's `maxCount`.
+/// The count rises by `count`, capped at the row's `maxCount`.
 pub(crate) fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().extra_props.get(id) else {
@@ -25,13 +25,14 @@ pub(crate) fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: 
     rebuild_extra(world, avatar);
 }
 
-/// Official `getExtraPropCompProp`: each prop times the count, truncated, the count capped.
+/// Each prop times the count, truncated, the count capped.
 pub fn extra_props(tables: &AvatarTables, extra: &AvatarExtraProps) -> PropMap {
     let mut props = Vec::new();
     for (&id, &count) in &extra.0 {
         let Some(row) = tables.extra_props.get(id) else {
             continue;
         };
+
         let count = count.min(row.max_count);
         for prop in &row.extra_props {
             let value = (count as f32 * prop.prop_value).trunc();
@@ -47,6 +48,7 @@ pub(crate) fn rebuild_extra(world: &mut World, avatar: Entity) {
     let Some(extra) = world.get::<AvatarExtraProps>(avatar) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let props = extra_props(data.avatar(), extra);
 
@@ -66,10 +68,7 @@ mod tests {
     const MIXED_ROW: u32 = 1002;
 
     fn tables() -> AvatarTables {
-        let prop = |prop_type, prop_value| ExtraProp {
-            prop_type,
-            prop_value,
-        };
+        let prop = |prop_type, prop_value| ExtraProp { prop_type, prop_value };
         let rows = vec![
             AvatarExtraPropRow {
                 id: ATTACK_ROW,
@@ -82,6 +81,7 @@ mod tests {
                 max_count: 5,
             },
         ];
+
         AvatarTables {
             extra_props: Table::from_rows("extra props", rows).unwrap(),
             ..AvatarTables::default()

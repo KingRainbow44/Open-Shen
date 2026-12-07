@@ -1,4 +1,4 @@
-//! Requests player-side crates push to the world; the game executes each once.
+//! Requests player-side crates push to the world, each executed once by the game.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ pub struct TransferPlayer {
     pub reason: TransferReason,
 }
 
-/// A dungeon is never a destination here; it is entered through `EnterDungeon`.
+/// A dungeon is never a destination here, as it is entered through `EnterDungeon`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TransferDest {
     Point {
@@ -81,7 +81,7 @@ pub struct DelServerBuff {
     pub buff_id: u32,
 }
 
-/// Save this player now; pushed after grants that must not be lost.
+/// Save this player now, pushed after grants that must not be lost.
 #[derive(Clone, Debug)]
 pub struct RequestSave {
     pub uid: Uid,
@@ -120,27 +120,27 @@ pub struct SendKeyedMail {
     pub key: u64,
 }
 
-/// A whole reward the bag could not place; the mail feature picks the template from `reason`.
+/// A whole reward the bag could not place, its template picked by the mail feature from `reason`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SendOverflowMail {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
     pub reason: ActionReasonType,
-    /// Official `addMailById` keeps it, so the claim counts the items against it.
+    /// Kept, so the claim counts the items against it.
     pub item_limit: ItemLimitType,
-    /// The `MailExcelConfigData` id official `grantRewardsOrSendMail`'s caller names; 0 for none.
+    /// The `MailExcelConfigData` id the caller names, 0 for none.
     pub mail_config_id: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutgoingMail {
     pub content: MailContent,
-    /// At most 50; multi refuses more.
+    /// At most 50, as multi refuses more.
     pub items: Vec<MailAttachment>,
     /// `None`: the template's `expireDays`, else multi's default.
     pub expire_days: Option<u32>,
     pub importance: MailImportance,
-    /// Official `addMailById` keeps both for the claim; `NONE` claims as a mail attachment.
+    /// Both are kept for the claim, where `NONE` claims as a mail attachment.
     pub reason: ActionReasonType,
     pub item_limit: ItemLimitType,
 }

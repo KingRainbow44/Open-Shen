@@ -22,12 +22,14 @@ pub const SHOP: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<ShopRecords>().cloned().unwrap_or_default();
         shop_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = shop_from_bin(ShopCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
@@ -41,12 +43,14 @@ pub const BATTLE_PASS: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<BattlePass>().cloned().unwrap_or_default();
         pass_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = pass_from_bin(BattlePassCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
@@ -60,17 +64,19 @@ pub const RECHARGE: PersistEntry = PersistEntry {
     save: |cx, out| {
         let state = cx.root().get::<Recharge>().cloned().unwrap_or_default();
         recharge_to_bin(&state).encode(out);
+
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let state = recharge_from_bin(RechargeCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(state);
+
         Ok(())
     },
 };
 
-/// Records of goods the pack no longer has are kept; they cost nothing and may come back.
+/// Records of goods the pack no longer has are kept, as they cost nothing and may come back.
 fn shop_to_bin(state: &ShopRecords) -> ShopCompBin {
     let goods = state
         .goods
@@ -82,10 +88,7 @@ fn shop_to_bin(state: &ShopRecords) -> ShopCompBin {
             ..GoodsRecordBin::default()
         });
 
-    ShopCompBin {
-        goods: goods.collect(),
-        ..ShopCompBin::default()
-    }
+    ShopCompBin { goods: goods.collect(), ..ShopCompBin::default() }
 }
 
 fn shop_from_bin(bin: ShopCompBin) -> ShopRecords {
@@ -97,9 +100,7 @@ fn shop_from_bin(bin: ShopCompBin) -> ShopRecords {
         (record.goods_id, goods)
     });
 
-    ShopRecords {
-        goods: goods.collect(),
-    }
+    ShopRecords { goods: goods.collect() }
 }
 
 fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
@@ -120,11 +121,7 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
     let reward_plans = state
         .reward_plans
         .iter()
-        .map(|(&tier, &plan)| RewardPlanBin {
-            tier,
-            plan,
-            ..RewardPlanBin::default()
-        });
+        .map(|(&tier, &plan)| RewardPlanBin { tier, plan, ..RewardPlanBin::default() });
 
     BattlePassCompBin {
         season_id: state.season_id.unwrap_or(0),
@@ -168,6 +165,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
             .collect(),
         ..BattlePass::default()
     };
+
     for tag in bin.taken {
         let Some(track) = Track::of(tag.track) else {
             warn!("battle pass reward of unknown track {} dropped", tag.track);
@@ -179,6 +177,7 @@ fn pass_from_bin(bin: BattlePassCompBin) -> BattlePass {
             reward_id: RewardId(tag.reward_id),
         });
     }
+
     for mission in bin.missions {
         let Some(status) = MissionStatus::of(mission.status) else {
             warn!(
@@ -201,11 +200,8 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
         ..CardBin::default()
     });
     let mcoins = state.mcoin_bought.iter();
-    let mcoins = mcoins.map(|(&config_id, &bought)| McoinBin {
-        config_id,
-        bought,
-        ..McoinBin::default()
-    });
+    let mcoins =
+        mcoins.map(|(&config_id, &bought)| McoinBin { config_id, bought, ..McoinBin::default() });
 
     RechargeCompBin {
         cards: cards.collect(),
@@ -223,6 +219,7 @@ fn recharge_from_bin(bin: RechargeCompBin) -> Recharge {
         };
         (card.config_id, run)
     });
+
     let mcoins = bin.mcoins.into_iter();
     let mcoin_bought = mcoins.map(|mcoin| (mcoin.config_id, mcoin.bought));
 
@@ -245,18 +242,13 @@ mod tests {
     /// 1001 finished, mail sent, refreshed at 1000.
     const PASS_GOLDEN: &[u8] = b"\x08\x29\x10\xa0\x38\x18\x02\x20\xac\x02\x30\x02\
         \x3a\x08\x08\x01\x10\x01\x18\xd1\x86\x03\x4a\x05\x08\xe9\x07\x10\x02\x50\x01\x58\xe8\x07";
-    /// Card 101 to 2000, rewarded at 1000; mcoin 6 bought twice since the clear at 3000.
+    /// Card 101 to 2000 rewarded at 1000, and mcoin 6 bought twice since the clear at 3000.
     const RECHARGE_GOLDEN: &[u8] =
         b"\x0a\x08\x08\x65\x10\xd0\x0f\x18\xe8\x07\x12\x04\x08\x06\x10\x02\x18\xb8\x17";
 
     fn shop() -> ShopRecords {
-        let record = GoodsRecord {
-            bought: 2,
-            last_buy: UnixMillis(1000),
-        };
-        ShopRecords {
-            goods: BTreeMap::from([(100_001, record)]),
-        }
+        let record = GoodsRecord { bought: 2, last_buy: UnixMillis(1000) };
+        ShopRecords { goods: BTreeMap::from([(100_001, record)]) }
     }
 
     fn pass() -> BattlePass {
@@ -289,6 +281,7 @@ mod tests {
         state.reward_plans = BTreeMap::from([(1, 2), (2, 2)]);
         state.missions.insert(1002, MissionStatus::PointTaken);
         state.missions.insert(1004, MissionStatus::Unfinished);
+
         state
     }
 
@@ -307,6 +300,7 @@ mod tests {
     fn bytes(message: impl Message) -> Vec<u8> {
         let mut out = Vec::new();
         message.encode(&mut out);
+
         out
     }
 

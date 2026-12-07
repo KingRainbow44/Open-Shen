@@ -17,7 +17,7 @@ pub struct ItemStacks {
     by_guid: HashMap<Guid, ItemId>,
 }
 
-/// The guid comes with the first unit and goes with the last; the client addresses stacks by it.
+/// The guid comes with the first unit and goes with the last, as the client addresses stacks by it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stack {
     pub guid: Guid,
@@ -46,6 +46,7 @@ impl ItemStacks {
         if let Some(old) = self.stacks.remove(&id) {
             self.by_guid.remove(&old.guid);
         }
+
         if stack.count > 0 {
             self.by_guid.insert(stack.guid, id);
             self.stacks.insert(id, stack);
@@ -53,11 +54,14 @@ impl ItemStacks {
     }
 }
 
-/// `ItemStacks::count` of the player, 0 when it has none; roguelike coins are the open one's.
+/// `ItemStacks::count` of the player, 0 when it has none.
+///
+/// Roguelike coins are the open one's.
 pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
     if let Some(coin) = RoguelikeCoin::from_item(item) {
         return roguelike_coin(world, player, coin).unwrap_or(0);
     }
+
     if ActivityCoins::holds(item) {
         let coins = world.get::<ActivityCoins>(player);
         return coins.map_or(0, |coins| coins.get(item));
@@ -68,7 +72,7 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
         .map_or(0, |stacks| stacks.count(item))
 }
 
-/// Official activities' own coin counters, kept here so costs and grants can reach them.
+/// The activities' own coin counters, kept here so costs and grants can reach them.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
 
@@ -96,7 +100,7 @@ impl ActivityCoins {
     }
 }
 
-/// The official `wait_sub_*`: what is owed per currency; the stored count never goes below 0.
+/// What is owed per currency, where the stored count never goes below 0.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CurrencyDebt(pub(crate) BTreeMap<Currency, u32>);
 
@@ -106,7 +110,9 @@ impl CurrencyDebt {
     }
 }
 
-/// Writes what is owed of `currency`; a currency with no debt prop is left alone.
+/// Writes what is owed of `currency`.
+///
+/// A currency with no debt prop is left alone.
 pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32) {
     let Some(debt_prop) = currency.debt_prop() else {
         warn!("{currency:?} carries no debt; {owed} not set");
@@ -119,6 +125,7 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     if old == owed {
         return;
     }
+
     if owed == 0 {
         debt.0.remove(&currency);
     } else {
@@ -128,7 +135,7 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     queue_currency_notify(world, player, debt_prop, i64::from(old));
 }
 
-/// What the stored count says less what is owed; below 0 while in debt.
+/// What the stored count says less what is owed, below 0 while in debt.
 pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64 {
     let owed = world
         .get::<CurrencyDebt>(player)
@@ -144,7 +151,7 @@ pub enum ChargeBackError {
     DebtOverflow(Currency),
 }
 
-/// Official `subHcoinNegative` and its kin: takes `amount` past 0, the rest owed as debt.
+/// Takes `amount` past 0, the rest owed as debt.
 pub fn charge_back(
     world: &mut World,
     player: Entity,
@@ -154,6 +161,7 @@ pub fn charge_back(
     if currency.debt_prop().is_none() {
         return Err(ChargeBackError::NoDebt(currency));
     }
+
     let owed = world
         .get::<CurrencyDebt>(player)
         .map_or(0, |debt| debt.get(currency));
@@ -167,10 +175,7 @@ pub fn charge_back(
         .and_then(|stacks| stacks.stack(item));
     let held = stack.map_or(0, |stack| stack.count);
     if let Some(stack) = stack {
-        let left = Stack {
-            count: held.saturating_sub(amount),
-            ..stack
-        };
+        let left = Stack { count: held.saturating_sub(amount), ..stack };
         let mut entity = world.entity_mut(player);
         let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
         stacks.set(item, left);
@@ -178,10 +183,11 @@ pub fn charge_back(
 
     queue_currency_notify(world, player, currency.prop(), i64::from(held));
     set_debt(world, player, currency, owed + amount.saturating_sub(held));
+
     Ok(())
 }
 
-/// Every item id ever obtained; drives `ItemHint.is_new`.
+/// Every item id ever obtained, which drives `ItemHint.is_new`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemHistory(pub(crate) BTreeSet<ItemId>);
 
@@ -308,7 +314,7 @@ impl Currency {
         }
     }
 
-    /// Official `checkAddVirtualItem` passes each currency's own code up, not `ITEM_EXCEED_LIMIT`.
+    /// Each currency's own code goes up, not `ITEM_EXCEED_LIMIT`.
     pub const fn exceed_limit(self) -> Retcode {
         match self {
             Self::Primogem => Retcode::HCOIN_EXCEED_LIMIT,
@@ -370,20 +376,8 @@ mod tests {
     #[test]
     fn guid_lookup_finds_the_stack_item() {
         let mut stacks = ItemStacks::default();
-        stacks.set(
-            ItemId(202),
-            Stack {
-                guid: Guid::new(UID, 1),
-                count: 50,
-            },
-        );
-        stacks.set(
-            ItemId(201),
-            Stack {
-                guid: Guid::new(UID, 2),
-                count: 9,
-            },
-        );
+        stacks.set(ItemId(202), Stack { guid: Guid::new(UID, 1), count: 50 });
+        stacks.set(ItemId(201), Stack { guid: Guid::new(UID, 2), count: 9 });
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 1)), Some(ItemId(202)));
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 2)), Some(ItemId(201)));
         assert_eq!(stacks.item_by_guid(Guid::new(UID, 3)), None);
@@ -392,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn each_currency_past_its_cap_answers_the_official_retcode() {
+    fn each_currency_past_its_cap_answers_its_own_retcode() {
         let codes: Vec<_> = Currency::ALL
             .into_iter()
             .map(|currency| (currency, currency.exceed_limit().0))
@@ -499,6 +493,7 @@ mod tests {
             assert_eq!(Currency::from_item(currency.item_id()), Some(currency));
             assert_eq!(Currency::from_prop(currency.prop()), Some(currency));
         }
+
         assert_eq!(Currency::from_item(ItemId(102)), None);
         assert_eq!(Currency::from_prop(PlayerProp::WaitSubHcoin), None);
     }
@@ -534,6 +529,7 @@ mod tests {
                 assert_eq!(Currency::from_debt_prop(prop), Some(currency));
             }
         }
+
         assert_eq!(Currency::from_debt_prop(PlayerProp::Hcoin), None);
     }
 
@@ -542,6 +538,7 @@ mod tests {
         let player = harness.player;
         let owed = CurrencyDebt(BTreeMap::from([(currency, debt)]));
         harness.world.entity_mut(player).insert(owed);
+
         harness
     }
 
@@ -553,11 +550,9 @@ mod tests {
     }
 
     fn give(harness: &mut Harness, currency: Currency, count: u32) -> GrantReport {
-        let item = ItemCount {
-            item: currency.item_id(),
-            count,
-        };
+        let item = ItemCount { item: currency.item_id(), count };
         let player = harness.player;
+
         grant(
             &mut harness.world,
             player,
@@ -613,6 +608,7 @@ mod tests {
             .find(|packet| packet.kind() == MessageKind::PlayerPropNotify)
             .map(|packet| PlayerPropNotify::try_from(packet).unwrap())
             .unwrap();
+
         notify
             .prop_map
             .into_iter()
@@ -681,6 +677,7 @@ mod tests {
             let refused = charge_back(&mut harness.world, player, currency, 1);
             assert_eq!(refused, Err(ChargeBackError::NoDebt(currency)));
         }
+
         assert_eq!(count(&harness.world, player, ItemId(107)), 1);
     }
 
@@ -688,16 +685,8 @@ mod tests {
     fn the_music_game_book_coin_is_granted_and_spent_as_its_prop() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let coins = |count| {
-            Cost(vec![ItemCount {
-                item: ItemId(207),
-                count,
-            }])
-        };
-        let one_book = [ItemCount {
-            item: ItemId(207),
-            count: 600,
-        }];
+        let coins = |count| Cost(vec![ItemCount { item: ItemId(207), count }]);
+        let one_book = [ItemCount { item: ItemId(207), count: 600 }];
         let reason = ActionReasonType::GM;
 
         let checked = check_grant(&mut harness.world, player, &one_book, reason.into());
@@ -723,16 +712,8 @@ mod tests {
     fn the_pose_shop_coin_is_granted_and_spent_as_the_role_combat_coin_prop() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let coins = |count| {
-            Cost(vec![ItemCount {
-                item: ItemId(206),
-                count,
-            }])
-        };
-        let three_poses = [ItemCount {
-            item: ItemId(206),
-            count: 3,
-        }];
+        let coins = |count| Cost(vec![ItemCount { item: ItemId(206), count }]);
+        let three_poses = [ItemCount { item: ItemId(206), count: 3 }];
         let reason = ActionReasonType::GM;
 
         let checked = check_grant(&mut harness.world, player, &three_poses, reason.into());
@@ -759,14 +740,8 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let coins = [
-            ItemCount {
-                item: ItemId(232),
-                count: 5,
-            },
-            ItemCount {
-                item: ItemId(234),
-                count: 7,
-            },
+            ItemCount { item: ItemId(232), count: 5 },
+            ItemCount { item: ItemId(234), count: 7 },
         ];
 
         let report = grant(
@@ -791,10 +766,7 @@ mod tests {
         give(&mut harness, Currency::Mora, 5);
         let owed = CurrencyDebt(BTreeMap::from([(Currency::Mora, 10)]));
         harness.world.entity_mut(player).insert(owed);
-        let cost = Cost(vec![ItemCount {
-            item: ItemId(202),
-            count: 1,
-        }]);
+        let cost = Cost(vec![ItemCount { item: ItemId(202), count: 1 }]);
         let checked = check_cost(
             &harness.world,
             harness.player,

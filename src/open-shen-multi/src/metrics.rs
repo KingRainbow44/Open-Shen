@@ -1,4 +1,4 @@
-//! Multi's metrics on the bootstrap's `/metrics`; labels are only service and partition.
+//! Multi's metrics on the bootstrap's `/metrics`, labelled only by service and partition.
 
 use metrics::{counter, gauge};
 use open_shen_transport::multi::Partition;
@@ -94,7 +94,9 @@ pub(crate) fn push_delivered(service: MultiService) {
     counter!(PUSHES_DELIVERED, "service" => service.label()).increment(1);
 }
 
-/// Node refused the locate, or the locate or publish errored; an offline player is not a drop.
+/// Node refused the locate, or the locate or publish errored.
+///
+/// An offline player is not a drop.
 pub(crate) fn push_dropped(service: MultiService) {
     counter!(PUSHES_DROPPED, "service" => service.label()).increment(1);
 }

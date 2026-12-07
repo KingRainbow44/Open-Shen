@@ -46,6 +46,7 @@ fn settled(world: &mut World) -> Captured {
     let registry = registrar.finish().unwrap();
     let limits = SettleLimits::default();
     settle(world, registry.routes(), &mut Schedule::default(), limits);
+
     world.remove_resource::<Captured>().unwrap_or_default()
 }
 
@@ -121,15 +122,14 @@ pub(crate) fn world_with_avatars(avatars: &[AvatarId]) -> (World, Entity) {
         prefab_path_hash: PathHash(u64::from(id.0)),
         ..AvatarRow::default()
     };
-    let weapon_row = WeaponRow {
-        id: blade,
-        ..WeaponRow::default()
-    };
+
+    let weapon_row = WeaponRow { id: blade, ..WeaponRow::default() };
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("avatars", avatars.iter().map(avatar_row).collect()).unwrap(),
         ..AvatarTables::default()
     });
+
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon_row]).unwrap(),
@@ -146,6 +146,7 @@ pub(crate) fn world_with_avatars(avatars: &[AvatarId]) -> (World, Entity) {
         data: Arc::new(pack),
         now: UnixMillis(1_795_003_200_000),
     };
+
     let mut world = registry.new_world(&init, &|_| {}).world;
     let save = SaveEnvelope::default();
     let player = registry
@@ -155,6 +156,7 @@ pub(crate) fn world_with_avatars(avatars: &[AvatarId]) -> (World, Entity) {
         let reason = ActionReasonType::GM;
         avatar::obtain(&mut world, player, avatar_id, reason, AddNotify::Skip);
     }
+
     world.resource_mut::<Outbox>().take();
 
     (world, player)

@@ -7,7 +7,7 @@ use super::audit;
 use super::resin::{self, ResinRecord};
 use crate::event::{PlayerEventKind, emit_player};
 
-/// The last reset boundary the player passed; 0 before the first.
+/// The last reset boundary the player passed, 0 before the first.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DailyReset {
     pub last_boundary: UnixMillis,
@@ -17,7 +17,7 @@ pub struct DailyReset {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FirstLoginToday;
 
-/// From `[game.daily]`; one value per region, so all its players roll over together.
+/// From `[game.daily]`, one value per region so all its players roll over together.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyRules {
     pub reset_hour: u8,
@@ -26,10 +26,7 @@ pub struct DailyRules {
 
 impl Default for DailyRules {
     fn default() -> Self {
-        Self {
-            reset_hour: 4,
-            timezone: TimeZone::default(),
-        }
+        Self { reset_hour: 4, timezone: TimeZone::default() }
     }
 }
 
@@ -43,13 +40,15 @@ pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis {
     boundary_of(boundary_day(at, rules), rules)
 }
 
-/// Whole boundaries crossed in `(last, now]`; none for a `last` on a later day.
+/// Whole boundaries crossed in `(last, now]`.
+///
+/// None for a `last` on a later day.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
     let crossed = boundary_day(now, rules) - boundary_day(last, rules);
     crossed.clamp(0, i64::from(u32::MAX)) as u32
 }
 
-/// Official `getBeginTimeByOpenDay`: the begin for day 1, else the reset starting that day.
+/// The begin for day 1, else the reset starting that day.
 pub fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
     let at = if open_day <= 1 {
         begin
@@ -104,8 +103,10 @@ fn civil_date(days: i64) -> (i64, u32, u32) {
     } else {
         shifted_month - 9
     };
+
     let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
     let year = year_of_era + era * 400 + i64::from(month <= 2);
+
     (year, month as u32, day as u32)
 }
 
@@ -116,33 +117,40 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     schedule_next(world, player);
 }
 
-/// The reset itself; a new account only stamps, a saved boundary after now holds.
+/// The reset itself.
+///
+/// A new account only stamps, a saved boundary after now holds.
 fn refresh(world: &mut World, player: Entity) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let Some(reset) = world.get::<DailyReset>(player).copied() else {
         return 0;
     };
+
     let last_boundary = last_boundary(now, rules);
     if reset.last_boundary == UnixMillis(0) {
         stamp_new_account(world, player, last_boundary);
         return 0;
     }
+
     if reset.last_boundary > last_boundary {
         warn!(
             "daily reset of {player} was at {} ms, after now; held until the clock passes it",
             reset.last_boundary.0
         );
     }
+
     let boundaries = boundaries_crossed(reset.last_boundary, now, rules);
     if boundaries == 0 {
         return 0;
     }
+
     roll_over(world, player, last_boundary, boundaries);
+
     boundaries
 }
 
-/// Official `Player::login` skips a new player's refresh; `onFirstLogin` stamps its time.
+/// A new player's refresh is skipped at login, first login stamps its time.
 fn stamp_new_account(world: &mut World, player: Entity, last_boundary: UnixMillis) {
     let month = local_month(last_boundary, *world.resource::<DailyRules>());
 
@@ -186,11 +194,9 @@ fn announce_refresh(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let server_time = world.resource::<WallClock>().now().0;
-    let notify = ServerTimeNotify {
-        server_time,
-        ..Default::default()
-    };
+    let notify = ServerTimeNotify { server_time, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -215,6 +221,7 @@ fn on_boundary(world: &mut World, fired: Fired) {
     if refresh(world, player) > 0 {
         announce_refresh(world, player);
     }
+
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
     schedule_next(world, player);
@@ -252,11 +259,13 @@ mod tests {
             reset_hour: 4,
             timezone: "Asia/Shanghai".parse().unwrap(),
         };
+
         assert_eq!(next_boundary(MIDNIGHT, asia), hours(MIDNIGHT, 20));
         let america = DailyRules {
             reset_hour: 4,
             timezone: "Etc/GMT+5".parse().unwrap(),
         };
+
         assert_eq!(next_boundary(MIDNIGHT, america), hours(MIDNIGHT, 9));
     }
 
@@ -266,6 +275,7 @@ mod tests {
             reset_hour: 4,
             timezone: "America/New_York".parse().unwrap(),
         };
+
         // 2026-03-08 and 2026-11-01, 00:00 UTC; New York springs forward, then falls back.
         let spring = UnixMillis(1_772_928_000_000);
         let fall = UnixMillis(1_793_491_200_000);
@@ -355,9 +365,10 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let future = hours(MIDNIGHT, 4 + 10 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
         let envelope = harness.snapshot();
 
         let mut harness = Harness::restored(&envelope, NOW, false);
@@ -376,9 +387,10 @@ mod tests {
         let player = harness.player;
         harness.settle();
         let future = hours(MIDNIGHT, 4 + 2 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
 
         let mut seen = Vec::new();
         for at in [28, 52, 76] {
@@ -411,6 +423,7 @@ mod tests {
             let resin = harness.world.get::<ResinRecord>(harness.player).unwrap();
             resin.bought_today
         };
+
         let mut seen = vec![(refreshes(&relogged), bought(&relogged))];
         for at in [28, 52] {
             relogged.set_now(hours(MIDNIGHT, at));
@@ -427,9 +440,10 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let future = hours(MIDNIGHT, 4 + 10 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: future,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: future });
         let mut resin = harness.world.get_mut::<ResinRecord>(player).unwrap();
         resin.bought_today = 2;
         harness.settle();
@@ -492,6 +506,7 @@ mod tests {
             item: Currency::Resin.item_id(),
             count: ResinRules::default().regen_cap,
         };
+
         let reason = ActionReasonType::GM.into();
         crate::item::grant(&mut harness.world, player, &[full_resin], reason);
         harness
@@ -534,9 +549,10 @@ mod tests {
         audits.nickname.submit_count = 3;
         audits.signature.submit_count = 2;
         let october = hours(MIDNIGHT, 4 - 30 * 24);
-        harness.world.entity_mut(player).insert(DailyReset {
-            last_boundary: october,
-        });
+        harness
+            .world
+            .entity_mut(player)
+            .insert(DailyReset { last_boundary: october });
         let envelope = harness.snapshot();
 
         let harness = Harness::restored(&envelope, NOW, false);
@@ -572,6 +588,7 @@ mod tests {
             reset_hour: 4,
             timezone: "Etc/GMT+1".parse().unwrap(),
         };
+
         assert_eq!(local_month(new_year_utc, behind), 2026 * 12 + 12);
     }
 }

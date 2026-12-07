@@ -3,7 +3,9 @@ use std::sync::Arc;
 use open_shen_types::{ConfigId, GroupId, ItemId, Uid};
 use open_shen_world_group::GroupError;
 
-/// A binding's failure; Lua gets the return type's `Ret::failure`, never an error.
+/// A binding's failure.
+///
+/// Lua gets the return type's `Ret::failure`, never an error.
 #[derive(Debug, thiserror::Error)]
 pub enum ScriptError {
     #[error("no active group {0} in this scene")]

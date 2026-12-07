@@ -85,7 +85,9 @@ const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const PLAIN_GADGET: GadgetId = GadgetId(70_210_002);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record; a battle interrupt fails it.
+/// Group 9: `EVENT_LUA_NOTIFY` runs `action_call`, the rest record.
+///
+/// A battle interrupt fails it.
 const CONTROL_SCRIPT: &str = r#"
 gadgets = {
     { config_id = 91, gadget_id = 70210001, pos = { x = 10, y = 0, z = 10 }, rot = { x = 0, y = 0, z = 0 }, level = 1 },
@@ -152,18 +154,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -204,6 +200,7 @@ fn galleries() -> Vec<GalleryRow> {
         selectable_team_ability_group_list: vec![TEAM_PICK.to_owned()],
         ..row(GENERAL, "GALLERY_TYPE_GENERAL", BIG_WORLD)
     };
+
     vec![
         general,
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", SceneId(5)),
@@ -234,6 +231,7 @@ fn char_amusement() -> CharAmusementTables {
         level(11, 28011, &[6035]),
         level(13, 28013, &[]),
     ];
+
     CharAmusementTables {
         levels: ResourceTable::from_rows("levels", levels).unwrap(),
         stages: ResourceTable::from_rows("stages", vec![stage]).unwrap(),
@@ -266,11 +264,13 @@ fn activity_tables() -> ActivityTables {
         collect_range_bigger: true,
         ..CoinCollectSkillRow::default()
     };
+
     let buff = InstableSprayBuffRow {
         id: 22,
         sgv: "SGV_ELEC_BUFF".to_owned(),
         ability_group_name: String::new(),
     };
+
     let level = InstableSprayLevelRow {
         level_id: 101,
         gallery_id: INSTABLE_SPRAY,
@@ -278,11 +278,13 @@ fn activity_tables() -> ActivityTables {
         buff_weight_list: vec![40, 40, 10, 10],
         trail_avatar_list: Vec::new(),
     };
+
     let gacha = InstableSprayGachaRow {
         stage: 1,
         stage_end_time: 40,
         buff_count_weight_list: vec![0, 0, 1, 0],
     };
+
     ActivityTables {
         coin_collect_skills: ResourceTable::from_rows(
             "CoinCollectSkillExcelConfigData.json",
@@ -327,7 +329,7 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
     ResourceTable::from_rows("FleurFairDungeonExcelConfigData.json", vec![section]).unwrap()
 }
 
-/// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`; gadget 92's id is a tower gear's.
+/// `DUNGEON` plays Irodori chess map 1 from `IRODORI_POINTS`, and gadget 92's id is a tower gear's.
 fn irodori_chess() -> IrodoriChessTables {
     let map = IrodoriChessMapRow {
         map_id: 1,
@@ -340,6 +342,7 @@ fn irodori_chess() -> IrodoriChessTables {
         gadget_id: 70210002,
         ..IrodoriChessGearRow::default()
     };
+
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
         gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", vec![gear])
@@ -355,6 +358,7 @@ fn chess() -> ChessTables {
         dungeon_id: DUNGEON.0,
         ..ChessMapRow::default()
     };
+
     let level = ChessLevelRow {
         level: 1,
         initial_build: CHESS_POINTS,
@@ -363,6 +367,7 @@ fn chess() -> ChessTables {
         fortune_list: vec![100, 0, 0],
         ..ChessLevelRow::default()
     };
+
     let card = ChessCardRow {
         id: 1,
         card_type: ChessCardType::Strengthen,
@@ -370,12 +375,14 @@ fn chess() -> ChessTables {
         card_count: 1,
         ..ChessCardRow::default()
     };
+
     let curse = ChessCardRow {
         id: 2,
         curse_weight: 100,
         need_chess_level: 1,
         ..ChessCardRow::default()
     };
+
     ChessTables {
         maps: ResourceTable::from_rows("ActivityChessMapExcelConfigData.json", vec![map]).unwrap(),
         levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", vec![level])
@@ -399,6 +406,7 @@ fn ability_groups() -> AbilityGroupTable {
         };
         (name.to_owned(), group)
     });
+
     AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
 }
 
@@ -408,6 +416,7 @@ fn pack() -> ResourcePack {
         gadget_type: gadget_type.to_owned(),
         ..GadgetRow::default()
     };
+
     let gadgets = vec![
         gadget(SEAL_GADGET, "SealGadget"),
         gadget(PLAIN_GADGET, "Gadget"),
@@ -417,22 +426,26 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables {
         ability_groups: ability_groups(),
         ..AvatarTables::default()
     });
+
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         ..GadgetTables::default()
     });
+
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
     pack.set_drops(DropTables::default());
@@ -442,6 +455,7 @@ fn pack() -> ResourcePack {
         dungeon_type: "DUNGEON_THEATRE_MECHANICUS".to_owned(),
         ..DungeonRow::default()
     };
+
     let scene_play = MpPlayGroupRow {
         entry_id: SCENE_PLAY,
         play_id: SCENE_PLAY,
@@ -453,13 +467,11 @@ fn pack() -> ResourcePack {
         prepare_secs: 20,
         resin_cost: 40,
         reward_vec: SCENE_PLAY_DROPS
-            .map(|drop_id| MpPlayReward {
-                drop_id,
-                reward_preview: 0,
-            })
+            .map(|drop_id| MpPlayReward { drop_id, reward_preview: 0 })
             .to_vec(),
         ..MpPlayGroupRow::default()
     };
+
     pack.set_dungeon(DungeonTables {
         galleries: ResourceTable::from_rows("GalleryExcelConfigData.json", galleries()).unwrap(),
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
@@ -470,7 +482,9 @@ fn pack() -> ResourcePack {
         .unwrap(),
         ..DungeonTables::default()
     });
+
     pack.set_activity(activity_tables());
+
     pack
 }
 
@@ -501,17 +515,19 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// The owner standing at scene 3's born point, group 9 loaded, its `action_call` running `call`.
+    /// The owner at scene 3's born point, group 9 loaded, its `action_call` running `call`.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec {
             constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig {
             pass_every: Duration::from_secs(3600),
             ..GroupLoadConfig::default()
         };
+
         let scripts = load_scene_scripts(
             &mut startup,
             &[BIG_WORLD],
@@ -519,10 +535,7 @@ impl Harness {
             &vision_table(),
             &config,
         );
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -534,6 +547,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -541,6 +555,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(inputs.clone());
@@ -565,6 +580,7 @@ impl Harness {
             react: parts.react,
             group: Entity::PLACEHOLDER,
         };
+
         harness.enter_scene();
         let scene = scene_entity(&harness.world, BIG_WORLD).unwrap();
         harness.group =
@@ -585,6 +601,7 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         let mut entry = self.world.entity_mut(avatar);
         let mut props = FightProps::default();
         {
@@ -593,23 +610,19 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((
-            Avatar {
-                avatar_id: AvatarId(10000001),
-            },
+            Avatar { avatar_id: AvatarId(10000001) },
             AvatarSceneInfo(info),
             props,
             Life::ALIVE,
             HpGuards::default(),
         ));
-        self.world.entity_mut(player).insert(ActiveTeam {
-            current: avatar,
-            avatars: vec![avatar],
-        });
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
 
-        let login = LoginEnter {
-            kind: LoginEnterKind::Fresh,
-        };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         let token = self
             .world
@@ -621,14 +634,17 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         });
+
         self.request(SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         });
+
         self.request(EnterSceneDoneReq {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         });
+
         self.request(PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
@@ -642,15 +658,17 @@ impl Harness {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
             panic!("no request handler for {:?}", Q::KIND);
         };
+
         handler(&mut self.world, &ctx, req.into());
         self.settle();
     }
 
-    /// `uid` restored into the owner's world; no avatar, no scene.
+    /// `uid` restored into the owner's world, with no avatar and no scene.
     pub fn add_guest(&mut self, uid: Uid) -> Entity {
         self.registry
             .restore_player(
@@ -694,9 +712,8 @@ impl Harness {
 
     /// `make_dungeon` with the owner on its team at chess level 1.
     pub fn make_chess_dungeon(&mut self) {
-        self.world.insert_resource(ChessReads {
-            level: |_, uid| (uid == OWNER).then_some(1),
-        });
+        self.world
+            .insert_resource(ChessReads { level: |_, uid| (uid == OWNER).then_some(1) });
         self.make_dungeon();
         let scene = self.scene();
         let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
@@ -708,6 +725,7 @@ impl Harness {
         self.world.insert_resource(FleurFairReads {
             section: |_, uid| (uid == OWNER).then_some((2003, 1)),
         });
+
         self.make_dungeon();
         let scene = self.scene();
         let mut instance = self.world.get_mut::<DungeonScene>(scene).unwrap();
@@ -725,6 +743,7 @@ impl Harness {
             level_id: 1,
             is_hard_map: false,
         };
+
         self.world.entity_mut(scene).insert(context);
     }
 
@@ -744,10 +763,7 @@ impl Harness {
 
     /// Raises `EVENT_LUA_NOTIFY` on group 9 from `uid` and returns what it recorded.
     pub fn call_as(&mut self, uid: Option<Uid>) -> Vec<String> {
-        let evt = ScriptEvent {
-            uid,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid, ..ScriptEvent::default() };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
         self.settle();

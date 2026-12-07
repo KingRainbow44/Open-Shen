@@ -11,7 +11,7 @@ use super::stats::{DropReason, count_dropped, throttle};
 use super::task::WorldTask;
 
 impl WorldTask {
-    /// Runs the handler and settles; a request's response lands after everything it caused.
+    /// Runs the handler and settles, so a request's response lands after everything it caused.
     pub(super) fn dispatch(&mut self, input: InboundPacket) {
         static DECODE_FAILURES: AtomicU32 = AtomicU32::new(0);
         static UNHANDLED: AtomicU32 = AtomicU32::new(0);
@@ -24,7 +24,7 @@ impl WorldTask {
             return;
         };
 
-        // Before the decode, as official: an unhandled or undecodable packet still counts.
+        // Before the decode: an unhandled or undecodable packet still counts.
         let now = self.parts.world.resource::<WallClock>().now();
         self.parts.world.entity_mut(player).insert(LastPing(now));
 
@@ -39,24 +39,28 @@ impl WorldTask {
                 return;
             }
         };
+
         let Some(handler) = self.env.registry.handler(kind) else {
             if let Some(count) = throttle(&UNHANDLED) {
                 debug!("no handler for {} ({count} unhandled so far)", kind.name());
             }
             return;
         };
+
         if let Some(rtt_ms) = input.rtt_ms {
             self.parts
                 .world
                 .entity_mut(player)
                 .insert(PlayerRtt(rtt_ms));
         }
+
         let ctx = HandlerCtx {
             uid: input.uid,
             player,
             client_seq: input.client_seq,
             sent_ms: input.sent_ms,
         };
+
         let response = match handler {
             Handler::Notify(notify) => {
                 notify(&mut self.parts.world, &ctx, packet);
@@ -64,6 +68,7 @@ impl WorldTask {
             }
             Handler::Request(request) => Some(request(&mut self.parts.world, &ctx, packet)),
         };
+
         self.settle();
         if let Some(response) = response {
             let mut outbox = self.parts.world.resource_mut::<Outbox>();
@@ -101,16 +106,11 @@ mod tests {
 
     fn ping(world: &mut World, ctx: &HandlerCtx, request: PingReq) -> PingRsp {
         world.resource_mut::<Handled>().0 += 1;
-        let notify = ServerTimeNotify {
-            server_time: 1,
-            ..Default::default()
-        };
+        let notify = ServerTimeNotify { server_time: 1, ..Default::default() };
         send(world, Recipient::Player(ctx.uid), notify);
         emit(world, Pinged(ctx.uid));
-        PingRsp {
-            seq: request.seq,
-            ..Default::default()
-        }
+
+        PingRsp { seq: request.seq, ..Default::default() }
     }
 
     fn pinged(world: &mut World, event: &Pinged) {
@@ -126,16 +126,15 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Handled>();
         });
+
         registrar.on_request(ping);
         registrar.on_event(pinged);
+
         registrar.finish().unwrap()
     }
 
     fn request(seq: u32) -> OutFrame {
-        let ping = PingReq {
-            seq,
-            ..Default::default()
-        };
+        let ping = PingReq { seq, ..Default::default() };
         OutFrame::encode(&ping.into(), ClientSeq(seq))
     }
 
@@ -160,9 +159,7 @@ mod tests {
 
     fn kind_and_seq(event: TunnelEvent) -> (MessageKind, ClientSeq) {
         match event {
-            TunnelEvent::Frame {
-                kind, client_seq, ..
-            } => (kind, client_seq),
+            TunnelEvent::Frame { kind, client_seq, .. } => (kind, client_seq),
             other => panic!("expected a frame, got {other:?}"),
         }
     }
@@ -211,6 +208,7 @@ mod tests {
                 assert_eq!(client_seq, ClientSeq::NONE);
             }
         }
+
         assert_eq!(response, Some(ClientSeq(42)));
         env.shutdown.cancel();
         within(reader).await.unwrap();

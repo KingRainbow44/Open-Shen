@@ -54,7 +54,7 @@ pub(super) fn fail_dungeon_now(cx: &ContentCx, content: &QuestContent) -> Option
     settled_now(cx, content, DungeonSettle::Failed)
 }
 
-/// Official `onFinishDungeon`'s typed update: any daily fight dungeon, whatever the params.
+/// The typed update on a dungeon finish: any daily fight dungeon, whatever the params.
 pub(super) fn finish_daily_dungeon(
     cx: &ContentCx,
     _: &QuestContent,
@@ -75,13 +75,14 @@ fn finished_of_type(cx: &ContentCx, event: &ContentEvent, dungeon_type: &str) ->
     let ContentEvent::World(QuestTrigger::FinishDungeon { dungeon_id }) = *event else {
         return None;
     };
+
     let data = tables(cx.world);
     let row = data.try_dungeon()?.dungeons.get(dungeon_id)?;
 
     (row.dungeon_type == dungeon_type).then_some(Step::Add(1))
 }
 
-/// Official `onDungeonOpenStatue`: `params[0]` the dungeon whose statue was claimed.
+/// `params[0]` the dungeon whose statue was claimed.
 pub(super) fn dungeon_open_statue(
     _: &ContentCx,
     content: &QuestContent,
@@ -93,27 +94,27 @@ pub(super) fn dungeon_open_statue(
     first_is(content, dungeon_id.0).then_some(Step::Add(1))
 }
 
-/// Official `isQuestContentParamMatch`: `params[0]` the floor index, `params[1]` the level index.
+/// `params[0]` the floor index, `params[1]` the level index.
 pub(super) fn finish_tower_level(
     _: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::FinishTowerLevel {
-        floor_index,
-        level_index,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::FinishTowerLevel { floor_index, level_index }) = *event
     else {
         return None;
     };
+
     let [floor, level, ..] = content.params[..] else {
         return None;
     };
+
     let passed = (floor, level) == (i64::from(floor_index), i64::from(level_index));
+
     passed.then_some(Step::Add(1))
 }
 
-/// Official `isLastDungeonFinished` and `isLastDungeonFailed`; never for a quest just started.
+/// Never for a quest just started.
 fn settled_now(cx: &ContentCx, content: &QuestContent, settle: DungeonSettle) -> Option<u32> {
     cx.world.get::<Refreshing>(cx.player)?;
     let dungeon = DungeonId(u32::try_from(*content.params.first()?).ok()?);
@@ -122,6 +123,7 @@ fn settled_now(cx: &ContentCx, content: &QuestContent, settle: DungeonSettle) ->
     }
 
     let book = cx.world.get::<QuestBook>(cx.player)?;
+
     (book.last_dungeon_settle.get(&dungeon) == Some(&settle)).then_some(1)
 }
 
@@ -179,10 +181,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         let entered = QuestTrigger::EnterDungeon { dungeon_id: TEMPLE };
-        let elsewhere = QuestTrigger::EnterScene {
-            scene_id: SceneId(3),
-            kind: Entered::MyWorld,
-        };
+        let elsewhere = QuestTrigger::EnterScene { scene_id: SceneId(3), kind: Entered::MyWorld };
         let finished = QuestTrigger::FinishDungeon { dungeon_id: TEMPLE };
         let mut after = |trigger| {
             crate::trigger(&mut harness.world, player, trigger);
@@ -213,9 +212,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.handlers(TestHandlers::Refuse);
         accept_by_gm(&mut harness, DUNGEON_QUEST);
-        harness.push(QuestOp::Finish {
-            quest: DUNGEON_QUEST,
-        });
+        harness.push(QuestOp::Finish { quest: DUNGEON_QUEST });
         harness.handlers(TestHandlers::Accept);
         settled(&mut harness, TEMPLE, DungeonSettle::Finished);
 
@@ -247,11 +244,7 @@ mod tests {
         let enter = content(QuestContentType::EnterDungeon, &[1001, 20]);
         let finish = content(QuestContentType::FinishDungeon, &[1001, 0]);
         let fail = content(QuestContentType::FailDungeon, &[1001, 0]);
-        let entered = |id| {
-            world(QuestTrigger::EnterDungeon {
-                dungeon_id: DungeonId(id),
-            })
-        };
+        let entered = |id| world(QuestTrigger::EnterDungeon { dungeon_id: DungeonId(id) });
         let finished = world(QuestTrigger::FinishDungeon { dungeon_id: TEMPLE });
         let failed = world(QuestTrigger::FailDungeon { dungeon_id: TEMPLE });
 
@@ -275,9 +268,7 @@ mod tests {
         let daily_naming_another = content(QuestContentType::FinishDailyDungeon, &[1001, 0]);
         let weekly = content(QuestContentType::FinishWeeklyDungeon, &[0, 0]);
         let finished = |dungeon_id| world(QuestTrigger::FinishDungeon { dungeon_id });
-        let failed = world(QuestTrigger::FailDungeon {
-            dungeon_id: DAILY_DUNGEON,
-        });
+        let failed = world(QuestTrigger::FailDungeon { dungeon_id: DAILY_DUNGEON });
 
         let cx = cx(&harness);
         let daily_step = |content, event| finish_daily_dungeon(&cx, content, &event);
@@ -316,11 +307,7 @@ mod tests {
     fn dungeon_open_statue_counts_the_claim_of_its_own_dungeon() {
         let harness = Harness::new();
         let statue = content(QuestContentType::DungeonOpenStatue, &[1001, 0]);
-        let claimed = |id| {
-            world(QuestTrigger::DungeonOpenStatue {
-                dungeon_id: DungeonId(id),
-            })
-        };
+        let claimed = |id| world(QuestTrigger::DungeonOpenStatue { dungeon_id: DungeonId(id) });
         let finished = world(QuestTrigger::FinishDungeon { dungeon_id: TEMPLE });
 
         let cx = cx(&harness);
@@ -336,10 +323,7 @@ mod tests {
         let floor_4_level_3 = content(QuestContentType::FinishTowerLevel, &[4, 3]);
         let floor_only = content(QuestContentType::FinishTowerLevel, &[4]);
         let passed = |floor_index, level_index| {
-            world(QuestTrigger::FinishTowerLevel {
-                floor_index,
-                level_index,
-            })
+            world(QuestTrigger::FinishTowerLevel { floor_index, level_index })
         };
 
         let cx = cx(&harness);
@@ -367,6 +351,7 @@ mod tests {
             cur_dungeon: |_, _| Some(TEMPLE),
             ..WorldReads::default()
         });
+
         assert_eq!(finish_dungeon_now(&cx(&harness), &finish), None);
     }
 

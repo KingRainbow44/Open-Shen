@@ -109,7 +109,9 @@ pub(crate) const TIME_PICK: u32 = 21;
 /// `MONSTER_AFFIX` on `POOL`.
 pub(crate) const MONSTER_PICK: u32 = 58;
 pub(crate) const MONSTER_AFFIX: u32 = 5014;
-/// One tag 2 monster; group 7 has two tag 2 points and a tag 3 one between them.
+/// One tag 2 monster.
+///
+/// Group 7 has two tag 2 points and a tag 3 one between them.
 pub(crate) const POOL: u32 = 15_007;
 pub(crate) const FIRST_POINT: u32 = 50;
 pub(crate) const SECOND_POINT: u32 = 52;
@@ -131,19 +133,23 @@ pub(crate) const ASTER_REWARD: u32 = 9101;
 pub(crate) const ASTER_DROP: DropId = DropId(210_010_000);
 const WEEK_MS: u64 = 7 * 24 * HOUR_MS;
 
-/// A `SEA_LAMP_2_4`, official's Lantern Rite.
+/// A `SEA_LAMP_2_4`, the Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
 pub(crate) const VINTAGE: u32 = 2016;
 /// Stage 1, open on day 1, on group 7.
 pub(crate) const PRESENT: u32 = 1;
 /// Stage 2, open on day 5.
 pub(crate) const LATE_PRESENT: u32 = 2;
-/// Stage 1, on group 7; its reward overflows `OVERFLOW_ITEM`'s stack.
+/// Stage 1, on group 7.
+///
+/// Its reward overflows `OVERFLOW_ITEM`'s stack.
 pub(crate) const FULL_PRESENT: u32 = 3;
 const OVERFLOW_REWARD: RewardId = RewardId(2);
 const OVERFLOW_ITEM: ItemId = ItemId(104_001);
 pub(crate) const LUMINANCE: u32 = 5079;
-/// Stage 1's bundle, on group 7 and `UNLOADED_GROUP`; stage 2's bundle is on no group.
+/// Stage 1's bundle, on group 7 and `UNLOADED_GROUP`.
+///
+/// Stage 2's bundle is on no group.
 const STAGE_BUNDLE: u32 = 50_790_101;
 /// No script holds it, so it never loads.
 pub(crate) const UNLOADED_GROUP: u32 = 9;
@@ -169,12 +175,14 @@ pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const CRYSTAL_LINK: u32 = 5067;
 const AVATAR: AvatarId = AvatarId(10_000_021);
 const AVATAR_WEAPON: ItemId = ItemId(11_301);
-/// A `DIG`; group 7's bundle is `STAGE_BUNDLE`, its hint group placed at `DIG_HINT_POS`.
+/// A `DIG`, group 7's bundle being `STAGE_BUNDLE` and its hint group placed at `DIG_HINT_POS`.
 pub(crate) const DIG: u32 = 5049;
 pub(crate) const DIG_BUNDLE: u32 = STAGE_BUNDLE;
 pub(crate) const DIG_HINT_POS: Vec3 = Vec3::new(10.0, 0.0, 20.0);
 const DIG_HINT_GROUP: GroupId = GroupId(11);
-/// 7.2's hide and seek activity; only its hunter skills carry a gallery index, unlike 7.2.
+/// 7.2's hide and seek activity.
+///
+/// Only its hunter skills carry a gallery index, unlike 7.2.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 pub(crate) const FLEUR_FAIR: u32 = 2003;
 const FLEUR_FAIR_CONDS: [u32; 2] = [2_003_001, 2_003_002];
@@ -225,10 +233,7 @@ const POOLS: &str = "pools = { { pool_id = 15007, monsters = {
     { config_id = 1004002, monster_id = 26050501, tag = 3, pos = { x = 0, y = 0, z = 0 },
       rot = { x = 0, y = 0, z = 0 }, level = 1 } } } }";
 
-const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 const GROUP_8: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -250,6 +255,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             world.resource_mut::<VmInstallers>().0.push(install_probe);
             world.init_resource::<TeamSetUps>();
         });
+
         r.on_intent(|world, intent: SetUpCrystalLinkTeam| {
             world.resource_mut::<TeamSetUps>().0.push(intent)
         });
@@ -265,23 +271,17 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
-/// 069's seam: only the dig bundle's hint group has a place.
+/// The group link's seam: only the dig bundle's hint group has a place.
 fn hint_place(_: &World, group: GroupId) -> Option<(SceneId, Vec3)> {
     (group == DIG_HINT_GROUP).then_some((SCENE, DIG_HINT_POS))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -301,7 +301,6 @@ fn crystal_link_tables() -> CrystalLinkTables {
         open_day: 1,
         ..CrystalLinkLevelRow::default()
     };
-
     CrystalLinkTables {
         levels: ResourceTable::from_rows("crystal link levels", vec![level]).unwrap(),
         ..CrystalLinkTables::default()
@@ -314,16 +313,15 @@ fn activities() -> ActivityTables {
         activity_type: TypeName::Known(NewActivityType::SummerTime28),
         ..NewActivityRow::default()
     };
-    let tip = ActivityPushTipsRow {
-        push_tips_id: PUSH_TIP,
-        activity_id: SUMMER,
-    };
+
+    let tip = ActivityPushTipsRow { push_tips_id: PUSH_TIP, activity_id: SUMMER };
     let region = |id, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
         open_day,
         chest_group_id,
         ..TreasureSeelieRegionRow::default()
     };
+
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
     let signal = SummerTimeFloatSignalRow {
         id: 1,
@@ -333,11 +331,13 @@ fn activities() -> ActivityTables {
         is_transfer_anchor: false,
         relative_order: 1,
     };
+
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
         activity_type: TypeName::Known(activity_type),
         ..NewActivityRow::default()
     };
+
     let activities = vec![
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
@@ -371,6 +371,7 @@ fn activities() -> ActivityTables {
         unlock_time: 0,
         reward_id: CHALLENGE_REWARD,
     };
+
     let level = ActivityMistTrialLevelRow {
         id: 16,
         schedule_id: MIST_TRIAL * 1000 + 1,
@@ -378,6 +379,7 @@ fn activities() -> ActivityTables {
         server_global_value_key: MIST_KEY.to_owned(),
         ..ActivityMistTrialLevelRow::default()
     };
+
     let fungus = FungusRow {
         id: FUNGUS_ID,
         camp_id: 5,
@@ -385,27 +387,27 @@ fn activities() -> ActivityTables {
         config_id: 10_001_026,
         ..FungusRow::default()
     };
+
     let fungus_base = FungusBaseRow {
         activity_id: FUNGUS,
         fungus_fighter_team_num: 4,
         ..FungusBaseRow::default()
     };
+
     let training = FungusTrainingDungeonRow {
         dungeon_id: FUNGUS_TRAINING_DUNGEON,
         point_config_id_list: vec![2001, 2002],
         backup_fungus_num: 1,
         ..FungusTrainingDungeonRow::default()
     };
+
     let hilichurl = FindHilichurlRow {
         activity_id: HILICHURL,
         level_ids: vec![1, 2],
         ..FindHilichurlRow::default()
     };
-    let hilichurl_level = |id, group_id| FindHilichurlLevelRow {
-        id,
-        day_index: id,
-        group_id,
-    };
+
+    let hilichurl_level = |id, group_id| FindHilichurlLevelRow { id, day_index: id, group_id };
     let hilichurl_levels = vec![hilichurl_level(1, GROUP), hilichurl_level(2, GroupId(8))];
     let aster = AsterMidDifficultyRow {
         id: ASTER_DIFFICULTY,
@@ -414,8 +416,10 @@ fn activities() -> ActivityTables {
         resin: 20,
         ..AsterMidDifficultyRow::default()
     };
+
     let mut conds = fleur_fair_conds();
     conds.push(winter_open_cond());
+
     ActivityTables {
         activities: ResourceTable::from_rows("activities", activities).unwrap(),
         aster_mid_difficulties: ResourceTable::from_rows("aster mid", vec![aster]).unwrap(),
@@ -447,7 +451,9 @@ fn activities() -> ActivityTables {
     }
 }
 
-/// Group 7 writes `LEVEL_KEY` by id and `TAGGED_KEY` by its tag 3; only group 8 writes the third.
+/// Group 7 writes `LEVEL_KEY` by id and `TAGGED_KEY` by its tag 3.
+///
+/// Only group 8 writes the third.
 fn exhibition_tables() -> ExhibitionTables {
     let exhibition = |id, series_id, key: &str| PlayerExhibitionRow {
         id,
@@ -459,6 +465,7 @@ fn exhibition_tables() -> ExhibitionTables {
         is_disuse: false,
         param: Vec::new(),
     };
+
     let exhibitions = vec![
         exhibition(11_601_101, 11601, LEVEL_KEY),
         exhibition(11_601_103, 11601, TAGGED_KEY),
@@ -472,6 +479,7 @@ fn exhibition_tables() -> ExhibitionTables {
         open_param,
         refresh_each_time: false,
     };
+
     let series = vec![
         series(11601, ExhibitionSeriesType::Permanent, 0),
         series(11401, ExhibitionSeriesType::Activity, SUMMER),
@@ -484,11 +492,13 @@ fn exhibition_tables() -> ExhibitionTables {
         group_ids,
         group_tags,
     };
+
     let storage = vec![
         storage(202, LEVEL_KEY, vec![GROUP], Vec::new()),
         storage(130, TAGGED_KEY, Vec::new(), vec![3]),
         storage(203, FOREIGN_KEY, vec![GroupId(8)], vec![9]),
     ];
+
     ExhibitionTables::new(exhibitions, series, storage, Vec::new()).unwrap()
 }
 
@@ -518,7 +528,6 @@ fn fleur_fair_sections() -> ResourceTable<FleurFairDungeonRow> {
         section_id,
         ..FleurFairDungeonRow::default()
     };
-
     ResourceTable::from_rows("sections", vec![section(20031, 1), section(20032, 2)]).unwrap()
 }
 
@@ -541,10 +550,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         group_id: GROUP,
         ..TreasureMapBonusRegionRow::default()
     };
-    let solution = BonusTreasureSolutionRow {
-        id: 1,
-        solution: TREASURE_SOLUTION.to_vec(),
-    };
+    let solution = BonusTreasureSolutionRow { id: 1, solution: TREASURE_SOLUTION.to_vec() };
     TreasureMapTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         regions: ResourceTable::from_rows("regions", vec![region]).unwrap(),
@@ -553,7 +559,7 @@ fn treasure_map_tables() -> TreasureMapTables {
     }
 }
 
-/// Official's server cond opening the winter camp's explores and battles from day 1.
+/// The server cond opening the winter camp's explores and battles from day 1.
 fn winter_open_cond() -> ActivityCondRow {
     let open = |action| ActivityCondExec {
         exec_type: TypeName::Known(action),
@@ -581,9 +587,7 @@ fn winter_camp_tables() -> WinterCampTables {
         group_link_id,
         open_day: 1,
         priority: id,
-        drop_groups: vec![WinterCampDropGroup {
-            drop_id: vec![21_801_001],
-        }],
+        drop_groups: vec![WinterCampDropGroup { drop_id: vec![21_801_001] }],
     };
     let battle = WinterCampBattleRow {
         id: 1,
@@ -600,7 +604,7 @@ fn winter_camp_tables() -> WinterCampTables {
     }
 }
 
-/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none); v4 31 names 4.
+/// Defaults hunter 11, 3, 5 (indexes 111, 103, 105) and prey 7, 9, 10 (none), and V4 31 names 4.
 fn hide_and_seek_tables() -> HideAndSeekTables {
     use HideAndSeekCamp::{Hunter, Prey};
     use HideAndSeekSlot::{Common, Skill1, Skill2};
@@ -612,6 +616,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_id: 20_000 + id,
         gallery_ability_group_index: index,
     };
+
     let skills = vec![
         skill(3, Hunter, Skill1, Some(103)),
         skill(5, Hunter, Skill2, Some(105)),
@@ -629,12 +634,14 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_id: 20_004,
         ..skill(31, Hunter, Skill1, None)
     };
+
     let basic = HideAndSeekBasicRow {
         id: 2,
         activity_id: HIDE_AND_SEEK,
         skill_list: vec![3, 5, 7, 9, 10, 11],
         map_list: Vec::new(),
     };
+
     let map = HideAndSeekMapRow {
         id: HIDE_MAP,
         gallery_id: 7055,
@@ -644,6 +651,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         transport_point_list: Vec::new(),
         cond: Vec::new(),
     };
+
     HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),
         skills: ResourceTable::from_rows("skills", skills).unwrap(),
@@ -668,11 +676,8 @@ fn presents() -> Vec<VintagePresentRow> {
 }
 
 fn stages() -> Vec<LuminanceStageRow> {
-    let stage = |stage_id, bundle_id| LuminanceStageRow {
-        stage_id,
-        bundle_id,
-        day_index: stage_id,
-    };
+    let stage =
+        |stage_id, bundle_id| LuminanceStageRow { stage_id, bundle_id, day_index: stage_id };
     vec![stage(1, STAGE_BUNDLE), stage(2, STAGE_BUNDLE + 1)]
 }
 
@@ -697,6 +702,7 @@ fn effigy_tables() -> EffigyTables {
         conditions: vec![TIME_PICK, MONSTER_PICK],
         ..EffigyChallengeRow::default()
     };
+
     let difficulty = EffigyDifficultyRow {
         id: 3,
         challenge_id: EFFIGY_CHALLENGE,
@@ -704,6 +710,7 @@ fn effigy_tables() -> EffigyTables {
         monster_level: 69,
         ..EffigyDifficultyRow::default()
     };
+
     let condition = |id, condition_type, condition_param1, pools: &[u32]| EffigyConditionRow {
         id,
         condition_type,
@@ -711,6 +718,7 @@ fn effigy_tables() -> EffigyTables {
         condition_param2: pools.to_vec(),
         ..EffigyConditionRow::default()
     };
+
     let conditions = vec![
         condition(TIME_PICK, EffigyConditionType::TimeLimit, 300, &[]),
         condition(
@@ -728,12 +736,11 @@ fn effigy_tables() -> EffigyTables {
         challenge_skill_id_list: vec![11],
         ..EffigyV2LevelRow::default()
     };
+
     let difficulties = (1..=4)
-        .map(|id| EffigyV2DifficultyRow {
-            id,
-            ..EffigyV2DifficultyRow::default()
-        })
+        .map(|id| EffigyV2DifficultyRow { id, ..EffigyV2DifficultyRow::default() })
         .collect();
+
     EffigyTables {
         challenges: ResourceTable::from_rows("challenges", vec![challenge]).unwrap(),
         difficulties: ResourceTable::from_rows("difficulties", vec![difficulty]).unwrap(),
@@ -816,44 +823,46 @@ fn pack() -> ResourcePack {
         initial_weapon: AVATAR_WEAPON,
         ..AvatarRow::default()
     };
+
     pack.set_avatar(AvatarTables {
         avatars: ResourceTable::from_rows("avatars", vec![avatar]).unwrap(),
         ..AvatarTables::default()
     });
+
     let material = MaterialRow {
         id: OVERFLOW_ITEM,
         item_type: ItemType::Material,
         stack_limit: 1,
         ..MaterialRow::default()
     };
+
     pack.set_item(ItemTables {
         materials: ResourceTable::from_rows("materials", vec![material]).unwrap(),
         ..ItemTables::default()
     });
-    let weapon = WeaponRow {
-        id: AVATAR_WEAPON,
-        ..WeaponRow::default()
-    };
+
+    let weapon = WeaponRow { id: AVATAR_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: ResourceTable::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_quest(QuestTables::default());
     let reward = RewardRow {
         reward_id: CHALLENGE_REWARD,
         reward_item_list: Vec::new(),
     };
+
     let overflow = RewardRow {
         reward_id: OVERFLOW_REWARD,
-        reward_item_list: vec![ItemCount {
-            item: OVERFLOW_ITEM,
-            count: 2,
-        }],
+        reward_item_list: vec![ItemCount { item: OVERFLOW_ITEM, count: 2 }],
     };
+
     pack.set_drops(DropTables {
         rewards: ResourceTable::from_rows("rewards", vec![reward, overflow]).unwrap(),
         ..DropTables::default()
     });
+
     pack.set_activity(activities());
     pack.set_exploration(exploration_tables());
     pack.set_dungeon(dungeon_tables());
@@ -862,20 +871,24 @@ fn pack() -> ResourcePack {
         gadget_type: "GeneralRewardPoint".to_owned(),
         ..GadgetRow::default()
     };
+
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", vec![camp]).unwrap(),
         ..GadgetTables::default()
     });
+
     let monster = MonsterRow {
         id: POOL_MONSTER,
         monster_type: "MONSTER_BOSS".to_owned(),
         equips: vec![GadgetId(0), GadgetId(0)],
         ..MonsterRow::default()
     };
+
     pack.set_monster(MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![monster]).unwrap(),
         ..MonsterTables::default()
     });
+
     pack.set_npc(NpcTables::default());
     pack.set_watcher(WatcherTables::default());
     let scene = SceneRow {
@@ -883,16 +896,19 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
 fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
     let group = format!("{GROUP_7}function action_call(context, evt)\n{call}\nend\n");
     let controller = format!("function OnTimer(context)\n{call}\nend\n");
+
     [
         ("Scene/3/scene3.lua", SCENE_3.to_owned()),
         ("Scene/3/scene3_block1.lua", BLOCK.to_owned()),
@@ -921,21 +937,18 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded, its `action_call` running `call`; the owner restored, no calendar yet.
+    /// Group 7 loaded, its `action_call` running `call`.
+    ///
+    /// The owner restored, no calendar yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
         let pools = load_monster_pools(&mut startup);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -947,6 +960,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: BEGIN,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -954,6 +968,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -977,6 +992,7 @@ impl Harness {
             group_place: hint_place,
             ..GroupLinkReads::default()
         });
+
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GROUP, GroupOrigin::Block).unwrap();
         let mut harness = Self {
@@ -988,6 +1004,7 @@ impl Harness {
             revision: 0,
             entries: BTreeMap::new(),
         };
+
         harness.settle();
 
         harness
@@ -1047,6 +1064,7 @@ impl Harness {
         let monsters = members.of_kind(MemberKind::Monster);
         let pooled =
             monsters.filter(|(_, monster)| self.world.get::<FromMonsterPool>(*monster).is_some());
+
         pooled
             .map(|(config, monster)| {
                 let affixes = self.world.get::<Monster>(monster).unwrap().affixes.clone();
@@ -1064,7 +1082,7 @@ impl Harness {
         )
     }
 
-    /// Stands the owner in scene 3, as official `Scene::findPlayer` needs.
+    /// Stands the owner in scene 3, as the scene player lookup needs.
     pub fn enter_scene(&mut self) {
         let presence = ScenePresence {
             scene: self.scene,
@@ -1086,6 +1104,7 @@ impl Harness {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
         self.world
             .entity_mut(team)
@@ -1102,14 +1121,12 @@ impl Harness {
         let spec = SpawnSpec {
             scene: self.scene,
             category: EntityCategory::Avatar,
-            transform: Transform {
-                pos,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos, rot: Vec3::ZERO },
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
 
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
@@ -1176,10 +1193,7 @@ impl Harness {
 
     /// Raises `EVENT_LUA_NOTIFY` on group 7 from the owner and returns what it recorded.
     pub fn call(&mut self) -> Vec<String> {
-        let evt = ScriptEvent {
-            uid: Some(OWNER),
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { uid: Some(OWNER), ..ScriptEvent::default() };
         let event = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(self.group), evt);
         raise(&mut self.world, event);
         self.settle();
@@ -1187,7 +1201,7 @@ impl Harness {
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
     }
 
-    /// Runs `call` as a gadget controller's `OnTimer`, a frame with no group, as official's timer.
+    /// Runs `call` as a gadget controller's `OnTimer`, a frame with no group.
     pub fn call_without_group(&mut self) -> Vec<String> {
         let gadget = self.world.spawn_empty().id();
         let call = GadgetCall {
@@ -1197,6 +1211,7 @@ impl Harness {
             uid: None,
             controller: "probe".into(),
         };
+
         assert!(call_gadget(&mut self.world, &call, "OnTimer", &[]).unwrap());
         self.settle();
 
@@ -1206,6 +1221,7 @@ impl Harness {
     pub fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
         let sent = self.world.resource_mut::<Outbox>().take();
         let packets = sent.into_iter().map(|outbound| outbound.packet);
+
         packets
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()

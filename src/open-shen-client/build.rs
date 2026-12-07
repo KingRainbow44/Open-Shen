@@ -43,6 +43,7 @@ fn forward_astrolabe_exports(out_dir: &Path) {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+
     // Only the MSVC linker takes `/EXPORT`; a gnu `openshen.dll` would forward nothing.
     assert_eq!(
         env::var("CARGO_CFG_TARGET_ENV").as_deref(),
@@ -68,6 +69,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
         (false, true) => der,
         (false, false) => panic!("no {stem}.pem or {stem}.der in {}", dir.display()),
     };
+
     let bytes = fs::read(&path).unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     let key = if bytes.starts_with(b"-----BEGIN") {
         let text = std::str::from_utf8(&bytes).expect("a PEM file is ASCII");
@@ -79,6 +81,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
             .ok()
             .or_else(|| PrivateKey::from_pkcs1_der(&bytes).ok())
     };
+
     key.unwrap_or_else(|| {
         panic!(
             "{} is not a PKCS#8 or PKCS#1 RSA private key",
@@ -91,6 +94,7 @@ fn public_half(dir: &Path, stem: &str) -> PublicKey {
 fn sdk_key_xml(key: &PublicKey) -> String {
     let exponent = STANDARD.encode(key.e_bytes());
     let modulus = STANDARD.encode(key.n_bytes());
+
     format!(
         "<RSAKeyValue><Exponent>{exponent}</Exponent><Modulus>{modulus}</Modulus></RSAKeyValue>"
     )

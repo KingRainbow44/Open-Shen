@@ -27,7 +27,7 @@ use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle, settle_with};
 
-/// On the dungeon's scene entity; one per dungeon scene per world.
+/// On the dungeon's scene entity, one per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
 pub struct DungeonScene {
     pub def: DungeonDef,
@@ -37,49 +37,51 @@ pub struct DungeonScene {
     pub started_ms: Option<u64>,
     pub pass: PassTracker,
     pub revive: BTreeMap<Uid, ReviveState>,
-    /// Entry order; a player drops out on quitting or leaving the scene.
+    /// Entry order, a player dropping out on quitting or leaving the scene.
     pub players: Vec<Uid>,
     /// Where `quit` returns to, kept for a restart.
     pub entry_point: Option<(SceneId, PointId)>,
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
-    /// Unix seconds of each list's newest activation, official's stamps; a save keeps neither.
+    /// Unix seconds of each list's newest activation.
+    ///
+    /// A save keeps neither.
     pub way_stamp: u64,
     pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
-    /// Official `isMpDungeonMode`: the creating candidate team chose avatars for more than one.
+    /// The creating candidate team chose avatars for more than one.
     pub multi_player: bool,
-    /// Official `transaction_`, made at create; a reset keeps it.
+    /// Made at create and kept by a reset.
     pub transaction: String,
-    /// The creating plan's players, official `team_uid_set_`; nobody drops out of it.
+    /// The creating plan's players, none of whom drop out of it.
     pub team: BTreeSet<Uid>,
-    /// Official `is_reset_ban_`: a reset blocks way points, client and script, until the next arrival.
+    /// A reset blocks way points, client and script, until the next arrival.
     pub reset_ban: bool,
     pub tower_time: TowerTime,
     pub challenge_left_times: ChallengeLeftTimes,
-    /// Official `level_config_id_map_` by base `DungeonDataType`: the ids whose configs were added.
+    /// The ids whose configs were added.
     pub level_config_ids: BTreeMap<u32, u32>,
-    /// Not official: the dungeon `enter_from` left, which every quit re-enters.
+    /// The dungeon `enter_from` left, which every quit re-enters.
     pub quit_to: Option<DungeonId>,
-    /// Official `is_mark_reset_`: this persistent instance is not stored; a restart clears it.
+    /// This persistent instance is not stored, so a restart clears it.
     pub mark_reset: bool,
 }
 
-/// Official `challenge_left_time_map_`: seconds left at each timed challenge's finish.
+/// Seconds left at each timed challenge's finish.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChallengeLeftTimes(pub BTreeMap<(GroupId, u32), u32>);
 
 impl ChallengeLeftTimes {
-    /// Official `getChallengeLeftTime`: the least over the groups, none when none finished.
+    /// The least over the groups, none when none finished.
     pub fn least(&self, index: u32) -> Option<u32> {
         let times = self.0.iter().filter(|((_, held), _)| *held == index);
         times.map(|(_, left)| *left).min()
     }
 }
 
-/// Scene clock ms; 0 is unset, as official.
+/// Scene clock ms, 0 when unset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TowerTime {
     pub last_ms: u64,
@@ -91,7 +93,7 @@ pub enum DungeonPhase {
     Created,
     Running,
     Settled(DungeonOutcome),
-    /// The settle's outcome stays: official `quitToOtherScene` reads it for `passJumpDungeon`.
+    /// The settle's outcome stays, so a pass jump out of the scene can read it.
     Closing(DungeonOutcome),
 }
 
@@ -131,10 +133,11 @@ impl DungeonScene {
     }
 }
 
-/// Official `createTransaction`; the counter is process-wide, as official's static.
+/// The counter is process-wide.
 fn transaction(dungeon_id: DungeonId, owner: Uid, now_s: u64) -> String {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+
     transaction_text(dungeon_id, owner, now_s, counter)
 }
 
@@ -148,7 +151,7 @@ pub fn dungeon_of(world: &World, player: Entity) -> Option<Entity> {
     world.get::<DungeonScene>(scene).map(|_| scene)
 }
 
-/// 041's `InfoHooks::dungeon_id`, official `DungeonScene::getDungeonId`.
+/// The dungeon id for `InfoHooks::dungeon_id`.
 pub(crate) fn scene_dungeon_id(world: &World, scene: Entity) -> Option<DungeonId> {
     Some(world.get::<DungeonScene>(scene)?.def.id)
 }
@@ -159,7 +162,9 @@ pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Fresh or stored persistent groups; a dynamic level dungeon's at the world level it was made at.
+/// Fresh or stored persistent groups.
+///
+/// A dynamic level dungeon's at the world level it was made at.
 pub(crate) fn create(
     world: &mut World,
     scene: Entity,
@@ -171,8 +176,9 @@ pub(crate) fn create(
         let level = owner_world_level(world);
         world.entity_mut(scene).insert(DungeonWorldLevel(level));
     }
+
     debug!("dungeon {} created by {creator}", def.id);
-    // Official `DungeonScene` adds the row's `levelRevise` to every group member's level.
+    // The row's `levelRevise` is added to every group member's level.
     let revise = SceneReviseLevel(def.level_revise);
     let owner = world.resource::<WorldOwner>().uid;
     let now_s = world.resource::<WallClock>().now().0 / 1000;
@@ -187,7 +193,7 @@ pub(crate) fn create(
     persistent::restore(world, scene);
 }
 
-/// Official `getCreatedWorldLevel`: the world's level, which is its owner's.
+/// The world's level, which is its owner's.
 fn owner_world_level(world: &World) -> u32 {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -202,17 +208,20 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     let Some(old) = world.get::<DungeonScene>(scene).cloned() else {
         return;
     };
+
     for timer in [old.timers.time_limit, old.timers.countdown]
         .into_iter()
         .flatten()
     {
         cancel(world, timer);
     }
+
     for uid in &old.players {
         if let Some(player) = world.resource::<PlayerIndex>().get(*uid) {
             revive_dead_avatars(world, player);
         }
     }
+
     reset_instance_groups(world, scene);
     reset_instance_forces(world, scene);
 
@@ -229,20 +238,24 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     start(world, scene);
 }
 
-/// Every arrival lifts the reset ban and gets the revise level; a closing one leaves.
+/// Every arrival lifts the reset ban and gets the revise level, and a closing one leaves.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
     };
+
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+
     instance.reset_ban = false;
     let phase = instance.phase;
     if finished.reason == TransferReason::DungeonEnter {
         keep_return_location(world, finished.uid);
     }
+
     notify_revise_level(world, scene, finished.uid);
+
     if matches!(phase, DungeonPhase::Closing(_)) {
         send_out(world, finished.uid);
     }
@@ -268,12 +281,13 @@ fn keep_return_location(world: &mut World, uid: Uid) {
     }
 }
 
-/// Official sets `start_time_` at the instance's creation and on a reset; it notifies nothing.
+/// Starts the clock at the instance's creation and on a reset, notifying nothing.
 pub(crate) fn start(world: &mut World, scene: Entity) {
     let now = scene_ms(world, scene);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+
     instance.phase = DungeonPhase::Running;
     instance.started_ms = Some(now);
     let limit = instance.pass.time_limit();
@@ -286,11 +300,12 @@ pub(crate) fn start(world: &mut World, scene: Entity) {
     if let Some(seconds) = limit {
         schedule_time_limit(world, scene, seconds, 0);
     }
+
     debug!("dungeon {} started", started.dungeon_id);
     emit(world, started);
 }
 
-/// Official `onTimer` fails the run once the elapsed seconds pass `limit_s`, so one later.
+/// Arms the run's time limit, firing one second late: the run fails once elapsed passes `limit_s`.
 pub(crate) fn schedule_time_limit(world: &mut World, scene: Entity, limit_s: u32, elapsed_ms: u64) {
     let fire_s = u64::from(limit_s) + 1;
     let delay_ms = (fire_s * 1000).saturating_sub(elapsed_ms);
@@ -323,9 +338,11 @@ pub fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+
     if instance.phase != DungeonPhase::Running {
         return;
     }
+
     match instance.pass.apply(input) {
         PassState::Pending => {}
         PassState::Passed => settle(world, scene, DungeonOutcome::Success),
@@ -344,17 +361,21 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let Some(mut instance) = world.get_mut::<DungeonScene>(died.scene) else {
         return;
     };
+
     let counted = instance.phase == DungeonPhase::Running;
     if counted {
         instance.kills += 1;
     }
+
     if counted && instance.def.play == PlayType::FoggyMaze {
         notify_kills(world, died.scene);
     }
+
     let input = PassInput::MonsterKilled {
         monster: died.monster_id,
         monster_type: died.kind.code(),
     };
+
     apply_input(world, died.scene, &input);
 }
 
@@ -368,19 +389,17 @@ pub(crate) fn on_group_monsters_cleared(world: &mut World, cleared: &GroupMonste
 pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
     if let Some(scene) = scene_entity(world, finished.scene_id) {
         record_left_time(world, scene, finished);
-        let input = PassInput::ChallengeFinished {
-            index: finished.index,
-            result: finished.result,
-        };
+        let input = PassInput::ChallengeFinished { index: finished.index, result: finished.result };
         apply_input(world, scene, &input);
     }
 }
 
-/// Official only records a challenge whose conditions keep a time limit.
+/// Only a challenge whose conditions keep a time limit is recorded.
 fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinished) {
     if finished.left_time_s == 0 {
         return;
     }
+
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
@@ -392,7 +411,9 @@ fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinish
         .insert(key, finished.left_time_s);
 }
 
-/// A logout or a move away without `quit`; the scene itself goes with its last player.
+/// A logout or a move away without `quit`.
+///
+/// The scene itself goes with its last player.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     // Left a retired instance of the scene it heads into: the fresh one keeps the player.
     let heading_back = world
@@ -403,15 +424,17 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     if heading_back {
         return;
     }
+
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
+
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.players.retain(|uid| *uid != left.uid);
     }
 }
 
-/// 039's despawning hook: official `playerLeave` cancels a run its last player leaves.
+/// Cancels a run its last player leaves.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let running = world
         .get::<DungeonScene>(scene)
@@ -598,10 +621,9 @@ mod tests {
             cur_scene: Some(DUNGEON_SCENE),
             ..SavedPresence::default()
         };
+
         harness.world.entity_mut(player).insert(saved);
-        let relogin = LoginEnter {
-            kind: LoginEnterKind::Relogin,
-        };
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
 
         begin_login_enter(&mut harness.world, player, relogin).unwrap();
         harness.settle();
@@ -648,9 +670,7 @@ mod tests {
         harness.enter(OWNER, FIGHT);
         pass(&mut harness, OWNER);
         let player = harness.player(OWNER);
-        let born = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let born = TransferDest::Born { scene_id: DUNGEON_SCENE };
         begin_transfer(
             &mut harness.world,
             player,

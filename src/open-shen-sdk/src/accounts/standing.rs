@@ -26,22 +26,28 @@ impl BanUntil {
     }
 }
 
-/// A ban whose time has passed reads as `Active`; deletion wins over a ban.
+/// A ban whose time has passed reads as `Active`.
+///
+/// Deletion wins over a ban.
 pub(crate) fn standing(row: &AccountRow, now: UnixMillis) -> Standing {
     if row.deleted_at.is_some() {
         let purge_after = row.purge_after.unwrap_or_default();
         return Standing::Deleted { purge_after };
     }
+
     let until = match row.banned_until {
         Some(BAN_PERMANENT) => BanUntil::Permanent,
         Some(at) if at > now => BanUntil::At(at),
         _ => return Standing::Active,
     };
     let reason = row.ban_reason.clone().unwrap_or_default();
+
     Standing::Banned { until, reason }
 }
 
-/// Whether `row` still carries `change`; another sdk may undo a ban or delete before our read.
+/// Whether `row` still carries `change`.
+///
+/// Another sdk may undo a ban or delete before our read.
 pub(crate) fn still_shows(row: &AccountRow, change: AccountChange, now: UnixMillis) -> bool {
     match change {
         AccountChange::Permissions => true,
@@ -119,9 +125,7 @@ mod tests {
         };
         assert_eq!(
             standing(&account, UnixMillis(15)),
-            Standing::Deleted {
-                purge_after: UnixMillis(20)
-            }
+            Standing::Deleted { purge_after: UnixMillis(20) }
         );
     }
 
@@ -140,10 +144,7 @@ mod tests {
         ));
         assert!(!still_shows(&banned(now), AccountChange::Banned, now));
         assert!(!still_shows(&row(), AccountChange::Banned, now));
-        let deleted = AccountRow {
-            deleted_at: Some(UnixMillis(10)),
-            ..row()
-        };
+        let deleted = AccountRow { deleted_at: Some(UnixMillis(10)), ..row() };
         assert!(still_shows(&deleted, AccountChange::Deleted, now));
         assert!(!still_shows(&row(), AccountChange::Deleted, now));
         assert!(still_shows(&row(), AccountChange::Permissions, now));

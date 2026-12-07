@@ -16,12 +16,14 @@ pub enum NameKind {
     Avatar,
     Quest,
     Scene,
-    /// A kind a newer pack added; its rows are dropped when the index is built.
+    /// A kind a newer pack added. Its rows are dropped when the index is built.
     #[serde(other)]
     Unknown,
 }
 
-/// The text map languages of the 7.2 client; the file suffix is the upper-case name.
+/// The text map languages of the 7.2 client.
+///
+/// The file suffix is the upper-case name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Lang {
     Chs,
@@ -88,7 +90,9 @@ pub enum NameMatch {
     None,
 }
 
-/// One entry of `Index/Names/<LANG>.json`; an id can carry several names.
+/// One entry of `Index/Names/<LANG>.json`.
+///
+/// An id can carry several names.
 #[derive(Debug, Deserialize)]
 pub struct NameRow {
     pub kind: NameKind,
@@ -101,7 +105,9 @@ pub struct NameIndex {
     by_lang: BTreeMap<Lang, LangNames>,
 }
 
-/// `entries` sorted by normalised name, then id; `by_id` indexes them by kind, id, then name.
+/// `entries` sorted by normalised name, then id.
+///
+/// `by_id` indexes them by kind, id, then name.
 #[derive(Debug)]
 struct LangNames {
     entries: Box<[NameEntry]>,
@@ -125,7 +131,9 @@ impl NameIndex {
         Self { by_lang }
     }
 
-    /// Reads every `Index/Names/<LANG>.json` present; a missing language is not an error.
+    /// Reads every `Index/Names/<LANG>.json` present.
+    ///
+    /// A missing language is not an error.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut languages = BTreeMap::new();
         let mut errors = Vec::new();
@@ -134,6 +142,7 @@ impl NameIndex {
             if !pack.exists(&path) {
                 continue;
             }
+
             match read_json::<Vec<NameRow>>(pack, &path) {
                 Ok(rows) => {
                     let unknown = rows.iter().filter(|r| r.kind == NameKind::Unknown).count();
@@ -145,9 +154,11 @@ impl NameIndex {
                 Err(error) => errors.push(error),
             }
         }
+
         if languages.is_empty() && errors.is_empty() {
             warn!("Index/Names: no language files, every name lookup finds nothing");
         }
+
         if errors.is_empty() {
             Ok(Self::from_rows(languages))
         } else {
@@ -160,10 +171,13 @@ impl NameIndex {
         let Some(names) = self.by_lang.get(&lang) else {
             return NameMatch::None;
         };
+
         let entries = &names.entries;
+
         if key.is_empty() {
             return NameMatch::None;
         }
+
         let start = entries.partition_point(|entry| *entry.key < *key);
         let candidates = &entries[start..];
         let exact = candidates.iter().take_while(|entry| *entry.key == *key);
@@ -171,6 +185,7 @@ impl NameIndex {
         if found != NameMatch::None {
             return found;
         }
+
         fits(
             kind,
             candidates
@@ -179,13 +194,14 @@ impl NameIndex {
         )
     }
 
-    /// The id's least name in `lang` by plain string order; never another language's.
+    /// The id's least name in `lang` by plain string order. Never another language's.
     pub fn name(&self, kind: NameKind, lang: Lang, id: u32) -> Option<&str> {
         let names = self.by_lang.get(&lang)?;
         let at = names
             .by_id
             .partition_point(|&index| names.entries[index].id_key() < (kind, id));
         let entry = &names.entries[*names.by_id.get(at)?];
+
         (entry.id_key() == (kind, id)).then_some(&*entry.name)
     }
 
@@ -215,15 +231,14 @@ impl LangNames {
             })
             .collect();
         entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
+
         let mut by_id: Vec<usize> = (0..entries.len()).collect();
         by_id.sort_by(|&a, &b| {
             let (a, b) = (&entries[a], &entries[b]);
             (a.id_key(), &a.name).cmp(&(b.id_key(), &b.name))
         });
-        Self {
-            entries: entries.into(),
-            by_id: by_id.into(),
-        }
+
+        Self { entries: entries.into(), by_id: by_id.into() }
     }
 }
 
@@ -246,6 +261,7 @@ fn fits<'a>(kind: NameKind, entries: impl Iterator<Item = &'a NameEntry>) -> Nam
         .map(|entry| (entry.id, entry.name.to_string()))
         .collect();
     fits.sort();
+
     match fits.as_slice() {
         [] => NameMatch::None,
         [(id, _), ..] if fits.iter().all(|(other, _)| other == id) => NameMatch::One(*id),
@@ -261,11 +277,7 @@ mod tests {
     use crate::config::ResourcesConfig;
 
     fn row(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        }
+        NameRow { kind, id, name: name.to_owned() }
     }
 
     fn english(rows: Vec<NameRow>) -> NameIndex {
@@ -463,9 +475,11 @@ mod tests {
                 row(NameKind::Avatar, 6, "Lumine"),
             ]
         };
+
         let forward = english(rows());
         let mut reversed = rows();
         reversed.reverse();
+
         let reversed = english(reversed);
 
         for index in [&forward, &reversed] {

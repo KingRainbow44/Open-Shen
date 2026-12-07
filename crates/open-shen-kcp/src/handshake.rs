@@ -2,7 +2,9 @@ use crate::server::{Conv, Token};
 
 pub const HANDSHAKE_LEN: usize = 20;
 
-/// What the client sends in a connect's data word; `Establish` echoes it back.
+/// What the client sends in a connect's data word.
+///
+/// `Establish` echoes it back.
 pub const CONNECT_DATA: u32 = 1_234_567_890;
 
 const CONNECT_MAGIC: (u32, u32) = (0x0000_00ff, 0xffff_ffff);
@@ -24,7 +26,9 @@ impl Handshake {
         for (word, chunk) in words.iter_mut().zip(bytes.as_chunks::<4>().0) {
             *word = u32::from_be_bytes(*chunk);
         }
+
         let [head, conv, token, data, tail] = words;
+
         Some(match (head, tail) {
             CONNECT_MAGIC => Self::Connect { token, data },
             ESTABLISH_MAGIC => Self::Establish {
@@ -32,11 +36,7 @@ impl Handshake {
                 token: Token::new(token)?,
                 data,
             },
-            DISCONNECT_MAGIC => Self::Disconnect {
-                conv,
-                token,
-                code: data,
-            },
+            DISCONNECT_MAGIC => Self::Disconnect { conv, token, code: data },
             _ => return None,
         })
     }
@@ -49,10 +49,12 @@ impl Handshake {
             }
             Self::Disconnect { conv, token, code } => (DISCONNECT_MAGIC, conv, token, code),
         };
+
         let mut bytes = [0; HANDSHAKE_LEN];
         for (index, word) in [head, conv, token, data, tail].into_iter().enumerate() {
             bytes[index * 4..][..4].copy_from_slice(&word.to_be_bytes());
         }
+
         bytes
     }
 }
@@ -78,10 +80,7 @@ mod tests {
 
     #[test]
     fn connect_frame_golden_bytes_decode() {
-        let connect = Handshake::Connect {
-            token: 0,
-            data: CONNECT_DATA,
-        };
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
         assert_eq!(Handshake::decode(&CONNECT), Some(connect));
         assert_eq!(connect.encode(), CONNECT);
     }

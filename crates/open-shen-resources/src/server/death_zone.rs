@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// Official `ConfigDeathZone`: `{"id": 330101, "isDefaultOpen": true, "groupList": [133301142]}`.
+/// `{"id": 330101, "isDefaultOpen": true, "groupList": [133301142]}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DeathZoneConfig {
@@ -17,7 +17,7 @@ pub struct DeathZoneConfig {
     pub level: u32,
     #[serde(default)]
     pub group_list: Vec<GroupId>,
-    /// The polygons 069's seam walks to tell a player the zone it stands in.
+    /// The polygons the seam walks to tell a player the zone it stands in.
     #[serde(default)]
     pub polygon_list: Vec<u32>,
 }
@@ -30,7 +30,7 @@ impl Row for DeathZoneConfig {
     }
 }
 
-/// Official `rewriteDeathZoneConfig` refuses a group two zones list, so a script finds one zone.
+/// A group two zones list is refused, so a script finds one zone.
 pub(crate) fn check_death_zones(
     path: &str,
     rows: Vec<DeathZoneConfig>,
@@ -41,8 +41,10 @@ pub(crate) fn check_death_zones(
             let Some(first) = zone_of_group.insert(group.0, zone.id) else {
                 continue;
             };
+
             let message = format!("group {} is in zones {first} and {}", group.0, zone.id);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
     }

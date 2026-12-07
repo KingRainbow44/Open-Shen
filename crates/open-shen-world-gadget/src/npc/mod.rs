@@ -15,12 +15,16 @@ use open_shen_world_scene::ids::InScene;
 use crate::error::SpawnError;
 use crate::gadget::BORN;
 
-/// NPCs never die; a group removes them silently.
+/// NPCs never die.
+///
+/// A group removes them silently.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Npc {
     pub npc_id: NpcId,
     pub block_id: BlockId,
-    /// 0 for a group NPC; a quest's create request names its parent.
+    /// 0 for a group NPC.
+    ///
+    /// A quest's create request names its parent.
     pub parent_quest: MainQuestId,
 }
 
@@ -39,26 +43,27 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
     if !data.npc().npcs.contains(spawn.npc_id) {
         return Err(SpawnError::UnknownNpc(spawn.npc_id));
     }
+
     let npc = Npc {
         npc_id: spawn.npc_id,
         block_id: spawn.block_id,
         parent_quest: spawn.parent_quest,
     };
+
     let entity = match spawn.entity {
         Some(entity) => world.entity_mut(entity).insert(npc).id(),
         None => world.spawn(npc).id(),
     };
+
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Npc,
-        transform: Transform {
-            pos: spawn.pos,
-            rot: spawn.rot,
-        },
+        transform: Transform { pos: spawn.pos, rot: spawn.rot },
         visibility: Visibility::Range(VisionLevel::Normal),
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     match spawn_entities(world, vec![(Some(entity), spec)], BORN) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
@@ -67,6 +72,7 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
             } else {
                 world.entity_mut(entity).remove::<Npc>();
             }
+
             Err(error.into())
         }
     }
@@ -90,10 +96,11 @@ pub(crate) fn build_member(
         block_id,
         parent_quest: MainQuestId(0),
     };
+
     Ok(spawn_npc(world, spawn)?)
 }
 
-/// 039's `InfoHooks::entity`: the NPC member of appear notifies.
+/// Runs after the gadget's own info: the NPC member of appear notifies.
 pub(crate) fn scene_npc_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(npc) = world.get::<Npc>(entity) else {
         return;
@@ -108,7 +115,7 @@ pub(crate) fn scene_npc_info(world: &World, entity: Entity, info: &mut SceneEnti
     info.entity = Some(scene_entity_info::Entity::Npc(npc_info));
 }
 
-/// 0 outside a room scene, as official `Entity::getRoomId` for a scene that has no rooms.
+/// The room of an entity, 0 outside a room scene.
 fn room_of(world: &World, entity: Entity) -> u32 {
     let placement = world
         .get::<InScene>(entity)
@@ -140,6 +147,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let npc = harness.npc(group, 1).expect("spawned by the builder");
+
         (harness, group, npc)
     }
 
@@ -164,6 +172,7 @@ mod tests {
             block_id: 1,
             ..SceneNpcInfo::default()
         };
+
         assert_eq!(info.entity, Some(scene_entity_info::Entity::Npc(expected)));
     }
 
@@ -181,6 +190,7 @@ mod tests {
             block_id: BlockId(1),
             parent_quest: MainQuestId(0),
         };
+
         let error = spawn_npc(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownNpc(NpcId(9))));
         assert_eq!(harness.world.entities().len(), before);
@@ -199,6 +209,7 @@ mod tests {
             block_id: BlockId(0),
             parent_quest: MainQuestId(355),
         };
+
         let npc = spawn_npc(&mut harness.world, spawn).unwrap();
         move_room(&mut harness.world, npc, 2);
 
@@ -210,6 +221,7 @@ mod tests {
             parent_quest_id: 355,
             ..SceneNpcInfo::default()
         };
+
         assert_eq!(info.entity, Some(scene_entity_info::Entity::Npc(expected)));
     }
 

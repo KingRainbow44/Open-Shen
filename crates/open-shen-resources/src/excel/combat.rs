@@ -5,7 +5,9 @@ use serde::Deserialize;
 use crate::binout::ability::action::SystemValueType;
 use crate::error::PackError;
 
-/// One level difference, attacker minus defender; the player flags say which sides it covers.
+/// One level difference, attacker minus defender.
+///
+/// The player flags say which sides it covers.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LevelSuppressRow {
@@ -15,7 +17,9 @@ pub struct LevelSuppressRow {
     pub level_suppress_damage_co: f32,
 }
 
-/// `LevelSuppressExcelConfigData` by `level`; a level twice fails the table.
+/// `LevelSuppressExcelConfigData` by `level`.
+///
+/// A level twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct LevelSuppress(HashMap<i32, LevelSuppressRow>);
 
@@ -32,6 +36,7 @@ impl LevelSuppress {
             }
             by_level.insert(suppress.level, suppress);
         }
+
         Ok(Self(by_level))
     }
 
@@ -56,7 +61,9 @@ pub struct AttackAttenuationRow {
     pub damage_sequence: Vec<f32>,
 }
 
-/// `AttackAttenuationExcelConfigData` by `group`; a group twice fails the table.
+/// `AttackAttenuationExcelConfigData` by `group`.
+///
+/// A group twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct AttackAttenuations(HashMap<String, Vec<f32>>);
 
@@ -73,10 +80,11 @@ impl AttackAttenuations {
             }
             groups.insert(attenuation.group, attenuation.damage_sequence);
         }
+
         Ok(Self(groups))
     }
 
-    /// Official `getDamageAttenuation`: the sequence at `attack_count`, its last past the end.
+    /// The sequence at `attack_count`, its last past the end.
     pub fn damage(&self, group: &str, attack_count: u32) -> f32 {
         let Some(sequence) = self.0.get(group).filter(|sequence| !sequence.is_empty()) else {
             return 1.0;
@@ -87,7 +95,9 @@ impl AttackAttenuations {
     }
 }
 
-/// One level's reaction and shield coefficients; `crashCo` is not read.
+/// One level's reaction and shield coefficients.
+///
+/// `crashCo` is not read.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ElementCoeffRow {
@@ -98,7 +108,7 @@ pub struct ElementCoeffRow {
 }
 
 impl ElementCoeffRow {
-    /// Official `setSystemValueToOverrideMapHandler`'s value; `None` writes 0 as official does.
+    /// `None` writes 0.
     pub fn system_value(&self, value_type: SystemValueType, mastery_add_hurt: f32) -> f32 {
         match value_type {
             SystemValueType::None => 0.0,
@@ -112,7 +122,9 @@ impl ElementCoeffRow {
     }
 }
 
-/// `ElementCoeffExcelConfigData` by `level`; a level twice fails the table.
+/// `ElementCoeffExcelConfigData` by `level`.
+///
+/// A level twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct ElementCoeffs(HashMap<u32, ElementCoeffRow>);
 
@@ -129,6 +141,7 @@ impl ElementCoeffs {
             }
             by_level.insert(coeff.level, coeff);
         }
+
         Ok(Self(by_level))
     }
 
@@ -154,6 +167,7 @@ mod tests {
         assert_eq!(table.get(0).unwrap().element_level_co, 17.165606);
         assert_eq!(table.get(90).unwrap().player_element_level_co, 1446.85);
         assert!(table.get(91).is_none());
+
         let twice = serde_json::from_str(r#"[{ "level": 2 }, { "level": 2 }]"#).unwrap();
         assert!(ElementCoeffs::from_rows("coeff.json", twice).is_err());
     }
@@ -180,6 +194,7 @@ mod tests {
             row.system_value(SystemValueType::PlayerShieldLevelCo, 0.5),
             1851.0
         );
+
         let mastery = SystemValueType::PlayerElementLevelCoWithMastery;
         assert_eq!(row.system_value(mastery, 0.5), 2169.0);
     }
@@ -194,6 +209,7 @@ mod tests {
         let table = LevelSuppress::from_rows("suppress.json", rows).unwrap();
 
         assert_eq!(table.get(0).unwrap().level_suppress_damage_co, 1.0);
+
         let low = table.get(-10).unwrap();
         assert!(low.is_attacker_player && !low.is_defenser_player);
         assert!(table.get(3).is_none());

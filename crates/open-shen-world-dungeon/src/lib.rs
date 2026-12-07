@@ -57,11 +57,7 @@ pub use tower::{
     add_buff, count_time, enter_level, outcome, set_up_team, star_met, surrender,
 };
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-dungeon",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-dungeon", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);

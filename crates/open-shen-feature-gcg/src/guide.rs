@@ -6,20 +6,22 @@ use open_shen_resources::{GcgTables, QuestContentType, SubQuestRow};
 
 use crate::model::GameId;
 
-/// The group a quest's `GCG_GUIDE_PROGRESS` step counts; official reads a server-only quest list.
+/// The group a quest's `GCG_GUIDE_PROGRESS` step counts.
 pub(crate) fn group_of_quest(quest: &SubQuestRow) -> Option<u32> {
     let mut steps = quest.finish_cond.iter();
     let step = steps.find(|step| step.kind.known() == Some(QuestContentType::GcgGuideProgress))?;
+
     u32::try_from(*step.params.first()?).ok()
 }
 
 pub(crate) fn group_of_level(tables: &GcgTables, level: GameId) -> Option<u32> {
     let mut groups = tables.game_groups.iter();
     let group = groups.find(|group| group.level_list.contains(&level.0))?;
+
     Some(group.id)
 }
 
-/// Official `getGuideLevel`: the group's first level not yet won, none once every one is.
+/// The group's first level not yet won, none once every one is.
 pub(crate) fn current_level(
     progress: &BTreeMap<u32, u32>,
     tables: &GcgTables,
@@ -28,10 +30,11 @@ pub(crate) fn current_level(
     let levels = &tables.game_groups.get(group)?.level_list;
     let place = progress.get(&group).copied().unwrap_or(0);
     let level = levels.get(usize::try_from(place).ok()?)?;
+
     Some(GameId(*level))
 }
 
-/// Official `onGuideLevelSettle`: only a win of the group's current level moves it on.
+/// Only a win of the group's current level moves it on.
 pub(crate) fn on_settle(
     progress: &mut BTreeMap<u32, u32>,
     tables: &GcgTables,
@@ -45,6 +48,7 @@ pub(crate) fn on_settle(
     let Some(group) = group_of_level(tables, level) else {
         return;
     };
+
     if current_level(progress, tables, group) == Some(level) {
         *progress.entry(group).or_default() += 1;
     }

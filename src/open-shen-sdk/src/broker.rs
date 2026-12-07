@@ -82,7 +82,9 @@ type Allowed<Q> = fn(&Sender, &Q) -> bool;
 #[error("an sdk broker listener stopped before shutdown")]
 pub struct ListenerEnded;
 
-/// The reply retcode for a `G.sdk.*` rpc; `None` is `FailStatus::Internal`.
+/// The reply retcode for a `G.sdk.*` rpc.
+///
+/// `None` is `FailStatus::Internal`.
 pub fn retcode(error: &AccountError) -> Option<Retcode> {
     let code = match error {
         AccountError::Store(_) | AccountError::Hash(_) => return None,
@@ -94,7 +96,9 @@ pub fn retcode(error: &AccountError) -> Option<Retcode> {
     Some(code)
 }
 
-/// Subscribes every `G.sdk.*` rpc; the future serves until `shutdown` and the in-flight rpcs end.
+/// Subscribes every `G.sdk.*` rpc.
+///
+/// The future serves until `shutdown` and the in-flight rpcs end.
 pub async fn serve(
     broker: &Broker,
     services: Sdk,
@@ -110,100 +114,16 @@ pub async fn serve(
         broker: broker.clone(),
         setting_writes: Mutex::new(()),
     });
+
     let mut listeners = Listeners {
         shared,
         shutdown: shutdown.clone(),
         tasks: JoinSet::new(),
         permits: Arc::new(Semaphore::new(max_in_flight)),
     };
-    listeners
-        .add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
-        .await?;
-    // The rest share a second bound, so writes queued on a lock cannot starve logins.
-    listeners.permits = Arc::new(Semaphore::new(max_in_flight));
-    listeners
-        .add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
-        .await?;
-    listeners
-        .add(
-            "account.create",
-            ADMIN,
-            &sdk::ACCOUNT_CREATE,
-            create_account,
-        )
-        .await?;
-    listeners
-        .add(
-            "account.set_permissions",
-            GAME_OR_ADMIN,
-            &sdk::ACCOUNT_SET_PERMISSIONS,
-            set_permissions,
-        )
-        .await?;
-    listeners
-        .add(
-            "account.replace_permissions",
-            GAME_OR_ADMIN,
-            &sdk::ACCOUNT_REPLACE_PERMISSIONS,
-            replace_permissions,
-        )
-        .await?;
-    listeners
-        .add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
-        .await?;
-    listeners
-        .add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
-        .await?;
-    listeners
-        .add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
-        .await?;
-    listeners
-        .add(
-            "account.reactivate",
-            ADMIN,
-            &sdk::ACCOUNT_REACTIVATE,
-            reactivate,
-        )
-        .await?;
-    listeners
-        .add("authkey.issue", GAME, &sdk::AUTHKEY_ISSUE, issue_authkey)
-        .await?;
-    listeners
-        .add(
-            "authkey.verify",
-            GAME_OR_SDK,
-            &sdk::AUTHKEY_VERIFY,
-            verify_authkey,
-        )
-        .await?;
-    listeners
-        .add(
-            "setting.list",
-            DISPATCH_GAME_MULTI_OR_ADMIN,
-            &sdk::SETTING_LIST,
-            list_settings,
-        )
-        .await?;
-    listeners
-        .add_checked(
-            "setting.put",
-            GAME_OR_ADMIN,
-            &sdk::SETTING_PUT,
-            may_put,
-            put_setting,
-        )
-        .await?;
-    listeners
-        .add(
-            "audit.append",
-            GAME_OR_ADMIN,
-            &sdk::AUDIT_APPEND,
-            append_audit,
-        )
-        .await?;
-    listeners
-        .add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
-        .await?;
+
+    listeners.subscribe_rpcs(max_in_flight).await?;
+
     Ok(supervise(listeners.tasks, changes, publisher, shutdown))
 }
 
@@ -216,6 +136,85 @@ struct Listeners {
 }
 
 impl Listeners {
+    /// Subscribes the logins first, then the rest under a second in-flight bound.
+    async fn subscribe_rpcs(&mut self, max_in_flight: usize) -> Result<(), BrokerError> {
+        self.add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
+            .await?;
+        // The rest share a second bound, so writes queued on a lock cannot starve logins.
+        self.permits = Arc::new(Semaphore::new(max_in_flight));
+        self.add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
+            .await?;
+        self.add(
+            "account.create",
+            ADMIN,
+            &sdk::ACCOUNT_CREATE,
+            create_account,
+        )
+        .await?;
+        self.add(
+            "account.set_permissions",
+            GAME_OR_ADMIN,
+            &sdk::ACCOUNT_SET_PERMISSIONS,
+            set_permissions,
+        )
+        .await?;
+        self.add(
+            "account.replace_permissions",
+            GAME_OR_ADMIN,
+            &sdk::ACCOUNT_REPLACE_PERMISSIONS,
+            replace_permissions,
+        )
+        .await?;
+        self.add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
+            .await?;
+        self.add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
+            .await?;
+        self.add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
+            .await?;
+        self.add(
+            "account.reactivate",
+            ADMIN,
+            &sdk::ACCOUNT_REACTIVATE,
+            reactivate,
+        )
+        .await?;
+        self.add("authkey.issue", GAME, &sdk::AUTHKEY_ISSUE, issue_authkey)
+            .await?;
+        self.add(
+            "authkey.verify",
+            GAME_OR_SDK,
+            &sdk::AUTHKEY_VERIFY,
+            verify_authkey,
+        )
+        .await?;
+        self.add(
+            "setting.list",
+            DISPATCH_GAME_MULTI_OR_ADMIN,
+            &sdk::SETTING_LIST,
+            list_settings,
+        )
+        .await?;
+        self.add_checked(
+            "setting.put",
+            GAME_OR_ADMIN,
+            &sdk::SETTING_PUT,
+            may_put,
+            put_setting,
+        )
+        .await?;
+        self.add(
+            "audit.append",
+            GAME_OR_ADMIN,
+            &sdk::AUDIT_APPEND,
+            append_audit,
+        )
+        .await?;
+        self.add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
+            .await?;
+
+        Ok(())
+    }
+
     async fn add<Q, R, F, Fut>(
         &mut self,
         operation: &'static str,
@@ -250,11 +249,13 @@ impl Listeners {
         let broker = &self.shared.broker;
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
         let service = broker.serve(&broker.route(rpc), delivery).await?;
+
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
         let subject = (operation, callers);
         let listened = listen(service, shared, permits, shutdown, subject, allowed, handle);
         self.tasks.spawn(listened);
+
         Ok(())
     }
 }
@@ -263,7 +264,7 @@ fn any_request<Q>(_: &Sender, _: &Q) -> bool {
     true
 }
 
-/// A game writes only its own region's clock, for the console's `time`; admin writes any key.
+/// A game writes only its own region's clock (the console's `time`), admin writes any key.
 fn may_put(sender: &Sender, request: &PutSettingReq) -> bool {
     match (sender.kind, &sender.scope) {
         (ServiceKind::Game, Scope::Region(region)) => request.key == clock_key(region),
@@ -297,7 +298,9 @@ async fn listen<Q, R, F, Fut>(
             }
             request = service.next() => request,
         };
+
         let Some(request) = request else { break };
+
         let permit = permits.clone().acquire_owned().await;
         let permit = permit.expect("the in-flight semaphore is never closed");
         let (shared, span) = (shared.clone(), request.context.span());
@@ -305,8 +308,10 @@ async fn listen<Q, R, F, Fut>(
             answer(shared, subject, request, allowed, handle).await;
             drop(permit);
         };
+
         in_flight.spawn(answered.instrument(span));
     }
+
     drop(service);
     while let Some(joined) = in_flight.join_next().await {
         log_request_panic(joined);
@@ -339,6 +344,7 @@ async fn answer<Q, R, F, Fut>(
         }
         return;
     }
+
     let sent = match handle(shared, message).await {
         Ok(reply) => responder.reply(&reply).await,
         Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,
@@ -347,6 +353,7 @@ async fn answer<Q, R, F, Fut>(
             responder.fail(FailStatus::Internal, INTERNAL_TEXT).await
         }
     };
+
     if let Err(error) = sent {
         debug!("sdk reply failed: {error}");
     }
@@ -381,6 +388,7 @@ async fn verify_token(shared: Arc<Shared>, request: VerifyTokenReq) -> Reply<Ver
         _ => (0, String::new()),
     };
     let (retcode, account) = account_reply(verified)?;
+
     Ok(VerifyTokenRsp {
         retcode,
         account,
@@ -404,11 +412,8 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
         None => return Err(Failure::BadRequest("GetAccountReq carries no key")),
     };
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
-    Ok(GetAccountRsp {
-        retcode,
-        account,
-        ..GetAccountRsp::default()
-    })
+
+    Ok(GetAccountRsp { retcode, account, ..GetAccountRsp::default() })
 }
 
 async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
@@ -417,6 +422,7 @@ async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply
         reason,
         ..CreateAccountRsp::default()
     };
+
     let permissions = match request.permissions.as_str() {
         "" => None,
         text => match PermissionSet::parse(text) {
@@ -424,12 +430,14 @@ async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply
             Err(error) => return Ok(failed(error.to_string())),
         },
     };
+
     let new = CreateAccount {
         username: &request.username,
         email: Some(request.email.as_str()).filter(|email| !email.is_empty()),
         password: &request.password,
         permissions,
     };
+
     let accounts = &shared.sdk.accounts;
     match accounts
         .create(new, NewAccountSource::Admin, UnixMillis::now())
@@ -453,22 +461,17 @@ async fn set_permissions(
     request: SetPermissionsReq,
 ) -> Reply<SetPermissionsRsp> {
     let Ok(set) = PermissionSet::parse(&request.permissions) else {
-        return Ok(SetPermissionsRsp {
-            retcode: FAIL,
-            ..SetPermissionsRsp::default()
-        });
+        return Ok(SetPermissionsRsp { retcode: FAIL, ..SetPermissionsRsp::default() });
     };
+
     let account = AccountId(request.account_id);
     let changed = shared
         .sdk
         .accounts
         .set_permissions(account, set, UnixMillis::now());
     let (retcode, account) = account_reply(changed.await)?;
-    Ok(SetPermissionsRsp {
-        retcode,
-        account,
-        ..SetPermissionsRsp::default()
-    })
+
+    Ok(SetPermissionsRsp { retcode, account, ..SetPermissionsRsp::default() })
 }
 
 async fn replace_permissions(
@@ -479,17 +482,16 @@ async fn replace_permissions(
         PermissionSet::parse(&request.from),
         PermissionSet::parse(&request.to),
     ) else {
-        return Ok(ReplacePermissionsRsp {
-            retcode: FAIL,
-            ..ReplacePermissionsRsp::default()
-        });
+        return Ok(ReplacePermissionsRsp { retcode: FAIL, ..ReplacePermissionsRsp::default() });
     };
+
     let accounts = &shared.sdk.accounts;
     let replaced = accounts.replace_permissions(&from, &to, UnixMillis::now());
     let (retcode, changed) = match replaced.await {
         Ok(changed) => (SUCC, changed),
         Err(error) => (refusal(&error)?, 0),
     };
+
     Ok(ReplacePermissionsRsp {
         retcode,
         changed,
@@ -502,9 +504,11 @@ async fn ban(shared: Arc<Shared>, request: BanAccountReq) -> Reply<AccountRsp> {
         0 => BanUntil::Permanent,
         at => BanUntil::At(UnixMillis(at)),
     };
+
     let account = AccountId(request.account_id);
     let accounts = &shared.sdk.accounts;
     let banned = accounts.ban(account, until, &request.reason, UnixMillis::now());
+
     account_rsp(banned.await)
 }
 
@@ -531,11 +535,9 @@ async fn reactivate(shared: Arc<Shared>, request: AccountIdReq) -> Reply<Account
 
 async fn issue_authkey(shared: Arc<Shared>, request: IssueAuthkeyReq) -> Reply<IssueAuthkeyRsp> {
     let Ok(region) = Region::new(&request.region) else {
-        return Ok(IssueAuthkeyRsp {
-            retcode: FAIL,
-            ..IssueAuthkeyRsp::default()
-        });
+        return Ok(IssueAuthkeyRsp { retcode: FAIL, ..IssueAuthkeyRsp::default() });
     };
+
     let (account, uid) = (AccountId(request.account_id), Uid(request.uid));
     let accounts = &shared.sdk.accounts;
     let issued = accounts.issue_authkey(account, uid, &region, UnixMillis::now());
@@ -582,6 +584,7 @@ async fn list_settings(shared: Arc<Shared>, request: ListSettingsReq) -> Reply<L
         updated_by: row.updated_by,
         ..Setting::default()
     });
+
     Ok(ListSettingsRsp {
         retcode: SUCC,
         settings: settings.collect(),
@@ -591,13 +594,11 @@ async fn list_settings(shared: Arc<Shared>, request: ListSettingsReq) -> Reply<L
 
 /// Publishes `G.sdk.setting.changed` after every put, and every delete that removed a setting.
 async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSettingRsp> {
-    let reply = |retcode| PutSettingRsp {
-        retcode,
-        ..PutSettingRsp::default()
-    };
+    let reply = |retcode| PutSettingRsp { retcode, ..PutSettingRsp::default() };
     let Some(key) = SettingKey::parse(&request.key) else {
         return Ok(reply(FAIL));
     };
+
     let settings = &shared.sdk.settings;
     let _writing = shared.setting_writes.lock().await;
     let now = UnixMillis::now();
@@ -615,6 +616,7 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
             Err(SettingError::NotJson(_) | SettingError::TooLarge(_)) => return Ok(reply(FAIL)),
         }
     };
+
     let setting = Setting {
         key: request.key,
         value_json: request.value_json,
@@ -622,10 +624,12 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
         updated_by: request.updated_by,
         ..Setting::default()
     };
+
     let notify = SettingChangedNotify {
         setting: Some(setting),
         ..SettingChangedNotify::default()
     };
+
     let route = shared.broker.topic(&sdk::SETTING_CHANGED);
     if let Err(error) = shared
         .broker
@@ -634,19 +638,24 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     {
         warn!("setting change not published: {error}");
     }
+
     Ok(reply(SUCC))
 }
 
-/// An `at_ms` of 0 or past sdk's clock is stamped now; the caller is stored as the router sent it.
+/// An `at_ms` of 0 or past sdk's clock is stamped now.
+///
+/// The caller is stored as the router sent it.
 async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<AppendAuditRsp> {
     let Some(entry) = request.entry else {
         return Err(Failure::BadRequest("AppendAuditReq carries no entry"));
     };
+
     let now = UnixMillis::now();
     let at = match UnixMillis(entry.at_ms) {
         at if at.0 == 0 || at > now => now,
         at => at,
     };
+
     let row = AuditRow {
         id: 0,
         at,
@@ -656,11 +665,10 @@ async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<App
         target_uid: Some(Uid(entry.target_uid)).filter(|uid| uid.0 != 0),
         outcome: entry.outcome,
     };
+
     shared.sdk.audit.append(&row).await.map_err(internal)?;
-    Ok(AppendAuditRsp {
-        retcode: SUCC,
-        ..AppendAuditRsp::default()
-    })
+
+    Ok(AppendAuditRsp { retcode: SUCC, ..AppendAuditRsp::default() })
 }
 
 async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAuditRsp> {
@@ -682,6 +690,7 @@ async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAud
         outcome: row.outcome,
         ..AuditEntry::default()
     });
+
     Ok(ListAuditRsp {
         retcode: SUCC,
         entries: entries.collect(),
@@ -697,22 +706,22 @@ fn account_reply(result: Result<AccountRow, AccountError>) -> Reply<(i32, Option
     }
 }
 
-/// The ban, unban, delete and reactivate reply; only a `FAIL` carries its reason.
+/// The ban, unban, delete and reactivate reply.
+///
+/// Only a `FAIL` carries its reason.
 fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
     let reason = match &result {
         Err(error) if retcode(error) == Some(Retcode::FAIL) => error.to_string(),
         _ => String::new(),
     };
     let (retcode, account) = account_reply(result)?;
-    Ok(AccountRsp {
-        retcode,
-        account,
-        reason,
-        ..AccountRsp::default()
-    })
+
+    Ok(AccountRsp { retcode, account, reason, ..AccountRsp::default() })
 }
 
-/// Publishes until the listeners end, then what they queued; one ending early cancels `shutdown`.
+/// Publishes until the listeners end, then what they queued.
+///
+/// One ending early cancels `shutdown`.
 async fn supervise(
     mut listeners: JoinSet<()>,
     mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
@@ -738,15 +747,18 @@ async fn supervise(
             Some(changed) = changes.recv() => publisher.publish(changed).await,
         }
     }
+
     let drain = async {
         while let Ok(changed) = changes.try_recv() {
             publisher.publish(changed).await;
         }
     };
+
     if timeout(DRAIN_FOR, drain).await.is_err() {
         let lost = changes.len() + 1;
         warn!("{lost} account changes not published within {DRAIN_FOR:?} of shutdown");
     }
+
     ended
 }
 
@@ -773,6 +785,7 @@ impl Publisher {
             },
             ..AccountChangedNotify::default()
         };
+
         let context = Context::default();
         let published = self.broker.publish(&self.route, &notify, &context);
         if let Err(error) = published.await {
@@ -791,6 +804,7 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
         0 => String::new(),
         _ => row.ban_reason.clone().unwrap_or_default(),
     };
+
     AccountInfo {
         account_id: row.id.0,
         username: row.username.clone(),
@@ -935,6 +949,7 @@ mod tests {
     async fn the_shutdown_drain_gives_up_on_a_hub_that_went_away() {
         let name = format!("open-shen-sdk-drain-{}.sock", std::process::id());
         let path = std::env::temp_dir().join(name);
+
         let text = format!(
             "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
             path.display()
@@ -943,10 +958,12 @@ mod tests {
         let BackendConfig::Hub { hub } = &config.backend else {
             unreachable!("built as a hub config");
         };
+
         let running = serve_hub(hub, CancellationToken::new()).await.unwrap();
         let identity = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
         let server = Broker::connect(&config, identity.unwrap()).await.unwrap();
         running.stop().await;
+
         let (sender, changes) = mpsc::unbounded_channel();
         // Past the hub client's command buffer, so a publish has to wait for a hub.
         for _ in 0..3 * 2048 {
@@ -954,9 +971,11 @@ mod tests {
                 .send((row(None), AccountChange::Permissions))
                 .unwrap();
         }
+
         tokio::time::pause();
         let shutdown = CancellationToken::new();
         shutdown.cancel();
+
         let supervised = supervise(JoinSet::new(), changes, Publisher::new(&server), shutdown);
         let ended = timeout(Duration::from_secs(60), supervised).await;
         ended.expect("the drain waited for the hub").unwrap();

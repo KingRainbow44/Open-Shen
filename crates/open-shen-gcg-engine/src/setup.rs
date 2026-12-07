@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::ids::{CardId, Controller, RuleId, SkillId};
 
-/// Three characters and 30 cards when built; a fixed deck holds one to four characters.
+/// Three characters and 30 cards when built.
+///
+/// A fixed deck holds one to four characters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeckList {
     pub characters: Vec<CardId>,
@@ -20,7 +22,7 @@ pub enum FirstHand {
 pub enum SeatKind {
     /// Size, character count and copy limits apply.
     Built,
-    /// A `GCGDeckExcelConfigData` deck: official ones break the limits, so only 1 to 4 characters.
+    /// A `GCGDeckExcelConfigData` deck: those break the limits, so only 1 to 4 characters.
     Fixed,
 }
 
@@ -31,15 +33,23 @@ pub struct SeatSetup {
     pub card_faces: BTreeMap<CardId, u32>,
     pub card_back: u32,
     pub field_show: u32,
-    /// Per character slot, 0 keeps the card's own HP; empty for built decks.
+    /// Per character slot, 0 keeps the card's own HP.
+    ///
+    /// Empty for built decks.
     pub hp_override: Vec<u32>,
-    /// A PvE monster side's intentions from the pack; empty for every other seat.
+    /// A PvE monster side's intentions from the pack.
+    ///
+    /// Empty for every other seat.
     pub intentions: Vec<PlannedIntention>,
-    /// An AI deck's reserve lineup, its waiting zone; empty for a seat with no deck.
+    /// An AI deck's reserve lineup, its waiting zone.
+    ///
+    /// Empty for a seat with no deck.
     pub reserve: Vec<ReserveCard>,
 }
 
-/// A reserve entry, official `GCGWaitingCharacterInfo`; each enters once, in order.
+/// A reserve entry.
+///
+/// Each enters once, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReserveCard {
     pub id: CardId,
@@ -55,7 +65,7 @@ pub struct PlannedIntention {
     pub skills: Vec<SkillId>,
 }
 
-/// Official `GCGOperationTimer`: each wait gets `turn_ms` plus what is left of its phase's pool.
+/// Each wait gets `turn_ms` plus what is left of its phase's pool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhaseTimers {
     /// `turnTime`, the base of every wait.

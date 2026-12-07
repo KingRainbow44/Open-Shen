@@ -16,7 +16,7 @@ pub(crate) fn mark_boxed(schema: &mut Schema) {
     }
 }
 
-/// Tarjan's algorithm with an explicit stack; component index per message.
+/// The component index per message, by Tarjan's algorithm with an explicit stack.
 fn components(schema: &Schema) -> Vec<usize> {
     const UNVISITED: usize = usize::MAX;
     let count = schema.messages.len();
@@ -31,6 +31,7 @@ fn components(schema: &Schema) -> Vec<usize> {
         if index[root.0] != UNVISITED {
             continue;
         }
+
         let mut work: Vec<(MessageId, Vec<MessageId>)> = Vec::new();
         index[root.0] = next_index;
         low[root.0] = next_index;
@@ -38,6 +39,7 @@ fn components(schema: &Schema) -> Vec<usize> {
         stack.push(root);
         on_stack[root.0] = true;
         work.push((root, singular_edges(schema, root).collect()));
+
         while let Some((node, edges)) = work.last_mut() {
             let node = *node;
             if let Some(target) = edges.pop() {
@@ -51,24 +53,30 @@ fn components(schema: &Schema) -> Vec<usize> {
                 } else if on_stack[target.0] {
                     low[node.0] = low[node.0].min(index[target.0]);
                 }
+
                 continue;
             }
+
             work.pop();
             if let Some((parent, _)) = work.last() {
                 low[parent.0] = low[parent.0].min(low[node.0]);
             }
+
             if low[node.0] == index[node.0] {
                 while let Some(member) = stack.pop() {
                     on_stack[member.0] = false;
                     component[member.0] = next_component;
+
                     if member == node {
                         break;
                     }
                 }
+
                 next_component += 1;
             }
         }
     }
+
     component
 }
 
@@ -82,6 +90,7 @@ fn singular_edges(schema: &Schema, id: MessageId) -> impl Iterator<Item = Messag
         .iter()
         .flat_map(|field| field.payload.iter().flat_map(|p| &p.variants))
         .map(|variant| variant.message);
+
     singular.chain(payloads)
 }
 
@@ -102,6 +111,7 @@ mod tests {
             let id = schema.by_name[&format!("open_shen.proto.{message}")];
             schema.message(id).fields.iter().map(|f| f.boxed).collect()
         };
+
         assert_eq!(boxed("Node"), [true, false, false, true]);
         assert_eq!(boxed("Ping"), [true]);
         assert_eq!(boxed("Pong"), [true, false]);

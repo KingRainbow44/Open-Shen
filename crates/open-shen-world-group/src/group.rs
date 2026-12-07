@@ -37,7 +37,7 @@ pub enum GroupLife {
     Unloading,
 }
 
-/// `Muted` drops events raised during a suite clean (official `stopHandleEvent`).
+/// `Muted` drops events raised during a suite clean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handling {
     Running,
@@ -48,9 +48,9 @@ pub enum Handling {
 pub enum GroupOrigin {
     Block,
     Dynamic,
-    /// 049's `WorldSpawns` entry standing in for a block whose script the pack lacks.
+    /// A world spawns entry standing in for a block whose script the pack lacks.
     Overlay,
-    /// Official `createPatternGroup`: the id is the scene's counter, never a block group's.
+    /// The id is the scene's counter, never a block group's.
     Pattern {
         pattern_id: u32,
         parent_quest: u32,
@@ -66,7 +66,7 @@ impl GroupOrigin {
 #[derive(Resource, Default, Debug)]
 pub struct GroupIndex(HashMap<GroupKey, Entity>);
 
-/// Official `pattern_group_map_`: ids 1 to 9999 per scene, a namespace apart from `GroupIndex`.
+/// Ids 1 to 9999 per scene, a namespace apart from `GroupIndex`.
 #[derive(Resource, Default, Debug)]
 pub struct PatternGroupIndex {
     groups: HashMap<GroupKey, Entity>,
@@ -109,6 +109,7 @@ impl GroupIndex {
             .map(|(key, entity)| (key.group, *entity))
             .collect();
         groups.sort_unstable();
+
         groups
     }
 }
@@ -140,12 +141,13 @@ fn unindex_group(mut world: DeferredWorld, context: HookContext) {
     } else {
         &mut world.resource_mut::<GroupIndex>().into_inner().0
     };
+
     if groups.get(&key) == Some(&context.entity) {
         groups.remove(&key);
     }
 }
 
-/// Players viewing at least one member (official `Group::getViewingPlayerUids`), with counts.
+/// Players viewing at least one member, with counts.
 #[derive(Component, Debug, Default)]
 pub struct GroupViewers(pub(crate) BTreeMap<Uid, u32>);
 
@@ -165,13 +167,10 @@ pub struct FromGroup {
     pub kind: MemberKind,
 }
 
-/// 045's `LuaCallHooks::group_member`.
+/// The group member behind a Lua call's entity.
 pub(crate) fn lua_member(world: &World, entity: Entity) -> Option<ConfigRef> {
     let from = world.get::<FromGroup>(entity)?;
-    Some(ConfigRef {
-        group: from.group_id,
-        config: from.config_id,
-    })
+    Some(ConfigRef { group: from.group_id, config: from.config_id })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -198,15 +197,17 @@ impl GroupMembers {
     }
 }
 
-/// Official `Group::delEntity`; unloads and suite swaps unlist through `remove_member` first.
+/// Unloads and suite swaps unlist through `remove_member` first.
 pub(crate) fn on_member_leaving(world: &mut World, entity: Entity) {
     let Some(from) = world.get::<FromGroup>(entity).copied() else {
         return;
     };
+
     let key = (from.kind, from.config_id);
     let Some(mut members) = world.get_mut::<GroupMembers>(from.group) else {
         return;
     };
+
     if members.0.get(&key) != Some(&entity) {
         return;
     }
@@ -215,12 +216,13 @@ pub(crate) fn on_member_leaving(world: &mut World, entity: Entity) {
     crate::records::record_deleted(world, from);
 }
 
-/// 040 `ViewHooks`: counts the members entering each player's view.
+/// Counts the members entering each player's view.
 pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[Entity]) {
     for (group, count) in groups_of(world, entities) {
         let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
             continue;
         };
+
         let seen = viewers.0.entry(uid).or_default();
         let first = *seen == 0;
         *seen += count;
@@ -230,19 +232,22 @@ pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[E
     }
 }
 
-/// 040 `ViewHooks`: the uid leaves `GroupViewers` once its last member left that view.
+/// The uid leaves `GroupViewers` once its last member left that view.
 pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Entity]) {
     for (group, count) in groups_of(world, entities) {
         let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
             continue;
         };
+
         let Some(seen) = viewers.0.get_mut(&uid) else {
             continue;
         };
+
         *seen = seen.saturating_sub(count);
         if *seen != 0 {
             continue;
         }
+
         let before = viewers.0.len();
         crate::challenge::on_group_exit_player_view(world, group, uid, before);
         if let Some(mut viewers) = world.get_mut::<GroupViewers>(group) {
@@ -258,6 +263,7 @@ fn groups_of(world: &World, entities: &[Entity]) -> BTreeMap<Entity, u32> {
             *groups.entry(from.group).or_default() += 1;
         }
     }
+
     groups
 }
 
@@ -280,6 +286,7 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
@@ -294,6 +301,7 @@ suites = { { gadgets = { 1 }, rand_weight = 100 } }
                 .uids()
                 .collect()
         };
+
         assert_eq!(viewers(&harness), [OWNER]);
         harness.walk(avatar, Vec3::new(1900.0, 0.0, 1900.0));
         assert!(viewers(&harness).is_empty());

@@ -14,7 +14,7 @@ use crate::content::scene::vehicle_has_tag;
 use crate::reads::WorldReads;
 use crate::tables;
 
-/// Official `getPlayerGenderType`: the born avatar decides, and only 10000005 is male.
+/// The born avatar decides, and only 10000005 is male.
 const MALE_TRAVELER: AvatarId = AvatarId(10000005);
 
 pub(super) fn player_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool {
@@ -32,23 +32,27 @@ pub(super) fn world_level_reach(cx: &CondCx, cond: &QuestCond) -> bool {
     level <= props::prop(cx.world, cx.player, PlayerProp::WorldLevelLimit)
 }
 
-/// Official `checkCond` has no case for it, so its `default:` holds at any hour.
+/// No case exists for it, so it holds at any hour.
 pub(super) fn is_daytime(_: &CondCx, _: &QuestCond) -> bool {
     true
 }
 
-/// Official `isStateOpen`: a state the pack has no row for reads open.
+/// A state the pack has no row for reads open.
 pub(super) fn open_state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     let [id, value, ..] = cond.params[..] else {
         return false;
     };
+
     let Ok(id) = u32::try_from(id) else {
         return false;
     };
+
     (value != 0) == props::is_open(cx.world, cx.player, OpenStateId(id))
 }
 
-/// `params[0]` 1 asks for male, 0 for female; no born avatar is neither.
+/// `params[0]` 1 asks for male, 0 for female.
+///
+/// No born avatar is neither.
 pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&want) = cond.params.first() else {
         return false;
@@ -60,7 +64,7 @@ pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
     }
 }
 
-/// Official `getPlayerGenderType`; `None` before the born avatar is chosen.
+/// `None` before the born avatar is chosen.
 pub(crate) fn born_male(world: &World, player: Entity) -> Option<bool> {
     let born = avatar::choose_avatar(world, player)
         .and_then(|guid| avatar::by_guid(world, player, guid))
@@ -68,7 +72,9 @@ pub(crate) fn born_male(world: &World, player: Entity) -> Option<bool> {
     Some(born.avatar_id == MALE_TRAVELER)
 }
 
-/// Official `checkCond`: `params[0]` is the current avatar's element; no current avatar is false.
+/// `params[0]` is the current avatar's element.
+///
+/// No current avatar is false.
 pub(super) fn avatar_element_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     let (Some(&element), Some(current)) = (cond.params.first(), cur_element(cx.world, cx.player))
     else {
@@ -77,7 +83,7 @@ pub(super) fn avatar_element_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     element == i64::from(current.code())
 }
 
-/// Official `checkCond`: `params[0]` differs from the current avatar's element; none is false.
+/// `params[0]` differs from the current avatar's element, false with none.
 pub(super) fn avatar_element_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     let (Some(&element), Some(current)) = (cond.params.first(), cur_element(cx.world, cx.player))
     else {
@@ -86,14 +92,16 @@ pub(super) fn avatar_element_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     element != i64::from(current.code())
 }
 
-/// Official `checkCond`: `params[0]` 1 asks that the current avatar can change element, 0 not.
+/// `params[0]` 1 asks that the current avatar can change element, 0 not.
 pub(super) fn avatar_can_change_element(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&want) = cond.params.first() else {
         return false;
     };
+
     let Some(team) = cx.world.get::<ActiveTeam>(cx.player) else {
         return false;
     };
+
     let Some(avatar) = cx.world.get::<Avatar>(team.current) else {
         return false;
     };
@@ -105,7 +113,7 @@ pub(super) fn avatar_can_change_element(cx: &CondCx, cond: &QuestCond) -> bool {
     (want != 0) == can_change
 }
 
-/// Official `getElemType`: the current depot's energy skill element, `None` with no current avatar.
+/// The current depot's energy skill element, `None` with no current avatar.
 fn cur_element(world: &World, player: Entity) -> Option<ElementType> {
     let current = world.get::<ActiveTeam>(player)?.current;
     let depot = world.get::<AvatarDepots>(current)?.current;
@@ -120,7 +128,7 @@ fn cur_element(world: &World, player: Entity) -> Option<ElementType> {
     Some(skill.map_or(ElementType::None, |skill| skill.cost_elem_type))
 }
 
-/// Official `getCurLevelTagIdVec` of the player's scene.
+/// The level tag ids of the player's scene.
 pub(super) fn scene_level_tag_eq(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(tag) = cond.params.first().and_then(|&tag| u32::try_from(tag).ok()) else {
         return false;
@@ -128,28 +136,32 @@ pub(super) fn scene_level_tag_eq(cx: &CondCx, cond: &QuestCond) -> bool {
     (WorldReads::of(cx.world).level_tags)(cx.world, cx.player).contains(&tag)
 }
 
-/// Official `checkCond`: the stood-in area's climate type, then its id unless `params[1]` is 0.
+/// The stood-in area's climate type, then its id unless `params[1]` is 0.
 pub(super) fn cur_climate(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&climate_type) = cond.params.first() else {
         return false;
     };
+
     let area_type = props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaClimateType);
     if climate_type != area_type {
         return false;
     }
 
     let area_id = cond.params.get(1).copied().unwrap_or(0);
+
     area_id == 0 || area_id == props::prop(cx.world, cx.player, PlayerProp::CurClimateAreaId)
 }
 
-/// Official `checkCond`: `params[0]` the group, `params[1]` its region; fewer is false.
+/// `params[0]` the group, `params[1]` its region, false with fewer.
 pub(super) fn player_enter_region(cx: &CondCx, cond: &QuestCond) -> bool {
     let [group, region, ..] = cond.params[..] else {
         return false;
     };
+
     let (Ok(group), Ok(region)) = (u32::try_from(group), u32::try_from(region)) else {
         return false;
     };
+
     let in_region = WorldReads::of(cx.world).in_group_region;
 
     in_region(cx.world, cx.player, GroupId(group), ConfigId(region))
@@ -160,12 +172,16 @@ pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some((scene_id, _)) = (WorldReads::of(cx.world).location)(cx.world, cx.player) else {
         return false;
     };
+
     let there = cond.params.first() == Some(&i64::from(scene_id.0));
     let negated = cond.params.get(1) == Some(&1);
+
     there != negated
 }
 
-/// Recovered: riding the vehicle gadget `params[0]`; 0 asks that the player rides none.
+/// Recovered: riding the vehicle gadget `params[0]`.
+///
+/// 0 asks that the player rides none.
 pub(super) fn in_vehicle(cx: &CondCx, cond: &QuestCond) -> bool {
     let ridden = (WorldReads::of(cx.world).cur_vehicle)(cx.world, cx.player);
     match (cond.params.first().copied().unwrap_or(0), ridden) {
@@ -175,7 +191,9 @@ pub(super) fn in_vehicle(cx: &CondCx, cond: &QuestCond) -> bool {
     }
 }
 
-/// Recovered: riding a vehicle whose tag group holds `params[0]`; 0 asks that none is ridden.
+/// Recovered: riding a vehicle whose tag group holds `params[0]`.
+///
+/// 0 asks that none is ridden.
 pub(super) fn in_vehicle_by_featuretag(cx: &CondCx, cond: &QuestCond) -> bool {
     let ridden = (WorldReads::of(cx.world).cur_vehicle)(cx.world, cx.player);
     match (cond.params.first().copied().unwrap_or(0), ridden) {
@@ -191,6 +209,7 @@ pub(super) fn group_gadget_state_equals(cx: &CondCx, cond: &QuestCond) -> bool {
     let (Ok(group), Ok(config)) = (u32::try_from(param(0)), u32::try_from(param(1))) else {
         return false;
     };
+
     let gadget_state = WorldReads::of(cx.world).gadget_state;
 
     gadget_state(cx.world, GroupId(group), ConfigId(config))
@@ -226,6 +245,7 @@ impl AvatarCond {
         if member.borrowed && !self.borrowed {
             return false;
         }
+
         if self.id == Some(member.avatar_id) {
             return true;
         }
@@ -233,6 +253,7 @@ impl AvatarCond {
         let (Some(tag), Some(row)) = (self.tag, data.avatar().avatars.get(member.avatar_id)) else {
             return false;
         };
+
         data.try_ability().is_some_and(|ability| {
             ability
                 .feature_tags
@@ -256,14 +277,10 @@ fn member(world: &World, avatar: Entity) -> Option<TeamMember> {
         world.get::<TrialAvatar>(avatar).is_some() || world.get::<MirrorAvatar>(avatar).is_some();
     let alive = avatar::life_state(world, avatar) == LifeState::Alive;
 
-    Some(TeamMember {
-        avatar_id,
-        borrowed,
-        alive,
-    })
+    Some(TeamMember { avatar_id, borrowed, alive })
 }
 
-/// Whether a member of the team on the field matches; None with no team.
+/// Whether a member of the team on the field matches, `None` with no team.
 fn team_contains(cx: &CondCx, cond: &QuestCond) -> Option<bool> {
     let wanted = AvatarCond::read(cond);
     let team = cx.world.get::<ActiveTeam>(cx.player)?;
@@ -278,7 +295,9 @@ fn team_contains(cx: &CondCx, cond: &QuestCond) -> Option<bool> {
     Some(found)
 }
 
-/// Whether the current avatar matches; None with no current avatar.
+/// Whether the current avatar matches.
+///
+/// None with no current avatar.
 fn current_is(cx: &CondCx, cond: &QuestCond) -> Option<bool> {
     let team = cx.world.get::<ActiveTeam>(cx.player)?;
     let current = member(cx.world, team.current)?;
@@ -292,11 +311,7 @@ pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     let data = tables(cx.world);
     let formal = avatar::ids(cx.world, cx.player)
         .into_iter()
-        .map(|avatar_id| TeamMember {
-            avatar_id,
-            borrowed: false,
-            alive: true,
-        });
+        .map(|avatar_id| TeamMember { avatar_id, borrowed: false, alive: true });
     let trials = trial_avatars(cx.world, cx.player).into_iter();
     let mirrors = mirror::mirrors(cx.world, cx.player).into_iter();
     let lent = trials
@@ -306,12 +321,12 @@ pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     formal.chain(lent).any(|held| wanted.matches(&data, held))
 }
 
-/// Recovered kind; no current avatar is false.
+/// Recovered kind, false with no current avatar.
 pub(super) fn player_current_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     current_is(cx, cond) == Some(true)
 }
 
-/// Recovered kind; no current avatar is false.
+/// Recovered kind, false with no current avatar.
 pub(super) fn player_current_not_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     current_is(cx, cond) == Some(false)
 }
@@ -321,7 +336,7 @@ pub(super) fn player_team_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool
     team_contains(cx, cond) == Some(true)
 }
 
-/// Recovered kind: no avatar of the team on the field; no team is false.
+/// Recovered kind: no avatar of the team on the field, and no team is false.
 pub(super) fn player_team_not_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
     team_contains(cx, cond) == Some(false)
 }
@@ -356,15 +371,9 @@ mod tests {
     }
 
     fn field(harness: &mut Harness, avatar_id: AvatarId, depot: SkillDepotId) {
-        let depots = AvatarDepots {
-            current: depot,
-            depots: BTreeMap::new(),
-        };
+        let depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
         let avatar = harness.world.spawn((Avatar { avatar_id }, depots)).id();
-        let team = ActiveTeam {
-            avatars: vec![avatar],
-            current: avatar,
-        };
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         harness.world.entity_mut(harness.player).insert(team);
     }
 
@@ -491,6 +500,7 @@ mod tests {
             quest: QUEST,
             main: MAIN,
         };
+
         let reach = |at| world_level_reach(&cx, &cond(QuestCondType::WorldLevelReach, &[at]));
 
         assert!(reach(3) && reach(2));
@@ -506,12 +516,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.set_level(20);
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
         let level = |at| cond(QuestCondType::PlayerLevelEqualGreater, &[at]);
 
         assert!(player_level_equal_greater(&cx, &level(20)));
@@ -526,12 +531,7 @@ mod tests {
     fn an_open_state_the_pack_lacks_reads_open() {
         let harness = Harness::new();
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert!(open_state_equal(
             &cx,
@@ -556,18 +556,21 @@ mod tests {
             };
             present_at_specific_scene(&cx, &present)
         };
+
         assert!(!holds(&harness));
 
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(20299), Vec3::default())),
             ..WorldReads::default()
         });
+
         assert!(holds(&harness));
 
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(3), Vec3::default())),
             ..WorldReads::default()
         });
+
         assert!(!holds(&harness));
     }
 
@@ -589,11 +592,13 @@ mod tests {
             location: |_, _| Some((SceneId(3), Vec3::default())),
             ..WorldReads::default()
         });
+
         assert!(holds(&harness));
         harness.world.insert_resource(WorldReads {
             location: |_, _| Some((SceneId(20299), Vec3::default())),
             ..WorldReads::default()
         });
+
         assert!(!holds(&harness));
     }
 
@@ -609,6 +614,7 @@ mod tests {
             quest: QUEST,
             main: MAIN,
         };
+
         let climate = |params: &[i64]| cond(QuestCondType::CurClimate, params);
 
         assert!(cur_climate(&cx, &climate(&[1])));
@@ -632,6 +638,7 @@ mod tests {
             };
             player_enter_region(&cx, &region(params))
         };
+
         assert!(!holds(&harness, &[133303023, 23007, 0, 0, 0]));
 
         harness.world.insert_resource(WorldReads {
@@ -651,12 +658,7 @@ mod tests {
     fn no_born_avatar_is_neither_male_nor_female() {
         let harness = Harness::new();
         let (world, player) = (&harness.world, harness.player);
-        let cx = CondCx {
-            world,
-            player,
-            quest: QUEST,
-            main: MAIN,
-        };
+        let cx = CondCx { world, player, quest: QUEST, main: MAIN };
 
         assert!(!player_choose_male(
             &cx,
@@ -677,6 +679,7 @@ mod tests {
             feature_tag_group_id: group,
             ..AvatarRow::default()
         };
+
         let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
         let groups = vec![group(LYNEY.0, vec![0, 2201]), group(AMBER.0, vec![1011])];
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -685,10 +688,12 @@ mod tests {
                 .unwrap(),
             ..AvatarTables::default()
         });
+
         pack.set_ability(AbilityTables {
             feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
             ..AbilityTables::default()
         });
+
         pack
     }
 
@@ -697,18 +702,11 @@ mod tests {
     }
 
     fn formal(avatar_id: AvatarId) -> TeamMember {
-        TeamMember {
-            avatar_id,
-            borrowed: false,
-            alive: true,
-        }
+        TeamMember { avatar_id, borrowed: false, alive: true }
     }
 
     fn lent(avatar_id: AvatarId) -> TeamMember {
-        TeamMember {
-            borrowed: true,
-            ..formal(avatar_id)
-        }
+        TeamMember { borrowed: true, ..formal(avatar_id) }
     }
 
     /// Marks a spawned team member not alive for the test's `WorldAvatarView`.
@@ -720,26 +718,22 @@ mod tests {
             life_state: Some(|world, avatar| world.get::<Fallen>(avatar).map(|_| LifeState::Dead)),
             ..WorldAvatarView::default()
         });
+
         let mut avatars = Vec::new();
         for member in members {
-            let mut avatar = harness.world.spawn(Avatar {
-                avatar_id: member.avatar_id,
-            });
+            let mut avatar = harness.world.spawn(Avatar { avatar_id: member.avatar_id });
             if member.borrowed {
-                avatar.insert(TrialAvatar {
-                    trial_id: TRIAL,
-                    grant: TrialGrant::Activity,
-                });
+                avatar.insert(TrialAvatar { trial_id: TRIAL, grant: TrialGrant::Activity });
             }
+
             if !member.alive {
                 avatar.insert(Fallen);
             }
+
             avatars.push(avatar.id());
         }
-        let team = ActiveTeam {
-            current: avatars[0],
-            avatars,
-        };
+
+        let team = ActiveTeam { current: avatars[0], avatars };
         harness.world.entity_mut(harness.player).insert(team);
     }
 
@@ -753,11 +747,9 @@ mod tests {
             borrowed: false,
             fallen: false,
         };
+
         assert_eq!(read(&[10000119, 0, 0, 0]), lyney);
-        let both = AvatarCond {
-            tag: Some(2201),
-            ..lyney
-        };
+        let both = AvatarCond { tag: Some(2201), ..lyney };
         assert_eq!(read(&[10000119, 2201]), both);
         let flags = AvatarCond {
             id: None,
@@ -765,6 +757,7 @@ mod tests {
             borrowed: true,
             fallen: true,
         };
+
         assert_eq!(read(&[0, 2201, 2, 1]), flags);
         let nothing = AvatarCond {
             id: None,
@@ -772,6 +765,7 @@ mod tests {
             borrowed: false,
             fallen: false,
         };
+
         assert_eq!(read(&[-1, -1, -1, -1]), nothing);
         assert_eq!(read(&[]), nothing);
     }
@@ -805,6 +799,7 @@ mod tests {
             kind: SnapshotKind::ROGUE_ACTIVITY,
             source: Guid(1),
         };
+
         let avatar = harness
             .world
             .spawn((Avatar { avatar_id: AMBER }, mirror))
@@ -934,10 +929,7 @@ mod tests {
     #[test]
     fn a_fallen_team_member_counts_only_with_a_positive_fourth_param() {
         let mut harness = Harness::new();
-        let fallen = TeamMember {
-            alive: false,
-            ..formal(AMBER)
-        };
+        let fallen = TeamMember { alive: false, ..formal(AMBER) };
         spawn_team(&mut harness, &[formal(TRAVELER), fallen]);
         let contains = |params: &[i64]| cond(QuestCondType::PlayerTeamContainsAvatar, params);
         let lacks = |params: &[i64]| cond(QuestCondType::PlayerTeamNotContainsAvatar, params);
@@ -1007,6 +999,7 @@ mod tests {
             cur_vehicle: |_, _| Some(GadgetId(45003011)),
             ..WorldReads::default()
         });
+
         assert!(holds(&harness, in_vehicle, &ride(&[45003011])));
         assert!(!holds(&harness, in_vehicle, &ride(&[45003021])));
         assert!(!holds(&harness, in_vehicle, &ride(&[0])));
@@ -1024,6 +1017,7 @@ mod tests {
             cur_vehicle: |_, _| Some(GadgetId(45003011)),
             ..WorldReads::default()
         });
+
         assert!(holds(&harness, in_vehicle_by_featuretag, &ride(&[30011])));
         assert!(holds(&harness, in_vehicle_by_featuretag, &ride(&[30010])));
         assert!(!holds(&harness, in_vehicle_by_featuretag, &ride(&[30012])));
@@ -1046,6 +1040,7 @@ mod tests {
             },
             ..WorldReads::default()
         });
+
         let at = |params: &[i64]| holds(&harness, group_gadget_state_equals, &state(params));
         assert!(at(&[133509399, 399194, 201]));
         assert!(!at(&[133509399, 399194, 202]));

@@ -13,19 +13,21 @@ use crate::ids::{CardId, DeckId};
 use crate::phase::Awaiting;
 use crate::setup::DeckList;
 
-/// Official `MAX_INCLUDE_RECURSIVE_DEPTH`: the parser refuses a node nested this deep.
+/// The parser refuses a node nested this deep.
 pub(super) const MAX_NODE_LEVEL: usize = 99;
-/// Far past any real tree; a diamond of includes would otherwise inline exponentially.
+/// Far past any real tree.
+///
+/// A diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
 const BUILT_IN: &str = include_str!("default.json");
 
-/// A behaviour tree node in the `Server/Gcg/Ai/` schema, named after the official node classes.
+/// A behaviour tree node in the `Server/Gcg/Ai/` schema.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub enum AiNode {
     Sequence(Vec<AiNode>),
     Selector(Vec<AiNode>),
-    /// Runs the arm whose value the blackboard holds under `on`; fails without one.
+    /// Runs the arm whose value the blackboard holds under `on`, and fails without one.
     Switch {
         on: String,
         arms: Vec<(i32, AiNode)>,
@@ -33,7 +35,7 @@ pub enum AiNode {
     ForceSuccess(Box<AiNode>),
     /// Another tree's file stem, inlined at load.
     Subtree(String),
-    /// Official `ConditionCheckIs*Phase`; succeeds in any of the listed phases.
+    /// Succeeds in any of the listed phases.
     PhaseCheck(Vec<PhaseKind>),
     Assign {
         key: String,
@@ -42,7 +44,7 @@ pub enum AiNode {
     Action(AiAction),
 }
 
-/// Official `BlackboardInnerPhaseType`.
+/// The phases a blackboard check names.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum PhaseKind {
     Reroll,
@@ -52,7 +54,7 @@ pub enum PhaseKind {
 }
 
 impl PhaseKind {
-    /// Official `convertToBlackboardPhase` for the duel's wait.
+    /// The blackboard phase of the duel's wait.
     pub fn of(awaiting: &Awaiting) -> Option<Self> {
         match awaiting {
             Awaiting::Redraw { .. } => Some(Self::Draw),
@@ -86,12 +88,12 @@ impl From<bool> for Status {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiTree {
     pub(super) root: AiNode,
-    /// Official `getDeckCardProtectedPriority`; a character without one reads 0.
+    /// A deck character's protected priority, where one without reads 0.
     pub(super) protected: BTreeMap<CardId, u32>,
 }
 
 impl AiTree {
-    /// The built-in `ai/default.json`, authored over the official node set.
+    /// The built-in `ai/default.json`, authored over the node set.
     pub fn built_in() -> &'static AiTree {
         static TREE: OnceLock<AiTree> = OnceLock::new();
 
@@ -105,10 +107,7 @@ impl AiTree {
         let mut budget = MAX_INLINED_NODES;
         let root = inline(parse(name, files)?, files, name, 0, &mut budget)?;
 
-        Ok(Self {
-            root,
-            protected: BTreeMap::new(),
-        })
+        Ok(Self { root, protected: BTreeMap::new() })
     }
 }
 
@@ -129,7 +128,9 @@ impl Default for AiTrees {
 }
 
 impl AiTrees {
-    /// Each `DeckAi` row's tree file; a file missing or unreadable leaves its decks on `default`.
+    /// Each `DeckAi` row's tree file.
+    ///
+    /// A file missing or unreadable leaves its decks on `default`.
     pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> (Self, Vec<AiError>) {
         let mut roots: BTreeMap<&str, Option<AiNode>> = BTreeMap::new();
         let mut errors = Vec::new();
@@ -143,6 +144,7 @@ impl AiTrees {
                 };
                 parsed.map_err(|error| errors.push(error)).ok()
             });
+
             let Some(root) = root else {
                 continue;
             };
@@ -152,13 +154,11 @@ impl AiTrees {
                 root: root.clone(),
                 protected: protected_priorities(catalog.deck(deck), &row.protect_priority),
             };
+
             decks.insert(deck, tree);
         }
 
-        let trees = Self {
-            decks,
-            ..Self::default()
-        };
+        let trees = Self { decks, ..Self::default() };
 
         (trees, errors)
     }
@@ -169,7 +169,7 @@ impl AiTrees {
     }
 }
 
-/// Official `rewriteDeckConfig`: `priorities[i]` belongs to the deck's `characterList[i]`.
+/// `priorities[i]` belongs to the deck's `characterList[i]`.
 fn protected_priorities(deck: Option<&DeckList>, priorities: &[u32]) -> BTreeMap<CardId, u32> {
     let Some(deck) = deck else {
         return BTreeMap::new();
@@ -187,13 +187,13 @@ fn parse(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<AiNode, AiEr
         .get(name)
         .ok_or_else(|| AiError::MissingTree(name.to_owned()))?;
 
-    serde_json::from_slice(bytes).map_err(|source| AiError::BadTree {
-        tree: name.to_owned(),
-        source,
-    })
+    serde_json::from_slice(bytes)
+        .map_err(|source| AiError::BadTree { tree: name.to_owned(), source })
 }
 
-/// Replaces each `Subtree` with its file's root; an include cycle runs into the depth limit.
+/// Replaces each `Subtree` with its file's root.
+///
+/// An include cycle runs into the depth limit.
 fn inline(
     node: AiNode,
     files: &BTreeMap<String, Box<[u8]>>,
@@ -204,6 +204,7 @@ fn inline(
     if level >= MAX_NODE_LEVEL {
         return Err(AiError::TooDeep(tree.to_owned()));
     }
+
     *budget = budget
         .checked_sub(1)
         .ok_or_else(|| AiError::TooLarge(tree.to_owned()))?;
@@ -235,7 +236,7 @@ fn all(
 }
 
 impl Tick<'_> {
-    /// Official node semantics; no node of this engine ever reports `RUNNING`.
+    /// No node of this engine ever reports `RUNNING`.
     pub(super) fn run(&mut self, node: &AiNode) -> Status {
         match node {
             AiNode::Sequence(children) => Status::from(
@@ -283,10 +284,7 @@ mod tests {
     use crate::testing::in_main;
 
     fn assign(key: &str) -> AiNode {
-        AiNode::Assign {
-            key: key.to_owned(),
-            value: 1,
-        }
+        AiNode::Assign { key: key.to_owned(), value: 1 }
     }
 
     fn files(trees: &[(&str, &str)]) -> BTreeMap<String, Box<[u8]>> {
@@ -340,10 +338,7 @@ mod tests {
     #[test]
     fn a_switch_runs_the_arm_the_blackboard_names() {
         let node = AiNode::Sequence(vec![
-            AiNode::Assign {
-                key: "case".to_owned(),
-                value: 2,
-            },
+            AiNode::Assign { key: "case".to_owned(), value: 2 },
             AiNode::Switch {
                 on: "case".to_owned(),
                 arms: vec![(1, assign("one")), (2, assign("two"))],
@@ -384,8 +379,10 @@ mod tests {
         let doubled = |name: &str, next: &str| {
             let include = format!(r#"{{"Subtree": "{next}"}}"#);
             let json = format!(r#"{{"Sequence": [{include}, {include}]}}"#);
+
             (name.to_owned(), json.into_bytes().into_boxed_slice())
         };
+
         let mut files: BTreeMap<String, Box<[u8]>> = (0..20)
             .map(|level| doubled(&format!("t{level}"), &format!("t{}", level + 1)))
             .collect();
@@ -411,12 +408,14 @@ mod tests {
             card_list: Vec::new(),
             reserve: Vec::new(),
         };
+
         tables.decks = Table::from_rows("decks", vec![deck]).unwrap();
         let rows = rows.iter().map(|(deck, tree, priorities)| GcgDeckAiRow {
             deck_id: *deck,
             behavior_tree: (*tree).to_owned(),
             protect_priority: priorities.to_vec(),
         });
+
         tables.deck_ais = Table::from_rows("deck ai", rows.collect()).unwrap();
         tables.ai_trees = files(&[("ai_hard", HARD_XML)]);
 

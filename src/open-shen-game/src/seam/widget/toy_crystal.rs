@@ -8,7 +8,9 @@ use open_shen_feature_widget::use_plan::{WidgetUsePlan, apply_use};
 use open_shen_types::Retcode;
 use tracing::debug;
 
-/// Official `WidgetToyCrystal::onQuickUse` past the cooldown: the energy, then the group.
+/// Spends the crystal's energy, then applies the use.
+///
+/// The cooldown check has already passed.
 pub(super) fn use_toy_crystal(
     world: &mut World,
     player: Entity,
@@ -70,12 +72,14 @@ mod tests {
             meter_type: "MichiaeMatsuriCrystalEnergy".to_owned(),
             ..WidgetRow::default()
         };
+
         let mut widgets: WidgetTables = [row].into_iter().collect();
         let group = CdGroupRow {
             success_s: 10.0,
             fail_s: 0.0,
             is_under_time_scale: false,
         };
+
         widgets.cd_groups.insert(GROUP, group);
         let material = MaterialRow {
             id: CRYSTAL,
@@ -83,6 +87,7 @@ mod tests {
             stack_limit: 1,
             ..MaterialRow::default()
         };
+
         let play = RegionalPlayConfig {
             name: "MichiaeMatsuri".to_owned(),
             play_type: RegionalPlayType::MichiaeMatsuri,
@@ -97,12 +102,14 @@ mod tests {
             offering_id: 0,
             sgvs: Default::default(),
         };
+
         let plays = BTreeMap::from([("MichiaeMatsuri".to_owned(), play)]);
         let anti = MichiaeAntiErosionRow {
             foundation_level: 0,
             crystal_energy_max_limit: 300.0,
             ..MichiaeAntiErosionRow::default()
         };
+
         let exploration = ExplorationTables {
             regional_plays: RegionalPlayConfigs::new("plays", plays).unwrap(),
             michiae_anti_erosions: Table::from_rows("anti erosions", vec![anti]).unwrap(),
@@ -116,8 +123,10 @@ mod tests {
             materials: Table::from_rows("materials", vec![material]).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_widget(widgets);
         pack.set_exploration(exploration);
+
         pack
     }
 
@@ -133,6 +142,7 @@ mod tests {
             data: Arc::new(crystal_pack()),
             now: UnixMillis(1_795_003_200_000),
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let root = world.spawn_empty().id();
         world.insert_resource(WorldState {
@@ -147,16 +157,10 @@ mod tests {
         let player = registry
             .restore_player(&mut world, UID, &save, WorldRole::Owner)
             .unwrap();
-        let crystal = ItemCount {
-            item: CRYSTAL,
-            count: 1,
-        };
+        let crystal = ItemCount { item: CRYSTAL, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         item::grant(&mut world, player, &[crystal], reason);
-        let slots = WidgetSlots {
-            quick_use: Some(CRYSTAL),
-            ..WidgetSlots::default()
-        };
+        let slots = WidgetSlots { quick_use: Some(CRYSTAL), ..WidgetSlots::default() };
         world.entity_mut(player).insert(slots);
         enter_scene(&mut world, player, SCENE, |_, _| {});
         set_var(&mut world, player, ENERGY, energy).unwrap();

@@ -9,7 +9,7 @@ message AvatarCombatStateCompBin {
   repeated AvatarCombatBin avatars = 1;
   // The persistent team buffs, in add order.
   repeated ServerBuffBin team_buffs = 2;
-  // `PlayerDieType` of the last avatar death, as official `PlayerAvatarCompBin.die_type`.
+  // `PlayerDieType` of the last avatar death.
   uint32 die_type = 3;
 }
 
@@ -31,7 +31,7 @@ message ServerBuffBin {
   uint32 buff_id = 1;
   // 0 for a buff without a time limit.
   uint32 left_ms = 2;
-  // Avatars whose client has not reported the modifier yet, as official `onadded_avatars_list`.
+  // Avatars whose client has not reported the modifier yet.
   repeated uint64 pending_avatar_guids = 3;
 }
 

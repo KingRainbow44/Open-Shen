@@ -1,4 +1,4 @@
-//! Official `SceneTransferGuardComp`: a play holds a world scene for the players it moves in.
+//! A play holds a world scene for the players it moves in.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -11,16 +11,16 @@ use crate::events::{LeftScene, TransferFinished, TransferGuardKick};
 use crate::kind::SceneKind;
 use crate::scene::{SceneRoot, players_in_scene, scene_entity};
 
-/// Official's timeout when the play names no duration.
+/// The timeout when the play names no duration.
 const DEFAULT_DURATION: Duration = Duration::from_secs(60);
 
-/// Official checks the guard on its scene timer.
+/// How often the scene checks the guard.
 const GUARD_PERIOD: Duration = Duration::from_secs(1);
 
-/// Official `checkTransferGuardParam`: one point per player of a full world.
+/// One point per player of a full world.
 const MAX_POINTS: usize = 4;
 
-/// Official `WHITE_ENTER_REASON_SET` minus `TRANSFER_GUARD_STOP`, which no stop here sends.
+/// The reasons a guarded scene lets in, minus `TRANSFER_GUARD_STOP`, which no stop here sends.
 const WHITE_REASONS: [TransferReason; 8] = [
     TransferReason::Login,
     TransferReason::Gm,
@@ -32,14 +32,14 @@ const WHITE_REASONS: [TransferReason; 8] = [
     TransferReason::GalleryBack,
 ];
 
-/// Official `TransferGuardParam`, the fields its coin collect caller sets.
+/// The guard fields the coin collect play sets.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GuardParam {
     /// Each guarded player and the position and rotation it is moved to.
     pub points: BTreeMap<Uid, (Vec3, Vec3)>,
     pub entered: BTreeSet<Uid>,
     pub allowed: Vec<TransferReason>,
-    /// Zero is official's 60 s.
+    /// Zero is 60 s.
     pub duration: Duration,
 }
 
@@ -85,7 +85,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_event(on_left_scene);
 }
 
-/// Official `startTransferGuard` without its transfer on start, which its callers here never ask.
+/// Starts the guard, without a transfer on start, which no caller here asks for.
 pub fn start_guard(
     world: &mut World,
     scene: Entity,
@@ -95,15 +95,19 @@ pub fn start_guard(
     let Some(root) = root.filter(|root| root.kind == SceneKind::BigWorld) else {
         return Err(GuardRefused::NotWorldScene);
     };
+
     if world.get::<TransferGuard>(scene).is_some() {
         return Err(GuardRefused::AlreadyStarted);
     }
+
     if param.points.len() > MAX_POINTS {
         return Err(GuardRefused::TooManyPoints);
     }
+
     if !param.points.contains_key(&root.owner) {
         return Err(GuardRefused::OwnerNotGuarded);
     }
+
     if !param
         .entered
         .iter()
@@ -116,6 +120,7 @@ pub fn start_guard(
         Duration::ZERO => DEFAULT_DURATION,
         duration => duration,
     };
+
     let timeout = world.resource::<WallClock>().now().saturating_add(duration);
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -125,6 +130,7 @@ pub fn start_guard(
         callback: on_guard_timer,
         payload: 0,
     };
+
     let timer = schedule(world, spec).expect("a wall timer with a non-zero period");
 
     world.entity_mut(scene).insert(TransferGuard {
@@ -139,7 +145,7 @@ pub fn start_guard(
     Ok(())
 }
 
-/// Official `attachTransferGuard`: the play now owns the guard's end, its timeout no longer counts.
+/// The play now owns the guard's end, so its timeout no longer counts.
 pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused> {
     let mut guard = world
         .get_mut::<TransferGuard>(scene)
@@ -149,25 +155,29 @@ pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused
     Ok(())
 }
 
-/// Official `stopTransferGuard(false)`: nobody is moved back.
+/// Stops the guard without moving anyone back.
 pub fn stop_guard(world: &mut World, scene: Entity) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;
     };
+
     let Some(guard) = entity.take::<TransferGuard>() else {
         return;
     };
+
     cancel(world, guard.timer);
 }
 
-/// Official `checkJumpToSceneValid` on the current scene's guard.
+/// Whether the current scene's guard refuses the jump.
 pub fn guard_refuses_jump(world: &World, player: Entity, reason: TransferReason) -> bool {
     world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| refuses(world, presence.scene, player, reason))
 }
 
-/// Official `checkJumpToSceneValid` on the destination scene's guard, which official asks first.
+/// Whether the destination scene's guard refuses the entry.
+///
+/// It is asked first.
 pub fn guard_refuses_entry(
     world: &World,
     player: Entity,
@@ -182,6 +192,7 @@ fn refuses(world: &World, scene: Entity, player: Entity, reason: TransferReason)
     let Some(guard) = world.get::<TransferGuard>(scene) else {
         return false;
     };
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if !uid.is_some_and(|uid| guard.guards(uid)) {
         return false;
@@ -190,7 +201,7 @@ fn refuses(world: &World, scene: Entity, player: Entity, reason: TransferReason)
     !WHITE_REASONS.contains(&reason) && !guard.allowed.contains(&reason)
 }
 
-/// Official `checkMpSceneEnterable(0)`: uid 0 is never guarded, so a running guard unlists.
+/// Uid 0 is never guarded, so a running guard unlists the scene.
 pub fn guard_unlists(world: &World, scene: Entity) -> bool {
     world.get::<TransferGuard>(scene).is_some()
 }
@@ -199,11 +210,12 @@ fn on_guard_timer(world: &mut World, fired: Fired) {
     check_guard(world, fired.owner);
 }
 
-/// Official `onTimer`: strangers are kicked, then an unattached guard past its timeout stops.
+/// Kicks strangers, then stops an unattached guard past its timeout.
 fn check_guard(world: &mut World, scene: Entity) {
     let Some(guard) = world.get::<TransferGuard>(scene) else {
         return;
     };
+
     let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
     let strangers: Vec<Uid> = players_in_scene(world, scene)
         .into_iter()
@@ -215,12 +227,13 @@ fn check_guard(world: &mut World, scene: Entity) {
     for uid in strangers {
         emit(world, TransferGuardKick { uid });
     }
+
     if expired {
         stop_guard(world, scene);
     }
 }
 
-/// Official `onPlayerPostEnterScene`, which a jump within the scene runs too.
+/// Runs on a jump within the scene too.
 fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(mut guard) = guard_of(world, event.scene_id) else {
         return;
@@ -230,7 +243,7 @@ fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     }
 }
 
-/// Official `onPlayerLeaveScene`: a player gone from the scene is no longer guarded.
+/// A player gone from the scene is no longer guarded.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     let Some(mut guard) = guard_of(world, event.scene_id) else {
         return;
@@ -305,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unattached_guard_stops_after_official_60_s_and_an_attached_one_runs_on() {
+    fn an_unattached_guard_stops_after_60_s_and_an_attached_one_runs_on() {
         let mut harness = harness();
         let scene = harness.big_world();
         start_guard(&mut harness.world, scene, param(&[OWNER])).unwrap();
@@ -339,6 +352,7 @@ mod tests {
             let player = harness.add_player(uid);
             harness.join(player, scene);
         }
+
         start_guard(&mut harness.world, scene, param(&[OWNER, GUEST])).unwrap();
 
         check_guard(&mut harness.world, scene);
@@ -353,11 +367,7 @@ mod tests {
         let mut harness = harness();
         let owner = harness.entered_owner();
         let scene = harness.big_world();
-        let to_point = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: point(1.0).0,
-            rot: None,
-        };
+        let to_point = TransferDest::Pos { scene_id: SceneId(3), pos: point(1.0).0, rot: None };
         begin_transfer(
             &mut harness.world,
             owner,
@@ -371,10 +381,7 @@ mod tests {
         harness.done_and_post(OWNER);
         assert!(guard(&harness, scene).is_some_and(|guard| guard.entered().contains(&OWNER)));
 
-        let left = LeftScene {
-            uid: OWNER,
-            scene_id: SceneId(3),
-        };
+        let left = LeftScene { uid: OWNER, scene_id: SceneId(3) };
         emit(&mut harness.world, left);
         harness.settle();
         let guard = guard(&harness, scene).unwrap();
@@ -418,11 +425,7 @@ mod tests {
         let mut guarded = param(&[OWNER, GUEST]);
         guarded.allowed.push(TransferReason::Lua);
         start_guard(&mut harness.world, scene, guarded).unwrap();
-        let into = TransferDest::Pos {
-            scene_id: SceneId(3),
-            pos: point(2.0).0,
-            rot: None,
-        };
+        let into = TransferDest::Pos { scene_id: SceneId(3), pos: point(2.0).0, rot: None };
 
         let refused = begin_transfer(
             &mut harness.world,

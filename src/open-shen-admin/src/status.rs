@@ -1,7 +1,7 @@
 use open_shen_transport::admin::AdminError;
 use tonic::{Code, Status};
 
-/// The gRPC status of a router error; its message is the error's own text.
+/// The gRPC status of a router error, carrying the error's own text.
 pub fn status(error: &AdminError) -> Status {
     let code = match error {
         AdminError::PermissionDenied(_) => Code::PermissionDenied,

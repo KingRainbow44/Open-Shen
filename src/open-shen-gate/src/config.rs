@@ -10,7 +10,7 @@ use open_shen_proto::MessageKind;
 use open_shen_transport::BrokerConfig;
 use serde::{Deserialize, Deserializer};
 
-/// `[gate]`; an empty section is valid and gives every default.
+/// `[gate]`: an empty section is valid and gives every default.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GateConfig {
@@ -24,7 +24,7 @@ pub struct GateConfig {
     pub max_sessions: usize,
     pub log_packets: bool,
     pub strict_seed_exchange: bool,
-    /// Stricter than official: a fresh login's own transfer and home target fields are zeroed.
+    /// Zeroes a fresh login's own transfer and home target fields.
     pub zero_fresh_transfer_fields: bool,
     pub kcp: KcpSection,
     pub limits: LimitsConfig,
@@ -59,7 +59,7 @@ pub struct LimitsConfig {
     /// Client frames, a union counted once, judged per window and pro-rated to its length.
     pub packets_per_window: u32,
     pub window_ms: u64,
-    /// Stricter than official, which logs a flood and keeps the session.
+    /// Closes the session on a packet flood instead of only logging it.
     pub close_on_packet_flood: bool,
     pub max_union_entries: usize,
     /// Consecutive.
@@ -67,11 +67,11 @@ pub struct LimitsConfig {
     /// Connect to `GetPlayerTokenReq`, and with `[gate.kcp] idle_timeout_ms` the sdk retry window.
     pub token_deadline_ms: u64,
     pub login_deadline_ms: u64,
-    /// Official `CmdFrequencyConfig` by command name, judged per `window_ms`; none by default.
+    /// Per-command limits by command name, judged per `window_ms`. None by default.
     pub cmd_frequency: BTreeMap<String, CmdFrequency>,
 }
 
-/// `[gate.limits.cmd_frequency.<Command>]`, in packets a second; 0 leaves a limit off.
+/// `[gate.limits.cmd_frequency.<Command>]`, in packets a second, 0 leaves a limit off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CmdFrequency {
@@ -102,14 +102,14 @@ impl Default for GateConfig {
 
 impl Default for KcpSection {
     fn default() -> Self {
-        let official = KcpConfig::default();
+        let defaults = KcpConfig::default();
         Self {
-            mtu: official.mtu,
-            send_window: official.send_window,
-            receive_window: official.receive_window,
-            idle_timeout_ms: duration_ms(official.idle_timeout),
-            connects_per_second_per_ip: official.connects_per_second_per_ip,
-            wait_snd_max: official.wait_snd_max,
+            mtu: defaults.mtu,
+            send_window: defaults.send_window,
+            receive_window: defaults.receive_window,
+            idle_timeout_ms: duration_ms(defaults.idle_timeout),
+            connects_per_second_per_ip: defaults.connects_per_second_per_ip,
+            wait_snd_max: defaults.wait_snd_max,
             pin_peer_address: false,
             cap_push_length: false,
             max_pending_sessions: None,
@@ -175,7 +175,9 @@ pub fn max_inbound_bytes(kcp: &KcpSection) -> usize {
     MAX_FRAGMENTS * kcp.mtu.saturating_sub(MIN_KCP_HEADER).max(1)
 }
 
-/// The `Checked` header; KCP sizes its mss by it whichever form the client picks.
+/// The `Checked` header.
+///
+/// KCP sizes its mss by it whichever form the client picks.
 const MAX_KCP_HEADER: usize = 32;
 /// The `Plain` header, whose fragments are the largest a client sends.
 const MIN_KCP_HEADER: usize = 28;
@@ -214,6 +216,7 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             "a wildcard address reaches no client".into(),
         ));
     }
+
     if let Some(domain) = &config.advertise_domain
         && !is_host_name(domain)
     {
@@ -222,25 +225,31 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
             format!("`{domain}` is not letters, digits, `-`, `.` and `_`"),
         ));
     }
+
     if config.max_sessions == 0 {
         return Err(("max_sessions", "must be at least 1".into()));
     }
+
     if config.kcp.mtu <= MAX_KCP_HEADER {
         return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
     }
+
     // KCP keeps one slot of the window free, so 1 leaves no room for a message.
     if config.kcp.receive_window < 2 {
         return Err(("kcp", "receive_window must be at least 2".into()));
     }
+
     if config.kcp.send_window == 0 {
         return Err(("kcp", "send_window of 0 never sends a segment".into()));
     }
+
     if config.limits.token_deadline_ms == 0 {
         return Err((
             "limits",
             "token_deadline_ms of 0 closes every session".into(),
         ));
     }
+
     if Duration::from_millis(config.kcp.idle_timeout_ms)
         <= crate::routing::token::SDK_RETRY_INTERVAL
     {
@@ -250,27 +259,32 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
                 .into(),
         ));
     }
+
     if config.limits.max_head_bytes == 0 {
         return Err((
             "limits",
             "max_head_bytes of 0 drops every client frame".into(),
         ));
     }
+
     if config.limits.bad_frames_before_close == 0 {
         return Err((
             "limits",
             "bad_frames_before_close of 0 closes on the first bad frame".into(),
         ));
     }
+
     if config.limits.window_ms == 0 {
         return Err(("limits", "window_ms of 0 turns the rate limit off".into()));
     }
+
     if config.limits.packets_per_window == 0 {
         return Err((
             "limits",
             "packets_per_window of 0 floods every window".into(),
         ));
     }
+
     check_cmd_frequency(&config.limits.cmd_frequency).map_err(|detail| ("limits", detail))
 }
 
@@ -441,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn kcp_defaults_are_the_official_values() {
+    fn kcp_defaults_match_the_reference_values() {
         let kcp = KcpSection::default().to_kcp_config(10_000);
         assert_eq!(kcp.mtu, 1200);
         assert_eq!((kcp.send_window, kcp.receive_window), (256, 256));

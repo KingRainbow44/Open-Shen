@@ -10,6 +10,7 @@ use std::mem;
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tracing::debug;
@@ -22,13 +23,10 @@ use crate::binout::global_combat::{
 };
 use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
-use crate::excel::ability::{AbilityOverrideRow, SpecialOverrides, StateResistanceRow};
-use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
-use crate::excel::combat::{
-    AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
-    LevelSuppressRow,
-};
-use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+use crate::excel::ability::{SpecialOverrides, StateResistanceRow};
+use crate::excel::ability_prop::AbilityProps;
+use crate::excel::combat::{AttackAttenuations, ElementCoeffs, LevelSuppress};
+use crate::excel::feature_tag::FeatureTagGroups;
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
 use crate::table::Table;
@@ -52,9 +50,9 @@ pub struct AbilityTables {
     pub configs: AbilityConfigs,
     /// Avatars and monsters by pack path, as `Index/PathHash.json` names them.
     pub entities: HashMap<String, ConfigEntity>,
-    /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
+    /// By the gadget row's `jsonName`. A name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
-    /// By config name; a name in two files keeps the first in path order.
+    /// By config name. A name in two files keeps the first in path order.
     pub level_entities: HashMap<String, LevelEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
@@ -80,27 +78,15 @@ impl AbilityTables {
             AbilityConfigs::default()
         });
 
-        let mut entities = HashMap::new();
-        if pack.exists(AVATAR_CONFIG_DIR) {
-            match read_dir::<ConfigEntity>(pack, AVATAR_CONFIG_DIR) {
-                Ok(files) => {
-                    for (name, config) in files {
-                        entities.insert(join(AVATAR_CONFIG_DIR, &name), config);
-                    }
-                }
-                Err(mut failed) => errors.append(&mut failed),
-            }
-        }
-        match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
-            Ok(files) => entities.extend(files),
-            Err(mut failed) => errors.append(&mut failed),
-        }
+        let entities = read_entities(pack, &mut errors);
+
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
             .map(first_by_name)
             .unwrap_or_else(|mut failed| {
                 errors.append(&mut failed);
                 HashMap::new()
             });
+
         let level_entities = read_tree::<HashMap<String, LevelEntity>>(pack, LEVEL_ENTITY_DIR)
             .map(first_by_name)
             .unwrap_or_else(|mut failed| {
@@ -117,74 +103,32 @@ impl AbilityTables {
             GlobalCombatFile::default()
         };
 
-        let mut props = AbilityProps::default();
-        if pack.exists(ABILITY_PROP_EXCEL) {
-            let rows = read_json::<Vec<AbilityPropRow>>(pack, ABILITY_PROP_EXCEL);
-            match rows.and_then(|rows| AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)) {
-                Ok(rows) => props = rows,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut feature_tags = FeatureTagGroups::default();
-        if pack.exists(FEATURE_TAG_GROUP_EXCEL) {
-            let rows = read_json::<Vec<FeatureTagGroupRow>>(pack, FEATURE_TAG_GROUP_EXCEL);
-            match rows.and_then(|rows| FeatureTagGroups::from_rows(FEATURE_TAG_GROUP_EXCEL, rows)) {
-                Ok(groups) => feature_tags = groups,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut level_suppress = LevelSuppress::default();
-        if pack.exists(LEVEL_SUPPRESS_EXCEL) {
-            let rows = read_json::<Vec<LevelSuppressRow>>(pack, LEVEL_SUPPRESS_EXCEL);
-            match rows.and_then(|rows| LevelSuppress::from_rows(LEVEL_SUPPRESS_EXCEL, rows)) {
-                Ok(table) => level_suppress = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut attenuations = AttackAttenuations::default();
-        if pack.exists(ATTACK_ATTENUATION_EXCEL) {
-            let rows = read_json::<Vec<AttackAttenuationRow>>(pack, ATTACK_ATTENUATION_EXCEL);
-            let table =
-                rows.and_then(|rows| AttackAttenuations::from_rows(ATTACK_ATTENUATION_EXCEL, rows));
-            match table {
-                Ok(table) => attenuations = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut element_coeffs = ElementCoeffs::default();
-        if pack.exists(ELEMENT_COEFF_EXCEL) {
-            let rows = read_json::<Vec<ElementCoeffRow>>(pack, ELEMENT_COEFF_EXCEL);
-            match rows.and_then(|rows| ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)) {
-                Ok(table) => element_coeffs = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut state_resistances = Table::default();
-        if pack.exists(STATE_RESISTANCE_EXCEL) {
-            let rows = read_json::<Vec<StateResistanceRow>>(pack, STATE_RESISTANCE_EXCEL);
-            match rows.and_then(|rows| Table::from_rows(STATE_RESISTANCE_EXCEL, rows)) {
-                Ok(table) => state_resistances = table,
-                Err(error) => errors.push(error),
-            }
-        }
-
-        let mut special_overrides = SpecialOverrides::default();
-        if pack.exists(ABILITY_OVERRIDE_EXCEL) {
-            let rows = read_json::<Vec<AbilityOverrideRow>>(pack, ABILITY_OVERRIDE_EXCEL);
-            match rows.and_then(|rows| SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)) {
-                Ok(table) => special_overrides = table,
-                Err(error) => errors.push(error),
-            }
-        }
+        let props = optional_table(pack, ABILITY_PROP_EXCEL, &mut errors, |rows| {
+            AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)
+        });
+        let feature_tags = optional_table(pack, FEATURE_TAG_GROUP_EXCEL, &mut errors, |rows| {
+            FeatureTagGroups::from_rows(FEATURE_TAG_GROUP_EXCEL, rows)
+        });
+        let level_suppress = optional_table(pack, LEVEL_SUPPRESS_EXCEL, &mut errors, |rows| {
+            LevelSuppress::from_rows(LEVEL_SUPPRESS_EXCEL, rows)
+        });
+        let attenuations = optional_table(pack, ATTACK_ATTENUATION_EXCEL, &mut errors, |rows| {
+            AttackAttenuations::from_rows(ATTACK_ATTENUATION_EXCEL, rows)
+        });
+        let element_coeffs = optional_table(pack, ELEMENT_COEFF_EXCEL, &mut errors, |rows| {
+            ElementCoeffs::from_rows(ELEMENT_COEFF_EXCEL, rows)
+        });
+        let state_resistances = optional_table(pack, STATE_RESISTANCE_EXCEL, &mut errors, |rows| {
+            Table::from_rows(STATE_RESISTANCE_EXCEL, rows)
+        });
+        let special_overrides = optional_table(pack, ABILITY_OVERRIDE_EXCEL, &mut errors, |rows| {
+            SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)
+        });
 
         if !errors.is_empty() {
             return Err(errors);
         }
+
         Ok(Self {
             configs,
             entities,
@@ -208,7 +152,51 @@ impl AbilityTables {
     }
 }
 
-/// Every `.json` under `dir`, in path order, by pack path; a missing folder reads empty.
+/// Reads the avatar and monster entity configs, keyed by pack path.
+fn read_entities(pack: &PackDir, errors: &mut Vec<PackError>) -> HashMap<String, ConfigEntity> {
+    let mut entities = HashMap::new();
+    if pack.exists(AVATAR_CONFIG_DIR) {
+        match read_dir::<ConfigEntity>(pack, AVATAR_CONFIG_DIR) {
+            Ok(files) => {
+                for (name, config) in files {
+                    entities.insert(join(AVATAR_CONFIG_DIR, &name), config);
+                }
+            }
+            Err(mut failed) => errors.append(&mut failed),
+        }
+    }
+
+    match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
+        Ok(files) => entities.extend(files),
+        Err(mut failed) => errors.append(&mut failed),
+    }
+
+    entities
+}
+
+/// The rows of an excel file the pack may lack, which then loads as the empty table.
+fn optional_table<Row: DeserializeOwned, T: Default>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+    from_rows: impl FnOnce(Vec<Row>) -> Result<T, PackError>,
+) -> T {
+    if !pack.exists(path) {
+        return T::default();
+    }
+
+    match read_json::<Vec<Row>>(pack, path).and_then(from_rows) {
+        Ok(table) => table,
+        Err(error) => {
+            errors.push(error);
+            T::default()
+        }
+    }
+}
+
+/// Every `.json` under `dir`, in path order, by pack path.
+///
+/// A missing folder reads empty.
 fn read_tree<T: serde::de::DeserializeOwned>(
     pack: &PackDir,
     dir: &str,
@@ -216,6 +204,7 @@ fn read_tree<T: serde::de::DeserializeOwned>(
     if !pack.exists(dir) {
         return Ok(Vec::new());
     }
+
     let mut names = pack
         .list(dir, ".json", Depth::All)
         .map_err(|error| vec![error])?;
@@ -230,6 +219,7 @@ fn read_tree<T: serde::de::DeserializeOwned>(
             Err(error) => errors.push(error),
         }
     }
+
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -244,6 +234,7 @@ fn first_by_name<T>(files: Vec<(String, HashMap<String, T>)>) -> HashMap<String,
             configs.entry(name).or_insert(config);
         }
     }
+
     configs
 }
 
@@ -283,10 +274,7 @@ impl LocalId {
         let bits = raw as u32;
         let field = |shift: u32| (bits >> shift & 0x3F) as u8;
         let id = match bits & 0x7 {
-            1 => Self::AbilityAction {
-                config: field(3),
-                action: bits >> 9,
-            },
+            1 => Self::AbilityAction { config: field(3), action: bits >> 9 },
             2 => Self::AbilityMixin {
                 mixin: field(3),
                 config: field(9),
@@ -305,6 +293,7 @@ impl LocalId {
             },
             _ => return None,
         };
+
         Some(id)
     }
 
@@ -312,26 +301,18 @@ impl LocalId {
         let field = |value: u8, shift: u32| (u32::from(value) & 0x3F) << shift;
         let bits = match self {
             Self::AbilityAction { config, action } => 1 | field(config, 3) | action << 9,
-            Self::AbilityMixin {
-                mixin,
-                config,
-                action,
-            } => 2 | field(mixin, 3) | field(config, 9) | action << 15,
-            Self::ModifierAction {
-                modifier,
-                config,
-                action,
-            } => 3 | field(modifier, 3) | field(config, 9) | action << 15,
-            Self::ModifierMixin {
-                modifier,
-                mixin,
-                config,
-                action,
-            } => {
+            Self::AbilityMixin { mixin, config, action } => {
+                2 | field(mixin, 3) | field(config, 9) | action << 15
+            }
+            Self::ModifierAction { modifier, config, action } => {
+                3 | field(modifier, 3) | field(config, 9) | action << 15
+            }
+            Self::ModifierMixin { modifier, mixin, config, action } => {
                 let action = (u32::from(action) & 0x7FF) << 21;
                 4 | field(modifier, 3) | field(mixin, 9) | field(config, 15) | action
             }
         };
+
         bits as i32
     }
 }
@@ -420,7 +401,9 @@ impl AbilityState {
     }
 }
 
-/// A state name list; `None` entries are dropped, as official leaves empty columns out.
+/// A state name list.
+///
+/// `None` entries are dropped, leaving empty columns out.
 pub(crate) fn ability_states<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<AbilityState>, D::Error> {
@@ -479,7 +462,9 @@ pub struct AbilityConfigs {
 }
 
 impl AbilityConfigs {
-    /// Two names sharing a hash fail; a name defined twice keeps the first.
+    /// Two names sharing a hash fail.
+    ///
+    /// A name defined twice keeps the first.
     pub fn from_configs(
         path: &str,
         configs: impl IntoIterator<Item = ConfigAbility>,
@@ -491,6 +476,7 @@ impl AbilityConfigs {
                 repeated += 1;
                 continue;
             }
+
             if let Some(held) = built.by_hash.get(&config.hash) {
                 return Err(PackError::Invalid {
                     path: path.to_owned(),
@@ -501,13 +487,16 @@ impl AbilityConfigs {
                     ),
                 });
             }
+
             let config = Arc::new(config);
             built.by_hash.insert(config.hash, config.clone());
             built.by_name.insert(config.name.clone(), config);
         }
+
         if repeated > 0 {
             debug!("{path}: {repeated} abilities defined again, the first kept");
         }
+
         Ok(built)
     }
 
@@ -531,12 +520,13 @@ impl AbilityConfigs {
         self.by_name.is_empty()
     }
 
-    /// Every `BinOutput/Ability/**` file in path order, plain copies first; none loads empty.
+    /// Every `BinOutput/Ability/**` file in path order, plain copies first. None loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         if !pack.exists(ABILITY_DIR) {
             debug!("{ABILITY_DIR}: not in the pack, no ability configs");
             return Ok(Self::default());
         }
+
         let mut names = pack
             .list(ABILITY_DIR, ".json", Depth::All)
             .map_err(|error| vec![error])?;
@@ -550,9 +540,11 @@ impl AbilityConfigs {
                 Err(error) => errors.push(error),
             }
         }
+
         if !errors.is_empty() {
             return Err(errors);
         }
+
         Self::from_configs(ABILITY_DIR, plain_first(loaded.finish())).map_err(|error| vec![error])
     }
 }
@@ -572,7 +564,9 @@ fn plain_first(mut configs: Vec<(Dump, ConfigAbility)>) -> impl Iterator<Item = 
 
 const DEFAULT_OVERRIDE: &str = "Default";
 
-/// One ability file: a list of `{ "<override>": config }`; only `"Default"` is read.
+/// One ability file: a list of `{ "<override>": config }`.
+///
+/// Only `"Default"` is read.
 type AbilityFile = Vec<BTreeMap<String, RawAbility>>;
 
 #[derive(Deserialize)]
@@ -583,7 +577,7 @@ struct RawAbility {
     is_dynamic_ability: bool,
     #[serde(default)]
     modifiers: BTreeMap<String, RawModifier>,
-    /// A few 7.2 specials are `%` strings, not numbers; they have no default.
+    /// A few 7.2 specials are `%` strings, not numbers. They have no default.
     #[serde(default)]
     ability_specials: BTreeMap<String, Value>,
     #[serde(flatten)]
@@ -613,7 +607,9 @@ const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
 type Lists = Map<String, Value>;
 
-/// Configs in path order; one holding a 7.2 list key is numbered again at the end.
+/// Configs in path order.
+///
+/// One holding a 7.2 list key is numbered again at the end.
 #[derive(Default)]
 struct Loaded {
     configs: Vec<(Dump, ConfigAbility)>,
@@ -641,6 +637,7 @@ impl Loaded {
             } else {
                 Dump::Plain
             };
+
             let (sites, numbered) = number_sites(
                 &raw.lists,
                 raw.modifiers.values().map(|modifier| &modifier.lists),
@@ -733,10 +730,13 @@ mod tests {
         let mut loaded = Loaded::default();
         loaded.add(serde_json::from_str(json).unwrap());
         let configs = loaded.finish();
+
         configs.into_iter().map(|(_, config)| config).collect()
     }
 
-    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos; every override hash is `"Default"`'s.
+    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos.
+    ///
+    /// Every override hash is `"Default"`'s.
     const CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
         (
             "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack01",
@@ -817,6 +817,7 @@ mod tests {
             .map(|modifier| modifier.name.as_str())
             .collect();
         assert_eq!(names, ["Alpha", "Zeta", "_under", "b_lower"]);
+
         let zeta = configs[0].modifier(1).unwrap();
         assert_eq!(zeta.state, Some(AbilityState::Invincible));
         assert_eq!(configs[0].modifier(4), None);
@@ -862,6 +863,7 @@ mod tests {
             element: AbilityHash::of("Overdose"),
             durability: DynamicFloat::Key(key_hash("Gauge")),
         };
+
         assert_eq!(burn.element, Some(expected));
         assert_eq!(configs[0].modifier(1).unwrap().element, None);
         assert_eq!(configs[0].modifier(2).unwrap().element, None);
@@ -880,6 +882,7 @@ mod tests {
         let buff = configs[0].modifier(0).unwrap();
         assert_eq!(buff.duration, Some(DynamicFloat::Key(key_hash("BuffTime"))));
         assert!(buff.is_limited_properties);
+
         let names: Vec<&str> = buff
             .properties
             .iter()
@@ -887,6 +890,7 @@ mod tests {
             .collect();
         assert_eq!(names, ["Actor_AttackRatio", "Actor_CriticalDelta"]);
         assert_eq!(buff.properties[1].1, DynamicFloat::Const(0.2));
+
         let plain = configs[0].modifier(1).unwrap();
         assert_eq!(
             (
@@ -911,15 +915,9 @@ mod tests {
             config.specials,
             BTreeMap::from([(key_hash("HealAmount"), 100.0)])
         );
-        let heal = LocalId::AbilityAction {
-            config: 0,
-            action: 1,
-        };
-        let log = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+
+        let heal = LocalId::AbilityAction { config: 0, action: 1 };
+        let log = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         assert!(config.sites.get(heal.encode()).is_some());
         assert!(config.sites.get(log.encode()).is_some());
         assert_eq!(config.modifier(0).unwrap().name, "M");
@@ -937,11 +935,7 @@ mod tests {
                       "LFFPKMPAFGA": [{ "$type": "C" }] }] } }]"#,
         );
         let type_at = |ability: &ConfigAbility, config, action| {
-            let local_id = LocalId::AbilityMixin {
-                mixin: 0,
-                config,
-                action,
-            };
+            let local_id = LocalId::AbilityMixin { mixin: 0, config, action };
             match ability.sites.get(local_id.encode()) {
                 Some(Site::Action(action)) => action.type_name.0.to_string(),
                 other => panic!("{local_id:?}: {other:?}"),
@@ -956,10 +950,7 @@ mod tests {
 
     #[test]
     fn a_hash_collision_fails_the_load() {
-        let colliding = ConfigAbility {
-            hash: AbilityHash::of("A"),
-            ..config("B")
-        };
+        let colliding = ConfigAbility { hash: AbilityHash::of("A"), ..config("B") };
         let error =
             AbilityConfigs::from_configs("BinOutput/Ability/x.json", [config("A"), colliding])
                 .unwrap_err();
@@ -971,10 +962,7 @@ mod tests {
 
     #[test]
     fn a_name_defined_twice_keeps_the_first() {
-        let first = ConfigAbility {
-            is_dynamic: true,
-            ..config("A")
-        };
+        let first = ConfigAbility { is_dynamic: true, ..config("A") };
         let configs = AbilityConfigs::from_configs("x", [first, config("A")]).unwrap();
         assert_eq!(configs.len(), 1);
         assert!(configs.get("A").unwrap().is_dynamic);
@@ -1000,11 +988,7 @@ mod tests {
         );
 
         let configs = AbilityConfigs::from_configs("x", plain_first(loaded.finish())).unwrap();
-        let heal = LocalId::ModifierAction {
-            modifier: 0,
-            config: 0,
-            action: 1,
-        };
+        let heal = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         let site = configs.get("Heal").unwrap().sites.get(heal.encode());
         assert!(
             matches!(site, Some(Site::Action(action)) if action.kind == ActionKind::HealHp),
@@ -1039,20 +1023,9 @@ mod tests {
     #[test]
     fn local_id_round_trips_for_every_tag() {
         let ids = [
-            LocalId::AbilityAction {
-                config: 63,
-                action: (1 << 23) - 1,
-            },
-            LocalId::AbilityMixin {
-                mixin: 5,
-                config: 63,
-                action: (1 << 17) - 1,
-            },
-            LocalId::ModifierAction {
-                modifier: 63,
-                config: 2,
-                action: 9,
-            },
+            LocalId::AbilityAction { config: 63, action: (1 << 23) - 1 },
+            LocalId::AbilityMixin { mixin: 5, config: 63, action: (1 << 17) - 1 },
+            LocalId::ModifierAction { modifier: 63, config: 2, action: 9 },
             LocalId::ModifierMixin {
                 modifier: 1,
                 mixin: 63,
@@ -1067,33 +1040,21 @@ mod tests {
 
     #[test]
     fn an_ability_action_local_id_packs_config_and_action() {
-        let id = LocalId::AbilityAction {
-            config: 0,
-            action: 1,
-        };
+        let id = LocalId::AbilityAction { config: 0, action: 1 };
         assert_eq!(id.encode(), 513);
         assert_eq!(LocalId::decode(513), Some(id));
     }
 
     #[test]
     fn a_modifier_action_local_id_packs_modifier_config_and_action() {
-        let id = LocalId::ModifierAction {
-            modifier: 2,
-            config: 1,
-            action: 3,
-        };
+        let id = LocalId::ModifierAction { modifier: 2, config: 1, action: 3 };
         assert_eq!(id.encode(), 98_835);
         assert_eq!(LocalId::decode(98_835), Some(id));
     }
 
     #[test]
     fn a_modifier_mixin_local_id_packs_every_field() {
-        let id = LocalId::ModifierMixin {
-            modifier: 1,
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let id = LocalId::ModifierMixin { modifier: 1, mixin: 0, config: 0, action: 0 };
         assert_eq!(id.encode(), 12);
         assert_eq!(LocalId::decode(12), Some(id));
     }
@@ -1107,10 +1068,7 @@ mod tests {
 
     #[test]
     fn a_local_id_with_bit_31_set_decodes() {
-        let id = LocalId::AbilityAction {
-            config: 1,
-            action: 1 << 22,
-        };
+        let id = LocalId::AbilityAction { config: 1, action: 1 << 22 };
         assert!(id.encode() < 0);
         assert_eq!(LocalId::decode(id.encode()), Some(id));
     }

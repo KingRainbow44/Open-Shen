@@ -26,7 +26,7 @@ use super::envelope::{BlockGroups, EnvelopeError, seal_block, seal_home, seal_pl
 use super::state::{AggregateState, Backoff, Reply, Settled};
 use crate::runtime::throttle;
 
-/// Waiting aggregates above this are logged every minute; nothing is dropped.
+/// Waiting aggregates above this are logged every minute, and nothing is dropped.
 const PENDING_WARN: usize = 1000;
 const PENDING_WARN_EVERY: Duration = Duration::from_secs(60);
 const EVENT_CAPACITY: usize = 1024;
@@ -85,13 +85,17 @@ pub enum AfterAck {
     ReleaseHome,
 }
 
-/// What dbgate did with an acked save; only `Written` is a write it reported for this send.
+/// What dbgate did with an acked save.
+///
+/// Only `Written` is a write it reported for this send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AckOutcome {
     Written,
     /// dbgate skipped it for a newer save of the row queued behind it.
     Superseded,
-    /// Stale at or below the highest version sent; unreachable while one send is in flight.
+    /// Stale at or below the highest version sent.
+    ///
+    /// Unreachable while one send is in flight.
     Stale,
 }
 
@@ -120,7 +124,9 @@ pub enum SaveEvent {
         sent: DataVersion,
         stored: DataVersion,
     },
-    /// Rejected or too large; not retried.
+    /// Rejected or too large.
+    ///
+    /// Not retried.
     Failed {
         key: AggregateKey,
         version: DataVersion,
@@ -146,14 +152,14 @@ struct Shared {
     states: Mutex<HashMap<AggregateKey, AggregateState>>,
     wake: Notify,
     drained: Notify,
-    /// Aggregates whose last save was refused; an ack of a later one clears it.
+    /// Aggregates whose last save was refused, until an ack of a later one clears it.
     failed: Mutex<HashSet<AggregateKey>>,
     /// Aggregates whose state was dropped unsaved, with the version saved before it.
     lost: Mutex<HashMap<AggregateKey, DataVersion>>,
 }
 
 impl SaveQueue {
-    /// The saver runs until `stop`; a job still unsent then is the caller's to report.
+    /// The saver runs until `stop`, and a job still unsent then is the caller's to report.
     pub fn start(
         broker: Broker,
         backoff: Backoff,
@@ -167,6 +173,7 @@ impl SaveQueue {
             failed: Mutex::default(),
             lost: Mutex::default(),
         });
+
         let saver = Saver {
             shared: shared.clone(),
             broker,
@@ -176,11 +183,13 @@ impl SaveQueue {
             sends: HashMap::new(),
             last_warn: Instant::now(),
         };
+
         let task = tokio::spawn(saver.run(stop));
+
         (Self { shared }, receiver, task)
     }
 
-    /// Never blocks; a newer job for the same aggregate replaces the queued one.
+    /// Never blocks, and a newer job for the same aggregate replaces the queued one.
     pub fn submit(&self, job: SaveJob) {
         self.shared.states().entry(job.key).or_default().submit(job);
         self.shared.wake.notify_one();
@@ -203,6 +212,7 @@ impl SaveQueue {
             .filter(|(key, _)| key.uid() == uid)
             .filter_map(|(_, state)| state.latest())
             .collect();
+
         then(jobs)
     }
 
@@ -223,10 +233,12 @@ impl SaveQueue {
             if self.shared.states().is_empty() {
                 break;
             }
+
             if tokio::time::timeout_at(deadline, drained).await.is_err() {
                 break;
             }
         }
+
         let mut left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
         let failed = lock(&self.shared.failed).clone();
         let lost: Vec<AggregateKey> = lock(&self.shared.lost).keys().copied().collect();
@@ -235,6 +247,7 @@ impl SaveQueue {
                 left.push(key);
             }
         }
+
         if left.is_empty() { Ok(()) } else { Err(left) }
     }
 }
@@ -272,10 +285,11 @@ impl Saver {
                 () = sleep_until(next_retry.unwrap_or_else(Instant::now)), if next_retry.is_some() => {}
             }
         }
+
         self.sending.shutdown().await;
     }
 
-    /// Spawns every send that may go now; returns the earliest backoff still running.
+    /// Spawns every send that may go now and returns the earliest backoff still running.
     fn start_ready(&mut self) -> Option<Instant> {
         let now = Instant::now();
         let mut states = self.shared.states();
@@ -287,10 +301,12 @@ impl Saver {
                 self.sends.insert(handle.id(), sent);
                 continue;
             }
+
             if let Some(at) = state.retry_at().filter(|&at| at > now) {
                 next_retry = Some(next_retry.map_or(at, |next| next.min(at)));
             }
         }
+
         let pending = states.len();
         drop(states);
         gauge!("open_shen_game_saves_pending").set(pending as f64);
@@ -298,6 +314,7 @@ impl Saver {
             self.last_warn = Instant::now();
             warn!("{pending} aggregates are waiting to be saved");
         }
+
         next_retry
     }
 
@@ -309,59 +326,16 @@ impl Saver {
                 (error.id(), Reply::Transient)
             }
         };
+
         if let Some((key, after_ack)) = self.sends.remove(&id) {
             self.settle(key, after_ack, reply).await;
         }
     }
 
     async fn settle(&mut self, key: AggregateKey, after_ack: AfterAck, reply: Reply) {
-        let settled = {
-            let mut failed = lock(&self.shared.failed);
-            let mut states = self.shared.states();
-            let state = states
-                .get_mut(&key)
-                .expect("a sent aggregate stays until settled");
-            let settled = state.settle(reply, Instant::now(), self.backoff);
-            match settled {
-                Settled::Failed(_) => {
-                    failed.insert(key);
-                }
-                Settled::Acked(version, _) => {
-                    failed.remove(&key);
-                    let mut lost = lock(&self.shared.lost);
-                    if lost.get(&key).is_some_and(|&saved| version > saved) {
-                        lost.remove(&key);
-                    }
-                }
-                Settled::Foreign { .. } => {
-                    failed.remove(&key);
-                }
-                Settled::Retry { .. } => {}
-            }
-            if state.is_idle() {
-                states.remove(&key);
-            }
-            if states.is_empty() {
-                self.shared.drained.notify_waiters();
-            }
-            settled
-        };
-        let (event, result) = match settled {
-            Settled::Acked(version, outcome) => {
-                let acked = SaveEvent::Acked {
-                    key,
-                    version,
-                    outcome,
-                    after_ack,
-                };
-                (Some(acked), outcome.label())
-            }
-            Settled::Foreign { sent, stored } => {
-                (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
-            }
-            Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
-            Settled::Retry { .. } => (None, "retry"),
-        };
+        let settled = self.record_settled(key, reply);
+        let (event, result) = save_event(key, after_ack, settled);
+
         counter!("open_shen_game_saves_total", "aggregate" => key.label(), "result" => result)
             .increment(1);
         if let Some(event) = event
@@ -370,9 +344,64 @@ impl Saver {
             debug!("save event for {key:?} dropped, nobody listens");
         }
     }
+
+    /// Records the ack in the failed and lost sets and drops a state with nothing left to send.
+    fn record_settled(&self, key: AggregateKey, reply: Reply) -> Settled {
+        let mut failed = lock(&self.shared.failed);
+        let mut states = self.shared.states();
+        let state = states
+            .get_mut(&key)
+            .expect("a sent aggregate stays until settled");
+        let settled = state.settle(reply, Instant::now(), self.backoff);
+        match settled {
+            Settled::Failed(_) => {
+                failed.insert(key);
+            }
+            Settled::Acked(version, _) => {
+                failed.remove(&key);
+                let mut lost = lock(&self.shared.lost);
+                if lost.get(&key).is_some_and(|&saved| version > saved) {
+                    lost.remove(&key);
+                }
+            }
+            Settled::Foreign { .. } => {
+                failed.remove(&key);
+            }
+            Settled::Retry { .. } => {}
+        }
+
+        if state.is_idle() {
+            states.remove(&key);
+        }
+
+        if states.is_empty() {
+            self.shared.drained.notify_waiters();
+        }
+
+        settled
+    }
 }
 
-/// Seals off the async threads, then sends; anything but an answer from dbgate is `Transient`.
+/// The event a settle reports, if any, with the result label counted for it.
+fn save_event(
+    key: AggregateKey,
+    after_ack: AfterAck,
+    settled: Settled,
+) -> (Option<SaveEvent>, &'static str) {
+    match settled {
+        Settled::Acked(version, outcome) => {
+            let acked = SaveEvent::Acked { key, version, outcome, after_ack };
+            (Some(acked), outcome.label())
+        }
+        Settled::Foreign { sent, stored } => {
+            (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
+        }
+        Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
+        Settled::Retry { .. } => (None, "retry"),
+    }
+}
+
+/// Seals off the async threads, then sends, and anything but a dbgate answer is `Transient`.
 async fn send(broker: Broker, job: SaveJob) -> Reply {
     match (job.key, job.body) {
         (AggregateKey::Player(uid), SaveBody::Player { envelope, summary }) => {
@@ -412,6 +441,7 @@ async fn send_block(
         blob: sealed.as_bytes().to_vec(),
         ..BlockData::default()
     };
+
     let request = SaveBlocksReq {
         uid: uid.0,
         blocks: vec![data],
@@ -504,7 +534,7 @@ async fn send_home(
     answered(answer, &row, version)
 }
 
-/// `None` is logged here; a blob that cannot be sealed never will be.
+/// `None` is logged here, as a blob that cannot be sealed never will be.
 async fn seal_off_thread(
     row: &str,
     version: DataVersion,
@@ -558,9 +588,7 @@ fn reply_of(result: SaveResult, stored: u32) -> Reply {
     match result {
         SaveResult::WRITTEN => Reply::Written,
         SaveResult::SUPERSEDED => Reply::Superseded,
-        SaveResult::STALE => Reply::Stale {
-            stored: DataVersion(stored),
-        },
+        SaveResult::STALE => Reply::Stale { stored: DataVersion(stored) },
         SaveResult::REJECTED => Reply::Rejected,
         _ => Reply::Transient,
     }
@@ -572,10 +600,7 @@ fn is_permanent(error: &BrokerError) -> bool {
         error,
         BrokerError::PayloadTooLarge { .. }
             | BrokerError::Decode { .. }
-            | BrokerError::Remote {
-                status: FailStatus::BadRequest,
-                ..
-            }
+            | BrokerError::Remote { status: FailStatus::BadRequest, .. }
     )
 }
 
@@ -641,6 +666,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: release,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -709,6 +735,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: AfterAck::Nothing,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -735,6 +762,7 @@ mod tests {
         let [saved] = request.message.blocks.as_slice() else {
             panic!("one block per save");
         };
+
         assert_eq!((saved.block_id, saved.data_version), (4, 2));
         let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
         assert_eq!(open_block(UID, &blob).unwrap(), groups);
@@ -748,6 +776,7 @@ mod tests {
             }],
             ..SaveBlocksRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
         let acked = SaveEvent::Acked {
             key: AggregateKey::Block(UID, BlockId(4)),
@@ -755,6 +784,7 @@ mod tests {
             outcome: AckOutcome::Written,
             after_ack: AfterAck::Nothing,
         };
+
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();
     }
@@ -786,12 +816,14 @@ mod tests {
             queue.submit(job(3));
             (queue, events, task)
         };
+
         answer(dbgate.next_save().await, SaveResult::STALE, 8).await;
         let foreign = SaveEvent::Foreign {
             key: AggregateKey::Player(UID),
             sent: DataVersion(3),
             stored: DataVersion(8),
         };
+
         assert_eq!(events.recv().await, Some(foreign));
     }
 

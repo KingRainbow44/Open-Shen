@@ -1,4 +1,4 @@
-//! 054's game time lock prop and client lock carried onto 039's world clock.
+//! The game time lock prop and client lock carried onto the world clock.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -15,10 +15,9 @@ pub(super) fn register(r: &mut Registrar) {
 
 fn player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
-        PlayerEventKind::PropChanged {
-            prop: PlayerProp::IsGameTimeLocked,
-            ..
-        } => follow_prop(world, event.player),
+        PlayerEventKind::PropChanged { prop: PlayerProp::IsGameTimeLocked, .. } => {
+            follow_prop(world, event.player)
+        }
         PlayerEventKind::ClientTimeLockChanged { lock } => {
             let lock = match lock {
                 GameTimeLock::Free => TimeLock::Running,
@@ -30,7 +29,7 @@ fn player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official reads the owner's prop alone, so a guest's never touches the host's clock.
+/// Only the owner's prop counts, so a guest's never touches the host's clock.
 fn follow_prop(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
@@ -78,6 +77,7 @@ mod tests {
                 data: Arc::new(fixture_pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let player = registry
@@ -90,12 +90,7 @@ mod tests {
                 .unwrap();
             world.entity_mut(player).insert(OwnedWorld::default());
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn settle(&mut self) {
@@ -121,6 +116,7 @@ mod tests {
         fn clock(&self) -> (TimeLock, ClockState) {
             let root = self.world.resource::<WorldState>().root;
             let clock = self.world.get::<PausableClock>(root).unwrap().state();
+
             (owned_world(&self.world).unwrap().game_lock, clock)
         }
     }
@@ -145,6 +141,7 @@ mod tests {
             game_lock: TimeLock::Locked,
             ..OwnedWorld::default()
         };
+
         owner.world.entity_mut(owner.player).insert(stale);
 
         let registry = owner.registry.clone();
@@ -159,10 +156,9 @@ mod tests {
         let locked = PlayerEvent {
             uid: OWNER,
             player: owner.player,
-            kind: PlayerEventKind::ClientTimeLockChanged {
-                lock: GameTimeLock::Locked,
-            },
+            kind: PlayerEventKind::ClientTimeLockChanged { lock: GameTimeLock::Locked },
         };
+
         emit(&mut owner.world, locked);
         owner.settle();
 

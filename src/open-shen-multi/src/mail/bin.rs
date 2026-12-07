@@ -36,7 +36,7 @@ impl Mailbox {
         self.to_bin().encoded_len()
     }
 
-    /// A stored mail with id 0 is dropped; nothing ever writes one.
+    /// A stored mail with id 0 is dropped. Nothing ever writes one.
     pub(crate) fn from_bin(bin: MailboxBin) -> Self {
         let mails = bin
             .mails
@@ -177,7 +177,9 @@ impl From<&MailItem> for MailAttachment {
 }
 
 impl GlobalMail {
-    /// `None` for id 0; `TooManyItems` for a body admin should never have stored.
+    /// `None` for id 0.
+    ///
+    /// `TooManyItems` for a body admin should never have stored.
     pub(crate) fn from_bin(
         bin: GlobalMailBin,
         default_days: u32,
@@ -185,6 +187,7 @@ impl GlobalMail {
         let Some(id) = NonZeroU32::new(bin.id).map(GlobalMailId) else {
             return Ok(None);
         };
+
         let body = bin.mail.unwrap_or_default();
         let mail = NewMail::from_body(body, MailSource::Global(id), default_days)?;
 
@@ -210,10 +213,7 @@ mod tests {
     use crate::mail::mailbox::{MailCaps, MailUpdate};
 
     fn text(title: &str) -> Option<mail_body::Content> {
-        let text = MailText {
-            title: title.into(),
-            ..MailText::default()
-        };
+        let text = MailText { title: title.into(), ..MailText::default() };
         Some(mail_body::Content::Text(text))
     }
 
@@ -232,10 +232,7 @@ mod tests {
                 content: text("hi"),
                 source,
                 item_limit: ItemLimitType::BLOSSOM_CHEST_DROP,
-                ..new_mail(vec![MailItem {
-                    level: 3,
-                    ..item(201, 2)
-                }])
+                ..new_mail(vec![MailItem { level: 3, ..item(201, 2) }])
             };
             mailbox.insert(mail, NOW, caps).unwrap();
         }
@@ -269,10 +266,8 @@ mod tests {
             ..MailBin::default()
         };
         let empty = MailBin::default();
-        let mailbox = Mailbox::from_bin(MailboxBin {
-            mails: vec![bin, empty],
-            ..MailboxBin::default()
-        });
+        let mailbox =
+            Mailbox::from_bin(MailboxBin { mails: vec![bin, empty], ..MailboxBin::default() });
 
         let mail = mailbox.mail(id(3)).unwrap();
         assert_eq!(mail.attachment, Attachment::Unclaimed);
@@ -285,10 +280,7 @@ mod tests {
     fn a_stored_mail_with_no_reason_or_one_past_i32_reads_as_a_mail_attachment() {
         let stored = |id, reason_type| MailBin {
             id,
-            body: Some(MailBody {
-                reason_type,
-                ..MailBody::default()
-            }),
+            body: Some(MailBody { reason_type, ..MailBody::default() }),
             ..MailBin::default()
         };
         let mailbox = Mailbox::from_bin(MailboxBin {

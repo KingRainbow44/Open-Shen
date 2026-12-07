@@ -24,10 +24,7 @@ mod tests {
         let bytes = [
             0x08, 0x04, 0x10, 0x09, 0x1a, 0x02, 0x0c, 0x0f, 0x20, 0x03, 0x2a, 0x02, 0x08, 0x04,
         ];
-        let mail = MailBin {
-            id: 4,
-            ..MailBin::default()
-        };
+        let mail = MailBin { id: 4, ..MailBin::default() };
         let expected = MailboxBin {
             last_id: 4,
             global_cursor: 9,
@@ -54,11 +51,7 @@ mod tests {
             arguments: vec!["a".into()],
             ..MailTemplate::default()
         };
-        let item = ItemCount {
-            item: 201,
-            count: 5,
-            ..ItemCount::default()
-        };
+        let item = ItemCount { item: 201, count: 5, ..ItemCount::default() };
         let attachment = MailAttachment {
             item: Some(item),
             level: 1,
@@ -129,11 +122,7 @@ mod tests {
             remark: "r".into(),
             ..FriendBin::default()
         };
-        let ask = FriendAskBin {
-            uid: 9,
-            at_ms: 1000,
-            ..FriendAskBin::default()
-        };
+        let ask = FriendAskBin { uid: 9, at_ms: 1000, ..FriendAskBin::default() };
         let expected = SocialBin {
             friends: vec![friend],
             asks_in: vec![ask],
@@ -150,10 +139,7 @@ mod tests {
     #[test]
     fn brief_bin_encoding_matches_the_golden_bytes() {
         let bytes = [0x0a, 0x02, 0x08, 0x07, 0x12, 0x04, 0x0a, 0x02, 0x01, 0x02];
-        let brief = PlayerBrief {
-            uid: 7,
-            ..PlayerBrief::default()
-        };
+        let brief = PlayerBrief { uid: 7, ..PlayerBrief::default() };
         let show_avatars = ShowAvatarBlobs {
             avatars: vec![vec![1, 2]],
             ..ShowAvatarBlobs::default()
@@ -209,11 +195,7 @@ mod tests {
         let bin = RoomBin {
             duel_id: 3,
             seed: 1,
-            seats: vec![SeatBin {
-                uid: 1,
-                game: 4,
-                ..SeatBin::default()
-            }],
+            seats: vec![SeatBin { uid: 1, game: 4, ..SeatBin::default() }],
             ops: vec![OpBin {
                 controller: 1,
                 op: vec![0x3A, 0x00],

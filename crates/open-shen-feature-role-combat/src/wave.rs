@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::fight::act_row;
 use crate::run::{Fight, RoleCombat};
 
-/// An act's monster waves in wave order; each wave lets the next in once its monsters are gone.
+/// An act's monster waves in wave order, each letting the next in once its monsters are gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActWaves {
     /// The waves still to come, the next one last.
@@ -23,7 +23,9 @@ pub enum NextWave {
 }
 
 impl ActWaves {
-    /// `None` without a monster to spawn; a group 0 entry was a summon and never spawns.
+    /// `None` without a monster to spawn.
+    ///
+    /// A group 0 entry was a summon and never spawns.
     pub fn of(act: &RoleCombatActRow) -> Option<Self> {
         let mut waves: Vec<_> = act.waves.iter().collect();
         waves.sort_by_key(|wave| wave.wave);
@@ -41,13 +43,12 @@ impl ActWaves {
             .filter(|monsters| !monsters.is_empty())
             .collect();
 
-        (!waiting.is_empty()).then(|| Self {
-            waiting,
-            alive: BTreeMap::new(),
-        })
+        (!waiting.is_empty()).then(|| Self { waiting, alive: BTreeMap::new() })
     }
 
-    /// Spawns the next wave via `spawn`; a wave none of whose monsters spawn counts as cleared.
+    /// Spawns the next wave via `spawn`.
+    ///
+    /// A wave none of whose monsters spawn counts as cleared.
     pub fn next_wave(&mut self, mut spawn: impl FnMut(&RoleCombatActMonster) -> bool) -> NextWave {
         while let Some(wave) = self.waiting.pop() {
             self.alive = wave
@@ -65,7 +66,7 @@ impl ActWaves {
         NextWave::AllCleared
     }
 
-    /// True when it was the current wave's last monster; any other monster changes nothing.
+    /// True when it was the current wave's last monster, any other monster changes nothing.
     pub fn gone(&mut self, group: GroupId, config: ConfigId) -> bool {
         self.alive.remove(&(group, config)).is_some() && self.alive.is_empty()
     }
@@ -88,6 +89,7 @@ pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves> {
     }
 
     let data = &world.resource::<GameData>().0;
+
     act_row(&data.role_combat().acts, run, run.act).and_then(ActWaves::of)
 }
 
@@ -125,10 +127,7 @@ mod tests {
     }
 
     fn act(waves: Vec<RoleCombatActWave>) -> RoleCombatActRow {
-        RoleCombatActRow {
-            waves,
-            ..RoleCombatActRow::default()
-        }
+        RoleCombatActRow { waves, ..RoleCombatActRow::default() }
     }
 
     fn configs(monsters: &[RoleCombatActMonster]) -> Vec<u32> {
@@ -144,9 +143,11 @@ mod tests {
                 wave.push(monster.config_id.0);
                 true
             });
+
             if next == NextWave::AllCleared {
                 return spawned;
             }
+
             spawned.push(wave);
         }
     }
@@ -265,10 +266,7 @@ mod tests {
 
     #[test]
     fn a_group_loading_again_gets_back_only_its_monsters_still_up() {
-        let other = RoleCombatActMonster {
-            group_id: OTHER_GROUP,
-            ..monster(1003)
-        };
+        let other = RoleCombatActMonster { group_id: OTHER_GROUP, ..monster(1003) };
         let row = act(vec![wave(1, vec![monster(1001), monster(1002), other])]);
         let mut waves = ActWaves::of(&row).unwrap();
         waves.next_wave(|_| true);

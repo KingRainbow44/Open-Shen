@@ -11,9 +11,7 @@ use open_shen_world_scene::info::InfoHooks;
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.insert_resource(ChessReads { level });
-        world.insert_resource(ChessMatchCheck {
-            check: Some(chess::check_match_dungeon),
-        });
+        world.insert_resource(ChessMatchCheck { check: Some(chess::check_match_dungeon) });
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.player_leaving.push(punish_leaver);
     });

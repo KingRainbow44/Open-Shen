@@ -44,10 +44,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     scene::install(lua, lib)?;
     vision::install(lua, lib)?;
     crate::exec::install(lua, lib)?;
+
     crate::gadget::install(lua, lib)
 }
 
-/// Official `Scene::getOwnPlayer`: the world owner, while in this world.
+/// The world owner, while in this world.
 fn owner_player(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
@@ -56,14 +57,11 @@ fn owner_player(cx: &ScriptCx) -> Result<Entity, ScriptError> {
         .ok_or(ScriptError::NoPlayer(uid))
 }
 
-/// Official status functions return 0 on success and -1 on failure.
+/// Status functions return 0 on success and -1 on failure.
 fn status(done: bool) -> i64 {
     if done { 0 } else { -1 }
 }
 
 fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name, message: error.to_string() }
 }

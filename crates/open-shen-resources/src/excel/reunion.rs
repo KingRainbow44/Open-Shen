@@ -1,4 +1,4 @@
-//! The Stellar Reunion tables official 3.4 reads, which the 7.2 client still ships, and V2's.
+//! The Stellar Reunion tables 3.4 reads, which the 7.2 client still ships, and V2's.
 
 use open_shen_types::RewardId;
 use serde::Deserialize;
@@ -22,7 +22,9 @@ const V2_QUEST_EXCEL: &str = "ExcelBinOutput/ReunionV2QuestExcelConfigData.json"
 const V2_ROLE_EXCEL: &str = "ExcelBinOutput/ReunionV2RoleExcelConfigData.json";
 const V2_BEYOND_EXCEL: &str = "ExcelBinOutput/ReunionV2BeyondExcelConfigData.json";
 
-/// `ReunionScheduleExcelConfigData`; official activates only while exactly one row exists.
+/// `ReunionScheduleExcelConfigData`.
+///
+/// It activates only while exactly one row exists.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReunionScheduleRow {
@@ -87,9 +89,9 @@ pub struct ReunionWatcherRow {
     pub progress: u32,
     pub reward_id: RewardId,
     pub score: u32,
-    /// Days after the activation day; 0 is claimable at once.
+    /// Days after the activation day. 0 is claimable at once.
     pub reward_unlock_day: u32,
-    /// `"10,61"`: levels 10 to 60; several ranges are `;` separated, empty matches any level.
+    /// `"10,61"`: levels 10 to 60. Several ranges are `;` separated, empty matches any level.
     pub activate_level_range: String,
     pub is_disuse: bool,
 }
@@ -117,7 +119,7 @@ pub struct ReunionPrivilegeRow {
     pub id: u32,
     pub privilege_type: Vec<ReunionPrivilegeKindRow>,
     pub total_num: u32,
-    /// Official `daily_num`; 7.2 obfuscates the column.
+    /// 7.2 obfuscates the column.
     #[serde(rename = "FCCFLHEPDOE")]
     pub daily_num: u32,
 }
@@ -130,7 +132,9 @@ impl Row for ReunionPrivilegeRow {
     }
 }
 
-/// `ReunionV2ScheduleExcelConfigData`; only the group columns are read.
+/// `ReunionV2ScheduleExcelConfigData`.
+///
+/// Only the group columns are read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReunionV2ScheduleRow {
@@ -144,7 +148,7 @@ pub struct ReunionV2ScheduleRow {
     /// Agent reading: the same scrambled key as the gift breakpoint rows' group.
     #[serde(rename = "PMKOMMIJFBD")]
     pub gift_reward_group_id: u32,
-    /// Agent reading: the V2 area rows the page lists; the locale task's 18 is 3 x 6 goals.
+    /// Agent reading: the V2 area rows the page lists. The locale task's 18 is 3 x 6 goals.
     #[serde(rename = "FPPOPKMBDGK")]
     pub area_ids: Vec<u32>,
 }
@@ -157,7 +161,9 @@ impl Row for ReunionV2ScheduleRow {
     }
 }
 
-/// The 7.2 locale, quest, avatar and Beyond goals; no level range or score, unlike the 3.4 rows.
+/// The 7.2 locale, quest, avatar and Beyond goals.
+///
+/// No level range or score, unlike the 3.4 rows.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReunionV2WatcherRow {
@@ -192,7 +198,7 @@ pub struct ReunionV2GiftWatcherRow {
     /// The Fandom wiki's EXP per completion: 40 per 100 resin, 60 for the quests.
     #[serde(rename = "BPCMOBOHJFH")]
     pub score: u32,
-    /// The wiki's resin "Max 1400" is 14 of 100; the locales' 0/18 is 18.
+    /// The wiki's resin "Max 1400" is 14 of 100. The locales' 0/18 is 18.
     #[serde(rename = "JNGEIPJHNGD")]
     pub max_count: u32,
     pub trigger_config: TriggerConfig,
@@ -258,7 +264,9 @@ impl Row for ReunionV2RoleRow {
     }
 }
 
-/// Every table is optional; a pack without them never activates a reunion.
+/// Every table is optional.
+///
+/// A pack without them never activates a reunion.
 #[derive(Debug, Default)]
 pub struct ReunionTables {
     pub schedules: Table<ReunionScheduleRow>,

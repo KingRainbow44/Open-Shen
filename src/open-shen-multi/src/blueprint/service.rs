@@ -12,10 +12,12 @@ use super::index::{MAX_LAYOUT, ShareCode};
 use crate::blobs::{BlobKind, BlobStore, StoreError};
 use crate::service::Fail;
 
-/// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`; one taken key in 2^32 is rare.
+/// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`. One taken key in 2^32 is rare.
 const MAX_DRAWS: usize = 8;
 
-/// The region's share code index on partition 0; no cache, every call goes to dbgate.
+/// The region's share code index on partition 0.
+///
+/// No cache, every call goes to dbgate.
 pub(crate) struct BlueprintService {
     store: BlobStore,
     clock: ClockOffset,
@@ -23,10 +25,7 @@ pub(crate) struct BlueprintService {
 
 impl BlueprintService {
     pub(crate) fn new(broker: Broker, clock: ClockOffset) -> Self {
-        Self {
-            store: BlobStore::new(broker),
-            clock,
-        }
+        Self { store: BlobStore::new(broker), clock }
     }
 
     pub(crate) async fn publish(
@@ -129,9 +128,11 @@ impl BlueprintService {
         let Some(code) = ShareCode::parse(&request.share_code) else {
             return Ok(Retcode::SUCC);
         };
+
         let Some(record) = self.find(code).await? else {
             return Ok(Retcode::SUCC);
         };
+
         if record.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }
@@ -141,7 +142,9 @@ impl BlueprintService {
         Ok(Retcode::SUCC)
     }
 
-    /// The owner's copy option; an unknown or unparsable code is `HOME_BLUEPRINT_NOT_EXIST`.
+    /// The owner's copy option.
+    ///
+    /// An unknown or unparsable code is `HOME_BLUEPRINT_NOT_EXIST`.
     pub(crate) async fn update(
         &self,
         request: UpdateBlueprintReq,
@@ -157,6 +160,7 @@ impl BlueprintService {
         let Some(code) = ShareCode::parse(&request.share_code) else {
             return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
         };
+
         let mut record = self
             .store
             .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
@@ -164,6 +168,7 @@ impl BlueprintService {
         if record.version == DataVersion(0) {
             return Ok(Retcode::HOME_BLUEPRINT_NOT_EXIST);
         }
+
         if record.value.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }

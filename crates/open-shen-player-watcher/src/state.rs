@@ -75,7 +75,7 @@ pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     /// `paramList`, empty strings for unused slots.
     pub params: [Box<str>; TRIGGER_PARAM_COUNT],
-    /// The target; 0, as official, is finished the moment it is added.
+    /// The target, where 0 is finished the moment it is added.
     pub progress: u32,
 }
 
@@ -88,7 +88,9 @@ impl WatcherConfig {
         }
     }
 
-    /// The slot as an id; `None` when it is empty or not a number.
+    /// The slot as an id.
+    ///
+    /// `None` when it is empty or not a number.
     pub fn param(&self, slot: usize) -> Option<u32> {
         self.params.get(slot)?.trim().parse().ok()
     }
@@ -107,10 +109,10 @@ pub struct WatcherProgress {
     pub status: WatcherStatus,
 }
 
-/// Official `var_map_`, saved with the progress; the AND boss watcher keeps its kills here.
+/// Saved with the progress, where the AND boss watcher keeps its kills.
 pub type Vars = BTreeMap<u32, i32>;
 
-/// Official `isFinished` has no stored flag: a watcher is done while `cur` reaches its target.
+/// No stored flag: a watcher is done while `cur` reaches its target.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WatcherState {
     pub config: Arc<WatcherConfig>,
@@ -131,18 +133,14 @@ impl WatcherState {
         } else {
             WatcherStatus::InProgress
         };
-        WatcherProgress {
-            cur: self.cur,
-            total: self.config.progress,
-            status,
-        }
+        WatcherProgress { cur: self.cur, total: self.config.progress, status }
     }
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Watchers {
     pub(crate) active: BTreeMap<WatcherId, WatcherState>,
-    /// Saved progress no owner has re-added yet; saved again as it is.
+    /// Saved progress no owner has re-added yet, saved again as it is.
     pub(crate) dormant: BTreeMap<WatcherId, Saved>,
     pub(crate) finished_global: BTreeSet<u32>,
     pub(crate) taken_world: BTreeSet<u32>,
@@ -166,7 +164,7 @@ pub(crate) enum Announced {
     Yes,
 }
 
-/// Active watchers by trigger type; a kind outside `WatcherTriggerType` is never indexed.
+/// Active watchers by trigger type, never indexing a kind outside `WatcherTriggerType`.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct WatcherIndex(pub BTreeMap<WatcherTriggerType, BTreeSet<WatcherId>>);
 

@@ -1,4 +1,4 @@
-//! `WidgetCaptureAnimalReq`, official `PlayerWidgetComp::doCapture` and `onDoCapture`.
+//! `WidgetCaptureAnimalReq`: the widget's capture net.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::capture::{self, CaptureDrop, CaptureLoot, CaptureTrifle};
@@ -28,7 +28,9 @@ use tracing::warn;
 
 use super::{avatar_pos, retcode};
 
-/// A refusal once the skill is checked: official keeps it armed only for these two.
+/// A refusal once the skill is checked.
+///
+/// Only `KeepSkill` leaves it armed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Refusal {
     KeepSkill(Retcode),
@@ -60,6 +62,7 @@ pub(super) fn on_capture_animal(
     let mut rsp = WidgetCaptureAnimalRsp::default();
     let result = capture_animal(world, ctx, &req, &mut rsp);
     rsp.retcode = retcode(result);
+
     rsp
 }
 
@@ -78,10 +81,11 @@ pub(crate) fn capture_by_console(
         client_seq: ClientSeq::default(),
         sent_ms: None,
     };
+
     on_capture_animal(world, &ctx, req).retcode
 }
 
-/// Official `doCapture`, then `onDoCapture`; every refusal past the skill check disarms it but two.
+/// Every refusal past the skill check disarms it, but the two that keep it armed.
 fn capture_animal(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -95,6 +99,7 @@ fn capture_animal(
     if slotted == Some(material) {
         rsp.material_id = material.0;
     }
+
     let config = capture::check_capture(world, ctx.player, material)?;
 
     let scene = world.get::<ScenePresence>(ctx.player).map(|at| at.scene);
@@ -108,6 +113,7 @@ fn capture_animal(
     let target = (req.entity_id != 0)
         .then(|| entity_by_id(world, scene, id))
         .flatten();
+
     let caught = match check_target(sight(world, ctx.player, target)) {
         Ok(monster) => {
             let prey = Prey {
@@ -120,6 +126,7 @@ fn capture_animal(
         Err(Refusal::KeepSkill(retcode)) => return Err(retcode),
         Err(Refusal::SpendSkill(retcode)) => Err(retcode),
     };
+
     capture::disarm(world, ctx.player, material);
 
     caught
@@ -131,6 +138,7 @@ fn sight(world: &World, player: Entity, target: Option<Entity>) -> Sighting {
         .map_or(INTERACT_REJECT_FALLBACK_M, |distance| distance.reject_m);
     let at = |entity: Entity| world.get::<Transform>(entity).map(|at| at.pos);
     let monster = |entity: Entity| world.get::<Monster>(entity).map(|it| it.monster_id);
+
     Sighting {
         target: target.and_then(at),
         monster: target.and_then(monster),
@@ -139,7 +147,7 @@ fn sight(world: &World, player: Entity, target: Option<Entity>) -> Sighting {
     }
 }
 
-/// Official order: the entity, the avatar, its reach (a `NaN` is too far), then a monster.
+/// Checks in order: the entity, the avatar, its reach (a `NaN` is too far), then a monster.
 fn check_target(sighting: Sighting) -> Result<MonsterId, Refusal> {
     let target = sighting.target.ok_or(Refusal::SpendSkill(
         Retcode::WIDGET_CAPTURE_ANIMAL_NOT_EXIST,
@@ -150,13 +158,12 @@ fn check_target(sighting: Sighting) -> Result<MonsterId, Refusal> {
         return Err(Refusal::KeepSkill(Retcode::DISTANCE_LONG));
     }
 
-    let monster = sighting.monster;
-    monster.ok_or(Refusal::SpendSkill(
+    sighting.monster.ok_or(Refusal::SpendSkill(
         Retcode::WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE,
     ))
 }
 
-/// Official `onDoCapture` past the target: tags, stock, loot and the bag, then the capture itself.
+/// Captures past the target: tags, stock, loot and the bag, then the capture itself.
 fn catch(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -169,9 +176,24 @@ fn catch(
     if !capture::can_capture(&data, material, prey.monster) {
         return Err(Retcode::WIDGET_CAPTURE_ANIMAL_CAN_NOT_CAPTURE);
     }
+
     let cost = check_stock(world, ctx.player, config)?;
     let loot = capture::loot(&data, material, prey.monster)?;
-    // Official reuses one reason, so the batch lands under the last drop's limit type.
+
+    grant_loot(world, ctx, cost, &loot, prey.entity)?;
+    report_capture(world, ctx, config, prey, rsp);
+
+    Ok(())
+}
+
+fn grant_loot(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    cost: Option<CostToken>,
+    loot: &CaptureLoot,
+    monster: Entity,
+) -> Result<(), Retcode> {
+    // One reason covers the batch, so it lands under the last drop's limit type.
     let last = loot.drops.last().map(|drop| drop.item_limit);
     let reason = ActionReason::limited(
         ActionReasonType::CAPTURE_ANIMAL_SUCC,
@@ -185,12 +207,23 @@ fn catch(
         item::pay(world, cost);
     }
     item::grant(world, ctx.player, &items, reason);
-    lay_trifles(world, ctx.uid, prey.entity, &loot);
+    lay_trifles(world, ctx.uid, monster, loot);
 
-    let trigger = QuestTrigger::CaptureSucc {
-        monster_id: prey.monster,
-        material_id: material,
-    };
+    Ok(())
+}
+
+/// Raises the quest trigger, watcher and group events, then removes the caught monster.
+fn report_capture(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    config: &WidgetConfig,
+    prey: Prey,
+    rsp: &mut WidgetCaptureAnimalRsp,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let material = config.material;
+
+    let trigger = QuestTrigger::CaptureSucc { monster_id: prey.monster, material_id: material };
     super::super::quest::raise(world, ctx.player, trigger);
 
     let captured = WatcherEvent::AnimalCaptured {
@@ -221,17 +254,16 @@ fn catch(
     };
     raise(world, from, EventType::AnyMonsterCapture, event.clone());
     rsp.entity_id = prey.id.raw();
+
     let vision = VisionContext {
         kind: VisionType::CAPTURE_DISAPPEAR,
         param: ctx.uid.0,
     };
     despawn_entities(world, &[prey.entity], vision);
     raise(world, from, EventType::AnyMonsterCaptureAndDisappear, event);
-
-    Ok(())
 }
 
-/// Official `checkSubItem` of one, for a consumed row only.
+/// Checks one of the material is held, for a consumed row only.
 fn check_stock(
     world: &World,
     player: Entity,
@@ -240,17 +272,17 @@ fn check_stock(
     if config.consume == ConsumeMode::Keep {
         return Ok(None);
     }
-    let line = ItemCount {
-        item: config.material,
-        count: 1,
-    };
+
+    let line = ItemCount { item: config.material, count: 1 };
     let reason = ActionReasonType::USE_WIDGET_CAPTURE_ANIMAL;
     let token = item::check_cost(world, player, &Cost(vec![line]), reason);
 
     token.map(Some).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)
 }
 
-/// Official `DropUtils::dropItems` per drop, under its tag's type; a broken drop yields nothing.
+/// Rolls each drop under its tag's limit type.
+///
+/// A broken drop yields nothing.
 pub(super) fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCount> {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut items = Vec::new();
@@ -264,7 +296,9 @@ pub(super) fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> 
     items
 }
 
-/// Official `tryCreateTrifleGadget`, per tag's type; an unknown or fake absorbate item ends it.
+/// Lays a trifle per tag's type.
+///
+/// An unknown or fake absorbate item ends it.
 pub(super) fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
     let data = world.resource::<GameData>().0.clone();
     let reason = ActionReasonType::CAPTURE_ANIMAL_SUCC;
@@ -289,7 +323,7 @@ pub(super) fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &C
     }
 }
 
-/// Official `onCaptureSuccEvent`: every catch counts, only an entering one unlocks its entry.
+/// Every catch counts, only an entering one unlocks its entry.
 #[cfg(feature = "feature-achievement")]
 fn record_capture(world: &mut World, player: Entity, monster_id: MonsterId, enters_codex: bool) {
     use open_shen_feature_achievement::CodexInput;
@@ -339,20 +373,11 @@ mod tests {
 
     #[test]
     fn only_a_missing_avatar_or_a_long_reach_keeps_the_skill() {
-        let gone = Sighting {
-            target: None,
-            ..sighting(AVATAR)
-        };
-        let alone = Sighting {
-            avatar: None,
-            ..sighting(AVATAR)
-        };
+        let gone = Sighting { target: None, ..sighting(AVATAR) };
+        let alone = Sighting { avatar: None, ..sighting(AVATAR) };
         let far = sighting(Vec3::new(30.0, 0.0, 0.0));
         let lost = sighting(Vec3::new(f32::NAN, 0.0, 0.0));
-        let gadget = Sighting {
-            monster: None,
-            ..sighting(AVATAR)
-        };
+        let gadget = Sighting { monster: None, ..sighting(AVATAR) };
 
         let spent = |retcode| Err(Refusal::SpendSkill(retcode));
         let kept = |retcode| Err(Refusal::KeepSkill(retcode));

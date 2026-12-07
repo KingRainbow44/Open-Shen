@@ -3,9 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::{Command, MessageKind};
 use open_shen_types::{
-    AvatarId, EntityCategory, EntityId, Guid, LifeState, PlayerDieType, SceneId,
+    AvatarId, EntityCategory, EntityId, Guid, LifeState, PlayerDieType, SceneId, Uid, UnixMillis,
 };
-use open_shen_types::{Uid, UnixMillis};
 use open_shen_world_scene::aoi::{PlayerView, ViewState};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::EntityKind;
@@ -20,7 +19,9 @@ use crate::hit::{CombatLimits, PendingHits};
 use crate::kill::{DieInvincibleWindow, DieRecords};
 use crate::life::Life;
 use crate::props::FightProps;
+use crate::recompute::DamageHooks;
 use crate::revive::ReviveRules;
+use crate::satiation::SatiationParams;
 
 pub(crate) const OWNER: Uid = Uid(10001);
 pub(crate) const GUEST: Uid = Uid(10002);
@@ -37,15 +38,16 @@ pub(crate) fn world() -> World {
     world.init_resource::<Timers>();
     world.init_resource::<CombatConfig>();
     world.init_resource::<CombatLimits>();
-    world.init_resource::<crate::recompute::DamageHooks>();
+    world.init_resource::<DamageHooks>();
     world.init_resource::<DieRecords>();
     world.init_resource::<DieInvincibleWindow>();
     world.init_resource::<PendingHits>();
     world.init_resource::<ReviveRules>();
-    world.init_resource::<crate::satiation::SatiationParams>();
+    world.init_resource::<SatiationParams>();
     world.insert_resource(WallClock::new(START));
     // `viewers_of` and `players_in_scene` find nobody until `Peer` is registered.
     world.register_component::<Peer>();
+
     world
 }
 
@@ -63,6 +65,7 @@ impl Scene {
         let scene = world.spawn_empty().id();
         let player = spawn_player(&mut world, OWNER).unwrap();
         world.entity_mut(player).insert(viewer(scene));
+
         Self {
             world,
             scene,
@@ -75,6 +78,7 @@ impl Scene {
     pub fn guest(&mut self) -> Entity {
         let guest = spawn_player(&mut self.world, GUEST).unwrap();
         self.world.entity_mut(guest).insert(viewer(self.scene));
+
         guest
     }
 
@@ -92,29 +96,23 @@ impl Scene {
         let avatar = spawn_object(&mut self.world, owner, guid).unwrap();
         let id = self.next_id(EntityCategory::Avatar);
         self.world.entity_mut(avatar).insert((
-            Avatar {
-                avatar_id: AVATAR_ID,
-            },
+            Avatar { avatar_id: AVATAR_ID },
             props,
             alive(),
             HpGuards::default(),
             EntityKind(EntityCategory::Avatar),
-            InScene {
-                scene: self.scene,
-                id,
-            },
+            InScene { scene: self.scene, id },
         ));
+
         avatar
     }
 
     pub fn monster(&mut self, props: FightProps) -> Entity {
         let id = self.next_id(EntityCategory::Monster);
-        let in_scene = InScene {
-            scene: self.scene,
-            id,
-        };
+        let in_scene = InScene { scene: self.scene, id };
         let kind = EntityKind(EntityCategory::Monster);
         let guards = HpGuards::default();
+
         self.world
             .spawn((props, alive(), guards, kind, in_scene))
             .id()
@@ -122,15 +120,15 @@ impl Scene {
 
     pub fn gadget(&mut self) -> Entity {
         let id = self.next_id(EntityCategory::Gadget);
-        let in_scene = InScene {
-            scene: self.scene,
-            id,
-        };
+        let in_scene = InScene { scene: self.scene, id };
         let kind = EntityKind(EntityCategory::Gadget);
+
         self.world.spawn((kind, in_scene)).id()
     }
 
-    /// Puts the avatar on its owner's field at `slot`; the first one placed is the current one.
+    /// Puts the avatar on its owner's field at `slot`.
+    ///
+    /// The first one placed is the current one.
     pub fn field(&mut self, avatar: Entity, slot: u8) {
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1000 + u32::from(slot)).unwrap();
         let mut avatar = self.world.entity_mut(avatar);
@@ -167,6 +165,7 @@ impl Scene {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry| {
@@ -193,6 +192,7 @@ impl Scene {
     fn next_id(&mut self, category: EntityCategory) -> EntityId {
         let id = EntityId::new(category, self.next_index).unwrap();
         self.next_index += 1;
+
         id
     }
 }
@@ -208,6 +208,7 @@ fn viewer(scene: Entity) -> (PlayerView, ScenePresence) {
         scene_id: SceneId(3),
         kind: SceneKind::BigWorld,
     };
+
     (view, presence)
 }
 
@@ -233,8 +234,10 @@ pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
         api: PLUGIN_API,
         build: |r| r.on_event(record::<E>),
     });
+
     let registry = registrar.finish().unwrap();
     world.insert_resource(Seen::<E>(Vec::new()));
+
     let mut react = Schedule::default();
     settle(
         world,
@@ -242,5 +245,6 @@ pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
         &mut react,
         SettleLimits::default(),
     );
+
     world.remove_resource::<Seen<E>>().unwrap().0
 }

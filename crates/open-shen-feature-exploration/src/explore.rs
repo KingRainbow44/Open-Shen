@@ -1,4 +1,4 @@
-//! Area exploration points, official `SceneAreaComp` and `Area` of the owner's big world.
+//! Area exploration points of the owner's big world.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,21 +19,23 @@ use open_shen_types::{ConfigId, GroupId, ItemId, ItemLimitType, PointId, RewardI
 use crate::events::NotifyTransPointGroup;
 use crate::{CityId, reward};
 
-/// Official `explore_unlock_point_`, matched by name: 7.2 has no other explore const.
+/// Matched by name: 7.2 has no other explore const.
 const UNLOCK_POINT_CONST: &str = "CONST_VALUE_EXPLORE";
 
-/// Level 1 area id to its points; an area has a record once it earned any, as official `getArea`.
+/// Level 1 area id to its points.
+///
+/// An area has a record once it earned any.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaPoints {
     pub points: u32,
-    /// Official `explore_num`: how many events added points.
+    /// How many events added points.
     pub events: u32,
-    /// Official `unlock_point_set_`: waypoints already paid.
+    /// Waypoints already paid.
     pub unlocked_points: BTreeSet<PointId>,
-    /// Official `interact_temple_set_`: temple gadgets already paid.
+    /// Temple gadgets already paid.
     pub temples: BTreeSet<(GroupId, ConfigId)>,
 }
 
@@ -44,7 +46,9 @@ pub enum PaidOnce {
     Temple(GroupId, ConfigId),
 }
 
-/// Official `Area::addExplorePoint`; zero points add nothing, not even the event count.
+/// Adds points to an area.
+///
+/// Zero points add nothing, not even the event count.
 pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     if points == 0 {
         return;
@@ -59,7 +63,9 @@ pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     crate::watchers::on_explore_points_added(world, owner);
 }
 
-/// Official `onTransferPointUnlocked` and the temple interact; false if already paid or worth 0.
+/// Adds a waypoint's or temple's points once.
+///
+/// False if already paid or worth 0.
 pub fn add_points_once(
     world: &mut World,
     owner: Entity,
@@ -91,7 +97,9 @@ pub fn add_points_once(
     true
 }
 
-/// Official `getExploreAddPoint` of `EXPLORE_EVENT_UNLOCK_POINT`; other kinds of point pay nothing.
+/// Points a waypoint pays on unlock.
+///
+/// Other kinds of point pay nothing.
 pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32 {
     let normal = point.trans_type == TransPointType::Normal;
     if point.kind != ScenePointKind::SceneTransPoint || !normal {
@@ -101,11 +109,12 @@ pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32 {
     unlock_point.saturating_mul(point.explore_ratio)
 }
 
-/// Official `Scene::onTransferPointUnlocked`, the owner's own unlocks only.
+/// Pays a waypoint unlock's points, reward and groups, for the owner's own unlocks only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::PointUnlocked { scene_id, point_id } = &event.kind else {
         return;
     };
+
     if event.uid != world.resource::<WorldOwner>().uid {
         return;
     }
@@ -133,7 +142,7 @@ fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point:
     );
 }
 
-/// Official `Scene::onTransferPointUnlocked`'s reward: the point's own row, else its entrance's.
+/// The reward of the point's own row, else of its dungeon entrance.
 fn unlock_reward(
     data: &ResourcePack,
     scene: SceneId,
@@ -143,12 +152,16 @@ fn unlock_reward(
         let reward = (row.reward_id, ItemLimitType::UNLOCK_TRANS_POINT);
         return (row.reward_id != RewardId(0)).then_some(reward);
     }
+
     let entry = data.try_dungeon()?.entry_at(scene, point)?;
     let reward = (entry.reward_data_id, ItemLimitType::UNLOCK_DUNGEON);
+
     (entry.reward_data_id != RewardId(0)).then_some(reward)
 }
 
-/// Official `grantReward`, no bag check; player-core emits `PointUnlocked` only on a fresh unlock.
+/// Grants the unlock reward.
+///
+/// Player-core emits `PointUnlocked` only on a fresh unlock.
 fn grant_unlock_reward(world: &mut World, owner: Entity, scene: SceneId, point: PointId) {
     let data = world.resource::<GameData>().0.clone();
     let Some((reward_id, item_limit)) = unlock_reward(&data, scene, point) else {
@@ -158,7 +171,9 @@ fn grant_unlock_reward(world: &mut World, owner: Entity, scene: SceneId, point: 
     reward::grant(world, owner, reward_id, reason);
 }
 
-/// The rest of official `Scene::onTransferPointUnlocked`; a row with reward 0 still applies.
+/// Raises the point's group requests and unlocks its areas.
+///
+/// A row with reward 0 still applies.
 fn apply_reward_row(world: &mut World, owner: Entity, uid: Uid, scene: SceneId, point: PointId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.scene().trans_point_rewards.get((scene, point)) else {
@@ -166,20 +181,16 @@ fn apply_reward_row(world: &mut World, owner: Entity, uid: Uid, scene: SceneId, 
     };
 
     for &group_id in &row.group_id_vec {
-        let notify = NotifyTransPointGroup {
-            uid,
-            scene_id: scene,
-            point_id: point,
-            group_id,
-        };
+        let notify = NotifyTransPointGroup { uid, scene_id: scene, point_id: point, group_id };
         request(world, notify);
     }
+
     for &area in &row.unlock_area_id_vec {
         scene_progress::unlock_area(world, owner, scene, area);
     }
 }
 
-/// Official `Area::onItemAdd`: the item's `ExploreExcelConfigData` exp.
+/// Adds the exp the explore materials table gives the item.
 pub fn add_item_points(world: &mut World, owner: Entity, area_id: u32, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let exp = data
@@ -195,13 +206,14 @@ pub fn area_points(world: &World, owner: Entity, area_id: u32) -> Option<u32> {
     explore.0.get(&area_id).map(|area| area.points)
 }
 
-/// Official `CityReputation::calculateCityExplorePercent` over the player's own world.
+/// A city's explore percent over the player's own world.
 pub fn city_explore_percent(world: &World, player: Entity, city: CityId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let Some(row) = tables.reputation_cities.get(city.0) else {
         return 0;
     };
+
     let empty = AreaExplore::default();
     let explore = world.get::<AreaExplore>(player).unwrap_or(&empty);
 
@@ -217,7 +229,7 @@ pub(crate) fn pooled_areas_percent(world: &World, player: Entity, areas: &[u32])
     pooled_percent(data.exploration(), explore, areas)
 }
 
-/// The first area's `reputationRatio` decides the formula for the whole city, as official.
+/// The first area's `reputationRatio` decides the formula for the whole city.
 pub(crate) fn percent(tables: &ExplorationTables, explore: &AreaExplore, areas: &[u32]) -> u32 {
     let sectional = areas
         .first()
@@ -237,12 +249,15 @@ fn sectional_percent(tables: &ExplorationTables, explore: &AreaExplore, areas: &
         let Some(total) = tables.explore_totals.get(*area) else {
             continue;
         };
+
         let Some(record) = explore.0.get(area) else {
             continue;
         };
+
         if total.total_exp == 0 || total.reputation_ratio == 0.0 {
             continue;
         }
+
         let area_percent = record.points.saturating_mul(100) as f32 / total.total_exp as f32;
         sum = sum.saturating_add((area_percent * total.reputation_ratio) as u32);
     }
@@ -257,12 +272,14 @@ fn pooled_percent(tables: &ExplorationTables, explore: &AreaExplore, areas: &[u3
         let Some(total) = tables.explore_totals.get(*area) else {
             continue;
         };
+
         limit += u64::from(total.total_exp);
         sum += explore
             .0
             .get(area)
             .map_or(0, |record| u64::from(record.points));
     }
+
     if limit == 0 {
         return 0;
     }
@@ -270,7 +287,7 @@ fn pooled_percent(tables: &ExplorationTables, explore: &AreaExplore, areas: &[u3
     (sum * 100 / limit).min(100) as u32
 }
 
-/// Official `onGetAreaExplorePointReq`: the world owner's raw points of the areas it has.
+/// The world owner's raw points of the asked areas it has.
 pub(crate) fn on_get_area_explore_point(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -280,6 +297,7 @@ pub(crate) fn on_get_area_explore_point(
     let Some(owner) = records_owner(world, ctx.player) else {
         return rsp;
     };
+
     for area_id in req.area_id_list {
         if let Some(points) = area_points(world, owner, area_id) {
             rsp.area_id_list.push(area_id);
@@ -324,7 +342,9 @@ pub enum GmExploreError {
     NoRecords,
 }
 
-/// Official GM `AREA_EXPLORE` (no watchers, no notify); a percent is of the area's total.
+/// Sets an area's points for the console, with no watchers and no notify.
+///
+/// A percent is of the area's total.
 pub fn set_points_by_gm(
     world: &mut World,
     player: Entity,
@@ -345,6 +365,7 @@ pub fn set_points_by_gm(
             percent_points(total.total_exp, percent)
         }
     };
+
     let owner = records_owner(world, player).ok_or(GmExploreError::NoRecords)?;
     let mut entity = world.entity_mut(owner);
     let mut explore = entity.entry::<AreaExplore>().or_default().into_mut();
@@ -359,7 +380,9 @@ fn percent_points(total_exp: u32, percent: u32) -> u32 {
     u32::try_from(points).unwrap_or(u32::MAX)
 }
 
-/// The big world's owner; in a home world only the owner, whose records came along.
+/// The big world's owner.
+///
+/// In a home world only the owner, whose records came along.
 fn records_owner(world: &World, player: Entity) -> Option<Entity> {
     let owner = *world.resource::<WorldOwner>();
     let entity = world.resource::<PlayerIndex>().get(owner.uid)?;
@@ -382,11 +405,7 @@ mod tests {
     use crate::testing::*;
 
     fn total(area_id: u32, total_exp: u32, reputation_ratio: f32) -> ExploreAreaTotalRow {
-        ExploreAreaTotalRow {
-            area_id,
-            total_exp,
-            reputation_ratio,
-        }
+        ExploreAreaTotalRow { area_id, total_exp, reputation_ratio }
     }
 
     fn tables(totals: Vec<ExploreAreaTotalRow>) -> ExplorationTables {
@@ -398,11 +417,7 @@ mod tests {
 
     fn explore(points: &[(u32, u32)]) -> AreaExplore {
         let areas = points.iter().map(|&(area, points)| {
-            let record = AreaPoints {
-                points,
-                events: 1,
-                ..AreaPoints::default()
-            };
+            let record = AreaPoints { points, events: 1, ..AreaPoints::default() };
             (area, record)
         });
         AreaExplore(areas.collect())
@@ -608,7 +623,6 @@ mod tests {
     fn a_sectional_city_weights_each_area_percent_by_its_ratio() {
         let tables = tables(vec![total(11, 333, 0.23), total(12, 247, 0.17)]);
         let points = explore(&[(11, 333), (12, 100)]);
-
         // 100% of 11 at 0.23 is 23; 40.48% of 12 at 0.17 truncates to 6.
         assert_eq!(percent(&tables, &points, &[11, 12]), 29);
         assert_eq!(percent(&tables, &explore(&[(12, 100)]), &[11, 12]), 6);

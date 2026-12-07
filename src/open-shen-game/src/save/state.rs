@@ -20,7 +20,7 @@ pub(crate) enum Reply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
     Acked(DataVersion, AckOutcome),
-    /// Another writer stored a newer version; the queued job was dropped with it.
+    /// Another writer stored a newer version, so the queued job was dropped with it.
     Foreign {
         sent: DataVersion,
         stored: DataVersion,
@@ -66,19 +66,22 @@ impl AggregateState {
         }
     }
 
-    /// The job to send now, marked in flight; `None` while one is in flight or backing off.
+    /// The job to send now, marked in flight, or `None` while one is in flight or backing off.
     pub(crate) fn start(&mut self, now: Instant) -> Option<SaveJob> {
         if self.in_flight || self.retry_at.is_some_and(|at| at > now) {
             return None;
         }
+
         if self.retry_at.take().is_some()
             && let Some(newer) = self.queued.take()
         {
             self.current = Some(newer);
         }
+
         let job = self.current.clone()?;
         self.in_flight = true;
         self.highest_sent = self.highest_sent.max(job.version);
+
         Some(job)
     }
 
@@ -107,14 +110,17 @@ impl AggregateState {
                 return Settled::Retry { at };
             }
         };
+
         if matches!(settled, Settled::Acked(..)) {
             self.failures = 0;
         }
+
         self.current = self.queued.take();
+
         settled
     }
 
-    /// A backoff still running ends now; the shutdown drain has no time to wait it out.
+    /// A backoff still running ends now, as the shutdown drain has no time to wait it out.
     pub(crate) fn retry_now(&mut self, now: Instant) {
         if self.retry_at.is_some() {
             self.retry_at = Some(now);
@@ -206,6 +212,7 @@ mod tests {
         for version in 2..10 {
             state.submit(job(version));
         }
+
         state.settle(Reply::Written, now, BACKOFF);
         assert_eq!(sent(&mut state, now), Some(9));
         state.settle(Reply::Written, now, BACKOFF);
@@ -217,9 +224,7 @@ mod tests {
         let (mut state, now) = (AggregateState::default(), Instant::now());
         state.submit(job(4));
         sent(&mut state, now);
-        let stale = Reply::Stale {
-            stored: DataVersion(4),
-        };
+        let stale = Reply::Stale { stored: DataVersion(4) };
         assert_eq!(
             state.settle(stale, now, BACKOFF),
             Settled::Acked(DataVersion(4), AckOutcome::Stale)
@@ -232,13 +237,8 @@ mod tests {
         state.submit(job(4));
         sent(&mut state, now);
         state.submit(job(5));
-        let stale = Reply::Stale {
-            stored: DataVersion(9),
-        };
-        let foreign = Settled::Foreign {
-            sent: DataVersion(4),
-            stored: DataVersion(9),
-        };
+        let stale = Reply::Stale { stored: DataVersion(9) };
+        let foreign = Settled::Foreign { sent: DataVersion(4), stored: DataVersion(9) };
         assert_eq!(state.settle(stale, now, BACKOFF), foreign);
         assert_eq!(sent(&mut state, now), None);
         assert!(state.is_idle());
@@ -268,6 +268,7 @@ mod tests {
             let Settled::Retry { at } = state.settle(Reply::Transient, now, BACKOFF) else {
                 panic!("a transient error retries");
             };
+
             assert_eq!(
                 sent(&mut state, now),
                 None,
@@ -276,6 +277,7 @@ mod tests {
             delays.push((at - now).as_secs());
             now = at;
         }
+
         assert_eq!(delays, [1, 2, 4, 8, 16, 32, 60, 60]);
         assert_eq!(state.retry_at(), Some(now));
     }
@@ -288,6 +290,7 @@ mod tests {
         let Settled::Retry { at } = state.settle(Reply::Transient, now, BACKOFF) else {
             panic!("a transient error retries");
         };
+
         assert_eq!(sent(&mut state, at), Some(7));
     }
 
@@ -299,6 +302,7 @@ mod tests {
         let Settled::Retry { at } = state.settle(Reply::Transient, now, BACKOFF) else {
             panic!("a transient error retries");
         };
+
         state.submit(job(2));
         assert_eq!(sent(&mut state, at), Some(2));
     }
@@ -324,6 +328,7 @@ mod tests {
         let Settled::Retry { at } = state.settle(Reply::Transient, now, BACKOFF) else {
             panic!("a transient error retries");
         };
+
         sent(&mut state, at);
         state.settle(Reply::Written, at, BACKOFF);
         state.submit(job(2));
@@ -331,6 +336,7 @@ mod tests {
         let Settled::Retry { at: next } = state.settle(Reply::Transient, at, BACKOFF) else {
             panic!("a transient error retries");
         };
+
         assert_eq!(next - at, Duration::from_secs(1));
     }
 }

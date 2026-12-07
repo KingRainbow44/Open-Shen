@@ -8,19 +8,21 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetRow {
     pub id: GadgetId,
-    /// The entity type name, `Chest` or `GatherObject`; empty on 137 7.2 rows.
+    /// The entity type name, `Chest` or `GatherObject`. Empty on many 7.2 rows.
     #[serde(rename = "type")]
     pub gadget_type: String,
-    /// `VISION_LEVEL_SUPER` and the like; empty when absent.
+    /// `VISION_LEVEL_SUPER` and the like. Empty when absent.
     pub vision_level: String,
-    /// The `BinOutput/Gadget` config name; empty when absent.
+    /// The `BinOutput/Gadget` config name. Empty when absent.
     pub json_name: String,
     pub has_move: bool,
     /// 0 for none.
     pub chain_id: u32,
 }
 
-/// A base of 0 gets no prop; each curve is a `GadgetCurveExcelConfigData` type name.
+/// A base of 0 gets no prop.
+///
+/// Each curve is a `GadgetCurveExcelConfigData` type name.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetPropRow {
@@ -59,7 +61,7 @@ impl GadgetCurveRow {
     }
 }
 
-/// Official `GadgetChainExcelConfig`.
+/// A gadget chain row.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetChainRow {
@@ -71,7 +73,7 @@ pub struct GadgetChainRow {
     pub buff_list: Vec<u32>,
 }
 
-/// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
+/// Keyed by `pointType`, the key a gather lookup uses.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GatherRow {
@@ -80,18 +82,18 @@ pub struct GatherRow {
     pub item_id: ItemId,
     #[serde(rename = "extraItemIdVec")]
     pub extra_item_ids: Vec<ItemId>,
-    /// Official replaces it by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
+    /// Replaced by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
     pub init_disable_interact: bool,
-    /// `POINT_AIR` for fruit hanging off its tree; empty when absent.
+    /// `POINT_AIR` for fruit hanging off its tree. Empty when absent.
     pub point_location: String,
-    /// Official `triggerMpAreaGatherTimes`'s area, 0 for most rows.
+    /// The multiplayer gather area, 0 for most rows.
     pub area_id: u32,
     pub save_type: GatherSaveType,
 }
 
-/// Official `GatherSaveType`, with its values; most 7.2 rows leave it off.
+/// The gather save type, with its values. Most 7.2 rows leave it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum GatherSaveType {
     #[serde(rename = "GATHER_SAVE_TYPE_LOW")]
@@ -183,12 +185,13 @@ pub struct InteractCond {
     pub param: Vec<String>,
 }
 
-/// The dump pads `actionList` with `{"param": [0, 0]}`; those are dropped here.
+/// Drops the `{"param": [0, 0]}` entries the dump pads `actionList` with.
 fn interact_actions<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<InteractAction>, D::Error> {
     let mut actions = Vec::<InteractAction>::deserialize(deserializer)?;
     actions.retain(|action| !action.action_type.is_empty());
+
     Ok(actions)
 }
 
@@ -197,10 +200,13 @@ fn interact_conds<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<InteractCond>, D::Error> {
     let mut conds = Vec::<InteractCond>::deserialize(deserializer)?;
     conds.retain(|cond| !cond.cond_type.is_empty());
+
     Ok(conds)
 }
 
-/// The 7.2 client's `TreeType` names; a tree type code is its place here plus one.
+/// The 7.2 client's `TreeType` names.
+///
+/// A tree type code is its place here plus one.
 pub const TREE_TYPES: [&str; 34] = [
     "TREE_TYPE_BIRCH",
     "TREE_TYPE_MAPLE",
@@ -238,7 +244,9 @@ pub const TREE_TYPES: [&str; 34] = [
     "TREE_TYPE_LUOYESONG",
 ];
 
-/// `TreeDropExcelConfigData`, keyed by tree type code; 3.4's `talentExtraDropId` is gone in 7.2.
+/// `TreeDropExcelConfigData`, keyed by tree type code.
+///
+/// 3.4's `talentExtraDropId` is gone in 7.2.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TreeDropRow {
@@ -251,10 +259,11 @@ pub struct TreeDropRow {
 fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let name = String::deserialize(deserializer)?;
     let index = TREE_TYPES.iter().position(|known| *known == name);
+
     Ok(index.map_or(0, |index| index as u32 + 1))
 }
 
-/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries; 0 is none.
+/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries. 0 is none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VehicleRow {
@@ -419,6 +428,7 @@ mod tests {
         .unwrap();
         let row = &rows[0];
         assert_eq!(row.key(), 1);
+
         let hp = row.info("GROW_CURVE_HP").unwrap();
         assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 5.367859));
         assert_eq!(row.info("GROW_CURVE_ATTACK").unwrap().arith, "ARITH_ADD");
@@ -478,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn save_types_round_trip_through_their_official_values() {
+    fn save_types_round_trip_through_their_values() {
         let all = [
             GatherSaveType::None,
             GatherSaveType::Low,
@@ -526,6 +536,7 @@ mod tests {
             (row.key(), row.base_gadget_id),
             (150001, GadgetId(77305001))
         );
+
         let types: Vec<u32> = row.points.iter().map(|point| point.point_type).collect();
         assert_eq!(types, [7001, 7001, 0, 0]);
         assert_eq!(row.points[1].offset(), Vec3::new(0.5, -1.0, 2.0));
@@ -552,10 +563,8 @@ mod tests {
         assert_eq!(row.action_list[0].param, [201, 0]);
         assert_eq!(row.cond_list.len(), 1);
         assert_eq!(row.cond_list[0].cond_type, "INTERACT_COND_WIDGET_ON");
-        let cost = ItemCount {
-            item: ItemId(100001),
-            count: 1,
-        };
+
+        let cost = ItemCount { item: ItemId(100001), count: 1 };
         assert_eq!(row.cost_items, [cost]);
         assert!(row.is_mp_mode_interact && !row.is_guest_interact);
     }

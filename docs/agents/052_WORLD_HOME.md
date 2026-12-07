@@ -905,7 +905,7 @@ Tests (pure, no client): resources `the_fishpond_file_reads_born_points_under_ei
 `born_points_are_a_sample_in_list_order_when_the_pond_has_more`,
 `each_fish_lands_on_its_born_point_turned_by_the_ponds_pose`,
 `a_fish_without_an_animal_row_is_left_out_and_keeps_its_point`,
-`a_scene_point_update_is_refused_in_official_order`,
+`a_scene_point_update_is_refused_in_check_order`,
 `a_scene_point_update_needs_the_fish_of_every_pond_and_other_point`,
 `an_applied_scene_point_update_is_stored_and_notified`,
 `the_pond_check_counts_the_scene_point_fish`; persist's `every_home_tag_round_trips` carries a
@@ -1686,7 +1686,7 @@ Unit tests:
 - `fish.rs`: `every_pond_type_piece_of_the_module_is_a_pond_and_new_ones_start_empty`,
   `a_pond_keeps_its_fish_a_swapped_piece_empties_and_a_removed_one_goes`,
   `the_owner_may_fill_a_pond_and_needs_the_fish_of_every_other_pond_too`,
-  `a_fish_update_is_refused_in_official_order`,
+  `a_fish_update_is_refused_in_check_order`,
   `an_applied_update_fills_the_pond_and_the_notify_lists_every_pond`,
   `a_new_layout_drops_a_removed_ponds_fish_and_tells_the_owner`; 017's
   `the_fishpond_file_reads_each_ponds_capacity_by_furniture_id`,

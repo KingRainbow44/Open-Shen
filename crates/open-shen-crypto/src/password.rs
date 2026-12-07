@@ -2,7 +2,9 @@ use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 
 use crate::error::CryptoError;
 
-/// PHC string, `$argon2id$v=19$m=19456,t=2,p=1$...`; tens of milliseconds, keep it off async.
+/// PHC string, `$argon2id$v=19$m=19456,t=2,p=1$...`.
+///
+/// Tens of milliseconds, keep it off async.
 pub fn hash_password(password: &str) -> Result<String, CryptoError> {
     Argon2::default()
         .hash_password(password.as_bytes())
@@ -10,7 +12,9 @@ pub fn hash_password(password: &str) -> Result<String, CryptoError> {
         .map_err(|error| CryptoError::PasswordHash(error.to_string()))
 }
 
-/// Ok(false) for a wrong password; Err only for a stored hash that does not parse.
+/// Ok(false) for a wrong password.
+///
+/// Err only for a stored hash that does not parse.
 pub fn verify_password(password: &str, phc: &str) -> Result<bool, CryptoError> {
     let phc =
         PasswordHash::new(phc).map_err(|error| CryptoError::PasswordHash(error.to_string()))?;

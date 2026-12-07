@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `RewardExcelConfigData`, with official `rewriteConfig`'s exp and currency columns as items.
+/// `RewardExcelConfigData`, with the exp and currency columns as items.
 #[derive(Debug, Default, Deserialize)]
 #[serde(from = "RawRewardRow")]
 pub struct RewardRow {
@@ -34,28 +34,18 @@ impl From<RawRewardRow> for RewardRow {
             (201, raw.hcoin),
             (202, raw.scoin),
         ];
-        let virtual_items =
-            columns
-                .into_iter()
-                .filter(|&(_, count)| count != 0)
-                .map(|(item, count)| ItemCount {
-                    item: ItemId(item),
-                    count,
-                });
+        let virtual_items = columns
+            .into_iter()
+            .filter(|&(_, count)| count != 0)
+            .map(|(item, count)| ItemCount { item: ItemId(item), count });
         let listed = raw
             .reward_item_list
             .into_iter()
             .filter(|entry| entry.item_id.0 != 0)
-            .map(|entry| ItemCount {
-                item: entry.item_id,
-                count: entry.item_count,
-            });
+            .map(|entry| ItemCount { item: entry.item_id, count: entry.item_count });
         let reward_item_list = virtual_items.chain(listed).collect();
 
-        Self {
-            reward_id: raw.reward_id,
-            reward_item_list,
-        }
+        Self { reward_id: raw.reward_id, reward_item_list }
     }
 }
 
@@ -79,10 +69,7 @@ mod tests {
     use super::*;
 
     fn line(item: u32, count: u32) -> ItemCount {
-        ItemCount {
-            item: ItemId(item),
-            count,
-        }
+        ItemCount { item: ItemId(item), count }
     }
 
     #[test]

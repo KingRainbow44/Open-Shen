@@ -1,4 +1,4 @@
-//! Official `BossChestComp`: a boss's chest each qualified player claims once, in a dungeon too.
+//! A boss's chest each qualified player claims once, in a dungeon too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -26,13 +26,15 @@ use crate::gadget::{GadgetStateComp, Interactable, leave_dead, now_s, report_dea
 use crate::interact::{InteractReward, is_guest};
 use crate::state::{set_state, write_interactable};
 
-/// Official `setLifeTime` gives a `life_time` of 0 a week.
+/// A `life_time` of 0 gets a week.
 const DEFAULT_LIFE_S: u32 = 604_800;
 
-/// Official `start` takes a stored death no older than this many scene seconds.
+/// A stored death no older than this many scene seconds is taken.
 const DEATH_WINDOW_S: u32 = 300;
 
-/// On a script boss chest; `dead_time` 0 until its boss died.
+/// On a script boss chest.
+///
+/// `dead_time` 0 until its boss died.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BossChest {
     pub qualify: BTreeSet<Uid>,
@@ -42,7 +44,7 @@ pub struct BossChest {
     pub dead_level: u32,
 }
 
-/// Official `Group::boss_die_info_map_` by monster config id: bosses dead before their chest.
+/// Bosses dead before their chest, by monster config id.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct BossDeaths(pub(crate) BTreeMap<ConfigId, BossDeath>);
 
@@ -64,11 +66,11 @@ pub struct BossChestClaim {
     /// The script's `resin`, before any weekly boss discount.
     pub resin: u32,
     pub take_num: u32,
-    /// `None` fails the roll, as official's -1.
+    /// `None` fails the roll.
     pub drop: Option<(DropId, u32)>,
     /// Takes count per dungeon serial in a dungeon, else per chest.
     pub dungeon: Option<DungeonId>,
-    /// The chest's `Chest::item_limit`, official `getGadgetItemLimitType`.
+    /// The chest's `Chest::item_limit`.
     pub item_limit: ItemLimitType,
 }
 
@@ -76,7 +78,7 @@ pub fn is_boss_chest(world: &World, gadget: Entity) -> bool {
     world.get::<BossChest>(gadget).is_some()
 }
 
-/// The gadget builder's half of official `start`, before the appear: saved, or a stored death.
+/// The gadget builder's half of the start, before the appear: saved, or a stored death.
 pub(crate) fn prepare(
     world: &mut World,
     group: Entity,
@@ -94,6 +96,7 @@ pub(crate) fn prepare(
     if boss.is_some_and(|boss| crate::is_alive(world, boss)) {
         return Some(chest);
     }
+
     let death = world
         .get_mut::<BossDeaths>(group)
         .filter(|deaths| deaths.0.contains_key(&config.monster_config_id))
@@ -101,6 +104,7 @@ pub(crate) fn prepare(
     let Some(death) = death else {
         return Some(chest);
     };
+
     let fresh = scene_s(world, scene).saturating_sub(death.scene_s) <= DEATH_WINDOW_S;
     if fresh && !death.surround.is_empty() {
         let owner = scene_owner(world, scene);
@@ -110,12 +114,12 @@ pub(crate) fn prepare(
     Some(chest)
 }
 
-/// `GroupLoadHooks::cleaned`, on a load and a suite refresh: official `cleanBin` drops them too.
+/// Drops the group's pending boss deaths, which a load and a suite refresh clean too.
 pub(crate) fn forget_deaths(world: &mut World, group: Entity) {
     world.entity_mut(group).remove::<BossDeaths>();
 }
 
-/// Official `start` after the spawn: a timed chest counts down.
+/// Starts a timed chest's countdown, after the spawn.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let dead_time = world
         .get::<BossChest>(gadget)
@@ -140,6 +144,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
             timed.push((gadget, chest.dead_time));
         }
     }
+
     // Equal deadlines fire in timer id order, which these schedules hand out.
     timed.sort_unstable_by_key(|&(gadget, _)| entity_id_order(world, gadget));
 
@@ -148,7 +153,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `Monster::dropDie`'s boss half, while the monster is still its group's member.
+/// The boss half of the drop, while the monster is still its group's member.
 pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surround: &[Uid]) {
     let (Some(from), Some(in_scene)) = (
         world.get::<FromGroup>(monster).copied(),
@@ -156,13 +161,16 @@ pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surro
     ) else {
         return;
     };
+
     let Some(group) = world.get::<Group>(from.group) else {
         return;
     };
+
     let chest = group.script.gadgets.iter().find_map(|gadget| {
         let config = gadget.boss_chest?;
         (config.monster_config_id == from.config_id).then_some((gadget.config_id, config))
     });
+
     let Some((chest_config_id, config)) = chest else {
         return;
     };
@@ -172,6 +180,7 @@ pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surro
         level,
         surround: surround.to_vec(),
     };
+
     match member(world, from.group, MemberKind::Gadget, chest_config_id) {
         Some(gadget) => activate_live(world, gadget, &death, config),
         None => {
@@ -182,7 +191,7 @@ pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surro
     }
 }
 
-/// Official `onBossMonsterDie` with its notify; a gadget without the component is ignored.
+/// A gadget without the component is ignored.
 fn activate_live(world: &mut World, gadget: Entity, death: &BossDeath, config: BossChestConfig) {
     let owner = world
         .get::<InScene>(gadget)
@@ -191,10 +200,12 @@ fn activate_live(world: &mut World, gadget: Entity, death: &BossDeath, config: B
     let Some(mut chest) = world.get_mut::<BossChest>(gadget) else {
         return;
     };
+
     if !chest.qualify.is_empty() || chest.dead_time != 0 {
         warn!("boss chest {gadget} already active, a second boss death ignored");
         return;
     }
+
     activate(&mut chest, death, owner, config, now);
     let (dead_time, qualify) = (chest.dead_time, chest.qualify.clone());
     start_life_timer(world, gadget, dead_time);
@@ -202,19 +213,22 @@ fn activate_live(world: &mut World, gadget: Entity, death: &BossDeath, config: B
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
     }
+
     let notify = BossChestActivateNotify {
         entity_id: entity_id.raw(),
         qualify_uid_list: qualify.iter().map(|uid| uid.0).collect(),
         ..BossChestActivateNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Official `onBossMonsterDie`: the surround and the scene owner qualify until `dead_time`.
+/// The surround and the scene owner qualify until `dead_time`.
 fn activate(
     chest: &mut BossChest,
     death: &BossDeath,
@@ -226,13 +240,14 @@ fn activate(
         0 => DEFAULT_LIFE_S,
         life => life,
     };
+
     chest.dead_level = death.level;
     chest.qualify = death.surround.iter().copied().chain([owner]).collect();
     chest.remain = chest.qualify.clone();
     chest.dead_time = now.saturating_add(life);
 }
 
-/// Official `interactCheck` up to the take count, which the seam checks against 057.
+/// Checks a claim up to the take count, which the game seam checks.
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestClaim, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BossChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -242,30 +257,37 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     if state != GadgetState::DEFAULT && state != GadgetState::CHEST_OPENED {
         return Err(Retcode::CHEST_IS_LOCKED);
     }
+
     if chest.dead_time == 0 {
         return Err(Retcode::CHEST_IS_LOCKED);
     }
+
     if now_s(world) >= chest.dead_time {
         return Err(Retcode::BOSS_CHEST_LIFE_TIME_OVER);
     }
+
     let from = world.get::<FromGroup>(gadget).ok_or(Retcode::FAIL)?;
     let group = world.get::<Group>(from.group).ok_or(Retcode::FAIL)?;
     let dungeon = chest_dungeon(world, gadget);
     if dungeon.is_none() && is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BOSS_CHEST_GUEST_WORLD_LEVEL);
     }
+
     if !chest.qualify.contains(&uid) {
         return Err(Retcode::BOSS_CHEST_NO_QUALIFICATION);
     }
+
     if !chest.remain.contains(&uid) {
         return Err(Retcode::BOSS_CHEST_HAS_TAKEN);
     }
-    // A dungeon scene no dungeon runs in (a GM jump) has no serial; official's 811, not a count.
+
+    // A dungeon scene no dungeon runs in (a GM jump) has no serial: 811, not a count.
     if dungeon.is_none() && group.scene_kind == SceneKind::Dungeon {
         return Err(Retcode::BOSS_CHEST_WEEK_NUM_LIMIT);
     }
 
     let config = config_of(group, from.config_id).ok_or(Retcode::FAIL)?;
+
     Ok(BossChestClaim {
         gadget,
         uid,
@@ -282,20 +304,18 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     })
 }
 
-/// Official `DungeonScene::getDungeonId` of the chest's scene, through 041's hook.
+/// The dungeon id of the chest's scene, through the dungeon hook.
 pub fn chest_dungeon(world: &World, gadget: Entity) -> Option<DungeonId> {
     let scene = world.get::<InScene>(gadget)?.scene;
     let hooks = &world.resource::<InfoHooks>().dungeon_id;
+
     hooks.iter().find_map(|dungeon_id| dungeon_id(world, scene))
 }
 
-/// Official `findDropIdCountByFallbackDropIdOrDropTag` at `getBossDeadLevel`.
+/// The drop at the boss's dead level.
 fn dead_level_drop(world: &World, gadget: Entity, dead_level: u32) -> Option<(DropId, u32)> {
     let chest = world.get::<Chest>(gadget)?;
-    let at_dead_level = Chest {
-        level: dead_level,
-        ..chest.clone()
-    };
+    let at_dead_level = Chest { level: dead_level, ..chest.clone() };
     let data = &world.resource::<GameData>().0;
     match chest::reward(&at_dead_level, &data.drops().chest_drops) {
         Ok(InteractReward::Drop { drop, count, .. }) => Some((drop, count)),
@@ -303,22 +323,24 @@ fn dead_level_drop(world: &World, gadget: Entity, dead_level: u32) -> Option<(Dr
     }
 }
 
-/// Official `interact` after the items: the claim, state 102, and the last one out destroys it.
+/// Applies a claim after the items: the claim, state 102, and the last one out destroys it.
 pub fn apply(world: &mut World, claim: &BossChestClaim) {
     let Some(mut chest) = world.get_mut::<BossChest>(claim.gadget) else {
         return;
     };
+
     chest.remain.remove(&claim.uid);
     let everyone_claimed = chest.remain.is_empty();
     if let Err(error) = set_state(world, claim.gadget, GadgetState::CHEST_OPENED) {
         warn!("boss chest {} not set opened: {error}", claim.gadget);
     }
+
     if everyone_claimed {
         destroy(world, claim.gadget);
     }
 }
 
-/// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
+/// A timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
     let timer = TimerSpec {
@@ -343,30 +365,35 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: interact off, then dead and gone with `VISION_DIE`.
+/// Destroys the chest: interact off, then dead and gone with `VISION_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         report_death(world, gadget, from, Some(source_eid), None);
     }
+
     leave_dead(world, gadget);
 }
 
-/// 039's `InfoHooks::entity`, after the gadget's own: official `toClient` without discounts.
+/// Runs after the gadget's own info, without discounts.
 pub(crate) fn boss_chest_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(chest) = world.get::<BossChest>(entity) else {
         return;
     };
+
     let Some(config) = config_of_gadget(world, entity) else {
         debug!("boss chest {entity} has no script boss_chest");
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     let content = BossChestInfo {
         monster_config_id: config.monster_config_id.0,
@@ -375,6 +402,7 @@ pub(crate) fn boss_chest_info(world: &World, entity: Entity, info: &mut SceneEnt
         qualify_uid_list: uids(&chest.qualify),
         ..BossChestInfo::default()
     };
+
     gadget.content = Some(scene_gadget_info::Content::BossChest(content));
 }
 
@@ -399,7 +427,7 @@ fn scene_owner(world: &World, scene: Entity) -> Uid {
         .map_or(Uid(0), |root| root.owner)
 }
 
-/// Official `Scene::getSceneTimeSeconds`.
+/// The scene time in seconds.
 fn scene_s(world: &World, scene: Entity) -> u32 {
     let ms = world
         .get::<PausableClock>(scene)
@@ -455,6 +483,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
         harness.sent_kinds();
+
         (harness, group)
     }
 
@@ -463,12 +492,14 @@ mod tests {
         let level = harness.world.get::<Monster>(boss).unwrap().level;
         kill_monster(&mut harness.world, boss, Some(OWNER));
         harness.settle();
+
         level
     }
 
     fn spawn_chest(harness: &mut Harness, group: Entity) -> Entity {
         let chest = spawn_by_config(&mut harness.world, group, MemberKind::Gadget, CHEST_CONFIG);
         harness.settle();
+
         chest.unwrap()
     }
 
@@ -478,6 +509,7 @@ mod tests {
         kill_boss(&mut harness, group);
         let gadget = spawn_chest(&mut harness, group);
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -497,7 +529,7 @@ mod tests {
         check(&harness.world, harness.player(uid), gadget)
     }
 
-    /// The group as a dungeon scene's, whose instance answers 041's hook with `DUNGEON`.
+    /// The group as a dungeon scene's, whose instance answers the dungeon hook with `DUNGEON`.
     fn in_dungeon(harness: &mut Harness, group: Entity) {
         harness.world.get_mut::<Group>(group).unwrap().scene_kind = SceneKind::Dungeon;
         let hooks = &mut harness.world.resource_mut::<InfoHooks>().dungeon_id;
@@ -579,6 +611,7 @@ mod tests {
             qualify_uid_list: vec![OWNER.0],
             ..BossChestInfo::default()
         };
+
         assert_eq!(
             content,
             Some(scene_gadget_info::Content::BossChest(expected))
@@ -602,7 +635,9 @@ mod tests {
         assert_eq!(held.dead_level, level);
     }
 
-    /// Kills the boss and unloads its group; the settle loads it again around the player.
+    /// Kills the boss and unloads its group.
+    ///
+    /// The settle loads it again around the player.
     fn killed_and_unloaded(harness: &mut Harness, group: Entity) -> Entity {
         let boss = harness.monster(group, BOSS.0).unwrap();
         let scene = harness.world.get::<InScene>(boss).unwrap().scene;
@@ -706,6 +741,7 @@ mod tests {
             qualify_uid_list: vec![OWNER.0],
             ..BossChestActivateNotify::default()
         };
+
         assert_eq!(sent, [(Recipient::Players(vec![OWNER]), expected)]);
     }
 
@@ -734,19 +770,19 @@ mod tests {
         edit(&mut harness, gadget, |chest| {
             chest.qualify.insert(GUEST);
         });
+
         assert_eq!(refused(&harness), Retcode::BOSS_CHEST_HAS_TAKEN);
         edit(&mut harness, gadget, |chest| {
             chest.remain.insert(GUEST);
         });
+
         assert!(try_check(&harness, GUEST, gadget).is_ok());
     }
 
     #[test]
     fn a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests() {
         let (harness, gadget) = activated();
-
         let claim = try_check(&harness, OWNER, gadget).unwrap();
-
         let expected = BossChestClaim {
             gadget,
             uid: OWNER,
@@ -770,11 +806,9 @@ mod tests {
             chest.qualify.insert(GUEST);
             chest.remain.insert(GUEST);
         });
+
         let id = harness.entity_id(gadget);
-        let claim = |uid| BossChestClaim {
-            uid,
-            ..try_check(&harness, OWNER, gadget).unwrap()
-        };
+        let claim = |uid| BossChestClaim { uid, ..try_check(&harness, OWNER, gadget).unwrap() };
         let (first, last) = (claim(OWNER), claim(GUEST));
 
         apply(&mut harness.world, &first);
@@ -810,6 +844,7 @@ mod tests {
         edit(&mut harness, gadget, |chest| {
             chest.qualify.insert(GUEST);
         });
+
         let expected = chest(&harness, gadget);
         let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
         let group = harness.group(scene, 7).unwrap();

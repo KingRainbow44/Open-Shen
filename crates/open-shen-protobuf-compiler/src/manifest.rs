@@ -68,10 +68,7 @@ impl VersionSection {
 }
 
 pub(crate) fn parse_manifest(text: &str, path: &Path) -> Result<Manifest, CompileError> {
-    toml::from_str(text).map_err(|source| CompileError::Manifest {
-        path: path.to_owned(),
-        source,
-    })
+    toml::from_str(text).map_err(|source| CompileError::Manifest { path: path.to_owned(), source })
 }
 
 /// Everything checkable without the schema or the file system.
@@ -81,12 +78,14 @@ pub(crate) fn validate(manifest: &Manifest, diags: &mut Diagnostics) {
     if manifest.format != FORMAT {
         error(format!("format {} is not {FORMAT}", manifest.format));
     }
+
     if !is_snake_identifier(&manifest.crate_prefix) {
         error(format!(
             "crate_prefix `{}` is not a snake case identifier",
             manifest.crate_prefix
         ));
     }
+
     let mut names = HashSet::new();
     let mut clients = HashSet::new();
     let mut marks = HashSet::new();
@@ -102,40 +101,48 @@ pub(crate) fn validate(manifest: &Manifest, diags: &mut Diagnostics) {
             // Origin 0 is the server's, and `v072` would share `v72`'s origin.
             error(format!("version name `{name}` starts its digits with 0"));
         }
+
         if !names.insert(name) {
             error(format!("version `{name}` is listed twice"));
         }
+
         if !is_major_minor(&version.client) {
             error(format!(
                 "{name}: client `{}` is not major.minor",
                 version.client
             ));
         }
+
         if !clients.insert(&version.client) {
             error(format!("{name}: client {} is listed twice", version.client));
         }
+
         let shift = version.entity_id_shift;
         if !(1..=NEUTRAL_SHIFT).contains(&shift) {
             error(format!(
                 "{name}: entity_id_shift {shift} is outside 1..={NEUTRAL_SHIFT}"
             ));
         }
+
         let bits = version.entity_index_bits;
         if !(1..=shift).contains(&bits) {
             error(format!(
                 "{name}: entity_index_bits {bits} is outside 1..=entity_id_shift"
             ));
         }
+
         let mark = version.client_entity_mark;
         if bits < u32::BITS && mark >> bits != 0 {
             error(format!(
                 "{name}: client_entity_mark {mark:#x} is not below 1 << {bits}"
             ));
         }
+
         if mark != 0 {
             marks.insert(mark);
         }
     }
+
     if marks.len() > 1 {
         error("every non-zero client_entity_mark must be equal".to_owned());
     }
@@ -149,6 +156,7 @@ pub(crate) fn check_dirs(manifest: &Manifest, root: &Path, diags: &mut Diagnosti
             .iter()
             .map(|version| version.proto_dir(root)),
     );
+
     for dir in dirs {
         if !dir.is_dir() {
             let message = format!("{} is not a directory", dir.display());
@@ -164,14 +172,17 @@ pub(crate) fn entity_limits(versions: &[VersionSection]) -> (u32, u32) {
     for version in versions {
         let bits = version.entity_index_bits.min(NEUTRAL_SHIFT);
         max_index = max_index.min((1u32 << bits) - 1);
+
         if version.client_entity_mark != 0 {
             mark = version.client_entity_mark;
         }
     }
+
     if mark != 0 {
         let lowest_mark_bit = mark.isolate_lowest_one();
         max_index = max_index.min(lowest_mark_bit - 1);
     }
+
     (max_index, mark)
 }
 
@@ -180,10 +191,8 @@ pub(crate) fn parse_client_codes(
     path: &Path,
     diags: &mut Diagnostics,
 ) -> Result<Vec<ClientCode>, CompileError> {
-    let file: ClientCodesFile = toml::from_str(text).map_err(|source| CompileError::Manifest {
-        path: path.to_owned(),
-        source,
-    })?;
+    let file: ClientCodesFile = toml::from_str(text)
+        .map_err(|source| CompileError::Manifest { path: path.to_owned(), source })?;
     let location = path.display().to_string();
     let mut seen: BTreeMap<(&str, u32), &str> = BTreeMap::new();
     for code in &file.code {
@@ -191,6 +200,7 @@ pub(crate) fn parse_client_codes(
             let message = format!("{} {} has no `read` note", code.family, code.name);
             diags.error(DiagnosticKind::Manifest, &location, message);
         }
+
         if let Some(first) = seen.insert((&code.family, code.code), &code.name) {
             let message = format!(
                 "{} code {} is given to both {first} and {}",
@@ -199,6 +209,7 @@ pub(crate) fn parse_client_codes(
             diags.error(DiagnosticKind::Manifest, &location, message);
         }
     }
+
     Ok(file.code)
 }
 
@@ -213,6 +224,7 @@ fn is_major_minor(text: &str) -> bool {
         return false;
     };
     let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+
     is_number(major) && is_number(minor)
 }
 
@@ -248,6 +260,7 @@ mod tests {
         let parsed = parse_manifest(text, Path::new("protocol.toml")).expect("parses");
         let mut diags = Diagnostics::new(Scope::Base);
         validate(&parsed, &mut diags);
+
         diags
             .list
             .into_iter()
@@ -368,6 +381,7 @@ mod tests {
                 .iter()
                 .all(|d| d.kind == DiagnosticKind::Manifest)
         );
+
         diags.list.len()
     }
 
@@ -388,6 +402,7 @@ mod tests {
                 "[[code]]\nfamily = \"{family}\"\nname = \"{name}\"\ncode = {code}\nread = \"r\"\n"
             )
         };
+
         let same_family = entry("gacha_type", "A", 1) + &entry("gacha_type", "B", 1);
         assert_eq!(code_errors(&same_family), 1);
         let other_family = entry("gacha_type", "A", 1) + &entry("activity_type", "B", 1);

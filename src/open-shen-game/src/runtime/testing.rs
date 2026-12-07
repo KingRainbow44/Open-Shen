@@ -122,6 +122,7 @@ pub(crate) fn env_on(
         #[cfg(feature = "feature-gacha")]
         gacha: Default::default(),
     };
+
     (env, events)
 }
 
@@ -135,6 +136,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_scene(SceneTables::default());
     pack.set_quest(QuestTables::default());
     pack.set_names(NameIndex::default());
+
     pack
 }
 
@@ -146,6 +148,7 @@ pub(crate) fn fixture_pack() -> ResourcePack {
     );
     let config = ResourcesConfig { path: path.into() };
     let pack = PackDir::open(&config).unwrap();
+
     ResourcePack::load_from(&pack, &Area::ALL).unwrap()
 }
 
@@ -167,6 +170,7 @@ fn game_sections(extra: &str) -> GameSections {
     let mut game: GameSections =
         toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap();
     game.daily.timezone = TimeZone::default();
+
     game
 }
 
@@ -186,6 +190,7 @@ pub(crate) fn scene_three_preset(extra: &str) -> WorldPreset {
         die_y: -1100.0,
     };
     let layouts = SceneLayouts(Arc::new(HashMap::from([(SceneId(3), layout)])));
+
     WorldPreset::without_vision(&game, layouts)
 }
 
@@ -212,10 +217,7 @@ pub(crate) async fn until(mut condition: impl FnMut() -> bool) {
 }
 
 pub(crate) fn big(owner: u32) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner: Uid(owner),
-    }
+    WorldKey { kind: WorldKind::Big, owner: Uid(owner) }
 }
 
 /// Opens `session` on `gate`, puts player `uid` in its own world and routes the session there.
@@ -233,11 +235,9 @@ pub(crate) async fn in_world(env: &RuntimeEnv, gate: &Gate, session: u32, uid: u
         })
         .await
         .unwrap();
-    let route = Route::InWorld {
-        uid: Uid(uid),
-        world: world.clone(),
-    };
+    let route = Route::InWorld { uid: Uid(uid), world: world.clone() };
     assert!(env.sessions.set_route(&session, route));
+
     world
 }
 
@@ -245,6 +245,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let scope = Scope::Region(Region::new("dev").unwrap());
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
     Broker::in_process(bus, identity, &config)
 }
 
@@ -252,10 +253,11 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
 pub(crate) fn game_broker() -> (InProcessBus, Broker) {
     let bus = InProcessBus::new();
     let game = broker(&bus, ServiceKind::Game, GAME.get());
+
     (bus, game)
 }
 
-/// Serves dbgate's player routes on `bus`; each request waits for the test to answer it.
+/// Serves dbgate's player routes on `bus`, with each request waiting for the test to answer it.
 pub(crate) struct Dbgate {
     saves: Service<SavePlayerReq, SavePlayerRsp>,
     loads: Service<LoadPlayerReq, LoadPlayerRsp>,
@@ -269,7 +271,7 @@ pub(crate) struct Dbgate {
     lists: Arc<AtomicUsize>,
     lists_open: watch::Sender<bool>,
     lister: JoinHandle<()>,
-    /// Block rows by id; saves write them at once unless held, loads page through them.
+    /// Block rows by id, which saves write at once unless held and loads page through.
     blocks: BlockRows,
     hold_blocks: Arc<AtomicBool>,
     block_loads: Arc<AtomicUsize>,
@@ -314,6 +316,7 @@ impl Dbgate {
                 loaded.clone(),
             )),
         ];
+
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
             loads: dbgate.serve(&loads, group()).await.unwrap(),
@@ -464,6 +467,7 @@ fn block_page(rows: &BTreeMap<u32, BlockData>, after: u32) -> (Vec<BlockData>, u
         (Some(row), Some(_)) => row.block_id,
         _ => 0,
     };
+
     (page, next)
 }
 
@@ -478,6 +482,7 @@ async fn answer_block_saves(
             let _ = held.send(request);
             continue;
         }
+
         let mut results = Vec::new();
         for block in &request.message.blocks {
             lock(&rows).insert(block.block_id, block.clone());
@@ -488,11 +493,13 @@ async fn answer_block_saves(
                 ..BlockSaveResult::default()
             });
         }
+
         let reply = SaveBlocksRsp {
             retcode: Retcode::SUCC.0,
             results,
             ..SaveBlocksRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -511,6 +518,7 @@ async fn answer_block_loads(
             next_block_id,
             ..LoadBlocksRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -541,6 +549,7 @@ async fn answer_lists(
         if open.wait_for(|open| *open).await.is_err() {
             return;
         }
+
         let after = request.message.after_seq;
         let limit = usize::try_from(request.message.limit).unwrap_or(usize::MAX);
         let mut ops: Vec<OfflineOpData> = {
@@ -549,6 +558,7 @@ async fn answer_lists(
             queued.append(&mut lock(&late_ops));
             ops
         };
+
         let more = ops.len() > limit;
         ops.truncate(limit);
         let reply = ListOfflineOpsRsp {
@@ -557,6 +567,7 @@ async fn answer_lists(
             more,
             ..ListOfflineOpsRsp::default()
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -583,6 +594,7 @@ async fn answer_server_lists(mut lists: Service<ListServersReq, ListServersRsp>)
         endpoints: vec![partitions],
         ..ServerInfo::default()
     };
+
     while let Some(request) = lists.next().await {
         let reply = ListServersRsp {
             retcode: Retcode::SUCC.0,
@@ -602,6 +614,7 @@ impl Node {
         let statuses = node.topic(&catalogue::node::PLAYER_STATUS);
         let lists = node.route(&catalogue::node::SERVER_LIST);
         let lists = node.serve(&lists, group()).await.unwrap();
+
         Self {
             commits: node.serve(&commits, group()).await.unwrap(),
             aborts: node.subscribe(&aborts, group()).await.unwrap(),
@@ -623,7 +636,9 @@ impl Node {
             current_epoch: request.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
+
         uid
     }
 
@@ -634,6 +649,7 @@ impl Node {
     pub(crate) async fn next_status(&mut self) -> PlayerStatus {
         let notify = within(self.statuses.next()).await.unwrap().message;
         let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
+
         status
     }
 }
@@ -643,7 +659,9 @@ pub(crate) const HOME_EPOCH: u64 = 7;
 
 type HomeRows = Arc<Mutex<BTreeMap<u32, (u32, Vec<u8>)>>>;
 
-/// Node's home claim and release and dbgate's home rows on `bus`; saves land unless held.
+/// Node's home claim and release and dbgate's home rows on `bus`.
+///
+/// Saves land unless held.
 pub(crate) struct Homes {
     rows: HomeRows,
     /// Owners whose claim answers `HOSTED_ELSEWHERE` with this game id.
@@ -703,6 +721,7 @@ impl Homes {
                 held_tx,
             )),
         ];
+
         Self {
             rows,
             #[cfg(feature = "feature-home")]
@@ -787,6 +806,7 @@ async fn answer_home_claims(
                 ..ClaimHomeRsp::default()
             },
         };
+
         let _ = request.reply(&reply).await;
     }
 }
@@ -816,6 +836,7 @@ async fn answer_home_saves(
             let _ = held.send(request);
             continue;
         }
+
         let reply = write_home(&rows, &request.message);
         let _ = request.reply(&reply).await;
     }
@@ -835,6 +856,7 @@ fn write_home(rows: &HomeRows, save: &SaveHomeReq) -> SaveHomeRsp {
     }
 
     rows.insert(save.owner_uid, (save.data_version, save.blob.clone()));
+
     SaveHomeRsp {
         retcode: Retcode::SUCC.0,
         result: SaveResult::WRITTEN,
@@ -858,6 +880,7 @@ impl Multi {
         let lists = multi.route_part(&catalogue::multi::MAIL_LIST, 0);
         let claims = multi.route_part(&catalogue::multi::MAIL_CLAIM, 0);
         let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+
         Self {
             sends: multi.serve(&sends, group()).await.unwrap(),
             lists: multi.serve(&lists, group()).await.unwrap(),
@@ -886,10 +909,7 @@ impl Multi {
 
     pub(crate) async fn announce_global_mail(&self, id: u32) {
         let route = self.broker.topic(&catalogue::game::MAIL_GLOBAL);
-        let notify = GlobalMailNotify {
-            id,
-            ..GlobalMailNotify::default()
-        };
+        let notify = GlobalMailNotify { id, ..GlobalMailNotify::default() };
         self.broker
             .publish(&route, &notify, &Context::default())
             .await
@@ -931,6 +951,7 @@ impl MpRemovals {
     pub(crate) async fn subscribe(bus: &InProcessBus) -> Self {
         let multi = broker(bus, ServiceKind::Multi, 1);
         let removes = multi.topic_part(&catalogue::multi::MP_STATUS_REMOVE, 0);
+
         Self {
             removes: multi.subscribe(&removes, Delivery::Fanout).await.unwrap(),
             _broker: multi,
@@ -989,6 +1010,7 @@ impl Briefs {
             tokio::spawn(answer_server_lists(lists)),
             tokio::spawn(answer_brief_peeks(peeks, rows.clone())),
         ];
+
         Self { rows, tasks }
     }
 
@@ -1004,10 +1026,7 @@ async fn answer_brief_peeks(mut peeks: Service<PeekBriefsReq, PeekBriefsRsp>, ro
         let briefs = uids
             .filter_map(|uid| lock(&rows).get(uid).cloned())
             .collect();
-        let reply = PeekBriefsRsp {
-            briefs,
-            ..PeekBriefsRsp::default()
-        };
+        let reply = PeekBriefsRsp { briefs, ..PeekBriefsRsp::default() };
         let _ = request.reply(&reply).await;
     }
 }
@@ -1025,6 +1044,7 @@ impl Sdk {
         let sdk = Broker::in_process(bus, identity, &config);
         let gets = sdk.route(&catalogue::sdk::ACCOUNT_GET);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+
         Self {
             gets: sdk.serve(&gets, group).await.unwrap(),
             broker: sdk,
@@ -1041,7 +1061,7 @@ impl Sdk {
             .unwrap();
     }
 
-    /// Answers the next `account.get` with `account`; returns the requested account id.
+    /// Answers the next `account.get` with `account`, returning the requested account id.
     pub(crate) async fn answer(&mut self, account: AccountInfo) -> u32 {
         let reply = GetAccountRsp {
             retcode: Retcode::SUCC.0,
@@ -1053,14 +1073,11 @@ impl Sdk {
 
     /// Answers the next `account.get` with `retcode` and no account.
     pub(crate) async fn refuse(&mut self, retcode: Retcode) -> u32 {
-        let reply = GetAccountRsp {
-            retcode: retcode.0,
-            ..GetAccountRsp::default()
-        };
+        let reply = GetAccountRsp { retcode: retcode.0, ..GetAccountRsp::default() };
         self.reply(reply).await
     }
 
-    /// The next `account.get`, unanswered; returns it with the requested account id.
+    /// The next `account.get`, unanswered, returned with the requested account id.
     pub(crate) async fn next(&mut self) -> (Request<GetAccountReq, GetAccountRsp>, u32) {
         let request = within(self.gets.next()).await.unwrap();
         let Some(Key::AccountId(id)) = request.message.key else {
@@ -1069,12 +1086,14 @@ impl Sdk {
                 request.message.key
             );
         };
+
         (request, id)
     }
 
     async fn reply(&mut self, reply: GetAccountRsp) -> u32 {
         let (request, id) = self.next().await;
         request.reply(&reply).await.unwrap();
+
         id
     }
 }
@@ -1098,12 +1117,14 @@ pub(crate) const LEVEL: PersistEntry = PersistEntry {
     save: |cx, out| {
         let level = cx.root().get::<Level>().copied().unwrap_or_default();
         out.extend_from_slice(&level.0.to_le_bytes());
+
         Ok(())
     },
     load: |cx, bytes| {
         let level = bytes.try_into().map_or(0, u32::from_le_bytes);
         let root = cx.root();
         cx.world().entity_mut(root).insert(Level(level));
+
         Ok(())
     },
 };
@@ -1113,6 +1134,7 @@ pub(crate) fn login_registry() -> Registry {
     let mut registrar = Registrar::new();
     registrar.add(crate::login::plugin());
     registrar.persist(LEVEL);
+
     registrar.finish().unwrap()
 }
 
@@ -1163,7 +1185,7 @@ mod team {
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{AvatarId, Guid};
 
-    /// `fixture_pack`'s only avatar alone in `player`'s first team, the current avatar to change from.
+    /// `fixture_pack`'s only avatar alone in `player`'s first team, the avatar to change from.
     pub(crate) fn first_team(world: &mut World, player: Entity) -> Guid {
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(world, player, AvatarId(10_000_901), reason, AddNotify::Skip);
@@ -1242,14 +1264,8 @@ impl Harness {
             env.clone(),
             env.shutdown.clone(),
         ));
-        Self {
-            env,
-            node,
-            dbgate,
-            gate,
-            _link: link,
-            bus,
-        }
+
+        Self { env, node, dbgate, gate, _link: link, bus }
     }
 
     /// Another game `id` on this bus, sharing node and dbgate, reached through gate `gate`.
@@ -1272,11 +1288,8 @@ impl Harness {
         let shutdown = env.shutdown.clone();
         env.login
             .spawn(run_tunnel_reader(game_end, env.clone(), shutdown));
-        Peer {
-            env,
-            gate,
-            _link: link,
-        }
+
+        Peer { env, gate, _link: link }
     }
 
     pub(crate) async fn sdk(&self) -> Sdk {
@@ -1305,6 +1318,7 @@ impl Harness {
         let route = node.route(&catalogue::node::PLAYER_LOCATE);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
         let mut locates = node.serve(&route, group).await.unwrap();
+
         tokio::spawn(async move {
             let _node = node;
             while let Some(request) = locates.next().await {
@@ -1314,7 +1328,7 @@ impl Harness {
         })
     }
 
-    /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.
+    /// Opens `session` with a `PlayerLoginReq` at client seq 1, with the epoch as the session id.
     pub(crate) fn start_login(&self, session: u32, uid: u32) {
         self.start_account_login(session, uid, uid);
     }
@@ -1323,10 +1337,7 @@ impl Harness {
     pub(crate) fn start_account_login(&self, session: u32, uid: u32, account: u32) {
         self.gate
             .open_account_login(session, uid, account, u64::from(session));
-        let req = PlayerLoginReq {
-            client_token: session,
-            ..PlayerLoginReq::default()
-        };
+        let req = PlayerLoginReq { client_token: session, ..PlayerLoginReq::default() };
         self.gate.send_packet(session, req.into(), 1);
     }
 
@@ -1344,7 +1355,9 @@ impl Harness {
             next_block_id,
             ..LoadPlayerRsp::default()
         };
+
         request.reply(&reply).await.unwrap();
+
         uid
     }
 
@@ -1353,6 +1366,7 @@ impl Harness {
         self.start_login(session, uid);
         self.node.commit().await;
         self.answer_load(None, 0).await;
+
         self.gate.login_rsp(session).await.0
     }
 
@@ -1390,7 +1404,7 @@ pub(crate) struct Link {
     listener: TunnelListener,
 }
 
-/// The gate end of one tunnel; `events` carries what the game sent.
+/// The gate end of one tunnel, where `events` carries what the game sent.
 pub(crate) struct Gate {
     pub id: ServerId,
     pub reader: ReaderId,
@@ -1408,10 +1422,12 @@ impl Link {
             advertise: None,
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
         let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap();
+
         Self { bus, listener }
     }
 
@@ -1428,6 +1444,7 @@ impl Link {
             events,
             _connector: connector,
         };
+
         (gate, game_end)
     }
 }
@@ -1487,13 +1504,7 @@ impl Gate {
     pub(crate) async fn next_sent(&mut self) -> Sent {
         loop {
             match self.next().await {
-                TunnelEvent::Frame {
-                    session,
-                    kind,
-                    client_seq,
-                    body,
-                    ..
-                } => {
+                TunnelEvent::Frame { session, kind, client_seq, body, .. } => {
                     let packet = Packet::decode_base(kind, &body).unwrap();
                     return Sent::Packet(session.get(), packet, client_seq.0);
                 }

@@ -42,7 +42,7 @@ pub const FIREWORKS: PersistEntry = PersistEntry {
     load: load_fireworks,
 };
 
-/// Official `PlayerMiracleRingCompBin`; the placed ring and its last use stay unsaved.
+/// The placed ring and its last use stay unsaved.
 pub const MIRACLE_RING: PersistEntry = PersistEntry {
     tag: "feature-widget/miracle-ring",
     scope: PersistScope::Player,
@@ -56,9 +56,10 @@ pub const MIRACLE_RING: PersistEntry = PersistEntry {
 fn save_widget(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let slots = root.get::<WidgetSlots>().cloned().unwrap_or_default();
-    let cd = root.get::<Cooldowns>().cloned().unwrap_or_default();
+    let cooldowns = root.get::<Cooldowns>().cloned().unwrap_or_default();
     let state = root.get::<WidgetState>().cloned().unwrap_or_default();
-    widget_to_bin(&slots, &cd, &state).encode(out);
+    widget_to_bin(&slots, &cooldowns, &state).encode(out);
+
     Ok(())
 }
 
@@ -66,12 +67,14 @@ fn load_widget(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let loaded = widget_from_bin(WidgetCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
 fn save_fireworks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let fireworks = cx.root().get::<Fireworks>().cloned().unwrap_or_default();
     fireworks_to_bin(&fireworks).encode(out);
+
     Ok(())
 }
 
@@ -79,12 +82,14 @@ fn load_fireworks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let loaded = fireworks_from_bin(FireworksCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
 fn save_miracle_ring(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let ring = cx.root().get::<MiracleRing>().cloned().unwrap_or_default();
     miracle_ring_to_bin(&ring).encode(out);
+
     Ok(())
 }
 
@@ -92,6 +97,7 @@ fn load_miracle_ring(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let loaded = miracle_ring_from_bin(MiracleRingCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
@@ -127,12 +133,7 @@ fn miracle_ring_from_bin(bin: MiracleRingCompBin) -> MiracleRing {
 }
 
 fn vector_to_bin(v: Vec3) -> VectorBin {
-    VectorBin {
-        x: v.x,
-        y: v.y,
-        z: v.z,
-        ..VectorBin::default()
-    }
+    VectorBin { x: v.x, y: v.y, z: v.z, ..VectorBin::default() }
 }
 
 fn vector_from_bin(bin: Option<VectorBin>) -> Vec3 {
@@ -242,11 +243,11 @@ fn widget_from_bin(bin: WidgetCompBin) -> (WidgetSlots, Cooldowns, WidgetState) 
             last_use: UnixMillis(cooldown.last_use_ms),
             outcome,
         };
+
         (CdGroupId(cooldown.id), entry)
     });
-    let cd = Cooldowns {
-        groups: groups.collect(),
-    };
+
+    let cd = Cooldowns { groups: groups.collect() };
 
     let anchors = bin.anchors.into_iter().map(|anchor| AnchorPoint {
         id: anchor.id,
@@ -255,6 +256,7 @@ fn widget_from_bin(bin: WidgetCompBin) -> (WidgetSlots, Cooldowns, WidgetState) 
         rot: vector_from_bin(anchor.rot),
         end: UnixMillis(anchor.end_ms),
     });
+
     let state = WidgetState {
         anchors: anchors.collect(),
         last_anchor_use: at(bin.last_anchor_use_ms),
@@ -295,10 +297,9 @@ fn params_to_bin(params: &[FireworksParam]) -> Vec<FireworksParamBin> {
 }
 
 fn params_from_bin(params: Vec<FireworksParamBin>) -> Vec<FireworksParam> {
-    let params = params.into_iter().map(|param| FireworksParam {
-        kind: param.kind,
-        value: param.value,
-    });
+    let params = params
+        .into_iter()
+        .map(|param| FireworksParam { kind: param.kind, value: param.value });
     params.collect()
 }
 
@@ -353,7 +354,10 @@ fn fireworks_from_bin(bin: FireworksCompBin) -> Fireworks {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use open_shen_types::EntityId;
+
     use super::*;
+    use crate::miracle_ring::PlacedRing;
 
     fn hint(group: u32) -> DetectorHint {
         DetectorHint {
@@ -372,16 +376,15 @@ mod tests {
             quick_list: vec![ItemId(220017), ItemId(220001)],
             quick_list_extra: 3,
         };
-        let entry = |ms, outcome| CooldownEntry {
-            last_use: UnixMillis(ms),
-            outcome,
-        };
+
+        let entry = |ms, outcome| CooldownEntry { last_use: UnixMillis(ms), outcome };
         let cd = Cooldowns {
             groups: BTreeMap::from([
                 (CdGroupId(1), entry(1_000, UseOutcome::Fail)),
                 (CdGroupId(7), entry(2_000, UseOutcome::Success)),
             ]),
         };
+
         let anchor = AnchorPoint {
             id: 4,
             scene: SceneId(3),
@@ -389,6 +392,7 @@ mod tests {
             rot: Vec3::new(0.0, 90.0, 0.0),
             end: UnixMillis(9_000),
         };
+
         let state = WidgetState {
             anchors: vec![anchor],
             last_anchor_use: Some(UnixMillis(5_000)),
@@ -403,10 +407,7 @@ mod tests {
             attached_groups: BTreeSet::new(),
             capture_skill: BTreeSet::from([ItemId(220043)]),
             hit_tree_armed: false,
-            avatar_nets: AvatarNets {
-                used: 2,
-                last_use: Some(UnixMillis(7_000)),
-            },
+            avatar_nets: AvatarNets { used: 2, last_use: Some(UnixMillis(7_000)) },
         };
 
         let mut bytes = Vec::new();
@@ -459,20 +460,14 @@ mod tests {
         let ring = MiracleRing {
             last_take_reward_s: 1_795_003_200,
             delivered: BTreeMap::from([(MiracleTag::Scoin, 14), (MiracleTag::SkillBook, 3)]),
-            placed: Some(crate::miracle_ring::PlacedRing {
-                entity_id: open_shen_types::EntityId::from_raw(5),
+            placed: Some(PlacedRing {
+                entity_id: EntityId::from_raw(5),
                 pos: Vec3::new(1.0, 2.0, 3.0),
             }),
             last_use_s: 1_795_003_100,
         };
-
         let loaded = miracle_ring_from_bin(miracle_ring_to_bin(&ring));
-
-        let expected = MiracleRing {
-            placed: None,
-            last_use_s: 0,
-            ..ring
-        };
+        let expected = MiracleRing { placed: None, last_use_s: 0, ..ring };
         assert_eq!(loaded, expected);
     }
 }

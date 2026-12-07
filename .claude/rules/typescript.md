@@ -72,14 +72,14 @@ Then the package's `test` script, if it has tests.
 
 ## Comment forms
 
-The general rules (one line, few and far between, examples and formats welcome) come from
-`comments.md`. TypeScript adds these forms:
+The general rules (short, few and far between, step comments where the logic earns them,
+examples and formats welcome) come from `comments.md`. TypeScript adds these forms:
 
-- **`/** ... */` one-liners** for exported symbols that need a contract, and `//` for a note
-  inside a function. Both are one line.
+- **`/** ... */`** for exported symbols that need a contract: a summary line, and details below
+  it as `comments.md` describes. `//` for a note inside a function, one line.
 - **No `@param`, `@returns`, `@throws` or `@example` tags** restating what the types already say.
   Fold a non-obvious fact into the summary.
-- **No multi-paragraph TSDoc, even on a real hazard.** Name the hazard in one line. "Running this
+- **No multi-paragraph TSDoc, even on a real hazard.** Name the hazard in one detail line. "Running this
   against a live database wipes it." is the whole comment a production incident earns.
 - **`{@link X}`** for cross-references, when one helps.
 

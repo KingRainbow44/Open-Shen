@@ -1355,7 +1355,7 @@ pub fn monster_pool(world: &World, play: Entity) -> Option<Vec<u32>>;
 - Stages, value setters and foundations: "Mechanicus stages and values" below replaces the stage
   init, `setChallengeState` and "Not built" points above where they differ.
 - Tests (`mechanicus.rs`): `init_needs_a_dungeon_both_params_and_every_uid_in_the_scene`,
-  `building_points_add_and_subtract_with_officials_refusals`,
+  `building_points_add_and_subtract_with_refusals`,
   `the_monster_pool_is_replaced_and_read_whole`, `mechanicus_own_stage_types_are_refused`,
   `ending_the_play_passes_the_dungeons_end_multistage_condition`,
   `a_failed_end_fails_the_dungeon_unless_the_condition_forces_success`. 050's `pass.rs` gains
@@ -1445,7 +1445,7 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `FoundationComp`).
 - Tests (`chess.rs`): `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
   `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
-  `building_points_add_subtract_and_answer_officials_codes`,
+  `building_points_add_subtract_and_answer_refusal_codes`,
   `a_coop_play_scales_gains_by_the_chess_factor_and_not_costs`,
   `a_scene_player_outside_the_play_is_refused`,
   `init_refuses_a_play_uid_of_the_team_who_is_offline`,
@@ -1454,7 +1454,7 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `the_stage_info_carries_the_rounds_points_and_mystery`,
   `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
   `a_restart_in_place_settles_without_the_last_runs_chess`; 053's
-  `chess_points_start_at_the_level_row_and_answer_officials_codes`,
+  `chess_points_start_at_the_level_row_and_answer_refusal_codes`,
   `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
 
 ### Chess cards (agent, WLD-388 card half, build-first sprint)
@@ -1574,7 +1574,7 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
   `a_round_rise_reaches_the_cards_and_a_fall_does_not`,
   `a_player_entering_with_no_offer_is_dealt_one`,
   `a_guest_leaving_a_running_play_puts_its_offer_back`,
-  `the_pick_request_answers_its_card_and_officials_code`; `chess_effect.rs`
+  `the_pick_request_answers_its_card_and_refusal_code`; `chess_effect.rs`
   `a_set_sgv_card_adds_to_its_towers_and_a_removal_takes_it_back`,
   `the_pick_count_stacks_count_unique_shown_cards_but_curses_and_challenges`,
   `the_points_stack_follows_every_players_points`,
@@ -1582,7 +1582,7 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
   `a_challenge_starts_next_round_shows_in_its_pick_round_and_expires_after_one`,
   `the_offer_and_cost_modifiers_read_the_started_effects`,
   `grant_points_reach_every_player_and_random_remove_spares_itself_and_perfect_cards`,
-  `a_param_official_refuses_makes_no_effect`; 053's
+  `a_refused_param_makes_no_effect`; 053's
   `the_chess_ban_card_tag_list_reaches_the_play_pools`,
   `a_sparse_chess_ban_card_tag_list_keeps_every_tag`. In-game: WLD-388 (blocked on client
   recovery).
@@ -2020,7 +2020,7 @@ pub struct IrodoriChessRecord {
   `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report (official
   `triggerIrodoriChessSettleNewRecord`) is 062's `chess_dungeon_settled`.
 - Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
-  `building_points_add_subtract_and_answer_officials_codes`,
+  `building_points_add_subtract_and_answer_refusal_codes`,
   `only_the_build_and_kill_stages_run`,
   `left_monsters_is_its_only_value_and_the_most_held_is_kept`,
   `the_stage_info_carries_the_points_cards_and_map_points`,

@@ -1,4 +1,4 @@
-//! Official `CrucibleActivity`: the best won Crucible battle and the players who fought it.
+//! The best won Crucible battle and the players who fought it.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::profile::Profile;
@@ -20,10 +20,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Crucible)
 };
 
-/// Official `GadgetCruciblePlay::getPlayType`, the only battle the activity records.
+/// The crucible play type, the only battle the activity records.
 const CRUCIBLE_PLAY_TYPE: u32 = 1;
 
-/// Official `MpPlayBattleSettleEvent` as `onMpPlayBattleSettleEvent` reads it.
+/// The multiplayer play settle event, as the activity reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrucibleSettle {
     pub play_type: u32,
@@ -35,14 +35,16 @@ pub struct CrucibleSettle {
     pub uids: Vec<Uid>,
 }
 
-/// Official `onMpPlayBattleSettleEvent`: a won Crucible battle replaces each record it beats.
+/// A won Crucible battle replaces each record it beats.
 pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle) {
     if settle.play_type != CRUCIBLE_PLAY_TYPE || !settle.is_win {
         return;
     }
+
     if settle.cost_time == 0 {
         return warn!("a won crucible battle took no time, its record is not kept");
     }
+
     let openings: Vec<_> = openings_of_type(world, player, NewActivityType::Crucible)
         .map(|(activity, _)| activity)
         .collect();
@@ -60,6 +62,7 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
             .collect(),
         ..CrucibleDetailBin::default()
     };
+
     for activity in openings {
         let record = read_detail::<CrucibleDetailBin>(world, player, activity).unwrap_or_default();
         if beats(&record, settle) {
@@ -68,7 +71,7 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
     }
 }
 
-/// Official's record test: none kept, a higher world level, or the same level done faster.
+/// The record test: none kept, a higher world level, or the same level done faster.
 fn beats(record: &CrucibleDetailBin, settle: &CrucibleSettle) -> bool {
     let same_level = settle.battle_world_level == record.battle_world_level;
 
@@ -77,7 +80,7 @@ fn beats(record: &CrucibleDetailBin, settle: &CrucibleSettle) -> bool {
         || (same_level && settle.cost_time < record.cost_time)
 }
 
-/// Official `findPlayerPtr` in the world: a player no longer in it is left out.
+/// A player no longer in the world is left out.
 fn battle_uid(world: &World, uid: Uid) -> Option<CrucibleBattleUidBin> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
@@ -91,7 +94,7 @@ fn battle_uid(world: &World, uid: Uid) -> Option<CrucibleBattleUidBin> {
     })
 }
 
-/// Official `toClient`: the record, then the target of the player's Crucible play if it has one.
+/// The record, then the target of the player's Crucible play if it has one.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = read_detail::<CrucibleDetailBin>(world, player, activity)?;
     let target = (mp_play_reads(world).target_pos)(world, player, CRUCIBLE_PLAY_TYPE);
@@ -169,14 +172,13 @@ mod tests {
         let mut harness = Harness::open(CRUCIBLE);
         let player = harness.player;
         named(&mut harness, player, "Lumine", 10_000_007);
+
         let guest = harness.add_guest(GUEST);
         named(&mut harness, guest, "Paimon", 10_000_046);
+
         let gone = Uid(404);
 
-        let settled = CrucibleSettle {
-            uids: vec![UID, gone, GUEST],
-            ..won(240, 8)
-        };
+        let settled = CrucibleSettle { uids: vec![UID, gone, GUEST], ..won(240, 8) };
         settle(&mut harness, &settled);
         harness.relog();
 
@@ -187,6 +189,7 @@ mod tests {
             costume_id: 3,
             ..CrucibleBattleUidBin::default()
         };
+
         let expected = CrucibleDetailBin {
             cost_time: 240,
             battle_world_level: 8,
@@ -196,6 +199,7 @@ mod tests {
             ],
             ..CrucibleDetailBin::default()
         };
+
         assert_eq!(record(&harness), Some(expected));
     }
 
@@ -210,6 +214,7 @@ mod tests {
             let record = read_detail::<CrucibleDetailBin>(&harness.world, player, activity);
             record.map(|record| (record.cost_time, record.battle_world_level))
         };
+
         assert_eq!(record_of(ActivityId(CRUCIBLE)), Some((240, 8)));
         assert_eq!(record_of(ActivityId(LATE_CRUCIBLE)), Some((240, 8)));
     }
@@ -234,14 +239,8 @@ mod tests {
     #[test]
     fn a_loss_another_play_a_zero_cost_time_or_a_closed_activity_records_nothing() {
         let mut harness = Harness::open(CRUCIBLE);
-        let lost = CrucibleSettle {
-            is_win: false,
-            ..won(240, 8)
-        };
-        let other_play = CrucibleSettle {
-            play_type: 2,
-            ..won(240, 8)
-        };
+        let lost = CrucibleSettle { is_win: false, ..won(240, 8) };
+        let other_play = CrucibleSettle { play_type: 2, ..won(240, 8) };
 
         settle(&mut harness, &lost);
         settle(&mut harness, &other_play);
@@ -263,12 +262,11 @@ mod tests {
         let player = harness.player;
         named(&mut harness, player, "Lumine", 10_000_007);
         settle(&mut harness, &won(240, 8));
+
         let activity = ActivityId(CRUCIBLE);
         let unread = detail(&harness.world, player, activity);
 
-        let reads = MpPlayReads {
-            target_pos: target_of_crucible,
-        };
+        let reads = MpPlayReads { target_pos: target_of_crucible };
         harness.world.insert_resource(reads);
         let read = detail(&harness.world, player, activity);
 
@@ -288,6 +286,7 @@ mod tests {
             battle_world_level: 8,
             ..CrucibleActivityDetailInfo::default()
         };
+
         let target = to_vector(Vec3::new(2346.0, 238.5, -1735.5));
         assert_eq!(unread, Some(Detail::CrucibleInfo(info(None))));
         assert_eq!(read, Some(Detail::CrucibleInfo(info(Some(target)))));

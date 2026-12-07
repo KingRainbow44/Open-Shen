@@ -1,11 +1,11 @@
-//! Group link bundles a kind registers with 069's `group_link`, through the game seam.
+//! Group link bundles a kind registers with the group link's `group_link`, through the game seam.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{Uid, Vec3};
 
 use crate::ids::ActivityId;
 
-/// Official `registerGroupBundle(bundle_id, activity_id)`; the seam runs 069's `register`.
+/// The seam runs the group link's `register`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegisterGroupBundle {
     pub uid: Uid,
@@ -16,7 +16,7 @@ pub struct RegisterGroupBundle {
 
 impl Intent for RegisterGroupBundle {}
 
-/// The notify official sends only when `registerGroupBundle` answers 0, so the seam sends it.
+/// The notify sent only when the bundle register answers 0, so the seam sends it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BundleTold {
     #[default]
@@ -25,7 +25,7 @@ pub enum BundleTold {
     VintageCamp,
 }
 
-/// Official `unregisterGroupBundle(bundle_id, force)`; the seam runs 069's `unregister`.
+/// The seam runs the group link's `unregister`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterGroupBundle {
     pub uid: Uid,
@@ -36,7 +36,7 @@ pub struct UnregisterGroupBundle {
 
 impl Intent for UnregisterGroupBundle {}
 
-/// Official `unregisterGroupBundleByActivity`; the seam runs 069's `unregister_by_activity`.
+/// The seam runs the group link's `unregister_by_activity`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterActivityBundles {
     pub uid: Uid,
@@ -47,7 +47,7 @@ pub struct UnregisterActivityBundles {
 
 impl Intent for UnregisterActivityBundles {}
 
-/// Official `updateBundleMarkShowState(bundle_id, is_show)`; the seam runs 069's `set_mark_shown`.
+/// The seam runs the group link's `set_mark_shown`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShowGroupBundleMark {
     pub uid: Uid,
@@ -57,7 +57,7 @@ pub struct ShowGroupBundleMark {
 
 impl Intent for ShowGroupBundleMark {}
 
-/// Official `activateGroupBundle` or `deactivateGroupBundle`; the seam runs 069's.
+/// Activates or deactivates a group bundle, run by the seam for the plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivateGroupBundle {
     pub uid: Uid,
@@ -67,22 +67,24 @@ pub struct ActivateGroupBundle {
 
 impl Intent for ActivateGroupBundle {}
 
-/// 069's answers; until the seam installs them no bundle is held or finished.
+/// The group link's answers.
+///
+/// Until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
     /// A replaced schedule's bundle reads unheld until its queued settle drops it.
     pub is_registered: fn(&World, Entity, u32) -> bool,
-    /// Official `isGroupBundleFinish(activity, bundle)`, false for a replaced schedule.
+    /// Whether the bundle is finished under the activity, false for a replaced schedule.
     pub is_finished: fn(&World, Entity, u32, u32) -> bool,
-    /// Official `Player::isRelogin`: a held player taken back, its bundles still current.
+    /// A held player taken back, its bundles still current.
     pub is_relogin: fn(&World, Entity) -> bool,
-    /// Official `findBundleHintGroupPos`: where the bundle's hint group stands.
+    /// Where the bundle's hint group stands.
     pub hint_pos: fn(&World, u32) -> Option<Vec3>,
-    /// Official `getPlayerLocation` in the player's scene; None without a world.
+    /// The player's location in their scene, None without a world.
     pub player_pos: fn(&World, Entity) -> Option<Vec3>,
-    /// Hint group variable in the main scene, loaded as `Scene::findGroup` does; None if not found.
+    /// Hint group variable in the main scene, None if not found.
     pub hint_group_var: fn(&mut World, Entity, u32, &str) -> Option<i64>,
-    /// Official `unregisterGroupBundle(bundle, true)` run in place, unlike `UnregisterGroupBundle`.
+    /// Unregisters the bundle in place, unlike the script's `UnregisterGroupBundle`.
     pub unregister_now: fn(&mut World, Entity, u32),
 }
 
@@ -107,7 +109,7 @@ pub(crate) fn reads(world: &World) -> GroupBundleReads {
         .unwrap_or_default()
 }
 
-/// Official kinds check first: a bundle held, or finished under the activity, is skipped (false).
+/// The kind checks first: a bundle held, or finished under the activity, is skipped (false).
 pub(crate) fn register(
     world: &mut World,
     player: Entity,
@@ -117,7 +119,7 @@ pub(crate) fn register(
     register_telling(world, player, activity, bundle_id, BundleTold::Nobody)
 }
 
-/// `register`, with `told` sent once 069 takes the bundle.
+/// `register`, with `told` sent once the group link takes the bundle.
 pub(crate) fn register_telling(
     world: &mut World,
     player: Entity,
@@ -134,12 +136,8 @@ pub(crate) fn register_telling(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return false;
     };
-    let register = RegisterGroupBundle {
-        uid,
-        bundle_id,
-        activity_id: activity.0,
-        told,
-    };
+
+    let register = RegisterGroupBundle { uid, bundle_id, activity_id: activity.0, told };
     request(world, register);
 
     true
@@ -150,11 +148,7 @@ pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
         return;
     };
 
-    let unregister = UnregisterGroupBundle {
-        uid,
-        bundle_id,
-        force: false,
-    };
+    let unregister = UnregisterGroupBundle { uid, bundle_id, force: false };
     request(world, unregister);
 }
 
@@ -163,11 +157,7 @@ pub(crate) fn show_mark(world: &mut World, player: Entity, bundle_id: u32, shown
         return;
     };
 
-    let show = ShowGroupBundleMark {
-        uid,
-        bundle_id,
-        shown,
-    };
+    let show = ShowGroupBundleMark { uid, bundle_id, shown };
     request(world, show);
 }
 
@@ -176,11 +166,7 @@ pub(crate) fn activate(world: &mut World, player: Entity, bundle_id: u32, activa
         return;
     };
 
-    let activate = ActivateGroupBundle {
-        uid,
-        bundle_id,
-        activated,
-    };
+    let activate = ActivateGroupBundle { uid, bundle_id, activated };
     request(world, activate);
 }
 
@@ -192,7 +178,7 @@ mod tests {
     use crate::record::CondState;
     use crate::testing::*;
 
-    /// No row needs it; `register` asks only the reads.
+    /// A bundle no row names, so `register` asks only the reads.
     const BUNDLE: u32 = 50_490_401;
 
     fn register_banner(harness: &mut Harness) {
@@ -216,6 +202,7 @@ mod tests {
             activity_id: BANNER,
             told: BundleTold::Nobody,
         };
+
         assert_eq!(harness.caught().bundles, [registered]);
     }
 

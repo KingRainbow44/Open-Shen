@@ -56,6 +56,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "ForceSetIrodoriFoundationTowers",
         no_foundation_towers,
     )?;
+
     bind(
         lua,
         lib,
@@ -64,10 +65,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `findPlay<MechanicusMultistagePlay>`: the key alone, no group lookup.
+/// The mechanicus play at the key alone, with no group lookup.
 fn mechanicus_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+
     play.filter(|play| cx.world.get::<mechanicus::MechanicusPlay>(*play).is_some())
         .ok_or_else(|| no_play(group_id, play_index))
 }
@@ -78,6 +80,7 @@ fn add_building_points(
 ) -> Result<i64, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     mechanicus::add_building_points(cx.world, play, Uid(uid), delta).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -87,16 +90,18 @@ fn get_building_points(
 ) -> Result<OrZero, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     let points = mechanicus::building_points(cx.world, play, Uid(uid));
+
     Ok(OrZero(points.into()))
 }
 
-/// The pool is read before the play, as official.
+/// A pool that fails to decode fails the call before the play is looked up.
 fn set_monster_pool(
     cx: &mut ScriptCx,
     (group_id, play_index, pool): (u32, u32, Vec<u32>),
 ) -> Result<i64, ScriptError> {
     let play = mechanicus_play(cx, group_id, play_index)?;
     mechanicus::set_monster_pool(cx.world, play, pool);
+
     Ok(0)
 }
 
@@ -108,7 +113,7 @@ fn get_monster_pool(
     Ok(mechanicus::monster_pool(cx.world, play).unwrap_or_default())
 }
 
-/// Official looks among picked cards; `InBattleMechanicusPickCardReq` has no 7.2 command.
+/// No card is ever picked: `InBattleMechanicusPickCardReq` has no 7.2 command.
 fn set_challenge_state(
     cx: &mut ScriptCx,
     (group_id, play_index, card_id, _effect_id, _state): (u32, u32, i32, i32, i32),
@@ -120,7 +125,7 @@ fn set_challenge_state(
     })
 }
 
-/// Official mechanicus is no tower play, so its foundation builds nothing.
+/// A mechanicus play is no tower play, so its foundation builds nothing.
 fn create_foundation(
     cx: &mut ScriptCx,
     (_params, config_id, point_config_id, main_group_id, play_index): (Value, u32, u32, u32, u32),
@@ -134,12 +139,14 @@ fn create_foundation(
             message: "already spawned".into(),
         });
     }
+
     let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     foundation::attach(cx.world, gadget, point_config_id, None);
+
     Ok(0)
 }
 
-/// Official `TowerDefensePlayBase::createFoundations`; a gadget or point the group lacks is skipped.
+/// Spawns a foundation gadget per config at its point, and one the group lacks is skipped.
 fn create_foundations(
     cx: &mut ScriptCx,
     (config_to_point, main_group_id, play_index): (BTreeMap<u32, u32>, u32, u32),
@@ -166,6 +173,7 @@ fn create_foundations(
             warn!("foundation {config_id:?} or its point {point_id} is not in the group");
             continue;
         }
+
         match spawn_by_config(cx.world, group, MemberKind::Gadget, config_id) {
             Ok(gadget) => foundation::attach(cx.world, gadget, point_id, Some(play)),
             Err(error) => warn!("foundation {config_id:?} not created: {error}"),
@@ -175,7 +183,7 @@ fn create_foundations(
     Ok(0)
 }
 
-/// Official `findComp<TowerDefensePlayBase>`: only the chess and Irodori chess plays carry one.
+/// Only the chess and Irodori chess plays are tower defense plays.
 fn tower_defense_play(
     cx: &ScriptCx,
     group_id: u32,
@@ -184,21 +192,23 @@ fn tower_defense_play(
     chess_play(cx, group_id, play_index).or_else(|_| irodori_play(cx, group_id, play_index))
 }
 
-/// Official `findPlay<ChessMultistagePlay>`, which also answers its `TowerDefensePlay` lookups.
+/// The chess play at the key, which also serves the tower defense lookups.
 fn chess_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+
     play.filter(|play| cx.world.get::<ChessPlay>(*play).is_some())
         .ok_or_else(|| no_play(group_id, play_index))
 }
 
-/// Official answers `subBuildingPoints`' own code, 9254 for too few points.
+/// A refused subtraction answers its own code, 9254 for too few points.
 fn add_chess_points(
     cx: &mut ScriptCx,
     (group_id, play_index, uid, delta): (u32, u32, u32, i32),
 ) -> Result<i64, ScriptError> {
     let play = chess_play(cx, group_id, play_index)?;
     let added = chess::add_building_points(cx.world, play, Uid(uid), delta);
+
     Ok(added.err().map_or(0, |code| code.0.into()))
 }
 
@@ -208,6 +218,7 @@ fn get_chess_points(
 ) -> Result<OrZero, ScriptError> {
     let play = chess_play(cx, group_id, play_index)?;
     let points = chess::building_points(cx.world, play, Uid(uid));
+
     Ok(OrZero(points.into()))
 }
 
@@ -229,6 +240,7 @@ fn set_chess_mystery(
         message: error.to_string(),
     })?;
     chess::set_mystery(cx.world, play, mystery);
+
     Ok(0)
 }
 
@@ -240,6 +252,7 @@ fn read_mystery(params: &Table) -> mlua::Result<ChessMystery> {
         exit_point_ids: params.get("exit_point_id_list")?,
         ..ChessMystery::default()
     };
+
     let details: Vec<Table> = params.get("entrance_detail_list")?;
     for detail in details {
         let round: u32 = detail.get("round")?;
@@ -253,21 +266,23 @@ fn read_mystery(params: &Table) -> mlua::Result<ChessMystery> {
     Ok(mystery)
 }
 
-/// Official `findPlay<IrodoriChessMultistagePlay>`.
+/// The Irodori chess play at the key.
 fn irodori_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+
     play.filter(|play| cx.world.get::<IrodoriChessPlay>(*play).is_some())
         .ok_or_else(|| no_play(group_id, play_index))
 }
 
-/// Official answers `subBuildingPoints`' own code, 9254 for too few points.
+/// A refused subtraction answers its own code, 9254 for too few points.
 fn add_irodori_points(
     cx: &mut ScriptCx,
     (group_id, play_index, delta): (u32, u32, i32),
 ) -> Result<i64, ScriptError> {
     let play = irodori_play(cx, group_id, play_index)?;
     let added = irodori_chess::add_building_points(cx.world, play, delta);
+
     Ok(added.err().map_or(0, |code| code.0.into()))
 }
 
@@ -277,6 +292,7 @@ fn get_irodori_points(
 ) -> Result<OrZero, ScriptError> {
     let play = irodori_play(cx, group_id, play_index)?;
     let points = irodori_chess::building_points(cx.world, play);
+
     Ok(OrZero(points.into()))
 }
 
@@ -286,6 +302,7 @@ fn irodori_selected_cards(
 ) -> Result<Vec<u32>, ScriptError> {
     cx.group()?;
     let play = irodori_play(cx, main_group_id, play_index)?;
+
     Ok(irodori_chess::selected_cards(cx.world, play))
 }
 
@@ -301,11 +318,13 @@ fn destroy_irodori_tower(
                 name: "entity_id",
                 message: format!("no entity {entity_id} in this scene"),
             })?;
+
     irodori_chess::destroy_tower(cx.world, gadget).map_err(refused)?;
+
     Ok(0)
 }
 
-/// Official `forceSetFoundationTowers` is not built.
+/// Forcing the Irodori foundation towers is not built.
 fn no_foundation_towers(_: &mut ScriptCx, _: MultiValue) -> Result<i64, ScriptError> {
     Err(ScriptError::BadArgument {
         name: "config_id_to_gear",
@@ -320,6 +339,7 @@ fn add_irodori_tower_values(
     cx.group()?;
     let play = irodori_play(cx, main_group_id, play_index)?;
     irodori_chess::add_tower_values(cx.world, play, gadget_id, values).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -335,6 +355,7 @@ mod tests {
     fn mechanicus_dungeon(body: &str) -> Harness {
         let mut harness = Harness::new(&format!("{INIT}\n{body}"));
         harness.make_dungeon();
+
         harness
     }
 
@@ -428,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chess_and_foundation_calls_answer_officials_failure() {
+    fn the_chess_and_foundation_calls_fail_on_a_mechanicus_play() {
         let mut harness = mechanicus_dungeon(
             r#"
             Record(context, ScriptLib.AddChessBuildingPoints(context, 9, 1, 1, 5))
@@ -448,11 +469,12 @@ mod tests {
     fn chess_dungeon(body: &str) -> Harness {
         let mut harness = Harness::new(&format!("{CHESS_INIT}\n{body}"));
         harness.make_chess_dungeon();
+
         harness
     }
 
     #[test]
-    fn chess_points_start_at_the_level_row_and_answer_officials_codes() {
+    fn chess_points_start_at_the_level_row_and_answer_refusal_codes() {
         let mut harness = chess_dungeon(
             r#"
             Record(context, ScriptLib.GetChessBuildingPoints(context, 9, 1, 1))
@@ -561,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn the_irodori_chess_calls_answer_officials_failure_without_the_play() {
+    fn the_irodori_chess_calls_fail_without_the_play() {
         let mut harness = mechanicus_dungeon(
             r#"
             Record(context, ScriptLib.InitSceneMultistagePlay(context, 2, 6, {}, { 1 }))

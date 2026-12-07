@@ -58,7 +58,7 @@ message RoomBin {
   bytes setup = 6;                 // open_shen.gcg_engine.DuelSetupBin
   uint64 seed = 7;
   repeated SeatBin seats = 8;      // two, controller A first
-  repeated OpBin ops = 9;          // every applied operation in order, timeout defaults and AI moves too
+  repeated OpBin ops = 9;          // every applied op in order, timeouts and AI moves too
   repeated uint32 server_seq = 10; // per seat
   uint64 started_at_ms = 11;       // wall clock at the duel's time 0
   uint64 rules_fingerprint = 12;   // the engine catalog's fingerprint when the room was created

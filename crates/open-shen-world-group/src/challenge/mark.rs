@@ -1,4 +1,4 @@
-//! Official `LuaMarkedChallengeEvent`: a marked challenge's time or gather count for activities.
+//! A marked challenge's time or gather count for activities.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, Uid};
@@ -8,7 +8,7 @@ use crate::challenge::cond::Cond;
 use crate::challenge::{Challenge, FinishReason, group_id, left_time_s, scene_ms};
 use crate::consts::EventType;
 
-/// Official `data::ChallengeEventMarkType`, the codes of the Lua `ChallengeEventMarkType`.
+/// The codes of the Lua `ChallengeEventMarkType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventMark {
     FlightTime,
@@ -33,7 +33,9 @@ impl EventMark {
     }
 }
 
-/// To the world owner's activities; official flight and sprint boat listen.
+/// To the world owner's activities.
+///
+/// Flight and sprint boat listen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChallengeMarked {
     pub owner: Uid,
@@ -47,10 +49,12 @@ pub struct ChallengeMarked {
 
 impl Event for ChallengeMarked {}
 
-/// What raised the marked event; only a finish carries a result.
+/// What raised the marked event.
+///
+/// Only a finish carries a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MarkedBy {
-    /// `SetChallengeEventMark`, where official skips the time marks.
+    /// `SetChallengeEventMark`, which skips the time marks.
     Init,
     Trigger,
     Finish {
@@ -59,17 +63,20 @@ pub(super) enum MarkedBy {
     },
 }
 
-/// Official `tryTriggerMarkedEvent`; nothing for mark 0, an unknown mark or a missing owner.
+/// Raises the marked event, nothing for mark 0, an unknown mark or a missing owner.
 pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by: MarkedBy) {
     let Some(mark) = EventMark::from_code(challenge.event_mark) else {
         return;
     };
+
     if by == MarkedBy::Init && mark.is_time() {
         return;
     }
+
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     if world.resource::<PlayerIndex>().get(owner).is_none() {
         debug!(
@@ -85,6 +92,7 @@ pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by:
         MarkedBy::Finish { success, reason } => (success, reason),
         MarkedBy::Init | MarkedBy::Trigger => (false, FinishReason::None),
     };
+
     let marked = ChallengeMarked {
         owner,
         group_id,
@@ -94,6 +102,7 @@ pub(super) fn raise(world: &mut World, group: Entity, challenge: &Challenge, by:
         success,
         reason,
     };
+
     emit(world, marked);
 }
 
@@ -103,6 +112,7 @@ fn values(mark: EventMark, conds: &[Cond], left_s: u32) -> (u32, u32) {
         return (left_s, 0);
     }
     let gathered = EventType::AnyGadgetDie.code();
+
     conds
         .iter()
         .rev()
@@ -123,11 +133,8 @@ mod tests {
             param_index: 1,
             params: vec![event.code(), 0, limit, 1, fired],
         };
-        let cx = InitCx {
-            now_ms: 0,
-            is_child: false,
-            guarded_hp: None,
-        };
+        let cx = InitCx { now_ms: 0, is_child: false, guarded_hp: None };
+
         Cond::new(&spec, cx).unwrap()
     }
 
@@ -141,7 +148,6 @@ mod tests {
                 (code, EventMark::from_code(code))
             })
             .collect();
-
         assert_eq!(
             named,
             [
@@ -158,7 +164,6 @@ mod tests {
     #[test]
     fn a_time_mark_carries_the_seconds_left_and_no_limit() {
         let conds = [trigger(EventType::AnyGadgetDie, 5, 2)];
-
         assert_eq!(values(EventMark::FlightTime, &conds, 42), (42, 0));
         assert_eq!(values(EventMark::SprintBoatTime, &conds, 7), (7, 0));
     }
@@ -170,7 +175,6 @@ mod tests {
             trigger(EventType::AnyMonsterDie, 9, 3),
             trigger(EventType::AnyGadgetDie, 8, 4),
         ];
-
         assert_eq!(values(EventMark::FlightGatherPoint, &conds, 42), (4, 8));
         assert_eq!(
             values(EventMark::SprintBoatGatherPoint, &conds[1..2], 42),

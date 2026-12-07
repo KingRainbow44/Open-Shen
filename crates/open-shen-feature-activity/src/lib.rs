@@ -1,4 +1,4 @@
-//! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
+//! Limited-time activities, player side.
 
 pub mod ability_group;
 mod activity_coin;
@@ -122,6 +122,7 @@ use open_shen_player_quest::event::{
     TalkFinished,
 };
 use open_shen_proto::Command;
+use open_shen_proto::game::Retcode;
 use open_shen_types::SceneId;
 
 pub use ability_group::{AbilityGroupChange, ChangeActivityAbilityGroups};
@@ -146,12 +147,14 @@ pub use vintage_market::{SendVintageDividend, receive_dividend};
 
 use crate::index::ActivityIndex;
 
-/// `[game.activity]`, inserted by the game; a world without it runs the default.
+/// `[game.activity]`, inserted by the game.
+///
+/// A world without it runs the default.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityRules {
-    /// 7.2 compatibility, looser than official: the server reports plots behind retired pages.
+    /// 7.2 compatibility, looser than the data: the server reports plots behind retired pages.
     pub retired_page_stand_in: bool,
-    /// Stricter than official: a bonus activity opens only in its `BonusActivitySchedule` window.
+    /// A bonus activity opens only in its `BonusActivitySchedule` window.
     pub bonus_activity_windows: bool,
 }
 
@@ -165,16 +168,12 @@ impl Default for ActivityRules {
     }
 }
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-activity",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-activity", api: 1, build };
 
-/// Official `getDefaultWorldMainSceneId`, the big world.
+/// The default world main scene id, the big world.
 pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// The game's burst rank; a test pins it to its table.
+/// Login burst rank, pinned to the rank table by a test.
 const RANK_ACTIVITY: LoginRank = LoginRank(2300);
 
 fn build(r: &mut Registrar) {
@@ -201,6 +200,7 @@ fn build(r: &mut Registrar) {
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
     });
+
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);
@@ -282,44 +282,51 @@ fn build(r: &mut Registrar) {
 /// No entry opens until the game applies the calendar.
 fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityIndex::build(&init.data));
+
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
     world.insert_resource(ExpeditionPathAvatars(expedition_path::holds_avatar));
     world.insert_resource(SlabTokenCheck(|world, player, count| {
         let checked = slab_loop::check_tokens(world, player, count);
-        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        checked.map_err(|code| Retcode(code.0))
     }));
+
     world.insert_resource(SlabTokenSpend {
         check: |world, player, count| {
             let checked = slab_loop::check_spend(world, player, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: slab_loop::spend_tokens,
     });
+
     world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
     world.insert_resource(AsterCurrencyCheck(|world, player, item, count| {
         let checked = aster::check_currency(world, player, item, count);
-        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        checked.map_err(|code| Retcode(code.0))
     }));
+
     world.insert_resource(AsterCurrencySpend {
         check: |world, player, item, count| {
             let checked = aster::check_spend(world, player, item, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: aster::spend,
     });
+
     world.insert_resource(RoguelikeCoinSpend {
         check: |world, player, coin, count| {
             let checked = roguelike::check_coin(world, player, coin, count);
-            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+            checked.map_err(|code| Retcode(code.0))
         },
         pay: roguelike::spend_coin,
     });
+
     world.insert_resource(RoguelikeCoinGrant {
         held: roguelike::held_coin,
         add: roguelike::add_coin,
     });
+
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
@@ -342,9 +349,11 @@ pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M)
     if world.get::<lifecycle::LoggingIn>(player).is_some() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(world, Recipient::Player(uid), message);
 }
 
@@ -355,7 +364,6 @@ mod tests {
     #[test]
     fn the_burst_rank_matches_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         let line = format!(
             "pub const RANK_ACTIVITY: LoginRank = LoginRank({});",
             RANK_ACTIVITY.0

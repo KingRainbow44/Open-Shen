@@ -64,9 +64,11 @@ pub(super) fn shop_sell_out(
     let ContentEvent::World(QuestTrigger::ShopSoldOut { shop_type }) = *event else {
         return None;
     };
+
     let [shop, sold_out, ..] = content.params[..] else {
         return None;
     };
+
     (shop == i64::from(shop_type) && sold_out == 1).then_some(Step::Set(1))
 }
 
@@ -78,6 +80,7 @@ pub(super) fn achievement_isachieved(
 ) -> Option<Step> {
     let (id, want, status) = achievement_moved(content, event)?;
     let achieved = matches!(status, ACHIEVEMENT_FINISHED | ACHIEVEMENT_REWARD_TAKEN);
+
     (id && achieved == (want == 1)).then_some(Step::Set(1))
 }
 
@@ -95,14 +98,17 @@ pub(super) fn shop_sell_out_now(cx: &ContentCx, content: &QuestContent) -> Optio
     let [shop, sold_out, ..] = content.params[..] else {
         return None;
     };
+
     let shop_type = u32::try_from(shop).ok()?;
     let sold = (WorldReads::of(cx.world).shop_sold_out)(cx.world, cx.player, shop_type)?;
+
     Some(u32::from(sold && sold_out == 1))
 }
 
 pub(super) fn achievement_isachieved_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (want, status) = achievement_now(cx, content)?;
     let achieved = matches!(status, ACHIEVEMENT_FINISHED | ACHIEVEMENT_REWARD_TAKEN);
+
     Some(u32::from(achieved == (want == 1)))
 }
 
@@ -116,23 +122,24 @@ fn achievement_now(cx: &ContentCx, content: &QuestContent) -> Option<(i64, u32)>
     let [id, want, ..] = content.params[..] else {
         return None;
     };
+
     let id = u32::try_from(id).ok()?;
     let status = (WorldReads::of(cx.world).achievement_status)(cx.world, cx.player, id)?;
+
     Some((want, status))
 }
 
 /// Whether the moved achievement is `params[0]`, then `params[1]` and the status it moved to.
 fn achievement_moved(content: &QuestContent, event: &ContentEvent) -> Option<(bool, i64, u32)> {
-    let ContentEvent::World(QuestTrigger::AchievementStatus {
-        achievement_id,
-        status,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::AchievementStatus { achievement_id, status }) = *event
     else {
         return None;
     };
+
     let [id, want, ..] = content.params[..] else {
         return None;
     };
+
     Some((id == i64::from(achievement_id), want, status))
 }
 
@@ -169,8 +176,10 @@ pub(super) fn unlock_any_trans_point(
     let ContentEvent::PointUnlocked { scene_id, point_id } = *event else {
         return None;
     };
+
     let (scene, points) = listed_points(content)?;
     let listed = scene == scene_id && points.contains(&point_id);
+
     listed.then(|| Step::Set(unlocked_of(cx, scene, &points)))
 }
 
@@ -198,7 +207,7 @@ fn unlocked_of(cx: &ContentCx, scene: SceneId, points: &[PointId]) -> u32 {
     u32::try_from(unlocked).unwrap_or(u32::MAX)
 }
 
-/// Official `isParamMatch`: scene 3, `params[0]` the point type code, `params[1]` a city (0 any).
+/// Scene 3, `params[0]` the point type code, `params[1]` a city (0 any).
 pub(super) fn unlock_trans_point_with_type(
     cx: &ContentCx,
     content: &QuestContent,
@@ -207,12 +216,15 @@ pub(super) fn unlock_trans_point_with_type(
     let ContentEvent::PointUnlocked { scene_id, point_id } = *event else {
         return None;
     };
+
     if scene_id != MAIN_WORLD_SCENE {
         return None;
     }
+
     let [code, city, ..] = content.params[..] else {
         return None;
     };
+
     let data = tables(cx.world);
     let (point_code, point_city) = plain_trans_point(&data, scene_id, point_id)?;
     let in_city = city == 0 || point_city.map(i64::from) == Some(city);
@@ -220,7 +232,7 @@ pub(super) fn unlock_trans_point_with_type(
     (in_city && i64::from(point_code) == code).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgress`: the saved unlocks of that type over the city's scenes.
+/// The saved unlocks of that type over the city's scenes.
 pub(super) fn unlock_trans_point_with_type_now(
     cx: &ContentCx,
     content: &QuestContent,
@@ -228,6 +240,7 @@ pub(super) fn unlock_trans_point_with_type_now(
     let [code, city] = content.params[..] else {
         return None;
     };
+
     let (code, city) = (u32::try_from(code).ok()?, u32::try_from(city).ok()?);
     let data = tables(cx.world);
     let Some(scenes) = city_scenes(&data, city) else {
@@ -240,6 +253,7 @@ pub(super) fn unlock_trans_point_with_type_now(
         let Some(recorded) = scene_points(cx.world, cx.player, scene) else {
             continue;
         };
+
         for &point in &recorded.points {
             let found = plain_trans_point(&data, scene, point);
             count += u32::from(found == Some((code, Some(city))));
@@ -259,16 +273,18 @@ fn plain_trans_point(
     if found.kind != ScenePointKind::SceneTransPoint {
         return None;
     }
+
     let code = match found.trans_type {
         TransPointType::Normal => 0,
         TransPointType::Tower => 1,
         TransPointType::Portal => 2,
         TransPointType::Other => 3,
     };
+
     Some((code, city_of_area(data, found.area_id)))
 }
 
-/// Official `city_to_scene_ids_map`: the scenes of the city's level 1 areas.
+/// The scenes of the city's level 1 areas.
 fn city_scenes(data: &ResourcePack, city: u32) -> Option<BTreeSet<SceneId>> {
     let scene = data.scene();
     let areas = &scene.cities.get(city)?.area_id_vec;
@@ -276,6 +292,7 @@ fn city_scenes(data: &ResourcePack, city: u32) -> Option<BTreeSet<SceneId>> {
         .world_areas
         .iter()
         .filter(|row| row.area_type == WorldAreaType::Level1 && areas.contains(&row.area_id1));
+
     Some(level1.map(|row| row.scene_id).collect())
 }
 
@@ -295,29 +312,28 @@ pub(super) fn unlock_area_now(cx: &ContentCx, content: &QuestContent) -> Option<
     is_area_unlocked(cx.world, cx.player, scene, area).then_some(1)
 }
 
-/// Official `isParamMatch`: `params[0]` the city, `params[1]` the level this step crossed.
+/// `params[0]` the city, `params[1]` the level this step crossed.
 pub(super) fn city_level_up(
     _: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::CityLevelUp {
-        city_id,
-        last_level,
-        level,
-    }) = *event
+    let ContentEvent::World(QuestTrigger::CityLevelUp { city_id, last_level, level }) = *event
     else {
         return None;
     };
+
     let (city, target) = city_and_level(content)?;
     let crossed = city == city_id && last_level < target && target <= level;
+
     crossed.then_some(Step::Add(1))
 }
 
-/// Official `refreshProgress`: 1 once the city has the level, untouched before.
+/// 1 once the city has the level, untouched before.
 pub(super) fn city_level_up_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (city, target) = city_and_level(content)?;
     let reached = (WorldReads::of(cx.world).city_level)(cx.world, cx.player, city)?;
+
     (reached >= target).then_some(1)
 }
 
@@ -358,6 +374,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let rank = QuestContent {
             count: 25,
             ..content(QuestContentType::PlayerLevelUp, &[0, 0])
@@ -382,13 +399,10 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let statue = content(QuestContentType::CityLevelUp, &[1, 3]);
         let up = |city_id, last_level, level| {
-            ContentEvent::World(QuestTrigger::CityLevelUp {
-                city_id,
-                last_level,
-                level,
-            })
+            ContentEvent::World(QuestTrigger::CityLevelUp { city_id, last_level, level })
         };
 
         assert_eq!(
@@ -413,6 +427,7 @@ mod tests {
             city_level: |_, _, city| (city == 1).then_some(3),
             ..WorldReads::default()
         });
+
         let cx = ContentCx {
             world: &harness.world,
             player: harness.player,
@@ -420,6 +435,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let at = |city, level| content(QuestContentType::CityLevelUp, &[city, level]);
 
         assert_eq!(city_level_up_now(&cx, &at(1, 3)), Some(1));
@@ -437,12 +453,9 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let palm_vortex = content(QuestContentType::Skill, &[10067, 0]);
-        let cast = |id| {
-            ContentEvent::World(QuestTrigger::Skill {
-                skill_id: SkillId(id),
-            })
-        };
+        let cast = |id| ContentEvent::World(QuestTrigger::Skill { skill_id: SkillId(id) });
 
         assert_eq!(skill(&cx, &palm_vortex, &cast(10067)), Some(Step::Add(1)));
         assert_eq!(skill(&cx, &palm_vortex, &cast(10068)), None);
@@ -459,10 +472,9 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
-        let unlocked = |point| ContentEvent::PointUnlocked {
-            scene_id: SceneId(3),
-            point_id: point,
-        };
+
+        let unlocked =
+            |point| ContentEvent::PointUnlocked { scene_id: SceneId(3), point_id: point };
         let step = |content: &QuestContent, point| {
             unlock_trans_point_with_type(&cx, content, &unlocked(point))
         };
@@ -493,9 +505,11 @@ mod tests {
             };
             unlock_trans_point_with_type_now(&cx, &typed(TOWER, CITY))
         };
+
         for point in [CITY_STATUE, CITY_WAYPOINT, CITY_VIRTUAL_STATUE] {
             unlock_point(&mut harness.world, harness.player, SceneId(3), point);
         }
+
         let cx = ContentCx {
             world: &harness.world,
             player: harness.player,
@@ -503,6 +517,7 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let now = |content: &QuestContent| unlock_trans_point_with_type_now(&cx, content);
         let three_params = content(
             QuestContentType::UnlockTransPointWithType,
@@ -534,11 +549,13 @@ mod tests {
             param_str: list.into(),
             ..content(QuestContentType::UnlockAnyTransPoint, &[3, 0])
         };
+
         let any = listed("20,21,22");
         let unlocked = |scene_id, point| ContentEvent::PointUnlocked {
             scene_id: SceneId(scene_id),
             point_id: PointId(point),
         };
+
         let before = unlock_any_trans_point_now(&cx(&harness), &any);
 
         for point in [CITY_STATUE, CITY_VIRTUAL_STATUE] {
@@ -575,10 +592,7 @@ mod tests {
         let not_achieved = content(QuestContentType::AchievementIsachieved, &[81230, 0]);
         let unfinished = content(QuestContentType::AchievementStateEqual, &[81233, 1]);
         let moved = |achievement_id, status| {
-            ContentEvent::World(QuestTrigger::AchievementStatus {
-                achievement_id,
-                status,
-            })
+            ContentEvent::World(QuestTrigger::AchievementStatus { achievement_id, status })
         };
 
         let is = |content, event| achievement_isachieved(&cx(&harness), content, &event);

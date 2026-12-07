@@ -1,4 +1,4 @@
-//! Official `PersistentDungeonScene`: a dungeon whose groups and points outlive its instance.
+//! A dungeon whose groups and points outlive its instance.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,7 +42,7 @@ pub const PERSISTENT_ENTRY: PersistEntry = PersistEntry {
     load,
 };
 
-/// Official `SceneMgr::createScene` builds a `PersistentDungeonScene` from the scene's subtype.
+/// A scene's subtype decides whether it is a persistent dungeon scene.
 pub fn is_persistent(world: &World, scene_id: SceneId) -> bool {
     let data = &world.resource::<GameData>().0;
     data.scene()
@@ -59,10 +59,12 @@ pub(crate) fn restore(world: &mut World, scene: Entity) {
     else {
         return;
     };
+
     let (dungeon_id, scene_id) = (def.id, def.scene_id);
     if !is_persistent(world, scene_id) {
         return;
     }
+
     let Some(state) = owner(world)
         .and_then(|owner| world.get::<PersistentDungeons>(owner))
         .and_then(|held| held.0.get(&dungeon_id))
@@ -75,29 +77,33 @@ pub(crate) fn restore(world: &mut World, scene: Entity) {
     for group in &state.dead_groups {
         set_group_dead(world, scene, *group);
     }
+
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.way_points = state.way_points;
         instance.slip_points = state.slip_points;
     }
 }
 
-/// 039's despawning hook, while the groups still exist: official `toBin` of the scene.
+/// Runs while the groups still exist, so they are saved with the scene.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let dungeon_id = instance.def.id;
     if !is_persistent(world, instance.def.scene_id) {
         return;
     }
+
     let Some(owner) = owner(world) else {
         warn!("persistent dungeon {dungeon_id} closed without its owner, not saved");
         return;
     };
+
     store(world, scene, owner);
 }
 
-/// Official `PlayerSceneComp::toBin` before a save of the world owner; a guest's changes nothing.
+/// Saves the live scene before a save of the world owner, where a guest's save changes nothing.
 pub fn snapshot_live(world: &mut World, player: Entity) {
     let mut instances = world.query::<(Entity, &DungeonScene)>();
     let scenes: Vec<Entity> = instances
@@ -114,7 +120,7 @@ pub fn snapshot_live(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `PlayerSceneComp::resetPlayerPersistentDungeonByMuip`: the owner's stored scene goes.
+/// The owner's stored scene goes.
 pub fn reset_scene(world: &mut World, owner: Entity, scene_id: SceneId) {
     forget_stored(world, owner, scene_id);
     if let Some(mut owned) = world.get_mut::<OwnedWorld>(owner)
@@ -137,6 +143,7 @@ pub fn reset_scene(world: &mut World, owner: Entity, scene_id: SceneId) {
     }
 
     let inside = dungeon_of(world, owner).is_some_and(|scene| live.contains(&scene));
+
     if inside && let Err(error) = quit(world, owner, QuitReason::Reset) {
         warn!("the owner stays in reset scene {scene_id}: {error}");
     }
@@ -155,6 +162,7 @@ fn forget_stored(world: &mut World, owner: Entity, scene_id: SceneId) {
     let stored = world
         .get::<PersistentDungeons>(owner)
         .is_some_and(|held| held.0.keys().any(of_scene));
+
     if stored && let Some(mut held) = world.get_mut::<PersistentDungeons>(owner) {
         held.0.retain(|dungeon, _| !of_scene(dungeon));
     }
@@ -165,9 +173,11 @@ fn store(world: &mut World, scene: Entity, owner: Entity) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     if instance.mark_reset {
         return;
     }
+
     let (dungeon_id, scene_id) = (instance.def.id, instance.def.scene_id);
     let points = (instance.way_points.clone(), instance.slip_points.clone());
     let groups = match snapshot_groups(world, scene) {
@@ -185,10 +195,12 @@ fn store(world: &mut World, scene: Entity, owner: Entity) {
         slip_points,
         dead_groups: dead_groups(world, scene, scene_id),
     };
+
     let held = world.get::<PersistentDungeons>(owner);
     if held.and_then(|held| held.0.get(&dungeon_id)) == Some(&state) {
         return;
     }
+
     let mut owner = world.entity_mut(owner);
     let mut held = owner.entry::<PersistentDungeons>().or_default().into_mut();
     held.0.insert(dungeon_id, state);
@@ -218,6 +230,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(held) = cx.root().get::<PersistentDungeons>() else {
         return Ok(());
     };
+
     let dungeons = held
         .0
         .iter()
@@ -235,11 +248,8 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             ..PersistentDungeonBin::default()
         })
         .collect();
-    PersistentDungeonsCompBin {
-        dungeons,
-        ..PersistentDungeonsCompBin::default()
-    }
-    .encode(out);
+    PersistentDungeonsCompBin { dungeons, ..PersistentDungeonsCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -256,10 +266,7 @@ fn seed_bin(envelope: &SaveEnvelope) -> GroupSeedBin {
             (tag.clone(), part)
         })
         .collect();
-    GroupSeedBin {
-        parts,
-        ..GroupSeedBin::default()
-    }
+    GroupSeedBin { parts, ..GroupSeedBin::default() }
 }
 
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
@@ -270,17 +277,20 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         for (group, seed) in dungeon.groups {
             groups.0.insert(GroupId(group), envelope_of(seed)?);
         }
+
         let state = PersistentState {
             groups,
             way_points: dungeon.way_points.into_iter().map(PointId).collect(),
             slip_points: dungeon.slip_points.into_iter().map(PointId).collect(),
             dead_groups: dungeon.dead_groups.into_iter().map(GroupId).collect(),
         };
+
         held.0.insert(DungeonId(dungeon.dungeon_id), state);
     }
 
     let root = cx.root();
     cx.world().entity_mut(root).insert(held);
+
     Ok(())
 }
 
@@ -294,6 +304,7 @@ fn envelope_of(seed: GroupSeedBin) -> Result<SaveEnvelope, PartError> {
         };
         envelope.components.insert(tag, blob);
     }
+
     Ok(envelope)
 }
 
@@ -325,6 +336,7 @@ mod tests {
         let envelope = SaveEnvelope {
             components: [("world-group/state".to_owned(), blob)].into(),
         };
+
         PersistentState {
             groups: GroupSeeds([(GroupId(7), envelope)].into()),
             way_points: vec![PointId(3), PointId(1)],
@@ -347,6 +359,7 @@ mod tests {
         harness.restore_saved(GUEST, &envelope, role);
 
         let guest = harness.player(GUEST);
+
         harness.world.get::<PersistentDungeons>(guest).cloned()
     }
 
@@ -359,6 +372,7 @@ mod tests {
             way_point_id: WAY_POINT.0,
             ..DungeonWayPointActivateReq::default()
         };
+
         let _: DungeonWayPointActivateRsp = harness.request(OWNER, req);
         let player = harness.player(OWNER);
         quit(&mut harness.world, player, QuitReason::Client).unwrap();
@@ -367,6 +381,7 @@ mod tests {
         assert_eq!(harness.dungeon_scene(), None);
 
         harness.enter(OWNER, FIGHT);
+
         harness.load_settle_group()
     }
 
@@ -382,15 +397,12 @@ mod tests {
                       \x1a\x01\x01\x22\x01\x02";
         let bin = PersistentDungeonsCompBin::decode(bytes).unwrap();
 
-        let part = PartBin {
-            schema: 1,
-            data: vec![1],
-            ..PartBin::default()
-        };
+        let part = PartBin { schema: 1, data: vec![1], ..PartBin::default() };
         let seed = GroupSeedBin {
             parts: [("t".to_owned(), part)].into(),
             ..GroupSeedBin::default()
         };
+
         let dungeon = PersistentDungeonBin {
             dungeon_id: 6,
             groups: [(7, seed)].into(),
@@ -398,6 +410,7 @@ mod tests {
             slip_points: vec![2],
             ..PersistentDungeonBin::default()
         };
+
         assert_eq!(bin.dungeons, [dungeon]);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -454,6 +467,7 @@ mod tests {
             way_point_id: WAY_POINT.0,
             ..DungeonWayPointActivateReq::default()
         };
+
         let _: DungeonWayPointActivateRsp = harness.request(OWNER, req);
     }
 
@@ -563,28 +577,21 @@ mod tests {
     fn a_reset_scene_clears_the_owners_world_state_of_the_scene_but_keeps_its_entry() {
         let mut harness = Harness::persistent();
         let owner = harness.player(OWNER);
-        let tag = SceneTagOp {
-            tag: SceneTagId(2236),
-            op: TagOp::Add,
-        };
+        let tag = SceneTagOp { tag: SceneTagId(2236), op: TagOp::Add };
         let dirty = OwnedScene {
             owner_location: Some(SceneLocation::default()),
             tag_ops: vec![tag],
             weather_areas: Some(WeatherAreas::default()),
             room_locked: false,
-            spring: SpringPool {
-                cur: 1.0,
-                last_recover_ms: 1,
-            },
+            spring: SpringPool { cur: 1.0, last_recover_ms: 1 },
         };
-        let other = OwnedScene {
-            tag_ops: vec![tag],
-            ..OwnedScene::default()
-        };
+
+        let other = OwnedScene { tag_ops: vec![tag], ..OwnedScene::default() };
         let owned = OwnedWorld {
             scenes: [(DUNGEON_SCENE, dirty), (BIG_WORLD, other.clone())].into(),
             ..OwnedWorld::default()
         };
+
         harness.world.entity_mut(owner).insert(owned);
 
         reset_scene(&mut harness.world, owner, DUNGEON_SCENE);

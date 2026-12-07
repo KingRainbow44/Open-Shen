@@ -23,31 +23,39 @@ use crate::state::{set_state, write_interactable};
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
-/// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims; 3.4 rolled two.
+/// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims.
+///
+/// 3.4 rolled two.
 pub const CONDENSED_ROLLS: u32 = 3;
 
-/// Claims one 7.2 request pays for at once; the client offers no more than two.
+/// Claims one 7.2 request pays for at once.
+///
+/// The client offers no more than two.
 pub const MAX_CLAIM_TIMES: u32 = 2;
 
-/// Official's slab camp, Aster mid and treasure map spot creators all pass 10.
+/// The slab camp, Aster mid and treasure map spot creators all pass 10.
 const SCRIPT_DESTROY_CD: u32 = 10;
 
-/// Official `GroupGadgetGeneralRewardParam`; the appear carries it, only a take notifies.
+/// The appear carries it, only a take notifies.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct GeneralReward {
     pub reward_id: RewardId,
-    /// Official `GeneralRewardBin`'s drop fields, paid instead of a reward id.
+    /// The drop fields, paid instead of a reward id.
     pub drop: Option<RewardDrop>,
-    /// Official `qualify_info_map`'s drop per player, taken over `drop`.
+    /// The drop per player, taken over `drop`.
     pub player_drops: BTreeMap<Uid, RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
-    /// Original resin each take costs; 0 is free.
+    /// Original resin each take costs.
+    ///
+    /// 0 is free.
     pub resin: u32,
     /// Unix time, 0 until a co-op take sets it `destroy_cd_s` ahead.
     pub dead_time_s: u32,
     pub destroy_cd_s: u32,
-    /// Its creator's, official `item_limit_type`; the take and its drops count under it.
+    /// Its creator's.
+    ///
+    /// The take and its drops count under it.
     pub item_limit: ItemLimitType,
 }
 
@@ -75,7 +83,9 @@ impl GeneralReward {
         }
     }
 
-    /// The drop form, as treasure map spots pay; no reward id.
+    /// The drop form, as treasure map spots pay.
+    ///
+    /// No reward id.
     pub fn for_drop(drop: RewardDrop, players: BTreeSet<Uid>) -> Self {
         Self {
             drop: Some(drop),
@@ -97,7 +107,9 @@ pub struct GeneralRewardPlan {
     pub item_limit: ItemLimitType,
 }
 
-/// Official `TakeGeneralRewardEvent`, to the taker's activities; `group_id` is 0 outside one.
+/// Raised to the taker's activities when a reward is taken.
+///
+/// `group_id` is 0 outside one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeneralRewardTaken {
     pub uid: Uid,
@@ -107,7 +119,9 @@ pub struct GeneralRewardTaken {
 
 impl Event for GeneralRewardTaken {}
 
-/// Official `GeneralRewardDestroyEvent`, to the scene owner; `group_id` is 0 outside a group.
+/// To the scene owner.
+///
+/// `group_id` is 0 outside a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeneralRewardDestroyed {
     pub group_id: GroupId,
@@ -119,7 +133,7 @@ pub fn is_general_reward(world: &World, gadget: Entity) -> bool {
     world.get::<GeneralReward>(gadget).is_some()
 }
 
-/// Official `interactCheck`; read-only.
+/// Plans a claim without changing anything.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -131,21 +145,22 @@ pub fn plan(
     if reward.dead_time_s != 0 && now_s(world) >= reward.dead_time_s {
         return Err(Retcode::GENERAL_REWARD_LIFE_TIME_OVER);
     }
+
     if !reward.qualified.contains(&uid) {
         return Err(Retcode::GENERAL_REWARD_NO_QUALIFICATION);
     }
+
     if !reward.remaining.contains(&uid) {
         return Err(Retcode::GENERAL_REWARD_HAS_TAKEN);
     }
-    // Official's material cost needs an `item_param`, which no creator gives.
+
+    // A material cost needs an `item_param`, which no creator gives.
     if cost_type == ResinCostType::MATERIAL {
         return Err(Retcode::FAIL);
     }
 
-    let cost = (reward.resin != 0).then_some(ItemCount {
-        item: ORIGINAL_RESIN,
-        count: reward.resin,
-    });
+    let cost =
+        (reward.resin != 0).then_some(ItemCount { item: ORIGINAL_RESIN, count: reward.resin });
 
     Ok(GeneralRewardPlan {
         gadget,
@@ -162,7 +177,9 @@ pub fn plan(
     })
 }
 
-/// 0 and 1 are one claim; more only with original resin, up to `MAX_CLAIM_TIMES`.
+/// 0 and 1 are one claim.
+///
+/// More only with original resin, up to `MAX_CLAIM_TIMES`.
 pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode> {
     let times = times.max(1);
     let allowed = if cost_type == ResinCostType::NORMAL {
@@ -178,7 +195,9 @@ pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>
     Ok(times)
 }
 
-/// What a resin claim spends; the seam prices `Primogems`, the world crates never see the ladder.
+/// What a resin claim spends.
+///
+/// The seam prices `Primogems`, the world crates never see the ladder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClaimCost {
     Items(ItemCount),
@@ -186,7 +205,9 @@ pub enum ClaimCost {
     Primogems,
 }
 
-/// Official's Reunion privilege rolls; its double limit never cuts them, a day's uses stay below.
+/// The Reunion privilege rolls.
+///
+/// Its double limit never cuts them, a day's uses stay below.
 pub const PRIVILEGE_ROLLS: u32 = 2;
 
 /// What a Reunion privilege claim doubles, by the privilege row's sub type name.
@@ -198,16 +219,19 @@ pub enum PrivilegeClaim<'a> {
     Blossom(&'a str),
 }
 
-/// Official `isReunionPrivilegeValid`; the game installs it when Stellar Reunion is built in.
+/// The game installs it when Stellar Reunion is built in.
 #[derive(Resource, Clone, Copy)]
 pub struct ReunionPrivilegeRead(pub fn(&World, Entity, PrivilegeClaim<'_>) -> bool);
 
-/// False while nothing is installed, as official answers with no reunion running, or unnamed.
+/// Whether the reunion privilege holds.
+///
+/// False while nothing is installed, with no reunion running, or unnamed.
 pub fn reunion_privilege_valid(world: &World, player: Entity, claim: PrivilegeClaim<'_>) -> bool {
     let (PrivilegeClaim::Dungeon(name) | PrivilegeClaim::Blossom(name)) = claim;
     if name.is_empty() {
         return false;
     }
+
     world
         .get_resource::<ReunionPrivilegeRead>()
         .is_some_and(|read| (read.0)(world, player, claim))
@@ -222,7 +246,9 @@ const TIMING_PARAM: &str = "CONST_VALUE_TIMING_RESIN_PARAM";
 const RESIN_PARAM: &str = "CONST_VALUE_RESIN_PARAM";
 const RESIN_PARAM_BUY_AMOUNT: usize = 3;
 
-/// The 7.2 stand-ins for `original` resin, each paying `CONDENSED_ROLLS` rolls; `None` for others.
+/// The 7.2 stand-ins for `original` resin, each paying `CONDENSED_ROLLS` rolls.
+///
+/// `None` for others.
 pub fn stand_in_cost(
     world: &World,
     cost_type: ResinCostType,
@@ -239,6 +265,7 @@ pub fn stand_in_cost(
             let replaces = bought.filter(|amount| amount % CONDENSED_ROLLS == 0);
             let replaces = replaces.map(|amount| amount / CONDENSED_ROLLS);
             let cost = replaces_original(original, replaces).map(|()| ClaimCost::Primogems);
+
             return Some(cost);
         }
         _ => return None,
@@ -248,15 +275,13 @@ pub fn stand_in_cost(
     let replaces = consts.u32_at(param, 1);
     let cost = replaces_original(original, replaces).and_then(|()| {
         let item = item.ok_or(Retcode::INVALID_REPLACE_RESIN_COUNT)?;
-        Ok(ClaimCost::Items(ItemCount {
-            item: ItemId(item),
-            count: 1,
-        }))
+        Ok(ClaimCost::Items(ItemCount { item: ItemId(item), count: 1 }))
     });
+
     Some(cost)
 }
 
-/// Official `getCostItemParam`: a stand-in only replaces exactly its count of original resin.
+/// A stand-in only replaces exactly its count of original resin.
 fn replaces_original(original: Option<ItemCount>, replaces: Option<u32>) -> Result<(), Retcode> {
     let resin = original.filter(|cost| cost.item == ORIGINAL_RESIN && cost.count != 0);
     match (resin, replaces) {
@@ -265,24 +290,27 @@ fn replaces_original(original: Option<ItemCount>, replaces: Option<u32>) -> Resu
     }
 }
 
-/// Official copies the script config's `is_auto_pick` onto the reward at creation.
+/// The script config's `is_auto_pick` is copied onto the reward at creation.
 fn auto_pick(world: &World, gadget: Entity) -> bool {
     let Some(from) = world.get::<FromGroup>(gadget) else {
         return false;
     };
+
     let Some(group) = world.get::<Group>(from.group) else {
         return false;
     };
+
     let mut gadgets = group.script.gadgets.iter();
 
     gadgets.any(|script| script.config_id == from.config_id && script.autopick)
 }
 
-/// Official `interact` after the items: the take, state 102, the events, then it goes or waits.
+/// Applies a claim after the items: the take, state 102, the events, then it goes or waits.
 pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) else {
         return;
     };
+
     reward.remaining.remove(&plan.uid);
     let everyone_took = reward.remaining.is_empty();
     let (dead_time, destroy_cd) = (reward.dead_time_s, reward.destroy_cd_s);
@@ -290,6 +318,7 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("general reward {} not set opened: {error}", plan.gadget);
     }
+
     report_taken(world, plan);
 
     let coop = world
@@ -299,6 +328,7 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
         destroy(world, plan.gadget);
         return;
     }
+
     if dead_time == 0 && destroy_cd != 0 {
         let dead_time = now_s(world).saturating_add(destroy_cd);
         if let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) {
@@ -315,17 +345,20 @@ fn report_taken(world: &mut World, plan: &GeneralRewardPlan) {
     let Some(gadget_id) = world.get::<Gadget>(plan.gadget).map(|held| held.gadget_id) else {
         return;
     };
+
     let from = world.get::<FromGroup>(plan.gadget).copied();
     let taken = GeneralRewardTaken {
         uid: plan.uid,
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         gadget_id,
     };
+
     emit(world, taken);
 
     let Some(from) = from else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         param2: gadget_id.0.into(),
@@ -334,6 +367,7 @@ fn report_taken(world: &mut World, plan: &GeneralRewardPlan) {
             .map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -341,7 +375,7 @@ fn report_taken(world: &mut World, plan: &GeneralRewardPlan) {
     );
 }
 
-/// Official `start`: a dead time already set, as a restored one is, starts its life timer.
+/// A dead time already set, as a restored one is, starts its life timer.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let dead_time = world
         .get::<GeneralReward>(gadget)
@@ -351,7 +385,7 @@ pub(crate) fn start(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
+/// A timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
     let timer = TimerSpec {
@@ -376,11 +410,12 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: owner's event, interact off, gone, then `EVENT_GENERAL_REWARD_DIE`.
+/// The owner's event, interact off, gone, then `EVENT_GENERAL_REWARD_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let from = world.get::<FromGroup>(gadget).copied();
     let group_id = from.map_or(GroupId(0), |from| from.group_id);
     emit(world, GeneralRewardDestroyed { group_id });
@@ -388,16 +423,19 @@ fn destroy(world: &mut World, gadget: Entity) {
     if let Some(from) = from {
         report_death(world, gadget, from, Some(source_eid), None);
     }
+
     leave_dead(world, gadget);
 
     let Some(from) = from else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid: Some(source_eid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -405,14 +443,16 @@ fn destroy(world: &mut World, gadget: Entity) {
     );
 }
 
-/// Official `notifyGeneralRewardInfo`, to the gadget's viewers.
+/// Sends the gadget's info to its viewers.
 fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let Some(info) = world.get::<GeneralReward>(gadget).map(info) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -423,10 +463,11 @@ fn notify_info(world: &mut World, gadget: Entity) {
         general_reward_info: Some(info),
         ..GadgetGeneralRewardInfoNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Official `fillGeneralRewardInfo`; no creator gives an `item_param`.
+/// Builds the reward's info, where no creator gives an `item_param`.
 pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     GadgetGeneralRewardInfo {
@@ -489,6 +530,7 @@ mod tests {
         harness.settle();
         harness.log();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -522,6 +564,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
 
         let players = BTreeSet::from([Uid(1), Uid(2)]);
@@ -529,6 +572,7 @@ mod tests {
             resin: 20,
             ..GeneralReward::for_players(RewardId(3_031_008), players)
         };
+
         harness.world.entity_mut(gadget).insert(reward);
         harness.settle();
 
@@ -539,11 +583,13 @@ mod tests {
             remain_uid_list: vec![1, 2],
             ..GadgetGeneralRewardInfo::default()
         };
+
         let mut appear = SceneEntityInfo::default();
         scene_gadget_info(&harness.world, gadget, &mut appear);
         let Some(scene_entity_info::Entity::Gadget(shown)) = appear.entity else {
             panic!("no gadget member");
         };
+
         let content = Some(scene_gadget_info::Content::GeneralReward(expected));
         assert_eq!(shown.content, content);
     }
@@ -562,10 +608,12 @@ mod tests {
         edit(&mut harness, gadget, |reward| {
             reward.qualified.insert(OWNER);
         });
+
         assert_eq!(refused(&harness), Retcode::GENERAL_REWARD_HAS_TAKEN);
         edit(&mut harness, gadget, |reward| {
             reward.remaining.insert(OWNER);
         });
+
         let planned = try_plan(&harness, OWNER, gadget).unwrap();
         assert_eq!((planned.reward_id, planned.drop), (REWARD, None));
         assert!(!planned.auto_pick);
@@ -574,11 +622,7 @@ mod tests {
     #[test]
     fn a_players_own_drop_is_planned_over_the_shared_one() {
         let (mut harness, gadget) = rewarded(&[OWNER]);
-        let drop = |drop_id| RewardDrop {
-            drop_id,
-            drop_num: 1,
-            ..RewardDrop::default()
-        };
+        let drop = |drop_id| RewardDrop { drop_id, drop_num: 1, ..RewardDrop::default() };
 
         edit(&mut harness, gadget, |reward| reward.drop = Some(drop(1)));
         assert_eq!(
@@ -601,10 +645,7 @@ mod tests {
         assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, None);
 
         edit(&mut harness, gadget, |reward| reward.resin = 20);
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(try_plan(&harness, OWNER, gadget).unwrap().cost, Some(resin));
         let player = harness.player(OWNER);
         let material = plan(&harness.world, player, gadget, ResinCostType::MATERIAL);
@@ -620,15 +661,9 @@ mod tests {
         apply(&mut harness.world, &planned);
         harness.settle();
 
-        let taken = GeneralRewardTaken {
-            uid: OWNER,
-            group_id: GroupId(7),
-            gadget_id: PLAIN,
-        };
+        let taken = GeneralRewardTaken { uid: OWNER, group_id: GroupId(7), gadget_id: PLAIN };
         assert_eq!(harness.events::<GeneralRewardTaken>(), [taken]);
-        let destroyed = GeneralRewardDestroyed {
-            group_id: GroupId(7),
-        };
+        let destroyed = GeneralRewardDestroyed { group_id: GroupId(7) };
         assert_eq!(harness.events::<GeneralRewardDestroyed>(), [destroyed]);
         let log = harness.log();
         assert_eq!(
@@ -704,17 +739,13 @@ mod tests {
     #[test]
     fn more_claims_than_two_or_with_another_cost_type_are_refused() {
         let refused = Err(Retcode::GADGET_INTERACT_PARAM_ERROR);
-
         assert_eq!(claim_times(ResinCostType::NORMAL, 3), refused);
         assert_eq!(claim_times(ResinCostType::CONDENSE, 2), refused);
         assert_eq!(claim_times(ResinCostType::MATERIAL, 2), refused);
     }
 
     fn resin(count: u32) -> Option<ItemCount> {
-        Some(ItemCount {
-            item: ItemId(106),
-            count,
-        })
+        Some(ItemCount { item: ItemId(106), count })
     }
 
     #[test]
@@ -733,10 +764,7 @@ mod tests {
     #[test]
     fn a_stand_in_for_any_other_cost_is_an_invalid_replace() {
         let harness = Harness::new(&[]);
-        let gem = Some(ItemCount {
-            item: ItemId(201),
-            count: 20,
-        });
+        let gem = Some(ItemCount { item: ItemId(201), count: 20 });
         let stand_ins = [
             ResinCostType::CONDENSE,
             ResinCostType::FRAGILE,

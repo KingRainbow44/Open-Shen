@@ -1,4 +1,4 @@
-//! Artifact stat rolls, official `ReliquaryExcelConfigMgr`, with the randomness passed in.
+//! Artifact stat rolls, with the randomness passed in.
 
 use std::collections::BTreeSet;
 
@@ -7,7 +7,7 @@ use open_shen_types::FightProp;
 
 use super::guarantee::{self, MainPropGuarantees};
 
-/// Official `generateMainPropId`: one row of the depot by `weight`; `None` when none has any.
+/// One row of the depot by `weight`, `None` when none has any.
 pub(super) fn roll_main(
     depot: &[&ReliquaryMainPropRow],
     below: &mut dyn FnMut(u32) -> u32,
@@ -15,7 +15,7 @@ pub(super) fn roll_main(
     pick(depot, |row| row.weight, below).map(|row| row.id)
 }
 
-/// Official `generateAppendPropId`: a new group by `weight`; past three held, `upgradeWeight`.
+/// A new group by `weight`, `upgradeWeight` past three held.
 pub(super) fn roll_append(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
@@ -27,6 +27,7 @@ pub(super) fn roll_append(
         let row = depot.iter().find(|row| row.id == *id)?;
         held_groups.insert(row.group_id);
     }
+
     let upgrade = held.len() > MAX_NEW_STATS;
     let candidates: Vec<&ReliquaryAffixRow> = depot
         .iter()
@@ -41,13 +42,14 @@ pub(super) fn roll_append(
             row.weight
         }
     };
+
     pick(&candidates, weight, below).map(|row| row.id)
 }
 
-/// Official `generateAppendPropId` rolls a new stat until more than this many are held.
+/// A new stat is rolled until more than this many are held.
 const MAX_NEW_STATS: usize = 3;
 
-/// Official `Reliquary::init`: `count` rolls, each seeing the ones before; `None` if one fails.
+/// `count` rolls, each seeing the ones before, `None` if one fails.
 pub(super) fn initial_appends(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
@@ -59,6 +61,7 @@ pub(super) fn initial_appends(
         let rolled = roll_append(depot, main_prop, &appends, below)?;
         appends.push(rolled);
     }
+
     Some(appends)
 }
 
@@ -67,11 +70,12 @@ pub(super) fn main_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryMainP
     props.filter(|row| row.prop_depot_id == depot).collect()
 }
 
-/// In group order, then by id, as official `append_depot_group_config_map` walks them.
+/// The depot's affixes in group order, then by id.
 pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffixRow> {
     let affixes = pack.item().reliquary_affixes.iter();
     let mut rows: Vec<_> = affixes.filter(|row| row.depot_id == depot).collect();
     rows.sort_by_key(|row| row.group_id);
+
     rows
 }
 
@@ -79,6 +83,7 @@ pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffi
 pub(super) fn rollable(pack: &ResourcePack, row: &ReliquaryRow) -> bool {
     let main = main_depot(pack, row.main_prop_depot_id);
     let affixes = affix_depot(pack, row.append_prop_depot_id);
+
     depots_rollable(&main, &affixes, row.append_prop_num)
 }
 
@@ -94,11 +99,13 @@ fn depots_rollable(
     if weighed.peek().is_none() {
         return false;
     }
+
     weighed.all(|prop| {
         let new_groups = rollable_groups(affixes, prop.prop_type, |affix| affix.weight);
         let upgradable = rollable_groups(affixes, prop.prop_type, |affix| affix.upgrade_weight);
         // Four groups drawn with no upgrade weight between them leave the fifth roll nothing.
         let stuck = upgrades && new_groups.difference(&upgradable).count() >= new_rolls;
+
         new_groups.len() >= new_rolls && !stuck
     })
 }
@@ -114,10 +121,11 @@ fn rollable_groups(
             groups.insert(affix.group_id);
         }
     }
+
     groups
 }
 
-/// Official `Reliquary::init` on first create: the main prop, then `appendPropNum` sub stats.
+/// Rolls a new artifact on first create: the main prop, then `appendPropNum` sub stats.
 pub(super) fn roll_new(
     pack: &ResourcePack,
     row: &ReliquaryRow,
@@ -129,10 +137,11 @@ pub(super) fn roll_new(
     let main_type = pack.item().reliquary_main_props.get(main_prop)?.prop_type;
     let depot = affix_depot(pack, row.append_prop_depot_id);
     let appends = initial_appends(&depot, main_type, row.append_prop_num, below)?;
+
     Some((main_prop, appends))
 }
 
-/// Official `weightSelectOne`: `below(total)` walked down the rows in order.
+/// `below(total)` walked down the rows in order.
 pub(super) fn pick<'a, T>(
     rows: &[&'a T],
     weight: impl Fn(&T) -> u32,
@@ -144,6 +153,7 @@ pub(super) fn pick<'a, T>(
     if total == 0 {
         return None;
     }
+
     let mut draw = below(total);
     for row in rows {
         let row_weight = weight(row);
@@ -152,6 +162,7 @@ pub(super) fn pick<'a, T>(
         }
         draw -= row_weight;
     }
+
     None
 }
 
@@ -163,12 +174,7 @@ mod tests {
     use super::*;
 
     fn main_prop(id: u32, prop_type: FightProp, weight: u32) -> ReliquaryMainPropRow {
-        ReliquaryMainPropRow {
-            id,
-            prop_depot_id: 1000,
-            prop_type,
-            weight,
-        }
+        ReliquaryMainPropRow { id, prop_depot_id: 1000, prop_type, weight }
     }
 
     fn affix(
@@ -199,6 +205,7 @@ mod tests {
             seen.borrow_mut().push(bound);
             draws.next().expect("a scripted draw")
         };
+
         (below, bounds)
     }
 
@@ -309,6 +316,7 @@ mod tests {
         for row in &mut rows {
             row.upgrade_weight = 0;
         }
+
         let depot: Vec<_> = rows.iter().collect();
         assert!(depots_rollable(&main, &depot, 4));
         assert!(!depots_rollable(&main, &depot, 5));

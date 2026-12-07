@@ -1,4 +1,4 @@
-//! Weapon and artifact triggers; their refreshes read the bag or the upgrade counters.
+//! Weapon and artifact triggers, whose refreshes read the bag or the upgrade counters.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use crate::counters::UpgradeCounters;
 use crate::input::WatcherEvent;
 use crate::state::{WatcherConfig, Watchers};
 
-/// Official `WeaponUpgradeWatcher`: p0 a weapon level.
+/// P0 a weapon level.
 pub(super) fn weapon_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WeaponUpgraded { old, new, .. } = *event else {
         return None;
@@ -29,7 +29,7 @@ pub(super) fn weapon_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
     raise_to(cx, reached)
 }
 
-/// Official `WeaponPromoteWatcher`: p0 a promote level.
+/// P0 a promote level.
 pub(super) fn weapon_promote(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WeaponPromoted { old, new } = *event else {
         return None;
@@ -42,12 +42,13 @@ pub(super) fn weapon_promote_refresh(cx: &Cx, config: &WatcherConfig) -> Option<
     raise_to(cx, reached)
 }
 
-/// Official `ReliquaryUpgradeWatcher`: p0 a level, p1 the lowest rank, p2 trace back.
+/// P0 a level, p1 the lowest rank, p2 trace back.
 pub(super) fn relic_upgrade(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::RelicUpgraded { rank, old, new } = *event else {
         return None;
     };
     let counts = rank >= config.param(1)? && crossed(old, new, config.param(0)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -57,10 +58,11 @@ pub(super) fn relic_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<S
         return None;
     }
     let reached = counters(cx)?.relic_levelups_from(config.param(1)?, config.param(0)?);
+
     raise_to(cx, reached)
 }
 
-/// Official `ReliquaryUpgradeEqualRankLevelWatcher`: p0 a level, p1 the rank, p2 trace back.
+/// P0 a level, p1 the rank, p2 trace back.
 pub(super) fn relic_upgrade_equal_rank(
     _: &Cx,
     config: &WatcherConfig,
@@ -70,6 +72,7 @@ pub(super) fn relic_upgrade_equal_rank(
         return None;
     };
     let counts = rank == config.param(1)? && crossed(old, new, config.param(0)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -78,24 +81,21 @@ pub(super) fn relic_upgrade_equal_rank_refresh(cx: &Cx, config: &WatcherConfig) 
         return None;
     }
     let reached = counters(cx)?.relic_levelups(config.param(1)?, config.param(0)?);
+
     raise_to(cx, reached)
 }
 
-/// Official `SpecifiedWeaponUpgradeWatcher`: p0 the weapon, p1 a level.
+/// P0 the weapon, p1 a level.
 pub(super) fn specified_weapon_upgrade(
     _: &Cx,
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::WeaponUpgraded {
-        weapon_id,
-        old,
-        new,
-    } = *event
-    else {
+    let WatcherEvent::WeaponUpgraded { weapon_id, old, new } = *event else {
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && crossed(old, new, config.param(1)?);
+
     counts.then_some(Step::Add(1))
 }
 
@@ -103,23 +103,21 @@ pub(super) fn specified_weapon_upgrade(
 pub(super) fn specified_weapon_upgrade_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let level = config.param(1)?;
     let held = held_weapons(cx, ItemId(config.param(0)?)).any(|weapon| weapon.level >= level);
+
     held.then_some(Step::Max(1))
 }
 
-/// Official `SpecifiedWeaponAwakenWatcher`: p0 the weapon, p1 a 0-based awaken level.
+/// P0 the weapon, p1 a 0-based awaken level.
 pub(super) fn specified_weapon_awaken(
     _: &Cx,
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::WeaponRefined {
-        weapon_id,
-        refinement,
-    } = *event
-    else {
+    let WatcherEvent::WeaponRefined { weapon_id, refinement } = *event else {
         return None;
     };
     let counts = weapon_id.0 == config.param(0)? && refinement >= config.param(1)?;
+
     counts.then_some(Step::Add(1))
 }
 
@@ -128,15 +126,16 @@ pub(super) fn specified_weapon_awaken_refresh(cx: &Cx, config: &WatcherConfig) -
     let refinement = config.param(1)?;
     let held =
         held_weapons(cx, ItemId(config.param(0)?)).any(|weapon| weapon.refinement >= refinement);
+
     held.then_some(Step::Max(1))
 }
 
-/// Official `AnyWeaponUpgradeNumWatcher`, on every exp add, which is every upgrade here.
+/// Runs on every exp add, which is every upgrade here.
 pub(super) fn any_weapon_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::WeaponUpgraded { .. }).then_some(Step::Add(1))
 }
 
-/// Official `AnyRequaryUpgradeWatcher` and `AnyReliquaryUpgradeNumWatcher`, likewise.
+/// Adds one per relic upgrade.
 pub(super) fn any_relic_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::RelicUpgraded { .. }).then_some(Step::Add(1))
 }
@@ -151,6 +150,7 @@ pub(super) fn any_rank_level_relic_upgrade(
         return None;
     };
     let gained = new.saturating_sub(old);
+
     (rank >= config.param(0)? && gained > 0).then_some(Step::Add(gained))
 }
 
@@ -164,45 +164,45 @@ pub(super) fn any_weapon_upgrade_level(
         return None;
     };
     let gained = new.saturating_sub(old);
+
     (gained > 0).then_some(Step::Add(gained))
 }
 
-/// Official `WearReliquaryWatcher`: p0 the artifacts one avatar wears.
+/// P0 the artifacts one avatar wears.
 pub(super) fn wear_reliquary(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::RelicChanged { change, relics, .. } = event else {
         return None;
     };
+
     let wanted = config.param(0)?;
     let worn = u32::try_from(relics.len()).ok()?;
+
     match change {
         EquipChange::Worn => (worn == wanted).then_some(Step::Add(1)),
         EquipChange::TakenOff => (worn + 1 == wanted).then_some(Step::Sub(1)),
     }
 }
 
-/// Official `tryCorrectProgress` to the formal avatars wearing p0 artifacts or more.
+/// Corrects progress to the formal avatars wearing p0 artifacts or more.
 pub(super) fn wear_reliquary_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let wanted = usize::try_from(config.param(0)?).ok()?;
     let count = count_avatars(cx, |avatar, _| {
         avatar_relics(cx.world, avatar).len() >= wanted
     });
+
     Some(Step::Set(count))
 }
 
-/// Official `ReliquarySetNumWatcher`: p0 the lowest rank, p1 the same-set count.
+/// P0 the lowest rank, p1 the same-set count.
 pub(super) fn reliquary_set_num(
     cx: &Cx,
     config: &WatcherConfig,
     event: &WatcherEvent,
 ) -> Option<Step> {
-    let WatcherEvent::RelicChanged {
-        item_id,
-        change,
-        relics,
-    } = event
-    else {
+    let WatcherEvent::RelicChanged { item_id, change, relics } = event else {
         return None;
     };
+
     let rule = SetRule::of(config)?;
     let data = &cx.world.resource::<GameData>().0;
 
@@ -225,10 +225,10 @@ pub(super) fn reliquary_set_num_refresh(cx: &Cx, config: &WatcherConfig) -> Opti
     let count = count_avatars(cx, |avatar, _| {
         rule.holds(data, &avatar_relics(cx.world, avatar))
     });
+
     Some(Step::Set(count))
 }
 
-/// Official `ReliquarySetNumWatcherParam`.
 struct SetRule {
     min_rank: u32,
     same_set: u32,
@@ -245,7 +245,7 @@ impl SetRule {
         })
     }
 
-    /// Official `isAvatarSatisfyCondition`; set 0 counts as a set like any other.
+    /// Set 0 counts as a set like any other.
     fn holds(&self, data: &ResourcePack, relics: &[ItemId]) -> bool {
         let mut sets: BTreeMap<u32, u32> = BTreeMap::new();
         for relic in relics {
@@ -281,17 +281,19 @@ pub(super) fn counters<'w>(cx: &Cx<'w>) -> Option<&'w UpgradeCounters> {
     Some(&cx.world.get::<Watchers>(cx.player)?.counters)
 }
 
-/// Official refreshes add the difference, so progress never drops.
+/// A refresh adds the difference, so progress never drops.
 pub(super) fn raise_to(cx: &Cx, reached: u32) -> Option<Step> {
     (reached > cx.cur).then_some(Step::Max(reached))
 }
 
-/// Official `strToNum<bool>` reads only `1` as true; six 7.2 rows carry `2`.
+/// Only `1` reads as true, six 7.2 rows carry `2`.
 fn traces_back(config: &WatcherConfig) -> bool {
     config.param(2) == Some(1)
 }
 
-/// The bag's weapons of `item_id`; trial weapons hang off their avatar, not the player.
+/// The bag's weapons of `item_id`.
+///
+/// Trial weapons hang off their avatar, not the player.
 fn held_weapons<'w>(cx: &Cx<'w>, item_id: ItemId) -> impl Iterator<Item = &'w Weapon> {
     let world = cx.world;
     world
@@ -323,19 +325,11 @@ mod tests {
     }
 
     fn upgrade_weapon(harness: &mut Harness, guid: Guid, old: u32, new: u32) {
-        harness.emit(PlayerEventKind::WeaponUpgraded {
-            guid,
-            old_level: old,
-            new_level: new,
-        });
+        harness.emit(PlayerEventKind::WeaponUpgraded { guid, old_level: old, new_level: new });
     }
 
     fn upgrade_relic(harness: &mut Harness, guid: Guid, old: u32, new: u32) {
-        harness.emit(PlayerEventKind::RelicUpgraded {
-            guid,
-            old_level: old,
-            new_level: new,
-        });
+        harness.emit(PlayerEventKind::RelicUpgraded { guid, old_level: old, new_level: new });
     }
 
     #[test]
@@ -371,10 +365,7 @@ mod tests {
     }
 
     fn promote_weapon(harness: &mut Harness, guid: Guid, promote_level: u32) {
-        harness.emit(PlayerEventKind::WeaponPromoted {
-            guid,
-            promote_level,
-        });
+        harness.emit(PlayerEventKind::WeaponPromoted { guid, promote_level });
     }
 
     #[test]
@@ -593,14 +584,8 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        harness.emit(PlayerEventKind::WeaponRefined {
-            guid: blade,
-            refinement: 1,
-        });
-        harness.emit(PlayerEventKind::WeaponRefined {
-            guid: blade,
-            refinement: 2,
-        });
+        harness.emit(PlayerEventKind::WeaponRefined { guid: blade, refinement: 1 });
+        harness.emit(PlayerEventKind::WeaponRefined { guid: blade, refinement: 2 });
 
         assert_eq!(cur(&harness), 1);
     }
@@ -630,6 +615,7 @@ mod tests {
             .iter()
             .map(|relic| harness.grant_relic(*relic))
             .collect();
+
         (harness, guids)
     }
 

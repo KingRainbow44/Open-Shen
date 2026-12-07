@@ -118,10 +118,7 @@ fn draft(id: u32, exec: &str) -> DraftRow {
         min_player_count: 2,
         confirm_secs: 20,
         twice_confirm_secs: 15,
-        transfer_config: vec![DraftPosition {
-            group_id: GroupId(133003788),
-            config_id: 788171,
-        }],
+        transfer_config: vec![DraftPosition { group_id: GroupId(133003788), config_id: 788171 }],
     }
 }
 
@@ -145,6 +142,7 @@ fn dungeon_tables() -> DungeonTables {
         confirm_secs: 10,
         match_sub_type: "MATCH_SUB_TYPE_NONE".to_owned(),
     };
+
     let activity = MatchRow {
         id: ACTIVITY_MATCH,
         min_player_num: 4,
@@ -152,20 +150,24 @@ fn dungeon_tables() -> DungeonTables {
         match_sub_type: "MATCH_SUB_TYPE_HIDE".to_owned(),
         ..MatchRow::default()
     };
+
     let punishes = [(1, 60), (2, 180), (3, 1800)]
         .map(|(times, punish_secs)| MatchPunishRow { times, punish_secs });
     let one_round = DraftRow {
         need_twice_confirm: false,
         ..draft(ONE_ROUND_DRAFT, "DRAFT_EXEC_GALLERY")
     };
+
     let island_party = DraftRow {
         exec_sub_type: "DRAFT_EXEC_SUB_ISLAND_PARTY".to_owned(),
         ..draft(ISLAND_PARTY_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY")
     };
+
     let three_players = DraftRow {
         min_player_count: 3,
         ..draft(THREE_PLAYER_DRAFT, "DRAFT_EXEC_GALLERY")
     };
+
     let drafts = vec![
         draft(GALLERY_DRAFT, "DRAFT_EXEC_GALLERY"),
         three_players,
@@ -180,11 +182,13 @@ fn dungeon_tables() -> DungeonTables {
         max_players: 4,
         ..MpPlayMatchRow::default()
     };
+
     let necessary_mp_play = MpPlayMatchRow {
         id: NECESSARY_MP_PLAY,
         is_match_necessary: true,
         ..mp_play
     };
+
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
         matches: Table::from_rows("matches", vec![general, activity]).unwrap(),
@@ -201,6 +205,7 @@ fn test_pack(avatars: AvatarTables) -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_dungeon(dungeon_tables());
+
     pack
 }
 
@@ -267,6 +272,7 @@ impl Harness {
             data: Arc::new(test_pack(AvatarTables::default())),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -275,9 +281,11 @@ impl Harness {
             host: Entity::PLACEHOLDER,
             guest: Entity::PLACEHOLDER,
         };
+
         harness.host = harness.spawn(HOST, "host");
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -290,6 +298,7 @@ impl Harness {
         harness.facts_mut(harness.guest).world_members = members;
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -299,6 +308,7 @@ impl Harness {
         } else {
             WorldRole::Guest
         };
+
         let player = self
             .registry
             .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
@@ -309,9 +319,11 @@ impl Harness {
             in_dungeon: false,
             scene_play_battles: Vec::new(),
         };
+
         self.world.entity_mut(player).insert(facts);
         self.world.get_mut::<Profile>(player).unwrap().nickname = nickname.to_owned();
         set_prop(&mut self.world, player, PlayerProp::PlayerLevel, 30);
+
         player
     }
 
@@ -353,12 +365,11 @@ impl Harness {
         MpSettingType(prop(&self.world, self.host, PlayerProp::MpSettingType) as i32)
     }
 
-    /// Gives the pack a closed `OPEN_STATE_MULTIPLAYER` row; without one it reads open.
+    /// Gives the pack a closed `OPEN_STATE_MULTIPLAYER` row.
+    ///
+    /// Without one it reads open.
     pub fn close_multiplayer(&mut self) {
-        let closed = OpenStateRow {
-            id: 49,
-            ..OpenStateRow::default()
-        };
+        let closed = OpenStateRow { id: 49, ..OpenStateRow::default() };
         let avatars = AvatarTables {
             open_states: Table::from_rows("open states", vec![closed]).unwrap(),
             ..AvatarTables::default()
@@ -379,10 +390,7 @@ impl Harness {
 
     /// Bans `HOST` from `match_id` for `secs` from `NOW`.
     pub fn ban(&mut self, match_id: u32, secs: u64) {
-        let entry = PunishEntry {
-            times: 1,
-            end: UnixMillis(NOW.0 + secs * 1000),
-        };
+        let entry = PunishEntry { times: 1, end: UnixMillis(NOW.0 + secs * 1000) };
         let punishes = MatchPunish {
             entries: BTreeMap::from([(match_id, entry)]),
             last_refresh: NOW,

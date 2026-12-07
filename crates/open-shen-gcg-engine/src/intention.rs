@@ -7,15 +7,17 @@ use crate::output::{ActionKind, Msg};
 use crate::state::{Duel, Life};
 
 impl Duel {
-    /// Official `genOperation(true)` from the pack's rows: each planned side's living characters.
+    /// Plans each side's living characters from the pack's rows.
     pub(crate) fn plan_intentions(&mut self) {
         for controller in Controller::ALL {
             let Some(intentions) = self.round_intentions(controller) else {
                 continue;
             };
+
             self.emit(Msg::PveIntentionInfo {
                 intentions: intentions.clone().into_iter().collect(),
             });
+
             let living = self.living_characters(controller);
             let field = &mut self.fields[controller.index()];
             field.intentions = intentions;
@@ -33,7 +35,9 @@ impl Duel {
             .collect()
     }
 
-    /// `None` for a side with no plan; rows of a missing or defeated slot are skipped.
+    /// `None` for a side with no plan.
+    ///
+    /// Rows of a missing or defeated slot are skipped.
     fn round_intentions(&self, controller: Controller) -> Option<BTreeMap<CardGuid, Vec<SkillId>>> {
         let plan = &self.seats[controller.index()].intentions;
         if plan.is_empty() {
@@ -54,28 +58,29 @@ impl Duel {
         Some(intentions)
     }
 
-    /// Official `doAttackOp`: an intended skill the character uses comes off its intention.
+    /// An intended skill the character uses comes off its intention.
     pub(crate) fn use_intended(&mut self, card: CardGuid, skill: SkillId) {
         let owner = self.owner(card).index();
         let Some(skills) = self.fields[owner].intentions.get_mut(&card) else {
             return;
         };
+
         let Some(position) = skills.iter().position(|intended| *intended == skill) else {
             return;
         };
 
         skills.remove(position);
-        self.emit(Msg::PveIntentionChange {
-            removed: vec![(card, vec![skill])],
-        });
+        self.emit(Msg::PveIntentionChange { removed: vec![(card, vec![skill])] });
     }
 
-    /// Official `GCGMonsterController`: the seat with a plan plays its intentions, dice free.
+    /// The seat with a plan plays its intentions, dice free.
     pub fn is_monster(&self, who: Controller) -> bool {
         !self.seats[who.index()].intentions.is_empty()
     }
 
-    /// Whether `who` plays planned intentions; a reserve card on stage has none, so a tree plays.
+    /// Whether `who` plays planned intentions.
+    ///
+    /// A reserve card on stage has none, so a tree plays.
     pub(crate) fn plays_intentions(&self, who: Controller) -> bool {
         let starting = &self.seats[who.index()].starting_characters;
 
@@ -85,7 +90,7 @@ impl Duel {
                 .is_none_or(|active| starting.contains(&active))
     }
 
-    /// Official `genOperation(false)` as `who`'s turn opens: characters living since the roll.
+    /// Plans characters living since the roll, as `who`'s turn opens.
     pub(crate) fn plan_newcomers(&mut self, who: Controller) {
         if !self.is_monster(who) {
             return;
@@ -105,6 +110,7 @@ impl Duel {
             let skills = self.row_skills(who, card);
             let field = &mut self.fields[who.index()];
             field.round_planned.insert(card);
+
             if let Some(skills) = skills {
                 field.intentions.insert(card, skills);
             }
@@ -112,9 +118,7 @@ impl Duel {
 
         let intentions = self.fields[who.index()].intentions.clone();
         self.open_pack(ActionKind::SendMessage, None);
-        self.emit(Msg::PveIntentionInfo {
-            intentions: intentions.into_iter().collect(),
-        });
+        self.emit(Msg::PveIntentionInfo { intentions: intentions.into_iter().collect() });
     }
 
     /// The skills of `card`'s starting slot in this round's row, if the pack has one.
@@ -131,7 +135,7 @@ impl Duel {
             .map(|row| row.skills.clone())
     }
 
-    /// Official `onCardModifiedBlockAttackCard`: a forbidden-attack card ends its holder's plan.
+    /// A forbidden-attack card ends its holder's plan.
     pub(crate) fn on_attached(&mut self, catalog: &CardCatalog, holder: CardGuid, card: CardGuid) {
         let def = catalog.card(self.cards[&card].id);
         if !def.is_some_and(|def| def.tags.iter().any(|tag| tag.0 == FORBIDDEN_ATTACK)) {
@@ -141,7 +145,7 @@ impl Duel {
         self.drop_intentions(holder);
     }
 
-    /// Official `clearCharacterIntention` on a defeat: whatever the character had left.
+    /// Drops whatever the character had left on a defeat.
     pub(crate) fn drop_intentions(&mut self, card: CardGuid) {
         let owner = self.owner(card).index();
         let Some(skills) = self.fields[owner].intentions.remove(&card) else {
@@ -149,9 +153,7 @@ impl Duel {
         };
 
         if !skills.is_empty() {
-            self.emit(Msg::PveIntentionChange {
-                removed: vec![(card, skills)],
-            });
+            self.emit(Msg::PveIntentionChange { removed: vec![(card, skills)] });
         }
     }
 }
@@ -196,7 +198,7 @@ mod tests {
         setup
     }
 
-    /// Keeps both hands and puts slot 0 on stage; returns the packs that open the dice.
+    /// Keeps both hands, puts slot 0 on stage and returns the packs that open the dice.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };
@@ -206,10 +208,7 @@ mod tests {
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
-            let op = Operation::SelectOnStage {
-                character,
-                dice: Vec::new(),
-            };
+            let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs = duel.apply(catalog, controller, op, T0).unwrap();
         }
 
@@ -300,10 +299,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::B, attack, T0).unwrap();
 
         let card = slot(&duel, 0);
@@ -332,10 +328,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::B, attack, T0).unwrap();
 
         assert!(removals(&packs).is_empty());
@@ -355,10 +348,7 @@ mod tests {
         set_hp(&mut duel, target, 1);
         give_omni(&mut duel, Controller::A, 8);
 
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
 
         let expected = vec![(target, vec![SkillId(11011), SkillId(11012)])];
@@ -529,10 +519,7 @@ mod tests {
         duel.character_mut(attacker).unwrap().energy = 2;
         let dice = duel.field(Controller::B).dice.len();
 
-        let burst = Operation::Attack {
-            skill: SkillId(11013),
-            dice: Vec::new(),
-        };
+        let burst = Operation::Attack { skill: SkillId(11013), dice: Vec::new() };
         duel.apply(&catalog, Controller::B, burst, T0).unwrap();
 
         assert_eq!(duel.field(Controller::B).dice.len(), dice);
@@ -549,10 +536,7 @@ mod tests {
             .unwrap();
         give_omni(&mut duel, Controller::B, 0);
 
-        let switch = Operation::SelectOnStage {
-            character: slot(&duel, 1),
-            dice: Vec::new(),
-        };
+        let switch = Operation::SelectOnStage { character: slot(&duel, 1), dice: Vec::new() };
         duel.apply(&catalog, Controller::B, switch, T0).unwrap();
 
         assert_eq!(duel.active(Controller::B), Some(slot(&duel, 1)));
@@ -564,10 +548,7 @@ mod tests {
         let mut duel = started(&catalog, setup(), 1);
         to_main(&catalog, &mut duel, [0, 0]);
 
-        let normal = Operation::Attack {
-            skill: SkillId(11011),
-            dice: Vec::new(),
-        };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: Vec::new() };
         let refused = duel.apply(&catalog, Controller::A, normal, T0);
 
         assert!(refused.is_err());

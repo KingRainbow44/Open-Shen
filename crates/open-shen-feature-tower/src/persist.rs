@@ -39,6 +39,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let run = root.get::<TowerProgress>().cloned().unwrap_or_default();
     let overworld = root.get::<OverworldAvatars>().cloned().unwrap_or_default();
     to_bin(&records, &run, &overworld).encode(out);
+
     Ok(())
 }
 
@@ -46,6 +47,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let loaded = from_bin(TowerCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
@@ -145,10 +147,7 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
     FightStatistic {
         reveals: counts_from_bin(bin.reveals),
         kills: counts_from_bin(bin.kills),
-        highest_hit: FightPair {
-            avatar: AvatarId(hit.avatar_id),
-            value: hit.value,
-        },
+        highest_hit: FightPair { avatar: AvatarId(hit.avatar_id), value: hit.value },
         damage_taken: counts_from_bin(bin.damage_taken),
         normal_skills: counts_from_bin(bin.normal_skills),
         bursts: counts_from_bin(bin.bursts),
@@ -156,7 +155,7 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
 }
 
 fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
-    // Official resets a finished floor's run at login, so the save holds none.
+    // A finished floor's run is reset at login, so the save holds none.
     let state = match run.state {
         RunState::FloorFinished => return TowerProgressBin::default(),
         RunState::Idle => 0,
@@ -192,10 +191,7 @@ fn avatars_to_bin(avatars: &BTreeMap<Guid, AvatarState>) -> Vec<AvatarStateBin> 
 
 fn avatars_from_bin(bins: Vec<AvatarStateBin>) -> BTreeMap<Guid, AvatarState> {
     let state = |bin: AvatarStateBin| {
-        let state = AvatarState {
-            hp: bin.hp_ratio,
-            energy: bin.energy_ratio,
-        };
+        let state = AvatarState { hp: bin.hp_ratio, energy: bin.energy_ratio };
         (Guid(bin.guid), state)
     };
     bins.into_iter().map(state).collect()
@@ -253,6 +249,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
                     .collect(),
                 star_reward_progress: floor.star_reward_progress,
             };
+
             (TowerFloorId(floor.floor_id), record)
         })
         .collect();
@@ -276,10 +273,12 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
         let buffs = offers.buffs.into_iter().map(TowerBuffId);
         (level_id, buffs.collect())
     });
+
     let daily_offers = DailyOffers {
         levels: levels.collect(),
         cleared: UnixMillis(bin.daily_offers_cleared_ms),
     };
+
     let records = TowerRecords {
         schedule: (bin.schedule_id != 0).then_some(TowerScheduleId(bin.schedule_id)),
         floors,
@@ -294,10 +293,12 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
         1 | 2 => RunState::TeamsChosen,
         _ => RunState::Idle,
     };
+
     let teams = progress.teams.into_iter().map(|team| {
         let guids = team.avatar_guids.into_iter();
         guids.map(Guid).collect()
     });
+
     let run = TowerProgress {
         floor: (progress.floor_id != 0).then_some(TowerFloorId(progress.floor_id)),
         level_index: progress.level_index,
@@ -308,6 +309,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
         mirror: avatars_from_bin(progress.mirror_avatars),
         ..TowerProgress::default()
     };
+
     let overworld = OverworldAvatars(avatars_from_bin(bin.overworld_avatars));
 
     (records, run, overworld)
@@ -320,10 +322,7 @@ mod tests {
     use super::*;
 
     fn pair(avatar: u32, value: u32) -> FightPair {
-        FightPair {
-            avatar: AvatarId(avatar),
-            value,
-        }
+        FightPair { avatar: AvatarId(avatar), value }
     }
 
     fn round_trip(records: &TowerRecords, run: &TowerProgress) -> (TowerRecords, TowerProgress) {
@@ -338,6 +337,7 @@ mod tests {
     ) -> (TowerRecords, TowerProgress, OverworldAvatars) {
         let mut bytes = Vec::new();
         to_bin(records, run, overworld).encode(&mut bytes);
+
         from_bin(TowerCompBin::decode(&bytes[..]).unwrap())
     }
 
@@ -347,6 +347,7 @@ mod tests {
             levels: BTreeMap::from([(1, StarMask(0b111)), (2, StarMask(0b010))]),
             star_reward_progress: 3,
         };
+
         let combat = FightSummary {
             most_revealed: vec![pair(10000002, 4), pair(10000003, 2)],
             most_kills: pair(10000002, 90),
@@ -355,6 +356,7 @@ mod tests {
             most_normal_skills: pair(10000002, 40),
             most_bursts: pair(10000003, 12),
         };
+
         let summary = MonthlySummary {
             best_floor_index: 11,
             best_level_index: 2,
@@ -364,6 +366,7 @@ mod tests {
             full_star_floor_index: 11,
             skip_to_floor_index: 10,
         };
+
         let records = TowerRecords {
             schedule: Some(TowerScheduleId(125)),
             floors: BTreeMap::from([
@@ -388,6 +391,7 @@ mod tests {
                 cleared: UnixMillis(1_795_003_200_000),
             },
         };
+
         let run = TowerProgress {
             floor: Some(TowerFloorId(1134)),
             level_index: 2,
@@ -401,10 +405,7 @@ mod tests {
         assert_eq!(round_trip(&records, &run), (records, run));
     }
 
-    const HURT: AvatarState = AvatarState {
-        hp: 0.25,
-        energy: 0.5,
-    };
+    const HURT: AvatarState = AvatarState { hp: 0.25, energy: 0.5 };
 
     #[test]
     fn the_kept_overworld_values_round_trip() {

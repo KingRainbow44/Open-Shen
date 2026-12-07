@@ -12,9 +12,11 @@ use crate::setup::ReserveCard;
 use crate::state::{Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
-/// More actions than this in one resolve is a trigger loop in content; the duel ends.
+/// More actions than this in one resolve is a trigger loop in content.
+///
+/// It ends the duel.
 pub(crate) const ACTION_CAP: usize = 4096;
-/// Official `GCGRule::character_zone_max_size`; defeated characters still in the zone count.
+/// Defeated characters still in the zone count.
 const CHARACTER_ZONE_LIMIT: usize = 4;
 
 /// How a skill came to run.
@@ -30,7 +32,7 @@ pub(crate) enum SkillUse {
     Technique,
 }
 
-/// One step of a resolve, the shape of official `GCGActionMgr::tryLoop`'s queue entries.
+/// One step of a resolve.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     UseSkill {
@@ -49,7 +51,7 @@ pub(crate) enum Action {
         source: CardGuid,
         skill: SkillId,
     },
-    /// Queued just before the reaction skill (official `GCGSkill::doElementReaction`).
+    /// Queued just before the reaction skill.
     ReactionBegin {
         card: CardGuid,
         skill: SkillId,
@@ -61,7 +63,9 @@ pub(crate) enum Action {
         ctx: ScriptCtx,
         effect: Effect,
     },
-    /// One trigger collected when its event was raised; its condition is read as it runs.
+    /// One trigger collected when its event was raised.
+    ///
+    /// Its condition is read as it runs.
     Trigger {
         card: CardGuid,
         skill: SkillId,
@@ -102,19 +106,24 @@ impl Duel {
                 if fired.is_empty() {
                     break;
                 }
+
                 queue.extend(fired);
                 continue;
             };
+
             count += 1;
             if count > ACTION_CAP {
                 error!("resolve passed {ACTION_CAP} actions at {action:?}; ending the duel");
                 self.finish(None, EndReason::Effect);
+
                 return;
             }
+
             let triggered = self.run(catalog, action);
             if self.finish_if_beaten(catalog) {
                 return;
             }
+
             for action in triggered.into_iter().rev() {
                 queue.push_front(action);
             }
@@ -135,12 +144,7 @@ impl Duel {
                 reacted,
                 targets,
             } => {
-                let run = SkillRunning {
-                    from_seq,
-                    use_kind,
-                    reacted,
-                    targets,
-                };
+                let run = SkillRunning { from_seq, use_kind, reacted, targets };
                 self.use_skill(catalog, source, skill, run)
             }
             Action::Damage(damage) => self.deal(catalog, damage),
@@ -157,12 +161,9 @@ impl Duel {
                 Vec::new()
             }
             Action::Effect { ctx, effect } => self.run_effect(catalog, &ctx, &effect),
-            Action::Trigger {
-                card,
-                skill,
-                index,
-                event,
-            } => self.run_trigger(catalog, card, skill, index, event),
+            Action::Trigger { card, skill, index, event } => {
+                self.run_trigger(catalog, card, skill, index, event)
+            }
             Action::Fire(event) => self.collect(catalog, &event),
             Action::Consume { card, count } => self.consume(catalog, card, count),
             Action::Spend(used) => self.spend_use(catalog, used),
@@ -177,6 +178,7 @@ impl Duel {
         if !self.in_play(used.card) {
             return Vec::new();
         }
+
         self.mark_round_use(catalog, used.card, used.skill);
 
         let (token, amount) = match used.spend {
@@ -184,11 +186,13 @@ impl Duel {
             Spend::Nothing => return Vec::new(),
             Spend::Token(token, amount) => (token, amount),
         };
+
         let held = self.cards[&used.card]
             .tokens
             .get(&token)
             .copied()
             .unwrap_or(0);
+
         self.set_token(
             catalog,
             used.card,
@@ -205,20 +209,54 @@ impl Duel {
         skill: SkillId,
         run: SkillRunning,
     ) -> Vec<Action> {
-        let SkillRunning {
-            from_seq,
-            use_kind,
-            reacted,
-            targets,
-        } = run;
+        let use_kind = run.use_kind;
+        self.announce_skill_use(source, skill, use_kind);
+
+        let owner = self.owner(source);
+        let created_before = self.next_guid;
+        let skill_event = |point| Event {
+            character: Some(source),
+            skill: Some(skill),
+            ..Event::at(point, owner)
+        };
+
+        let mut actions = Vec::new();
+        if use_kind == SkillUse::Active {
+            actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
+        }
+
+        actions.extend(self.skill_effects(catalog, source, skill, owner, run));
+
+        if use_kind == SkillUse::Active {
+            actions.push(Action::Fire(Event {
+                created_before: Some(created_before),
+                ..skill_event(TriggerPoint::AfterSkill)
+            }));
+        }
+
+        if use_kind == SkillUse::Technique {
+            actions.push(Action::Fire(Event {
+                character: self.own_character(source),
+                card: Some(source),
+                ..skill_event(TriggerPoint::AfterTechnique)
+            }));
+        }
+
+        if use_kind != SkillUse::Effect {
+            actions.push(Action::SkillEnd { source, skill });
+        }
+
+        actions
+    }
+
+    /// Tells the client the skill is used and counts the use.
+    fn announce_skill_use(&mut self, source: CardGuid, skill: SkillId, use_kind: SkillUse) {
         if use_kind == SkillUse::Active {
             self.use_intended(source, skill);
         }
+
         if use_kind != SkillUse::Effect {
-            self.emit(Msg::UseSkill {
-                card: source,
-                skill,
-            });
+            self.emit(Msg::UseSkill { card: source, skill });
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
@@ -228,18 +266,19 @@ impl Duel {
             self.skill_side = Some(self.owner(source));
             self.skill_reactions.clear();
         }
+    }
 
-        let owner = self.owner(source);
-        let created_before = self.next_guid;
-        let skill_event = |point| Event {
-            character: Some(source),
-            skill: Some(skill),
-            ..Event::at(point, owner)
-        };
+    /// The actions the skill's row runs: a generic hit, an attack or its script's effects.
+    fn skill_effects(
+        &mut self,
+        catalog: &CardCatalog,
+        source: CardGuid,
+        skill: SkillId,
+        owner: Controller,
+        run: SkillRunning,
+    ) -> Vec<Action> {
+        let SkillRunning { from_seq, reacted, targets, .. } = run;
         let mut actions = Vec::new();
-        if use_kind == SkillUse::Active {
-            actions.extend(self.collect(catalog, &skill_event(TriggerPoint::BeforeSkill)));
-        }
         match catalog.skill(skill).map(|def| def.run) {
             Some(SkillRun::Generic(generic)) => {
                 let target = self.active(self.owner(source).other());
@@ -272,28 +311,14 @@ impl Duel {
                     targets,
                     ..ScriptCtx::new(source, skill)
                 };
-                actions.extend(script.on_use.iter().map(|effect| Action::Effect {
-                    ctx: ctx.clone(),
-                    effect: effect.clone(),
-                }));
+                actions.extend(
+                    script
+                        .on_use
+                        .iter()
+                        .map(|effect| Action::Effect { ctx: ctx.clone(), effect: effect.clone() }),
+                );
             }
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
-        }
-        if use_kind == SkillUse::Active {
-            actions.push(Action::Fire(Event {
-                created_before: Some(created_before),
-                ..skill_event(TriggerPoint::AfterSkill)
-            }));
-        }
-        if use_kind == SkillUse::Technique {
-            actions.push(Action::Fire(Event {
-                character: self.own_character(source),
-                card: Some(source),
-                ..skill_event(TriggerPoint::AfterTechnique)
-            }));
-        }
-        if use_kind != SkillUse::Effect {
-            actions.push(Action::SkillEnd { source, skill });
         }
 
         actions
@@ -307,6 +332,7 @@ impl Duel {
             true => 0,
             false => catalog.skill(skill).map_or(0, |def| def.energy_recharge),
         };
+
         if let Some(character) = self.character_mut(source)
             && character.life == Life::Alive
             && recharge > 0
@@ -319,13 +345,10 @@ impl Duel {
             }
         }
 
-        self.emit(Msg::UseSkillEnd {
-            card: source,
-            skill,
-        });
+        self.emit(Msg::UseSkillEnd { card: source, skill });
     }
 
-    /// Official `onCardDie`: defeats, removals, then reserves if `reserve`, held for any pick due.
+    /// Defeats, removals, then reserves if `reserve`, held for any pick due.
     fn defeat_fresh(&mut self, catalog: &CardCatalog, reserve: bool) -> Vec<Action> {
         let mut fired = Vec::new();
         let mut first = None;
@@ -335,6 +358,7 @@ impl Duel {
             if self.life(guid) != Some(Life::Defeated) {
                 continue;
             }
+
             let owner = self.owner(guid);
             first.get_or_insert(owner);
             active_fell |= self.active(owner) == Some(guid);
@@ -343,12 +367,14 @@ impl Duel {
                 character: Some(guid),
                 ..Event::at(TriggerPoint::CharacterDefeated, owner)
             };
+
             fired.extend(self.collect(catalog, &event));
             let def = catalog.character(self.cards[&guid].id);
             if def.is_some_and(|def| def.remove_after_die) {
                 removed.push(guid);
             }
         }
+
         let Some(first) = first else {
             return fired;
         };
@@ -356,12 +382,13 @@ impl Duel {
         for side in Controller::ALL {
             self.remove_after_die(side, &removed);
         }
+
         if !reserve || self.preview {
             return fired;
         }
 
         if active_fell {
-            // Official `GCGPhaseDie::onInit`: a side with no living character takes it now.
+            // A side with no living character takes the die phase now.
             for side in Controller::ALL {
                 if self.all_defeated(side) {
                     fired.extend(self.enter_reserve(catalog, side));
@@ -381,11 +408,12 @@ impl Duel {
         fired
     }
 
-    /// Official `onCardDie`: a side with no living character ends the duel, dropping the queue.
+    /// A side with no living character ends the duel, dropping the queue.
     fn finish_if_beaten(&mut self, catalog: &CardCatalog) -> bool {
         if self.fresh_defeats.is_empty() {
             return false;
         }
+
         let beaten: Vec<Controller> = Controller::ALL
             .into_iter()
             .filter(|controller| self.all_defeated(*controller) && !self.has_reserve(*controller))
@@ -394,7 +422,7 @@ impl Duel {
             return false;
         }
 
-        // Official `toFinPhase` clears every queued action, the defeat's own triggers included.
+        // Finishing clears every queued action, the defeat's own triggers included.
         self.defeat_fresh(catalog, false);
         self.finish_beaten(&beaten);
 
@@ -419,19 +447,19 @@ impl Duel {
                 || self
                     .active(controller)
                     .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+
             if fallen && !self.die_queue.contains(&controller) {
                 self.die_queue.push(controller);
             }
         }
     }
 
-    /// Strips the character; its attachments' `LeavePlay` triggers come back (`onDelCard`).
+    /// Strips the character.
+    ///
+    /// Its attachments' `LeavePlay` triggers come back.
     fn defeat(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
-        self.emit(Msg::CharDie {
-            controller: owner,
-            card: guid,
-        });
+        self.emit(Msg::CharDie { controller: owner, card: guid });
         self.drop_intentions(guid);
         self.stats[owner.index()].defeated_characters += 1;
         let id = self.cards[&guid].id;
@@ -447,21 +475,25 @@ impl Duel {
         if attachments.is_empty() {
             return Vec::new();
         }
+
         let mut left = Vec::new();
         for card in &attachments {
             let event = Event {
                 card: Some(*card),
                 ..Event::at(TriggerPoint::LeavePlay, owner)
             };
+
             left.extend(self.collect(catalog, &event));
             left.push(Action::Fire(Event {
                 point: TriggerPoint::CardLeavePlay,
                 ..event
             }));
+
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;
         }
+
         self.emit(Msg::ModifyRemove {
             controller: owner,
             owner: guid,
@@ -478,7 +510,7 @@ impl Duel {
         seat.reserve.len() > seat.reserve_taken
     }
 
-    /// Official `GCGActionWaitingCharacter`: the first fallen side's reserve, then the other's.
+    /// The first fallen side's reserve enters, then the other's.
     pub(crate) fn enter_reserves(
         &mut self,
         catalog: &CardCatalog,
@@ -490,7 +522,7 @@ impl Duel {
         actions
     }
 
-    /// Official `processWaitingCharacter`; an entry finding the zone full is dropped, ending it.
+    /// An entry finding the zone full is dropped, ending it.
     fn enter_reserve(&mut self, catalog: &CardCatalog, owner: Controller) -> Vec<Action> {
         let mut joined = Vec::new();
         while let Some(next) = self.ready_reserve(owner) {
@@ -500,6 +532,7 @@ impl Duel {
             }
             joined.push(self.join_character(catalog, owner, next.id));
         }
+
         if joined.is_empty() {
             return Vec::new();
         }
@@ -507,7 +540,8 @@ impl Duel {
         for guid in &joined {
             self.place_mode_statuses(*guid);
         }
-        // Official `triggerAllNewAddCharacters` queues the triggers ahead of the message.
+
+        // The triggers are queued ahead of the message.
         let actions = joined
             .into_iter()
             .map(|guid| {
@@ -520,10 +554,7 @@ impl Duel {
 
         let taken = self.seats[owner.index()].reserve_taken;
         let cur_index = u32::try_from(taken).expect("a reserve index fits u32");
-        self.emit(Msg::WaitingListChange {
-            controller: owner,
-            cur_index,
-        });
+        self.emit(Msg::WaitingListChange { controller: owner, cur_index });
 
         actions
     }
@@ -542,7 +573,7 @@ impl Duel {
         (living <= allowed).then_some(next)
     }
 
-    /// Official `addNewCharacter`: just before the turn order's first card, or last if it is first.
+    /// Joins just before the turn order's first card, or last if it is first.
     fn join_character(&mut self, catalog: &CardCatalog, owner: Controller, id: CardId) -> CardGuid {
         let def = catalog
             .character(id)
@@ -555,6 +586,7 @@ impl Duel {
             0 => field.characters.len(),
             order => order,
         };
+
         field.characters.insert(slot, guid);
         if order > 0 {
             let shifted = field.active.as_mut().or(field.vacated.as_mut());
@@ -574,7 +606,9 @@ impl Duel {
         guid
     }
 
-    /// Official `popCard` with `REMOVE_AFTER_DIE`; the turn order goes on from the next survivor.
+    /// Removes cards after a defeat.
+    ///
+    /// The turn order goes on from the next survivor.
     fn remove_after_die(&mut self, owner: Controller, removed: &[CardGuid]) {
         let leaving: Vec<CardGuid> = removed
             .iter()
@@ -612,6 +646,7 @@ impl Duel {
             let card = self.cards.get_mut(guid).expect("defeated characters exist");
             card.zone = Zone::Removed;
         }
+
         self.emit(Msg::RemoveCards {
             controller: owner,
             zone: Zone::Character,
@@ -651,10 +686,7 @@ mod tests {
     const GUARD: u32 = 900_002;
 
     fn normal_attack() -> Operation {
-        Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        }
+        Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] }
     }
 
     #[test]
@@ -669,16 +701,11 @@ mod tests {
             .apply(&catalog, Controller::A, normal_attack(), T0)
             .unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie {
-            controller: Controller::B,
-            card: victim
-        }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie { controller: Controller::B, card: victim }));
         assert_eq!(duel.phase(), Phase::Die);
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         assert_eq!(
             duel.apply(&catalog, Controller::B, Operation::Pass, T0),
@@ -688,19 +715,13 @@ mod tests {
             duel.apply(&catalog, Controller::A, Operation::Pass, T0),
             Err(OpError::NotYourTurn)
         );
-        let pick = Operation::SelectOnStage {
-            character: victim,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: victim, dice: Vec::new() };
         assert_eq!(
             duel.apply(&catalog, Controller::B, pick, T0),
             Err(OpError::Defeated)
         );
         let next = duel.field(Controller::B).characters[1];
-        let pick = Operation::SelectOnStage {
-            character: next,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: next, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, pick, T0).unwrap();
         assert_eq!(duel.active(Controller::B), Some(next));
         assert_eq!(duel.phase(), Phase::Main);
@@ -748,9 +769,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         duel.apply(&catalog, Controller::B, pick(&duel, Controller::B), T0)
             .unwrap();
@@ -771,9 +790,7 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
         let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
-        let on = Place::Status {
-            on: Target::Character,
-        };
+        let on = Place::Status { on: Target::Character };
         let status = create(&mut duel, &catalog, Controller::B, 900_001, on);
         set_hp(&mut duel, b, 1);
 
@@ -816,10 +833,7 @@ mod tests {
         let mut setup = setup;
         setup.seats[1].reserve = reserve
             .iter()
-            .map(|&(id, cond_count)| ReserveCard {
-                id: CardId(id),
-                cond_count,
-            })
+            .map(|&(id, cond_count)| ReserveCard { id: CardId(id), cond_count })
             .collect();
         let mut duel = started(catalog, setup, 1);
         to_main(catalog, &mut duel, [0, 0]);
@@ -838,10 +852,7 @@ mod tests {
     }
 
     fn select(character: CardGuid) -> Operation {
-        Operation::SelectOnStage {
-            character,
-            dice: Vec::new(),
-        }
+        Operation::SelectOnStage { character, dice: Vec::new() }
     }
 
     fn removals(msgs: &[&Msg]) -> Vec<Vec<CardGuid>> {
@@ -1020,6 +1031,7 @@ mod tests {
             set_hp(&mut duel, character, 0);
             duel.fresh_defeats.push(character);
         }
+
         set_hp(&mut duel, lineup[0], 2);
         duel.take_log();
 
@@ -1036,10 +1048,7 @@ mod tests {
     fn a_pass_brings_both_sides_reserves_the_fallen_side_first() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
-        setup.seats[0].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 3,
-        }];
+        setup.seats[0].reserve = vec![ReserveCard { id: CardId(1701), cond_count: 3 }];
         let mut duel = against_a_reserve(&catalog, setup, &[(1701, 2)]);
         let fallen = duel.field(Controller::B).characters[1];
         set_hp(&mut duel, fallen, 0);
@@ -1064,10 +1073,7 @@ mod tests {
     fn a_reserve_card_joins_just_before_a_later_slot_active() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
-        setup.seats[1].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 2,
-        }];
+        setup.seats[1].reserve = vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
         let mut duel = started(&catalog, setup, 1);
         to_main(&catalog, &mut duel, [0, 1]);
         let lineup = duel.field(Controller::B).characters.clone();
@@ -1107,6 +1113,7 @@ mod tests {
             set_hp(&mut duel, character, 0);
             duel.fresh_defeats.push(character);
         }
+
         set_hp(&mut duel, lineup[0], 2);
 
         let packs = duel
@@ -1149,10 +1156,7 @@ mod tests {
         let kinds: Vec<&str> = msgs(&log)
             .into_iter()
             .filter_map(|msg| match msg {
-                Msg::AddCards {
-                    zone: Zone::Character,
-                    ..
-                } => Some("character"),
+                Msg::AddCards { zone: Zone::Character, .. } => Some("character"),
                 Msg::ModifyAdd { .. } => Some("status"),
                 Msg::WaitingListChange { .. } => Some("waiting"),
                 _ => None,
@@ -1211,14 +1215,13 @@ mod tests {
             character_statuses: vec![CardId(GUARD)],
             ..DuelMode::default()
         };
+
         let mut duel = against_a_reserve(&catalog, setup, &[(1701, 2)]);
         let fallen = duel.active(Controller::B).unwrap();
         set_hp(&mut duel, fallen, 0);
         duel.fresh_defeats.push(fallen);
 
-        let place = Place::Status {
-            on: Target::ActiveOrChosen,
-        };
+        let place = Place::Status { on: Target::ActiveOrChosen };
         create(&mut duel, &catalog, Controller::B, HITTING, place);
         duel.hand_turn(&catalog);
         let picked = duel.field(Controller::B).characters[1];
@@ -1235,6 +1238,7 @@ mod tests {
                 .map(|card| duel.card(*card).unwrap().id)
                 .collect()
         };
+
         assert_eq!(held(characters[1]), [CardId(GUARD)]);
         assert_eq!(held(picked), [CardId(GUARD), CardId(HITTING)]);
         assert!(duel.chosen_statuses.is_empty());
@@ -1253,10 +1257,7 @@ mod tests {
             .unwrap();
         assert!(duel.outcome().is_none());
         let joined = duel.field(Controller::B).characters[3];
-        let select = Operation::SelectOnStage {
-            character: joined,
-            dice: Vec::new(),
-        };
+        let select = Operation::SelectOnStage { character: joined, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, select, T0).unwrap();
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
@@ -1280,6 +1281,7 @@ mod tests {
         for character in duel.field(Controller::A).characters.clone() {
             set_hp(&mut duel, character, u32::from(character == a));
         }
+
         set_hp(&mut duel, b, 1);
         let hit = |source, target| {
             Action::Damage(Damage {
@@ -1321,10 +1323,12 @@ mod tests {
             character: duel.field(Controller::A).characters[1],
             dice: vec![0],
         };
+
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
         for side in Controller::ALL {
             let characters = duel.field(side).characters.clone();
             let active = duel.active(side).unwrap();
+
             for character in characters {
                 set_hp(&mut duel, character, u32::from(character == active));
             }
@@ -1404,18 +1408,12 @@ mod tests {
         let aura = &mut duel.character_mut(target).unwrap().aura;
         aura.apply(Element::Cryo, catalog.reactions(), &[101]);
 
-        let attack = Operation::Attack {
-            skill: SkillId(13011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(13011), dice: vec![0, 1, 2] };
         let physical = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
         give_omni(&mut duel, Controller::B, 8);
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
             .unwrap();
-        let elemental = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         let packs = duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
 
         assert!(
@@ -1429,6 +1427,7 @@ mod tests {
                 .position(|msg| wanted(msg))
                 .expect("every ordered message is sent")
         };
+
         let reaction_hit = position(
             &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(101)),
         );
@@ -1459,11 +1458,9 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
-        let elemental = Operation::Attack {
-            skill: SkillId(13012),
-            dice: vec![0, 1, 2],
-        };
+        let elemental = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
         duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
         duel.apply(&catalog, Controller::A, Operation::Surrender, T0)
             .unwrap();

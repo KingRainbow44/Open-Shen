@@ -1,5 +1,3 @@
-//! Official `notifyDungeonData`, `notifyReviseLevel` and `relaxTimeRestriction`.
-
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DungeonDataNotify, DungeonDataType, DungeonReviseLevelNotify};
 use open_shen_types::{Retcode, Uid};
@@ -13,7 +11,9 @@ use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms, schedule_time_limit};
 use crate::points::notify_way_points;
 
-/// A base `DungeonDataType` as a map key; 7.2 has no such enum, so its 3.4 numbers are assumed.
+/// A base `DungeonDataType` as a map key.
+///
+/// 7.2 has no such enum, so its 3.4 numbers are assumed.
 pub(crate) const fn data_key(kind: DungeonDataType) -> u32 {
     kind.0 as u32
 }
@@ -25,14 +25,16 @@ fn data_notify(kind: DungeonDataType, value: u32) -> DungeonDataNotify {
     }
 }
 
-/// Official `notifySceneAndHostData` ends with the dungeon's data, before `EnterSceneDoneRsp`.
+/// The dungeon's data goes last in the scene init, before `EnterSceneDoneRsp`.
 pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
     };
+
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let end = end_time(instance);
     let data = dungeon_data(instance);
 
@@ -40,11 +42,14 @@ pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFini
     if let Some(end) = end {
         send(world, me.clone(), end);
     }
+
     notify_way_points(world, scene, finished.uid);
     send(world, me, data);
 }
 
-/// Official `DungeonCondInTime::notifyDungeonData` in scene seconds; 7.2 divides level ms by 1000.
+/// The end time in scene seconds.
+///
+/// 7.2 divides level ms by 1000.
 fn end_time(instance: &DungeonScene) -> Option<DungeonDataNotify> {
     let started_s = instance.started_ms? / 1000;
     let limit = instance.pass.time_limit()?;
@@ -55,12 +60,15 @@ fn end_time(instance: &DungeonScene) -> Option<DungeonDataNotify> {
     Some(data_notify(DungeonDataType::DUNGEON_DATA_END_TIME, end))
 }
 
-/// Official sends it even when empty; only a foggy maze counts kills.
+/// Sent even when empty.
+///
+/// Only a foggy maze counts kills.
 fn dungeon_data(instance: &DungeonScene) -> DungeonDataNotify {
     let mut notify = DungeonDataNotify {
         dungeon_data_map: instance.level_config_ids.clone(),
         ..DungeonDataNotify::default()
     };
+
     if instance.def.play == PlayType::FoggyMaze {
         let key = data_key(DungeonDataType::DUNGEON_DATA_MONSTER_DIE_COUNT);
         notify.dungeon_data_map.insert(key, instance.kills);
@@ -69,22 +77,17 @@ fn dungeon_data(instance: &DungeonScene) -> DungeonDataNotify {
     notify
 }
 
-/// Official `notifyEndTime` to every player in the scene; nothing before the run starts.
+/// Tells every player in the scene the end time.
+///
+/// Nothing before the run starts.
 pub(crate) fn notify_end_time(world: &mut World, scene: Entity) {
     let Some(end) = world.get::<DungeonScene>(scene).and_then(end_time) else {
         return;
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        end,
-    );
+    send(world, Recipient::Scene { scene, except: None }, end);
 }
 
-/// Official `onMonsterDie`'s count for a foggy maze, to every player in the scene.
+/// Tells every player in the scene a foggy maze's kill count.
 pub(crate) fn notify_kills(world: &mut World, scene: Entity) {
     let Some(kills) = world
         .get::<DungeonScene>(scene)
@@ -93,21 +96,15 @@ pub(crate) fn notify_kills(world: &mut World, scene: Entity) {
         return;
     };
     let notify = data_notify(DungeonDataType::DUNGEON_DATA_MONSTER_DIE_COUNT, kills);
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// Official `onPlayerPostEnterScene`.
+/// Sends the scene's revise level to a player who just entered.
 pub(crate) fn notify_revise_level(world: &mut World, scene: Entity, uid: Uid) {
     let Some(instance) = world.get::<DungeonScene>(scene) else {
         return;
     };
+
     let revise_level = world
         .get::<SceneReviseLevel>(scene)
         .map_or(0, |revise| revise.0);
@@ -121,16 +118,17 @@ pub(crate) fn notify_revise_level(world: &mut World, scene: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `AbilityComp::getDungeonReviseLevel`: one past the revise, lifted if dynamic level.
+/// One past the revise, lifted if dynamic level.
 fn scene_level(world: &World, scene: Entity, revise_level: u32) -> u32 {
     let level = revise_level.saturating_add(1);
     let Some(created) = world.get::<DungeonWorldLevel>(scene) else {
         return level;
     };
+
     adjust_monster_level(&world.resource::<GameData>().0, created.0, level)
 }
 
-/// Official `useItemAddDungeonCondTime`: `play_type` 0 takes any run, 0 seconds changes nothing.
+/// `play_type` 0 takes any run, 0 seconds changes nothing.
 pub fn relax_time(
     world: &mut World,
     player: Entity,
@@ -146,6 +144,7 @@ pub fn relax_time(
     if play_type != 0 && play_type != instance.def.play.code() {
         return Err(DungeonError::Refused(id, Retcode::FAIL));
     }
+
     if seconds == 0 || !instance.pass.relax(seconds) {
         return Ok(());
     }
@@ -158,6 +157,7 @@ pub fn relax_time(
         }
         schedule_time_limit(world, scene, limit, now_ms.saturating_sub(started_ms));
     }
+
     notify_end_time(world, scene);
 
     Ok(())
@@ -176,9 +176,12 @@ mod tests {
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
 
     use super::*;
-    use crate::enter::{RestartReason, restart};
-    use crate::settle::{DungeonOutcome, FailReason};
-    use crate::testing::*;
+    use crate::{
+        EnterPlan,
+        enter::{RestartReason, restart},
+        settle::{DungeonOutcome, FailReason},
+        testing::*,
+    };
 
     const END_TIME: u32 = 1;
     const MONSTER_DIE_COUNT: u32 = 2;
@@ -207,12 +210,13 @@ mod tests {
         WayPoints,
     }
 
-    /// The dungeon packets of `uid`'s scene init, in send order; earlier packets are dropped.
+    /// The dungeon packets of `uid`'s scene init in send order, dropping earlier ones.
     fn init_packets(harness: &mut Harness, uid: Uid) -> Vec<Init> {
         harness.world.resource_mut::<Outbox>().take();
         harness.init_scene(uid);
 
         let sent = harness.world.resource_mut::<Outbox>().take();
+
         sent.into_iter()
             .filter_map(|entry| match entry.packet.kind() {
                 DungeonWayPointNotify::KIND => Some(Init::WayPoints),
@@ -225,7 +229,7 @@ mod tests {
     }
 
     fn enter_alone(harness: &mut Harness, dungeon_id: DungeonId) {
-        let plan = crate::EnterPlan {
+        let plan = EnterPlan {
             dungeon_id,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
             arrival: None,
@@ -285,9 +289,7 @@ mod tests {
         harness.advance(Duration::from_secs(5));
         maps(&mut harness);
         let player = harness.player(OWNER);
-        let dest = TransferDest::Born {
-            scene_id: DUNGEON_SCENE,
-        };
+        let dest = TransferDest::Born { scene_id: DUNGEON_SCENE };
 
         begin_transfer(&mut harness.world, player, dest, TransferReason::Gm).unwrap();
         harness.settle();
@@ -316,10 +318,7 @@ mod tests {
         kill_monster(&mut harness.world, slime, Some(OWNER));
         harness.settle();
 
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
+        let to = Recipient::Scene { scene, except: None };
         let count = BTreeMap::from([(MONSTER_DIE_COUNT, 1)]);
         assert_eq!(maps(&mut harness), [(to, count)]);
     }
@@ -351,6 +350,7 @@ mod tests {
             scene_level: 47,
             ..DungeonReviseLevelNotify::default()
         };
+
         assert_eq!(sent, [(Recipient::Player(OWNER), notify)]);
     }
 

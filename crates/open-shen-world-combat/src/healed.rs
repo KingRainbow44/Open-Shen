@@ -1,4 +1,4 @@
-//! Official `notifyClientBeingHealed`: the heal numbers the target's viewers draw.
+//! The heal numbers the target's viewers draw.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
@@ -32,7 +32,9 @@ pub fn being_healed_entry(
     }
 }
 
-/// Sent `TO_ALL` about `target`; official logs a caster with no id and sends `source_id` 0.
+/// Tells the viewers of `target` about a heal.
+///
+/// A caster with no entity id goes out as `source_id` 0.
 pub fn notify_being_healed(
     world: &mut World,
     source: Option<Entity>,
@@ -44,6 +46,7 @@ pub fn notify_being_healed(
     let Some(target_id) = world.get::<InScene>(target).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let viewers = viewers_of(world, target);
     if viewers.is_empty() {
         return;
@@ -58,6 +61,7 @@ pub fn notify_being_healed(
         )],
         ..CombatInvocationsNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -97,13 +101,13 @@ mod tests {
             (healed.source_id, healed.target_id),
             (source.raw(), target.raw())
         );
+
         healed
     }
 
     #[test]
     fn a_heal_without_debt_reports_what_it_asked_and_what_hp_took() {
         let healed = entry_for(100.0, 0.0, 500.0);
-
         assert_eq!(
             (healed.heal_amount, healed.real_heal_amount),
             (100.0, 100.0)
@@ -113,21 +117,18 @@ mod tests {
     #[test]
     fn a_heal_paying_a_debt_counts_the_repayment_as_real() {
         let healed = entry_for(100.0, 30.0, 950.0);
-
         assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 80.0));
     }
 
     #[test]
     fn an_overheal_reports_only_the_missing_hp_as_real() {
         let healed = entry_for(100.0, 0.0, 960.0);
-
         assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 40.0));
     }
 
     #[test]
     fn a_caster_with_no_id_is_source_zero() {
         let target = id(EntityCategory::Monster, 1);
-
         let entry = being_healed_entry(None, target, 10.0, 10.0, "");
 
         assert_eq!(healed(&entry).source_id, 0);
@@ -136,7 +137,6 @@ mod tests {
     #[test]
     fn the_heal_tag_fills_the_entrys_tag() {
         let target = id(EntityCategory::Avatar, 1);
-
         let entry = being_healed_entry(None, target, 10.0, 10.0, "Clorinde_ElementalArt_Heal");
 
         assert_eq!(healed(&entry).heal_tag, "Clorinde_ElementalArt_Heal");

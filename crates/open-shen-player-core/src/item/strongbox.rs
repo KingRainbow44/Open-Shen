@@ -15,11 +15,11 @@ use super::{ActionReason, Reliquary, check_equipment_cost, grant, pay, roll_drop
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::{is_open, level};
 
-/// Official `OPEN_STATE_RELIQUARY_DECOMPOSE`, adventure rank 45 in 7.2.
+/// Adventure rank 45 in 7.2.
 const OPEN_STATE_STRONGBOX: OpenStateId = OpenStateId(1600);
 const REASON: ActionReasonType = ActionReasonType::RELIQUARY_DECOMPOSE;
 
-/// Official `processReliquaryDecomposeReq`; a refusal takes nothing and lists no guid.
+/// A refusal takes nothing and lists no guid.
 pub(crate) fn on_reliquary_decompose(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -29,7 +29,6 @@ pub(crate) fn on_reliquary_decompose(
         Ok(made) => (Retcode::SUCC, made),
         Err(retcode) => (retcode, Vec::new()),
     };
-
     ReliquaryDecomposeRsp {
         retcode: retcode.0,
         guid_list,
@@ -56,7 +55,8 @@ fn decompose(
     for &guid in &guids {
         check_piece(world, &data, player, guid, recipe)?;
     }
-    // Official `checkSubItemBatch` keeps 691 for a locked piece but answers -1 for a worn one.
+
+    // A locked piece keeps 691 but a worn one answers -1.
     let paid = check_equipment_cost(world, player, &guids, REASON).map_err(|retcode| {
         if retcode == Retcode::EQUIP_HAS_BEEN_WEARED {
             Retcode::FAIL
@@ -77,10 +77,11 @@ fn decompose(
         .map(|guid| guid.0)
         .collect();
     made_guids.sort_unstable();
+
     Ok(made_guids)
 }
 
-/// Official's `FAIL` cases: no target, not the recipe's count per target, a guid named twice.
+/// The `FAIL` cases: no target, not the recipe's count per target, a guid named twice.
 fn requested_guids(
     req: &ReliquaryDecomposeReq,
     recipe: &ReliquaryDecomposeRow,
@@ -89,6 +90,7 @@ fn requested_guids(
     if req.target_count == 0 || needed != u32::try_from(req.guid_list.len()).ok() {
         return Err(Retcode::FAIL);
     }
+
     let distinct: BTreeSet<u64> = req.guid_list.iter().copied().collect();
     if distinct.len() != req.guid_list.len() {
         return Err(Retcode::FAIL);
@@ -119,7 +121,7 @@ fn check_piece(
     Ok(())
 }
 
-/// Official refuses a roll that is not all artifacts, or at least as many pieces as were taken.
+/// A roll that is not all artifacts, or has fewer pieces than were taken, is refused.
 fn roll_made(
     world: &mut World,
     data: &ResourcePack,
@@ -146,6 +148,7 @@ fn roll_made(
         );
         return Err(Retcode::FAIL);
     }
+
     let pieces = made
         .iter()
         .fold(0, |sum: u32, line| sum.saturating_add(line.count));
@@ -176,6 +179,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         open_state::set(&mut harness.world, player, OPEN_STATE_STRONGBOX, 1);
+
         harness
     }
 
@@ -190,6 +194,7 @@ mod tests {
             .collect();
         harness.settle();
         harness.sent();
+
         guids
     }
 
@@ -360,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn a_worn_artifact_fails_as_official_check_sub_item_batch() {
+    fn a_worn_artifact_fails_the_batch_check() {
         let mut harness = open_harness();
         let guids = artifacts(&mut harness, 3);
         let worn = harness

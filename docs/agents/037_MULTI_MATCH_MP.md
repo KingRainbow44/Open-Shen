@@ -1035,7 +1035,7 @@ Unit tests:
 - `a_chess_dungeon_matches_two_players_and_any_other_four` (`MatchSizes` from dungeon rows)
 - `match_rows_size_the_mp_play_and_general_pools_and_only_a_general_needs_its_row`
 - `a_general_min_below_one_forms_at_one_and_above_the_max_forms_at_the_max`
-- `a_general_row_without_a_confirm_time_confirms_at_once_as_official`
+- `a_general_row_without_a_confirm_time_confirms_at_once`
 - `mp_play_and_general_pools_open_and_the_card_game_stays_closed`
 - `a_general_team_confirms_once_its_minimum_waits_below_the_maximum`
 - `a_general_match_row_reads_the_3_4_names_once_the_name_map_renames_them`
@@ -1424,7 +1424,7 @@ each proves:
     sub type row is enabled and whose `limitLevel` reaches the row's `minLevel` gets the rule;
     `MatchService` hands it to that dungeon's pool, whose comparator already ran it. The 7.2 boss
     domains (limit level 50 and up) match by it at adventure rank 55 and a 5 s wait. Tests
-    `an_enabled_sub_type_rule_applies_from_its_min_level_as_official` and
+    `an_enabled_sub_type_rule_applies_from_its_min_level` and
     `a_disabled_missing_or_none_sub_type_rule_leaves_the_dungeon_on_world_level` seen failing on
     a `todo!()` stub first; the row parse test was written with the row; the real-pack test
     checks a boss domain's rule.

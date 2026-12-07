@@ -10,7 +10,9 @@ use crate::exec_state::{ABYSS_WAR_STARTED, AbyssWar, AbyssWarMap, ExecState, set
 use crate::notify::{audience, uid};
 use crate::tables;
 
-/// The 7.2 map asks only for a level not running; agent: any listed level runs, finished or not.
+/// The 7.2 map asks only for a level not running.
+///
+/// Any listed level runs, finished or not.
 pub(crate) fn on_start_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -34,7 +36,9 @@ pub(crate) fn on_start_level(
 /// What the 7.2 in-level watcher sends once the avatar has stayed outside every region for 5 s.
 const NO_LIMIT_REGION: u32 = 0;
 
-/// The 7.2 map sends a running level's region; agent: any region a level row names starts.
+/// The 7.2 map sends a running level's region.
+///
+/// Any region a level row names starts.
 pub(crate) fn on_set_limit_region(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -139,7 +143,9 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     }
 }
 
-/// After any Abyss war write or exec; the login burst carries a write made during its refresh.
+/// After any Abyss war write or exec.
+///
+/// The login burst carries a write made during its refresh.
 pub(crate) fn notify_changed(world: &mut World, player: Entity) {
     if let Some(to) = audience(world, player) {
         send_states(world, player, to);
@@ -165,20 +171,14 @@ mod tests {
 
     fn start(harness: &mut Harness, level_id: u32) {
         let ctx = harness.ctx();
-        let req = wire::QuestAbyssWarStartLevelReq {
-            level_id,
-            ..Default::default()
-        };
+        let req = wire::QuestAbyssWarStartLevelReq { level_id, ..Default::default() };
         on_start_level(&mut harness.world, &ctx, req);
         harness.settle();
     }
 
     fn set_region(harness: &mut Harness, limit_region_id: u32) {
         let ctx = harness.ctx();
-        let req = wire::QuestAbyssWarSetLimitRegionReq {
-            limit_region_id,
-            ..Default::default()
-        };
+        let req = wire::QuestAbyssWarSetLimitRegionReq { limit_region_id, ..Default::default() };
         on_set_limit_region(&mut harness.world, &ctx, req);
         harness.settle();
     }
@@ -200,11 +200,7 @@ mod tests {
     }
 
     fn level(level_id: u32, state: wire::QuestAbyssWarLevelStatus) -> wire::QuestAbyssWarLevelInfo {
-        wire::QuestAbyssWarLevelInfo {
-            level_id,
-            state,
-            ..Default::default()
-        }
+        wire::QuestAbyssWarLevelInfo { level_id, state, ..Default::default() }
     }
 
     #[test]
@@ -215,6 +211,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.sent();
 
         start(&mut harness, ABYSS_LEVEL);
@@ -252,6 +249,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.sent();
 
         set_region(&mut harness, ABYSS_REGION);
@@ -266,6 +264,7 @@ mod tests {
             state: start,
             ..Default::default()
         };
+
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].limit_region_info_list, [region]);
     }
@@ -315,6 +314,7 @@ mod tests {
             state: to_be_started,
             ..Default::default()
         };
+
         assert_eq!(notify.limit_region_info_list, [region]);
     }
 

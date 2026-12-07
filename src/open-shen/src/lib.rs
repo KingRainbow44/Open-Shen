@@ -79,6 +79,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    use open_shen_ecs::prelude::PLUGIN_API;
     use open_shen_transport::ServiceKind;
     use toml::Table;
 
@@ -124,6 +125,7 @@ mod tests {
             if !servers.join(&name).join("src/lib.rs").exists() {
                 continue;
             }
+
             found += 1;
             let feature = kind.label();
             assert!(
@@ -135,6 +137,7 @@ mod tests {
                 "all-servers: {feature}"
             );
         }
+
         assert!(found > 0, "no server library found beside the facade");
     }
 
@@ -156,6 +159,7 @@ mod tests {
             let Some(provider) = name.strip_prefix(SCRIPT_CRATE_PREFIX) else {
                 continue;
             };
+
             let feature = format!("script-{provider}");
             let needs = listed(&features, &feature);
             for wanted in ["world-group", provider, &format!("dep:{name}")] {
@@ -164,6 +168,7 @@ mod tests {
                     "{feature}: {wanted}"
                 );
             }
+
             assert!(all_scripts.contains(&feature), "all-scripts: {feature}");
         }
     }
@@ -171,7 +176,7 @@ mod tests {
     #[test]
     fn changelog_names_the_current_plugin_api() {
         let changelog = include_str!("../CHANGELOG.md");
-        let current = format!("(plugin API {})", open_shen_ecs::prelude::PLUGIN_API);
+        let current = format!("(plugin API {})", PLUGIN_API);
         assert!(
             changelog.contains(&current),
             "CHANGELOG.md has no {current} line"

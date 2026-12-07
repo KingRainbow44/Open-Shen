@@ -11,19 +11,9 @@ mod tests {
 
     #[test]
     fn a_send_mail_op_encoding_matches_the_golden_bytes() {
-        let item = ItemCount {
-            item: 201,
-            count: 2,
-            ..ItemCount::default()
-        };
-        let attachment = MailAttachment {
-            item: Some(item),
-            ..MailAttachment::default()
-        };
-        let text = MailText {
-            title: "Hi".to_owned(),
-            ..MailText::default()
-        };
+        let item = ItemCount { item: 201, count: 2, ..ItemCount::default() };
+        let attachment = MailAttachment { item: Some(item), ..MailAttachment::default() };
+        let text = MailText { title: "Hi".to_owned(), ..MailText::default() };
         let mail = MailBody {
             content: Some(mail_body::Content::Text(text)),
             items: vec![attachment],
@@ -31,14 +21,13 @@ mod tests {
             importance: MailImportance::STARRED,
             ..MailBody::default()
         };
-        let send = SendMail {
-            mail: Some(mail),
-            ..SendMail::default()
-        };
+
+        let send = SendMail { mail: Some(mail), ..SendMail::default() };
         let op = OfflineOp {
             op: Some(offline_op::Op::SendMail(send)),
             ..OfflineOp::default()
         };
+
         let golden = [
             0x22, 0x15, 0x0A, 0x13, 0x12, 0x04, 0x0A, 0x02, b'H', b'i', 0x1A, 0x07, 0x0A, 0x05,
             0x08, 0xC9, 0x01, 0x10, 0x02, 0x20, 0x07, 0x28, 0x02,
@@ -71,15 +60,13 @@ mod tests {
 
     #[test]
     fn a_versioned_mp_status_update_encoding_matches_the_golden_bytes() {
-        let listing = MpListingBin {
-            uid: 5,
-            ..MpListingBin::default()
-        };
+        let listing = MpListingBin { uid: 5, ..MpListingBin::default() };
         let update = UpdateMpStatusNotify {
             listing: Some(listing),
             version: Some(mp_status_version()),
             ..UpdateMpStatusNotify::default()
         };
+
         let golden = [
             0x0A, 0x02, 0x08, 0x05, 0x12, 0x0B, 0x09, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x10, 0x02,
@@ -115,10 +102,7 @@ mod tests {
 
     #[test]
     fn a_gcg_push_encoding_matches_the_golden_bytes() {
-        let answer = GcgOperationAnswer {
-            op_seq: 2,
-            ..GcgOperationAnswer::default()
-        };
+        let answer = GcgOperationAnswer { op_seq: 2, ..GcgOperationAnswer::default() };
         let push = GcgPushNotify {
             uid: 7,
             duel_id: 3,
@@ -126,6 +110,7 @@ mod tests {
             answer: Some(answer),
             ..GcgPushNotify::default()
         };
+
         let golden = [
             0x08, 0x07, 0x10, 0x03, 0x1A, 0x07, 0x08, 0xD4, 0x04, 0x12, 0x02, 0x10, 0x01, 0x22,
             0x02, 0x08, 0x02,
@@ -144,16 +129,19 @@ mod tests {
             request: Some(payload(597, &[])),
             ..GcgOperateNotify::default()
         };
+
         let ask = GcgAskDuelRsp {
             duel: Some(payload(561, &[])),
             ..GcgAskDuelRsp::default()
         };
+
         let create = CreateGcgDuelRsp {
             duel_id: 1,
             verify_code: 9,
             brief: Some(payload(581, &[0x10, 0x01])),
             ..CreateGcgDuelRsp::default()
         };
+
         let operate_golden = [
             0x08, 0x01, 0x10, 0x09, 0x18, 0x07, 0x22, 0x03, 0x08, 0xD5, 0x04,
         ];
@@ -185,15 +173,14 @@ mod tests {
             list: vec![11, 12],
             ..GcgPickCallReq::default()
         };
-        let reply = GcgPickCallRsp {
-            list: vec![11],
-            ..GcgPickCallRsp::default()
-        };
+
+        let reply = GcgPickCallRsp { list: vec![11], ..GcgPickCallRsp::default() };
         let ended = GcgPushNotify {
             uid: 7,
             pick_ended: true,
             ..GcgPushNotify::default()
         };
+
         let call_golden = [0x08, 0x03, 0x10, 0x07, 0x18, 0x02, 0x22, 0x02, 0x0B, 0x0C];
         let reply_golden = [0x12, 0x01, 0x0B];
         let ended_golden = [0x08, 0x07, 0x28, 0x01];
@@ -208,10 +195,7 @@ mod tests {
 
     #[test]
     fn a_gcg_settle_op_encoding_matches_the_golden_bytes() {
-        let stats = GcgDuelStats {
-            damage_taken: 3,
-            ..GcgDuelStats::default()
-        };
+        let stats = GcgDuelStats { damage_taken: 3, ..GcgDuelStats::default() };
         let settle = GcgSettle {
             duel_id: 1,
             is_win: true,
@@ -219,10 +203,12 @@ mod tests {
             stats: Some(stats),
             ..GcgSettle::default()
         };
+
         let op = OfflineOp {
             op: Some(offline_op::Op::GcgSettle(settle)),
             ..OfflineOp::default()
         };
+
         let golden = [
             0x12, 0x0A, 0x08, 0x01, 0x28, 0x01, 0x30, 0x01, 0x4A, 0x02, 0x18, 0x03,
         ];

@@ -1,4 +1,4 @@
-//! Official `InstableSprayActivity` and its gallery's state: stages, the entry, rounds and settle.
+//! Instable spray activity and its gallery's run state.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,7 +55,7 @@ pub struct InstableSprayMember {
     pub in_dungeon_guid: Guid,
 }
 
-/// Official `InstableSprayDungeonContext`.
+/// An instable spray run: its stage, difficulty, team, round and scores.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayRun {
     pub stage_id: u32,
@@ -76,7 +76,7 @@ impl InstableSprayRun {
     }
 }
 
-/// Official `BuffInfo`, in scene ms; 0 until a roll sets it.
+/// The buff info, in scene ms, 0 until a roll sets it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffTime {
     pub buff_id: u32,
@@ -84,7 +84,7 @@ pub struct InstableSprayBuffTime {
     pub max_ms: u64,
 }
 
-/// Official `InstableSprayGallery`'s cached params and score, on the gallery.
+/// The gallery's cached params and score, on the gallery.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct InstableSprayLevel {
     pub level_id: u32,
@@ -100,7 +100,7 @@ impl InstableSprayLevel {
         self.score.saturating_add(self.prev_score)
     }
 
-    /// Official `updatePlayerScore`'s kill: the shown score, `None` for an unscored monster.
+    /// A kill: the shown score, `None` for an unscored monster.
     pub fn add_kill(&mut self, param: &[String], monster_id: u32) -> Option<u32> {
         let (score, _) = kill_score(param, self.score_ratio, monster_id)?;
         if score == 0 {
@@ -108,14 +108,16 @@ impl InstableSprayLevel {
         }
 
         self.score = self.score.saturating_add(score);
+
         Some(self.shown_score())
     }
 
-    /// Official `updateBuff`: only a buff of the last roll the level lists; false otherwise.
+    /// True only for a buff of the last roll the level lists.
     pub fn update_buff(&mut self, rolled: &[u32], buff_id: u32, time_s: u32, now_ms: u64) -> bool {
         if !rolled.contains(&buff_id) {
             return false;
         }
+
         let Some(buff) = self.buffs.iter_mut().find(|buff| buff.buff_id == buff_id) else {
             return false;
         };
@@ -123,6 +125,7 @@ impl InstableSprayLevel {
         let time_ms = u64::from(time_s) * 1000;
         buff.end_ms = now_ms.saturating_add(time_ms);
         buff.max_ms = time_ms;
+
         true
     }
 }
@@ -134,7 +137,7 @@ pub enum RoundEnd {
     Next(InstableSprayLevelFinishNotify),
 }
 
-/// Official `onPreStart`: a closed record of every stage.
+/// A closed record of every stage.
 fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let stage = |row: &InstableSprayStageRow| InstableSprayStageBin {
@@ -158,7 +161,9 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     open_due_stages(world, player, activity);
 }
 
-/// Official `onLogin`'s recall; not official, a record saved before its stages gets them.
+/// The login recall.
+///
+/// A record saved before its stages gets them.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let recalled = mirror::remove_kind(world, player, SnapshotKind::INSTABLE_SPRAY);
     if recalled > 0 {
@@ -174,6 +179,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
             }
         }
     }
+
     open_due_stages(world, player, activity);
 }
 
@@ -183,11 +189,12 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `execAction` for `OPEN_INSTABLE_SPRAY_STAGE`: a closed stage of the record opens.
+/// `OPEN_INSTABLE_SPRAY_STAGE`: a closed stage of the record opens.
 pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId, stage: u32) {
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return;
     };
+
     let mut records = detail.stages.iter_mut();
     let Some(record) = records.find(|record| record.stage_id == stage && !record.is_open) else {
         return debug!("instable spray stage {stage} is missing or open, not opened");
@@ -198,11 +205,12 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// The stages due by their exec day or `openDay`; true when one opened.
+/// The stages due by their exec day or `openDay`, true when one opened.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return false;
     };
+
     let schedule = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
@@ -219,18 +227,21 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
         let Some(row) = rows.get(record.stage_id) else {
             continue;
         };
+
         if day >= open_day(execs, row) {
             record.is_open = true;
             opened = true;
         }
     }
+
     if opened {
         write_detail(world, player, activity, &detail);
     }
+
     opened
 }
 
-/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`; without one its `openDay`.
+/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`, else its `openDay`.
 fn open_day(execs: &[ActivityDayExec], stage: &InstableSprayStageRow) -> u32 {
     let opens_stage = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());
@@ -244,7 +255,7 @@ fn open_day(execs: &[ActivityDayExec], stage: &InstableSprayStageRow) -> u32 {
         .unwrap_or(stage.open_day)
 }
 
-/// Official `checkCondIsMeet`'s `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE`.
+/// The `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE` cond.
 fn cond(
     world: &World,
     player: Entity,
@@ -255,12 +266,12 @@ fn cond(
     if item.cond_type != finish_any {
         return None;
     }
+
     let detail = read_detail::<InstableSprayDetailBin>(world, player, activity).unwrap_or_default();
 
     Some(detail.stages.iter().any(|stage| stage.is_finished))
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<InstableSprayDetailBin>(world, player, activity)?;
     let avatar = |avatar: &InstableSprayAvatarBin| InstableSprayAvatarInfo {
@@ -268,10 +279,12 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_trial: avatar.is_trial,
         ..InstableSprayAvatarInfo::default()
     };
+
     let team = |team: &InstableSprayTeamBin| InstableSprayTeamInfo {
         avatar_info_list: team.avatars.iter().map(avatar).collect(),
         ..InstableSprayTeamInfo::default()
     };
+
     let stage = |stage: &InstableSprayStageBin| InstableSprayStageInfo {
         stage_id: stage.stage_id,
         max_score: stage.max_score,
@@ -286,7 +299,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `enterInstableSprayDungeon`'s checks once the seam saw an own, single world.
+/// The enter checks once the seam saw an own, single world.
 pub fn start_instable_spray(
     world: &World,
     player: Entity,
@@ -298,6 +311,7 @@ pub fn start_instable_spray(
     if picked.is_empty() || picked.len() > MAX_AVATARS {
         return Err(Retcode::FAIL);
     }
+
     let detail = read_detail::<InstableSprayDetailBin>(world, player, activity).unwrap_or_default();
     let mut records = detail.stages.iter();
     if !records.any(|record| record.stage_id == req.stage_id && record.is_open) {
@@ -307,6 +321,7 @@ pub fn start_instable_spray(
     let data = world.resource::<GameData>().0.clone();
     let avatars: Vec<InstableSprayMember> = picked.iter().map(member_of).collect();
     check_no_repeats(&data, &avatars, &formal_avatars(world, player))?;
+
     let tables = data.activity();
     let stage = tables.instable_spray_stages.get(req.stage_id);
     let stage = stage.ok_or(Retcode::FAIL)?;
@@ -319,6 +334,7 @@ pub fn start_instable_spray(
         let trial_id = u32::try_from(member.avatar_id).ok();
         !member.is_trial || trial_id.is_some_and(|id| first_level.trail_avatar_list.contains(&id))
     };
+
     if !avatars.iter().all(lent) {
         return Err(Retcode::FAIL);
     }
@@ -343,7 +359,7 @@ fn member_of(info: &InstableSprayAvatarInfo) -> InstableSprayMember {
     }
 }
 
-/// Official `checkHasDuplicatedAvatar`: a trial counts as its base avatar; unknown ones fail.
+/// A trial counts as its base avatar, and unknown ones fail.
 fn check_no_repeats(
     data: &ResourcePack,
     avatars: &[InstableSprayMember],
@@ -358,6 +374,7 @@ fn check_no_repeats(
                 .map(|trial| trial.avatar_id()),
             false => formal.get(&member.avatar_id).copied(),
         };
+
         let avatar_id = avatar_id.ok_or(Retcode::FAIL)?;
         if !seen.insert(avatar_id) {
             return Err(Retcode::FAIL);
@@ -367,18 +384,21 @@ fn check_no_repeats(
     Ok(())
 }
 
-/// Official `internalEnterDungeon` once entered: `recordSelectedTeamInfo` of round 0.
+/// Once entered: the selected team info of round 0.
 pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &InstableSprayRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::InstableSpray) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return;
     };
+
     let mut records = detail.stages.iter_mut();
     let Some(record) = records.find(|record| record.stage_id == run.stage_id) else {
         return;
     };
+
     let avatar = |member: &InstableSprayMember| InstableSprayAvatarBin {
         avatar_id: member.avatar_id,
         is_trial: member.is_trial,
@@ -389,22 +409,21 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &InstableSp
         avatars: run.avatars.iter().map(avatar).collect(),
         ..InstableSprayTeamBin::default()
     };
+
     record.teams = vec![team];
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 }
 
-/// Official `InstableSprayGallery::updateCacheParams` and `initBuffState` for the run's round.
+/// The cached params and buff state for the run's round.
 pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<InstableSprayLevel> {
     let tables = data.activity();
     let stage = tables.instable_spray_stages.get(run.stage_id)?;
     let level_id = *stage.level_id_list.get(usize::try_from(run.round).ok()?)?;
     let level = tables.instable_spray_levels.get(level_id)?;
     let difficulty = tables.instable_spray_difficulties.get(run.difficulty)?;
-    let buff = |&buff_id: &u32| InstableSprayBuffTime {
-        buff_id,
-        ..InstableSprayBuffTime::default()
-    };
+    let buff =
+        |&buff_id: &u32| InstableSprayBuffTime { buff_id, ..InstableSprayBuffTime::default() };
 
     Some(InstableSprayLevel {
         level_id,
@@ -415,12 +434,13 @@ pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<Instab
     })
 }
 
-/// Official `buffIdVecToAbilityGroupVec`: none at all when a level buff has no row.
+/// None at all when a level buff has no row.
 pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String> {
     let tables = data.activity();
     let Some(level) = tables.instable_spray_levels.get(level_id) else {
         return Vec::new();
     };
+
     let group = |buff_id: &u32| {
         let row = tables.instable_spray_buffs.get(*buff_id)?;
         Some(row.ability_group_name.clone())
@@ -434,7 +454,7 @@ pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Official `onStop` after a success or time up: the round's score kept, then settle or next.
+/// After a success or time up: the round's score kept, then settle or next.
 pub fn finish_round(
     data: &ResourcePack,
     run: &mut InstableSprayRun,
@@ -449,6 +469,7 @@ pub fn finish_round(
     };
 
     run.need_switch_team = true;
+
     Some(RoundEnd::Next(InstableSprayLevelFinishNotify {
         stage_id: run.stage_id,
         round: run.round,
@@ -458,7 +479,7 @@ pub fn finish_round(
     }))
 }
 
-/// Official `onPostEnterSceneEvent`: the round's level, the black screen skipped.
+/// The round's level, the black screen skipped.
 pub fn entry_notify(
     data: &ResourcePack,
     run: &InstableSprayRun,
@@ -476,7 +497,7 @@ pub fn entry_notify(
     })
 }
 
-/// Official `onDungeonSettle`, on any result: a success finishes the stage and moves the watcher.
+/// A dungeon settle, on any result: a success finishes the stage and moves the watcher.
 pub fn settle_dungeon(
     world: &mut World,
     player: Entity,
@@ -495,6 +516,7 @@ pub fn settle_dungeon(
         if is_new_record {
             record.max_score = total;
         }
+
         write_detail(world, player, activity, &detail);
 
         let kind = WatcherTriggerType::InstableSprayReachScore;
@@ -507,6 +529,7 @@ pub fn settle_dungeon(
         );
         update_conds(world, player);
     }
+
     send_info(world, player, activity);
 
     Some(SettleDetail::InstableSpraySettleInfo(
@@ -520,7 +543,7 @@ pub fn settle_dungeon(
     ))
 }
 
-/// Official `InstableSprayReachScoreWatcher`: `param[0]` the stage, `param[1]` the score.
+/// `param[0]` the stage, `param[1]` the score.
 fn reach_score_step(config: &WatcherConfig, &(stage_id, score): &(u32, u32)) -> Option<Step> {
     let reached =
         config.param(0) == Some(stage_id) && config.param(1).is_some_and(|target| score >= target);
@@ -597,12 +620,14 @@ mod tests {
             open_day,
             ..InstableSprayStageRow::default()
         };
+
         let exec = |open_day, stage: &str| ActivityDayExec {
             activity_id: INSTABLE_SPRAY,
             open_day,
             exec_type: OPEN_STAGE,
             param: vec![stage.to_owned()],
         };
+
         let execs = [exec(3, "1"), exec(2, "1"), exec(1, "x")];
 
         assert_eq!(open_day(&execs, &row(1, 5)), 2);
@@ -629,6 +654,7 @@ mod tests {
         else {
             panic!("no instable spray info in {infos:?}");
         };
+
         let listed: Vec<u32> = info
             .stage_info_list
             .iter()
@@ -643,10 +669,7 @@ mod tests {
         let player = harness.player;
         let guid = next_guid(&mut harness.world, player).unwrap();
         let lent = spawn_object(&mut harness.world, player, guid).unwrap();
-        let copy = MirrorAvatar {
-            kind: SnapshotKind::CRYSTAL_LINK,
-            source: Guid(1),
-        };
+        let copy = MirrorAvatar { kind: SnapshotKind::CRYSTAL_LINK, source: Guid(1) };
         harness.world.entity_mut(lent).insert(copy);
 
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
@@ -683,16 +706,15 @@ mod tests {
         let ActivityDungeon::InstableSpray(run) = started.context else {
             panic!("not an instable spray run");
         };
+
         assert_eq!(
             (run.stage_id, run.round, run.avatars.len()),
             (SPRAY_STAGE, 0, 2)
         );
 
         let five: Vec<_> = (0..5).map(|guid| member(guid, false)).collect();
-        let hard = InstableSprayEnterDungeonReq {
-            difficulty: 9,
-            ..enter_req(SPRAY_STAGE, &trials())
-        };
+        let hard =
+            InstableSprayEnterDungeonReq { difficulty: 9, ..enter_req(SPRAY_STAGE, &trials()) };
         for req in [
             enter_req(SPRAY_LATE_STAGE, &trials()),
             enter_req(SPRAY_STAGE, &[]),
@@ -725,6 +747,7 @@ mod tests {
             let req = enter_req(SPRAY_STAGE, avatars);
             start_instable_spray(&harness.world, harness.player, &req).map(|_| ())
         };
+
         let [first_trial, _] = MIST_TRIAL_TRIALS;
 
         assert_eq!(start(&[member(guid, false)]), Ok(()));
@@ -749,6 +772,7 @@ mod tests {
         assert_eq!(level.level_id, SPRAY_LEVELS[1]);
         assert_eq!((level.prev_score, level.score), (150, 0));
         assert_eq!(level.score_ratio, 2.0);
+
         let buffs: Vec<u32> = level.buffs.iter().map(|buff| buff.buff_id).collect();
         assert_eq!(buffs, [1, 9]);
         assert!(start_level(&data, &run(3, &[])).is_none());
@@ -788,7 +812,6 @@ mod tests {
     #[test]
     fn team_groups_need_every_buff_row() {
         let data = test_pack();
-
         assert_eq!(team_groups(&data, SPRAY_LEVELS[0]), SPRAY_GROUPS);
         assert!(team_groups(&data, SPRAY_LEVELS[1]).is_empty());
         assert!(team_groups(&data, 1).is_empty());
@@ -802,6 +825,7 @@ mod tests {
         let Some(RoundEnd::Next(next)) = finish_round(&data, &mut played, 40) else {
             panic!("the first round did not move on");
         };
+
         assert_eq!(
             (next.stage_id, next.round, next.level_id),
             (SPRAY_STAGE, 1, SPRAY_LEVELS[1])
@@ -840,6 +864,7 @@ mod tests {
             }],
             ..run(0, &[])
         };
+
         remember_entry(&mut harness.world, harness.player, &entered);
 
         let first = settle(&mut harness, &run(3, &[400, 400, 300]), true);
@@ -882,6 +907,7 @@ mod tests {
             cond_type: TypeName::Known(NewActivityCondType::FinishAnyInstableSprayChallengeStage),
             params: Vec::new(),
         };
+
         let met = |harness: &Harness| {
             cond(
                 &harness.world,

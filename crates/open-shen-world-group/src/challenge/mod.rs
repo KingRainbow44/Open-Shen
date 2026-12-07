@@ -1,4 +1,4 @@
-//! Group challenges: official `ChallengeComp`, its conditions, inputs and notifies.
+//! Group challenges: conditions, inputs and notifies.
 
 pub mod cond;
 pub(crate) mod count;
@@ -20,7 +20,7 @@ use open_shen_proto::game::{
     ChallengeDataNotify, ChallengeFinishType, DungeonChallengeBeginNotify,
     DungeonChallengeFinishNotify, StrengthenPointData,
 };
-use open_shen_resources::{AbilityState, ResourcePack};
+use open_shen_resources::{AbilityState, DungeonChallengeRow, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
@@ -42,7 +42,7 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberKind};
 
-/// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
+/// Every condition's `onTimer` runs this often.
 const TIMER_INTERVAL: Duration = Duration::from_millis(200);
 
 /// The script's challenge index, unique in its group.
@@ -53,7 +53,9 @@ pub struct ChallengeIndex(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ChallengeId(pub u32);
 
-/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...); world-dungeon puts it on.
+/// On a dungeon scene: the dungeon row's `type` (`DUNGEON_EFFIGY`, ...).
+///
+/// World-dungeon puts it on.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct SceneDungeonType(pub Arc<str>);
 
@@ -80,15 +82,21 @@ pub struct Challenge {
     /// 0 for a plain challenge, its own index on a father, the father's on a child.
     pub father_index: u32,
     pub conds: Vec<Cond>,
-    /// The padded script params; a child keeps them until its father starts it.
+    /// The padded script params.
+    ///
+    /// A child keeps them until its father starts it.
     pub params: Vec<u32>,
     /// `DungeonChallengeBeginNotify.param_list`.
     pub display: Vec<u32>,
-    /// Scene-clock begin; `None` until it starts.
+    /// Scene-clock begin.
+    ///
+    /// `None` until it starts.
     pub start_ms: Option<u64>,
-    /// `AttachChildChallenge`'s uid list; empty shows it to every viewer.
+    /// `AttachChildChallenge`'s uid list.
+    ///
+    /// Empty shows it to every viewer.
     pub uid_set: BTreeSet<Uid>,
-    /// Viewers it is shown to, kept in step with the group's view (official `PlayerSceneComp`).
+    /// Viewers it is shown to, kept in step with the group's view.
     pub viewers: BTreeSet<Uid>,
     pub trans_no: String,
     pub succ_points: u32,
@@ -118,7 +126,7 @@ impl Challenge {
     }
 }
 
-/// Official `ChallengeFinishReason`; `Script` finishes never set a record.
+/// `Script` finishes never set a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinishReason {
     None,
@@ -126,12 +134,12 @@ pub enum FinishReason {
     ExitView,
 }
 
-/// Official `PlayerLogBodyChallengeFinish_FinishType`, the stat reason of a finish.
+/// The stat reason of a finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinishStat {
     Succ,
     Fail,
-    /// `finishChallengeByClient` (`DungeonInterruptChallengeReq`), a fail with its event.
+    /// The client interrupts it (`DungeonInterruptChallengeReq`): a fail with its event.
     ClientInterrupt,
     Timeout,
     ExitSight,
@@ -159,7 +167,7 @@ pub struct ChallengeStarted {
 
 impl Event for ChallengeStarted {}
 
-/// Official `ChallengeFinishEvent`, for 050's pass conditions, quests and watchers.
+/// Feeds the pass conditions, quests and watchers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChallengeFinished {
     pub scene_id: SceneId,
@@ -169,7 +177,7 @@ pub struct ChallengeFinished {
     pub trans_no: String,
     pub result: ChallengeResult,
     pub time_cost_s: u32,
-    /// Official `checkAndGetChallengeLeftTime`, 0 when no condition keeps a time limit.
+    /// 0 when no condition keeps a time limit.
     pub left_time_s: u32,
     pub uids: Vec<Uid>,
 }
@@ -188,11 +196,15 @@ pub struct ChallengeSettle {
 /// One viewer's detail for its copy of `DungeonChallengeFinishNotify`.
 pub type ChallengeSettleFill = fn(&mut World, &ChallengeSettle, Uid) -> Option<FinishDetail>;
 
-/// Official `DungeonScene::challenge_settle_callback_`, which the game seam sets.
+/// Runs when a dungeon challenge settles.
+///
+/// The game seam sets it.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ChallengeSettleHook(pub Option<ChallengeSettleFill>);
 
-/// Official `getDungeonStrengthenPointData` for a player in a scene; empty outside a dungeon.
+/// The strengthen points for a player in a scene.
+///
+/// Empty outside a dungeon.
 pub type StrengthenAdvice = fn(&World, Entity, Uid) -> BTreeMap<u32, StrengthenPointData>;
 
 /// Set by the game seam, which alone reaches the player's avatars.
@@ -234,7 +246,7 @@ pub enum ChallengeError {
     NotFather(ChallengeIndex),
 }
 
-/// Official `ChallengeComp::beginChallenge`, behind `ActiveChallenge` and `StartChallenge`.
+/// Begins a challenge, behind `ActiveChallenge` and `StartChallenge`.
 pub fn begin(
     world: &mut World,
     group: Entity,
@@ -246,20 +258,23 @@ pub fn begin(
     if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
         return Err(ChallengeError::AlreadyExists(index));
     }
+
     let mut challenge = new_challenge(world, index, id, 0)?;
     if challenge.kind == ChallengeType::FatherSuccInTime {
         return Err(ChallengeError::Unsupported(challenge.kind));
     }
+
     build_conds(world, group, &mut challenge, params)?;
     challenge.trans_no = next_trans_no(world)?;
     challenge.start_ms = Some(scene_ms(world, group));
     insert(world, group, challenge);
     start_timer(world, group)?;
     on_challenge_begin(world, group, index);
+
     Ok(())
 }
 
-/// Official `Group::finishAllPlayersChallengesInGroup`: what the group's viewers see fails.
+/// Fails what the group's viewers see.
 pub fn finish_players_challenges(
     world: &mut World,
     group: Entity,
@@ -272,7 +287,7 @@ pub fn finish_players_challenges(
     }
 }
 
-/// Official `finishUnfinishedChallenges` with the exit sight stat, sparing `father`'s family.
+/// Fails every challenge with the exit sight stat, sparing `father`'s family.
 fn fail_all_but_father(world: &mut World, group: Entity, father: Option<ChallengeIndex>) {
     for index in all_indices(world, group) {
         let spared = slots(world, group)
@@ -287,7 +302,7 @@ fn fail_all_but_father(world: &mut World, group: Entity, father: Option<Challeng
     }
 }
 
-/// Official `finishChallengeByScript`: `StopChallenge`, and `EndFatherChallenge` with `false`.
+/// Stops the challenge with `StopChallenge`, and `EndFatherChallenge` with `false`.
 pub fn stop(
     world: &mut World,
     group: Entity,
@@ -305,10 +320,13 @@ pub fn stop(
     } else {
         ChallengeResult::Fail
     };
+
     finish(world, group, index, result, FinishReason::Script, stat)
 }
 
-/// Official `pauseChallengeByScript`: a finish of type `PAUSE`; nothing resumes it.
+/// A finish of type `PAUSE`.
+///
+/// Nothing resumes it.
 pub fn pause(
     world: &mut World,
     group: Entity,
@@ -316,10 +334,11 @@ pub fn pause(
 ) -> Result<(), ChallengeError> {
     running(world, group, index)?;
     let (result, reason) = (ChallengeResult::Pause, FinishReason::Script);
+
     finish(world, group, index, result, reason, FinishStat::Pause)
 }
 
-/// Official `addChallengeProgress`, the `Lua` condition's counter.
+/// Adds to the `Lua` condition's counter.
 pub fn add_progress(
     world: &mut World,
     group: Entity,
@@ -330,10 +349,11 @@ pub fn add_progress(
     for_conds(world, group, &[index], |cond, _| {
         cond.on_add_progress(count)
     });
+
     Ok(())
 }
 
-/// Official `addChallengeDuration`; a positive delta past the limit needs `can_exceed`.
+/// A positive delta past the limit needs `can_exceed`.
 pub fn add_duration(
     world: &mut World,
     group: Entity,
@@ -346,10 +366,11 @@ pub fn add_duration(
     for_conds(world, group, &[index], |cond, now| {
         cond.on_modify(property, delta_s, can_exceed, now)
     });
+
     Ok(())
 }
 
-/// Official `setChallengeDuration`: `left_s` seconds are left after it.
+/// Sets the duration so `left_s` seconds are left after it.
 pub fn set_duration(
     world: &mut World,
     group: Entity,
@@ -360,10 +381,11 @@ pub fn set_duration(
     for_conds(world, group, &[index], |cond, now| {
         cond.on_set_duration(left_s, now)
     });
+
     Ok(())
 }
 
-/// Official `setChallengeEventMark`; a gather mark raises its marked event at once.
+/// A gather mark raises its marked event at once.
 pub fn set_event_mark(
     world: &mut World,
     group: Entity,
@@ -378,17 +400,18 @@ pub fn set_event_mark(
 
     let challenge = challenge.clone();
     mark::raise(world, group, &challenge, MarkedBy::Init);
+
     Ok(())
 }
 
-/// Official `isChallengeOnGoing`: present and started.
+/// Whether the challenge is present and started.
 pub fn is_running(world: &World, group: Entity, index: ChallengeIndex) -> bool {
     slots(world, group)
         .and_then(|slots| slots.get(index))
         .is_some_and(|challenge| challenge.start_ms.is_some())
 }
 
-/// Official `Scene::isChallengeOnGoingByChallengeId`, over every group of the scene.
+/// Whether the challenge runs in any group of the scene.
 pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> bool {
     let groups = world.resource::<GroupIndex>().of_scene(scene);
     groups.into_iter().any(|(_, group)| {
@@ -401,7 +424,7 @@ pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> boo
     })
 }
 
-/// Official `PlayerSceneComp::foreachChallenge`: the scene's groups with a challenge `uid` views.
+/// The scene's groups with a challenge `uid` views.
 pub fn groups_seen_by(world: &mut World, scene: Entity, uid: Uid) -> Vec<(GroupId, Entity)> {
     let groups = groups_watching(world, uid);
     groups
@@ -419,11 +442,12 @@ pub fn transaction(world: &World, group: Entity, index: ChallengeIndex) -> Optio
         .map(|challenge| challenge.trans_no.clone())
 }
 
-/// Official `onMonsterDie`; runs before the despawn, whose view exit can fail the challenge.
+/// Runs before the despawn, whose view exit can fail the challenge.
 pub fn on_monster_died(world: &mut World, from: FromGroup) {
     if from.kind != MemberKind::Monster {
         return;
     }
+
     let (group, own, config) = (from.group, from.group_id.0, from.config_id.0);
     let indices = all_indices(world, group);
     for_conds(world, group, &indices, |cond, now| {
@@ -431,19 +455,20 @@ pub fn on_monster_died(world: &mut World, from: FromGroup) {
     });
 }
 
-/// Official `onTriggerFired`, after a trigger's action and before its count moves.
+/// Fires after a trigger's action and before its count moves.
 pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag: &str) {
     let indices = all_indices(world, group);
     if indices.is_empty() {
         return;
     }
+
     let events = [u32::try_from(event).unwrap_or(0)];
     for_conds(world, group, &indices, |cond, _| {
         cond.on_trigger(&events, tag)
     });
 }
 
-/// Official `onGroupExitPlayerView`; `viewers` counts `uid`, which still views the group.
+/// Handles a player leaving the group's view, where `viewers` still counts `uid`.
 pub(crate) fn on_group_exit_player_view(
     world: &mut World,
     group: Entity,
@@ -453,6 +478,7 @@ pub(crate) fn on_group_exit_player_view(
     if all_indices(world, group).is_empty() {
         return;
     }
+
     if viewers == 1 {
         if keeps_on_exit_view(world, group, uid) {
             notify_guest_exit(world, group, uid);
@@ -461,6 +487,7 @@ pub(crate) fn on_group_exit_player_view(
         }
         return;
     }
+
     let settling: Vec<ChallengeIndex> = slots(world, group)
         .map(|slots| {
             slots
@@ -480,14 +507,18 @@ pub(crate) fn on_group_exit_player_view(
         let (result, reason) = (ChallengeResult::Fail, FinishReason::None);
         let _ = finish(world, group, index, result, reason, FinishStat::ExitSight);
     }
+
     notify_guest_exit(world, group, uid);
 }
 
-/// Official effigy and amusement dungeons keep running unless the viewer is off to another scene.
+/// Whether the challenge keeps running on a view exit.
+///
+/// Effigy and amusement dungeons do unless the viewer is off to another scene.
 fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
     let Some(scene_id) = world.get::<Group>(group).map(|group| group.scene_id) else {
         return false;
     };
+
     let kept = scene_entity(world, scene_id)
         .and_then(|scene| world.get::<SceneDungeonType>(scene))
         .is_some_and(|kind| KEPT_ON_EXIT_VIEW.contains(&&*kind.0));
@@ -500,14 +531,16 @@ fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
         .get(uid)
         .and_then(|player| world.get::<Entering>(player))
         .map(|entering| entering.dest.scene_id);
+
     dest.is_none_or(|dest| dest == scene_id)
 }
 
-/// Official `notifyOnGuestEnter`, on a player's first sight of the group.
+/// A player's first sight of the group.
 pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: Uid) {
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let shown: Vec<Challenge> = slots(world, group)
         .map(|slots| {
             slots
@@ -527,17 +560,20 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
         for notify in initial_data(world, group, &challenge) {
             send(world, Recipient::Player(uid), notify);
         }
+
         if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
             && let Some(held) = slots.challenges.get_mut(&challenge.index)
         {
             held.viewers.insert(uid);
         }
+
         team_ability::change(world, group, &challenge, &[uid], Change::Grant);
     }
+
     record::notify_records(world, group, uid, None);
 }
 
-/// Official `ChallengeComp::clear`: every challenge fails with its events, then the timer goes.
+/// Clears the group: every challenge fails with its events, then the timer goes.
 pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
     for index in all_indices(world, group) {
         if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
@@ -551,9 +587,11 @@ pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
             );
         }
     }
+
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
         slots.challenges.clear();
     }
+
     stop_timer(world, group);
 }
 
@@ -561,10 +599,12 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     if changed.to != LifeState::Dead {
         return;
     }
+
     if world.get::<Avatar>(changed.entity).is_some() {
         on_avatar_died(world, changed.entity);
         return;
     }
+
     if let Some(from) = world.get::<FromGroup>(changed.entity).copied()
         && from.kind == MemberKind::Gadget
     {
@@ -572,14 +612,16 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     }
 }
 
-/// Official `Creature::doHurt` to the hurt monster's own group, for an avatar's hit only.
+/// Forwards the hit to the hurt monster's own group, for an avatar's hit only.
 pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) {
     let Some(from) = world.get::<FromGroup>(damaged.target).copied() else {
         return;
     };
+
     let by_avatar = damaged.attacker.is_some_and(|attacker| {
         world.get::<EntityKind>(attacker) == Some(&EntityKind(EntityCategory::Avatar))
     });
+
     if from.kind != MemberKind::Monster || !by_avatar {
         return;
     }
@@ -590,11 +632,12 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     });
 }
 
-/// Official `ChallengeComp::onShieldAbsorbDamage` of the attacking monster's own group.
+/// Forwards the absorb to the attacking monster's own group.
 pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     let Some(from) = world.get::<FromGroup>(absorbed.attacker).copied() else {
         return;
     };
+
     let on_avatar =
         world.get::<EntityKind>(absorbed.defender) == Some(&EntityKind(EntityCategory::Avatar));
     if from.kind != MemberKind::Monster || !on_avatar {
@@ -607,11 +650,12 @@ pub(crate) fn on_shield_absorbed(world: &mut World, absorbed: &ShieldAbsorbed) {
     });
 }
 
-/// Official `metaHandleUpdateElementReaction`: to the reacting monster's own group only.
+/// Forwards the reaction to the reacting monster's own group only.
 pub(crate) fn on_element_reaction(world: &mut World, triggered: &ElementReactionTriggered) {
     let Some(from) = world.get::<FromGroup>(triggered.target).copied() else {
         return;
     };
+
     let (reaction, by_avatar) = (triggered.reaction, triggered.by_avatar);
 
     let indices = all_indices(world, from.group);
@@ -636,22 +680,24 @@ pub(crate) fn on_ability_state_changed(world: &mut World, changed: &AbilityState
     }
 }
 
-/// Official `PlayerAvatarComp::onAvatarFrozen`.
+/// An avatar froze.
 fn on_avatar_frozen(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
     };
+
     for group in groups_in_sight(world, uid) {
         let indices = all_indices(world, group);
         for_conds(world, group, &indices, |cond, _| cond.on_avatar_frozen());
     }
 }
 
-/// Official `PlayerAvatarComp::onAvatarDie`: the groups whose challenges saw the player begin.
+/// The groups whose challenges saw the player begin.
 fn on_avatar_died(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
     };
+
     let all_dead = all_avatars_dead(world, player);
     for group in groups_watching(world, uid) {
         let indices = all_indices(world, group);
@@ -661,7 +707,7 @@ fn on_avatar_died(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `ChallengeComp::onGadgetHpPercentChange` of the gadget's own group.
+/// The gadget's own group.
 fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
     let indices = all_indices(world, from.group);
     let (group_id, config) = (from.group_id.0, from.config_id.0);
@@ -670,7 +716,7 @@ fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
     });
 }
 
-/// Official `group_wtr_set_`: the groups the player sees a member of.
+/// The groups the player sees a member of.
 fn groups_in_sight(world: &mut World, uid: Uid) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &GroupViewers)>();
     let groups: Vec<Entity> = query
@@ -708,7 +754,7 @@ fn by_group_id(world: &World, mut groups: Vec<Entity>) -> Vec<Entity> {
     groups
 }
 
-/// Official `finishChallenge`: the slot goes first, so a trigger on the event cannot see it.
+/// The slot goes first, so a trigger on the event cannot see it.
 pub(crate) fn finish(
     world: &mut World,
     group: Entity,
@@ -724,44 +770,22 @@ pub(crate) fn finish(
     let Some(start_ms) = challenge.start_ms else {
         return Ok(());
     };
+
     let now = scene_ms(world, group);
     let success = result == ChallengeResult::Success;
-    let mut notify = DungeonChallengeFinishNotify {
-        challenge_index: index.0,
-        is_success: success,
-        finish_type: match result {
-            ChallengeResult::Success => ChallengeFinishType::SUCC,
-            ChallengeResult::Fail => ChallengeFinishType::FAIL,
-            ChallengeResult::Pause => ChallengeFinishType::PAUSE,
-        },
-        time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
-        ..DungeonChallengeFinishNotify::default()
-    };
+    let mut notify = finish_notify(index, result, start_ms, now);
     if success && reason != FinishReason::Script && challenge.record_type != 0 {
         record::record_finish(world, group, &challenge, now, &mut notify);
     }
+
     let left_s = left_time_s(world, group, &challenge, now);
-    let scene = world
-        .get::<Group>(group)
-        .map_or(group, |held| held.key.scene);
-    if !success {
-        let owner = world.resource::<WorldOwner>().uid;
-        notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
-    }
-    let viewers = group_viewers(world, group);
-    team_ability::change(world, group, &challenge, &viewers, Change::Take);
-    if !viewers.is_empty() {
-        let settle = ChallengeSettle {
-            scene,
-            group,
-            index,
-            success,
-        };
-        send_finish(world, &settle, &viewers, &notify);
-    }
+
+    notify_finish(world, group, index, &challenge, &mut notify);
+
     if stat != FinishStat::Stop {
         raise_finish_event(world, group, &challenge, result, left_s);
     }
+
     debug!(
         "challenge {} of group {group} finished: {result:?}",
         index.0
@@ -784,21 +808,82 @@ pub(crate) fn finish(
         let by = MarkedBy::Finish { success, reason };
         mark::raise(world, group, &challenge, by);
     }
-    if challenge.is_child() {
-        father::on_child_settle(world, group, &challenge, success);
+
+    settle_family(world, group, index, &challenge, success);
+
+    Ok(())
+}
+
+/// The finish notify, before a record or the strengthen advice is added.
+fn finish_notify(
+    index: ChallengeIndex,
+    result: ChallengeResult,
+    start_ms: u64,
+    now: u64,
+) -> DungeonChallengeFinishNotify {
+    DungeonChallengeFinishNotify {
+        challenge_index: index.0,
+        is_success: result == ChallengeResult::Success,
+        finish_type: match result {
+            ChallengeResult::Success => ChallengeFinishType::SUCC,
+            ChallengeResult::Fail => ChallengeFinishType::FAIL,
+            ChallengeResult::Pause => ChallengeFinishType::PAUSE,
+        },
+        time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
+        ..DungeonChallengeFinishNotify::default()
     }
+}
+
+/// Adds the strengthen advice to a fail, takes the team abilities and tells the viewers.
+fn notify_finish(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    challenge: &Challenge,
+    notify: &mut DungeonChallengeFinishNotify,
+) {
+    let scene = world
+        .get::<Group>(group)
+        .map_or(group, |held| held.key.scene);
+    if !notify.is_success {
+        let owner = world.resource::<WorldOwner>().uid;
+        notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
+    }
+
+    let viewers = group_viewers(world, group);
+    team_ability::change(world, group, challenge, &viewers, Change::Take);
+    if !viewers.is_empty() {
+        let settle = ChallengeSettle { scene, group, index, success: notify.is_success };
+        send_finish(world, &settle, &viewers, notify);
+    }
+}
+
+/// Settles the children of a father, tells a father of its child and stops an idle timer.
+fn settle_family(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    challenge: &Challenge,
+    success: bool,
+) {
+    if challenge.is_child() {
+        father::on_child_settle(world, group, challenge, success);
+    }
+
     if challenge.is_father() {
         for child in &challenge.children {
             settle_unsettled_child(world, group, index, *child);
         }
     }
+
     if all_indices(world, group).is_empty() {
         stop_timer(world, group);
     }
-    Ok(())
 }
 
-/// Official sends a copy per viewer whenever a hook is set; one copy if the hook fills none.
+/// Sends the finish notify to the viewers.
+///
+/// Each viewer gets its own copy when the hook fills a detail, otherwise all share one.
 fn send_finish(
     world: &mut World,
     settle: &ChallengeSettle,
@@ -819,11 +904,9 @@ fn send_finish(
         send(world, Recipient::Players(viewers.to_vec()), notify.clone());
         return;
     }
+
     for (uid, detail) in details {
-        let own = DungeonChallengeFinishNotify {
-            detail,
-            ..notify.clone()
-        };
+        let own = DungeonChallengeFinishNotify { detail, ..notify.clone() };
         send(world, Recipient::Player(uid), own);
     }
 }
@@ -842,6 +925,7 @@ fn settle_unsettled_child(
     else {
         return;
     };
+
     if flagged {
         let (result, reason) = (ChallengeResult::Success, FinishReason::None);
         let _ = finish(world, group, child, result, reason, FinishStat::Stop);
@@ -857,7 +941,7 @@ fn settle_unsettled_child(
     }
 }
 
-/// `raise_now` as official `Group::handleEvent`, so a trigger can stop the father first.
+/// Raises the finish event now, so a trigger can stop the father first.
 fn raise_finish_event(
     world: &mut World,
     group: Entity,
@@ -881,17 +965,19 @@ fn raise_finish_event(
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
+/// Notifies, then viewers, then the conditions' begin checks.
 fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     let Some(group_id) = group_id(world, group) else {
         return;
     };
+
     let Some(challenge) = slots(world, group)
         .and_then(|slots| slots.get(index))
         .cloned()
     else {
         return;
     };
+
     let shown: Vec<Uid> = group_viewers(world, group)
         .into_iter()
         .filter(|uid| challenge.shown_to(*uid))
@@ -903,11 +989,13 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
             send(world, Recipient::Players(shown.clone()), notify);
         }
     }
+
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
         && let Some(held) = slots.challenges.get_mut(&index)
     {
         held.viewers = shown.iter().copied().collect();
     }
+
     if let Some((scene_id, group_id)) = keys(world, group) {
         let started = ChallengeStarted {
             scene_id,
@@ -919,11 +1007,12 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         };
         emit(world, started);
     }
+
     team_ability::change(world, group, &challenge, &shown, Change::Grant);
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
 }
 
-/// Official `fillBeginNotify`.
+/// The begin notify of a challenge.
 fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeginNotify {
     DungeonChallengeBeginNotify {
         challenge_id: challenge.id.0,
@@ -936,7 +1025,9 @@ fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeg
     }
 }
 
-/// Each condition's `notifyChallengeData`; an inherited time sends the father's deadline.
+/// Each condition's opening data notify.
+///
+/// An inherited time sends the father's deadline.
 fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<ChallengeDataNotify> {
     let father = father_window(world, group, challenge);
     challenge
@@ -959,7 +1050,7 @@ fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<Chal
         .collect()
 }
 
-/// Official `notifyOnGuestExit`: the leaving player's banners of this group go.
+/// The leaving player's banners of this group go.
 fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
     let shown: Vec<Challenge> = slots(world, group)
         .map(|slots| {
@@ -979,6 +1070,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
             is_success: false,
             ..DungeonChallengeFinishNotify::default()
         };
+
         send(world, Recipient::Player(uid), notify);
         if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
             && let Some(held) = slots.challenges.get_mut(&index)
@@ -988,7 +1080,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
     }
 }
 
-/// Official `Challenge::isLastViewingRelatedPlayer`.
+/// Whether `uid` is the last viewer related to the challenge.
 fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, uid: Uid) -> bool {
     if !challenge.uid_set.contains(&uid) {
         return false;
@@ -996,12 +1088,13 @@ fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, u
     let Some(viewers) = world.get::<GroupViewers>(group) else {
         return true;
     };
+
     !viewers
         .uids()
         .any(|viewer| viewer != uid && challenge.uid_set.contains(&viewer))
 }
 
-/// Official `foreachUnfinishedChallengeCondition` over `indices`, applying each result.
+/// Runs `indices`' unfinished conditions, applying each result.
 fn for_conds(
     world: &mut World,
     group: Entity,
@@ -1016,6 +1109,7 @@ fn for_conds(
         else {
             continue;
         };
+
         for position in 0..count {
             let now = scene_ms(world, group);
             let run = (*index, trans_no.as_str());
@@ -1023,12 +1117,15 @@ fn for_conds(
             else {
                 break;
             };
+
             apply(world, group, run, position, effects);
         }
     }
 }
 
-/// Runs `step` on an unfinished condition; `None` once the run (index and `trans_no`) is gone.
+/// Runs `step` on an unfinished condition.
+///
+/// `None` once the run (index and `trans_no`) is gone.
 fn with_cond(
     world: &mut World,
     group: Entity,
@@ -1045,6 +1142,7 @@ fn with_cond(
     if cond.is_finished() {
         return Some(Vec::new());
     }
+
     Some(step(cond))
 }
 
@@ -1064,6 +1162,7 @@ fn apply(
         else {
             return;
         };
+
         match effect {
             Effect::Notify(value) => {
                 let param_index = challenge.conds[position].param_index;
@@ -1090,14 +1189,14 @@ fn apply(
     }
 }
 
-/// Official `relaxChallengeTimeRestriction`, every unfinished condition of the challenge.
+/// Relaxes every unfinished condition of the challenge.
 fn relax(world: &mut World, group: Entity, index: ChallengeIndex, seconds: u32, kind: RelaxKind) {
     for_conds(world, group, &[index], |cond, now| {
         cond.relax(seconds, kind, true, now)
     });
 }
 
-/// Official `internalNotifyChallengeData`: nothing for `param_index` 0.
+/// Builds one data notify, nothing for `param_index` 0.
 fn notify_data(
     world: &mut World,
     group: Entity,
@@ -1108,6 +1207,7 @@ fn notify_data(
     if param_index == 0 {
         return;
     }
+
     let shown: Vec<Uid> = group_viewers(world, group)
         .into_iter()
         .filter(|uid| challenge.shown_to(*uid))
@@ -1115,16 +1215,18 @@ fn notify_data(
     if shown.is_empty() {
         return;
     }
+
     let notify = ChallengeDataNotify {
         challenge_index: challenge.index.0,
         param_index,
         value,
         ..ChallengeDataNotify::default()
     };
+
     send(world, Recipient::Players(shown), notify);
 }
 
-/// Official `checkAndGetChallengeLeftTime`: the first condition keeping a time limit.
+/// The first condition keeping a time limit.
 fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) -> u32 {
     let father = father_window(world, group, challenge);
     challenge
@@ -1133,6 +1235,7 @@ fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) ->
         .find_map(|cond| {
             let mut cond = cond.clone();
             cond.inherit(father);
+
             cond.left_time_s(now)
         })
         .unwrap_or(0)
@@ -1153,18 +1256,20 @@ fn father_window(world: &World, group: Entity, child: &Challenge) -> Option<cond
         .find_map(Cond::window)
 }
 
-/// Official `onTimer`: children first, then fathers and plain challenges.
+/// Runs the timer, children first, then fathers and plain challenges.
 fn on_timer(world: &mut World, fired: Fired) {
     let group = fired.owner;
     let Some(slots) = slots(world, group) else {
         return;
     };
+
     let started = || {
         slots
             .challenges
             .values()
             .filter(|challenge| challenge.start_ms.is_some())
     };
+
     let mut indices: Vec<ChallengeIndex> = started()
         .filter(|challenge| challenge.is_child())
         .map(|challenge| challenge.index)
@@ -1190,6 +1295,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
     if slots(world, group).is_some_and(|slots| slots.timer.is_some()) {
         return Ok(());
     }
+
     let scene = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?
@@ -1203,6 +1309,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(timer) => {
             if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
@@ -1211,6 +1318,7 @@ fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
         }
         Err(error) => warn!("challenge timer of group {group} not scheduled: {error}"),
     }
+
     Ok(())
 }
 
@@ -1235,6 +1343,7 @@ fn new_challenge(
     let kind =
         ChallengeType::from_name(&row.challenge_type).ok_or(ChallengeError::UnknownId(id))?;
     let record_type = u32::from(row.record_type == "CHALLENGE_RECORD_TYPE_IN_TIME");
+
     Ok(Challenge {
         index,
         id,
@@ -1260,14 +1369,11 @@ fn new_challenge(
     })
 }
 
-fn challenge_row(
-    data: &ResourcePack,
-    id: ChallengeId,
-) -> Option<&open_shen_resources::DungeonChallengeRow> {
+fn challenge_row(data: &ResourcePack, id: ChallengeId) -> Option<&DungeonChallengeRow> {
     data.dungeon().challenges.get(id.0)
 }
 
-/// Official `buildConditionAndParams` at the scene's current time.
+/// Builds the conditions at the scene's current time.
 fn build_conds(
     world: &World,
     group: Entity,
@@ -1277,11 +1383,13 @@ fn build_conds(
     if challenge.kind == ChallengeType::SheildAbsorbDamageCount && !recompute_damage(world) {
         return Err(ChallengeError::Unsupported(challenge.kind));
     }
+
     let own = group_id(world, group).ok_or(GroupError::NotAGroup(group))?;
     let built = compose(challenge.kind, &params, own.0).map_err(|error| match error {
         ComposeError::Unsupported => ChallengeError::Unsupported(challenge.kind),
         ComposeError::MissingParams => ChallengeError::MissingParams(challenge.index),
     })?;
+
     let now_ms = scene_ms(world, group);
     let mut conds = Vec::with_capacity(built.conds.len());
     for spec in &built.conds {
@@ -1292,34 +1400,37 @@ fn build_conds(
         };
         conds.push(Cond::new(spec, cx).ok_or(ChallengeError::BadParams(challenge.index))?);
     }
+
     challenge.conds = conds;
     challenge.params = built.params;
     challenge.display = built.display;
+
     Ok(())
 }
 
-/// Only the recompute emits `ShieldAbsorbed`; without it the count could never move.
+/// Only the recompute emits `ShieldAbsorbed`.
+///
+/// Without it the count could never move.
 fn recompute_damage(world: &World) -> bool {
     world
         .get_resource::<CombatLimits>()
         .is_some_and(|limits| limits.recompute_damage)
 }
 
-/// `GuardHp`'s gadget, found by group id in the challenge's scene as official does.
+/// Finds `GuardHp`'s gadget, by group id in the challenge's scene.
 fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
     if spec.kind != CondKind::GuardHp {
         return None;
     }
+
     let scene = world.get::<Group>(group)?.key.scene;
-    let key = GroupKey {
-        scene,
-        group: GroupId(*spec.params.first()?),
-    };
+    let key = GroupKey { scene, group: GroupId(*spec.params.first()?) };
     let guarded = world.resource::<GroupIndex>().get(key)?;
     let config = ConfigId(*spec.params.get(1)?);
     let gadget = crate::api::member(world, guarded, MemberKind::Gadget, config)?;
     let props = world.get::<FightProps>(gadget)?;
     let max = props.max_hp();
+
     Some(if max.abs() > f32::EPSILON {
         100.0 * props.cur_hp() / max
     } else {
@@ -1332,6 +1443,7 @@ fn insert(world: &mut World, group: Entity, challenge: Challenge) {
     if !entity.contains::<ChallengeSlots>() {
         entity.insert(ChallengeSlots::default());
     }
+
     if let Some(mut slots) = entity.get_mut::<ChallengeSlots>() {
         slots.challenges.insert(challenge.index, challenge);
     }
@@ -1377,15 +1489,16 @@ fn scene_ms(world: &World, group: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// The group owner's current avatar, official's `source_entity_id` on the finish events.
+/// The group owner's current avatar, the `source_entity_id` on the finish events.
 fn owner_avatar(world: &World) -> Option<EntityId> {
     let owner = world.resource::<WorldOwner>().uid;
     let player = world.resource::<PlayerIndex>().get(owner)?;
     let current = world.get::<ActiveTeam>(player)?.current;
+
     world.get::<InScene>(current).map(|placed| placed.id)
 }
 
-/// Official `Group::getOwnerPlayer`: every begin and father call fails without it.
+/// Checks the owner: every begin and father call fails without one.
 fn owner_present(world: &World) -> Result<(), ChallengeError> {
     let owner = world.resource::<WorldOwner>().uid;
     match world.resource::<PlayerIndex>().get(owner) {
@@ -1394,13 +1507,14 @@ fn owner_present(world: &World) -> Result<(), ChallengeError> {
     }
 }
 
-/// Official `PlayerBasicComp::getNextTransNo` of the owner: uid, wall second and a counter.
+/// The owner's next transaction number: uid, wall second and a counter.
 fn next_trans_no(world: &mut World) -> Result<String, ChallengeError> {
     owner_present(world)?;
     let owner = world.resource::<WorldOwner>().uid;
     let now_s = world.resource::<WallClock>().now().0 / 1000;
     let mut count = world.get_resource_or_init::<TransNoCount>();
     count.0 += 1;
+
     Ok(format!("{}-{now_s}-{}", owner.0, count.0))
 }
 
@@ -1425,7 +1539,12 @@ mod tests {
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
-    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner};
+    use crate::spawn::MISS;
+    use crate::suite::ChestRecords;
+    use crate::testing::{
+        DUNGEON, Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner,
+    };
+    use crate::trigger::TriggerTable;
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1461,10 +1580,7 @@ function action_tagged(context, evt) return 0 end
     }
 
     fn world() -> World7 {
-        let setup = Setup {
-            groups: &[(7, SPOT, GROUP)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, SPOT, GROUP)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -1472,12 +1588,8 @@ function action_tagged(context, evt) return 0 end
         harness.tick();
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
-        World7 {
-            harness,
-            scene,
-            group,
-            avatar,
-        }
+
+        World7 { harness, scene, group, avatar }
     }
 
     impl World7 {
@@ -1491,6 +1603,7 @@ function action_tagged(context, evt) return 0 end
                 params.to_vec(),
             );
             self.harness.settle();
+
             begun
         }
 
@@ -1514,11 +1627,7 @@ function action_tagged(context, evt) return 0 end
         }
 
         fn absorb(&mut self, defender: Entity, attacker: Entity, amount: f32) {
-            let absorbed = ShieldAbsorbed {
-                defender,
-                attacker,
-                amount,
-            };
+            let absorbed = ShieldAbsorbed { defender, attacker, amount };
             emit(&mut self.harness.world, absorbed);
             self.harness.settle();
         }
@@ -1531,11 +1640,7 @@ function action_tagged(context, evt) return 0 end
         /// World-combat's report, left queued until the next settle.
         fn report_reaction(&mut self, target: Entity, trigger: Entity, reaction: ReactionType) {
             let trigger = self.harness.world.get::<InScene>(trigger).unwrap().id;
-            let report = ReactionReport {
-                target,
-                trigger,
-                reaction,
-            };
+            let report = ReactionReport { target, trigger, reaction };
             record_reaction(&mut self.harness.world, report);
         }
 
@@ -1543,22 +1648,20 @@ function action_tagged(context, evt) return 0 end
             if let Some(mut life) = self.harness.world.get_mut::<Life>(entity) {
                 life.state = LifeState::Dead;
             }
+
             let died = LifeStateChanged {
                 entity,
                 from: LifeState::Alive,
                 to: LifeState::Dead,
                 killer: None,
             };
+
             emit(&mut self.harness.world, died);
             self.harness.settle();
         }
 
         fn ability_state(&mut self, entity: Entity, state: AbilityState, change: StateChange) {
-            let changed = AbilityStateChanged {
-                entity,
-                state,
-                change,
-            };
+            let changed = AbilityStateChanged { entity, state, change };
             emit(&mut self.harness.world, changed);
             self.harness.settle();
         }
@@ -1579,6 +1682,7 @@ function action_tagged(context, evt) return 0 end
         fn bench(&mut self, uid: Uid) -> Entity {
             let player = self.harness.player(uid);
             let guid = Guid::new(uid, 2);
+
             spawn_object(&mut self.harness.world, player, guid).unwrap()
         }
 
@@ -1663,10 +1767,12 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         world.begin(1, 1, &[3, 7, 2, 0]).unwrap();
         world.harness.advance(Duration::from_secs(5));
+
         let finished = world.finishes();
         assert_eq!(finished.len(), 1);
         assert!(!finished[0].1.is_success);
         assert_eq!(world.harness.log(), ["7 lost 1 1"]);
+
         world.kill(1);
         world.kill(2);
         assert!(world.finishes().is_empty());
@@ -1701,16 +1807,13 @@ function action_tagged(context, evt) return 0 end
             world.kill(1);
             world.kill(2);
             let finished = world.finishes().pop().unwrap().1;
-            crate::suite::set_suite(
-                &mut world.harness.world,
-                world.group,
-                1,
-                crate::suite::ChestRecords::Keep,
-            )
-            .unwrap();
+            crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
+                .unwrap();
             world.harness.settle();
+
             finished
         };
+
         let first = run(&mut world, 5);
         assert!(first.is_new_record);
         assert_eq!(first.challenge_record_type, 1);
@@ -1732,6 +1835,7 @@ function action_tagged(context, evt) return 0 end
     fn a_script_stop_raises_its_event_but_sets_no_record() {
         let mut world = world();
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+
         stop(
             &mut world.harness.world,
             world.group,
@@ -1740,10 +1844,12 @@ function action_tagged(context, evt) return 0 end
         )
         .unwrap();
         world.harness.settle();
+
         let finished = world.finishes().pop().unwrap().1;
         assert!(finished.is_success);
         assert!(!finished.is_new_record);
         assert_eq!(world.harness.log(), ["7 won 1 1 60"]);
+
         let again = stop(
             &mut world.harness.world,
             world.group,
@@ -1773,6 +1879,7 @@ function action_tagged(context, evt) return 0 end
             let evt = ScriptEvent::default();
             world.harness.raise(world.group, EventType::TimerEvent, evt);
         };
+
         fire(&mut world);
         assert!(world.running(3));
         fire(&mut world);
@@ -1840,13 +1947,16 @@ function action_tagged(context, evt) return 0 end
     fn add_duration_moves_the_deadline_and_set_duration_replaces_it() {
         let mut world = world();
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+
         let deadline = begun_deadline(&world);
         world.data();
         let index = ChallengeIndex(1);
+
         add_duration(&mut world.harness.world, world.group, index, 10, true).unwrap();
         assert_eq!(world.data(), [(2, deadline + 10)]);
         set_duration(&mut world.harness.world, world.group, index, 5).unwrap();
         assert_eq!(world.data(), [(2, deadline - 55)]);
+
         world.harness.advance(Duration::from_secs(6));
         assert_eq!(world.harness.log(), ["7 lost 1 1"]);
     }
@@ -1878,6 +1988,7 @@ function action_tagged(context, evt) return 0 end
         world.harness.enter(GUEST, world.scene, SPOT);
         let avatar = world.harness.avatar(GUEST, world.scene, SPOT);
         world.harness.tick();
+
         avatar
     }
 
@@ -1885,15 +1996,18 @@ function action_tagged(context, evt) return 0 end
     fn a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify() {
         let mut world = world();
         let guest = with_guest(&mut world);
+
         world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
         world.finishes();
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+
         let finished = world.finishes();
         assert_eq!(finished.len(), 1);
         assert_eq!(finished[0].0, Recipient::Player(GUEST));
         assert!(!finished[0].1.is_success);
         assert!(world.running(1));
         assert!(world.harness.log().is_empty());
+
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
         assert!(!viewers.contains(&GUEST));
@@ -1952,7 +2066,6 @@ function action_tagged(context, evt) return 0 end
     fn a_settle_hook_fills_each_viewers_own_finish_notify() {
         let mut sent = finish_with_guest(guest_detail);
         sent.sort_by_key(|(to, _)| format!("{to:?}"));
-
         let expected = [
             (Recipient::Player(OWNER), false),
             (Recipient::Player(GUEST), true),
@@ -1967,6 +2080,7 @@ function action_tagged(context, evt) return 0 end
         let [(Recipient::Players(mut uids), false)] = <[_; 1]>::try_from(sent).unwrap() else {
             panic!("one notify without a detail");
         };
+
         uids.sort();
         assert_eq!(uids, [OWNER, GUEST]);
     }
@@ -2041,9 +2155,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         effigy_dungeon(&mut world);
         let owner = world.harness.player(OWNER);
-        let away = TransferDest::Born {
-            scene_id: crate::testing::DUNGEON,
-        };
+        let away = TransferDest::Born { scene_id: DUNGEON };
         begin_transfer(
             &mut world.harness.world,
             owner,
@@ -2064,7 +2176,7 @@ function action_tagged(context, evt) return 0 end
     fn a_suite_change_fails_the_running_challenges_while_events_are_muted() {
         let mut world = world();
         world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
-        let chest = crate::suite::ChestRecords::Keep;
+        let chest = ChestRecords::Keep;
         crate::suite::set_suite(&mut world.harness.world, world.group, 2, chest).unwrap();
         world.harness.settle();
         assert!(!world.running(1));
@@ -2102,10 +2214,10 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge() {
         let mut world = world();
-        world.harness.world.insert_resource(CombatLimits {
-            recompute_damage: true,
-            ..CombatLimits::default()
-        });
+        world
+            .harness
+            .world
+            .insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
         world.begin(21, 21, &[100]).unwrap();
         let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
         assert_eq!(begun[0].1.param_list, [100]);
@@ -2156,6 +2268,7 @@ function action_tagged(context, evt) return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2169,14 +2282,10 @@ function action_tagged(context, evt) return 0 end
             let (index, id) = (ChallengeIndex(index), ChallengeId(index));
             begin(&mut harness.world, own, index, id, params).unwrap();
         }
+
         harness.settle();
         harness.sent::<ChallengeDataNotify>();
-        let mut world = World7 {
-            harness,
-            scene,
-            group: own,
-            avatar,
-        };
+        let mut world = World7 { harness, scene, group: own, avatar };
         let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
         let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
 
@@ -2220,11 +2329,7 @@ function action_tagged(context, evt) return 0 end
         world.harness.world.entity_mut(gadget).insert(owner);
 
         world.report_reaction(monster, gadget, ReactionType::FREEZE);
-        open_shen_world_scene::entity::despawn_entities(
-            &mut world.harness.world,
-            &[gadget],
-            crate::spawn::MISS,
-        );
+        open_shen_world_scene::entity::despawn_entities(&mut world.harness.world, &[gadget], MISS);
         world.harness.settle();
 
         assert_eq!(world.data(), [(1, 1)]);
@@ -2257,6 +2362,7 @@ function action_tagged(context, evt) return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2270,12 +2376,7 @@ function action_tagged(context, evt) return 0 end
         begin(&mut harness.world, own, index, ChallengeId(8), vec![10]).unwrap();
         harness.settle();
         harness.sent::<ChallengeDataNotify>();
-        let mut world = World7 {
-            harness,
-            scene,
-            group: own,
-            avatar,
-        };
+        let mut world = World7 { harness, scene, group: own, avatar };
         let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
         let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
 
@@ -2389,15 +2490,12 @@ function action_tagged(context, evt) return 0 end
         let bench = world.bench(OWNER);
         world.harness.team(OWNER, &[world.avatar, bench]);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 10,
-            fail: 5,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 30, points, true).unwrap();
-        start_father(w, world.group, father).unwrap();
+        let points = ChildPoints { success: 10, fail: 5 };
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2447,6 +2545,7 @@ function action_tagged(context, evt) return 0 end
             to: LifeState::Alive,
             killer: None,
         };
+
         emit(&mut world.harness.world, revived);
         world.harness.settle();
         assert!(world.running(1));
@@ -2458,21 +2557,25 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn records_round_trip_with_their_group() {
         let mut world = world();
+
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
         world.kill(1);
         world.kill(2);
+
         let saved = world
             .harness
             .world
             .get::<ChallengeRecords>(world.group)
             .cloned();
         assert!(saved.is_some());
+
         unload_group(
             &mut world.harness.world,
             world.group,
             UnloadReason::OutOfRange,
         );
         world.harness.settle();
+
         let group = world.harness.load(world.scene, 7);
         let loaded = world.harness.world.get::<ChallengeRecords>(group).cloned();
         assert_eq!(loaded, saved);
@@ -2482,14 +2585,12 @@ function action_tagged(context, evt) return 0 end
     fn children_start_with_their_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2499,10 +2600,12 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
-        assert!(!is_running(w, world.group, child));
-        start_father(w, world.group, father).unwrap();
+
+        assert!(!is_running(ecs, world.group, child));
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         assert!(world.running(100) && world.running(101));
+
         let begun: Vec<(u32, u32)> = world
             .harness
             .sent::<DungeonChallengeBeginNotify>()
@@ -2516,15 +2619,13 @@ function action_tagged(context, evt) return 0 end
     fn enough_child_successes_complete_the_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
-        start_father(w, world.group, father).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2534,8 +2635,10 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
+
         world.harness.settle();
         world.kill(1);
+
         assert_eq!(world.harness.log(), ["7 won 101 2 0", "7 won 100 4 60"]);
         assert!(!world.running(100));
     }
@@ -2544,14 +2647,12 @@ function action_tagged(context, evt) return 0 end
     fn cur_succ_completes_a_father_and_drops_its_children() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 2, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2561,9 +2662,11 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
-        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+
+        start_father(ecs, world.group, father).unwrap();
+        modify_father(ecs, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
+
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
         assert!(!world.running(101));
     }
@@ -2572,19 +2675,17 @@ function action_tagged(context, evt) return 0 end
     fn a_flagged_child_still_running_when_its_father_ends_settles_as_success() {
         let mut world = world();
         let father = ChallengeIndex(100);
-        let points = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 2, fail: 1 };
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         for (index, id) in [(101, 14), (102, 2)] {
             let (index, id) = (ChallengeIndex(index), ChallengeId(id));
             let params = vec![7, 2];
-            attach_child(w, world.group, father, index, id, params, vec![], points).unwrap();
+            attach_child(ecs, world.group, father, index, id, params, vec![], points).unwrap();
         }
-        start_father(w, world.group, father).unwrap();
-        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+
+        start_father(ecs, world.group, father).unwrap();
+        modify_father(ecs, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
 
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
@@ -2622,10 +2723,7 @@ end
 
     #[test]
     fn a_child_fail_trigger_stopping_its_father_wins_before_the_fail_points_count() {
-        let setup = Setup {
-            groups: &[(9, SPOT, DODGE)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(9, SPOT, DODGE)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2633,18 +2731,16 @@ end
         harness.tick();
         let group = harness.group(scene, 9).expect("loaded around the anchor");
         let father = ChallengeIndex(666);
-        let points = ChildPoints {
-            success: 10,
-            fail: 5,
-        };
+        let points = ChildPoints { success: 10, fail: 5 };
 
-        let w = &mut harness.world;
-        create_father(w, group, father, ChallengeId(4), 30, points, true).unwrap();
-        start_father(w, group, father).unwrap();
+        let ecs = &mut harness.world;
+        create_father(ecs, group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(ecs, group, father).unwrap();
         for (index, id, params) in [(668, 14, vec![9, 5]), (667, 13, vec![30])] {
             let (index, id) = (ChallengeIndex(index), ChallengeId(id));
-            attach_child(w, group, father, index, id, params, vec![], points).unwrap();
+            attach_child(ecs, group, father, index, id, params, vec![], points).unwrap();
         }
+
         harness.settle();
         harness.log();
 
@@ -2681,10 +2777,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
 "#;
 
     fn restart_group() -> (Harness, Entity) {
-        let setup = Setup {
-            groups: &[(7, SPOT, RESTART)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, SPOT, RESTART)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -2706,7 +2799,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         harness.raise(group, EventType::TimerEvent, ScriptEvent::default());
 
         assert_eq!(harness.log(), ["7 tagged", "7 after", "7 won 3"]);
-        let table = harness.world.get::<crate::trigger::TriggerTable>(group);
+        let table = harness.world.get::<TriggerTable>(group);
         let table = table.unwrap();
         assert_eq!(table.slot("a_tagged").unwrap().count, 1);
     }
@@ -2738,19 +2831,13 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_father_end_leaves_a_challenge_begun_at_its_settled_child_index() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let needed = ChildPoints {
-            success: 2,
-            fail: 1,
-        };
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
+        let needed = ChildPoints { success: 2, fail: 1 };
+        let points = ChildPoints { success: 1, fail: 1 };
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, needed, false).unwrap();
         let (id, params) = (ChallengeId(2), vec![7, 1]);
-        attach_child(w, world.group, father, child, id, params, vec![], points).unwrap();
-        start_father(w, world.group, father).unwrap();
+        attach_child(ecs, world.group, father, child, id, params, vec![], points).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.kill(1);
         world.begin(101, 14, &[7, 2]).unwrap();
@@ -2773,18 +2860,13 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         let guest = with_guest(&mut world);
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let limits = ChildPoints {
-            success: 2,
-            fail: 2,
-        };
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
+        let limits = ChildPoints { success: 2, fail: 2 };
+        let points = ChildPoints { success: 1, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2794,9 +2876,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
+
         world.harness.settle();
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+
         assert_eq!(world.harness.log(), ["7 lost 101 6"]);
         assert!(world.running(100));
         assert!(!world.running(101));
@@ -2806,15 +2890,14 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_child_begun_for_the_owner_leaves_a_viewing_guest_out() {
         let mut world = world();
         with_guest(&mut world);
+
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2824,8 +2907,9 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
+
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(child).unwrap().viewers;
         assert_eq!(viewers.iter().copied().collect::<Vec<_>>(), [OWNER]);
@@ -2835,14 +2919,12 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn an_inherited_child_times_out_before_its_father() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -2852,9 +2934,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.harness.advance(Duration::from_secs(61));
+
         assert_eq!(world.harness.log(), ["7 lost 101 1", "7 lost 100 4"]);
         let finished: Vec<u32> = world
             .finishes()
@@ -2887,6 +2971,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
                 .viewers
                 .clone()
         };
+
         assert!(viewers(&world).contains(&GUEST));
 
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
@@ -2904,16 +2989,13 @@ function action_after(context, evt) Record(context, "after") return 0 end
             world.begin(index, 1, &[60, 7, 2, 0]).unwrap();
             world.kill(1);
             world.kill(2);
-            crate::suite::set_suite(
-                &mut world.harness.world,
-                world.group,
-                1,
-                crate::suite::ChestRecords::Keep,
-            )
-            .unwrap();
+            crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
+                .unwrap();
             world.harness.settle();
+
             world.harness.sent::<ChallengeRecordNotify>()
         };
+
         let indices = |notify: &ChallengeRecordNotify| -> Vec<u32> {
             notify
                 .challenge_record_list
@@ -2921,6 +3003,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
                 .map(|record| record.challenge_index)
                 .collect()
         };
+
         let first = run(&mut world, 1);
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].0, Recipient::Player(OWNER));
@@ -2957,6 +3040,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             client_seq: Default::default(),
             sent_ms: None,
         };
+
         let (group_id, challenge_index, challenge_id) = req;
         let req = DungeonInterruptChallengeReq {
             group_id,
@@ -2964,6 +3048,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             challenge_id,
             ..DungeonInterruptChallengeReq::default()
         };
+
         let rsp = interrupt::on_interrupt(&mut world.harness.world, &ctx, req);
         world.harness.settle();
 
@@ -3103,15 +3188,12 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_child_dropped_at_its_father_end_gives_back_its_team_ability_groups() {
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,
@@ -3121,7 +3203,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
-        start_father(w, world.group, father).unwrap();
+        start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         assert_eq!(team_groups(&world, OWNER), [TEAM_GROUP]);
 
@@ -3138,6 +3220,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
             groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -3146,20 +3229,16 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let group = harness.group(scene, 7).unwrap();
         let other = harness.group(scene, 8).unwrap();
         harness.log();
-        let world = World7 {
-            harness,
-            scene,
-            group,
-            avatar,
-        };
+        let world = World7 { harness, scene, group, avatar };
+
         (world, other)
     }
 
     #[test]
     fn finishing_the_players_challenges_fails_every_group_its_viewers_see() {
         let (mut world, other) = two_groups();
-        let w = &mut world.harness.world;
-        begin(w, other, ChallengeIndex(1), ChallengeId(2), vec![7, 2]).unwrap();
+        let ecs = &mut world.harness.world;
+        begin(ecs, other, ChallengeIndex(1), ChallengeId(2), vec![7, 2]).unwrap();
         world.begin(1, 2, &[7, 2]).unwrap();
         world.harness.log();
 
@@ -3177,15 +3256,12 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         world.begin(1, 2, &[7, 2]).unwrap();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
-        let points = ChildPoints {
-            success: 1,
-            fail: 1,
-        };
-        let w = &mut world.harness.world;
-        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        let points = ChildPoints { success: 1, fail: 1 };
+        let ecs = &mut world.harness.world;
+        create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         let params = vec![7, 2];
         attach_child(
-            w,
+            ecs,
             world.group,
             father,
             child,

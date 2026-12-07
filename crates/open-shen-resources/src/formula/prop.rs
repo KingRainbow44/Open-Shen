@@ -11,7 +11,9 @@ pub struct BaseProps {
     pub defense: f32,
 }
 
-/// `base * curve(level)` per prop plus the promote row's `addProps`; `None` when a row is missing.
+/// `base * curve(level)` per prop plus the promote row's `addProps`.
+///
+/// `None` when a row is missing.
 pub fn avatar_base_props(
     t: &AvatarTables,
     avatar: AvatarId,
@@ -32,6 +34,7 @@ pub fn avatar_base_props(
             .find(|grow| grow.prop_type == prop_type)?;
         Some(base * curve.value(&grow.grow_curve)? + added(&promote.add_props, prop_type))
     };
+
     Some(BaseProps {
         hp: prop(FightProp::BaseHp, row.hp_base)?,
         attack: prop(FightProp::BaseAttack, row.attack_base)?,
@@ -60,6 +63,7 @@ pub fn weapon_base_props(
             prop.init_value * curve.value(&prop.grow_curve)?,
         ));
     }
+
     for add in promote.add_props.iter().filter(|add| named(add.prop_type)) {
         match props
             .iter_mut()
@@ -70,10 +74,13 @@ pub fn weapon_base_props(
             None => {}
         }
     }
+
     Some(props)
 }
 
-/// `base * curve(level)`, a base without a grow curve kept flat as official; `None` on a gap.
+/// `base * curve(level)`, a base without a grow curve kept flat.
+///
+/// `None` on a gap.
 pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps> {
     let row = t.monsters.get(monster)?;
     let curve = t.curves.get(level);
@@ -88,6 +95,7 @@ pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> 
             None => Some(base),
         }
     };
+
     Some(BaseProps {
         hp: prop(FightProp::BaseHp, row.hp_base)?,
         attack: prop(FightProp::BaseAttack, row.attack_base)?,
@@ -114,6 +122,7 @@ mod tests {
     use crate::excel::avatar::{
         AvatarCurveRow, AvatarPromoteRow, AvatarRow, CurveInfo, PropGrowCurve,
     };
+    use crate::excel::monster::MonsterRow;
     use crate::excel::weapon::{WeaponPromoteRow, WeaponProp, WeaponRow};
     use crate::table::{MultiTable, Table};
 
@@ -126,19 +135,13 @@ mod tests {
             level,
             curve_infos: infos
                 .iter()
-                .map(|&(grow_curve, value)| CurveInfo {
-                    grow_curve: grow_curve.to_owned(),
-                    value,
-                })
+                .map(|&(grow_curve, value)| CurveInfo { grow_curve: grow_curve.to_owned(), value })
                 .collect(),
         }
     }
 
     fn grow(prop_type: FightProp, grow_curve: &str) -> PropGrowCurve {
-        PropGrowCurve {
-            prop_type,
-            grow_curve: grow_curve.to_owned(),
-        }
+        PropGrowCurve { prop_type, grow_curve: grow_curve.to_owned() }
     }
 
     /// Kamisato Ayaka's 7.2 rows, cut to the fields the formula reads.
@@ -171,6 +174,7 @@ mod tests {
             90,
             &[("GROW_CURVE_HP_S5", 8.739), ("GROW_CURVE_ATTACK_S5", 8.739)],
         );
+
         AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -199,7 +203,7 @@ mod tests {
 
     /// Hilichurl 21010101's 7.2 bases and the level 90 monster curve.
     fn hilichurl() -> MonsterTables {
-        let monster = crate::excel::monster::MonsterRow {
+        let monster = MonsterRow {
             id: MonsterId(21010101),
             hp_base: 13.584,
             attack_base: 22.608,
@@ -219,6 +223,7 @@ mod tests {
                 ("GROW_CURVE_DEFENSE", 1.0),
             ],
         );
+
         MonsterTables {
             monsters: Table::from_rows("monsters", vec![monster]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -245,7 +250,7 @@ mod tests {
 
     #[test]
     fn monster_base_props_keep_a_base_without_a_grow_curve_flat() {
-        let dvalin = crate::excel::monster::MonsterRow {
+        let dvalin = MonsterRow {
             id: MonsterId(29010103),
             hp_base: 200.0,
             attack_base: 100.0,
@@ -256,14 +261,11 @@ mod tests {
             ],
             ..Default::default()
         };
+
         let mut tables = hilichurl();
         tables.monsters = Table::from_rows("monsters", vec![dvalin]).unwrap();
 
-        let flat = Some(BaseProps {
-            hp: 200.0,
-            attack: 100.0,
-            defense: 0.0,
-        });
+        let flat = Some(BaseProps { hp: 200.0, attack: 100.0, defense: 0.0 });
         assert_eq!(monster_base_props(&tables, MonsterId(29010103), 90), flat);
         assert_eq!(monster_base_props(&tables, MonsterId(29010103), 10), flat);
     }
@@ -291,6 +293,7 @@ mod tests {
             ],
             ..WeaponRow::default()
         };
+
         let promote = WeaponPromoteRow {
             weapon_promote_id: 11501,
             promote_level: 1,
@@ -301,6 +304,7 @@ mod tests {
             ],
             ..WeaponPromoteRow::default()
         };
+
         let tables = WeaponTables {
             weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
             curves: Table::from_rows(

@@ -28,7 +28,7 @@ pub struct LineInput<'a> {
 #[allow(unpredictable_function_pointer_comparisons)]
 #[derive(Debug, PartialEq)]
 pub enum LineResult {
-    /// Needs the router; the frontend awaits it.
+    /// Needs the router, which the frontend awaits.
     Route(AdminRequest),
     /// Answered here: help text.
     Reply(Vec<String>),
@@ -38,7 +38,7 @@ pub enum LineResult {
         usage: Option<&'static str>,
     },
     SetTarget(Option<Uid>),
-    /// Refused before anything was sent; the frontend writes the audit row and replies.
+    /// Refused before anything was sent, and the frontend writes the audit row and replies.
     Denied {
         command: String,
         target: Option<Uid>,
@@ -46,7 +46,7 @@ pub enum LineResult {
     },
     /// Neither this game nor the region's table knows the name.
     Unknown(String),
-    /// Runs on this process; the frontend writes its audit row.
+    /// Runs on this process, and the frontend writes its audit row.
     Local {
         command: &'static str,
         exec: LocalExec,
@@ -62,17 +62,15 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         Ok(words) => words,
         Err(error) => return invalid(error, None),
     };
+
     let Some(mut line) = split(words) else {
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
 
-    let found = match registry.get(&line.name) {
-        Some(spec) => Found::Local(spec),
-        None => match input.remote.get(&line.name) {
-            Some((info, target, _)) => Found::Remote(info, target),
-            None => return LineResult::Unknown(line.name),
-        },
+    let Some(found) = lookup_command(registry, input.remote, &line.name) else {
+        return LineResult::Unknown(line.name);
     };
+
     if let Found::Local(spec) = found
         && let SpecKind::Builtin(builtin) = spec.kind
     {
@@ -86,61 +84,27 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
     let Some(target) = resolve_target(found.rule(), &mut line.args, &input) else {
         return invalid(ArgError::Missing("@uid"), usage);
     };
+
     let (command, node) = found.guard();
     let Some(node) = command_node(node) else {
         let error = format!("command {command} has the bad permission node {node}");
         return LineResult::Invalid { error, usage };
     };
+
     let refused = required(&node, &input.caller, target)
         .into_iter()
         .find(|node| !input.permissions.allows(node));
     if let Some(node) = refused {
-        return LineResult::Denied {
-            command: command.to_owned(),
-            target,
-            node,
-        };
+        return LineResult::Denied { command: command.to_owned(), target, node };
     }
 
-    let op = match found {
-        Found::Local(CommandSpec {
-            kind: SpecKind::Op(parser),
-            ..
-        }) => match parse(*parser, &line.args, &input.names) {
-            Ok(op) => op,
-            Err(error) => return invalid(error, usage),
-        },
-        Found::Local(CommandSpec {
-            name,
-            kind: SpecKind::Local { check, exec },
-            ..
-        }) => {
-            return match read_all(&line.args, *check) {
-                Ok(()) => LineResult::Local {
-                    command: name,
-                    exec: *exec,
-                    args: line.args,
-                },
-                Err(error) => invalid(error, usage),
-            };
-        }
-        Found::Local(CommandSpec {
-            kind: SpecKind::Account(parser),
-            ..
-        }) => {
-            return match read_all(&line.args, *parser) {
-                Ok(call) => LineResult::Account(call),
-                Err(error) => invalid(error, usage),
-            };
-        }
-        _ => custom(command, line.args),
+    let op = match parse_op(found, line.args, &input.names, usage) {
+        Ok(op) => op,
+        Err(result) => return *result,
     };
+
     if let Some(node) = refused_flag(&op, input.permissions) {
-        return LineResult::Denied {
-            command: command.to_owned(),
-            target,
-            node,
-        };
+        return LineResult::Denied { command: command.to_owned(), target, node };
     }
 
     LineResult::Route(AdminRequest {
@@ -150,6 +114,47 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         server: None,
         op,
     })
+}
+
+/// The local or remote command `name` names, if any.
+fn lookup_command<'a>(
+    registry: &'a CommandRegistry,
+    remote: &'a RemoteCommands,
+    name: &str,
+) -> Option<Found<'a>> {
+    match registry.get(name) {
+        Some(spec) => Some(Found::Local(spec)),
+        None => remote
+            .get(name)
+            .map(|(info, target, _)| Found::Remote(info, target)),
+    }
+}
+
+/// The op to route, or the result that ends the line: a local command or an account call.
+fn parse_op(
+    found: Found<'_>,
+    args: Vec<String>,
+    names: &Names<'_>,
+    usage: Option<&'static str>,
+) -> Result<AdminOp, Box<LineResult>> {
+    match found {
+        Found::Local(CommandSpec { kind: SpecKind::Op(parser), .. }) => {
+            parse(*parser, &args, names).map_err(|error| Box::new(invalid(error, usage)))
+        }
+        Found::Local(CommandSpec { name, kind: SpecKind::Local { check, exec }, .. }) => {
+            Err(Box::new(match read_all(&args, *check) {
+                Ok(()) => LineResult::Local { command: name, exec: *exec, args },
+                Err(error) => invalid(error, usage),
+            }))
+        }
+        Found::Local(CommandSpec { kind: SpecKind::Account(parser), .. }) => {
+            Err(Box::new(match read_all(&args, *parser) {
+                Ok(call) => LineResult::Account(call),
+                Err(error) => invalid(error, usage),
+            }))
+        }
+        _ => Ok(custom(found.guard().0, args)),
+    }
 }
 
 /// What the caller must hold for a command guarded by `node` aimed at `target`.
@@ -169,7 +174,7 @@ pub fn required(
     vec![node.clone(), others]
 }
 
-/// Lines a finished request prints; an error is one line, "error: ...".
+/// Lines a finished request prints, an error being one line, "error: ...".
 pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
     match result {
         Ok(outcome) if outcome.lines.is_empty() => vec!["ok".to_owned()],
@@ -205,7 +210,9 @@ impl<'a> Found<'a> {
         }
     }
 
-    /// The canonical name and its node; only a builtin has none, and builtins never get here.
+    /// The canonical name and its node.
+    ///
+    /// Only a builtin has none, and builtins never get here.
     fn guard(self) -> (&'a str, &'a str) {
         match self {
             Self::Local(spec) => (spec.name, spec.node.unwrap_or_default()),
@@ -214,7 +221,9 @@ impl<'a> Found<'a> {
     }
 }
 
-/// Takes a targeted command's `@uid` out of `args`; `None` if no `@uid`, remembered or own uid.
+/// Takes a targeted command's `@uid` out of `args`.
+///
+/// `None` if there is no `@uid`, remembered target or own uid.
 fn resolve_target(
     rule: TargetRule,
     args: &mut Vec<String>,
@@ -238,6 +247,7 @@ fn resolve_target(
 fn refused_flag(op: &AdminOp, permissions: &PermissionSet) -> Option<PermissionNode> {
     let node = flag_node(op.op.as_ref()?)?;
     let node = PermissionNode::parse(node).expect("flag nodes are valid nodes");
+
     (!permissions.allows(&node)).then_some(node)
 }
 
@@ -266,6 +276,7 @@ fn at_uid(word: &str) -> Option<Uid> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     digits.parse().ok().map(Uid)
 }
 
@@ -273,6 +284,7 @@ fn parse(parser: OpParser, args: &[String], names: &Names<'_>) -> Result<AdminOp
     let mut reader = ArgReader::new(args);
     let op = parser(&mut reader, names)?;
     reader.finish()?;
+
     Ok(op)
 }
 
@@ -283,16 +295,13 @@ fn read_all<T>(
     let mut reader = ArgReader::new(args);
     let value = read(&mut reader)?;
     reader.finish()?;
+
     Ok(value)
 }
 
 /// The canonical name, never the typed token: node and the target game match names only.
 fn custom(name: &str, args: Vec<String>) -> AdminOp {
-    let op = CustomOp {
-        name: name.to_owned(),
-        args,
-        ..CustomOp::default()
-    };
+    let op = CustomOp { name: name.to_owned(), args, ..CustomOp::default() };
     AdminOp {
         op: Some(admin_op::Op::Custom(op)),
         ..AdminOp::default()
@@ -300,10 +309,7 @@ fn custom(name: &str, args: Vec<String>) -> AdminOp {
 }
 
 fn invalid(error: ArgError, usage: Option<&'static str>) -> LineResult {
-    LineResult::Invalid {
-        error: error.to_string(),
-        usage,
-    }
+    LineResult::Invalid { error: error.to_string(), usage }
 }
 
 fn target(spec: &CommandSpec, args: &[String]) -> LineResult {
@@ -322,13 +328,10 @@ fn target(spec: &CommandSpec, args: &[String]) -> LineResult {
 }
 
 fn not_a_uid(word: &str) -> ArgError {
-    ArgError::NotANumber {
-        what: "uid",
-        got: word.to_owned(),
-    }
+    ArgError::NotANumber { what: "uid", got: word.to_owned() }
 }
 
-/// Nodes another plan's code checks, not a command's; `help` lists the ones the caller holds.
+/// Nodes other plans' code checks rather than a command's, listed by `help` when held.
 const OTHER_NODES: &[(&str, &str)] = &[
     #[cfg(feature = "feature-widget")]
     (
@@ -339,8 +342,6 @@ const OTHER_NODES: &[(&str, &str)] = &[
 
 /// `help`: every command the caller may run, or one command's usage.
 fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> LineResult {
-    let allowed =
-        |node: &str| PermissionNode::parse(node).is_ok_and(|node| input.permissions.allows(&node));
     if let [name] = args {
         let lines = match (registry.get(name), input.remote.get(name)) {
             (Some(spec), _) => vec![spec.usage.to_owned(), spec.summary.to_owned()],
@@ -350,6 +351,8 @@ fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> L
         return LineResult::Reply(lines);
     }
 
+    let allowed =
+        |node: &str| PermissionNode::parse(node).is_ok_and(|node| input.permissions.allows(&node));
     let mut lines: Vec<String> = registry
         .visible_to(allowed)
         .map(|spec| format!("{}  {}", spec.usage, spec.summary))
@@ -359,6 +362,7 @@ fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> L
             lines.push(info.usage.clone());
         }
     }
+
     let held: Vec<String> = OTHER_NODES
         .iter()
         .filter(|(node, _)| allowed(node))
@@ -405,6 +409,7 @@ mod tests {
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         });
+
         CommandRegistry::new(specs).unwrap()
     }
 
@@ -434,13 +439,12 @@ mod tests {
             }],
             ..ListCommandsRsp::default()
         };
+
         RemoteCommands::from_listing(listing).unwrap()
     }
 
     fn console() -> Caller {
-        Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        }
+        Caller::Console { server: ServerId::new(1).unwrap() }
     }
 
     /// Runs `line` for `caller` holding `held`, with `remembered` as the remembered target.
@@ -451,14 +455,11 @@ mod tests {
             caller,
             permissions: &permissions,
             remembered,
-            names: Names {
-                index: &index,
-                lang: Lang::En,
-                quests: &quests,
-            },
+            names: Names { index: &index, lang: Lang::En, quests: &quests },
             remote: &remote,
             line,
         };
+
         run_line(&registry(), input)
     }
 
@@ -629,6 +630,7 @@ mod tests {
         let admin_op::Op::Custom(CustomOp { name, .. }) = op else {
             panic!("not a custom op");
         };
+
         assert_eq!(name, "snow");
         assert!(is_denied(&as_me("command.give", "snow 30"), "command.snow"));
         let own = routed(as_me("command.snow", "snow 30"));
@@ -647,6 +649,7 @@ mod tests {
         let LineResult::Local { command, args, .. } = local else {
             panic!("expected a local run, got {local:?}");
         };
+
         assert_eq!(command, "quest-report");
         assert_eq!(args, ["--live", "--json"]);
     }
@@ -676,13 +679,7 @@ mod tests {
 
         let local = as_console("gacha RELOAD");
 
-        assert!(matches!(
-            local,
-            LineResult::Local {
-                command: "gacha",
-                ..
-            }
-        ));
+        assert!(matches!(local, LineResult::Local { command: "gacha", .. }));
         for (line, error) in [
             ("gacha", "missing action"),
             ("gacha reset", "unknown choice reset"),
@@ -695,6 +692,7 @@ mod tests {
                 "{line}"
             );
         }
+
         assert!(is_denied(
             &as_me("command.give", "gacha reload"),
             "command.gacha"
@@ -716,6 +714,7 @@ mod tests {
             permissions: "command.give".to_owned(),
             ..SetPermissionsReq::default()
         };
+
         assert_eq!(call, LineResult::Account(AccountCall::Set(set)));
         assert_eq!(
             as_me(admin, "permission set 7"),
@@ -740,6 +739,7 @@ mod tests {
         let Some(admin_op::Op::Announce(announce)) = banner.op.op else {
             panic!("not an announce");
         };
+
         assert_eq!(announce.text, "ask @100000002 for help");
 
         let grant = "permission set 7 @5";
@@ -748,6 +748,7 @@ mod tests {
             permissions: "@5".to_owned(),
             ..SetPermissionsReq::default()
         };
+
         assert_eq!(
             as_console(grant),
             LineResult::Account(AccountCall::Set(set))
@@ -787,10 +788,7 @@ mod tests {
         );
         assert_eq!(
             as_console(r#"give "202"#),
-            LineResult::Invalid {
-                error: "unclosed quote".to_owned(),
-                usage: None,
-            }
+            LineResult::Invalid { error: "unclosed quote".to_owned(), usage: None }
         );
     }
 
@@ -799,6 +797,7 @@ mod tests {
         let LineResult::Reply(lines) = as_me("command.give", "help") else {
             panic!("help replies");
         };
+
         let names: Vec<&str> = lines
             .iter()
             .filter_map(|line| line.split_whitespace().next())
@@ -807,6 +806,7 @@ mod tests {
         let LineResult::Reply(lines) = as_console("? spawn") else {
             panic!("help replies");
         };
+
         assert_eq!(
             lines[0],
             "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
@@ -815,6 +815,7 @@ mod tests {
         let LineResult::Reply(lines) = as_console("help") else {
             panic!("help replies");
         };
+
         assert!(lines.iter().any(|line| line.starts_with("snow <seconds>")));
     }
 
@@ -824,6 +825,7 @@ mod tests {
         let LineResult::Reply(console) = as_console("help") else {
             panic!("help replies");
         };
+
         let LineResult::Reply(player) = as_me("command.give", "help") else {
             panic!("help replies");
         };

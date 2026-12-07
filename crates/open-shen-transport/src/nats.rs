@@ -53,6 +53,7 @@ impl NatsBackend {
             identity.kind.label(),
             identity.id.get()
         );
+
         let mut options = ConnectOptions::new()
             .name(name)
             .max_reconnects(None)
@@ -63,12 +64,14 @@ impl NatsBackend {
                 let log = log.clone();
                 async move { log.record(event) }
             });
+
         if let Some(path) = &config.credentials_file {
             let loaded = options.credentials_file(path).await;
             options = loaded.map_err(|error| {
                 BrokerError::Connect(format!("nats credentials {}: {error}", path.display()))
             })?;
         }
+
         if let Some(token) = &config.token {
             options = options.token(token.clone());
         }
@@ -98,6 +101,7 @@ impl NatsBackend {
     ) -> Result<(), BackendError> {
         let size = payload.len();
         let published = self.client.publish(subject.to_string(), payload).await;
+
         published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
@@ -128,12 +132,14 @@ impl NatsBackend {
                 self.client.queue_subscribe(subject, group).await?
             }
         };
+
         Ok(subscriber)
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
         let size = payload.len();
         let published = self.client.publish(to.as_str().to_owned(), payload).await;
+
         published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
@@ -141,7 +147,9 @@ impl NatsBackend {
         self.client.max_payload()
     }
 
-    /// Flushes, then waits for `Closed`; bounded, since the library can drop that event.
+    /// Flushes, then waits for `Closed`.
+    ///
+    /// Bounded, since the library can drop that event.
     pub(crate) async fn close(&self) {
         let mut closed = self.closed.clone();
         let drained = async {
@@ -150,6 +158,7 @@ impl NatsBackend {
                 Err(error) => debug!("nats drain failed: {error}"),
             }
         };
+
         let finished = tokio::time::timeout(self.close_limit, drained).await;
         if finished.is_err() {
             warn!("nats did not close within {:?}", self.close_limit);
@@ -185,7 +194,9 @@ impl EventLog {
     }
 }
 
-/// Skips a message whose subject is not one of ours; exact subscriptions should never see one.
+/// Skips a message whose subject is not one of ours.
+///
+/// Exact subscriptions should never see one.
 pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessage> {
     loop {
         let message = subscriber.next().await?;
@@ -199,13 +210,10 @@ pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessa
                 continue;
             }
         };
+
         let reply = message.reply.map(|reply| ReplyTo::new(reply.as_str()));
 
-        return Some(RawMessage {
-            subject,
-            reply,
-            payload: message.payload,
-        });
+        return Some(RawMessage { subject, reply, payload: message.payload });
     }
 }
 
@@ -257,10 +265,7 @@ mod tests {
         ));
         assert!(matches!(
             error(RequestErrorKind::MaxPayloadExceeded),
-            BackendError::PayloadTooLarge {
-                size: 20,
-                limit: 10
-            }
+            BackendError::PayloadTooLarge { size: 20, limit: 10 }
         ));
         for kind in [RequestErrorKind::InvalidSubject, RequestErrorKind::Other] {
             assert!(matches!(error(kind), BackendError::NatsRequest(_)));
@@ -273,10 +278,7 @@ mod tests {
 
         assert!(matches!(
             error(PublishErrorKind::MaxPayloadExceeded),
-            BackendError::PayloadTooLarge {
-                size: 20,
-                limit: 10
-            }
+            BackendError::PayloadTooLarge { size: 20, limit: 10 }
         ));
         for kind in [PublishErrorKind::InvalidSubject, PublishErrorKind::Send] {
             assert!(matches!(error(kind), BackendError::NatsPublish(_)));
@@ -294,6 +296,7 @@ mod tests {
         let BackendConfig::Nats { nats } = &config.backend else {
             unreachable!("built as a nats config");
         };
+
         let identity = Identity::new(scope.clone(), ServiceKind::Game, ServerId::new(1).unwrap());
 
         NatsBackend::connect(nats, &config, &identity.unwrap())
@@ -315,6 +318,7 @@ mod tests {
             eprintln!("skipped: {TEST_URL} is not set");
             return;
         };
+
         let scope = test_scope("s11");
         let backend = connect(&url, &scope).await;
         let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
@@ -330,6 +334,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
+
         tokio::time::timeout(Duration::from_secs(5), reconnected)
             .await
             .expect("the client never reconnected");
@@ -353,6 +358,7 @@ mod tests {
             eprintln!("skipped: {TEST_URL} is not set");
             return;
         };
+
         let scope = test_scope("close");
         let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
         let unserved = Subject::any(&scope, ServiceKind::Game, "test.unserved").unwrap();
@@ -380,6 +386,7 @@ mod tests {
                 "close sat out its limit: {took:?}"
             );
         });
+
         drop(sender);
 
         receiver.block_on(async {

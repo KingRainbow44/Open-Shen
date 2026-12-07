@@ -1,4 +1,4 @@
-//! The `ScriptLib` functions on the context gadget of a controller call, official `getGadgetPtr`.
+//! The `ScriptLib` functions on the context gadget of a controller call.
 
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
@@ -42,13 +42,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "DropSubfield", drop_subfield)
 }
 
-/// 0 for a gadget outside any group, as official `Entity::getConfigId`.
+/// Answers 0 for a gadget outside any group.
 fn get_context_gadget_config_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let gadget = cx.context_gadget()?;
     let config_id = cx
         .world
         .get::<FromGroup>(gadget)
         .map_or(0, |from| from.config_id.0);
+
     Ok(OrZero(config_id.into()))
 }
 
@@ -62,16 +63,18 @@ fn get_gadget_state(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(gadget_state(cx.world, gadget).map_or(0, i64::from)))
 }
 
-/// Official `setState(state, is_update_start_time = false)`.
+/// Sets the state without touching its start time.
 fn set_gadget_state(cx: &mut ScriptCx, state: u32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     set_state(cx.world, gadget, state).map_err(refused)?;
+
     Ok(0)
 }
 
 fn reset_gadget_state(cx: &mut ScriptCx, state: u32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     reset_state(cx.world, gadget, state).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -82,7 +85,9 @@ fn get_gadget_state_begin_time(cx: &mut ScriptCx, (): ()) -> Result<OrZero, Scri
     ))
 }
 
-/// The script's `arguments`, official `GadgetScriptConfig::argument_vec`; none outside a group.
+/// The script's `arguments`.
+///
+/// None outside a group.
 fn get_gadget_arguments(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let gadget = cx.context_gadget()?;
     let Some(from) = cx.world.get::<FromGroup>(gadget) else {
@@ -99,6 +104,7 @@ fn get_gadget_arguments(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
                 .find(|script| script.config_id == from.config_id)
         })
         .map(|script| script.arguments.clone());
+
     Ok(arguments.unwrap_or_default())
 }
 
@@ -118,48 +124,42 @@ fn set_gear_stop_value(cx: &mut ScriptCx, value: i32) -> Result<i64, ScriptError
     set_gear(cx, GearValue::Stop, value)
 }
 
-/// A gadget without a `Gear` reads 0, as official.
+/// A gadget without a `Gear` reads 0.
 fn get_gear(cx: &mut ScriptCx, which: GearValue) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     Ok(gear_value(cx.world, gadget, which).map_or(0, i64::from))
 }
 
-/// Official takes an `int32_t` and stores it as `uint32_t`; no `Gear` is 0, unchanged is 1.
+/// Sets a gear value, stored as unsigned.
+///
+/// No `Gear` answers 0, unchanged answers 1.
 fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     let stored = value as u32;
+
     Ok(match set_gear_value(cx.world, gadget, which, stored) {
         Ok(GearSet::Changed) | Err(_) => 0,
         Ok(GearSet::Unchanged) => 1,
     })
 }
 
-/// Official `ScriptLib::DropSubfield` on the context gadget, else monster: 0 once dropped, else -1.
+/// Drops the subfield of the context gadget, else monster: 0 once dropped, else -1.
 fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let name: String = required(&params, SUBFIELD_NAME)?;
     if name.is_empty() {
-        return Err(ScriptError::BadArgument {
-            name: SUBFIELD_NAME,
-            message: "empty".into(),
-        });
+        return Err(ScriptError::BadArgument { name: SUBFIELD_NAME, message: "empty".into() });
     }
 
     let entity = cx.context_gadget().or_else(|_| cx.context_monster())?;
     open_shen_world_gadget::drop_subfield(cx.world, entity, &name).map_err(|error| {
-        ScriptError::BadArgument {
-            name: SUBFIELD_NAME,
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: SUBFIELD_NAME, message: error.to_string() }
     })?;
 
     Ok(0)
 }
 
 fn refused(error: GadgetError) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message: error.to_string(),
-    }
+    ScriptError::BadArgument { name: "context", message: error.to_string() }
 }
 
 #[cfg(test)]
@@ -220,6 +220,7 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         harness.world.entity_mut(player).insert(presence);
         let plain = harness.gadget(group, 1).unwrap();
 

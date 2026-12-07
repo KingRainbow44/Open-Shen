@@ -26,7 +26,7 @@ pub enum EditMode {
     Editing,
 }
 
-/// Runtime only, on the root: official `is_in_edit_mode`, `edit_scene_id` and the cooldown stamps.
+/// Runtime only, on the root: the edit mode, its scene and the cooldown stamps.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EditState {
     pub mode: EditMode,
@@ -36,13 +36,15 @@ pub struct EditState {
     pub last_update: Option<UnixMillis>,
 }
 
-/// Official `getHomeEditModeCD` and `getHomeFurnitureUpdateCD`, slots 0 and 1 in seconds.
+/// Slots 0 and 1 in seconds.
 pub fn cooldowns(consts: &ConstValues) -> (Duration, Duration) {
     let secs = |slot| u64::from(consts.u32_at(HOME_CD_LIMIT, slot).unwrap_or(0));
     (Duration::from_secs(secs(0)), Duration::from_secs(secs(1)))
 }
 
-/// `HomeChangeEditModeReq`: owner only; leaving outside edit mode is an official no-op success.
+/// `HomeChangeEditModeReq`: owner only.
+///
+/// Leaving outside edit mode is a no-op success.
 pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), Retcode> {
     require(world, uid, HomeAction::Edit)
         .map_err(|_| Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)?;
@@ -57,14 +59,17 @@ pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), 
             Ok(())
         };
     }
+
     if enter {
         if !visitors(world).is_empty() {
             return Err(Retcode::HOME_HAS_GUEST);
         }
+
         let (mode_cd, _) = cooldowns(&world.resource::<GameData>().0.item().const_values);
         if within(state.last_change, now, mode_cd) {
             return Err(Retcode::HOME_EDIT_MODE_CD);
         }
+
         let scene = player_scene(world, uid);
         set_mode(world, root, EditMode::Entering, scene, now);
     } else {
@@ -72,14 +77,17 @@ pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), 
         // Leaving edit mode brings back what entering hid: companions, animals and spirits.
         respawn_live(world);
     }
+
     let notify = HomePreChangeEditModeNotify {
         is_enter_edit_mode: enter,
         ..HomePreChangeEditModeNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     crate::root::notify_basic_info(world, Recipient::Player(uid));
     let comfort = crate::comfort::info_notify(world);
     send(world, Recipient::Player(uid), comfort);
+
     Ok(())
 }
 
@@ -92,11 +100,15 @@ pub fn enter_finish(world: &mut World, uid: Uid) -> Result<(), Retcode> {
     if state.mode != EditMode::Entering {
         return Err(Retcode::HOME_NOT_IN_EDIT_MODE);
     }
+
     state.mode = EditMode::Editing;
+
     Ok(())
 }
 
-/// The world half of `HomeUpdateArrangementInfoReq`'s check; `facts` come from the player side.
+/// The world half of `HomeUpdateArrangementInfoReq`'s check.
+///
+/// `facts` come from the player side.
 pub fn check_update(
     world: &World,
     uid: Uid,
@@ -110,16 +122,19 @@ pub fn check_update(
     if state.mode != EditMode::Editing {
         return Err(Retcode::HOME_NOT_IN_EDIT_MODE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let (_, update_cd) = cooldowns(&data.item().const_values);
     if within(state.last_update, now(world), update_cd) {
         return Err(Retcode::HOME_UPDATE_FURNITURE_CD);
     }
+
     let module = current_module(world).ok_or(Retcode::FAIL)?;
     let current = module
         .scenes
         .get(&proposed.scene_id)
         .ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
+
     validate(data.home(), data.scene(), module, current, proposed, facts)
         .map_err(|error| error.code)
 }
@@ -136,14 +151,17 @@ pub fn save_no_change(world: &mut World, uid: Uid, scene_id: SceneId) -> Result<
     if state.mode != EditMode::Editing {
         return Err(Retcode::HOME_NOT_IN_EDIT_MODE);
     }
+
     if within(state.last_update, now, update_cd) {
         return Err(Retcode::HOME_UPDATE_FURNITURE_CD);
     }
+
     if state.scene != Some(scene_id) {
         return Err(Retcode::HOME_INVALID_CLIENT_PARAM);
     }
 
     state.last_update = Some(now);
+
     Ok(())
 }
 
@@ -152,9 +170,11 @@ pub(crate) fn end_edit_mode(world: &mut World) {
     let Some(root) = home_root(world) else {
         return;
     };
+
     let editing = world
         .get::<EditState>(root)
         .is_some_and(|state| state.mode != EditMode::Normal);
+
     if editing {
         let now = now(world);
         set_mode(world, root, EditMode::Normal, None, now);
@@ -179,6 +199,7 @@ fn set_mode(
 fn player_scene(world: &World, uid: Uid) -> Option<SceneId> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let presence = world.get::<ScenePresence>(player)?;
+
     Some(presence.scene_id)
 }
 
@@ -209,6 +230,7 @@ mod tests {
         let mut pack = pack();
         pack.set_scene(scene_tables());
         world.insert_resource(GameData(std::sync::Arc::new(pack)));
+
         world
     }
 
@@ -364,9 +386,11 @@ mod tests {
             scene_id: EXTERIOR,
             kind: SceneKind::HomeWorld,
         };
+
         world.entity_mut(owner).insert(presence);
         change_edit_mode(&mut world, OWNER, true).unwrap();
         enter_finish(&mut world, OWNER).unwrap();
+
         world
     }
 

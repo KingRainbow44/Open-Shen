@@ -139,7 +139,9 @@ mod tests {
                 assert_eq!($name::from_excel_name(""), $name::Unknown);
             };
         }
+
         for_each_enum!(check);
+
         assert_eq!(
             ItemType::from_excel_name("ITEM_BEYOND_MATERIAL"),
             ItemType::Unknown

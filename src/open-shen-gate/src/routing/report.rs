@@ -26,11 +26,10 @@ pub(crate) async fn follow_load(
     loop {
         let current = *sessions.borrow_and_update();
         let current = u32::try_from(current).unwrap_or(u32::MAX);
-        report.send_replace(LoadReport {
-            load: Load { current, max },
-            state,
-        });
+        report.send_replace(LoadReport { load: Load { current, max }, state });
+
         tokio::select! {
+
             () = stop.cancelled() => return,
             () = shutdown.cancelled(), if state == ServerState::Live => {
                 state = ServerState::Draining;
@@ -92,11 +91,14 @@ fn read_encode_drops(seen: &mut HashMap<Version, u64>) {
     }
 }
 
-/// Sets the drop counters; `seen` keeps each version's entity id total for the rise warning.
+/// Sets the drop counters.
+///
+/// `seen` keeps each version's entity id total for the rise warning.
 fn set_encode_drops(version: Version, drops: EncodeDrops, seen: &mut HashMap<Version, u64>) {
     let name = version.name();
     counter!(ENCODE_DROPS, "version" => name, "kind" => "raw_entry").absolute(drops.raw_entries);
     counter!(ENCODE_DROPS, "version" => name, "kind" => "entity_id").absolute(drops.entity_ids);
+
     let before = seen.insert(version, drops.entity_ids).unwrap_or(0);
     if drops.entity_ids > before {
         // Server ids fit `ENTITY_MAX_INDEX`: an allocation bug, or a forwarded client id.
@@ -161,13 +163,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         let (mut report, _stop) = follow(&table, &shutdown);
         let loaded = changed(&mut report).await;
-        assert_eq!(
-            loaded.load,
-            Load {
-                current: 1,
-                max: 100
-            }
-        );
+        assert_eq!(loaded.load, Load { current: 1, max: 100 });
         assert_eq!(loaded.state, ServerState::Live);
     }
 
@@ -189,19 +185,19 @@ mod tests {
     async fn drain_marks_draining_and_closes_every_session_with_server_shutdown() {
         let (shared, mut commands) = shared(LimitsConfig::default());
         let table = Arc::new(SessionTable::default());
+
         let (sender, accepted) = mpsc::unbounded_channel();
         for conv in [5, 6] {
             let (inbox, receiver) = mpsc::channel(8);
             let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
             let handle = table.insert(Conv::new(conv).unwrap(), peer, inbox);
-            let session = NewSession {
-                handle,
-                inbox: receiver,
-            };
+            let session = NewSession { handle, inbox: receiver };
             sender.send(session).unwrap();
         }
+
         let shutdown = CancellationToken::new();
         let (mut report, _stop) = follow(&table, &shutdown);
+
         let stop_udp = CancellationToken::new();
         let udp = tokio::spawn(stop_udp.clone().cancelled_owned());
         let bus = InProcessBus::new();
@@ -214,18 +210,22 @@ mod tests {
             shutdown.clone(),
             std::future::ready(()),
         ));
+
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();
+
         while report.borrow_and_update().state != ServerState::Draining {
             changed(&mut report).await;
         }
+
         let mut closed = Vec::new();
         while let Ok(command) = commands.try_recv() {
             if let DriverCmd::Close { conv, reason } = command {
                 closed.push((conv.get(), reason));
             }
         }
+
         closed.sort_by_key(|(conv, _)| *conv);
         let shutdown = CloseReason::ServerShutdown;
         assert_eq!(closed, [(5, shutdown), (6, shutdown)]);
@@ -269,10 +269,7 @@ mod tests {
     fn encode_drops_are_set_per_version_and_kind() {
         let counters = Counters::default();
         let mut seen = HashMap::new();
-        let drops = EncodeDrops {
-            raw_entries: 3,
-            entity_ids: 5,
-        };
+        let drops = EncodeDrops { raw_entries: 3, entity_ids: 5 };
         metrics::with_local_recorder(&counters, || {
             set_encode_drops(Version::V72, drops, &mut seen);
         });

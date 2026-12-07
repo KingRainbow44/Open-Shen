@@ -49,12 +49,12 @@ use crate::login::segment_crc::SegmentTrees;
 use crate::quest_scripts::load_quest_scripts;
 use crate::seam::audit::AuditCallout;
 
-/// `Default` is what the plugins' own `init_world` would fill in; tests build worlds with it.
+/// `Default` is what the plugins' own `init_world` would fill in, and tests build worlds with it.
 #[derive(Clone, Default)]
 pub struct WorldPreset {
     scene: WorldSceneConfig,
     layouts: SceneLayouts,
-    /// `None` only in tests; a server falls back to the seed table.
+    /// `None` only in tests, as a server falls back to the seed table.
     vision: Option<VisionTable>,
     audit: AuditRules,
     daily: DailyRules,
@@ -70,7 +70,7 @@ pub struct WorldPreset {
     interact_log: InteractLogLimit,
     projector: ProjectorRules,
     snezhnaya_train: SnezhnayaTrainRules,
-    /// `None` only in tests; a server compiles the pack's scripts before its first world.
+    /// `None` only in tests, as a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
     region: RegionId,
     bag: BagOverrides,
@@ -123,7 +123,7 @@ pub struct GroupScripts {
     pub dummy_points: SceneDummyPoints,
     pub born_points: SceneBornPoints,
     pub quest_scripts: QuestScripts,
-    /// 049's `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
+    /// `WorldSpawns` groups, built only with `[game.world] world_spawns` on.
     pub overlays: Option<OverlayGroups>,
 }
 
@@ -149,13 +149,9 @@ impl WorldPreset {
             vision: None,
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
-            refresh_zone: RefreshZone {
-                timezone: game.daily.timezone,
-            },
+            refresh_zone: RefreshZone { timezone: game.daily.timezone },
             #[cfg(feature = "world-home")]
-            home_week: open_shen_world_home::HomeWeekClock {
-                timezone: game.daily.timezone,
-            },
+            home_week: open_shen_world_home::HomeWeekClock { timezone: game.daily.timezone },
             #[cfg(feature = "world-home")]
             home_scenes: open_shen_world_home::scenes::HomeSceneConfig {
                 leave_room_at_main_house: game.home.leave_room_at_main_house,
@@ -166,20 +162,14 @@ impl WorldPreset {
                 respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
                 check_every: Duration::from_millis(game.world.gather.check_every_ms),
             },
-            drop: DropConfig {
-                max_split_count: game.world.drop.max_split_count,
-            },
+            drop: DropConfig { max_split_count: game.world.drop.max_split_count },
             interact_log: InteractLogLimit {
                 interval: Duration::from_millis(game.world.interact_log.interval_ms),
                 limit: game.world.interact_log.limit,
                 min_count: game.world.interact_log.min_count,
             },
-            projector: ProjectorRules {
-                owner_only: game.world.strict_projector_owner,
-            },
-            snezhnaya_train: SnezhnayaTrainRules {
-                station_state: game.world.station_train_state,
-            },
+            projector: ProjectorRules { owner_only: game.world.strict_projector_owner },
+            snezhnaya_train: SnezhnayaTrainRules { station_state: game.world.station_train_state },
             scripts: None,
             region: RegionId(game.region_id),
             bag: bag_overrides(&game.player.bag),
@@ -251,9 +241,7 @@ impl WorldPreset {
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
-            chat: crate::console::chat::ChatFrontend {
-                enabled: game.console.chat,
-            },
+            chat: crate::console::chat::ChatFrontend { enabled: game.console.chat },
             #[cfg(feature = "feature-exploration")]
             death_zones: None,
         }
@@ -262,18 +250,12 @@ impl WorldPreset {
     /// The fixture pack has no Aether, so born tests auto born its hero instead.
     #[cfg(test)]
     pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
-        Self {
-            auto_born: AutoBorn(Some(avatar_id)),
-            ..self
-        }
+        Self { auto_born: AutoBorn(Some(avatar_id)), ..self }
     }
 
     /// `[game.segment_crc] dir`'s trees, read once at start.
     pub(crate) fn with_segment_trees(self, segment_trees: SegmentTrees) -> Self {
-        Self {
-            segment_trees,
-            ..self
-        }
+        Self { segment_trees, ..self }
     }
 
     /// The builder's activity kinds, one map shared by every world.
@@ -282,22 +264,16 @@ impl WorldPreset {
         self,
         kinds: open_shen_feature_activity::ActivityKinds,
     ) -> Self {
-        Self {
-            activity_kinds: kinds,
-            ..self
-        }
+        Self { activity_kinds: kinds, ..self }
     }
 
-    /// 069's zones matched from the scripts' polygons, unless the pack carries the overlay.
+    /// Death zones matched from the scripts' polygons, unless the pack carries the overlay.
     #[cfg(feature = "feature-exploration")]
     pub(crate) fn with_death_zones(self, data: &open_shen_resources::ResourcePack) -> Self {
         let scripts = self.scripts.as_ref();
         let death_zones = scripts.and_then(|scripts| death_zone_configs(data, &scripts.scenes));
 
-        Self {
-            death_zones,
-            ..self
-        }
+        Self { death_zones, ..self }
     }
 
     /// Shared with every world, so a live quest report reads the whole process's failures.
@@ -312,6 +288,7 @@ impl WorldPreset {
         if let Some(vision) = self.vision {
             world.insert_resource(vision);
         }
+
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
         world.insert_resource(self.refresh_zone);
@@ -326,6 +303,7 @@ impl WorldPreset {
         world.insert_resource(self.interact_log);
         world.insert_resource(self.projector);
         world.insert_resource(self.snezhnaya_train);
+
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
@@ -340,6 +318,7 @@ impl WorldPreset {
                 world.insert_resource(overlays.clone());
             }
         }
+
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
@@ -374,6 +353,7 @@ impl WorldPreset {
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.chat);
+
         #[cfg(feature = "feature-exploration")]
         if let Some(death_zones) = &self.death_zones {
             world.insert_resource(death_zones.clone());
@@ -403,11 +383,13 @@ fn death_zone_configs(
                 ids.filter_map(move |id| groups.entries.get(id).map(|(_, entry)| (*id, entry.pos)))
             })
             .collect();
+
         let matched = match_zones(polygons, &listeners);
         let unmatched = &matched.unmatched;
         if !unmatched.is_empty() {
             tracing::debug!("scene {scene_id}: death field groups {unmatched:?} in no single zone");
         }
+
         zones.extend(matched.zones);
     }
 
@@ -441,7 +423,7 @@ fn vision_level(name: VisionLevelName) -> VisionLevel {
     }
 }
 
-/// Every monster and gadget row, empty `visionLevel` as Normal: a missing id ends 046's fill.
+/// Every monster and gadget row, with an empty `visionLevel` read as Normal.
 pub fn member_levels<'a>(
     monsters: impl IntoIterator<Item = &'a MonsterRow>,
     gadgets: impl IntoIterator<Item = &'a GadgetRow>,
@@ -450,9 +432,11 @@ pub fn member_levels<'a>(
     for row in monsters {
         levels.monsters.insert(row.id, row_level(&row.vision_level));
     }
+
     for row in gadgets {
         levels.gadgets.insert(row.id, row_level(&row.vision_level));
     }
+
     levels
 }
 
@@ -479,9 +463,11 @@ pub fn group_scripts(
         ]
         .concat(),
     };
+
     let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
+
     let dummy_points = dummy_points(&mut vm, scenes)?;
     let quest_scripts =
         load_quest_scripts(&mut vm, paths.iter().map(String::as_str), &dummy_points);
@@ -489,6 +475,7 @@ pub fn group_scripts(
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
     let pools = load_monster_pools(&mut vm);
     let patterns = load_pattern_scripts(&mut vm, paths.iter().map(String::as_str));
+
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
@@ -503,7 +490,7 @@ pub fn group_scripts(
     })
 }
 
-/// Official `fillRogueDiaryRoomInfo` reads pool monsters in config id order.
+/// Pool monsters in config id order, the order the rogue diary rooms read them in.
 #[cfg(feature = "feature-activity")]
 fn pool_monsters(
     pools: &MonsterPools,
@@ -532,10 +519,11 @@ pub(crate) fn pack_areas(world: &WorldSection) -> Vec<Area> {
     if world.world_spawns {
         areas.push(Area::WorldSpawns);
     }
+
     areas
 }
 
-/// Official `loadAllDummyPointsScript`: a scene may have none, but a broken file stops the start.
+/// A scene may have no dummy points, but a broken script file stops the start.
 fn dummy_points(vm: &mut Vm, scenes: &[SceneId]) -> Result<SceneDummyPoints, SceneScriptError> {
     let mut points = HashMap::new();
     let mut broken = Vec::new();
@@ -574,10 +562,7 @@ fn born_points(vm: &mut Vm, scenes: &[SceneId]) -> SceneBornPoints {
 }
 
 fn dummy_point(script: DummyPointScript) -> (Arc<str>, DummyPoint) {
-    let point = DummyPoint {
-        pos: script.pos,
-        rot: script.rot,
-    };
+    let point = DummyPoint { pos: script.pos, rot: script.rot };
     (Arc::from(script.name), point)
 }
 
@@ -596,12 +581,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
 }
 
 fn bag_overrides(section: &BagSection) -> BagOverrides {
-    let limit = |set: Option<BagLimit>| {
-        set.map(|set| Limit {
-            soft: set.soft,
-            hard: set.hard,
-        })
-    };
+    let limit = |set: Option<BagLimit>| set.map(|set| Limit { soft: set.soft, hard: set.hard });
     BagOverrides {
         weapons: limit(section.weapons),
         relics: limit(section.relics),
@@ -626,7 +606,7 @@ fn audit_rules(section: &AuditSection) -> AuditRules {
     }
 }
 
-/// The reset hour is not configurable: 4 am is the official server's.
+/// The reset hour is not configurable: it stays at the default 4 am.
 fn daily_rules(section: DailySection) -> DailyRules {
     DailyRules {
         timezone: section.timezone,
@@ -642,7 +622,7 @@ pub enum VisionError {
     Table(#[from] AoiError),
 }
 
-/// 040's seed rows, fan-made; used whole when the pack has no overlay.
+/// Fan-made seed rows, used whole when the pack has no overlay.
 const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
     (VisionLevel::Normal, vision_spec(20, 80)),
     (VisionLevel::LittleRemote, vision_spec(40, 160)),
@@ -653,22 +633,22 @@ const SEED_VISION: [(VisionLevel, VisionSpec); 6] = [
 ];
 
 const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
-    VisionSpec {
-        grid_width_m,
-        range_m,
-    }
+    VisionSpec { grid_width_m, range_m }
 }
 
-/// The pack's overlay, or the seed when the pack has none; an empty or bad one refuses the start.
+/// The pack's overlay, or the seed when the pack has none, refusing an empty or bad one.
 pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionError> {
     if let Some(rows) = overlay {
         return overlay_table(rows);
     }
     warn!("Server/VisionLevel.json is missing; starting with the seed vision table");
+
     Ok(VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0"))
 }
 
-/// Every overlay row by its level name; a misspelt name is refused, not left to go missing.
+/// Every overlay row by its level name.
+///
+/// A misspelt name is refused, not left to go missing.
 fn overlay_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
     let mut specs = Vec::with_capacity(rows.len());
     for row in rows.iter() {
@@ -680,6 +660,7 @@ fn overlay_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
         };
         specs.push((level, spec));
     }
+
     Ok(VisionTable::from_rows(&specs)?)
 }
 
@@ -690,7 +671,7 @@ const MAIN_SCENE: SceneId = SceneId(3);
 #[error("scene {0} has no layout, so no new account could enter the world")]
 pub struct NoMainSceneLayout(SceneId);
 
-/// Official refuses when an excel scene has no meta script; we only check scene 3 has one.
+/// Only checks that the main scene has a layout, not every excel scene.
 pub fn require_main_scene(layouts: &SceneLayouts) -> Result<(), NoMainSceneLayout> {
     if layouts.0.contains_key(&MAIN_SCENE) {
         Ok(())
@@ -709,7 +690,7 @@ pub enum SceneScriptError {
     BrokenDummyPoints(Vec<SceneId>),
 }
 
-/// Any broken meta script refuses the start, as official `loadAllSceneScript` does.
+/// Any broken meta script refuses the start.
 pub fn scene_layouts(
     scripts: Vec<SceneMetaScript>,
     limits: VmLimits,
@@ -721,6 +702,7 @@ pub fn scene_layouts(
             .map(|script| (script.path, script.source)),
     );
     let mut vm = Vm::new(cache, &SandboxSpec::default(), limits).map_err(SceneScriptError::Vm)?;
+
     let mut layouts = HashMap::new();
     let mut broken = Vec::new();
     for id in ids {
@@ -732,6 +714,7 @@ pub fn scene_layouts(
             Err(_) => broken.push(id),
         }
     }
+
     if broken.is_empty() {
         Ok(SceneLayouts(Arc::new(layouts)))
     } else {
@@ -774,7 +757,7 @@ mod tests {
         toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap()
     }
 
-    /// The six seed rows 040 lists, as the pack tool writes them.
+    /// The six seed rows, as the pack tool writes them.
     fn seed_rows() -> Vec<VisionRow> {
         let seed = [
             ("VISION_LEVEL_NORMAL", 20, 80),
@@ -822,6 +805,7 @@ mod tests {
     fn resource<R: Resource + Clone>(preset: &WorldPreset) -> R {
         let mut world = World::new();
         preset.insert(&mut world);
+
         world.resource::<R>().clone()
     }
 
@@ -851,10 +835,7 @@ mod tests {
 
         let scene = resource::<WorldSceneConfig>(&preset);
         assert!(scene.area_polygon_check);
-        let expected = SpeedCheckConfig {
-            enforce: false,
-            kick: true,
-        };
+        let expected = SpeedCheckConfig { enforce: false, kick: true };
         assert_eq!(scene.speed_check, expected);
         let audit = resource::<AuditRules>(&preset);
         assert!(audit.enabled);
@@ -953,6 +934,7 @@ mod tests {
             vision_level: level.to_owned(),
             ..GadgetRow::default()
         };
+
         let rows = [
             row(1, ""),
             row(2, "VISION_LEVEL_SUPER"),
@@ -960,6 +942,7 @@ mod tests {
             row(4, "VISION_LEVEL_LATER"),
         ];
         let levels = member_levels([], &rows);
+
         assert_eq!(
             levels.gadgets.get(&GadgetId(1)),
             Some(&RowLevel::Level(VisionLevel::Normal))
@@ -983,8 +966,10 @@ mod tests {
             vision_level: level.to_owned(),
             ..MonsterRow::default()
         };
+
         let rows = [row(1, ""), row(2, "VISION_LEVEL_REMOTE")];
         let levels = member_levels(&rows, []);
+
         assert_eq!(
             levels.monsters.get(&MonsterId(1)),
             Some(&RowLevel::Level(VisionLevel::Normal))
@@ -1033,10 +1018,12 @@ mod tests {
                 .groups_at(Vec2::new(0.0, 0.0))
                 .contains(&GroupId(7))
         );
+
         let game = sections("");
         let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), scripts);
         let mut world = World::new();
         preset.insert(&mut world);
+
         assert!(world.contains_resource::<ScriptInputs>());
         assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
     }
@@ -1077,8 +1064,10 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         assert_eq!(loaded.0[&SceneId(3)].get("Q10101BookRoute2"), Some(&point));
         assert_eq!(loaded.0.len(), 1);
+
         let broken = scripts_with("dummy_points = { a = { pos = { x = 1, y = 2, z = 3 } } }");
         assert!(matches!(
             broken,
@@ -1121,6 +1110,7 @@ mod tests {
             pos: Vec3::new(1.0, 2.0, 3.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         assert_eq!(loaded.0.len(), 1);
         assert_eq!(loaded.0[&SceneId(3)], first);
     }
@@ -1144,10 +1134,7 @@ mod tests {
         ]
         .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
         .to_vec();
-        let row = GadgetRow {
-            id: GadgetId(1),
-            ..GadgetRow::default()
-        };
+        let row = GadgetRow { id: GadgetId(1), ..GadgetRow::default() };
         let levels = member_levels([], &[row]);
         let scripts = group_scripts(
             sources,
@@ -1184,10 +1171,7 @@ mod tests {
         ]
         .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
         .to_vec();
-        let row = MonsterRow {
-            id: MonsterId(1),
-            ..MonsterRow::default()
-        };
+        let row = MonsterRow { id: MonsterId(1), ..MonsterRow::default() };
         let levels = member_levels(&[row], []);
         let scripts = group_scripts(
             sources,
@@ -1209,9 +1193,10 @@ mod tests {
     fn a_preset_world_carries_the_region_id_and_the_legendary_key_limit() {
         let game = sections("region_id = 4\n[player.bag]\nlegendary_key_limit = 6\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+
         assert_eq!(resource::<RegionId>(&preset), RegionId(4));
         assert_eq!(resource::<LegendaryKeyLimit>(&preset), LegendaryKeyLimit(6));
-        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<RegionId>(&unset), RegionId(0));
         assert_eq!(resource::<LegendaryKeyLimit>(&unset), LegendaryKeyLimit(3));
     }
@@ -1254,8 +1239,10 @@ mod tests {
             relics: Some(Limit { soft: 10, hard: 20 }),
             ..BagOverrides::default()
         };
-        assert_eq!(resource::<BagOverrides>(&preset), expected);
+
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+
+        assert_eq!(resource::<BagOverrides>(&preset), expected);
         assert_eq!(resource::<BagOverrides>(&unset), BagOverrides::default());
     }
 
@@ -1263,22 +1250,17 @@ mod tests {
     fn a_preset_world_carries_the_team_limits() {
         let game = sections("[player.teams]\nmax_teams = 10\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
-        let expected = TeamLimits {
-            default_teams: 4,
-            max_teams: 10,
-        };
-        assert_eq!(resource::<TeamLimits>(&preset), expected);
+        let expected = TeamLimits { default_teams: 4, max_teams: 10 };
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+
+        assert_eq!(resource::<TeamLimits>(&preset), expected);
         assert_eq!(resource::<TeamLimits>(&unset), TeamLimits::default());
     }
 
     #[test]
     fn the_vision_table_takes_each_overlay_row_by_its_level_name() {
         let table = seed_table();
-        let remote = VisionSpec {
-            grid_width_m: 250,
-            range_m: 1000,
-        };
+        let remote = VisionSpec { grid_width_m: 250, range_m: 1000 };
         assert_eq!(table.get(VisionLevel::Remote), remote);
         assert_eq!(table.get(VisionLevel::SuperNearby).range_m, 20);
     }
@@ -1359,9 +1341,11 @@ mod tests {
             path: "Scene/3/scene3.lua".to_owned(),
             source: SCENE_3.as_bytes().to_vec(),
         };
+
         let layouts = scene_layouts(vec![scene_3], VmLimits::default()).unwrap();
-        assert!(require_main_scene(&layouts).is_ok());
         let error = require_main_scene(&SceneLayouts::default()).unwrap_err();
+
+        assert!(require_main_scene(&layouts).is_ok());
         assert_eq!(error.0, SceneId(3));
     }
 
@@ -1400,13 +1384,16 @@ mod tests {
         for (id, source) in broken {
             scripts.push(meta(id, source));
         }
+
         let limits = VmLimits {
             instructions_per_call: 100_000,
             ..VmLimits::default()
         };
+
         let Err(SceneScriptError::Broken(scenes)) = scene_layouts(scripts, limits) else {
             panic!("broken meta scripts were accepted");
         };
+
         assert_eq!(scenes, [5, 6, 7, 8].map(SceneId));
     }
 }

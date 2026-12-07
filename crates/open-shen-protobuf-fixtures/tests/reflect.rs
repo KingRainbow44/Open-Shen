@@ -34,6 +34,7 @@ fn reflective(numbering: &Numbering<'_>, message: &impl Message) -> Vec<u8> {
     let mut out = Vec::new();
     let index = descriptor_index(message);
     encode_dynamic(numbering, index, &message.to_dynamic(), &mut out);
+
     out
 }
 
@@ -58,11 +59,13 @@ fn assert_base_agrees<T: Message + PartialEq + std::fmt::Debug>(message: &T) {
 fn assert_paths_agree<T: Command + Clone + PartialEq + std::fmt::Debug>(message: T) {
     assert_base_agrees(&message);
     let packet: Packet = message.clone().into();
+
     for version in Version::ALL {
         let mut compiled = Vec::new();
         if version.encode(&packet, &mut compiled).is_err() {
             continue;
         }
+
         let dynamic = reflective(&numbering(*version), &message);
         assert_eq!(dynamic, compiled, "{version:?} {message:?}");
     }
@@ -81,19 +84,10 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         ..PingReq::default()
     });
     assert_paths_agree(PingReq::default());
-    assert_paths_agree(PingRsp {
-        retcode: -1,
-        client_time: 2,
-        ..PingRsp::default()
-    });
+    assert_paths_agree(PingRsp { retcode: -1, client_time: 2, ..PingRsp::default() });
     let entity = SceneEntityInfo {
         entity_id: 0x0800_0001,
-        pos: Some(Vector {
-            x: 1.0,
-            y: -0.0,
-            z: 3.5,
-            ..Vector::default()
-        }),
+        pos: Some(Vector { x: 1.0, y: -0.0, z: 3.5, ..Vector::default() }),
         guest_ids: vec![0x0800_0002, 0],
         owners: BTreeMap::from([(0x0800_0003, 4), (0, 0)]),
         entity: Some(Entity::Avatar(AvatarInfo {
@@ -101,16 +95,15 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
             name: "a".to_owned(),
             ..AvatarInfo::default()
         })),
-        motion: Some(Motion {
-            speed: 2.0,
-            ..Motion::default()
-        }),
+        motion: Some(Motion { speed: 2.0, ..Motion::default() }),
         ..SceneEntityInfo::default()
     };
+
     let monster = SceneEntityInfo {
         entity: Some(Entity::MonsterId(0)),
         ..SceneEntityInfo::default()
     };
+
     assert_paths_agree(SceneEntityAppearNotify {
         entity_list: vec![entity, monster, SceneEntityInfo::default()],
         appear_type: 3,
@@ -123,10 +116,8 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         host_entity_id: 0x0800_0001,
         ..EnterSceneDoneRsp::default()
     });
-    let leaf = TreeNode {
-        value: 9,
-        ..TreeNode::default()
-    };
+
+    let leaf = TreeNode { value: 9, ..TreeNode::default() };
     assert_paths_agree(TreeNotify {
         root: Some(TreeNode {
             value: 1,
@@ -141,10 +132,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         ratios: vec![0.25, 0.0],
         stamp: 0,
         pick: Some(Pick::Kind(EnterType::SELF)),
-        owner: Some(EntityOwner {
-            owner_id: AVATAR_ONE,
-            ..EntityOwner::default()
-        }),
+        owner: Some(EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() }),
         ..MiscNotify::default()
     });
     assert_paths_agree(MiscNotify {
@@ -152,20 +140,19 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         stamp: 9,
         ..MiscNotify::default()
     });
+
     let too_wide = SceneEntityInfo {
         entity_id: 1 << 27 | 1 << 21,
         guest_ids: vec![1 << 21, AVATAR_ONE],
         owners: BTreeMap::from([(1 << 21, 2), (AVATAR_ONE, 3)]),
         ..SceneEntityInfo::default()
     };
+
     assert_paths_agree(SceneEntityAppearNotify {
         entity_list: vec![too_wide],
         ..SceneEntityAppearNotify::default()
     });
-    assert_paths_agree(OnlyInV99Req {
-        a: 4,
-        ..OnlyInV99Req::default()
-    });
+    assert_paths_agree(OnlyInV99Req { a: 4, ..OnlyInV99Req::default() });
 }
 
 fn entry(combat_data: CombatData) -> CombatInvokeEntry {
@@ -195,10 +182,7 @@ fn reflective_encode_matches_the_compiled_codec_for_payloads() {
         scene_time: 9,
         ..EntityMoveInfo::default()
     }));
-    let set_pos = entry(CombatData::SetPos(Vector {
-        y: 2.0,
-        ..Vector::default()
-    }));
+    let set_pos = entry(CombatData::SetPos(Vector { y: 2.0, ..Vector::default() }));
     assert_paths_agree(CombatInvocationsNotify {
         invoke_list: vec![
             hit.clone(),
@@ -226,6 +210,7 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
         region: "r".to_owned(),
         ..QueryRegionRsp::default()
     };
+
     assert_base_agrees(&region);
     for version in Version::ALL {
         let mut compiled = Vec::new();
@@ -238,19 +223,10 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
             "{version:?}"
         );
     }
-    let vector = Vector {
-        x: 1.0,
-        z: -2.0,
-        ..Vector::default()
-    };
-    let motion = Motion {
-        speed: 4.0,
-        ..Motion::default()
-    };
-    let owner = EntityOwner {
-        owner_id: AVATAR_ONE,
-        ..EntityOwner::default()
-    };
+
+    let vector = Vector { x: 1.0, z: -2.0, ..Vector::default() };
+    let motion = Motion { speed: 4.0, ..Motion::default() };
+    let owner = EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() };
     assert_base_agrees(&vector);
     assert_base_agrees(&motion);
     assert_base_agrees(&owner);
@@ -263,6 +239,7 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
     let mut compiled = Vec::new();
     open_shen_protobuf_fixtures_v98::__codec::encode_entity_owner(&owner, &mut compiled);
     assert_eq!(reflective(&numbering(Version::V98), &owner), compiled);
+
     for version in Version::ALL {
         assert_eq!(
             reflective(&numbering(*version), &vector),
@@ -293,6 +270,7 @@ fn shared_message_unknown_fields_cross_the_reflective_base_path_raw() {
         entity_id_shift: None,
         origin: 0,
     };
+
     let mut tunnel = Vec::new();
     encode_dynamic(&base_numbering, index, &dynamic, &mut tunnel);
     assert_eq!(tunnel, base);

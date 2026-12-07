@@ -1,4 +1,4 @@
-//! Checks a client arrangement update in official order; the first failure decides the retcode.
+//! Checks a client arrangement update in order, the first failure deciding the retcode.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,25 +13,25 @@ use crate::module::ModuleState;
 const DOOR: &str = "Door";
 const STAIR: &str = "Stair";
 const GROUP_FURNITURE: &str = "GroupFurnitrue";
-/// Official `checkFurnitureItemCount` never asks the bag for these special furniture types.
+/// The bag is never asked for these special furniture types.
 const NOT_OWNED: [&str; 3] = ["NPC", "FurnitureSuite", "Paimon"];
-/// Official `checkArrangeLimit` refuses these special furniture types outright.
+/// These special furniture types are refused outright.
 const NOT_ARRANGED: [&str; 2] = ["Fish", "CustomNodeFurnitrue"];
 
 /// What the owner's player side knows, passed in by the seam's transaction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArrangementFacts {
-    /// 075: owned furniture items.
+    /// Owned furniture items, from feature-home.
     pub owned_furniture: BTreeMap<ItemId, u32>,
     pub owned_avatars: BTreeSet<AvatarId>,
-    /// 075.
+    /// Unlocked suites, from feature-home.
     pub unlocked_suites: BTreeSet<u32>,
-    /// 075: bgms unlocked by item; a row's default unlock is read from the table.
+    /// Bgms unlocked by item, from feature-home, while a row's default unlock comes from the table.
     pub unlocked_bgms: BTreeSet<u32>,
     pub home_level: u32,
-    /// 054: `OPEN_STATE_HOME_AVATAR`.
+    /// `OPEN_STATE_HOME_AVATAR`.
     pub home_avatar_open: bool,
-    /// 075: the module's scenes the owner entered, with the blocks granted to the owner.
+    /// From feature-home: the module's scenes the owner entered, with the blocks granted.
     pub entered_scenes: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
@@ -53,10 +53,11 @@ pub fn validate(
     check_counts(tables, module, proposed, facts)?;
     check_npcs(tables, module, proposed, facts)?;
     check_suites_unlocked(proposed, facts)?;
+
     check_bgm_usable(tables, module, proposed, facts)
 }
 
-/// Official `checkFurnitureItemCount` input: pieces of `proposed` and the other live scene.
+/// Input for the item count check: pieces of `proposed` and the other live scene.
 pub fn furniture_needed(
     tables: &HomeTables,
     module: &ModuleState,
@@ -65,6 +66,7 @@ pub fn furniture_needed(
 ) -> BTreeMap<ItemId, u32> {
     let mut counts = live_counts(module, proposed, entered);
     counts.retain(|id, _| !is_special(tables, *id, &NOT_OWNED));
+
     counts
 }
 
@@ -80,6 +82,7 @@ fn live_counts(
             count_granted_pieces(scene, granted, &mut counts);
         }
     }
+
     counts
 }
 
@@ -90,12 +93,13 @@ fn is_special(tables: &HomeTables, id: ItemId, types: &[&str]) -> bool {
         .is_some_and(|row| types.contains(&row.special_furniture_type.as_str()))
 }
 
-/// Official `getBlockLoadCost`: `cost + discountCost * (n - 1)` per furniture id of the block.
+/// `cost + discountCost * (n - 1)` per furniture id of the block.
 pub(crate) fn block_load_cost(tables: &HomeTables, block: &BlockArrangement) -> u32 {
     let mut counts: BTreeMap<ItemId, u32> = BTreeMap::new();
     for piece in block.persistent.iter().chain(&block.deployed) {
         *counts.entry(piece.furniture_id).or_default() += 1;
     }
+
     counts
         .iter()
         .filter_map(|(id, n)| Some((tables.furniture.get(*id)?, n)))
@@ -124,6 +128,7 @@ fn check_blocks(
     if !current.blocks.keys().eq(proposed.blocks.keys()) {
         return Err(ArrangementError::scene(Retcode::HOME_BLOCK_FURNITURE_LIMIT));
     }
+
     for (id, block) in &proposed.blocks {
         let empty = block.deployed.is_empty()
             && block.npcs.is_empty()
@@ -136,10 +141,10 @@ fn check_blocks(
             ));
         }
     }
+
     Ok(())
 }
 
-/// Official `HomeBlockData::checkValid` against `ConfigHomeBlock`, the default save's block.
 fn check_persistent(
     tables: &HomeTables,
     proposed: &SceneArrangement,
@@ -150,6 +155,7 @@ fn check_persistent(
             .get(id)
             .map(|row| row.surface_type.as_str())
     };
+
     let Some(save) = tables.default_saves.get(&proposed.scene_id) else {
         return Err(ArrangementError::scene(Retcode::HOME_PERSISTENT_CHECK_FAIL));
     };
@@ -158,19 +164,23 @@ fn check_persistent(
         let Some(block) = proposed.blocks.get(&config.block_id) else {
             continue;
         };
+
         let refused = |index| {
             ArrangementError::at(Retcode::HOME_PERSISTENT_CHECK_FAIL, config.block_id, index)
         };
+
         if block.persistent.len() != config.persistent_furniture_list.len() {
             return Err(ArrangementError::block(
                 Retcode::HOME_PERSISTENT_CHECK_FAIL,
                 config.block_id,
             ));
         }
+
         let pairs = block
             .persistent
             .iter()
             .zip(&config.persistent_furniture_list);
+
         for (index, (piece, default)) in pairs.enumerate() {
             let same = surface(piece.furniture_id).is_some()
                 && surface(piece.furniture_id) == surface(default.furniture_id);
@@ -183,7 +193,9 @@ fn check_persistent(
     Ok(())
 }
 
-/// Official scene `checkValid`: the default save's door count; doors and stairs keep their surface.
+/// The default save's door count.
+///
+/// Doors and stairs keep their surface.
 fn check_doors(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
     let surface = |piece: &Furniture| {
         tables
@@ -191,6 +203,7 @@ fn check_doors(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
             .get(piece.furniture_id)
             .map(|row| row.surface_type.as_str())
     };
+
     let doors = tables
         .default_saves
         .get(&proposed.scene_id)
@@ -203,6 +216,7 @@ fn check_doors(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
         .stairs
         .iter()
         .all(|stair| surface(stair) == Some(STAIR));
+
     if doors == Some(proposed.doors.len()) && doors_kept && stairs_kept {
         Ok(())
     } else {
@@ -210,7 +224,9 @@ fn check_doors(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
     }
 }
 
-/// The exterior needs a main house that opens a home room; a room may not have one (official -1).
+/// The exterior needs a main house that opens a home room.
+///
+/// A room may not have one (-1).
 fn check_main_house(
     tables: &HomeTables,
     scenes: &SceneTables,
@@ -242,6 +258,7 @@ fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), Arr
         .map(|piece| piece.furniture_id)
         .chain(fields.map(|field| field.furniture_id))
         .all(|id| tables.furniture.get(id).is_some());
+
     if known {
         Ok(())
     } else {
@@ -249,7 +266,7 @@ fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), Arr
     }
 }
 
-/// Official `checkArrangementData`, block by block in its order; guids are unique scene-wide.
+/// Block by block in its order, where guids are unique scene-wide.
 fn check_each_block(
     tables: &HomeTables,
     proposed: &SceneArrangement,
@@ -308,6 +325,7 @@ fn check_fields(
             .farm_fields
             .get(field.furniture_id)
             .map(|row| row.slot_count as usize);
+
         if !twin || slots != Some(field.sub_fields.len()) {
             return Err(ArrangementError::at(
                 Retcode::HOME_CLIENT_PARAM_INVALID,
@@ -320,7 +338,7 @@ fn check_fields(
     Ok(())
 }
 
-/// Official `checkFurnitureGroupValid`: index, duplicate, row type, then what the config allows.
+/// Index, duplicate, row type, then what the config allows.
 fn check_groups(
     tables: &HomeTables,
     scene_id: SceneId,
@@ -334,11 +352,13 @@ fn check_groups(
         let Some(root) = block.deployed.get(group.group_furniture_index as usize) else {
             return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
         };
+
         let grouped = is_special(tables, root.furniture_id, &[GROUP_FURNITURE]);
         if !pieces.insert(root.furniture_id) || !grouped {
             return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
         }
-        // Agent: official refuses a piece with no json config; without the overlay only poses run.
+
+        // A piece with no json config is refused; without the overlay only poses run.
         let Some(config) = tables.furniture_groups.get(&root.furniture_id) else {
             if group
                 .virtual_furniture
@@ -349,6 +369,7 @@ fn check_groups(
             }
             return refused(Retcode::POS_ROT_INVALID);
         };
+
         let placeable = config.scene_groups.contains_key(&scene_id)
             && group.virtual_furniture.len() == config.units.len();
         if !placeable {
@@ -359,7 +380,9 @@ fn check_groups(
             if !is_finite(unit.pose) {
                 return refused(Retcode::POS_ROT_INVALID);
             }
+
             let listed = config.units.contains_key(&unit.furniture_id);
+
             if !listed || !within(config, root.pose.pos, unit.pose.pos) {
                 return refused(Retcode::HOME_INVALID_ARRANGE_GROUP_PARAM);
             }
@@ -369,7 +392,9 @@ fn check_groups(
     Ok(())
 }
 
-/// Official's cylinder around the group's piece; an absent radius or height is not checked.
+/// The cylinder around the group's piece.
+///
+/// An absent radius or height is not checked.
 fn within(config: &HomeGroupConfig, piece: Vec3, unit: Vec3) -> bool {
     let plane = config
         .radius
@@ -377,10 +402,10 @@ fn within(config: &HomeGroupConfig, piece: Vec3, unit: Vec3) -> bool {
     let height = config
         .height
         .is_none_or(|height| (piece.y - height..=piece.y + height).contains(&unit.y));
+
     plane && height
 }
 
-/// Official `HomeFurnitureData::isValid`: position and rotation finite.
 fn is_finite(pose: Pose) -> bool {
     let Pose { pos, rot } = pose;
     [pos.x, pos.y, pos.z, rot.x, rot.y, rot.z]
@@ -396,7 +421,7 @@ fn other_live_scene(module: &ModuleState, scene_id: SceneId) -> Option<&SceneArr
     module.scenes.get(&other)
 }
 
-/// `proposed` and the module's other live scene, the two official checks count.
+/// `proposed` and the module's other live scene, the two the checks count.
 fn live_pair<'a>(
     module: &'a ModuleState,
     proposed: &'a SceneArrangement,
@@ -432,6 +457,7 @@ fn check_counts(
         if let Some(granted) = entered.get(&proposed.scene_id) {
             count_granted_pieces(proposed, granted, &mut scene);
         }
+
         if scene.get(&house.furniture_id) != Some(&1) {
             return Err(ArrangementError::scene(
                 Retcode::HOME_INVALID_ARRANGE_MAIN_HOUSE_PARAM,
@@ -439,7 +465,6 @@ fn check_counts(
         }
     }
 
-    // Official runs `checkArrangeLimit` then `checkFurnitureItemCount` id by id.
     for (id, count) in live_counts(module, proposed, entered) {
         if is_special(tables, id, &NOT_ARRANGED) {
             return Err(ArrangementError::scene(
@@ -455,12 +480,14 @@ fn check_counts(
         }
 
         let owned = facts.owned_furniture.get(&id).copied().unwrap_or(0);
+
         if !is_special(tables, id, &NOT_OWNED) && owned < count {
             return Err(ArrangementError::scene(
                 Retcode::HOME_FURNITURE_COUNT_NOT_ENOUGH,
             ));
         }
     }
+
     Ok(())
 }
 
@@ -483,7 +510,7 @@ fn check_suites_unlocked(
     Ok(())
 }
 
-/// Official `checkHomeBgmUsable` on the saved `bgm_id`, last in `checkArrangementData`.
+/// Runs last of the arrangement checks.
 fn check_bgm_usable(
     tables: &HomeTables,
     module: &ModuleState,
@@ -492,6 +519,7 @@ fn check_bgm_usable(
 ) -> Result<(), ArrangementError> {
     let (unlocked, bgm_id) = (&facts.unlocked_bgms, proposed.bgm_id);
     let usable = check_bgm(tables, unlocked, module, proposed, bgm_id);
+
     usable.map_err(ArrangementError::scene)
 }
 
@@ -506,6 +534,7 @@ fn check_suite_indexes<'a>(
     if suites.all(|included| included.iter().all(in_range)) {
         return Ok(());
     }
+
     Err(ArrangementError::block(
         Retcode::HOME_INVALID_ARRANGE_SUITE_PARAM,
         block_id,
@@ -527,14 +556,17 @@ fn check_npcs(
             && tables.npcs.get(*avatar).is_some()
             && seen.insert(*avatar)
     });
+
     if !valid {
         return Err(ArrangementError::scene(
             Retcode::HOME_INVALID_ARRANGE_NPC_PARAM,
         ));
     }
+
     if !avatars.is_empty() && !facts.home_avatar_open {
         return Err(ArrangementError::scene(Retcode::HOME_AVATAR_STATE_NOT_OPEN));
     }
+
     let limit = tables
         .levels
         .get(facts.home_level)
@@ -542,6 +574,7 @@ fn check_npcs(
     if avatars.len() > limit as usize {
         return Err(ArrangementError::scene(Retcode::FAIL));
     }
+
     Ok(())
 }
 
@@ -555,12 +588,14 @@ fn check_placed(
     for piece in block.persistent.iter().chain(&block.deployed) {
         *pieces.entry(piece.furniture_id).or_default() += 1;
     }
+
     let pieces_of = |furniture| pieces.get(&furniture).copied().unwrap_or(0);
 
     let mut animals: BTreeMap<ItemId, usize> = BTreeMap::new();
     for animal in &block.animals {
         *animals.entry(animal.furniture_id).or_default() += 1;
     }
+
     for (furniture, count) in animals {
         if tables.animals.get(furniture).is_none() || pieces_of(furniture) != count {
             return Err(ArrangementError::block(
@@ -574,6 +609,7 @@ fn check_placed(
     for npc in &block.npcs {
         *avatars.entry(npc.avatar_id).or_default() += 1;
     }
+
     for (avatar, count) in avatars {
         let furniture = tables.npcs.get(avatar).map(|row| row.furniture_id);
         if furniture.is_none_or(|furniture| pieces_of(furniture) != count) {
@@ -587,7 +623,7 @@ fn check_placed(
     Ok(())
 }
 
-/// Official `HOME_FURNITURE_COST_LIMIT`: the block's load against its area's `highLoadLimit`.
+/// The block's load against its area's `highLoadLimit`.
 fn check_load(
     tables: &HomeTables,
     scene_id: SceneId,
@@ -597,9 +633,11 @@ fn check_load(
     let Some(area) = tables.area_comforts.get((scene_id, block_id)) else {
         return Ok(());
     };
+
     if block_load_cost(tables, block) <= area.high_load_limit {
         return Ok(());
     }
+
     Err(ArrangementError::block(
         Retcode::HOME_FURNITURE_COST_LIMIT,
         block_id,
@@ -635,6 +673,7 @@ mod tests {
                     block.unlocked = true;
                 }
             }
+
             let facts = ArrangementFacts {
                 owned_furniture: BTreeMap::from([
                     (TABLE, 3),
@@ -653,12 +692,8 @@ mod tests {
                 home_avatar_open: true,
                 entered_scenes: every_block(&module),
             };
-            Self {
-                tables,
-                scenes: scene_tables(),
-                module,
-                facts,
-            }
+
+            Self { tables, scenes: scene_tables(), module, facts }
         }
 
         fn scene(&self, scene: SceneId) -> SceneArrangement {
@@ -701,10 +736,7 @@ mod tests {
     }
 
     fn npc(avatar_id: AvatarId) -> PlacedNpc {
-        PlacedNpc {
-            avatar_id,
-            ..PlacedNpc::default()
-        }
+        PlacedNpc { avatar_id, ..PlacedNpc::default() }
     }
 
     #[test]
@@ -1002,10 +1034,7 @@ mod tests {
     fn place_group(case: &mut Case, scene: SceneId, units: Vec<Furniture>) -> SceneArrangement {
         case.facts.owned_furniture.insert(GROUP_PIECE, 1);
         let root = Furniture {
-            pose: Pose {
-                pos: GROUP_SPOT,
-                rot: Vec3::default(),
-            },
+            pose: Pose { pos: GROUP_SPOT, rot: Vec3::default() },
             ..piece(GROUP_PIECE, 50)
         };
 
@@ -1015,6 +1044,7 @@ mod tests {
             group_furniture_index: block.deployed.len() as u32,
             virtual_furniture: units,
         });
+
         block.deployed.push(root);
 
         proposed
@@ -1080,10 +1110,7 @@ mod tests {
     #[test]
     fn units_other_than_the_configs_are_refused() {
         let mut case = Case::new();
-        let stranger = Furniture {
-            furniture_id: TABLE,
-            ..unit_at(0.0, 0.0, 0.0)
-        };
+        let stranger = Furniture { furniture_id: TABLE, ..unit_at(0.0, 0.0, 0.0) };
 
         let missing = place_group(&mut case, EXTERIOR, Vec::new());
         let doubled = place_group(&mut case, EXTERIOR, vec![unit_at(0.0, 0.0, 0.0); 2]);
@@ -1160,6 +1187,7 @@ mod tests {
             group_furniture_index: block.deployed.len() as u32,
             virtual_furniture: vec![unit_at(0.0, 0.0, 0.0)],
         });
+
         block.deployed.push(piece(CHAIR, 50));
 
         assert_eq!(
@@ -1513,10 +1541,8 @@ mod tests {
         let case = Case::new();
         let mut proposed = case.scene(EXTERIOR);
         deploy_beside_the_house(&mut proposed, vec![piece(TABLE, 50)]);
-        proposed.blocks.get_mut(&1).unwrap().animals = vec![PlacedAnimal {
-            furniture_id: TABLE,
-            ..PlacedAnimal::default()
-        }];
+        proposed.blocks.get_mut(&1).unwrap().animals =
+            vec![PlacedAnimal { furniture_id: TABLE, ..PlacedAnimal::default() }];
 
         assert_eq!(
             case.code(&proposed),
@@ -1527,10 +1553,7 @@ mod tests {
     #[test]
     fn animals_must_number_their_deployed_pieces() {
         let case = Case::new();
-        let cat = PlacedAnimal {
-            furniture_id: CAT,
-            ..PlacedAnimal::default()
-        };
+        let cat = PlacedAnimal { furniture_id: CAT, ..PlacedAnimal::default() };
         let mut placed = case.scene(EXTERIOR);
         deploy_beside_the_house(&mut placed, vec![piece(CAT, 50)]);
         placed.blocks.get_mut(&1).unwrap().animals = vec![cat];

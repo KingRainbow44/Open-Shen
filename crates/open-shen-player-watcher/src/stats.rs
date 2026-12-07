@@ -1,4 +1,4 @@
-//! Official `PlayerWatcherComp`'s collectors: the skill window, the 1 s interval flags, records.
+//! The skill window, the 1 s interval flags, records.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
@@ -13,32 +13,32 @@ use crate::api::{Step, apply};
 use crate::input::{WatcherEvent, feed};
 use crate::state::{WatcherId, WatcherIndex, Watchers};
 
-/// Official `SkillStatCollector::refreshQueue` keeps this much behind the newest cast.
+/// Kept this far behind the newest skill cast.
 const SKILL_WINDOW_MS: u64 = 15_000;
-/// Official `isNeedTriggerWatcher`: the watchers hear only of a window holding more than this.
+/// The watchers hear only of a window holding more than this.
 const SKILL_TRIGGER_ABOVE: u32 = 2;
-/// Official `UseEnergySkillNumTimeLimitWatcher` steps at most once per this.
+/// The energy skill time limit watcher steps at most once per this.
 const SKILL_STEP_EVERY_MS: u64 = 15_000;
 const INTERVAL_MS: u64 = 1_000;
 const INTERVAL: Duration = Duration::from_millis(INTERVAL_MS);
-/// Official `tryTriggerFlyAndDashWatcher` raises a running dash or fly record at most this often.
+/// A running dash or fly record is raised at most this often.
 const MOTION_RECORD_EVERY_MS: u64 = 2_000;
-/// Official `ElementReactionStatCollector::refreshQueue` keeps this much behind the newest.
+/// Kept this far behind the newest reaction.
 const REACTION_WINDOW_MS: u64 = 2_000;
 const REACTION_TRIGGER_ABOVE: usize = 2;
-/// Official's three time limit watchers step at most once per this.
+/// The three time limit watchers step at most once per this.
 const REACTION_STEP_EVERY_MS: u64 = 2_000;
-/// Official `updateStat` counts a reaction as damage only above this drop.
+/// A reaction counts as damage only above this drop.
 const REACTION_DAMAGE_ABOVE: f32 = 0.01;
 const REACTION_KINDS: [WatcherTriggerType; 3] = [
     WatcherTriggerType::ElementReactionTimelimitNum,
     WatcherTriggerType::ElementReactionTimelimitKillNum,
     WatcherTriggerType::ElementReactionTimelimitDamageNum,
 ];
-/// Official `ALLOW_ABILITY_NAME_SET`: the only abilities whose hits the interval keeps.
+/// The only abilities whose hits the interval keeps.
 const HURT_BY_ABILITIES: [&str; 1] = ["SceneObj_Storm_Lightning"];
 
-/// Official `SkillStatCollector`; runtime only, as are the watchers' last steps.
+/// Runtime only, as are the watchers' last steps.
 #[derive(Component, Debug, Default)]
 pub(crate) struct SkillStats {
     casts: VecDeque<(u64, bool)>,
@@ -46,7 +46,7 @@ pub(crate) struct SkillStats {
 }
 
 impl SkillStats {
-    /// Official `addEntry`: drops casts more than 15 s older than this one; the energy count.
+    /// Drops casts more than 15 s older than this one, returning the energy count.
     fn add(&mut self, at_ms: u64, is_energy: bool) -> u32 {
         self.casts.push_back((at_ms, is_energy));
         let oldest = at_ms.saturating_sub(SKILL_WINDOW_MS);
@@ -57,11 +57,12 @@ impl SkillStats {
             .iter()
             .filter(|&&(_, is_energy)| is_energy)
             .count();
+
         u32::try_from(energy).unwrap_or(u32::MAX)
     }
 }
 
-/// Official `triggerSkill`, then `UseEnergySkillNumTimeLimitWatcher`: p0 the energy skills.
+/// Then `UseEnergySkillNumTimeLimitWatcher`: p0 the energy skills.
 pub fn skill_used(world: &mut World, player: Entity, is_energy: bool) {
     let now = game_ms(world, player);
     let mut entity = world.entity_mut(player);
@@ -91,10 +92,12 @@ pub fn skill_used(world: &mut World, player: Entity, is_energy: bool) {
         let Some(mut stats) = world.get_mut::<SkillStats>(player) else {
             return;
         };
+
         let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
         if now.saturating_sub(last) < SKILL_STEP_EVERY_MS {
             continue;
         }
+
         stats.last_stepped.insert(id, now);
         apply(world, player, id, Step::Add(1));
     }
@@ -109,7 +112,7 @@ struct ReactionEntry {
     is_kill: bool,
 }
 
-/// Official `ElementReactionStatCollector`; runtime only, as are the watchers' last steps.
+/// Runtime only, as are the watchers' last steps.
 #[derive(Component, Debug, Default)]
 pub(crate) struct ReactionStats {
     entries: VecDeque<ReactionEntry>,
@@ -117,7 +120,7 @@ pub(crate) struct ReactionStats {
 }
 
 impl ReactionStats {
-    /// Official `addEntry` and `refreshQueue`; whether the watchers should hear of the window.
+    /// Whether the watchers should hear of the window.
     fn add(&mut self, entry: ReactionEntry) -> bool {
         self.entries.push_back(entry);
         let oldest = entry.at_ms.saturating_sub(REACTION_WINDOW_MS);
@@ -126,7 +129,7 @@ impl ReactionStats {
         self.entries.len() > REACTION_TRIGGER_ABOVE
     }
 
-    /// Official `ElementReactionStat`'s sets: the distinct targets of `reaction` the kind counts.
+    /// The distinct targets of `reaction` the kind counts.
     fn targets(&self, kind: WatcherTriggerType, reaction: u32) -> u32 {
         let counts = |entry: &ReactionEntry| {
             entry.reaction == reaction
@@ -147,10 +150,11 @@ impl ReactionStats {
                 distinct += 1;
             }
         }
+
         distinct
     }
 
-    /// Official `tryUpdateProgressImpl`: p0 `type:num` pairs, each needing num distinct targets.
+    /// P0 `type:num` pairs, each needing num distinct targets.
     fn holds(&self, kind: WatcherTriggerType, pairs: &str) -> bool {
         pairs.split(',').all(|pair| {
             let Some((reaction, num)) = pair.split_once(':') else {
@@ -160,12 +164,13 @@ impl ReactionStats {
             else {
                 return false;
             };
+
             num == 0 || self.targets(kind, reaction) >= num
         })
     }
 }
 
-/// Official `triggerElementReaction`; `reaction` is the 3.4 `ElementReactionType` code.
+/// `reaction` is the 3.4 `ElementReactionType` code.
 pub fn element_reaction(
     world: &mut World,
     player: Entity,
@@ -177,18 +182,13 @@ pub fn element_reaction(
     let Some(index) = world.get::<WatcherIndex>(player) else {
         return;
     };
+
     if !REACTION_KINDS.iter().any(|&kind| index.holds(kind)) {
         return;
     }
 
     let now = game_ms(world, player);
-    let entry = ReactionEntry {
-        at_ms: now,
-        reaction,
-        target,
-        drop_hp,
-        is_kill,
-    };
+    let entry = ReactionEntry { at_ms: now, reaction, target, drop_hp, is_kill };
     let mut entity = world.entity_mut(player);
     if !entity
         .entry::<ReactionStats>()
@@ -220,6 +220,7 @@ fn step_reaction(
     let Some(stats) = world.get::<ReactionStats>(player) else {
         return;
     };
+
     let last = stats.last_stepped.get(&id).copied().unwrap_or(0);
     if now < last.saturating_add(REACTION_STEP_EVERY_MS) {
         return;
@@ -236,10 +237,11 @@ fn step_reaction(
     if let Some(mut stats) = world.get_mut::<ReactionStats>(player) {
         stats.last_stepped.insert(id, now);
     }
+
     apply(world, player, id, Step::Add(1));
 }
 
-/// Official `is_*_in_last_time_interval_`, in the order the timer reports them.
+/// In the order the timer reports them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Activity {
     Fly,
@@ -248,23 +250,24 @@ pub enum Activity {
     Hurt,
 }
 
-/// What happened since the last 1 s tick; runtime only.
+/// What happened since the last 1 s tick, runtime only.
 #[derive(Component, Debug, Default)]
 pub(crate) struct Interval {
     last_tick_ms: u64,
     marks: BTreeSet<Activity>,
-    /// 3.4 `AbilityState` bits, official `cur_avatar_ability_state_in_last_time_interval_set_`.
+    /// 3.4 `AbilityState` bits.
     states: BTreeSet<u32>,
     hurt_by: BTreeSet<&'static str>,
     timer: Option<TimerId>,
 }
 
 impl Interval {
-    /// Official `triggerAndResetStatusInLastTimeInterval`: nothing until 1 s since the last.
+    /// Nothing until 1 s since the last.
     fn take(&mut self, now_ms: u64) -> Vec<WatcherEvent> {
         if now_ms < self.last_tick_ms.saturating_add(INTERVAL_MS) {
             return Vec::new();
         }
+
         self.last_tick_ms = now_ms;
 
         let marks = std::mem::take(&mut self.marks);
@@ -273,8 +276,10 @@ impl Interval {
             let codes = std::mem::take(&mut self.states).into_iter().collect();
             events.push(WatcherEvent::IntervalAbilityStates { codes });
         }
+
         let hurt_by = std::mem::take(&mut self.hurt_by);
         events.extend(hurt_by.into_iter().map(WatcherEvent::IntervalHurtByAbility));
+
         events
     }
 }
@@ -285,27 +290,31 @@ pub fn mark(world: &mut World, player: Entity, activity: Activity) {
     interval.marks.insert(activity);
 }
 
-/// Official `recordCurAvatarAbilityState`; a state with no known 3.4 bit reaches no watcher.
+/// A state with no known 3.4 bit reaches no watcher.
 pub fn mark_ability_state(world: &mut World, player: Entity, state: AbilityState) {
     let Some(code) = state_code(state) else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut interval = entity.entry::<Interval>().or_default().into_mut();
     interval.states.insert(code);
 }
 
-/// Official `tryRecordCurAvatarHurtByAbility`, for a damaging hit on the player's avatar.
+/// Records a damaging hit on the player's avatar.
 pub fn hurt_by_ability(world: &mut World, player: Entity, ability: &str) {
     let Some(&name) = HURT_BY_ABILITIES.iter().find(|&&name| name == ability) else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut interval = entity.entry::<Interval>().or_default().into_mut();
     interval.hurt_by.insert(name);
 }
 
-/// 3.4's `ConfigElementType` name table; later states and those above 32 bits have none.
+/// 3.4's `ConfigElementType` name table.
+///
+/// Later states and those above 32 bits have none.
 pub fn state_code(state: AbilityState) -> Option<u32> {
     let code = match state {
         AbilityState::Invincible => 0x1,
@@ -341,7 +350,7 @@ pub fn state_code(state: AbilityState) -> Option<u32> {
     Some(code)
 }
 
-/// Official `onLogin` starts the 1 s player timer, once.
+/// Starts the 1 s player timer, once.
 pub(crate) fn start_interval(world: &mut World, player: Entity) {
     let running = world
         .get::<Interval>(player)
@@ -358,6 +367,7 @@ pub(crate) fn start_interval(world: &mut World, player: Entity) {
         callback: interval_tick,
         payload: 0,
     };
+
     let timer = match schedule(world, spec) {
         Ok(timer) => timer,
         Err(error) => {
@@ -365,6 +375,7 @@ pub(crate) fn start_interval(world: &mut World, player: Entity) {
             return;
         }
     };
+
     let mut entity = world.entity_mut(player);
     entity.entry::<Interval>().or_default().into_mut().timer = Some(timer);
 }
@@ -378,12 +389,13 @@ fn interval_tick(world: &mut World, fired: Fired) {
         Some(mut interval) => interval.take(due_ms),
         None => return,
     };
+
     for event in events {
         feed(world, player, &event);
     }
 }
 
-/// Official `RecordValue`; saved, and each only ever rises.
+/// Saved, and each only ever rises.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Records {
     pub max_dash_ms: f32,
@@ -420,12 +432,11 @@ impl Records {
     }
 }
 
-/// Official `tryUpdateDashRecord`.
 pub fn raise_dash(world: &mut World, player: Entity, dash_ms: u32) {
     raise(world, player, Record::DashTime, dash_ms as f32);
 }
 
-/// Official `tryUpdateFlyRecord`; callers skip it while the player is in a transfer.
+/// Callers skip it while the player is in a transfer.
 pub fn raise_fly(world: &mut World, player: Entity, fly_ms: u32, distance: f32) {
     raise(world, player, Record::FlyTime, fly_ms as f32);
     raise(world, player, Record::FlyDistance, distance);
@@ -433,7 +444,7 @@ pub fn raise_fly(world: &mut World, player: Entity, fly_ms: u32, distance: f32) 
 
 const LONGEST_IGNORED_HOLD_MS: u64 = 2_999;
 
-/// Official `triggerAbilityStatePassTime`: only a hold above 2999 ms with a 3.4 bit counts.
+/// Only a hold above 2999 ms with a 3.4 bit counts.
 pub fn ability_state_passed(
     world: &mut World,
     player: Entity,
@@ -449,22 +460,19 @@ pub fn ability_state_passed(
     feed(
         world,
         player,
-        &WatcherEvent::AbilityStatePassed {
-            state,
-            pass_time_ms,
-        },
+        &WatcherEvent::AbilityStatePassed { state, pass_time_ms },
     );
 }
 
-/// Official `tryUpdateMaxCriticalDamage`; callers keep to critical hits on monsters, not animals.
+/// Callers keep to critical hits on monsters, not animals.
 pub fn raise_critical_damage(world: &mut World, player: Entity, damage: f32) {
     raise(world, player, Record::CriticalDamage, damage);
 }
 
-/// 3.4 keeps it in a function static; the one tag every 7.2 animal and fish carries.
+/// The one tag every 7.2 animal and fish carries, which 3.4 keeps in a function static.
 pub const ANIMAL_FEATURE_TAG_ID: u32 = 9001;
 
-/// Official `TxtConfigMgr::isMonsterAnimal`, given the monster row's feature tag group.
+/// Given the monster row's feature tag group.
 pub fn is_animal(feature_tags: &FeatureTagGroups, feature_tag_group_id: u32) -> bool {
     feature_tags
         .tags(feature_tag_group_id)
@@ -476,10 +484,12 @@ fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
+
     let slot = watchers.records.slot(record);
     if value <= *slot {
         return;
     }
+
     *slot = value;
     feed(world, player, &WatcherEvent::RecordRaised(record));
 }
@@ -489,17 +499,17 @@ fn raise(world: &mut World, player: Entity, record: Record, value: f32) {
 pub struct MotionStep {
     /// The state the client sent.
     pub sent: MotionState,
-    /// The kept state before and after; equal for a state official never keeps.
+    /// The kept state before and after, equal for a state that is never kept.
     pub from: MotionState,
     pub to: MotionState,
-    /// World-combat's dash flag after this move, official `setIsInDash`.
+    /// World-combat's dash flag after this move.
     pub in_dash: bool,
     pub pos: Vec3,
     pub now_ms: u64,
     pub in_transfer: bool,
 }
 
-/// Official `Avatar`'s dash and fly bookkeeping, on the avatar entity; runtime only.
+/// The avatar's dash and fly bookkeeping on the avatar entity, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct MotionTimes {
     in_dash: bool,
@@ -519,18 +529,22 @@ enum MotionEffect {
 }
 
 impl MotionTimes {
-    /// Official `setMotionState`'s watcher half, `setIsInDash`, `setIsInFly`, then the 2 s raise.
+    /// The watcher half of a motion state: dash, fly, then the 2 s raise.
     fn step(&mut self, step: &MotionStep) -> Vec<MotionEffect> {
         let now = step.now_ms;
         let mut effects = Vec::new();
+
+        // Step 1: Mark a dash or climb the client started.
         if step.sent == MotionState::DASH_BEFORE_SHAKE {
             effects.push(MotionEffect::Mark(Activity::Dash));
         }
+
         let climbing = matches!(step.to, MotionState::CLIMB | MotionState::CLIMB_JUMP);
         if step.from != step.to && climbing {
             effects.push(MotionEffect::Mark(Activity::Climb));
         }
 
+        // Step 2: Start or end the dash record.
         if step.in_dash != self.in_dash {
             self.in_dash = step.in_dash;
             if step.in_dash {
@@ -543,11 +557,13 @@ impl MotionTimes {
             }
         }
 
+        // Step 3: Start or end the fly record.
         let in_fly = if step.from == step.to {
             self.in_fly
         } else {
             is_gliding(step.to)
         };
+
         if in_fly != self.in_fly {
             self.in_fly = in_fly;
             if in_fly {
@@ -560,15 +576,18 @@ impl MotionTimes {
             }
         }
 
+        // Step 4: Raise a record that has run for a while.
         if self.in_dash && now > self.dash_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
             self.dash_recorded_ms = now;
             let ms = elapsed_ms(now, self.dash_start_ms);
             effects.push(MotionEffect::Dash { ms });
         }
+
         if self.in_fly && now > self.fly_recorded_ms.saturating_add(MOTION_RECORD_EVERY_MS) {
             self.fly_recorded_ms = now;
             effects.push(self.fly_so_far(step));
         }
+
         effects
     }
 
@@ -580,7 +599,7 @@ impl MotionTimes {
     }
 }
 
-/// Official `Avatar::setMotionState` past its accept check, for the avatar's owner.
+/// Applies a motion past the accept check, for the avatar's owner.
 pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: MotionStep) {
     let mut times = world
         .get::<MotionTimes>(avatar)
@@ -599,7 +618,6 @@ pub fn motion_changed(world: &mut World, player: Entity, avatar: Entity, step: M
     }
 }
 
-/// Official `getPlayerTimeMs`.
 fn game_ms(world: &World, player: Entity) -> u64 {
     world
         .get::<PausableClock>(player)
@@ -753,11 +771,13 @@ mod tests {
         for (id, trigger, pairs) in watchers {
             harness.add(id, &config(trigger, [pairs, "", "", "", ""], 9));
         }
+
         let targets: Vec<_> = (0..5).map(|_| harness.world.spawn_empty().id()).collect();
 
         for &target in &targets[..4] {
             react(&mut harness, 10_000, 8, target, 0.0);
         }
+
         react(&mut harness, 10_500, 8, targets[0], 0.0);
         react(&mut harness, 11_000, 16, targets[0], 0.005);
         react(&mut harness, 11_000, 16, targets[0], 30.0);
@@ -765,6 +785,7 @@ mod tests {
         for reaction in 17..=20 {
             react(&mut harness, 11_000, reaction, targets[2], 0.0);
         }
+
         assert_eq!(harness.progress(freeze).unwrap().cur, 1);
         assert_eq!(harness.progress(damage).unwrap().cur, 1);
         assert_eq!(harness.progress(swirl).unwrap().cur, 1);
@@ -827,9 +848,7 @@ mod tests {
             [
                 WatcherEvent::Interval(Activity::Fly),
                 WatcherEvent::Interval(Activity::Hurt),
-                WatcherEvent::IntervalAbilityStates {
-                    codes: vec![0x1_0000]
-                },
+                WatcherEvent::IntervalAbilityStates { codes: vec![0x1_0000] },
             ]
         );
         interval.marks.insert(Activity::Climb);
@@ -954,6 +973,7 @@ mod tests {
                 1_000,
             )
         };
+
         let jump = MotionStep {
             in_dash: true,
             ..step(
@@ -963,6 +983,7 @@ mod tests {
                 3_500,
             )
         };
+
         let run = step(MotionState::RUN, MotionState::JUMP, MotionState::RUN, 4_000);
 
         assert_eq!(times.step(&dash), [MotionEffect::Mark(Activity::Dash)]);
@@ -999,6 +1020,7 @@ mod tests {
             pos: Vec3::new(0.0, 300.0, 0.0),
             ..step(MotionState::FLY, MotionState::DROP, MotionState::FLY, 1_000)
         };
+
         let land = MotionStep {
             pos: Vec3::new(30.0, 300.0, 40.0),
             ..step(
@@ -1012,10 +1034,7 @@ mod tests {
         assert_eq!(times.step(&take_off), [MotionEffect::Mark(Activity::Fly)]);
         assert_eq!(
             times.step(&land),
-            [MotionEffect::Fly {
-                ms: 1_500,
-                distance: 50.0
-            }]
+            [MotionEffect::Fly { ms: 1_500, distance: 50.0 }]
         );
     }
 
@@ -1031,6 +1050,7 @@ mod tests {
                 1_000,
             )
         };
+
         let speed_up = step(
             MotionState::FLY_FAST,
             MotionState::FLY_SLOW,
@@ -1051,10 +1071,7 @@ mod tests {
         assert!(times.step(&speed_up).is_empty());
         assert_eq!(
             times.step(&land),
-            [MotionEffect::Fly {
-                ms: 1_500,
-                distance: 50.0
-            }]
+            [MotionEffect::Fly { ms: 1_500, distance: 50.0 }]
         );
     }
 

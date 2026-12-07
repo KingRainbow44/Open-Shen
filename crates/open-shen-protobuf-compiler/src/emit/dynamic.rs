@@ -6,7 +6,9 @@ use crate::names::snake_ident;
 
 const V: &str = "::open_shen_protobuf::reflect::Value";
 
-/// The descriptor set as a `static`; `numbering` gives a version's numbers, 0 where absent.
+/// The descriptor set as a `static`.
+///
+/// `numbering` gives a version's numbers, 0 where absent.
 pub(crate) fn emit_descriptor_set(
     w: &mut Writer,
     schema: &Schema,
@@ -20,6 +22,7 @@ pub(crate) fn emit_descriptor_set(
             "const fn {PLAIN_FIELD}(name: &'static str, number: u32, kind: {reflect}::FieldKind, rule: {reflect}::FieldRule) -> {reflect}::FieldDescriptor {{ {reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed(name), alts: ::std::borrow::Cow::Borrowed(&[]), number, kind, rule, oneof: ::core::option::Option::None, mask: ::core::option::Option::None, entity_id: false, payload: ::core::option::Option::None }} }}"
         ));
     }
+
     w.open(format!(
         "pub static {name}: {reflect}::DescriptorSet = {reflect}::DescriptorSet {{"
     ));
@@ -35,6 +38,7 @@ pub(crate) fn emit_descriptor_set(
             Some(id) => format!("::core::option::Option::Some({id})"),
             None => "::core::option::Option::None".to_owned(),
         };
+
         w.line(format!("command: {command},"));
         w.line(format!("shared: {},", message.role == Role::Shared));
         w.open("fields: ::std::borrow::Cow::Borrowed(&[");
@@ -51,6 +55,7 @@ pub(crate) fn emit_descriptor_set(
                 (_, Label::Optional) => format!("{reflect}::FieldRule::Optional"),
                 (_, Label::Repeated) => format!("{reflect}::FieldRule::Repeated"),
             };
+
             if is_plain(field, mask) {
                 w.line(format!(
                     "{PLAIN_FIELD}({}, {number}, {reflect}::FieldKind::{}, {rule}),",
@@ -59,14 +64,17 @@ pub(crate) fn emit_descriptor_set(
                 ));
                 continue;
             }
+
             let oneof = match field.oneof {
                 Some(oneof) => format!("::core::option::Option::Some({oneof})"),
                 None => "::core::option::Option::None".to_owned(),
             };
+
             let mask = match mask {
                 Some(steps) => format!("::core::option::Option::Some({})", mask_expr(steps)),
                 None => "::core::option::Option::None".to_owned(),
             };
+
             let payload = match &field.payload {
                 Some(payload) => format!(
                     "::core::option::Option::Some({reflect}::PayloadDescriptor {{ selector: {}, messages: ::std::borrow::Cow::Borrowed(&[{}]) }})",
@@ -75,6 +83,7 @@ pub(crate) fn emit_descriptor_set(
                 ),
                 None => "::core::option::Option::None".to_owned(),
             };
+
             let alts: Vec<String> = field
                 .alts
                 .iter()
@@ -88,9 +97,11 @@ pub(crate) fn emit_descriptor_set(
                 field.entity_id
             ));
         }
+
         w.close("]),");
         w.close("},");
     }
+
     w.close("]),");
     w.open("enums: ::std::borrow::Cow::Borrowed(&[");
     for enumeration in &schema.enums {
@@ -111,6 +122,7 @@ pub(crate) fn emit_descriptor_set(
             values.join(", ")
         ));
     }
+
     w.close("]),");
     w.close("};");
 }
@@ -134,6 +146,7 @@ fn has_plain_field(schema: &Schema, numbering: Option<&Numbering>) -> bool {
             }
         }
     }
+
     false
 }
 
@@ -266,6 +279,7 @@ fn oneof_variant(
 ) -> Option<(String, String)> {
     let message = schema.message(id);
     let oneof = &message.oneofs[field.oneof?];
+
     Some((
         format!(
             "{}::{}::{}",
@@ -300,6 +314,7 @@ fn payload_to_value(
             paths.message(schema, variant.message)
         ));
     }
+
     format!(
         "::core::option::Option::Some(match &{access} {{ {} }})",
         arms.join(" ")
@@ -334,18 +349,22 @@ fn payload_from_value(
                 } else {
                     inner
                 };
+
                 format!(
                     "{} => {path}::{}({inner}),",
                     variant.number, variant.rust_name
                 )
             })
             .collect();
+
         arms.push(format!("_ => {unmapped},"));
+
         format!(
             "{RT}::reflect::PayloadBody::Message(inner) => match argument {{ {} }},",
             arms.join(" ")
         )
     };
+
     format!(
         "if let ::core::option::Option::Some(::core::option::Option::Some({V}::Payload {{ argument, origin, body }})) = fields.next() {{ {access} = match body {{ {RT}::reflect::PayloadBody::Raw(bytes) => {path}::Raw {{ argument: {argument}(argument), origin, bytes }}, {message_arm} }}; }}"
     )
@@ -363,11 +382,13 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
             lines.push("        ::core::option::Option::None,".to_owned());
             continue;
         }
+
         if let Some(payload) = &field.payload {
             let value = payload_to_value(schema, paths, id, &access, payload);
             lines.push(format!("        {value},"));
             continue;
         }
+
         // Loops and matches, not closures: each closure is a body and a `collect` instance.
         let value = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
@@ -395,11 +416,14 @@ pub(crate) fn to_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) ->
                 to_value(schema, paths, &field.ty, &access)
             ),
         };
+
         lines.push(format!("        {value},"));
     }
+
     lines.push("    ],".to_owned());
     lines.push("    unknown_fields: self.unknown_fields.clone(),".to_owned());
     lines.push("}".to_owned());
+
     lines
 }
 
@@ -411,6 +435,7 @@ pub(crate) fn from_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) 
             "Self { unknown_fields }".to_owned(),
         ];
     }
+
     let mut lines = vec![
         format!("let {RT}::reflect::DynamicMessage {{ fields, unknown_fields }} = dynamic;"),
         "let mut fields = fields.into_iter();".to_owned(),
@@ -422,10 +447,12 @@ pub(crate) fn from_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) 
             lines.push("let _ = fields.next();".to_owned());
             continue;
         }
+
         if let Some(payload) = &field.payload {
             lines.push(payload_from_value(schema, paths, id, &access, payload));
             continue;
         }
+
         let variant = value_variant(&field.ty);
         let line = match (&field.ty, field.label) {
             _ if field.oneof.is_some() => {
@@ -453,8 +480,11 @@ pub(crate) fn from_dynamic_lines(schema: &Schema, paths: &Paths, id: MessageId) 
                 from_value(schema, paths, field, &field.ty, "v")
             ),
         };
+
         lines.push(line);
     }
+
     lines.push("m".to_owned());
+
     lines
 }

@@ -35,6 +35,7 @@ fn set_hidden(
 ) -> Result<i64, ScriptError> {
     let (owner, scene) = owner_scene(cx)?;
     set_point_hidden(cx.world, owner, scene, PointId(point_id), visibility);
+
     Ok(0)
 }
 
@@ -43,10 +44,11 @@ fn unlock_scene_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptErr
     if !unlock_point(cx.world, owner, scene, PointId(point_id)) {
         return Err(refused("cannot be unlocked", scene, point_id));
     }
+
     Ok(0)
 }
 
-/// Official locks only a trans point of type `PORTAL`.
+/// Locks only a trans point of type `PORTAL`.
 fn lock_cur_scene_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     let (owner, scene) = owner_scene(cx)?;
     let point = PointId(point_id);
@@ -73,10 +75,11 @@ fn unfreeze(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     if !unfreeze_group_limit(cx.world, owner, scene, PointId(point_id)) {
         return Err(refused("has no config", scene, point_id));
     }
+
     Ok(0)
 }
 
-/// The owner's points of the frame's scene, as official `Scene::getOwnPlayer` keeps them.
+/// The owner's points of the frame's scene.
 fn owner_scene(cx: &ScriptCx) -> Result<(Entity, SceneId), ScriptError> {
     Ok((owner_player(cx)?, frame_scene_id(cx)?))
 }
@@ -107,7 +110,9 @@ mod tests {
     const WAYPOINT: u32 = 10;
     const PORTAL: u32 = 11;
 
-    /// Runs `calls` once over scene 3's waypoint and portal; the log and the owner's points.
+    /// Runs `calls` once over scene 3's waypoint and portal.
+    ///
+    /// The log and the owner's points.
     fn run(calls: &str) -> (Harness, Vec<String>, GetScenePointRsp) {
         let script = group_script(
             &[],
@@ -121,6 +126,7 @@ mod tests {
             trans_type,
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (PointId(WAYPOINT), point(TransPointType::Normal)),
             (PointId(PORTAL), point(TransPointType::Portal)),
@@ -130,6 +136,7 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         harness.set_scene_tables(SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
             points: HashMap::from([(TEYVAT, ScenePoints { points })]),
@@ -139,12 +146,10 @@ mod tests {
         harness.notify(group);
 
         let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        let mut rsp = GetScenePointRsp {
-            scene_id: TEYVAT.0,
-            ..GetScenePointRsp::default()
-        };
+        let mut rsp = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, owner, &mut rsp);
         let log = harness.log();
+
         (harness, log, rsp)
     }
 

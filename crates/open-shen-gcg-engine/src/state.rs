@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::catalog::{CardCatalog, CharacterDef, RuleConfig};
+use crate::catalog::{CardCatalog, CharacterDef, DeckLimits, RuleConfig};
 use crate::damage::DamageElement;
 use crate::dice::{Dice, DieFace, Element};
 use crate::effect::Created;
@@ -13,14 +13,16 @@ use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind, SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
+    SeatSetup,
 };
 use crate::trigger::ScriptCtx;
 
-/// Official `character_zone_max_size`.
 const FIXED_CHARACTERS_MAX: usize = 4;
 
-/// `GCGZoneType`; `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
+/// `GCGZoneType`.
+///
+/// `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
     Deck,
@@ -92,7 +94,7 @@ pub struct CardState {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundVars {
     pub plays: u32,
-    /// Plays by card id, as official `round_play_card_count_map_`.
+    /// Plays by card id.
     pub played: BTreeMap<CardId, u32>,
     pub switches: u32,
     pub tunes: u32,
@@ -100,7 +102,7 @@ pub struct RoundVars {
     pub discards: u32,
     /// Own characters defeated.
     pub defeats: u32,
-    /// Character skills used that the trees' limit counts, official `getAIDirectUseSkillTotalNum`.
+    /// Character skills used that the trees' limit counts.
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
@@ -117,7 +119,7 @@ pub struct Field {
     pub hand: Vec<CardGuid>,
     pub characters: Vec<CardGuid>,
     pub active: Option<usize>,
-    /// Official `cur_order_index` while a removed active character's replacement is picked.
+    /// While a removed active character's replacement is picked.
     pub vacated: Option<usize>,
     /// `GCG_ZONE_TYPE_ONSTAGE`.
     pub combat_statuses: Vec<CardGuid>,
@@ -136,7 +138,9 @@ pub struct Field {
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
     /// Characters already dealt this round's intention: those living at the roll, or since.
     pub round_planned: BTreeSet<CardGuid>,
-    /// Discover offers this side may still redraw; only Automatic Artistry grants any.
+    /// Discover offers this side may still redraw.
+    ///
+    /// Only Automatic Artistry grants any.
     pub discover_refreshes: u32,
 }
 
@@ -170,7 +174,9 @@ impl EndReason {
     }
 }
 
-/// Counters a settle needs to judge challenges; names follow `GCGStatisticSpecifyItemType`.
+/// Counters a settle needs to judge challenges.
+///
+/// Names follow `GCGStatisticSpecifyItemType`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuelStats {
     /// Own characters defeated.
@@ -205,9 +211,11 @@ pub(crate) struct Seat {
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
     pub(crate) reserve: Vec<ReserveCard>,
-    /// Reserve cards that have entered so far, official `cur_index`.
+    /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
-    /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
+    /// The seat's characters in their starting slots, which plan rows name.
+    ///
+    /// A swap leaves these alone.
     pub(crate) starting_characters: Vec<CardGuid>,
 }
 
@@ -218,14 +226,18 @@ pub(crate) struct Deadline {
     pub(crate) end: DuelTime,
 }
 
-/// One side's official `GCGOperationTimer`; the log holds no times, so a restore refills the pools.
+/// One side's operation timer.
+///
+/// The log holds no times, so a restore refills the pools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Clock {
     pub(crate) base_ms: u64,
     pub(crate) bonus_ms: u64,
 }
 
-/// One duel; a function of its catalog, setup, seed and the operations applied to it.
+/// One duel.
+///
+/// A function of its catalog, setup, seed and the operations applied to it.
 #[derive(Clone, Debug)]
 pub struct Duel {
     pub(crate) rule: RuleConfig,
@@ -267,7 +279,9 @@ pub struct Duel {
     pub(crate) skill_hits: Vec<DamageElement>,
     /// Damage the last skill a character used dealt before shields, reactions' hits included.
     pub(crate) skill_damage: u32,
-    /// The side of the last character to use a skill; only its hits count in `skill_damage`.
+    /// The side of the last character to use a skill.
+    ///
+    /// Only its hits count in `skill_damage`.
     pub(crate) skill_side: Option<Controller>,
     /// The reaction skills the last skill a character used set off.
     pub(crate) skill_reactions: Vec<SkillId>,
@@ -279,11 +293,15 @@ pub struct Duel {
     pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
     /// Picks waiting for their owner, the first offered on the next turn opening.
     pub(crate) discovers: Vec<PendingDiscover>,
-    /// This turn opening's `BeforeAction` fired; a defeat or Discover it caused won't refire it.
+    /// This turn opening's `BeforeAction` fired.
+    ///
+    /// A defeat or Discover it caused won't refire it.
     pub(crate) before_action_heard: bool,
-    /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
+    /// Every `react` while a skill preview runs on this copy.
+    ///
+    /// `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
-    /// A preview copy; official `onCardDie` skips waiting characters in one.
+    /// A preview copy, in which waiting characters are skipped when a card dies.
     pub(crate) preview: bool,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
@@ -295,7 +313,7 @@ pub struct Duel {
     pub(crate) mode_character_statuses: Vec<CardId>,
     /// Automatic Artistry: no hands or dice, and the battle's turns play themselves.
     pub(crate) automatic: bool,
-    /// An automatic turn is owed; `apply` plays it once the operation is done.
+    /// An automatic turn is owed, which `apply` plays once the operation is done.
     pub(crate) auto_due: bool,
     /// Automatic turns this battle has played.
     pub(crate) auto_actions: u32,
@@ -317,23 +335,21 @@ pub(crate) struct PendingDiscover {
 
 impl Duel {
     pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
-        let mut rule = catalog
-            .rule(setup.rule)
-            .ok_or(SetupError::UnknownRule(setup.rule))?
-            .clone();
-        if let Some(last) = setup.last_round {
-            rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+        let rule = checked_rule(catalog, &setup)?;
+        let mut duel = Self::empty(rule, &setup, seed);
+        for field in &mut duel.fields {
+            field.discover_refreshes = setup.mode.discover_refreshes;
         }
-        let unrunnable = catalog.unrunnable_reactions(&rule);
-        if !unrunnable.is_empty() {
-            return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
-        }
-        for controller in Controller::ALL {
-            check_seat(catalog, controller, &setup.seats[controller.index()])?;
-        }
-        check_mode(catalog, &setup.mode)?;
 
-        let mut duel = Self {
+        duel.seat_and_deal(catalog, &setup);
+        duel.add_mode_cards(&setup.mode);
+
+        Ok(duel)
+    }
+
+    /// The duel before any seat is placed.
+    fn empty(rule: RuleConfig, setup: &DuelSetup, seed: u64) -> Self {
+        Self {
             timers: setup.timers.or(rule.timers),
             rule,
             seats: setup.seats.clone().map(|seat| Seat {
@@ -390,41 +406,47 @@ impl Duel {
             auto_actions: 0,
             auto_next: [0; 2],
             sent_mastery: [0; 2],
-        };
-        for field in &mut duel.fields {
-            field.discover_refreshes = setup.mode.discover_refreshes;
         }
+    }
+
+    /// Places each seat's characters, then deals its shuffled deck.
+    fn seat_and_deal(&mut self, catalog: &CardCatalog, setup: &DuelSetup) {
         for controller in Controller::ALL {
-            duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
+            self.place_characters(catalog, controller, &setup.seats[controller.index()]);
         }
+
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
             if !setup.mode.keep_deck_order {
-                duel.rng.shuffle(&mut deck);
+                self.rng.shuffle(&mut deck);
             }
+
             for id in deck {
-                let guid = duel.add_card(id, controller, Zone::Deck);
-                duel.fields[controller.index()].deck.push(guid);
+                let guid = self.add_card(id, controller, Zone::Deck);
+                self.fields[controller.index()].deck.push(guid);
             }
         }
+    }
+
+    /// Adds the combat statuses and character statuses the game mode brings.
+    fn add_mode_cards(&mut self, mode: &DuelMode) {
         for controller in Controller::ALL {
-            for id in &setup.mode.combat_statuses {
-                let guid = duel.add_card(*id, controller, Zone::OnStage);
-                duel.fields[controller.index()].combat_statuses.push(guid);
-                duel.mode_cards.push(guid);
-            }
-        }
-        for controller in Controller::ALL {
-            let characters = duel.fields[controller.index()].characters.clone();
-            for character in characters {
-                for id in &setup.mode.character_statuses {
-                    let guid = duel.add_card(*id, controller, Zone::Modify);
-                    duel.attach_mode_card(guid, character);
-                }
+            for id in &mode.combat_statuses {
+                let guid = self.add_card(*id, controller, Zone::OnStage);
+                self.fields[controller.index()].combat_statuses.push(guid);
+                self.mode_cards.push(guid);
             }
         }
 
-        Ok(duel)
+        for controller in Controller::ALL {
+            let characters = self.fields[controller.index()].characters.clone();
+            for character in characters {
+                for id in &mode.character_statuses {
+                    let guid = self.add_card(*id, controller, Zone::Modify);
+                    self.attach_mode_card(guid, character);
+                }
+            }
+        }
     }
 
     fn attach_mode_card(&mut self, card: CardGuid, character: CardGuid) {
@@ -478,6 +500,7 @@ impl Duel {
                 Some(&hp) if hp > 0 => hp,
                 _ => def.hp,
             };
+
             let guid = self.add_character(def, controller, hp);
             self.fields[controller.index()].characters.push(guid);
             self.seats[controller.index()]
@@ -527,6 +550,7 @@ impl Duel {
             invalidated: false,
             marks: BTreeMap::new(),
         };
+
         self.cards.insert(guid, card);
 
         guid
@@ -570,9 +594,11 @@ impl Duel {
             if self.life(guid) != Some(Life::Alive) {
                 continue;
             }
+
             let Some(element) = self.character_element(guid) else {
                 continue;
             };
+
             if !elements.contains(&element) {
                 elements.push(element);
             }
@@ -586,11 +612,7 @@ impl Duel {
     }
 
     pub(crate) fn open_pack(&mut self, action: ActionKind, controller: Option<Controller>) {
-        self.log.push(Pack {
-            action,
-            controller,
-            msgs: Vec::new(),
-        });
+        self.log.push(Pack { action, controller, msgs: Vec::new() });
     }
 
     /// Appends to the open pack, opening a `SendMessage` pack when none is.
@@ -624,7 +646,7 @@ impl Duel {
         std::mem::take(&mut self.log)
     }
 
-    /// A phase's draw from the deck top in its own `Draw` pack, as official `GCGActionDraw`.
+    /// A phase's draw from the deck top in its own `Draw` pack.
     pub(crate) fn draw(&mut self, controller: Controller, count: usize) {
         let top = self.deck_top(controller, count);
         if top.is_empty() {
@@ -641,7 +663,9 @@ impl Duel {
         deck.iter().rev().take(count).copied().collect()
     }
 
-    /// Moves these deck cards to the hand in order, in the open pack; past the limit they leave.
+    /// Moves these deck cards to the hand in order, in the open pack.
+    ///
+    /// Past the limit they leave.
     pub(crate) fn draw_cards(
         &mut self,
         controller: Controller,
@@ -651,6 +675,7 @@ impl Duel {
         if drawn.is_empty() {
             return;
         }
+
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         let field = &mut self.fields[controller.index()];
         let room = limit.saturating_sub(field.hand.len()).min(drawn.len());
@@ -660,18 +685,17 @@ impl Duel {
         for guid in kept {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Hand;
         }
+
         for guid in failed {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Removed;
         }
 
-        // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
+        // Each card shows as a hand card first, burned ones too.
         for guid in &drawn {
-            let card = CardSnapshot {
-                zone: Zone::Hand,
-                ..self.snapshot(*guid)
-            };
+            let card = CardSnapshot { zone: Zone::Hand, ..self.snapshot(*guid) };
             self.emit(Msg::NewCard { card });
         }
+
         self.emit(Msg::MoveCard {
             controller,
             from: Zone::Deck,
@@ -724,17 +748,22 @@ impl Duel {
         }
     }
 
-    /// Ends a duel from outside its rules (a give-up, a timeout); a finished duel stays as it is.
+    /// Ends a duel from outside its rules (a give-up, a timeout).
+    ///
+    /// A finished duel stays as it is.
     pub fn end(&mut self, winner: Option<Controller>, reason: EndReason) -> Vec<Pack> {
         if self.outcome.is_some() {
             return Vec::new();
         }
 
         self.finish(winner, reason);
+
         self.take_log()
     }
 
-    /// Ends the duel; `GameOver` is the last message of the last pack.
+    /// Ends the duel.
+    ///
+    /// `GameOver` is the last message of the last pack.
     pub(crate) fn finish(&mut self, winner: Option<Controller>, reason: EndReason) {
         let mut stats = self.stats.clone();
         for controller in Controller::ALL {
@@ -747,12 +776,8 @@ impl Duel {
                 .map(|character| character.hp)
                 .sum();
         }
-        self.outcome = Some(Outcome {
-            winner,
-            reason,
-            rounds: self.round,
-            stats,
-        });
+
+        self.outcome = Some(Outcome { winner, reason, rounds: self.round, stats });
         self.awaiting = Awaiting::Nothing;
         for controller in Controller::ALL {
             self.take_deadline(controller);
@@ -762,6 +787,30 @@ impl Duel {
         self.change_phase_in_pack(Phase::Fin, Vec::new());
         self.emit(Msg::GameOver { winner, reason });
     }
+}
+
+/// The setup's rule with its round limit applied, refusing a setup that cannot run.
+fn checked_rule(catalog: &CardCatalog, setup: &DuelSetup) -> Result<RuleConfig, SetupError> {
+    let mut rule = catalog
+        .rule(setup.rule)
+        .ok_or(SetupError::UnknownRule(setup.rule))?
+        .clone();
+    if let Some(last) = setup.last_round {
+        rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+    }
+
+    let unrunnable = catalog.unrunnable_reactions(&rule);
+    if !unrunnable.is_empty() {
+        return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
+    }
+
+    for controller in Controller::ALL {
+        check_seat(catalog, controller, &setup.seats[controller.index()])?;
+    }
+
+    check_mode(catalog, &setup.mode)?;
+
+    Ok(rule)
 }
 
 fn check_mode(catalog: &CardCatalog, mode: &DuelMode) -> Result<(), SetupError> {
@@ -788,6 +837,25 @@ fn check_seat(
     seat: &SeatSetup,
 ) -> Result<(), SetupError> {
     let limits = catalog.limits();
+    check_seat_size(limits, controller, seat)?;
+    check_known_cards(catalog, controller, seat)?;
+    if seat.kind == SeatKind::Built {
+        check_copies(limits, controller, &seat.deck)?;
+    }
+
+    let unplayable = catalog.unplayable(&seat.deck);
+    if !unplayable.is_empty() {
+        return Err(SetupError::Unplayable(controller, unplayable));
+    }
+
+    Ok(())
+}
+
+fn check_seat_size(
+    limits: DeckLimits,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
     let deck = &seat.deck;
     match seat.kind {
         SeatKind::Built => {
@@ -798,6 +866,7 @@ fn check_seat(
                     limits.character_count,
                 ));
             }
+
             if deck.cards.len() != limits.deck_size {
                 return Err(SetupError::DeckSize(
                     controller,
@@ -818,6 +887,15 @@ fn check_seat(
         SeatKind::Fixed => {}
     }
 
+    Ok(())
+}
+
+fn check_known_cards(
+    catalog: &CardCatalog,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
+    let deck = &seat.deck;
     let reserve = seat.reserve.iter().map(|card| &card.id);
     let unknown_character = deck
         .characters
@@ -829,27 +907,29 @@ fn check_seat(
         return Err(SetupError::UnknownCard(controller, *id));
     }
 
-    if seat.kind == SeatKind::Built {
-        let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
-        for id in &deck.cards {
-            *copies.entry(*id).or_default() += 1;
-        }
-        if let Some((id, count)) = copies
-            .into_iter()
-            .find(|(_, count)| *count > limits.copy_limit)
-        {
-            return Err(SetupError::TooManyCopies(
-                controller,
-                id,
-                count,
-                limits.copy_limit,
-            ));
-        }
+    Ok(())
+}
+
+fn check_copies(
+    limits: DeckLimits,
+    controller: Controller,
+    deck: &DeckList,
+) -> Result<(), SetupError> {
+    let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
+    for id in &deck.cards {
+        *copies.entry(*id).or_default() += 1;
     }
 
-    let unplayable = catalog.unplayable(deck);
-    if !unplayable.is_empty() {
-        return Err(SetupError::Unplayable(controller, unplayable));
+    if let Some((id, count)) = copies
+        .into_iter()
+        .find(|(_, count)| *count > limits.copy_limit)
+    {
+        return Err(SetupError::TooManyCopies(
+            controller,
+            id,
+            count,
+            limits.copy_limit,
+        ));
     }
 
     Ok(())
@@ -858,6 +938,8 @@ fn check_seat(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::SkillTag;
+    use crate::ids::RuleId;
     use crate::ids::SkillId;
     use crate::ops::Operation;
     use crate::setup::DeckList;
@@ -876,6 +958,7 @@ mod tests {
             winner: Some(Controller::B),
             reason: EndReason::GiveUp,
         };
+
         assert_eq!(last, Some(&over));
         assert_eq!(
             duel.outcome().map(|outcome| outcome.reason),
@@ -953,13 +1036,7 @@ mod tests {
     #[test]
     fn a_rule_enabling_an_unwritten_reaction_is_refused_at_setup() {
         let catalog = CardCatalog::for_tests()
-            .skill(
-                102,
-                "Reaction_199",
-                crate::catalog::SkillTag::Passive,
-                &[],
-                0,
-            )
+            .skill(102, "Reaction_199", SkillTag::Passive, &[], 0)
             .build();
 
         let refused = Duel::new(&catalog, setup(), 1).unwrap_err();
@@ -976,18 +1053,21 @@ mod tests {
         let refuse = |change: &dyn Fn(&mut DuelSetup)| {
             let mut setup = setup();
             change(&mut setup);
+
             Duel::new(&catalog, setup, 1).unwrap_err()
         };
 
         let short = refuse(&|setup| {
             setup.seats[0].deck.cards.pop();
         });
+
         let third_copy = refuse(&|setup| setup.seats[0].deck.cards[2] = TestCatalog::EVENT);
         let two_characters = refuse(&|setup| {
             setup.seats[1].deck.characters.pop();
         });
+
         let unknown = refuse(&|setup| setup.seats[0].deck.cards[0] = CardId(5));
-        let rule = refuse(&|setup| setup.rule = crate::ids::RuleId(9));
+        let rule = refuse(&|setup| setup.rule = RuleId(9));
 
         assert_eq!(short, SetupError::DeckSize(Controller::A, 29, 30));
         assert_eq!(
@@ -999,7 +1079,7 @@ mod tests {
             SetupError::CharacterCount(Controller::B, 2, 3)
         );
         assert_eq!(unknown, SetupError::UnknownCard(Controller::A, CardId(5)));
-        assert_eq!(rule, SetupError::UnknownRule(crate::ids::RuleId(9)));
+        assert_eq!(rule, SetupError::UnknownRule(RuleId(9)));
         let mut fixed = setup();
         fixed.seats[1].kind = SeatKind::Fixed;
         fixed.seats[1].deck.characters.pop();
@@ -1022,9 +1102,7 @@ mod tests {
 
         assert_eq!(duel.field(Controller::A).characters.len(), 2);
         assert!(duel.field(Controller::A).hand.is_empty());
-        let only_b = Awaiting::Redraw {
-            who: BTreeSet::from([Controller::B]),
-        };
+        let only_b = Awaiting::Redraw { who: BTreeSet::from([Controller::B]) };
         assert_eq!(duel.awaiting(), &only_b);
     }
 
@@ -1040,6 +1118,7 @@ mod tests {
         let ids = |guids: &[CardGuid]| -> Vec<CardId> {
             guids.iter().map(|guid| duel.cards[guid].id).collect()
         };
+
         let field = duel.field(Controller::A);
         let dealt: Vec<CardId> = list.iter().rev().take(field.hand.len()).copied().collect();
         assert_eq!(field.hand.len(), 5);
@@ -1062,6 +1141,7 @@ mod tests {
                 .map(|guid| guid.get())
                 .collect()
         };
+
         assert_eq!(guids(Controller::A), [1, 2, 3]);
         assert_eq!(guids(Controller::B), [4, 5, 6]);
         let mut a_deck: Vec<u32> = duel

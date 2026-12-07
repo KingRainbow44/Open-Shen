@@ -1,4 +1,4 @@
-//! Stygian Onslaught's team confirm into its dungeon, and its settled fights back to 062.
+//! The ley line challenge: team confirm into its dungeon, reliquary claims and settled fights.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -30,7 +30,9 @@ use super::dungeon::enter_activity_dungeon;
 use super::interact::{check_claim_cost, pay_claim, reward_items};
 
 const CLAIM_REASON: ActionReasonType = ActionReasonType::LEY_LINE_CHALLENGE;
-/// The domain statue's: official's limit type for this claim is not recovered.
+/// The domain statue's limit type.
+///
+/// The claim's own is not known.
 const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -41,6 +43,7 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.despawning.insert(0, keep_despawned_fight);
         hooks.player_leaving.push(end_reliquary_claim);
     });
+
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
     r.on_event(on_challenge_started);
@@ -55,7 +58,7 @@ struct FightStartedMs(u64);
 #[derive(Resource, Default)]
 struct DespawnedFights(HashMap<Entity, LeyLineFight>);
 
-/// Point 0, so leaving returns where the player stood.
+/// Confirms the team into the dungeon at point 0, so leaving returns where the player stood.
 fn confirm_team(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -85,7 +88,9 @@ fn confirm_team(
     }
 }
 
-/// 22026: the picked domain's drop row, else its statue's drop, priced as that statue.
+/// Claims the picked domain's artifacts.
+///
+/// Rolls the domain's drop row, else its statue's drop, priced as that statue.
 fn take_reliquary_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -116,7 +121,7 @@ fn take_reliquary_reward(
     }
 }
 
-/// Official `StatueComp`'s order: the cost check, the roll, the bag check, then pay and grant.
+/// Checks the cost, rolls the items, checks the bag, then pays and grants.
 fn claim_reliquary(
     world: &mut World,
     player: Entity,
@@ -135,9 +140,11 @@ fn claim_reliquary(
         }
         None => roll_statue_drop(world, player, statue.drop, cost_type)?,
     };
+
     if items.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     let reason = ActionReason::limited(CLAIM_REASON, CLAIM_ITEM_LIMIT);
     check_loose(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
@@ -155,10 +162,7 @@ fn claim_cost(
     statue: StatueDef,
     cost_type: ResinCostType,
 ) -> Result<ClaimCost, Retcode> {
-    let original = ItemCount {
-        item: statue.cost_item,
-        count: statue.cost_count,
-    };
+    let original = ItemCount { item: statue.cost_item, count: statue.cost_count };
     if cost_type == ResinCostType::NORMAL {
         return Ok(ClaimCost::Items(original));
     }
@@ -206,6 +210,7 @@ fn refuse_from_here(world: &World, player: Entity) -> Result<(), Retcode> {
     if matches!(context, Some(ActivityDungeon::LeyLine(_))) {
         return Err(Retcode::IN_LEY_LINE_CHALLENGE);
     }
+
     if world.resource::<PlayerIndex>().len() > 1 {
         return Err(Retcode::LEY_LINE_CHALLENGE_MULTI_PLAYER_SINGLE_ENTER);
     }
@@ -217,6 +222,7 @@ fn on_challenge_started(world: &mut World, event: &ChallengeStarted) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let context = world.get::<ActivityDungeon>(scene);
     if !matches!(context, Some(ActivityDungeon::LeyLine(_))) {
         return;
@@ -272,9 +278,11 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
         Some(ActivityDungeon::LeyLine(fight)) => Some(fight.clone()),
         _ => kept,
     };
+
     let Some(fight) = fight else {
         return;
     };
+
     let creator = event.result.creator;
     let settled = event.players.iter().any(|settle| settle.uid == creator);
     let player = world.resource::<PlayerIndex>().get(creator);
@@ -366,15 +374,14 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::LeyLineChallenge),
             ..NewActivityRow::default()
         };
+
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             ley_line: ley_line_tables(),
             ..ActivityTables::default()
         });
-        let dungeon = DungeonRow {
-            id: DUNGEON,
-            ..DungeonRow::default()
-        };
+
+        let dungeon = DungeonRow { id: DUNGEON, ..DungeonRow::default() };
         let domain = |id, statue_drop| DungeonRow {
             id,
             statue_cost_id: RESIN,
@@ -382,6 +389,7 @@ mod tests {
             statue_drop,
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             dungeon,
             domain(DOMAIN, STATUE_DROP),
@@ -397,16 +405,19 @@ mod tests {
             count: CountRange::Fixed(5),
             weight: 10_000,
         };
+
         let statue_drop = DropRow {
             id: STATUE_DROP,
             random_type: 1,
             entries: vec![ore],
             ..DropRow::default()
         };
+
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![statue_drop]).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -430,7 +441,7 @@ mod tests {
         }
     }
 
-    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore; `NOW` in the outbreak.
+    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore, `NOW` in the outbreak.
     fn ley_line_tables() -> LeyLineTables {
         let schedule = LeyLineScheduleRow {
             schedule_id: SEASON,
@@ -439,22 +450,20 @@ mod tests {
             outbreak_days: 10,
             ..LeyLineScheduleRow::default()
         };
+
         let hard = LeyLineDifficultyRow {
             id: 3,
             pays_reliquary: true,
             ..LeyLineDifficultyRow::default()
         };
+
         let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
         let reliquaries = vec![
             reliquary(RELIQUARY, DOMAIN),
             reliquary(RELIQUARY_WITHOUT_ROWS, DOMAIN),
             reliquary(RELIQUARY_WITHOUT_TREE, DOMAIN_WITHOUT_TREE),
         ];
-        let ore = LeyLineDropItem {
-            item_id: ORE,
-            count: 12,
-            weight: 2,
-        };
+        let ore = LeyLineDropItem { item_id: ORE, count: 12, weight: 2 };
         let drops = LeyLineReliquaryDropRow {
             reliquary_id: RELIQUARY,
             dungeon_id: DOMAIN,
@@ -462,6 +471,7 @@ mod tests {
             claims: 2,
             items: vec![ore],
         };
+
         LeyLineTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             difficulties: Table::from_rows("difficulties", vec![hard]).unwrap(),
@@ -496,6 +506,7 @@ mod tests {
             data: Arc::new(pack()),
             now: NOW,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let envelope = SaveEnvelope::default();
         let owner = registry
@@ -510,6 +521,7 @@ mod tests {
             conditions: Vec::new(),
             payload: Vec::new(),
         };
+
         apply_calendar(&mut world, 1, [entry]);
 
         let def = DungeonDef::resolve(world.resource::<GameData>(), DUNGEON).unwrap();
@@ -519,12 +531,7 @@ mod tests {
             .id();
         world.resource_mut::<Outbox>().take();
 
-        Fixture {
-            world,
-            registry,
-            owner,
-            scene,
-        }
+        Fixture { world, registry, owner, scene }
     }
 
     fn join_guest(fixture: &mut Fixture) {
@@ -536,10 +543,7 @@ mod tests {
     }
 
     fn settled(fixture: &Fixture, outcome: DungeonOutcome, uids: &[Uid]) -> DungeonSettled {
-        let player = |uid: &Uid| PlayerSettle {
-            uid: *uid,
-            stats: PlayerStats::default(),
-        };
+        let player = |uid: &Uid| PlayerSettle { uid: *uid, stats: PlayerStats::default() };
         DungeonSettled {
             scene: fixture.scene,
             dungeon_id: DUNGEON,
@@ -560,6 +564,7 @@ mod tests {
         let row = |out: Outbound| {
             let notify = LeyLineChallengeSettleNotify::try_from(out.packet).ok()?;
             let record = notify.team_record.unwrap_or_default();
+
             Some((
                 out.to,
                 notify.is_succ,
@@ -589,6 +594,7 @@ mod tests {
             reliquary_id,
             ..LeyLineChallengeSetReliquaryReq::default()
         };
+
         let ctx = ctx(fixture);
         let registry = fixture.registry.clone();
         let Some(Handler::Request(handler)) =
@@ -596,6 +602,7 @@ mod tests {
         else {
             panic!("no request handler for the domain pick");
         };
+
         let rsp = handler(&mut fixture.world, &ctx, req.into());
 
         let rsp = LeyLineChallengeSetReliquaryRsp::try_from(rsp).unwrap();
@@ -611,6 +618,7 @@ mod tests {
             ..LeyLineChallengeTakeReliquaryRewardReq::default()
         };
         let ctx = ctx(fixture);
+
         take_reliquary_reward(&mut fixture.world, &ctx, req)
     }
 
@@ -625,20 +633,14 @@ mod tests {
         let resin = ItemCount { item: RESIN, count };
         grant(&mut fixture.world, fixture.owner, &[resin], reason);
 
-        let hard = LeyLineFight {
-            difficulty: 3,
-            ..fight()
-        };
+        let hard = LeyLineFight { difficulty: 3, ..fight() };
         fight_won(&mut fixture.world, fixture.owner, &hard, 90);
+
         fixture
     }
 
     fn ore(count: u32) -> ItemParam {
-        ItemParam {
-            item_id: ORE.0,
-            count,
-            ..ItemParam::default()
-        }
+        ItemParam { item_id: ORE.0, count, ..ItemParam::default() }
     }
 
     #[test]
@@ -668,10 +670,7 @@ mod tests {
     #[test]
     fn a_stand_in_claim_without_drop_rows_grants_three_statue_rolls() {
         let mut fixture = with_resin(30);
-        let condensed = ItemCount {
-            item: CONDENSED_RESIN,
-            count: 1,
-        };
+        let condensed = ItemCount { item: CONDENSED_RESIN, count: 1 };
         let reason = ActionReason::new(ActionReasonType::GM);
         grant(&mut fixture.world, fixture.owner, &[condensed], reason);
         pick(&mut fixture, RELIQUARY_WITHOUT_ROWS);
@@ -734,10 +733,7 @@ mod tests {
         let statue = domain_statue(&fixture.world, DOMAIN).unwrap();
         let cost = |cost_type| claim_cost(&fixture.world, statue, cost_type);
 
-        let resin = ItemCount {
-            item: RESIN,
-            count: 20,
-        };
+        let resin = ItemCount { item: RESIN, count: 20 };
         assert_eq!(cost(ResinCostType::NORMAL), Ok(ClaimCost::Items(resin)));
         let refused = Err(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR);
         assert_eq!(cost(ResinCostType::MATERIAL), refused);
@@ -784,6 +780,7 @@ mod tests {
             let lost = settled(&fixture, outcome, &[OWNER]);
             on_dungeon_settled(&mut fixture.world, &lost);
         }
+
         let lost = settles(&mut fixture);
         let won = settled(&fixture, DungeonOutcome::Success, &[OWNER]);
         on_dungeon_settled(&mut fixture.world, &won);

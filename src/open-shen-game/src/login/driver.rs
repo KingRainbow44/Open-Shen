@@ -1,11 +1,13 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use metrics::counter;
-use open_shen_data::DataVersion;
+use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{PersistError, ProtocolVersion, WorldKind, WorldRole};
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
@@ -13,7 +15,7 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
 use open_shen_transport::{BrokerError, Context, HotfixConfig};
-use open_shen_types::{ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
+use open_shen_types::{BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -21,12 +23,12 @@ use tracing::{debug, info, warn};
 
 use super::account;
 use super::enter::{LoginInput, TransferEnter, TransferEntry, enter_world, login_rsp, rebind};
-use super::load::load;
+use super::load::{LoadedBlock, LoadedPlayer, load};
 use super::node::{publish_abort, publish_status_on, status};
-use super::{LoginEpoch, Opened, lock};
+use super::{LoginEpoch, OnlineEntry, Opened, lock};
 use crate::coop::{self, Admission, Target};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
-use crate::save::envelope::EnvelopeError;
+use crate::save::envelope::{BlockGroups, EnvelopeError};
 use crate::save::{SaveVersions, offline};
 
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -53,13 +55,15 @@ pub enum LoginError {
     Closed(CloseReason),
     #[error("login timed out")]
     Timeout,
-    /// sdk's own retcode, logged; the client gets `account::client_retcode` of it.
+    /// sdk's own retcode, logged, with the client getting `account::client_retcode` of it.
     #[error("sdk refused the account with retcode {}", .0.0)]
     AccountClosed(Retcode),
 }
 
 impl LoginError {
-    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore; `None` only closes.
+    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore.
+    ///
+    /// `None` only closes.
     pub fn retcode(&self) -> Option<Retcode> {
         match self {
             Self::Broker(_) | Self::LoadRefused(_) => Some(Retcode::LOGIN_DB_FAIL),
@@ -93,9 +97,9 @@ pub(crate) struct Attempt {
     pub protocol_version: ProtocolVersion,
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
-    pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
-    pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
-    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
+    pub reason: Arc<Mutex<Option<CloseReason>>>,
+    pub kick: Arc<Mutex<Option<CloseReason>>>,
+    pub granted: Arc<Mutex<Option<PermissionSet>>>,
     pub account_updated_at: Arc<AtomicU64>,
     pub committed: Arc<AtomicBool>,
 }
@@ -124,12 +128,15 @@ pub(crate) async fn drive(attempt: Attempt) {
     let context = attempt.context.clone();
     let result = run(attempt).await;
     env.login.forget_attempt(&session);
+
     let label = match &result {
         Ok(Entered::Loaded) => "ok",
         Ok(Entered::Rebound) => "rebind",
         Err(failure) => failure.error.label(),
     };
+
     counter!("open_shen_game_logins_total", "result" => label).increment(1);
+
     match result {
         Ok(entered) => info!("player {} logged in ({entered:?})", opened.uid.0),
         Err(failure) => fail(&env, &session, opened, &context, failure),
@@ -152,41 +159,31 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         account_updated_at,
         committed: committed_flag,
     } = attempt;
+
     let uid = opened.uid;
-    let config = env.login.config;
-    let deadline = Instant::now() + config.login_timeout();
-    let uncommitted = |error| Failure {
-        error,
-        commit: Commit::Before,
-        req_seq: None,
-    };
-    let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
-    let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
-    let checked = account::check(&env, opened.account, &context, &account_updated_at);
-    let checked = Box::pin(async { Ok(checked.await) });
-    let checked = before_commit(checked, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
-    let permissions = match checked {
-        Ok(permissions) => permissions,
-        Err(retcode) => {
-            return Err(Failure {
-                error: LoginError::AccountClosed(retcode),
-                commit: Commit::Before,
-                req_seq: Some(req_seq),
-            });
-        }
-    };
+    let deadline = Instant::now() + env.login.config.login_timeout();
+    let window = Window { closed: &closed, reason: &reason, deadline };
+    let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
+
+    // Step 1: Read the login request and check the account with sdk.
+    let (req_seq, req, permissions) = read_and_check(
+        &env,
+        &opened,
+        &context,
+        &account_updated_at,
+        &mut frames,
+        &window,
+    )
+    .await?;
+
+    // Step 2: Wait for the uid lock, then commit the login at node.
     let uid_lock = env.login.uid_lock(uid);
     let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
-    let _locked = before_commit(locked, &closed, &reason, deadline)
-        .await
-        .map_err(uncommitted)?;
+    let _locked = before_commit(locked, &window).await.map_err(uncommitted)?;
     if closed.is_cancelled() {
         return Err(uncommitted(closed_error(&reason)));
     }
+
     // Not raced against a close: node's answer, not the session, says which epoch is current.
     commit(&env, uid, opened.epoch, deadline, &context)
         .await
@@ -195,6 +192,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             commit: Commit::Before,
             req_seq: Some(req_seq),
         })?;
+
     committed_flag.store(true, Ordering::Relaxed);
 
     let committed = |error| Failure {
@@ -202,6 +200,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         commit: Commit::Done,
         req_seq: Some(req_seq),
     };
+
     let input = |world: WorldHandle| LoginInput {
         uid,
         session: session.clone(),
@@ -226,55 +225,76 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         offline_ops: Vec::new(),
         transfer: None,
     };
+
+    // Step 3: Enter the world, rebinding a player already here.
+    enter_player(&env, uid, opened.transfer, &context, input)
+        .await
+        .map_err(committed)
+}
+
+/// Reads the login request and checks its account, both before the commit.
+async fn read_and_check(
+    env: &RuntimeEnv,
+    opened: &Opened,
+    context: &Context,
+    account_updated_at: &AtomicU64,
+    frames: &mut mpsc::Receiver<(ClientSeq, Packet)>,
+    window: &Window<'_>,
+) -> Result<(ClientSeq, PlayerLoginReq, PermissionSet), Failure> {
+    let uncommitted = |error| Failure { error, commit: Commit::Before, req_seq: None };
+
+    let timeout = env.login.config.login_req_timeout();
+    let request = Box::pin(wait_for_request(frames, timeout));
+    let (req_seq, req) = before_commit(request, window).await.map_err(uncommitted)?;
+
+    let checked = account::check(env, opened.account, context, account_updated_at);
+    let checked = Box::pin(async { Ok(checked.await) });
+    let checked = before_commit(checked, window).await.map_err(uncommitted)?;
+    let permissions = match checked {
+        Ok(permissions) => permissions,
+        Err(retcode) => {
+            return Err(Failure {
+                error: LoginError::AccountClosed(retcode),
+                commit: Commit::Before,
+                req_seq: Some(req_seq),
+            });
+        }
+    };
+
+    Ok((req_seq, req, permissions))
+}
+
+/// Rebinds a player already here, else loads the player and enters its world.
+async fn enter_player(
+    env: &RuntimeEnv,
+    uid: Uid,
+    transfer: Option<Target>,
+    context: &Context,
+    input: impl Fn(WorldHandle) -> LoginInput,
+) -> Result<Entered, LoginError> {
+    // Step 1: Rebind a player already here.
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
             created_at: online.created_at,
             ..input(online.world.clone())
         };
-        match online.world.run(move |cx| rebind(cx, rebinding)).await {
-            Ok(Ok(())) => return Ok(Entered::Rebound),
-            Ok(Err(LoginError::NotHere)) => {
-                debug!("player {} left before the rebind, loading instead", uid.0);
-            }
-            Err(WorldError::Gone(_)) => {
-                // Its leave fills the save-wait cache; loading sooner reads dbgate's older row.
-                online.world.finished().await;
-                debug!("player {} left a stopped world, loading instead", uid.0);
-            }
-            Ok(Err(error)) => return Err(committed(error)),
-            Err(error) => return Err(committed(error.into())),
+
+        if rebind_online(&online, rebinding, uid).await? {
+            return Ok(Entered::Rebound);
         }
     }
-    let loaded = load(&env.broker, &env.login.waits, uid, &context)
-        .await
-        .map_err(committed)?;
-    let cursor = offline::cursor_in(&loaded.envelope);
-    let offline_ops = offline::list(&env.broker, uid, cursor, &context)
-        .await
-        .map_err(committed)?;
-    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
-    if loaded.from_wait.is_none()
-        && let Some(stale) = env.directory.get(big(uid))
-    {
-        stale.shutdown().await;
-    }
-    let entry = match opened.transfer {
-        None => Entry::fresh(env.directory.get_or_start(big(uid), &env)),
-        Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
+
+    // Step 2: Load the player and its offline ops.
+    let (loaded, offline_ops) = load_player(env, uid, context).await?;
+
+    // Step 3: Enter the world.
+    let entry = match transfer {
+        None => Entry::fresh(env.directory.get_or_start(big(uid), env)),
+        Some(target) => Entry::admitted(target, coop::admit(env, uid, target).await),
     };
-    let mut versions = SaveVersions {
-        player: loaded.version,
-        ..SaveVersions::default()
-    };
-    let mut blocks = Vec::with_capacity(loaded.blocks.len());
-    let mut emptied = Vec::new();
-    for (block, loaded) in loaded.blocks {
-        versions.blocks.insert(block, loaded.version);
-        blocks.push((block, loaded.groups));
-        if loaded.dirty {
-            emptied.push(block);
-        }
-    }
+
+    let (versions, blocks, emptied) = split_blocks(loaded.version, loaded.blocks);
+
     let entering = LoginInput {
         created_at: loaded.created_at,
         is_new: loaded.is_new,
@@ -287,20 +307,84 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         transfer: entry.transfer,
         ..input(entry.world.clone())
     };
+
     // Sent at once: a handle held across a whole idle window can find its world gone.
     match entry.world.run(move |cx| enter_world(cx, entering)).await {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => return Err(committed(error)),
-        Err(error) => return Err(committed(error.into())),
+        Ok(Err(error)) => return Err(error),
+        Err(error) => return Err(error.into()),
     }
+
     Ok(Entered::Loaded)
 }
 
-fn big(uid: Uid) -> WorldKey {
-    WorldKey {
-        kind: WorldKind::Big,
-        owner: uid,
+/// Rebinds the login to the player already online.
+///
+/// `false` when the player left before the rebind and a load follows.
+async fn rebind_online(
+    online: &OnlineEntry,
+    rebinding: LoginInput,
+    uid: Uid,
+) -> Result<bool, LoginError> {
+    match online.world.run(move |cx| rebind(cx, rebinding)).await {
+        Ok(Ok(())) => return Ok(true),
+        Ok(Err(LoginError::NotHere)) => {
+            debug!("player {} left before the rebind, loading instead", uid.0);
+        }
+        Err(WorldError::Gone(_)) => {
+            // Its leave fills the save-wait cache; loading sooner reads dbgate's older row.
+            online.world.finished().await;
+            debug!("player {} left a stopped world, loading instead", uid.0);
+        }
+        Ok(Err(error)) => return Err(error),
+        Err(error) => return Err(error.into()),
     }
+
+    Ok(false)
+}
+
+/// Loads the player's blocks and offline ops, shutting down a stale world still holding the uid.
+async fn load_player(
+    env: &RuntimeEnv,
+    uid: Uid,
+    context: &Context,
+) -> Result<(LoadedPlayer, Vec<OfflineOpRow>), LoginError> {
+    let loaded = load(&env.broker, &env.login.waits, uid, context).await?;
+
+    let cursor = offline::cursor_in(&loaded.envelope);
+    let offline_ops = offline::list(&env.broker, uid, cursor, context).await?;
+
+    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
+    if loaded.from_wait.is_none()
+        && let Some(stale) = env.directory.get(big(uid))
+    {
+        stale.shutdown().await;
+    }
+
+    Ok((loaded, offline_ops))
+}
+
+/// The versions to track, the groups to restore and the blocks emptied over a row dbgate holds.
+fn split_blocks(
+    player: DataVersion,
+    loaded: BTreeMap<BlockId, LoadedBlock>,
+) -> (SaveVersions, Vec<(BlockId, BlockGroups)>, Vec<BlockId>) {
+    let mut versions = SaveVersions { player, ..SaveVersions::default() };
+    let mut blocks = Vec::with_capacity(loaded.len());
+    let mut emptied = Vec::new();
+    for (block, loaded) in loaded {
+        versions.blocks.insert(block, loaded.version);
+        blocks.push((block, loaded.groups));
+        if loaded.dirty {
+            emptied.push(block);
+        }
+    }
+
+    (versions, blocks, emptied)
+}
+
+fn big(uid: Uid) -> WorldKey {
+    WorldKey { kind: WorldKind::Big, owner: uid }
 }
 
 /// The world a loaded player enters, and how, for a fresh login or a transfer.
@@ -311,53 +395,45 @@ struct Entry {
 
 impl Entry {
     fn fresh(world: WorldHandle) -> Self {
-        Self {
-            world,
-            transfer: None,
-        }
+        Self { world, transfer: None }
     }
 
     fn admitted(target: Target, admission: Admission) -> Self {
         let (world, role, enter) = match admission {
-            Admission::Join {
-                world,
-                role,
-                arrival,
-            } => (world, role, TransferEnter::Arrival(arrival)),
+            Admission::Join { world, role, arrival } => {
+                (world, role, TransferEnter::Arrival(arrival))
+            }
             Admission::Fallback { world, retcode } => {
                 (world, WorldRole::Owner, TransferEnter::Fallback(retcode))
             }
         };
-        let transfer = TransferEntry {
-            target,
-            role,
-            enter,
-        };
-        Self {
-            world,
-            transfer: Some(transfer),
-        }
+
+        let transfer = TransferEntry { target, role, enter };
+
+        Self { world, transfer: Some(transfer) }
     }
 }
 
-type Step<'a, T> = std::pin::Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
+type Step<'a, T> = Pin<Box<dyn Future<Output = Result<T, LoginError>> + Send + 'a>>;
+
+/// What ends an attempt before its commit: a closed session or the login timeout.
+struct Window<'a> {
+    closed: &'a CancellationToken,
+    reason: &'a Mutex<Option<CloseReason>>,
+    deadline: Instant,
+}
 
 /// Until the commit, a closed session or the login timeout ends the attempt.
-async fn before_commit<T>(
-    step: Step<'_, T>,
-    closed: &CancellationToken,
-    reason: &std::sync::Mutex<Option<CloseReason>>,
-    deadline: Instant,
-) -> Result<T, LoginError> {
+async fn before_commit<T>(step: Step<'_, T>, window: &Window<'_>) -> Result<T, LoginError> {
     tokio::select! {
         biased;
-        () = closed.cancelled() => Err(closed_error(reason)),
-        () = tokio::time::sleep_until(deadline) => Err(LoginError::Timeout),
+        () = window.closed.cancelled() => Err(closed_error(window.reason)),
+        () = tokio::time::sleep_until(window.deadline) => Err(LoginError::Timeout),
         result = step => result,
     }
 }
 
-fn closed_error(reason: &std::sync::Mutex<Option<CloseReason>>) -> LoginError {
+fn closed_error(reason: &Mutex<Option<CloseReason>>) -> LoginError {
     LoginError::Closed((*lock(reason)).unwrap_or(CloseReason::ClientClose))
 }
 
@@ -371,6 +447,7 @@ async fn wait_for_request(
         let Ok(Some((seq, packet))) = next else {
             return Err(LoginError::Timeout);
         };
+
         match PlayerLoginReq::try_from(packet) {
             Ok(req) => return Ok((seq, req)),
             Err(other) => debug!("{} before PlayerLoginReq, dropped", other.kind().name()),
@@ -378,7 +455,7 @@ async fn wait_for_request(
     }
 }
 
-/// Asks again after a timeout while `deadline` allows; node answers a retried commit `COMMITTED`.
+/// Asks again after a timeout while `deadline` allows, as node answers a retry `COMMITTED`.
 async fn commit(
     env: &RuntimeEnv,
     uid: Uid,
@@ -409,11 +486,13 @@ async fn ask_commit(
         login_epoch: epoch.get(),
         ..LoginCommitReq::default()
     };
+
     let route = env.broker.route(&node::LOGIN_COMMIT);
     let rsp = env
         .broker
         .request_with_timeout(&route, &request, context, COMMIT_TIMEOUT)
         .await?;
+
     match rsp.outcome {
         CommitOutcome::COMMITTED => Ok(()),
         _ => Err(LoginError::Superseded(rsp.current_epoch)),
@@ -428,18 +507,16 @@ fn fail(
     context: &Context,
     failure: Failure,
 ) {
-    let Failure {
-        error,
-        commit,
-        req_seq,
-    } = failure;
+    let Failure { error, commit, req_seq } = failure;
     let uid = opened.uid;
+
     let close = match &error {
         LoginError::Closed(reason) => *reason,
         LoginError::Timeout => CloseReason::LoginUnfinished,
         LoginError::Superseded(_) => CloseReason::ServerRelogin,
         _ => CloseReason::ServerKick,
     };
+
     if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
         let rsp: Packet = login_rsp(retcode.0, false, DataVersion(0)).into();
         let mut batch = OutboundBatch::default();
@@ -448,7 +525,9 @@ fn fail(
             debug!("login failure response not sent: {error}");
         }
     }
+
     env.sessions.kick_session(session, close);
+
     match error {
         LoginError::Closed(_) | LoginError::Timeout | LoginError::NotHere => {
             debug!("login of {} ended: {error}", uid.0)
@@ -456,23 +535,28 @@ fn fail(
         LoginError::Superseded(_) => info!("login of {} ended: {error}", uid.0),
         _ => warn!("login of {} failed: {error}", uid.0),
     }
+
     if matches!(error, LoginError::AccountClosed(_)) {
         account::kick_account(env, opened.account);
     }
+
     if commit == Commit::Before {
         if !matches!(error, LoginError::Superseded(_)) {
             publish_abort(env, uid, opened.epoch, context);
         }
         return;
     }
+
     if env.login.locator.get(uid).is_some() {
         return;
     }
+
     let presence = if env.login.waits.set_epoch(uid, opened.epoch) {
         PlayerPresence::SAVE_WAIT
     } else {
         PlayerPresence::OFFLINE
     };
+
     let status = status(uid, presence, opened.epoch, None);
     publish_status_on(env, status, context);
 }
@@ -514,10 +598,7 @@ mod tests {
         let route = harness.env.sessions.route(harness.gate.key(7));
         assert!(matches!(
             route,
-            Some(Route::InWorld {
-                uid: Uid(10001),
-                ..
-            })
+            Some(Route::InWorld { uid: Uid(10001), .. })
         ));
         assert!(harness.env.login.locator.get(Uid(10001)).is_some());
         harness.shutdown().await;
@@ -661,6 +742,7 @@ mod tests {
             current_epoch: 99,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
@@ -708,6 +790,7 @@ mod tests {
             outcome: CommitOutcome::NOT_PENDING,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         until(|| harness.env.login.load() == 0).await;
         let epoch = harness.env.login.waits.get(Uid(10001)).unwrap().epoch;
@@ -757,6 +840,7 @@ mod tests {
             current_epoch: 8,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
         until(|| harness.env.login.load() == 1).await;
@@ -801,6 +885,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -819,6 +904,7 @@ mod tests {
             reconnect_grace_ms: 0,
             ..LoginSaveConfig::default()
         };
+
         let mut harness = Harness::new(login_registry(), config).await;
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
@@ -830,6 +916,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
         let commit = harness.node.next_commit().await;
@@ -842,6 +929,7 @@ mod tests {
             current_epoch: commit.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         until(|| harness.env.login.load() == 0).await;
         let waiting = harness.env.login.waits.get(Uid(10001));
@@ -866,6 +954,7 @@ mod tests {
             created_at: open_shen_types::UnixMillis(42),
             account_updated_at: Default::default(),
         };
+
         harness.env.login.locator.insert(Uid(10001), online);
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -890,6 +979,7 @@ mod tests {
             coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
+
         harness.env.login.waits.insert(Uid(10001), entry);
         world.finish();
         let (rsp, _) = harness.gate.login_rsp(7).await;
@@ -916,10 +1006,7 @@ mod tests {
         let mut harness = harness().await;
         harness.start_login(7, 10001);
         harness.node.commit().await;
-        let newer = PlayerData {
-            format: 2,
-            ..PlayerData::default()
-        };
+        let newer = PlayerData { format: 2, ..PlayerData::default() };
         let blob = SealedBlob::seal(
             open_shen_data::BlobKind::Player,
             &open_shen_protobuf::Message::encode_to_vec(&newer),
@@ -953,6 +1040,7 @@ mod tests {
             }],
             ..PlayerData::default()
         };
+
         let blob = SealedBlob::seal(
             open_shen_data::BlobKind::Player,
             &open_shen_protobuf::Message::encode_to_vec(&newer),
@@ -988,6 +1076,7 @@ mod tests {
                 _ => {}
             }
         }
+
         assert!(
             closed_old,
             "the old session closes before the new one's response"
@@ -1006,6 +1095,7 @@ mod tests {
             login_epoch: 7,
             ..TunnelSessionOpen::default()
         };
+
         harness.gate.open_with(7, &open, TraceId::new(0x0A0B_0C0D));
         harness
             .gate
@@ -1019,6 +1109,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&committed).await.unwrap();
 
         let load = harness.dbgate.next_load().await;
@@ -1039,6 +1130,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&committed).await.unwrap();
 
         assert_eq!(harness.dbgate.next_load().await.context.trace, trace);
@@ -1053,8 +1145,10 @@ mod tests {
         let pinged = |cx: &mut crate::runtime::WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
             let last = cx.world.get::<LastPing>(player).copied();
+
             (last, cx.world.get::<PingClock>(player).is_some())
         };
+
         let before = world
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
@@ -1104,6 +1198,7 @@ mod tests {
             current_epoch: first.message.login_epoch,
             ..LoginCommitRsp::default()
         };
+
         first.reply(&reply).await.unwrap();
         harness.answer_load(None, 0).await;
         harness.gate.login_rsp(7).await;
@@ -1125,6 +1220,7 @@ mod tests {
             };
             harness.dbgate.put_block(row);
         }
+
         let blob = seal_player(&SaveEnvelope::default()).unwrap();
         harness.start_login(7, 10001);
         harness.node.commit().await;
@@ -1138,8 +1234,10 @@ mod tests {
                 .collect();
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
             let versions = cx.world.get::<SaveVersions>(player).unwrap().blocks.clone();
+
             (held, versions)
         };
+
         let (held, versions) = world.run(read).await.unwrap();
         assert_eq!(held, [true, true, true]);
         let expected = [(1, 5), (2, 6), (3, 7)]

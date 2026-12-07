@@ -12,7 +12,9 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// The 7.2 client's held `AreaLevelOverrideMixin`s, in the order added; read by holder's scene.
+/// The 7.2 client's held `AreaLevelOverrideMixin`s, in the order added.
+///
+/// Read by holder's scene.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AreaLevelOverrides(Vec<AreaLevelOverride>);
 
@@ -63,15 +65,12 @@ fn list_override(
     let MixinParams::AreaLevelOverride(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if !params.listed && !params.sets_world_level {
         return Ok(());
     }
 
-    let listed = AreaLevelOverride {
-        holder: ctx.entity,
-        slot,
-        params: *params,
-    };
+    let listed = AreaLevelOverride { holder: ctx.entity, slot, params: *params };
     let mut overrides = world
         .remove_resource::<AreaLevelOverrides>()
         .unwrap_or_default();
@@ -81,6 +80,7 @@ fn list_override(
     overrides.0.push(listed);
 
     world.insert_resource(overrides);
+
     Ok(())
 }
 
@@ -96,6 +96,7 @@ fn drop_override(
             .0
             .retain(|listed| listed.holder != holder || listed.slot != slot);
     }
+
     Ok(())
 }
 
@@ -108,11 +109,7 @@ mod tests {
     use crate::exec::mixins::detach_ability;
     use crate::exec::testing::{Stage, mixin};
 
-    const SITE: LocalId = LocalId::AbilityMixin {
-        mixin: 0,
-        config: 0,
-        action: 0,
-    };
+    const SITE: LocalId = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
 
     fn override_site(level: u32, listed: bool) -> (LocalId, Site) {
         let params = AreaLevelOverrideParams {
@@ -226,10 +223,7 @@ mod tests {
         assert_eq!(held(&stage).world_level, None);
 
         stage.ability(monster, vec![world_level_site(0)], &[]);
-        let expected = HeldAreaLevel {
-            level: Some(35),
-            world_level: Some(0),
-        };
+        let expected = HeldAreaLevel { level: Some(35), world_level: Some(0) };
         assert_eq!(held(&stage), expected);
     }
 
@@ -267,10 +261,9 @@ mod tests {
         let world = &mut stage.harness.world;
         let left = *world.get::<InScene>(avatar).unwrap();
         let entered = world.spawn_empty().id();
-        world.entity_mut(avatar).insert(InScene {
-            scene: entered,
-            ..left
-        });
+        world
+            .entity_mut(avatar)
+            .insert(InScene { scene: entered, ..left });
 
         assert_eq!(held_area_level(world, left.scene).level, None);
         assert_eq!(held_area_level(world, entered).level, Some(20));

@@ -31,15 +31,13 @@ pub(super) async fn check(
         key: Some(Key::AccountId(account.0)),
         ..GetAccountReq::default()
     };
+
     let broker = &env.broker;
     let route = broker.route(&sdk::ACCOUNT_GET);
     let reply = broker.request_with_timeout(&route, &request, context, ACCOUNT_TIMEOUT);
+
     match reply.await {
-        Ok(GetAccountRsp {
-            retcode,
-            account: Some(info),
-            ..
-        }) if retcode == Retcode::SUCC.0 => {
+        Ok(GetAccountRsp { retcode, account: Some(info), .. }) if retcode == Retcode::SUCC.0 => {
             updated_at.fetch_max(info.updated_at_ms, Ordering::Relaxed);
             match refusal(&info, env.clock.real_now()) {
                 Some(refused) => Err(refused),
@@ -61,7 +59,7 @@ pub(super) async fn check(
     }
 }
 
-/// An unparsable set grants nothing; sdk validates every write, so this is a corrupt row.
+/// An unparsable set grants nothing, and as sdk validates every write this is a corrupt row.
 fn permissions(account: &AccountInfo) -> PermissionSet {
     PermissionSet::parse(&account.permissions).unwrap_or_else(|error| {
         warn!(
@@ -88,14 +86,18 @@ pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
     }
 }
 
-/// A ban or delete, or a change whose row is either, kicks; a permissions change replaces the set.
+/// A ban or delete, or a change whose row is either, kicks.
+///
+/// A permissions change replaces the set.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
     let updated_at = change.account.as_ref().map(|info| info.updated_at_ms);
     // An sdk older than the stamp sends 0, so its notify is applied unchecked.
     let updated_at = updated_at.filter(|&stamp| stamp != 0);
+
     if let Some(account) = closed_account(&change, env.clock.real_now()) {
         kick_players(env, account, env.login.uids_of(account, updated_at));
     }
+
     if change.change == AccountChange::PERMISSIONS
         && let Some(info) = &change.account
     {
@@ -123,6 +125,7 @@ fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<Acco
     let account = change.account.as_ref()?;
     let closes = [AccountChange::BANNED, AccountChange::DELETED].contains(&change.change)
         || refusal(account, now).is_some();
+
     closes.then_some(AccountId(account.account_id))
 }
 
@@ -151,10 +154,7 @@ mod tests {
 
     fn change(account_id: u32, change: AccountChange) -> AccountChangedNotify {
         AccountChangedNotify {
-            account: Some(AccountInfo {
-                account_id,
-                ..AccountInfo::default()
-            }),
+            account: Some(AccountInfo { account_id, ..AccountInfo::default() }),
             change,
             ..AccountChangedNotify::default()
         }
@@ -206,6 +206,7 @@ mod tests {
             change: AccountChange::BANNED,
             ..AccountChangedNotify::default()
         };
+
         assert_eq!(closed_account(&unnamed, NOW), None);
     }
 
@@ -219,10 +220,7 @@ mod tests {
     }
 
     fn good_standing(account_id: u32) -> AccountInfo {
-        AccountInfo {
-            account_id,
-            ..AccountInfo::default()
-        }
+        AccountInfo { account_id, ..AccountInfo::default() }
     }
 
     async fn harness() -> Harness {
@@ -242,6 +240,7 @@ mod tests {
             permissions: "command.*,-command.give.others".to_owned(),
             ..good_standing(500)
         };
+
         sdk.answer(granted).await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
@@ -295,6 +294,7 @@ mod tests {
         let info = notify.account.as_mut().unwrap();
         info.permissions = "command.give".to_owned();
         info.updated_at_ms = updated_at_ms;
+
         notify
     }
 
@@ -303,11 +303,8 @@ mod tests {
         let mut harness = harness().await;
         let mut sdk = harness.sdk().await;
         harness.start_account_login(7, 10001, 500);
-        sdk.answer(AccountInfo {
-            updated_at_ms: 20,
-            ..good_standing(500)
-        })
-        .await;
+        sdk.answer(AccountInfo { updated_at_ms: 20, ..good_standing(500) })
+            .await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
@@ -332,11 +329,8 @@ mod tests {
         updated_at_ms: u64,
     ) {
         harness.start_account_login(7, 10001, account);
-        sdk.answer(AccountInfo {
-            updated_at_ms,
-            ..good_standing(account)
-        })
-        .await;
+        sdk.answer(AccountInfo { updated_at_ms, ..good_standing(account) })
+            .await;
         harness.node.commit().await;
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
@@ -396,6 +390,7 @@ mod tests {
                 closed.insert(session, reason);
             }
         }
+
         let kicked = BTreeMap::from([(7, CloseReason::ServerKick), (8, CloseReason::ServerKick)]);
         assert_eq!(closed, kicked);
         let locator = &harness.env.login.locator;
@@ -448,6 +443,7 @@ mod tests {
             current_epoch: 7,
             ..LoginCommitRsp::default()
         };
+
         commit.reply(&reply).await.unwrap();
         harness.answer_load(None, 0).await;
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);

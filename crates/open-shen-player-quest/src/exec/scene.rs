@@ -12,7 +12,9 @@ use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::update;
 
-/// `["10100102"]`: its row's primary scenery runs it; the row's group suites are not applied.
+/// `["10100102"]`: its row's primary scenery runs it.
+///
+/// The row's group suites are not applied.
 pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let sub_scenery = params.u32(0)?;
@@ -20,10 +22,8 @@ pub(super) fn activate_scenery(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
     let Some(row) = data.quest().sub_sceneries.get(sub_scenery) else {
         return Err(params.bad(0, "a sub scenery"));
     };
-    let scenery = Scenery {
-        sub_scenery,
-        state: SceneryState::Running,
-    };
+
+    let scenery = Scenery { sub_scenery, state: SceneryState::Running };
 
     let primary = row.primary;
     exec_state(cx.world, cx.player)
@@ -45,11 +45,13 @@ pub(super) fn set_scene_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     if name.trim().is_empty() {
         return Err(params.bad(1, "a var name"));
     }
+
     let value = params.i32(2)?;
 
     exec_state(cx.world, cx.player)
         .scene_vars
         .insert((scene_id, name.clone()), value);
+
     Ok(())
 }
 
@@ -61,7 +63,7 @@ pub(super) fn activate_persistent_dungeon_scene(
     persistent_scene(cx.world, ExecParams::of(exec)).map(|_| ())
 }
 
-/// Official's GM `resetPlayerPersistentDungeonByMuip` borrowed for the scene, own world only.
+/// Borrows the GM persistent dungeon reset for the scene, own world only.
 pub(super) fn clear_persistent_dungeon_scene(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -71,11 +73,9 @@ pub(super) fn clear_persistent_dungeon_scene(
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let reset = ResetPersistentDungeon {
-        uid: cx.uid,
-        scene_id,
-    };
+    let reset = ResetPersistentDungeon { uid: cx.uid, scene_id };
     request(cx.world, reset);
+
     Ok(())
 }
 
@@ -95,7 +95,9 @@ fn persistent_scene(world: &World, params: ExecParams) -> Result<SceneId, ExecEr
     }
 }
 
-/// `["3", "2", "1409"]`: a scene, a kind, a point of it; nothing here makes a temp resource.
+/// `["3", "2", "1409"]`: a scene, a kind, a point of it.
+///
+/// Nothing here makes a temp resource.
 pub(super) fn del_scene_temp_res(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -107,7 +109,9 @@ pub(super) fn del_scene_temp_res(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     }
 }
 
-/// No 7.2 row; nothing here makes a scene temp resource, so a finished parent has none to pass.
+/// No 7.2 row.
+///
+/// Nothing here makes a scene temp resource, so a finished parent has none to pass.
 pub(super) fn inherit_finished_parent_quest_scene_temp_resource(
     _: &mut ExecCx,
     _: &QuestExec,
@@ -142,10 +146,7 @@ mod tests {
         let bad = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["scenery"]);
         let unknown = run_exec(&mut harness, QUEST, MAIN, activate_scenery, &["10100199"]);
 
-        let running = |sub_scenery| Scenery {
-            sub_scenery,
-            state: SceneryState::Running,
-        };
+        let running = |sub_scenery| Scenery { sub_scenery, state: SceneryState::Running };
         let wanted = BTreeMap::from([(101001, running(10100103)), (101002, running(10200101))]);
         assert_eq!(state(&harness).sceneries, wanted);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
@@ -235,10 +236,7 @@ mod tests {
             &["20299"],
         );
 
-        let reset = ResetPersistentDungeon {
-            uid: UID,
-            scene_id: PERSISTENT_SCENE,
-        };
+        let reset = ResetPersistentDungeon { uid: UID, scene_id: PERSISTENT_SCENE };
         assert_eq!(harness.intents(), [format!("{reset:?}")]);
         assert!(matches!(world, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(plain, Err(ExecError::BadParam { index: 0, .. })));
@@ -247,10 +245,9 @@ mod tests {
     #[test]
     fn clearing_a_persistent_dungeon_outside_the_own_world_asks_for_nothing() {
         let mut harness = Harness::new();
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let scene = PERSISTENT_SCENE.0.to_string();
         let scene = scene.as_str();
 

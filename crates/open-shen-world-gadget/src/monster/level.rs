@@ -24,9 +24,10 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     let Some(held) = world.get::<Group>(group) else {
         return adjust(world, owner_world_level(world), base_level);
     };
+
     let scene_revise = world.get::<SceneReviseLevel>(held.key.scene);
     let base_level = base_level.saturating_add(scene_revise.map_or(0, |revise| revise.0));
-    // Official `DungeonScene::getGroupInitWorldLevel` is 0 unless the dungeon is dynamic level.
+    // The group init world level is 0 unless the dungeon is dynamic level.
     let dungeon_level = world
         .get::<DungeonWorldLevel>(held.key.scene)
         .map(|level| level.0);
@@ -36,23 +37,26 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     }
 
     let world_level = dungeon_level.unwrap_or_else(|| owner_world_level(world));
+
     adjust(world, world_level, base_level)
 }
 
-/// The group spawn level capped at the top monster curve level, as official caps monsters only.
+/// The group spawn level capped at the top monster curve level, which only monsters get.
 pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
     let level = group_spawn_level(world, group, base_level);
     let curves = &world.resource::<GameData>().0.monster().curves;
-    // Official caps at 0 without curves; a pack lacking them keeps the level instead.
+    // Caps at 0 without curves; a pack lacking them keeps the level instead.
     let top = curves.iter().map(|curve| curve.level).max();
+
     top.map_or(level, |top| level.min(top))
 }
 
-/// Official `AbilityComp::getDungeonReviseLevel`; none outside a dungeon scene.
+/// Finds a dungeon scene's revise level, `None` outside one.
 pub(crate) fn dungeon_revise_level(world: &World, scene: Entity) -> Option<u32> {
     if world.get::<SceneRoot>(scene)?.kind != SceneKind::Dungeon {
         return None;
     }
+
     let revise = world
         .get::<SceneReviseLevel>(scene)
         .map_or(0, |revise| revise.0);
@@ -68,14 +72,14 @@ fn adjust(world: &World, world_level: u32, base_level: u32) -> u32 {
     adjust_monster_level(data, world_level, base_level)
 }
 
-/// Official `getFinalReviseLevel` without the activity growth rows, which nothing loads yet.
+/// Finds the group's revise level, without the activity growth rows nothing loads yet.
 fn group_revise_level(world: &World, group: Entity) -> u32 {
     world
         .get::<GroupRecords>(group)
         .map_or(0, |records| records.revise_level)
 }
 
-/// 0, so the script level, while the owner has none; official reads `PlayerWorld::getLevel`.
+/// Finds the owner's world level: 0, so the script level, while the owner has none.
 pub(crate) fn owner_world_level(world: &World) -> u32 {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -88,12 +92,10 @@ pub(crate) fn owner_world_level(world: &World) -> u32 {
 /// The world's player count, held guests included, as monsters spawn and rescale with it.
 pub(crate) fn mp_scale(world: &World) -> MpScale {
     let players = world.resource::<PlayerIndex>().len().clamp(1, 4);
-    MpScale {
-        players: players as u8,
-    }
+    MpScale { players: players as u8 }
 }
 
-/// Official `PlayerWorld::onPlayerCountChange`: only group monsters in big world scenes rescale.
+/// Rescales the monsters, only group monsters in big world scenes.
 pub fn rescale_monsters(world: &mut World) {
     let mp = mp_scale(world);
     let mut members = world.query_filtered::<(Entity, &FromGroup, &Life), With<Monster>>();
@@ -142,6 +144,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert(WorldLevel(world_level));
+
         harness
     }
 
@@ -278,7 +281,6 @@ mod tests {
     fn a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level() {
         let mut harness = at_world_level(8);
         let scene = dungeon(&mut harness);
-
         harness
             .world
             .entity_mut(scene)
@@ -333,6 +335,7 @@ mod tests {
         let (mut harness, monster) = damaged_mp_hili(kind, 50.0);
         harness.add_guest();
         rescale_monsters(&mut harness.world);
+
         hp(&harness, monster)
     }
 

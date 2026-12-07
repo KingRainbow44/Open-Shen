@@ -10,7 +10,9 @@ pub(crate) const PROTOCOL_VERSION: u16 = 1;
 const LEN_PREFIX: usize = 4;
 /// Room for a frame's fields beside its payload: `max_payload_bytes + 1024` is the frame limit.
 pub(crate) const FRAME_OVERHEAD: usize = 1024;
-/// CHALLENGE, HELLO, HELLO_OK and a refusal fit; the payload limit applies once a peer is in.
+/// CHALLENGE, HELLO, HELLO_OK and a refusal fit.
+///
+/// The payload limit applies once a peer is in.
 pub(crate) const HANDSHAKE_FRAME: u32 = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +61,9 @@ impl HubErrCode {
     }
 }
 
-/// Big-endian; `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
+/// Every integer is big-endian.
+///
+/// `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Frame {
     Challenge {
@@ -139,13 +143,7 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             out.put_u8(Op::Challenge as u8);
             put_bytes(out, nonce);
         }
-        Frame::Hello {
-            version,
-            name,
-            inbox,
-            client_nonce,
-            proof,
-        } => {
+        Frame::Hello { version, name, inbox, client_nonce, proof } => {
             out.put_u8(Op::Hello as u8);
             out.put_u16(*version);
             put_string(out, name);
@@ -153,23 +151,14 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             put_bytes(out, client_nonce);
             put_bytes(out, proof);
         }
-        Frame::HelloOk {
-            version,
-            hub_incarnation,
-            max_payload,
-            proof,
-        } => {
+        Frame::HelloOk { version, hub_incarnation, max_payload, proof } => {
             out.put_u8(Op::HelloOk as u8);
             out.put_u16(*version);
             out.put_u64(*hub_incarnation);
             out.put_u32(*max_payload);
             put_bytes(out, proof);
         }
-        Frame::Sub {
-            sid,
-            subject,
-            group,
-        } => {
+        Frame::Sub { sid, subject, group } => {
             out.put_u8(Op::Sub as u8);
             out.put_u32(*sid);
             put_string(out, subject);
@@ -179,22 +168,13 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             out.put_u8(Op::Unsub as u8);
             out.put_u32(*sid);
         }
-        Frame::Pub {
-            target,
-            reply,
-            payload,
-        } => {
+        Frame::Pub { target, reply, payload } => {
             out.put_u8(Op::Pub as u8);
             put_string(out, target);
             put_string(out, reply.as_deref().unwrap_or_default());
             put_bytes(out, payload);
         }
-        Frame::Msg {
-            sid,
-            target,
-            reply,
-            payload,
-        } => {
+        Frame::Msg { sid, target, reply, payload } => {
             out.put_u8(Op::Msg as u8);
             out.put_u32(*sid);
             put_string(out, target);
@@ -219,32 +199,36 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             put_string(out, text);
         }
     }
+
     let len =
         u32::try_from(out.len() - start - LEN_PREFIX).expect("payloads are capped below 4 GiB");
     out[start..start + LEN_PREFIX].copy_from_slice(&len.to_be_bytes());
 }
 
-/// Ok(None) when `buf` holds less than one frame; payload is a zero-copy slice of `buf`.
+/// Ok(None) when `buf` holds less than one frame.
+///
+/// Payload is a zero-copy slice of `buf`.
 pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>, FrameError> {
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
     };
+
     let len = u32::from_be_bytes(*prefix);
     if len > max_frame {
-        return Err(FrameError::Oversized {
-            len,
-            limit: max_frame,
-        });
+        return Err(FrameError::Oversized { len, limit: max_frame });
     }
+
     let total = LEN_PREFIX + len as usize;
     if buf.len() < total {
         return Ok(None);
     }
+
     let mut body = buf.split_to(total).freeze().slice(LEN_PREFIX..);
     let frame = parse(&mut body)?;
     if body.has_remaining() {
         return Err(FrameError::Trailing(body.remaining()));
     }
+
     Ok(Some(frame))
 }
 
@@ -271,7 +255,9 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
         self.max_frame = max_frame;
     }
 
-    /// Cancel-safe, since a partial frame stays buffered; `None` at a clean EOF.
+    /// Cancel-safe, since a partial frame stays buffered.
+    ///
+    /// `None` at a clean EOF.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, HubError> {
         loop {
             if let Some(frame) = decode(&mut self.buf, self.max_frame)? {
@@ -290,15 +276,14 @@ pub(crate) async fn write_frame<W: AsyncWrite + Unpin>(
 ) -> io::Result<()> {
     let mut out = BytesMut::new();
     encode(frame, &mut out);
+
     writer.write_all(&out).await
 }
 
 fn parse(body: &mut Bytes) -> Result<Frame, FrameError> {
     let op = take_u8(body)?;
     let frame = match op {
-        op if op == Op::Challenge as u8 => Frame::Challenge {
-            nonce: take_nonce(body)?,
-        },
+        op if op == Op::Challenge as u8 => Frame::Challenge { nonce: take_nonce(body)? },
         op if op == Op::Hello as u8 => Frame::Hello {
             version: take_u16(body)?,
             name: take_string(body)?,
@@ -317,9 +302,7 @@ fn parse(body: &mut Bytes) -> Result<Frame, FrameError> {
             subject: take_string(body)?,
             group: take_optional(body)?,
         },
-        op if op == Op::Unsub as u8 => Frame::Unsub {
-            sid: take_u32(body)?,
-        },
+        op if op == Op::Unsub as u8 => Frame::Unsub { sid: take_u32(body)? },
         op if op == Op::Pub as u8 => Frame::Pub {
             target: take_string(body)?,
             reply: take_optional(body)?,
@@ -331,25 +314,17 @@ fn parse(body: &mut Bytes) -> Result<Frame, FrameError> {
             reply: take_optional(body)?,
             payload: take_bytes(body)?,
         },
-        op if op == Op::NoResp as u8 => Frame::NoResponders {
-            reply: take_string(body)?,
-        },
-        op if op == Op::Ping as u8 => Frame::Ping {
-            nonce: take_u64(body)?,
-        },
-        op if op == Op::Pong as u8 => Frame::Pong {
-            nonce: take_u64(body)?,
-        },
+        op if op == Op::NoResp as u8 => Frame::NoResponders { reply: take_string(body)? },
+        op if op == Op::Ping as u8 => Frame::Ping { nonce: take_u64(body)? },
+        op if op == Op::Pong as u8 => Frame::Pong { nonce: take_u64(body)? },
         op if op == Op::Err as u8 => {
             let value = take_u16(body)?;
             let code = HubErrCode::from_u16(value).ok_or(FrameError::UnknownErrCode(value))?;
-            Frame::Err {
-                code,
-                text: take_string(body)?,
-            }
+            Frame::Err { code, text: take_string(body)? }
         }
         unknown => return Err(FrameError::UnknownOp(unknown)),
     };
+
     Ok(frame)
 }
 
@@ -395,12 +370,14 @@ fn take_u64(body: &mut Bytes) -> Result<u64, FrameError> {
 fn take_bytes(body: &mut Bytes) -> Result<Bytes, FrameError> {
     let len = take_u32(body)? as usize;
     need(body, len)?;
+
     Ok(body.split_to(len))
 }
 
 fn take_string(body: &mut Bytes) -> Result<String, FrameError> {
     let len = usize::from(take_u16(body)?);
     need(body, len)?;
+
     String::from_utf8(body.split_to(len).to_vec()).map_err(|_| FrameError::Utf8)
 }
 
@@ -455,11 +432,7 @@ mod tests {
                 max_payload: 8,
                 proof: Bytes::new(),
             },
-            Frame::Sub {
-                sid: 1,
-                subject: "dev.game.a".into(),
-                group: None,
-            },
+            Frame::Sub { sid: 1, subject: "dev.game.a".into(), group: None },
             Frame::Sub {
                 sid: 2,
                 subject: "dev.game.a".into(),
@@ -482,9 +455,7 @@ mod tests {
                 reply: None,
                 payload,
             },
-            Frame::NoResponders {
-                reply: "_INBOX.0123456789abcdef.1".into(),
-            },
+            Frame::NoResponders { reply: "_INBOX.0123456789abcdef.1".into() },
             Frame::Ping { nonce: 1 },
             Frame::Pong { nonce: 1 },
             Frame::Err {
@@ -527,6 +498,7 @@ mod tests {
             assert_eq!(decode(&mut buf, LIMIT), Ok(None));
             buf.put_u8(*byte);
         }
+
         assert_eq!(decode(&mut buf, LIMIT), Ok(Some(Frame::Ping { nonce: 5 })));
         assert_eq!(decode(&mut buf, LIMIT), Ok(None));
         buf.extend_from_slice(&whole[13..]);
@@ -539,10 +511,7 @@ mod tests {
 
         assert_eq!(
             decode(&mut buf, LIMIT),
-            Err(FrameError::Oversized {
-                len: 1025,
-                limit: 1024
-            })
+            Err(FrameError::Oversized { len: 1025, limit: 1024 })
         );
     }
 
@@ -577,6 +546,7 @@ mod tests {
             reply: None,
             payload: Bytes::from_static(b"body"),
         };
+
         encode(&frame, &mut buf);
         let start = buf.as_ptr() as usize;
         let end = start + buf.len();

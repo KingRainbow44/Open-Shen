@@ -37,11 +37,15 @@ pub struct ConfigRef {
     pub config: ConfigId,
 }
 
-/// Team entity, client gadgets, summons; avatars hang off their player with `ChildOf` instead.
+/// Team entity, client gadgets, summons.
+///
+/// Avatars hang off their player with `ChildOf` instead.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerOwned(pub Uid);
 
-/// Inserted from `SpawnSpec.category`; crates below world-gadget filter by it.
+/// Inserted from `SpawnSpec.category`.
+///
+/// Crates below world-gadget filter by it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityKind(pub EntityCategory);
 
@@ -69,7 +73,9 @@ pub struct VisionContext {
     pub param: u32,
 }
 
-/// All or nothing; inserts onto the given entity when Some, places it and shows it to its viewers.
+/// Spawns every entity of a batch, or none.
+///
+/// Inserts onto the given entity when Some, places it and shows it to its viewers.
 pub fn spawn_entities(
     world: &mut World,
     specs: Vec<(Option<Entity>, SpawnSpec)>,
@@ -78,7 +84,7 @@ pub fn spawn_entities(
     spawn(world, specs, vision, None)
 }
 
-/// As `spawn_entities`, but `except` sees them without an appear (official `exclude_uid`).
+/// As `spawn_entities`, but `except` sees them without an appear.
 pub fn spawn_entities_except(
     world: &mut World,
     specs: Vec<(Option<Entity>, SpawnSpec)>,
@@ -98,13 +104,11 @@ fn spawn(
     for (scene, alloc) in allocs {
         world.entity_mut(scene).insert(alloc);
     }
+
     let mut spawned = Vec::with_capacity(specs.len());
     for ((target, spec), id) in specs.into_iter().zip(ids) {
         let base = (
-            InScene {
-                scene: spec.scene,
-                id,
-            },
+            InScene { scene: spec.scene, id },
             EntityKind(spec.category),
             spec.transform,
             Motion::default(),
@@ -116,29 +120,37 @@ fn spawn(
             Some(entity) => world.entity_mut(entity).insert(base).id(),
             None => world.spawn(base).id(),
         };
+
         if let Some(born) = born {
             world.entity_mut(entity).insert(born);
         }
+
         spawned.push(entity);
     }
+
     for entity in &spawned {
         if world.get::<Avatar>(*entity).is_some() {
             run_avatar_entered_hooks(world, *entity);
         }
     }
+
     place_spawned(world, &spawned, vision, except);
     // After placing: a viewer-ruled entity goes to its seed or whoever sees it.
     seat_spawned(world, &spawned);
+
     Ok(spawned)
 }
 
-/// Official sets it in `Monster`, `Npc` and `Gadget` init; avatars and client gadgets keep 0.
+/// Set for monsters, NPCs and gadgets.
+///
+/// Avatars and client gadgets keep 0.
 fn born_pos(spec: &SpawnSpec) -> Option<BornPos> {
     let kind = matches!(
         spec.category,
         EntityCategory::Monster | EntityCategory::Npc | EntityCategory::Gadget
     );
     let from_client = matches!(spec.id, SpawnId::FromClient(_));
+
     (kind && !from_client).then_some(BornPos(spec.transform.pos))
 }
 
@@ -160,9 +172,11 @@ fn allocate_ids(
         {
             return Err(SceneError::UnknownEntity(*target));
         }
+
         let Some(scene_alloc) = world.get::<EntityIdAlloc>(scene) else {
             return Err(SceneError::UnknownEntity(scene));
         };
+
         let id = match spec.id {
             SpawnId::Allocate => {
                 let alloc = allocs.entry(scene).or_insert_with(|| scene_alloc.clone());
@@ -174,37 +188,45 @@ fn allocate_ids(
                 if index.get(scene, id).is_some() || batch.contains(&(scene, id.index())) {
                     return Err(SceneError::IdTaken(id));
                 }
+
                 let category = match spec.id {
                     SpawnId::FromClient(_) => unmarked(id).category(),
                     _ => id.category(),
                 };
+
                 if category != Some(spec.category)
                     || id.index() == 0
                     || index.holds_index(scene, id.index())
                 {
                     return Err(SceneError::InvalidId(id));
                 }
+
                 if let SpawnId::Reserved(_) = spec.id {
                     allocs
                         .entry(scene)
                         .or_insert_with(|| scene_alloc.clone())
                         .release(id.index());
                 }
+
                 id
             }
         };
+
         batch.insert((scene, id.index()));
         ids.push(id);
     }
+
     Ok((ids, allocs))
 }
 
-/// Sends each viewer its disappear, then removes `InScene`; despawns all but avatars.
+/// Sends each viewer its disappear, then removes `InScene`.
+///
+/// Despawns all but avatars.
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext) {
     despawn(world, entities, vision, None);
 }
 
-/// As `despawn_entities`, but `except` gets no disappear (official `exclude_uid`).
+/// As `despawn_entities`, but `except` gets no disappear.
 pub fn despawn_entities_except(
     world: &mut World,
     entities: &[Entity],
@@ -220,17 +242,21 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
         if leaving.iter().any(|(listed, _)| listed == entity) {
             continue;
         }
+
         let Some(in_scene) = world.get::<InScene>(*entity) else {
             continue;
         };
+
         leaving.push((*entity, *in_scene));
     }
+
     add_companions(world, &mut leaving);
     for (entity, _) in &leaving {
         if world.get::<Avatar>(*entity).is_none() {
             run_leaving_hooks(world, *entity);
         }
     }
+
     leaving.retain(|(entity, _)| world.get::<InScene>(*entity).is_some());
     remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
@@ -259,6 +285,7 @@ fn add_companions(world: &World, leaving: &mut Vec<(Entity, InScene)>) {
     else {
         return;
     };
+
     if hooks.is_empty() {
         return;
     }
@@ -285,13 +312,11 @@ mod tests {
     use super::*;
     use crate::aoi::{VisionLevel, viewers_of};
     use crate::info::InfoHooks;
+    use crate::kind::SceneKind;
     use crate::testing;
 
     fn meet() -> VisionContext {
-        VisionContext {
-            kind: VisionType::MEET,
-            param: 0,
-        }
+        VisionContext { kind: VisionType::MEET, param: 0 }
     }
 
     fn spec(scene: Entity, category: EntityCategory, id: SpawnId) -> SpawnSpec {
@@ -311,12 +336,10 @@ mod tests {
         let scene = harness.big_world();
         let at = Vec3::new(1.0, 2.0, 3.0);
         let placed = |category, id| SpawnSpec {
-            transform: Transform {
-                pos: at,
-                rot: Vec3::ZERO,
-            },
+            transform: Transform { pos: at, rot: Vec3::ZERO },
             ..spec(scene, category, id)
         };
+
         let client_id = EntityId::from_raw(0xA030_0444);
         let specs = vec![
             (None, placed(EntityCategory::Monster, SpawnId::Allocate)),
@@ -347,7 +370,7 @@ mod tests {
     fn spawning_sends_one_appear_batch_per_viewer() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         harness.add_player(Uid(20));
         harness.field_avatar(Uid(20), scene, Vec3::ZERO);
@@ -527,6 +550,7 @@ mod tests {
         let raw = |category: u32, index: u32| {
             EntityId::from_raw(category << EntityId::NEUTRAL_SHIFT | index)
         };
+
         let refused = [
             raw(u32::from(EntityCategory::Gadget.code()), 0),
             raw(31, 0x1F_0001),
@@ -547,6 +571,7 @@ mod tests {
                 "{id:?}"
             );
         }
+
         assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
     }
 
@@ -579,6 +604,7 @@ mod tests {
             let refused = spawn_entities(&mut harness.world, batch, meet());
             assert!(matches!(refused, Err(SceneError::UnknownEntity(_))));
         }
+
         assert_eq!(harness.world.entities().len(), entities_before);
         let next = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
         assert_eq!(harness.world.get::<InScene>(next).unwrap().id.index(), 1);
@@ -612,10 +638,7 @@ mod tests {
         let ids = [avatar, monster].map(|entity| harness.world.get::<InScene>(entity).unwrap().id);
         harness.sent::<SceneEntityAppearNotify>();
 
-        let vision = VisionContext {
-            kind: VisionType::REMOVE,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::REMOVE, param: 0 };
         despawn_entities(&mut harness.world, &[avatar, monster], vision);
 
         let sent = harness.sent::<SceneEntityDisappearNotify>();

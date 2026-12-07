@@ -1,5 +1,7 @@
 code_enum! {
-    /// Fight property; codes match the client's `FightPropType`.
+    /// Fight property.
+    ///
+    /// Codes match the client's `FightPropType`.
     pub enum FightProp: u32 {
         None = 0 => "FIGHT_PROP_NONE",
         BaseHp = 1 => "FIGHT_PROP_BASE_HP",
@@ -58,7 +60,7 @@ code_enum! {
         MaxWindEnergy = 74 => "FIGHT_PROP_MAX_WIND_ENERGY",
         MaxIceEnergy = 75 => "FIGHT_PROP_MAX_ICE_ENERGY",
         MaxRockEnergy = 76 => "FIGHT_PROP_MAX_ROCK_ENERGY",
-        // Not in Grasscutter; the special energy codes come from Starlight and AstaPS.
+        // Newer than the 3.x code lists.
         MaxSpecialEnergy = 77 => "FIGHT_PROP_MAX_SPECIAL_ENERGY",
         StartSpecialEnergy = 78 => "FIGHT_PROP_START_SPECIAL_ENERGY",
         SkillCdMinusRatio = 80 => "FIGHT_PROP_SKILL_CD_MINUS_RATIO",
@@ -76,7 +78,7 @@ code_enum! {
         CurAttack = 2001 => "FIGHT_PROP_CUR_ATTACK",
         CurDefense = 2002 => "FIGHT_PROP_CUR_DEFENSE",
         CurSpeed = 2003 => "FIGHT_PROP_CUR_SPEED",
-        // Not in Grasscutter; the debt codes come from Starlight.
+        // Newer than the 3.x code lists.
         CurHpDebts = 2004 => "FIGHT_PROP_CUR_HP_DEBTS",
         CurHpPaidDebts = 2005 => "FIGHT_PROP_CUR_HP_PAID_DEBTS",
         NonextraAttack = 3000 => "FIGHT_PROP_NONEXTRA_ATTACK",
@@ -170,9 +172,11 @@ mod tests {
             serde_json::to_string(&FightProp::Unknown).unwrap(),
             r#""UNKNOWN""#
         );
+
         let parsed: Vec<WeaponType> =
             serde_json::from_str(r#"["WEAPON_POLE", "WEAPON_SOMETHING_NEW"]"#).unwrap();
         assert_eq!(parsed, [WeaponType::Pole, WeaponType::Unknown]);
+
         assert!(serde_json::from_str::<FightProp>("1").is_err());
     }
 

@@ -1,6 +1,6 @@
 //! Gadget states and excel gadget types, with the script constant tables this crate owns.
 
-use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::mlua::{self, Table, Value};
 use open_shen_lua::{ConstTable, LuaError, UNKNOWN_CONSTANT, Vm};
 use tracing::warn;
 
@@ -47,7 +47,7 @@ gadget_states! {
 
 macro_rules! gadget_types {
     ($($variant:ident = $code:literal,)*) => {
-        /// The excel `type`, coded as official 3.4 `EntityType`, then as the 7.2 client's from 73.
+        /// The excel `type`, coded as 3.4's `EntityType`, then as the 7.2 client's from 73.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum GadgetType {
             $($variant,)*
@@ -62,7 +62,9 @@ macro_rules! gadget_types {
                 }
             }
 
-            /// `SceneGadgetInfo.gadget_type`; 0 for a name neither enum has.
+            /// `SceneGadgetInfo.gadget_type`.
+            ///
+            /// 0 for a name neither enum has.
             pub const fn code(self) -> u32 {
                 match self {
                     $(Self::$variant => $code,)*
@@ -148,7 +150,7 @@ gadget_types! {
 }
 
 impl GadgetType {
-    /// Official `Entity::isMovable` is false for these types alone.
+    /// Only these types are immovable.
     pub const IMMOVABLE: [Self; 8] = [
         Self::Chest,
         Self::ElemCrystal,
@@ -161,25 +163,27 @@ impl GadgetType {
     ];
 }
 
-/// Official 3.4 `script_lib_base` `RouteType`, the codes of `platform::RouteType`.
+/// 3.4's `RouteType`, the codes of `platform::RouteType`.
 pub const ROUTE_TYPE: ConstTable = ConstTable {
     name: "RouteType",
     members: &[("OneWay", 0), ("Reciprocate", 1), ("Loop", 2)],
 };
 
-/// Official 3.4 `script_lib_base` `RouteRecordMode`, the codes of `platform::RecordMode`.
+/// 3.4's `RouteRecordMode`, the codes of `platform::RecordMode`.
 pub const ROUTE_RECORD_MODE: ConstTable = ConstTable {
     name: "RouteRecordMode",
     members: &[("None", 0), ("Prereach", 1), ("Reach", 2)],
 };
 
-/// Official 3.4 `script_lib_base` binds only these two of the proto's seven born types.
+/// 3.4 binds only these two of the proto's seven born types.
 pub const GADGET_BORN_TYPE: ConstTable = ConstTable {
     name: "GadgetBornType",
     members: &[("NONE", 0), ("GROUND", 6)],
 };
 
-/// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
+/// This crate's tables.
+///
+/// World-group's `SANDBOX_TABLES` bring the rest.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     GADGET_STATE,
     GADGET_BORN_TYPE,
@@ -196,10 +200,11 @@ pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
         })?;
         vm.install_global(constants.name, Value::Table(table))?;
     }
+
     Ok(())
 }
 
-fn const_table(vm: &Vm, constants: &ConstTable) -> open_shen_lua::mlua::Result<Table> {
+fn const_table(vm: &Vm, constants: &ConstTable) -> mlua::Result<Table> {
     let lua = vm.lua();
     let table = lua.create_table_from(constants.members.iter().copied())?;
     let name = constants.name;
@@ -207,9 +212,11 @@ fn const_table(vm: &Vm, constants: &ConstTable) -> open_shen_lua::mlua::Result<T
         warn!("unknown constant {name}.{member:?} reads as {UNKNOWN_CONSTANT}");
         Ok(UNKNOWN_CONSTANT)
     })?;
+
     let meta = lua.create_table()?;
     meta.raw_set("__index", unknown)?;
     table.set_metatable(Some(meta))?;
+
     Ok(table)
 }
 
@@ -295,7 +302,6 @@ mod tests {
     #[test]
     fn route_record_mode_values_match_the_official_table() {
         use crate::platform::RecordMode;
-
         let modes = ROUTE_RECORD_MODE
             .members
             .iter()
@@ -351,6 +357,7 @@ mod tests {
         for (name, code) in official {
             assert_eq!(GadgetType::from_name(name).code(), code, "{name}");
         }
+
         assert_eq!(GadgetType::from_name("NoSuchType"), GadgetType::Unknown);
         assert_eq!(GadgetType::Unknown.code(), 0);
     }

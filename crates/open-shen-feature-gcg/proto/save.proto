@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.feature_gcg;
 
-// The `feature-gcg/deck-system` part, after the official `GCGDeckSystemBin`.
+// The `feature-gcg/deck-system` part.
 message GcgDeckSystemCompBin {
   repeated GcgCardBin cards = 1;
   repeated GcgDeckBin decks = 2;
@@ -31,7 +31,7 @@ message GcgDeckBin {
   uint64 save_time_ms = 8;
 }
 
-// The `feature-gcg/progress` part, after the official `GCGBasicBin`.
+// The `feature-gcg/progress` part.
 message GcgProgressCompBin {
   uint32 level = 1;
   uint32 exp = 2;
@@ -47,7 +47,7 @@ message GcgMatchRecordBin {
   uint64 punish_end_ms = 3;
 }
 
-// The `feature-gcg/challenges` part, after the official `GCGLevelChallengeBin`.
+// The `feature-gcg/challenges` part.
 message GcgChallengeCompBin {
   repeated GcgLevelBin levels = 1;
   repeated uint32 won_levels = 2;
@@ -71,7 +71,7 @@ message GcgGuideBin {
   uint32 progress = 2;
 }
 
-// The `feature-gcg/tavern` part, after the official `GCGTavernBin`.
+// The `feature-gcg/tavern` part.
 message GcgTavernCompBin {
   repeated GcgTavernCharacterBin characters = 1;
   bool last_duel_won = 2;
@@ -84,7 +84,7 @@ message GcgTavernCharacterBin {
   repeated uint32 unlocked_levels = 2;
 }
 
-// After the official `GCGWeekChallengeBin`, without its GM fields.
+// The week challenge part, without GM fields.
 message GcgWeekChallengeBin {
   uint64 refreshed_at_ms = 1;
   uint32 refresh_level = 2;
@@ -99,7 +99,7 @@ message GcgWeekGuestBin {
   uint32 scene_point_id = 5;
 }
 
-// After the official `GCGTavernSceneBuilderBin`, without `last_refresh_game_time`.
+// The tavern scene builder part, without `last_refresh_game_time`.
 message GcgTavernSceneBin {
   uint32 distribution_id = 1;
   repeated GcgTavernRegularBin regulars = 2;
@@ -110,7 +110,7 @@ message GcgTavernRegularBin {
   uint32 scene_point_id = 2;
 }
 
-// The `feature-gcg/active-duel` part, after the official `GCGGameBriefBin`.
+// The `feature-gcg/active-duel` part.
 message GcgActiveDuelCompBin {
   uint32 duel_id = 1;
   uint32 verify_code = 2;
@@ -119,7 +119,7 @@ message GcgActiveDuelCompBin {
   repeated uint32 custom_params = 5;
 }
 
-// The `feature-gcg/arena` part; official 3.4 has no card game arena.
+// The `feature-gcg/arena` part. 3.4 has no card game arena.
 message GcgArenaCompBin {
   uint32 schedule_id = 1;
   GcgArenaDeckBin deck = 2;
@@ -148,7 +148,7 @@ message GcgArenaHistoryBin {
   repeated GcgArenaRunBin runs = 3;
 }
 
-// The `feature-gcg/pve` part; official 3.4 has no card game PvE activity.
+// The `feature-gcg/pve` part. 3.4 has no card game PvE activity.
 message GcgPveCompBin {
   repeated GcgPveLevelBin levels = 1;
   GcgPveRunBin running = 2;

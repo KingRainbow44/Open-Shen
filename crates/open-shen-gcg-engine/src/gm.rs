@@ -1,4 +1,4 @@
-//! Console changes to a running duel: official GM `TOKEN`, `KILL`, `DICE` and `HAND`.
+//! Console changes to a running duel: GM `TOKEN`, `KILL`, `DICE` and `HAND`.
 
 use crate::catalog::{CardCatalog, CardKind};
 use crate::dice::{Dice, DieFace};
@@ -9,10 +9,14 @@ use crate::output::{ActionKind, Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::state::{Duel, Life, Zone};
 
-/// What the console changes; logged with the operations, so a replay repeats it.
+/// What the console changes.
+///
+/// Logged with the operations, so a replay repeats it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GmChange {
-    /// The character's HP, capped at its max; 0 defeats it as a hit would, in a turn only.
+    /// The character's HP, capped at its max.
+    ///
+    /// A 0 defeats it as a hit would, in a turn only.
     SetHp { character: CardGuid, hp: u32 },
     /// The operator's dice become `faces`, sorted as a roll is.
     SetDice { faces: Vec<DieFace> },
@@ -21,7 +25,9 @@ pub enum GmChange {
 }
 
 impl Duel {
-    /// Applies `change` for `who`; an error changes nothing and produces no pack.
+    /// Applies `change` for `who`.
+    ///
+    /// An error changes nothing and produces no pack.
     pub(crate) fn apply_gm(
         &mut self,
         catalog: &CardCatalog,
@@ -53,7 +59,7 @@ impl Duel {
             .or_else(|| by_id(who.other()))
     }
 
-    /// Official `onGMKillCharacter` at 0: the defeat runs, then the turn reopens as after a card.
+    /// At 0 the defeat runs, then the turn reopens as after a card.
     fn gm_set_hp(
         &mut self,
         catalog: &CardCatalog,
@@ -66,6 +72,7 @@ impl Duel {
         if state.life != Life::Alive {
             return Err(OpError::Defeated);
         }
+
         let in_turn = matches!(self.awaiting, Awaiting::Action { .. });
         if hp == 0 && !in_turn {
             return Err(OpError::WrongPhase(self.phase));
@@ -86,6 +93,7 @@ impl Duel {
             self.character_mut(character).expect("checked above").life = Life::Defeated;
             self.fresh_defeats.push(character);
         }
+
         self.resolve(catalog, guard.into_iter().collect());
         if self.outcome.is_none() {
             self.stop_clock(self.current);
@@ -95,7 +103,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Official `onGMSetDice`; at most as many dice as a side may hold.
+    /// At most as many dice as a side may hold.
     fn gm_set_dice(
         &mut self,
         catalog: &CardCatalog,
@@ -114,18 +122,13 @@ impl Duel {
         self.fields[who.index()].dice = dice;
 
         self.open_pack(ActionKind::SendMessage, None);
-        self.emit(Msg::AddDice {
-            controller: who,
-            before,
-            after,
-            reason: Reason::Gm,
-        });
+        self.emit(Msg::AddDice { controller: who, before, after, reason: Reason::Gm });
         self.notify_cost_in_turn(catalog);
 
         Ok(())
     }
 
-    /// Official `onGMCreateHand` narrowed to action cards; official takes any known card.
+    /// Narrowed to action cards.
     fn gm_add_hand(
         &mut self,
         catalog: &CardCatalog,
@@ -229,23 +232,15 @@ mod tests {
             .apply(&catalog, Controller::A, set_hp_op(victim, 0), T0)
             .unwrap();
 
-        assert!(msgs(&packs).contains(&&Msg::CharDie {
-            controller: Controller::B,
-            card: victim
-        }));
+        assert!(msgs(&packs).contains(&&Msg::CharDie { controller: Controller::B, card: victim }));
         assert_eq!(duel.character(victim).unwrap().life, Life::Defeated);
         assert_eq!(duel.phase(), Phase::Die);
         assert_eq!(
             duel.awaiting(),
-            &Awaiting::DieSelect {
-                who: BTreeSet::from([Controller::B])
-            }
+            &Awaiting::DieSelect { who: BTreeSet::from([Controller::B]) }
         );
         let next = duel.field(Controller::B).characters[1];
-        let pick = Operation::SelectOnStage {
-            character: next,
-            dice: Vec::new(),
-        };
+        let pick = Operation::SelectOnStage { character: next, dice: Vec::new() };
         duel.apply(&catalog, Controller::B, pick, T0).unwrap();
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
     }
@@ -311,11 +306,10 @@ mod tests {
             matches!(msg, Msg::AddDice { controller: Controller::A, after, reason: Reason::Gm, .. }
                 if after.len() == 3)
         });
+
         assert!(changed);
         assert_eq!(packs.last().unwrap().action, ActionKind::NotifyCost);
-        let too_many = Operation::Gm(GmChange::SetDice {
-            faces: vec![pyro; 17],
-        });
+        let too_many = Operation::Gm(GmChange::SetDice { faces: vec![pyro; 17] });
         assert_eq!(
             duel.apply(&catalog, Controller::A, too_many, T0),
             Err(OpError::BadDie(16))
@@ -330,9 +324,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         let held = duel.field(Controller::A).hand.len();
-        let add = Operation::Gm(GmChange::AddHand {
-            card: CardId(900_021),
-        });
+        let add = Operation::Gm(GmChange::AddHand { card: CardId(900_021) });
 
         let packs = duel.apply(&catalog, Controller::A, add, T0).unwrap();
 
@@ -370,6 +362,7 @@ mod tests {
             duel.apply(&catalog, Controller::A, add(900_021), T0)
                 .unwrap();
         }
+
         let full = duel.apply(&catalog, Controller::A, add(900_021), T0);
 
         assert_eq!(unknown, Err(OpError::CannotAdd(CardId(999_999))));

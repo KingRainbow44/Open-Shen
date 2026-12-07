@@ -78,10 +78,7 @@ end
 "#;
 
 fn vision_table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -101,10 +98,12 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack.set_item(ItemTables::default());
     pack.set_drops(DropTables::default());
 
@@ -113,6 +112,7 @@ fn pack() -> ResourcePack {
         gadget_type: "Chest".to_owned(),
         ..GadgetRow::default()
     };
+
     pack.set_gadget(GadgetTables {
         gadgets: Table::from_rows("GadgetExcelConfigData.json", vec![chest]).unwrap(),
         ..GadgetTables::default()
@@ -127,10 +127,12 @@ fn pack() -> ResourcePack {
         }],
         ..MonsterRow::default()
     };
+
     pack.set_monster(MonsterTables {
         monsters: Table::from_rows("MonsterExcelConfigData.json", vec![hili]).unwrap(),
         ..MonsterTables::default()
     });
+
     pack
 }
 
@@ -156,6 +158,7 @@ fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
         ]
         .concat(),
     };
+
     let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
     let mut levels = MemberLevels::default();
     levels
@@ -189,10 +192,7 @@ impl OwnerWorld {
     fn new(kind: SceneKind) -> Self {
         let cache = script_cache();
         let scripts = scene_scripts(&cache);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(open_shen_script_world_gadget::PLUGIN);
@@ -204,6 +204,7 @@ impl OwnerWorld {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -211,6 +212,7 @@ impl OwnerWorld {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(vision_table());
             world.insert_resource(inputs.clone());
@@ -230,13 +232,7 @@ impl OwnerWorld {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, kind).unwrap();
 
-        Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            kind,
-        }
+        Self { world, registry, react: parts.react, scene, kind }
     }
 
     fn respawn_scene(&mut self) {
@@ -254,6 +250,7 @@ impl OwnerWorld {
         );
         let group = group.unwrap();
         self.settle();
+
         group
     }
 
@@ -373,6 +370,7 @@ fn killall_skips_a_summon_that_left_with_its_summoner() {
         let monster = member(&owner.world, camp, MemberKind::Monster, ConfigId(config)).unwrap();
         (owner.world.get::<InScene>(monster).unwrap().id, monster)
     });
+
     monsters.sort_unstable();
     let [(master, summoner), (_, summon)] = monsters;
     owner.world.entity_mut(summon).insert(Summoned {

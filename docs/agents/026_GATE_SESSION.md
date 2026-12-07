@@ -960,7 +960,7 @@ Unit tests:
   `the_inbound_ceiling_is_256_plain_fragments_whatever_the_window`,
   `an_empty_gate_section_loads_the_defaults`, `an_unknown_gate_key_is_rejected`,
   `log_packets_is_off_by_default`, `an_ec2b_seed_key_is_rejected_as_unknown`,
-  `kcp_defaults_are_the_official_values`, `pin_peer_address_is_off_by_default`,
+  `kcp_defaults_match_the_reference_values`, `pin_peer_address_is_off_by_default`,
   `strict_seed_exchange_is_off_by_default`, `cap_push_length_is_off_by_default`,
   `max_pending_sessions_is_unset_by_default`, `evict_oldest_pending_is_off_by_default`,
   `kcp_section_maps_every_key_onto_kcp_config`,

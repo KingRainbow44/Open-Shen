@@ -820,7 +820,7 @@ Unit tests, next to the code:
   `stopping_returns_points_capped_at_the_day_limit`,
   `a_claim_counts_the_items_taken_toward_do_forge`.
 - `combine.rs`: `combining_pays_materials_and_mora_and_grants_the_result`,
-  `a_zero_count_and_an_unknown_avatar_are_refused_in_official_order`,
+  `a_zero_count_and_an_unknown_avatar_are_refused_in_check_order`,
   `talents_multiply_the_output_and_return_half_the_materials`,
   `a_convert_row_grants_with_the_convert_reason`,
   `a_drop_only_convert_grants_only_the_dropped_items`,

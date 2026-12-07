@@ -58,21 +58,28 @@ impl LoadCx<'_> {
         if let Some((entity, _)) = self.objects.get(&guid) {
             return Ok(*entity);
         }
+
         if self.uid.is_some_and(|uid| guid.owner() != uid) {
             return Err(PartError::ForeignObject(guid));
         }
+
         let entity = spawn_object(self.world, self.root, guid).map_err(|error| match error {
             IdError::NotAPlayer(_) => PartError::Invalid("objects need a player root"),
             IdError::DuplicateGuid(_) | IdError::DuplicateUid(_) => PartError::ForeignObject(guid),
         })?;
+
         self.objects.insert(guid, (entity, self.tag));
+
         Ok(entity)
     }
 
-    /// Same, and records that this tag defines the object; unclaimed ones are dropped or disabled.
+    /// Same, and records that this tag defines the object.
+    ///
+    /// Unclaimed ones are dropped or disabled.
     pub fn claim(&mut self, guid: Guid) -> Result<Entity, PartError> {
         let entity = self.object(guid)?;
         self.claimed.insert(guid);
+
         Ok(entity)
     }
 
@@ -82,8 +89,10 @@ impl LoadCx<'_> {
             self.dropped.insert((self.tag, at, guid));
             return Ok(None);
         }
+
         let entity = self.object(guid)?;
         self.linked.entry(guid).or_insert(self.tag);
+
         Ok(Some(entity))
     }
 }
@@ -103,10 +112,12 @@ pub fn restore_player(
     {
         return Err(PersistError::AlreadyOnline(uid));
     }
+
     let scopes = match role {
         WorldRole::Owner => OWNER_SCOPES,
         WorldRole::Guest => GUEST_SCOPES,
     };
+
     let (mut player, mut pass) =
         load_player(world, registry, uid, scopes, envelope, HashSet::new())?;
     // One restart only: a link still dangling after it breaks the claim rule; fix that load.
@@ -114,11 +125,15 @@ pub fn restore_player(
         world.despawn(player);
         (player, pass) = load_player(world, registry, uid, scopes, envelope, gone)?;
     }
+
     finish_root(world, registry, player, scopes, envelope, pass);
+
     Ok(player)
 }
 
-/// Group and home roots: the root already exists, there is no uid and no role; inserts the cursor.
+/// Group and home roots: the root already exists, there is no uid and no role.
+///
+/// Inserts the cursor.
 pub fn restore_into(
     world: &mut World,
     registry: &PersistRegistry,
@@ -133,9 +148,11 @@ pub fn restore_into(
         PersistScope::Group => &[PersistScope::Group],
         PersistScope::Home => &[PersistScope::Home],
     };
+
     if world.get::<SaveCursor>(root).is_some() {
         return Err(PersistError::AlreadyRestored(root));
     }
+
     let pass = load_pass(
         world,
         registry,
@@ -146,6 +163,7 @@ pub fn restore_into(
         HashSet::new(),
     )?;
     finish_root(world, registry, root, scopes, envelope, pass);
+
     Ok(())
 }
 
@@ -171,11 +189,14 @@ impl Pass {
             .copied()
             .collect();
         let restart = unclaimed.iter().any(|guid| self.linked.contains_key(guid));
+
         restart.then_some(unclaimed)
     }
 }
 
-/// A fresh player root with every tag loaded; on error the root is despawned.
+/// A fresh player root with every tag loaded.
+///
+/// On error the root is despawned.
 fn load_player(
     world: &mut World,
     registry: &PersistRegistry,
@@ -194,7 +215,9 @@ fn load_player(
     }
 }
 
-/// Loads every tag of `scopes` onto `root`; on error despawns the objects it spawned.
+/// Loads every tag of `scopes` onto `root`.
+///
+/// On error despawns the objects it spawned.
 fn load_pass(
     world: &mut World,
     registry: &PersistRegistry,
@@ -215,29 +238,18 @@ fn load_pass(
         gone,
         dropped: BTreeSet::new(),
     };
+
     let mut cache = BTreeMap::new();
     let loaded = load_tags(&mut cx, registry, scopes, envelope, &mut cache);
-    let LoadCx {
-        world,
-        objects,
-        claimed,
-        linked,
-        dropped,
-        ..
-    } = cx;
+    let LoadCx { world, objects, claimed, linked, dropped, .. } = cx;
     if let Err(error) = loaded {
         for (entity, _) in objects.values() {
             world.despawn(*entity);
         }
         return Err(error);
     }
-    Ok(Pass {
-        cache,
-        objects,
-        claimed,
-        linked,
-        dropped,
-    })
+
+    Ok(Pass { cache, objects, claimed, linked, dropped })
 }
 
 /// Drops or disables unclaimed objects, preserves blobs no entry loaded and inserts the cursor.
@@ -249,14 +261,58 @@ fn finish_root(
     envelope: &SaveEnvelope,
     pass: Pass,
 ) {
-    let Pass {
-        mut cache,
-        objects,
-        claimed,
-        linked,
-        dropped,
-    } = pass;
-    let preserved: BTreeMap<_, _> = envelope
+    let Pass { mut cache, objects, claimed, linked, dropped } = pass;
+
+    // Step 1: Set aside the parts this session does not load.
+    let preserved = preserved_components(registry, scopes, envelope);
+    // A part this session does not load may own the object, so it and its links survive the save.
+    let part_not_loaded = !preserved.is_empty();
+
+    // Step 2: Settle the unclaimed objects.
+    // Only the restart's pass gets here with a linked object; there is no second restart.
+    let gone: HashMap<Entity, Guid> = objects
+        .iter()
+        .filter(|(guid, _)| !claimed.contains(guid) && linked.contains_key(guid))
+        .map(|(guid, (entity, _))| (*entity, *guid))
+        .collect();
+    move_nested_to_root(world, root, &gone);
+    settle_unclaimed(world, objects, &claimed, &linked, part_not_loaded);
+
+    // Step 3: Settle the links to objects nothing claims.
+    let unresolved = settle_dropped_links(dropped, &mut cache, part_not_loaded);
+
+    // Step 4: Insert the save cursor.
+    if !preserved.is_empty() {
+        world
+            .entity_mut(root)
+            .insert(PreservedComponents(preserved));
+    }
+
+    let members = archetypes_of(world, &collect_objects(world, root));
+    let root_archetype = world.entity(root).archetype().id();
+
+    // Everything loaded is stamped at most `last`, so a fresh restore is `Clean`.
+    let last = world.increment_change_tick();
+
+    world.entity_mut(root).insert(SaveCursor {
+        scopes,
+        last,
+        cache,
+        unresolved,
+        gone,
+        root_archetype,
+        members,
+        outside: HashMap::new(),
+    });
+}
+
+/// The envelope's blobs whose entries are not in `scopes`.
+fn preserved_components(
+    registry: &PersistRegistry,
+    scopes: &'static [PersistScope],
+    envelope: &SaveEnvelope,
+) -> BTreeMap<String, StoredBlob> {
+    envelope
         .components
         .iter()
         .filter(|(tag, _)| {
@@ -265,21 +321,22 @@ fn finish_root(
                 .is_none_or(|entry| !scopes.contains(&entry.scope))
         })
         .map(|(tag, blob)| (tag.clone(), blob.clone()))
-        .collect();
-    // A part this session does not load may own the object, so it and its links survive the save.
-    let part_not_loaded = !preserved.is_empty();
+        .collect()
+}
 
-    // Only the restart's pass gets here with a linked object; there is no second restart.
-    let gone: HashMap<Entity, Guid> = objects
-        .iter()
-        .filter(|(guid, _)| !claimed.contains(guid) && linked.contains_key(guid))
-        .map(|(guid, (entity, _))| (*entity, *guid))
-        .collect();
-    move_nested_to_root(world, root, &gone);
+/// Despawns each unclaimed object, or disables it while a part not loaded may own it.
+fn settle_unclaimed(
+    world: &mut World,
+    objects: HashMap<Guid, (Entity, &'static str)>,
+    claimed: &HashSet<Guid>,
+    linked: &HashMap<Guid, &'static str>,
+    part_not_loaded: bool,
+) {
     for (guid, (entity, tag)) in objects {
         if claimed.contains(&guid) {
             continue;
         }
+
         match linked.get(&guid) {
             Some(linker) => warn!(
                 "{linker} links object {guid}, unclaimed after the restart, breaking the claim \
@@ -294,9 +351,17 @@ fn finish_root(
             }
             None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
         }
+
         world.despawn(entity);
     }
+}
 
+/// Keeps the guid of each dropped link while a part not loaded may own the object, else drops it.
+fn settle_dropped_links(
+    dropped: BTreeSet<(&'static str, LinkSlot, Guid)>,
+    cache: &mut BTreeMap<&'static str, StoredBlob>,
+    part_not_loaded: bool,
+) -> BTreeMap<&'static str, Vec<(LinkSlot, Guid)>> {
     let mut unresolved: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for (tag, at, guid) in dropped {
         if part_not_loaded {
@@ -308,26 +373,7 @@ fn finish_root(
         }
     }
 
-    if !preserved.is_empty() {
-        world
-            .entity_mut(root)
-            .insert(PreservedComponents(preserved));
-    }
-
-    let members = archetypes_of(world, &collect_objects(world, root));
-    let root_archetype = world.entity(root).archetype().id();
-    // Everything loaded is stamped at most `last`, so a fresh restore is `Clean`.
-    let last = world.increment_change_tick();
-    world.entity_mut(root).insert(SaveCursor {
-        scopes,
-        last,
-        cache,
-        unresolved,
-        gone,
-        root_archetype,
-        members,
-        outside: HashMap::new(),
-    });
+    unresolved
 }
 
 /// Objects a `load` parented under a gone one, at any depth, go back under the root.
@@ -338,10 +384,12 @@ fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, G
         let Some(children) = world.get::<Children>(parent) else {
             continue;
         };
+
         for &child in children.iter() {
             if gone.contains_key(&child) {
                 continue;
             }
+
             if world.get::<ObjectGuid>(child).is_some() {
                 nested.push(child);
             } else {
@@ -349,12 +397,15 @@ fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, G
             }
         }
     }
+
     for child in nested {
         world.entity_mut(child).insert(ChildOf(root));
     }
 }
 
-/// Caches the blobs that loaded without migration; the rest are re-encoded next save.
+/// Caches the blobs that loaded without migration.
+///
+/// The rest are re-encoded next save.
 fn load_tags(
     cx: &mut LoadCx,
     registry: &PersistRegistry,
@@ -377,16 +428,15 @@ fn load_tag(
     envelope: &SaveEnvelope,
 ) -> Result<Option<StoredBlob>, PersistError> {
     cx.tag = entry.tag;
-    let part = |source| PersistError::Part {
-        tag: entry.tag,
-        source,
-    };
+    let part = |source| PersistError::Part { tag: entry.tag, source };
     let Some(blob) = envelope.components.get(entry.tag) else {
         (entry.load)(cx, &[]).map_err(part)?;
         return Ok(None);
     };
+
     let bytes = migrate(entry, blob.schema, &blob.data)?;
     (entry.load)(cx, &bytes).map_err(part)?;
+
     Ok(matches!(bytes, Cow::Borrowed(_)).then(|| blob.clone()))
 }
 
@@ -802,10 +852,7 @@ mod tests {
         ]);
         assert!(matches!(
             restore(&mut world, &registry, &broken),
-            Err(PersistError::Part {
-                tag: "test/level",
-                source: PartError::Invalid(_)
-            })
+            Err(PersistError::Part { tag: "test/level", source: PartError::Invalid(_) })
         ));
         assert_eq!(entity_count(&mut world), before);
         assert!(world.resource::<PlayerIndex>().is_empty());
@@ -848,6 +895,7 @@ mod tests {
                 Err(PersistError::PlayerScope(refused)) if refused == scope
             ));
         }
+
         assert!(world.get::<SaveCursor>(root).is_none());
         assert!(world.get::<Level>(root).is_none());
     }

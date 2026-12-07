@@ -58,7 +58,7 @@ fn point_list(point_ids: &Table) -> Result<Vec<u32>, ScriptError> {
         .map_err(|error| bad("point_id_list", &error))
 }
 
-/// Official ignores `getTableValue`'s result: a table without a numeric `speed` reads 0.
+/// A table without a numeric `speed` reads 0.
 fn speed(params: &Table) -> f32 {
     params
         .get::<Option<f32>>("speed")
@@ -97,11 +97,13 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
             velocity: 3.0,
             ..PlatformPoint::default()
         };
+
         let array = PointArray {
             point_array_id: 7,
             platform_point_list: vec![point(1, 150.0), point(2, 160.0)],
             ..PointArray::default()
         };
+
         let mut point_arrays = ScenePointArrays::default();
         point_arrays
             .insert("scene3_point_array.json", SceneId(3), vec![array])
@@ -111,6 +113,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
             point_arrays,
@@ -118,7 +121,9 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
         }
     }
 
-    /// The owner's avatar walks into region 1; `body` runs in its enter action.
+    /// The owner's avatar walks into region 1.
+    ///
+    /// `body` runs in its enter action.
     fn entered(body: &str) -> Harness {
         let script = format!("{ROUTE}\nfunction action_enter(context, evt)\n{body}\nend");
         let mut harness = Harness::new(&[(7, &script)]);
@@ -130,6 +135,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
         harness.log();
         harness.world.resource_mut::<Outbox>().take();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness
     }
 
@@ -166,6 +172,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
                 .move_params
                 .clone()
         };
+
         assert_eq!(
             velocity(&sent[0]),
             Some(route_point::MoveParams::Velocity(10.0))
@@ -184,7 +191,6 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
              Record(context, ScriptLib.MoveAvatarByPointArray(context, {owner}, 7, {{}}, {{}}, \"\"))",
             owner = OWNER.0
         ));
-
         assert_eq!(harness.log(), ["7 -1", "7 -1", "7 -1"]);
         assert!(follow_routes(&mut harness).is_empty());
     }

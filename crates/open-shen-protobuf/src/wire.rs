@@ -28,7 +28,9 @@ pub const MAX_FIELD_NUMBER: u32 = (1 << 29) - 1;
 /// Where the base codec carries a version's unknown fields, with the origin that numbered them.
 pub const CARRIER_FIELD: u32 = MAX_FIELD_NUMBER - 1;
 
-/// Deeper nesting is rejected; a hostile client could otherwise overflow the gate's stack.
+/// Deeper nesting is rejected.
+///
+/// A hostile client could otherwise overflow the gate's stack.
 pub const RECURSION_LIMIT: u32 = 100;
 
 pub const fn tag(field: u32, wire_type: WireType) -> u32 {

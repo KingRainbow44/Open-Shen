@@ -14,16 +14,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "script-feature-exploration",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "script-feature-exploration", api: 1, build };
 
-fn build(r: &mut Registrar) {
-    r.add(open_shen_script::PLUGIN);
-    r.add(open_shen_feature_exploration::PLUGIN);
-    r.init_world(init);
+fn build(registrar: &mut Registrar) {
+    registrar.add(open_shen_script::PLUGIN);
+    registrar.add(open_shen_feature_exploration::PLUGIN);
+    registrar.init_world(init);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.

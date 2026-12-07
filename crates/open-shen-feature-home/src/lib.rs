@@ -28,22 +28,20 @@ pub use snapshot::{ArrangementFacts, HomeSnapshot};
 pub use trust::{AddHomeExp, HomeExpReason};
 pub use unlock::{FriendEnterHomeOptionChanged, HomeCreated, HomeUnlocksChanged};
 
-/// Official `OPEN_STATE_HOME`: the pot's currency jar, rewards and friends' homes.
+/// The pot's currency jar, rewards and friends' homes.
 pub const OPEN_STATE: OpenStateId = OpenStateId(1500);
-/// Official 1502: the first realm choice and entering the own home.
+/// The first realm choice and entering the own home.
 pub const OPEN_STATE_ENTER: OpenStateId = OpenStateId(1502);
-/// Official `OPEN_STATE_HOME_AVATAR`: companionship exp starts accruing.
+/// The open state after which companionship exp starts accruing.
 pub const OPEN_STATE_AVATAR: OpenStateId = OpenStateId(1503);
 
-/// The game's `RANK_HOME` and `RANK_HOME_DATA`; a test pins them to the game's burst table.
+/// The game's `RANK_HOME` and `RANK_HOME_DATA`.
+///
+/// A test pins them to the game's burst table.
 const RANK_HOME: LoginRank = LoginRank(5300);
 const RANK_HOME_DATA: LoginRank = LoginRank(5350);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-home",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-home", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -85,14 +83,14 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_HOME_DATA, notify_all);
 }
 
-/// Official `PlayerHomeComp::onLogin`: the currency timer and the craft finish check.
+/// The currency timer and the craft finish check.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     resource::start_open(world, player);
     resource::refresh(world, player);
     make::check_finish(world, player);
 }
 
-/// Official `PlayerHomeComp::notifyAllData` after the basic and comfort info, in its order.
+/// Sends the realm info after the basic and comfort info, in this order.
 fn notify_all(world: &mut World, player: Entity) {
     snapshot::notify_arrange_counts(world, player);
     unlock::notify_all_formulas(world, player);
@@ -114,6 +112,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 .iter()
                 .filter(|line| line.item_id == resource::REALM_CURRENCY);
             let count = coin.map(|line| line.count).sum();
+
             if count > 0 {
                 watchers::coin_obtained(world, event.player, count);
             }
@@ -138,7 +137,9 @@ pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M)
     }
 }
 
-/// Official times are unix seconds; past 2106 they pin at the top.
+/// Times are unix seconds.
+///
+/// Past 2106 they pin at the top.
 pub(crate) fn now_secs(world: &World) -> u32 {
     secs(world.resource::<WallClock>().now())
 }

@@ -13,7 +13,9 @@ use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
-/// Official `level_tag_info_`'s scripted change record; `LevelTagBin` saves none of it.
+/// The scripted change record of level tags.
+///
+/// `LevelTagBin` saves none of it.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct LevelTagCooldown {
     /// Series id to the Unix second of its last scripted change.
@@ -22,15 +24,16 @@ pub(crate) struct LevelTagCooldown {
     record_change_count: u32,
 }
 
-/// Official: more than 4 scripted changes inside 10 s put every series in cooldown.
+/// More than 4 scripted changes inside 10 s put every series in cooldown.
 const BURST_WINDOW_S: u32 = 10;
 const BURST_LIMIT: u32 = 4;
 
 impl LevelTagCooldown {
-    /// Official `isLevelTagChangeInCD` once the series row is found.
+    /// Whether a change of the series is in cooldown, once its row is found.
     fn in_cooldown(&self, series: u32, change_cd_s: u32, now: u32) -> bool {
         let bursting = self.in_burst_window(now) && self.record_change_count > BURST_LIMIT;
         let changed = self.series_change.get(&series);
+
         bursting || changed.is_some_and(|&last| now < last.saturating_add(change_cd_s))
     }
 
@@ -40,6 +43,7 @@ impl LevelTagCooldown {
             self.record_change_time = now;
             self.record_change_count = 0;
         }
+
         self.record_change_count += 1;
     }
 
@@ -66,7 +70,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsLevelTagChangeInCD", is_level_tag_change_in_cd)
 }
 
-/// Official -1s first: no layout for the tag's scene, no `pos`, or a spot around it outside.
+/// Changes the level tag from a param table.
+///
+/// Answers -1 first for no layout in the tag's scene, no `pos`, or a spot around it outside.
 fn change_to_target_level_tag_with_param_table(
     cx: &mut ScriptCx,
     (level_tag_id, params): (u32, Table),
@@ -88,15 +94,15 @@ fn change_to_target_level_tag_with_param_table(
         name: "level_tag_id",
         message: format!("scene {} has no layout", row.scene_id),
     })?;
-    let pos = vector(&params, "pos").ok_or_else(|| ScriptError::BadArgument {
-        name: "pos",
-        message: "missing".into(),
-    })?;
+
+    let pos = vector(&params, "pos")
+        .ok_or_else(|| ScriptError::BadArgument { name: "pos", message: "missing".into() })?;
 
     let radius = match params.get::<Option<u32>>("radius") {
         Ok(Some(radius)) if radius != 0 => radius as f32,
         _ => 1.0,
     };
+
     let positions = spots_around(pos, radius).to_vec();
     if !positions.iter().all(|spot| layout.contains(*spot)) {
         return Err(ScriptError::BadArgument {
@@ -104,12 +110,15 @@ fn change_to_target_level_tag_with_param_table(
             message: format!("{pos:?} with radius {radius} leaves scene {}", row.scene_id),
         });
     }
+
     let rot = vector(&params, "rot").unwrap_or_default();
 
     change_level_tag_checked(cx, level_tag_id, Some(&TerrainJump { positions, rot }))
 }
 
-/// Official `getCurLevelTagIdVecBySeriesId`; `{}` with no owner or no such series.
+/// The level tag ids of a series.
+///
+/// `{}` with no owner or no such series.
 fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u32>, ScriptError> {
     owner_player(cx)?;
     let tables = cx.world.resource::<GameData>().0.scene();
@@ -122,6 +131,7 @@ fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u3
             .level_tag_series(tag.0)
             .is_some_and(|series| series.id == series_id)
     };
+
     Ok(current_level_tags(cx.world)
         .into_iter()
         .filter(in_series)
@@ -129,11 +139,12 @@ fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u3
         .collect())
 }
 
-/// Official `isLevelTagChangeInCD`: true with no owner or no series row, as a refusal.
+/// Answers true with no owner or no series row, as a refusal.
 fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<bool, ScriptError> {
     if owner_player(cx).is_err() {
         return Ok(true);
     }
+
     let tables = cx.world.resource::<GameData>().0.scene();
     let Some(series) = tables.level_tag_series(level_tag_id) else {
         return Ok(true);
@@ -141,10 +152,13 @@ fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<boo
 
     let now = now_s(cx.world);
     let cooldown = cx.world.resource::<LevelTagCooldown>();
+
     Ok(cooldown.in_cooldown(series.id, series.change_cd_s, now))
 }
 
-/// Official `changeToTargetLevelTag` with `is_check_cd`; 564 for an active tag, 563 in cooldown.
+/// Checks the cooldown.
+///
+/// 564 for an active tag, 563 in cooldown.
 fn change_to_target_level_tag(cx: &mut ScriptCx, level_tag_id: u32) -> Result<i64, ScriptError> {
     change_level_tag_checked(cx, level_tag_id, None)
 }
@@ -166,6 +180,7 @@ fn change_level_tag_checked(
     if current_level_tags(cx.world).contains(&tag) {
         return Ok(Retcode::LEVEL_TAG_ALREADY_EXIST.0.into());
     }
+
     let series = tables
         .level_tag_series(level_tag_id)
         .ok_or_else(|| no_row(level_tag_id, "level tag series"))?;
@@ -177,11 +192,9 @@ fn change_level_tag_checked(
     }
 
     change_level_tag_jumping(cx.world, row.scene_id, tag, jump).map_err(|error| {
-        ScriptError::BadArgument {
-            name: "level_tag_id",
-            message: error.to_string(),
-        }
+        ScriptError::BadArgument { name: "level_tag_id", message: error.to_string() }
     })?;
+
     cx.world
         .resource_mut::<LevelTagCooldown>()
         .record(series.id, now);
@@ -189,7 +202,7 @@ fn change_level_tag_checked(
     Ok(0)
 }
 
-/// Official `TimeUtils::getNow`, in seconds.
+/// The current time in seconds.
 fn now_s(world: &World) -> u32 {
     let now_ms = world.resource::<WallClock>().now().0;
     u32::try_from(now_ms / 1000).unwrap_or(u32::MAX)
@@ -230,19 +243,19 @@ mod tests {
         LevelTagGroupsRow {
             id,
             initial_level_tag_id_list: tags.last().copied().into_iter().collect(),
-            level_tag_group_list: vec![LevelTagGroup {
-                level_tag_id_list: tags,
-            }],
+            level_tag_group_list: vec![LevelTagGroup { level_tag_id_list: tags }],
             change_cd_s,
         }
     }
 
-    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none; 30 has none.
+    /// Series 1 (11, 12) waits 5 s, series 2 (21, 22) 3 s, series 3 (31, 32) none, and 30 has none.
     fn harness() -> (Harness, Entity) {
         harness_with("Record(context, ScriptLib.ChangeToTargetLevelTag(context, evt.param1))")
     }
 
-    /// `harness` whose `EVENT_LUA_NOTIFY` runs `body`; 11 adds scene tag 501, 40 is scene 5's.
+    /// `harness` whose `EVENT_LUA_NOTIFY` runs `body`.
+    ///
+    /// 11 adds scene tag 501, 40 is scene 5's.
     fn harness_with(body: &str) -> (Harness, Entity) {
         let script = group_script(
             &[],
@@ -257,11 +270,13 @@ mod tests {
             add_scene_tag_id_list: if id == 11 { vec![TAG_501] } else { Vec::new() },
             ..LevelTagRow::default()
         };
+
         let scene = SceneRow {
             id: SCENE_3,
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut level_tags: Vec<LevelTagRow> =
             [11, 12, 21, 22, 30, 31, 32].into_iter().map(tag).collect();
         level_tags.push(LevelTagRow {
@@ -269,11 +284,13 @@ mod tests {
             scene_id: SceneId(5),
             ..LevelTagRow::default()
         });
+
         let scene_tag = SceneTagRow {
             id: TAG_501,
             scene_id: SCENE_3,
             ..SceneTagRow::default()
         };
+
         let groups = vec![
             series(1, vec![11, 12], 5),
             series(2, vec![21, 22], 3),
@@ -286,6 +303,7 @@ mod tests {
             level_tag_groups: rows("LevelTagGroupsExcelConfigData.json", groups),
             ..SceneTables::default()
         });
+
         (harness, group)
     }
 
@@ -298,10 +316,7 @@ mod tests {
             .world
             .resource_mut::<WallClock>()
             .set(UnixMillis(BASE_MS + at_s * 1000));
-        let evt = ScriptEvent {
-            param1: tag,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: tag, ..ScriptEvent::default() };
         harness.raise(group, EventType::LuaNotify, evt);
     }
 
@@ -326,13 +341,13 @@ mod tests {
             level_tag_id_list: vec![11, 22, 32],
             ..LevelTagDataNotify::default()
         };
+
         assert!(sent.contains(&tags.into()));
     }
 
     #[test]
     fn an_initial_tag_is_already_active_and_records_no_cooldown() {
         let (mut harness, group) = harness();
-
         change(&mut harness, group, 12, 1000);
         change(&mut harness, group, 11, 1001);
 
@@ -352,6 +367,7 @@ mod tests {
         for (tag, now) in [(31, 2000), (32, 2000), (31, 2001), (32, 2001), (31, 2002)] {
             change(&mut harness, group, tag, now);
         }
+
         change(&mut harness, group, 32, 2010);
         change(&mut harness, group, 32, 2011);
         let burst = ["7 0", "7 0", "7 0", "7 0", "7 0", "7 563", "7 0"];
@@ -364,11 +380,7 @@ mod tests {
             .world
             .resource_mut::<WallClock>()
             .set(UnixMillis(BASE_MS + at_s * 1000));
-        let evt = ScriptEvent {
-            param1,
-            param2,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1, param2, ..ScriptEvent::default() };
         harness.raise(group, EventType::LuaNotify, evt);
     }
 
@@ -383,6 +395,7 @@ mod tests {
         for series in [1, 3, 9] {
             call(&mut harness, group, series, 0, 1000);
         }
+
         call(&mut harness, group, 0, 11, 1000);
         call(&mut harness, group, 1, 0, 1000);
 

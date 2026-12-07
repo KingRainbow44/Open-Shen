@@ -8,7 +8,7 @@ use tracing::{error, trace, warn};
 use crate::plugin::RegistryError;
 use crate::prelude::*;
 
-/// A fact; any number of subscribers, run in registration order.
+/// A fact with any number of subscribers, run in registration order.
 pub trait Event: fmt::Debug + Send + Sync + 'static {
     /// False only for an event whose subscriber caps its own loops, as world-group does per group.
     const COUNTS_TOWARD_CAP: bool = true;
@@ -62,7 +62,9 @@ impl SignalQueue {
         self.pending.is_empty()
     }
 
-    /// Counts `clear` calls; a signal pending at a clear was never delivered.
+    /// How many times `clear` was called.
+    ///
+    /// A signal pending at a clear was never delivered.
     pub fn clears(&self) -> u64 {
         self.clears
     }
@@ -73,6 +75,7 @@ impl SignalQueue {
         self.rerun_react = false;
         let dropped = self.pending.len();
         self.pending.clear();
+
         dropped
     }
 
@@ -93,6 +96,7 @@ impl SignalQueue {
             .chain(self.pending.iter().map(|signal| signal.type_name));
         let sample = names.take(TRIP_SAMPLE).collect();
         let dropped = self.clear() + usize::from(first.is_some());
+
         (dropped, sample)
     }
 }
@@ -128,12 +132,11 @@ impl Routes {
         let route = self
             .by_type
             .entry(TypeId::of::<E>())
-            .or_insert_with(|| Route::Event {
-                subscribers: Vec::new(),
-            });
+            .or_insert_with(|| Route::Event { subscribers: Vec::new() });
         let Route::Event { subscribers } = route else {
             return Err(RegistryError::RouteKindConflict(type_name::<E>()));
         };
+
         subscribers.push(Box::new(move |world, payload| {
             let event = payload
                 .downcast_ref::<E>()
@@ -148,6 +151,7 @@ impl Routes {
 
             subscriber(world, event);
         }));
+
         Ok(())
     }
 
@@ -164,14 +168,17 @@ impl Routes {
             }
             None => {}
         }
+
         let executor: Executor = Box::new(move |world, payload| {
             let intent = payload
                 .downcast::<I>()
                 .expect("routes are keyed by the payload's TypeId");
             executor(world, *intent);
         });
+
         self.by_type
             .insert(TypeId::of::<I>(), Route::Intent { executor });
+
         Ok(())
     }
 
@@ -212,17 +219,14 @@ impl Routes {
 
 #[derive(Clone, Copy, Debug)]
 pub struct SettleLimits {
-    /// Per settle, so per wake: official's 800 caps one root event's cascade, not a whole wake.
+    /// Per settle, so per wake: a cap on one root event's cascade, not a whole wake.
     pub max_signals: u32,
     pub max_rounds: u32,
 }
 
 impl Default for SettleLimits {
     fn default() -> Self {
-        Self {
-            max_signals: 4096,
-            max_rounds: 16,
-        }
+        Self { max_signals: 4096, max_rounds: 16 }
     }
 }
 
@@ -265,8 +269,10 @@ pub fn settle(
                     report.tripped = Some(GuardTrip::Signals { dropped, sample });
                     return report;
                 }
+
                 counted += 1;
             }
+
             report.signals += 1;
             routes.deliver(world, signal);
         }
@@ -278,6 +284,7 @@ pub fn settle(
         if queue.is_empty() && !queue.rerun_react {
             return report;
         }
+
         queue.rerun_react = false;
         if report.rounds >= limits.max_rounds {
             let (dropped, sample) = queue.drain_sample(None);
@@ -332,6 +339,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<SignalQueue>();
         world.init_resource::<Log>();
+
         world
     }
 
@@ -548,6 +556,7 @@ mod tests {
         let Some(GuardTrip::Signals { dropped, sample }) = report.tripped else {
             panic!("expected a signal trip, got {:?}", report.tripped);
         };
+
         assert_eq!(dropped, 1);
         assert_eq!(sample.len(), 1);
         assert!(sample[0].ends_with("Ping"));
@@ -565,6 +574,7 @@ mod tests {
         for _ in 0..2000 {
             emit(&mut world, SelfCapped);
         }
+
         emit(&mut world, Ping(0));
 
         let report = settle(
@@ -611,6 +621,7 @@ mod tests {
             if remaining.0 == 0 {
                 return;
             }
+
             remaining.0 -= 1;
             emit(world, Ping(0));
         }
@@ -666,16 +677,14 @@ mod tests {
         let mut world = world();
         let mut react = empty_react();
         react.add_systems(always_push);
-        let limits = SettleLimits {
-            max_signals: 800,
-            max_rounds: 4,
-        };
+        let limits = SettleLimits { max_signals: 800, max_rounds: 4 };
 
         let report = settle(&mut world, &Routes::default(), &mut react, limits);
         assert_eq!(report.rounds, 4);
         let Some(GuardTrip::Rounds { dropped, sample }) = report.tripped else {
             panic!("expected a round trip, got {:?}", report.tripped);
         };
+
         assert_eq!(dropped, 1);
         assert!(sample[0].ends_with("Pong"));
         assert!(world.resource::<SignalQueue>().is_empty());

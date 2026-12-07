@@ -1,4 +1,4 @@
-//! Official `BounceConjuringGallery`: each player's hits and catches, settled as one total.
+//! Each player's hits and catches, settled as one total.
 
 use std::collections::BTreeMap;
 
@@ -27,7 +27,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `BounceConjuringPlayerInfo`.
+/// One player's score and destroyed machine count.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BounceConjuringPlayer {
     pub score: u32,
@@ -41,7 +41,7 @@ pub struct BounceConjuringPlayer {
 }
 
 impl BounceConjuringPlayer {
-    /// Official's `add*` calls; damage counts only when positive, a catch is one of its gadget.
+    /// Damage counts only when positive, a catch is one of its gadget.
     fn add(&mut self, update: &ScoreUpdate) {
         let count = |key: &str| count(update, key);
         self.score = self.score.wrapping_add(count("add_score"));
@@ -60,6 +60,7 @@ impl BounceConjuringPlayer {
         if damage > 0.0 {
             self.damage += damage;
         }
+
         let caught = count("catch_gadget_id");
         if caught != 0 {
             *self.gadget_counts.entry(caught).or_default() += 1;
@@ -72,24 +73,24 @@ fn count(update: &ScoreUpdate, key: &str) -> u32 {
     update.floats.get(key).map_or(0, |value| *value as u32)
 }
 
-/// Official `uid_info_map_`, on the gallery entity; a player joins it on its first score.
+/// On the gallery entity, and a player joins it on its first score.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct BounceConjuring(pub BTreeMap<Uid, BounceConjuringPlayer>);
 
 impl BounceConjuring {
-    /// Official `getTotalScore`.
+    /// Sum of every player's score.
     pub fn total_score(&self) -> u32 {
         self.0.values().map(|player| player.score).sum()
     }
 
-    /// Official `getTotalDestroyedMachingCount`.
+    /// Sum of every player's destroyed machine count.
     pub fn total_destroyed_machine_count(&self) -> u32 {
         let counts = self.0.values().map(|player| player.destroyed_machine_count);
         counts.sum()
     }
 }
 
-/// Official `GalleryBounceConjuringSettleEvent`: the totals and each gallery player's record.
+/// The totals and each gallery player's record.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BounceConjuringSettle {
     pub total_score: u32,
@@ -98,10 +99,10 @@ pub struct BounceConjuringSettle {
     pub players: BTreeMap<Uid, BounceConjuringPlayer>,
 }
 
-/// Official `onStart` takes the first match row of this sub type as the gallery's match.
+/// The gallery's match is the first match row of this sub type.
 const MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_BOUNCE_CONJURING";
 
-/// Official `onPlayerLeaveScene`: the match a leaver of a shared run is banned from.
+/// The match a leaver of a shared run is banned from.
 pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let scene = world.get::<ScenePresence>(player)?.scene;
@@ -110,6 +111,7 @@ pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
             .get::<Gallery>(gallery)
             .is_some_and(|held| held.kind == GalleryKind::BounceConjuring && held.players.len() > 1)
     });
+
     let others_stay = players_in_scene(world, scene)
         .into_iter()
         .any(|other| other != uid);
@@ -119,6 +121,7 @@ pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
 
     let data = world.resource::<GameData>().0.clone();
     let rows = data.dungeon().matches.iter();
+
     rows.filter(|row| row.match_sub_type == MATCH_SUB_TYPE)
         .map(|row| row.id)
         .min()
@@ -129,7 +132,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `updatePlayerScore`: the context's player, else the table's `uid`, in the scene.
+/// The context's player, else the table's `uid`, in the scene.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let uid = update.uid.filter(|uid| uid.0 != 0);
     let uid = uid
@@ -138,6 +141,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if !recipients(world, gallery).contains(&uid) {
         return Err(Retcode::FAIL);
     }
+
     let gallery_id = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?.id.0;
 
     let add_score = count(update, "add_score");
@@ -174,7 +178,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::BounceConjuringInfo(bounce));
 }
 
-/// Official `onStop`'s settle event, built whatever the stop reason.
+/// The settle event, built whatever the stop reason.
 fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
     let (Some(held), Some(bounce)) = (
         world.get::<Gallery>(gallery),
@@ -226,6 +230,7 @@ mod tests {
         let gallery = start(&mut harness.world, scene, BOUNCE_CONJURING).unwrap();
         harness.settle();
         harness.drain();
+
         gallery
     }
 
@@ -271,6 +276,7 @@ mod tests {
             total_destroyed_machine_count: 4,
             ..SceneGalleryBounceConjuringInfo::default()
         };
+
         assert_eq!(
             info,
             Some(scene_gallery_info::Info::BounceConjuringInfo(totals))
@@ -322,6 +328,7 @@ mod tests {
             is_perfect: true,
             ..GalleryBounceConjuringHitNotify::default()
         };
+
         assert_eq!(hits, [(Recipient::Player(OWNER), expected)]);
     }
 
@@ -370,6 +377,7 @@ mod tests {
         let SettleDetail::BounceConjuring(settle) = &settled[0].result.detail else {
             panic!("a bounce conjuring settle");
         };
+
         assert_eq!(settle.total_score, 1700);
         assert_eq!(settle.players[&OWNER].score, 1700);
         assert_eq!(settle.players[&GUEST], BounceConjuringPlayer::default());

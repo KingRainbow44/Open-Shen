@@ -378,7 +378,9 @@ new_activity_enum! {
 }
 
 new_activity_enum! {
-    /// 3.4 `MistTrialStatisticType`; 7.2's `HIT_MONSTER_BY_ATTACK_TAG` has no 3.4 code.
+    /// 3.4 `MistTrialStatisticType`.
+    ///
+    /// 7.2's `HIT_MONSTER_BY_ATTACK_TAG` has no 3.4 code.
     pub enum MistTrialStatType {
         None = 0 => "MIST_TRIAL_STAT_TYPE_NONE",
         FinishChallengeCount = 1 => "MIST_TRIAL_STAT_TYPE_FINISH_CHALLENGE_COUNT",
@@ -420,19 +422,23 @@ impl Row for NewActivityRow {
     }
 }
 
-/// `{"type": "NEW_ACTIVITY_COND_DAYS_LESS", "param": ["11"]}`; some activity types use names.
+/// `{"type": "NEW_ACTIVITY_COND_DAYS_LESS", "param": ["11"]}`.
+///
+/// Some activity types use names.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ActivityCondItem {
     #[serde(rename = "type")]
     pub cond_type: TypeName<NewActivityCondType>,
-    /// AstaPS reads the 7.2 key as `param`.
+    /// 7.2 scrambles the key of `param`.
     #[serde(rename = "param", alias = "BGLJBDDGCPF")]
     pub params: Vec<Box<str>>,
 }
 
 impl ActivityCondItem {
-    /// The slot as a number; `None` when it is absent or not one.
+    /// The slot as a number.
+    ///
+    /// `None` when it is absent or not one.
     pub fn param(&self, slot: usize) -> Option<i64> {
         self.params.get(slot)?.trim().parse().ok()
     }
@@ -444,7 +450,9 @@ impl Typed for ActivityCondItem {
     }
 }
 
-/// `NewActivityCondExcelConfigData`; the server columns 7.2 strips come from the overlay.
+/// `NewActivityCondExcelConfigData`.
+///
+/// The server columns 7.2 strips come from the overlay.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ActivityCondRow {
@@ -554,10 +562,10 @@ pub struct TreasureSeelieRegionRow {
     pub id: u32,
     pub schedule_id: u32,
     pub open_day: u32,
-    /// Scrambled in 7.2; 018 locates it.
+    /// Scrambled in 7.2: the name map locates it.
     #[serde(alias = "BCOAHGHJBDM")]
     pub chest_group_id: GroupId,
-    /// Scrambled in 7.2; 018 locates it.
+    /// Scrambled in 7.2: the name map locates it.
     #[serde(alias = "FLCEHMHBBLC")]
     pub chest_config_id_list: Vec<ConfigId>,
 }
@@ -570,16 +578,18 @@ impl Row for TreasureSeelieRegionRow {
     }
 }
 
-/// `TreasureHuntV4ExcelCongfigData` (7.2's spelling); no schedule column, one V4 activity.
+/// `TreasureHuntV4ExcelCongfigData` (7.2's spelling).
+///
+/// No schedule column, one V4 activity.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TreasureHuntV4RegionRow {
     pub id: u32,
     pub open_day: u32,
-    /// Scrambled in 7.2; read by its slot in the treasure seelie row's shape (062).
+    /// Scrambled in 7.2: read by its slot in the treasure seelie row's shape.
     #[serde(alias = "KCIFJKDMCMF")]
     pub chest_group_id: GroupId,
-    /// Scrambled in 7.2; read by its slot in the treasure seelie row's shape (062).
+    /// Scrambled in 7.2: read by its slot in the treasure seelie row's shape.
     #[serde(alias = "NAPIHAHBOPC")]
     pub chest_config_id_list: Vec<ConfigId>,
 }
@@ -615,10 +625,10 @@ impl Row for CoinCollectLevelRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct CoinCollectSkillRow {
     pub id: u32,
-    /// Scrambled in 7.2 and unmapped by 018, so it reads false there.
+    /// Scrambled in 7.2 and unmapped by the name map, so it reads false there.
     pub recharge_speed_faster: bool,
     pub collect_range_bigger: bool,
-    /// A list in 7.2; 3.4 joined the names with commas.
+    /// A list in 7.2: 3.4 joined the names with commas.
     pub ability_name: Vec<String>,
 }
 
@@ -647,7 +657,9 @@ impl Row for InstableSprayBuffRow {
     }
 }
 
-/// `InstableSprayLevelExcelConfigData`; each level runs its own gallery.
+/// `InstableSprayLevelExcelConfigData`.
+///
+/// Each level runs its own gallery.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct InstableSprayLevelRow {
@@ -656,7 +668,7 @@ pub struct InstableSprayLevelRow {
     pub buff_id_list: Vec<u32>,
     /// One weight per `buff_id_list` entry.
     pub buff_weight_list: Vec<u32>,
-    /// `TrialAvatarExcelConfigData` ids, official's own spelling.
+    /// `TrialAvatarExcelConfigData` ids, under the data's own spelling.
     pub trail_avatar_list: Vec<u32>,
 }
 
@@ -668,7 +680,9 @@ impl Row for InstableSprayLevelRow {
     }
 }
 
-/// `InstableSprayStageExcelConfigData`; a stage plays its levels in order, one per round.
+/// `InstableSprayStageExcelConfigData`.
+///
+/// A stage plays its levels in order, one per round.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct InstableSprayStageRow {
@@ -704,7 +718,7 @@ impl Row for InstableSprayDifficultyRow {
     }
 }
 
-/// Official 3.4's server-only `InstableSprayGachaData`, stages numbered from 1.
+/// Server-only 3.4 spray gacha data, stages numbered from 1.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct InstableSprayGachaRow {
@@ -739,7 +753,9 @@ impl Row for MechanicusDifficultyRow {
     }
 }
 
-/// `MechanicusExcelConfigData`; `teach_difficult_level` 0 means the mechanicus has no teach level.
+/// `MechanicusExcelConfigData`.
+///
+/// `teach_difficult_level` 0 means the mechanicus has no teach level.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MechanicusRow {
@@ -756,7 +772,9 @@ impl Row for MechanicusRow {
     }
 }
 
-/// `MechanicusMapPointExcelConfigData`; a mechanicus entrance or exit must name a row.
+/// `MechanicusMapPointExcelConfigData`.
+///
+/// A mechanicus entrance or exit must name a row.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MechanicusMapPointRow {
@@ -777,7 +795,7 @@ impl Row for MechanicusMapPointRow {
 pub struct ExpeditionChallengeRow {
     pub id: u32,
     pub group_id: GroupId,
-    /// Hours after the schedule's begin; official keys the challenge by `unlock_time / 24`.
+    /// Hours after the schedule's begin. The challenge is keyed by `unlock_time / 24`.
     pub unlock_time: u32,
     pub reward_id: RewardId,
 }
@@ -796,7 +814,7 @@ impl Row for ExpeditionChallengeRow {
 pub struct ExpeditionPathRow {
     pub id: u32,
     pub difficulty_id: u32,
-    /// Element type codes; an avatar of one weighs the super element coef.
+    /// Element type codes. An avatar of one weighs the super element coef.
     #[serde(deserialize_with = "element_codes")]
     pub super_element: Vec<u32>,
     pub level_reward_list: Vec<RewardId>,
@@ -819,7 +837,7 @@ pub struct ExpeditionDifficultyRow {
     pub min_player: u32,
     pub max_player: u32,
     pub coef: f32,
-    /// 3.4's `minRefreshCount`; 7.2 scrambles both refresh counts, every row holds them equal.
+    /// 3.4's `minRefreshCount`. 7.2 scrambles both refresh counts, every row holds them equal.
     #[serde(rename = "GGFGHDCGOND")]
     pub refresh_count: u32,
 }
@@ -864,7 +882,9 @@ impl Row for ExpeditionMarkRow {
     }
 }
 
-/// `"1;4"`; an empty or unreadable part is dropped.
+/// `"1;4"`.
+///
+/// An empty or unreadable part is dropped.
 fn element_codes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
     let text = String::deserialize(deserializer)?;
     let parts = text.split(';').filter_map(|part| part.trim().parse().ok());
@@ -912,7 +932,9 @@ impl Row for VintageCampRow {
     }
 }
 
-/// `ActivityVintageDecoExcelConfigData`, a vintage schedule's booth; keyed by the schedule id.
+/// `ActivityVintageDecoExcelConfigData`, a vintage schedule's booth.
+///
+/// Keyed by the schedule id.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VintageDecoRow {
@@ -1016,7 +1038,9 @@ impl Row for VintageDealRow {
     }
 }
 
-/// One trader's demand for a deal item; `price` is coin A per item delivered.
+/// One trader's demand for a deal item.
+///
+/// `price` is coin A per item delivered.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct VintageTraderDemand {
@@ -1062,7 +1086,9 @@ pub struct ArenaChallengePreviewRow {
 }
 
 impl ArenaChallengePreviewRow {
-    /// None unless the row lists exactly x, y and z; 7.2's dungeon arena row lists none.
+    /// None unless the row lists exactly x, y and z.
+    ///
+    /// 7.2's dungeon arena row lists none.
     pub fn center(&self) -> Option<Vec3> {
         match self.center_pos_list[..] {
             [x, y, z] => Some(Vec3::new(x, y, z)),
@@ -1097,7 +1123,9 @@ impl Row for LuminanceStageRow {
     }
 }
 
-/// `LuminanceStoneChallengeOverallExcelConfigData`; its scrambled final stage field is not read.
+/// `LuminanceStoneChallengeOverallExcelConfigData`.
+///
+/// Its scrambled final stage field is not read.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LuminanceOverallRow {
@@ -1184,7 +1212,7 @@ pub struct SummerTimeFloatSignalRow {
     pub config_id: ConfigId,
     pub mist_zone_id: u32,
     pub is_transfer_anchor: bool,
-    /// Official 3.4's server-only place in its mist zone, unique per zone; 0 on a 7.2-only pack.
+    /// Server-only 3.4 place in its mist zone, unique per zone. 0 on a 7.2-only pack.
     pub relative_order: u32,
 }
 
@@ -1196,7 +1224,9 @@ impl Row for SummerTimeFloatSignalRow {
     }
 }
 
-/// `ActivitySummerTimeRaceExcelConfigData`; official reads the group off the medal watchers.
+/// `ActivitySummerTimeRaceExcelConfigData`.
+///
+/// The group comes off the medal watchers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummerTimeRaceRow {
@@ -1216,7 +1246,7 @@ impl Row for SummerTimeRaceRow {
     }
 }
 
-/// `ActivitySummerTimeExcelConfigData`, official's summer time preview data.
+/// `ActivitySummerTimeExcelConfigData`, the summer time preview data.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummerTimePreviewRow {
@@ -1256,7 +1286,7 @@ impl Row for FindHilichurlRow {
     }
 }
 
-/// `FindHilichurlHiliWeiExcelConfigData`, official `FindHilichurlLevelInfo`: a day's group.
+/// `FindHilichurlHiliWeiExcelConfigData`, a day's group.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FindHilichurlLevelRow {
@@ -1279,7 +1309,7 @@ impl Row for FindHilichurlLevelRow {
 pub struct FindHilichurlAssignmentRow {
     pub id: u32,
     pub day_index: u32,
-    /// Official orders a day's quests by it.
+    /// A day's quests are ordered by it.
     pub index: u32,
     #[serde(rename = "questID")]
     pub quest_id: u32,
@@ -1293,13 +1323,15 @@ impl Row for FindHilichurlAssignmentRow {
     }
 }
 
-/// `ActivityAbilityGroupExcelConfigData`; `abilityGroup` is a server column the 7.2 rows lack.
+/// `ActivityAbilityGroupExcelConfigData`.
+///
+/// `abilityGroup` is a server column the 7.2 rows lack.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ActivityAbilityGroupRow {
     pub index: u32,
     pub activity_id: u32,
-    /// 0 on a row official draws by index (fleur fair, dragonspine) rather than per avatar.
+    /// 0 on a row drawn by index (fleur fair, dragonspine) rather than per avatar.
     pub avatar_id: AvatarId,
     pub ability_group: String,
 }
@@ -1312,7 +1344,7 @@ impl Row for ActivityAbilityGroupRow {
     }
 }
 
-/// `IrodoriFlowerThemeExcelConfigData`, official `findIrodoriFlowerThemeExcelConfig`'s rows.
+/// `IrodoriFlowerThemeExcelConfigData`'s rows.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriFlowerThemeRow {
@@ -1325,7 +1357,7 @@ pub struct IrodoriFlowerThemeRow {
 }
 
 impl IrodoriFlowerThemeRow {
-    /// `flowerGroupId`, else official 3.4's value: each theme's group is its own id.
+    /// `flowerGroupId`, else 3.4's value: each theme's group is its own id.
     pub fn group_id(&self) -> u32 {
         if self.flower_group_id == 0 {
             self.theme_id
@@ -1343,7 +1375,7 @@ pub struct IrodoriFlowerSlot {
     pub config_id: u32,
 }
 
-/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme; 7.2 strips it.
+/// `IrodoriFlowerGroupExcelConfigData`: the arrangement that satisfies a theme. 7.2 strips it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriFlowerGroupRow {
@@ -1359,7 +1391,9 @@ impl Row for IrodoriFlowerGroupRow {
     }
 }
 
-/// `IrodoriMasterLevelExcelConfigData`; official opens a level only with its row.
+/// `IrodoriMasterLevelExcelConfigData`.
+///
+/// A level opens only with its row.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriMasterLevelRow {
@@ -1408,7 +1442,7 @@ impl Row for AsterMidDifficultyRow {
 }
 
 const DUNGEON_BONUS: &str = "SOURCE_TYPE_DUNGEON";
-/// Newer than 3.4; the 7.2 client's dungeon double drop pick reads it with `SOURCE_TYPE_DUNGEON`.
+/// Newer than 3.4: the 7.2 client's dungeon double drop pick reads it with `SOURCE_TYPE_DUNGEON`.
 const RELIQUARY_DUNGEON_BONUS: &str = "SOURCE_TYPE_RELIQUARY_DUNGEON";
 const BLOSSOM_BONUS: &str = "SOURCE_TYPE_BLOSSOM";
 
@@ -1423,12 +1457,12 @@ pub struct OpActivityBonusRow {
     pub source_param: String,
     /// The drop rolls a claim under this bonus makes.
     pub bonus_ratio: u32,
-    /// Official reads it for a dungeon bonus only.
+    /// Read for a dungeon bonus only.
     pub open_level: u32,
 }
 
 impl OpActivityBonusRow {
-    /// Official `rewriteOpActivityBonusExcelConfig`'s `dungeon_id_bonus_map` entries of this row.
+    /// The dungeons this row's bonus applies to.
     pub fn dungeons(&self) -> Vec<DungeonId> {
         self.source_ids(&[DUNGEON_BONUS, RELIQUARY_DUNGEON_BONUS])
             .into_iter()
@@ -1460,7 +1494,9 @@ impl Row for OpActivityBonusRow {
     }
 }
 
-/// `Area::Activity`; every file is optional, and a pack without them opens no activity.
+/// `Area::Activity`.
+///
+/// Every file is optional, and a pack without them opens no activity.
 #[derive(Debug, Default)]
 pub struct ActivityTables {
     pub activities: Table<NewActivityRow>,
@@ -1473,9 +1509,9 @@ pub struct ActivityTables {
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
     pub treasure_hunt_v4_regions: Table<TreasureHuntV4RegionRow>,
-    /// Read by 051's coin collect gallery.
+    /// Read by the coin collect gallery.
     pub coin_collect_levels: Table<CoinCollectLevelRow>,
-    /// Read by 051's coin collect gallery binding.
+    /// Read by the coin collect gallery binding.
     pub coin_collect_skills: Table<CoinCollectSkillRow>,
     pub instable_spray_buffs: Table<InstableSprayBuffRow>,
     pub instable_spray_difficulties: Table<InstableSprayDifficultyRow>,
@@ -1514,7 +1550,7 @@ pub struct ActivityTables {
     pub op_activity_bonuses: Table<OpActivityBonusRow>,
     /// Empty when the pack has no `Server/NewActivityExec.json`.
     pub day_execs: MultiTable<ActivityDayExec>,
-    /// Empty when the pack has no `Server/ActivitySchedule.json`; read by multi's calendar.
+    /// Empty when the pack has no `Server/ActivitySchedule.json`. Read by multi's calendar.
     pub schedules: Table<ActivityScheduleRow>,
     /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
     pub item_limits: ActivityItemLimits,
@@ -1536,14 +1572,14 @@ pub struct ActivityTables {
     pub irodori_flower_themes: Table<IrodoriFlowerThemeRow>,
     pub irodori_flower_groups: Table<IrodoriFlowerGroupRow>,
     pub irodori_master_levels: Table<IrodoriMasterLevelRow>,
-    /// Official `findAbilityGroupRuleConfigByIndex`'s rows.
+    /// The ability group rule rows.
     pub ability_groups: Table<ActivityAbilityGroupRow>,
     pub irodori_poetry: IrodoriPoetryTables,
     pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
-    /// No 3.4 or 7.2 exec registers one; read by nothing yet.
+    /// No 3.4 or 7.2 exec registers one. Read by nothing yet.
     pub time_groups: Table<ActivityTimeGroupRow>,
-    /// By schedule id, official `selectAvatarCard`'s rows.
+    /// By schedule id, the avatar card selection rows.
     pub avatar_selections: Table<AvatarSelectionRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
@@ -1565,7 +1601,7 @@ pub struct ActivityTables {
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
-    /// Official 3.4's exhibition rows; empty when the pack has none.
+    /// 3.4's exhibition rows. Empty when the pack has none.
     pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
     pub reunion: ReunionTables,
@@ -1584,10 +1620,11 @@ pub struct ActivityTables {
 }
 
 impl ActivityTables {
-    /// Official `findDungeonDifficultLevel`: the level whose `dungeonList` holds it, else 0.
+    /// The level whose `dungeonList` holds it, else 0.
     pub fn mechanicus_difficult_level(&self, dungeon_id: u32) -> u32 {
         let mut levels = self.mechanicus_difficulties.iter();
         let row = levels.find(|row| row.dungeon_list.contains(&dungeon_id));
+
         row.map_or(0, |row| row.level)
     }
 
@@ -1600,30 +1637,35 @@ impl ActivityTables {
                 errors.push(error);
                 MultiTable::default()
             });
+
         let fleur_fair_dungeons = read_rows(pack, FLEUR_FAIR_DUNGEON_EXCEL, Presence::Optional)
             .and_then(|rows| check_fleur_fair_dungeons(FLEUR_FAIR_DUNGEON_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let sales = read_rows(pack, SALE_EXCEL, Presence::Optional)
             .and_then(|rows| check_sales(SALE_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let time_groups = read_rows(pack, TIME_GROUP_EXCEL, Presence::Optional)
             .and_then(|rows| check_time_groups(TIME_GROUP_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
             });
+
         let item_limits = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)
             .and_then(|rows| activity_item_limits(ITEM_LIMIT_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 ActivityItemLimits::default()
             });
+
         let drops = read_rows(pack, DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| activity_drops(DROP_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1739,6 +1781,7 @@ impl ActivityTables {
             beyond_handbook_watchers: table(pack, HANDBOOK_WATCHER_EXCEL, &mut errors),
             ranked_match: RankedMatchTables::load(pack, &mut errors),
         };
+
         if errors.is_empty() {
             Ok(tables)
         } else {
@@ -1853,6 +1896,7 @@ impl ActivityTables {
         counts.extend(self.h5.row_counts());
         counts.push(self.beyond_handbook_watchers.len());
         counts.extend(self.ranked_match.row_counts());
+
         counts
     }
 }
@@ -1862,6 +1906,7 @@ fn conds(pack: &PackDir, errors: &mut Vec<PackError>) -> Table<ActivityCondRow> 
     let merged = read_rows(pack, COND_EXCEL, Presence::Optional).and_then(|mut conds| {
         let server = read_rows(pack, COND_SERVER_OVERLAY, Presence::Optional)?;
         apply_cond_server_rows(COND_SERVER_OVERLAY, &mut conds, server)?;
+
         Table::from_rows(COND_EXCEL, conds)
     });
 
@@ -1880,6 +1925,7 @@ pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(
         errors.push(error);
         Vec::new()
     });
+
     Table::from_rows(path, rows).unwrap_or_else(|error| {
         errors.push(error);
         Table::default()
@@ -1979,8 +2025,10 @@ mod tests {
             (path.id, path.difficulty_id, path.super_element),
             (1, 1, vec![1, 4])
         );
+
         let rewards = [3007101, 3007201, 3007301].map(RewardId);
         assert_eq!(path.level_reward_list, rewards);
+
         let team = (difficulty.min_player, difficulty.max_player);
         assert_eq!(
             (difficulty.need_hours, team, difficulty.refresh_count),
@@ -2024,11 +2072,8 @@ mod tests {
         let row: VintageDealRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.item_id, ItemId(100016));
-        let demand = VintageTraderDemand {
-            id: 30236,
-            num: 5,
-            price: 140,
-        };
+
+        let demand = VintageTraderDemand { id: 30236, num: 5, price: 140 };
         assert_eq!(row.trader_config, [demand]);
     }
 
@@ -2133,6 +2178,7 @@ mod tests {
         let row: TreasureSeelieRegionRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.chest_group_id, GroupId(133315072));
+
         let chests = [72017, 72028, 72034].map(ConfigId);
         assert_eq!(row.chest_config_id_list, chests);
         assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
@@ -2472,6 +2518,7 @@ mod tests {
 
         assert!(themes.get(1).is_some());
         assert!(themes.get(72687).is_none());
+
         let theme = themes.get(1).unwrap();
         assert_eq!(
             (theme.gadget_id, theme.unlock_day, theme.group_id()),
@@ -2494,6 +2541,7 @@ mod tests {
         assert_eq!(group.flower_list[1].slot_identifier, "VitalFlower1");
         assert_eq!(group.flower_list[1].config_id, 10021);
         assert!(stripped.flower_list.is_empty());
+
         assert_eq!(master.id, 2);
         assert_eq!(
             (master.scene_id, master.group_id),
@@ -2516,6 +2564,7 @@ mod tests {
         for (kind, code) in codes {
             assert_eq!(NewActivityType::from_code(code), Some(kind));
         }
+
         let conds = [
             (NewActivityCondType::QuestFinish, 4),
             (NewActivityCondType::PlayerLevelGreatEqual, 14),

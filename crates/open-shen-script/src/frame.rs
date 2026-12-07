@@ -5,7 +5,9 @@ use open_shen_lua::ChunkKey;
 use open_shen_types::{EntityId, GroupId, Uid};
 use open_shen_world_group::CurrentCall;
 
-/// What a binding acts on; the Lua `context` table is never read, so scripts cannot redirect it.
+/// What a binding acts on.
+///
+/// The Lua `context` table is never read, so scripts cannot redirect it.
 #[derive(Clone, Debug)]
 pub struct CallFrame {
     pub scene: Entity,
@@ -15,13 +17,15 @@ pub struct CallFrame {
     pub source: FrameSource,
     /// The player behind the event, when there is one.
     pub uid: Option<Uid>,
-    /// The world owner, official `getSceneOwnerId`.
+    /// The world owner.
     pub owner_uid: Uid,
     pub source_entity: Option<EntityId>,
     pub target_entity: Option<EntityId>,
     pub chunk: ChunkKey,
     pub function: Arc<str>,
-    /// The trigger a trigger call runs; `None` in a nested call's fresh context, as official.
+    /// The trigger a trigger call runs.
+    ///
+    /// `None` in a nested call's fresh context.
     pub trigger: Option<Arc<str>>,
 }
 
@@ -29,13 +33,15 @@ pub struct CallFrame {
 pub enum FrameSource {
     Trigger,
     Nested,
-    /// A gadget controller call, official `ScriptContext::getGadgetPtr`.
+    /// A gadget controller call.
     Gadget(Entity),
-    /// A monster controller call, official `ScriptContext::getMonsterPtr`.
+    /// A monster controller call.
     Monster(Entity),
 }
 
-/// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.
+/// Frames this crate pushes.
+///
+/// Trigger calls live in `CurrentCall`.
 #[derive(Resource, Debug, Default)]
 pub struct CallStack(Vec<CallFrame>);
 
@@ -59,12 +65,15 @@ impl CallStack {
     }
 }
 
-/// The top of `CallStack`, else the running trigger call; `None` outside any call.
+/// The top of `CallStack`, else the running trigger call.
+///
+/// `None` outside any call.
 pub fn current_frame(world: &World) -> Option<CallFrame> {
     if let Some(top) = world.get_resource::<CallStack>().and_then(CallStack::top) {
         return Some(top.clone());
     }
     let call = world.get_resource::<CurrentCall>()?;
+
     Some(CallFrame {
         scene: call.scene,
         group_id: call.group_id,

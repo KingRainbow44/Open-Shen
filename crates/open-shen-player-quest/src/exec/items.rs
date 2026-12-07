@@ -1,4 +1,4 @@
-//! Execs that take items from the bag, as official `subItem` with what is held.
+//! Execs that take items from the bag, with what is held.
 
 use open_shen_player_core::item::{Cost, ItemClass, check_cost, classify, count, pay};
 use open_shen_proto::game::ActionReasonType;
@@ -25,11 +25,9 @@ pub(super) fn del_pack_item_batch(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
 
     let lines: Vec<ItemCount> = pairs
         .iter()
-        .map(|&[item, count]| ItemCount {
-            item: ItemId(item),
-            count,
-        })
+        .map(|&[item, count]| ItemCount { item: ItemId(item), count })
         .collect();
+
     take(cx, &lines)
 }
 
@@ -38,18 +36,17 @@ pub(super) fn del_all_specific_pack_item(
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
     let ids = ExecParams::of(exec).list(0, &[','])?;
-
     let lines: Vec<ItemCount> = ids
         .into_iter()
-        .map(|id| ItemCount {
-            item: ItemId(id),
-            count: u32::MAX,
-        })
+        .map(|id| ItemCount { item: ItemId(id), count: u32::MAX })
         .collect();
+
     take(cx, &lines)
 }
 
-/// Each line capped at the held material count; what is not held is skipped.
+/// Each line capped at the held material count.
+///
+/// What is not held is skipped.
 fn take(cx: &mut ExecCx, lines: &[ItemCount]) -> Result<(), ExecError> {
     let data = tables(cx.world);
     let held = |item| match classify(&data, item) {
@@ -73,6 +70,7 @@ fn take(cx: &mut ExecCx, lines: &[ItemCount]) -> Result<(), ExecError> {
     let token = check_cost(cx.world, cx.player, &Cost(cost), reason)
         .map_err(|code| ExecError::Refused(Retcode(code.0)))?;
     pay(cx.world, token);
+
     Ok(())
 }
 
@@ -86,10 +84,7 @@ mod tests {
     use crate::testing::{Harness, MAIN, MATERIAL, QUEST, run_exec};
 
     fn hold(harness: &mut Harness, held: u32) {
-        let line = ItemCount {
-            item: MATERIAL,
-            count: held,
-        };
+        let line = ItemCount { item: MATERIAL, count: held };
         grant(
             &mut harness.world,
             harness.player,

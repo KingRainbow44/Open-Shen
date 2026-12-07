@@ -30,7 +30,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official -1s: no such creature, one that cannot change, or `uid` not in this scene.
+/// Answers -1 for no such creature, one that cannot change, or `uid` not in this scene.
 fn force_refresh_authority_by_config_id(
     cx: &mut ScriptCx,
     (config_id, uid): (u32, u32),
@@ -44,7 +44,7 @@ fn force_refresh_authority_by_config_id(
     Ok(0)
 }
 
-/// Official: 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
+/// Answers 0 untouched when `uid` does not hold the creature, else -1 unless it moved.
 fn try_reallocate_entity_authority(
     cx: &mut ScriptCx,
     (uid, config_id, region_config_id): (u32, u32, u32),
@@ -71,11 +71,13 @@ fn try_reallocate_entity_authority(
         if other == uid {
             continue;
         }
+
         let in_region =
             current_avatar(cx.world, other).is_some_and(|avatar| inside.contains(&avatar));
         let Some(other_peer) = peer_of(cx.world, other).filter(|_| in_region) else {
             continue;
         };
+
         if force_authority(cx.world, creature, other_peer) {
             return Ok(0);
         }
@@ -87,16 +89,13 @@ fn try_reallocate_entity_authority(
     })
 }
 
-/// Official `Group::findEntityByConfigId<Creature>` in the own group: a monster or a gadget.
+/// A monster or a gadget of the own group.
 fn own_creature(cx: &ScriptCx, config_id: ConfigId) -> Result<Entity, ScriptError> {
     let group = cx.group()?;
     [MemberKind::Monster, MemberKind::Gadget]
         .into_iter()
         .find_map(|kind| member(cx.world, group, kind, config_id))
-        .ok_or(ScriptError::NoEntity {
-            group_id: cx.frame.group_id,
-            config_id,
-        })
+        .ok_or(ScriptError::NoEntity { group_id: cx.frame.group_id, config_id })
 }
 
 fn scene_peer(cx: &ScriptCx, uid: Uid) -> Option<PeerId> {
@@ -107,6 +106,7 @@ fn scene_peer(cx: &ScriptCx, uid: Uid) -> Option<PeerId> {
 fn current_avatar(world: &World, uid: Uid) -> Option<Entity> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let mut avatars = world.try_query_filtered::<Entity, With<CurrentAvatar>>()?;
+
     avatars
         .iter(world)
         .find(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
@@ -131,7 +131,7 @@ mod tests {
 
     const GUEST: Uid = Uid(20);
 
-    /// Monster 1, gadget 2 and region 3 around (150, 0, 150); `EVENT_LUA_NOTIFY` runs `body`.
+    /// Monster 1, gadget 2 and region 3 around (150, 0, 150), `EVENT_LUA_NOTIFY` running `body`.
     fn group(body: &str) -> String {
         format!(
             r#"
@@ -150,7 +150,9 @@ end
         )
     }
 
-    /// Group 7 loaded with the owner and a guest in the scene; the monster is a `Viewer`.
+    /// Group 7 loaded with the owner and a guest in the scene.
+    ///
+    /// The monster is a `Viewer`.
     fn harness(body: &str) -> (Harness, Entity, Entity) {
         let mut harness = Harness::new(&[(7, &group(body))]);
         let group = harness.load(7);
@@ -165,7 +167,9 @@ end
         (harness, group, monster)
     }
 
-    /// The owner's peer takes the monster; after the last tick, so no refresh moves it again.
+    /// The owner's peer takes the monster.
+    ///
+    /// After the last tick, so no refresh moves it again.
     fn owner_holds(harness: &mut Harness, monster: Entity) {
         assert!(force_authority(&mut harness.world, monster, PeerId(1)));
         harness.log();

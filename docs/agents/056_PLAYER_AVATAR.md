@@ -1388,7 +1388,7 @@ Unit tests, in the file they cover:
   `a_constellation_s_skill_point_sends_the_new_max_charge_count`,
   `the_skill_handler_echoes_the_request_and_reports_the_new_level` (an unknown guid answers 0).
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
-  `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`,
+  `talent_sources_follow_the_walk_order_with_each_skill_s_level_proud_skill_last`,
   `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`,
   `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`,
   `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
@@ -2161,7 +2161,7 @@ feature each proves:
   now follows official `TalentComp::foreachMyTalent` (unlocked talents, inherent proud skills,
   then each skill's proud skill at its group and level, skill id order), and a skill upgrade
   rebuilds the talent source. The core proud skill has no 7.2 data and dynamic talents are not
-  built. Tests `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`
+  built. Tests `talent_sources_follow_the_walk_order_with_each_skill_s_level_proud_skill_last`
   and `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`, seen failing first.
 - [11-20-2026] (13:45:00) Weapon skins built in `skin.rs` as designed: `ADD_WEAPON_SKIN` items
   unlock their known skins on gain, `AvatarChangeWeaponSkinReq` wears one per avatar,

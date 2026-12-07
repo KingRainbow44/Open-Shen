@@ -1,4 +1,4 @@
-//! Group link bundles, the bundle half of official `PlayerGroupLinkComp`: map-marked group sets.
+//! Group link bundles: map-marked group sets, registered, finished and paid per owner.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -22,7 +22,9 @@ use crate::events::{DropBundleReward, GroupBundleFinished};
 use crate::groups::GroupRequest;
 use crate::send_to;
 
-/// The owner's bundles; a guest's stay dormant in the host's world.
+/// The owner's bundles.
+///
+/// A guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupLinks {
     pub bundles: BTreeMap<u32, LinkedBundle>,
@@ -44,14 +46,16 @@ pub struct FinishedBundles {
     pub bundles: BTreeSet<u32>,
 }
 
-/// The world's answers; until the seam installs them no activity is open and no group has a place.
+/// The world's answers.
+///
+/// Until the seam installs them no activity is open and no group has a place.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupLinkReads {
-    /// Official `isActivityOpen` and `BaseActivity::getScheduleId` on the owner.
+    /// The schedule of the owner's open activity, if it is open.
     pub open_schedule: fn(&World, Entity, u32) -> Option<u32>,
-    /// Official `getSceneIdByGroupId` and the group's `pos` in that scene's script.
+    /// The scene a group belongs to and its position in that scene's script.
     pub group_place: fn(&World, GroupId) -> Option<(SceneId, Vec3)>,
-    /// Official `Player::isRelogin`: a held player taken back, its groups still registered.
+    /// A held player taken back, its groups still registered.
     pub is_relogin: fn(&World, Entity) -> bool,
 }
 
@@ -65,7 +69,9 @@ impl Default for GroupLinkReads {
     }
 }
 
-/// Official `getBundleIdByGroupId`; of two bundles on one group the lower id wins.
+/// The bundle a group belongs to.
+///
+/// Of two bundles on one group the lower id wins.
 pub fn bundle_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32> {
     let rows = tables.group_link_bundles.iter();
     rows.filter(|row| row.group_list.contains(&group))
@@ -79,10 +85,11 @@ pub fn is_registered(world: &World, owner: Entity, bundle_id: u32) -> bool {
         .is_some_and(|links| links.bundles.contains_key(&bundle_id))
 }
 
-/// Official `isGroupBundleFinish`: in the activity's finished set, whatever the schedule.
+/// Whether the bundle is in the activity's finished set, whatever the schedule.
 pub fn is_finished(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
     let links = world.get::<GroupLinks>(owner);
     let finished = links.and_then(|links| links.finished.get(&activity_id));
+
     finished.is_some_and(|finished| finished.bundles.contains(&bundle_id))
 }
 
@@ -96,6 +103,7 @@ pub fn is_registered_current(world: &World, owner: Entity, bundle_id: u32) -> bo
 pub fn is_finished_current(world: &World, owner: Entity, activity_id: u32, bundle_id: u32) -> bool {
     let links = world.get::<GroupLinks>(owner);
     let finished = links.and_then(|links| links.finished.get(&activity_id));
+
     finished.is_some_and(|finished| {
         finished.bundles.contains(&bundle_id)
             && !replaced(world, owner, activity_id, finished.schedule_id)
@@ -108,7 +116,9 @@ fn replaced(world: &World, owner: Entity, activity_id: u32, schedule_id: u32) ->
     open.is_some_and(|open| open != schedule_id)
 }
 
-/// Official `registerGroupBundle`; false for no row, a closed activity or a bundle already held.
+/// Registers a bundle and asks for its groups.
+///
+/// False for no row, a closed activity or a bundle already held.
 pub fn register(world: &mut World, owner: Entity, bundle_id: u32, activity_id: u32) -> bool {
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {
@@ -130,27 +140,35 @@ pub fn register(world: &mut World, owner: Entity, bundle_id: u32, activity_id: u
         activated: row.is_default_activate,
         show_mark: row.is_default_show_mark,
     };
+
     update(world, owner, |links| {
         links.bundles.insert(bundle_id, bundle);
     });
+
     let change = GroupLinkChangeNotify {
         bundle: Some(bundle_info(world, bundle_id, &bundle)),
         ..GroupLinkChangeNotify::default()
     };
+
     broadcast(world, change);
     ask_groups(world, owner, row);
+
     true
 }
 
-/// Official `unregisterGroupBundle`; `force` unloads the groups at once.
+/// Drops a registered bundle and unregisters its groups.
+///
+/// `force` unloads the groups at once.
 pub fn unregister(world: &mut World, owner: Entity, bundle_id: u32, force: bool) -> bool {
     if !is_registered(world, owner, bundle_id) {
         debug!("group link bundle {bundle_id} is not registered");
         return false;
     }
+
     update(world, owner, |links| {
         links.bundles.remove(&bundle_id);
     });
+
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {
         debug!("group link bundle {bundle_id} has no row, dropped");
@@ -161,20 +179,19 @@ pub fn unregister(world: &mut World, owner: Entity, bundle_id: u32, force: bool)
         let groups = row.group_list.clone();
         request(world, GroupRequest::Unregister { uid, groups, force });
     }
-    let delete = GroupLinkDeleteNotify {
-        bundle_id,
-        ..GroupLinkDeleteNotify::default()
-    };
+
+    let delete = GroupLinkDeleteNotify { bundle_id, ..GroupLinkDeleteNotify::default() };
     broadcast(world, delete);
+
     true
 }
 
-/// Official `activateGroupBundle`.
+/// Activates a registered bundle.
 pub fn activate(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     set_activated(world, owner, bundle_id, true)
 }
 
-/// Official `deactivateGroupBundle`.
+/// Deactivates a registered bundle.
 pub fn deactivate(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     set_activated(world, owner, bundle_id, false)
 }
@@ -193,15 +210,17 @@ fn set_activated(world: &mut World, owner: Entity, bundle_id: u32, activated: bo
     update(world, owner, |links| {
         links.bundles.insert(bundle_id, bundle);
     });
+
     let change = GroupLinkChangeNotify {
         bundle: Some(bundle_info(world, bundle_id, &bundle)),
         ..GroupLinkChangeNotify::default()
     };
     broadcast(world, change);
+
     true
 }
 
-/// Official `finishGroupBundle`: unregistered, recorded under its activity, paid, announced.
+/// Unregisters the bundle, records it under its activity, pays it and announces it.
 pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {
@@ -213,10 +232,12 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
         debug!("group link bundle {bundle_id} has no row, not finished");
         return false;
     };
+
     let Some(bundle) = held(world, owner, bundle_id) else {
         debug!("group link bundle {bundle_id} is not registered, not finished");
         return false;
     };
+
     if !unregister(world, owner, bundle_id, false) {
         return false;
     }
@@ -232,6 +253,7 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
         finished.schedule_id = bundle.schedule_id;
         finished.bundles.insert(bundle_id);
     });
+
     pay_reward(world, owner, &data, row, bundle.activity_id);
     if let Some(uid) = uid_of(world, owner) {
         emit(world, GroupBundleFinished { uid, bundle_id });
@@ -240,7 +262,9 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     true
 }
 
-/// Official `onGroupBundleReward`; a reward the bag refuses goes to the ground instead.
+/// Pays the bundle's finish reward.
+///
+/// One the bag refuses goes to the ground instead.
 fn pay_reward(
     world: &mut World,
     owner: Entity,
@@ -251,6 +275,7 @@ fn pay_reward(
     if row.reward_type != GroupLinkRewardType::Finish || row.reward_id == 0 {
         return;
     }
+
     let Some(reward) = data.exploration().group_link_rewards.get(row.reward_id) else {
         warn!(
             "group link bundle {}: no reward row {}",
@@ -258,6 +283,7 @@ fn pay_reward(
         );
         return;
     };
+
     if reward.drop_id.0 == 0 {
         return;
     }
@@ -272,6 +298,7 @@ fn pay_reward(
             return;
         }
     };
+
     if let Err(code) = item::check_grant(world, owner, &items, reason) {
         warn!(
             "group link bundle {} reward refused by the bag ({code:?})",
@@ -279,22 +306,14 @@ fn pay_reward(
         );
         if let Some(uid) = uid_of(world, owner) {
             let hint_group = row.hint_group;
-            request(
-                world,
-                DropBundleReward {
-                    uid,
-                    items,
-                    hint_group,
-                    reason,
-                },
-            );
+            request(world, DropBundleReward { uid, items, hint_group, reason });
         }
         return;
     }
     item::grant(world, owner, &items, reason);
 }
 
-/// Official `getActivityBundleReason` of the open activity: Lantern Rite's own, else the default.
+/// The reward reason of the open activity: Lantern Rite's own, else the default.
 fn bundle_reason(
     world: &World,
     owner: Entity,
@@ -313,16 +332,19 @@ fn bundle_reason(
     ActionReason::limited(reason_type, drop_item_limit(data, activity_id))
 }
 
-/// Official `getDropItemLimitTypeByActivityId`.
+/// The item limit type that bounds the activity's drops.
 fn drop_item_limit(data: &ResourcePack, activity_id: u32) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity_id);
+
     row.map_or(ItemLimitType::NONE, |row| {
         tables.item_limits.drop_limit(&row.activity_type)
     })
 }
 
-/// Official `updateBundleMarkShowState`, which answers 0 even for a bundle it does not hold.
+/// Shows or hides a bundle's map mark.
+///
+/// A bundle that is not held is left alone and the call still succeeds.
 pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: bool) {
     let Some(mut bundle) = held(world, owner, bundle_id) else {
         debug!("group link bundle {bundle_id} is not registered, mark left");
@@ -336,6 +358,7 @@ pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: b
     update(world, owner, |links| {
         links.bundles.insert(bundle_id, bundle);
     });
+
     let mark = GroupLinkMarkUpdateNotify {
         bundle: Some(bundle_info(world, bundle_id, &bundle)),
         ..GroupLinkMarkUpdateNotify::default()
@@ -343,7 +366,7 @@ pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: b
     broadcast(world, mark);
 }
 
-/// Official `unregisterGroupBundleByActivity`: the bundles registered under that schedule.
+/// Unregisters the bundles registered under that activity's schedule.
 pub fn unregister_by_activity(
     world: &mut World,
     owner: Entity,
@@ -361,7 +384,7 @@ pub fn unregister_by_activity(
     }
 }
 
-/// Official `onActivitySettle`.
+/// Drops the settled schedule's bundles and its finished set.
 pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, schedule_id: u32) {
     let links = records(world, owner);
     let settled = links.bundles.iter().filter(|(_, bundle)| {
@@ -380,16 +403,19 @@ pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, s
     }
 }
 
-/// Official `onGMClearAll`.
+/// Unregisters every bundle and wipes the record.
 pub fn clear(world: &mut World, owner: Entity) {
     let ids: Vec<u32> = records(world, owner).bundles.into_keys().collect();
     for bundle_id in ids {
         unregister(world, owner, bundle_id, true);
     }
+
     update(world, owner, |links| *links = GroupLinks::default());
 }
 
-/// Official `initAllGroupBundle`, in the owner's own world only and skipped on a relogin.
+/// Drops bundles whose row or activity is gone and asks for the rest's groups.
+///
+/// Runs in the owner's own world only and is skipped on a relogin.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if uid_of(world, player) != Some(world.resource::<WorldOwner>().uid) {
         return;
@@ -397,6 +423,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     if (reads(world).is_relogin)(world, player) {
         return;
     }
+
     let held = records(world, player);
     let data = data(world);
     let tables = data.exploration();
@@ -415,24 +442,26 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
             }
         }
     }
+
     kept.finished
         .retain(|&activity_id, finished| open(activity_id, finished.schedule_id));
 
     if kept != held {
         world.entity_mut(player).insert(kept);
     }
+
     for row in rows {
         ask_groups(world, player, row);
     }
 }
 
-/// Official `notifyAllData`.
+/// Sends the owner's bundles to the player.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let notify = world_notify(world, player);
     send_to(world, player, notify);
 }
 
-/// Official `sendGroupLinkBundleNotify`, for the seam to send whoever enters `owner`'s world.
+/// Every bundle of `owner`, for the seam to send whoever enters their world.
 pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify {
     let links = records(world, owner);
     let bundles = links.bundles.iter();
@@ -445,12 +474,15 @@ pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify {
     }
 }
 
-/// Official `fillGroupLinkBundle`; a hint group without a place leaves the bundle empty.
+/// The bundle's client info.
+///
+/// A hint group without a place leaves it empty.
 fn bundle_info(world: &World, bundle_id: u32, bundle: &LinkedBundle) -> GroupLinkBundle {
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {
         return GroupLinkBundle::default();
     };
+
     let Some((scene_id, pos)) = (reads(world).group_place)(world, row.hint_group) else {
         return GroupLinkBundle::default();
     };
@@ -458,12 +490,7 @@ fn bundle_info(world: &World, bundle_id: u32, bundle: &LinkedBundle) -> GroupLin
     GroupLinkBundle {
         bundle_id,
         radius: row.hint_radius,
-        center: Some(Vector {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-            ..Vector::default()
-        }),
+        center: Some(Vector { x: pos.x, y: pos.y, z: pos.z, ..Vector::default() }),
         is_activated: bundle.activated,
         is_show_mark: bundle.show_mark,
         scene_id: scene_id.0,
@@ -471,7 +498,7 @@ fn bundle_info(world: &World, bundle_id: u32, bundle: &LinkedBundle) -> GroupLin
     }
 }
 
-/// Official `registerGroups` of the bundle's groups at its revise level.
+/// Asks for the bundle's groups to load at its revise level.
 fn ask_groups(world: &mut World, owner: Entity, row: &GroupLinksBundleRow) {
     let Some(uid) = uid_of(world, owner) else {
         return;
@@ -484,7 +511,7 @@ fn ask_groups(world: &mut World, owner: Entity, row: &GroupLinksBundleRow) {
     request(world, register);
 }
 
-/// Official `notifyPlayerWorldAndSelf`; the record only lives in the owner's own world.
+/// Sends to every player in the world.
 fn broadcast<M: Command>(world: &mut World, message: M) {
     send(world, Recipient::World { except: None }, message);
 }
@@ -549,6 +576,7 @@ mod tests {
         let player = harness.player;
         let registered = register(&mut harness.world, player, bundle_id, GROUP_LINK_ACTIVITY);
         harness.settle();
+
         registered
     }
 
@@ -721,10 +749,7 @@ mod tests {
 
         assert!(finished(&harness, GROUP_LINK_ACTIVITY));
         assert!(!finished(&harness, GROUP_LINK_ACTIVITY + 1));
-        let announced = GroupBundleFinished {
-            uid: UID,
-            bundle_id: LINK_BUNDLE,
-        };
+        let announced = GroupBundleFinished { uid: UID, bundle_id: LINK_BUNDLE };
         assert_eq!(harness.events_of::<GroupBundleFinished>(), [announced]);
     }
 
@@ -741,10 +766,7 @@ mod tests {
         assert_eq!(harness.count(GEM), 99_990);
         let dropped = DropBundleReward {
             uid: UID,
-            items: vec![ItemCount {
-                item: GEM,
-                count: LINK_BUNDLE_GEMS,
-            }],
+            items: vec![ItemCount { item: GEM, count: LINK_BUNDLE_GEMS }],
             hint_group: LINK_GROUP,
             reason: ActionReason::limited(
                 ActionReasonType::GROUP_LINK_BUNDLE_FINISH,
@@ -760,10 +782,7 @@ mod tests {
         let mut harness = Harness::new();
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
-        let counted = [ItemCount {
-            item: GEM,
-            count: 1,
-        }];
+        let counted = [ItemCount { item: GEM, count: 1 }];
         item::count_output(&mut harness.world, player, &counted, GROUP_LINK_DROP_LIMIT);
         let before = harness.count(GEM);
 
@@ -910,15 +929,9 @@ mod tests {
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
         let mut links = held(&harness);
-        let closed = LinkedBundle {
-            activity_id: 7,
-            ..links.bundles[&LINK_BUNDLE]
-        };
+        let closed = LinkedBundle { activity_id: 7, ..links.bundles[&LINK_BUNDLE] };
         links.bundles.insert(UNPAID_BUNDLE, closed);
-        let finished = FinishedBundles {
-            schedule_id: 1,
-            bundles: BTreeSet::from([1]),
-        };
+        let finished = FinishedBundles { schedule_id: 1, bundles: BTreeSet::from([1]) };
         links.finished.insert(7, finished);
         harness.world.entity_mut(player).insert(links);
         let asked = harness.intents_of::<GroupRequest>().len();
@@ -954,10 +967,7 @@ mod tests {
         register_open(&mut harness, LINK_BUNDLE);
         let player = harness.player;
         let mut links = held(&harness);
-        let closed = LinkedBundle {
-            activity_id: 7,
-            ..links.bundles[&LINK_BUNDLE]
-        };
+        let closed = LinkedBundle { activity_id: 7, ..links.bundles[&LINK_BUNDLE] };
         links.bundles.insert(UNPAID_BUNDLE, closed);
         harness.world.entity_mut(player).insert(links.clone());
         harness.world.resource_mut::<GroupLinkReads>().is_relogin = |_, _| true;

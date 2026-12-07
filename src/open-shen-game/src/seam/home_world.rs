@@ -62,6 +62,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(layout_saved);
     r.on_event(plant_gathered);
     r.on_event(make_slots_changed);
+
     r.on_request(on_update_arrangement);
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
@@ -72,10 +73,13 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_scene_init_finish);
     r.on_request(on_goods_list);
     r.on_request(on_buy_goods);
+
     r.on_notify(on_create_blueprint);
     r.on_notify(on_preview_blueprint);
     r.on_notify(on_make_help);
+
     r.on_player(PlayerPhase::Leaving, owner_leaving_home);
+
     r.on_event(companion_costume_changed);
 }
 
@@ -85,7 +89,7 @@ fn retcode(result: Result<(), Rejected>) -> i32 {
         .map_or(Retcode::SUCC.0, |Rejected(code)| code.0)
 }
 
-/// 052 answers with the types crate's retcode, the player side with the protocol's.
+/// World-home answers with the types crate's retcode, the player side with the protocol's.
 fn home_refusal(code: open_shen_types::Retcode) -> Rejected {
     Rejected(Retcode(code.0))
 }
@@ -99,14 +103,18 @@ fn lines(pairs: &[(ItemId, u32)]) -> Vec<ItemCount> {
 #[derive(Component)]
 struct EntryNotified;
 
-/// Official `Home::notifyAllDataToPlayer` from `playerEnter`; a scene jump resends the basic info.
+/// Tells a player the home's data on their first scene entry.
+///
+/// A scene jump resends the basic info.
 fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     if home_root(world).is_none() {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if world.get::<EntryNotified>(player).is_some() {
         // The 7.2 client asks for the new scene's arrangement only on this notify.
         notify_basic_info(world, Recipient::Player(event.uid));
@@ -114,44 +122,52 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     }
 
     world.entity_mut(player).insert(EntryNotified);
+
     let own = event.uid == world.resource::<WorldOwner>().uid;
     if own {
         sync_owner_facts(world, player);
     }
+
     notify_basic_info(world, Recipient::Player(event.uid));
     let comfort = comfort::info_notify(world);
     send(world, Recipient::Player(event.uid), comfort);
+
     if own {
         watchers::self_home_entered(world, player);
     }
 }
 
-/// Official `Home::onOwnerPlayerLeave`'s kept realm map, before extraction drops the player.
+/// Snapshots the owner's realm map before extraction drops the player.
 fn owner_leaving_home(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldOwner>().uid;
     let is_owner = world.get::<PlayerUid>(player) == Some(&PlayerUid(owner));
     if !is_owner || home_root(world).is_none() {
         return;
     }
+
     let marks = current_mark_points(world).unwrap_or_default();
     snapshot::on_owner_left(world, player, marks);
 }
 
-/// Official `onAvatarCosumeChangeEvent`: a placed companion's, with its player in a home world.
+/// A placed companion's costume change, with its player in a home world.
 fn companion_costume_changed(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::CostumeChanged { guid } = event.kind else {
         return;
     };
+
     if home_root(world).is_none() {
         return;
     }
+
     let player = event.player;
     let Some(avatar) = avatar::by_guid(world, player, guid) else {
         return;
     };
+
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return;
     };
+
     let snapshot = world.get::<HomeSnapshot>(player);
     if !snapshot.is_some_and(|snapshot| snapshot.deployed.contains(&avatar_id)) {
         return;
@@ -167,7 +183,7 @@ fn companion_costume_changed(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `updateAllHomeAvatarCostumeInfo`: the current module's companions dressed as worn.
+/// Dresses the current module's companions in what the player wears.
 fn dress_companions(world: &mut World, player: Entity) {
     let Some(module) = current_module(world) else {
         return;
@@ -177,7 +193,9 @@ fn dress_companions(world: &mut World, player: Entity) {
     open_shen_world_home::module::dress_companions(world, &worn);
 }
 
-/// Each avatar's worn costume, 0 for none; avatars `player` lacks are left out, as official.
+/// Each avatar's worn costume, 0 for none.
+///
+/// Avatars `player` lacks are left out.
 fn worn_costumes(
     world: &World,
     player: Entity,
@@ -196,42 +214,47 @@ fn worn_costumes(
     worn
 }
 
-/// Official `onEnterSelfHomeScene`: the owner's every entry grants what the scene still owes.
+/// The owner's every entry grants what the scene still owes.
 fn owner_entered_scene(world: &mut World, event: &EnteredScene) {
     if home_root(world).is_none() || event.uid != world.resource::<WorldOwner>().uid {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(module) = current_module(world).map(|module| module.module_id) else {
         return;
     };
     grant_default_furniture(world, player, module, event.scene_id);
 }
 
-/// Official `onHomeLevelChange`: newly unlocked blocks of every scene the owner entered.
+/// Newly unlocked blocks of every scene the owner entered.
 fn level_unlocked_blocks(world: &mut World, event: &HomeLevelChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.owner) else {
         return;
     };
     let entered: Vec<_> = unlocks(world, player).scenes.into_keys().collect();
+
     for (module, scene) in entered {
         grant_default_furniture(world, player, module.0, scene);
     }
 }
 
-/// 052's `default_grant` for one scene of the owner's home, recorded on 075's side.
+/// Grants the default furniture one scene of the owner's home still owes, and records it.
 fn grant_default_furniture(world: &mut World, player: Entity, module_id: u32, scene_id: SceneId) {
     let module = HomeModuleId(module_id);
     let Some(root) = home_root(world) else {
         return;
     };
+
     let modules = world.get::<HomeModules>(root);
     let scenes = modules.and_then(|modules| modules.modules.get(&module_id));
     let Some(scene) = scenes.and_then(|module| module.scenes.get(&scene_id)) else {
         return;
     };
+
     let granted = unlocks(world, player).scenes.remove(&(module, scene_id));
     let grant = default_grant(scene, granted.as_ref());
     if granted.is_some() && grant.blocks.is_empty() {
@@ -244,18 +267,19 @@ fn grant_default_furniture(world: &mut World, player: Entity, module_id: u32, sc
     unlock::record_granted(world, player, module, scene_id, &grant.blocks);
 }
 
-/// Official `triggerEnterSceneEvent`: each entry into any home's room, a friend's included.
+/// Each entry into any home's room, a friend's included.
 fn entered_home_room(world: &mut World, event: &EnteredScene) {
     if event.kind != SceneKind::HomeRoom {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
     watchers::home_room_entered(world, player);
 }
 
-/// Official `triggerHomeFieldGather` on the harvester, the owner since guests cannot pick crops.
+/// Credits the harvester, who is the owner since guests cannot pick crops.
 fn plant_gathered(world: &mut World, event: &HomePlantGathered) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -263,13 +287,13 @@ fn plant_gathered(world: &mut World, event: &HomePlantGathered) {
     watchers::plant_gathered(world, player, event.furniture_id, event.home_gather_id);
 }
 
-/// Official `onFurnitureMakeHelpReq`: the helper reads the owner's slots off this home's root.
+/// The helper reads the owner's slots off this home's root.
 fn on_make_help(world: &mut World, ctx: &HandlerCtx, _: FurnitureMakeHelpReq) {
     let root = home_root(world);
     make::help_owner(world, ctx, root);
 }
 
-/// Official `syncHomeCompData`: the owner's slots copied onto its home for a visitor's help.
+/// Copies the owner's slots onto its home for a visitor's help.
 fn make_slots_changed(world: &mut World, event: &MakeSlotsChanged) {
     let Some(root) = home_root(world) else {
         return;
@@ -280,7 +304,7 @@ fn make_slots_changed(world: &mut World, event: &MakeSlotsChanged) {
     make::store_copy(world, root, event.slots.clone());
 }
 
-/// Emitted after 052 applied a save or a realm change, so it queues behind 052's facts.
+/// Emitted after world-home applied a save or a realm change, so it queues behind its facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct LayoutSaved {
     uid: Uid,
@@ -296,13 +320,13 @@ fn layout_saved(world: &mut World, event: &LayoutSaved) {
     snapshot::on_layout(world, player, event.change.clone());
 }
 
-/// Official `Home::onOwnerPlayerEnter`; the owner's facts win over the home's copies.
+/// The owner's facts win over the home's copies.
 fn sync_owner_facts(world: &mut World, player: Entity) {
     basic::open_state::set(world, player, open_shen_feature_home::OPEN_STATE, 1);
     let facts = owner_facts(world, player);
     apply_owner_facts(world, &facts);
 
-    // A home saved before the copy existed gets it here; official copies only on a craft change.
+    // A home saved before the copy existed gets it here, not only on a craft change.
     let slots = make::making(world, player).slots;
     if let Some(root) = home_root(world) {
         make::store_copy(world, root, slots);
@@ -325,10 +349,9 @@ pub(crate) struct OwnerFacts {
 pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
     let unlock = unlocks(world, player);
     let snapshot = HomeSnapshot::of(world, player);
-    let level = (snapshot.trust_level > 0).then_some(HomeLevel {
-        level: snapshot.trust_level,
-        exp: snapshot.exp,
-    });
+    let level = (snapshot.trust_level > 0)
+        .then_some(HomeLevel { level: snapshot.trust_level, exp: snapshot.exp });
+
     OwnerFacts {
         module: snapshot
             .cur_module
@@ -346,7 +369,9 @@ pub(crate) fn owner_facts(world: &World, player: Entity) -> OwnerFacts {
     }
 }
 
-/// A home with no realm yet takes the owner's at the owner's trust rank, from its default save.
+/// Copies the owner's facts onto the home.
+///
+/// A home with no realm yet takes the owner's, at the owner's trust rank.
 pub(crate) fn apply_owner_facts(world: &mut World, facts: &OwnerFacts) {
     let Some(root) = home_root(world) else {
         return;
@@ -362,10 +387,10 @@ pub(crate) fn apply_owner_facts(world: &mut World, facts: &OwnerFacts) {
         return;
     }
 
-    // A home with no realm yet starts from the owner's copy of its realm.
     let Some(module) = facts.module else {
         return;
     };
+
     if let Some(level) = facts.level {
         world.entity_mut(root).insert(level);
     }
@@ -378,7 +403,7 @@ fn current_room(world: &World) -> Option<SceneId> {
     current_module(world).map(|module| module.room_scene)
 }
 
-/// The owner's player side as 052's `validate` reads it.
+/// The owner's player side as world-home's `validate` reads it.
 fn layout_facts(
     world: &World,
     player: Entity,
@@ -391,6 +416,7 @@ fn layout_facts(
         Some(module) => furniture_needed(data.home(), module, proposed, &entered),
         None => Default::default(),
     };
+
     let owned = needed
         .into_keys()
         .map(|id| (id, item::count(world, player, id)));
@@ -408,14 +434,15 @@ fn layout_facts(
     }
 }
 
-/// 075's entered scenes of `module`, with their granted blocks.
+/// Feature-home's entered scenes of `module`, with their granted blocks.
 fn entered_scenes(world: &World, player: Entity, module: u32) -> BTreeMap<SceneId, BTreeSet<u32>> {
     let scenes = unlocks(world, player).scenes.into_iter();
     let ours = scenes.filter(|((entered, _), _)| entered.0 == module);
+
     ours.map(|((_, scene), blocks)| (scene, blocks)).collect()
 }
 
-/// `HomeUpdateArrangementInfoReq` as a transaction: 052's check with 075's facts, then apply.
+/// `HomeUpdateArrangementInfoReq` as a transaction: world-home's check, the player's facts, apply.
 pub(crate) fn update_arrangement(
     world: &mut World,
     player: Entity,
@@ -432,6 +459,7 @@ pub(crate) fn update_arrangement(
         check_update(world, uid, &proposed, &facts).map_err(home_refusal)?;
         Ok(proposed)
     };
+
     transact(world, check, |world, proposed| {
         let suites = suite_ids(&proposed);
         if let Err(error) = arrangement::apply(world, proposed) {
@@ -446,7 +474,7 @@ pub(crate) fn update_arrangement(
     })
 }
 
-/// Official `updateArrangementFurnitureSuite` reads every suite of the request's blocks.
+/// Every suite of the request's blocks.
 fn suite_ids(proposed: &SceneArrangement) -> Vec<u32> {
     let suites = proposed.blocks.values().flat_map(|block| &block.suites);
     suites.map(|suite| suite.suite_id).collect()
@@ -464,6 +492,7 @@ fn on_update_arrangement(
     if result.is_ok() && current_room(world) != room {
         notify_basic_info(world, Recipient::World { except: None });
     }
+
     HomeUpdateArrangementInfoRsp {
         retcode: retcode(result),
         ..HomeUpdateArrangementInfoRsp::default()
@@ -480,13 +509,7 @@ fn on_change_module(
         dress_companions(world, ctx.player);
         summon::clear_all(world);
         let change = LayoutChange::ModuleChanged;
-        emit(
-            world,
-            LayoutSaved {
-                uid: ctx.uid,
-                change,
-            },
-        );
+        emit(world, LayoutSaved { uid: ctx.uid, change });
     }
 
     HomeChangeModuleRsp {
@@ -498,7 +521,7 @@ fn on_change_module(
     }
 }
 
-/// `HomePlantSeedReq` as a transaction: 052's field check, the seeds as the player's cost.
+/// `HomePlantSeedReq` as a transaction: world-home's field check, the seeds as the player's cost.
 fn on_plant_seed(world: &mut World, ctx: &HandlerCtx, req: HomePlantSeedReq) -> HomePlantSeedRsp {
     let seeds: Vec<ItemId> = req.seed_id_list.iter().copied().map(ItemId).collect();
     let field_guid = req.field_guid;
@@ -510,19 +533,21 @@ fn on_plant_seed(world: &mut World, ctx: &HandlerCtx, req: HomePlantSeedReq) -> 
         let paid = item::check_cost(world, ctx.player, &cost, reason)?;
         Ok((plan, paid))
     };
+
     let result = transact(world, check, |world, (plan, paid)| {
         item::pay(world, paid);
         plant::apply_sow(world, &plan);
         notify_field(world, field_guid);
         watchers::plant_sown(world, ctx.player);
     });
+
     HomePlantSeedRsp {
         retcode: retcode(result),
         ..HomePlantSeedRsp::default()
     }
 }
 
-/// Official `onHomeEditCustomFurnitureReq`: 052's check, then its repair with the owner's items.
+/// Checks the edit, then repairs the furniture with the owner's items.
 fn on_edit_custom_furniture(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -543,7 +568,7 @@ fn on_edit_custom_furniture(
     }
 }
 
-/// Official `onHomeUpdatePictureFrameInfoReq`: the frame, then the picture against the owner.
+/// Updates the frame, then checks the picture against the owner.
 fn on_update_picture_frame(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -567,7 +592,6 @@ fn on_update_picture_frame(
     }
 }
 
-/// Official `onHomeUpdateFishFarmingInfoReq`.
 fn on_update_fish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -586,7 +610,7 @@ fn on_update_fish(
     }
 }
 
-/// 052's check, then its fish against the owner's bag.
+/// The pond check, then its fish against the owner's bag.
 fn check_fish(
     world: &World,
     ctx: &HandlerCtx,
@@ -594,10 +618,10 @@ fn check_fish(
 ) -> Result<fish::FishPlan, Rejected> {
     let plan = fish::check_update(world, ctx.uid, info).map_err(home_refusal)?;
     require_fish(world, ctx.player, &plan.needed)?;
+
     Ok(plan)
 }
 
-/// Official `onHomeUpdateScenePointFishFarmingInfoReq`.
 fn on_update_scene_point_fish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -623,6 +647,7 @@ fn check_point_fish(
 ) -> Result<fish::PointFishPlan, Rejected> {
     let plan = fish::check_point_update(world, ctx.player, ctx.uid, info).map_err(home_refusal)?;
     require_fish(world, ctx.player, &plan.needed)?;
+
     Ok(plan)
 }
 
@@ -636,10 +661,11 @@ fn require_fish(
     if needed.any(|(&id, &count)| item::count(world, player, id) < count) {
         return Err(Rejected(Retcode::HOME_FISH_COUNT_NOT_ENOUGH));
     }
+
     Ok(())
 }
 
-/// Official `notifyHomeDataAftereSceneInitFinish`: the owner's reward events, then 052's part.
+/// The owner's reward events, then world-home's part.
 fn on_scene_init_finish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -651,12 +677,15 @@ fn on_scene_init_finish(
             ..HomeSceneInitFinishRsp::default()
         };
     }
+
     if world.resource::<WorldOwner>().uid == ctx.uid {
         dress_companions(world, ctx.player);
         companion::notify_event_data(world, ctx.player);
     }
+
     notify_after_init(world, ctx.uid);
     blueprint::notify_info(world, ctx.player);
+
     HomeSceneInitFinishRsp::default()
 }
 
@@ -665,7 +694,7 @@ fn on_create_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomeCreateBluep
     blueprint::on_create(world, ctx, req, &home);
 }
 
-/// Official reads a create's realm off the home, so the owner may be elsewhere.
+/// A create's realm is read off the home, so the owner may be elsewhere.
 fn create_home(world: &World) -> CreateHome {
     let module = current_module(world);
     CreateHome {
@@ -679,7 +708,7 @@ fn on_preview_blueprint(world: &mut World, ctx: &HandlerCtx, req: HomePreviewBlu
     blueprint::preview(world, ctx, req, &home);
 }
 
-/// 052's part of official `onPreviewBlueprintReq`: edit mode, the realm and its open blocks.
+/// World-home's part of a preview: edit mode, the realm and its open blocks.
 fn preview_home(world: &World, player: Entity) -> PreviewHome {
     let root = home_root(world);
     let state = root.and_then(|root| world.get::<EditState>(root));
@@ -713,6 +742,7 @@ fn on_goods_list(
             ..HomeLimitedShopGoodsListRsp::default()
         };
     }
+
     HomeLimitedShopGoodsListRsp {
         shop: Some(HomeLimitedShop {
             goods_list: shop::goods_infos(world),
@@ -722,7 +752,7 @@ fn on_goods_list(
     }
 }
 
-/// Official `buyGoods`: 052's check, the buyer's cost and bag, then pay, count, grant, watcher.
+/// Checks the buy, then pays, counts, grants and reports to the watcher.
 pub(crate) fn buy(
     world: &mut World,
     player: Entity,
@@ -747,6 +777,7 @@ pub(crate) fn buy(
         )?;
         Ok((plan, paid))
     };
+
     transact(world, check, |world, (plan, paid): (BuyPlan, _)| {
         item::pay(world, paid);
         shop::apply_buy(world, uid, &plan);
@@ -762,7 +793,7 @@ pub(crate) fn buy(
     })
 }
 
-/// Official `HomeLimitedShopBuyWatcher`: only buys in another player's home count.
+/// Only buys in another player's home count.
 fn bought_elsewhere(_: &WatcherConfig, &(buyer, home, count): &(Uid, Uid, u32)) -> Option<Step> {
     (buyer != home).then_some(Step::Add(count))
 }
@@ -779,6 +810,7 @@ fn on_buy_goods(
         .iter()
         .find(|line| line.goods_id == goods)
         .cloned();
+
     HomeLimitedShopBuyGoodsRsp {
         goods_list,
         goods: bought,
@@ -836,6 +868,7 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -847,34 +880,36 @@ mod tests {
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+
         let djinn = ConstValueRow {
             name: "CONST_VALUE_HOME_WEEKEND_DJINN_PARAM".to_owned(),
             value: ["77015005", "360000", "14400", "446400"]
                 .map(str::to_owned)
                 .into(),
         };
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("constants", vec![djinn]).unwrap(),
             materials: Table::from_rows("materials", vec![material(COST), material(WARES)])
                 .unwrap(),
             ..ItemTables::default()
         });
+
         let goods = HomeLimitShopRow {
             goods_id: GOODS,
             item_id: WARES,
             pool_id: 1,
             weight: 1,
             buy_limit: BUY_LIMIT,
-            cost_items: vec![ItemCount {
-                item: COST,
-                count: PRICE,
-            }],
+            cost_items: vec![ItemCount { item: COST, count: PRICE }],
             cond: Vec::new(),
         };
+
         pack.set_home(HomeTables {
             limit_shop: Table::from_rows("limit shop", vec![goods]).unwrap(),
             ..HomeTables::default()
         });
+
         pack
     }
 
@@ -888,6 +923,7 @@ mod tests {
             data: Arc::new(pack),
             now,
         };
+
         let mut world = registry.new_world(&init, &|_| {}).world;
         let restored = players.iter().map(|&uid| {
             let role = if uid == OWNER {
@@ -900,7 +936,9 @@ mod tests {
                 .restore_player(&mut world, uid, &envelope, role)
                 .unwrap()
         });
+
         let players = restored.collect();
+
         (world, players)
     }
 
@@ -937,6 +975,7 @@ mod tests {
         let count = |is: fn(&Outbound) -> bool| sent.iter().filter(|out| is(out)).count();
         let basic = count(|out| HomeBasicInfoNotify::try_from(out.packet.clone()).is_ok());
         let comfort = count(|out| HomeComfortInfoNotify::try_from(out.packet.clone()).is_ok());
+
         (basic, comfort)
     }
 
@@ -947,6 +986,7 @@ mod tests {
             bgms: BTreeSet::from([101, 102]),
             ..HomeUnlock::default()
         };
+
         world.entity_mut(players[0]).insert(unlock);
 
         let facts = layout_facts(&world, players[0], &SceneArrangement::default());
@@ -978,6 +1018,7 @@ mod tests {
             nickname: "Traveler".to_owned(),
             ..Profile::default()
         };
+
         world.entity_mut(players[0]).insert(profile);
 
         entered_home_scene(&mut world, &entered(OWNER));
@@ -1004,11 +1045,13 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, players) = home(pack, MONDAY, &[OWNER]);
         let first = HomeUnlock {
             first_module: Some(HomeModuleId(1)),
             ..HomeUnlock::default()
         };
+
         world.entity_mut(players[0]).insert(first);
 
         entered_home_scene(&mut world, &entered(OWNER));
@@ -1024,12 +1067,14 @@ mod tests {
             first_module: Some(HomeModuleId(1)),
             ..HomeUnlock::default()
         };
+
         let snapshot = HomeSnapshot {
             cur_module: Some(HomeModuleId(3)),
             trust_level: 4,
             exp: 120,
             ..HomeSnapshot::default()
         };
+
         world.entity_mut(players[0]).insert((first, snapshot));
 
         let facts = owner_facts(&world, players[0]);
@@ -1043,6 +1088,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, _) = home(pack, MONDAY, &[]);
         let facts = OwnerFacts {
             module: Some(2),
@@ -1071,6 +1117,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, _) = home(pack, MONDAY, &[]);
         choose_first_module(&mut world, 1).unwrap();
         let facts = OwnerFacts {
@@ -1112,6 +1159,7 @@ mod tests {
             params: ["", "", "", "", ""].map(Box::from),
             progress: 10,
         };
+
         let id = WatcherId::new(WatcherKind::Achievement, 1);
         add(&mut world, guest, id, &config);
         add(&mut world, players[0], id, &config);
@@ -1130,7 +1178,9 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return None;
         };
+
         let dir = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+
         Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
     }
 
@@ -1148,6 +1198,7 @@ mod tests {
         open_shen_world_home::module::choose_first_module(&mut world, 1).unwrap();
         open_shen_world_home::edit::change_edit_mode(&mut world, OWNER, true).unwrap();
         open_shen_world_home::edit::enter_finish(&mut world, OWNER).unwrap();
+
         (world, players[0])
     }
 
@@ -1161,6 +1212,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, owner) = editing_home(pack);
         let house = exterior(&world).main_house.unwrap().furniture_id;
 
@@ -1175,6 +1227,7 @@ mod tests {
         let Some(pack) = real_pack() else {
             return;
         };
+
         let (mut world, owner) = editing_home(pack);
         owner_entered_scene(&mut world, &entered(OWNER));
         let mut proposed = exterior(&world);
@@ -1203,8 +1256,10 @@ mod tests {
             let marked = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
             let marked =
                 marked.filter(|out| HomeMarkPointNotify::try_from(out.packet.clone()).is_ok());
+
             marked.count()
         };
+
         assert_eq!((marks(&refused_sent), marks(&applied_sent)), (0, 1));
     }
 
@@ -1215,6 +1270,7 @@ mod tests {
             mark_point_data_list: vec![HomeMarkPointSceneData::default()],
             ..HomeMarkPointNotify::default()
         };
+
         snapshot::on_owner_left(&mut world, players[0], stale.clone());
         world.resource_mut::<Outbox>().take();
 
@@ -1228,8 +1284,10 @@ mod tests {
             let sent = sent.iter().filter(|out| out.to == Recipient::Player(OWNER));
             let sent =
                 sent.filter_map(|out| HomeMarkPointNotify::try_from(out.packet.clone()).ok());
+
             sent.collect::<Vec<_>>()
         };
+
         assert!(guest_left.is_empty());
         assert_eq!(kept_after_guest, stale);
         assert_eq!(marks(&owner_left), [HomeMarkPointNotify::default()]);
@@ -1242,7 +1300,9 @@ mod tests {
     /// The fixture hero's `isDefaultUnlock` costume.
     const HERO_COSTUME: u32 = 290_101;
 
-    /// `player`'s hero wearing `HERO_COSTUME`, placed in its realm when `placed`; its change event.
+    /// `player`'s hero wearing `HERO_COSTUME`, placed in its realm when `placed`.
+    ///
+    /// Returns its change event.
     fn dressed_hero(world: &mut World, uid: Uid, player: Entity, placed: bool) -> PlayerEvent {
         let reason = ActionReasonType::ADD_AVATAR;
         obtain(world, player, AvatarId(HERO), reason, AddNotify::Skip);
@@ -1251,14 +1311,15 @@ mod tests {
             costume: Some(CostumeId(HERO_COSTUME)),
             ..AvatarFashion::default()
         };
+
         world.entity_mut(hero).insert(fashion);
         let deployed = if placed { vec![AvatarId(HERO)] } else { vec![] };
-        world.entity_mut(player).insert(HomeSnapshot {
-            deployed,
-            ..HomeSnapshot::default()
-        });
+        world
+            .entity_mut(player)
+            .insert(HomeSnapshot { deployed, ..HomeSnapshot::default() });
 
         let guid = world.get::<ObjectGuid>(hero).unwrap().0;
+
         PlayerEvent {
             uid,
             player,
@@ -1280,6 +1341,7 @@ mod tests {
             furniture_list: vec![mark],
             ..HomeMarkPointSceneData::default()
         };
+
         HomeMarkPointNotify {
             mark_point_data_list: vec![scene],
             ..HomeMarkPointNotify::default()

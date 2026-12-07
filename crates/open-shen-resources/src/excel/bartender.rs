@@ -19,7 +19,9 @@ const TASK_ORDER_EXCEL: &str = "ExcelBinOutput/BartenderTaskOrderExcelConfigData
 const LEVEL_EXCEL: &str = "ExcelBinOutput/BartenderLevelExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/BartenderMaterialUnlockConfigData.json";
 
-/// The only affix ordering official 3.4 accepts; any other leaves the affix out.
+/// The only affix ordering 3.4 accepts.
+///
+/// Any other leaves the affix out.
 const GREATER_OR_EQUAL: &str = "GreaterOrEqual";
 
 /// `BartenderCupType` in declaration order, the request's `cup_type`.
@@ -30,7 +32,9 @@ const CUP_TYPES: [&str; 4] = [
     "BARTENDER_CUP_BIG",
 ];
 
-/// `BartenderBasicExcelConfigData`; 7.2 scrambles the two counts, matched to 3.4's by value.
+/// `BartenderBasicExcelConfigData`.
+///
+/// 7.2 scrambles the two counts, matched to 3.4's by value.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BartenderBasicRow {
@@ -39,7 +43,7 @@ pub struct BartenderBasicRow {
     pub min_material_count: u32,
     #[serde(alias = "KKDKNNLIHIE")]
     pub max_material_count: u32,
-    /// The bar's room, an official 3.4 server column; 0 without it.
+    /// The bar's room, a 3.4 server column. 0 without it.
     pub scene_id: u32,
 }
 
@@ -69,7 +73,9 @@ impl Row for BartenderAffixRow {
     }
 }
 
-/// One `BartenderMaterial`; the excel pads the lists with empty ones.
+/// One `BartenderMaterial`.
+///
+/// The excel pads the lists with empty ones.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct BartenderMaterial {
@@ -77,7 +83,9 @@ pub struct BartenderMaterial {
     pub count: u32,
 }
 
-/// `BartenderFormulaExcelConfigData`; the 7.2 client's rows lack the two official 3.4 unlocks.
+/// `BartenderFormulaExcelConfigData`.
+///
+/// The 7.2 client's rows lack the two 3.4 unlocks.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BartenderFormulaRow {
@@ -98,21 +106,25 @@ impl Row for BartenderFormulaRow {
     }
 }
 
-/// `BartenderOrderExcelConfigData`; `affix_id` is padded with 0.
+/// `BartenderOrderExcelConfigData`.
+///
+/// `affix_id` is padded with 0.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BartenderOrderRow {
     pub id: u32,
     pub formula_id: u32,
     pub affix_id: Vec<u32>,
-    /// A `BartenderCupType` name; absent is `BARTENDER_CUP_NONE`, any cup.
+    /// A `BartenderCupType` name. Absent is `BARTENDER_CUP_NONE`, any cup.
     pub cup_type: String,
     /// What the order adds to a level's score.
     pub score: u32,
 }
 
 impl BartenderOrderRow {
-    /// Official `isOrderCupTypeMeet`: no cup takes any; an unknown name takes none.
+    /// No cup takes any.
+    ///
+    /// An unknown name takes none.
     pub fn takes_cup(&self, cup_type: u32) -> bool {
         if self.cup_type.is_empty() || self.cup_type == CUP_TYPES[0] {
             return true;
@@ -180,7 +192,9 @@ impl Row for BartenderTaskOrderRow {
     }
 }
 
-/// `BartenderMaterialUnlockConfigData`; its ids are the client's `BARTENDER_ITEM` display items.
+/// `BartenderMaterialUnlockConfigData`.
+///
+/// Its ids are the client's `BARTENDER_ITEM` display items.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BartenderMaterialRow {
@@ -198,7 +212,7 @@ impl Row for BartenderMaterialRow {
 /// A drink's materials, item id to count.
 pub type BartenderMix = BTreeMap<u32, u32>;
 
-/// Official `ActivityBartenderExcelConfigMgr`'s rewritten maps, built on first use.
+/// The rewritten maps, built on first use.
 #[derive(Debug, Default)]
 struct MixIndex {
     /// Formula id then its affixes, ascending.
@@ -249,7 +263,7 @@ impl BartenderTables {
         ]
     }
 
-    /// Official `min_material_count` and `max_material_count`, the last basic row's.
+    /// The last basic row's minimum and maximum material counts.
     pub fn material_counts(&self) -> (u32, u32) {
         let basic = self.basics.iter().last();
 
@@ -258,12 +272,12 @@ impl BartenderTables {
         })
     }
 
-    /// Official `isBartenderMaterial`.
+    /// Whether the item is a bartender material.
     pub fn is_material(&self, item_id: u32) -> bool {
         self.materials.contains(item_id)
     }
 
-    /// Official `bartender_material_to_formula_affix_map`, else the default fail formula alone.
+    /// The affix formula of the mix, else the default fail formula alone.
     pub fn formula_of(&self, mix: &BartenderMix) -> Vec<u32> {
         let index = self.index();
         if let Some(formula) = index.formula_of.get(mix) {
@@ -273,16 +287,18 @@ impl BartenderTables {
         index.default_fail.into_iter().collect()
     }
 
-    /// Official `chooseMeetOrderFromOrderVec`: the first listed order the drink and cup meet.
+    /// The first listed order the drink and cup meet.
     pub fn meet_order(&self, order_ids: &[u32], formula_affixes: &[u32], cup_type: u32) -> u32 {
         let Some(met) = self.index().orders_of.get(formula_affixes) else {
             return 0;
         };
+
         let takes_cup = |id: u32| {
             self.orders
                 .get(id)
                 .is_some_and(|row| row.takes_cup(cup_type))
         };
+
         let mut listed = order_ids.iter().copied();
 
         listed
@@ -290,14 +306,14 @@ impl BartenderTables {
             .unwrap_or(0)
     }
 
-    /// Official `default_unlock_formula_set`, ascending.
+    /// Formulas unlocked by default, ascending.
     pub fn default_unlocks(&self) -> Vec<u32> {
         let rows = self.formulas.iter().filter(|row| row.is_default_unlock);
 
         rows.map(|row| row.id).collect()
     }
 
-    /// Official `quest_to_unlock_formual_map`: the formulas a quest unlocks, ascending.
+    /// The formulas a quest unlocks, ascending.
     pub fn quest_unlocks(&self, quest_id: u32) -> Vec<u32> {
         if quest_id == 0 {
             return Vec::new();
@@ -310,7 +326,7 @@ impl BartenderTables {
         rows.map(|row| row.id).collect()
     }
 
-    /// Official `default_fail_formula_id`: the formula row with no materials.
+    /// The formula row with no materials.
     pub fn default_fail_formula(&self) -> Option<u32> {
         self.index().default_fail
     }
@@ -319,7 +335,7 @@ impl BartenderTables {
         self.index.get_or_init(|| self.build_index())
     }
 
-    /// Official `rewriteBartenderFormulaExcelConfig` and `rewriteBartenderOrderExcelConfig`.
+    /// Indexes the formula and order rows.
     fn build_index(&self) -> MixIndex {
         let (min_count, max_count) = self.material_counts();
         let mut index = MixIndex::default();
@@ -330,6 +346,7 @@ impl BartenderTables {
                 index.default_fail.get_or_insert(formula.id);
                 continue;
             }
+
             if total < min_count || total > max_count {
                 warn!(
                     "bartender formula {}: {total} materials, outside the limits",
@@ -345,6 +362,7 @@ impl BartenderTables {
                 .formula_of
                 .entry(mix.clone())
                 .or_insert_with(|| found.clone());
+
             let left = max_count - total;
             self.add_affixed_mixes(&mut index, left, &affixes, &mut found, mix);
         }
@@ -364,7 +382,7 @@ impl BartenderTables {
         index
     }
 
-    /// Official `rewriteFormulaOrderMapByDFS`: each affix taken or skipped, in ascending id.
+    /// Each affix taken or skipped, in ascending id.
     fn add_affixed_mixes(
         &self,
         index: &mut MixIndex,
@@ -376,9 +394,11 @@ impl BartenderTables {
         let Some((&affix_id, rest)) = affixes.split_first() else {
             return;
         };
+
         if left == 0 {
             return;
         }
+
         let affix = self.affixes.get(affix_id);
         let Some(affix) = affix.filter(|affix| affix.order_type == GREATER_OR_EQUAL) else {
             return warn!("bartender affix {affix_id}: no row taken, its formula's mixes stop");
@@ -387,6 +407,7 @@ impl BartenderTables {
         for count in affix.material_count..=left {
             let mut affixed = mix.clone();
             *affixed.entry(affix.material_id).or_default() += count;
+
             found.push(affix_id);
             index
                 .formula_of
@@ -395,6 +416,7 @@ impl BartenderTables {
             self.add_affixed_mixes(index, left - count, rest, found, affixed);
             found.pop();
         }
+
         self.add_affixed_mixes(index, left, rest, found, mix);
     }
 }

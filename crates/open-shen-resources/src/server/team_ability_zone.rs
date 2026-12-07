@@ -6,7 +6,9 @@ use serde::Deserialize;
 use crate::binout::world_area::AreaPolygon;
 use crate::error::PackError;
 
-/// `{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}`; several rows per name.
+/// `{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}`.
+///
+/// Several rows per name.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TeamAbilityZoneRow {
@@ -17,7 +19,9 @@ pub struct TeamAbilityZoneRow {
     pub points: Vec<ZonePoint>,
 }
 
-/// A map point; its `y` is the world's z.
+/// A map point.
+///
+/// Its `y` is the world's z.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZonePoint {
@@ -33,7 +37,7 @@ struct TeamAbilityZone {
     top: f32,
 }
 
-/// `Server/TeamAbilityZone.json`: where the team entity holds an ability by position (045).
+/// `Server/TeamAbilityZone.json`: where the team entity holds an ability by position.
 #[derive(Debug, Default)]
 pub struct TeamAbilityZones {
     by_scene: HashMap<SceneId, Vec<TeamAbilityZone>>,
@@ -44,14 +48,12 @@ impl TeamAbilityZones {
     pub fn from_rows(path: &str, rows: Vec<TeamAbilityZoneRow>) -> Result<Self, PackError> {
         let mut by_scene: HashMap<SceneId, Vec<TeamAbilityZone>> = HashMap::new();
         for (row, zone) in rows.into_iter().enumerate() {
-            let invalid = |message: String| PackError::Invalid {
-                path: path.to_owned(),
-                row,
-                message,
-            };
+            let invalid =
+                |message: String| PackError::Invalid { path: path.to_owned(), row, message };
             if zone.ability_name.trim().is_empty() {
                 return Err(invalid("blank ability name".to_owned()));
             }
+
             if zone.bottom > zone.top {
                 let (bottom, top) = (zone.bottom, zone.top);
                 return Err(invalid(format!("bottom {bottom} is above top {top}")));
@@ -66,9 +68,7 @@ impl TeamAbilityZones {
                 .or_default()
                 .push(TeamAbilityZone {
                     ability_name: zone.ability_name,
-                    shape: AreaPolygon {
-                        road_points: road_points.collect(),
-                    },
+                    shape: AreaPolygon { road_points: road_points.collect() },
                     bottom: zone.bottom,
                     top: zone.top,
                 });

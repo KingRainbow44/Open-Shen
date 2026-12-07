@@ -26,6 +26,7 @@ pub(crate) fn on_check(
         parent_quest_id: req.parent_quest_id,
         ..Default::default()
     };
+
     match checked {
         Ok(record) => {
             rsp.total_point = record.total_point;
@@ -41,7 +42,9 @@ pub(crate) fn on_check(
     rsp
 }
 
-/// Files the check's result on its live parent quest; a check already filed keeps its result.
+/// Files the check's result on its live parent quest.
+///
+/// A check already filed keeps its result.
 pub(crate) fn check(
     world: &mut World,
     player: Entity,
@@ -53,6 +56,7 @@ pub(crate) fn check(
     if row.parent_quest_id != main {
         return Err(Retcode::FAIL);
     }
+
     let parent = book(world, player)
         .and_then(|book| book.parent(main))
         .filter(|parent| parent.state == ParentQuestState::None)
@@ -77,12 +81,15 @@ pub(crate) fn check(
     {
         parent.check_records.insert(check_id, record.clone());
     }
+
     update(world, player, ContentEvent::QuestChecked { check_id });
 
     Ok(record)
 }
 
-/// The die plus each listed `(bonus, point)`; the total reaching `target` succeeds.
+/// The die plus each listed `(bonus, point)`.
+///
+/// The total reaching `target` succeeds.
 fn record(dice_point: u32, bonuses: &[(u32, u32)], target: u32) -> CheckRecord {
     let total_point = dice_point + bonuses.iter().map(|&(_, point)| point).sum::<u32>();
 
@@ -109,9 +116,11 @@ fn bonus_cond_holds(world: &World, player: Entity, cond: &QuestCheckBonusCond) -
     let [key, want, ..] = cond.params[..] else {
         return false;
     };
+
     let Ok(key) = u32::try_from(key) else {
         return false;
     };
+
     let have = i64::from(quest_global_var(world, player, key));
 
     match cond.kind {
@@ -127,6 +136,7 @@ pub(crate) fn recorded(world: &World, player: Entity, check_id: u32) -> Option<C
     let data = tables(world);
     let main = data.quest().checks.get(check_id)?.parent_quest_id;
     let parent = book(world, player)?.parent(main)?;
+
     parent.check_records.get(&check_id).cloned()
 }
 
@@ -144,23 +154,25 @@ pub(crate) fn records_proto(parent: &ParentQuest) -> Vec<wire::QuestCheckRecord>
         .collect()
 }
 
-/// Drops the parent's records; the client replaces its copy with the notify's empty list.
+/// Drops the parent's records.
+///
+/// The client replaces its copy with the notify's empty list.
 pub(crate) fn clear(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
+
     let Some(parent) = book.parents.get_mut(&main) else {
         return;
     };
+
     parent.check_records.clear();
 
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::QuestCheckDataNotify {
-        parent_quest_id: main.0,
-        ..Default::default()
-    };
+
+    let notify = wire::QuestCheckDataNotify { parent_quest_id: main.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -201,8 +213,10 @@ mod tests {
             check_id,
             ..Default::default()
         };
+
         let rsp = on_check(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -309,6 +323,7 @@ mod tests {
             total_point: dice_point + 5,
             bonus_ids: vec![HELD_BONUS],
         };
+
         parent.check_records.insert(9, record(false, 2));
         parent.check_records.insert(3, record(true, 17));
 

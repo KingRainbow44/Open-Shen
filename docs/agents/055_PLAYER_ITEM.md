@@ -2383,7 +2383,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-28-2026] (10:19:31) The strongbox's review fixes: a worn artifact answers `FAIL` as official
   `checkSubItemBatch` (a locked one keeps `EQUIP_IS_LOCKED`), refusals log at debug, and the
   real-pack strongbox test skips a pack without the seeded `dropId`. Two tests added
-  (`a_worn_artifact_fails_as_official_check_sub_item_batch`, seen failing on 652 first, and
+  (`a_worn_artifact_fails_the_batch_check`, seen failing on 652 first, and
   `a_weapon_guid_answers_item_not_exist`, which pins the existing 601 path).
 - [11-28-2026] (10:24:51) `fix/player-core-equip-cost-retcodes`: worn and locked cost pieces
   checked against official 3.4 per request. Every equipment cost goes through official
@@ -2781,7 +2781,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   its client read is open question 1. Tests: player-core
   `the_music_game_book_coin_is_granted_and_spent_as_its_prop`,
   `a_tribe_s_virtual_item_is_applied_as_that_tribe_s_exp`, the golden lists of
-  `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_the_official_retcode`,
+  `currency_ids_and_props_map_both_ways`, `each_currency_past_its_cap_answers_its_own_retcode`,
   `resin_and_legendary_keys_carry_no_debt` and `prop_ids_match_the_client_prop_type_numbers`, and
   `tests/pack.rs` `every_7_2_virtual_item_classifies_or_is_listed_as_unhandled`; feature-shop
   `music_game_book_goods_are_bought_with_its_coin`. In-game checks under ACC-337 and FEA-40, not

@@ -8,7 +8,9 @@ pub struct AchievementId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GoalId(pub u32);
 
-/// Saved by code, which is the client's `Achievement.Status`; unfinished is no entry at all.
+/// Saved by code, which is the client's `Achievement.Status`.
+///
+/// Unfinished is no entry at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Status {

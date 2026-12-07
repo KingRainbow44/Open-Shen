@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// A missing `overallMin` or `overallMax` is 0, as official `assignToNum` leaves it.
+/// A missing `overallMin` or `overallMax` is 0.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AbilityPropRow {
@@ -13,7 +13,9 @@ pub struct AbilityPropRow {
     pub overall_max: f32,
 }
 
-/// By `propName`; a name twice fails the table, as official.
+/// By `propName`.
+///
+/// A name twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct AbilityProps(HashMap<String, AbilityPropRow>);
 
@@ -30,6 +32,7 @@ impl AbilityProps {
             }
             props.insert(prop.prop_name.clone(), prop);
         }
+
         Ok(Self(props))
     }
 
@@ -80,6 +83,7 @@ mod tests {
         let PackError::DuplicateKey { row, key, .. } = error else {
             panic!("{error:?}");
         };
+
         assert_eq!((row, key.as_str()), (1, "Actor_MaxHPRatio"));
     }
 }

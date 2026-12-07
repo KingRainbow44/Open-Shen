@@ -1,4 +1,6 @@
-//! Official `BlessingActivity`'s accept of a friend's picture; no picture is ever received here.
+//! Accepting a friend's blessing picture.
+//!
+//! No picture is ever received here.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp};
@@ -8,14 +10,14 @@ use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
 
-/// Official `onBlessingAcceptGivePicReq`; `BlessingGiveFriendPicReq` fills the received pictures.
+/// `BlessingGiveFriendPicReq` fills the received pictures.
 pub(crate) fn on_accept_give_pic(
     world: &mut World,
     ctx: &HandlerCtx,
     req: BlessingAcceptGivePicReq,
 ) -> BlessingAcceptGivePicRsp {
     let opening = opening_of_type(world, ctx.player, NewActivityType::Blessing);
-    // Official refuses its own uid first; any other finds no received picture, so both fail.
+    // The own uid is refused first; any other finds no received picture, so both fail.
     let retcode = match opening {
         Some(_) => Retcode::FAIL,
         None => Retcode::ACTIVITY_CLOSE,
@@ -63,9 +65,7 @@ mod tests {
     #[test]
     fn an_accept_without_a_blessing_answers_activity_close_still_echoing() {
         let mut harness = Harness::new();
-
         let rsp = accept(&mut harness, UID.0 + 1);
-
         let close = Retcode::ACTIVITY_CLOSE.0;
         assert_eq!((rsp.retcode, rsp.uid, rsp.index), (close, UID.0 + 1, 2));
     }

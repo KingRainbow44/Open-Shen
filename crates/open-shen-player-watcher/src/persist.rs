@@ -28,6 +28,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let watchers = root.get::<Watchers>().cloned().unwrap_or_default();
     let tips = root.get::<PushTips>().cloned().unwrap_or_default();
     to_bin(&watchers, &tips).encode(out);
+
     Ok(())
 }
 
@@ -38,6 +39,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let data = world.resource::<GameData>().0.clone();
     let (watchers, tips) = from_bin(bin, &data)?;
     world.entity_mut(root).insert((watchers, tips));
+
     Ok(())
 }
 
@@ -50,6 +52,7 @@ pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
         .dormant
         .iter()
         .map(|(id, saved)| (*id, saved.cur, &saved.vars));
+
     WatcherCompBin {
         progress: live
             .chain(dormant)
@@ -125,7 +128,9 @@ fn counters_from_bin(bin: &WatcherCompBin) -> UpgradeCounters {
     }
 }
 
-/// Every watcher loads dormant; official `init` drops tips the pack lost and finishes odd states.
+/// Every watcher loads dormant.
+///
+/// Tips the pack lost are dropped and odd states finished.
 pub(crate) fn from_bin(
     bin: WatcherCompBin,
     data: &ResourcePack,
@@ -135,6 +140,7 @@ pub(crate) fn from_bin(
         records: records_from_bin(bin.records),
         ..Watchers::default()
     };
+
     for saved in bin.progress {
         let kind = WatcherKind::from_code(saved.kind).ok_or(PartError::Invalid("watcher kind"))?;
         let progress = Saved {
@@ -145,6 +151,7 @@ pub(crate) fn from_bin(
             .dormant
             .insert(WatcherId::new(kind, saved.id), progress);
     }
+
     watchers.finished_global = bin.finished_global.into_iter().collect();
     watchers.taken_world = bin.taken_world_watcher.into_iter().collect();
 
@@ -154,9 +161,11 @@ pub(crate) fn from_bin(
             warn!("saved push tip {tip} has no row in this pack, dropped");
             continue;
         }
+
         let state = PushTipsState::from_code(code).unwrap_or(PushTipsState::Finish);
         tips.insert(tip, state);
     }
+
     Ok((watchers, PushTips(tips)))
 }
 
@@ -182,13 +191,11 @@ mod tests {
             vars: Vars::from([(21_010_101, 0)]),
             added_at: None,
         };
+
         watchers
             .active
             .insert(WatcherId::new(WatcherKind::Achievement, 81001), live);
-        let saved = Saved {
-            cur: 7,
-            vars: Vars::from([(2, -4)]),
-        };
+        let saved = Saved { cur: 7, vars: Vars::from([(2, -4)]) };
         watchers
             .dormant
             .insert(WatcherId::new(WatcherKind::Activity, 81001), saved);
@@ -204,13 +211,16 @@ mod tests {
             max_fly_distance: 512.5,
             max_critical_damage: 3_004.25,
         };
+
         let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
+
         (watchers, tips)
     }
 
     fn round_trip(bin: WatcherCompBin) -> Result<(Watchers, PushTips), PartError> {
         let mut bytes = Vec::new();
         bin.encode(&mut bytes);
+
         from_bin(WatcherCompBin::decode(&bytes).unwrap(), &test_pack())
     }
 

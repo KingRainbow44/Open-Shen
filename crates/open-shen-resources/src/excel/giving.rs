@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::excel::item_counts;
 use crate::table::{Row, Table};
 
-/// `GivingExcelConfigData`: the fields official `PlayerGivingComp` reads.
+/// `GivingExcelConfigData`: the fields the giving component reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GivingRow {
@@ -17,7 +17,7 @@ pub struct GivingRow {
     pub giving_group_count: u32,
     pub is_remove_item: bool,
     pub is_repeatable: bool,
-    /// 3.4's `isReset`: AstaPS-Resource names the other scrambled key `isMpEnable`.
+    /// 3.4's `isReset`. The other scrambled key is `isMpEnable`.
     #[serde(rename = "LNHJCHKAFID")]
     pub is_reset: bool,
     pub is_take_back: bool,
@@ -95,10 +95,7 @@ mod tests {
         assert_eq!(row.giving_type, GivingType::Quest);
         assert_eq!(
             row.exact_items,
-            [ItemCount {
-                item: ItemId(100001),
-                count: 5
-            }]
+            [ItemCount { item: ItemId(100001), count: 5 }]
         );
         assert_eq!(row.giving_group_ids, [240130101, 240130102]);
         assert!(row.is_remove_item && row.is_repeatable && row.is_reset);

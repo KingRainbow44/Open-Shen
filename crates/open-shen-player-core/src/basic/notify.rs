@@ -12,16 +12,17 @@ use super::profile::Profile;
 use super::props::{all_props, prop_value};
 use super::time::LoginTimes;
 
-/// `[game] region_id`, official `Config::getRegionId`; 0 unless the world preset sets it.
+/// `[game] region_id`, which is 0 unless the world preset sets it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RegionId(pub u32);
 
-/// The basic part of the login burst, in the official `notifyAllData` order.
+/// The basic part of the login burst, in its fixed order.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let to = Recipient::Player(uid);
+
+    let recipient = Recipient::Player(uid);
     let data = PlayerDataNotify {
         prop_map: all_props(world, player)
             .into_iter()
@@ -36,7 +37,8 @@ pub fn notify_all(world: &mut World, player: Entity) {
         region_id: world.resource::<RegionId>().0,
         ..Default::default()
     };
-    send(world, to.clone(), data);
+
+    send(world, recipient.clone(), data);
     audit::send_audit_data(world, player, AuditKind::Nickname);
     let level_list = world
         .get::<LevelRewardsTaken>(player)
@@ -44,11 +46,8 @@ pub fn notify_all(world: &mut World, player: Entity) {
         .unwrap_or_default();
     send(
         world,
-        to.clone(),
-        PlayerLevelRewardUpdateNotify {
-            level_list,
-            ..Default::default()
-        },
+        recipient.clone(),
+        PlayerLevelRewardUpdateNotify { level_list, ..Default::default() },
     );
     let open_state_map = world
         .get::<OpenStates>(player)
@@ -56,16 +55,13 @@ pub fn notify_all(world: &mut World, player: Entity) {
         .unwrap_or_default();
     send(
         world,
-        to,
-        OpenStateUpdateNotify {
-            open_state_map,
-            ..Default::default()
-        },
+        recipient,
+        OpenStateUpdateNotify { open_state_map, ..Default::default() },
     );
     audit::send_audit_data(world, player, AuditKind::Signature);
 }
 
-/// Official `isFirstLoginToday`: no earlier login, or one on another day turning at midnight.
+/// No earlier login, or one on another day turning at midnight.
 fn first_login_today(world: &World, player: Entity) -> bool {
     let times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
     let zone = world.resource::<DailyRules>().timezone;
@@ -132,6 +128,7 @@ mod tests {
         notify_all(&mut harness.world, player);
 
         let data = PlayerDataNotify::try_from(harness.sent()[0].clone()).unwrap();
+
         data.is_first_login_today
     }
 

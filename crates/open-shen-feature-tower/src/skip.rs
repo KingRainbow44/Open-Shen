@@ -1,4 +1,4 @@
-//! Official `trySkipFloorAndGrantReward`: a period's first visit reads the last period's summary.
+//! A period's first visit reads the last period's summary.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -21,14 +21,16 @@ const ALL_STARS: StarMask = StarMask(0b111);
 /// What a period's first visit adds to `TowerAllDataRsp`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FirstVisit {
-    /// The last floor index skipped; 0 when nothing was skipped.
+    /// The last floor index skipped, 0 when nothing was skipped.
     pub skip_to_floor_index: u32,
     /// Item id to count, summed over the skipped levels' first pass rewards.
     pub skip_rewards: BTreeMap<u32, u32>,
     pub commemorative_reward: Option<RewardId>,
 }
 
-/// 7.2's `skip_floor_state` and `skip_to_floor_index`; `NONE` only while the tower is closed.
+/// 7.2's `skip_floor_state` and `skip_to_floor_index`.
+///
+/// `NONE` only while the tower is closed.
 pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloorState, u32) {
     let Some(running) = records.schedule else {
         return (TowerSkipFloorState::NONE, 0);
@@ -49,7 +51,7 @@ pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloo
     (state, skip_index)
 }
 
-/// Official `findSkipFloorIndex`: the last floor index this period skips, 0 for none.
+/// The last floor index this period skips, 0 for none.
 pub fn skip_floor_index(tables: &TowerTables, full_star_floor_index: u32) -> u32 {
     let row = tables.skip_floors.get(full_star_floor_index);
     row.map_or(0, |row| row.cur_level_index)
@@ -69,13 +71,14 @@ pub fn skipped_floors(
         .collect()
 }
 
-/// The latest finished period past the corridor; official keeps a summary for no other.
+/// The latest finished period past the corridor, the only one kept as a summary.
 pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId> {
     let corridor = entrance.len() as u32;
     let finished = records
         .summaries
         .iter()
         .filter(|(id, _)| Some(**id) != records.schedule);
+
     finished
         .filter(|(_, summary)| summary.passed_corridor(corridor))
         .map(|(id, _)| *id)
@@ -104,6 +107,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     let Some(last_id) = last_summary(&records, &entrance) else {
         return Ok(FirstVisit::default());
     };
+
     let summary = records
         .summaries
         .get_mut(&last_id)
@@ -120,43 +124,82 @@ pub(crate) fn try_skip_floor_and_grant_reward(
             "tower schedule {} of the last summary has no row",
             last_id.0
         );
+
         return Err(Retcode::FAIL);
     };
 
     let mut visit = FirstVisit::default();
-    let mut filled = Vec::new();
-    if sched.row.floor_skip != 0 {
-        let skip_index = skip_floor_index(tables, full_star_floor_index);
-        let lineup = schedule::lineup(&entrance, Some(&sched));
-        let skipped = skipped_floors(&lineup, &entrance, skip_index);
-        if !skipped.is_empty() {
-            visit.skip_to_floor_index = skip_index;
-            filled = fill_stars(tables, &mut records, &skipped);
-            count_skipped(&mut records, sched.id(), &lineup, &entrance, &skipped);
+    let filled = skip_floors(
+        tables,
+        &mut records,
+        &sched,
+        &entrance,
+        full_star_floor_index,
+        &mut visit,
+    );
 
-            let running = records.summaries.entry(sched.id()).or_default();
-            running.skip_to_floor_index = skip_index;
-        }
-    }
     world.entity_mut(player).insert(records);
     visit.skip_rewards = grant_skipped(world, player, tables, sched.row, &filled);
-
-    let commemorative = last_row.commemorative_reward;
-    if commemorative.0 != 0 {
-        let reason = ActionReason::limited(
-            ActionReasonType::TOWER_COMMEMORATIVE_REWARD,
-            ItemLimitType::TOWER_MONTHLY,
-        );
-        if let Err(error) = reward::grant_or_mail(world, player, commemorative, reason) {
-            warn!("tower schedule {} commemorative reward: {error}", last_id.0);
-        }
-        visit.commemorative_reward = Some(commemorative);
-    }
+    visit.commemorative_reward =
+        grant_commemorative(world, player, last_id, last_row.commemorative_reward);
 
     Ok(visit)
 }
 
-/// The skipped levels the records lack, at three stars; passed levels and star chests stay.
+/// Fills the skipped levels with full stars and returns the levels it filled.
+fn skip_floors(
+    tables: &TowerTables,
+    records: &mut TowerRecords,
+    sched: &schedule::CurrentSchedule<'_>,
+    entrance: &[TowerFloorId],
+    full_star_floor_index: u32,
+    visit: &mut FirstVisit,
+) -> Vec<(TowerFloorId, u32)> {
+    if sched.row.floor_skip == 0 {
+        return Vec::new();
+    }
+
+    let skip_index = skip_floor_index(tables, full_star_floor_index);
+    let lineup = schedule::lineup(entrance, Some(sched));
+    let skipped = skipped_floors(&lineup, entrance, skip_index);
+    if skipped.is_empty() {
+        return Vec::new();
+    }
+
+    visit.skip_to_floor_index = skip_index;
+    let filled = fill_stars(tables, records, &skipped);
+    count_skipped(records, sched.id(), &lineup, entrance, &skipped);
+
+    let running = records.summaries.entry(sched.id()).or_default();
+    running.skip_to_floor_index = skip_index;
+
+    filled
+}
+
+fn grant_commemorative(
+    world: &mut World,
+    player: Entity,
+    last_id: TowerScheduleId,
+    commemorative: RewardId,
+) -> Option<RewardId> {
+    if commemorative.0 == 0 {
+        return None;
+    }
+
+    let reason = ActionReason::limited(
+        ActionReasonType::TOWER_COMMEMORATIVE_REWARD,
+        ItemLimitType::TOWER_MONTHLY,
+    );
+    if let Err(error) = reward::grant_or_mail(world, player, commemorative, reason) {
+        warn!("tower schedule {} commemorative reward: {error}", last_id.0);
+    }
+
+    Some(commemorative)
+}
+
+/// The skipped levels the records lack, at three stars.
+///
+/// Passed levels and star chests stay.
 fn fill_stars(
     tables: &TowerTables,
     records: &mut TowerRecords,
@@ -168,6 +211,7 @@ fn fill_stars(
         let Some(row) = tables.floors.get(floor.0) else {
             continue;
         };
+
         for index in 1..=schedule::level_count(tables, row.level_group_id) {
             if let Entry::Vacant(level) = record.levels.entry(index) {
                 level.insert(ALL_STARS);
@@ -179,7 +223,7 @@ fn fill_stars(
     filled
 }
 
-/// Official sums a period's floors when it ends, so the skipped floors count in its summary.
+/// A period's floors are summed when it ends, so skipped floors count in its summary.
 fn count_skipped(
     records: &mut TowerRecords,
     sched: TowerScheduleId,
@@ -190,6 +234,7 @@ fn count_skipped(
     let Some(&last) = skipped.last() else {
         return;
     };
+
     let floor_index = schedule::floor_index(lineup, last).unwrap_or(0);
     let level_index = records
         .floors
@@ -208,10 +253,13 @@ fn count_skipped(
         summary.best_floor_index = floor_index;
         summary.best_level_index = level_index;
     }
+
     summary.total_stars = total_stars;
 }
 
-/// Each filled level's first pass reward, granted or mailed; item id to the count of all.
+/// Each filled level's first pass reward, granted or mailed.
+///
+/// Item id to the count of all.
 fn grant_skipped(
     world: &mut World,
     player: Entity,
@@ -224,6 +272,7 @@ fn grant_skipped(
         let Some(floor_row) = tables.floors.get(floor.0) else {
             continue;
         };
+
         let level = schedule::level_row(tables, floor_row.level_group_id, index);
         let reward_id =
             level.and_then(|level| reward::chamber_reward(tables, sched, floor_row, level));
@@ -233,6 +282,7 @@ fn grant_skipped(
 
         let limit = reward::item_limit(tables, floor);
         let reason = ActionReason::limited(ActionReasonType::TOWER_SKIP_FLOOR_REWARD, limit);
+
         match reward::grant_or_mail(world, player, reward_id, reason) {
             Ok(lines) => {
                 for line in lines {
@@ -257,10 +307,7 @@ mod tests {
     use crate::testing::*;
 
     fn skip_row(prev_level_index: u32, cur_level_index: u32) -> TowerSkipFloorRow {
-        TowerSkipFloorRow {
-            prev_level_index,
-            cur_level_index,
-        }
+        TowerSkipFloorRow { prev_level_index, cur_level_index }
     }
 
     fn skip_rows() -> Table<TowerSkipFloorRow> {
@@ -271,10 +318,8 @@ mod tests {
     fn skipping_tables() -> TowerTables {
         let tables = tower_tables();
         let previous = tables.schedules.get(PREVIOUS_SCHEDULE).unwrap().clone();
-        let current = TowerScheduleRow {
-            floor_skip: 1,
-            ..schedule_row(SCHEDULE)
-        };
+        let current = TowerScheduleRow { floor_skip: 1, ..schedule_row(SCHEDULE) };
+
         TowerTables {
             schedules: Table::from_rows("schedules", vec![previous, current]).unwrap(),
             skip_floors: skip_rows(),
@@ -284,10 +329,7 @@ mod tests {
 
     /// A period that reached floor 4 and held every star up to `full_star_floor_index`.
     fn full_stars(full_star_floor_index: u32) -> MonthlySummary {
-        MonthlySummary {
-            full_star_floor_index,
-            ..summary(4, 3)
-        }
+        MonthlySummary { full_star_floor_index, ..summary(4, 3) }
     }
 
     fn summary(best_floor_index: u32, best_level_index: u32) -> MonthlySummary {
@@ -317,10 +359,7 @@ mod tests {
     }
 
     fn visit(harness: &mut Harness) -> TowerAllDataRsp {
-        let req = TowerAllDataReq {
-            is_interact: true,
-            ..TowerAllDataReq::default()
-        };
+        let req = TowerAllDataReq { is_interact: true, ..TowerAllDataReq::default() };
         harness.request(req)
     }
 
@@ -474,10 +513,7 @@ mod tests {
     fn the_answer_reads_the_running_periods_skip_not_the_last_ones() {
         let mut harness = Harness::new();
         harness.set_tower(skipping_tables());
-        let skipped_last_period = MonthlySummary {
-            skip_to_floor_index: 3,
-            ..summary(4, 3)
-        };
+        let skipped_last_period = MonthlySummary { skip_to_floor_index: 3, ..summary(4, 3) };
         set_summary(&mut harness, PREVIOUS_SCHEDULE, skipped_last_period);
         visit(&mut harness);
 
@@ -549,10 +585,7 @@ mod tests {
     #[test]
     fn a_schedule_without_the_floor_skip_switch_skips_nothing() {
         let mut harness = Harness::new();
-        harness.set_tower(TowerTables {
-            skip_floors: skip_rows(),
-            ..tower_tables()
-        });
+        harness.set_tower(TowerTables { skip_floors: skip_rows(), ..tower_tables() });
         set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
 
         let rsp = visit(&mut harness);
@@ -571,6 +604,7 @@ mod tests {
             levels: BTreeMap::from([(1, one_star)]),
             star_reward_progress: 0,
         };
+
         harness
             .world
             .get_mut::<TowerRecords>(harness.player)

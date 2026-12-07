@@ -142,13 +142,13 @@ message PersonalLineCompBin {
   uint32 finished_daily_tasks = 2;
 }
 
-// The `player-quest/coop` part; `main` is official's live coop, key 0.
+// The `player-quest/coop` part; `main` is the live coop, key 0.
 message CoopCompBin {
   repeated CoopChapterBin chapters = 1;
   repeated uint32 viewed = 2;
   uint32 point = 3;
   MainCoopBin main = 4;
-  // Official `main_coop_map`'s quest keys: the running coop as each point quest started.
+  // The running coop as each point quest started, by quest key.
   map<uint32, MainCoopBin> snapshots = 5;
 }
 

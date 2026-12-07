@@ -7,18 +7,17 @@ mod music;
 
 use open_shen_ecs::prelude::*;
 
-/// Official `PlayerUgcComp` is the 63rd component built, rank 6300 in 031; a test pins it.
+/// The 63rd component built at login, rank 6300.
+///
+/// A test pins it.
 const RANK_UGC: LoginRank = LoginRank(6300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-ugc",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-ugc", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.add(open_shen_player_watcher::PLUGIN);
+
     r.on_player(PlayerPhase::Login, handbook::on_login);
     r.on_request(music::get_ugc);
     r.on_request(music::save_ugc);
@@ -72,6 +71,7 @@ fn build(r: &mut Registrar) {
     r.on_request(dungeon::publish);
     r.on_request(dungeon::change_published_setting);
     r.on_request(dungeon::like);
+
     r.login_notify(RANK_UGC, music::notify_state);
     r.login_notify(RANK_UGC, dungeon::notify_starred);
 }

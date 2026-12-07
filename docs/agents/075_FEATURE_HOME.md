@@ -975,7 +975,7 @@ Unit tests:
   `the_unlocked_slot_count_is_kept_and_sent_with_the_slots`,
   `accelerating_needs_a_slot_then_a_running_one_then_one_below_its_cap`,
   `a_speed_up_adds_the_help_to_each_running_slot_up_to_its_cap`,
-  `help_checks_run_in_the_official_order`,
+  `help_checks_run_in_a_fixed_order`,
   `a_help_asks_the_owner_and_waits_for_multi_before_counting`,
   `a_queued_help_is_counted_speeds_the_copy_and_is_answered`,
   `a_help_multi_did_not_queue_is_answered_but_neither_counted_nor_applied`,
@@ -998,7 +998,7 @@ Unit tests:
   `only_the_head_event_pays`, `a_pending_event_follows_its_suite_to_a_new_guid`,
   `removing_the_suite_drops_its_pending_events`.
 - `wood.rs`: `an_exchange_pays_cost_per_lot_and_grants_gain_per_lot`,
-  `exchange_refusals_follow_the_official_order`.
+  `exchange_refusals_follow_a_fixed_order`.
 - `enter.rs`: `entering_needs_the_entry_open_state_and_a_chosen_realm`,
   `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`.
 - `snapshot.rs`: `arrangement_facts_replace_the_deployed_avatars`,

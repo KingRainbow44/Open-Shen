@@ -1,6 +1,8 @@
-//! Instanced ids; they move to 043's `world-combat` once it lands, as buffs and auras store them.
+//! Instanced ids, to move to `world-combat` once it lands, as buffs and auras store them.
 
-/// Entity-local; embryos take 1..n, the client picks the rest.
+/// An ability instance id, local to its entity.
+///
+/// Embryos take 1..n, the client picks the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InstancedAbilityId(pub u32);
 

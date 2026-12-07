@@ -863,7 +863,7 @@ Unit tests:
 - `refresh.rs`: `a_daily_cycle_starts_at_the_reset_hour`,
   `a_weekly_cycle_starts_on_monday_at_the_reset_hour`,
   `a_monthly_cycle_starts_on_the_first_at_the_reset_hour`,
-  `no_cycle_never_refreshes`, `periods_passed_matches_the_official_day_week_and_month_counts`,
+  `no_cycle_never_refreshes`, `periods_passed_counts_days_weeks_and_months`,
   `a_purchase_in_a_later_cycle_holds_through_that_cycle_after_a_rewind`.
 - `rotate.rs`: `the_selling_item_moves_one_step_per_period_from_the_anchor`,
   `the_rotate_list_wraps_around`, `the_configured_anchor_overrides_the_row_begin_time`,

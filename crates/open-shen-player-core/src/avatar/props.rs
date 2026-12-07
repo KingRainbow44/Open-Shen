@@ -14,7 +14,7 @@ use super::{AvatarCore, AvatarDepots, DepotState, skill};
 use crate::basic::LoginPlatform;
 use crate::item::{Reliquary, Weapon};
 
-/// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
+/// A 0 turns into 1 because `AvatarRow` does not read `chargeEfficiency`.
 const CHARGE_EFFICIENCY: f32 = 1.0;
 /// `avatar_base_props` already adds the promote row's values for these.
 const BASES: [FightProp; 3] = [
@@ -23,7 +23,7 @@ const BASES: [FightProp; 3] = [
     FightProp::BaseDefense,
 ];
 
-/// Official `getLevelProp` plus `getPromoteProp`: curved bases, crit, recharge, promote adds.
+/// Level and promote props: curved bases, crit, recharge, promote adds.
 pub fn base_props(
     tables: &AvatarTables,
     avatar_id: AvatarId,
@@ -54,17 +54,19 @@ pub fn base_props(
             None => props.push((add.prop_type, add.value)),
         }
     }
+
     Some(PropMap(props))
 }
 
-/// Official `getMaxElemEnergy`: the energy skill's `costElemVal` under its element's max prop.
+/// The energy skill's `costElemVal` under its element's max prop.
 pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightProp, f32)> {
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;
+
     Some((max_energy_prop(skill.cost_elem_type)?, skill.cost_elem_val))
 }
 
-/// Gauge size and burst cost of a special energy skill (Mavuika, Skirk), as Starlight sets them.
+/// Gauge size and burst cost of a special energy skill (Mavuika, Skirk).
 pub fn special_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<[(FightProp, f32); 2]> {
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;
@@ -94,7 +96,7 @@ fn max_energy_prop(element: ElementType) -> Option<FightProp> {
     }
 }
 
-/// Official `getFightPropValueMap(is_include_ability = false)`, with HP full.
+/// The fight prop map with HP full.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let mut map = BTreeMap::new();
     let mut ability = BTreeMap::new();
@@ -122,15 +124,17 @@ pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let defense =
         get(FightProp::BaseDefense) * percent(FightProp::DefensePercent) + get(FightProp::Defense);
 
-    // Max energy keeps the ability layer too, official `isMaxEnergyType` (codes 70 to 76).
+    // Max energy keeps the ability layer too (codes 70 to 76).
     let max_energy = FightProp::MaxFireEnergy.code()..=FightProp::MaxRockEnergy.code();
     for (code, value) in ability.iter().filter(|(code, _)| max_energy.contains(code)) {
         *map.entry(*code).or_insert(0.0) += value;
     }
+
     map.insert(FightProp::MaxHp.code(), max_hp);
     map.insert(FightProp::CurHp.code(), max_hp);
     map.insert(FightProp::CurAttack.code(), attack);
     map.insert(FightProp::CurDefense.code(), defense);
+
     map
 }
 
@@ -142,6 +146,7 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(mut props) = base_props(data.avatar(), avatar_id, core.level, core.promote_level)
     else {
@@ -151,15 +156,18 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
         );
         return;
     };
+
     let depot = world
         .get::<AvatarDepots>(avatar)
         .map(|depots| depots.current);
     if let Some(energy) = depot.and_then(|depot| max_energy(data.avatar(), depot)) {
         props.0.push(energy);
     }
+
     if let Some(special) = depot.and_then(|depot| special_energy(data.avatar(), depot)) {
         props.0.extend(special);
     }
+
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, props);
@@ -173,16 +181,16 @@ pub struct TalentSources {
     pub talents: Vec<GrantedTalent>,
 }
 
-/// One official `BaseTalent`: an unlocked talent or an inherent proud skill.
+/// One base talent: an unlocked talent or an inherent proud skill.
 struct TalentRow<'a> {
     open_config: &'a str,
     params: &'a [f32],
     add_props: &'a [AddProp],
-    /// The proud skill id when official `isTeamTalent` holds.
+    /// The proud skill id when it is a team talent.
     team_id: Option<u32>,
 }
 
-/// Official `foreachMyTalent`: talents, inherent proud skills, then each skill's level proud skill.
+/// Talents, inherent proud skills, then each skill's level proud skill.
 fn talent_rows<'a>(
     tables: &'a AvatarTables,
     depot_id: SkillDepotId,
@@ -202,6 +210,7 @@ fn talent_rows<'a>(
             team_id: None,
         });
     }
+
     for proud in depot
         .inherent_proud
         .iter()
@@ -220,6 +229,7 @@ fn talent_rows<'a>(
             rows.push(proud_row(proud));
         }
     }
+
     rows
 }
 
@@ -232,7 +242,7 @@ fn proud_row(proud: &ProudSkillRow) -> TalentRow<'_> {
     }
 }
 
-/// Official `SkillDepot::addSkillTalent` at `level` plus the group's extra levels.
+/// Adds the skill talent at `level` plus the group's extra levels.
 fn skill_proud_skill<'a>(
     tables: &'a AvatarTables,
     skill: SkillId,
@@ -245,13 +255,14 @@ fn skill_proud_skill<'a>(
     }
 
     let level = level + extras.get(&group).copied().unwrap_or(0);
+
     tables
         .proud_skills
         .iter()
         .find(|row| row.proud_skill_group_id == group && row.level == level)
 }
 
-/// Official `getProp` and `getTargetAbilitiesFromTalent` over every talent, in order.
+/// The props and target abilities over every talent, in order.
 pub fn talent_sources(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
@@ -263,23 +274,27 @@ pub fn talent_sources(
         for prop in row.add_props {
             add(&mut sources.props, prop.prop_type, prop.value);
         }
+
         if row.open_config.is_empty() {
             continue;
         }
+
         for mixin in tables.open_configs.get(row.open_config) {
             if let TalentMixin::AddAbility { ability_name } = mixin {
                 sources.abilities.push(AbilityHash::of(ability_name));
             }
         }
+
         sources.talents.push(GrantedTalent {
             open_config: row.open_config.to_owned(),
             params: row.params.to_vec(),
         });
     }
+
     sources
 }
 
-/// Official `foreachMyTalent` narrowed to `isTeamTalent`, each with its proud skill id.
+/// Each own talent narrowed to team talents, with its proud skill id.
 pub(crate) fn team_talents(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
@@ -297,6 +312,7 @@ pub(crate) fn team_talents(
         };
         talents.push((id, talent));
     }
+
     talents
 }
 
@@ -310,19 +326,16 @@ pub fn charge_deltas(
     let mut deltas = BTreeMap::new();
     for row in talent_rows(tables, depot_id, depot, team) {
         for mixin in tables.open_configs.get(row.open_config) {
-            if let TalentMixin::ModifySkillPoint {
-                skill_id,
-                point_delta,
-            } = mixin
-            {
+            if let TalentMixin::ModifySkillPoint { skill_id, point_delta } = mixin {
                 *deltas.entry(*skill_id).or_default() += point_delta;
             }
         }
     }
+
     deltas
 }
 
-/// The team talents other field avatars lend this one, official `team_talent_map_`.
+/// The team talents other field avatars lend this one.
 pub(crate) fn team_granted(world: &World, avatar: Entity) -> Vec<GrantedTalent> {
     let Some(granted) = world.get::<GrantedTalents>(avatar) else {
         return Vec::new();
@@ -339,9 +352,11 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return;
     };
+
     let Some(depot) = depots.current_state() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let team = team_granted(world, avatar);
     let sources = talent_sources(data.avatar(), depots.current, depot, &team);
@@ -355,7 +370,7 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut talents, AbilitySource::Talent, sources.talents);
 }
 
-/// Official `getCurSkillDepotAbilitiesFromAbilityGroup`: the depot group's targets, in order.
+/// The depot group's targets, in order.
 pub fn depot_abilities(tables: &AvatarTables, depot: SkillDepotId) -> Vec<AbilityHash> {
     let Some(name) = tables
         .skill_depots
@@ -388,6 +403,7 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let abilities = depot_abilities(data.avatar(), depot);
 
@@ -396,7 +412,7 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
     GrantedAbilities::set(&mut granted, AbilitySource::SkillDepot, abilities);
 }
 
-/// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
+/// Weapon, artifact and active set bonus props.
 pub fn equip_props(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,
@@ -411,6 +427,7 @@ pub fn equip_props(
     for relic in relics {
         add_relic(pack, relic, &mut props);
     }
+
     for affix in active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets) {
         add_affix(pack, affix, &mut props);
     }
@@ -418,7 +435,9 @@ pub fn equip_props(
     props
 }
 
-/// Pieces worn of each set; set id 0 is no set.
+/// Pieces worn of each set.
+///
+/// Set id 0 is no set.
 fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
     let mut sets: Vec<(u32, u32)> = Vec::new();
     for relic in relics {
@@ -431,10 +450,11 @@ fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
             None => {}
         }
     }
+
     sets
 }
 
-/// Official `getAllTargetAbilitiesFromEquipComp`: weapon affixes, then set bonuses, each by id.
+/// Weapon affixes, then set bonuses, each by id.
 fn equip_affix_grants(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,
@@ -477,12 +497,14 @@ pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>
         let Some(row) = set_rows.get(*set_id) else {
             continue;
         };
+
         for (bonus, need) in (0..).zip(&row.set_need_num) {
             if *need > 0 && count >= need {
                 active.push(row.equip_affix_id * 10 + bonus);
             }
         }
     }
+
     active
 }
 
@@ -508,7 +530,7 @@ fn add_weapon(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform, pro
     }
 }
 
-/// Official `calcWeaponEquipAffix`: `skillAffix * 10 + refinement`, none on a barred platform.
+/// `skillAffix * 10 + refinement`, none on a barred platform.
 fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform) -> Vec<u32> {
     let rule = ExclusiveRuleType::WeaponAffix;
     let usable = pack
@@ -521,6 +543,7 @@ fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform)
     let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
         return Vec::new();
     };
+
     row.skill_affix
         .iter()
         .filter(|affix| **affix != 0)
@@ -543,6 +566,7 @@ fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
     let Some(row) = item.reliquaries.get(relic.item_id) else {
         return;
     };
+
     let main = item.reliquary_main_props.get(relic.main_prop);
     let level = item.reliquary_levels.get((row.rank_level, relic.level));
     if let (Some(main), Some(level)) = (main, level)
@@ -553,6 +577,7 @@ fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
     {
         add(props, main.prop_type, value.value);
     }
+
     for append in &relic.append_props {
         if let Some(affix) = item.reliquary_affixes.get(*append) {
             add(props, affix.prop_type, affix.prop_value);
@@ -593,7 +618,7 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
 }
 
-/// Official `refreshWeaponAffixByLogin`; also trials and mirrors, built before the platform.
+/// Refreshes weapon affixes, trials and mirrors too, built before the platform.
 pub(super) fn refresh_weapon_affixes(world: &mut World, player: Entity) {
     let lent = super::trial::trial_avatars(world, player)
         .into_iter()
@@ -645,6 +670,7 @@ mod tests {
             prop_type,
             grow_curve: grow_curve.to_owned(),
         };
+
         let avatar = AvatarRow {
             id: AvatarId(10_000_002),
             hp_base: 1000.986,
@@ -660,6 +686,7 @@ mod tests {
             avatar_promote_id: 2,
             ..AvatarRow::default()
         };
+
         let add = |prop_type, value| AddProp { prop_type, value };
         let promote = AvatarPromoteRow {
             avatar_promote_id: 2,
@@ -672,14 +699,14 @@ mod tests {
             ],
             ..AvatarPromoteRow::default()
         };
-        let curve = |grow_curve: &str| CurveInfo {
-            grow_curve: grow_curve.to_owned(),
-            value: 8.739,
-        };
+
+        let curve =
+            |grow_curve: &str| CurveInfo { grow_curve: grow_curve.to_owned(), value: 8.739 };
         let level_90 = AvatarCurveRow {
             level: 90,
             curve_infos: vec![curve("GROW_CURVE_HP_S5"), curve("GROW_CURVE_ATTACK_S5")],
         };
+
         AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -756,18 +783,12 @@ mod tests {
     }
 
     fn pack() -> std::sync::Arc<ResourcePack> {
-        let harness = crate::basic::testing::Harness::spawned();
+        let harness = Harness::spawned();
         harness.world.resource::<GameData>().0.clone()
     }
 
     fn relic(item_id: ItemId, main_prop: u32, append_props: Vec<u32>) -> Reliquary {
-        Reliquary {
-            item_id,
-            level: 1,
-            exp: 0,
-            main_prop,
-            append_props,
-        }
+        Reliquary { item_id, level: 1, exp: 0, main_prop, append_props }
     }
 
     #[test]
@@ -780,6 +801,7 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
+
         let props = equip_props(&pack, Some(&aquila), &[], PC);
         assert!((value(&props, FightProp::BaseAttack) - 47.537).abs() < 1e-4);
         assert_eq!(value(&props, FightProp::AttackPercent), 0.2);
@@ -792,10 +814,7 @@ mod tests {
     #[test]
     fn a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation() {
         let pack = pack();
-        let sword = Weapon {
-            item_id: PSN_SWORD,
-            ..aquila(0)
-        };
+        let sword = Weapon { item_id: PSN_SWORD, ..aquila(0) };
 
         let pc = equip_props(&pack, Some(&sword), &[], PC);
         let ps5 = equip_props(&pack, Some(&sword), &[], LoginPlatform(PS5_PLATFORM));
@@ -902,10 +921,7 @@ mod tests {
         );
         assert_eq!(abilities, [AbilityHash::of(AQUILA_AFFIX)]);
 
-        let blade = Weapon {
-            item_id: DULL_BLADE,
-            ..aquila(0)
-        };
+        let blade = Weapon { item_id: DULL_BLADE, ..aquila(0) };
         let (talents, abilities) = equip_affix_grants(&pack, Some(&blade), &[], PC);
         assert!(talents.is_empty() && abilities.is_empty());
     }
@@ -920,10 +936,10 @@ mod tests {
 
     #[test]
     fn an_unchanged_rebuild_does_not_mark_prop_sources_changed() {
-        let mut harness = crate::basic::testing::Harness::spawned();
+        let mut harness = Harness::spawned();
         let player = harness.player;
-        let reason = open_shen_proto::game::ActionReasonType::ADD_AVATAR;
-        let notify = crate::avatar::AddNotify::Skip;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let notify = AddNotify::Skip;
         crate::avatar::obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify);
         let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         harness.world.clear_trackers();
@@ -938,7 +954,7 @@ mod tests {
 
     #[test]
     fn talent_sources_keep_talent_then_proud_skill_order() {
-        let harness = crate::basic::testing::Harness::spawned();
+        let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let depot = DepotState {
             talents: TALENTS.into_iter().map(TalentId).collect(),
@@ -979,8 +995,8 @@ mod tests {
     }
 
     #[test]
-    fn talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last() {
-        let harness = crate::basic::testing::Harness::spawned();
+    fn talent_sources_follow_the_walk_order_with_each_skill_s_level_proud_skill_last() {
+        let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let skill_levels = [(90011, 1), (90021, 2), (90031, 2), (90032, 1)]
             .into_iter()
@@ -1025,16 +1041,19 @@ mod tests {
             skills: vec![SkillId(90031), SkillId(90032)],
             ..AvatarSkillDepotRow::default()
         };
+
         let skill = AvatarSkillRow {
             id: SkillId(90032),
             proud_skill_group_id: 9302,
             ..AvatarSkillRow::default()
         };
+
         let talent = AvatarTalentRow {
             talent_id: 902,
             open_config: "Other_Constellation_3".to_owned(),
             ..AvatarTalentRow::default()
         };
+
         let proud = |proud_skill_id, level, open_config: &str, param| ProudSkillRow {
             proud_skill_id,
             proud_skill_group_id: 9302,
@@ -1043,11 +1062,13 @@ mod tests {
             param_list: vec![param],
             ..ProudSkillRow::default()
         };
+
         let extra = TalentMixin::AddTalentExtraLevel {
             talent_type: TalentType::AvatarSkill,
             talent_index: 2,
             extra_level: 3,
         };
+
         let configs = [("Other_Constellation_3".to_owned(), vec![extra])];
         let prouds = vec![
             proud(930_201, 1, "Other_Skill_90032_Level_1", 1.0),
@@ -1061,6 +1082,7 @@ mod tests {
             open_configs: OpenConfigTable::from_files(vec![configs.into_iter().collect()]),
             ..AvatarTables::default()
         };
+
         let state = DepotState {
             skill_levels: [(SkillId(90032), 1)].into(),
             talents: [TalentId(902)].into(),
@@ -1105,6 +1127,7 @@ mod tests {
         );
         let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+
         (harness, avatar, guid)
     }
 
@@ -1210,6 +1233,7 @@ mod tests {
         let reason = ActionReasonType::ADD_AVATAR;
         crate::avatar::obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
         let avatar = crate::avatar::by_id(&harness.world, player, AETHER).unwrap();
+
         (harness, avatar)
     }
 
@@ -1272,21 +1296,25 @@ mod tests {
             energy_skill: SkillId(10019),
             ..AvatarSkillDepotRow::default()
         };
+
         let traveler = AvatarSkillDepotRow {
             id: SkillDepotId(501),
             ..AvatarSkillDepotRow::default()
         };
+
         let burst = AvatarSkillRow {
             id: SkillId(10019),
             cost_elem_type: ElementType::Ice,
             cost_elem_val: 80.0,
             ..AvatarSkillRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![ayaka, traveler]).unwrap(),
             skills: Table::from_rows("skills", vec![burst]).unwrap(),
             ..AvatarTables::default()
         };
+
         let energy = max_energy(&tables, SkillDepotId(201));
         assert_eq!(energy, Some((FightProp::MaxIceEnergy, 80.0)));
         assert_eq!(max_energy(&tables, SkillDepotId(501)), None);
@@ -1300,6 +1328,7 @@ mod tests {
             energy_skill: SkillId(11145),
             ..AvatarSkillDepotRow::default()
         };
+
         let burst = AvatarSkillRow {
             id: SkillId(11145),
             cost_elem_type: ElementType::Ice,
@@ -1308,6 +1337,7 @@ mod tests {
             special_energy_cost_start: 50.0,
             ..AvatarSkillRow::default()
         };
+
         let tables = AvatarTables {
             skill_depots: Table::from_rows("depots", vec![skirk]).unwrap(),
             skills: Table::from_rows("skills", vec![burst]).unwrap(),

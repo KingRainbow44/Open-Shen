@@ -32,17 +32,21 @@ pub(crate) fn resolve(
         Recipient::World { except } => (attached.keys().copied().collect(), *except),
         Recipient::Scene { scene, except } => (players_in_scene(world, *scene), *except),
     };
+
     let mut receivers = Vec::with_capacity(named.len());
     for uid in named {
         if Some(uid) == except || receivers.contains(&uid) {
             continue;
         }
+
         if !attached.contains_key(&uid) {
             trace!("dropping an entry for detached player {}", uid.0);
             continue;
         }
+
         receivers.push(uid);
     }
+
     receivers
 }
 
@@ -60,6 +64,7 @@ pub(crate) fn group(
         if receivers.is_empty() {
             continue;
         }
+
         let client_seq = entry.client_seq.unwrap_or(ClientSeq::NONE);
         let frame = OutFrame::encode(&entry.packet, client_seq);
         let mut touched: Vec<(usize, Vec<Uid>)> = Vec::new();
@@ -70,17 +75,21 @@ pub(crate) fn group(
                 None => touched.push((index, vec![uid])),
             }
         }
+
         for (index, uids) in touched {
             if !frame.fits(uids.len()) {
                 count_oversize(&frame, uids.len());
                 oversize.extend(uids);
                 continue;
             }
+
             let sessions = uids.iter().map(|uid| attached[uid].key.session).collect();
             batches[index].entries.push((frame.clone(), sessions));
         }
     }
+
     batches.retain(|batch| !batch.entries.is_empty());
+
     (batches, oversize)
 }
 
@@ -110,6 +119,7 @@ fn batch_for(batches: &mut Vec<GateBatch>, session: &SessionRef) -> usize {
         tunnel: session.tunnel.clone(),
         entries: Vec::new(),
     });
+
     batches.len() - 1
 }
 
@@ -125,6 +135,7 @@ pub(crate) fn send(batches: Vec<GateBatch>) -> u64 {
                 _ => batch.fanout(sessions, frame),
             }
         }
+
         let frames = gate_batch.entries.len() as u64;
         // A stalled or lost tunnel is cleaned up by its reader's `Lost` event.
         match gate_batch.tunnel.send(batch) {
@@ -132,6 +143,7 @@ pub(crate) fn send(batches: Vec<GateBatch>) -> u64 {
             Err(error) => debug!("flush to gate {} failed: {error}", gate_batch.gate.get()),
         }
     }
+
     sent
 }
 
@@ -150,11 +162,7 @@ mod tests {
     use crate::runtime::testing::{Gate, Link};
 
     fn time(server_time: u64) -> Packet {
-        ServerTimeNotify {
-            server_time,
-            ..Default::default()
-        }
-        .into()
+        ServerTimeNotify { server_time, ..Default::default() }.into()
     }
 
     /// Encodes past the cap whatever the receiver count.
@@ -167,11 +175,7 @@ mod tests {
     }
 
     fn outbound(to: Recipient, packet: Packet) -> Outbound {
-        Outbound {
-            to,
-            packet,
-            client_seq: None,
-        }
+        Outbound { to, packet, client_seq: None }
     }
 
     fn server_time(frame: &OutFrame) -> u64 {
@@ -196,12 +200,8 @@ mod tests {
             let (gate, game_end) = &gates[gate];
             attached.insert(Uid(uid), gate.session_ref(session, game_end));
         }
-        Fixture {
-            gates,
-            attached,
-            world: World::new(),
-            _link: link,
-        }
+
+        Fixture { gates, attached, world: World::new(), _link: link }
     }
 
     /// A scene whose members are new players `uids`, each holding peer `uid`.
@@ -212,15 +212,14 @@ mod tests {
             scene_id: SceneId(3),
             kind: SceneKind::BigWorld,
         };
+
         for &uid in uids {
             let player = spawn_player(world, Uid(uid)).unwrap();
             let peer = Peer(PeerId(uid));
             world.entity_mut(player).insert((presence, peer));
         }
-        Recipient::Scene {
-            scene,
-            except: None,
-        }
+
+        Recipient::Scene { scene, except: None }
     }
 
     #[tokio::test(start_paused = true)]
@@ -253,9 +252,7 @@ mod tests {
         everyone.sort();
         assert_eq!(everyone, [Uid(1), Uid(2), Uid(3)]);
 
-        let to = Recipient::World {
-            except: Some(Uid(2)),
-        };
+        let to = Recipient::World { except: Some(Uid(2)) };
         let mut others = resolve(&fixture.world, &fixture.attached, &to);
         others.sort();
         assert_eq!(others, [Uid(1), Uid(3)]);
@@ -299,10 +296,8 @@ mod tests {
         let Recipient::Scene { scene, .. } = scene_of(&mut fixture.world, &[1, 2, 3]) else {
             unreachable!()
         };
-        let to = Recipient::Scene {
-            scene,
-            except: Some(Uid(2)),
-        };
+
+        let to = Recipient::Scene { scene, except: Some(Uid(2)) };
         assert_eq!(
             resolve(&fixture.world, &fixture.attached, &to),
             [Uid(1), Uid(3)]
@@ -372,6 +367,7 @@ mod tests {
             packet: PingRsp::default().into(),
             client_seq: Some(ClientSeq(9)),
         };
+
         let entries = vec![
             outbound(Recipient::Players(vec![Uid(1), Uid(2)]), time(1)),
             response,
@@ -391,14 +387,9 @@ mod tests {
             }
             other => panic!("expected a fan-out, got {other:?}"),
         }
+
         match gate.next().await {
-            TunnelEvent::Frame {
-                session,
-                kind,
-                client_seq,
-                flags,
-                ..
-            } => {
+            TunnelEvent::Frame { session, kind, client_seq, flags, .. } => {
                 assert_eq!(session, SessionId::new(1).unwrap());
                 assert_eq!((kind, client_seq), (MessageKind::PingRsp, ClientSeq(9)));
                 assert!(flags.is_batch_end());
@@ -421,6 +412,7 @@ mod tests {
         let [(frame, sessions)] = &batches[0].entries[..] else {
             panic!("expected one entry");
         };
+
         assert_eq!(batches[0].gate.get(), 2);
         assert_eq!(server_time(frame), 1);
         assert_eq!(sessions, &[SessionId::new(2).unwrap()]);

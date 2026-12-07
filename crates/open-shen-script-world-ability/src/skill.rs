@@ -9,7 +9,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetIsAllowUseSkill", set_is_allow_use_skill)
 }
 
-/// Official: every player of the frame's scene, and 0 even when none changed.
+/// Every player of the frame's scene, and 0 even when none changed.
 fn set_is_allow_use_skill(cx: &mut ScriptCx, allowed: u32) -> Result<i64, ScriptError> {
     let allowed = allowed != 0;
     for uid in players_in_scene(cx.world, cx.frame.scene) {

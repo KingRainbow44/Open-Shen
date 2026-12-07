@@ -21,7 +21,9 @@ use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
 use crate::records::GroupRecords;
 use crate::region::{RegionMembers, ScriptRegion};
 
-/// What a builder spawns; `entity` already carries `FromGroup` and is the one to spawn onto.
+/// What a builder spawns.
+///
+/// `entity` already carries `FromGroup` and is the one to spawn onto.
 pub struct SpawnSpec<'a> {
     pub entity: Entity,
     pub scene: Entity,
@@ -30,17 +32,23 @@ pub struct SpawnSpec<'a> {
     pub config_id: ConfigId,
     pub level: u32,
     pub source: SpawnSource<'a>,
-    /// The block entry's `vision_type`; 0 when absent.
+    /// The block entry's `vision_type`.
+    ///
+    /// 0 when absent.
     pub vision_type: u32,
 }
 
 pub enum SpawnSource<'a> {
     Monster(&'a MonsterScript),
-    /// A `ScriptLib` create (official `is_from_script`); `born` NONE keeps the default.
+    /// A `ScriptLib` create.
+    ///
+    /// `born` NONE keeps the default.
     ScriptMonster {
         script: &'a MonsterScript,
         born: MonsterBornType,
-        /// Official `MonsterParam.level_route_id`, a client-walked level route; 0 for none.
+        /// A client-walked level route.
+        ///
+        /// 0 for none.
         level_route_id: u32,
     },
     Gadget(&'a GadgetScript),
@@ -49,7 +57,9 @@ pub enum SpawnSource<'a> {
         script: &'a MonsterScript,
         tide: u32,
     },
-    /// A pool tide's monster, bound to a group point; official sets no `is_from_script`.
+    /// A pool tide's monster, bound to a group point.
+    ///
+    /// Not marked as script-made.
     PoolMonster(&'a MonsterScript),
     Region(&'a RegionScript),
 }
@@ -80,18 +90,24 @@ pub enum SpawnError {
     Scene(#[from] SceneError),
 }
 
-/// Inserted by world-gadget's `init_world`; monsters, gadgets and NPCs are built there.
+/// Inserted by world-gadget's `init_world`.
+///
+/// Monsters, gadgets and NPCs are built there.
 #[derive(Resource, Clone, Copy)]
 pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
-    /// False when it cannot revert in place, as official `revertInitState`'s -1; it is rebuilt.
+    /// False when it cannot revert in place.
+    ///
+    /// It is rebuilt.
     pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
-    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
+    /// Whether `KillIfAlive` kills it.
+    ///
+    /// Only a `LIFE_ALIVE` creature with HP dies.
     pub alive: fn(&World, Entity) -> bool,
     /// A gadget's state, `None` for anything else.
     pub state: fn(&World, Entity) -> Option<u32>,
-    /// Official `Gadget::setState`; the current state is a no-op.
+    /// The current state is a no-op.
     pub set_state: fn(&mut World, Entity, u32),
     /// A monster route's point array and point id at a reach event index, for `PLATFORM_ARRIVAL`.
     pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
@@ -100,25 +116,25 @@ pub struct MemberBuilders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveMode {
     Silent,
-    /// `Silent`, but leaving with `VISION_REFRESH`, as official `cleanSuite`.
+    /// `Silent`, but leaving with `VISION_REFRESH`.
     Refresh,
-    /// Dies when `MemberBuilders::alive` says so, no drops; anything else leaves, no death.
+    /// Dies when `MemberBuilders::alive` says so, no drops.
+    ///
+    /// Anything else leaves, no death.
     Kill,
-    /// `Kill` when `MemberBuilders::alive` says so; anything else stays in its group.
+    /// `Kill` when `MemberBuilders::alive` says so.
+    ///
+    /// Anything else stays in its group.
     KillIfAlive,
 }
 
-pub(crate) const MEET: VisionContext = VisionContext {
-    kind: VisionType::MEET,
-    param: 0,
-};
+pub(crate) const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
-pub(crate) const MISS: VisionContext = VisionContext {
-    kind: VisionType::MISS,
-    param: 0,
-};
+pub(crate) const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// Records the member in `GroupMembers`; regions are built here, the rest by `MemberBuilders`.
+/// Records the member in `GroupMembers`.
+///
+/// Regions are built here, the rest by `MemberBuilders`.
 pub fn spawn_member(
     world: &mut World,
     scene: Entity,
@@ -139,10 +155,11 @@ pub fn spawn_member(
         source,
         vision_type,
     };
+
     build(world, spec)
 }
 
-/// `spawn_member` in the group's scene, its `SGV_` values in the appear as official's create param.
+/// Like `spawn_member` in the group's scene, with its `SGV_` values in the appear.
 pub fn spawn_member_with_values(
     world: &mut World,
     group: Entity,
@@ -194,10 +211,13 @@ fn spawn_seeded(
         source,
         vision_type,
     };
+
     build(world, spec)
 }
 
-/// The `FromGroup` entity a builder spawns onto; refused up front when no builder would run.
+/// The `FromGroup` entity a builder spawns onto.
+///
+/// Refused up front when no builder would run.
 fn placeholder(
     world: &mut World,
     group: Entity,
@@ -211,14 +231,9 @@ fn placeholder(
         return Err(spawn_error(group_id, config_id, SpawnError::NoBuilders));
     }
 
-    let from = FromGroup {
-        group,
-        group_id,
-        config_id,
-        kind,
-    };
+    let from = FromGroup { group, group_id, config_id, kind };
     let mut entity = world.spawn((from, SpawnRoom(room_of(source))));
-    // Official `Group::createNpc` and `createRegion` pass no `group_vision_type`.
+    // An NPC and a region carry no `group_vision_type`.
     let typed = matches!(kind, MemberKind::Monster | MemberKind::Gadget);
     if typed && vision_type != 0 {
         entity.insert(GroupVisionType(vision_type));
@@ -234,12 +249,14 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
         (_, Some(builders)) => (builders.spawn)(world, &spec),
         (_, None) => unreachable!("checked by `placeholder`"),
     };
+
     let spawned = match built {
         Ok(spawned) => spawned,
         Err(error) => {
             if let Ok(placeholder) = world.get_entity_mut(spec.entity) {
                 placeholder.despawn();
             }
+
             return Err(spawn_error(spec.group_id, spec.config_id, error));
         }
     };
@@ -248,7 +265,8 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     if let Some(mut members) = world.get_mut::<GroupMembers>(spec.group) {
         members.0.insert(key, spawned);
     }
-    // Official `createMonster` and `createGadget` drop the dead record on every create.
+
+    // The dead record is dropped on every create.
     if let Some(mut records) = world.get_mut::<GroupRecords>(spec.group) {
         records.dead.remove(&key);
     }
@@ -261,26 +279,32 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
         return;
     };
+
     if mode == RemoveMode::KillIfAlive && !is_alive(world, member) {
         return;
     }
+
     let key = (from.kind, from.config_id);
     if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
         && members.0.get(&key) == Some(&member)
     {
         members.0.remove(&key);
     }
+
     if world.get::<ScriptRegion>(member).is_some() {
         despawn_entities(world, &[member], MISS);
         return;
     }
+
     match world.get_resource::<MemberBuilders>().copied() {
         Some(builders) => (builders.remove)(world, member, mode),
         None => despawn_entities(world, &[member], MISS),
     }
 }
 
-/// Regions never live; without builders nothing does.
+/// Regions never live.
+///
+/// Without builders nothing does.
 fn is_alive(world: &World, member: Entity) -> bool {
     world.get::<ScriptRegion>(member).is_none()
         && world
@@ -305,10 +329,7 @@ fn spawn_region(
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category: EntityCategory::Region,
-        transform: Transform {
-            pos: script.pos,
-            rot: Default::default(),
-        },
+        transform: Transform { pos: script.pos, rot: Default::default() },
         visibility: Visibility::Hidden,
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
@@ -317,6 +338,7 @@ fn spawn_region(
     world
         .entity_mut(spawned)
         .insert((region, RegionMembers::default()));
+
     Ok(spawned)
 }
 
@@ -332,7 +354,9 @@ fn config_of(source: &SpawnSource) -> ConfigId {
     }
 }
 
-/// Official `Group::create*` copy the config's `room_id`; a region's is not parsed yet.
+/// Copies the config's `room_id`.
+///
+/// A region's is not parsed yet.
 fn room_of(source: &SpawnSource) -> u32 {
     match source {
         SpawnSource::Monster(script)
@@ -346,11 +370,7 @@ fn room_of(source: &SpawnSource) -> u32 {
 }
 
 fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupError {
-    GroupError::Spawn {
-        group,
-        config,
-        source,
-    }
+    GroupError::Spawn { group, config, source }
 }
 
 #[cfg(test)]
@@ -390,10 +410,7 @@ suites = { { gadgets = { 1, 2 }, rand_weight = 100 } }
     #[test]
     fn a_group_gadget_in_room_2_is_seen_only_by_an_avatar_in_room_2() {
         let at = Vec3::new(150.0, 0.0, 150.0);
-        let setup = Setup {
-            groups: &[(7, at, ROOM_GROUP)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(7, at, ROOM_GROUP)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let room = harness.room();
         harness.enter(OWNER, room, at);
@@ -428,6 +445,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             entry_keys: &[(7, "vision_type = 9")],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let player = harness.enter(OWNER, scene, at);
@@ -454,6 +472,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -464,6 +483,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
         for member in [monster, gadget, region] {
             remove_member(&mut harness.world, member, RemoveMode::KillIfAlive);
         }
+
         harness.settle();
         assert_eq!(harness.log(), [format!("remove KillIfAlive {monster}")]);
         assert!(harness.member(group, MemberKind::Monster, 1).is_none());
@@ -479,6 +499,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
@@ -487,6 +508,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
             let member = harness.member(group, kind, config).unwrap();
             harness.kill(member);
         }
+
         let dead = |harness: &Harness| harness.world.get::<GroupRecords>(group).unwrap().dead.len();
         assert_eq!(dead(&harness), 2);
 
@@ -520,6 +542,7 @@ suites = { { rand_weight = 100 } }
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), CREATED)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let hooks = &mut harness.world.resource_mut::<InfoHooks>().entity;
@@ -551,6 +574,7 @@ suites = { { rand_weight = 100 } }
         let [(_, appear)] = appears.as_slice() else {
             panic!("one appear, got {appears:?}");
         };
+
         let ability = appear.entity_list[0]
             .entity_authority_info
             .as_ref()
@@ -596,6 +620,7 @@ suites = { { rand_weight = 100 } }
         let [(_, appear)] = appears.as_slice() else {
             panic!("one appear, got {appears:?}");
         };
+
         assert_eq!(appear.entity_list[0].life_state, MARKED_LIFE_STATE);
     }
 
@@ -613,10 +638,7 @@ suites = { { rand_weight = 100 } }
 
         assert!(matches!(
             again,
-            Err(GroupError::MemberExists {
-                config: ConfigId(4),
-                ..
-            })
+            Err(GroupError::MemberExists { config: ConfigId(4), .. })
         ));
         assert!(harness.world.get::<Remarked>(monster).is_none());
         let plain = spawn_by_config(&mut harness.world, group, kind, ConfigId(4));

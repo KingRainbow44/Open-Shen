@@ -4,7 +4,9 @@ use serde::Deserialize;
 
 pub(crate) const GLOBAL_COMBAT: &str = "BinOutput/Common/ConfigGlobalCombat.json";
 
-/// `ConfigGlobalCombat.defaultAbilities` by name; an obfuscated list without an alias reads empty.
+/// `ConfigGlobalCombat.defaultAbilities` by name.
+///
+/// An obfuscated list without an alias reads empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DefaultAbilities {
@@ -28,7 +30,7 @@ pub struct DefaultAbilities {
 }
 
 impl DefaultAbilities {
-    /// Official `isGlobalCombatLevelElementAbility`: the level element or global value list.
+    /// The level element or global value list.
     pub fn is_level_element_ability(&self, name: &str) -> bool {
         let named = |list: &[String]| list.iter().any(|listed| listed == name);
         named(&self.level_element_abilities) || named(&self.evaluate_global_value_abilities)
@@ -39,7 +41,7 @@ impl DefaultAbilities {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ElementReactions {
-    /// Attack tag to the reaction its damage is, official `getElementReactionTypeByAttackTag`.
+    /// Attack tag to the reaction its damage is.
     #[serde(rename = "attacktagToElementreactionDictionary")]
     pub by_attack_tag: HashMap<String, String>,
     /// Reaction to the elements it amplifies and their rate.

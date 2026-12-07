@@ -23,6 +23,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let punishes = root.get::<MatchPunish>().cloned().unwrap_or_default();
     let plays = root.get::<PlayRecords>().cloned().unwrap_or_default();
     to_bin(&punishes, &plays).encode(out);
+
     Ok(())
 }
 
@@ -30,6 +31,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let (punishes, plays) = from_bin(MatchCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert((punishes, plays));
+
     Ok(())
 }
 
@@ -76,10 +78,12 @@ fn from_bin(bin: MatchCompBin) -> (MatchPunish, PlayRecords) {
         };
         (punish.match_id, entry)
     });
+
     let punishes = MatchPunish {
         entries: entries.collect(),
         last_refresh: UnixMillis(bin.last_punish_refresh_ms),
     };
+
     let plays = PlayRecords {
         mp_plays: bin.mp_plays.into_iter().map(play_from_bin).collect(),
         scene_plays: bin.scene_plays.into_iter().map(play_from_bin).collect(),
@@ -117,13 +121,11 @@ mod tests {
         let punishes = MatchPunish {
             entries: BTreeMap::from([(
                 7,
-                PunishEntry {
-                    times: 2,
-                    end: UnixMillis(1_795_003_260_000),
-                },
+                PunishEntry { times: 2, end: UnixMillis(1_795_003_260_000) },
             )]),
             last_refresh: UnixMillis(1_795_003_200_000),
         };
+
         let record = PlayRecord {
             entry_id: 3,
             play_type: 1,
@@ -134,6 +136,7 @@ mod tests {
             source_schedule: 2_015_001,
             ..PlayRecord::default()
         };
+
         let plays = PlayRecords {
             mp_plays: BTreeMap::from([(1, record.clone())]),
             scene_plays: BTreeMap::from([(9, PlayRecord::default()), (11, record)]),

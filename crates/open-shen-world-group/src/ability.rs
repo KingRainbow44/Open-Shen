@@ -1,4 +1,4 @@
-//! 045's `ServerLuaTriggerEvent` executor, official `Scene::handleAbilityLuaTriggerEvent`.
+//! Runs the group Lua an ability's `ServerLuaTriggerEvent` names.
 
 use std::collections::BTreeSet;
 
@@ -19,14 +19,16 @@ use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group};
 
-/// The current-play group sets world-play holds; script-world-play installs both.
+/// The current-play group sets world-play holds.
+///
+/// Script-world-play installs both.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct CurPlayGroups {
     pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
     pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
 }
 
-/// Official `getLuaCallScriptAndCtxVec`'s groups for the three current-play types, none otherwise.
+/// The groups the three current-play call types name, none otherwise.
 pub fn cur_play_groups(
     world: &mut World,
     scene: Entity,
@@ -45,6 +47,7 @@ pub fn cur_play_groups(
         LuaCallType::CurScenePlay => hooks.scene_play,
         _ => None,
     };
+
     let ids = hook.map(|groups| groups(world, scene)).unwrap_or_default();
 
     ids.into_iter()
@@ -61,7 +64,7 @@ pub(crate) fn install(world: &mut World) {
     }
 }
 
-/// `EVENT_LUA_NOTIFY` on each group the call type names, run now as official `handleEvent`.
+/// Raises `EVENT_LUA_NOTIFY` on each group the call type names, run now.
 fn server_lua_trigger_event(
     world: &mut World,
     ctx: &ExecCtx,
@@ -70,6 +73,7 @@ fn server_lua_trigger_event(
     let ActionParams::Lua(config) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let groups = target_groups(world, config, ctx);
     if groups.is_empty() {
         debug!(
@@ -84,6 +88,7 @@ fn server_lua_trigger_event(
         let values = [&config.param1, &config.param2, &config.param3];
         params = values.map(|value| i64::from(eval(world, ctx, &action.type_name, value) as i32));
     }
+
     let evt = ScriptEvent {
         param1: params[0],
         param2: params[1],
@@ -94,6 +99,7 @@ fn server_lua_trigger_event(
         source_name: config.source_name.clone(),
         ..ScriptEvent::default()
     };
+
     for group in groups {
         let notify = GroupEvent::new(EventType::LuaNotify, GroupTarget::Group(group), evt.clone());
         raise_now(world, notify);
@@ -102,17 +108,21 @@ fn server_lua_trigger_event(
     Ok(())
 }
 
-/// Official `getLuaCallScriptAndCtxVec`'s groups; `CurRogueBossGroup` and 7.2's newer types none.
+/// The groups the call type names.
+///
+/// `CurRogueBossGroup` and 7.2's newer types name none.
 fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Vec<Entity> {
     let src = if config.is_target {
         ctx.target
     } else {
         ctx.entity
     };
+
     let owned = || {
         let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
         owner(world, src)
     };
+
     let src = match config.lua_call_type {
         LuaCallType::OwnerGadget | LuaCallType::OwnerFromGroup => owned(),
         _ => Some(src),
@@ -138,6 +148,7 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
                 .zip(ability)
                 .and_then(|(src, ability)| ability_source_group(world, src, ability))
                 .map(|group| group.0);
+
             specific_groups(world, ctx.entity, source.as_slice())
         }
         LuaCallType::CurGalleryControlGroup
@@ -150,13 +161,14 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
                 return Vec::new();
             };
             let groups = cur_play_groups(world, scene, config.lua_call_type);
+
             groups.into_iter().map(|(_, group)| group).collect()
         }
         _ => Vec::new(),
     }
 }
 
-/// Official `Gadget::getScript`: the gadget's `GadgetController` row names a controller.
+/// Whether the gadget's `GadgetController` row names a controller.
 fn has_controller(world: &World, src: Entity) -> bool {
     let Some(gadget_id) = world
         .get_resource::<LuaCallHooks>()
@@ -166,23 +178,27 @@ fn has_controller(world: &World, src: Entity) -> bool {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.gadget()
         .controllers
         .get(gadget_id)
         .is_some_and(|row| row.controller().is_some())
 }
 
-/// Official `Entity::getGroup`: none once the group is gone.
+/// The member's group.
+///
+/// None once the group is gone.
 fn group_of(world: &World, member: Entity) -> Option<Entity> {
     let group = world.get::<FromGroup>(member)?.group;
     world.get::<Group>(group).map(|_| group)
 }
 
-/// Official `Scene::findGroup` in the ability entity's scene, which may load the group.
+/// Finds each id's group in the ability entity's scene, which may load the group.
 fn specific_groups(world: &mut World, entity: Entity, ids: &[u32]) -> Vec<Entity> {
     let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return Vec::new();
     };
+
     ids.iter()
         .filter_map(|id| find_or_load_group(world, scene, GroupId(*id)))
         .collect()
@@ -240,12 +256,15 @@ end
 
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
-    /// Group 7's two monsters; group 8 (no members) loaded beside it.
+    /// Group 7's two monsters.
+    ///
+    /// Group 8 (no members) loaded beside it.
     fn stage() -> (Harness, Entity, Entity) {
         let setup = Setup {
             groups: &[(7, NEAR, NOTIFIED), (8, NEAR, OTHER)],
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
@@ -254,6 +273,7 @@ end
         let one = harness.member(group, MemberKind::Monster, 1).unwrap();
         let two = harness.member(group, MemberKind::Monster, 2).unwrap();
         harness.log();
+
         (harness, one, two)
     }
 
@@ -313,7 +333,6 @@ end
     fn the_group_plugin_alone_installs_the_trigger_event_executor() {
         let mut harness = Harness::new(Setup::default());
         let mut executors = harness.world.resource_mut::<Executors>();
-
         let again = executors.action(ActionKind::ServerLuaTriggerEvent, server_lua_trigger_event);
         assert!(matches!(again, Err(ExecError::Duplicate(_))));
     }
@@ -321,9 +340,7 @@ end
     #[test]
     fn a_from_group_trigger_event_notifies_the_source_group_with_truncated_params() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::FromGroup, 3));
-
         let (one, two) = (id(&harness, one), id(&harness, two));
         assert_eq!(harness.log(), [format!("7 boom 4 -2 1 {one} {two} 1")]);
     }
@@ -331,9 +348,7 @@ end
     #[test]
     fn a_trigger_event_without_a_param_num_passes_zeros() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::FromGroup, 0));
-
         let (one, two) = (id(&harness, one), id(&harness, two));
         assert_eq!(harness.log(), [format!("7 boom 0 0 0 {one} {two} 1")]);
     }
@@ -365,12 +380,14 @@ end
         let attach = |world: &mut World| {
             attach_ability_groups(world, player, AbilityTarget::Avatars, [SOURCE_GROUP])
         };
+
         match source {
             Some(source) => with_group_source(world, player, source, attach),
             None => attach(world),
         };
 
         let abilities = world.get::<Abilities>(avatar).unwrap();
+
         abilities
             .find_by_hash(AbilityHash::of(SOURCE_GROUP_ABILITY))
             .unwrap()
@@ -381,9 +398,7 @@ end
         let (mut harness, one, _) = stage();
         let scene = harness.world.get::<InScene>(one).unwrap().scene;
         let avatar = harness.avatar(OWNER, scene, NEAR);
-        let held = Avatar {
-            avatar_id: AvatarId(1),
-        };
+        let held = Avatar { avatar_id: AvatarId(1) };
         harness
             .world
             .entity_mut(avatar)
@@ -402,7 +417,6 @@ end
     #[test]
     fn a_gadget_trigger_event_on_a_member_without_a_controller_notifies_nothing() {
         let (mut harness, one, two) = stage();
-
         run(&mut harness, one, two, params(LuaCallType::Gadget, 0));
 
         assert!(harness.log().is_empty());
@@ -411,7 +425,6 @@ end
     #[test]
     fn a_call_type_whose_feature_is_not_built_notifies_nothing() {
         let (mut harness, one, two) = stage();
-
         run(
             &mut harness,
             one,

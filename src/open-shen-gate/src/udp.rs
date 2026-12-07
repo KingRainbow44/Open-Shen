@@ -20,7 +20,9 @@ use crate::session::{DriverCmd, Flush, SessionInput};
 use crate::table::{SessionHandle, SessionLease, SessionTable};
 use crate::throttle::Throttle;
 
-/// A full inbox means the session task is stuck; the udp task closes it rather than wait.
+/// A full inbox means the session task is stuck.
+///
+/// The udp task closes it rather than wait.
 pub(crate) const INBOX_CAPACITY: usize = 8192;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
@@ -32,7 +34,9 @@ pub(crate) struct NewSession {
     pub inbox: mpsc::Receiver<SessionInput>,
 }
 
-/// Owns the socket and the `KcpServer`; never awaits anything but the socket and its channel.
+/// Owns the socket and the `KcpServer`.
+///
+/// Never awaits anything but the socket and its channel.
 pub(crate) struct UdpDriver {
     socket: UdpSocket,
     kcp: KcpServer,
@@ -60,13 +64,16 @@ impl UdpDriver {
         }
     }
 
-    /// On `draining`, refuses connects; on `stop`, runs out the drain, then closes the rest.
+    /// On `draining`, refuses connects.
+    ///
+    /// On `stop`, runs out the drain, then closes the rest.
     pub async fn run(mut self, draining: CancellationToken, stop: CancellationToken) {
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut report = interval(REJECTIONS_INTERVAL);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
         let mut drain_deadline = None;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
@@ -83,11 +90,13 @@ impl UdpDriver {
             }
             self.drain();
         }
+
         let deadline = match drain_deadline {
             Some(deadline) => deadline,
             None if draining.is_cancelled() => time::Instant::now() + SESSION_DRAIN,
             None => time::Instant::now(),
         };
+
         self.finish(deadline).await;
     }
 
@@ -97,6 +106,7 @@ impl UdpDriver {
         while let Ok(command) = self.commands.try_recv() {
             self.apply(command);
         }
+
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -106,6 +116,7 @@ impl UdpDriver {
             if self.kcp.is_empty() {
                 return;
             }
+
             tokio::select! {
                 () = sleep_until(deadline) => break,
                 received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
@@ -113,10 +124,12 @@ impl UdpDriver {
                 _ = update.tick() => self.kcp.update(Instant::now()),
             }
         }
+
         let convs: Vec<Conv> = self.convs.keys().copied().collect();
         for conv in convs {
             self.kcp.close(conv, CloseReason::ServerShutdown);
         }
+
         self.poll_events();
         self.transmit_until(deadline).await;
     }
@@ -132,17 +145,11 @@ impl UdpDriver {
 
     fn apply(&mut self, command: DriverCmd) {
         match command {
-            DriverCmd::Send {
-                conv,
-                message,
-                flush,
-            } => self.send(conv, &message, flush),
+            DriverCmd::Send { conv, message, flush } => self.send(conv, &message, flush),
             DriverCmd::Close { conv, reason } => self.kcp.close(conv, reason),
-            DriverCmd::CloseAfterFlush {
-                conv,
-                reason,
-                deadline,
-            } => self.kcp.close_after_flush(conv, reason, deadline),
+            DriverCmd::CloseAfterFlush { conv, reason, deadline } => {
+                self.kcp.close_after_flush(conv, reason, deadline)
+            }
         }
     }
 
@@ -216,13 +223,12 @@ impl UdpDriver {
         if let Some(stats) = self.kcp.stats(conv) {
             let _ = handle.kcp_token.set(stats.token);
         }
+
         // A spoofed connect flood lands here; detection logs the real clients at info.
         debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
-        let session = NewSession {
-            handle,
-            inbox: receiver,
-        };
+
+        let session = NewSession { handle, inbox: receiver };
         if self.accepted.send(session).is_err() {
             self.kcp.close(conv, CloseReason::ServerShutdown);
         }
@@ -232,10 +238,12 @@ impl UdpDriver {
         let Some(handle) = self.convs.get(&conv) else {
             return;
         };
+
         if let Some(stats) = self.kcp.stats(conv) {
             handle.set_peer(stats.peer);
             handle.set_rtt(stats.srtt);
         }
+
         match handle.inbox.try_send(SessionInput::Client(message)) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
@@ -265,7 +273,9 @@ impl UdpDriver {
         let Some(handle) = self.convs.remove(&conv) else {
             return;
         };
+
         let _ = handle.inbox.try_send(SessionInput::Transport(cause));
+
         handle.gone.cancel();
     }
 
@@ -405,11 +415,9 @@ mod tests {
     impl Client {
         async fn connect(gate: SocketAddr) -> Self {
             let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-            let connect = Handshake::Connect {
-                token: 0,
-                data: CONNECT_DATA,
-            };
+            let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
             socket.send_to(&connect.encode(), gate).await.unwrap();
+
             let mut buffer = [0; RECV_BUFFER];
             let (len, _) = timeout(WAIT, socket.recv_from(&mut buffer))
                 .await
@@ -419,6 +427,7 @@ mod tests {
             let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
                 panic!("not an establish");
             };
+
             let wire = Wire::default();
             let mut kcp = Kcp::new(conv.get(), token.get(), wire.clone());
             kcp.set_header_len(32);
@@ -426,6 +435,7 @@ mod tests {
             kcp.set_nodelay(true, 10, 2, true);
             kcp.set_wndsize(256, 256);
             kcp.update(0).unwrap();
+
             Self {
                 socket,
                 gate,
@@ -518,10 +528,7 @@ mod tests {
     fn client_frame(packet: &Packet, seq: u32) -> Vec<u8> {
         let mut body = Vec::new();
         let cmd_id = Version::V72.encode(packet, &mut body).unwrap();
-        let head = PacketHead {
-            client_sequence_id: seq,
-            ..Default::default()
-        };
+        let head = PacketHead { client_sequence_id: seq, ..Default::default() };
         let mut frame = Vec::new();
         write_frame(cmd_id, &head.encode_to_vec(), &body, &mut frame);
         region_pad().apply(&mut frame);
@@ -545,10 +552,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_clients_nine_segment_ability_change_passes_a_receive_window_of_8() {
-        let kcp = KcpSection {
-            receive_window: 8,
-            ..KcpSection::default()
-        };
+        let kcp = KcpSection { receive_window: 8, ..KcpSection::default() };
         let mut gate = Gate::start_with(kcp.to_kcp_config(16)).await;
         let mut client = Client::connect(gate.address).await;
         let mut session = gate.next_session().await;
@@ -623,6 +627,7 @@ mod tests {
         let stuck_session = gate.next_session().await;
         let mut healthy = Client::connect(gate.address).await;
         let mut healthy_session = gate.next_session().await;
+
         for index in 0..INBOX_CAPACITY as u32 + 50 {
             stuck.kcp.send(&message(index)).unwrap();
             if index % 100 == 0 {
@@ -631,6 +636,7 @@ mod tests {
                 stuck.pump().await;
             }
         }
+
         for _ in 0..20 {
             stuck.pump().await;
             if stuck_session.handle.gone.is_cancelled() {
@@ -638,6 +644,7 @@ mod tests {
             }
         }
         assert!(stuck_session.handle.gone.is_cancelled());
+
         healthy.send(b"still here").await;
         let SessionInput::Client(received) = next_input(&mut healthy_session).await else {
             panic!("not a client message");
@@ -685,11 +692,7 @@ mod tests {
         let _client = Client::connect(gate.address).await;
         let mut session = gate.next_session().await;
         let conv = session.handle.conv;
-        let unacked = DriverCmd::Send {
-            conv,
-            message: vec![1; 100],
-            flush: Flush::Now,
-        };
+        let unacked = DriverCmd::Send { conv, message: vec![1; 100], flush: Flush::Now };
         gate.commands.send(unacked).await.unwrap();
         let deadline = Instant::now() + Duration::from_millis(300);
         let close = DriverCmd::CloseAfterFlush {
@@ -755,22 +758,12 @@ mod tests {
         let (sender, accepted) = mpsc::unbounded_channel();
         let table = Arc::new(SessionTable::default());
         let driver = UdpDriver::new(socket, kcp, table, receiver, sender);
-        Idle {
-            driver,
-            commands,
-            accepted,
-            address,
-        }
+        Idle { driver, commands, accepted, address }
     }
 
     #[tokio::test]
     async fn stopping_applies_every_queued_command_first() {
-        let Idle {
-            mut driver,
-            commands,
-            mut accepted,
-            address,
-        } = idle_driver().await;
+        let Idle { mut driver, commands, mut accepted, address } = idle_driver().await;
         let connecting = tokio::spawn(Client::connect(address));
         receive_one(&mut driver).await;
         let mut client = connecting.await.unwrap();
@@ -821,24 +814,22 @@ mod tests {
 
     #[tokio::test]
     async fn a_session_close_racing_a_datagram_keeps_its_own_reason() {
-        let Idle {
-            mut driver,
-            commands,
-            mut accepted,
-            address,
-        } = idle_driver().await;
+        let Idle { mut driver, commands, mut accepted, address } = idle_driver().await;
         let connecting = tokio::spawn(Client::connect(address));
         receive_one(&mut driver).await;
         let mut client = connecting.await.unwrap();
         let session = accepted.try_recv().unwrap();
+
         let close = DriverCmd::Close {
             conv: session.handle.conv,
             reason: CloseReason::LoginUnfinished,
         };
         commands.send(close).await.unwrap();
         drop(session);
+
         client.send(b"late").await;
         receive_one(&mut driver).await;
+
         let mut buffer = [0; RECV_BUFFER];
         loop {
             let (len, _) = timeout(WAIT, client.socket.recv_from(&mut buffer))
@@ -890,10 +881,7 @@ mod tests {
         };
         assert_eq!(received, b"still here");
         let late = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let connect = Handshake::Connect {
-            token: 0,
-            data: CONNECT_DATA,
-        };
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
         late.send_to(&connect.encode(), gate.address).await.unwrap();
         let mut buffer = [0; RECV_BUFFER];
         let reply = timeout(Duration::from_millis(300), late.recv_from(&mut buffer)).await;

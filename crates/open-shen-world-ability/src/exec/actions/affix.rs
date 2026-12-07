@@ -8,7 +8,7 @@ use tracing::{debug, warn};
 
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Official `equipAffixStartHandler`; a start inside a running cooldown still restarts it.
+/// A start inside a running cooldown still restarts it.
 pub(super) fn equip_affix_start(
     world: &mut World,
     ctx: &ExecCtx,
@@ -19,6 +19,7 @@ pub(super) fn equip_affix_start(
     let ActionParams::AffixStart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     let guid = world
         .get::<ObjectGuid>(avatar)
@@ -27,6 +28,7 @@ pub(super) fn equip_affix_start(
         debug!("{avatar}: equip affix start on an entity that is no player's avatar");
         return Ok(());
     };
+
     let guid = guid.0.0;
 
     let affix = params.equip_affix_data_id;
@@ -34,8 +36,10 @@ pub(super) fn equip_affix_start(
     let now = world
         .get::<PausableClock>(player)
         .map_or(0, PausableClock::now_ms);
+
     let mut cooldowns = world.entity_mut(avatar);
     let mut cooldowns = cooldowns.entry::<AffixCooldowns>().or_default().into_mut();
+
     if cooldowns
         .0
         .get(&affix)
@@ -46,10 +50,8 @@ pub(super) fn equip_affix_start(
             warn!("{avatar}: equip affix {affix} restarted inside its cooldown ({count} so far)");
         }
     }
-    let cooling = AffixCooldown {
-        start_ms: now,
-        cd_ms,
-    };
+
+    let cooling = AffixCooldown { start_ms: now, cd_ms };
     cooldowns.0.insert(affix, cooling);
 
     let notify = AvatarEquipAffixStartNotify {
@@ -61,11 +63,13 @@ pub(super) fn equip_affix_start(
         }),
         ..AvatarEquipAffixStartNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
+
     Ok(())
 }
 
-/// Official `EquipComp::toClient`'s `equip_affix_list`: each affix still cooling, by affix id.
+/// Each affix still cooling, by affix id.
 pub fn equip_affix_list(world: &World, avatar: Entity) -> Vec<AvatarEquipAffixInfo> {
     let Some(cooldowns) = world.get::<AffixCooldowns>(avatar) else {
         return Vec::new();
@@ -92,6 +96,7 @@ pub fn notify_affix_cooldowns(world: &mut World, avatar: Entity) {
     else {
         return;
     };
+
     let guid = guid.0.0;
 
     for info in equip_affix_list(world, avatar) {
@@ -112,11 +117,12 @@ mod tests {
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
+    use crate::ids::InstancedAbilityId;
     use crate::testing::OWNER;
 
     const AFFIX: u32 = 115401;
 
-    fn affix_start(stage: &mut Stage) -> crate::ids::InstancedAbilityId {
+    fn affix_start(stage: &mut Stage) -> InstancedAbilityId {
         let params = AffixStartParams {
             equip_affix_data_id: AFFIX,
             cd: DynamicFloat::Key(open_shen_resources::key_hash("CDTime")),
@@ -126,6 +132,7 @@ mod tests {
             ActionParams::AffixStart(params),
         );
         let avatar = stage.avatar;
+
         stage.ability(avatar, vec![(on_added(1), site)], &[("CDTime", 6.0)])
     }
 
@@ -160,6 +167,7 @@ mod tests {
             }),
             ..AvatarEquipAffixStartNotify::default()
         };
+
         let sent = stage.harness.sent::<AvatarEquipAffixStartNotify>();
         assert_eq!(sent, [(Recipient::Player(OWNER), expected)]);
         assert_eq!(cooldown_end(&stage), Some(7_000));
@@ -198,6 +206,7 @@ mod tests {
             left_cd_time: 2_000,
             ..AvatarEquipAffixInfo::default()
         };
+
         assert_eq!(listed, [cooling]);
         set_player_time(&mut stage, 7_000);
         assert!(equip_affix_list(&stage.harness.world, avatar).is_empty());
@@ -226,6 +235,7 @@ mod tests {
             }),
             ..AvatarEquipAffixStartNotify::default()
         };
+
         let sent = stage.harness.sent::<AvatarEquipAffixStartNotify>();
         assert_eq!(sent, [(Recipient::Player(OWNER), expected)]);
     }

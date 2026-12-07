@@ -66,13 +66,10 @@ pub(crate) fn register(r: &mut Registrar) {
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         r.on_intent(leave_dungeon);
     }
+
     r.init_world(|world, _| {
-        world.insert_resource(CardGameCheck {
-            check: Some(card_game_check),
-        });
-        world.insert_resource(QueuedMatch {
-            of: Some(queued_card_game_match),
-        });
+        world.insert_resource(CardGameCheck { check: Some(card_game_check) });
+        world.insert_resource(QueuedMatch { of: Some(queued_card_game_match) });
     });
 }
 
@@ -83,24 +80,24 @@ fn queued_card_game_match(world: &World, player: Entity) -> Option<u32> {
     }
 }
 
-/// 074's `check_can_match` in 071's start answer, with the ban or punishment end it names.
+/// `check_can_match` in the start answer, with the ban or punishment end it names.
 fn card_game_check(world: &World, player: Entity, match_id: u32) -> Result<(), MatchRefusal> {
     let Err(retcode) = check_can_match(world, player, match_id) else {
         return Ok(());
     };
+
     let progress = world
         .get::<GcgProgress>(player)
         .cloned()
         .unwrap_or_default();
     let punish_end = refusal_end(&progress, match_id, retcode);
 
-    Err(MatchRefusal {
-        retcode,
-        punish_end,
-    })
+    Err(MatchRefusal { retcode, punish_end })
 }
 
-/// Subscribes before returning; reads never wait on a world, as a full subscription drops pushes.
+/// Subscribes before returning.
+///
+/// Reads never wait on a world, as a full subscription drops pushes.
 pub(crate) async fn start(
     env: RuntimeEnv,
     stop: CancellationToken,
@@ -174,6 +171,7 @@ pub(crate) fn apply_settle(
     let Some(offline_op::Op::GcgSettle(settle)) = &op.op else {
         return Err(OfflineOpRejected("not a card game settle".to_owned()));
     };
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return Err(OfflineOpRejected("the player has no uid".to_owned()));
     };
@@ -197,7 +195,9 @@ fn create_duel(world: &mut World, mut intent: CreateDuel) {
     });
 }
 
-/// Both seats play on this game; each hears the one reply. The create waits for every give up.
+/// Both seats play on this game and each hears the one reply.
+///
+/// The create waits for every give up.
 fn create_invite_duel(world: &mut World, mut intent: CreateInviteDuel) {
     if !intent.give_ups.is_empty() {
         let give_up = intent.give_ups.remove(0);
@@ -241,13 +241,9 @@ fn forward_operation(world: &mut World, intent: ForwardDuelOperation) {
     publish_in_turn(world, uid, duel_id, &multi::GCG_DUEL_OPERATE, notify);
 }
 
-/// Official `onGCGAskDuelReq`; a duel multi lost is forgotten and its table left.
+/// A duel multi lost is forgotten and its table left.
 fn ask_duel(world: &mut World, intent: AskDuel) {
-    let AskDuel {
-        uid,
-        duel_id,
-        verify_code,
-    } = intent;
+    let AskDuel { uid, duel_id, verify_code } = intent;
     let request = GcgAskDuelReq {
         duel_id,
         verify_code,
@@ -265,13 +261,9 @@ fn ask_duel(world: &mut World, intent: AskDuel) {
     );
 }
 
-/// The queued ask is always answered; only a reply for the duel still played may end it.
+/// The queued ask is always answered, and only a reply for the duel still played may end it.
 fn ask_replied(world: &mut World, intent: AskDuel, reply: Result<GcgAskDuelRsp, String>) {
-    let AskDuel {
-        uid,
-        duel_id,
-        verify_code,
-    } = intent;
+    let AskDuel { uid, duel_id, verify_code } = intent;
     let (answer, retcode) = ask_answer(reply);
     let current = is_current(world, uid, duel_id, verify_code);
     duel::on_ask_reply(world, uid, answer);
@@ -283,11 +275,7 @@ fn ask_replied(world: &mut World, intent: AskDuel, reply: Result<GcgAskDuelRsp, 
 }
 
 fn back_to_duel(world: &mut World, intent: BackToDuel) {
-    let BackToDuel {
-        ctx,
-        duel_id,
-        verify_code,
-    } = intent;
+    let BackToDuel { ctx, duel_id, verify_code } = intent;
     let uid = ctx.uid;
     let request = GcgBackToDuelReq {
         duel_id,
@@ -306,13 +294,9 @@ fn back_to_duel(world: &mut World, intent: BackToDuel) {
     );
 }
 
-/// Always answered, as official; a lingering finished room says `SUCC`, so check the duel.
+/// Always answered, and a lingering finished room says `SUCC`, so check the duel.
 fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String>) {
-    let BackToDuel {
-        ctx,
-        duel_id,
-        verify_code,
-    } = intent;
+    let BackToDuel { ctx, duel_id, verify_code } = intent;
     let uid = ctx.uid;
     let retcode = answered(reply, duel_id);
     if is_current(world, uid, duel_id, verify_code) {
@@ -321,25 +305,18 @@ fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String
         debug!("back to duel {duel_id} of {uid} answered after it ended, not rejoined");
     }
 
-    let rsp = GCGBackToDuelRsp {
-        retcode: retcode.0,
-        ..GCGBackToDuelRsp::default()
-    };
+    let rsp = GCGBackToDuelRsp { retcode: retcode.0, ..GCGBackToDuelRsp::default() };
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// Multi settles a duel it ends; one it no longer holds is only forgotten here.
+/// Multi settles a duel it ends, and one it no longer holds is only forgotten here.
 fn give_up_duel(world: &mut World, intent: GiveUpDuel) {
     give_up_then(world, intent, |_| {});
 }
 
-/// `then` runs on the reply or its failure; a room multi answered for is unseated by then.
+/// `then` runs on the reply or its failure, by which time a room multi answered for is unseated.
 fn give_up_then(world: &World, intent: GiveUpDuel, then: impl FnOnce(&mut World) + Send + 'static) {
-    let GiveUpDuel {
-        uid,
-        duel_id,
-        verify_code,
-    } = intent;
+    let GiveUpDuel { uid, duel_id, verify_code } = intent;
     let request = GcgGiveUpReq {
         duel_id,
         verify_code,
@@ -361,24 +338,18 @@ fn give_up_then(world: &World, intent: GiveUpDuel, then: impl FnOnce(&mut World)
 }
 
 fn give_up_replied(world: &mut World, intent: GiveUpDuel, reply: Result<i32, String>) {
-    let GiveUpDuel {
-        uid,
-        duel_id,
-        verify_code,
-    } = intent;
+    let GiveUpDuel { uid, duel_id, verify_code } = intent;
     let retcode = answered(reply, duel_id);
     if retcode == Retcode::GCG_BACK_DUEL_NO_GAME && is_current(world, uid, duel_id, verify_code) {
         duel::on_back_reply(world, uid, retcode);
     }
 }
 
-/// A seat's call into its draft in multi; the reply answers the request it came from.
+/// A seat's call into its draft in multi.
+///
+/// The reply answers the request it came from.
 fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
-    let ForwardPickCall {
-        ctx,
-        draft_id,
-        call,
-    } = intent;
+    let ForwardPickCall { ctx, draft_id, call } = intent;
     let (action, list) = match &call {
         PickCall::Select(list) => (GcgPickAction::SELECT, list.clone()),
         PickCall::Confirm(list) => (GcgPickAction::CONFIRM, list.clone()),
@@ -386,6 +357,7 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
         PickCall::GiveUp => (GcgPickAction::GIVE_UP, Vec::new()),
         PickCall::Rejoin => (GcgPickAction::REJOIN, Vec::new()),
     };
+
     let request = GcgPickCallReq {
         draft_id,
         uid: ctx.uid.0,
@@ -408,7 +380,7 @@ fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
     );
 }
 
-/// The console's `gcg hp` and `gcg dice` on multi's room; the console has answered already.
+/// The console's `gcg hp` and `gcg dice` on multi's room, which the console has answered already.
 pub(crate) fn gm_duel(world: &World, uid: Uid, request: GcgGmReq) {
     let duel_id = request.duel_id;
 
@@ -509,9 +481,7 @@ fn answered(reply: Result<i32, String>, duel_id: u32) -> Retcode {
 }
 
 fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
-    let CreateDuel {
-        uid, plan, player, ..
-    } = intent;
+    let CreateDuel { uid, plan, player, .. } = intent;
     let business_type = u32::try_from(plan.business.wire().0)
         .expect("every offered GCGGameBusinessType is positive");
     let forbid = plan.forbid_finish_challenges.iter();
@@ -537,7 +507,7 @@ fn create_request(intent: &CreateDuel) -> CreateGcgDuelReq {
     }
 }
 
-/// Official `fillGCGChallengeData`: the row as the duel tracks it.
+/// The row as the duel tracks it.
 fn duel_challenge(row: &GcgChallengeRow) -> GcgDuelChallenge {
     GcgDuelChallenge {
         id: row.id,
@@ -593,11 +563,7 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
         .resource::<PlayerIndex>()
         .get(uid)
         .ok_or(Retcode::FAIL)?;
-    let MatchSeat {
-        deck,
-        player,
-        game_id,
-    } = check_can_match(world, player, match_id)?;
+    let MatchSeat { deck, player, game_id } = check_can_match(world, player, match_id)?;
     let tables = world.resource::<GameData>().0.gcg();
     let pick = tables
         .games
@@ -608,6 +574,7 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
     } else {
         BusinessType::Match
     };
+
     let business_type = u32::try_from(business.wire().0).expect("business types are positive");
 
     Ok(GcgMatchDeck {
@@ -619,7 +586,7 @@ pub(super) fn match_deck(world: &World, uid: Uid, match_id: u32) -> Result<GcgMa
     })
 }
 
-/// A refused card game match punishes; a formed team's duel, or its pick draft, takes the player.
+/// A refused card game match punishes, and a formed team's duel or its pick draft takes the player.
 pub(super) fn on_match_result(
     world: &mut World,
     uid: Uid,
@@ -629,9 +596,11 @@ pub(super) fn on_match_result(
     if let Some(match_id) = refused {
         refuse_match(world, uid, match_id);
     }
+
     let Some(rsp) = duel else {
         return;
     };
+
     match &rsp.pick {
         Some(start) => pick::on_match_formed(world, uid, &pick_start(start)),
         None => duel::on_match_formed(world, uid, match_duel(rsp)),
@@ -681,7 +650,7 @@ fn created(reply: Result<CreateGcgDuelRsp, String>, plan: DuelPlan) -> Created {
     }
 }
 
-/// Multi sends the whole `GCGGameBriefDataNotify`; feature-gcg builds its own around the data.
+/// Multi sends the whole `GCGGameBriefDataNotify`, and feature-gcg builds its own around the data.
 fn brief_data(payload: &GamePayload) -> Option<GCGGameBriefData> {
     let packet = payload
         .to_packet()
@@ -714,7 +683,7 @@ fn operate_notify(intent: ForwardDuelOperation, game: u32) -> GcgOperateNotify {
     }
 }
 
-/// A packet this build cannot decode is dropped alone; the rest keep their order.
+/// A packet this build cannot decode is dropped alone, and the rest keep their order.
 fn pushed(notify: GcgPushNotify) -> (Uid, Vec<Packet>, Option<OpAnswer>) {
     let uid = Uid(notify.uid);
     let mut packets = Vec::with_capacity(notify.packets.len());
@@ -724,6 +693,7 @@ fn pushed(notify: GcgPushNotify) -> (Uid, Vec<Packet>, Option<OpAnswer>) {
             Err(error) => debug!("duel {} packet for {uid} dropped: {error}", notify.duel_id),
         }
     }
+
     let answer = notify.answer.map(|answer| OpAnswer {
         op_seq: answer.op_seq,
         retcode: Retcode(answer.retcode),
@@ -741,6 +711,7 @@ fn ask_answer(reply: Result<GcgAskDuelRsp, String>) -> (Packet, Retcode) {
             ..GcgAskDuelRsp::default()
         }
     });
+
     let retcode = Retcode(rsp.retcode);
     let board = rsp.duel.as_ref().and_then(|duel| duel.to_packet().ok());
     if let Some(board) = board.filter(|_| retcode.is_success()) {
@@ -752,10 +723,8 @@ fn ask_answer(reply: Result<GcgAskDuelRsp, String>) -> (Packet, Retcode) {
     } else {
         retcode
     };
-    let rsp = GCGAskDuelRsp {
-        retcode: refused.0,
-        ..GCGAskDuelRsp::default()
-    };
+
+    let rsp = GCGAskDuelRsp { retcode: refused.0, ..GCGAskDuelRsp::default() };
 
     (Packet::from(rsp), refused)
 }
@@ -871,6 +840,7 @@ mod tests {
         let [seat] = request.players.as_slice() else {
             panic!("one seat expected, got {}", request.players.len());
         };
+
         assert_eq!((seat.uid, seat.game), (100, 0));
         assert_eq!(seat.nickname, "Traveler");
         assert_eq!((seat.head_avatar_id, seat.head_costume_id), (10000007, 3));
@@ -887,6 +857,7 @@ mod tests {
             progress: 5,
             ..GcgDuelChallenge::default()
         };
+
         assert_eq!(seat.challenges, [shown]);
         assert_eq!(request.ai_seat, None);
     }
@@ -898,6 +869,7 @@ mod tests {
             cards: vec![GcgCardId(312101)],
             ..GcgDeck::default()
         };
+
         let intent = CreateDuel {
             uid: Uid(100),
             plan: DuelPlan {
@@ -933,6 +905,7 @@ mod tests {
             },
             game_id: GameId(0),
         };
+
         let intent = CreateInviteDuel {
             host: Uid(100),
             guest: Uid(200),
@@ -986,6 +959,7 @@ mod tests {
             is_new_game: true,
             ..GCGGameBriefDataNotify::default()
         };
+
         let rsp = CreateGcgDuelRsp {
             duel_id: 9,
             verify_code: 4,
@@ -1003,10 +977,7 @@ mod tests {
 
     #[test]
     fn an_operation_goes_to_multi_as_its_own_client_request() {
-        let request = GCGOperationReq {
-            op_seq: 12,
-            ..GCGOperationReq::default()
-        };
+        let request = GCGOperationReq { op_seq: 12, ..GCGOperationReq::default() };
         let intent = ForwardDuelOperation {
             uid: Uid(100),
             duel_id: 9,
@@ -1031,16 +1002,11 @@ mod tests {
     #[test]
     fn pushed_packets_keep_their_order_past_an_undecodable_one_and_carry_the_answer() {
         let beat = |server_seq| {
-            let notify = GCGHeartBeatNotify {
-                server_seq,
-                ..GCGHeartBeatNotify::default()
-            };
+            let notify = GCGHeartBeatNotify { server_seq, ..GCGHeartBeatNotify::default() };
             GamePayload::from_packet(&Packet::from(notify))
         };
-        let unknown = GamePayload {
-            kind: u32::MAX,
-            ..GamePayload::default()
-        };
+
+        let unknown = GamePayload { kind: u32::MAX, ..GamePayload::default() };
         let notify = GcgPushNotify {
             uid: 100,
             duel_id: 9,
@@ -1065,6 +1031,7 @@ mod tests {
             op_seq: 12,
             retcode: Retcode::GCG_BACK_DUEL_NO_GAME,
         };
+
         assert_eq!(answer, Some(expected));
     }
 
@@ -1078,6 +1045,7 @@ mod tests {
     fn asked(answer: (Packet, Retcode)) -> (Retcode, Retcode) {
         let (packet, retcode) = answer;
         let rsp = GCGAskDuelRsp::try_from(packet).unwrap();
+
         (Retcode(rsp.retcode), retcode)
     }
 
@@ -1087,6 +1055,7 @@ mod tests {
             retcode: Retcode::GCG_BACK_DUEL_NO_GAME.0,
             ..GcgAskDuelRsp::default()
         };
+
         let no_game = Retcode::GCG_BACK_DUEL_NO_GAME;
 
         assert_eq!(asked(ask_answer(Ok(gone))), (no_game, no_game));
@@ -1124,6 +1093,7 @@ mod tests {
             game_id: GameId(30101),
             custom_params: Vec::new(),
         };
+
         world.entity_mut(player).insert(active);
 
         (world, player)
@@ -1137,11 +1107,7 @@ mod tests {
             sent_ms: None,
         };
 
-        BackToDuel {
-            ctx,
-            duel_id,
-            verify_code,
-        }
+        BackToDuel { ctx, duel_id, verify_code }
     }
 
     /// Each `GCGBackToDuelRsp` sent, with the client seq it answers.
@@ -1224,11 +1190,7 @@ mod tests {
     #[test]
     fn a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table() {
         let (mut world, player) = playing(9, 4);
-        let ask = AskDuel {
-            uid: PLAYER,
-            duel_id: 9,
-            verify_code: 4,
-        };
+        let ask = AskDuel { uid: PLAYER, duel_id: 9, verify_code: 4 };
 
         ask_replied(&mut world, ask, no_game_ask());
 
@@ -1239,11 +1201,7 @@ mod tests {
     #[test]
     fn a_late_no_game_ask_keeps_the_newer_duel_and_its_table() {
         let (mut world, player) = playing(10, 6);
-        let ask = AskDuel {
-            uid: PLAYER,
-            duel_id: 9,
-            verify_code: 4,
-        };
+        let ask = AskDuel { uid: PLAYER, duel_id: 9, verify_code: 4 };
 
         ask_replied(&mut world, ask, no_game_ask());
 
@@ -1253,11 +1211,7 @@ mod tests {
 
     #[test]
     fn a_no_game_give_up_forgets_only_the_duel_it_was_for() {
-        let give_up = GiveUpDuel {
-            uid: PLAYER,
-            duel_id: 9,
-            verify_code: 4,
-        };
+        let give_up = GiveUpDuel { uid: PLAYER, duel_id: 9, verify_code: 4 };
         let no_game = Ok(Retcode::GCG_BACK_DUEL_NO_GAME.0);
 
         let (mut newer, player) = playing(10, 6);
@@ -1284,6 +1238,7 @@ mod tests {
             bursts_used: 10,
             ..GcgDuelStats::default()
         };
+
         let op = GcgSettle {
             duel_id: 9,
             verify_code: 4,
@@ -1329,6 +1284,7 @@ mod tests {
             winner_controller: 2,
             forbid_finish_challenges: vec![ChallengeId(13)],
         };
+
         assert_eq!(settle, expected);
     }
 

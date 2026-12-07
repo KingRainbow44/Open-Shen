@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::SceneId;
 
-/// On each player entity; the seam writes it (`players: 1` when co-op ends, never removed).
+/// On each player entity, written by the seam (`players: 1` when co-op ends, never removed).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldFacts {
     pub scene_id: SceneId,
@@ -33,12 +33,12 @@ impl WorldFacts {
         world.get::<Self>(player).copied().unwrap_or_default()
     }
 
-    /// The official `isInMpMode`: a multiplayer or home world, another player, or a visit.
+    /// Whether the world is multiplayer or a home world, another player is in it, or it is a visit.
     pub fn in_mp(&self) -> bool {
         self.world_mp || self.players > 1 || !self.in_own_world
     }
 }
 
-/// World resource: every avatar on the field, of every player; the seam writes it.
+/// World resource of every avatar on the field, of every player, written by the seam.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct FieldAvatars(pub Vec<Entity>);

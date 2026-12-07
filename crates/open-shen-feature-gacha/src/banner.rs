@@ -24,7 +24,7 @@ use crate::types::{GachaItemType, GachaType, Rarity};
 const COND_QUEST_FINISH: u32 = 4;
 /// 3.4 `NEW_ACTIVITY_COND_PLAYER_LEVEL_GREAT_EQUAL`.
 const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
-/// Grasscutter's end time for its permanent banners, 2031-01-01 UTC.
+/// Permanent banners end 2031-01-01 UTC.
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
 /// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
 const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
@@ -47,7 +47,7 @@ pub struct Banner<'a> {
     /// The Epitomized Path of the banner's gacha type, if it has one.
     pub wish: Option<&'a WishConfig>,
     pub display_up4: &'a [ItemId],
-    /// Official sends the five-star up items here; an override replaces them.
+    /// The five-star up items go here, replaced by an override.
     pub display_up5: Vec<ItemId>,
     pub sort_id: u32,
     dynamic_up_base: f32,
@@ -58,7 +58,7 @@ impl Banner<'_> {
         self.row.gacha_type
     }
 
-    /// `rules` are the ones the record counts, as official walks those and not the row's.
+    /// `rules` are the ones the record counts, not the row's.
     pub fn tables<'b>(&'b self, rules: &'b [GuaranteeRule]) -> RollTables<'b> {
         RollTables {
             parents: self.parents,
@@ -72,7 +72,9 @@ impl Banner<'_> {
         }
     }
 
-    /// The up items of `rarity` after overrides; empty when the banner has none.
+    /// The up items of `rarity` after overrides.
+    ///
+    /// Empty when the banner has none.
     pub fn up_items(&self, rarity: Rarity) -> &[ItemId] {
         self.up
             .iter()
@@ -81,18 +83,18 @@ impl Banner<'_> {
     }
 }
 
-/// The overlay's banner rows that passed validation; one per world.
+/// The overlay's banner rows that passed validation, one per world.
 #[derive(Resource, Clone)]
 pub struct BannerSet {
     data: Arc<ResourcePack>,
-    /// From `gacha reload`; `None` reads the pack's own.
+    /// From `gacha reload`, where `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
-    /// Left out for a prefab the 7.2 client lacks; their calendar entries close quietly.
+    /// Banners left out for a prefab the 7.2 client lacks, with calendar entries closed quietly.
     unshipped: BTreeSet<u32>,
-    /// By schedule id; an operator entry on the same id replaces the default, window and all.
+    /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
-    /// By prob rule id; empty when the pack lacks the gacha constants.
+    /// By prob rule id, empty when the pack lacks the gacha constants.
     parents: BTreeMap<u32, Vec<ParentRow>>,
     dynamic_up_base: f32,
 }
@@ -119,6 +121,7 @@ impl BannerSet {
                 if prefab {
                     unshipped.insert(row.id);
                 }
+
                 if !prefab || first_report(row.id) {
                     warn!("gacha banner {} dropped: {error}", row.id);
                 }
@@ -148,7 +151,9 @@ impl BannerSet {
             .unwrap_or_else(|| self.data.gacha())
     }
 
-    /// The rules of `ids` that still exist, by priority; official drops the others with a log.
+    /// The rules of `ids` that still exist, by priority.
+    ///
+    /// The others are logged and dropped.
     pub fn rules_of(&self, ids: impl IntoIterator<Item = u32>) -> Vec<GuaranteeRule> {
         let table = &self.tables().rules;
         let mut rules: Vec<GuaranteeRule> = ids
@@ -156,6 +161,7 @@ impl BannerSet {
             .filter_map(|id| table.get(id).cloned())
             .collect();
         rules.sort_by_key(|rule| rule.priority);
+
         rules
     }
 
@@ -184,6 +190,7 @@ impl BannerSet {
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
             .collect();
         open.sort_by_key(|banner| (banner.sort_id, banner.schedule_id));
+
         open
     }
 
@@ -201,6 +208,7 @@ impl BannerSet {
         if !self.valid.contains(&entry.banner) {
             return None;
         }
+
         let tables = self.tables();
         let row = tables.banners.get(entry.banner)?;
         let rule = tables.prob_rules.get(row.prob_rule_id)?;
@@ -213,6 +221,7 @@ impl BannerSet {
         } else {
             overrides.display_up5.clone()
         };
+
         let display_up4 = if !overrides.display_up4.is_empty() {
             &overrides.display_up4
         } else if !overrides.up4.is_empty() {
@@ -250,7 +259,7 @@ pub struct BannerEntry {
     pub banner: u32,
     pub begin: UnixMillis,
     pub end: UnixMillis,
-    /// Every one must hold; empty is everyone.
+    /// Every one must hold, and empty is everyone.
     pub conditions: Vec<BannerCond>,
     pub overrides: BannerOverrides,
 }
@@ -271,7 +280,7 @@ impl BannerCond {
     }
 }
 
-/// From `BannerOverridesBin`; an empty list or 0 keeps the row's value.
+/// From `BannerOverridesBin`, where an empty list or 0 keeps the row's value.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BannerOverrides {
     pub up5: Vec<ItemId>,
@@ -286,6 +295,7 @@ impl BannerOverrides {
     fn decode(payload: &[u8]) -> Result<Self, DecodeError> {
         let bin = BannerOverridesBin::decode(payload)?;
         let items = |ids: Vec<u32>| ids.into_iter().map(ItemId).collect();
+
         Ok(Self {
             up5: items(bin.up5_items),
             up4: items(bin.up4_items),
@@ -296,7 +306,7 @@ impl BannerOverrides {
     }
 }
 
-/// The calendar's `GachaBanner` entries, by banner schedule id; one copy per world.
+/// The calendar's `GachaBanner` entries by banner schedule id, one copy per world.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct BannerWindows {
     revision: u64,
@@ -370,7 +380,9 @@ pub enum BannerError {
     Payload(#[from] DecodeError),
 }
 
-/// Replaces the copy unless `revision` is older; an ended or unusable entry closes its schedule.
+/// Replaces the copy unless `revision` is older.
+///
+/// An ended or unusable entry closes its schedule.
 pub fn apply_banner_windows(
     world: &mut World,
     revision: u64,
@@ -383,10 +395,7 @@ pub fn apply_banner_windows(
 
     let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
-    let mut windows = BannerWindows {
-        revision,
-        ..BannerWindows::default()
-    };
+    let mut windows = BannerWindows { revision, ..BannerWindows::default() };
     for raw in entries {
         windows.raw.push(raw.clone());
         let id = raw.id;
@@ -394,6 +403,7 @@ pub fn apply_banner_windows(
             windows.closed.insert(id);
             continue;
         }
+
         match read_entry(set, raw) {
             Ok(entry) => {
                 windows.by_schedule.insert(id, entry);
@@ -412,11 +422,14 @@ pub fn apply_banner_windows(
     *world.resource_mut::<BannerWindows>() = windows;
 }
 
-/// Swaps in reloaded tables, keeping the calendar's entries; false when already held or no gacha.
+/// Swaps in reloaded tables, keeping the calendar's entries.
+///
+/// False when already held or no gacha.
 pub fn reload_banners(world: &mut World, tables: Arc<GachaTables>) -> bool {
     let Some(set) = world.get_resource::<BannerSet>() else {
         return false;
     };
+
     let held = set.reloaded.as_ref();
     if held.is_some_and(|held| Arc::ptr_eq(held, &tables)) {
         return false;
@@ -448,7 +461,7 @@ pub enum ReloadError {
     BadRows(Vec<(u32, BannerError)>),
 }
 
-/// The startup row check against the running pack, all rows or nothing; the row count.
+/// The startup row check against the running pack, all rows or nothing, giving the row count.
 pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, ReloadError> {
     if tables.banners.is_empty() {
         return Err(ReloadError::NoBanners);
@@ -460,6 +473,7 @@ pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, 
             refused.push((row.id, error));
         }
     }
+
     if !refused.is_empty() {
         return Err(ReloadError::BadRows(refused));
     }
@@ -509,7 +523,9 @@ fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, Banne
     })
 }
 
-/// One entry per permanent schedule id; a later row on a taken id is left out with `warn!`.
+/// One entry per permanent schedule id.
+///
+/// A later row on a taken id is left out with `warn!`.
 fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u32, BannerEntry> {
     let mut permanent: BTreeMap<u32, BannerEntry> = BTreeMap::new();
     for row in tables.banners.iter() {
@@ -517,6 +533,7 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
         let Some(schedule_id) = schedule_id.filter(|_| valid.contains(&row.id)) else {
             continue;
         };
+
         if let Some(taken) = permanent.get(&schedule_id) {
             let first = taken.banner;
             warn!(
@@ -533,6 +550,7 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
             conditions: Vec::new(),
             overrides: BannerOverrides::default(),
         };
+
         permanent.insert(schedule_id, entry);
     }
 
@@ -548,6 +566,7 @@ fn with_overrides(
         if items.is_empty() {
             continue;
         }
+
         let config = up.iter_mut().find(|config| config.rarity == rarity);
         let config = config.ok_or(BannerError::NoUpToOverride(rarity))?;
         config.items.clone_from(items);
@@ -571,12 +590,15 @@ fn check_draws(
         let (count, weight) = rest.fold((0, 0), |(count, weight), row| {
             (count + 1, weight + u64::from(row.weight))
         });
+
         if count == 0 {
             return Err(BannerError::NothingBesideUp(item_type));
         }
+
         if weight == 0 {
             return Err(BannerError::ZeroWeight(item_type));
         }
+
         if weight > u64::from(u32::MAX) {
             return Err(BannerError::WeightsPastLimit(item_type));
         }
@@ -590,6 +612,7 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
         if config.items.is_empty() {
             return Err(BannerError::EmptyUp(config.rarity));
         }
+
         for &item in &config.items {
             let pooled = pool
                 .iter()
@@ -599,6 +622,7 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
             }
         }
     }
+
     Ok(())
 }
 
@@ -610,9 +634,11 @@ fn check_row(
     if row.gacha_type == GachaType::Unknown {
         return Err(BannerError::UnknownType);
     }
+
     if (row.gacha_type == GachaType::Newbie) != row.newbie.is_some() {
         return Err(BannerError::NewbieCost);
     }
+
     if GachaConsts::from_consts(&data.item().const_values).is_none() {
         return Err(BannerError::NoConsts);
     }
@@ -622,6 +648,7 @@ fn check_row(
     if rule.item_types.is_empty() {
         return Err(BannerError::NoRarity(rule.id));
     }
+
     let pool = tables.pools.get(row.pool_id);
     if let Some(unknown) = pool.iter().find(|pooled| !item_exists(data, pooled)) {
         return Err(BannerError::UnknownPoolItem(unknown.item_id));
@@ -632,12 +659,14 @@ fn check_row(
         if !ids.insert(id) {
             return Err(BannerError::DuplicateGuarantee(id));
         }
+
         let guarantee = tables.rules.get(id);
         let guarantee = guarantee.ok_or(BannerError::MissingGuarantee(id))?;
         if !rule_drawable(guarantee, rule, pool) {
             return Err(BannerError::BadGuarantee(id));
         }
     }
+
     check_draws(rule, pool, &row.up)
 }
 
@@ -661,6 +690,7 @@ fn client_ships(path: &str) -> bool {
     let panel = path.strip_prefix("UI_Tab_").unwrap_or(path);
     let number = panel.strip_prefix("GachaShowPanel_A");
     let number = number.and_then(|number| number.parse::<u32>().ok());
+
     number.is_none_or(|number| number < FIRST_PREFAB_NOT_IN_CLIENT)
 }
 
@@ -699,12 +729,15 @@ fn rule_drawable(
             let shaped = weights.iter().all(|entry| {
                 with_childs != entry.item_types.is_empty() && drawn(entry.rarity, &entry.item_types)
             });
+
             shaped && weights.iter().any(|entry| entry.weight > 0)
         }
     }
 }
 
-/// Official `rewriteGachaProbRuleConfig` at load; a rule off 10000 is logged, as official does.
+/// Groups the parent rows by rule at load.
+///
+/// A rule off 10000 is logged.
 fn parents_by_rule(tables: &GachaTables, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
     let mut by_rule = BTreeMap::new();
     for rule in tables.prob_rules.iter() {
@@ -750,6 +783,7 @@ mod tests {
         world.insert_resource(BannerWindows::default());
         world.insert_resource(WallClock::new(NOW));
         world.init_resource::<PlayerIndex>();
+
         world
     }
 
@@ -760,6 +794,7 @@ mod tests {
         };
         let set = world.resource::<BannerSet>();
         let windows = world.resource::<BannerWindows>();
+
         set.open_at(windows, now, &holds)
             .iter()
             .map(|banner| (banner.schedule_id, banner.row.id))
@@ -769,6 +804,7 @@ mod tests {
     fn overrides(bin: BannerOverridesBin) -> Vec<u8> {
         let mut payload = Vec::new();
         bin.encode(&mut payload);
+
         payload
     }
 
@@ -805,6 +841,7 @@ mod tests {
                 row.preview_prefab_path = "UI_Tab_GachaShowPanel_A318".to_owned();
             }
         });
+
         let mut world = world_over(data);
 
         let entries = [
@@ -824,6 +861,7 @@ mod tests {
                 row.prefab_path = "GachaShowPanel_A316".to_owned();
             }
         });
+
         let world = world_over(data);
         let set = world.resource::<BannerSet>();
 
@@ -1046,6 +1084,7 @@ mod tests {
             conditions: vec![(3, vec![20])],
             ..entry(SCHEDULE, CHARACTER)
         };
+
         let wrong_count = RawBannerEntry {
             conditions: vec![(COND_QUEST_FINISH, vec![1, 2])],
             ..entry(12, CHARACTER)
@@ -1138,6 +1177,7 @@ mod tests {
             }),
             ..entry(SCHEDULE, CHARACTER)
         };
+
         apply_banner_windows(&mut world, 3, [rerun, entry(12, STANDARD)]);
 
         let reloaded = reload_banners(&mut world, Arc::new(tables_with(retitled)));
@@ -1280,11 +1320,7 @@ mod tests {
     }
 
     fn weight(rarity: Rarity, item_types: &[GachaItemType]) -> GachaRuleWeight {
-        GachaRuleWeight {
-            rarity,
-            weight: 1,
-            item_types: item_types.to_vec(),
-        }
+        GachaRuleWeight { rarity, weight: 1, item_types: item_types.to_vec() }
     }
 
     #[test]
@@ -1383,6 +1419,7 @@ mod tests {
             rarity: Some(Rarity::S5),
             ..guarantee(GuaranteeKind::NCountWithChilds)
         };
+
         let looped = guarantee(GuaranteeKind::LoopCount);
 
         let unset = [&specified, &n_count, &n_childs, &looped];
@@ -1399,14 +1436,17 @@ mod tests {
             rarity: Some(Rarity::S4),
             ..guarantee(GuaranteeKind::NCount)
         };
+
         let weapon = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::WeaponS5])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)
         };
+
         let avatar = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::AvatarS5])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)
         };
+
         let childless = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)

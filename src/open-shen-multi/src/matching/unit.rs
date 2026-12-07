@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use open_shen_transport::ServerId;
 use open_shen_types::{DungeonId, Uid};
 
-/// The unit's host uid, as officially.
+/// The unit's host uid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct MatchUnitId(pub(crate) Uid);
 
@@ -20,7 +20,9 @@ pub(crate) enum MatchKind {
 }
 
 impl MatchKind {
-    /// Dungeon and mp play offer single players to hosts; general and card game form teams.
+    /// Dungeon and mp play offer single players to hosts.
+    ///
+    /// General and card game form teams.
     pub(crate) const fn forms_teams(self) -> bool {
         matches!(self, Self::General(_) | Self::Gcg(_))
     }
@@ -45,7 +47,7 @@ pub(crate) struct MatchPlayer {
     pub(crate) head_avatar_id: u32,
     pub(crate) head_costume_id: u32,
     pub(crate) blacklist: Vec<Uid>,
-    /// Official `hide_and_seek_hider_count`: a matched hide and seek's hunter has the most.
+    /// A hide and seek match makes the player with the most its hunter.
     pub(crate) hider_count: u32,
 }
 
@@ -57,7 +59,9 @@ pub(crate) enum Identity {
     Guest(MatchUnitId),
 }
 
-/// An agreed guest on its way to the host's world; its level feeds the new player rule.
+/// An agreed guest on its way to the host's world.
+///
+/// Its level feeds the new player rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Slot {
     pub(crate) since: Instant,
@@ -69,12 +73,12 @@ pub(crate) struct Slot {
 pub(crate) struct GcgUnit {
     pub(crate) deck: Vec<u8>,
     pub(crate) ai_deck: Option<u32>,
-    /// The game its match plays; 0 is the default PvP game.
+    /// The game its match plays. 0 is the default PvP game.
     pub(crate) game_id: u32,
     pub(crate) ai_after: Option<Duration>,
     /// A pick game's team drafts its decks before the duel.
     pub(crate) pick: bool,
-    /// The duel's `GCGGameBusinessType`; 0 is `MATCH`.
+    /// The duel's `GCGGameBusinessType`. 0 is `MATCH`.
     pub(crate) business_type: u32,
 }
 
@@ -82,7 +86,7 @@ pub(crate) struct GcgUnit {
 pub(crate) struct MatchUnit {
     pub(crate) id: MatchUnitId,
     pub(crate) kind: MatchKind,
-    /// Host first; the players in its world.
+    /// Host first. The players in its world.
     pub(crate) players: Vec<MatchPlayer>,
     pub(crate) wants_host: bool,
     pub(crate) identity: Identity,
@@ -96,7 +100,7 @@ pub(crate) struct MatchUnit {
     pub(crate) offered: BTreeSet<MatchUnitId>,
     pub(crate) synced: Instant,
     pub(crate) gcg: Option<GcgUnit>,
-    /// Official `GeneralMatchUnit::param_set_`: a general team draws one its units share.
+    /// A general team draws one param its units share.
     pub(crate) params: BTreeSet<u32>,
 }
 
@@ -138,12 +142,12 @@ impl MatchUnit {
         self.players.iter().any(|player| player.uid == uid)
     }
 
-    /// Players, slots and offered guests, as official `getPossiblePlayerCount`.
+    /// Players, slots and offered guests.
     pub(crate) fn possible_players(&self) -> usize {
         self.players.len() + self.slots.len() + self.offered.len()
     }
 
-    /// Back to waiting, as official `MatchUnitBase::rematch`.
+    /// Puts the unit back to waiting.
     pub(crate) fn rematch(&mut self, now: Instant) {
         self.identity = Identity::None;
         self.begin = now;

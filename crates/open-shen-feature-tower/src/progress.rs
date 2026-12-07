@@ -1,4 +1,4 @@
-//! `TowerProgress`, the official `cur_level_record`: the chosen teams and the level to fight.
+//! `TowerProgress`: the chosen teams and the level to fight.
 
 use std::collections::BTreeMap;
 
@@ -20,29 +20,29 @@ pub const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct TowerProgress {
     pub floor: Option<TowerFloorId>,
-    /// The next level to fight, 1 to 3; once the floor is finished, the last one passed.
+    /// The next level to fight, 1 to 3, or the last one passed once the floor is finished.
     pub level_index: u32,
     /// One team per half, in tower team id order.
     pub teams: Vec<Vec<Guid>>,
     /// Picks that last the floor, carried from the levels already passed.
     pub buffs: Vec<TowerBuffId>,
     pub state: RunState,
-    /// A rollover found the run inside a level on a schedule floor; it resets once out of it.
+    /// A rollover found the run inside a level on a schedule floor, so it resets once out of it.
     pub reset_pending: bool,
-    /// Official `mirror_avatar_prop_map`: values at the next level's start; missing is full.
+    /// Values at the next level's start, where missing is full.
     pub mirror: BTreeMap<Guid, AvatarState>,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
-    /// Runtime only: the entry 050 runs, 0 for none; a settle of another one is stale.
+    /// Runtime only: the entry the dungeon runs, 0 for none, so a settle of another one is stale.
     pub attempt: u32,
-    /// Runtime only: official `cur_tower_buff_id`, cleared on every entry, a retry included.
+    /// Runtime only: cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
-    /// Runtime only: official `cur_tower_team_id`, 1 from every accepted entry to the half change.
+    /// Runtime only: 1 from every accepted entry to the half change.
     pub tower_team: u32,
 }
 
 impl TowerProgress {
-    /// Official `is_upper_part`: team 1's half, and the run before any entry.
+    /// Team 1's half, and the run before any entry.
     pub fn is_upper_part(&self) -> bool {
         self.tower_team <= 1
     }
@@ -54,7 +54,7 @@ pub enum RunState {
     Idle,
     TeamsChosen,
     InLevel,
-    /// Official `is_floor_finished`: the last level passed, kept until its level is left.
+    /// The last level passed, kept until its level is left.
     FloorFinished,
 }
 
@@ -62,7 +62,7 @@ pub enum RunState {
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct Attempts(u32);
 
-/// 032 builds 050's `TowerLevelPlan` from it and calls `enter_level` before it answers.
+/// The game builds the `TowerLevelPlan` from it, then calls `enter_level`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterTowerLevel {
     pub uid: Uid,
@@ -76,7 +76,7 @@ pub struct EnterTowerLevel {
     /// Carried floor buffs plus this level's pick.
     pub buffs: Vec<TowerBuffId>,
     pub monster_level: u32,
-    /// Each team avatar's values at the level start, for 032 to put on the real avatars.
+    /// Each team avatar's values at the level start, for the seam to put on the real avatars.
     pub avatars: Vec<(Guid, AvatarState)>,
 }
 
@@ -95,7 +95,7 @@ pub struct SelectTowerBuff {
 
 impl Intent for SelectTowerBuff {}
 
-/// Official `getRandomLevelBuffs`: one weighted pick from each `id:weight` list.
+/// One weighted pick from each `id:weight` list.
 pub fn roll_offers(rng: &mut WorldRng, lists: &[String]) -> Vec<TowerBuffId> {
     lists
         .iter()
@@ -116,7 +116,7 @@ fn lasting(tables: &TowerTables, buff: TowerBuffId) -> Option<&str> {
     Some(row.lasting_type.as_str())
 }
 
-/// Official `getCurrentTowerBuffs`: the carried buffs and this level's pick unless immediate.
+/// The carried buffs and this level's pick unless immediate.
 pub fn applied_buffs(tables: &TowerTables, run: &TowerProgress) -> Vec<TowerBuffId> {
     let picked = run
         .level_buff
@@ -134,7 +134,7 @@ pub(crate) fn next_level(tables: &TowerTables, run: &mut TowerProgress) {
     run.level_index += 1;
 }
 
-/// Official `getRandomLevelBuffs`: the level's offers rolled today, else a roll kept for the day.
+/// The level's offers rolled today, else a roll kept for the day.
 fn level_offers(world: &mut World, player: Entity, level: &TowerLevelRow) -> Vec<TowerBuffId> {
     let cached = world
         .get::<TowerRecords>(player)
@@ -177,7 +177,7 @@ fn is_offered(
     offers.is_some_and(|offers| offers.contains(&buff))
 }
 
-/// Official `enterTowerLevelDungeon`'s checks; 032 answers the request and runs 050's entry.
+/// Answers the request and runs the dungeon's entry.
 pub fn enter_level(
     world: &mut World,
     player: Entity,
@@ -187,6 +187,7 @@ pub fn enter_level(
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let mut run = world
         .get::<TowerProgress>(player)
         .cloned()
@@ -195,6 +196,7 @@ pub fn enter_level(
     if matches!(run.state, RunState::Idle | RunState::FloorFinished) || run.reset_pending {
         return Err(Retcode::TOWER_NOT_RECORD);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.tower();
     let floor_row = tables.floors.get(floor.0).ok_or(Retcode::FAIL)?;
@@ -221,6 +223,7 @@ pub fn enter_level(
         monster_level: level.monster_level,
         avatars: mirror::level_start(&run),
     };
+
     let rsp = TowerEnterLevelRsp {
         tower_buff_id_list: offers.iter().map(|buff| buff.0).collect(),
         floor_id: floor.0,
@@ -229,10 +232,10 @@ pub fn enter_level(
     };
 
     world.entity_mut(player).insert(run);
+
     Ok((rsp, enter))
 }
 
-/// Official `selectTowerBuff`.
 pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let mut run = world
@@ -242,17 +245,21 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     if run.state != RunState::InLevel {
         return Err(Retcode::NOT_IN_TOWER_LEVEL);
     }
+
     if run.floor.is_none() {
         return Err(Retcode::TOWER_NOT_RECORD);
     }
+
     if run.level_buff.is_some() {
         return Err(Retcode::ALREADY_HAS_TOWER_BUFF);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.tower();
     if !is_offered(world, player, tables, &run, buff) {
         return Err(Retcode::FAIL);
     }
+
     if !tables.buffs.contains(buff.0) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
@@ -260,10 +267,11 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     run.level_buff = Some(buff);
     world.entity_mut(player).insert(run);
     request(world, SelectTowerBuff { uid, buff });
+
     Ok(())
 }
 
-/// Official `surrenderTowerProgress`: a running level settles as a cancel, the run resets.
+/// A running level settles as a cancel, the run resets.
 pub fn surrender(world: &mut World, player: Entity) {
     let in_level = world
         .get::<TowerProgress>(player)
@@ -276,7 +284,7 @@ pub fn surrender(world: &mut World, player: Entity) {
     handlers::notify_cur_level(world, player);
 }
 
-/// Official `onPostEnterSceneEvent` outside the level: a finished floor's run ends, unnotified.
+/// Outside the level, a finished floor's run ends, unnotified.
 pub fn leave_finished_floor(world: &mut World, player: Entity) {
     let finished = world
         .get::<TowerProgress>(player)
@@ -286,11 +294,12 @@ pub fn leave_finished_floor(world: &mut World, player: Entity) {
     }
 }
 
-/// 050 fielded `tower_team` in `attempt`: team 1 at the entry, then `forceSetUpTowerTeam`'s.
+/// Fields `tower_team` in `attempt`: team 1 at the entry, then the forced team.
 pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: u32) {
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;
     };
+
     let chosen = tower_team
         .checked_sub(1)
         .is_some_and(|index| (index as usize) < run.teams.len());
@@ -299,14 +308,18 @@ pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: 
     }
 }
 
-/// 050 could not run the attempt; it goes back to the `live` level, else to the chosen teams.
+/// The dungeon could not run the attempt.
+///
+/// It goes back to the `live` level, else to the chosen teams.
 pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>) {
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;
     };
+
     if run.attempt != attempt || run.state != RunState::InLevel {
         return;
     }
+
     match live {
         Some(live) => run.attempt = live,
         None => run.state = RunState::TeamsChosen,
@@ -322,6 +335,7 @@ pub(crate) fn on_buff_select(
     let retcode = select_buff(world, ctx.player, buff)
         .err()
         .unwrap_or(Retcode::SUCC);
+
     TowerBuffSelectRsp {
         retcode: retcode.0,
         tower_buff_id: req.tower_buff_id,
@@ -588,13 +602,7 @@ mod tests {
         assert_eq!(again, Err(Retcode::ALREADY_HAS_TOWER_BUFF));
         assert_eq!(run(&harness).level_buff, Some(LEVEL_BUFF));
         let selected = harness.pushed().selects;
-        assert_eq!(
-            selected,
-            [SelectTowerBuff {
-                uid: UID,
-                buff: LEVEL_BUFF
-            }]
-        );
+        assert_eq!(selected, [SelectTowerBuff { uid: UID, buff: LEVEL_BUFF }]);
     }
 
     #[test]
@@ -663,6 +671,7 @@ mod tests {
             hurt_gadgets: BTreeSet::new(),
             fight: FightStatistic::default(),
         };
+
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
 
         assert_eq!((back.state, back.attempt), (RunState::InLevel, 1));
@@ -670,10 +679,11 @@ mod tests {
         assert_eq!(run(&harness).level_index, 2);
     }
 
-    /// The seam's entry once 050 accepted it.
+    /// The seam's entry once the dungeon accepted it.
     fn enter_accepted(harness: &mut Harness) -> EnterTowerLevel {
         let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
         set_up_team(&mut harness.world, harness.player, entered.attempt, 1);
+
         entered
     }
 
@@ -683,6 +693,7 @@ mod tests {
             levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
             star_reward_progress: 0,
         };
+
         let mut records = harness
             .world
             .get_mut::<TowerRecords>(harness.player)
@@ -693,6 +704,7 @@ mod tests {
         let entered = enter_accepted(harness);
         harness.settle();
         harness.sent();
+
         entered.attempt
     }
 
@@ -793,10 +805,8 @@ mod tests {
     fn the_handlers_answer_with_the_retcodes() {
         let mut harness = Harness::new();
 
-        let select: TowerBuffSelectRsp = harness.request(TowerBuffSelectReq {
-            tower_buff_id: 4,
-            ..TowerBuffSelectReq::default()
-        });
+        let select: TowerBuffSelectRsp = harness
+            .request(TowerBuffSelectReq { tower_buff_id: 4, ..TowerBuffSelectReq::default() });
         let surrender: TowerSurrenderRsp = harness.request(TowerSurrenderReq::default());
 
         assert_eq!(

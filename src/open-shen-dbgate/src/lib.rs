@@ -37,6 +37,7 @@ pub async fn run(
 ) -> Result<(), DbgateError> {
     let stop = shutdown.child_token();
     let store = Arc::new(Store::connect(&config.database).await?);
+
     // After the store opens: the all-in-one starts game once dbgate answers.
     let ping = match broker.serve_ping(stop.clone()).await {
         Ok(ping) => ping,
@@ -45,21 +46,26 @@ pub async fn run(
             return Err(error.into());
         }
     };
+
     info!(
         "dbgate on {:?} with {} lanes",
         store.backend(),
         config.lanes
     );
+
     let purge = tokio::spawn(purge::run_purge(Arc::clone(&store), stop.clone()));
     let shared = Shared::new(Arc::clone(&store), broker.clone(), &config);
     let served = serve(&broker, shared, &config, &stop).await;
     stop.cancel();
+
     for (task, finished) in [("purge", purge.await), ("ping", ping.await)] {
         if let Err(error) = finished {
             error!("dbgate {task} task failed: {error}");
         }
     }
+
     store.close().await;
+
     served
 }
 
@@ -72,9 +78,11 @@ async fn serve(
 ) -> Result<(), DbgateError> {
     let unsubscribe = CancellationToken::new();
     let serving = service::subscribe(broker, shared, unsubscribe.clone()).await?;
+
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("the bootstrap gives dbgate its region's scope");
     };
+
     // Dbgate reports no load; the receiver keeps the default after the sender drops.
     let (_, load) = watch::channel(LoadReport::default());
     let (presence, events) = Presence::start(
@@ -85,10 +93,12 @@ async fn serve(
         load,
         config.heartbeat_interval,
     );
+
     let followed = follow_presence(events, stop).await;
     presence.stop().await;
     unsubscribe.cancel();
     serving.drain().await;
+
     followed
 }
 
@@ -101,6 +111,7 @@ async fn follow_presence(
             () = stop.cancelled() => return Ok(()),
             event = events.recv() => event,
         };
+
         match event {
             Some(PresenceEvent::Registered { node }) => {
                 info!("registered with node {}", node.get());

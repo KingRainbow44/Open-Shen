@@ -19,12 +19,14 @@ const DATA_LEN_AT: usize = 24;
 const DATA_LEN: u32 = 2048;
 const KEY: Range<usize> = 8..8 + KEY_LEN as usize;
 const DATA: Range<usize> = 28..EC2B_LEN;
-/// Starlight hashes `Starlight-Ec2b` here; ours differs so the two never share a blob.
+/// Hash domain, unlike the reference implementation's so the two never share a blob.
 const DOMAIN: &[u8] = b"open-shen-ec2b";
 /// Folded into the pad seed by the client.
 const SEED_MASK: u64 = 0xCEAC_3B5A_8678_37AC;
 
-/// The blob in `client_secret_key`; public, the client derives its first pad from it.
+/// The blob in `client_secret_key`.
+///
+/// Public, the client derives its first pad from it.
 #[derive(Clone)]
 pub struct Ec2b(Box<[u8; EC2B_LEN]>);
 
@@ -48,14 +50,17 @@ impl Ec2b {
         if blob[..4] != MAGIC {
             return Err(Ec2bError::Magic);
         }
+
         let key_len = read_u32(&blob, KEY_LEN_AT);
         if key_len != KEY_LEN {
             return Err(Ec2bError::KeyLength(key_len));
         }
+
         let data_len = read_u32(&blob, DATA_LEN_AT);
         if data_len != DATA_LEN {
             return Err(Ec2bError::DataLength(data_len));
         }
+
         Ok(Self(Box::new(blob)))
     }
 
@@ -75,21 +80,28 @@ impl Ec2b {
         blob[..4].copy_from_slice(&MAGIC);
         blob[KEY_LEN_AT..KEY_LEN_AT + 4].copy_from_slice(&KEY_LEN.to_le_bytes());
         blob[DATA_LEN_AT..DATA_LEN_AT + 4].copy_from_slice(&DATA_LEN.to_le_bytes());
+
         let (key, data) = material.split_at(KEY.len());
         blob[KEY].copy_from_slice(key);
         blob[DATA].copy_from_slice(data);
+
         Self(Box::new(blob))
     }
 
-    /// Same blob on every gate and dispatch; pass the region's internal name, never its title.
+    /// Same blob on every gate and dispatch.
+    ///
+    /// Pass the region's internal name, never its title.
     pub fn for_region(name: &str) -> Self {
         Self::generate(name.as_bytes())
     }
 
-    /// For the region list's secret; a region's own key comes from `for_region`.
+    /// For the region list's secret.
+    ///
+    /// A region's own key comes from `for_region`.
     pub fn random() -> Self {
         let mut seed = [0u8; 32];
         rand::fill(&mut seed);
+
         Self::generate(&seed)
     }
 
@@ -104,6 +116,7 @@ impl Ec2b {
         for (byte, mask) in key.iter_mut().zip(KEY_XORPAD) {
             *byte ^= mask;
         }
+
         let key = u128::from_le_bytes(key);
         let (k0, k1) = (key as u64, (key >> 64) as u64);
 
@@ -111,6 +124,7 @@ impl Ec2b {
         for word in self.0[DATA].as_chunks::<8>().0 {
             data_fold ^= u64::from_le_bytes(*word);
         }
+
         let seed = k1 ^ SEED_MASK ^ data_fold ^ k0;
 
         let mut mt = Mt19937_64::new(seed);
@@ -119,6 +133,7 @@ impl Ec2b {
         for word in pad.as_chunks_mut::<8>().0 {
             *word = mt.next_u64().to_le_bytes();
         }
+
         XorPad::from_bytes(pad)
     }
 }
@@ -126,6 +141,7 @@ impl Ec2b {
 fn read_u32(blob: &[u8; EC2B_LEN], offset: usize) -> u32 {
     let mut field = [0u8; 4];
     field.copy_from_slice(&blob[offset..offset + 4]);
+
     u32::from_le_bytes(field)
 }
 
@@ -139,6 +155,7 @@ fn round_keys() -> [u8; ROUND_KEYS_LEN] {
             *key ^= low[index] ^ high[index];
         }
     }
+
     keys
 }
 

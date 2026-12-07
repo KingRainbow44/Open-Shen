@@ -7,12 +7,14 @@ use crate::exec::{ExecCtx, ExecError, note_unimplemented};
 
 type VarFn = fn(&mut World, Entity, RegionalPlayVarType, f32);
 
-/// feature-exploration's var calls on a player; the seam inserts them when that feature runs.
+/// feature-exploration's var calls on a player.
+///
+/// The seam inserts them when that feature runs.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct RegionalPlayVarHooks {
-    /// Official `setVarValue`.
+    /// Sets the var.
     pub set: VarFn,
-    /// Official `addVarValue`, or `subVarValue` for a negative amount.
+    /// Adds to the var, or subtracts for a negative amount.
     pub add: VarFn,
 }
 
@@ -32,7 +34,7 @@ pub(super) fn add_regional_play_var(
     change_var(world, ctx, action, |hooks| hooks.add)
 }
 
-/// Official `setRegionalPlayVarValueHandler` and `addRegionalPlayVarValueHandler`.
+/// Sets or adds to a regional play var.
 fn change_var(
     world: &mut World,
     ctx: &ExecCtx,
@@ -42,14 +44,17 @@ fn change_var(
     let ActionParams::RegionalPlayVar(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(hooks) = world.get_resource::<RegionalPlayVarHooks>().copied() else {
         note_unimplemented(world, &action.type_name);
         return Ok(());
     };
+
     let Some((player, _)) = owner_of(world, ctx.target) else {
         debug!("{}: {} reaches no player", ctx.target, action.type_name);
         return Ok(());
     };
+
     let Some(var) = RegionalPlayVarType::from_name(&params.var_type) else {
         debug!("regional play var {} has no known type", params.var_type);
         return Ok(());
@@ -95,10 +100,7 @@ mod tests {
     }
 
     fn site(kind: ActionKind, var_type: &str, var_value: f32) -> Site {
-        let params = RegionalPlayVarParams {
-            var_type: var_type.to_owned(),
-            var_value,
-        };
+        let params = RegionalPlayVarParams { var_type: var_type.to_owned(), var_value };
         action(kind, ActionParams::RegionalPlayVar(params))
     }
 

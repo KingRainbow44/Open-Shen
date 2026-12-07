@@ -25,10 +25,13 @@ impl DeviceId {
         let (Some(value), None) = (values.next(), values.next()) else {
             return None;
         };
+
         Self::parse(value.to_str().ok()?)
     }
 
-    /// `from_headers` for a login; an absent header is warned of, a proxy dropping it refuses all.
+    /// `from_headers` for a login.
+    ///
+    /// An absent header is warned of, a proxy dropping it refuses all.
     pub(crate) fn for_login(headers: &HeaderMap, path: &str) -> Option<Self> {
         let device = Self::from_headers(headers);
         if device.is_none() && !headers.contains_key(HEADER) {

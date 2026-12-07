@@ -27,7 +27,7 @@ pub enum DraftExec {
 }
 
 impl DraftExec {
-    /// Official `checkDraftExec` sends an island party autostart through the activity's checks.
+    /// An island party autostart goes through the activity's checks.
     pub fn of(row: &DraftRow) -> Self {
         match (row.exec.as_str(), row.exec_sub_type.as_str()) {
             ("DRAFT_EXEC_GALLERY", _) => Self::Gallery,
@@ -38,7 +38,9 @@ impl DraftExec {
     }
 }
 
-/// Both rounds agreed: the seam starts a `Gallery` exec's gallery; no other exec runs.
+/// Both rounds agreed: the seam starts a `Gallery` exec's gallery.
+///
+/// No other exec runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunDraftExec {
     pub host: Uid,
@@ -51,7 +53,7 @@ pub struct RunDraftExec {
 
 impl Intent for RunDraftExec {}
 
-/// Official `transferPlayerToDraftPos`: each player in turn takes the next position that resolves.
+/// Each player in turn takes the next position that resolves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MoveToDraftPositions {
     pub host: Uid,
@@ -72,14 +74,13 @@ pub struct StartRefusal {
 
 impl From<Retcode> for StartRefusal {
     fn from(retcode: Retcode) -> Self {
-        Self {
-            retcode,
-            wrong_uid: None,
-        }
+        Self { retcode, wrong_uid: None }
     }
 }
 
-/// Official `startDraftProgress` and its checks; a lone owner's draft has no guests and no minimum.
+/// Checks the owner's start.
+///
+/// A lone owner's draft has no guests and no minimum.
 pub fn check_owner_start(
     world: &World,
     player: Entity,
@@ -88,22 +89,26 @@ pub fn check_owner_start(
     if world.get::<ActiveInvite>(player).is_some() {
         return Err(Retcode::DRAFT_HAS_ACTIVE_DRAFT.into());
     }
+
     let row = row(world, draft_id).ok_or(Retcode::FAIL)?;
     match DraftExec::of(row) {
         DraftExec::Activity => return Err(Retcode::ACTIVITY_CLOSE.into()),
-        // Official places its players through a transfer awaiter, not built: no SUCC for nothing.
+        // A transfer awaiter would place the players, not built here: no SUCC for nothing.
         DraftExec::AutostartGallery => return Err(Retcode::FAIL.into()),
         DraftExec::Gallery => {}
     }
+
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
     if !facts.hosts(uid) {
         return Err(Retcode::DRAFT_NOT_IN_MY_WORLD.into());
     }
+
     let players = facts.world_members.len();
     if players > 1 && players < row.min_player_count as usize {
         return Err(Retcode::DRAFT_PLAYER_NOT_ENOUGH.into());
     }
+
     if facts.in_dungeon {
         return Err(Retcode::DRAFT_INCORRECT_SCENE.into());
     }
@@ -122,6 +127,7 @@ pub fn check_owner_start(
             });
         }
     }
+
     Ok(guests)
 }
 
@@ -156,12 +162,14 @@ fn start(world: &mut World, owner: Entity, uid: Uid, draft_id: u32, guests: Vec<
     let Some(confirm_secs) = row(world, draft_id).map(|row| row.confirm_secs) else {
         return;
     };
+
     let deadline = deadline_in(world, confirm_secs);
     let invite = ActiveInvite {
         id: draft_id,
         stage: Stage::Invite,
         flow: InviteFlow::new(uid, guests, deadline),
     };
+
     let outcome = invite.flow.outcome();
     invite::start(world, owner, invite);
 
@@ -170,6 +178,7 @@ fn start(world: &mut World, owner: Entity, uid: Uid, draft_id: u32, guests: Vec<
         invite_deadline_time: secs(deadline),
         ..DraftOwnerInviteNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     invite::settle(world, owner, outcome);
 }
@@ -222,32 +231,54 @@ pub fn guest_reply(
     let Some(uid) = world.get::<PlayerUid>(guest).map(|uid| uid.0) else {
         return Retcode::FAIL;
     };
+
     let host = world
         .get::<MatchFacts>(guest)
         .and_then(|facts| facts.world_host);
     let Some(owner) = invite::owner_of(world, host) else {
         return Retcode::FAIL;
     };
+
+    let outcome = match record_reply(world, owner, uid, draft_id, stage, reply) {
+        Ok(outcome) => outcome,
+        Err(retcode) => return retcode,
+    };
+
+    announce_reply(world, uid, draft_id, stage, reply.is_agree());
+    invite::settle(world, owner, outcome);
+
+    Retcode::SUCC
+}
+
+/// Records the answer on the owner's invite, refused when it is late or names another round.
+fn record_reply(
+    world: &mut World,
+    owner: Entity,
+    uid: Uid,
+    draft_id: u32,
+    stage: Stage,
+    reply: MatchReply,
+) -> Result<InviteOutcome, Retcode> {
     let now = world.resource::<WallClock>().now();
     let mut invite = world
         .get_mut::<ActiveInvite>(owner)
         .expect("owner_of found the invite");
     if invite.id != draft_id || invite.stage != stage {
-        return Retcode::FAIL;
+        return Err(Retcode::FAIL);
     }
+
     if now > invite.flow.deadline {
-        return match stage {
+        return Err(match stage {
             Stage::Invite => Retcode::DRAFT_INVITE_OVER_TIME,
             Stage::TwiceConfirm => Retcode::DRAFT_TWICE_CONFIRM_OVER_TIMER,
-        };
+        });
     }
-    let outcome = match invite.flow.reply(uid, reply) {
-        Ok(outcome) => outcome,
-        Err(retcode) => return retcode,
-    };
 
-    let to = Recipient::World { except: None };
-    let is_agree = reply.is_agree();
+    invite.flow.reply(uid, reply)
+}
+
+fn announce_reply(world: &mut World, uid: Uid, draft_id: u32, stage: Stage, is_agree: bool) {
+    let recipient = Recipient::World { except: None };
     match stage {
         Stage::Invite => {
             let notify = DraftGuestReplyInviteNotify {
@@ -256,7 +287,7 @@ pub fn guest_reply(
                 draft_id,
                 ..DraftGuestReplyInviteNotify::default()
             };
-            send(world, to, notify);
+            send(world, recipient, notify);
         }
         Stage::TwiceConfirm => {
             let notify = DraftGuestReplyTwiceConfirmNotify {
@@ -265,11 +296,9 @@ pub fn guest_reply(
                 is_agree,
                 ..DraftGuestReplyTwiceConfirmNotify::default()
             };
-            send(world, to, notify);
+            send(world, recipient, notify);
         }
     }
-    invite::settle(world, owner, outcome);
-    Retcode::SUCC
 }
 
 /// Each round reports once every guest answered or the deadline passed.
@@ -277,11 +306,12 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
     let Some(invite) = invite::finish(world, owner) else {
         return;
     };
+
     let draft_id = invite.id;
     let owner_uid = invite.flow.owner;
     let guests: Vec<Uid> = invite.flow.guests.keys().copied().collect();
     let is_all_agree = outcome == InviteOutcome::AllAgreed;
-    let to = Recipient::World { except: None };
+    let recipient = Recipient::World { except: None };
 
     match invite.stage {
         Stage::Invite => {
@@ -290,10 +320,12 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 draft_id,
                 ..DraftInviteResultNotify::default()
             };
-            send(world, to.clone(), result);
+
+            send(world, recipient.clone(), result);
             if is_all_agree {
                 move_to_positions(world, draft_id, owner_uid, &guests);
             }
+
             let twice = row(world, draft_id).is_some_and(|row| row.need_twice_confirm);
             match (is_all_agree, twice) {
                 (true, true) => twice_confirm(world, owner, draft_id, invite.flow),
@@ -307,7 +339,8 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 is_all_agree,
                 ..DraftTwiceConfirmResultNotify::default()
             };
-            send(world, to, result);
+            send(world, recipient, result);
+
             if is_all_agree {
                 run_exec(world, draft_id, owner_uid, guests);
             }
@@ -315,17 +348,19 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
     }
 }
 
-/// Official `startTwiceConfirmProgress`: the same guests, asked again.
+/// The same guests, asked again.
 fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFlow) {
     let Some(twice_secs) = row(world, draft_id).map(|row| row.twice_confirm_secs) else {
         return;
     };
+
     let deadline = deadline_in(world, twice_secs);
     let invite = ActiveInvite {
         id: draft_id,
         stage: Stage::TwiceConfirm,
         flow: InviteFlow::new(flow.owner, flow.guests.into_keys(), deadline),
     };
+
     let outcome = invite.flow.outcome();
     invite::start(world, owner, invite);
 
@@ -334,24 +369,30 @@ fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFl
         draft_id,
         ..DraftOwnerTwiceConfirmNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     invite::settle(world, owner, outcome);
 }
 
-/// Official skips the execs that place their players themselves; only `Gallery` runs here.
+/// Skips execs that place their players themselves.
+///
+/// Only `Gallery` runs here.
 fn move_to_positions(world: &mut World, draft_id: u32, host: Uid, guests: &[Uid]) {
     let Some(row) = row(world, draft_id) else {
         return;
     };
+
     if DraftExec::of(row) != DraftExec::Gallery {
         return;
     }
+
     let move_players = MoveToDraftPositions {
         host,
         draft_id,
         players: present(world, host, guests.iter().copied()),
         positions: row.transfer_config.clone(),
     };
+
     request(world, move_players);
 }
 
@@ -369,12 +410,15 @@ fn run_exec(world: &mut World, draft_id: u32, host: Uid, guests: Vec<Uid>) {
     request(world, exec);
 }
 
-/// The host, then the guests still in this world; one who left since its answer is left out.
+/// The host, then the guests still in this world.
+///
+/// One who left since its answer is left out.
 fn present(world: &World, host: Uid, guests: impl IntoIterator<Item = Uid>) -> Vec<Uid> {
     let index = world.resource::<PlayerIndex>();
     let guests = guests
         .into_iter()
         .filter(|&guest| index.get(guest).is_some());
+
     std::iter::once(host).chain(guests).collect()
 }
 
@@ -394,12 +438,10 @@ mod tests {
 
     fn start_draft(harness: &mut Harness, draft_id: u32) -> DraftOwnerStartInviteRsp {
         let ctx = harness.ctx(harness.host, HOST);
-        let req = DraftOwnerStartInviteReq {
-            draft_id,
-            ..DraftOwnerStartInviteReq::default()
-        };
+        let req = DraftOwnerStartInviteReq { draft_id, ..DraftOwnerStartInviteReq::default() };
         let rsp = on_owner_start(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -407,6 +449,7 @@ mod tests {
         let guest = harness.guest;
         let retcode = guest_reply(&mut harness.world, guest, GALLERY_DRAFT, stage, reply);
         harness.settle();
+
         retcode
     }
 
@@ -542,6 +585,7 @@ mod tests {
             param: 1001,
             players: vec![HOST, GUEST],
         };
+
         assert_eq!(harness.captured().drafts, [exec]);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
     }

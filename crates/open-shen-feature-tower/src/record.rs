@@ -14,13 +14,13 @@ use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, handlers};
 
-/// Finished summaries kept, as official, beside the running one; the lowest id goes first.
+/// Finished summaries kept beside the running one, the lowest id going first.
 pub const MAX_SUMMARIES: usize = 24;
 
-/// Three levels at three stars; the skip needs a floor at it.
+/// Three levels at three stars, which the skip needs a floor at.
 const FULL_STARS: u32 = 9;
 
-/// Official `updateAllData` keeps four avatars in `most_reveal_avatar_list`.
+/// Four avatars are kept in `most_reveal_avatar_list`.
 const MOST_REVEALED: usize = 4;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -28,15 +28,14 @@ pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,
-    /// Official `is_interact_this_schedule`: cleared when the schedule changes.
+    /// Cleared when the schedule changes.
     pub first_interact_done: bool,
-    /// Official `tower_fight_statisic_`: the running schedule's, cleared when it changes.
+    /// The running schedule's, cleared when it changes.
     pub fight: FightStatistic,
     pub daily_offers: DailyOffers,
 }
 
 impl TowerRecords {
-    /// Official `queryTotalStarsOfEntrance`.
     pub fn entrance_stars(&self, entrance: &[TowerFloorId]) -> u32 {
         self.floors
             .iter()
@@ -46,16 +45,16 @@ impl TowerRecords {
     }
 }
 
-/// Official `daily_level_buff_map`: each level's offers rolled today, shown again on re-entry.
+/// Each level's offers rolled today, shown again on re-entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DailyOffers {
     /// Level id to its offers.
     pub levels: BTreeMap<u32, Vec<TowerBuffId>>,
-    /// Official `last_daily_reward_time`: the last clear, 0 before the first.
+    /// The last clear, 0 before the first.
     pub cleared: UnixMillis,
 }
 
-/// A floor the player may enter; it holds only the levels passed.
+/// A floor the player may enter, holding only the levels passed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FloorRecord {
     /// Level index, 1 to 3, to its best stars.
@@ -76,22 +75,22 @@ pub struct MonthlySummary {
     pub best_level_index: u32,
     pub total_stars: u32,
     pub combat: FightSummary,
-    /// Official `is_interact`: a later period's first visit already read it.
+    /// A later period's first visit already read it.
     pub interacted: bool,
-    /// The highest floor past the corridor at full stars when the period ended; 0 for none.
+    /// The highest floor past the corridor at full stars when the period ended, 0 for none.
     pub full_star_floor_index: u32,
-    /// The last floor index this period's first visit skipped; 0 for no skip.
+    /// The last floor index this period's first visit skipped, 0 for no skip.
     pub skip_to_floor_index: u32,
 }
 
 impl MonthlySummary {
-    /// Official keeps a period's summary only once a level past the corridor was passed.
+    /// A period's summary is kept only once a level past the corridor was passed.
     pub fn passed_corridor(&self, corridor: u32) -> bool {
         self.best_floor_index > corridor && self.best_level_index != 0
     }
 }
 
-/// Official `TowerMonthlyCombatRecord`; settle fills it.
+/// The monthly combat record, filled by settle.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightSummary {
     pub most_revealed: Vec<FightPair>,
@@ -108,28 +107,28 @@ pub struct FightPair {
     pub value: u32,
 }
 
-/// Official `TowerFightStatistic`; a level's own, from 050 through the seam, has no reveals.
+/// A level's own statistic, from the dungeon through the seam, which has no reveals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightStatistic {
-    /// Official `avatar_reveal_count_map`: levels passed past the entrance, per avatar.
+    /// Levels passed past the entrance, per avatar.
     pub reveals: BTreeMap<AvatarId, u32>,
     pub kills: BTreeMap<AvatarId, u32>,
     pub highest_hit: FightPair,
     pub damage_taken: BTreeMap<AvatarId, u32>,
-    /// Elemental skills, official `normal_skill_count_map`.
+    /// Elemental skills.
     pub normal_skills: BTreeMap<AvatarId, u32>,
     pub bursts: BTreeMap<AvatarId, u32>,
 }
 
 impl FightStatistic {
-    /// Official `updateFightStatistic`'s reveals: one per avatar of every chosen team.
+    /// One per avatar of every chosen team.
     pub fn add_level(&mut self, avatars: &[AvatarId]) {
         for avatar in avatars {
             *self.reveals.entry(*avatar).or_default() += 1;
         }
     }
 
-    /// Official `updateAllData`: the four most revealed, most first, a tie by avatar id (agent).
+    /// The four most revealed, most first, a tie by avatar id.
     pub fn most_revealed(&self) -> Vec<FightPair> {
         let mut pairs: Vec<FightPair> = self
             .reveals
@@ -139,10 +138,11 @@ impl FightStatistic {
         // Stable, so equal counts keep the map's avatar id order.
         pairs.sort_by_key(|pair| std::cmp::Reverse(pair.value));
         pairs.truncate(MOST_REVEALED);
+
         pairs
     }
 
-    /// Official `updateFightStatistic`: sums added, the highest hit kept unless beaten.
+    /// Sums added, the highest hit kept unless beaten.
     pub fn merge(&mut self, level: &FightStatistic) {
         let sums = [
             (&mut self.reveals, &level.reveals),
@@ -162,7 +162,7 @@ impl FightStatistic {
         }
     }
 
-    /// Official `TowerMonthlyCombatRecord::updateAllData`; an empty count keeps its pair.
+    /// An empty count keeps its pair.
     pub fn summarize(&self, combat: &mut FightSummary) {
         combat.most_revealed = self.most_revealed();
         combat.highest_hit = self.highest_hit;
@@ -180,7 +180,7 @@ impl FightStatistic {
     }
 }
 
-/// Official `max_element`: the first largest, so the lower avatar id on a tie.
+/// The first largest, so the lower avatar id on a tie.
 fn largest_count(counts: &BTreeMap<AvatarId, u32>) -> Option<FightPair> {
     let mut largest: Option<FightPair> = None;
     for (&avatar, &value) in counts {
@@ -188,6 +188,7 @@ fn largest_count(counts: &BTreeMap<AvatarId, u32>) -> Option<FightPair> {
             largest = Some(FightPair { avatar, value });
         }
     }
+
     largest
 }
 
@@ -214,6 +215,7 @@ pub fn full_star_floor_index(
             full = index;
         }
     }
+
     full
 }
 
@@ -221,7 +223,7 @@ pub fn full_star_floor_index(
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct ScheduleTimer(TimerId);
 
-/// Official `checkAndRefreshTowerSchedule` with `internalFinishSchedule` and `internalStartSchedule`.
+/// Refreshes the schedule, finishing the old one and starting the new one.
 pub fn refresh_schedule(
     records: &mut TowerRecords,
     run: &mut TowerProgress,
@@ -247,12 +249,14 @@ pub fn refresh_schedule(
     if let Some(started) = current {
         records.summaries.entry(started).or_default();
     }
+
     trim_summaries(&mut records.summaries, current, entrance.len() as u32);
 
     let Some(started) = current else {
         let ended = old.expect("an unchanged schedule returned above");
         return ScheduleChange::Ended(ended);
     };
+
     if let Some(first) = entrance.first() {
         records.floors.entry(*first).or_default();
     }
@@ -260,7 +264,7 @@ pub fn refresh_schedule(
     ScheduleChange::Started(started)
 }
 
-/// Official `internalFinishSchedule`: a finished period keeps its summary only past the corridor.
+/// A finished period keeps its summary only past the corridor.
 fn trim_summaries(
     summaries: &mut BTreeMap<TowerScheduleId, MonthlySummary>,
     running: Option<TowerScheduleId>,
@@ -273,11 +277,12 @@ fn trim_summaries(
     summaries.retain(|id, _| {
         let drop = excess > 0 && Some(*id) != running;
         excess -= usize::from(drop);
+
         !drop
     });
 }
 
-/// Official `checkAndRefreshDailyReward`: due past the reset boundary, never inside a level.
+/// Due past the reset boundary, never inside a level.
 pub fn daily_offers_due(
     offers: &DailyOffers,
     run: &TowerProgress,
@@ -290,7 +295,7 @@ pub fn daily_offers_due(
     !cleared_today && run.state != RunState::InLevel
 }
 
-/// Resets a run a rollover found inside a level, once it is out of it; true when it did.
+/// Resets a run a rollover found inside a level, once it is out of it, true when it did.
 pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
     let stale = run.reset_pending && run.state != RunState::InLevel;
     if stale {
@@ -299,14 +304,18 @@ pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
             ..TowerProgress::default()
         };
     }
+
     stale
 }
 
-/// The schedule the tables name for now, against the saved one; nothing while the tower is closed.
+/// The schedule the tables name for now, against the saved one.
+///
+/// Nothing while the tower is closed.
 pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if !basic::is_open(world, player, OPEN_STATE) {
         return ScheduleChange::Unchanged;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -325,11 +334,13 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if records.schedule != current {
         save_full_star_floor(tables, &mut records, &entrance);
     }
+
     let change = refresh_schedule(&mut records, &mut run, current, &entrance);
     let reset = reset_stale_run(&mut run);
     if change != ScheduleChange::Unchanged || reset {
         world.entity_mut(player).insert((records, run));
     }
+
     arm_timer(world, player, schedule::next_change(tables, rules, now));
 
     change
@@ -344,9 +355,11 @@ fn save_full_star_floor(
     let Some(ended) = records.schedule else {
         return;
     };
+
     let Some(row) = tables.schedules.get(ended.0) else {
         return;
     };
+
     let floors = row.schedules.iter().flat_map(|detail| &detail.floor_list);
     let lineup: Vec<_> = entrance
         .iter()
@@ -360,7 +373,7 @@ fn save_full_star_floor(
     }
 }
 
-/// Official `checkAndRefresh`: the day's offers, then the schedule.
+/// The day's offers, then the schedule.
 pub(crate) fn check_and_refresh(world: &mut World, player: Entity) {
     clear_daily_offers(world, player);
     refresh_and_notify(world, player);
@@ -385,10 +398,7 @@ fn clear_daily_offers(world: &mut World, player: Entity) {
         return;
     }
 
-    records.daily_offers = DailyOffers {
-        cleared: now,
-        ..DailyOffers::default()
-    };
+    records.daily_offers = DailyOffers { cleared: now, ..DailyOffers::default() };
     world.entity_mut(player).insert(records);
 }
 
@@ -401,6 +411,7 @@ pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
     if change != ScheduleChange::Unchanged {
         handlers::notify_brief(world, player);
     }
+
     if run_before.is_some() && run_after.is_none() {
         handlers::notify_cur_level(world, player);
     }
@@ -411,6 +422,7 @@ fn arm_timer(world: &mut World, player: Entity, next: Option<UnixMillis>) {
         cancel(world, old);
         world.entity_mut(player).remove::<ScheduleTimer>();
     }
+
     let Some(next) = next else {
         return;
     };
@@ -424,6 +436,7 @@ fn arm_timer(world: &mut World, player: Entity, next: Option<UnixMillis>) {
         callback: timer_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ScheduleTimer(id));
@@ -449,7 +462,9 @@ pub(crate) fn lookup(
     )
 }
 
-/// Re-arms the timer the save does not keep; the refresh itself waits for login.
+/// Re-arms the timer the save does not keep.
+///
+/// The refresh itself waits for login.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
@@ -461,7 +476,6 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     );
 }
 
-/// Official `onLogin`.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     check_and_refresh(world, player);
 }
@@ -592,10 +606,7 @@ mod tests {
     #[test]
     fn a_run_inside_a_level_is_left_for_its_settle() {
         let mut records = with_floors(PREVIOUS_SCHEDULE);
-        let mut run = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let mut run = TowerProgress { state: RunState::InLevel, ..chosen() };
         let before = run.clone();
 
         refresh_schedule(
@@ -605,10 +616,7 @@ mod tests {
             &entrance(),
         );
 
-        let pending = TowerProgress {
-            reset_pending: true,
-            ..before
-        };
+        let pending = TowerProgress { reset_pending: true, ..before };
         assert_eq!(run, pending);
     }
 
@@ -621,6 +629,7 @@ mod tests {
                 state,
                 ..chosen()
             };
+
             let mut kept = run.clone();
 
             refresh_schedule(
@@ -641,10 +650,8 @@ mod tests {
             last_team_select: NOW,
             ..chosen()
         };
-        let mut in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..pending.clone()
-        };
+
+        let mut in_level = TowerProgress { state: RunState::InLevel, ..pending.clone() };
         let mut out = pending;
         let mut not_pending = chosen();
 
@@ -656,10 +663,7 @@ mod tests {
 
         assert_eq!(reset, [false, true, false]);
         assert_eq!(in_level.state, RunState::InLevel);
-        let idle = TowerProgress {
-            last_team_select: NOW,
-            ..TowerProgress::default()
-        };
+        let idle = TowerProgress { last_team_select: NOW, ..TowerProgress::default() };
         assert_eq!(out, idle);
         assert_eq!(not_pending, chosen());
     }
@@ -670,6 +674,7 @@ mod tests {
         for id in 1..=25 {
             records.summaries.insert(TowerScheduleId(id), cleared());
         }
+
         records.schedule = Some(TowerScheduleId(25));
 
         let next = Some(TowerScheduleId(26));
@@ -691,6 +696,7 @@ mod tests {
         for id in 200..225 {
             records.summaries.insert(TowerScheduleId(id), cleared());
         }
+
         records.schedule = Some(TowerScheduleId(224));
 
         let pinned = Some(TowerScheduleId(112));
@@ -719,6 +725,7 @@ mod tests {
                 &entrance(),
             );
         }
+
         refresh_schedule(
             &mut records,
             &mut TowerProgress::default(),
@@ -733,10 +740,7 @@ mod tests {
     #[test]
     fn a_run_left_in_a_level_at_rollover_resets_once_out_of_it() {
         let mut harness = Harness::new();
-        let in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let in_level = TowerProgress { state: RunState::InLevel, ..chosen() };
         let mut player = harness.world.entity_mut(harness.player);
         player.insert((with_floors(PREVIOUS_SCHEDULE), in_level));
 
@@ -762,10 +766,7 @@ mod tests {
     fn a_chosen_run_with_no_rollover_survives_every_refresh() {
         for floor in [FLOOR_3, FLOOR_1] {
             let mut harness = Harness::new();
-            let run = TowerProgress {
-                floor: Some(TowerFloorId(floor)),
-                ..chosen()
-            };
+            let run = TowerProgress { floor: Some(TowerFloorId(floor)), ..chosen() };
             harness.world.entity_mut(harness.player).insert(run.clone());
 
             refresh_and_notify(&mut harness.world, harness.player);
@@ -825,6 +826,7 @@ mod tests {
             let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
             records.schedule
         };
+
         assert_eq!(schedule(&harness), Some(TowerScheduleId(SCHEDULE)));
 
         harness.advance_to(at("2026-12-16 03:59:59"));
@@ -896,10 +898,7 @@ mod tests {
     #[test]
     fn offers_are_never_due_inside_a_level() {
         let offers = offers_cleared_at(UnixMillis(0));
-        let in_level = TowerProgress {
-            state: RunState::InLevel,
-            ..chosen()
-        };
+        let in_level = TowerProgress { state: RunState::InLevel, ..chosen() };
 
         assert!(!daily_offers_due(
             &offers,
@@ -923,10 +922,7 @@ mod tests {
 
         daily_refresh(&mut harness);
 
-        let stamped = |cleared| DailyOffers {
-            cleared,
-            ..DailyOffers::default()
-        };
+        let stamped = |cleared| DailyOffers { cleared, ..DailyOffers::default() };
         assert_eq!(at_login, stamped(NOW));
         assert_eq!(daily_offers(&harness), stamped(next_day));
     }
@@ -1052,6 +1048,7 @@ mod tests {
             damage_taken: counts(&[(BENNETT, 300)]),
             ..FightStatistic::default()
         };
+
         let level = |hit| FightStatistic {
             kills: counts(&[(KEQING, 2), (BENNETT, 1)]),
             highest_hit: pair(BENNETT, hit),
@@ -1084,6 +1081,7 @@ mod tests {
             normal_skills: counts(&[(XIANGLING, 6), (KEQING, 6)]),
             bursts: counts(&[(BENNETT, 2)]),
         };
+
         let mut combat = FightSummary::default();
 
         fight.summarize(&mut combat);
@@ -1096,6 +1094,7 @@ mod tests {
             most_normal_skills: pair(KEQING, 6),
             most_bursts: pair(BENNETT, 2),
         };
+
         assert_eq!(combat, expected);
     }
 
@@ -1105,6 +1104,7 @@ mod tests {
             kills: counts(&[(KEQING, 1)]),
             ..FightStatistic::default()
         };
+
         let mut combat = FightSummary {
             most_bursts: pair(BENNETT, 3),
             highest_hit: pair(BENNETT, 800),

@@ -71,11 +71,11 @@ struct StatusVersion {
     sequence: u64,
 }
 
-/// What official `updateMpPlayerInfo` leaves on the directory for a player.
+/// What a listing update leaves on the directory for a player.
 #[derive(Debug, PartialEq)]
 enum Verdict {
     List(MpListingBin),
-    /// `MP_PLAYER_NOT_ENTERABLE`: official sends nothing, so the last listing stays up.
+    /// `MP_PLAYER_NOT_ENTERABLE`: nothing is sent, so the last listing stays up.
     Hold,
     Unlist,
 }
@@ -96,7 +96,7 @@ fn verdict(world: &World, player: Entity) -> Verdict {
     }
 }
 
-/// From `PlayerCard`, the owner's guests and 066's blacklist.
+/// From `PlayerCard`, the owner's guests and blacklist.
 fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
     let PlayerUid(uid) = *world.get::<PlayerUid>(player)?;
     let card = &world.get::<PlayerCard>(player)?.0;
@@ -119,7 +119,7 @@ fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
     })
 }
 
-/// The player's own blacklist, sorted; empty without the social feature or before its cache fills.
+/// The player's own blacklist, sorted, empty without the social feature or before its cache fills.
 pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     #[cfg(feature = "feature-social")]
     {
@@ -135,13 +135,14 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` in order; the transfer awaiter has no fact here.
+/// Checks entry in order, and the transfer awaiter has no fact here.
 pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     scenes_enterable(world, player)?;
     let scene = play_scene(world, player);
     if scene.is_some_and(|scene| in_multistage(world, scene)) {
         return Err(Retcode::MP_IS_IN_MULTISTAGE);
     }
+
     if scene.is_some_and(|scene| guard_unlists(world, scene)) {
         return Err(Retcode::MP_IS_NOT_IN_TRANSFER_GUARD);
     }
@@ -149,16 +150,17 @@ pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     my_world_enterable(world, player)
 }
 
-/// Official's current scene, else the destination's, which holds no play until it spawns.
+/// The current scene, else the destination's, which holds no play until it spawns.
 fn play_scene(world: &World, player: Entity) -> Option<Entity> {
     if let Some(presence) = world.get::<ScenePresence>(player) {
         return Some(presence.scene);
     }
     let entering = world.get::<Entering>(player)?;
+
     scene_entity(world, entering.dest.scene_id)
 }
 
-/// Official `SceneMultistagePlayComp::checkMpSceneEnterable(0)`: uid 0 is in no team.
+/// Uid 0 is in no team.
 #[cfg(feature = "world-play")]
 fn in_multistage(world: &World, scene: Entity) -> bool {
     let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
@@ -181,7 +183,7 @@ fn in_multistage(_: &World, _: Entity) -> bool {
     false
 }
 
-/// Official `World::isForbidOtherPlayerEnter`: a gallery running in any scene of the world.
+/// A gallery running in any scene of the world.
 #[cfg(feature = "world-play")]
 fn gallery_running(world: &World) -> bool {
     let Some(mut scenes) = world.try_query_filtered::<Entity, With<SceneGalleries>>() else {
@@ -195,7 +197,7 @@ fn gallery_running(_: &World) -> bool {
     false
 }
 
-/// Official `checkHasBattleWithDirectType`: the owner's battles all run on its main world scene.
+/// The owner's battles all run on its main world scene.
 #[cfg(feature = "world-play")]
 fn direct_battle_running(world: &World) -> bool {
     scene_entity(world, SceneId(3))
@@ -207,7 +209,7 @@ fn direct_battle_running(_: &World) -> bool {
     false
 }
 
-/// Official `checkMpSceneEnterable`'s reads of the current and the destination scene.
+/// Reads the current and the destination scene.
 pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let current = world
         .get::<ScenePresence>(player)
@@ -223,6 +225,7 @@ pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retc
     if single {
         return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
     }
+
     if scenes == [None, None] {
         return Err(Retcode::FAIL);
     }
@@ -233,10 +236,11 @@ pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retc
 fn single_player(world: &World, scene_id: SceneId) -> bool {
     let scenes = &world.resource::<GameData>().0.scene().scenes;
     let row = scenes.get(scene_id);
+
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
-/// Official `checkMyWorldEnterable`; the mp block (1226) has no fact here.
+/// Whether the own world is enterable, and the mp block (1226) has no fact here.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world
@@ -245,37 +249,47 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     if owner.kind != WorldKind::Big || !owns {
         return Err(Retcode::FAIL);
     }
+
     if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
+
     if mp_mode_available(world, player).is_err() {
         return Err(Retcode::MP_MODE_NOT_AVAILABLE);
     }
+
     let card = world.get::<PlayerCard>(player);
     if card.is_some_and(|card| card.0.mp_setting_type == MpSettingType::NO_ENTER) {
         return Err(Retcode::MP_PLAYER_NOT_ENTERABLE);
     }
+
     if world.resource::<PlayerIndex>().len() >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
     }
+
     if world.get::<Disconnected>(player).is_some() {
         return Err(Retcode::MP_PLAYER_DISCONNECTED);
     }
+
     let bound_for = world.get::<LeavingFor>(player).map(|leaving| leaving.0);
     let leaving = world.get::<LeavingWorld>(player).is_some();
     if leaving && bound_for.is_some_and(|dest| dest != owner.uid) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
+
     if direct_battle_running(world) {
         return Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_MP_PLAY);
     }
+
     if world.get::<ActiveInvite>(player).is_some() {
         return Err(Retcode::MP_HAS_ACTIVE_DRAFT);
     }
+
     let single = world.resource::<WorldState>().mode == WorldMode::Single;
     if single && in_dungeon(world, player) {
         return Err(Retcode::MP_PLAYER_IN_DUNGEON);
     }
+
     if gallery_running(world) {
         return Err(Retcode::MP_CUR_WORLD_NOT_ENTERABLE);
     }
@@ -313,6 +327,7 @@ fn on_login(world: &mut World, player: Entity) {
     if let Verdict::List(listing) = verdict(world, player) {
         publish(world, player, listing);
     }
+
     if world.get::<RefreshTimer>(player).is_some() {
         return;
     }
@@ -325,6 +340,7 @@ fn on_login(world: &mut World, player: Entity) {
         callback: refresh,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(_) => {
             world.entity_mut(player).insert(RefreshTimer);
@@ -333,21 +349,23 @@ fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onMpUpdateTimer`: only a listable player is refreshed, so a held listing expires.
+/// Only a listable player is refreshed, so a held listing expires.
 fn refresh(world: &mut World, fired: Fired) {
     if let Verdict::List(listing) = verdict(world, fired.owner) {
         publish(world, fired.owner, listing);
     }
 }
 
-/// The player's session is gone but the player stays held; a rebind's `Login` hook clears it.
+/// The player's session is gone but the player stays held, and a rebind's `Login` hook clears it.
 pub(crate) fn on_detach(world: &mut World, uid: Uid) {
     if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
         world.entity_mut(player).insert(Disconnected);
     }
 }
 
-/// From the login and a rebind, before their `Login` hooks; only a newer epoch restarts the count.
+/// From the login and a rebind, before their `Login` hooks.
+///
+/// Only a newer epoch restarts the count.
 pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch) {
     let login_epoch = epoch.get();
     let current = world.get::<StatusVersion>(player).copied();
@@ -355,10 +373,7 @@ pub(crate) fn begin_session(world: &mut World, player: Entity, epoch: LoginEpoch
         return;
     }
 
-    let fresh = StatusVersion {
-        login_epoch,
-        sequence: 0,
-    };
+    let fresh = StatusVersion { login_epoch, sequence: 0 };
     world.entity_mut(player).insert(fresh);
 }
 
@@ -390,7 +405,9 @@ fn is_listed(world: &World, player: Entity) -> bool {
     world.get::<LastListing>(player).is_some()
 }
 
-/// The version a leave unlists `player` at, `None` when unlisted; read before the extract.
+/// The version a leave unlists `player` at, `None` when unlisted.
+///
+/// Read before the extract.
 pub(crate) fn unlisting(world: &mut World, player: Entity) -> Option<MpStatusVersion> {
     is_listed(world, player).then(|| next_version(world, player))
 }
@@ -400,7 +417,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, version: MpStatusVersion) {
     remove(world, uid, version);
 }
 
-/// Once per react pass: a change goes out at once; an unlistable player not held is removed.
+/// Once per react pass: a change goes out at once, and an unlistable player not held is removed.
 fn publish_changed(world: &mut World, players: &mut QueryState<Entity, With<PlayerUid>>) {
     let players: Vec<Entity> = players.iter(world).collect();
     for player in players {
@@ -430,6 +447,7 @@ fn unlist(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     if !is_listed(world, player) {
         return;
     }
@@ -489,7 +507,7 @@ where
     });
 }
 
-/// Runs `publish` once the one before it has finished; `done` drops when this one has.
+/// Runs `publish` once the one before it has finished, and `done` drops when this one has.
 pub(super) async fn in_turn<T>(
     previous: Option<oneshot::Receiver<()>>,
     publish: impl Future<Output = T>,
@@ -561,6 +579,7 @@ mod tests {
         let Verdict::List(hosting) = verdict(&world, host) else {
             panic!("the owner is listed");
         };
+
         assert_eq!(hosting.guests, [GUEST.0]);
         assert_eq!(hosting.host_uid, 0);
         assert_eq!(enterable(&world, guest), Err(Retcode::FAIL));
@@ -740,6 +759,7 @@ mod tests {
         for uid in [GUEST, Uid(GUEST.0 + 1)] {
             testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
         }
+
         assert_eq!(enterable(&world, host), Ok(()));
 
         testing::player(&mut world, &registry, Uid(GUEST.0 + 2), SceneKind::BigWorld);
@@ -756,10 +776,12 @@ mod tests {
             mp_type: SceneMpType::SinglePlayerSingleMode,
             ..SceneRow::default()
         };
+
         let scenes = SceneTables {
             scenes: Table::from_rows("scenes", vec![room]).unwrap(),
             ..SceneTables::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_scene(scenes);
         world.resource_mut::<GameData>().0 = Arc::new(pack);
@@ -821,6 +843,7 @@ mod tests {
             stage: Stage::Invite,
             flow: InviteFlow::new(HOST, [GUEST], testing::NOW),
         };
+
         world.entity_mut(host).insert(invite);
         let param = GuardParam {
             points: [(HOST, Default::default())].into(),
@@ -850,23 +873,22 @@ mod tests {
             center_pos_list: vec![0.0, 0.0, 0.0],
             ..MpPlayGroupRow::default()
         };
+
         let mut pack = fixture_pack();
         pack.set_dungeon(DungeonTables {
             mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
             ..DungeonTables::default()
         });
+
         world.resource_mut::<GameData>().0 = Arc::new(pack);
-        let play = ScenePlayRef {
-            play_id: 2,
-            play_type: 2,
-            entry_id: 2,
-        };
+        let play = ScenePlayRef { play_id: 2, play_type: 2, entry_id: 2 };
         let scene = scene_entity(&world, SceneId(3)).unwrap();
         let invite = ActiveInvite {
             id: 1001,
             stage: Stage::Invite,
             flow: InviteFlow::new(HOST, [GUEST], testing::NOW),
         };
+
         world.entity_mut(host).insert(invite);
 
         enable(&mut world, scene, play, BattleKind::Direct).unwrap();
@@ -882,11 +904,7 @@ mod tests {
         world.entity_mut(host).insert(LeavingWorld);
         let event = CrossWorldTransfer {
             uid: HOST,
-            dest: CrossWorldDest {
-                kind,
-                owner,
-                dest: TransferDest::Resume,
-            },
+            dest: CrossWorldDest { kind, owner, dest: TransferDest::Resume },
             reason: TransferReason::TransPoint,
         };
         on_cross_world_transfer(world, &event);
@@ -1005,6 +1023,7 @@ mod tests {
                 order.lock().unwrap().push(step);
             }
         };
+
         let (first_done, first_finished) = oneshot::channel();
         let (second_done, _) = oneshot::channel();
 
@@ -1055,6 +1074,7 @@ mod tests {
             let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
             stand_in(world, host, SceneKind::Dungeon);
         });
+
         entering.await;
         assert_eq!(removals.next().await, HOST.0);
         coop.shutdown().await;

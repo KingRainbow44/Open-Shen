@@ -22,7 +22,7 @@ use crate::team::facts::WorldFacts;
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
 const PLAYER_EXP_ITEM: ItemId = ItemId(102);
 
-/// Official `reward_taken_level_set_`: the levels whose reward was taken, not the pending ones.
+/// The levels whose reward was taken, not the pending ones.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelRewardsTaken(pub BTreeSet<u32>);
 
@@ -30,9 +30,9 @@ pub struct LevelRewardsTaken(pub BTreeSet<u32>);
 pub struct ExpOutcome {
     pub old_level: u32,
     pub new_level: u32,
-    /// The gain minus its spill: what the official result lists as item 102.
+    /// The gain minus its spill: what the result lists as item 102.
     pub absorbed: u32,
-    /// What the spill converts to; 055's grant hands it out, `add_exp` grants nothing.
+    /// What the spill converts to, which the item grant hands out while `add_exp` grants nothing.
     pub converted: Vec<ItemCount>,
 }
 
@@ -43,7 +43,7 @@ pub struct LevelLimits {
     pub world_level_limit: u32,
 }
 
-/// What `AdjustWorldLevelRsp` carries; the cooldown ends at `cd_over_secs`, Unix seconds.
+/// What `AdjustWorldLevelRsp` carries, with the cooldown ending at `cd_over_secs` in Unix seconds.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AdjustOutcome {
     pub old: u32,
@@ -93,7 +93,7 @@ pub struct ExpStep {
     pub was_at_max: bool,
 }
 
-/// The official `tryLevelUp` walk: at `cap` every point stays stored, past the max total it spills.
+/// The level-up walk: at `cap` every point stays stored, past the max total it spills.
 pub fn apply_exp(
     table: &Table<PlayerLevelRow>,
     level: u32,
@@ -110,6 +110,7 @@ pub fn apply_exp(
         if exp < u64::from(row.exp) || level >= max_level || level >= cap {
             break;
         }
+
         if !table.contains(level + 1) {
             warn!(
                 "no player level {} in the table; exp stays at {level}",
@@ -117,11 +118,14 @@ pub fn apply_exp(
             );
             break;
         }
+
         exp -= u64::from(row.exp);
         level += 1;
     }
+
     let over = (total_exp(table, level) + exp).saturating_sub(max_total);
     let spilled = over.min(exp);
+
     ExpStep {
         level,
         exp: u32::try_from(exp - spilled).unwrap_or(u32::MAX),
@@ -139,10 +143,12 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
         );
         return Vec::new();
     }
+
     let times = spilled / u64::from(row.transform_base_count);
     if times == 0 {
         return Vec::new();
     }
+
     row.transform_results
         .iter()
         .map(|result| ItemCount {
@@ -152,8 +158,9 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
         .collect()
 }
 
-/// Official `calcWorldLevelLimit`: the level's band, one row higher at its cap once that row holds.
-/// A next row with the band's own cap (7.2's world level 9) holds below the cap too (human).
+/// The level's band, one row higher at its cap once that row holds.
+///
+/// A next row with the band's own cap (7.2's world level 9) holds below the cap too.
 pub fn level_limits(
     locks: &Table<LevelLockRow>,
     level: u32,
@@ -166,11 +173,9 @@ pub fn level_limits(
         .min_by_key(band_key)
         .or_else(|| locks.iter().max_by_key(band_key));
     let Some(band) = band else {
-        return LevelLimits {
-            level_cap: 0,
-            world_level_limit: 0,
-        };
+        return LevelLimits { level_cap: 0, world_level_limit: 0 };
     };
+
     let mut world_level_limit = band.world_level;
     let at_cap = level == band.player_level_upper_limit;
     let next = locks.get(band.world_level + 1);
@@ -179,6 +184,7 @@ pub fn level_limits(
     if (at_cap || same_cap) && next.is_some_and(|row| unlocked(row, level, finished)) {
         world_level_limit += 1;
     }
+
     LevelLimits {
         level_cap: locks
             .get(world_level_limit)
@@ -192,7 +198,7 @@ fn unlocked(row: &LevelLockRow, level: u32, finished: &dyn Fn(MainQuestId) -> bo
     level >= row.unlock_player_level && (quest.0 == 0 || finished(quest))
 }
 
-/// Official `addExp`: levels past each lifted cap, then rechecks open states and world level.
+/// Levels past each lifted cap, then rechecks open states and world level.
 pub fn add_exp(
     world: &mut World,
     player: Entity,
@@ -203,7 +209,7 @@ pub fn add_exp(
     walk(world, player, exp, reason, notify)
 }
 
-/// The `Login` walk with no gain, silent as the official `onLogin` calls `tryLevelUp`.
+/// The `Login` walk with no gain, silent.
 pub(crate) fn refresh(world: &mut World, player: Entity) {
     walk(world, player, 0, ActionReasonType::NONE, Notify::Silent);
 }
@@ -216,7 +222,7 @@ pub(crate) fn recheck_limits(world: &mut World, player: Entity) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
-    /// The level's reason; the exp reason turns `AVATAR_UPGRADE` once the level moved.
+    /// The level's reason, where the exp reason turns `AVATAR_UPGRADE` once the level moved.
     Client(PropChangeReason),
     Silent,
 }
@@ -246,6 +252,7 @@ fn walk(
         absorbed: 0,
         converted: Vec::new(),
     };
+
     let mut gain = gain;
     loop {
         let cap = limits_of(world, player, &tables.level_locks).level_cap;
@@ -260,6 +267,7 @@ fn walk(
             );
             break;
         }
+
         let step = apply_exp(&tables.player_levels, before.0, before.1, gain, cap);
         if gain > 0 {
             let spilled = u32::try_from(step.spilled).unwrap_or(u32::MAX);
@@ -271,29 +279,32 @@ fn walk(
                     .map(|row| overflow_items(row, step.spilled))
                     .unwrap_or_default();
             }
+
             gain = 0;
         }
+
         store_step(world, player, before, &step, notify);
         if step.level != before.0 && notify != Notify::Silent {
             props::flush_prop_notifies(world, player);
             open_state::recheck(world, player, CondKind::PlayerLevel);
         }
+
         raise_world_level(world, player, &tables.level_locks, notify.props());
         if step.level == before.0 {
             break;
         }
+
         if notify != Notify::Silent {
             notify = Notify::Client(PropChangeReason::NONE);
         }
     }
+
     outcome.new_level = level(world, player);
     if outcome.new_level != old_level {
-        let level_up = PlayerEventKind::LevelUp {
-            old: old_level,
-            new: outcome.new_level,
-        };
+        let level_up = PlayerEventKind::LevelUp { old: old_level, new: outcome.new_level };
         emit_player(world, player, level_up);
     }
+
     outcome
 }
 
@@ -301,7 +312,7 @@ fn converts(reason: ActionReasonType) -> bool {
     reason != ActionReasonType::FORGE_RETURN && reason != ActionReasonType::OVERFLOW_TRANSFORM
 }
 
-/// Official `tryLevelUp` order: the level and its reason, then the exp and its reason.
+/// The level and its reason, then the exp and its reason.
 fn store_step(
     world: &mut World,
     player: Entity,
@@ -327,18 +338,20 @@ fn store_step(
     let Notify::Client(mut reason) = notify else {
         return;
     };
+
     if step.level != old_level {
         let (old, new) = (i64::from(old_level), i64::from(step.level));
         props::queue_reason(world, player, PlayerProp::PlayerLevel, old, new, reason);
         reason = PropChangeReason::AVATAR_UPGRADE;
     }
+
     if step.exp != old_exp {
         let (old, new) = (i64::from(old_exp), i64::from(step.exp));
         props::queue_reason(world, player, PlayerProp::PlayerExp, old, new, reason);
     }
 }
 
-/// Official `tryUpgradeWorldLevel`: a risen limit lifts the world level as far, keeping a lowering.
+/// A risen limit lifts the world level as far, keeping a lowering.
 fn raise_world_level(
     world: &mut World,
     player: Entity,
@@ -350,6 +363,7 @@ fn raise_world_level(
     if limit <= old_limit {
         return;
     }
+
     let old = stored(world, player, PlayerProp::WorldLevel);
     let new = limit.saturating_sub(old_limit.saturating_sub(old));
     write_prop(
@@ -375,16 +389,17 @@ fn raise_world_level(
     }
 }
 
-/// Official `takePlayerLevelReward`: a reached level's reward, once, after the bag check.
+/// A reached level's reward, once, after the bag check.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
     level: u32,
 ) -> Result<RewardId, Retcode> {
     if level > props::level(world, player) {
-        // Official answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
+        // Answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
         return Err(Retcode::PLAYER_NOT_ONLINE);
     }
+
     let taken = world.get::<LevelRewardsTaken>(player);
     if taken.is_some_and(|taken| taken.0.contains(&level)) {
         return Err(Retcode::REWARD_HAS_TAKEN);
@@ -399,6 +414,7 @@ pub fn take_level_reward(
     if reward_id.0 == 0 {
         return Err(Retcode::FAIL);
     }
+
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let reason = ActionReason::limited(
         ActionReasonType::PLAYER_UPGRADE_REWARD,
@@ -413,10 +429,11 @@ pub fn take_level_reward(
     if check_and_record_reward(world, player, reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     Ok(reward_id)
 }
 
-/// Official `onTakePlayerLevelRewardReq`: the response echoes the level, never the reward.
+/// The response echoes the level, never the reward.
 pub(crate) fn on_take_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -430,7 +447,7 @@ pub(crate) fn on_take_level_reward(
     }
 }
 
-/// Official `manualAdjustLevel`: only the limit, or the limit lowered by the pace.
+/// Only the limit, or the limit lowered by the pace.
 pub fn adjust_world_level(
     world: &mut World,
     player: Entity,
@@ -442,35 +459,35 @@ pub fn adjust_world_level(
     if rules.min_limit.saturating_add(rules.pace) > limit {
         return Err(Retcode::WORLD_LEVEL_ADJUST_MIN_LEVEL);
     }
+
     let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
     if now_secs <= stored(world, player, PlayerProp::WorldLevelAdjustCd) {
         return Err(Retcode::WORLD_LEVEL_ADJUST_CD);
     }
+
     let old = stored(world, player, PlayerProp::WorldLevel);
     let data = world.resource::<GameData>().0.clone();
     let target = expect == limit || expect.saturating_add(rules.pace) == limit;
     if expect == old || !data.avatar().level_locks.contains(expect) || !target {
         return Err(Retcode::FAIL);
     }
+
     let cooldown = u32::try_from(rules.cooldown.as_secs()).unwrap_or(u32::MAX);
     let cd_over_secs = now_secs.saturating_add(cooldown);
     let (old_value, new_value) = (i64::from(old), i64::from(expect));
     set_prop(world, player, PlayerProp::WorldLevel, new_value);
-    let cd = i64::from(cd_over_secs);
-    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cd);
+    let cooldown_end = i64::from(cd_over_secs);
+    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cooldown_end);
     let reason = PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL;
     let world_level = PlayerProp::WorldLevel;
     props::queue_reason(world, player, world_level, old_value, new_value, reason);
     let changed = PlayerEventKind::WorldLevelChanged { old, new: expect };
     emit_player(world, player, changed);
-    Ok(AdjustOutcome {
-        old,
-        new: expect,
-        cd_over_secs,
-    })
+
+    Ok(AdjustOutcome { old, new: expect, cd_over_secs })
 }
 
-/// Official `onAdjustWorldLevelReq`; its match and combat checks need world crates.
+/// Its match and combat checks need world crates.
 pub(crate) fn on_adjust_world_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -490,30 +507,21 @@ pub(crate) fn on_adjust_world_level(
         let now = world.resource::<WallClock>().now();
         adjust_world_level(world, player, expect, now)
     };
+
     match checked {
         Ok(outcome) => AdjustWorldLevelRsp {
             after_world_level: outcome.new,
             cd_over_time: outcome.cd_over_secs,
             ..Default::default()
         },
-        Err(retcode) => AdjustWorldLevelRsp {
-            retcode: retcode.0,
-            ..Default::default()
-        },
+        Err(retcode) => AdjustWorldLevelRsp { retcode: retcode.0, ..Default::default() },
     }
 }
 
 fn limits_of(world: &World, player: Entity, locks: &Table<LevelLockRow>) -> LevelLimits {
     let finished = |quest: MainQuestId| {
         let kind = CondKind::MainQuestFinished;
-        cond::eval(
-            world,
-            player,
-            CondKey {
-                kind,
-                params: [quest.0, 0],
-            },
-        )
+        cond::eval(world, player, CondKey { kind, params: [quest.0, 0] })
     };
     level_limits(locks, level(world, player), &finished)
 }
@@ -522,7 +530,7 @@ fn stored(world: &World, player: Entity, prop_id: PlayerProp) -> u32 {
     u32::try_from(prop(world, player, prop_id).max(0)).unwrap_or(u32::MAX)
 }
 
-/// Exp from level 1 to the start of `level`, the official `total_exp` of its row.
+/// Exp from level 1 to the start of `level`: the `total_exp` of its row.
 fn total_exp(table: &Table<PlayerLevelRow>, level: u32) -> u64 {
     table
         .iter()
@@ -545,14 +553,10 @@ mod tests {
 
     const MAX_TOTAL: u32 = 1_880_200;
 
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn row(level: u32, exp: u32) -> PlayerLevelRow {
-        PlayerLevelRow {
-            level,
-            exp,
-            ..Default::default()
-        }
+        PlayerLevelRow { level, exp, ..Default::default() }
     }
 
     fn table() -> Table<PlayerLevelRow> {
@@ -564,12 +568,7 @@ mod tests {
     }
 
     fn step(level: u32, exp: u32, spilled: u64, was_at_max: bool) -> ExpStep {
-        ExpStep {
-            level,
-            exp,
-            spilled,
-            was_at_max,
-        }
+        ExpStep { level, exp, spilled, was_at_max }
     }
 
     #[test]
@@ -650,6 +649,7 @@ mod tests {
         );
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -666,10 +666,7 @@ mod tests {
     }
 
     fn mora(count: u32) -> Vec<ItemCount> {
-        vec![ItemCount {
-            item: ItemId(202),
-            count,
-        }]
+        vec![ItemCount { item: ItemId(202), count }]
     }
 
     fn locks() -> Table<LevelLockRow> {
@@ -691,10 +688,7 @@ mod tests {
     }
 
     fn limits(level_cap: u32, world_level_limit: u32) -> LevelLimits {
-        LevelLimits {
-            level_cap,
-            world_level_limit,
-        }
+        LevelLimits { level_cap, world_level_limit }
     }
 
     #[test]
@@ -808,6 +802,7 @@ mod tests {
                 .position(|packet| packet.kind() == kind)
                 .unwrap()
         };
+
         assert!(
             position(MessageKind::PlayerPropNotify) < position(MessageKind::OpenStateChangeNotify)
         );
@@ -997,6 +992,7 @@ mod tests {
         harness.login();
         harness.sent();
         assert_eq!(world_level_of(&harness), (5, 5));
+
         harness
     }
 
@@ -1012,11 +1008,7 @@ mod tests {
     #[test]
     fn world_level_can_be_lowered_by_one_and_not_again_within_the_cooldown() {
         let mut harness = at_world_level_five();
-        let lowered = AdjustOutcome {
-            old: 5,
-            new: 4,
-            cd_over_secs: secs(NOW) + DAY_SECS,
-        };
+        let lowered = AdjustOutcome { old: 5, new: 4, cd_over_secs: secs(NOW) + DAY_SECS };
         assert_eq!(adjust(&mut harness, 4, NOW), Ok(lowered));
         assert_eq!(world_level_of(&harness), (4, 5));
         let cd = prop(
@@ -1062,6 +1054,7 @@ mod tests {
             new: 5,
             cd_over_secs: secs(later) + DAY_SECS,
         };
+
         assert_eq!(adjust(&mut harness, 5, later), Ok(restored));
         assert_eq!(world_level_of(&harness), (5, 5));
         harness.login();
@@ -1074,6 +1067,7 @@ mod tests {
         for refused in [5, 3, 2, 0, 10] {
             assert_eq!(adjust(&mut harness, refused, NOW), Err(Retcode::FAIL));
         }
+
         assert_eq!(world_level_of(&harness), (5, 5));
         assert_eq!(
             adjust(&mut harness, 4, NOW).map(|outcome| outcome.new),
@@ -1108,6 +1102,7 @@ mod tests {
             expect_world_level: expect,
             ..Default::default()
         };
+
         on_adjust_world_level(&mut harness.world, &ctx, req)
     }
 
@@ -1120,19 +1115,13 @@ mod tests {
         assert_eq!(request(&mut harness, 5, 0).retcode, Retcode::FAIL.0);
         assert_eq!(request(&mut harness, 5, 5).retcode, Retcode::FAIL.0);
 
-        let co_op = WorldFacts {
-            players: 2,
-            ..WorldFacts::default()
-        };
+        let co_op = WorldFacts { players: 2, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(co_op);
         assert_eq!(
             request(&mut harness, 5, 4).retcode,
             Retcode::MP_IN_MP_MODE.0
         );
-        let dungeon = WorldFacts {
-            in_dungeon: true,
-            ..WorldFacts::default()
-        };
+        let dungeon = WorldFacts { in_dungeon: true, ..WorldFacts::default() };
         harness.world.entity_mut(player).insert(dungeon);
         assert_eq!(
             request(&mut harness, 5, 4).retcode,
@@ -1170,6 +1159,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { reason, .. }
                 if reason == ActionReasonType::PLAYER_UPGRADE_REWARD)
         });
+
         assert!(obtained);
 
         let again = take_level_reward(&mut harness.world, player, 2);
@@ -1178,7 +1168,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_above_the_player_s_answers_the_official_140() {
+    fn a_level_above_the_player_s_answers_140() {
         let mut harness = harness_at(1);
         let player = harness.player;
         let refused = take_level_reward(&mut harness.world, player, 2);
@@ -1194,6 +1184,7 @@ mod tests {
             let refused = take_level_reward(&mut harness.world, player, level);
             assert_eq!(refused, Err(Retcode::FAIL), "level {level}");
         }
+
         assert!(taken(&harness).is_empty());
     }
 
@@ -1221,15 +1212,9 @@ mod tests {
     fn the_take_request_answers_with_the_level_alone() {
         let mut harness = harness_at(2);
         let ctx = harness.ctx();
-        let req = TakePlayerLevelRewardReq {
-            level: 2,
-            ..Default::default()
-        };
+        let req = TakePlayerLevelRewardReq { level: 2, ..Default::default() };
         let rsp = on_take_level_reward(&mut harness.world, &ctx, req.clone());
-        let expected = TakePlayerLevelRewardRsp {
-            level: 2,
-            ..Default::default()
-        };
+        let expected = TakePlayerLevelRewardRsp { level: 2, ..Default::default() };
         assert_eq!(rsp, expected);
 
         let again = on_take_level_reward(&mut harness.world, &ctx, req);
@@ -1238,6 +1223,7 @@ mod tests {
             level: 2,
             ..Default::default()
         };
+
         assert_eq!(again, refused);
     }
 
@@ -1255,7 +1241,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn world_level_adjust_rules_read_the_7_2_const_values() {
         let row = open_shen_resources::ConstValueRow {
@@ -1263,12 +1249,14 @@ mod tests {
             value: ["2", "24", "1", "", "", ""].map(str::to_owned).to_vec(),
             ..Default::default()
         };
+
         let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
         let rules = WorldLevelAdjustRules {
             pace: 1,
             cooldown: Duration::from_secs(24 * 3600),
             min_limit: 2,
         };
+
         assert_eq!(WorldLevelAdjustRules::from_consts(&consts), Some(rules));
         assert_eq!(WorldLevelAdjustRules::default(), rules);
     }

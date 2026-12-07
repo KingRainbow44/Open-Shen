@@ -79,15 +79,15 @@ pub use scripts::QuestScripts;
 pub use trigger::{Entered, IrodoriKind, QuestTrigger, lua_notify, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "player-quest",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "player-quest", api: 1, build };
 
-/// The game's `RANK_QUEST`; a test pins it to the game's burst table.
+/// The burst rank quests run at, the game's `RANK_QUEST`.
+///
+/// A test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(700);
-/// The game's `RANK_TALK` and `RANK_GIVING`; the same test pins them.
+/// The game's `RANK_TALK` and `RANK_GIVING`.
+///
+/// The same test pins them.
 const TALK_RANK: LoginRank = LoginRank(800);
 const GIVING_RANK: LoginRank = LoginRank(2000);
 /// The game's `RANK_DAILY_TASK`, pinned by the same test.
@@ -197,16 +197,18 @@ fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
     if event.state != state::QuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     daily::on_quest_finished(world, player, event.quest_id);
     personal_line::on_quest_finished(world, player, event.quest_id);
     coop::on_quest_finished(world, player, event.quest_id);
     coop::refresh(world, player);
 }
 
-/// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
+/// Refreshes a parent quest's today finish count at the daily reset.
 fn refresh_today_finish_count(world: &mut World, player: Entity) {
     if let Some(mut book) = world.get_mut::<state::QuestBook>(player) {
         for parent in book.parents.values_mut() {

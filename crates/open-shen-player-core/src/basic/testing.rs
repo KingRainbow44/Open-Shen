@@ -66,7 +66,7 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
-/// The 7.2 sword official 3.4's rule 1001 keeps its passive to PlayStation logins; Aquila's affix.
+/// The 7.2 sword whose passive is kept to PlayStation logins, Aquila's affix.
 pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
@@ -108,11 +108,11 @@ pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
 ];
 /// The 7.2 stamina dish: `ITEM_USE_ADD_CUR_STAMINA` 40, one at a time, 300 s in group 98.
 pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
-/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
+/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50, with 5 s in group 1.
 pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
 /// The 7.2 first team dish: team buff 120201 for 300 s.
 pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
-/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time; 120 s in 99.
+/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time, 120 s in 99.
 pub(crate) const REVIVE_DISH: ItemId = ItemId(108_005);
 /// A 7.2 healing dish: avatar buff 100102 for 31 s on a living avatar, satiation 14 and 69000.
 pub(crate) const HEAL_DISH: ItemId = ItemId(108_020);
@@ -136,9 +136,9 @@ pub(crate) const SOURCED_REWARD: RewardId = RewardId(9_200_002);
 /// Made-up mail templates carrying `ONCE_REWARD` and `MISSING_REWARD`.
 pub(crate) const ONCE_REWARD_MAIL: u32 = 9_300_001;
 pub(crate) const MISSING_REWARD_MAIL: u32 = 9_300_002;
-/// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
+/// Strongbox recipe 1, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
-/// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
+/// The 3.4 drop of recipe 1, here always one `RELIC_NECKLACE`.
 pub(crate) const STRONGBOX_DROP: DropId = DropId(23_100_000);
 /// Recipe 1 without its drop, as the 7.2-only recipes 15 to 40 read.
 pub(crate) const DROPLESS_RECIPE: u32 = 15;
@@ -152,7 +152,7 @@ pub(crate) const ONE_PIECE_RECIPE: u32 = 9003;
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
 pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
-/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615 with 1.
+/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615.
 pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
 pub(crate) const ITEM_CHAIN: u32 = 100_010;
 /// Made-up unlock items: the first names `KNOWN_FORGE`, the rest no row or no id at all.
@@ -177,7 +177,7 @@ pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
-/// Goes 60 s after it is obtained; returns 1.5 Mora and 0.1 ore a unit, the total rounded down.
+/// Goes 60 s after it is obtained and returns 1.5 Mora and 0.1 ore a unit, rounded down.
 pub(crate) const EXPIRING: ItemId = ItemId(900_401);
 
 /// Goes an hour into the week after the one it was obtained in.
@@ -233,9 +233,9 @@ pub(crate) const LEVEL_5_CARD: ItemId = ItemId(900_303);
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The ability and open config of `TALENTS[0]`.
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive; it cuts city 1 expeditions.
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive, cutting city 1 expeditions.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
-/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive, 4 h extra output in city 1.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
 /// Proud skill 903301's ability and open config, an `effectiveForTeam` passive raising skill 1.
 pub(crate) const TEAM_PASSIVE_ABILITY: &str = "Other_Passive_Team";
@@ -293,7 +293,7 @@ pub(crate) const CHAIR: ItemId = ItemId(900_201);
 pub(crate) const PROMOTE_REWARD: RewardId = RewardId(200_010);
 /// `OTHER_AVATAR`'s friendship level 10 reward: `NAME_CARD_ITEM`.
 pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
-/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, owned from login; all made up.
+/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, all made up and owned from login.
 pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
 pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
 pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
@@ -306,11 +306,9 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// The 7.2 Starlit glider and its material, which gains it on gain.
 pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
-/// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
+/// The 7.2 glider kept to PlayStation logins by the 3.4 exclusive rule.
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
-/// Official `PLATFORM_TYPE_PC`.
 pub(crate) const PC_PLATFORM: u32 = 3;
-/// Official `PLATFORM_TYPE_PS5`.
 pub(crate) const PS5_PLATFORM: u32 = 8;
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
@@ -338,7 +336,7 @@ pub(crate) const POSE_ITEM: ItemId = ItemId(318_990);
 /// `OTHER_AVATAR`'s birthday voice line, opened by a login on the player's birthday.
 pub(crate) const BIRTHDAY_FETTER: u32 = 990_408;
 pub(crate) const FETTER_QUEST: u32 = 990_502;
-/// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
+/// Made up: opens at rank 14 with its 4 and 8 hour rewards, the second also needing `WAYPOINT`.
 pub(crate) const EXPEDITION: u32 = 101;
 pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
 /// Made up: renames `OTHER_AVATAR` for one `ORE` once `RENAME_PRE_QUEST` is finished.
@@ -415,18 +413,23 @@ const EVENT_LOG: Plugin = Plugin {
                 .0
                 .push(event.kind.clone());
         });
+
         registrar.on_intent::<SubmitAudit>(|world, intent| {
             world.get_resource_or_init::<Submitted>().0.push(intent);
         });
+
         registrar.on_intent::<SendOverflowMail>(|world, intent| {
             world.get_resource_or_init::<Mailed>().0.push(intent);
         });
+
         registrar.on_intent::<SendMail>(|world, intent| {
             world.get_resource_or_init::<Posted>().0.push(intent);
         });
+
         registrar.on_intent::<SendKeyedMail>(|world, intent| {
             world.get_resource_or_init::<KeyedPosted>().0.push(intent);
         });
+
         registrar.on_intent::<SubmitRenameAudit>(|world, intent| {
             world
                 .get_resource_or_init::<RenamesSubmitted>()
@@ -450,22 +453,19 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
     pack.set_monster(crate::scene_progress::tests::monster_tables());
     pack.set_quest(QuestTables::default());
-    let suite = FurnitureSuiteRow {
-        suite_id: KNOWN_SUITE,
-    };
+    let suite = FurnitureSuiteRow { suite_id: KNOWN_SUITE };
     pack.set_home(HomeTables {
         suites: Table::from_rows("suites", vec![suite]).unwrap(),
         ..HomeTables::default()
     });
-    let forge = ForgeRow {
-        id: KNOWN_FORGE,
-        ..ForgeRow::default()
-    };
+
+    let forge = ForgeRow { id: KNOWN_FORGE, ..ForgeRow::default() };
     pack.set_craft(CraftTables {
         forges: Table::from_rows("forges", vec![forge]).unwrap(),
         reliquary_decomposes: Table::from_rows("strongbox", strongbox_rows()).unwrap(),
         ..CraftTables::default()
     });
+
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -479,6 +479,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
         random_type: 0,
@@ -492,6 +493,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let mut drops = vec![loot, strongbox];
     drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
@@ -502,16 +504,19 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
+
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
     };
+
     let virtual_chair = FurnitureRow {
         id: VIRTUAL_CHAIR,
         stack_limit: 0,
         special_furniture_type: SpecialFurnitureType::Virtual,
     };
+
     pack.set_item(ItemTables {
         const_values,
         materials: Table::from_rows("materials", material_rows()).unwrap(),
@@ -531,16 +536,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         miracle_rings: Table::default(),
         miracle_ring_drops: Table::default(),
     });
+
     pack
 }
 
 // Not needless: the hero row has one field today and gains more on other branches.
 #[allow(clippy::needless_update)]
 pub(crate) fn avatar_tables() -> AvatarTables {
-    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow {
-        avatar_id,
-        ..Default::default()
-    };
+    let hero = |avatar_id: AvatarId| AvatarHeroEntityRow { avatar_id, ..Default::default() };
     AvatarTables {
         avatars: Table::from_rows("avatars", avatar_rows()).unwrap(),
         skill_depots: Table::from_rows("depots", depot_rows()).unwrap(),
@@ -593,11 +596,8 @@ fn counted_drop_rows() -> Vec<DropRow> {
         count_limits,
         ..DropRow::default()
     };
-    let limits = |everyday, history, activity| DropCountLimits {
-        everyday,
-        history,
-        activity,
-    };
+    let limits = |everyday, history, activity| DropCountLimits { everyday, history, activity };
+
     vec![
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
@@ -625,14 +625,8 @@ fn counted_drop_rows() -> Vec<DropRow> {
 }
 
 fn item_limits() -> ItemLimits {
-    let material = |item: ItemId| ItemLimitKey {
-        item_type: ItemType::Material,
-        index: item.0,
-    };
-    let rank_1_weapon = ItemLimitKey {
-        item_type: ItemType::Weapon,
-        index: 1,
-    };
+    let material = |item: ItemId| ItemLimitKey { item_type: ItemType::Material, index: item.0 };
+    let rank_1_weapon = ItemLimitKey { item_type: ItemType::Weapon, index: 1 };
     let persistent = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
         caps: HashMap::from([
@@ -643,12 +637,14 @@ fn item_limits() -> ItemLimits {
         forbiddable: HashSet::from([material(ORE), rank_1_weapon]),
         ..OutputLimit::default()
     };
+
     let daily = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         caps: HashMap::from([(material(ORE), 10)]),
         forbiddable: HashSet::from([material(ORE)]),
         ..OutputLimit::default()
     };
+
     let counted = OutputLimit {
         refresh: ItemLimitRefresh::Daily,
         output_counts: DropCountLimits {
@@ -663,6 +659,7 @@ fn item_limits() -> ItemLimits {
         refresh: ItemLimitRefresh::Daily,
         ..OutputLimit::default()
     };
+
     // Made up: ore 1, so a third ore granted under the used item reward limit forbids.
     let use_item_reward = OutputLimit {
         refresh: ItemLimitRefresh::Persistent,
@@ -688,21 +685,13 @@ fn strongbox_rows() -> Vec<ReliquaryDecomposeRow> {
         drop_id: STRONGBOX_DROP,
     };
     vec![
-        ReliquaryDecomposeRow {
-            id: DROPLESS_RECIPE,
-            drop_id: DropId(0),
-            ..recipe
-        },
+        ReliquaryDecomposeRow { id: DROPLESS_RECIPE, drop_id: DropId(0), ..recipe },
         ReliquaryDecomposeRow {
             id: RANK_SIX_RECIPE,
             need_reliquary_rank_level: 6,
             ..recipe
         },
-        ReliquaryDecomposeRow {
-            id: ORE_RECIPE,
-            drop_id: LOOT_CHEST_DROP,
-            ..recipe
-        },
+        ReliquaryDecomposeRow { id: ORE_RECIPE, drop_id: LOOT_CHEST_DROP, ..recipe },
         ReliquaryDecomposeRow {
             id: ONE_PIECE_RECIPE,
             need_reliquary_count: 1,
@@ -719,10 +708,12 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_dynamic_level,
         ..TrialAvatarRow::default()
     };
+
     let traveler_depot = TrialAvatarRow {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
     };
+
     let seeded = |id| TrialAvatarRow {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
         trial_reliquary_list: vec![1],
@@ -732,6 +723,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         specified_costume_id: OTHER_COSTUME.0,
         ..trial(id, OTHER_AVATAR, 5, false)
     };
+
     let templated = TrialAvatarRow {
         trial_avatar_param_list: vec![OTHER_AVATAR.0, 20],
         trial_reliquary_list: Vec::new(),
@@ -741,11 +733,13 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_trial_avatar_skill_level_use_template: true,
         ..seeded(TEMPLATED_TRIAL)
     };
+
     let dynamic = TrialAvatarRow {
         is_dynamic_level: true,
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
         ..seeded(DYNAMIC_SEEDED_TRIAL)
     };
+
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
         trial(AETHER_TRIAL, AETHER, 5, true),
@@ -771,6 +765,7 @@ fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
         trial_reliquary_list: vec![1],
         trial_talent_list: vec![1],
     };
+
     vec![low, high]
 }
 
@@ -832,6 +827,7 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             .unwrap_or(0),
         add_props: Vec::new(),
     });
+
     std::iter::once(first).chain(later).collect()
 }
 
@@ -853,11 +849,13 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         add_props,
         ..EquipAffixRow::default()
     };
+
     let talent = |row: EquipAffixRow, open_config: &str, param_list: &[f32]| EquipAffixRow {
         open_config: open_config.to_owned(),
         param_list: param_list.to_vec(),
         ..row
     };
+
     let add = |prop_type, value| AddProp { prop_type, value };
     let first_refinement = affix(
         1_115_010,
@@ -867,6 +865,7 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
     );
     let two_pieces = affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]);
     let four_pieces = affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]);
+
     vec![
         talent(first_refinement, AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
         talent(
@@ -923,6 +922,7 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
     };
     let by_avatar =
         |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+
     vec![
         by_avatar(AETHER_PICTURE, AETHER),
         by_avatar(LUMINE_PICTURE, LUMINE),
@@ -949,6 +949,7 @@ fn material_rows() -> Vec<MaterialRow> {
         use_on_gain,
         ..MaterialRow::default()
     };
+
     let exp_book = |id, exp: &str| MaterialRow {
         material_type: MaterialType::ExpFruit,
         item_use: vec![ItemUse {
@@ -957,6 +958,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let weapon_ore = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddWeaponExp,
@@ -964,6 +966,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let relic_exp = |id, exp: &str| MaterialRow {
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddReliquaryExp,
@@ -971,6 +974,7 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+
     let usable = |id, use_op, params: &[&str], max_use_count| MaterialRow {
         item_use: vec![ItemUse {
             use_op,
@@ -979,6 +983,7 @@ fn material_rows() -> Vec<MaterialRow> {
         max_use_count,
         ..material(id, 2000, false)
     };
+
     let card = |id, level: &str| MaterialRow {
         material_type: MaterialType::Avatar,
         item_use: vec![ItemUse {
@@ -987,12 +992,14 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 1000, true)
     };
+
     let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
         use_target: ItemUseTarget::CurTeam,
         cd_group,
         cd_time_s,
         ..row
     };
+
     vec![
         usable(GADGET_ITEM, ItemUseOp::MakeGadget, &["70300080", ""], 1),
         dish(
@@ -1260,10 +1267,8 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
         round: RoundType::Floor,
     };
     let count_down = ExpireRule::CountDown { secs: 60 };
-    let weekly = ExpireRule::DelayWeekCountDown {
-        weeks: 1,
-        secs: 3600,
-    };
+    let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
+
     vec![
         row(EXPIRING, count_down, &[(ItemId(202), 1.5), (ORE, 0.1)]),
         row(WEEKLY, weekly, &[]),
@@ -1285,6 +1290,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         is_default_unlock: true,
         ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
     };
+
     vec![
         costume(OTHER_DEFAULT_COSTUME, OTHER_AVATAR, ItemId(0), true),
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
@@ -1295,10 +1301,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
 fn extra_prop_row() -> AvatarExtraPropRow {
     AvatarExtraPropRow {
         id: EXTRA_PROP,
-        extra_props: vec![ExtraProp {
-            prop_type: FightProp::BaseAttack,
-            prop_value: 3.0,
-        }],
+        extra_props: vec![ExtraProp { prop_type: FightProp::BaseAttack, prop_value: 3.0 }],
         max_count: 2,
     }
 }
@@ -1312,26 +1315,18 @@ fn lumine_replace_costume() -> AvatarReplaceCostumeRow {
 
 /// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands and weapons plain and for 7.
 fn recommendation() -> GameplayRecommendationRow {
-    let share = |main_prop_id, permillage| MainPropShare {
-        main_prop_id,
-        permillage,
-    };
-    let sands = |element_type, main_props| RecommendedMainProps {
-        element_type,
-        equip_type: 4,
-        main_props,
-    };
+    let share = |main_prop_id, permillage| MainPropShare { main_prop_id, permillage };
+    let sands =
+        |element_type, main_props| RecommendedMainProps { element_type, equip_type: 4, main_props };
     let weapon = |element_type, use_weapon_id, weapon_tier| RecommendedWeapon {
         element_type,
         use_weapon_id,
         weapon_tier,
     };
+
     GameplayRecommendationRow {
         avatar_id: OTHER_AVATAR,
-        skills: vec![RecommendedSkills {
-            skill_depot_id: 9901,
-            skill_id_list: vec![3, 1, 2],
-        }],
+        skills: vec![RecommendedSkills { skill_depot_id: 9901, skill_id_list: vec![3, 1, 2] }],
         reliquaries: vec![sands(0, vec![share(10004, 700), share(10007, 300)])],
         element_reliquaries: vec![sands(7, vec![share(10007, 1000)])],
         weapons: vec![
@@ -1366,10 +1361,7 @@ fn flycloak_rows() -> Vec<AvatarFlycloakRow> {
 fn fetter_level_rows() -> Vec<FetterLevelRow> {
     (1..=10)
         .zip(FETTER_EXP_7_2)
-        .map(|(fetter_level, need_exp)| FetterLevelRow {
-            fetter_level,
-            need_exp,
-        })
+        .map(|(fetter_level, need_exp)| FetterLevelRow { fetter_level, need_exp })
         .collect()
 }
 
@@ -1382,16 +1374,14 @@ fn fetter_card_rows() -> Vec<FetterCardRow> {
 }
 
 fn fetter_rows() -> Vec<FetterRow> {
-    let cond = |cond_type, param_list: Vec<u32>| FetterCond {
-        cond_type,
-        param_list,
-    };
+    let cond = |cond_type, param_list: Vec<u32>| FetterCond { cond_type, param_list };
     let fetter = |fetter_id, open_conds, finish_conds| FetterRow {
         fetter_id,
         avatar_id: OTHER_AVATAR,
         open_conds,
         finish_conds,
     };
+
     vec![
         fetter(OPEN_FETTER, vec![], vec![]),
         fetter(
@@ -1442,26 +1432,26 @@ fn fetter_rows() -> Vec<FetterRow> {
 }
 
 fn expedition_rows() -> Vec<ExpeditionRow> {
-    let reward = |htime| ExpeditionTimeReward {
-        htime,
-        reward_drop_id: LOOT_CHEST_DROP,
-    };
+    let reward = |htime| ExpeditionTimeReward { htime, reward_drop_id: LOOT_CHEST_DROP };
     let level = ExpeditionOpenCond {
         cond_type: ExpeditionOpenCondType::Level,
         para: 14,
         para2: 0,
     };
+
     let waypoint = ExpeditionOpenCond {
         cond_type: ExpeditionOpenCondType::Point,
         para: 10,
         para2: 3,
     };
+
     let expedition = |id, open_condition_vec| ExpeditionRow {
         id,
         city_id: 1,
         open_condition_vec,
         time_reward_vec: vec![reward(4), reward(8)],
     };
+
     vec![
         expedition(EXPEDITION, vec![level, ExpeditionOpenCond::default()]),
         expedition(WAYPOINT_EXPEDITION, vec![level, waypoint]),
@@ -1492,6 +1482,7 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
+
     vec![item_rename, quest_only, unseeded]
 }
 
@@ -1510,7 +1501,9 @@ fn avatar_level_rows() -> Vec<AvatarLevelRow> {
         .collect()
 }
 
-/// Promote 0 caps at 20; promote 1, the top row, costs a gem and 20000 Mora at rank 15.
+/// Promote 0 caps at 20.
+///
+/// Promote 1, the top row, costs a gem and 20000 Mora at rank 15.
 fn promote_rows() -> Vec<AvatarPromoteRow> {
     let first = AvatarPromoteRow {
         avatar_promote_id: 12,
@@ -1520,27 +1513,24 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     let second = AvatarPromoteRow {
         avatar_promote_id: 12,
         promote_level: 1,
-        cost_items: vec![ItemCount {
-            item: GEM,
-            count: 1,
-        }],
+        cost_items: vec![ItemCount { item: GEM, count: 1 }],
         scoin_cost: 20000,
         unlock_max_level: 40,
         required_player_level: 15,
         ..Default::default()
     };
+
     vec![first, second]
 }
 
-/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
+/// Made up like 7.2's 90 to 95 and 95 to 100.
+///
+/// The 35 row is below the cap of 40, so refused.
 fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
         to_level: from_level + 5,
-        cost_items: vec![ItemCount {
-            item: STELLA,
-            count,
-        }],
+        cost_items: vec![ItemCount { item: STELLA, count }],
     };
     vec![step(35, 1), step(40, 1), step(45, 2)]
 }
@@ -1567,6 +1557,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
         prop_type,
         grow_curve: grow_curve.to_owned(),
     };
+
     let avatar = |id: AvatarId, depot: u32| AvatarRow {
         id,
         skill_depot_id: SkillDepotId(depot),
@@ -1586,29 +1577,36 @@ fn avatar_rows() -> Vec<AvatarRow> {
         avatar_promote_id: 12,
         ..Default::default()
     };
+
     let unarmed = AvatarRow {
         initial_weapon: ItemId(42),
         ..avatar(UNARMED_AVATAR, 9003)
     };
+
     let aether = AvatarRow {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(AETHER, 9001)
     };
+
     let other = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         avatar_promote_reward_level_list: vec![1],
         avatar_promote_reward_id_list: vec![PROMOTE_REWARD],
         ..avatar(OTHER_AVATAR, 9003)
     };
+
     let cand_depots = AvatarRow {
         avatar_identity_type: AvatarIdentityType::Normal,
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(CAND_DEPOT_AVATAR, 9001)
     };
+
     vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
 }
 
-/// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.
+/// Travelers' depots are shaped like 7.2's 501.
+///
+/// Lumine's names a group the pack lacks, as 702.
 fn depot_rows() -> Vec<AvatarSkillDepotRow> {
     let traveler = |id: u32, skill: u32, group: &str| AvatarSkillDepotRow {
         id: SkillDepotId(id),
@@ -1616,10 +1614,12 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         skill_depot_ability_group: group.to_owned(),
         ..Default::default()
     };
+
     let open = |proud_skill_group_id, need_avatar_promote_level| InherentProudSkillOpen {
         proud_skill_group_id,
         need_avatar_promote_level,
     };
+
     let other = AvatarSkillDepotRow {
         id: SkillDepotId(9003),
         skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
@@ -1629,10 +1629,12 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
+
     let wind = AvatarSkillDepotRow {
         energy_skill: SkillId(90041),
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
     };
+
     vec![
         traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
         traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
@@ -1662,6 +1664,7 @@ fn ability_groups() -> AbilityGroupTable {
             group(&AETHER_WIND_ABILITIES),
         ),
     ];
+
     AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1677,6 +1680,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         need_store: true,
         ..skill(90033, 9039)
     };
+
     vec![
         skill(90011, 9011),
         skill(90021, 9021),
@@ -1727,10 +1731,7 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         proud(930_101, 9301, 1),
         ProudSkillRow {
             coin_cost: 125,
-            cost_items: vec![ItemCount {
-                item: GEM,
-                count: 1,
-            }],
+            cost_items: vec![ItemCount { item: GEM, count: 1 }],
             open_config: SKILL_LEVEL_ABILITY.to_owned(),
             param_list: vec![1.5],
             ..proud(930_102, 9301, 2)
@@ -1739,10 +1740,7 @@ fn proud_rows() -> Vec<ProudSkillRow> {
             open_config: OTHER_SKILL_LEVEL_ABILITY.to_owned(),
             ..proud(990_102, 9021, 2)
         },
-        ProudSkillRow {
-            break_level: 1,
-            ..proud(930_103, 9301, 3)
-        },
+        ProudSkillRow { break_level: 1, ..proud(930_103, 9301, 3) },
         ProudSkillRow {
             life_effect_type: "PROUD_EFFECT_WEAPON_PROMOTE_REDUCE_SCOIN".to_owned(),
             life_effect_params: vec!["1,13".to_owned(), "0.5".to_owned()],
@@ -1768,6 +1766,7 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         param_list: vec![0.5],
         ..talent(TALENTS[0], 0, TALENT_ABILITY)
     };
+
     vec![
         first,
         talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
@@ -1806,14 +1805,11 @@ fn open_configs() -> OpenConfigTable {
             extra_level: 3,
         }]
     };
-    let add = |ability_name: &str| TalentMixin::AddAbility {
-        ability_name: ability_name.to_owned(),
-    };
+
+    let add =
+        |ability_name: &str| TalentMixin::AddAbility { ability_name: ability_name.to_owned() };
     let mut third = extra(9);
-    third.push(TalentMixin::ModifySkillPoint {
-        skill_id: SkillId(90032),
-        point_delta: 1,
-    });
+    third.push(TalentMixin::ModifySkillPoint { skill_id: SkillId(90032), point_delta: 1 });
     let file = [
         (
             TALENT_ABILITY.to_owned(),
@@ -1849,6 +1845,7 @@ fn open_configs() -> OpenConfigTable {
         (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
         (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
     ];
+
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1857,10 +1854,7 @@ fn curve_row(curves: &[&str]) -> AvatarCurveRow {
         level: 1,
         curve_infos: curves
             .iter()
-            .map(|grow_curve| CurveInfo {
-                grow_curve: (*grow_curve).to_owned(),
-                value: 1.0,
-            })
+            .map(|grow_curve| CurveInfo { grow_curve: (*grow_curve).to_owned(), value: 1.0 })
             .collect(),
     }
 }
@@ -1872,6 +1866,7 @@ fn weapon_tables() -> WeaponTables {
         init_value,
         grow_curve: grow_curve.to_owned(),
     };
+
     let dull_blade = WeaponRow {
         id: DULL_BLADE,
         weapon_type: WeaponType::SwordOneHand,
@@ -1886,6 +1881,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![1],
         ..Default::default()
     };
+
     let aquila = WeaponRow {
         id: AQUILA_FAVONIA,
         weapon_type: WeaponType::SwordOneHand,
@@ -1897,6 +1893,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 1,
         ..Default::default()
     };
+
     let favonius = WeaponRow {
         id: FAVONIUS_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1906,6 +1903,7 @@ fn weapon_tables() -> WeaponTables {
         initial_lock_state: 2,
         ..Default::default()
     };
+
     let psn_sword = WeaponRow {
         id: PSN_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1915,6 +1913,7 @@ fn weapon_tables() -> WeaponTables {
         skill_affix: vec![111_501, 0],
         ..Default::default()
     };
+
     let bow = WeaponRow {
         id: HUNTERS_BOW,
         weapon_type: WeaponType::Bow,
@@ -1926,6 +1925,7 @@ fn weapon_tables() -> WeaponTables {
         destroy_return_material_count: vec![2, 1],
         ..Default::default()
     };
+
     let unfeedable = WeaponRow {
         id: UNFEEDABLE_SWORD,
         weapon_type: WeaponType::SwordOneHand,
@@ -1938,31 +1938,29 @@ fn weapon_tables() -> WeaponTables {
         enhance_rule: 1,
         ..Default::default()
     };
+
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         unlock_max_level: 20,
         ..Default::default()
     };
+
     let aquila_first = WeaponPromoteRow {
         weapon_promote_id: 11501,
         promote_level: 1,
-        cost_items: vec![ItemCount {
-            item: PROMOTE_ORE,
-            count: 5,
-        }],
+        cost_items: vec![ItemCount { item: PROMOTE_ORE, count: 5 }],
         coin_cost: 10000,
         unlock_max_level: 40,
         required_player_level: 15,
         ..Default::default()
     };
+
     let levels = (1..=40)
         .zip(WEAPON_EXP_5_STAR_7_2)
-        .map(|(level, exp)| WeaponLevelRow {
-            level,
-            required_exps: vec![0, 0, 0, 0, exp],
-        })
+        .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
         .collect();
     let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
+
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
@@ -1989,7 +1987,7 @@ pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
     18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750, 312825, 340125, 0,
 ];
 
-// Not needless: 017 rows gain fields on other branches.
+// Not needless: these rows gain fields on other branches.
 #[allow(clippy::needless_update)]
 fn player_level_rows() -> Vec<PlayerLevelRow> {
     let reward_of = |level| match level {
@@ -2053,10 +2051,7 @@ fn reward_control_rows() -> Vec<RewardControlRow> {
     vec![
         RewardControlRow {
             reward_id: ONCE_REWARD,
-            count_limits: DropCountLimits {
-                history: Some(1),
-                ..DropCountLimits::default()
-            },
+            count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
             ..RewardControlRow::default()
         },
         RewardControlRow {
@@ -2068,18 +2063,16 @@ fn reward_control_rows() -> Vec<RewardControlRow> {
 }
 
 fn mail_rows() -> Vec<MailRow> {
-    let row = |id, reward_id| MailRow {
-        id,
-        reward_id,
-        ..MailRow::default()
-    };
+    let row = |id, reward_id| MailRow { id, reward_id, ..MailRow::default() };
     vec![
         row(ONCE_REWARD_MAIL, ONCE_REWARD),
         row(MISSING_REWARD_MAIL, MISSING_REWARD),
     ]
 }
 
-/// The 7.2 rows' dates; the 2021 one names a reward the pack lacks, so it must not be picked.
+/// The 7.2 rows' dates.
+///
+/// The 2021 one names a reward the pack lacks, so it must not be picked.
 fn birthday_mail_rows() -> Vec<BirthdayMailRow> {
     let row = |id, mail_id, reward_id, date| BirthdayMailRow {
         id,
@@ -2117,13 +2110,11 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600.
+///
+/// Made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
-    let cond = |cond_type, param| OpenStateCond {
-        cond_type,
-        param,
-        param2: 0,
-    };
+    let cond = |cond_type, param| OpenStateCond { cond_type, param, param2: 0 };
     let reputation = OpenStateCond {
         cond_type: OpenStateCondType::CityReputationLevel,
         param: 1,
@@ -2135,6 +2126,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         allow_client_open,
         cond,
     };
+
     vec![
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
@@ -2193,10 +2185,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     OverflowTransformRow {
         transform_id: ItemId(102),
         transform_base_count: 1,
-        transform_results: vec![ItemCount {
-            item: ItemId(202),
-            count: 10,
-        }],
+        transform_results: vec![ItemCount { item: ItemId(202), count: 10 }],
     }
 }
 
@@ -2220,6 +2209,7 @@ pub(crate) fn const_values_and(name: &str, values: &[&str]) -> ConstValues {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
     });
+
     ConstValues::from_rows("consts", rows).unwrap()
 }
 
@@ -2302,7 +2292,9 @@ impl Harness {
         Self::restored(&SaveEnvelope::default(), NOW, true)
     }
 
-    /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
+    /// Settled, its packets dropped as the login's silent stage drops them.
+    ///
+    /// Its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
         Self::restored_on(test_pack(), envelope, now, first_login)
     }
@@ -2326,8 +2318,10 @@ impl Harness {
                 harness.player,
             );
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -2346,15 +2340,18 @@ impl Harness {
             data: Arc::new(data),
             now,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(ResinRules::default());
             world.insert_resource(NameLimits::default());
             world.insert_resource(StaminaRules::default());
             world.insert_resource(DefaultNameCard::default());
         });
+
         let mut world = parts.world;
         cond::register_cond(&mut world, CondKind::QuestFinished, quest_finished);
         cond::register_cond(&mut world, CondKind::MainQuestFinished, quest_finished);
+
         Self {
             registry,
             world,
@@ -2454,7 +2451,9 @@ impl Harness {
         }
     }
 
-    /// Read as finished by the quest and main quest evaluators; rechecks nothing.
+    /// Read as finished by the quest and main quest evaluators.
+    ///
+    /// Rechecks nothing.
     pub fn finish_quest(&mut self, id: u32) {
         let mut quests = self.world.get_resource_or_init::<FinishedQuests>();
         quests.0.insert(id);

@@ -7,7 +7,7 @@ use crate::damage::DamageElement;
 use crate::dice::Element;
 use crate::ids::{CardId, SkillId, TokenKey};
 
-/// One `Server/Gcg/Skill/<skillJson>.json` file; the names follow the official config classes.
+/// One `Server/Gcg/Skill/<skillJson>.json` file.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct SkillScript {
@@ -23,7 +23,9 @@ pub struct SkillScript {
     pub modifiers: Vec<Modifier>,
     #[serde(default)]
     pub usage: Option<Usage>,
-    /// The card's `GCG_TOKEN_ROUND_COUNT` as it enters play; it leaves when that reaches 0.
+    /// The card's `GCG_TOKEN_ROUND_COUNT` as it enters play.
+    ///
+    /// It leaves when that reaches 0.
     #[serde(default)]
     pub duration: Option<Duration>,
     /// Times its triggers and modifiers may act in one round, all of them together.
@@ -47,6 +49,7 @@ impl SkillScript {
         for effect in self.effects() {
             effect.created_cards(&mut cards);
         }
+
         for modifier in &self.modifiers {
             if let Modifier::ConvertHealing { card, .. } = modifier {
                 cards.push(*card);
@@ -91,12 +94,14 @@ impl SkillScript {
         for effect in &self.on_use {
             effect.values(&mut values);
         }
+
         for trigger in &self.triggers {
             trigger.when.values(&mut values);
             for effect in &trigger.then {
                 effect.values(&mut values);
             }
         }
+
         for modifier in &self.modifiers {
             modifier.values(&mut values);
         }
@@ -127,18 +132,21 @@ impl SkillScript {
         };
         let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
+
         triggered.any(|effect| effect.holds_damage_revise())
             || self.on_use.iter().any(branched)
             || (!reaction_skill && self.on_use.iter().any(revise))
     }
 }
 
-/// The card's `GCG_TOKEN_LIFE` as it enters play; the card leaves when it reaches 0.
+/// The card's `GCG_TOKEN_LIFE` as it enters play.
+///
+/// The card leaves when it reaches 0.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Usage {
     pub count: Value,
-    /// Holds the count in this token instead; the card then stays in play at 0.
+    /// Holds the count in this token instead, so the card then stays in play at 0.
     #[serde(default)]
     pub token: Option<TokenKey>,
 }
@@ -181,31 +189,33 @@ pub enum TriggerPoint {
     CharacterDefeated,
     EnterPlay,
     LeavePlay,
-    /// Each character as round 1's action phase begins (official `GCG_TRIGGER_ON_ADD_CHARACTER`).
+    /// Each character as round 1's action phase begins (`GCG_TRIGGER_ON_ADD_CHARACTER`).
     AddCharacter,
-    /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
+    /// A character of `side` gained HP from a heal, with the event's `amount` the HP gained.
     Healed,
-    /// `side` declared the end of its round (official `GCG_TRIGGER_ACTION_PASS_POST`).
+    /// `side` declared the end of its round (`GCG_TRIGGER_ACTION_PASS_POST`).
     DeclareEnd,
-    /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
+    /// `side`'s turn opens in Main (`GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
     BeforeAction,
-    /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
+    /// A card of `side` left play, as every one does (`GCG_TRIGGER_ON_CARD_DIE`).
     CardLeavePlay,
-    /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
+    /// A card left `side`'s hand by a discard effect or a tune, with the cur card being that card.
     Discard,
-    /// An effect gave `side` one die; heard once per die.
+    /// An effect gave `side` one die, heard once per die.
     GainDice,
-    /// The holder of this card would be defeated; the first that holds keeps it alive at 0 HP.
+    /// The holder of this card would be defeated.
+    ///
+    /// The first that holds keeps it alive at 0 HP.
     WouldBeDefeated,
-    /// `side` drew a card; heard once per card kept, the cur card that card.
+    /// `side` drew a card, heard once per card kept with the cur card being that card.
     Draw,
-    /// A Technique resolved; about its holder, its card the cur card (`ACTION_VEHICLE_POST`).
+    /// A Technique resolved, about its holder with its card as cur card (`ACTION_VEHICLE_POST`).
     AfterTechnique,
-    /// A summon newly entered `side`'s zone, the cur card (official `GCG_TRIGGER_ON_ADD_SUMMON`).
+    /// A summon newly entered `side`'s zone, the cur card (`GCG_TRIGGER_ON_ADD_SUMMON`).
     AddSummon,
-    /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
+    /// A card's `GCG_TOKEN_NYX_VALUE` went down, about its holder with the points spent as amount.
     NightsoulSpent,
-    /// A card's `GCG_TOKEN_NYX_VALUE` went up; about its holder, the points gained the amount.
+    /// A card's `GCG_TOKEN_NYX_VALUE` went up, about its holder with the points gained as amount.
     NightsoulGained,
     /// A card gained a mark, on its owner's side, the card the cur card.
     Marked,
@@ -219,7 +229,7 @@ pub enum TriggerPoint {
     Adventure,
 }
 
-/// Official `GCGExecEffect*`.
+/// The effects a skill executes.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Effect {
@@ -252,7 +262,9 @@ pub enum Effect {
         /// A copy already there adds its starting tokens up to this, instead of resetting them.
         #[serde(default)]
         max_stack: Option<Value>,
-        /// Rounds it lasts, over its own script's; for cards that have no script.
+        /// Rounds it lasts, over its own script's.
+        ///
+        /// Used for cards that have no script.
         #[serde(default)]
         duration: Option<Value>,
         /// Starts its `GCG_TOKEN_COUNTER` at this, for a variant its scripts read.
@@ -271,7 +283,9 @@ pub enum Effect {
         #[serde(default)]
         prepare: Option<SkillId>,
     },
-    /// `count` picks of `cards`; `prefer_absent` first picks ids not in `place` nor picked yet.
+    /// `count` picks of `cards`.
+    ///
+    /// `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {
         cards: Vec<CardId>,
         count: Value,
@@ -327,7 +341,7 @@ pub enum Effect {
     Reroll {
         times: Value,
     },
-    /// Dice into `token` of this card until it holds `max` (official `maxAbsorbNumTotal`).
+    /// Dice into `token` of this card until it holds `max`.
     AbsorbUnusedDice {
         max: Value,
         token: TokenKey,
@@ -362,7 +376,7 @@ pub enum Effect {
         token: TokenKey,
         op: VarOp,
         value: Value,
-        /// The cards changed; this card unless named.
+        /// The cards changed, defaulting to this card unless named.
         #[serde(default = "this")]
         target: Target,
         /// Only cards of this id: attachments of the characters `target` names, else the targets.
@@ -371,11 +385,13 @@ pub enum Effect {
         /// Only attachments of the characters `target` names whose rows carry this tag.
         #[serde(default)]
         tag: Option<CardTag>,
-        /// An `Add` stops here; a value already above it stays.
+        /// An `Add` stops here, and a value already above it stays.
         #[serde(default)]
         max: Option<Value>,
     },
-    /// A reaction skill's bonus to the hit that set it off; the load refuses it anywhere else.
+    /// A reaction skill's bonus to the hit that set it off.
+    ///
+    /// The load refuses it anywhere else.
     DamageRevise {
         delta: Value,
     },
@@ -450,7 +466,9 @@ pub enum Effect {
         #[serde(default = "once")]
         count: Value,
     },
-    /// The top card of the owner's deck is discarded; `then` hears it, its current cost the amount.
+    /// The top card of the owner's deck is discarded.
+    ///
+    /// `then` hears it, with its cost as amount.
     /// That many of the highest current cost hand cards to the deck's bottom, then as many drawn.
     CycleHand {
         highest: Value,
@@ -589,7 +607,7 @@ pub enum Effect {
     },
 }
 
-/// Which hand cards a `HandToDeckBottom` takes; ties at random.
+/// Which hand cards a `HandToDeckBottom` takes, ties at random.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum HandPick {
     Highest,
@@ -632,9 +650,7 @@ impl Effect {
     /// The effects a `Conditional` or `ForEach` runs.
     fn inner(&self) -> impl Iterator<Item = &Effect> {
         let (first, second): (&[Effect], &[Effect]) = match self {
-            Self::Conditional {
-                then, otherwise, ..
-            } => (then, otherwise),
+            Self::Conditional { then, otherwise, .. } => (then, otherwise),
             Self::ForEach { then, .. }
             | Self::DiscardDeckTop { then, .. }
             | Self::Chance { then, .. }
@@ -696,14 +712,7 @@ impl Effect {
             Self::ChangeCardVar { value, max, .. } => out.extend(max.iter().chain([value])),
             Self::DamageRevise { delta } => out.push(*delta),
             Self::DamageBonus { times } => out.push(*times),
-            Self::CreateCard {
-                max_stack,
-                duration,
-                counter,
-                usage,
-                shield,
-                ..
-            } => {
+            Self::CreateCard { max_stack, duration, counter, usage, shield, .. } => {
                 let starts = [max_stack, duration, counter, usage, shield];
                 out.extend(starts.into_iter().flatten());
             }
@@ -712,11 +721,7 @@ impl Effect {
             Self::SetHp { hp, .. } => out.push(*hp),
             Self::HandToDeckBottom { count, .. } => out.push(*count),
             Self::MarkCards { count, .. } => out.push(*count),
-            Self::DiscardHand {
-                highest,
-                random,
-                cost,
-            } => {
+            Self::DiscardHand { highest, random, cost } => {
                 out.extend(highest.iter().chain(random).chain(cost).copied());
             }
             Self::ConvertDice { count, .. } => out.extend(count.iter().copied()),
@@ -776,13 +781,15 @@ impl Effect {
     }
 }
 
-/// Official `GCGEffect*`.
+/// The modifiers a card applies while it is on the table.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Modifier {
-    /// Official `GCGEffectAddShield`, acting on what the multiplies and halving left.
+    /// Acts on what the multiplies and halving left.
     AddShield {
-        /// Starting points in `token`; the card leaves once they are spent.
+        /// Starting points in `token`.
+        ///
+        /// The card leaves once they are spent.
         #[serde(default)]
         points: Option<Value>,
         #[serde(default = "shield_token")]
@@ -828,7 +835,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         scope: ReviseScope,
-        /// Takes no usage; a trigger of the card spends it.
+        /// Takes no usage.
+        ///
+        /// A trigger of the card spends it.
         #[serde(default)]
         keep_usage: bool,
     },
@@ -884,7 +893,9 @@ pub enum Modifier {
         #[serde(default)]
         side: Side,
     },
-    /// A card whose dice cost this card's `token` holds is free; the token pays that cost.
+    /// A card whose dice cost this card's `token` holds is free.
+    ///
+    /// The token pays that cost.
     PlayCardCostFromToken {
         token: TokenKey,
         #[serde(default)]
@@ -929,10 +940,7 @@ impl Modifier {
             Self::AddShield { points, .. } => out.extend(*points),
             Self::BeingHitDamageRevise { delta, when, .. }
             | Self::DamageRevise { delta, when, .. }
-            | Self::DamageMultiply {
-                factor: delta,
-                when,
-            } => {
+            | Self::DamageMultiply { factor: delta, when } => {
                 out.push(*delta);
                 when.values(out);
             }
@@ -986,7 +994,7 @@ pub enum CostSlot {
     Unaligned,
 }
 
-/// Official `ConfigGCGCondition*`, added as scripts need them.
+/// Conditions, added as scripts need them.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Condition {
@@ -1020,7 +1028,7 @@ pub enum Condition {
         parity: Parity,
     },
     CurRoundHasCharacterDie,
-    /// The damage being revised is one of `of` (official `GlobalCheckCurSkillDamageElementType`).
+    /// The damage being revised is one of `of`.
     CurDamageElement {
         of: Vec<DamageElement>,
     },
@@ -1142,7 +1150,7 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// The event's character belongs to `side`, from this card's owner; else the event's side does.
+    /// The event's character belongs to `side`, from this card's owner, else to the event's side.
     EventOnSide {
         side: Side,
     },
@@ -1233,13 +1241,17 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// HP of the first living character `target` names; never holds when none lives.
+    /// HP of the first living character `target` names.
+    ///
+    /// Never holds when none lives.
     CharacterHp {
         target: Target,
         cmp: Cmp,
         value: Value,
     },
-    /// Energy of the first living character `target` names; never holds when none lives.
+    /// Energy of the first living character `target` names.
+    ///
+    /// Never holds when none lives.
     CharacterEnergy {
         target: Target,
         cmp: Cmp,
@@ -1495,7 +1507,9 @@ pub enum Target {
     OpponentActive,
     OpponentStandby,
     OpponentCharacters,
-    /// The character the firing event is about; a reaction skill's is the reacted one.
+    /// The character the firing event is about.
+    ///
+    /// A reaction skill's is the reacted one.
     EventCharacter,
     /// The characters on the event character's side but it.
     EventCharacterOthers,
@@ -1506,7 +1520,7 @@ pub enum Target {
     OpponentSummons,
     /// The owner's combat statuses.
     CombatStatuses,
-    /// The owner's standby character missing the most HP, the first of a tie; none unhurt.
+    /// The owner's standby character missing the most HP, the first of a tie, or none if unhurt.
     StandbyMostHurt,
     /// The owner's living characters below their maximum energy, the active one then the next.
     MissingEnergy,
@@ -1518,11 +1532,13 @@ pub enum Target {
     OpponentCharacter(CardId),
     /// The character the event's damage goes to.
     DamageTarget,
-    /// The owner's living character missing the most HP, the first of a tie; none unhurt.
+    /// The owner's living character missing the most HP, the first of a tie, or none if unhurt.
     MostHurt,
     /// The opponent's next living character after its active one.
     OpponentNext,
-    /// `Active`; a status created on it while it is defeated or removed goes on the next pick.
+    /// Same as `Active`.
+    ///
+    /// A status created on it while it is defeated or removed goes on the next pick.
     ActiveOrChosen,
     /// The character the card leaving play was attached to.
     EventHolder,
@@ -1540,13 +1556,15 @@ pub enum Target {
     LeastHurt,
     /// The opponent's living character with the least HP, the first of a tie.
     OpponentLowestHp,
-    /// The opponent's living character before its active one, wrapping; none when it is alone.
+    /// The opponent's living character before its active one, wrapping, or none when it is alone.
     OpponentPrevious,
     /// The opponent's living character with the most HP, the first of a tie.
     OpponentHighestHp,
     /// The opponent's 2 living characters with the least HP, the first of a tie.
     OpponentTwoLowestHp,
-    /// One of the opponent's living characters at random for a `Damage`; elsewhere all of them.
+    /// One of the opponent's living characters at random for a `Damage`.
+    ///
+    /// Elsewhere it is all of them.
     OpponentRandom,
     /// The event character's side, it included.
     EventCharacterSide,
@@ -1554,7 +1572,7 @@ pub enum Target {
     EventCharacterPrevious,
     /// The owner's living character with the least HP, the first of a tie.
     LowestHp,
-    /// The owner's living character before its active one, wrapping; none when it is alone.
+    /// The owner's living character before its active one, wrapping, or none when it is alone.
     Previous,
     /// The owner's characters whose kit holds this skill, an NPC variant's included.
     OwnCharacterWithSkill(SkillId),
@@ -1575,7 +1593,7 @@ pub enum Place {
     Support {
         side: Side,
     },
-    /// The owner's hand; nothing past the hand limit.
+    /// The owner's hand, with nothing past the hand limit.
     Hand,
     Deck {
         side: Side,
@@ -1627,7 +1645,9 @@ pub struct CardFilter {
 pub enum CardMark {
     CostIncrease,
     CostReduction,
-    /// Its element and matching dice are unaligned; tuned, it gives an Omni die.
+    /// Its element and matching dice are unaligned.
+    ///
+    /// Tuned, it gives an Omni die.
     Empowerment,
     Untunable,
     /// Its owner's character with the most HP takes its stacks as Piercing after the End Phase.
@@ -1693,11 +1713,15 @@ pub enum VarOp {
     Set,
     Add,
     Sub,
-    /// Half the token, rounded down; the value is ignored.
+    /// Half the token, rounded down.
+    ///
+    /// The value is ignored.
     Halve,
 }
 
-/// Dice added to a cost; a negative delta takes element, then matching, then unaligned dice.
+/// Dice added to a cost.
+///
+/// A negative delta takes element, then matching, then unaligned dice.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub struct CostDelta(pub i8);
 
@@ -1796,10 +1820,7 @@ mod tests {
 
         assert_eq!(
             script.usage,
-            Some(Usage {
-                count: Value::Const(2),
-                token: None,
-            })
+            Some(Usage { count: Value::Const(2), token: None })
         );
         let trigger = &script.triggers[0];
         assert_eq!(
@@ -1811,9 +1832,7 @@ mod tests {
             trigger.then,
             [Effect::Damage {
                 element: DamageElement::Of(Element::Anemo),
-                amount: Value::Declared {
-                    declared: -2_060_930_438
-                },
+                amount: Value::Declared { declared: -2_060_930_438 },
                 target: Target::OpponentActive,
             }]
         );
@@ -1846,9 +1865,7 @@ mod tests {
             Effect::ChangeCardVar {
                 token: TokenKey::LIFE,
                 op: VarOp::Add,
-                value: Value::Var {
-                    token: TokenKey::SHIELD
-                },
+                value: Value::Var { token: TokenKey::SHIELD },
                 target: Target::This,
                 card: None,
                 tag: None,
@@ -1869,6 +1886,7 @@ mod tests {
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
             panic!("{:?}", script.modifiers[0]);
         };
+
         assert!(matches!(when, Condition::All { of } if of.len() == 2));
     }
 
@@ -1947,15 +1965,11 @@ mod tests {
         assert_eq!(script.declared_keys(), [9]);
         assert_eq!(
             script.triggers[0].then[1],
-            Effect::ChangeOnstage {
-                to: SwitchTo::Character(CardId(1403))
-            }
+            Effect::ChangeOnstage { to: SwitchTo::Character(CardId(1403)) }
         );
         assert_eq!(
             script.modifiers[0],
-            Modifier::ChangeCharacterSetQuick {
-                when: Condition::Always
-            }
+            Modifier::ChangeCharacterSetQuick { when: Condition::Always }
         );
     }
 
@@ -2032,9 +2046,7 @@ mod tests {
         assert!(matches!(
             then[6],
             Effect::ChangeCardVar {
-                value: Value::Event {
-                    event: EventValue::Card
-                },
+                value: Value::Event { event: EventValue::Card },
                 target: Target::ShieldCombatStatus,
                 ..
             }

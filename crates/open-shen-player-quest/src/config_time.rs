@@ -10,6 +10,7 @@ pub(crate) fn has_passed(world: &World, text: &str) -> bool {
         .get_resource::<DailyRules>()
         .map_or_else(TimeZone::default, |rules| rules.timezone);
     let now = world.resource::<WallClock>().now();
+
     parse(text, zone).is_none_or(|at| at <= now)
 }
 
@@ -25,6 +26,7 @@ pub(crate) fn parse(text: &str, zone: TimeZone) -> Option<UnixMillis> {
 
     let days = days_from_civil(i64::from(year), month, day);
     let local = days * 86_400 + i64::from(hour * 3600 + minute * 60 + second);
+
     Some(zone.from_local(local * 1000))
 }
 
@@ -36,6 +38,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let month_from_march = i64::from((month + 9) % 12);
     let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+
     era * 146_097 + day_of_era - 719_468
 }
 

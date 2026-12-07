@@ -7,7 +7,7 @@ use metrics::{
 use open_shen_ecs::prelude::WorldKind;
 use open_shen_world_scene::aoi::AoiStats;
 
-/// Per world, read through `WorldHandle::run`; `/metrics` serves the sum over every world.
+/// Per world, read through `WorldHandle::run`, and `/metrics` serves the sum over every world.
 #[derive(Clone, Debug, Default)]
 pub struct WorldStats {
     pub inputs: u64,
@@ -133,7 +133,7 @@ pub(crate) fn world_stopped(kind: WorldKind) {
     gauge!("open_shen_game_worlds", "kind" => kind_label(kind)).decrement(1);
 }
 
-/// Help text only; the exporter lists a metric once it is first recorded, not before.
+/// Help text only, as the exporter lists a metric once it is first recorded, not before.
 pub(crate) fn describe() {
     describe_gauge!("open_shen_game_worlds", "World tasks running, by kind.");
     describe_counter!(
@@ -231,6 +231,7 @@ mod tests {
         fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
             let mut counters = self.0.lock().unwrap();
             let name = key.name().to_owned();
+
             Counter::from_arc(counters.entry(name).or_default().clone())
         }
 
@@ -265,6 +266,7 @@ mod tests {
             disappears: 0,
             slow_ticks: 1,
         };
+
         metrics::with_local_recorder(&counters, || aoi_growth(&mut seen, &first));
         assert_eq!(aoi_counters(&counters), [3, 1, 10, 0, 1]);
 
@@ -275,10 +277,12 @@ mod tests {
             disappears: 4,
             slow_ticks: 1,
         };
+
         metrics::with_local_recorder(&counters, || {
             aoi_growth(&mut seen, &second);
             aoi_growth(&mut seen, &second);
         });
+
         assert_eq!(aoi_counters(&counters), [5, 1, 12, 4, 1]);
     }
 }

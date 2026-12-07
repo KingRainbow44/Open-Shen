@@ -1,4 +1,4 @@
-//! Official `MechanicusMultistagePlay`: building points, the monster pool, stages and values.
+//! Building points, the monster pool, stages and values.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,15 +21,15 @@ use super::{MultistagePlay, SceneMultistagePlays, notify_player, take_ended};
 use crate::error::PlayError;
 use crate::events::MechanicusDungeonSettled;
 
-/// Official `data::MultistageStageType` codes the kind runs itself.
+/// `MultistageStageType` codes the kind runs itself.
 pub const BUILD: u32 = 0;
 pub const KILL: u32 = 1;
 pub const FLIP_CARD: u32 = 2;
 
-/// Official's flip wait when the script set none and the GM press mode is off.
+/// The flip wait when the script set none and the GM press mode is off.
 const DEFAULT_CARD_FLIP_WAIT_SECONDS: u32 = 5;
 
-/// Official `regValueSetters`' keys.
+/// The keys a script may set.
 pub(super) const VALUE_KEYS: [&str; 12] = [
     "max_escapable_monsters",
     "escaped_monsters",
@@ -49,10 +49,10 @@ pub(super) const VALUE_KEYS: [&str; 12] = [
 pub struct MechanicusPlay {
     pub rounds: u32,
     pub init_building_points: u32,
-    /// Official `PlayerInfo::building_points_`; a uid missing is "not in battle".
+    /// A uid missing is "not in battle".
     pub building_points: BTreeMap<Uid, u32>,
     pub monster_pool: Vec<u32>,
-    /// Official `current_round_`, which only rises.
+    /// Only rises.
     pub round: u32,
     pub left_monsters: u32,
     pub escaped_monsters: u32,
@@ -66,7 +66,7 @@ pub struct MechanicusPlay {
     pub can_use_skill: bool,
     /// The scene clock's milliseconds at the stage start.
     pub stage_begin_ms: u64,
-    /// Official `kill_monsters_`: every monster that died in the scene while the play ran.
+    /// Every monster that died in the scene while the play ran.
     pub kill_monsters: u32,
 }
 
@@ -74,7 +74,7 @@ pub struct MechanicusPlay {
 #[derive(Component, Clone, Debug)]
 struct EndedMechanicus(MechanicusPlay);
 
-/// Official `initByParamTable`.
+/// Builds the play from the dungeon row and the script's params.
 pub(super) fn new(
     world: &World,
     scene: Entity,
@@ -85,10 +85,12 @@ pub(super) fn new(
     if world.get::<DungeonScene>(scene).is_none() {
         return refused("mechanicus needs a dungeon scene");
     }
+
     let (Some(rounds), Some(points)) = (params.get("rounds"), params.get("init_building_points"))
     else {
         return refused("mechanicus needs rounds and init_building_points");
     };
+
     let present = players_in_scene(world, scene);
     if !players.iter().all(|uid| present.contains(uid)) {
         return refused("a mechanicus uid is not in the scene");
@@ -102,11 +104,12 @@ pub(super) fn new(
     })
 }
 
-/// Official `onStageStart`; a card stage deals no cards, so only its timer ends it.
+/// A card stage deals no cards, so only its timer ends it.
 pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     let Some(held) = world.get::<MultistagePlay>(play) else {
         return;
     };
+
     let is_flip_card = held.stage_type == FLIP_CARD;
     let now_ms = world
         .get::<PausableClock>(held.scene)
@@ -115,13 +118,14 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
     let Some(mut mechanicus) = world.get_mut::<MechanicusPlay>(play) else {
         return;
     };
+
     mechanicus.stage_begin_ms = now_ms;
     if is_flip_card && mechanicus.card_flip_wait_seconds == 0 {
         mechanicus.card_flip_wait_seconds = DEFAULT_CARD_FLIP_WAIT_SECONDS;
     }
 }
 
-/// Official `onStageEnd`: a kill stage's end grants every player the stage bonus.
+/// A kill stage's end grants every player the stage bonus.
 pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     let is_kill = world
         .get::<MultistagePlay>(play)
@@ -129,10 +133,12 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     let Some(mechanicus) = world.get::<MechanicusPlay>(play) else {
         return;
     };
+
     let bonus = mechanicus.stage_bonus_building_points;
     if !is_kill || bonus == 0 {
         return;
     }
+
     let uids: Vec<Uid> = mechanicus.building_points.keys().copied().collect();
 
     let delta = i32::try_from(bonus).unwrap_or(i32::MAX);
@@ -143,7 +149,7 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
     }
 }
 
-/// Official `onEnd`: the scene's dungeon hears the end, its `END_MULTISTAGE_PLAY` condition.
+/// The scene's dungeon hears the end, its `END_MULTISTAGE_PLAY` condition.
 pub(super) fn on_end(
     world: &mut World,
     scene: Entity,
@@ -151,15 +157,11 @@ pub(super) fn on_end(
     play_index: u32,
     success: bool,
 ) {
-    let input = PassInput::MultistageEnded {
-        group,
-        play_index,
-        success,
-    };
+    let input = PassInput::MultistageEnded { group, play_index, success };
     apply_input(world, scene, &input);
 }
 
-/// Official `regValueSetters`; an entrance or exit without a map point row only logs.
+/// Sets a script value, and an entrance or exit without a map point row only logs.
 pub(super) fn set_value(
     world: &mut World,
     play: Entity,
@@ -202,7 +204,7 @@ pub(super) fn set_value(
     Ok(())
 }
 
-/// Official `setExcapedMonsters`: a rise also counts toward the current round.
+/// A rise also counts toward the current round.
 fn set_escaped_monsters(held: &mut MechanicusPlay, value: u32) {
     if value > held.escaped_monsters {
         let round = held.round_escaped.entry(held.round).or_default();
@@ -211,14 +213,16 @@ fn set_escaped_monsters(held: &mut MechanicusPlay, value: u32) {
     held.escaped_monsters = value;
 }
 
-/// Official `setCanUseSkill`: the scene hears only a change.
+/// The scene hears only a change.
 fn set_can_use_skill(world: &mut World, play: Entity, can_use_skill: bool) {
     let Some(mut held) = world.get_mut::<MechanicusPlay>(play) else {
         return;
     };
+
     if held.can_use_skill == can_use_skill {
         return;
     }
+
     held.can_use_skill = can_use_skill;
     let Some(scene) = world.get::<MultistagePlay>(play).map(|held| held.scene) else {
         return;
@@ -228,17 +232,11 @@ fn set_can_use_skill(world: &mut World, play: Entity, can_use_skill: bool) {
         is_can_use_skill: can_use_skill,
         ..CanUseSkillNotify::default()
     };
-    send(
-        world,
-        Recipient::Scene {
-            scene,
-            except: None,
-        },
-        notify,
-    );
+
+    send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// Official `toClient`'s `mechanicus_info`, without cards, gears or the monster pool's monsters.
+/// Fills the client's `mechanicus_info`, without cards, gears or the monster pool's monsters.
 pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     let (Some(held), Some(mechanicus)) = (
         world.get::<MultistagePlay>(play),
@@ -246,11 +244,13 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     ) else {
         return;
     };
+
     let player = |(uid, points): (&Uid, &u32)| InBattleMechanicusPlayerInfo {
         uid: uid.0,
         building_points: *points,
         ..InBattleMechanicusPlayerInfo::default()
     };
+
     let mut player_list: Vec<_> = mechanicus.building_points.iter().map(player).collect();
     let team = world
         .get::<DungeonScene>(held.scene)
@@ -278,6 +278,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
         exit_list: mechanicus.exits.iter().copied().collect(),
         ..InBattleMechanicusInfo::default()
     };
+
     if held.stage_type == FLIP_CARD {
         mechanicus_info.wait_seconds = mechanicus.card_flip_wait_seconds;
     }
@@ -285,7 +286,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo) {
     info.detail = Some(InfoDetail::MechanicusInfo(mechanicus_info));
 }
 
-/// Official `convertToInBattleStage`.
+/// The in-battle stage type of a stage type.
 fn in_battle_stage(stage_type: u32) -> InBattleMechanicusStageType {
     match stage_type {
         BUILD => InBattleMechanicusStageType::BUILD,
@@ -295,14 +296,16 @@ fn in_battle_stage(stage_type: u32) -> InBattleMechanicusStageType {
     }
 }
 
-/// Official `onMonsterDie`: each death counts, its `kill_score` granted to every play player.
+/// Each death counts, its `kill_score` granted to every play player.
 pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let Some(play) = scene_mechanicus_play(world, died.scene) else {
         return;
     };
+
     let Some(mut held) = world.get_mut::<MechanicusPlay>(play) else {
         return;
     };
+
     held.kill_monsters = held.kill_monsters.saturating_add(1);
     let uids: Vec<Uid> = held.building_points.keys().copied().collect();
 
@@ -314,11 +317,12 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     }
 }
 
-/// Official `onPlayerEnter`: a player new to the play starts at the initial points.
+/// A player new to the play starts at the initial points.
 pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(scene) = scene_entity(world, entered.scene_id) else {
         return;
     };
+
     let Some(play) = scene_mechanicus_play(world, scene) else {
         return;
     };
@@ -327,6 +331,7 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
         let points = held.init_building_points;
         held.building_points.entry(entered.uid).or_insert(points);
     }
+
     notify_player(world, play, entered.uid);
 }
 
@@ -337,35 +342,39 @@ pub(super) fn keep_for_settle(world: &mut World, play: Entity, scene: Entity) {
     }
 }
 
-/// Official `onSettleDungeon`'s settle event, for each settled player in the play.
+/// Sends the settle event for each settled player in the play.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     let ended = take_ended::<EndedMechanicus>(world, settled.scene);
     if settled.result.outcome == DungeonOutcome::Cancel {
         return;
     }
+
     let running = scene_mechanicus_play(world, settled.scene)
         .and_then(|play| world.get::<MechanicusPlay>(play))
         .cloned();
     let Some(held) = running.or(ended.map(|ended| ended.0)) else {
         return;
     };
+
     let success = settled.result.outcome == DungeonOutcome::Success;
 
     for settle in &settled.players {
         if !held.building_points.contains_key(&settle.uid) {
             continue;
         }
+
         let event = MechanicusDungeonSettled {
             uid: settle.uid,
             dungeon_id: settled.dungeon_id,
             success,
             kill_monsters: held.kill_monsters,
         };
+
         emit(world, event);
     }
 }
 
-/// The scene's first mechanicus play, official `findPlay<MechanicusMultistagePlay>`.
+/// The scene's first mechanicus play.
 fn scene_mechanicus_play(world: &World, scene: Entity) -> Option<Entity> {
     let plays = world.get::<SceneMultistagePlays>(scene)?;
     plays
@@ -383,7 +392,7 @@ pub fn building_points(world: &World, play: Entity, uid: Uid) -> u32 {
         .unwrap_or(0)
 }
 
-/// Official `addBuildingPoints`, or `subBuildingPoints` of the magnitude below 0.
+/// Adds `delta` building points, or subtracts its magnitude below 0.
 pub fn add_building_points(
     world: &mut World,
     play: Entity,
@@ -403,8 +412,10 @@ pub fn add_building_points(
     } else {
         points.checked_add(delta.unsigned_abs())
     };
-    // Official sends `InBattleMechanicusBuildingPointsNotify` here; 7.2 has no command for it.
+
+    // `InBattleMechanicusBuildingPointsNotify` would go here, but 7.2 has no command for it.
     *points = changed.ok_or(refused("building points out of range"))?;
+
     Ok(())
 }
 
@@ -413,6 +424,7 @@ pub fn set_monster_pool(world: &mut World, play: Entity, pool: Vec<u32>) -> bool
         return false;
     };
     held.monster_pool = pool;
+
     true
 }
 
@@ -447,9 +459,11 @@ mod tests {
         if let Some(rounds) = rounds {
             params.insert("rounds".to_owned(), rounds);
         }
+
         if let Some(points) = points {
             params.insert("init_building_points".to_owned(), points);
         }
+
         params
     }
 
@@ -469,6 +483,7 @@ mod tests {
     ) -> Result<Entity, PlayError> {
         let scene = harness.scene();
         let players = uids.iter().copied().collect();
+
         multistage::init(
             &mut harness.world,
             scene,
@@ -483,21 +498,16 @@ mod tests {
     fn play(harness: &mut Harness) -> Entity {
         harness.load_control_group();
         make_dungeon(harness);
+
         init(harness, &[OWNER], &params(Some(3), Some(400))).unwrap()
     }
 
     /// The dungeon runs, waiting only on the end of play 1 of the control group.
     fn run_dungeon(harness: &mut Harness, force_success: bool) {
         let scene = harness.scene();
-        let cond = PassCond::EndMultistagePlay {
-            group: CONTROL_GROUP,
-            play_index: 1,
-            force_success,
-        };
-        let rule = PassRule {
-            logic: PassLogic::And,
-            conds: vec![cond],
-        };
+        let cond =
+            PassCond::EndMultistagePlay { group: CONTROL_GROUP, play_index: 1, force_success };
+        let rule = PassRule { logic: PassLogic::And, conds: vec![cond] };
 
         let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
         instance.phase = DungeonPhase::Running;
@@ -535,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn building_points_add_and_subtract_with_officials_refusals() {
+    fn building_points_add_and_subtract_with_refusals() {
         let mut harness = Harness::new();
         let play = play(&mut harness);
         let world = &mut harness.world;
@@ -702,6 +712,7 @@ mod tests {
         let Some(InfoDetail::MechanicusInfo(mechanicus)) = info.detail else {
             panic!("no mechanicus_info");
         };
+
         assert_eq!(mechanicus.stage, InBattleMechanicusStageType::KILL);
         assert_eq!((mechanicus.round, mechanicus.total_round), (2, 3));
         assert_eq!(mechanicus.duration_ms, 40_000);
@@ -810,6 +821,7 @@ mod tests {
             };
             emit(&mut harness.world, entered);
         }
+
         harness.settle();
         kill(&mut harness, 30);
 
@@ -829,6 +841,7 @@ mod tests {
         let scene = harness.scene();
         let mut instance = harness.world.get_mut::<DungeonScene>(scene).unwrap();
         instance.players = vec![OWNER];
+
         play
     }
 
@@ -858,6 +871,7 @@ mod tests {
             success: true,
             kill_monsters: 1,
         };
+
         assert_eq!(won.events::<MechanicusDungeonSettled>(), vec![expected]);
         assert!(cancelled.events::<MechanicusDungeonSettled>().is_empty());
     }

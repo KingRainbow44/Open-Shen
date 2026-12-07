@@ -8,10 +8,14 @@ use crate::excel::home::{HomeWoodRow, WoodMaterial, wood_materials};
 
 pub(crate) const WOOD_OVERLAY: &str = "Server/HomeWorldWood.json";
 
-/// Official 3.4's limit for every wood it has; a 7.2-only wood takes it as a seed.
+/// 3.4's limit for every wood it has.
+///
+/// A 7.2-only wood takes it as a seed.
 pub(crate) const SEED_WOOD_EXCHANGE_LIMIT: u32 = 50;
 
-/// 3.4's `HomeWorldWoodRefreshType`; official refuses any other at load.
+/// 3.4's `HomeWorldWoodRefreshType`.
+///
+/// Any other is refused at load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 enum WoodRefresh {
     #[serde(rename = "HOME_WORLD_WOOD_REFRESH_WEEKLY")]
@@ -30,7 +34,9 @@ pub(crate) struct HomeWoodServerRow {
     material_list: Vec<WoodMaterial>,
 }
 
-/// Writes each row's limit onto its wood, the seed onto the rest; an unknown wood fails.
+/// Writes each row's limit onto its wood, the seed onto the rest.
+///
+/// An unknown wood fails.
 pub(crate) fn apply_wood_server_rows(
     path: &str,
     woods: &mut [HomeWoodRow],
@@ -42,18 +48,16 @@ pub(crate) fn apply_wood_server_rows(
 
     let mut written = HashSet::new();
     for (row, server) in rows.into_iter().enumerate() {
-        let invalid = |message| PackError::Invalid {
-            path: path.to_owned(),
-            row,
-            message,
-        };
+        let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
         let wood_id = server.wood_id;
         let Some(wood) = woods.iter_mut().find(|wood| wood.wood_id == wood_id) else {
             return Err(invalid(format!("wood {} has no excel row", wood_id.0)));
         };
+
         if !written.insert(wood_id) {
             return Err(invalid(format!("wood {} is given twice", wood_id.0)));
         }
+
         if server.exchange_limit == 0 {
             return Err(invalid(format!("wood {} has no exchange limit", wood_id.0)));
         }
@@ -75,11 +79,7 @@ mod tests {
     const FIR: ItemId = ItemId(101334);
 
     fn wood(wood_id: ItemId, material_list: Vec<WoodMaterial>) -> HomeWoodRow {
-        HomeWoodRow {
-            wood_id,
-            material_list,
-            ..HomeWoodRow::default()
-        }
+        HomeWoodRow { wood_id, material_list, ..HomeWoodRow::default() }
     }
 
     fn rows(json: &str) -> Vec<HomeWoodServerRow> {
@@ -87,11 +87,7 @@ mod tests {
     }
 
     fn material(item: u32, cost: u32) -> WoodMaterial {
-        WoodMaterial {
-            item: ItemId(item),
-            cost,
-            gain: 1,
-        }
+        WoodMaterial { item: ItemId(item), cost, gain: 1 }
     }
 
     #[test]

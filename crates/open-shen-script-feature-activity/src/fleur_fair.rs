@@ -9,11 +9,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetFleurFairDungeonSectionId", dungeon_section_id)
 }
 
-/// Official: in a dungeon, the first scene player's opening fleur fair section; 0 otherwise.
+/// In a dungeon, the first scene player's opening fleur fair section, 0 otherwise.
 fn dungeon_section_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     if cx.world.get::<DungeonScene>(cx.frame.scene).is_none() {
         return Ok(OrZero(0));
     }
+
     let first = players_in_scene(cx.world, cx.frame.scene)
         .into_iter()
         .next();
@@ -53,9 +54,11 @@ mod tests {
         let mut open_world = Harness::new(SECTION);
         open_world.open(FLEUR_FAIR);
         open_world.enter_scene();
+
         let mut empty = Harness::new(SECTION);
         empty.open(FLEUR_FAIR);
         empty.put_dungeon(OTHER_DUNGEON);
+
         let mut closed = Harness::new(SECTION);
         closed.put_dungeon(OTHER_DUNGEON);
         closed.enter_scene();

@@ -73,7 +73,7 @@ impl ChatMessage {
         }
     }
 
-    /// A stored message with no body is dropped; nothing ever writes one.
+    /// A stored message with no body is dropped. Nothing ever writes one.
     pub(crate) fn from_bin(bin: ChatMessageBin) -> Option<Self> {
         let body = match bin.body? {
             chat_message_bin::Body::Text(text) => ChatBody::Text(text),
@@ -157,10 +157,7 @@ mod tests {
     #[test]
     fn a_social_record_round_trips_through_its_bin() {
         let mut record = SocialRecord::default();
-        let friendship = Friendship {
-            since: UnixMillis(5),
-            remark: "r".into(),
-        };
+        let friendship = Friendship { since: UnixMillis(5), remark: "r".into() };
         record.friends.insert(Uid(2), friendship);
         record.asks_in.insert(Uid(3), UnixMillis(6));
         record.blacklist.insert(Uid(4));

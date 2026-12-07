@@ -146,10 +146,7 @@ fn give() -> v1::RunOpRequest {
     v1::RunOpRequest {
         target_uid: UID,
         op: Some(v1::run_op_request::Op::Give(v1::GiveItems {
-            items: vec![v1::ItemStack {
-                item_id: 202,
-                count: 1000,
-            }],
+            items: vec![v1::ItemStack { item_id: 202, count: 1000 }],
         })),
         ..v1::RunOpRequest::default()
     }
@@ -222,11 +219,7 @@ async fn a_request_refused_after_the_node_check_is_audited() {
     let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
     let import = v1::ImportPlayerRequest {
         uid: UID,
-        export: Some(v1::PlayerExport {
-            format: 2,
-            uid: UID,
-            ..v1::PlayerExport::default()
-        }),
+        export: Some(v1::PlayerExport { format: 2, uid: UID, ..v1::PlayerExport::default() }),
         ..v1::ImportPlayerRequest::default()
     };
     let maintenance = v1::SetMaintenanceRequest {

@@ -16,11 +16,7 @@ mod tests {
         let item = notify.item.clone().unwrap_or_default();
         assert_eq!(
             item,
-            ItemCount {
-                item: 1001,
-                count: 5,
-                ..ItemCount::default()
-            }
+            ItemCount { item: 1001, count: 5, ..ItemCount::default() }
         );
         assert_eq!(notify.encode_to_vec(), bytes);
     }

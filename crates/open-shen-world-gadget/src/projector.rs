@@ -1,4 +1,4 @@
-//! Official `onProjectorOptionReq` and `ScreenComp`: a projector raises its group's screen.
+//! A projector raises its group's screen.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
@@ -14,17 +14,21 @@ use crate::gadget::Gadget;
 use crate::interact::is_guest;
 use crate::state::{gadget_state, set_state};
 
-/// `[game.world] strict_projector_owner`; off by default, as official only logs a guest's request.
+/// `[game.world] strict_projector_owner`.
+///
+/// Off by default, a guest's request is only logged.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProjectorRules {
     pub owner_only: bool,
 }
 
-/// Official `Group::projector_entity_id_`, on the group entity; only op 1 sets it.
+/// On the group entity.
+///
+/// Only op 1 sets it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupProjector(pub EntityId);
 
-/// Official `ScreenComp`, fixed at creation: a later projector never updates a standing screen.
+/// Fixed at creation: a later projector never updates a standing screen.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Screen {
     pub live_id: u32,
@@ -32,7 +36,7 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// Official `modifyGadgetParamByArgs`: the first script argument and the group's projector.
+    /// The first script argument and the group's projector.
     pub(crate) fn for_script(world: &World, entity: Entity, script: Option<&GadgetScript>) -> Self {
         let Some(live_id) = script.and_then(|script| script.arguments.first().copied()) else {
             return Self::default();
@@ -42,6 +46,7 @@ impl Screen {
             .get::<FromGroup>(entity)
             .and_then(|from| world.get::<GroupProjector>(from.group))
             .map(|projector| projector.0);
+
         Self { live_id, projector }
     }
 
@@ -54,7 +59,7 @@ impl Screen {
     }
 }
 
-/// Official `ProjectorOptionReq.op_type`.
+/// The projector request's op type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ProjectorOp {
     CreateScreen,
@@ -71,7 +76,7 @@ impl ProjectorOp {
     }
 }
 
-/// Official `onProjectorOptionReq`; the op type and entity id are echoed whatever the retcode.
+/// The op type and entity id are echoed whatever the retcode.
 pub(crate) fn on_projector_option(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -89,7 +94,7 @@ pub(crate) fn on_projector_option(
     }
 }
 
-/// Official order: the scene, a big world, the owner, the gadget, its type and group, the op.
+/// Checks in order: the scene, a big world, the owner, the gadget, its type and group, the op.
 fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(ctx.player)
@@ -99,6 +104,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
         return Err(Retcode::FAIL);
     }
+
     if is_guest(world, ctx.uid) {
         if world.resource::<ProjectorRules>().owner_only {
             return Err(Retcode::MP_NOT_IN_MY_WORLD);
@@ -113,6 +119,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if kind != GadgetType::Projector {
         return Err(Retcode::FAIL);
     }
+
     let group = world
         .get::<FromGroup>(gadget)
         .map(|from| from.group)
@@ -130,6 +137,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if state == GadgetState::GEAR_START {
         world.entity_mut(group).insert(GroupProjector(id));
     }
+
     set_state(world, gadget, state).map_err(|_| Retcode::FAIL)
 }
 
@@ -160,6 +168,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let projector = harness.gadget(group, 1).unwrap();
+
         (harness, projector)
     }
 
@@ -171,6 +180,7 @@ mod tests {
                    pos = {{ x = 150, y = 0, z = 150 }}, level = 1{arguments} }}"
             )
         };
+
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PROJECTOR}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, {}, {}, {} }}\n\
@@ -185,6 +195,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let projector = harness.gadget(group, 1).unwrap();
+
         (harness, group, projector)
     }
 
@@ -207,14 +218,12 @@ mod tests {
             client_seq: Default::default(),
             sent_ms: None,
         };
-        let req = ProjectorOptionReq {
-            op_type,
-            entity_id,
-            ..Default::default()
-        };
+
+        let req = ProjectorOptionReq { op_type, entity_id, ..Default::default() };
         let rsp = on_projector_option(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!((rsp.op_type, rsp.entity_id), (op_type, entity_id));
+
         Retcode(rsp.retcode)
     }
 
@@ -260,10 +269,7 @@ mod tests {
         let id = harness.entity_id(projector).raw();
         let standing = harness.gadget(group, 2).unwrap();
         let bare = harness.gadget(group, 4).unwrap();
-        let before = ScreenInfo {
-            live_id: 7,
-            ..ScreenInfo::default()
-        };
+        let before = ScreenInfo { live_id: 7, ..ScreenInfo::default() };
         assert_eq!(screen_info(&harness, standing), before);
         assert_eq!(screen_info(&harness, bare), ScreenInfo::default());
 
@@ -276,6 +282,7 @@ mod tests {
             projector_entity_id: id,
             ..ScreenInfo::default()
         };
+
         assert_eq!(screen_info(&harness, created), after);
         assert_eq!(screen_info(&harness, standing), before);
     }

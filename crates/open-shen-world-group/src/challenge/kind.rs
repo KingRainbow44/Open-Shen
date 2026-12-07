@@ -1,6 +1,6 @@
-//! Official `ChallengeType` and how `buildConditionAndParams` turns one into conditions.
+//! The challenge types and how each turns into conditions.
 
-/// Official `data::ChallengeType`; the excel names it with the `CHALLENGE_` prefix.
+/// The excel names it with the `CHALLENGE_` prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChallengeType {
     KillCount = 1,
@@ -94,7 +94,7 @@ impl ChallengeType {
     }
 }
 
-/// Official `data::ChallengeCondType`, the kinds this crate can feed.
+/// The condition kinds this crate can feed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondKind {
     InTime = 1,
@@ -142,16 +142,16 @@ pub struct Composition {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposeError {
-    /// Official -1: `FatherSuccInTime`, `ElementTrial`, or the shield count 043 cannot feed.
+    /// `FatherSuccInTime`, `ElementTrial`, or the shield count the crate cannot feed.
     Unsupported,
-    /// Official -2: a condition reads past the padded params.
+    /// A condition reads past the padded params.
     MissingParams,
 }
 
 /// A condition's kind, `param_index` and the script param indices it reads.
 type Slot = (CondKind, u32, &'static [usize]);
 
-/// Official `ChallengeComp::buildConditionAndParams` for one challenge.
+/// Builds the conditions and params of one challenge.
 pub fn compose(
     kind: ChallengeType,
     params: &[u32],
@@ -167,6 +167,7 @@ pub fn compose(
             }
         }
     };
+
     match kind {
         ChallengeType::TriggerInTime => pad(&mut params, &[(4, 1), (5, 0), (6, 0)]),
         ChallengeType::TriggerInTimeFly => pad(&mut params, &[(4, 1), (5, group_id), (6, 1)]),
@@ -176,6 +177,7 @@ pub fn compose(
         ChallengeType::LuaInTime => pad(&mut params, &[(2, 1), (3, 0), (4, 0)]),
         _ => {}
     }
+
     let guard_hp_short = params.len() <= 4;
     let (conds, display): (&[Slot], &[usize]) = match kind {
         ChallengeType::KillCount => (&[(C::KillCount, 1, &[0, 1])], &[1]),
@@ -264,6 +266,7 @@ pub fn compose(
             return Err(ComposeError::Unsupported);
         }
     };
+
     let at = |index: usize| params.get(index).copied().unwrap_or(0);
     let needed = conds
         .iter()
@@ -274,6 +277,7 @@ pub fn compose(
     if needed > params.len() {
         return Err(ComposeError::MissingParams);
     }
+
     let conds = conds
         .iter()
         .map(|(kind, param_index, indices)| CondSpec {
@@ -283,11 +287,8 @@ pub fn compose(
         })
         .collect();
     let display = display.iter().map(|index| at(*index)).collect();
-    Ok(Composition {
-        params,
-        conds,
-        display,
-    })
+
+    Ok(Composition { params, conds, display })
 }
 
 #[cfg(test)]
@@ -295,11 +296,7 @@ mod tests {
     use super::*;
 
     fn spec(kind: CondKind, param_index: u32, params: &[u32]) -> CondSpec {
-        CondSpec {
-            kind,
-            param_index,
-            params: params.to_vec(),
-        }
+        CondSpec { kind, param_index, params: params.to_vec() }
     }
 
     #[test]

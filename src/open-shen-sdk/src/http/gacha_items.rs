@@ -3,7 +3,7 @@
 use open_shen_resources::{Lang, MaterialType, NameKind, QualityType, ResourcePack};
 use open_shen_types::{AvatarId, ItemId};
 
-/// The official history page's item type column.
+/// The history page's item type column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ItemKind {
     Character,
@@ -30,12 +30,7 @@ pub(crate) struct ItemLabel<'p> {
 
 /// An avatar, a weapon or a material, the last a Character when it is an avatar's card.
 pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) -> ItemLabel<'_> {
-    let unknown = ItemLabel {
-        id,
-        name: None,
-        rarity: None,
-        kind: None,
-    };
+    let unknown = ItemLabel { id, name: None, rarity: None, kind: None };
     let Some(pack) = pack else {
         return unknown;
     };
@@ -46,6 +41,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
             .name(kind, lang, id.0)
             .or_else(|| names.name(kind, Lang::En, id.0))
     };
+
     if let Some(avatar) = pack.avatar().avatars.get(AvatarId(id.0)) {
         return ItemLabel {
             name: name(NameKind::Avatar),
@@ -54,6 +50,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
             ..unknown
         };
     }
+
     if let Some(weapon) = pack.weapon().weapons.get(id) {
         return ItemLabel {
             name: name(NameKind::Item),
@@ -64,12 +61,10 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
     }
 
     let Some(material) = pack.item().materials.get(id) else {
-        return ItemLabel {
-            name: name(NameKind::Item),
-            ..unknown
-        };
+        return ItemLabel { name: name(NameKind::Item), ..unknown };
     };
     let card = material.material_type == MaterialType::Avatar;
+
     ItemLabel {
         name: name(NameKind::Item),
         rarity: rank(material.rank_level),
@@ -78,7 +73,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
     }
 }
 
-/// The client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...); anything else is `En`.
+/// Parses the client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...), `En` otherwise.
 pub(crate) fn page_lang(lang: &str) -> Lang {
     let lang = lang.to_ascii_lowercase();
     let (language, region) = lang.split_once('-').unwrap_or((&lang, ""));
@@ -101,7 +96,9 @@ pub(crate) fn page_lang(lang: &str) -> Lang {
     }
 }
 
-/// `Venti (5-Star)`, escaped; the id stands in for a name the pack lacks.
+/// `Venti (5-Star)`, escaped.
+///
+/// The id stands in for a name the pack lacks.
 pub(crate) fn name_text(label: &ItemLabel) -> String {
     let name = label.name.map_or_else(|| label.id.0.to_string(), escape);
     match label.rarity {
@@ -132,6 +129,7 @@ fn escape(text: &str) -> String {
             other => escaped.push(other),
         }
     }
+
     escaped
 }
 
@@ -147,14 +145,16 @@ fn avatar_rarity(quality: QualityType) -> Option<u8> {
     }
 }
 
-/// `rankLevel` is 1 to 5; anything else is no rarity.
+/// `rankLevel` is 1 to 5, anything else is no rarity.
 fn rank(level: u32) -> Option<u8> {
     u8::try_from(level)
         .ok()
         .filter(|rank| (1..=5).contains(rank))
 }
 
-/// A pack of two avatars, one avatar card, two weapons and Mora; Venti also named in Japanese.
+/// A pack of two avatars, one avatar card, two weapons and Mora.
+///
+/// Venti also named in Japanese.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use std::collections::BTreeMap;
@@ -174,11 +174,7 @@ pub(crate) mod fixtures {
     pub(crate) const MORA: u32 = 202;
 
     fn named(kind: NameKind, id: u32, name: &str) -> NameRow {
-        NameRow {
-            kind,
-            id,
-            name: name.to_owned(),
-        }
+        NameRow { kind, id, name: name.to_owned() }
     }
 
     pub(crate) fn test_pack() -> ResourcePack {
@@ -198,11 +194,8 @@ pub(crate) mod fixtures {
             .unwrap(),
             ..AvatarTables::default()
         };
-        let weapon = |id, rank_level| WeaponRow {
-            id: ItemId(id),
-            rank_level,
-            ..WeaponRow::default()
-        };
+        let weapon =
+            |id, rank_level| WeaponRow { id: ItemId(id), rank_level, ..WeaponRow::default() };
         let weapons = WeaponTables {
             weapons: Table::from_rows("weapons", vec![weapon(COOL_STEEL, 3), weapon(AMOS_BOW, 5)])
                 .unwrap(),
@@ -214,10 +207,7 @@ pub(crate) mod fixtures {
             rank_level: 5,
             ..MaterialRow::default()
         };
-        let mora = MaterialRow {
-            id: ItemId(MORA),
-            ..MaterialRow::default()
-        };
+        let mora = MaterialRow { id: ItemId(MORA), ..MaterialRow::default() };
         let items = ItemTables {
             materials: Table::from_rows("materials", vec![card, mora]).unwrap(),
             ..ItemTables::default()

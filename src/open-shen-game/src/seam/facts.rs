@@ -1,4 +1,4 @@
-//! Fact writers: `WorldFacts`, `FieldAvatars`, `SceneUnlockFacts` and 071's `MatchFacts`.
+//! Fact writers: `WorldFacts`, `FieldAvatars`, `SceneUnlockFacts` and `MatchFacts`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::facts::MatchFacts;
@@ -26,6 +26,7 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.team_changed.push(rebuild_resonances);
     });
+
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_event(on_entered_scene);
     r.on_event(on_left_scene);
@@ -91,7 +92,9 @@ fn write_scene_unlocks(world: &mut World, player: Entity) {
     }
 }
 
-/// Unlocked world scenes and each scene's forces; empty force sets are left out.
+/// Unlocked world scenes and each scene's forces.
+///
+/// Empty force sets are left out.
 fn scene_unlock_facts<'a>(
     scenes: impl IntoIterator<Item = (SceneId, &'a ScenePoints)>,
 ) -> SceneUnlockFacts {
@@ -119,10 +122,12 @@ pub(crate) fn refresh(world: &mut World) {
         let Some(facts) = world_facts(world, player) else {
             continue;
         };
+
         let matching = match_facts(world, facts.in_dungeon);
         if world.get::<MatchFacts>(player) != Some(&matching) {
             world.entity_mut(player).insert(matching);
         }
+
         if world.get::<WorldFacts>(player) != Some(&facts) {
             world.entity_mut(player).insert(facts);
         }
@@ -138,7 +143,7 @@ fn refresh_field_avatars(world: &mut World) {
     }
 }
 
-/// Official `onSceneTeamChange`: the resonances and team passives, then the field's grants.
+/// Rebuilds the resonances and team passives, then the field's grants.
 fn rebuild_resonances(world: &mut World) {
     refresh_field_avatars(world);
     resonance::rebuild(world);
@@ -147,7 +152,7 @@ fn rebuild_resonances(world: &mut World) {
     sync_field_grants(world, &field);
 }
 
-/// Official `isInMpMode` inputs: the world's owner, kind, mode and players, the scene's kind.
+/// The inputs of the mp mode check: the world's owner, kind, mode and players, the scene's kind.
 fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let state = world.get_resource::<WorldState>()?;
@@ -174,7 +179,7 @@ fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
     })
 }
 
-/// A home is no player world to match from, as official `isInMyPlayerWorld`.
+/// A home is no player world to match from.
 fn match_facts(world: &World, in_dungeon: bool) -> MatchFacts {
     let host = world.get_resource::<WorldState>().map(|state| state.owner);
     let home = world
@@ -267,16 +272,14 @@ pub(crate) mod tests {
             root,
             owner_pause: ClockState::Running,
         });
+
         world
     }
 
     fn player_in(world: &mut World, uid: Uid, scene_id: SceneId, kind: SceneKind) -> Entity {
         let scene = world.spawn_empty().id();
-        let presence = ScenePresence {
-            scene,
-            scene_id,
-            kind,
-        };
+        let presence = ScenePresence { scene, scene_id, kind };
+
         world.spawn((PlayerUid(uid), presence)).id()
     }
 
@@ -300,10 +303,8 @@ pub(crate) mod tests {
             forces: [4, 5].into(),
             ..ScenePoints::default()
         };
-        let locked_with_forces = ScenePoints {
-            forces: [7].into(),
-            ..ScenePoints::default()
-        };
+
+        let locked_with_forces = ScenePoints { forces: [7].into(), ..ScenePoints::default() };
         let locked = ScenePoints::default();
         let scenes = [
             (SceneId(101), &unlocked),
@@ -316,6 +317,7 @@ pub(crate) mod tests {
             forces: [(SceneId(3), [7].into()), (SceneId(101), [4, 5].into())].into(),
             ..SceneUnlockFacts::default()
         };
+
         assert_eq!(scene_unlock_facts(scenes), expected);
     }
 
@@ -344,6 +346,7 @@ pub(crate) mod tests {
             in_dungeon: false,
             world_mp: false,
         };
+
         assert_eq!(facts(&world, host), expected);
         assert!(!facts(&world, host).in_mp());
     }
@@ -416,6 +419,7 @@ pub(crate) mod tests {
             in_dungeon: false,
             scene_play_battles: Vec::new(),
         };
+
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
         let in_dungeon = world.get::<MatchFacts>(guest).map(|facts| facts.in_dungeon);
         assert_eq!(in_dungeon, Some(true));
@@ -433,6 +437,7 @@ pub(crate) mod tests {
             in_dungeon: false,
             scene_play_battles: Vec::new(),
         };
+
         assert_eq!(world.get::<MatchFacts>(host), Some(&expected));
     }
 
@@ -512,6 +517,7 @@ pub(crate) mod tests {
             owner_uid: HOST,
             enter_type: EnterType::ENTER_DUNGEON,
         };
+
         emit(&mut world, entered);
         testing::emitted::<EnteredScene>(&mut world, &registry);
 
@@ -529,10 +535,7 @@ pub(crate) mod tests {
         refresh(&mut world);
         assert!(facts(&world, host).world_mp);
         world.despawn(guest);
-        let key = WorldKey {
-            kind: WorldKind::Big,
-            owner: HOST,
-        };
+        let key = WorldKey { kind: WorldKind::Big, owner: HOST };
         crate::coop::left(&mut world, key, GUEST);
         testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
 
@@ -551,6 +554,7 @@ pub(crate) mod tests {
                 .entity_mut(host)
                 .insert(PausableClock::new(0, testing::NOW));
         }
+
         set_paused(&mut world, host, ClockState::Paused);
         assert_eq!(
             world.get::<PausableClock>(host).unwrap().state(),
@@ -569,6 +573,7 @@ pub(crate) mod tests {
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
+
         (registry, world, host)
     }
 
@@ -597,10 +602,7 @@ pub(crate) mod tests {
         world.despawn(avatar);
         world.entity_mut(host).remove::<ScenePresence>();
 
-        let left = LeftScene {
-            uid: HOST,
-            scene_id: SceneId(3),
-        };
+        let left = LeftScene { uid: HOST, scene_id: SceneId(3) };
         emit(&mut world, left);
         testing::emitted::<LeftScene>(&mut world, &registry);
 
@@ -611,10 +613,7 @@ pub(crate) mod tests {
     fn a_same_scene_entry_updates_the_field_on_scene_init_finished() {
         let (registry, mut world, host) = settled_host();
         let avatar = field(&mut world, host, 0);
-        let finished = SceneInitFinished {
-            uid: HOST,
-            scene_id: SceneId(3),
-        };
+        let finished = SceneInitFinished { uid: HOST, scene_id: SceneId(3) };
         emit(&mut world, finished);
         testing::emitted::<SceneInitFinished>(&mut world, &registry);
 
@@ -689,6 +688,7 @@ pub(crate) mod tests {
                 json!({ "skillDepotId": depot(avatar), "candSkillDepotIds": [depot(avatar)] });
             (u64::from(avatar.0), fields)
         });
+
         push_copies(
             &excel.join("AvatarExcelConfigData.json"),
             HERO.into(),
@@ -714,6 +714,7 @@ pub(crate) mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, json.to_string()).unwrap();
         };
+
         let add = |name: &str| json!([{ "$type": "AddAbility", "abilityName": name }]);
         let fire = json!([
             { "$type": "AddAbility", "abilityName": "TeamResonance_Fire_Lv2" },
@@ -724,12 +725,14 @@ pub(crate) mod tests {
             "TeamResonance_Fire_Lv2": fire,
             "TeamResonance_AllDifferent": add("TeamResonance_AllDifferent"),
         });
+
         write("BinOutput/Talent/TeamResonance.json", talents);
         let config = |name: &str| json!({ "Default": { "abilityName": name } });
         let fire = json!({ "Default": {
             "abilityName": "TeamResonance_Fire_Lv2",
             "abilitySpecials": { FIRE_ATTACK_RATIO: 0.0 },
         }});
+
         let abilities = json!([
             fire,
             config("TeamResonance_AllDifferent"),
@@ -740,11 +743,13 @@ pub(crate) mod tests {
             "abilityGroupTargetType": "ABILITY_GROUP_TARGET_AVATAR",
             "targetAbilities": [{ "abilityName": "Fishing_Test", "abilityOverride": "" }],
         }});
+
         write("BinOutput/AbilityGroup/Fishing.json", group);
 
         let config = ResourcesConfig { path: root.clone() };
         let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
         fs::remove_dir_all(&root).unwrap();
+
         pack
     }
 
@@ -762,6 +767,7 @@ pub(crate) mod tests {
             for (key, value) in fields.as_object().unwrap() {
                 row[key] = value.clone();
             }
+
             rows.push(row);
         }
 
@@ -776,6 +782,7 @@ pub(crate) mod tests {
         registrar.add(open_shen_world_ability::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -805,6 +812,7 @@ pub(crate) mod tests {
 
         let (mut react, limits) = (registry.build_react(), SettleLimits::default());
         settle(world, registry.routes(), &mut react, limits);
+
         avatars
     }
 
@@ -858,12 +866,14 @@ pub(crate) mod tests {
         let Some(Handler::Request(handler)) = registry.handler(req.kind()) else {
             panic!("no request handler for {:?}", req.kind());
         };
+
         let ctx = HandlerCtx {
             uid,
             player: world.resource::<PlayerIndex>().get(uid).unwrap(),
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let rsp = handler(world, &ctx, req);
         world
             .resource_mut::<Outbox>()
@@ -897,19 +907,20 @@ pub(crate) mod tests {
             avatars: guids,
             ..TeamPreset::default()
         };
+
         let teams = Teams {
             presets: [(TeamId::FIRST, preset)].into(),
             current: TeamId::FIRST,
             ..Teams::default()
         };
+
         world.entity_mut(guest).insert(teams);
         let arrival = Arrival {
-            dest: TransferDest::Born {
-                scene_id: SceneId(3),
-            },
+            dest: TransferDest::Born { scene_id: SceneId(3) },
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         let token = begin_arrival(&mut world, guest, arrival).unwrap().0;
         testing::sent(&mut world);
 
@@ -917,12 +928,14 @@ pub(crate) mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         send_request(&mut world, &registry, GUEST, ready.into());
         testing::sent(&mut world);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         send_request(&mut world, &registry, GUEST, init.into());
 
         let id = |avatar: Entity| entity_id(&world, avatar);
@@ -945,6 +958,7 @@ pub(crate) mod tests {
         let fire = abilities
             .iter()
             .find(|instance| instance.config.hash == FIRE)?;
+
         fire.server_overrides.get(key_hash(FIRE_ATTACK_RATIO))
     }
 
@@ -983,9 +997,11 @@ pub(crate) mod tests {
         for id in &ids {
             expected.push(("team", *id, vec![FIRE]));
         }
+
         for id in &ids[..3] {
             expected.push(("change", *id, vec![FIRE]));
         }
+
         assert_eq!(embryo_sends(testing::sent(&mut world), &[FIRE]), expected);
         for avatar in stayers.iter().chain([&second]) {
             assert_eq!(fire_attack_ratio(&world, *avatar), Some(0.25));

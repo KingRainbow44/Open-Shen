@@ -3,7 +3,9 @@ use open_shen_types::{AccountId, Uid};
 
 use crate::accounts::token::{TokenSecret, sha256_hex};
 
-/// `<region>.<uid>.<32 alphanumerics>`; only the SHA-256 of the whole string is stored.
+/// `<region>.<uid>.<32 alphanumerics>`.
+///
+/// Only the SHA-256 of the whole string is stored.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Authkey {
     text: String,
@@ -35,17 +37,16 @@ impl Authkey {
         else {
             return None;
         };
+
         let region = Region::new(region).ok()?;
         if uid.is_empty() || !uid.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
+
         let uid = Uid(uid.parse().ok()?);
         TokenSecret::parse(secret)?;
-        Some(Self {
-            text: raw.to_owned(),
-            region,
-            uid,
-        })
+
+        Some(Self { text: raw.to_owned(), region, uid })
     }
 
     pub fn region(&self) -> &Region {

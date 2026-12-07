@@ -28,24 +28,28 @@ const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
 const HOUR: Duration = Duration::from_secs(3600);
 const SHORTEN_TIME: &str = "PROUD_EFFECT_EXPEDITION_SHORTEN_TIME";
 const EXTRA_OUTPUT: &str = "PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT";
-/// Official `randomExtraItemsForLifeEffectTalent` pads the share by one `f32` epsilon.
+/// The share is padded by one `f32` epsilon.
 const SHARE_EPSILON: f32 = f32::EPSILON;
-/// Official rolls the share's fraction only above this.
+/// The share's fraction is rolled only above this.
 const FRACTION_FLOOR: f32 = 1e-4;
 const FRACTION_SCALE: u32 = 1_000_000;
 
-/// Formal avatars away or back from one; absent is the client's `NONE`.
+/// Formal avatars away or back from one.
+///
+/// An avatar without it reads as the client's `NONE`.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct AvatarExpedition {
     pub state: ExpeditionState,
     pub id: u32,
     pub hours: u32,
     pub started: UnixMillis,
-    /// Fixed at the start from the avatar's proud skills, as official.
+    /// Fixed at the start from the avatar's proud skills.
     pub shorten_ratio: f32,
 }
 
-/// The client's `AvatarExpeditionState` past `NONE`; official never sets `LOCKED`.
+/// The client's `AvatarExpeditionState` past `NONE`.
+///
+/// `LOCKED` is never set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum ExpeditionState {
@@ -110,7 +114,7 @@ pub struct StartPlan {
     hours: u32,
 }
 
-/// Official `getAvatarExpeditionCountLimit`: `init` plus each `adds` entry at or below `level`.
+/// `init` plus each `adds` entry at or below `level`.
 pub fn expedition_slots(init: u32, adds: impl IntoIterator<Item = (u32, u32)>, level: u32) -> u32 {
     adds.into_iter()
         .filter(|(at, _)| *at <= level)
@@ -134,14 +138,15 @@ fn slot_limit(world: &World, player: Entity) -> u32 {
     expedition_slots(init, adds, crate::basic::level(world, player))
 }
 
-/// Official `hourToSec`: the ratio clamped to 0..=1, and never under a second.
+/// The ratio clamped to 0..=1, and never under a second.
 pub fn expedition_duration(hours: u32, shorten_ratio: f32) -> Duration {
     let kept = 1.0 - shorten_ratio.clamp(0.0, 1.0);
     let secs = (kept * (hours as f32 * HOUR.as_secs_f32())) as u64;
+
     Duration::from_secs(secs.max(1))
 }
 
-/// Official `startExpedition`: the city's best `SHORTEN_TIME` ratio among the skills, at most 1.
+/// The city's best `SHORTEN_TIME` ratio among the skills, at most 1.
 pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a ProudSkillRow>) -> f32 {
     skills
         .into_iter()
@@ -152,15 +157,16 @@ pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a Prou
         .min(1.0)
 }
 
-/// Official `rewriteLifeEffectConfig`: the city, then the ratio; a malformed row is skipped.
+/// The city, then the ratio, a malformed row is skipped.
 fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let params = &row.life_effect_params;
     let city = params.first()?.trim().parse().ok()?;
     let ratio = params.get(1)?.trim().parse().ok()?;
+
     Some((city, ratio))
 }
 
-/// Official `LifeEffectExpeditionExtraOutput` from its params: city, hours, chance, ratio.
+/// From its params: city, hours, chance, ratio.
 struct ExtraOutput {
     city_id: u32,
     hours: u32,
@@ -168,11 +174,12 @@ struct ExtraOutput {
     ratio: f32,
 }
 
-/// A malformed row is skipped, as official load drops it.
+/// A malformed row is skipped.
 fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     if row.life_effect_type != EXTRA_OUTPUT {
         return None;
     }
+
     let [city_id, hours, chance, ratio, ..] = &row.life_effect_params[..] else {
         return None;
     };
@@ -185,7 +192,7 @@ fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     })
 }
 
-/// Official `takeReward`: the best ratio in (0, 1) among the city's skills for the hours that hit.
+/// The best ratio in (0, 1) among the city's skills for the hours that hit.
 fn extra_ratio<'a>(
     city_id: u32,
     hours: u32,
@@ -197,9 +204,11 @@ fn extra_ratio<'a>(
         if extra.city_id != city_id || extra.hours != hours {
             continue;
         }
+
         if !rng.chance(extra.chance_per_10000, 10_000) {
             continue;
         }
+
         if extra.ratio > 0.0 && extra.ratio < 1.0 {
             best = best.max(extra.ratio);
         } else {
@@ -213,7 +222,7 @@ fn extra_ratio<'a>(
     best
 }
 
-/// Official `randomExtraItemsForLifeEffectTalent` for one batch, its fraction rolled.
+/// The extra share for one batch, its fraction rolled.
 fn extra_share(
     reward: &BTreeMap<ItemId, u32>,
     ratio: f32,
@@ -245,11 +254,13 @@ fn extra_share(
         weights.push((item, (scaled % u64::from(total)) as u32));
         given += u64::from(whole);
     }
+
     for _ in 0..reward.len() {
         let total_weight: u32 = weights.iter().map(|(_, weight)| weight).sum();
         if given >= u64::from(to_return) || total_weight == 0 {
             break;
         }
+
         let mut pick = rng.range(1..=total_weight);
         for (item, weight) in &mut weights {
             if pick <= *weight {
@@ -258,15 +269,17 @@ fn extra_share(
                 given += 1;
                 break;
             }
+
             pick -= *weight;
         }
     }
+
     back.retain(|_, count| *count > 0);
 
     back
 }
 
-/// Official `isExpeditionOpened`: every cond with a non-zero `para` holds.
+/// Every cond with a non-zero `para` holds.
 fn is_opened(world: &World, player: Entity, row: &ExpeditionRow) -> bool {
     row.open_condition_vec
         .iter()
@@ -297,7 +310,9 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// The opening expedition's official `isAvatarInExpedition`; feature-activity installs it.
+/// Whether the opening expedition lists an avatar on any path.
+///
+/// Installed by feature-activity.
 #[derive(Resource, Clone, Copy)]
 pub struct ExpeditionPathAvatars(pub fn(&World, Entity, AvatarId) -> bool);
 
@@ -306,12 +321,12 @@ fn on_expedition_path(world: &World, player: Entity, avatar: Entity) -> bool {
     let Some(check) = world.get_resource::<ExpeditionPathAvatars>() else {
         return false;
     };
-
     let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+
     avatar_id.is_some_and(|avatar_id| (check.0)(world, player, avatar_id))
 }
 
-/// Official `onAvatarExpeditionStartReq`'s checks; the life state is the world view's.
+/// The life state is the world view's.
 pub fn check_start(
     world: &World,
     player: Entity,
@@ -322,21 +337,26 @@ pub fn check_start(
     if !crate::basic::is_open(world, player, OPEN_STATE_EXPEDITION) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if away(world, player).count() >= slot_limit(world, player) as usize {
         return Err(Retcode::AVATAR_EXPEDITION_COUNT_LIMIT);
     }
+
     if away(world, player).any(|(_, expedition)| expedition.id == id) {
         return Err(Retcode::FAIL);
     }
+
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))
         .ok_or(Retcode::FAIL)?;
     if life_state(world, avatar) != LifeState::Alive {
         return Err(Retcode::AVATAR_EXPEDITION_AVATAR_DIE);
     }
+
     if choose_avatar(world, player) == Some(guid) {
         return Err(Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
     }
+
     if on_expedition_path(world, player, avatar) {
         return Err(Retcode::FAIL);
     }
@@ -344,11 +364,13 @@ pub fn check_start(
     if world.get::<AvatarExpedition>(avatar).is_some() {
         return Err(Retcode::FAIL);
     }
+
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().expeditions.get(id).ok_or(Retcode::FAIL)?;
     if !is_opened(world, player, row) {
         return Err(Retcode::FAIL);
     }
+
     if !row
         .time_reward_vec
         .iter()
@@ -356,6 +378,7 @@ pub fn check_start(
     {
         return Err(Retcode::FAIL);
     }
+
     Ok(StartPlan { avatar, id, hours })
 }
 
@@ -367,6 +390,7 @@ pub fn start(world: &mut World, plan: StartPlan) {
         started: world.resource::<WallClock>().now(),
         shorten_ratio: avatar_shorten_ratio(world, plan.avatar, plan.id),
     };
+
     world.entity_mut(plan.avatar).insert(expedition);
     schedule_finish(world, plan.avatar, expedition.ends());
 
@@ -376,10 +400,8 @@ pub fn start(world: &mut World, plan: StartPlan) {
     ) else {
         return;
     };
-    let started = PlayerEventKind::ExpeditionStarted {
-        guid: guid.0,
-        expedition_id: plan.id,
-    };
+
+    let started = PlayerEventKind::ExpeditionStarted { guid: guid.0, expedition_id: plan.id };
     emit_player(world, player, started);
 }
 
@@ -388,6 +410,7 @@ fn avatar_shorten_ratio(world: &World, avatar: Entity, id: u32) -> f32 {
     let Some(row) = tables.expeditions.get(id) else {
         return 0.0;
     };
+
     let skills = super::level::inherent_proud(world, avatar);
     let rows = skills
         .iter()
@@ -415,7 +438,9 @@ fn requested_starts(req: &AvatarExpeditionStartReq) -> Vec<StartEntry> {
         .collect()
 }
 
-/// Starts each entry in turn and lists the refusals in order; the first refusal if none start.
+/// Starts each entry in turn and lists the refusals in order.
+///
+/// The first refusal if none start.
 fn start_all(
     world: &mut World,
     player: Entity,
@@ -467,15 +492,18 @@ fn on_finish(world: &mut World, fired: Fired) {
     if restart_if_ahead(world, avatar) {
         return;
     }
+
     if !finish_if_due(world, avatar) {
         rearm_if_doing(world, avatar);
         return;
     }
+
     let (Some((player, uid)), Some(guid)) =
         (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
     else {
         return;
     };
+
     let guid = guid.0;
     let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
         return;
@@ -485,12 +513,10 @@ fn on_finish(world: &mut World, fired: Fired) {
         expedition_info_map: BTreeMap::from([(guid.0, expedition.info())]),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
-    let finished = PlayerEventKind::ExpeditionFinished {
-        guid,
-        expedition_id: expedition.id,
-    };
+    let finished = PlayerEventKind::ExpeditionFinished { guid, expedition_id: expedition.id };
     emit_player(world, player, finished);
 }
 
@@ -516,11 +542,9 @@ pub(super) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
                 .insert(guid.0, expedition.info());
         }
     }
+
     for (uid, expedition_info_map) in by_owner {
-        let notify = AvatarExpeditionDataNotify {
-            expedition_info_map,
-            ..Default::default()
-        };
+        let notify = AvatarExpeditionDataNotify { expedition_info_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -530,19 +554,23 @@ fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
         return false;
     };
+
     if expedition.state != ExpeditionState::Doing || expedition.ends() > now {
         return false;
     }
+
     expedition.state = ExpeditionState::FinishWaitReward;
+
     true
 }
 
-/// A start later than now was stamped before the admin clock went back; it starts again now.
+/// A start later than now was stamped before the admin clock went back, so it starts again now.
 fn restart_if_ahead(world: &mut World, avatar: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
         return false;
     };
+
     if expedition.state != ExpeditionState::Doing || expedition.started <= now {
         return false;
     }
@@ -571,16 +599,20 @@ fn rearm_if_doing(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `callBack` on each avatar; an unknown or idle one is skipped.
+/// Each avatar is visited.
+///
+/// An unknown or idle one is skipped.
 pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     for guid in guids {
         let Some(avatar) = by_guid(world, player, *guid).filter(|avatar| is_formal(world, *avatar))
         else {
             continue;
         };
+
         let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
             continue;
         };
+
         match expedition.state {
             ExpeditionState::Doing => {
                 world.entity_mut(avatar).remove::<AvatarExpedition>();
@@ -597,14 +629,14 @@ pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     }
 }
 
-/// The hours' drop and what an extra output passive added to it; both are granted.
+/// The hours' drop and what an extra output passive added to it, both granted.
 #[derive(Debug, PartialEq)]
 pub struct Taken {
     pub items: Vec<ItemCount>,
     pub extra: Vec<ItemCount>,
 }
 
-/// Official `takeReward`: one roll of the hours' drop and its extra share, then the avatar is free.
+/// One roll of the hours' drop and its extra share, then the avatar is free.
 pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Taken, Retcode> {
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))
@@ -640,12 +672,14 @@ pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Take
         warn!("{error}; expedition {} keeps its reward", expedition.id);
         Retcode::FAIL
     })?;
+
     check_loose(world, player, &items, reason)?;
     let extra = extra_items(world, avatar, row.city_id, expedition.hours, &items);
     let mut granted = items.clone();
     granted.extend(extra.iter().copied());
     grant(world, player, &granted, reason);
     world.entity_mut(avatar).remove::<AvatarExpedition>();
+
     Ok(Taken { items, extra })
 }
 
@@ -670,6 +704,7 @@ fn extra_items(
     for line in items {
         *reward.entry(line.item).or_insert(0u32) += line.count;
     }
+
     let share = extra_share(&reward, ratio, &mut rng);
 
     share
@@ -687,12 +722,14 @@ pub fn reward_targets(
     if !claim_all {
         return vec![asked];
     }
+
     let mut waiting: Vec<Guid> = away
         .into_iter()
         .filter(|(_, state)| *state != ExpeditionState::Doing)
         .map(|(guid, _)| guid)
         .collect();
     waiting.sort_unstable();
+
     waiting
 }
 
@@ -717,14 +754,13 @@ pub(super) fn all_data_notify(world: &World, player: Entity) -> Option<AvatarExp
                 .get::<AvatarExpedition>(avatar)
                 .map(AvatarExpedition::info)
                 .unwrap_or_default();
+
             Some((guid, info))
         })
         .collect();
 
-    (!expedition_info_map.is_empty()).then(|| AvatarExpeditionDataNotify {
-        expedition_info_map,
-        ..Default::default()
-    })
+    (!expedition_info_map.is_empty())
+        .then(|| AvatarExpeditionDataNotify { expedition_info_map, ..Default::default() })
 }
 
 pub(crate) fn on_all_data(
@@ -741,6 +777,7 @@ pub(crate) fn on_all_data(
         .filter(|row| is_opened(world, player, row))
         .map(|row| row.id)
         .collect();
+
     AvatarExpeditionAllDataRsp {
         open_expedition_list,
         expedition_info_map: busy_map(world, player),
@@ -758,12 +795,10 @@ pub(crate) fn on_start(
     let (started, refusals) = match start_all(world, ctx.player, &entries) {
         Ok(outcome) => outcome,
         Err(retcode) => {
-            return AvatarExpeditionStartRsp {
-                retcode: retcode.0,
-                ..Default::default()
-            };
+            return AvatarExpeditionStartRsp { retcode: retcode.0, ..Default::default() };
         }
     };
+
     AvatarExpeditionStartRsp {
         expedition_info_map: busy_map(world, ctx.player),
         basic_info_list: started.iter().map(StartEntry::basic_info).collect(),
@@ -779,23 +814,21 @@ pub(crate) fn on_call_back(
 ) -> AvatarExpeditionCallBackRsp {
     let guids: Vec<Guid> = req.avatar_guid.into_iter().map(Guid).collect();
     call_back(world, ctx.player, &guids);
+
     AvatarExpeditionCallBackRsp {
         expedition_info_map: busy_map(world, ctx.player),
         ..Default::default()
     }
 }
 
-/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`; both are filled.
+/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`, so both are filled.
 pub(crate) fn on_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,
     req: AvatarExpeditionGetRewardReq,
 ) -> AvatarExpeditionGetRewardRsp {
     let player = ctx.player;
-    let away: Vec<_> = away(world, player)
-        .filter(|(avatar, _)| is_formal(world, *avatar))
-        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
-        .collect();
+    let away = away_formal(world, player);
     let states = away
         .iter()
         .map(|(guid, expedition)| (*guid, expedition.state));
@@ -821,23 +854,14 @@ pub(crate) fn on_get_reward(
                 continue;
             }
         };
+
         let items = item_params(&taken.items);
         let extra = item_params(&taken.extra);
         item_list.extend(items.iter().cloned());
         extra_item_list.extend(extra.iter().cloned());
-        item_data_list.push(AvatarExpeditionItemData {
-            item_list: items,
-            extra_item_list: extra,
-            basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
-                avatar_guid: guid.0,
-                exp_id: expedition.id,
-                hour_time: expedition.hours,
-                shorten_ratio: expedition.shorten_ratio,
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        item_data_list.push(reward_entry(guid, expedition, items, extra));
     }
+
     if item_data_list.is_empty() {
         return AvatarExpeditionGetRewardRsp {
             retcode: retcode_list.first().copied().unwrap_or(Retcode::FAIL.0),
@@ -851,6 +875,35 @@ pub(crate) fn on_get_reward(
         item_data_list,
         retcode_list,
         expedition_info_map: busy_map(world, player),
+        ..Default::default()
+    }
+}
+
+/// The guid and expedition of every formal avatar that is away.
+fn away_formal(world: &World, player: Entity) -> Vec<(Guid, AvatarExpedition)> {
+    away(world, player)
+        .filter(|(avatar, _)| is_formal(world, *avatar))
+        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
+        .collect()
+}
+
+/// One avatar's entry of the reward answer.
+fn reward_entry(
+    guid: Guid,
+    expedition: Option<AvatarExpedition>,
+    items: Vec<ItemParam>,
+    extra: Vec<ItemParam>,
+) -> AvatarExpeditionItemData {
+    AvatarExpeditionItemData {
+        item_list: items,
+        extra_item_list: extra,
+        basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+            avatar_guid: guid.0,
+            exp_id: expedition.id,
+            hour_time: expedition.hours,
+            shorten_ratio: expedition.shorten_ratio,
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -901,7 +954,7 @@ mod tests {
         harness.sent();
     }
 
-    fn obtained(harness: &mut Harness, avatar_id: open_shen_types::AvatarId) -> (Entity, Guid) {
+    fn obtained(harness: &mut Harness, avatar_id: AvatarId) -> (Entity, Guid) {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(
@@ -914,7 +967,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
+
         (by_id(&harness.world, player, avatar_id).unwrap(), guid)
     }
 
@@ -933,6 +988,7 @@ mod tests {
         let player = harness.player;
         let plan = check_start(&harness.world, player, guid, id, 4)?;
         start(&mut harness.world, plan);
+
         Ok(())
     }
 
@@ -1135,10 +1191,7 @@ mod tests {
         fire_due(&mut harness.world, &mut |_| {});
         harness.settle();
 
-        let finished = PlayerEventKind::ExpeditionFinished {
-            guid,
-            expedition_id: EXPEDITION,
-        };
+        let finished = PlayerEventKind::ExpeditionFinished { guid, expedition_id: EXPEDITION };
         assert!(harness.events().contains(&finished));
     }
 
@@ -1151,10 +1204,7 @@ mod tests {
         sent_out(&mut harness, guid, EXPEDITION).unwrap();
         harness.settle();
 
-        let started = PlayerEventKind::ExpeditionStarted {
-            guid,
-            expedition_id: EXPEDITION,
-        };
+        let started = PlayerEventKind::ExpeditionStarted { guid, expedition_id: EXPEDITION };
         assert_eq!(
             harness
                 .events()
@@ -1330,13 +1380,7 @@ mod tests {
 
         let items = take_reward(&mut harness.world, player, guid).unwrap().items;
 
-        assert_eq!(
-            items,
-            [ItemCount {
-                item: ORE,
-                count: 2
-            }]
-        );
+        assert_eq!(items, [ItemCount { item: ORE, count: 2 }]);
         assert_eq!(count(&harness.world, player, ORE), 2);
         assert!(harness.world.get::<AvatarExpedition>(avatar).is_none());
         assert!(check_start(&harness.world, player, guid, EXPEDITION, 4).is_ok());
@@ -1372,23 +1416,17 @@ mod tests {
         harness.set_now(UnixMillis(NOW.0 + FOUR_HOURS));
         fire_due(&mut harness.world, &mut |_| {});
         let ctx = harness.ctx();
-        let req = AvatarExpeditionGetRewardReq {
-            avatar_guid: guid.0,
-            ..Default::default()
-        };
+        let req = AvatarExpeditionGetRewardReq { avatar_guid: guid.0, ..Default::default() };
 
         let rsp = on_get_reward(&mut harness.world, &ctx, req);
 
-        let ore = ItemParam {
-            item_id: ORE.0,
-            count: 2,
-            ..Default::default()
-        };
+        let ore = ItemParam { item_id: ORE.0, count: 2, ..Default::default() };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.item_list, std::slice::from_ref(&ore));
         let [data] = rsp.item_data_list.as_slice() else {
             panic!("one entry: {:?}", rsp.item_data_list);
         };
+
         assert_eq!(data.item_list, [ore]);
         let basic = data.basic_info.as_ref().unwrap();
         assert_eq!((basic.exp_id, basic.hour_time), (EXPEDITION, 4));
@@ -1455,10 +1493,7 @@ mod tests {
         );
 
         let ctx = harness.ctx();
-        let req = AvatarExpeditionGetRewardReq {
-            is_claim_all: true,
-            ..Default::default()
-        };
+        let req = AvatarExpeditionGetRewardReq { is_claim_all: true, ..Default::default() };
         let none_left = on_get_reward(&mut harness.world, &ctx, req);
         assert_eq!(none_left.retcode, Retcode::FAIL.0);
     }
@@ -1521,6 +1556,7 @@ mod tests {
             hour_time: 4,
             ..Default::default()
         };
+
         assert_eq!(requested_starts(&single), [entry(Guid(3), EXPEDITION)]);
 
         let listed = [
@@ -1531,6 +1567,7 @@ mod tests {
             basic_info_list: start_req(&listed).basic_info_list,
             ..single
         };
+
         assert_eq!(requested_starts(&both), listed);
     }
 
@@ -1557,6 +1594,7 @@ mod tests {
                 (AvatarExpeditionState::DOING, id)
             );
         }
+
         for avatar in [first_avatar, second_avatar] {
             let away = harness.world.get::<AvatarExpedition>(avatar).copied();
             assert_eq!(away.map(|away| away.state), Some(ExpeditionState::Doing));
@@ -1651,6 +1689,7 @@ mod tests {
             life_state: Some(|_, _| Some(LifeState::Dead)),
             ..WorldAvatarView::default()
         });
+
         let world = &harness.world;
 
         let fallen = check_start(world, player, guid, EXPEDITION, 4);
@@ -1675,6 +1714,7 @@ mod tests {
             .insert_resource(ExpeditionPathAvatars(|_, _, avatar_id| {
                 avatar_id == OTHER_AVATAR
             }));
+
         let world = &harness.world;
 
         let refused = check_start(world, player, on_path, EXPEDITION, 4);

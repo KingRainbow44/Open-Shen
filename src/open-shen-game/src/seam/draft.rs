@@ -1,4 +1,4 @@
-//! Official `transferPlayerToDraftPos` and a gallery draft's exec, for feature-match's drafts.
+//! Moves drafted players to their draft positions and runs a gallery draft's exec.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::draft::MoveToDraftPositions;
@@ -33,6 +33,7 @@ fn move_to_draft_positions(world: &mut World, intent: MoveToDraftPositions) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let Some((pos, rot)) = intent
             .positions
             .get(next)
@@ -42,17 +43,13 @@ fn move_to_draft_positions(world: &mut World, intent: MoveToDraftPositions) {
             continue;
         };
 
-        // Official locates before the jump; a player in another scene is placed on arrival.
+        // Only a player already in the host's scene is placed here; others land on arrival.
         let here = scene_of(world, uid).is_some_and(|presence| presence.scene == host_scene.scene);
         if here {
             place_player(world, player, host_scene.scene, pos, rot);
         }
 
-        let dest = TransferDest::Pos {
-            scene_id: host_scene.scene_id,
-            pos,
-            rot: Some(rot),
-        };
+        let dest = TransferDest::Pos { scene_id: host_scene.scene_id, pos, rot: Some(rot) };
         match begin_transfer(world, player, dest, TransferReason::DraftTransfer) {
             Ok(_) => next += 1,
             Err(retcode) => warn!("{intent:?}: {uid} not moved: {retcode:?}"),
@@ -60,13 +57,14 @@ fn move_to_draft_positions(world: &mut World, intent: MoveToDraftPositions) {
     }
 }
 
-/// Official `onDraftProgressFinish`: a gallery draft starts the gallery for the host's scene.
+/// Starts the gallery in the host's scene for a gallery draft.
 #[cfg(feature = "world-play")]
 fn run_draft_exec(world: &mut World, intent: RunDraftExec) {
     if intent.exec != DraftExec::Gallery {
         warn!("{intent:?}: no executor for this draft exec");
         return;
     }
+
     let Some(host_scene) = scene_of(world, intent.host) else {
         warn!("{intent:?}: the host is in no scene");
         return;
@@ -82,7 +80,7 @@ fn scene_of(world: &World, uid: Uid) -> Option<ScenePresence> {
     world.get::<ScenePresence>(player).copied()
 }
 
-/// Official `findDraftPos`: a point of the group's script, found by group id alone.
+/// The position and rotation of a group script point, found by group id alone.
 fn draft_point(world: &mut World, position: &DraftPosition) -> Option<(Vec3, Vec3)> {
     let script = block_group_script(world, position.group_id)?;
     let config = ConfigId(position.config_id);
@@ -90,5 +88,6 @@ fn draft_point(world: &mut World, position: &DraftPosition) -> Option<(Vec3, Vec
         .points
         .iter()
         .find(|point| point.config_id == config)?;
+
     Some((point.pos, point.rot))
 }

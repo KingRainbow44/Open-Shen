@@ -18,7 +18,7 @@ pub struct SalesmanRow {
     pub schedule_id: u32,
     /// One per day of the schedule, from day 1.
     pub daily_config_id_list: Vec<u32>,
-    /// Reward ids; each day draws one not drawn before.
+    /// Reward ids. Each day draws one not drawn before.
     pub normal_reward_id_list: Vec<u32>,
     pub special_reward: SalesmanSpecialReward,
 }
@@ -36,20 +36,20 @@ impl Row for SalesmanRow {
 pub struct SalesmanSpecialReward {
     pub id: u32,
     pub obtain_method: SalesmanObtainMethod,
-    /// `"5"` under day accumulation; probabilities like `"0.14,0.14,1"` otherwise.
+    /// `"5"` under day accumulation. Probabilities like `"0.14,0.14,1"` otherwise.
     pub obtain_param: String,
     pub preview_id: u32,
     pub reward_type: SalesmanRewardType,
 }
 
 impl SalesmanSpecialReward {
-    /// Official `strToNum` of `obtain_param`: the delivered days the reward needs.
+    /// The delivered days the reward needs, from `obtain_param`.
     pub fn day_count(&self) -> Option<u32> {
         self.obtain_param.parse().ok()
     }
 }
 
-/// Official `SalesmanSpecialRewardObtainMethod`; 7.2 leaves the first out.
+/// 7.2 leaves the first out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SalesmanObtainMethod {
     #[serde(rename = "METHOD_DAY_ACCUMULATION")]
@@ -59,7 +59,7 @@ pub enum SalesmanObtainMethod {
     DayProbability,
 }
 
-/// Official `SalesmanSpecialRewardType`; 7.2 leaves the first out.
+/// 7.2 leaves the first out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SalesmanRewardType {
     #[serde(rename = "SPECIAL_MATERIAL")]
@@ -107,11 +107,12 @@ impl SalesmanTables {
         [self.salesmen.len(), self.dailies.len()]
     }
 
-    /// Official `findDailyConfig`: the `day_index`th (from 1) daily id of the schedule's row.
+    /// The `day_index`th (from 1) daily id of the schedule's row.
     pub fn daily(&self, schedule_id: u32, day_index: u32) -> Option<&SalesmanDailyRow> {
         let row = self.salesmen.get(schedule_id)?;
         let place = usize::try_from(day_index.checked_sub(1)?).ok()?;
         let daily_id = row.daily_config_id_list.get(place)?;
+
         self.dailies.get(*daily_id)
     }
 }
@@ -149,21 +150,18 @@ mod tests {
 
         assert_eq!(accumulated.daily_config_id_list, [8, 9]);
         assert_eq!(accumulated.normal_reward_id_list, [3005001, 3005002]);
+
         let special = &accumulated.special_reward;
         assert_eq!((special.id, special.preview_id), (200010001, 30400));
         assert_eq!(special.obtain_method, SalesmanObtainMethod::DayAccumulation);
         assert_eq!(special.reward_type, SalesmanRewardType::Drop);
+
         let special = &probability.special_reward;
         assert_eq!(special.obtain_method, SalesmanObtainMethod::DayProbability);
         assert_eq!(special.reward_type, SalesmanRewardType::Reward);
+
         let cost = &tables.dailies.get(9).unwrap().cost_item_list;
-        assert_eq!(
-            cost,
-            &[ItemCount {
-                item: ItemId(100001),
-                count: 5
-            }]
-        );
+        assert_eq!(cost, &[ItemCount { item: ItemId(100001), count: 5 }]);
     }
 
     #[test]
@@ -173,6 +171,7 @@ mod tests {
         let second = tables.daily(5012001, 2).map(|row| row.daily_config_id);
 
         assert_eq!(second, Some(9));
+
         assert!(tables.daily(5012001, 1).is_none());
         assert!(tables.daily(5012001, 0).is_none());
         assert!(tables.daily(5012001, 3).is_none());

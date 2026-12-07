@@ -23,13 +23,13 @@ pub struct WeaponRow {
     pub awaken_costs: Vec<u32>,
     pub awaken_material: ItemId,
     pub initial_lock_state: u32,
-    /// Non-zero on weapons that can't be fed to another; absent means 0.
+    /// Non-zero on weapons that can't be fed to another. Absent means 0.
     pub enhance_rule: u32,
     pub destroy_rule: DestroyRule,
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
-    /// The most the player may ever obtain; 0 caps nothing.
+    /// The most the player may ever obtain. 0 caps nothing.
     pub global_item_limit: u32,
 }
 
@@ -104,15 +104,10 @@ mod tests {
         .unwrap();
         assert!(rows[0].cost_items.is_empty());
         assert_eq!((rows[0].coin_cost, rows[0].unlock_max_level), (0, 20));
+
         let cost = vec![
-            ItemCount {
-                item: ItemId(114001),
-                count: 5,
-            },
-            ItemCount {
-                item: ItemId(112011),
-                count: 3,
-            },
+            ItemCount { item: ItemId(114001), count: 5 },
+            ItemCount { item: ItemId(112011), count: 3 },
         ];
         assert_eq!(rows[1].cost_items, cost);
         assert_eq!(rows[1].coin_cost, 10000);

@@ -35,6 +35,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..RoleCombatCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -42,10 +43,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = RoleCombatCompBin::decode(bytes)?;
 
-    let loaded = RoleCombat {
-        run: bin.run.map(run_from_bin),
-    };
+    let loaded = RoleCombat { run: bin.run.map(run_from_bin) };
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
@@ -55,10 +55,7 @@ fn run_to_bin(run: &Run) -> RunBin {
             CastSource::Own(avatar) => Source::AvatarId(avatar.0),
             CastSource::Trial(trial) => Source::TrialId(trial.0),
         };
-        CastBin {
-            source: Some(source),
-            ..CastBin::default()
-        }
+        CastBin { source: Some(source), ..CastBin::default() }
     });
 
     RunBin {
@@ -74,13 +71,14 @@ fn run_to_bin(run: &Run) -> RunBin {
     }
 }
 
-/// A cast slot saved without a source is dropped; no fight is under way after a load.
+/// A cast slot saved without a source is dropped.
+///
+/// No fight is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
         Source::TrialId(id) => Some(CastSource::Trial(TrialAvatarId(id))),
     });
-
     Run {
         schedule: ScheduleId(bin.schedule_id),
         difficulty: DifficultyId(bin.difficulty_id),
@@ -142,26 +140,21 @@ mod tests {
     fn saved(run: &Run) -> Vec<u8> {
         let mut bytes = Vec::new();
         run_to_bin(run).encode(&mut bytes);
+
         bytes
     }
 
     #[test]
     fn a_fight_under_way_leaves_the_save_as_it_was() {
         let idle = Run::start(ScheduleId(31), DifficultyId(127), Vec::new());
-        let fighting = Run {
-            fight: Fight::UnderWay,
-            ..idle.clone()
-        };
+        let fighting = Run { fight: Fight::UnderWay, ..idle.clone() };
 
         assert_eq!(saved(&fighting), saved(&idle));
     }
 
     #[test]
     fn a_save_from_before_acts_moved_on_or_rolls_is_on_act_one_with_nothing_rolled() {
-        let old = RunBin {
-            schedule_id: 31,
-            ..RunBin::default()
-        };
+        let old = RunBin { schedule_id: 31, ..RunBin::default() };
 
         let run = run_from_bin(old);
 

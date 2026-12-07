@@ -28,7 +28,9 @@ pub struct SceneTagChanged {
 
 impl Event for SceneTagChanged {}
 
-/// The big world sent its owner's scene list; the game carries it to the owner's loaded home.
+/// The big world sent its owner's scene list.
+///
+/// The game carries it to the owner's loaded home.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorldSceneListSent {
     pub owner: Uid,
@@ -47,7 +49,9 @@ pub struct LevelTagChanged {
 
 impl Event for LevelTagChanged {}
 
-/// Official `playCutSceneEnd`; 053 raises `EVENT_CUTSCENE_END` on the group.
+/// A cutscene ended.
+///
+/// The group gets `EVENT_CUTSCENE_END`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CutSceneEnded {
     pub scene: Entity,
@@ -66,7 +70,7 @@ pub struct GameTimeChanged {
 
 impl Event for GameTimeChanged {}
 
-/// Hour timer only: a time jump emits `GameTimeChanged` alone, as official `forceSetGameTime`.
+/// Hour timer only: a time jump emits `GameTimeChanged` alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameHourPassed {
     pub owner: Uid,
@@ -91,7 +95,9 @@ pub struct LeftQuestSceneRange {
 
 impl Event for LeftQuestSceneRange {}
 
-/// The uid's own avatar moved outside the scene's layout; world-combat kills the team.
+/// The uid's own avatar moved outside the scene's layout.
+///
+/// World-combat kills the team.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarOutOfBounds {
     pub uid: Uid,
@@ -99,7 +105,9 @@ pub struct AvatarOutOfBounds {
 
 impl Event for AvatarOutOfBounds {}
 
-/// A monster's move or forced position failed the scene's bounds; world-combat kills it.
+/// A monster's move or forced position failed the scene's bounds.
+///
+/// World-combat kills it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterOutOfBounds {
     pub monster: Entity,
@@ -107,7 +115,9 @@ pub struct MonsterOutOfBounds {
 
 impl Event for MonsterOutOfBounds {}
 
-/// Emitted only with `[game.world.speed_check] kick` on; the game kicks the player.
+/// Emitted only with `[game.world.speed_check] kick` on.
+///
+/// The game kicks the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpeedKick {
     pub uid: Uid,
@@ -115,7 +125,9 @@ pub struct SpeedKick {
 
 impl Event for SpeedKick {}
 
-/// A player spawned into a world whose four peers are taken; the game kicks the player.
+/// A player spawned into a world whose four peers are taken.
+///
+/// The game kicks the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldFullKick {
     pub uid: Uid,
@@ -123,7 +135,9 @@ pub struct WorldFullKick {
 
 impl Event for WorldFullKick {}
 
-/// Official `SceneTransferGuardComp::kickNotGuardPlayer`; the game kicks with `KICK_BY_PLAY`.
+/// A guard kicked a stranger.
+///
+/// The game kicks with `KICK_BY_PLAY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransferGuardKick {
     pub uid: Uid,
@@ -131,7 +145,9 @@ pub struct TransferGuardKick {
 
 impl Event for TransferGuardKick {}
 
-/// A player's climate meter, type, area or area type moved; the game writes its props and buffs.
+/// A player's climate meter, type, area or area type moved.
+///
+/// The game writes its props and buffs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateChanged {
     pub uid: Uid,
@@ -139,7 +155,7 @@ pub struct ClimateChanged {
 
 impl Event for ClimateChanged {}
 
-/// Official `ChangeClimateAreaEvent`: the player's climate area id moved, after `ClimateChanged`.
+/// The player's climate area id moved, after `ClimateChanged`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateAreaChanged {
     pub uid: Uid,
@@ -148,7 +164,7 @@ pub struct ClimateAreaChanged {
 
 impl Event for ClimateAreaChanged {}
 
-/// Official `ChangeClimateTypeEvent`: the meter's climate type moved, after the area's events.
+/// The meter's climate type moved, after the area's events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateTypeChanged {
     pub uid: Uid,
@@ -157,7 +173,7 @@ pub struct ClimateTypeChanged {
 
 impl Event for ClimateTypeChanged {}
 
-/// Official `EnterClimateAreaEvent`: the area's climate type moved to this nonzero one.
+/// The area's climate type moved to this nonzero one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateAreaEntered {
     pub uid: Uid,
@@ -166,7 +182,9 @@ pub struct ClimateAreaEntered {
 
 impl Event for ClimateAreaEntered {}
 
-/// Official `ClimateMeterFullEvent` on a trans climate, after the reset; the game moves the player.
+/// The meter filled on a trans climate, after the reset.
+///
+/// The game moves the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateMeterFull {
     pub uid: Uid,
@@ -222,7 +240,7 @@ pub struct TransferFinished {
 
 impl Event for TransferFinished {}
 
-/// Official `jumpToScene` to a scene point: a `TransferDest::Point` transfer in this world began.
+/// A jump to a scene point: a `TransferDest::Point` transfer in this world began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PointJumpStarted {
     pub uid: Uid,

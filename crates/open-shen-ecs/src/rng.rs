@@ -21,7 +21,9 @@ impl WorldRng {
         self.0.next_u64()
     }
 
-    /// Unbiased value in `0..bound` (widening multiply with rejection); 0 when `bound` is 0.
+    /// Unbiased value in `0..bound` (widening multiply with rejection).
+    ///
+    /// 0 when `bound` is 0.
     pub fn below(&mut self, bound: u32) -> u32 {
         let value = self.below_u64(u64::from(bound));
         u32::try_from(value).expect("below_u64 stays under a u32 bound")
@@ -36,6 +38,7 @@ impl WorldRng {
         );
         let span = u64::from(end - start) + 1;
         let offset = self.below_u64(span);
+
         start + u32::try_from(offset).expect("offset stays under end - start + 1")
     }
 
@@ -44,7 +47,9 @@ impl WorldRng {
         denominator != 0 && self.below(denominator) < numerator
     }
 
-    /// `None` when every weight is 0; a zero-weight item is never picked.
+    /// `None` when every weight is 0.
+    ///
+    /// A zero-weight item is never picked.
     pub fn pick_weighted<'a, T>(&mut self, items: &'a [(T, u32)]) -> Option<&'a T> {
         let total: u64 = items.iter().map(|(_, weight)| u64::from(*weight)).sum();
         let mut roll = self.below_u64(total);
@@ -55,6 +60,7 @@ impl WorldRng {
             }
             roll -= weight;
         }
+
         None
     }
 
@@ -62,6 +68,7 @@ impl WorldRng {
         if bound == 0 {
             return 0;
         }
+
         let threshold = bound.wrapping_neg() % bound;
         loop {
             let value = self.next_u64();
@@ -100,6 +107,7 @@ mod tests {
             assert!(value < 7);
             seen[value as usize] = true;
         }
+
         assert!(seen.iter().all(|hit| *hit));
         assert_eq!(rng.below(0), 0);
         assert_eq!(rng.below(1), 0);
@@ -113,6 +121,7 @@ mod tests {
             let value = rng.range(10..=12);
             assert!((10..=12).contains(&value));
         }
+
         assert_eq!(rng.range(5..=5), 5);
         let _ = rng.range(0..=u32::MAX);
     }
@@ -151,6 +160,7 @@ mod tests {
             assert!(picked == "rare" || picked == "common", "picked {picked}");
             seen_rare |= picked == "rare";
         }
+
         assert!(seen_rare);
         assert_eq!(rng.pick_weighted::<&str>(&[]), None);
         assert_eq!(rng.pick_weighted(&[("zero", 0)]), None);

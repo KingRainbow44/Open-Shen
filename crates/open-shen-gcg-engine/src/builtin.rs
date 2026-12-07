@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_resources::GcgTables;
 
-/// Open Shen's reading of the 7.2 client's rule text, by `skillJson`; not recovered configs.
+/// Open Shen's reading of the 7.2 client's rule text by `skillJson`, not recovered configs.
 const SCRIPTS: [(&str, &str); 48] = [
     ("Reaction_101", include_str!("builtin/Reaction_101.json")),
     ("Reaction_102", include_str!("builtin/Reaction_102.json")),
@@ -116,6 +116,7 @@ mod tests {
     use crate::phase::Awaiting;
     use crate::reaction::Aura;
     use crate::script::Side;
+    use crate::script::SkillScript;
     use crate::script::{Effect, Place, Target, Value};
     use crate::setup::DuelMode;
     use crate::state::Duel;
@@ -171,6 +172,7 @@ mod tests {
                 0,
             );
         }
+
         let created = [
             (FROZEN, GcgCardType::State, 1061, "Reaction_1061"),
             (
@@ -317,10 +319,7 @@ mod tests {
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
         give_omni(&mut duel, Controller::B, 8);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
         let refused = duel.apply(&catalog, Controller::B, attack, T0);
 
         assert_eq!(hp(&duel), [8, 10, 10]);
@@ -354,6 +353,7 @@ mod tests {
                 amount: Value::Const(1),
                 target: Target::OpponentActive,
             };
+
             run(&mut duel, &catalog, a, effect);
 
             assert_eq!(hp(&duel)[0], 8 - damage, "{element:?}");
@@ -378,6 +378,7 @@ mod tests {
 
             assert_eq!(hp(&duel), [9, 9, 9], "{swirled:?}");
             assert!(duel.character(foes[0]).unwrap().aura.is_empty());
+
             for other in &foes[1..] {
                 assert_eq!(duel.character(*other).unwrap().aura.elements(), [swirled]);
             }
@@ -418,6 +419,7 @@ mod tests {
             let flame = of(&duel, &summons, BURNING_FLAME).unwrap();
             usages.push(token(&duel, flame, TokenKey::LIFE));
         }
+
         assert_eq!(hp(&duel), [4, 10, 10]);
         assert_eq!(usages, [Some(1), Some(2), Some(2)]);
 
@@ -482,6 +484,7 @@ mod tests {
                 "{id}"
             );
         }
+
         in_main(&catalog, [0, 0]);
     }
 
@@ -512,6 +515,7 @@ mod tests {
                 0,
             );
         }
+
         let created: [(u32, GcgCardType, &[u32]); 5] = [
             (CATALYZING_STACKS, GcgCardType::OnStage, &[1311]),
             (PERPETUAL_BURN, GcgCardType::State, &[1331, 1442]),
@@ -547,22 +551,22 @@ mod tests {
     fn stacks(duel: &Duel, holder: CardGuid, id: u32) -> Option<i32> {
         let attachments = &duel.character(holder).unwrap().attachments;
         let card = of(duel, attachments, id)?;
+
         token(duel, card, TokenKey::LIFE)
     }
 
     fn combat_stacks(duel: &Duel, side: Controller, id: u32) -> Option<i32> {
         let combat = &duel.field(side).combat_statuses;
         let card = of(duel, combat, id)?;
+
         token(duel, card, TokenKey::LIFE)
     }
 
     /// `A`'s active character uses its 3 dice Normal Attack on Omni dice.
     fn a_attacks(duel: &mut Duel, catalog: &CardCatalog) -> Vec<Pack> {
         give_omni(duel, Controller::A, 3);
-        let attack = Operation::Attack {
-            skill: SkillId(11011),
-            dice: vec![0, 1, 2],
-        };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
+
         duel.apply(catalog, Controller::A, attack, T0).unwrap()
     }
 
@@ -600,9 +604,7 @@ mod tests {
             .build();
         let mut duel = in_main(&catalog, [0, 0]);
         let target = foes(&duel)[0];
-        let on_standby = Place::Status {
-            on: Target::OwnCharacter(CardId(1201)),
-        };
+        let on_standby = Place::Status { on: Target::OwnCharacter(CardId(1201)) };
         create(&mut duel, &catalog, Controller::A, ARTIFACT, on_standby);
         let foe_tokens = &mut duel.cards.get_mut(&target).unwrap().tokens;
         foe_tokens.insert(TokenKey::ABC_ELEMENT_MASTERY_ADD, 50);
@@ -626,6 +628,7 @@ mod tests {
             amount: Value::Const(1),
             target: Target::OpponentActive,
         };
+
         duel.take_log();
         run(&mut duel, &catalog, a, effect);
         let packs = duel.take_log();
@@ -635,10 +638,7 @@ mod tests {
         assert_eq!(duel.active(Controller::B), Some(foes[2]));
         let hp_of = |guid| duel.character(guid).unwrap().hp;
         assert_eq!([hp_of(foes[0]), hp_of(foes[1]), hp_of(foes[2])], [7, 10, 9]);
-        let reordered = Msg::CharacterOrder {
-            controller: Controller::B,
-            characters: order,
-        };
+        let reordered = Msg::CharacterOrder { controller: Controller::B, characters: order };
         assert!(msgs(&packs).contains(&&reordered));
     }
 
@@ -729,6 +729,7 @@ mod tests {
 
         assert_eq!(hp(&charged), [8, 9, 9]);
         assert_eq!(hp(&swirled), [6, 9, 9]);
+
         for other in &foes[1..] {
             assert_eq!(swirled.character(*other).unwrap().aura.elements(), [Cryo]);
         }
@@ -860,6 +861,7 @@ mod tests {
                 "{id}"
             );
         }
+
         for card in [
             CATALYZING_STACKS,
             PERPETUAL_BURN,
@@ -869,6 +871,7 @@ mod tests {
         ] {
             assert!(catalog.is_playable(CardId(card)), "{card}");
         }
+
         in_main(&catalog, [0, 0]);
     }
 
@@ -900,7 +903,7 @@ mod tests {
     #[test]
     fn every_builtin_parses_and_names_itself() {
         for (name, json) in SCRIPTS {
-            let script: crate::script::SkillScript = serde_json::from_str(json).unwrap();
+            let script: SkillScript = serde_json::from_str(json).unwrap();
             assert_eq!(script.name, name);
         }
     }
@@ -910,10 +913,8 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -950,6 +951,7 @@ mod tests {
             let script = format!("Card_Rule_{skill}");
             catalog.skill(skill, &script, SkillTag::Passive, &[], 0)
         };
+
         let catalog = CardCatalog::for_tests();
         let catalog =
             mode_skill(catalog, 5_102_011).card(PRACTICE, GcgCardType::OnStage, &[], &[5_102_011]);
@@ -1060,12 +1062,7 @@ mod tests {
     }
 
     fn play(card: CardGuid, paid: u32, targets: Vec<CardGuid>) -> Operation {
-        Operation::PlayCard {
-            card,
-            dice: dice(paid),
-            targets,
-            replace: None,
-        }
+        Operation::PlayCard { card, dice: dice(paid), targets, replace: None }
     }
 
     /// The active character's Normal Attack, whose skill id is the test character's id then 1.
@@ -1156,10 +1153,7 @@ mod tests {
         let mut duel = in_mode(&catalog, practice());
         let on_active = Place::Status { on: Target::Active };
         create(&mut duel, &catalog, Controller::A, VEHICLE, on_active);
-        let technique = Operation::Attack {
-            skill: SkillId(VEHICLE_SKILL),
-            dice: dice(2),
-        };
+        let technique = Operation::Attack { skill: SkillId(VEHICLE_SKILL), dice: dice(2) };
 
         let at_full_cost = duel.apply(&catalog, Controller::A, technique, T0);
         duel.apply(&catalog, Controller::B, Operation::Pass, T0)
@@ -1213,10 +1207,8 @@ mod tests {
             amount: Value::Const(10),
             target: Target::Standby,
         };
-        let revive = Effect::Revive {
-            hp: Value::Const(1),
-            target: Target::AllCharacters,
-        };
+
+        let revive = Effect::Revive { hp: Value::Const(1), target: Target::AllCharacters };
 
         run(&mut duel, &catalog, active, defeat);
         let defeated = attachment_ids(&duel, standby);
@@ -1297,6 +1289,7 @@ mod tests {
             let redraw = Operation::Redraw { cards: Vec::new() };
             duel.apply(catalog, controller, redraw, T0).unwrap();
         }
+
         for controller in Controller::ALL {
             duel.apply(catalog, controller, select(duel, controller, 0, 0), T0)
                 .unwrap();
@@ -1342,6 +1335,7 @@ mod tests {
                 matches!(second_wait, Awaiting::Action { .. }),
                 "seed {seed}"
             );
+
             for side in Controller::ALL {
                 assert!(is_sprinting_roll(&duel, side), "seed {seed} {side:?}");
             }
@@ -1404,10 +1398,8 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1422,10 +1414,8 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1438,10 +1428,8 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
-        let pack = PackDir::open(&ResourcesConfig {
-            path: PathBuf::from(path),
-        })
-        .unwrap();
+
+        let pack = PackDir::open(&ResourcesConfig { path: PathBuf::from(path) }).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
 
         let catalog = CardCatalog::load(&tables).unwrap();
@@ -1450,6 +1438,7 @@ mod tests {
             let rule = catalog.rule(rule).unwrap();
             assert_eq!(catalog.unrunnable_reactions(rule), [], "{:?}", rule.id);
         }
+
         let frozen = catalog.card(CardId(FROZEN)).unwrap();
         assert!(
             frozen
@@ -1457,6 +1446,7 @@ mod tests {
                 .iter()
                 .any(|tag| tag.0 == "GCG_TAG_FORBIDDEN_ATTACK")
         );
+
         for card in [
             FROZEN,
             CRYSTALLIZE,

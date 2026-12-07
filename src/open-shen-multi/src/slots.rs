@@ -11,7 +11,7 @@ use crate::metrics;
 use crate::service::MultiService;
 
 pub struct Slot<T> {
-    /// `None` until loaded; set it back to `None` to evict, as a stale save must.
+    /// `None` until loaded. Set it back to `None` to evict, as a stale save must.
     pub state: Option<Versioned<T>>,
     pub touched: Instant,
 }
@@ -28,14 +28,12 @@ pub type SlotGuard<T> = OwnedMutexGuard<Slot<T>>;
 impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
     /// `service` labels the slot metrics.
     pub fn new(service: MultiService, idle: Duration) -> Self {
-        Self {
-            map: Mutex::new(HashMap::new()),
-            idle,
-            service,
-        }
+        Self { map: Mutex::new(HashMap::new()), idle, service }
     }
 
-    /// Locks `key`'s slot, loading it with `load` when empty; a failed load leaves it empty.
+    /// Locks `key`'s slot, loading it with `load` when empty.
+    ///
+    /// A failed load leaves it empty.
     pub async fn lock<F, Fut>(&self, key: K, load: F) -> Result<SlotGuard<T>, StoreError>
     where
         F: FnOnce() -> Fut,
@@ -85,6 +83,7 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
             let Ok(slot) = slot.try_lock() else {
                 return true;
             };
+
             now.saturating_duration_since(slot.touched) < self.idle
         });
 
@@ -104,6 +103,7 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
                 touched: Instant::now(),
             }))
         });
+
         Arc::clone(slot)
     }
 }
@@ -120,10 +120,7 @@ mod tests {
     const IDLE: Duration = Duration::from_secs(600);
 
     fn loaded(value: u32) -> Result<Versioned<u32>, StoreError> {
-        Ok(Versioned {
-            value,
-            version: DataVersion(1),
-        })
+        Ok(Versioned { value, version: DataVersion(1) })
     }
 
     fn counting(

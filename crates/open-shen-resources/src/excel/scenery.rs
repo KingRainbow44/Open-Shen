@@ -2,7 +2,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `QuestSubSceneryExcelConfigData`: the ids alone; the group and suite column is unread.
+/// `QuestSubSceneryExcelConfigData`: the ids alone.
+///
+/// The group and suite column is unread.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct SubSceneryRow {

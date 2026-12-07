@@ -25,11 +25,15 @@ const PING_INTERVAL: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(15);
 const LIVENESS_CHECK: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
-/// Stalls forgiven per silence; past it a dead peer is lost however often we stall.
+/// Stalls forgiven per silence.
+///
+/// Past it a dead peer is lost however often we stall.
 const MAX_FORGIVEN: Duration = PING_TIMEOUT.saturating_mul(2);
 const EVENT_CAPACITY: usize = 4096;
 const WRITE_CHUNK: usize = 64 * 1024;
-/// `Hello` and `HelloOk` are tens of bytes; an unauthenticated dialer gets no 8 MiB buffer.
+/// `Hello` and `HelloOk` are tens of bytes.
+///
+/// An unauthenticated dialer gets no 8 MiB buffer.
 const HANDSHAKE_MAX_FRAME: u32 = 1024;
 
 pub(crate) struct FrameReader<R> {
@@ -40,12 +44,15 @@ pub(crate) struct FrameReader<R> {
 }
 
 impl<R: AsyncRead + Unpin> FrameReader<R> {
-    /// Cancel-safe, since a partial frame stays buffered; `None` at EOF between frames.
+    /// Cancel-safe, since a partial frame stays buffered.
+    ///
+    /// `None` at EOF between frames.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, TunnelError> {
         loop {
             if let Some(frame) = frame::decode(&mut self.buf, self.max_frame)? {
                 return Ok(Some(frame));
             }
+
             let read = self.io.read_buf(&mut self.buf).await?;
             if read == 0 {
                 if self.buf.is_empty() {
@@ -53,13 +60,16 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
                 }
                 return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
             }
+
             let role = self.role.label();
             counter!("tunnel_bytes_received_total", "role" => role).increment(read as u64);
         }
     }
 }
 
-/// A stream before `HelloOk`; bytes read ahead of the handshake stay buffered for the tunnel.
+/// A stream before `HelloOk`.
+///
+/// Bytes read ahead of the handshake stay buffered for the tunnel.
 pub(crate) struct Handshake<S> {
     reader: FrameReader<ReadHalf<S>>,
     writer: WriteHalf<S>,
@@ -74,6 +84,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
             role,
             max_frame: HANDSHAKE_MAX_FRAME,
         };
+
         Self { reader, writer }
     }
 
@@ -85,6 +96,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
         let mut out = Vec::new();
         frame.to_wire().encode(&mut out);
         self.writer.write_all(&out).await?;
+
         self.writer.flush().await
     }
 
@@ -104,6 +116,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
             sessions: Mutex::new(HashSet::new()),
             stop: CancellationToken::new(),
         });
+
         tokio::spawn(run(
             self.reader,
             self.writer,
@@ -111,11 +124,8 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> Handshake<S> {
             outbound,
             events,
         ));
-        Tunnel {
-            peer,
-            tx: TunnelTx { inner },
-            rx: TunnelRx(rx),
-        }
+
+        Tunnel { peer, tx: TunnelTx { inner }, rx: TunnelRx(rx) }
     }
 }
 
@@ -141,6 +151,7 @@ async fn run<S: AsyncRead + AsyncWrite>(
         // Pings never touch `events`, so an idle tunnel would outlive its dropped `TunnelRx`.
         () = events.closed() => LostReason::LocalClose,
     };
+
     let reason = inner.lose(reason);
     gauge!("tunnels_open", "role" => role).decrement(1.0);
     counter!("tunnel_lost_total", "role" => role, "reason" => reason.label()).increment(1);
@@ -168,6 +179,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 continue;
             }
         };
+
         silence.heard(Instant::now());
 
         let frame = match read {
@@ -183,6 +195,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 return LostReason::Io;
             }
         };
+
         go_away |= matches!(frame, Frame::GoAway(_));
         let event = match inner.receive(frame) {
             Ok(Some(event)) => event,
@@ -192,6 +205,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 return LostReason::Protocol;
             }
         };
+
         if events.send(event).await.is_err() {
             return LostReason::LocalClose;
         }
@@ -207,11 +221,7 @@ struct Silence {
 
 impl Silence {
     fn new(now: Instant) -> Self {
-        Self {
-            heard: now,
-            checked: now,
-            forgiven: Duration::ZERO,
-        }
+        Self { heard: now, checked: now, forgiven: Duration::ZERO }
     }
 
     fn heard(&mut self, now: Instant) {
@@ -219,7 +229,9 @@ impl Silence {
         self.forgiven = Duration::ZERO;
     }
 
-    /// Called every `LIVENESS_CHECK`; a check later than `STALL` is our stall, not silence.
+    /// Whether the peer timed out, checked every `LIVENESS_CHECK`.
+    ///
+    /// A check later than `STALL` is our stall, not silence.
     fn timed_out(&mut self, now: Instant) -> bool {
         let gap = now.saturating_duration_since(self.checked);
         self.checked = now;
@@ -253,6 +265,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                 Some(Outbound::Batch { frames, bytes: 0 })
             }
         };
+
         let mut written = 0;
         let mut closing = false;
         while let Some(item) = next.take() {
@@ -265,9 +278,11 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                     written += bytes;
                 }
             }
+
             if closing {
                 break;
             }
+
             if out.len() >= WRITE_CHUNK {
                 if let Err(error) = write_out(&mut writer, &mut out, inner.role).await {
                     debug!("tunnel write to {}: {error}", peer_name(&inner.peer));
@@ -275,16 +290,20 @@ async fn write_loop<W: AsyncWrite + Unpin>(
                 }
                 inner.written(std::mem::take(&mut written));
             }
+
             next = outbound.try_recv().ok();
         }
+
         let flushed = match write_out(&mut writer, &mut out, inner.role).await {
             Ok(()) => writer.flush().await,
             Err(error) => Err(error),
         };
+
         if let Err(error) = flushed {
             debug!("tunnel write to {}: {error}", peer_name(&inner.peer));
             return LostReason::Io;
         }
+
         inner.written(written);
         if closing {
             let _ = writer.shutdown().await;
@@ -301,9 +320,11 @@ async fn write_out<W: AsyncWrite + Unpin>(
     if out.is_empty() {
         return Ok(());
     }
+
     writer.write_all(out).await?;
     counter!("tunnel_bytes_sent_total", "role" => role.label()).increment(out.len() as u64);
     out.clear();
+
     Ok(())
 }
 
@@ -317,6 +338,7 @@ fn known_kind(kind: u16, role: Role) -> Option<MessageKind> {
             warn!("dropped a tunnel frame of unknown message kind {kind} ({count} so far)");
         }
     }
+
     known
 }
 
@@ -335,6 +357,7 @@ impl TxInner {
         if !frame_type.sent_by(self.role.peer()) {
             return Err(ProtocolError::WrongDirection(frame_type));
         }
+
         let event = match frame {
             Frame::Hello(_) | Frame::HelloOk(_) | Frame::Pong(_) => None,
             Frame::Ping(nonce) => {
@@ -353,10 +376,12 @@ impl TxInner {
                 let Some(kind) = known_kind(kind, self.role) else {
                     return Ok(None);
                 };
+
                 if !self.sessions().contains(&session) {
                     debug_unopened(session);
                     return Ok(None);
                 }
+
                 Some(TunnelEvent::Frame {
                     session,
                     kind,
@@ -367,12 +392,7 @@ impl TxInner {
                     rtt_ms,
                 })
             }
-            Frame::DataFanout {
-                sessions,
-                kind,
-                flags,
-                body,
-            } => {
+            Frame::DataFanout { sessions, kind, flags, body } => {
                 let Some(kind) = known_kind(kind, self.role) else {
                     return Ok(None);
                 };
@@ -384,19 +404,11 @@ impl TxInner {
                     body,
                 })
             }
-            Frame::SessionOpen {
-                session,
-                open,
-                trace,
-            } => {
+            Frame::SessionOpen { session, open, trace } => {
                 if !self.sessions().insert(session) {
                     return Err(ProtocolError::DuplicateOpen(session));
                 }
-                Some(TunnelEvent::Opened {
-                    session,
-                    open,
-                    trace,
-                })
+                Some(TunnelEvent::Opened { session, open, trace })
             }
             Frame::SessionClose { session, close } => {
                 let reason = CloseReason::from_code(close.reason)
@@ -410,6 +422,7 @@ impl TxInner {
             }
             Frame::GoAway(_) => Some(TunnelEvent::GoAway),
         };
+
         Ok(event)
     }
 
@@ -418,8 +431,10 @@ impl TxInner {
         let Some(unopened) = sessions.iter().find(|session| !open.contains(session)) else {
             return sessions;
         };
+
         debug_unopened(*unopened);
         let kept = sessions.iter().filter(|session| open.contains(session));
+
         kept.copied().collect()
     }
 }
@@ -450,6 +465,7 @@ pub(crate) mod testing {
             Handshake::new(gate_io, Role::Gate).into_tunnel(peer_of(Role::Gate), max_queued_bytes);
         let game =
             Handshake::new(game_io, Role::Game).into_tunnel(peer_of(Role::Game), max_queued_bytes);
+
         (gate, game)
     }
 
@@ -461,6 +477,7 @@ pub(crate) mod testing {
     ) -> (Tunnel, Handshake<DuplexStream>) {
         let (local, remote) = tokio::io::duplex(buffer);
         let tunnel = Handshake::new(local, role).into_tunnel(peer_of(role), max_queued_bytes);
+
         (tunnel, Handshake::new(remote, role.peer()))
     }
 }
@@ -530,20 +547,14 @@ mod tests {
 
     async fn expect_opened(tunnel: &mut Tunnel, id: u32) {
         match tunnel.rx.recv().await {
-            Some(TunnelEvent::Opened {
-                session: opened, ..
-            }) => assert_eq!(opened, session(id)),
+            Some(TunnelEvent::Opened { session: opened, .. }) => assert_eq!(opened, session(id)),
             _ => panic!("expected Opened for session {id}"),
         }
     }
 
     async fn expect_frame(tunnel: &mut Tunnel) -> (SessionId, ClientSeq) {
         match tunnel.rx.recv().await {
-            Some(TunnelEvent::Frame {
-                session,
-                client_seq,
-                ..
-            }) => (session, client_seq),
+            Some(TunnelEvent::Frame { session, client_seq, .. }) => (session, client_seq),
             _ => panic!("expected a Frame event"),
         }
     }
@@ -569,6 +580,7 @@ mod tests {
             batch.frames(session(1), &frames);
             gate.tx.send(batch).unwrap();
         }
+
         for seq in 0..30 {
             assert_eq!(expect_frame(&mut game).await, (session(1), ClientSeq(seq)));
         }
@@ -595,9 +607,11 @@ mod tests {
                 }
             })
         });
+
         for sender in senders {
             sender.await.unwrap();
         }
+
         for _ in 0..2 * BATCHES {
             let (first_session, first) = expect_frame(&mut gate).await;
             assert_eq!(first.0 % PER_BATCH, 0);

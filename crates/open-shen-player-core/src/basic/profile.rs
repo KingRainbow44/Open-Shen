@@ -50,11 +50,11 @@ pub struct NameLimits {
     pub max_digits: usize,
 }
 
-/// `CONST_VALUE_DEFAULT_NAME_CARD_ID`, unlocked and worn at login as official `onLogin` does.
+/// `CONST_VALUE_DEFAULT_NAME_CARD_ID`, unlocked and worn at login.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultNameCard(pub ItemId);
 
-/// Grasscutter's limit; the 7.2 data has no constant for it.
+/// Signature length limit, as the 7.2 data has no constant for it.
 const SIGNATURE_MAX_CHARS: usize = 50;
 const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
 const DEFAULT_NAME_CARD_ID: &str = "CONST_VALUE_DEFAULT_NAME_CARD_ID";
@@ -79,10 +79,7 @@ pub enum ProfileError {
 
 impl Default for NameLimits {
     fn default() -> Self {
-        Self {
-            max_chars: 14,
-            max_digits: 6,
-        }
+        Self { max_chars: 14, max_digits: 6 }
     }
 }
 
@@ -119,10 +116,8 @@ impl Birthday {
         if day == 0 || day > days {
             return Err(ProfileError::BadBirthday { month, day });
         }
-        Ok(Self {
-            month: month as u8,
-            day: day as u8,
-        })
+
+        Ok(Self { month: month as u8, day: day as u8 })
     }
 
     pub fn month(self) -> u32 {
@@ -146,25 +141,28 @@ impl ProfileError {
     }
 }
 
-/// The official `checkNickName` on the trimmed name.
+/// The nickname check on the trimmed name.
 pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError> {
     let name = name.trim();
     if name.is_empty() {
         return Err(ProfileError::EmptyName);
     }
+
     match check_chars(name, limits.max_chars) {
         Err(CharError::Bad) => return Err(ProfileError::NameBadChar),
         Err(CharError::TooMany) => return Err(ProfileError::NameTooLong(name.chars().count())),
         Ok(()) => {}
     }
+
     let digits = name.chars().filter(char::is_ascii_digit).count();
     if digits > limits.max_digits {
         return Err(ProfileError::NameTooManyDigits(digits));
     }
+
     Ok(())
 }
 
-/// The official `onSetPlayerSignatureReq` check on the trimmed text; empty clears it.
+/// The signature check on the trimmed text, where empty clears it.
 pub fn check_signature(text: &str) -> Result<(), ProfileError> {
     let text = text.trim();
     match check_chars(text, SIGNATURE_MAX_CHARS) {
@@ -179,7 +177,7 @@ pub(crate) enum CharError {
     TooMany,
 }
 
-/// The official `checkStrUtf8Len`: the first char that is `<= 0x1F`, 4-byte or past `max` fails.
+/// The first char that is `<= 0x1F`, 4-byte or past `max` fails.
 pub(crate) fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
     for (index, character) in text.chars().enumerate() {
         if u32::from(character) <= 0x1F || character.len_utf8() == 4 {
@@ -189,6 +187,7 @@ pub(crate) fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
             return Err(CharError::TooMany);
         }
     }
+
     Ok(())
 }
 
@@ -197,39 +196,44 @@ pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     if !profile.name_cards.insert(card) {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(
         world,
         Recipient::Player(uid),
-        UnlockNameCardNotify {
-            name_card_id: card.0,
-            ..Default::default()
-        },
+        UnlockNameCardNotify { name_card_id: card.0, ..Default::default() },
     );
 }
 
-/// Silent, as official: the login burst carries the card list.
+/// Silent: the login burst carries the card list.
 pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     let DefaultNameCard(card) = *world.resource::<DefaultNameCard>();
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     if profile.name_cards.contains(&card) && profile.name_card != ItemId(0) {
         return;
     }
+
     profile.name_cards.insert(card);
     if profile.name_card == ItemId(0) {
         profile.name_card = card;
     }
+
     rebuild_shared(world, player);
 }
 
-/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 client asks for them.
+/// Every row of `kind` whose `unlockParam` is `param`.
+///
+/// Silent, the 7.2 client asks for them.
 pub fn unlock_pictures(
     world: &mut World,
     player: Entity,
@@ -251,10 +255,12 @@ pub(crate) fn backfill_pictures(world: &mut World, player: Entity) {
     for avatar_id in crate::avatar::ids(world, player) {
         unlock_pictures(world, player, by_avatar, avatar_id.0);
     }
+
     let by_costume = ProfilePictureUnlockType::ByCostume;
     for costume in crate::avatar::owned_costumes(world, player) {
         unlock_pictures(world, player, by_costume, costume);
     }
+
     rebuild_shared(world, player);
 }
 
@@ -263,14 +269,16 @@ pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePicture
     let Some(profile) = world.get::<Profile>(player) else {
         return;
     };
+
     if profile.pictures.contains(&picture) {
         return;
     }
+
     let mut profile = world.get_mut::<Profile>(player).expect("read above");
     profile.pictures.insert(picture);
 }
 
-/// Official `onAvatarCostumeChange`: a head image of `avatar_id` takes its new costume.
+/// A head image of `avatar_id` takes its new costume.
 pub(crate) fn follow_costume(world: &mut World, player: Entity, avatar_id: AvatarId, costume: u32) {
     let Some(head) = world
         .get::<Profile>(player)
@@ -278,6 +286,7 @@ pub(crate) fn follow_costume(world: &mut World, player: Entity, avatar_id: Avata
     else {
         return;
     };
+
     if head.avatar_id != avatar_id || head.costume_id == costume {
         return;
     }
@@ -294,6 +303,7 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     let field = match kind {
         AuditKind::Nickname => {
             profile.nickname = text.to_owned();
@@ -304,28 +314,25 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
             ProfileField::Signature
         }
     };
+
     rebuild_shared(world, player);
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let to = Recipient::Player(uid);
+
+    let recipient = Recipient::Player(uid);
+
     match kind {
         AuditKind::Nickname => send(
             world,
-            to,
-            PlayerNicknameNotify {
-                nickname: text.to_owned(),
-                ..Default::default()
-            },
+            recipient,
+            PlayerNicknameNotify { nickname: text.to_owned(), ..Default::default() },
         ),
         AuditKind::Signature => send(
             world,
-            to,
-            PlayerSignatureNotify {
-                signature: text.to_owned(),
-                ..Default::default()
-            },
+            recipient,
+            PlayerSignatureNotify { signature: text.to_owned(), ..Default::default() },
         ),
     }
 }
@@ -335,6 +342,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     default_head_image(world, player);
     default_picture(world, player);
     let level = props::level(world, player);
@@ -357,13 +365,14 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         profile_picture: Some(profile_picture(profile.head_image)),
         ..card
     };
+
     let mut entity = world.entity_mut(player);
     insert_if_changed(&mut entity, PlayerLevel(level));
     insert_if_changed(&mut entity, WorldLevel(world_level));
     insert_if_changed(&mut entity, PlayerCard(card));
 }
 
-/// Official `fillBasicBriefData`: an unset head image takes the born avatar, costume 0.
+/// An unset head image takes the born avatar, costume 0.
 fn default_head_image(world: &mut World, player: Entity) {
     let unset = world
         .get::<Profile>(player)
@@ -371,6 +380,7 @@ fn default_head_image(world: &mut World, player: Entity) {
     if !unset {
         return;
     }
+
     let Some(avatar_id) = crate::avatar::choose_avatar(world, player)
         .and_then(|guid| crate::avatar::by_guid(world, player, guid))
         .and_then(|avatar| world.get::<Avatar>(avatar))
@@ -378,16 +388,20 @@ fn default_head_image(world: &mut World, player: Entity) {
     else {
         return;
     };
+
     let mut profile = world.get_mut::<Profile>(player).expect("checked above");
     profile.head_image.avatar_id = avatar_id;
     profile.head_image.costume_id = 0;
 }
 
-/// An unset picture wears the head avatar's once unlocked; 3.4 has no picture to follow.
+/// An unset picture wears the head avatar's once unlocked.
+///
+/// 3.4 has no picture to follow.
 fn default_picture(world: &mut World, player: Entity) {
     let Some(profile) = world.get::<Profile>(player) else {
         return;
     };
+
     let head = profile.head_image;
     if head.picture != ProfilePictureId(0) || head.avatar_id == AvatarId(0) {
         return;
@@ -396,6 +410,7 @@ fn default_picture(world: &mut World, player: Entity) {
     let Some(picture) = avatar_picture(world, player, head.avatar_id) else {
         return;
     };
+
     let mut profile = world.get_mut::<Profile>(player).expect("read above");
     profile.head_image.picture = picture;
 }
@@ -403,6 +418,7 @@ fn default_picture(world: &mut World, player: Entity) {
 fn avatar_picture(world: &World, player: Entity, avatar_id: AvatarId) -> Option<ProfilePictureId> {
     let profile = world.get::<Profile>(player)?;
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .profile_pictures
         .iter()
@@ -436,6 +452,7 @@ fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> Se
         Ok(()) => current(world, ctx.player).nickname,
         Err(_) => String::new(),
     };
+
     SetPlayerNameRsp {
         nick_name,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -454,11 +471,12 @@ fn on_set_signature(
 ) -> SetPlayerSignatureRsp {
     let now = world.resource::<WallClock>().now();
     let result = audit::submit(world, ctx.player, AuditKind::Signature, &req.signature, now);
-    // Official: a refused text answers empty, an audit refusal still the current signature.
+    // A refused text answers empty, an audit refusal still the current signature.
     let signature = match result {
         Err(Retcode::NICKNAME_UTF8_ERROR | Retcode::NICKNAME_TOO_LONG) => String::new(),
         _ => current(world, ctx.player).signature,
     };
+
     SetPlayerSignatureRsp {
         signature,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -471,6 +489,7 @@ fn on_set_name_card(world: &mut World, ctx: &HandlerCtx, req: SetNameCardReq) ->
     let retcode = set_name_card(world, ctx.player, card)
         .err()
         .unwrap_or(Retcode::SUCC);
+
     SetNameCardRsp {
         retcode: retcode.0,
         name_card_id: req.name_card_id,
@@ -483,10 +502,12 @@ fn set_name_card(world: &mut World, player: Entity, card: ItemId) -> Result<(), 
     if !profile.name_cards.contains(&card) {
         return Err(Retcode::NAME_CARD_NOT_UNLOCKED);
     }
+
     profile.name_card = card;
     rebuild_shared(world, player);
     let field = ProfileField::NameCard;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
@@ -497,6 +518,7 @@ pub(crate) fn on_set_birthday(
 ) -> SetPlayerBirthdayRsp {
     let wanted = req.birthday.unwrap_or_default();
     let result = set_birthday(world, ctx.player, wanted.month, wanted.day);
+
     SetPlayerBirthdayRsp {
         birthday: result.is_ok().then_some(wanted),
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -510,14 +532,16 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     if profile.birthday.is_some() {
         return Err(Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE);
     }
+
     profile.birthday = Some(birthday);
     let field = ProfileField::Birthday;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
     super::birthday::try_grant(world, player);
+
     Ok(())
 }
 
-/// The 7.2 request (22526) carries only `profile_picture_id`; 3.4 sends only `avatar_id`.
+/// The 7.2 request (22526) carries only `profile_picture_id`, 3.4 only `avatar_id`.
 fn on_set_head_image(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -529,6 +553,7 @@ fn on_set_head_image(
     };
     let retcode = result.err().unwrap_or(Retcode::SUCC);
     let head = current(world, ctx.player).head_image;
+
     SetPlayerHeadImageRsp {
         profile_picture: Some(profile_picture(head)),
         retcode: retcode.0,
@@ -536,25 +561,24 @@ fn on_set_head_image(
     }
 }
 
-/// Official: a formal avatar of the roster, in its worn costume, wearing its picture.
+/// A formal avatar of the roster, in its worn costume, wearing its picture.
 fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Result<(), Retcode> {
     let avatar =
         crate::avatar::by_id(world, player, avatar_id).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     let costume_id = crate::avatar::worn_costume(world, avatar);
     let picture = avatar_picture(world, player, avatar_id).unwrap_or_default();
     let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
-    profile.head_image = HeadImage {
-        avatar_id,
-        costume_id,
-        picture,
-    };
+    profile.head_image = HeadImage { avatar_id, costume_id, picture };
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
-/// A `ByAvatar` picture also heads its avatar; any other keeps the avatar and costume.
+/// A `ByAvatar` picture also heads its avatar.
+///
+/// Any other keeps the avatar and costume.
 fn wear_picture(
     world: &mut World,
     player: Entity,
@@ -574,15 +598,18 @@ fn wear_picture(
         profile.head_image.avatar_id = avatar_id;
         profile.head_image.costume_id = 0;
     }
+
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
 fn picture_avatar(world: &World, picture: ProfilePictureId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().profile_pictures.get(picture.0)?;
+
     (row.unlock_type == ProfilePictureUnlockType::ByAvatar).then_some(AvatarId(row.unlock_param))
 }
 
@@ -604,10 +631,7 @@ fn on_get_all_name_cards(
         .get::<Profile>(ctx.player)
         .map(|profile| profile.name_cards.iter().map(|card| card.0).collect())
         .unwrap_or_default();
-    GetAllUnlockNameCardRsp {
-        name_card_list: cards,
-        ..Default::default()
-    }
+    GetAllUnlockNameCardRsp { name_card_list: cards, ..Default::default() }
 }
 
 fn on_get_profile_picture_data(
@@ -626,6 +650,7 @@ fn special_pictures(world: &World, player: Entity) -> Vec<u32> {
     let Some(profile) = world.get::<Profile>(player) else {
         return Vec::new();
     };
+
     let rows = &world.resource::<GameData>().0.avatar().profile_pictures;
 
     let mut special = Vec::new();
@@ -637,6 +662,7 @@ fn special_pictures(world: &World, player: Entity) -> Vec<u32> {
             special.push(picture.0);
         }
     }
+
     special
 }
 
@@ -665,11 +691,7 @@ mod tests {
     };
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
-        BirthdayMessage {
-            month,
-            day,
-            ..Default::default()
-        }
+        BirthdayMessage { month, day, ..Default::default() }
     }
 
     #[test]
@@ -792,10 +814,8 @@ mod tests {
 
     fn set_name(harness: &mut Harness, name: &str) -> SetPlayerNameRsp {
         let ctx = harness.ctx();
-        let req = SetPlayerNameReq {
-            nick_name: name.to_owned(),
-            ..Default::default()
-        };
+        let req = SetPlayerNameReq { nick_name: name.to_owned(), ..Default::default() };
+
         on_set_name(&mut harness.world, &ctx, req)
     }
 
@@ -805,6 +825,7 @@ mod tests {
             signature: signature.to_owned(),
             ..Default::default()
         };
+
         on_set_signature(&mut harness.world, &ctx, req)
     }
 
@@ -841,7 +862,7 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
-    /// The avatar `Login` hook announces each new default unlock costume; profile sends nothing.
+    /// Whether every packet is a costume gain from the avatar `Login` hook (profile sent none).
     fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
         let gain = MessageKind::AvatarGainCostumeNotify;
         sent.iter().all(|packet| packet.kind() == gain)
@@ -873,7 +894,7 @@ mod tests {
         assert!(profile.name_cards.contains(&ItemId(210_001)));
     }
 
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     #[test]
     fn the_default_name_card_is_read_from_the_7_2_const_values() {
@@ -906,10 +927,8 @@ mod tests {
 
     fn set_head_image(harness: &mut Harness, avatar_id: AvatarId) -> SetPlayerHeadImageRsp {
         let ctx = harness.ctx();
-        let req = SetPlayerHeadImageReq {
-            avatar_id: avatar_id.0,
-            ..Default::default()
-        };
+        let req = SetPlayerHeadImageReq { avatar_id: avatar_id.0, ..Default::default() };
+
         on_set_head_image(&mut harness.world, &ctx, req)
     }
 
@@ -928,9 +947,7 @@ mod tests {
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, AETHER.0);
         harness.settle();
-        let changed = PlayerEventKind::ProfileChanged {
-            field: ProfileField::HeadImage,
-        };
+        let changed = PlayerEventKind::ProfileChanged { field: ProfileField::HeadImage };
         assert!(harness.events().contains(&changed));
     }
 
@@ -1025,6 +1042,7 @@ mod tests {
             profile_picture_id: picture.0,
             ..Default::default()
         };
+
         on_set_head_image(&mut harness.world, &ctx, req)
     }
 
@@ -1055,9 +1073,7 @@ mod tests {
             ITEM_PICTURE.0
         );
         harness.settle();
-        let changed = PlayerEventKind::ProfileChanged {
-            field: ProfileField::HeadImage,
-        };
+        let changed = PlayerEventKind::ProfileChanged { field: ProfileField::HeadImage };
         assert!(harness.events().contains(&changed));
     }
 
@@ -1076,6 +1092,7 @@ mod tests {
             costume_id: 0,
             picture: OTHER_PICTURE,
         };
+
         assert_eq!(head, expected);
     }
 

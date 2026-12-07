@@ -12,11 +12,15 @@ use tracing::debug;
 
 use crate::vehicle::{DRIVER_SEAT, Vehicle, tell_phlogiston};
 
-/// The player operating this entity; the 7.2 client operates one entity at a time.
+/// The player operating this entity.
+///
+/// The 7.2 client operates one entity at a time.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Operator {
     pub uid: Uid,
-    /// Only this modifier's removal ends the operating; another player may have taken over.
+    /// Only this modifier's removal ends the operating.
+    ///
+    /// Another player may have taken over.
     pub modifier: (ModifierScope, InstancedModifierId),
 }
 
@@ -36,6 +40,7 @@ fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Res
 
         Some(Operator { uid, modifier })
     });
+
     let Some(operator) = operator else {
         debug!(
             "{}: operated through a modifier no player added",
@@ -45,6 +50,7 @@ fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Res
     };
 
     set_operator(world, ctx.entity, operator);
+
     Ok(())
 }
 
@@ -60,7 +66,7 @@ fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Resu
     Ok(())
 }
 
-/// The operator works `entity` alone, holding its authority under no driver; hears phlogiston.
+/// The operator works `entity` alone, holding its authority under no driver, and hears phlogiston.
 pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
     stop_operating(world, operator.uid);
     world.entity_mut(entity).insert(operator);
@@ -104,7 +110,7 @@ fn stop_operating(world: &mut World, uid: Uid) {
     }
 }
 
-/// 039's `player_leaving` hook: a scene change, a logout or leaving co-op.
+/// Runs on a scene change, a logout or leaving co-op.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         stop_operating(world, uid);
@@ -149,7 +155,7 @@ mod tests {
             Self { harness, scene }
         }
 
-        /// A skiff nobody rides, holding `HELD` phlogiston; one per owner.
+        /// A skiff nobody rides, holding `HELD` phlogiston, one per owner.
         fn saurian(&mut self, owner: Uid) -> Entity {
             let spawn = VehicleSpawn {
                 scene: self.scene,
@@ -158,6 +164,7 @@ mod tests {
                 pos: AT,
                 rot: Vec3::ZERO,
             };
+
             let saurian = create_player_vehicle(&mut self.harness.world, spawn).unwrap();
             let world = &mut self.harness.world;
             world.get_mut::<Vehicle>(saurian).unwrap().cur_phlogiston = Some(HELD);
@@ -212,6 +219,7 @@ mod tests {
                 payload: &NO_PAYLOAD,
                 sender: None,
             };
+
             let kind = MixinKind::OperateEntity;
             let mixin = ConfigMixin {
                 kind,
@@ -219,10 +227,8 @@ mod tests {
                 predicates: Vec::new(),
                 params: MixinParams::None,
             };
-            let slot = MixinSlot {
-                source: MixinSource::Modifier(key),
-                local_id: 1,
-            };
+
+            let slot = MixinSlot { source: MixinSource::Modifier(key), local_id: 1 };
 
             hook(&mut self.harness.world, &ctx, &mixin, slot).unwrap();
             self.harness.settle();
@@ -230,7 +236,6 @@ mod tests {
 
         fn drive(&mut self, vehicle: Entity, uid: Uid) {
             let player = self.harness.player(uid);
-
             enter(&mut self.harness.world, vehicle, player, DRIVER_SEAT).unwrap();
             self.harness.settle();
         }
@@ -240,14 +245,14 @@ mod tests {
             self.harness.settle();
         }
 
-        /// Through the real `player_leaving` hooks; the harness avatar needs an `Avatar` first.
+        /// Through the real `player_leaving` hooks.
+        ///
+        /// The harness avatar needs an `Avatar` first.
         fn leave_world(&mut self, uid: Uid) {
             let player = self.harness.player(uid);
             let world = &mut self.harness.world;
             let avatar = current_avatar(world, player).unwrap();
-            let real = Avatar {
-                avatar_id: AvatarId(10_000_007),
-            };
+            let real = Avatar { avatar_id: AvatarId(10_000_007) };
 
             world.entity_mut(avatar).insert(real);
             leave_world(world, player);

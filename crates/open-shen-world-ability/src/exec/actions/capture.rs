@@ -8,7 +8,9 @@ use tracing::debug;
 use crate::exec::actions::top_owner;
 use crate::exec::{ExecCtx, ExecError};
 
-/// The sender's avatar netted `target` with `capture_tags`; the seam decides what it catches.
+/// The sender's avatar netted `target` with `capture_tags`.
+///
+/// The seam decides what it catches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AvatarCaptureRequested {
     pub uid: Uid,
@@ -19,7 +21,7 @@ pub struct AvatarCaptureRequested {
 
 impl Event for AvatarCaptureRequested {}
 
-/// Post-3.4, so no official handler; 7.2 runs it on Linnea's arrow, aimed at the animal.
+/// Post-3.4: 7.2 runs it on Linnea's arrow, aimed at the animal.
 pub(super) fn capture_animal_by_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -28,11 +30,13 @@ pub(super) fn capture_animal_by_avatar(
     let ActionParams::CaptureTags(params) = &action.params else {
         return Ok(());
     };
+
     // Aimed at `Other`: an invoke naming no target leaves it on the arrow itself.
     if ctx.target == ctx.entity {
         debug!("{}: avatar capture aimed at nothing", ctx.entity);
         return Ok(());
     }
+
     let Some((uid, avatar)) =
         catcher(world, ctx.entity).filter(|(uid, _)| ctx.sender == Some(*uid))
     else {
@@ -46,6 +50,7 @@ pub(super) fn capture_animal_by_avatar(
         target: ctx.target,
         capture_tags: params.capture_tags.clone(),
     };
+
     emit(world, requested);
 
     Ok(())
@@ -59,6 +64,7 @@ fn catcher(world: &World, entity: Entity) -> Option<(Uid, AvatarId)> {
     };
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let uid = original_player(world, avatar)?;
+
     Some((uid, avatar_id))
 }
 
@@ -89,12 +95,11 @@ mod tests {
         entity: Entity,
         target: Option<Entity>,
     ) -> Vec<AvatarCaptureRequested> {
-        let params = ActionParams::CaptureTags(CaptureTagsParams {
-            capture_tags: TAGS.to_vec(),
-        });
+        let params = ActionParams::CaptureTags(CaptureTagsParams { capture_tags: TAGS.to_vec() });
         let site = action(ActionKind::CaptureAnimalByAvatar, params);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), target, AbilityData::default());
+
         stage.harness.events::<AvatarCaptureRequested>()
     }
 
@@ -110,6 +115,7 @@ mod tests {
         let world = &mut stage.harness.world;
         world.resource_mut::<KillHooks>().gadget_owner = Some(test_owner);
         world.entity_mut(arrow).insert(TestOwner(avatar));
+
         arrow
     }
 
@@ -127,6 +133,7 @@ mod tests {
             target: animal,
             capture_tags: TAGS.to_vec(),
         };
+
         assert_eq!(netted, [expected]);
     }
 

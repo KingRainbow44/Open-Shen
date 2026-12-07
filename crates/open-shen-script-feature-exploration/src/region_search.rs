@@ -9,13 +9,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddRegionSearchProgress", add_search_progress)
 }
 
-/// Official `addSearchProgress` on the scene owner, then `notifyToAllPlayer`.
+/// Adds search progress for the scene owner, then tells every player in the world.
 fn add_search_progress(
     cx: &mut ScriptCx,
     (region_id, add): (u32, u32),
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_search_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 
@@ -25,6 +26,7 @@ fn add_recycle_progress(
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_recycle_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 
@@ -53,7 +55,6 @@ mod tests {
              Record(context, ScriptLib.AddRegionSearchProgress(context, 7, 1))
              Record(context, ScriptLib.AddRegionRecycleProgress(context, 7, 1))"
         ));
-
         assert_eq!(harness.call(), ["0", "0", "-1", "-1"]);
     }
 
@@ -71,10 +72,7 @@ mod tests {
         ));
         harness.call();
 
-        let expected = RegionSearchNotify {
-            uid: OWNER.0,
-            ..RegionSearchNotify::default()
-        };
+        let expected = RegionSearchNotify { uid: OWNER.0, ..RegionSearchNotify::default() };
         let sent = harness.sent::<RegionSearchNotify>();
         assert_eq!(sent, [(Recipient::World { except: None }, expected)]);
     }

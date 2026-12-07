@@ -14,14 +14,14 @@ use crate::bind::{
 use crate::error::ScriptError;
 use crate::frame::{CallFrame, CallStack, FrameSource, current_frame};
 
-/// Official `internalExecuteGroupLua` passes at most three unsigned params.
+/// At most three unsigned params reach the called function.
 const MAX_PARAMS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    /// `ExecuteGroupLua`: official `Scene::findGroup`, which loads a registered group.
+    /// `ExecuteGroupLua`: loads a registered group.
     Loaded,
-    /// `ExecuteActiveGroupLua`: official `getActiveGroup`.
+    /// `ExecuteActiveGroupLua`: only an already active group.
     Active,
 }
 
@@ -53,8 +53,10 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
                 -1
             }))
         })?;
+
         bind_function(lib, name, function)?;
     }
+
     Ok(())
 }
 
@@ -64,7 +66,7 @@ struct Call {
     target: Target,
 }
 
-/// Runs `function(context, prev_context, params...)` of another group now, as official does.
+/// Runs `function(context, prev_context, params...)` of another group now.
 fn execute(
     lua: &Lua,
     context: &Table,
@@ -81,12 +83,15 @@ fn execute(
         Entered::Pushed(caller) => caller,
         Entered::Refused(value) => return Ok(value),
     };
+
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         call_target(lua, context, &host, group_id, function, params)
     }));
+
     host.borrow_mut_scoped(|world: &mut World| {
         world.resource_mut::<CallStack>().pop();
         let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
+
         called.unwrap_or_else(|error| {
             log_failure(call.name, caller, &error);
             -1
@@ -106,6 +111,7 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
         error!("ScriptLib.{} called outside a script call", call.name);
         return Entered::Refused(-1);
     };
+
     let group = match call.target {
         Target::Loaded => find_or_load_group(world, caller.scene, group_id),
         Target::Active => find_group(world, caller.scene, group_id).filter(|group| {
@@ -114,6 +120,7 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
                 .is_some_and(|held| held.life == GroupLife::Active)
         }),
     };
+
     let depth = world.get_resource_or_init::<CallStack>().depth();
     let refused = if depth >= CallStack::MAX_DEPTH {
         Some(ScriptError::TooDeep(CallStack::MAX_DEPTH))
@@ -122,10 +129,12 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
     } else {
         None
     };
+
     if let Some(error) = refused {
         log_failure(call.name, caller.group_id, &error);
         return Entered::Refused(-1);
     }
+
     let frame = CallFrame {
         group_id,
         group,
@@ -137,7 +146,9 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
         trigger: None,
         ..caller
     };
+
     world.resource_mut::<CallStack>().push(frame);
+
     Entered::Pushed(caller.group_id)
 }
 
@@ -158,28 +169,30 @@ fn call_target(
             .map_err(nested)?,
         None => Vec::new(),
     };
+
     if params.len() > MAX_PARAMS {
         return Err(ScriptError::BadArgument {
             name: "params",
             message: format!("{} params, at most {MAX_PARAMS}", params.len()),
         });
     }
-    let no_function = || ScriptError::NoFunction {
-        group_id,
-        function: function.to_owned(),
-    };
+
+    let no_function = || ScriptError::NoFunction { group_id, function: function.to_owned() };
     let envs: Table = lua.named_registry_value(ENVS_REGISTRY).map_err(nested)?;
     let key = format!("{:?}", ChunkKey::Group(group_id));
     let Some(env) = envs.raw_get::<Option<Table>>(key).map_err(nested)? else {
         return Err(no_function());
     };
+
     let Value::Function(body) = env.raw_get::<Value>(function).map_err(nested)? else {
         return Err(no_function());
     };
+
     let fresh = target_context(lua, context, host, group_id).map_err(nested)?;
     let value: Value = body
         .call((fresh, context.clone(), Variadic::from_iter(params)))
         .map_err(nested)?;
+
     Ok(match value {
         Value::Integer(value) => value,
         Value::Number(value) if value.fract() == 0.0 => value as i64,
@@ -187,7 +200,7 @@ fn call_target(
     })
 }
 
-/// Official builds a fresh context: the caller's uid and owner, no source or target entity.
+/// A fresh context: the caller's uid and owner, no source or target entity.
 fn target_context(
     lua: &Lua,
     caller: &Table,
@@ -198,10 +211,12 @@ fn target_context(
     for key in ["uid", "owner_uid"] {
         context.raw_set(key, caller.raw_get::<Value>(key)?)?;
     }
+
     context.raw_set(HOST_KEY, host)?;
     context.raw_set("source_entity_id", 0)?;
     context.raw_set("target_entity_id", 0)?;
     context.raw_set("group_id", group_id.0)?;
+
     Ok(context)
 }
 
@@ -239,6 +254,7 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         let seven = harness.load(7);
         let eight = harness.load(8);
         harness.notify(seven);
+
         (harness, seven, eight)
     }
 

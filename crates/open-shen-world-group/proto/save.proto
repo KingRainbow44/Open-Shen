@@ -19,12 +19,12 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  // Live monsters at save, official `GroupBin.monster_map`; those outside the suite respawn.
+  // Live monsters at save; those outside the suite respawn.
   repeated uint32 persistent_extra = 12;
-  // Official `GroupBin.is_replaceable` and `replaceable_version`.
+  // Whether the group is replaceable, and the version it was set at.
   bool is_replaceable = 13;
   uint32 replaceable_version = 14;
-  // Official `GatherSaveType` value to official `group_refresh_time_map_`'s time.
+  // `GatherSaveType` value to its refresh time.
   map<uint32, fixed64> gather_save_refresh_ms = 15;
 }
 
@@ -58,7 +58,7 @@ message ChallengeRecordsCompBin {
 message ChallengeRecordBin {
   uint32 challenge_index = 1;
   uint32 challenge_id = 2;
-  // 1 IN_TIME, the only type official records.
+  // 1 IN_TIME, the only type recorded.
   uint32 record_type = 3;
   uint32 best_value = 4;
 }

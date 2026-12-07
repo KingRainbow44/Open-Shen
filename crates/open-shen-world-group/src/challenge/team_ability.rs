@@ -1,4 +1,4 @@
-//! Official `operatePlayerAbilityGroup`: a challenge row's team ability groups while it runs.
+//! A challenge row's team ability groups while it runs.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -14,7 +14,9 @@ pub(super) enum Change {
     Take,
 }
 
-/// The row's `teamAbilityGroupList` on or off `uids`; a grant marks `group` as the source.
+/// The row's `teamAbilityGroupList` on or off `uids`.
+///
+/// A grant marks `group` as the source.
 pub(super) fn change(
     world: &mut World,
     group: Entity,
@@ -25,6 +27,7 @@ pub(super) fn change(
     if challenge.team_ability_groups.is_empty() {
         return;
     }
+
     let source = group_id(world, group);
 
     for uid in uids.iter().filter(|uid| challenge.shown_to(**uid)) {

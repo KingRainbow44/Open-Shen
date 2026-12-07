@@ -1,4 +1,4 @@
-//! Official `VintageActivity`'s market store: its execs, rounds, store play, slots and strategies.
+//! Vintage market stores: their rounds and store play.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,7 +14,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ActivityCondItem, VintageEventKind, VintageMarketEffect, VintageMarketTables,
-    WatcherTriggerType, reward,
+    VintageRoundStore, VintageStoreRow, WatcherTriggerType, reward,
 };
 use open_shen_types::Uid;
 use tracing::{debug, warn};
@@ -30,7 +30,9 @@ use crate::vintage::{self, opening_vintage};
 use crate::vintage_market::{self, COIN_A, COIN_B, COIN_C};
 use crate::vintage_store_effect::{self as effect, Buffed, Income, ReturnCoinB};
 
-/// Official settles three attrs a store; all three at their aim earn the round's reward factor.
+/// A store settles three attrs.
+///
+/// All three at their aim earn the round's reward factor.
 const ATTR_COUNT: usize = 3;
 
 /// The market execs of the vintage's cond `meetExec`s.
@@ -42,7 +44,7 @@ pub(crate) enum VintageExec {
     FinishMarketContent,
     OpenStore(u32),
     OpenStoreContent,
-    /// Official interrupts on a param of 0 and resumes on any other.
+    /// A param of 0 interrupts and any other resumes.
     InterruptStoreContent(u32),
     FinishStoreContent,
     UnlockStrategyModule,
@@ -50,7 +52,7 @@ pub(crate) enum VintageExec {
     RefreshHelpCd,
 }
 
-/// Official `is_in_store_settle_duration_`, on the player while a settle updates the conds.
+/// On the player while a settle updates the conds.
 #[derive(Component)]
 struct StoreSettling;
 
@@ -72,16 +74,21 @@ struct AimDraw {
     rest: Vec<u32>,
 }
 
-/// Official `VintageActivity::execAction`'s market cases; each sends the info.
+/// The market cases of the exec.
+///
+/// Each sends the info.
 pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, exec: VintageExec) {
     if exec == VintageExec::CloseContent {
         vintage::close_content(world, player, activity);
         send_info(world, player, activity);
+
         return;
     }
+
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().vintage_market;
     let coin_b = held(&detail.coins, COIN_B);
@@ -107,19 +114,22 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
         VintageExec::UnlockHelpModule => market.help_module_open = true,
         VintageExec::RefreshHelpCd => market.next_help_round = 0,
     }
+
     write_detail(world, player, activity, &detail);
 
     if held(&detail.coins, COIN_B) != coin_b {
         send_coin_info(world, player, activity);
     }
+
     if first_finish {
         let kind = WatcherTriggerType::VintageMarketContentFinish;
         watcher::report(world, player, kind, 0, 1);
     }
+
     send_info(world, player, activity);
 }
 
-/// Official `internalOpenStore`: its default coin B, attrs and aims, then its aims for the round.
+/// Its default coin B, attrs and aims, then its aims for the round.
 fn open_store(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -131,15 +141,18 @@ fn open_store(
         warn!("vintage store {store_id} has no store row, not opened");
         return;
     };
+
     if market.stores.contains_key(&store_id) {
         debug!("vintage store {store_id} is open already");
         return;
     }
+
     let coin = coins.entry(COIN_B).or_default();
     let Some(total) = coin.checked_add(row.default_coin) else {
         warn!("vintage store {store_id} not opened, coin B would overflow");
         return;
     };
+
     *coin = total;
 
     let defaults = row.attr_list.iter().map(|attr| attr.default_value);
@@ -148,11 +161,12 @@ fn open_store(
         aims: defaults.collect(),
         ..VintageStoreBin::default()
     };
+
     market.stores.insert(store_id, store);
     roll_aims(tables, market, &[store_id], rng);
 }
 
-/// Official `OPEN_MARKET_SHOP_CONTENT`: the first round and a help skill, once.
+/// The first round and a help skill, once.
 fn open_store_content(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -165,6 +179,7 @@ fn open_store_content(
         );
         return;
     }
+
     next_round(tables, market, rng);
 
     let skills: Vec<u32> = tables.help_skills.iter().map(|row| row.id).collect();
@@ -173,7 +188,7 @@ fn open_store_content(
     }
 }
 
-/// Official `updateStoreRound`: the last round moves on without new aims, past it nothing moves.
+/// The last round moves on without new aims, past it nothing moves.
 fn next_round(tables: &VintageMarketTables, market: &mut VintageMarketBin, rng: &mut WorldRng) {
     let max = tables.max_round();
     if market.round > max {
@@ -193,7 +208,7 @@ fn next_round(tables: &VintageMarketTables, market: &mut VintageMarketBin, rng: 
     }
 }
 
-/// Official `calcStoreRoundAimAttr`: every store draws its next template row, or none moves.
+/// Every store draws its next template row, or none moves.
 fn roll_aims(
     tables: &VintageMarketTables,
     market: &mut VintageMarketBin,
@@ -203,6 +218,7 @@ fn roll_aims(
     if market.round == 0 {
         return;
     }
+
     let mut draws = Vec::with_capacity(stores.len());
     for &store_id in stores {
         let Some(draw) = draw_aim(tables, market, store_id, rng) else {
@@ -212,6 +228,7 @@ fn roll_aims(
             );
             return;
         };
+
         draws.push((store_id, draw));
     }
 
@@ -219,13 +236,12 @@ fn roll_aims(
         let Some(store) = market.stores.get_mut(&store_id) else {
             continue;
         };
+
         for (aim, add) in store.aims.iter_mut().zip(draw.adds) {
             *aim = aim.saturating_add(add);
         }
-        let pool = VintageRandomPoolBin {
-            ids: draw.rest,
-            ..VintageRandomPoolBin::default()
-        };
+
+        let pool = VintageRandomPoolBin { ids: draw.rest, ..VintageRandomPoolBin::default() };
         store.random_pools.insert(draw.template, pool);
     }
 }
@@ -252,6 +268,7 @@ fn draw_aim(
         Some(ids) => ids.clone(),
         None => shuffled(rows, rng),
     };
+
     let id = pool.remove(0);
     let row = tables.attr_templates.get(id)?;
     if row.add_attr_list.len() != store.aims.len() {
@@ -278,7 +295,7 @@ fn index_below(rng: &mut WorldRng, len: usize) -> usize {
     rng.below(bound.max(1)) as usize
 }
 
-/// Official `checkCanPlayMarketContent`.
+/// Checks the market content can be played.
 pub(crate) fn check_market(
     world: &World,
     player: Entity,
@@ -287,6 +304,7 @@ pub(crate) fn check_market(
     if detail.is_content_closed {
         return Err(Retcode::VINTAGE_CONTENT_CLOSED);
     }
+
     if !detail
         .market
         .as_ref()
@@ -294,6 +312,7 @@ pub(crate) fn check_market(
     {
         return Err(Retcode::FAIL);
     }
+
     if !in_own_world(world, player) {
         return Err(Retcode::MP_IN_MP_MODE);
     }
@@ -301,16 +320,17 @@ pub(crate) fn check_market(
     Ok(())
 }
 
-/// Official `checkCanPlayMarketStoreContent`.
 fn check_store(world: &World, player: Entity, detail: &VintageDetailBin) -> Result<(), Retcode> {
     check_market(world, player, detail)?;
     let market = detail.market.clone().unwrap_or_default();
     if market.store_content_finished {
         return Err(Retcode::VINTAGE_STORE_CONTENT_FINISHED);
     }
+
     if market.store_content_interrupted {
         return Err(Retcode::VINTAGE_STORE_CONTENT_INTERRUPT);
     }
+
     if market.stores.is_empty() {
         return Err(Retcode::FAIL);
     }
@@ -348,7 +368,9 @@ pub(crate) fn on_start_store_play(
     }
 }
 
-/// Official `marketStartStorePlay`: the current round marks its tips viewed; the previous B and C.
+/// The current round marks its tips viewed.
+///
+/// The previous B and C.
 fn start_store_play(world: &mut World, player: Entity, round: u32) -> Result<(u32, u32), Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let max = world
@@ -386,7 +408,7 @@ pub(crate) fn on_finish_store_play(
     rsp
 }
 
-/// Official `marketFinishStorePlay`, in its order: checks, every store's settle, then the coins.
+/// Finishes a store play, in order: checks, every store's settle, then the coins.
 fn finish_store_play(
     world: &mut World,
     player: Entity,
@@ -404,45 +426,24 @@ fn finish_store_play(
     if req.store_round != market.round || req.store_round > tables.max_round() {
         return Err(Retcode::FAIL);
     }
+
     let consts = consts.ok_or(Retcode::FAIL)?;
     check_strategies(market, &req.store_op_list)?;
     let helper = check_help(tables, market, &req.store_op_list)?;
 
-    let mut settles = Vec::with_capacity(req.store_op_list.len());
-    let mut low = Vec::new();
-    let mut returned = ReturnCoinB::default();
     let mut rng = world.resource_mut::<WorldRng>();
-    let mut roll = |percent| rng.chance(percent, 100);
-    for op in &req.store_op_list {
-        match settle_store(tables, market, op, coin_a, &mut roll, &mut returned)? {
-            Some(settle) => settles.push(settle),
-            None => low.push(op.store_id),
-        }
-    }
-    if !low.is_empty() {
-        rsp.low_attr_store_list = low;
-        return Err(Retcode::VINTAGE_STORE_ATTR_TOO_SMALL);
-    }
+    let (settles, returned) = settle_stores(tables, market, req, coin_a, &mut rng, rsp)?;
 
     let cost = settles
         .iter()
         .fold(0, |sum: u32, settle| sum.saturating_add(settle.cost));
     let paid_b = coin_b.checked_sub(cost);
     let paid_b = paid_b.ok_or(Retcode::VINTAGE_VIRTUAL_COIN_NOT_ENOUGH)?;
-    let (mut total_a, mut total_b) = (0_u32, 0_u32);
-    for settle in &settles {
-        let Some(round) = tables.round_store(market.round, settle.store_id) else {
-            continue;
-        };
-        let (income_a, income_b) =
-            store_income(tables, round.fixed_income, round.income_factor, settle);
-        rsp.store_income_map.insert(settle.store_id, income_a);
-        total_a = total_a.saturating_add(income_a);
-        total_b = total_b.saturating_add(income_b);
-    }
+    let (total_a, total_b) = total_income(tables, market.round, &settles, rsp);
     rsp.round_total_income = total_a;
     rsp.round_coin_b_income = total_b;
     rsp.display_return_coin_b = returned.displayed;
+
     let new_a = coin_a.checked_add(total_a).ok_or(Retcode::FAIL)?;
     let new_b = paid_b.checked_add(total_b);
     let new_b = new_b.and_then(|total| total.checked_add(returned.returned));
@@ -451,14 +452,7 @@ fn finish_store_play(
     let prev_c = held(&detail.coins, COIN_C);
     market.prev_coin_b = paid_b;
     market.prev_coin_c = prev_c;
-    for settle in &settles {
-        let Some(store) = market.stores.get_mut(&settle.store_id) else {
-            continue;
-        };
-        for (attr, add) in store.attrs.iter_mut().zip(&settle.adds) {
-            *attr = attr.saturating_add(*add);
-        }
-    }
+    add_settled_attrs(market, &settles);
     detail.coins.insert(COIN_A, new_a);
     detail.coins.insert(COIN_B, new_b);
 
@@ -467,6 +461,7 @@ fn finish_store_play(
     if helper.is_some() {
         market.next_help_round = market.round.saturating_add(consts.help_cd_round);
     }
+
     rsp.trigger_env_event_list = open_env_events(tables, market);
     rsp.trigger_npc_event_list = open_npc_events(tables, market);
     write_detail(world, player, activity, &detail);
@@ -480,6 +475,84 @@ fn finish_store_play(
             consts.help_reward_count_limit,
         );
     }
+
+    report_settled_coins(world, player, activity, new_a, prev_c, rsp);
+
+    Ok(())
+}
+
+/// Settles every store of the request, refusing when a store's attr ends too low.
+fn settle_stores(
+    tables: &VintageMarketTables,
+    market: &VintageMarketBin,
+    req: &VintageMarketFinishStorePlayReq,
+    coin_a: u32,
+    rng: &mut WorldRng,
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) -> Result<(Vec<StoreSettle>, ReturnCoinB), Retcode> {
+    let mut settles = Vec::with_capacity(req.store_op_list.len());
+    let mut low = Vec::new();
+    let mut returned = ReturnCoinB::default();
+    let mut roll = |percent| rng.chance(percent, 100);
+    for op in &req.store_op_list {
+        match settle_store(tables, market, op, coin_a, &mut roll, &mut returned)? {
+            Some(settle) => settles.push(settle),
+            None => low.push(op.store_id),
+        }
+    }
+
+    if !low.is_empty() {
+        rsp.low_attr_store_list = low;
+        return Err(Retcode::VINTAGE_STORE_ATTR_TOO_SMALL);
+    }
+
+    Ok((settles, returned))
+}
+
+/// The round's coin A and B income, with each store's coin A income in the reply.
+fn total_income(
+    tables: &VintageMarketTables,
+    market_round: u32,
+    settles: &[StoreSettle],
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) -> (u32, u32) {
+    let (mut total_a, mut total_b) = (0_u32, 0_u32);
+    for settle in settles {
+        let Some(round) = tables.round_store(market_round, settle.store_id) else {
+            continue;
+        };
+
+        let (income_a, income_b) =
+            store_income(tables, round.fixed_income, round.income_factor, settle);
+        rsp.store_income_map.insert(settle.store_id, income_a);
+        total_a = total_a.saturating_add(income_a);
+        total_b = total_b.saturating_add(income_b);
+    }
+
+    (total_a, total_b)
+}
+
+fn add_settled_attrs(market: &mut VintageMarketBin, settles: &[StoreSettle]) {
+    for settle in settles {
+        let Some(store) = market.stores.get_mut(&settle.store_id) else {
+            continue;
+        };
+
+        for (attr, add) in store.attrs.iter_mut().zip(&settle.adds) {
+            *attr = attr.saturating_add(*add);
+        }
+    }
+}
+
+/// Reports coin A, updates the conds with the settle marked, and fills the coin C change.
+fn report_settled_coins(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    new_a: u32,
+    prev_c: u32,
+    rsp: &mut VintageMarketFinishStorePlayRsp,
+) {
     vintage_market::report_coin_a(world, player, new_a);
     world.entity_mut(player).insert(StoreSettling);
     update_record_conds(world, player, activity, Notify::Send);
@@ -490,11 +563,11 @@ fn finish_store_play(
     rsp.round_delta_coin_c = coin_c.saturating_sub(prev_c);
     send_info(world, player, activity);
     send_coin_info(world, player, activity);
-
-    Ok(())
 }
 
-/// Coin C of the auto-grant watchers this settle finished; their grant lands after the reply.
+/// Coin C of the auto-grant watchers this settle finished.
+///
+/// Their grant lands after the reply.
 fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let data = &world.resource::<GameData>().0;
     let tables = data.activity();
@@ -510,6 +583,7 @@ fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
         let Some(config) = tables.watchers.get(id) else {
             continue;
         };
+
         let live = WatcherId::new(WatcherKind::Activity, id);
         let progress = watcher::progress(world, player, live);
         let finished = progress.is_some_and(|progress| progress.status == WatcherStatus::Finished);
@@ -520,6 +594,7 @@ fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
         let Ok(items) = reward::items(data, config.reward_id) else {
             continue;
         };
+
         for line in items.iter().filter(|line| line.item.0 == COIN_C) {
             owed = owed.saturating_add(line.count);
         }
@@ -528,7 +603,7 @@ fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
     owed
 }
 
-/// Official `checkAndRewriteStoreOperationOnStrategy`: one op per open store, each strategy once.
+/// One op per open store, each strategy once.
 fn check_strategies(
     market: &VintageMarketBin,
     ops: &[VintageMarketStoreOpInfo],
@@ -544,18 +619,20 @@ fn check_strategies(
         if chosen.contains_key(&op.store_id) || op.strategy_list.len() > store.slot_count as usize {
             return Err(Retcode::FAIL);
         }
+
         for &id in &op.strategy_list {
             if id == 0 || !market.unlocked_strategies.contains(&id) || !used.insert(id) {
                 return Err(Retcode::FAIL);
             }
         }
+
         chosen.insert(op.store_id, op.strategy_list.clone());
     }
 
     Ok(chosen)
 }
 
-/// Official `checkAndRewriteStoreOperationOnHelp`: one helper at most, out of cooldown.
+/// One helper at most, out of cooldown.
 fn check_help(
     tables: &VintageMarketTables,
     market: &VintageMarketBin,
@@ -573,7 +650,9 @@ fn check_help(
     Ok(helper)
 }
 
-/// One store's settle; `None` when an attr ends under its round's low limit.
+/// One store's settle.
+///
+/// `None` when an attr ends under its round's low limit.
 fn settle_store(
     tables: &VintageMarketTables,
     market: &VintageMarketBin,
@@ -586,33 +665,16 @@ fn settle_store(
     let row = tables.stores.get(op.store_id).ok_or(Retcode::FAIL)?;
     let round = tables.round_store(market.round, op.store_id);
     let round = round.ok_or(Retcode::FAIL)?;
-    let count = op.add_attr_list.len();
-    let lengths = [
-        store.attrs.len(),
-        store.aims.len(),
-        row.attr_list.len(),
-        round.attr_low_limit_factors.len(),
-    ];
-    if lengths.iter().any(|&len| len != count) {
-        return Err(Retcode::FAIL);
-    }
+    check_attr_counts(store, row, round, op.add_attr_list.len())?;
 
-    let mut attrs = Vec::with_capacity(count);
-    let mut costs = Vec::with_capacity(count);
-    for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
-        let level = attr.checked_add(add).ok_or(Retcode::FAIL)?;
-        costs.push(level_cost(tables, op.store_id, index, attr, level)?);
-        attrs.push(Buffed {
-            base: level,
-            buff: 0,
-        });
-    }
+    let (mut attrs, costs) = raised_attrs(tables, store, op)?;
 
     let help_skill = if op.help_uid == 0 {
         0
     } else {
         op.help_skill_id
     };
+
     let effects = store_effects(tables, help_skill, &op.strategy_list, &market.env_events)?;
     effect::on_attrs(&effects, &market.env_events, &mut attrs)?;
     let mut aims: Vec<Buffed> = store
@@ -622,34 +684,15 @@ fn settle_store(
         .collect();
     effect::on_aims(&effects, op.store_id, &mut aims)?;
 
-    let mut actual = Vec::with_capacity(count);
-    let mut finished = Vec::new();
-    for (index, (aim, attr)) in aims.iter().zip(&attrs).enumerate() {
-        let aim = total(*aim).ok_or(Retcode::FAIL)?;
-        let attr = total(*attr).ok_or(Retcode::VINTAGE_STORE_ATTR_LESS_THAN_ZERO)?;
-        let least = (aim as f32 * round.attr_low_limit_factors[index]).floor() as u32;
-        if attr < least {
-            return Ok(None);
-        }
-        let attr = attr.min(row.attr_list[index].max_value);
-        if store.aims[index] <= attr {
-            finished.push(index);
-        }
-        actual.push(attr);
-    }
+    let Some(Reached { actual, finished }) = reached_aims(row, round, &store.aims, &aims, &attrs)?
+    else {
+        return Ok(None);
+    };
 
     effect::on_return_coin_b(&effects, &finished, &costs, roll, returned)?;
     let mut income = Income::default();
     effect::on_income(&effects, &finished, coin_a, &market.env_events, &mut income)?;
-    let base_factor = if finished.len() == ATTR_COUNT {
-        round.reward_factor
-    } else {
-        1.0
-    };
-    let reward_factor = income.factor + base_factor;
-    if reward_factor < 0.0 {
-        return Err(Retcode::FAIL);
-    }
+    let reward_factor = reward_factor(round, finished.len(), income.factor)?;
 
     Ok(Some(StoreSettle {
         store_id: op.store_id,
@@ -663,7 +706,98 @@ fn settle_store(
     }))
 }
 
-/// Official's cost of an attr's raise: the cumulative cost difference, both levels in the table.
+/// Fails unless every per-attr list of the store, its row and the round holds one entry per attr.
+fn check_attr_counts(
+    store: &VintageStoreBin,
+    row: &VintageStoreRow,
+    round: &VintageRoundStore,
+    count: usize,
+) -> Result<(), Retcode> {
+    let lengths = [
+        store.attrs.len(),
+        store.aims.len(),
+        row.attr_list.len(),
+        round.attr_low_limit_factors.len(),
+    ];
+    if lengths.iter().any(|&len| len != count) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// The round's reward factor, full only when every attr finished, plus the income bonus.
+fn reward_factor(round: &VintageRoundStore, finished: usize, bonus: f32) -> Result<f32, Retcode> {
+    let base_factor = if finished == ATTR_COUNT {
+        round.reward_factor
+    } else {
+        1.0
+    };
+
+    let reward_factor = bonus + base_factor;
+    if reward_factor < 0.0 {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(reward_factor)
+}
+
+/// Each attr raised by the op, with the cost of its raise.
+fn raised_attrs(
+    tables: &VintageMarketTables,
+    store: &VintageStoreBin,
+    op: &VintageMarketStoreOpInfo,
+) -> Result<(Vec<Buffed>, Vec<u32>), Retcode> {
+    let count = op.add_attr_list.len();
+    let mut attrs = Vec::with_capacity(count);
+    let mut costs = Vec::with_capacity(count);
+    for (index, (&attr, &add)) in store.attrs.iter().zip(&op.add_attr_list).enumerate() {
+        let level = attr.checked_add(add).ok_or(Retcode::FAIL)?;
+        costs.push(level_cost(tables, op.store_id, index, attr, level)?);
+        attrs.push(Buffed { base: level, buff: 0 });
+    }
+
+    Ok((attrs, costs))
+}
+
+/// What a store's attrs reached against their aims.
+struct Reached {
+    /// Each attr clamped to its max.
+    actual: Vec<u32>,
+    /// Indexes of the attrs that reach their aim.
+    finished: Vec<usize>,
+}
+
+/// The attrs reached against their aims, `None` when one ends under its low limit.
+fn reached_aims(
+    row: &VintageStoreRow,
+    round: &VintageRoundStore,
+    store_aims: &[u32],
+    aims: &[Buffed],
+    attrs: &[Buffed],
+) -> Result<Option<Reached>, Retcode> {
+    let mut actual = Vec::with_capacity(attrs.len());
+    let mut finished = Vec::new();
+    for (index, (aim, attr)) in aims.iter().zip(attrs).enumerate() {
+        let aim = total(*aim).ok_or(Retcode::FAIL)?;
+        let attr = total(*attr).ok_or(Retcode::VINTAGE_STORE_ATTR_LESS_THAN_ZERO)?;
+        let least = (aim as f32 * round.attr_low_limit_factors[index]).floor() as u32;
+        if attr < least {
+            return Ok(None);
+        }
+
+        let attr = attr.min(row.attr_list[index].max_value);
+        if store_aims[index] <= attr {
+            finished.push(index);
+        }
+
+        actual.push(attr);
+    }
+
+    Ok(Some(Reached { actual, finished }))
+}
+
+/// The cost of an attr's raise: the cumulative cost difference, both levels in the table.
 fn level_cost(
     tables: &VintageMarketTables,
     store_id: u32,
@@ -679,7 +813,7 @@ fn level_cost(
     high.checked_sub(low).ok_or(Retcode::FAIL)
 }
 
-/// Official `calcStoreEffect`'s order: the help skill, the strategies, then the open env events.
+/// The store effect order: the help skill, the strategies, then the open env events.
 fn store_effects<'a>(
     tables: &'a VintageMarketTables,
     help_skill: u32,
@@ -691,10 +825,12 @@ fn store_effects<'a>(
         let row = tables.help_skills.get(help_skill).ok_or(Retcode::FAIL)?;
         effects.push(&row.effect);
     }
+
     for &id in strategies {
         let row = tables.skills.get(id).ok_or(Retcode::FAIL)?;
         effects.extend(&row.effect_list);
     }
+
     for &id in envs.keys() {
         let row = tables.env_events.get(id).ok_or(Retcode::FAIL)?;
         effects.extend(&row.effect_list);
@@ -703,7 +839,7 @@ fn store_effects<'a>(
     Ok(effects)
 }
 
-/// Official's store income, floored: coin A from the attrs, coin B from the round and coin A.
+/// The store income, floored: coin A from the attrs, coin B from the round and coin A.
 fn store_income(
     tables: &VintageMarketTables,
     fixed_income: u32,
@@ -724,12 +860,13 @@ fn total(value: Buffed) -> Option<u32> {
     u32::try_from(i64::from(value.base) + i64::from(value.buff)).ok()
 }
 
-/// Official `updateEnvEventData`: expired envs drop, the finished round's envs open.
+/// Expired envs drop, the finished round's envs open.
 fn open_env_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) -> Vec<u32> {
     let round = market.round;
     if round == 0 {
         return Vec::new();
     }
+
     market.env_events.retain(|_, last| *last >= round);
 
     let mut opened = Vec::new();
@@ -738,9 +875,11 @@ fn open_env_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) 
             warn!("vintage env event {id} has no row");
             continue;
         };
+
         if row.duration == 0 || market.env_events.contains_key(&id) {
             continue;
         }
+
         market
             .env_events
             .insert(id, round.saturating_add(row.duration - 1));
@@ -750,7 +889,7 @@ fn open_env_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) 
     opened
 }
 
-/// Official `updateNpcEventData`: the finished round's npc events open until their last round.
+/// The finished round's npc events open until their last round.
 fn open_npc_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) -> Vec<u32> {
     let round = market.round;
     if round == 0 {
@@ -763,13 +902,16 @@ fn open_npc_events(tables: &VintageMarketTables, market: &mut VintageMarketBin) 
             warn!("vintage npc event {id} has no row");
             continue;
         };
+
         if row.duration == 0 || market.npc_events.contains_key(&id) {
             continue;
         }
+
         let event = VintageNpcEventBin {
             last_round: round.saturating_add(row.duration - 1),
             ..VintageNpcEventBin::default()
         };
+
         market.npc_events.insert(id, event);
         opened.push(id);
     }
@@ -792,7 +934,7 @@ pub(crate) fn on_unlock_slot(
     }
 }
 
-/// Official `marketStoreUnlockSlot`: the next `slotCost` of coin C buys one more slot.
+/// Unlocks a slot: the next `slotCost` of coin C buys one more.
 fn unlock_slot(world: &mut World, player: Entity, store_id: u32) -> Result<u32, Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let data = world.resource::<GameData>().0.clone();
@@ -808,7 +950,9 @@ fn unlock_slot(world: &mut World, player: Entity, store_id: u32) -> Result<u32, 
     let left = left.ok_or(Retcode::VINTAGE_VIRTUAL_COIN_NOT_ENOUGH)?;
 
     store.slot_count += 1;
+
     let slot_count = store.slot_count;
+
     detail.coins.insert(COIN_C, left);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -830,7 +974,7 @@ pub(crate) fn on_choose_strategy(
     }
 }
 
-/// Official `marketStoreChooseStrategy`: each store keeps the strategies its op names.
+/// Each store keeps the strategies its op names.
 fn choose_strategy(
     world: &mut World,
     player: Entity,
@@ -843,6 +987,7 @@ fn choose_strategy(
     for (store_id, store) in &mut market.stores {
         store.strategies = chosen.remove(store_id).unwrap_or_default();
     }
+
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 
@@ -863,7 +1008,7 @@ pub(crate) fn on_view_strategy(
     }
 }
 
-/// Official `marketStoreViewStrategy`: unlocked strategies, none named twice, join the viewed.
+/// Unlocked strategies, none named twice, join the viewed.
 fn view_strategies(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let market = detail.market.get_or_insert_default();
@@ -884,7 +1029,7 @@ fn view_strategies(world: &mut World, player: Entity, ids: &[u32]) -> Result<(),
     Ok(())
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND`: `param[0]` below the store round.
+/// `param[0]` below the store round.
 pub(crate) fn round_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> bool {
     let param = item.params.first();
     let least = param.and_then(|param| param.trim().parse::<u32>().ok());
@@ -893,7 +1038,7 @@ pub(crate) fn round_met(detail: &VintageDetailBin, item: &ActivityCondItem) -> b
     least.is_some_and(|least| least < round)
 }
 
-/// Official `NEW_ACTIVITY_COND_VINTAGE_STORE_ROUND_SETTLE`: inside a settle, or once finished.
+/// Inside a settle, or once finished.
 pub(crate) fn settle_met(world: &World, player: Entity, detail: &VintageDetailBin) -> bool {
     let finished = detail.market.as_ref();
     let finished = finished.is_some_and(|market| market.store_content_finished);
@@ -901,7 +1046,7 @@ pub(crate) fn settle_met(world: &World, player: Entity, detail: &VintageDetailBi
     world.get::<StoreSettling>(player).is_some() || finished
 }
 
-/// Official `marketToClient`'s open stores.
+/// The open stores.
 pub(crate) fn store_infos(market: &VintageMarketBin) -> Vec<VintageMarketStoreInfo> {
     let stores = market.stores.iter();
     let info = stores.map(|(&store_id, store)| VintageMarketStoreInfo {
@@ -952,11 +1097,11 @@ pub(crate) mod tests {
     const STRATEGIES: [u32; 2] = [501, 502];
     const CONTENT_FINISH_WATCHER: u32 = 12_016_049;
     const POPULARITY_REWARD: RewardId = RewardId(3_057_408);
-    /// An auto-grant coin A watcher paying coin C, as official 12016042 to 12016048.
+    /// An auto-grant coin A watcher paying coin C, rows 12016042 to 12016048.
     const COIN_C_WATCHER: u32 = 12_016_042;
     const COIN_C_REWARD: RewardId = RewardId(3_057_419);
     const RETURN_STRATEGY: u32 = 503;
-    /// Store round past 2 inside a settle: official 2016029 with its finish exec.
+    /// Store round past 2 inside a settle: row 2016029 with its finish exec.
     const COND_STORE_SETTLE: u32 = 2_016_029;
 
     fn effect(effect_type: Effect, params: &[u32]) -> VintageMarketEffect {
@@ -966,18 +1111,18 @@ pub(crate) mod tests {
         }
     }
 
-    /// Stores 1 and 2 at 100 a attr; rounds 1 to 3; an attr level's cumulative cost is itself.
+    /// Stores 1 and 2 at 100 a attr.
+    ///
+    /// Rounds 1 to 3, and an attr level's cumulative cost is itself.
     fn market_tables() -> VintageMarketTables {
-        let attr = VintageStoreAttr {
-            default_value: 100,
-            max_value: 150,
-        };
+        let attr = VintageStoreAttr { default_value: 100, max_value: 150 };
         let store = |store_id| VintageStoreRow {
             store_id,
             attr_list: vec![attr; 3],
             default_coin: 2000,
             slot_cost: vec![100, 200],
         };
+
         let round_store = |random_template_id| VintageRoundStore {
             attr_low_limit_factors: vec![0.5; 3],
             fixed_income: 1000,
@@ -985,25 +1130,22 @@ pub(crate) mod tests {
             random_template_id,
             reward_factor: 1.5,
         };
+
         let round = |id| VintageRoundRow {
             id,
             store_list: vec![round_store(11), round_store(21)],
         };
+
         let cost = VintageAttrUpgradeCost { cost: vec![10; 3] };
-        let upgrade = |level| VintageAttrUpgradeRow {
-            id: level,
-            store_config: vec![cost.clone(); 2],
-        };
+        let upgrade =
+            |level| VintageAttrUpgradeRow { id: level, store_config: vec![cost.clone(); 2] };
         let template = |id, template_id, add_attr_list| VintageAttrTemplateRow {
             id,
             template_id,
             add_attr_list,
         };
-        let factor = |id, attr_value, factor| VintageAttrFactorRow {
-            id,
-            attr_value,
-            factor,
-        };
+
+        let factor = |id, attr_value, factor| VintageAttrFactorRow { id, attr_value, factor };
         let event = |id, effect_type, effect_param| VintageEventRow {
             id,
             trigger_type: TypeName::Known(VintageEventTrigger::Round),
@@ -1011,20 +1153,20 @@ pub(crate) mod tests {
             effect_type: TypeName::Known(effect_type),
             effect_param,
         };
+
         let env = VintageEnvEventRow {
             id: ENV_EVENT,
             duration: 2,
             effect_list: vec![effect(Effect::AttrAddFixed, &[1, 10])],
         };
+
         let npc = VintageNpcEventRow {
             id: NPC_EVENT,
             duration: 1,
-            branch_list: vec![VintageNpcEventBranch {
-                talk_id: NPC_TALK,
-                reward_id: NPC_REWARD,
-            }],
+            branch_list: vec![VintageNpcEventBranch { talk_id: NPC_TALK, reward_id: NPC_REWARD }],
             reward_skill_list: STRATEGIES.to_vec(),
         };
+
         let skills = vec![
             VintageSkillRow {
                 id: STRATEGIES[0],
@@ -1043,6 +1185,7 @@ pub(crate) mod tests {
             id: HELP_SKILL,
             effect: effect(Effect::AimAttrSubFixed, &[1, 1, 50]),
         };
+
         let consts = VintageMarketConstRow {
             id: VINTAGE,
             help_cd_round: 2,
@@ -1092,12 +1235,9 @@ pub(crate) mod tests {
         tables.vintage_market = market_tables();
         let deal = VintageDealRow {
             item_id: MARKET_QUEST_ITEM,
-            trader_config: vec![VintageTraderDemand {
-                id: TRADER,
-                num: 5,
-                price: 140,
-            }],
+            trader_config: vec![VintageTraderDemand { id: TRADER, num: 5, price: 140 }],
         };
+
         tables.vintage_deals = Table::from_rows("deals", vec![deal]).unwrap();
 
         let mut activities: Vec<_> = tables.activities.iter().cloned().collect();
@@ -1109,11 +1249,13 @@ pub(crate) mod tests {
             row.watchers
                 .extend([CONTENT_FINISH_WATCHER, COIN_C_WATCHER]);
         }
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let item = |cond_type, params: &[&str]| ActivityCondItem {
             cond_type: TypeName::Known(cond_type),
             params: params.iter().map(|param| (*param).into()).collect(),
         };
+
         let settle = ActivityCondRow {
             cond_id: COND_STORE_SETTLE,
             items: vec![
@@ -1127,6 +1269,7 @@ pub(crate) mod tests {
             }],
             ..ActivityCondRow::default()
         };
+
         let mut conds: Vec<_> = tables.conds.iter().cloned().collect();
         conds.push(settle);
         tables.conds = Table::from_rows("conds", conds).unwrap();
@@ -1140,6 +1283,7 @@ pub(crate) mod tests {
             reward_id: POPULARITY_REWARD,
             ..ActivityWatcherRow::default()
         };
+
         let mut coin_a_params: [Box<str>; 5] = Default::default();
         coin_a_params[0] = "10000".into();
         let coin_c = ActivityWatcherRow {
@@ -1153,18 +1297,13 @@ pub(crate) mod tests {
             is_auto_grant: true,
             ..ActivityWatcherRow::default()
         };
+
         let mut watchers: Vec<_> = tables.watchers.iter().cloned().collect();
         watchers.extend([finish, coin_c]);
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
 
-        let coin = |item, count| ItemCount {
-            item: ItemId(item),
-            count,
-        };
-        let reward = |reward_id, reward_item_list| RewardRow {
-            reward_id,
-            reward_item_list,
-        };
+        let coin = |item, count| ItemCount { item: ItemId(item), count };
+        let reward = |reward_id, reward_item_list| RewardRow { reward_id, reward_item_list };
         let popularity = AppliedVirtual::VintagePopularity.item_id().0;
         let rewards = vec![
             reward(NPC_REWARD, vec![coin(COIN_A, 500), coin(COIN_C, 50)]),
@@ -1177,6 +1316,7 @@ pub(crate) mod tests {
             rewards: Table::from_rows("rewards", rewards).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -1227,7 +1367,9 @@ pub(crate) mod tests {
                 store.aims = vec![100; 3];
             }
         });
+
         harness.sent();
+
         harness
     }
 
@@ -1275,6 +1417,7 @@ pub(crate) mod tests {
         assert!(market.content_open);
         assert_eq!((market.round, market.help_skill), (1, HELP_SKILL));
         assert_eq!(coin(&harness, COIN_B), 4000);
+
         let store = &market.stores[&1];
         assert_eq!((&store.attrs, store.slot_count), (&vec![100; 3], 0));
         assert_eq!(store.aims.iter().sum::<u32>(), 310);
@@ -1283,7 +1426,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_flag_execs_follow_official_and_the_finish_reports_once() {
+    fn the_flag_execs_run_and_the_finish_reports_once() {
         let mut harness = opened();
         exec(&mut harness, VintageExec::InterruptStoreContent(0));
         assert!(market(&harness).store_content_interrupted);
@@ -1292,6 +1435,7 @@ pub(crate) mod tests {
         edit(&mut harness, |detail| {
             detail.market.get_or_insert_default().next_help_round = 4
         });
+
         exec(&mut harness, VintageExec::RefreshHelpCd);
         exec(&mut harness, VintageExec::UnlockStrategyModule);
         exec(&mut harness, VintageExec::UnlockHelpModule);
@@ -1315,6 +1459,7 @@ pub(crate) mod tests {
         let mut market = VintageMarketBin::default();
         let mut coins = BTreeMap::new();
         open_store(&tables, &mut market, &mut coins, 1, &mut rng);
+
         let aim_sum = |market: &VintageMarketBin| market.stores[&1].aims.iter().sum::<u32>();
 
         let mut sums = Vec::new();
@@ -1336,10 +1481,8 @@ pub(crate) mod tests {
         let mut market = VintageMarketBin::default();
         let mut coins = BTreeMap::new();
         open_store(&tables, &mut market, &mut coins, 1, &mut rng);
-        let stray = VintageStoreBin {
-            aims: vec![1; 3],
-            ..VintageStoreBin::default()
-        };
+
+        let stray = VintageStoreBin { aims: vec![1; 3], ..VintageStoreBin::default() };
         market.stores.insert(3, stray);
 
         next_round(&tables, &mut market, &mut rng);
@@ -1349,15 +1492,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_store_checks_follow_official_order() {
+    fn the_store_checks_run_in_a_fixed_order() {
         let start = |harness: &mut Harness| {
             let req = VintageMarketStartStorePlayReq {
                 store_round: 1,
                 ..VintageMarketStartStorePlayReq::default()
             };
             let rsp: VintageMarketStartStorePlayRsp = harness.request(req.into());
+
             rsp.retcode
         };
+
         let mut closed = Harness::open_in(VINTAGE, store_pack());
         assert_eq!(start(&mut closed), Retcode::FAIL.0);
         let mut harness = opened();
@@ -1380,6 +1525,7 @@ pub(crate) mod tests {
                     _ => market.stores.clear(),
                 }
             });
+
             seen.push(start(&mut each));
         }
 
@@ -1394,12 +1540,14 @@ pub(crate) mod tests {
             let market = detail.market.get_or_insert_default();
             (market.prev_coin_b, market.prev_coin_c) = (3980, 40);
         });
+
         let start = |harness: &mut Harness, store_round| {
             let req = VintageMarketStartStorePlayReq {
                 store_round,
                 ..VintageMarketStartStorePlayReq::default()
             };
             let rsp: VintageMarketStartStorePlayRsp = harness.request(req.into());
+
             (
                 rsp.store_round,
                 rsp.prev_round_coin_b,
@@ -1433,6 +1581,7 @@ pub(crate) mod tests {
             (coin(&harness, COIN_A), coin(&harness, COIN_B)),
             (1110, 6535)
         );
+
         let market = market(&harness);
         assert_eq!((market.round, market.prev_coin_b), (2, 3980));
         assert_eq!(market.stores[&1].attrs, [120, 100, 100]);
@@ -1473,6 +1622,7 @@ pub(crate) mod tests {
             let market = detail.market.get_or_insert_default();
             market.stores.get_mut(&1).unwrap().aims = vec![140, 100, 100];
         });
+
         let mut ops = vec![op(1, &[0; 3], &[]), op(2, &[0; 3], &[])];
         ops[0].help_uid = HELPER.0;
         ops[0].help_skill_id = HELP_SKILL;
@@ -1503,6 +1653,7 @@ pub(crate) mod tests {
             market.unlocked_strategies = vec![RETURN_STRATEGY];
             market.stores.get_mut(&1).unwrap().slot_count = 1;
         });
+
         let ops = vec![op(1, &[20, 0, 0], &[RETURN_STRATEGY]), op(2, &[0; 3], &[])];
 
         let rsp = finish(&mut harness, 1, ops);
@@ -1598,6 +1749,7 @@ pub(crate) mod tests {
                 store.slot_count = 1;
             }
         });
+
         let one = STRATEGIES[0];
         let refusals = [
             (1, vec![op(1, &[0; 3], &[])]),
@@ -1644,6 +1796,7 @@ pub(crate) mod tests {
             schedule_id: 1,
             max_length: 1,
         };
+
         assert_eq!(harness.caught().vintage_dividends, [sent]);
         let rsp = finish(&mut harness, 2, ops);
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
@@ -1655,12 +1808,14 @@ pub(crate) mod tests {
         edit(&mut harness, |detail| {
             detail.coins.insert(COIN_C, 150);
         });
+
         let unlock = |harness: &mut Harness| {
             let req = VintageMarketStoreUnlockSlotReq {
                 store_id: 1,
                 ..VintageMarketStoreUnlockSlotReq::default()
             };
             let rsp: VintageMarketStoreUnlockSlotRsp = harness.request(req.into());
+
             (rsp.store_id, rsp.slot_count, rsp.retcode)
         };
 
@@ -1669,6 +1824,7 @@ pub(crate) mod tests {
         edit(&mut harness, |detail| {
             detail.coins.insert(COIN_C, 200);
         });
+
         let second = unlock(&mut harness);
         let none_left = unlock(&mut harness);
 
@@ -1689,14 +1845,17 @@ pub(crate) mod tests {
                 store.slot_count = 1;
             }
         });
+
         let choose = |harness: &mut Harness, ops| {
             let req = VintageMarketStoreChooseStrategyReq {
                 store_op_list: ops,
                 ..VintageMarketStoreChooseStrategyReq::default()
             };
             let rsp: VintageMarketStoreChooseStrategyRsp = harness.request(req.into());
+
             rsp.retcode
         };
+
         let view = |harness: &mut Harness, strategy_list: &[u32]| {
             let req = VintageMarketStoreViewStrategyReq {
                 strategy_list: strategy_list.to_vec(),
@@ -1704,8 +1863,10 @@ pub(crate) mod tests {
                 ..VintageMarketStoreViewStrategyReq::default()
             };
             let rsp: VintageMarketStoreViewStrategyRsp = harness.request(req.into());
+
             (rsp.strategy_id, rsp.retcode)
         };
+
         let [one, two] = STRATEGIES;
 
         let chosen = choose(&mut harness, vec![op(1, &[], &[one]), op(2, &[], &[two])]);
@@ -1718,11 +1879,13 @@ pub(crate) mod tests {
         ];
 
         assert_eq!((chosen, reused), (0, Retcode::FAIL.0));
+
         let market = market(&harness);
         assert_eq!(
             (&market.stores[&1].strategies, &market.stores[&2].strategies),
             (&vec![one], &vec![two])
         );
+
         let fail = Retcode::FAIL.0;
         assert_eq!(views, [(9, 0), (9, fail), (9, fail), (9, fail)]);
         assert_eq!(market.viewed_strategies, [one]);
@@ -1735,10 +1898,7 @@ pub(crate) mod tests {
             params: vec![param.into()],
         };
         let detail = VintageDetailBin {
-            market: Some(VintageMarketBin {
-                round: 3,
-                ..VintageMarketBin::default()
-            }),
+            market: Some(VintageMarketBin { round: 3, ..VintageMarketBin::default() }),
             ..VintageDetailBin::default()
         };
 

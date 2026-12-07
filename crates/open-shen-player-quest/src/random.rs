@@ -1,4 +1,4 @@
-//! Random parent quests after official `ParentQuestRandomInfo`; only scene encounters roll one.
+//! Random parent quests, which only scene encounters roll.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::level;
 use open_shen_resources::{
-    AcceptData, MainQuestRow, OverlaySource, QuestCond, QuestCondType, QuestContent,
+    AcceptData, LogicType, MainQuestRow, OverlaySource, QuestCond, QuestCondType, QuestContent,
     QuestContentType, QuestExec, QuestExecType, QuestTables, RandomElemRow, RandomEntranceRow,
     RandomQuestCond, RandomQuestContent, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow,
     RandomTemplateRow, SubQuestRow, TypeName,
@@ -14,15 +14,18 @@ use open_shen_resources::{
 use open_shen_types::{MainQuestId, NpcId, QuestId, Vec3};
 use tracing::debug;
 
-use crate::occupancy::{StepNpcs, npc_list};
-use crate::ops::{QuestOp, Tell, push, push_all};
-use crate::reads::WorldReads;
-use crate::state::{QuestBook, QuestState};
-use crate::tables;
+use crate::{
+    occupancy::{StepNpcs, npc_list},
+    ops::RemoveKind,
+    ops::{QuestOp, Tell, push, push_all},
+    reads::WorldReads,
+    state::{QuestBook, QuestState},
+    tables,
+};
 
-/// Official `isRandomParentQuest`: every id above this is a run-time parent.
+/// Every id above this is a run-time parent.
 const LAST_FIXED_PARENT: u32 = 99_999;
-/// Official `isRandomQuest`: every id above this is a run-time step.
+/// Every id above this is a run-time step.
 const LAST_FIXED_QUEST: u32 = 9_999_999;
 pub(crate) const FIRST_RANDOM_QUEST: QuestId = QuestId(LAST_FIXED_QUEST + 1);
 
@@ -70,6 +73,7 @@ impl Rolled {
         for row in self.subs.values() {
             let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
             let execs = begin.chain(&row.finish_exec).chain(&row.fail_exec);
+
             for exec in execs.filter(|exec| exec.kind == create) {
                 patterns.extend(exec.params.first().and_then(|id| id.parse::<u32>().ok()));
             }
@@ -79,7 +83,7 @@ impl Rolled {
     }
 }
 
-/// Runtime only: official saves random parents just to fail them at the next scene start.
+/// Runtime only: random parents are saved just to fail them at the next scene start.
 #[derive(Component, Debug, Default)]
 pub struct RandomQuests {
     last_parent_id: u32,
@@ -87,14 +91,14 @@ pub struct RandomQuests {
     parents: BTreeMap<MainQuestId, Rolled>,
 }
 
-/// What official's entrance filters read off the player while the roll runs.
+/// What the entrance filters read off the player while the roll runs.
 pub(crate) struct FilterFacts<'a> {
     pub level: u32,
-    /// Official `getPlaneDistance` from the player to a scene dummy point, by point name.
+    /// The plane distance from the player to a scene dummy point, by point name.
     pub point_distance: &'a dyn Fn(&str) -> Option<f32>,
 }
 
-/// Official `tryAcceptRandomQuest` up to the accept: an entrance's template rolled into rows.
+/// Rolls up to the accept: an entrance's template rolled into rows.
 pub fn roll(world: &mut World, player: Entity, entrance_id: u32) -> Option<Rolled> {
     let data = tables(world);
     let quests = data.quest();
@@ -102,6 +106,7 @@ pub fn roll(world: &mut World, player: Entity, entrance_id: u32) -> Option<Rolle
         let mut below = |bound| rng.below(bound);
         roll_template(world, player, quests, entrance_id, &mut below)
     })?;
+
     let contents = elem_contents(quests, template, &factors)?;
 
     let mut random = take_random(world, player);
@@ -124,6 +129,7 @@ pub fn roll(world: &mut World, player: Entity, entrance_id: u32) -> Option<Rolle
         factors,
         quest_ids,
     };
+
     let built = build(quests, id, info, &steps, &contents);
     if built.is_none() {
         debug!("random template {} did not build", template.main_id);
@@ -132,7 +138,6 @@ pub fn roll(world: &mut World, player: Entity, entrance_id: u32) -> Option<Rolle
     built
 }
 
-/// Official `generateRandomTemplate` then `generateRandomSampleMap`, read off the player.
 fn roll_template<'a>(
     world: &World,
     player: Entity,
@@ -145,6 +150,7 @@ fn roll_template<'a>(
         debug!("random entrance {entrance_id} has no weighted template");
         return None;
     };
+
     let template = quests
         .random_templates
         .get(MainQuestId(entrance.template_id))?;
@@ -154,18 +160,21 @@ fn roll_template<'a>(
     let point_distance = |name: &str| {
         let (scene, at) = location?;
         let point = (reads.dummy_point)(world, scene, name)?;
+
         Some(plane_distance(at, point))
     };
+
     let facts = FilterFacts {
         level: level(world, player),
         point_distance: &point_distance,
     };
+
     let factors = roll_factors(quests, template, entrance, &facts, below)?;
 
     Some((template, factors))
 }
 
-/// Official `acceptRandomParentQuest`: the parent is told, then each step is accepted on its conds.
+/// The parent is told, then each step is accepted on its conds.
 pub fn accept(world: &mut World, player: Entity, rolled: Rolled) -> MainQuestId {
     let id = rolled.id;
     let mut random = take_random(world, player);
@@ -177,11 +186,12 @@ pub fn accept(world: &mut World, player: Entity, rolled: Rolled) -> MainQuestId 
     id
 }
 
-/// Official `tryFailAndRemoveRandomParentQuest`: live steps fail, then the steps and parent go.
+/// Live steps fail, then the steps and parent go.
 pub fn fail_and_remove(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(steps) = steps_of(world, player, main) else {
         return;
     };
+
     let book = world.get::<QuestBook>(player);
     let unfinished = |quest: &QuestId| {
         book.and_then(|book| book.quest(*quest))
@@ -196,17 +206,21 @@ pub fn fail_and_remove(world: &mut World, player: Entity, main: MainQuestId) {
         ops.push(QuestOp::Remove {
             quest,
             tell: Tell::Client,
-            kind: crate::ops::RemoveKind::ParentEnded,
+            kind: RemoveKind::ParentEnded,
         });
     }
+
     ops.push(QuestOp::RemoveParent { main });
     push_all(world, player, ops);
 }
 
-/// The parent's steps by run-time id, template row order; `None` for a parent not rolled here.
+/// The parent's steps by run-time id, template row order.
+///
+/// `None` for a parent not rolled here.
 pub(crate) fn steps_of(world: &World, player: Entity, main: MainQuestId) -> Option<Vec<QuestId>> {
     let random = world.get::<RandomQuests>(player)?;
     let rolled = random.parents.get(&main)?;
+
     Some(rolled.info.quest_ids.values().copied().collect())
 }
 
@@ -215,6 +229,7 @@ pub(crate) fn steps_with(world: &World, player: Entity, quest: QuestId) -> Vec<Q
     let Some(random) = world.get::<RandomQuests>(player) else {
         return Vec::new();
     };
+
     let holds = |rolled: &&Rolled| rolled.info.quest_ids.values().any(|step| *step == quest);
     let rolled = random.parents.values().find(holds);
 
@@ -228,7 +243,7 @@ pub(crate) fn info_of(world: &World, player: Entity, main: MainQuestId) -> Optio
     random.parents.get(&main).map(|rolled| &rolled.info)
 }
 
-/// Official `findQuestConfigId`: a random step's template row id, else the quest's own.
+/// A random step's template row id, else the quest's own.
 pub(crate) fn config_id(world: &World, player: Entity, quest: QuestId) -> QuestId {
     if !is_random_quest(quest) {
         return quest;
@@ -245,7 +260,9 @@ pub(crate) fn config_id(world: &World, player: Entity, quest: QuestId) -> QuestI
     config.map_or(quest, |(config, _)| *config)
 }
 
-/// A random step's NPC lists; `None` for a fixed quest or one whose parent is gone.
+/// A random step's NPC lists.
+///
+/// `None` for a fixed quest or one whose parent is gone.
 pub(crate) fn step_npcs(world: &World, player: Entity, quest: QuestId) -> Option<StepNpcs> {
     let random = world.get::<RandomQuests>(player)?;
     let mut parents = random.parents.values();
@@ -253,7 +270,7 @@ pub(crate) fn step_npcs(world: &World, player: Entity, quest: QuestId) -> Option
     parents.find_map(|rolled| rolled.npcs.get(&quest).cloned())
 }
 
-/// Official `exclusive_npc_quest_map_` and `shared_npc_quest_map_`: live random steps naming it.
+/// Live random steps naming it.
 pub(crate) fn steps_naming(world: &World, player: Entity, npc: NpcId) -> Vec<QuestId> {
     let Some(random) = world.get::<RandomQuests>(player) else {
         return Vec::new();
@@ -273,7 +290,7 @@ pub(crate) fn forget(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
-/// Official `findPlayerQuestExcelConfig`: a random step's built row, else the table's.
+/// A random step's built row, else the table's.
 pub fn sub_row<'a>(
     world: &World,
     player: Entity,
@@ -293,7 +310,7 @@ pub fn sub_row<'a>(
     row.cloned().map(Cow::Owned)
 }
 
-/// Official `findPlayerParentQuestExcelConfig`.
+/// The parent's row: from the tables, or the rolled copy for a random parent.
 pub(crate) fn main_row<'a>(
     world: &World,
     player: Entity,
@@ -317,12 +334,13 @@ fn take_random(world: &mut World, player: Entity) -> RandomQuests {
         .unwrap_or_default()
 }
 
-/// Official `generateRandomParentQuestId` and `generateRandomQuestId`; wraps back to the floor.
+/// Wraps back to the floor.
 fn next_id(last: &mut u32, last_fixed: u32) -> u32 {
     if *last <= last_fixed || *last == u32::MAX {
         *last = last_fixed + 1;
     }
     *last += 1;
+
     *last
 }
 
@@ -331,7 +349,7 @@ pub(crate) fn plane_distance(from: Vec3, to: Vec3) -> f32 {
     (dx * dx + dz * dz).sqrt()
 }
 
-/// Official `weightSelectOne`: `None` when every weight is 0.
+/// `None` when every weight is 0.
 fn pick<'a, T>(
     items: &'a [T],
     weight: impl Fn(&T) -> u32,
@@ -353,7 +371,7 @@ fn pick<'a, T>(
     None
 }
 
-/// Official `generateRandomSampleMap`: per elem, one weighted sample row the filters pass.
+/// Per elem, one weighted sample row the filters pass.
 pub(crate) fn roll_factors(
     quests: &QuestTables,
     template: &RandomTemplateRow,
@@ -366,7 +384,7 @@ pub(crate) fn roll_factors(
         .iter()
         .filter(|filter| filter.filter_type != RandomQuestFilterType::None)
         .collect();
-    let or = entrance.filter_logic_type == open_shen_resources::LogicType::Or;
+    let or = entrance.filter_logic_type == LogicType::Or;
 
     let mut factors = Vec::new();
     for elem in &template.elem_list {
@@ -375,6 +393,7 @@ pub(crate) fn roll_factors(
             debug!("elem pool {} has no rows", elem.pool_id);
             return None;
         }
+
         let valid: Vec<&RandomElemRow> = pool
             .into_iter()
             .filter(|row| sample_valid(&filters, or, row, facts))
@@ -404,7 +423,7 @@ fn sample_valid(
     valid
 }
 
-/// Official `isFactorValid`: a row without the filter's placeholder passes it.
+/// A row without the filter's placeholder passes it.
 fn factor_valid(filter: &RandomQuestFilter, row: &RandomElemRow, facts: &FilterFacts) -> bool {
     row.sample_list
         .iter()
@@ -415,14 +434,16 @@ fn factor_valid(filter: &RandomQuestFilter, row: &RandomElemRow, facts: &FilterF
 fn value_valid(filter: &RandomQuestFilter, value: &str, facts: &FilterFacts) -> bool {
     match filter.filter_type {
         RandomQuestFilterType::PlayerPosRing => in_ring(&filter.filter_param_list, value, facts),
-        // Official also refuses an NPC another quest holds; no quest here records one.
+        // An NPC another quest holds is not refused; no quest here records one.
         RandomQuestFilterType::Npc => value.parse::<u32>().is_ok(),
         RandomQuestFilterType::PlayerLevel => level_in(value, facts.level),
         RandomQuestFilterType::None => true,
     }
 }
 
-/// Official ring filter; without both bounds its max is -1, so nothing passes.
+/// Whether the point lies in the ring the params give.
+///
+/// Without both bounds its max is -1, so nothing passes.
 fn in_ring(params: &[u32], point: &str, facts: &FilterFacts) -> bool {
     let (min, max) = match params {
         [min, max, ..] => (*min as f32, *max as f32),
@@ -431,12 +452,13 @@ fn in_ring(params: &[u32], point: &str, facts: &FilterFacts) -> bool {
     (facts.point_distance)(point).is_some_and(|distance| min <= distance && distance <= max)
 }
 
-/// `"low,high"`; one value or none makes both 0, as official.
+/// Whether `level` is in `"low,high"`, one value or none making both 0.
 fn level_in(value: &str, level: u32) -> bool {
     let bounds: Result<Vec<u32>, _> = value.split(',').map(str::parse).collect();
     let Ok(bounds) = bounds else {
         return false;
     };
+
     let (low, high) = match bounds[..] {
         [low, high, ..] => (low, high),
         _ => (0, 0),
@@ -445,7 +467,7 @@ fn level_in(value: &str, level: u32) -> bool {
     low <= level && level <= high
 }
 
-/// Official `generateElemContentMap`: every placeholder of each elem from its rolled sample row.
+/// Every placeholder of each elem from its rolled sample row.
 pub(crate) fn elem_contents(
     quests: &QuestTables,
     template: &RandomTemplateRow,
@@ -467,16 +489,17 @@ pub(crate) fn elem_contents(
     Some(contents)
 }
 
-/// Official `replaceElemContent`: every placeholder replaced, in name order.
+/// Every placeholder replaced, in name order.
 pub(crate) fn substitute(text: &str, contents: &BTreeMap<Box<str>, Box<str>>) -> String {
     let mut out = text.to_owned();
     for (name, content) in contents {
         out = out.replace(&**name, content);
     }
+
     out
 }
 
-/// Official `strToNum`: empty text is 0, anything else must parse whole.
+/// Empty text is 0, anything else must parse whole.
 fn number(text: &str) -> Option<i64> {
     if text.is_empty() {
         return Some(0);
@@ -484,7 +507,9 @@ fn number(text: &str) -> Option<i64> {
     text.parse::<i32>().ok().map(i64::from)
 }
 
-/// The rows official `ParentQuestRandomInfo::init` builds; `None` when a param stays unparsable.
+/// Builds the rows of a random parent.
+///
+/// `None` when a param stays unparsable.
 fn build(
     quests: &QuestTables,
     id: MainQuestId,
@@ -493,10 +518,7 @@ fn build(
     contents: &BTreeMap<Box<str>, Box<str>>,
 ) -> Option<Rolled> {
     let template = quests.random_mains.get(info.template_id)?;
-    let main = MainQuestRow {
-        id,
-        ..template.clone()
-    };
+    let main = MainQuestRow { id, ..template.clone() };
 
     let mut subs = BTreeMap::new();
     let mut npcs = BTreeMap::new();
@@ -506,16 +528,12 @@ fn build(
         subs.insert(row.id, row);
     }
 
-    Some(Rolled {
-        id,
-        info,
-        main,
-        subs,
-        npcs,
-    })
+    Some(Rolled { id, info, main, subs, npcs })
 }
 
-/// Official `initChildQuestConfig`'s NPC lists; `None` when either keeps a piece that is no id.
+/// The NPC lists of a step.
+///
+/// `None` when either keeps a piece that is no id.
 pub(crate) fn step_npcs_of(
     step: &RandomQuestRow,
     contents: &BTreeMap<Box<str>, Box<str>>,
@@ -528,7 +546,7 @@ pub(crate) fn step_npcs_of(
     })
 }
 
-/// Official `initChildQuestConfig` for one step: quest state params move to run-time ids.
+/// Builds one step: quest state params move to run-time ids.
 pub(crate) fn build_step(
     step: &RandomQuestRow,
     parent: MainQuestId,
@@ -539,6 +557,7 @@ pub(crate) fn build_step(
         let config = QuestId(u32::try_from(config).ok()?);
         ids.get(&config).map(|quest| i64::from(quest.0))
     };
+
     let conds = step
         .accept_cond
         .iter()
@@ -550,6 +569,7 @@ pub(crate) fn build_step(
         begin_exec: build_execs(&step.begin_exec, contents, &runtime)?,
         source: OverlaySource::Official,
     };
+
     let contents_of = |list: &[RandomQuestContent]| {
         list.iter()
             .map(|content| build_content(content, contents, &runtime))
@@ -582,6 +602,7 @@ fn build_cond(
 ) -> Option<QuestCond> {
     let state = [QuestCondType::StateEqual, QuestCondType::StateNotEqual];
     let maps_quest = cond.kind.known().is_some_and(|kind| state.contains(&kind));
+
     Some(QuestCond {
         kind: cond.kind.clone(),
         params: params(&cond.params, contents, maps_quest, runtime)?,
@@ -603,6 +624,7 @@ fn build_content(
         .known()
         .is_some_and(|kind| state.contains(&kind));
     let count = substitute(&content.count, contents);
+
     Some(QuestContent {
         kind: content.kind.clone(),
         params: params(&content.params, contents, maps_quest, runtime)?,
@@ -615,7 +637,9 @@ fn build_content(
     })
 }
 
-/// Each param substituted and parsed; the first moves to its run-time id when `maps_quest`.
+/// Each param substituted and parsed.
+///
+/// The first moves to its run-time id when `maps_quest`.
 fn params(
     texts: &[Box<str>],
     contents: &BTreeMap<Box<str>, Box<str>>,
@@ -630,13 +654,14 @@ fn params(
         } else {
             value
         };
+
         params.push(mapped);
     }
 
     Some(params)
 }
 
-/// Official `initExecVecParam`: `ROLLBACK_QUEST` steps move to run-time ids, 0 for a stranger.
+/// `ROLLBACK_QUEST` steps move to run-time ids, 0 for a stranger.
 fn build_execs(
     execs: &[QuestExec],
     contents: &BTreeMap<Box<str>, Box<str>>,
@@ -653,18 +678,18 @@ fn build_execs(
                 params.push(text.into());
                 continue;
             }
+
             let id = text.parse::<u32>().ok()?;
             let id = if id == 0 {
                 0
             } else {
                 runtime(i64::from(id)).unwrap_or(0)
             };
+
             params.push(id.to_string().into());
         }
-        built.push(QuestExec {
-            kind: exec.kind.clone(),
-            params,
-        });
+
+        built.push(QuestExec { kind: exec.kind.clone(), params });
     }
 
     Some(built)
@@ -679,10 +704,13 @@ mod tests {
     use open_shen_types::SceneId;
 
     use super::*;
-    use crate::scripts::{NpcScript, ParentQuestScript, QuestScript, QuestScripts, ScriptPoint};
-    use crate::testing::{
-        Harness, PLACED, RANDOM_ENTRANCE, RANDOM_FIRST, RANDOM_NPC, RANDOM_SAMPLE, RANDOM_SECOND,
-        RANDOM_TEMPLATE, RANDOM_VAR, of, test_tables,
+    use crate::{
+        scripts::{NpcScript, ParentQuestScript, QuestScript, QuestScripts, ScriptPoint},
+        state::ParentQuestState,
+        testing::{
+            Harness, PLACED, RANDOM_ENTRANCE, RANDOM_FIRST, RANDOM_NPC, RANDOM_SAMPLE,
+            RANDOM_SECOND, RANDOM_TEMPLATE, RANDOM_VAR, of, test_tables,
+        },
     };
 
     const PARENT: MainQuestId = MainQuestId(100_001);
@@ -695,10 +723,7 @@ mod tests {
             Some(_) => &|_| Some(30.0),
             None => &|_| None,
         };
-        FilterFacts {
-            level,
-            point_distance,
-        }
+        FilterFacts { level, point_distance }
     }
 
     fn filter(
@@ -716,23 +741,16 @@ mod tests {
     fn sample_row(id: u32, samples: &[(&str, &str)]) -> RandomElemRow {
         let sample_list = samples
             .iter()
-            .map(|&(kind, content)| QuestElemSample {
-                kind: kind.into(),
-                content: content.into(),
-            })
+            .map(|&(kind, content)| QuestElemSample { kind: kind.into(), content: content.into() })
             .collect();
-        RandomElemRow {
-            id,
-            pool_id: 1,
-            weight: 1,
-            sample_list,
-        }
+        RandomElemRow { id, pool_id: 1, weight: 1, sample_list }
     }
 
     fn rolled(harness: &mut Harness) -> MainQuestId {
         let rolled = roll(&mut harness.world, harness.player, RANDOM_ENTRANCE).unwrap();
         let id = accept(&mut harness.world, harness.player, rolled);
         harness.settle();
+
         id
     }
 
@@ -855,6 +873,7 @@ mod tests {
             }],
             ..step
         };
+
         assert!(build_step(&unfilled, PARENT, &ids, &contents).is_none());
     }
 
@@ -903,7 +922,7 @@ mod tests {
         harness.push(QuestOp::Finish { quest: SECOND });
 
         let state = harness.book().parent(parent).map(|parent| parent.state);
-        assert_eq!(state, Some(crate::state::ParentQuestState::Finished));
+        assert_eq!(state, Some(ParentQuestState::Finished));
     }
 
     fn place_random_npc(harness: &mut Harness) {
@@ -916,14 +935,13 @@ mod tests {
                 placed: None,
             },
         };
-        let script = QuestScript {
-            npcs: vec![npc],
-            ..QuestScript::default()
-        };
+
+        let script = QuestScript { npcs: vec![npc], ..QuestScript::default() };
         let parent = ParentQuestScript {
             quest: BTreeMap::from([(RANDOM_FIRST, script.clone()), (RANDOM_SECOND, script)]),
             ..ParentQuestScript::default()
         };
+
         let parents = HashMap::from([(RANDOM_TEMPLATE, parent)]);
         let (scripts, _) = QuestScripts::resolve(parents, |_, _| Some(PLACED));
         harness.world.insert_resource(scripts);

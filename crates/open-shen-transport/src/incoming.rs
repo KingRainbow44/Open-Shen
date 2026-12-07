@@ -43,7 +43,9 @@ pub struct Request<Q, R> {
     responder: Responder<R>,
 }
 
-/// Replies at most once; dropping it unanswered logs a warn and the caller times out.
+/// Replies at most once.
+///
+/// Dropping it unanswered logs a warn and the caller times out.
 pub struct Responder<R> {
     backend: Backend,
     to: Option<ReplyTo>,
@@ -97,10 +99,7 @@ fn decode_message<M: Message>(payload: &Bytes) -> Result<(Header, M), BodyError>
     let (header, body) = decode_header(payload)?;
     match M::decode(&body) {
         Ok(message) => Ok((header, message)),
-        Err(source) => Err(BodyError::Body {
-            context: header.context,
-            source,
-        }),
+        Err(source) => Err(BodyError::Body { context: header.context, source }),
     }
 }
 
@@ -114,11 +113,7 @@ fn warn_undecodable(subject: &Subject, error: &BodyError) {
 
 impl<M: Message> Subscription<M> {
     pub(crate) fn new(raw: RawSubscription, subject: Subject) -> Self {
-        Self {
-            raw,
-            subject,
-            _m: PhantomData,
-        }
+        Self { raw, subject, _m: PhantomData }
     }
 
     /// Skips bodies that fail to decode, with a power-of-two throttled warn naming the subject.
@@ -129,11 +124,7 @@ impl<M: Message> Subscription<M> {
                 Ok((header, message)) => {
                     metrics::received(&self.subject);
                     let (sender, context) = (header.sender, header.context);
-                    return Some(Incoming {
-                        message,
-                        sender,
-                        context,
-                    });
+                    return Some(Incoming { message, sender, context });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);
@@ -169,12 +160,7 @@ impl<Q: Message, R: Message> Service<Q, R> {
                     metrics::received(&self.subject);
                     let responder = self.responder(raw.reply, &header.context);
                     let (sender, context) = (header.sender, header.context);
-                    return Some(Request {
-                        message,
-                        sender,
-                        context,
-                        responder,
-                    });
+                    return Some(Request { message, sender, context, responder });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);
@@ -183,6 +169,7 @@ impl<Q: Message, R: Message> Service<Q, R> {
                         BodyError::Envelope(_) => Context::default(),
                         BodyError::Body { context, .. } => context.clone(),
                     };
+
                     let responder = self.responder(raw.reply, &context);
                     let answered = responder
                         .fail(FailStatus::BadRequest, &error.to_string())
@@ -229,15 +216,18 @@ impl<R: Message> Responder<R> {
             );
             return Ok(());
         };
+
         let payload = encode_payload(&self.header, response);
         self.backend.check_size(&self.subject, &payload)?;
         let sent = self.backend.reply(&to, payload).await;
+
         sent.map_err(|error| error.on(&self.subject, Duration::ZERO))
     }
 
     pub async fn fail(mut self, status: FailStatus, error: &str) -> Result<(), BrokerError> {
         self.header.status = status.reply_status();
         self.header.error = error.to_owned();
+
         self.reply(&R::default()).await
     }
 }

@@ -1,4 +1,4 @@
-//! 054's `IS_WEATHER_LOCKED` prop of the world owner mirrored onto 039's world weather lock.
+//! The world owner's `IS_WEATHER_LOCKED` prop mirrored onto the world weather lock.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -13,21 +13,18 @@ pub(super) fn register(r: &mut Registrar) {
 }
 
 fn prop_changed(world: &mut World, event: &PlayerEvent) {
-    if let PlayerEventKind::PropChanged {
-        prop: PlayerProp::IsWeatherLocked,
-        ..
-    } = event.kind
-    {
+    if let PlayerEventKind::PropChanged { prop: PlayerProp::IsWeatherLocked, .. } = event.kind {
         follow_prop(world, event.player);
     }
 }
 
-/// Official reads the scene owner's prop alone, so a guest's never touches the host's weather.
+/// Only the world owner's prop counts, so a guest's never touches the host's weather.
 fn follow_prop(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return;
     }
+
     let lock = match prop(world, player, PlayerProp::IsWeatherLocked) {
         0 => WeatherLock::Free,
         _ => WeatherLock::Locked,
@@ -70,6 +67,7 @@ mod tests {
                 data: Arc::new(fixture_pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let parts = registry.new_world(&init, &|_| {});
             let mut world = parts.world;
             let player = registry
@@ -82,12 +80,7 @@ mod tests {
                 .unwrap();
             world.entity_mut(player).insert(OwnedWorld::default());
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn set_lock_prop(&mut self, value: i64) {
@@ -131,6 +124,7 @@ mod tests {
             weather_lock: WeatherLock::Locked,
             ..OwnedWorld::default()
         };
+
         owner.world.entity_mut(owner.player).insert(stale);
 
         let registry = owner.registry.clone();

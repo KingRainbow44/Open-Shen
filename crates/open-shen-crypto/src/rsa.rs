@@ -18,7 +18,7 @@ use crate::mt64::{ClientSeed, ServerSeed, SessionSeed};
 const PKCS1_OVERHEAD: usize = 11;
 /// The first index the PKCS#1 v1.5 separator may sit at: two header bytes, eight of padding.
 const MIN_PADDING_END: usize = 10;
-/// The official gate's limit on the decoded `client_rand_key`.
+/// The limit on the decoded `client_rand_key`.
 const MAX_RAND_KEY_LEN: usize = 512;
 /// The patched client stores the server key in a fixed 2048-bit slot.
 const SERVER_KEY_BITS: usize = 2048;
@@ -46,7 +46,9 @@ pub struct SeedExchange {
     pub sign: String,
 }
 
-/// How `exchange_seed` reads `client_rand_key`; `Strict` is stricter than the official gate.
+/// How `exchange_seed` reads `client_rand_key`.
+///
+/// `Strict` refuses keys the original gate accepts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SeedRules {
     #[default]
@@ -75,6 +77,7 @@ impl RsaKeys {
             (_, der) if der.is_file() => der,
             _ => return Err(CryptoError::MissingServerKey(dir.to_owned())),
         };
+
         let server = read_private(&server_path)?;
         let bits = server.n().bit_width() as usize;
         if bits != SERVER_KEY_BITS || *server.e_bytes() != SERVER_KEY_EXPONENT {
@@ -82,10 +85,13 @@ impl RsaKeys {
         }
 
         let clients = load_clients(&dir.join("client"))?;
+
         Ok(Self { server, clients })
     }
 
-    /// Skips `load`'s RSA-2048 check; `sign_server` panics on a key too small for SHA-256.
+    /// Skips `load`'s RSA-2048 check.
+    ///
+    /// `sign_server` panics on a key too small for SHA-256.
     pub fn from_parts(server: PrivateKey, clients: BTreeMap<KeyId, PublicKey>) -> Self {
         Self { server, clients }
     }
@@ -120,9 +126,11 @@ impl RsaKeys {
         if ciphertext.len() > MAX_RAND_KEY_LEN {
             return Err(CryptoError::RandKeyTooLong(ciphertext.len()));
         }
+
         let client = decrypt_client_seed(&self.server, &ciphertext, rules)?;
 
         let wire = server.0.to_be_bytes();
+
         Ok(SeedExchange {
             session: SessionSeed::combine(client, server),
             server_rand_key: STANDARD.encode(public.pkcs1v15_encrypt(&wire)?),
@@ -151,7 +159,9 @@ impl RsaKeys {
     }
 }
 
-/// Checks a `sign_server` signature; any failure is `false`.
+/// Checks a `sign_server` signature.
+///
+/// Any failure is `false`.
 pub fn verify_server(key: &PublicKey, data: &[u8], sig: &[u8]) -> bool {
     key.pkcs1v15_verify::<Sha256>(data, sig).is_ok()
 }
@@ -175,7 +185,7 @@ impl PasswordKey {
     }
 }
 
-/// The official gate decrypts every block into a zeroed buffer and reads 8 bytes from its start.
+/// Every block is decrypted into a zeroed buffer and 8 bytes are read from its start.
 fn decrypt_client_seed(
     key: &PrivateKey,
     ciphertext: &[u8],
@@ -187,9 +197,11 @@ fn decrypt_client_seed(
         }
         SeedRules::Strict => ciphertext.len() == key.size(),
     };
+
     if !whole_blocks {
         return Err(rsa::Error::Decryption.into());
     }
+
     let mut blocks = ciphertext.chunks_exact(key.size());
     let first = decrypt_explicit(key, blocks.next().expect("ciphertext is not empty"))?;
     for block in blocks {
@@ -200,22 +212,25 @@ fn decrypt_client_seed(
     if rules == SeedRules::Strict && first.len() < seed.len() {
         return Err(CryptoError::SeedTooShort(first.len()));
     }
+
     let len = first.len().min(seed.len());
     seed[..len].copy_from_slice(&first[..len]);
+
     Ok(ClientSeed(u64::from_be_bytes(seed)))
 }
 
-/// PKCS#1 v1.5 that fails on bad padding; rsa 0.10's own decrypt returns junk instead.
+/// PKCS#1 v1.5 that fails on bad padding, which `rsa` 0.10's own decrypt does not.
 fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa::Error> {
     let len = key.size();
     if ciphertext.len() != len {
         return Err(rsa::Error::Decryption);
     }
-    let c = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
+
+    let cipher_int = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
         .map_err(|_| rsa::Error::Decryption)?;
-    let m = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &c)?.to_be_bytes();
+    let plain = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &cipher_int)?.to_be_bytes();
     // `to_be_bytes` is limb-sized, so it can run longer than the modulus.
-    let em = &m[m.len() - len..];
+    let em = &plain[plain.len() - len..];
 
     // EM = 0x00 || 0x02 || PS (8+ nonzero bytes) || 0x00 || M
     let separator = em.iter().skip(2).position(|&byte| byte == 0).map(|i| i + 2);
@@ -232,15 +247,13 @@ fn encrypt_chunked(public: &PublicKey, content: &[u8]) -> Result<Vec<u8>, Crypto
     for chunk in content.chunks(public.size() - PKCS1_OVERHEAD) {
         ciphertext.extend(public.pkcs1v15_encrypt(chunk)?);
     }
+
     Ok(ciphertext)
 }
 
 /// Every `client/` file must be `<decimal u32>.pem` or `.der`, so a typo fails at startup.
 fn load_clients(dir: &Path) -> Result<BTreeMap<KeyId, PublicKey>, CryptoError> {
-    let io_error = |source| CryptoError::KeyIo {
-        path: dir.to_owned(),
-        source,
-    };
+    let io_error = |source| CryptoError::KeyIo { path: dir.to_owned(), source };
     let mut clients = BTreeMap::new();
     for entry in fs::read_dir(dir).map_err(io_error)? {
         let path = entry.map_err(io_error)?.path();
@@ -249,6 +262,7 @@ fn load_clients(dir: &Path) -> Result<BTreeMap<KeyId, PublicKey>, CryptoError> {
             return Err(CryptoError::DuplicateKeyId(key));
         }
     }
+
     Ok(clients)
 }
 
@@ -256,19 +270,19 @@ fn client_key_id(path: &Path) -> Option<KeyId> {
     if !path.is_file() || !matches!(path.extension()?.to_str()?, "pem" | "der") {
         return None;
     }
+
     let stem = path.file_stem()?.to_str()?;
     if !stem.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     stem.parse().ok().map(KeyId)
 }
 
 fn read_private(path: &Path) -> Result<PrivateKey, CryptoError> {
     match read_key(path)? {
         KeyFile::Private(key) => Ok(key),
-        KeyFile::Public(_) => Err(CryptoError::KeyFormat {
-            path: path.to_owned(),
-        }),
+        KeyFile::Public(_) => Err(CryptoError::KeyFormat { path: path.to_owned() }),
     }
 }
 
@@ -281,18 +295,15 @@ fn read_public(path: &Path) -> Result<PublicKey, CryptoError> {
 }
 
 fn read_key(path: &Path) -> Result<KeyFile, CryptoError> {
-    let bytes = fs::read(path).map_err(|source| CryptoError::KeyIo {
-        path: path.to_owned(),
-        source,
-    })?;
+    let bytes =
+        fs::read(path).map_err(|source| CryptoError::KeyIo { path: path.to_owned(), source })?;
     let key = if bytes.starts_with(PEM_PREFIX) {
         std::str::from_utf8(&bytes).ok().and_then(parse_pem)
     } else {
         parse_der(&bytes)
     };
-    key.ok_or_else(|| CryptoError::KeyFormat {
-        path: path.to_owned(),
-    })
+
+    key.ok_or_else(|| CryptoError::KeyFormat { path: path.to_owned() })
 }
 
 fn parse_pem(pem: &str) -> Option<KeyFile> {
@@ -353,6 +364,7 @@ mod tests {
         for chunk in ciphertext.chunks(key.size()) {
             plain.extend(key.pkcs1v15_decrypt(chunk).expect("chunk decrypts"));
         }
+
         plain
     }
 
@@ -371,7 +383,9 @@ mod tests {
                     .expect("scratch dir is writable");
                 fs::copy(test_key(from), to).expect("test key copies");
             }
+
             fs::create_dir_all(&dir).expect("scratch dir is writable");
+
             Self(dir)
         }
     }
@@ -604,9 +618,13 @@ mod tests {
 
     /// Raw RSA over a hand-built `EM`, so the test picks the padding.
     fn raw_rand_key(public: &PublicKey, em: &[u8]) -> String {
-        let m = BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
-        let c = rsa_encrypt(public, &m).expect("raw encrypt").to_be_bytes();
-        STANDARD.encode(&c[c.len() - public.size()..])
+        let message =
+            BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
+        let raw = rsa_encrypt(public, &message)
+            .expect("raw encrypt")
+            .to_be_bytes();
+
+        STANDARD.encode(&raw[raw.len() - public.size()..])
     }
 
     fn encoded_message(head: &[u8], padding_len: usize, message: &[u8]) -> Vec<u8> {
@@ -615,6 +633,7 @@ mod tests {
         em.push(0);
         em.extend(message);
         em.resize(SERVER_LEN, 0x55);
+
         em
     }
 
@@ -703,6 +722,7 @@ mod tests {
             let path = test_key(&format!("formats/{name}"));
             assert!(read_private(&path).expect(name) == server, "{name}");
         }
+
         for name in [
             "spki.pem",
             "spki.der",
@@ -779,6 +799,7 @@ mod tests {
                 Err(CryptoError::ServerKeyShape { bits }) => bits,
                 _ => panic!("{from} loaded as a server key"),
             };
+
             assert_eq!(bits, expected_bits, "{from}");
         }
     }

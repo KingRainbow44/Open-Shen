@@ -36,7 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, login);
 }
 
-/// Official `current_gallery_wtr_`: the arena gallery the player last started.
+/// The arena gallery the player last started.
 #[derive(Component, Clone, Copy, Debug)]
 struct ArenaGallery(Entity);
 
@@ -87,7 +87,7 @@ fn check_arena_challenge_level(
     }
 }
 
-/// Official `onStartArenaChallengeLevelReq`, sent once the readiness check passed.
+/// Starts a level from the 7.2 arena page, which sends this once the readiness check passed.
 fn enter_arena_challenge_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -97,6 +97,7 @@ fn enter_arena_challenge_level(
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
     };
+
     let entered = check_start(world, ctx, level).and_then(|start| {
         let data = world.resource::<GameData>().0.clone();
         let center = preview_center(&data, start.schedule)?;
@@ -113,7 +114,7 @@ fn enter_arena_challenge_level(
     }
 }
 
-/// Official 3.4 `onStartArenaChallengeLevelReq`: the selector gadget comes with the request.
+/// Starts a level for the 3.4 client, whose request carries the selector gadget.
 fn start_arena_challenge_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -123,12 +124,14 @@ fn start_arena_challenge_level(
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
     };
+
     let opening = opening_arena(world, ctx.player).is_ok();
     let started = check_start(world, ctx, level).and_then(|start| {
         let gadget = gadget_by_id(world, start.scene, EntityId::from_raw(req.gadget_entity_id));
         let gadget = gadget.ok_or(Retcode::ENTITY_NOT_EXIST)?;
         enter(world, ctx, level, start, gadget)
     });
+
     if !opening {
         return StartArenaChallengeLevelRsp {
             retcode: retcode_of(ctx, started),
@@ -155,10 +158,11 @@ fn retcode_of(ctx: &HandlerCtx, result: Result<(), Retcode>) -> i32 {
     }
 }
 
-/// Official `startArenaChallengeLevel`'s checks before the gadget, in its order.
+/// The checks that run before the gadget lookup, in this order.
 fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<ArenaStart, Retcode> {
     let opening = opening_arena(world, ctx.player)?;
     let (_, schedule) = opening;
+
     let state = world.resource::<WorldState>();
     in_own_single_world(*world.resource::<WorldOwner>(), state.mode, ctx.uid)?;
 
@@ -171,15 +175,10 @@ fn check_start(world: &World, ctx: &HandlerCtx, level: ArenaLevel) -> Result<Are
         return Err(Retcode::ARENA_ACTIVITY_ALREADY_STARTED);
     }
 
-    Ok(ArenaStart {
-        schedule,
-        scene,
-        gallery_id,
-        listener,
-    })
+    Ok(ArenaStart { schedule, scene, gallery_id, listener })
 }
 
-/// Not official: 3.4 raises on the control group, which gallery 5001 lacks; its selector listens.
+/// 3.4 raises on the control group, which gallery 5001 lacks, so its selector's group listens.
 fn difficulty_listener(
     data: &ResourcePack,
     gallery_id: GalleryId,
@@ -191,10 +190,13 @@ fn difficulty_listener(
     }
 
     debug!("arena gallery {gallery_id:?} has no control group, so its selector's group hears it");
+
     Ok(DifficultyListener::SelectorGroup)
 }
 
-/// The 7.2 selector's spot; without one the check refuses as the gadget lookup would.
+/// The 7.2 selector's spot.
+///
+/// Without one the check refuses as the gadget lookup would.
 fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<Vec3, Retcode> {
     let preview = data.activity().arena_challenge_previews.get(schedule.0);
     preview
@@ -202,7 +204,7 @@ fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<V
         .ok_or(Retcode::ENTITY_NOT_EXIST)
 }
 
-/// Official `isInMyPlayerWorld`, false in a home world, then `isInMpMode`.
+/// Only the player's own big world, outside co-op.
 pub(super) fn in_own_single_world(
     owner: WorldOwner,
     mode: WorldMode,
@@ -218,7 +220,7 @@ pub(super) fn in_own_single_world(
     Ok(())
 }
 
-/// The rest of official `startArenaChallengeLevel` once the gadget is found: gallery, event.
+/// Starts the gallery and raises the difficulty event, once the gadget is found.
 fn enter(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -231,6 +233,7 @@ fn enter(
         debug!("arena gallery {:?} not started: {error}", start.gallery_id);
         Retcode::FAIL
     })?;
+
     world.entity_mut(ctx.player).insert(ArenaGallery(gallery));
 
     let evt = ScriptEvent {
@@ -241,6 +244,7 @@ fn enter(
         uid: Some(ctx.uid),
         ..ScriptEvent::default()
     };
+
     match start.listener {
         DifficultyListener::ControlGroup => {
             raise_on_control_group(world, gallery, EventType::SelectDifficulty, evt);
@@ -257,24 +261,26 @@ fn enter(
     Ok(())
 }
 
-/// Official `onChallengeFinishEvent`, success or fail, for a level of the opening arena.
+/// Success or fail, for a level of the opening arena.
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     let key = ArenaChallengeKey {
         scene_id: event.scene_id,
         group_id: event.group_id,
         index: event.index.0,
     };
+
     for uid in &event.uids {
         let Some(player) = world.resource::<PlayerIndex>().get(*uid) else {
             continue;
         };
+
         if ends_opening_level(world, player, key) {
             drop_arena_gallery(world, player);
         }
     }
 }
 
-/// Official `ArenaChallengeActivity::onSettle`.
+/// Settling the arena activity drops the gallery.
 fn activity_settled(world: &mut World, event: &ActivitySettled) {
     if !is_arena(world, event.activity_id) {
         return;
@@ -284,14 +290,14 @@ fn activity_settled(world: &mut World, event: &ActivitySettled) {
     }
 }
 
-/// Official `ArenaChallengeActivity::onLogin` of an opening arena.
+/// Logging into an opening arena drops the gallery left from before.
 fn login(world: &mut World, player: Entity) {
     if opening_arena(world, player).is_ok() {
         drop_arena_gallery(world, player);
     }
 }
 
-/// Official `tryDestroyGalleryOnChallengeFinishOrLogin`; the arena Lua never stops its gallery.
+/// The arena Lua never stops its gallery, so the server stops it.
 fn drop_arena_gallery(world: &mut World, player: Entity) {
     if let Some(ArenaGallery(gallery)) = world.entity_mut(player).take::<ArenaGallery>() {
         stop(world, gallery, StopReason::None, false);
@@ -316,15 +322,11 @@ fn arena_gadget(world: &mut World, scene: Entity, center: Vec3) -> Option<ArenaG
     nearest_within(center, candidates)
 }
 
-/// Official `findEntity<Gadget>`: a group gadget of the scene by its entity id.
+/// A group gadget of the scene by its entity id.
 fn gadget_by_id(world: &World, scene: Entity, id: EntityId) -> Option<ArenaGadget> {
     let entity = world.resource::<EntityIndex>().get(scene, id)?;
     let from = world.get::<FromGroup>(entity)?;
-    let gadget = ArenaGadget {
-        id,
-        config: from.config_id,
-        group: from.group,
-    };
+    let gadget = ArenaGadget { id, config: from.config_id, group: from.group };
 
     (from.kind == MemberKind::Gadget).then_some(gadget)
 }
@@ -354,10 +356,7 @@ mod tests {
 
     #[test]
     fn only_the_requesters_own_big_world_out_of_co_op_starts_a_level() {
-        let owner = |uid, kind| WorldOwner {
-            uid: Uid(uid),
-            kind,
-        };
+        let owner = |uid, kind| WorldOwner { uid: Uid(uid), kind };
         let start = |owned, mode| in_own_single_world(owned, mode, Uid(1));
 
         assert_eq!(start(owner(1, WorldKind::Big), WorldMode::Single), Ok(()));
@@ -374,6 +373,7 @@ mod tests {
             schedule_id,
             center_pos_list,
         };
+
         let previews = vec![
             preview(1, vec![-2188.0, 200.4, -3479.0]),
             preview(2, Vec::new()),
@@ -383,6 +383,7 @@ mod tests {
             arena_challenge_previews: Table::from_rows("previews", previews).unwrap(),
             ..ActivityTables::default()
         });
+
         let center_of = |schedule| preview_center(&data, ActivityScheduleId(schedule));
 
         assert_eq!(center_of(1), Ok(Vec3::new(-2188.0, 200.4, -3479.0)));
@@ -392,11 +393,8 @@ mod tests {
 
     #[test]
     fn a_gallery_without_a_control_group_is_heard_by_its_selectors_group() {
-        let gallery = |id, control_group_id| GalleryRow {
-            id,
-            control_group_id,
-            ..GalleryRow::default()
-        };
+        let gallery =
+            |id, control_group_id| GalleryRow { id, control_group_id, ..GalleryRow::default() };
         let galleries = vec![
             gallery(5001, GroupId(0)),
             gallery(5006, GroupId(133_209_014)),

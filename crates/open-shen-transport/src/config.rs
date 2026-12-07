@@ -17,7 +17,9 @@ pub struct BrokerConfig {
     /// Read by the presence helper, not by the broker.
     #[serde(default = "defaults::heartbeat_interval_ms")]
     pub heartbeat_interval_ms: u64,
-    /// Messages buffered per subscription before new ones are dropped; at least 1.
+    /// Messages buffered per subscription before new ones are dropped.
+    ///
+    /// At least 1.
     #[serde(
         default = "defaults::subscription_capacity",
         deserialize_with = "nonzero"
@@ -72,7 +74,9 @@ pub struct HubConfig {
     pub max_payload_bytes: usize,
 }
 
-/// `unix:<path>` or `tcp:<ip>:<port>`; parsed at config load, not on connect.
+/// A hub address, `unix:<path>` or `tcp:<ip>:<port>`.
+///
+/// Parsed at config load, not on connect.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
 pub enum HubAddress {
@@ -99,10 +103,12 @@ impl FromStr for HubAddress {
                 .map_err(|_| HubAddressError::BadSocketAddr(text.to_owned()))?;
             return Ok(Self::Tcp(address));
         }
+
         #[cfg(unix)]
         if let Some(path) = text.strip_prefix("unix:").filter(|path| !path.is_empty()) {
             return Ok(Self::Unix(path.into()));
         }
+
         Err(HubAddressError::UnknownScheme(text.to_owned()))
     }
 }
@@ -136,6 +142,7 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.token.is_some() && toml.credentials_file.is_some() {
             return Err("broker.nats takes `token` or `credentials_file`, not both");
         }
+
         Ok(Self {
             urls: toml.urls,
             credentials_file: toml.credentials_file,
@@ -178,6 +185,7 @@ pub(crate) fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usiz
     if value == 0 {
         return Err(serde::de::Error::custom("must be at least 1"));
     }
+
     Ok(value)
 }
 
@@ -237,6 +245,7 @@ mod tests {
         let BackendConfig::Hub { hub } = hub.backend else {
             panic!("expected the hub backend");
         };
+
         assert_eq!(
             hub.address,
             HubAddress::Tcp("127.0.0.1:4223".parse().unwrap())
@@ -423,6 +432,7 @@ mod tests {
         let BackendConfig::Hub { hub } = config.backend else {
             panic!("expected the hub backend");
         };
+
         assert!(!hub.serve);
         assert_eq!(hub.secret_file, None);
         assert_eq!(hub.max_payload_bytes, 10_485_760);

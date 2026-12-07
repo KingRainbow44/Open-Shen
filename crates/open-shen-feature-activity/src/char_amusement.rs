@@ -1,4 +1,4 @@
-//! Official `CharAmusementActivity`'s stage records: each stage's best finish time.
+//! Char amusement stage records: each stage's best finish time.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -22,12 +22,15 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::CharAmusement)
 };
 
-/// Official `onMultistagePlayEnd` on a win; a loss only sends the notify 7.2 cannot carry.
+/// A multistage play end on a win.
+///
+/// A loss only sends the notify 7.2 cannot carry.
 pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_time_s: u32) {
     let opening = opening_of_type(world, player, NewActivityType::CharAmusement);
     let Some((activity, _)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stage = data.activity().char_amusement.stages.get(stage_id);
     if !stage.is_some_and(|stage| is_open(stage, day(world, player, activity))) {
@@ -40,6 +43,7 @@ pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_tim
     if *record == 0 || finish_time_s < *record {
         *record = finish_time_s;
     }
+
     write_detail(world, player, activity, &detail);
 
     let kind = WatcherTriggerType::CharAmusementFinishStageId;
@@ -47,7 +51,7 @@ pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_tim
     send_info(world, player, activity);
 }
 
-/// Official `checkGeneralMatch`'s char amusement activity checks: the one param is an open stage.
+/// The char amusement match case: the one param is an open stage.
 pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::CharAmusement);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -64,7 +68,7 @@ pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), 
     Ok(())
 }
 
-/// Official `isOpenByStageId`, from the stage's `dayIndex` as server execs open it (079).
+/// Whether the stage is open, from its `dayIndex` as server execs open it.
 fn is_open(stage: &CharAmusementStageRow, day: u32) -> bool {
     day >= stage.day_index
 }
@@ -74,17 +78,18 @@ fn day(world: &World, player: Entity, activity: ActivityId) -> u32 {
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let schedule = record.map(|record| record.schedule_id);
+
     schedule
         .and_then(|schedule| schedule_day_index(world, schedule))
         .unwrap_or(0)
 }
 
-/// Official `CharAmusementFinishStageWatcher`: `param[0]` the stage.
+/// `param[0]` the stage.
 fn finish_stage_step(config: &WatcherConfig, stage_id: &u32) -> Option<Step> {
     (config.param(0) == Some(*stage_id)).then_some(Step::Add(1))
 }
 
-/// Official `toClient`: every stage row, open from its day, with its record or 0.
+/// Every stage row, open from its day, with its record or 0.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let records = read_detail::<CharAmusementDetailBin>(world, player, activity)?;
     let day = day(world, player, activity);
@@ -99,6 +104,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             .unwrap_or_default(),
         ..CharAmusementStageData::default()
     };
+
     let stage_data_list = data
         .activity()
         .char_amusement
@@ -124,6 +130,7 @@ mod tests {
         let activity = ActivityId(AMUSEMENT);
         let detail =
             read_detail::<CharAmusementDetailBin>(&harness.world, harness.player, activity);
+
         detail.and_then(|detail| detail.finish_times.get(&stage_id).copied())
     }
 
@@ -163,6 +170,7 @@ mod tests {
                 _ => None,
             }
         });
+
         let stages: Vec<(u32, bool, u32)> = detail
             .unwrap()
             .stage_data_list
@@ -207,6 +215,7 @@ mod tests {
         );
         assert_eq!(check(&[LATE_AMUSEMENT_STAGE]), Err(Retcode::FAIL));
         assert_eq!(check(&[404]), Err(Retcode::FAIL));
+
         let refused = check_match(&closed.world, closed.player, &[AMUSEMENT_STAGE]);
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
     }

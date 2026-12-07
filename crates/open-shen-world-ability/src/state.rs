@@ -8,7 +8,9 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 
 use crate::modifier::ModifierKey;
 
-/// How many applied modifiers hold each state; a state is on while its count is above 0.
+/// How many applied modifiers hold each state.
+///
+/// A state is on while its count is above 0.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AbilityStates(BTreeMap<AbilityState, u32>);
 
@@ -23,7 +25,7 @@ impl AbilityStates {
 pub struct TalentParams(pub(crate) BTreeSet<(AbilityHash, AbilityKey)>);
 
 impl TalentParams {
-    /// Official `ByUnlockTalentParam`, asked of the caster's top owner avatar.
+    /// Asked of the caster's top owner avatar.
     pub fn has(&self, ability: AbilityHash, param: AbilityKey) -> bool {
         self.0.contains(&(ability, param))
     }
@@ -35,7 +37,9 @@ pub enum StateChange {
     Removed,
 }
 
-/// Emitted when a state's count leaves or returns to 0 (047 reads `ElementFrozen`).
+/// Emitted when a state's count leaves or returns to 0.
+///
+/// `ElementFrozen` is read from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityStateChanged {
     pub entity: Entity,
@@ -45,7 +49,7 @@ pub struct AbilityStateChanged {
 
 impl Event for AbilityStateChanged {}
 
-/// Official `state_first_source_entity_id_map_` and `state_start_player_time_ms_map_`.
+/// Who first gave a holder each state, and when it started in player time.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct StateSources(BTreeMap<AbilityState, StateSource>);
 
@@ -56,13 +60,15 @@ struct StateSource {
     start: Option<(Uid, u64)>,
 }
 
-/// Which holders official times a state on; the game installs its non-animal monster test.
+/// Which holders a state is timed on.
+///
+/// The game installs its non-animal monster test.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct StateTimerHooks {
     pub timed: Option<fn(&World, Entity) -> bool>,
 }
 
-/// Official `triggerAbilityStatePassTime`'s input, for the player who started a timed state.
+/// For the player who started a timed state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityStatePassed {
     pub uid: Uid,
@@ -72,14 +78,15 @@ pub struct AbilityStatePassed {
 
 impl Event for AbilityStatePassed {}
 
-/// Official `findAbilityStateFirstSource`: who first gave `holder` the state, in its scene.
+/// Who first gave `holder` the state, in its scene.
 pub fn first_source(world: &World, holder: Entity, state: AbilityState) -> Option<Entity> {
     let first = world.get::<StateSources>(holder)?.0.get(&state)?.first;
     let scene = world.get::<InScene>(holder)?.scene;
+
     entity_by_id(world, scene, first)
 }
 
-/// `apply_entity_id` 0 is the holder, as official's `real_apply_entity_id`.
+/// `apply_entity_id` 0 is the holder.
 pub(crate) fn push_state(
     world: &mut World,
     entity: Entity,
@@ -95,11 +102,7 @@ pub(crate) fn push_state(
         record_source(world, entity, state, apply_entity_id);
         emit(
             world,
-            AbilityStateChanged {
-                entity,
-                state,
-                change: StateChange::Added,
-            },
+            AbilityStateChanged { entity, state, change: StateChange::Added },
         );
     }
 }
@@ -108,23 +111,22 @@ pub(crate) fn pop_state(world: &mut World, entity: Entity, state: AbilityState) 
     let Some(mut states) = world.get_mut::<AbilityStates>(entity) else {
         return;
     };
+
     let Some(count) = states.0.get_mut(&state) else {
         return;
     };
+
     *count -= 1;
     if *count > 0 {
         return;
     }
+
     states.0.remove(&state);
     set_guard(world, entity, state, false);
     report_pass_time(world, entity, state);
     emit(
         world,
-        AbilityStateChanged {
-            entity,
-            state,
-            change: StateChange::Removed,
-        },
+        AbilityStateChanged { entity, state, change: StateChange::Removed },
     );
 }
 
@@ -132,10 +134,12 @@ fn record_source(world: &mut World, holder: Entity, state: AbilityState, apply_e
     let Some(in_scene) = world.get::<InScene>(holder).copied() else {
         return;
     };
+
     let first = match apply_entity_id {
         0 => in_scene.id,
         raw => EntityId::from_raw(raw),
     };
+
     let timed = world
         .get_resource::<StateTimerHooks>()
         .and_then(|hooks| hooks.timed)
@@ -150,7 +154,7 @@ fn record_source(world: &mut World, holder: Entity, state: AbilityState, apply_e
     sources.0.insert(state, StateSource { first, start });
 }
 
-/// Official `removeAbilityState` at 0: a start at or past now passes 0 ms.
+/// A start at or past now passes 0 ms.
 fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
     let source = world
         .get_mut::<StateSources>(holder)
@@ -158,6 +162,7 @@ fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
     let Some((uid, start_ms)) = source.and_then(|source| source.start) else {
         return;
     };
+
     let Some(now_ms) = player_ms(world, uid) else {
         return;
     };
@@ -167,16 +172,19 @@ fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
         state,
         pass_time_ms: now_ms.saturating_sub(start_ms),
     };
+
     emit(world, passed);
 }
 
-/// Official `getPlayerTimeMs`; `None` once the player is gone, as official's expired `weak_ptr`.
+/// `None` once the player is gone.
 fn player_ms(world: &World, uid: Uid) -> Option<u64> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     Some(world.get::<PausableClock>(player)?.now_ms())
 }
 
-/// Official `addAbilityState` and `removeAbilityState`; official reads `Limbo` as the state.
+/// Adds or removes the state.
+///
+/// `Limbo` counts as the state.
 fn set_guard(world: &mut World, entity: Entity, state: AbilityState, on: bool) {
     let (pile, slot): (fn(&mut HpGuards) -> &mut Pile, PileSlot) = match state {
         AbilityState::Invincible => (|guards| &mut guards.invincible, PileSlot::InvincibleState),
@@ -190,7 +198,7 @@ fn set_guard(world: &mut World, entity: Entity, state: AbilityState, on: bool) {
     pile(&mut guards).set(slot, on);
 }
 
-/// Official `Actor_HpThresholdRatio` pile: 0 at index 0, each modifier at the lowest free index.
+/// The `Actor_HpThresholdRatio` pile: 0 at index 0, each modifier at the lowest free index.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct HpThresholdRatios {
     by_index: BTreeMap<u32, f32>,
@@ -198,7 +206,7 @@ pub(crate) struct HpThresholdRatios {
 }
 
 impl HpThresholdRatios {
-    /// Official `PileValue::updateValue` with stack method `Top`.
+    /// The top value of the pile.
     fn top(&self) -> f32 {
         self.by_index.values().next_back().copied().unwrap_or(0.0)
     }
@@ -225,9 +233,11 @@ pub(crate) fn remove_threshold(world: &mut World, entity: Entity, key: ModifierK
     let Some(mut pile) = world.get_mut::<HpThresholdRatios>(entity) else {
         return;
     };
+
     let Some(index) = pile.index_of.remove(&key) else {
         return;
     };
+
     pile.by_index.remove(&index);
     let top = pile.top();
 
@@ -241,7 +251,7 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::ids::InstancedAbilityId;
+    use crate::ids::{InstancedAbilityId, InstancedModifierId};
     use crate::modifier::{AppliedModifier, ModifierScope, apply_modifier, remove_modifier};
     use crate::testing::{Harness, OWNER, modifier};
 
@@ -259,12 +269,8 @@ mod tests {
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
             let player = harness.player(OWNER);
-            Self {
-                harness,
-                player,
-                avatar,
-                monster,
-            }
+
+            Self { harness, player, avatar, monster }
         }
 
         fn apply(&mut self, id: u32, state: AbilityState, applier: u32) {
@@ -277,7 +283,7 @@ mod tests {
         }
 
         fn remove(&mut self, id: u32) {
-            let key = (ModifierScope::Ability, crate::ids::InstancedModifierId(id));
+            let key = (ModifierScope::Ability, InstancedModifierId(id));
             remove_modifier(&mut self.harness.world, self.monster, key).unwrap();
             self.harness.settle();
         }
@@ -293,9 +299,7 @@ mod tests {
         }
 
         fn time_every_holder(&mut self) {
-            let hooks = StateTimerHooks {
-                timed: Some(|_, _| true),
-            };
+            let hooks = StateTimerHooks { timed: Some(|_, _| true) };
             self.harness.world.insert_resource(hooks);
         }
 
@@ -337,6 +341,7 @@ mod tests {
             state: AbilityState::ElementFrozen,
             pass_time_ms: 4_000,
         };
+
         assert_eq!(shocked.harness.events::<AbilityStatePassed>(), [passed]);
     }
 

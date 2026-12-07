@@ -1,4 +1,4 @@
-//! `TowerTeamSelectReq`: the teams for a floor, as official `selectTowerTeam`.
+//! `TowerTeamSelectReq`: the teams for a floor.
 
 use std::collections::BTreeSet;
 
@@ -6,19 +6,19 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{TowerTeam, TowerTeamSelectReq, TowerTeamSelectRsp};
-use open_shen_resources::TowerFloorRow;
-use open_shen_types::{Guid, Retcode};
+use open_shen_resources::{TowerFloorRow, TowerTables};
+use open_shen_types::{Guid, Retcode, UnixMillis};
 
 use crate::progress::{RunState, TowerProgress};
 use crate::record::{self, TowerRecords};
 use crate::{OPEN_STATE, TowerFloorId, handlers, schedule};
 
-/// Official handler throttle: a select within this long of the last accepted one is refused.
+/// A select within this long of the last accepted one is refused.
 pub const SELECT_COOLDOWN_MS: u64 = 3000;
 
 const MAX_TEAM_SIZE: usize = 4;
 
-/// Official handler: teams go by `tower_team_id`, which must run 1 to n with no repeat.
+/// Teams go by `tower_team_id`, which must run 1 to n with no repeat.
 pub fn order_teams(teams: &[TowerTeam]) -> Result<Vec<Vec<Guid>>, Retcode> {
     let mut ordered: Vec<_> = teams.iter().collect();
     ordered.sort_by_key(|team| team.tower_team_id);
@@ -31,6 +31,7 @@ pub fn order_teams(teams: &[TowerTeam]) -> Result<Vec<Vec<Guid>>, Retcode> {
     }
 
     let guids = |team: &TowerTeam| team.avatar_guid_list.iter().copied().map(Guid).collect();
+
     Ok(ordered.into_iter().map(guids).collect())
 }
 
@@ -51,6 +52,7 @@ pub fn check_teams(
         if team.is_empty() || team.len() > MAX_TEAM_SIZE {
             return Err(Retcode::FAIL);
         }
+
         total += team.len();
         seen.extend(team.iter().copied());
         if team
@@ -60,6 +62,7 @@ pub fn check_teams(
             return Err(Retcode::CAN_NOT_FIND_AVATAR);
         }
     }
+
     if seen.len() != total {
         return Err(Retcode::DUPLICATE_AVATAR);
     }
@@ -67,7 +70,7 @@ pub fn check_teams(
     Ok(())
 }
 
-/// Official `selectTowerTeam`: the run restarts at level 1 of the floor with these teams.
+/// The run restarts at level 1 of the floor with these teams.
 pub fn select_teams(
     world: &mut World,
     player: Entity,
@@ -82,34 +85,18 @@ pub fn select_teams(
     if last.0 != 0 && now.0 <= last.0 + SELECT_COOLDOWN_MS {
         return Err(Retcode::FREQUENT);
     }
+
     let teams = order_teams(&req.tower_team_list)?;
 
-    let records = world
-        .get::<TowerRecords>(player)
-        .cloned()
-        .unwrap_or_default();
-    if !basic::is_open(world, player, OPEN_STATE) {
-        return Err(Retcode::OPEN_STATE_NOT_OPEN);
-    }
-    if records.schedule.is_none() {
-        return Err(Retcode::TOWER_NOT_OPEN);
-    }
     let data = world.resource::<GameData>().0.clone();
-    let rules = *world.resource::<DailyRules>();
     let tables = data.tower();
-    let (sched, entrance) = record::lookup(tables, rules, now);
-    let lineup = schedule::lineup(&entrance, sched.as_ref());
     let floor = TowerFloorId(req.floor_id);
-    let index = schedule::floor_index(&lineup, floor).ok_or(Retcode::NOT_FOUND_CONFIG)?;
-    schedule::check_floor_enterable(&records, sched.as_ref(), &entrance, tables, index, true)?;
-    if run.state == RunState::InLevel {
-        return Err(Retcode::IS_IN_DUNGEON);
-    }
-
+    check_floor_entry(world, player, tables, floor, now, &run)?;
     if run.floor.is_some() {
         reset_run(world, player);
         handlers::notify_cur_level(world, player);
     }
+
     let row = tables
         .floors
         .get(floor.0)
@@ -126,13 +113,47 @@ pub fn select_teams(
         last_team_select: now,
         ..TowerProgress::default()
     };
+
     world.entity_mut(player).insert(chosen);
     handlers::notify_cur_level(world, player);
 
     Ok(())
 }
 
-/// Official `internalResetCurLevelRecord`; the throttle survives it.
+/// The tower must be open, the floor enterable and no level running.
+fn check_floor_entry(
+    world: &World,
+    player: Entity,
+    tables: &TowerTables,
+    floor: TowerFloorId,
+    now: UnixMillis,
+    run: &TowerProgress,
+) -> Result<(), Retcode> {
+    let records = world
+        .get::<TowerRecords>(player)
+        .cloned()
+        .unwrap_or_default();
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    if records.schedule.is_none() {
+        return Err(Retcode::TOWER_NOT_OPEN);
+    }
+
+    let rules = *world.resource::<DailyRules>();
+    let (sched, entrance) = record::lookup(tables, rules, now);
+    let lineup = schedule::lineup(&entrance, sched.as_ref());
+    let index = schedule::floor_index(&lineup, floor).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    schedule::check_floor_enterable(&records, sched.as_ref(), &entrance, tables, index, true)?;
+    if run.state == RunState::InLevel {
+        return Err(Retcode::IS_IN_DUNGEON);
+    }
+
+    Ok(())
+}
+
+/// Resets the current run, the throttle surviving it.
 pub(crate) fn reset_run(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut run = entity.entry::<TowerProgress>().or_default().into_mut();

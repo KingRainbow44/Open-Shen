@@ -11,7 +11,7 @@ use crate::ids::{CardGuid, CardId};
 use crate::ops::Operation;
 use crate::script::CardTag;
 
-/// One official `card_ai/actions` node with its `BTAction*Config` block.
+/// One `card_ai/actions` node with its parameter block.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub enum AiAction {
     Redraw,
@@ -30,7 +30,7 @@ pub enum AiAction {
     ReserveHandCardByTag(HandCardParams),
 }
 
-/// Official `OnstageCharacterPriorReviseType`.
+/// How an on-stage character's priority is revised.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum OnstageRevise {
     /// Omni dice plus dice of the character's element.
@@ -46,23 +46,29 @@ pub struct CandidateParams {
     pub revise: BTreeMap<OnstageRevise, i32>,
 }
 
-/// Attack plans and switch-to-attack plans; an empty tag list allows every skill.
+/// Attack plans and switch-to-attack plans.
+///
+/// An empty tag list allows every skill.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SkillPlanParams {
     pub skill_tags: Vec<SkillTag>,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,
-    /// Skills used this round past which no plan is made; 0 is no limit.
+    /// Skills used this round past which no plan is made, where 0 is no limit.
     pub max_skills_per_round: u32,
 }
 
-/// Hand card plans; an empty tag list allows every card.
+/// Hand card plans.
+///
+/// An empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
     pub tags: Vec<CardTag>,
-    /// Plays this round of any tag the card carries past which it is skipped; 0 is no limit.
+    /// Plays this round of any tag the card carries past which it is skipped.
+    ///
+    /// 0 is no limit.
     pub max_times_per_round: u32,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,
@@ -70,7 +76,9 @@ pub struct CardPlanParams {
     pub per_omni_die: i32,
 }
 
-/// Official `BehaviorConfigSortType` for a plain switch; no sort makes no plan, as official `INIT`.
+/// The sort of a plain switch.
+///
+/// No sort makes no plan.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum ChangeSort {
     MaxHp,
@@ -114,7 +122,9 @@ pub struct HandDiceParams {
     pub descending: bool,
 }
 
-/// Cards kept on redraw; an empty tag list allows every card.
+/// Cards kept on redraw.
+///
+/// An empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct HandCardParams {
@@ -125,21 +135,21 @@ pub struct HandCardParams {
     pub allow_repeat: bool,
 }
 
-/// Official `CandidateOnstageCharacterInfo`.
+/// A candidate on-stage character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Candidate {
     pub(super) character: CardGuid,
     pub(super) priority: i32,
 }
 
-/// A payable hand card as official `calReserveDiceMap` ranks it.
+/// A payable hand card, ranked by its dice reserve.
 struct HandCard {
     card: CardGuid,
     order: u32,
     total: u32,
 }
 
-/// Official `tryUsePayCardCost`: exact element dice, then the first face covering a matching cost.
+/// Exact element dice, then the first face covering a matching cost.
 fn reserve_card_dice(cost: &CostCounts, dice: &mut DiceCounts) -> Option<DiceCounts> {
     let mut left = dice.clone();
     let mut reserved = DiceCounts::new();
@@ -149,6 +159,7 @@ fn reserve_card_dice(cost: &CostCounts, dice: &mut DiceCounts) -> Option<DiceCou
         *held -= need;
         *reserved.entry(side).or_default() += need;
     }
+
     if cost.matching > 0 {
         let (side, held) = left.iter_mut().find(|(_, held)| **held >= cost.matching)?;
         *held -= cost.matching;
@@ -156,6 +167,7 @@ fn reserve_card_dice(cost: &CostCounts, dice: &mut DiceCounts) -> Option<DiceCou
     }
 
     *dice = left;
+
     Some(reserved)
 }
 
@@ -195,7 +207,7 @@ impl Tick<'_> {
         self.board.plans.extend(plans);
     }
 
-    /// Official `ActionRedraw`: every hand card the pool does not hold is redrawn.
+    /// Every hand card the pool does not hold is redrawn.
     fn redraw(&mut self) {
         let mut pool = std::mem::take(&mut self.board.reserved_cards);
         let cards = self
@@ -209,7 +221,7 @@ impl Tick<'_> {
         self.choose(Operation::Redraw { cards });
     }
 
-    /// Official `ActionRerollDice`: every die the pool does not hold is rerolled.
+    /// Every die the pool does not hold is rerolled.
     fn reroll(&mut self) {
         let mut pool = std::mem::take(&mut self.board.reserved_dice);
         let dice = (0..)
@@ -221,10 +233,10 @@ impl Tick<'_> {
         self.choose(Operation::Reroll { dice });
     }
 
-    /// Official `ActionSelectOnstage`: the first candidate of the highest priority.
+    /// The first candidate of the highest priority.
     fn select_onstage(&mut self) {
         let candidates = std::mem::take(&mut self.board.candidates);
-        // `max_by_key` keeps the last maximum, official `std::max_element` the first.
+        // `max_by_key` keeps the last maximum, so the reversed scan keeps the first.
         let Some(best) = candidates
             .iter()
             .rev()
@@ -233,23 +245,23 @@ impl Tick<'_> {
             return;
         };
 
-        self.choose(Operation::SelectOnStage {
-            character: best.character,
-            dice: Vec::new(),
-        });
+        self.choose(Operation::SelectOnStage { character: best.character, dice: Vec::new() });
     }
 
-    /// Official `ActionGenCandidateOnstageCharacter`, over living characters with an element.
+    /// Candidates over living characters with an element.
     fn gen_candidates(&mut self, params: &CandidateParams) {
         let dice = dice_counts(self.field().dice.faces());
         let held = |side: u32| dice.get(&side).copied().unwrap_or(0);
+
         for character in &self.field().characters {
             if !self.alive(*character) {
                 continue;
             }
+
             let Some(element) = self.duel.character_element(*character) else {
                 continue;
             };
+
             let hp = self.duel.character(*character).map_or(0, |state| state.hp);
             let available = held(OMNI) + held(DieFace::Of(element).wire());
 
@@ -262,14 +274,14 @@ impl Tick<'_> {
                 };
                 priority = priority.saturating_add(per.saturating_mul(value));
             }
-            self.board.candidates.push(Candidate {
-                character: *character,
-                priority,
-            });
+
+            self.board
+                .candidates
+                .push(Candidate { character: *character, priority });
         }
     }
 
-    /// Official `ActionReserveDiceByRole`: Omni and every living character's element.
+    /// Omni and every living character's element.
     fn reserve_dice_by_role(&mut self) {
         let living = self.living_sides();
         let kept = self
@@ -285,7 +297,7 @@ impl Tick<'_> {
         }
     }
 
-    /// Official `ActionReserveHandCardByTag`, priced by the printed cost.
+    /// Hand cards by tag, priced by the printed cost.
     fn reserve_hand_cards(&mut self, params: &HandCardParams) {
         let mut candidates: Vec<(i32, CardId)> = Vec::new();
         for card in &self.field().hand {
@@ -294,6 +306,7 @@ impl Tick<'_> {
                 candidates.push((priority, self.duel.cards[card].id));
             }
         }
+
         candidates.sort_by_key(|(priority, _)| Reverse(*priority));
 
         let mut reserved: BTreeMap<CardId, u32> = BTreeMap::new();
@@ -302,8 +315,10 @@ impl Tick<'_> {
             if !params.allow_repeat && reserved.contains_key(&id) {
                 continue;
             }
+
             *reserved.entry(id).or_default() += 1;
             count += 1;
+
             if params.max_cards != 0 && count >= params.max_cards {
                 break;
             }
@@ -312,7 +327,7 @@ impl Tick<'_> {
         add_counts(&mut self.board.reserved_cards, &reserved);
     }
 
-    /// Official `ActionReserveDiceByHand`: keeps the best payable card's dice until none is left.
+    /// Keeps the best payable card's dice until none is left.
     fn reserve_dice_by_hand(&mut self, params: &HandDiceParams) {
         let mut dice = dice_counts(self.field().dice.faces());
         let mut hand: Vec<(u32, CardGuid)> = (0..).zip(self.field().hand.iter().copied()).collect();
@@ -324,7 +339,9 @@ impl Tick<'_> {
             if let Some(paid) = reserve_card_dice(&cost, &mut dice) {
                 add_counts(&mut reserved, &paid);
             }
+
             kept += 1;
+
             if params.max_cards != 0 && kept >= params.max_cards {
                 break;
             }
@@ -343,13 +360,10 @@ impl Tick<'_> {
         for (order, card) in hand {
             let cost = self.printed_cost(*card);
             if reserve_card_dice(&cost, &mut dice.clone()).is_some() {
-                payable.push(HandCard {
-                    card: *card,
-                    order: *order,
-                    total: cost.total(),
-                });
+                payable.push(HandCard { card: *card, order: *order, total: cost.total() });
             }
         }
+
         payable.sort_by(|first, second| {
             let ordering = match params.sort {
                 HandSort::FetchedOrder => first.order.cmp(&second.order),
@@ -365,7 +379,7 @@ impl Tick<'_> {
         payable.first().map(|best| best.card)
     }
 
-    /// Official `ActionSortAndExecPlan`: only the top plan is tried, else the default operation.
+    /// Only the top plan is tried, else the default operation.
     pub(super) fn sort_and_exec(&mut self) {
         let mut plans = std::mem::take(&mut self.board.plans);
         plans.sort_by_key(|plan| Reverse(plan.priority));
@@ -444,9 +458,7 @@ mod tests {
         tick.act(&AiAction::ReserveDiceByRole);
         tick.act(&AiAction::RerollDice);
 
-        let rerolled = Operation::Reroll {
-            dice: vec![1, 3, 4],
-        };
+        let rerolled = Operation::Reroll { dice: vec![1, 3, 4] };
         assert_eq!(tick.board.chosen, Some(rerolled));
     }
 
@@ -475,9 +487,7 @@ mod tests {
         tick.act(&AiAction::RerollDice);
 
         // The two-dice card keeps two Hydro, which leaves no face for the three-dice card.
-        let rerolled = Operation::Reroll {
-            dice: vec![1, 3, 4],
-        };
+        let rerolled = Operation::Reroll { dice: vec![1, 3, 4] };
         assert_eq!(tick.board.chosen, Some(rerolled));
     }
 
@@ -489,6 +499,7 @@ mod tests {
             let op = Operation::Redraw { cards: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         let characters = duel.field(Controller::A).characters.clone();
         set_hp(&mut duel, characters[0], 4);
         set_hp(&mut duel, characters[2], 4);
@@ -501,10 +512,7 @@ mod tests {
         tick.act(&AiAction::GenCandidateOnstageCharacter(params));
         tick.act(&AiAction::SelectOnstage);
 
-        let hydro = Operation::SelectOnStage {
-            character: characters[1],
-            dice: Vec::new(),
-        };
+        let hydro = Operation::SelectOnStage { character: characters[1], dice: Vec::new() };
         assert_eq!(tick.board.chosen, Some(hydro));
     }
 
@@ -516,6 +524,7 @@ mod tests {
             let op = Operation::Redraw { cards: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         let characters = duel.field(Controller::A).characters.clone();
         let protected = BTreeMap::from([(CardId(1201), 1), (CardId(1301), 2)]);
         let mut tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::ChangeOnstage);
@@ -528,10 +537,7 @@ mod tests {
         tick.act(&AiAction::GenCandidateOnstageCharacter(params));
         tick.act(&AiAction::SelectOnstage);
 
-        let pyro = Operation::SelectOnStage {
-            character: characters[2],
-            dice: Vec::new(),
-        };
+        let pyro = Operation::SelectOnStage { character: characters[2], dice: Vec::new() };
         assert_eq!(tick.board.chosen, Some(pyro));
     }
 }

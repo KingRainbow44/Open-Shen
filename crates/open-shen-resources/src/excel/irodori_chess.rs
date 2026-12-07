@@ -28,9 +28,9 @@ pub struct IrodoriChessMapRow {
     pub card_pool: Vec<u32>,
     /// The most `costPoints` the equipped cards may sum to.
     pub total_card_points: u32,
-    /// By gear id, the most of that tower the map's foundations hold; a gear missing holds none.
+    /// By gear id, the most of that tower the map's foundations hold. A gear missing holds none.
     pub single_gear_limits: BTreeMap<u32, u32>,
-    /// The most towers in all; 7.2 strips it, official 3.4's value comes with the next pack.
+    /// The most towers in all. 7.2 strips it, the 3.4 value comes with the next pack.
     pub all_gear_limits: Option<u32>,
 }
 
@@ -51,12 +51,12 @@ pub struct IrodoriChessLevelRow {
     pub hard_map_id: u32,
     /// The normal map's best score that opens the hard map.
     pub unlock_hard_score: u32,
-    /// From 1, counted from the chess's own open day; 7.2 strips it.
+    /// From 1, counted from the chess's own open day: 7.2 strips it.
     pub open_days: u32,
 }
 
 impl IrodoriChessLevelRow {
-    /// `openDays`, else official 3.4's value: every level opens on the day of its id.
+    /// `openDays`, else 3.4's value: every level opens on the day of its id.
     pub fn open_day(&self) -> u32 {
         if self.open_days == 0 {
             self.level_id
@@ -83,7 +83,9 @@ impl Row for IrodoriChessLevelRow {
     }
 }
 
-/// `IrodoriChessGearExcelConfigData`; its gadgets are official's tower gadget set.
+/// `IrodoriChessGearExcelConfigData`.
+///
+/// Its gadgets are the tower gadget set.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriChessGearRow {
@@ -91,7 +93,7 @@ pub struct IrodoriChessGearRow {
     pub gadget_id: u32,
     pub init_level: u32,
     pub is_enable_rotate: bool,
-    /// 7.2 strips both; official 3.4's values come with the next pack.
+    /// 7.2 strips both. The 3.4 values come with the next pack.
     pub build_cost: Option<u32>,
     pub demolition_refund: Option<u32>,
 }
@@ -104,7 +106,9 @@ impl Row for IrodoriChessGearRow {
     }
 }
 
-/// `IrodoriChessCardEffectType`; only the kinds the towers read are named.
+/// `IrodoriChessCardEffectType`.
+///
+/// Only the kinds the towers read are named.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum IrodoriChessCardEffectType {
     #[default]
@@ -130,7 +134,9 @@ pub enum IrodoriChessCardTarget {
     Gadgets,
 }
 
-/// One `IrodoriChessCardEffect`; `{}` is no effect.
+/// One `IrodoriChessCardEffect`.
+///
+/// `{}` is no effect.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriChessCardEffectRow {
@@ -186,18 +192,18 @@ impl IrodoriChessTables {
         ]
     }
 
-    /// Official `findIrodoriChessMapConfigByLevelIdAndDifficulty`.
+    /// The map of a level and difficulty.
     pub fn map_of_level(&self, level_id: u32, is_hard_map: bool) -> Option<&IrodoriChessMapRow> {
         let level = self.levels.get(level_id)?;
         self.maps.get(level.map_id(is_hard_map))
     }
 
-    /// Official `findIrodoriChessMapConfigByDungeonId`.
+    /// The map of a dungeon.
     pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&IrodoriChessMapRow> {
         self.maps.iter().find(|row| row.dungeon_id == dungeon_id)
     }
 
-    /// Official `isIrodoriTowerGadget`.
+    /// Whether the gadget is a tower gadget.
     pub fn is_tower_gadget(&self, gadget_id: u32) -> bool {
         self.gears.iter().any(|row| row.gadget_id == gadget_id)
     }
@@ -259,6 +265,7 @@ mod tests {
             (effect.target_type, effect.target_param_list.clone()),
             (IrodoriChessCardTarget::Gadgets, vec![70350413])
         );
+
         let extra: Vec<_> = card
             .extra_effect_list
             .iter()
@@ -307,11 +314,13 @@ mod tests {
             dungeon_id,
             ..IrodoriChessMapRow::default()
         };
+
         let gear = IrodoriChessGearRow {
             gear_id: 1,
             gadget_id: 70350413,
             ..IrodoriChessGearRow::default()
         };
+
         let tables = IrodoriChessTables {
             maps: Table::from_rows(MAP_EXCEL, vec![map(1, 7500), map(5, 7504)]).unwrap(),
             gears: Table::from_rows(GEAR_EXCEL, vec![gear]).unwrap(),
@@ -326,10 +335,7 @@ mod tests {
 
     #[test]
     fn a_level_finds_its_map_by_difficulty_and_opens_on_its_day() {
-        let map = |map_id| IrodoriChessMapRow {
-            map_id,
-            ..IrodoriChessMapRow::default()
-        };
+        let map = |map_id| IrodoriChessMapRow { map_id, ..IrodoriChessMapRow::default() };
         let level = |level_id, open_days| IrodoriChessLevelRow {
             level_id,
             normal_map_id: 1,
@@ -337,6 +343,7 @@ mod tests {
             open_days,
             ..IrodoriChessLevelRow::default()
         };
+
         let tables = IrodoriChessTables {
             maps: Table::from_rows(MAP_EXCEL, vec![map(1), map(5)]).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, vec![level(3, 0), level(4, 2)]).unwrap(),
@@ -346,12 +353,14 @@ mod tests {
         let map_id = |level_id, hard| tables.map_of_level(level_id, hard).map(|row| row.map_id);
         assert_eq!((map_id(3, false), map_id(3, true)), (Some(1), Some(5)));
         assert_eq!(map_id(9, false), None);
+
         let open_day = |level_id| {
             tables
                 .levels
                 .get(level_id)
                 .map(IrodoriChessLevelRow::open_day)
         };
+
         assert_eq!((open_day(3), open_day(4)), (Some(3), Some(2)));
     }
 }

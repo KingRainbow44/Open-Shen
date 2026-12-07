@@ -5,14 +5,14 @@ use open_shen_types::{AvatarId, Retcode};
 
 use crate::TrialAvatarId;
 
-/// Where a cast slot's character comes from; every slot plays as a mirror of it.
+/// Where a cast slot's character comes from, with every slot playing as a mirror of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastSource {
     Own(AvatarId),
     Trial(TrialAvatarId),
 }
 
-/// Checks a 5537 pick list against the season's guests and the roster; rentals do not exist yet.
+/// Checks a 5537 pick list against the season's guests and the roster, with no rentals.
 pub(crate) fn validate_cast(
     picks: &[RoleCombatAvatarPick],
     config: &RoleCombatAvatarConfigRow,
@@ -37,13 +37,16 @@ pub(crate) fn validate_cast(
             }
             Some(Detail::TrialConfigId(_)) | None => return Err(Retcode::FAIL),
         };
+
         let character = match source {
             CastSource::Own(avatar) => Some(avatar),
             CastSource::Trial(trial) => trial_avatar(trial),
         };
+
         if cast.contains(&source) || character.is_some_and(|id| characters.contains(&id)) {
             return Err(Retcode::FAIL);
         }
+
         cast.push(source);
         characters.extend(character);
     }
@@ -82,6 +85,7 @@ mod tests {
             FURINA_GUEST | SECOND_FURINA_GUEST => Some(FURINA),
             _ => None,
         };
+
         validate_cast(picks, &config(), &owned, &trial_avatar)
     }
 

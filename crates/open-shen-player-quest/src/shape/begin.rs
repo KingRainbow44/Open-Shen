@@ -30,7 +30,9 @@ struct VarCond {
     value: i64,
 }
 
-/// A talk's begin conds; `None` is a cond on anything but a var, taken as met.
+/// A talk's begin conds.
+///
+/// `None` is a cond on anything but a var, taken as met.
 pub(super) struct BeginConds {
     comb: LogicType,
     conds: Vec<Option<VarCond>>,
@@ -45,13 +47,16 @@ impl BeginConds {
         }
     }
 
-    /// No var state lets both talks begin; every comb is monotone, so other conds count as met.
+    /// No var state lets both talks begin.
+    ///
+    /// Every comb is monotone, so other conds count as met.
     pub(super) fn never_together(&self, other: &Self) -> bool {
         let mut values: BTreeMap<Var, BTreeSet<i64>> = BTreeMap::new();
         for cond in self.conds.iter().chain(&other.conds).flatten() {
             let near = cond.value.saturating_sub(1)..=cond.value.saturating_add(1);
             values.entry(cond.var).or_default().extend(near);
         }
+
         if values.is_empty() {
             return false;
         }
@@ -61,6 +66,7 @@ impl BeginConds {
                 .checked_mul(set.len())
                 .filter(|&count| count <= MAX_STATES)
         });
+
         let Some(states) = states else {
             return false;
         };
@@ -76,7 +82,9 @@ impl BeginConds {
         })
     }
 
-    /// `var` at `value` meets every cond this talk has on it; `None` (an add) meets any.
+    /// `var` at `value` meets every cond this talk has on it.
+    ///
+    /// `None` (an add) meets any.
     pub(super) fn needs(&self, var: Var, value: Option<i64>) -> bool {
         let on_var: Vec<&VarCond> = self
             .conds
@@ -85,6 +93,7 @@ impl BeginConds {
             .filter(|cond| cond.var == var)
             .collect();
         let meets = |value| on_var.iter().all(|cond| cond.test.holds(value, cond.value));
+
         !on_var.is_empty() && value.is_none_or(meets)
     }
 
@@ -132,6 +141,7 @@ fn var_cond(talk: &TalkRow, cond: &TalkCond) -> Option<VarCond> {
         QuestCondType::QuestVarLess | QuestCondType::QuestGlobalVarLess => Test::Less,
         _ => return None,
     };
+
     let global = matches!(
         kind,
         QuestCondType::QuestGlobalVarEqual
@@ -181,10 +191,12 @@ fn writes(talk: &TalkRow) -> Vec<(Var, Option<i64>)> {
         let Some(kind) = exec.kind.known() else {
             continue;
         };
+
         let number = |index: usize| exec.params.get(index)?.parse::<i64>().ok();
         let Some(key) = number(0) else {
             continue;
         };
+
         let var = match kind {
             TalkExecType::SetQuestVar | TalkExecType::IncQuestVar | TalkExecType::DecQuestVar => {
                 quest_var(talk, key, number(2))
@@ -194,6 +206,7 @@ fn writes(talk: &TalkRow) -> Vec<(Var, Option<i64>)> {
             | TalkExecType::DecQuestGlobalVar => Var::Global(key),
             _ => continue,
         };
+
         let set = matches!(
             kind,
             TalkExecType::SetQuestVar | TalkExecType::SetQuestGlobalVar
@@ -332,10 +345,7 @@ mod tests {
             ],
             ..talk(LogicType::None, Vec::new())
         };
-        let quest_var = Var::Quest {
-            main: MAIN,
-            index: 0,
-        };
+        let quest_var = Var::Quest { main: MAIN, index: 0 };
         assert_eq!(
             writes(&talk),
             [(quest_var, Some(1)), (Var::Global(7), None)]

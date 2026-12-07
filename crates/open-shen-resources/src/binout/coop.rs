@@ -8,7 +8,7 @@ use crate::error::PackError;
 use crate::json::read_json;
 use crate::pack::PackDir;
 
-/// What official `rewriteCoopConfig` keeps of `BinOutput/Coop/Coop<main coop id>.json`.
+/// What is kept of `BinOutput/Coop/Coop<main coop id>.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MainCoopConfig {
     pub default_confidence: u32,
@@ -53,16 +53,13 @@ impl From<CoopFile> for MainCoopConfig {
         let save_points = file.save_point_map.into_values();
         let temp_vars = file.coop_temp_value_map.into_values();
         let temp_var = |entry: TempValueEntry| {
-            let var = CoopTempVar {
-                is_coop_var: entry.is_coop_var,
-                value: entry.value,
-            };
+            let var = CoopTempVar { is_coop_var: entry.is_coop_var, value: entry.value };
             (entry.id, var)
         };
 
         Self {
             default_confidence: file.confidence_value,
-            // Official falls back to the default when the max is 0.
+            // Falls back to the default when the max is 0.
             max_confidence: match file.max_confidence_value {
                 0 => file.confidence_value,
                 max => max,
@@ -73,7 +70,9 @@ impl From<CoopFile> for MainCoopConfig {
     }
 }
 
-/// One config per listed main coop; an absent file leaves that coop without one, as official skips it.
+/// One config per listed main coop.
+///
+/// An absent file leaves that coop without one.
 pub(crate) fn read_configs(
     pack: &PackDir,
     ids: impl IntoIterator<Item = u32>,
@@ -116,10 +115,8 @@ mod tests {
             config.save_points,
             BTreeMap::from([(101, true), (10201, false)])
         );
-        let var = CoopTempVar {
-            is_coop_var: true,
-            value: -2,
-        };
+
+        let var = CoopTempVar { is_coop_var: true, value: -2 };
         assert_eq!(config.temp_vars, BTreeMap::from([(3, var)]));
     }
 

@@ -8,7 +8,9 @@ use tracing::error;
 use crate::accounts::{AccountError, BanUntil, PasswordError};
 use crate::http::announce::board_time;
 
-/// The `{ retcode, message, data }` body; the client reads `retcode`, never the HTTP status.
+/// The `{ retcode, message, data }` body.
+///
+/// The client reads `retcode`, never the HTTP status.
 #[derive(Debug, Serialize)]
 pub struct Api<T: Serialize> {
     pub retcode: i32,
@@ -28,11 +30,7 @@ impl<T: Serialize> Api<T> {
 
 impl Api<()> {
     pub fn fail(retcode: i32, message: impl Into<Cow<'static, str>>) -> Self {
-        Self {
-            retcode,
-            message: message.into(),
-            data: None,
-        }
+        Self { retcode, message: message.into(), data: None }
     }
 }
 
@@ -177,6 +175,7 @@ fn with_text(error: &AccountError, path: &str, code: i32, fixed: &'static str) -
     if matches!(error, AccountError::Store(_) | AccountError::Hash(_)) {
         error!("{path}: {error}");
     }
+
     match refusal_text(error) {
         Some(text) => Api::fail(code, text),
         None => Api::fail(code, fixed),
@@ -199,6 +198,7 @@ fn refusal_text(error: &AccountError) -> Option<String> {
             } else {
                 format!(": {reason}")
             };
+
             Some(format!("This account is banned {until}{reason}"))
         }
         AccountError::Throttled { retry_after_secs } => {
@@ -243,13 +243,7 @@ mod tests {
             (AccountError::WrongPassword, -216, -3208),
             (AccountError::TokenRejected, -3201, -101),
             (AccountError::Deleted, -216, -3203),
-            (
-                AccountError::Throttled {
-                    retry_after_secs: 1,
-                },
-                -111,
-                -1,
-            ),
+            (AccountError::Throttled { retry_after_secs: 1 }, -111, -1),
             (
                 AccountError::Password(PasswordError::PlainRefused),
                 -111,
@@ -261,6 +255,7 @@ mod tests {
                 -3004,
             ),
         ];
+
         for (error, api, passport) in cases {
             assert_eq!(ApiRetcode::from_error(&error) as i32, api, "{error}");
             assert_eq!(
@@ -282,19 +277,14 @@ mod tests {
             answer.message,
             "This account is banned until 2025-11-16 13:33:20 UTC: cheating"
         );
-        let forever = AccountError::Banned {
-            until: BanUntil::Permanent,
-            reason: String::new(),
-        };
+        let forever = AccountError::Banned { until: BanUntil::Permanent, reason: String::new() };
         let answer = api_refusal(&Refused::Account(forever), "/p");
         assert_eq!(answer.message, "This account is banned forever");
     }
 
     #[test]
     fn a_throttled_answer_names_the_minutes_left() {
-        let throttled = AccountError::Throttled {
-            retry_after_secs: 61,
-        };
+        let throttled = AccountError::Throttled { retry_after_secs: 61 };
         let answer = passport_refusal(&Refused::Account(throttled), "/p");
         assert_eq!(
             answer.message,

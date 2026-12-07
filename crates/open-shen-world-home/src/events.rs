@@ -5,7 +5,9 @@ use open_shen_types::{AvatarId, ItemId, SceneId, Uid, UnixMillis};
 
 use crate::shop::DjinnSpot;
 
-/// After an arrangement update applied; 075 recounts arranged furniture and companions.
+/// After an arrangement update applied.
+///
+/// Feature-home recounts arranged furniture and companions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeArrangementChanged {
     pub owner: Uid,
@@ -18,7 +20,7 @@ pub struct HomeArrangementChanged {
     /// Suite id and guid of each suite of the scene that may summon a companion.
     pub suites_with_avatar: Vec<(u32, u32)>,
     pub unlocked_blocks: Vec<u32>,
-    /// The module's room, as official `HomeModuleSnapshotBin.cur_room_scene_id`.
+    /// The module's room.
     pub room_scene: SceneId,
     /// The module's exterior blocks in block order, locked ones included.
     pub block_comfort: Vec<u32>,
@@ -27,7 +29,7 @@ pub struct HomeArrangementChanged {
 
 impl Event for HomeArrangementChanged {}
 
-/// Routed to the owner's player side, where 075 keeps its copy of the trust rank.
+/// Routed to the owner's player side, where feature-home keeps its copy of the trust rank.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeLevelChanged {
     pub owner: Uid,
@@ -68,7 +70,9 @@ pub struct HomeVisitorLeft {
 
 impl Event for HomeVisitorLeft {}
 
-/// After edit mode ended and the card refreshed; the game saves the home on it.
+/// After edit mode ended and the card refreshed.
+///
+/// The game saves the home on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeOwnerLeft {
     pub owner: Uid,
@@ -76,7 +80,7 @@ pub struct HomeOwnerLeft {
 
 impl Event for HomeOwnerLeft {}
 
-/// 033 moves the kicked visitor out of the home.
+/// The game seam moves the kicked visitor out of the home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeVisitorKicked {
     pub owner: Uid,
@@ -85,7 +89,7 @@ pub struct HomeVisitorKicked {
 
 impl Event for HomeVisitorKicked {}
 
-/// 075's `shop::on_refreshed` keeps the owner's copy from this.
+/// `shop::on_refreshed` in feature-home keeps the owner's copy from this.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeShopRefreshed {
     pub owner: Uid,
@@ -96,7 +100,7 @@ pub struct HomeShopRefreshed {
 
 impl Event for HomeShopRefreshed {}
 
-/// Official `HomePlantComp::gather`; 032 reports 075's two home gather watchers for `uid`.
+/// The game seam reports feature-home's two home gather watchers for `uid`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomePlantGathered {
     pub owner: Uid,

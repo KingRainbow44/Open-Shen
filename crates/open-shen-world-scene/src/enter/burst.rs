@@ -19,7 +19,9 @@ use crate::team::on_field;
 use crate::time::{game_time_notify, scene_time_notify};
 use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, world_prop};
 
-/// AstaPS's 7.2 init burst; official `playerEnter` sends world rows only on a new scene or relog.
+/// The 7.2 init burst.
+///
+/// World rows go out only on a new scene or relog.
 pub(crate) fn scene_init_burst(
     world: &World,
     player: Entity,
@@ -31,11 +33,13 @@ pub(crate) fn scene_init_burst(
     ) else {
         return Vec::new();
     };
+
     let me = Recipient::Player(uid);
     let mut burst: Vec<(Recipient, Packet)> = Vec::new();
     if same_scene == SameScene::No {
         burst.extend(world_rows(world, player, &me, presence));
     }
+
     let scene_players = players_in_scene(world, presence.scene);
     burst.push((
         Recipient::Players(scene_players.clone()),
@@ -45,10 +49,12 @@ pub(crate) fn scene_init_burst(
         Recipient::World { except: None },
         scene_team_update(world).into(),
     ));
+
     for &receiver in &scene_players {
         let teams = sync_team_entity(world, presence.scene, receiver);
         burst.push((Recipient::Player(receiver), teams.into()));
     }
+
     let plays = play_team_entities(world, presence.scene);
     let plays = SyncScenePlayTeamEntityNotify {
         entity_info_list: plays
@@ -58,7 +64,9 @@ pub(crate) fn scene_init_burst(
         scene_id: presence.scene_id.0,
         ..SyncScenePlayTeamEntityNotify::default()
     };
+
     burst.push((Recipient::Players(scene_players), plays.into()));
+
     burst
 }
 
@@ -73,10 +81,12 @@ fn world_rows(
         force_id_list: scene_forces(world, presence.scene).into_iter().collect(),
         ..SceneForceUnlockNotify::default()
     };
+
     let server_time = ServerTimeNotify {
         server_time: world.resource::<WallClock>().now().0,
         ..ServerTimeNotify::default()
     };
+
     let scene_data = SceneDataNotify {
         scene_tag_id_list: active_scene_tags(world, presence.scene_id)
             .into_iter()
@@ -85,15 +95,18 @@ fn world_rows(
         level_config_name_list: notified_level_configs(world, presence.scene),
         ..SceneDataNotify::default()
     };
+
     let mut rows: Vec<Packet> = vec![
         server_time.into(),
         world_player_info(world).into(),
         world_data(world).into(),
     ];
+
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
         rows.push(own_scene_info_list(world, player).into());
     } else {
         rows.push(world_scene_info_list(world).into());
+
         let level_tags = LevelTagDataNotify {
             level_tag_id_list: current_level_tags(world)
                 .into_iter()
@@ -101,19 +114,23 @@ fn world_rows(
                 .collect(),
             ..LevelTagDataNotify::default()
         };
+
         rows.push(level_tags.into());
     }
+
     rows.extend([forces.into(), host_player(world).into(), scene_data.into()]);
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
         rows.push(scene_time.into());
     }
+
     rows.push(game_time_notify(world).into());
     rows.extend(entry_avatar_rows(world, player));
     rows.push(player_enter_scene_info(world, player).into());
+
     rows.into_iter().map(|row| (me.clone(), row)).collect()
 }
 
-/// Official `notifyAllWorldPropData`: a home world is always multiplayer and sends no level.
+/// A home world is always multiplayer and sends no level.
 fn world_data(world: &World) -> WorldDataNotify {
     let world_prop_map = if world.resource::<WorldOwner>().kind == WorldKind::Home {
         [(WORLD_PROP_IS_MP, world_prop(1, WORLD_PROP_IS_MP))].into()
@@ -135,13 +152,10 @@ fn world_data(world: &World) -> WorldDataNotify {
         .into()
     };
 
-    WorldDataNotify {
-        world_prop_map,
-        ..WorldDataNotify::default()
-    }
+    WorldDataNotify { world_prop_map, ..WorldDataNotify::default() }
 }
 
-/// Official `notifySceneAndHostData` ends with each scene team avatar's own rows.
+/// Ends with each scene team avatar's own rows.
 fn entry_avatar_rows(world: &World, player: Entity) -> Vec<Packet> {
     let hooks = &world.resource::<InfoHooks>().entry_avatar_rows;
     on_field(world, player)
@@ -325,10 +339,8 @@ mod tests {
 
     fn guid_row(world: &World, avatar: Entity) -> Option<Packet> {
         let guid = world.get::<ObjectGuid>(avatar)?.0;
-        let notify = AvatarSkillInfoNotify {
-            guid: guid.0,
-            ..AvatarSkillInfoNotify::default()
-        };
+        let notify = AvatarSkillInfoNotify { guid: guid.0, ..AvatarSkillInfoNotify::default() };
+
         Some(notify.into())
     }
 
@@ -464,10 +476,7 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
-        let added = SceneTagOp {
-            tag: testing::OPTIONAL_TAG,
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: testing::OPTIONAL_TAG, op: TagOp::Add };
         let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
         owned
             .scenes

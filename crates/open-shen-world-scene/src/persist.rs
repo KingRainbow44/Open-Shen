@@ -61,6 +61,7 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         let locks = pending.0.iter();
         locks.map(|(scene, locked)| (scene.0, *locked)).collect()
     });
+
     let bin = ScenePresenceCompBin {
         cur_scene_id: presence.cur_scene.map_or(0, |scene| scene.0),
         prev_scene_id: presence.prev_scene.map_or(0, |scene| scene.0),
@@ -80,7 +81,9 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         last_area_play_type: root.get::<AreaPlay>().copied().unwrap_or_default().code(),
         ..ScenePresenceCompBin::default()
     };
+
     bin.encode(out);
+
     Ok(())
 }
 
@@ -93,6 +96,7 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         prev_rot: vec3(bin.prev_rot),
         resume_at_prev: bin.resume_at_prev,
     };
+
     let locks = bin.pending_room_locks.into_iter();
     let pending: BTreeMap<_, _> = locks
         .map(|(scene, locked)| (SceneId(scene), locked))
@@ -109,6 +113,7 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !pending.is_empty() {
         entity.insert(PendingRoomLocks(pending));
     }
+
     if !own_tags.is_empty() {
         entity.insert(OwnWorldTags(own_tags));
     }
@@ -130,6 +135,7 @@ fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             last_valid_rot: location.last_valid_rot,
         });
     }
+
     let world = cx.world();
     for (scene_id, scene) in &mut owned.scenes {
         if is_transient_dungeon(world, *scene_id) {
@@ -149,7 +155,9 @@ fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         weather_locked: owned.weather_lock == WeatherLock::Locked,
         ..OwnedWorldCompBin::default()
     };
+
     bin.encode(out);
+
     Ok(())
 }
 
@@ -157,36 +165,10 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = OwnedWorldCompBin::decode(bytes)?;
     let mut scenes = BTreeMap::new();
     for scene in bin.scenes {
-        let tag_ops = tag_ops_from_bin(&scene.tag_ops);
-        let owner_location = scene.owner_location.map(|location| SceneLocation {
-            pos: vec3(location.pos),
-            rot: vec3(location.rot),
-            last_valid_pos: vec3(location.last_valid_pos),
-            last_valid_rot: vec3(location.last_valid_rot),
-        });
-        let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
-            open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
-            closed: areas.closed_weather_areas.into_iter().collect(),
-            climate_types: areas
-                .climate_areas
-                .iter()
-                .map(|area| (area.area_id, area.climate_type))
-                .collect(),
-            closed_climates: areas.closed_climate_areas.into_iter().collect(),
-            forecasts: areas.forecasts.into_iter().map(forecast_from_bin).collect(),
-        });
-        let owned_scene = OwnedScene {
-            owner_location,
-            tag_ops,
-            weather_areas,
-            room_locked: scene.room_locked,
-            spring: SpringPool {
-                cur: scene.cur_spring_volume,
-                last_recover_ms: scene.last_spring_recover_ms,
-            },
-        };
-        scenes.insert(SceneId(scene.scene_id), owned_scene);
+        let (scene_id, owned_scene) = owned_scene_from_bin(scene);
+        scenes.insert(scene_id, owned_scene);
     }
+
     let owned = OwnedWorld {
         scenes,
         level_tags: bin.level_tags.into_iter().map(LevelTagId).collect(),
@@ -202,9 +184,47 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             WeatherLock::Free
         },
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(owned);
+
     Ok(())
+}
+
+/// The scene id and owned state a saved `OwnedSceneBin` stands for.
+fn owned_scene_from_bin(scene: OwnedSceneBin) -> (SceneId, OwnedScene) {
+    let tag_ops = tag_ops_from_bin(&scene.tag_ops);
+    let owner_location = scene.owner_location.map(|location| SceneLocation {
+        pos: vec3(location.pos),
+        rot: vec3(location.rot),
+        last_valid_pos: vec3(location.last_valid_pos),
+        last_valid_rot: vec3(location.last_valid_rot),
+    });
+
+    let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
+        open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
+        closed: areas.closed_weather_areas.into_iter().collect(),
+        climate_types: areas
+            .climate_areas
+            .iter()
+            .map(|area| (area.area_id, area.climate_type))
+            .collect(),
+        closed_climates: areas.closed_climate_areas.into_iter().collect(),
+        forecasts: areas.forecasts.into_iter().map(forecast_from_bin).collect(),
+    });
+
+    let owned_scene = OwnedScene {
+        owner_location,
+        tag_ops,
+        weather_areas,
+        room_locked: scene.room_locked,
+        spring: SpringPool {
+            cur: scene.cur_spring_volume,
+            last_recover_ms: scene.last_spring_recover_ms,
+        },
+    };
+
+    (SceneId(scene.scene_id), owned_scene)
 }
 
 fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
@@ -235,6 +255,7 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
             forecasts: areas.forecasts.iter().map(forecast_bin).collect(),
             ..SceneWeatherAreasBin::default()
         });
+
     OwnedSceneBin {
         scene_id: scene_id.0,
         owner_location,
@@ -305,6 +326,7 @@ mod tests {
 
     use super::*;
     use crate::enter::{Resolved, TransferDest};
+    use crate::proto::SCHEMA_LOCK;
     use crate::team::current_avatar;
     use crate::testing;
 
@@ -324,15 +346,13 @@ mod tests {
             weather_lock: WeatherLock::Locked,
             ..OwnedWorld::default()
         };
+
         owned.level_tags.extend([LevelTagId(12), LevelTagId(4)]);
         owned.scenes.insert(
             SceneId(1001),
             OwnedScene {
                 owner_location: None,
-                tag_ops: vec![SceneTagOp {
-                    tag: SceneTagId(8),
-                    op: TagOp::Remove,
-                }],
+                tag_ops: vec![SceneTagOp { tag: SceneTagId(8), op: TagOp::Remove }],
                 weather_areas: None,
                 room_locked: true,
                 spring: SpringPool::default(),
@@ -342,10 +362,7 @@ mod tests {
             SceneId(3),
             OwnedScene {
                 owner_location: Some(location(7.0)),
-                tag_ops: vec![SceneTagOp {
-                    tag: SceneTagId(1),
-                    op: TagOp::Add,
-                }],
+                tag_ops: vec![SceneTagOp { tag: SceneTagId(1), op: TagOp::Add }],
                 weather_areas: Some(WeatherAreas {
                     open: [WeatherAreaId(9), WeatherAreaId(2)].into(),
                     closed: [30, 10].into(),
@@ -362,19 +379,17 @@ mod tests {
                     .into(),
                 }),
                 room_locked: false,
-                spring: SpringPool {
-                    cur: 1234.5,
-                    last_recover_ms: 99_000,
-                },
+                spring: SpringPool { cur: 1234.5, last_recover_ms: 99_000 },
             },
         );
+
         owned
     }
 
     #[test]
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
-        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+        open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
     }
 
     #[test]
@@ -391,10 +406,7 @@ mod tests {
 
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
-        let mut expected = OwnedWorld {
-            game_ms: 90_000,
-            ..rich_world()
-        };
+        let mut expected = OwnedWorld { game_ms: 90_000, ..rich_world() };
         let dungeon = expected.scenes.get_mut(&testing::DUNGEON).unwrap();
         dungeon.tag_ops.clear();
         assert_eq!(restored.get::<OwnedWorld>(), Some(&expected));
@@ -421,6 +433,7 @@ mod tests {
                 .unwrap()
                 .last_changed()
         };
+
         let before = owned_tick(&harness.world);
 
         let to = Vec3::new(9.0, 9.0, 9.0);
@@ -446,6 +459,7 @@ mod tests {
         let Ok(Resolved::Here(dest)) = restored.resolve(&TransferDest::Resume) else {
             panic!("resume did not resolve here");
         };
+
         assert_eq!((dest.scene_id, dest.pos), (SceneId(3), valid));
     }
 
@@ -460,6 +474,7 @@ mod tests {
             prev_rot: Vec3::new(0.0, 180.0, 0.0),
             resume_at_prev: true,
         };
+
         harness.world.entity_mut(owner).insert(presence);
 
         let envelope = harness.save(owner);
@@ -475,10 +490,7 @@ mod tests {
 
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
-        let added = SceneTagOp {
-            tag: SceneTagId(1),
-            op: TagOp::Add,
-        };
+        let added = SceneTagOp { tag: SceneTagId(1), op: TagOp::Add };
         let expected = OwnWorldTags(BTreeMap::from([(SceneId(3), vec![added])]));
         assert_eq!(restored.get::<OwnWorldTags>(), Some(&expected));
     }
@@ -487,10 +499,7 @@ mod tests {
     fn presence_keeps_the_loaded_own_world_tags_while_a_guest() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let removed = SceneTagOp {
-            tag: SceneTagId(7),
-            op: TagOp::Remove,
-        };
+        let removed = SceneTagOp { tag: SceneTagId(7), op: TagOp::Remove };
         let carried = OwnWorldTags(BTreeMap::from([(SceneId(5), vec![removed])]));
         let mut guest = harness.world.entity_mut(owner);
         guest.remove::<OwnedWorld>();

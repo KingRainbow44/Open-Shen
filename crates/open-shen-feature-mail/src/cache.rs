@@ -15,7 +15,7 @@ pub struct MailboxCache {
     /// Mail ids with a claim in flight.
     pub(crate) claiming: BTreeSet<u32>,
     pub(crate) next_transaction: u32,
-    /// The latest fetch asked; a reply to an older one is dropped.
+    /// The latest fetch asked, so a reply to an older one is dropped.
     pub(crate) fetch_gen: u32,
     /// A fetch landed since spawn, so a later one reports the mails it adds and drops.
     fetched: bool,
@@ -31,10 +31,7 @@ pub struct CachedMail {
 #[cfg(test)]
 impl From<MailData> for CachedMail {
     fn from(data: MailData) -> Self {
-        Self {
-            data,
-            item_limit: ItemLimitType::NONE,
-        }
+        Self { data, item_limit: ItemLimitType::NONE }
     }
 }
 
@@ -112,6 +109,7 @@ impl MailboxCache {
             .count();
         let unread = inbox.iter().filter(|mail| !mail.is_read).count();
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+
         (count(unclaimed), count(unread))
     }
 
@@ -138,6 +136,7 @@ impl MailboxCache {
         } else {
             (Vec::new(), Vec::new())
         };
+
         self.fetched = true;
 
         self.mails.clear();
@@ -160,7 +159,9 @@ fn is_collected(mail: &MailData) -> bool {
     mail.collect_state == MailCollectState::COLLECTIBLE_COLLECTED
 }
 
-/// Chunks of `size`; an empty list is one empty page.
+/// Chunks of `size`.
+///
+/// An empty list is one empty page.
 pub(crate) fn pages<T>(items: &[T], size: usize) -> impl Iterator<Item = &[T]> {
     let empty = items.is_empty().then_some(items);
     empty.into_iter().chain(items.chunks(size))
@@ -196,11 +197,7 @@ pub(crate) mod tests {
         mail.item_list = items
             .iter()
             .map(|&(item_id, item_num)| MailItem {
-                equip_param: Some(EquipParam {
-                    item_id,
-                    item_num,
-                    ..EquipParam::default()
-                }),
+                equip_param: Some(EquipParam { item_id, item_num, ..EquipParam::default() }),
                 ..MailItem::default()
             })
             .collect();

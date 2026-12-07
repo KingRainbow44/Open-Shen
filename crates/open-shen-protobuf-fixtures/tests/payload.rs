@@ -48,6 +48,7 @@ fn reflective_encode(
         &message.to_dynamic(),
         &mut out,
     );
+
     (out, drops)
 }
 
@@ -61,14 +62,12 @@ fn reflective_decode(version: Option<Version>, bytes: &[u8]) -> CombatInvocation
         &mut Reader::new(bytes),
     )
     .expect("decodes");
+
     CombatInvocationsNotify::from_dynamic(dynamic)
 }
 
 fn node(body: Body) -> PayloadNode {
-    PayloadNode {
-        body,
-        ..PayloadNode::default()
-    }
+    PayloadNode { body, ..PayloadNode::default() }
 }
 
 fn hit(attacker_id: u32, damage: f32) -> CombatInvokeEntry {
@@ -84,20 +83,13 @@ fn hit(attacker_id: u32, damage: f32) -> CombatInvokeEntry {
 
 fn raw(argument: CombatTypeArgument, origin: u16, bytes: &[u8]) -> CombatInvokeEntry {
     CombatInvokeEntry {
-        combat_data: CombatData::Raw {
-            argument,
-            origin,
-            bytes: bytes.to_vec(),
-        },
+        combat_data: CombatData::Raw { argument, origin, bytes: bytes.to_vec() },
         ..CombatInvokeEntry::default()
     }
 }
 
 fn notify(invoke_list: Vec<CombatInvokeEntry>) -> CombatInvocationsNotify {
-    CombatInvocationsNotify {
-        invoke_list,
-        ..CombatInvocationsNotify::default()
-    }
+    CombatInvocationsNotify { invoke_list, ..CombatInvocationsNotify::default() }
 }
 
 fn encode(version: Version, message: CombatInvocationsNotify) -> Vec<u8> {
@@ -105,6 +97,7 @@ fn encode(version: Version, message: CombatInvocationsNotify) -> Vec<u8> {
     version
         .encode(&message.into(), &mut out)
         .expect("every fixture version has the notify");
+
     out
 }
 
@@ -113,6 +106,7 @@ fn decode(version: Version, bytes: &[u8]) -> CombatInvocationsNotify {
         .cmd_id(MessageKind::CombatInvocationsNotify)
         .expect("every fixture version has the notify");
     let packet = version.decode(cmd_id, bytes).expect("decodes");
+
     CombatInvocationsNotify::try_from(packet).expect("decodes as the notify")
 }
 
@@ -131,10 +125,7 @@ fn base_entry(entry: &CombatInvokeEntry) -> Vec<u8> {
 
 #[test]
 fn payload_and_selector_are_written_in_field_order() {
-    let entry = CombatInvokeEntry {
-        forward_type: 3,
-        ..hit(0, 1.0)
-    };
+    let entry = CombatInvokeEntry { forward_type: 3, ..hit(0, 1.0) };
     let base = [0x0a, 0x05, 0x15, 0, 0, 0x80, 0x3f, 0x10, 0x01, 0x18, 0x03];
     assert_eq!(base_entry(&entry), base);
     let v99 = [0x32, 0x05, 0x0d, 0, 0, 0x80, 0x3f, 0x10, 0x01, 0x08, 0x03];
@@ -153,6 +144,7 @@ fn empty_default_payload_writes_nothing() {
         origin: 0,
         bytes: Vec::new(),
     };
+
     assert_eq!(entry.combat_data, empty);
     assert_eq!(base_entry(&entry), []);
     assert_eq!(encode(Version::V99, notify(vec![entry])), [0x1a, 0x00]);
@@ -177,10 +169,8 @@ fn combat_payload_decodes_to_its_typed_variant() {
 
     let moved = [0x32, 0x02, 0x20, 0x07, 0x10, 0x02];
     let decoded = decode(Version::V99, &listed(Version::V99, &moved));
-    let expected = CombatData::EntityMove(EntityMoveInfo {
-        scene_time: 7,
-        ..EntityMoveInfo::default()
-    });
+    let expected =
+        CombatData::EntityMove(EntityMoveInfo { scene_time: 7, ..EntityMoveInfo::default() });
     assert_eq!(decoded.invoke_list[0].combat_data, expected);
 
     let json = Packet::from(notify(vec![hit(0, 1.0)])).to_json();
@@ -217,22 +207,21 @@ fn unmapped_payload_argument_stays_raw_with_the_decoding_versions_origin() {
 #[test]
 fn raw_payload_from_another_version_is_left_out_of_the_receivers_encoding() {
     let face = CombatTypeArgument::FACE_TO_DIR;
-    let kept = CombatInvokeEntry {
-        forward_type: 1,
-        ..CombatInvokeEntry::default()
-    };
+    let kept = CombatInvokeEntry { forward_type: 1, ..CombatInvokeEntry::default() };
     let sent = CombatInvocationsNotify {
         invoke_list: vec![raw(face, 98, &[1]), hit(0, 2.0), raw(face, 98, &[])],
         last: Some(raw(face, 98, &[2])),
         by_id: BTreeMap::from([(1, raw(face, 98, &[3])), (2, kept.clone())]),
         ..CombatInvocationsNotify::default()
     };
+
     let received = CombatInvocationsNotify {
         invoke_list: vec![hit(0, 2.0), raw(face, 0, &[])],
         last: None,
         by_id: BTreeMap::from([(2, kept)]),
         ..CombatInvocationsNotify::default()
     };
+
     let _turn = drops_turn();
     let before = Version::V99.encode_drops().raw_entries;
     let bytes = encode(Version::V99, sent);
@@ -252,10 +241,8 @@ fn raw_payload_is_kept_for_a_receiver_on_the_same_version() {
 fn base_numbered_raw_payload_reaches_no_version() {
     let _turn = drops_turn();
     let sent = notify(vec![raw(CombatTypeArgument::FACE_TO_DIR, 0, &[1])]);
-    let counted = EncodeDrops {
-        raw_entries: 1,
-        entity_ids: 0,
-    };
+    let counted = EncodeDrops { raw_entries: 1, entity_ids: 0 };
+
     for version in [Version::V98, Version::V99] {
         let before = version.encode_drops().raw_entries;
         let bytes = encode(version, sent.clone());
@@ -336,16 +323,15 @@ fn entity_id_inside_a_mapped_payload_is_shifted() {
 
 #[test]
 fn shared_payload_message_is_written_in_its_one_numbering_in_every_version() {
-    let position = Vector {
-        x: 1.0,
-        ..Vector::default()
-    };
+    let position = Vector { x: 1.0, ..Vector::default() };
     let entry = CombatInvokeEntry {
         combat_data: CombatData::SetPos(position.clone()),
         ..CombatInvokeEntry::default()
     };
+
     let inner = [0x0d, 0, 0, 0x80, 0x3f];
     assert_eq!(position.encode_to_vec(), inner);
+
     for (version, payload_tag, selector_tag) in
         [(Version::V98, 0x12, 0x08), (Version::V99, 0x32, 0x10)]
     {
@@ -365,10 +351,7 @@ fn entity_id_left_out_of_an_otherwise_empty_payload_is_counted_on_both_paths() {
     let bytes = encode(Version::V98, sent.clone());
     assert_eq!(Version::V98.encode_drops().entity_ids - before, 1);
     assert_eq!(bytes, listed(Version::V98, &[0x08, 0x01]));
-    let counted = EncodeDrops {
-        raw_entries: 0,
-        entity_ids: 1,
-    };
+    let counted = EncodeDrops { raw_entries: 0, entity_ids: 1 };
     assert_eq!(reflective_encode(Version::V98, &sent), (bytes, counted));
 }
 
@@ -380,10 +363,12 @@ fn raw_payload_from_another_version_inside_a_typed_payload_is_left_out() {
         origin: 98,
         bytes: vec![1],
     };
+
     let sent = CombatInvocationsNotify {
         tree: Some(node(Body::Child(Box::new(node(from_v98))))),
         ..CombatInvocationsNotify::default()
     };
+
     let before = Version::V99.encode_drops().raw_entries;
     let bytes = encode(Version::V99, sent.clone());
     assert_eq!(Version::V99.encode_drops().raw_entries - before, 1);
@@ -392,10 +377,7 @@ fn raw_payload_from_another_version_inside_a_typed_payload_is_left_out() {
         [0x22, 0x02, 0x08, 0x01],
         "the selector stays, the payload is absent"
     );
-    let counted = EncodeDrops {
-        raw_entries: 1,
-        entity_ids: 0,
-    };
+    let counted = EncodeDrops { raw_entries: 1, entity_ids: 0 };
     assert_eq!(reflective_encode(Version::V99, &sent), (bytes, counted));
 }
 
@@ -405,6 +387,7 @@ fn selector_only_chunk_keeps_the_earlier_payload() {
         last: Some(hit(0, 1.0)),
         ..CombatInvocationsNotify::default()
     };
+
     let first = [0x0a, 0x05, 0x15, 0, 0, 0x80, 0x3f, 0x10, 0x01];
     let base = [&[0x12, 0x09][..], &first, &[0x12, 0x02, 0x10, 0x01]].concat();
     assert_eq!(CombatInvocationsNotify::decode(&base), Ok(expected.clone()));
@@ -425,6 +408,7 @@ fn selector_only_chunk_with_another_argument_starts_an_empty_payload() {
         }),
         ..CombatInvocationsNotify::default()
     };
+
     let first = [0x0a, 0x05, 0x15, 0, 0, 0x80, 0x3f, 0x10, 0x01];
     let base = [&[0x12, 0x09][..], &first, &[0x12, 0x02, 0x10, 0x02]].concat();
     assert_eq!(CombatInvocationsNotify::decode(&base), Ok(expected.clone()));
@@ -438,6 +422,7 @@ fn version_without_the_payload_field_decodes_the_selector_as_an_empty_payload() 
         tree: Some(node(Body::Child(Box::default()))),
         ..CombatInvocationsNotify::default()
     };
+
     assert_eq!(child, expected);
     assert_eq!(
         reflective_decode(Some(Version::V98), &[0x1a, 0x02, 0x08, 0x01]),
@@ -453,6 +438,7 @@ fn version_without_the_payload_field_decodes_the_selector_as_an_empty_payload() 
         })),
         ..CombatInvocationsNotify::default()
     };
+
     assert_eq!(opaque, expected);
     assert_eq!(
         reflective_decode(Some(Version::V98), &[0x1a, 0x02, 0x08, 0x02]),
@@ -464,9 +450,7 @@ fn version_without_the_payload_field_decodes_the_selector_as_an_empty_payload() 
 fn base_origin_wider_than_16_bits_fails_the_decode() {
     let mut entry = vec![0x0a, 0x01, 0x01, 0x10, 0x03, 0xf8, 0xff, 0xff, 0xff, 0x0f];
     open_shen_protobuf::encode::put_varint(&mut entry, 65_536 + 98);
-    let wide = Err(DecodeError::InvalidOrigin {
-        origin: 65_536 + 98,
-    });
+    let wide = Err(DecodeError::InvalidOrigin { origin: 65_536 + 98 });
     assert_eq!(CombatInvokeEntry::decode(&entry), wide);
     let mut dynamic = DynamicMessage::default();
     let index = CombatInvokeEntry::descriptor().1;

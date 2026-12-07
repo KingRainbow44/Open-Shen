@@ -8,6 +8,8 @@ use std::sync::atomic::AtomicU32;
 use std::task::Poll;
 use std::time::Duration;
 
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+use open_shen_ecs::prelude::WorldKind;
 use open_shen_ecs::prelude::{
     LastPing, Mut, PlayerIndex, SettleReport, SignalQueue, WallClock, WallClockShifted, World,
     WorldInit, WorldParts, advance_clocks, emit, fire_due, next_deadline, rewind_wall_clock,
@@ -71,6 +73,7 @@ impl WorldTask {
             data: env.data.clone(),
             now: env.clock.now(),
         };
+
         let parts = env.registry.new_world(&init, &|world| {
             env.preset.insert(world);
             world.insert_resource(Commands(env.commands.clone()));
@@ -85,9 +88,11 @@ impl WorldTask {
             #[cfg(feature = "feature-gacha")]
             world.insert_resource(env.gacha.clone());
         });
+
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
         let now = Instant::now();
+
         Self {
             key,
             id,
@@ -134,6 +139,7 @@ impl WorldTask {
                 }
                 _ => None,
             };
+
             // Timers and ticks first, so a packet flood cannot starve them.
             tokio::select! {
                 biased;
@@ -164,11 +170,13 @@ impl WorldTask {
                 },
                 () = tokio::task::yield_now(), if self.has_deferred() => self.on_deferred(),
             }
+
             self.count_aoi();
             if self.state == TaskState::Stopping {
                 break;
             }
         }
+
         self.stop();
         self.count_aoi();
         info!("world stopped");
@@ -190,13 +198,16 @@ impl WorldTask {
             if self.state == TaskState::Stopping {
                 break;
             }
+
             let Ok(input) = self.rx.try_recv() else {
                 break;
             };
+
             if !self.on_input(Some(input)) {
                 return false;
             }
         }
+
         true
     }
 
@@ -208,9 +219,7 @@ impl WorldTask {
                 tick.reset();
             }
             (TaskState::Running, false) => {
-                self.state = TaskState::Sleeping {
-                    since: Instant::now(),
-                }
+                self.state = TaskState::Sleeping { since: Instant::now() }
             }
             _ => {}
         }
@@ -268,6 +277,7 @@ impl WorldTask {
         if panicked && kicks_on_panic(kind) {
             self.cx().kick(uid, CloseReason::ServerKick);
         }
+
         let elapsed = received.elapsed();
         stats::input_seconds(elapsed);
         if elapsed > self.env.config.slow_input() {
@@ -280,6 +290,7 @@ impl WorldTask {
                 );
             }
         }
+
         self.drain_deferred();
     }
 
@@ -292,6 +303,7 @@ impl WorldTask {
             call(&mut task.cx());
             task.settle();
         });
+
         self.flush();
         self.report_slow(&SLOW, "a world call", started.elapsed(), faults);
         self.drain_deferred();
@@ -305,6 +317,7 @@ impl WorldTask {
         if let Some(fired) = self.guarded("timers", Self::fire_timers) {
             span.record("count", fired);
         }
+
         self.flush();
         self.report_slow(&SLOW, "a timer wake", started.elapsed(), faults);
         self.drain_deferred();
@@ -321,6 +334,7 @@ impl WorldTask {
             task.parts.tick.run(&mut task.parts.world);
             task.settle();
         });
+
         self.flush();
         self.report_slow(&SLOW, "a tick", started.elapsed(), faults);
         self.drain_deferred();
@@ -331,16 +345,16 @@ impl WorldTask {
     }
 
     fn fire_timers(&mut self) -> u32 {
-        let Self {
-            parts, env, stats, ..
-        } = self;
+        let Self { parts, env, stats, .. } = self;
         let WorldParts { world, react, .. } = parts;
         let routes = env.registry.routes();
         let limits = env.config.settle_limits();
         let fired = fire_due(world, &mut |world| {
             record_settle(stats, settle(world, routes, react, limits));
         });
+
         stats.timers_fired(fired);
+
         fired
     }
 
@@ -355,7 +369,9 @@ impl WorldTask {
             Ok(value) => return Some(value),
             Err(payload) => payload,
         };
+
         self.recover(wake, &*payload, deferred);
+
         None
     }
 
@@ -367,6 +383,7 @@ impl WorldTask {
         if let Some(mut calls) = self.deferred() {
             calls.truncate(deferred);
         }
+
         // bevy keeps a system's completed bit when it unwinds, so a reused schedule skips it.
         self.parts.tick = self.env.registry.build_tick();
         self.parts.react = self.env.registry.build_react();
@@ -387,24 +404,28 @@ impl WorldTask {
             if self.state == TaskState::Stopping {
                 break;
             }
+
             let Some(call) = self.next_deferred() else {
                 break;
             };
+
             let (started, faults) = (Instant::now(), major_faults());
             self.guarded("deferred", |task| {
                 call(&mut task.cx());
                 task.settle();
             });
+
             self.flush();
             self.report_slow(&SLOW, "a deferred call", started.elapsed(), faults);
         }
     }
 
-    /// The input warning counts queueing too; this one is the wake's own time on the worker.
+    /// The input warning counts queueing too, and this one is the wake's own time on the worker.
     fn report_slow(&self, slow: &AtomicU32, wake: &str, elapsed: Duration, faults: Option<u64>) {
         if elapsed <= self.env.config.slow_input() {
             return;
         }
+
         if let Some(count) = throttle(slow) {
             let faults = faults_since(faults);
             warn!("{wake} took {elapsed:?} ({count} slow so far{faults})");
@@ -429,11 +450,14 @@ impl WorldTask {
         self.parts.world.get_resource_mut::<Deferred>()
     }
 
-    /// False when the world stops; a queued input runs first, a later hand-out restarts the wait.
+    /// False when the world stops.
+    ///
+    /// A queued input runs first, and a later hand-out restarts the wait.
     fn on_idle(&mut self) -> bool {
         let TaskState::Sleeping { since } = self.state else {
             return true;
         };
+
         let directory = self.env.directory.clone();
         let (mut queued, mut later) = (None, None);
         let unlisted = directory.unlist_if(self.key, self.id, |handed_out| {
@@ -441,16 +465,20 @@ impl WorldTask {
             if later.is_some() {
                 return false;
             }
+
             queued = self.rx.try_recv().ok();
             if queued.is_none() {
                 self.rx.close();
             }
+
             queued.is_none()
         });
+
         if let Some(since) = later {
             self.state = TaskState::Sleeping { since };
             return true;
         }
+
         !unlisted && self.on_input(queued)
     }
 
@@ -461,6 +489,7 @@ impl WorldTask {
             CloseReason::ServerShutdown => LeaveReason::Shutdown,
             other => LeaveReason::Kick(other),
         };
+
         let mut present: Vec<Uid> = self
             .parts
             .world
@@ -476,17 +505,20 @@ impl WorldTask {
                 task.settle();
             });
         }
+
         #[cfg(all(feature = "world-home", feature = "feature-home"))]
-        if self.key.kind == open_shen_ecs::prelude::WorldKind::Home {
+        if self.key.kind == WorldKind::Home {
             self.guarded("stop", |task| {
                 crate::coop::home_save::on_stop(&mut task.cx())
             });
         }
+
         let (attached, kick): (Vec<Uid>, _) =
             (self.sessions.keys().copied().collect(), self.stop_reason);
         for uid in attached {
             self.cx().kick(uid, kick);
         }
+
         self.flush();
         self.env.directory.remove(self.key, self.id);
     }
@@ -500,7 +532,7 @@ pub(super) fn record_settle(stats: &mut WorldStats, report: SettleReport) {
     }
 }
 
-/// Builds the world and runs it; a panic in either, outside every wake guard, is cleaned up here.
+/// Builds the world and runs it, cleaning up here a panic in either outside every wake guard.
 pub(super) async fn supervise(
     handle: WorldHandle,
     rx: mpsc::Receiver<WorldInput>,
@@ -529,6 +561,7 @@ pub(super) async fn supervise(
             save::enter_save_wait(&env, uid, &online, None);
         }
     }
+
     stats::world_stopped(key.kind);
 }
 
@@ -538,6 +571,7 @@ fn rewind_stamps(world: &mut World, back: Duration) {
     for mut last in saves.iter_mut(world) {
         last.0 = last.0.saturating_sub(back);
     }
+
     let mut pings = world.query::<&mut LastPing>();
     for mut last in pings.iter_mut(world) {
         last.0 = last.0.saturating_sub(back);
@@ -565,10 +599,12 @@ mod tests {
     use open_shen_proto::game::{PlayerNicknameNotify, ServerTimeNotify};
     use open_shen_transport::proto::PlayerPresence;
     use open_shen_transport::tunnel::{MAX_FRAME, TunnelEvent};
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{AccountId, PermissionSet, UnixMillis};
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::login::{LoginEpoch, OnlineEntry};
     use crate::runtime::testing::{
         Harness, Link, big, empty_registry, env, env_with, in_world, spawn_reader, until, within,
     };
@@ -597,7 +633,9 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Fires>();
         });
+
         registrar.on_event(pong);
+
         registrar.finish().unwrap()
     }
 
@@ -610,7 +648,7 @@ mod tests {
             .unwrap();
     }
 
-    /// A wall timer `delay` from now, owned by a fresh entity; returns when it is due.
+    /// A wall timer `delay` from now, owned by a fresh entity, returning when it is due.
     async fn add_timer(world: &WorldHandle, delay: Duration) -> UnixMillis {
         world
             .run(move |cx| {
@@ -661,10 +699,8 @@ mod tests {
         registrar.tick(|schedule| {
             schedule.add_systems(overrun);
         });
-        let config = RuntimeConfig {
-            tick_hz: 50,
-            ..RuntimeConfig::default()
-        };
+
+        let config = RuntimeConfig { tick_hz: 50, ..RuntimeConfig::default() };
         let env = env_with(registrar.finish().unwrap(), config);
         // Keeps the timer driver current, so an overdue tick is ready the moment it is polled.
         let driver = tokio::spawn(async {
@@ -672,12 +708,14 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
         });
+
         let world = env.directory.get_or_start(big(1), &env);
         add_player(&world, 1).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         for _ in 0..3 {
             assert_eq!(within(world.run(|cx| cx.key())).await.unwrap(), big(1));
         }
+
         driver.abort();
     }
 
@@ -811,6 +849,7 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<Shifts>();
         });
+
         registrar.on_event(shifted);
         let env = env(registrar.finish().unwrap());
         let world = env.directory.get_or_start(big(1), &env);
@@ -843,6 +882,7 @@ mod tests {
         registrar.init_world(|world, _| {
             world.init_resource::<ClockEvents>();
         });
+
         registrar.on_event(shift_seen);
         registrar.on_event(rewind_seen);
         let env = env(registrar.finish().unwrap());
@@ -916,10 +956,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_world_stopping_on_a_deferred_panic_runs_no_more_deferred_calls() {
-        let config = RuntimeConfig {
-            panic_limit: 1,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { panic_limit: 1, ..RuntimeConfig::default() };
         let env = env_with(empty_registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         let ran = Arc::new(Mutex::new(false));
@@ -938,10 +975,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_empty_home_world_runs_until_600_seconds_without_a_player() {
         let env = env(empty_registry());
-        let home = WorldKey {
-            kind: WorldKind::Home,
-            owner: Uid(1),
-        };
+        let home = WorldKey { kind: WorldKind::Home, owner: Uid(1) };
         let world = env.directory.get_or_start(home, &env);
         add_player(&world, 1).await;
         tokio::time::sleep(Duration::from_secs(100)).await;
@@ -983,10 +1017,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_guard_trip_is_counted_and_the_world_keeps_running() {
-        let config = RuntimeConfig {
-            max_signals: 5,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { max_signals: 5, ..RuntimeConfig::default() };
         let env = env_with(registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         world.run(|cx| emit(cx.world, Ping)).await.unwrap();
@@ -1007,10 +1038,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_self_deferring_closure_cannot_keep_its_world_from_its_inbox() {
-        let config = RuntimeConfig {
-            max_signals: 5,
-            ..RuntimeConfig::default()
-        };
+        let config = RuntimeConfig { max_signals: 5, ..RuntimeConfig::default() };
         let env = env_with(empty_registry(), config);
         let world = env.directory.get_or_start(big(1), &env);
         let runs = Arc::new(AtomicU32::new(0));
@@ -1066,12 +1094,8 @@ mod tests {
                 defer(cx.world, move |_| {
                     second.lock().unwrap().push(("second", true))
                 });
-                let notify = open_shen_proto::game::ServerTimeNotify::default();
-                open_shen_ecs::prelude::send(
-                    cx.world,
-                    open_shen_ecs::prelude::Recipient::Player(Uid(1)),
-                    notify,
-                );
+                let notify = ServerTimeNotify::default();
+                send(cx.world, Recipient::Player(Uid(1)), notify);
                 log.lock().unwrap().push(("call", true));
             })
             .await
@@ -1100,15 +1124,16 @@ mod tests {
         registrar.init_world(|_, _| panic!("world construction failed"));
         let env = env(registrar.finish().unwrap());
         let world = env.directory.get_or_start(big(10001), &env);
-        let online = crate::login::OnlineEntry {
+        let online = OnlineEntry {
             world: world.clone(),
             session: None,
-            epoch: crate::login::LoginEpoch::new(1).unwrap(),
-            account: open_shen_types::AccountId(1),
-            permissions: open_shen_types::PermissionSet::empty(),
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(1),
+            permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;
         assert!(env.login.locator.is_empty());
@@ -1118,7 +1143,7 @@ mod tests {
     async fn a_world_dying_outside_its_guard_reports_its_players_to_node() {
         let mut registrar = Registrar::new();
         registrar.init_world(|_, _| panic!("world construction failed"));
-        let config = crate::config::LoginSaveConfig::default();
+        let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
         let saving = SaveJob {
             key: AggregateKey::Player(Uid(10001)),
@@ -1129,27 +1154,30 @@ mod tests {
             },
             after_ack: AfterAck::Nothing,
         };
+
         harness.env.saves.submit(saving);
         let _in_flight = harness.dbgate.next_save().await;
         let world = harness.env.directory.get_or_start(big(10001), &harness.env);
         for uid in [10001, 10002] {
-            let online = crate::login::OnlineEntry {
+            let online = OnlineEntry {
                 world: world.clone(),
                 session: None,
-                epoch: crate::login::LoginEpoch::new(5).unwrap(),
-                account: open_shen_types::AccountId(uid),
-                permissions: open_shen_types::PermissionSet::empty(),
+                epoch: LoginEpoch::new(5).unwrap(),
+                account: AccountId(uid),
+                permissions: PermissionSet::empty(),
                 created_at: UnixMillis(0),
                 account_updated_at: Default::default(),
             };
             harness.env.login.locator.insert(Uid(uid), online);
         }
+
         within(world.finished()).await;
         let mut statuses = Vec::new();
         for _ in 0..2 {
             let status = harness.node.next_status().await;
             statuses.push((status.uid, status.presence, status.login_epoch));
         }
+
         statuses.sort_by_key(|&(uid, ..)| uid);
         let expected = [
             (10001, PlayerPresence::SAVE_WAIT, 5),
@@ -1164,7 +1192,7 @@ mod tests {
     async fn a_world_dying_with_only_a_block_save_queued_still_holds_its_player() {
         let mut registrar = Registrar::new();
         registrar.init_world(|_, _| panic!("world construction failed"));
-        let config = crate::config::LoginSaveConfig::default();
+        let config = LoginSaveConfig::default();
         let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
         harness.dbgate.hold_block_saves();
         let saving = SaveJob {
@@ -1173,18 +1201,20 @@ mod tests {
             body: SaveBody::Block(Arc::default()),
             after_ack: AfterAck::Nothing,
         };
+
         harness.env.saves.submit(saving);
         let _in_flight = harness.dbgate.next_block_save().await;
         let world = harness.env.directory.get_or_start(big(10001), &harness.env);
-        let online = crate::login::OnlineEntry {
+        let online = OnlineEntry {
             world: world.clone(),
             session: None,
-            epoch: crate::login::LoginEpoch::new(5).unwrap(),
-            account: open_shen_types::AccountId(10001),
-            permissions: open_shen_types::PermissionSet::empty(),
+            epoch: LoginEpoch::new(5).unwrap(),
+            account: AccountId(10001),
+            permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         harness.env.login.locator.insert(Uid(10001), online);
         within(world.finished()).await;
         let status = harness.node.next_status().await;
@@ -1207,10 +1237,7 @@ mod tests {
                 let to = || Recipient::Player(Uid(10001));
                 send(cx.world, to(), ServerTimeNotify::default());
                 let nickname = "x".repeat(MAX_FRAME as usize);
-                let notify = PlayerNicknameNotify {
-                    nickname,
-                    ..Default::default()
-                };
+                let notify = PlayerNicknameNotify { nickname, ..Default::default() };
                 send(cx.world, to(), notify);
                 send(cx.world, to(), ServerTimeNotify::default());
             })
@@ -1223,6 +1250,7 @@ mod tests {
             }
             other => panic!("expected the frame before the oversize one, got {other:?}"),
         }
+
         match gate.next().await {
             TunnelEvent::Closed { session, reason } => {
                 assert_eq!(session, gate.key(7).session);
@@ -1230,6 +1258,7 @@ mod tests {
             }
             other => panic!("expected Closed, got {other:?}"),
         }
+
         assert!(env.sessions.route(gate.key(7)).is_none());
         let attached = first.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
         assert!(!attached);
@@ -1245,6 +1274,7 @@ mod tests {
             TunnelEvent::Frame { session, .. } => assert_eq!(session, gate.key(8).session),
             other => panic!("expected a frame on the same tunnel, got {other:?}"),
         }
+
         assert!(!gate.tx.is_closed());
         env.shutdown.cancel();
         within(reader).await.unwrap();

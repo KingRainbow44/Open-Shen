@@ -1,4 +1,4 @@
-//! NPC talks after official `PlayerTalkComp`: finished talks, first-met NPCs and the talk execs.
+//! NPC talks: finished talks, first-met NPCs and the talk execs.
 
 use std::collections::BTreeSet;
 
@@ -28,7 +28,7 @@ use crate::vars::{VarOp, VarWrite, parent_var, write_quest_vars};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TalkBook {
-    /// Only `TALK_EXEC_SAVE_TALK_ID` adds one, as official.
+    /// Only `TALK_EXEC_SAVE_TALK_ID` adds one.
     pub(crate) finished: BTreeSet<TalkId>,
     /// `NpcFirstMetExcelConfigData` ids, not NPC ids.
     pub(crate) met_npcs: BTreeSet<u32>,
@@ -75,7 +75,7 @@ const fn recovered(
     }
 }
 
-/// Sorted by kind, the enum's declaration order; a test keeps it so.
+/// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
     official(TalkExecType::SetGadgetState, set_gadget_state),
     official(TalkExecType::SetGameTime, set_game_time),
@@ -109,7 +109,9 @@ pub fn talk_exec_handler(kind: TalkExecType) -> Option<&'static TalkExecHandler>
     Some(&TALK_EXECS[index])
 }
 
-/// Official `PlayerTalkComp::onTalk`; a failed talk keeps `current` set, as official does.
+/// Runs a finished talk's execs, then its quest effects.
+///
+/// A failed talk keeps `current` set.
 pub fn on_talk(
     world: &mut World,
     player: Entity,
@@ -121,12 +123,7 @@ pub fn on_talk(
     let mut book = world.get_mut::<TalkBook>(player).ok_or(Retcode::FAIL)?;
     book.current = Some(talk);
 
-    let mut cx = TalkCx {
-        world,
-        player,
-        entity,
-        talk,
-    };
+    let mut cx = TalkCx { world, player, entity, talk };
     for (index, exec) in row.finish_exec.iter().enumerate() {
         let Some(handler) = exec.kind.known().and_then(talk_exec_handler) else {
             debug!(
@@ -135,6 +132,7 @@ pub fn on_talk(
             );
             continue;
         };
+
         if let Err(error) = (handler.run)(&mut cx, exec) {
             warn!(
                 "talk {talk}: exec {index} {:?} failed: {error}",
@@ -149,9 +147,11 @@ pub fn on_talk(
     if let Some(uid) = uid(world, player) {
         emit(world, TalkFinished { uid, talk_id: talk });
     }
+
     if let Some(mut book) = world.get_mut::<TalkBook>(player) {
         book.current = None;
     }
+
     Ok(())
 }
 
@@ -161,7 +161,7 @@ pub fn is_talk_finished(world: &World, player: Entity, talk: TalkId) -> bool {
         .is_some_and(|book| book.finished.contains(&talk))
 }
 
-/// Official `NpcHandler::onNpcTalkReq`: no NPC entity or distance check, a scene and the avatar.
+/// Checks a scene and the avatar, but no NPC entity or distance.
 pub(crate) fn on_npc_talk(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -186,7 +186,7 @@ pub(crate) fn on_npc_talk(
     }
 }
 
-/// Official `onMeetNpcReq` and `tryAddFisrtMetNpc`: an NPC's first meeting is recorded once.
+/// An NPC's first meeting is recorded once.
 pub(crate) fn on_meet_npc(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -214,7 +214,7 @@ pub(crate) fn on_meet_npc(
     }
 }
 
-/// Official `checkCond` for `QUEST_COND_COMPLETE_TALK`: the talk being finished right now.
+/// Holds while the cond's talk is the one being finished.
 pub(crate) fn complete_talk_cond(cx: &CondCx, cond: &QuestCond) -> bool {
     let current = cx
         .world
@@ -247,21 +247,25 @@ pub(crate) fn complete_any_talk(
         .param_str
         .split(',')
         .any(|piece| piece.trim().parse() == Ok(talk.0));
+
     listed.then_some(Step::Add(1))
 }
 
-/// Official `notifyAllData`: first-met NPCs, then finished talks.
+/// First-met NPCs, then finished talks.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     let Some(book) = world.get::<TalkBook>(player) else {
         return;
     };
+
     let met = wire::MetNpcIdListNotify {
         npc_first_met_id_list: book.met_npcs.iter().copied().collect(),
         ..Default::default()
     };
+
     let finished = finished_notify(book);
 
     send(world, Recipient::Player(uid), met);
@@ -275,7 +279,9 @@ fn finished_notify(book: &TalkBook) -> wire::FinishedTalkIdListNotify {
     }
 }
 
-/// Param 0 is the state; the talked-to gadget must be the row's `extraLoadMarkId` pair.
+/// Param 0 is the state.
+///
+/// The talked-to gadget must be the row's `extraLoadMarkId` pair.
 fn set_gadget_state(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let state = ExecParams::new(&exec.params).u32(0)?;
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
@@ -289,26 +295,23 @@ fn set_gadget_state(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let [config, group, ..] = *marks else {
         return Err(ExecError::Refused(Retcode::FAIL));
     };
+
     if (ConfigId(config), GroupId(group)) != (config_id, group_id) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let set = SetGadgetTalkState {
-        uid,
-        entity_id: cx.entity,
-        talk: cx.talk,
-        state,
-    };
+    let set = SetGadgetTalkState { uid, entity_id: cx.entity, talk: cx.talk, state };
     request(cx.world, set);
 
-    // Official sets the state first, then fails on the missing owner group.
+    // The state is set first, then the missing owner group fails.
     if group_id == GroupId(0) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+
     Ok(())
 }
 
-/// Official 3.4 has no case for it, so its `default:` skips the exec and the talk goes on.
+/// 3.4 has no case for it, so the exec is skipped and the talk goes on.
 fn transfer(_: &mut TalkCx, _: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
@@ -320,6 +323,7 @@ fn change_openstate(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let value = u32::from(params.flag(1)?);
 
     open_state::set(cx.world, cx.player, id, value);
+
     Ok(())
 }
 
@@ -329,6 +333,7 @@ fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     if let Some(anecdote) = or_skip(cx.talk, exec, anecdote) {
         crate::anecdote::finish(cx.world, cx.player, anecdote);
     }
+
     Ok(())
 }
 
@@ -336,6 +341,7 @@ fn finish_anecdote(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 fn unlock_events_item(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let unlocked = unlock_events_item_of(cx.world, cx.player, ExecParams::new(&exec.params));
     or_skip(cx.talk, exec, unlocked);
+
     Ok(())
 }
 
@@ -399,15 +405,11 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
         if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
             return Err(ExecError::Refused(Retcode::FAIL));
         }
-        let notify = NotifyGroupLua {
-            uid,
-            scene_id,
-            group_id,
-            quest,
-            event,
-        };
+
+        let notify = NotifyGroupLua { uid, scene_id, group_id, quest, event };
         request(cx.world, notify);
     }
+
     Ok(())
 }
 
@@ -425,10 +427,12 @@ fn notify_group_lua_talk_finish(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), 
             debug!("talk {talk}: group {group_id} has no scene, not told");
             continue;
         };
+
         if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
             debug!("talk {talk}: group {group_id} is out of reach, not told");
             continue;
         }
+
         let notify = NotifyGroupLua {
             uid,
             scene_id,
@@ -436,8 +440,10 @@ fn notify_group_lua_talk_finish(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), 
             quest: QuestId(talk.0),
             event: QuestLuaEvent::Finished,
         };
+
         request(cx.world, notify);
     }
+
     Ok(())
 }
 
@@ -452,11 +458,7 @@ fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecE
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let transfer = TransferToScenePoint {
-        uid,
-        scene_id,
-        point,
-    };
+    let transfer = TransferToScenePoint { uid, scene_id, point };
     request(cx.world, transfer);
 
     Ok(())
@@ -474,7 +476,7 @@ fn dec_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     quest_var(cx, exec, i32::wrapping_sub)
 }
 
-/// Index, value, parent: the parent must be live, the write's own refusal is ignored as official.
+/// Index, value, parent: the parent must be live, the write's own refusal is ignored.
 fn quest_var(
     cx: &mut TalkCx,
     exec: &TalkExec,
@@ -491,12 +493,14 @@ fn quest_var(
         value: compute(held, value),
         op: VarOp::Set,
     };
+
     if let Err(code) = write_quest_vars(cx.world, cx.player, main, &[write]) {
         debug!(
             "talk {}: quest var {index} of {main} refused: {code:?}",
             cx.talk
         );
     }
+
     Ok(())
 }
 
@@ -515,7 +519,9 @@ fn dec_quest_global_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecErro
     change_global_var(cx.world, cx.player, params, i32::wrapping_sub)
 }
 
-/// A talk the pack lacks fails; a new id sends the whole finished list, as official.
+/// A talk the pack lacks fails.
+///
+/// A new id sends the whole finished list.
 fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let talk = TalkId(ExecParams::new(&exec.params).u32(0)?);
     if !tables(cx.world).quest().talk.talks.contains(talk) {
@@ -527,10 +533,12 @@ fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     if !book.finished.insert(talk) {
         return Ok(());
     }
+
     let notify = finished_notify(book);
     if let Some(uid) = audience(cx.world, cx.player) {
         send(cx.world, Recipient::Player(uid), notify);
     }
+
     Ok(())
 }
 
@@ -577,13 +585,16 @@ mod tests {
         harness.world.insert_resource(handlers);
     }
 
-    /// A group gadget whose row names it, `TALK_GADGET`'s; `LOOSE` is a gadget off any group.
+    /// A group gadget whose row names it, `TALK_GADGET`'s.
+    ///
+    /// `LOOSE` is a gadget off any group.
     const GADGET: EntityId = EntityId::from_raw(0x1000_0007);
     const LOOSE: EntityId = EntityId::from_raw(0x1000_0008);
 
     fn talk(harness: &mut Harness, talk: TalkId) -> Result<(), Retcode> {
         let result = on_talk(&mut harness.world, harness.player, NPC, talk);
         harness.settle();
+
         result
     }
 
@@ -698,11 +709,13 @@ mod tests {
             quest: QUEST,
             main: MAIN,
         };
+
         let waited = QuestCond {
             kind: TypeName::Known(QuestCondType::CompleteTalk),
             params: vec![i64::from(TALK_WAITED.0)],
             ..QuestCond::default()
         };
+
         assert!(!complete_talk_cond(&cx, &waited));
 
         talk(&mut harness, TALK_WAITED).unwrap();
@@ -727,11 +740,13 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         };
+
         let any = QuestContent {
             kind: TypeName::Known(QuestContentType::CompleteAnyTalk),
             param_str: "7, 91312".into(),
             ..QuestContent::default()
         };
+
         let event = |talk| ContentEvent::Talk { talk: TalkId(talk) };
 
         assert_eq!(
@@ -751,6 +766,7 @@ mod tests {
             source: AcceptSource::Gm,
             gate: Gate::Skip,
         });
+
         harness.sent();
         let req = wire::NpcTalkReq {
             entity_id: 7,
@@ -775,10 +791,7 @@ mod tests {
     #[test]
     fn npc_talk_outside_a_scene_is_refused() {
         let mut harness = Harness::new();
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_FINISH.0,
-            ..Default::default()
-        };
+        let req = wire::NpcTalkReq { talk_id: TALK_FINISH.0, ..Default::default() };
 
         let ctx = harness.ctx();
         let rsp = on_npc_talk(&mut harness.world, &ctx, req);
@@ -795,10 +808,8 @@ mod tests {
             cur_scene: |_, _| Some(SceneId(3)),
             ..WorldReads::default()
         });
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_FINISH.0,
-            ..Default::default()
-        };
+
+        let req = wire::NpcTalkReq { talk_id: TALK_FINISH.0, ..Default::default() };
 
         let ctx = harness.ctx();
         let rsp = on_npc_talk(&mut harness.world, &ctx, req);
@@ -815,10 +826,8 @@ mod tests {
             cur_avatar_on_scene: |_, _| false,
             ..WorldReads::default()
         });
-        let req = wire::NpcTalkReq {
-            talk_id: TALK_SAVE.0,
-            ..Default::default()
-        };
+
+        let req = wire::NpcTalkReq { talk_id: TALK_SAVE.0, ..Default::default() };
         let global = quest_global_var(&harness.world, harness.player, 9001);
 
         let ctx = harness.ctx();
@@ -834,11 +843,9 @@ mod tests {
     }
 
     fn meet(harness: &mut Harness, npc: NpcId) -> wire::MeetNpcRsp {
-        let req = wire::MeetNpcReq {
-            npc_id: npc.0,
-            ..Default::default()
-        };
+        let req = wire::MeetNpcReq { npc_id: npc.0, ..Default::default() };
         let ctx = harness.ctx();
+
         on_meet_npc(&mut harness.world, &ctx, req)
     }
 
@@ -918,14 +925,17 @@ mod tests {
             kind: TypeName::Known(TalkExecType::None),
             params: params.iter().map(|param| (*param).into()).collect(),
         };
+
         let mut cx = TalkCx {
             world: &mut harness.world,
             player: harness.player,
             entity,
             talk,
         };
+
         let result = run(&mut cx, &exec);
         harness.settle();
+
         result
     }
 
@@ -938,6 +948,7 @@ mod tests {
             },
             ..WorldReads::default()
         });
+
         let placed = "[3_13648:1748.341,274.772,474.264,0.000,266.964,0.000]";
         let bare = "[3_13649:2191.674,211.988,-875.241]";
 
@@ -946,13 +957,10 @@ mod tests {
         run(&mut harness, trans_scene_dummy_point, &["3", bare]).unwrap();
 
         let transfer = |scene_id, point| {
-            let transfer = TransferToScenePoint {
-                uid: UID,
-                scene_id: SceneId(scene_id),
-                point,
-            };
+            let transfer = TransferToScenePoint { uid: UID, scene_id: SceneId(scene_id), point };
             format!("{transfer:?}")
         };
+
         let at = |x, y, z| Vec3 { x, y, z };
         let expected = [
             transfer(102, ScenePoint::Named("Q7006401".into())),
@@ -965,10 +973,7 @@ mod tests {
             ),
             transfer(
                 3,
-                ScenePoint::Placed {
-                    pos: at(2191.674, 211.988, -875.241),
-                    rot: None,
-                },
+                ScenePoint::Placed { pos: at(2191.674, 211.988, -875.241), rot: None },
             ),
         ];
         assert_eq!(harness.intents(), expected);
@@ -1007,10 +1012,9 @@ mod tests {
         let placed = "[3_13649:2191.674,211.988,-875.241]";
 
         let unknown = run(&mut harness, trans_scene_dummy_point, &["9", placed]);
-        harness.world.insert_resource(WorldReads {
-            own_world: |_, _| false,
-            ..WorldReads::default()
-        });
+        harness
+            .world
+            .insert_resource(WorldReads { own_world: |_, _| false, ..WorldReads::default() });
         let guest = run(&mut harness, trans_scene_dummy_point, &["3", placed]);
 
         assert!(matches!(unknown, Err(ExecError::BadParam { index: 0, .. })));
@@ -1025,6 +1029,7 @@ mod tests {
             group_scene: |_, _| Some(SceneId(3)),
             ..WorldReads::default()
         });
+
         let groups = "133103908, 133103913";
 
         run(&mut harness, notify_group_lua, &["90101", groups]).unwrap();
@@ -1039,6 +1044,7 @@ mod tests {
             };
             format!("{notify:?}")
         };
+
         assert_eq!(harness.intents(), [notify(133103908), notify(133103913)]);
     }
 
@@ -1049,6 +1055,7 @@ mod tests {
             group_scene: |_, group| (group != GroupId(9)).then_some(SceneId(3)),
             ..WorldReads::default()
         });
+
         let finish = notify_group_lua_talk_finish;
 
         let groups = "610203002, 610203087";
@@ -1066,6 +1073,7 @@ mod tests {
             };
             format!("{notify:?}")
         };
+
         assert_eq!(harness.intents(), [notify(610203002), notify(610203087)]);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
@@ -1090,6 +1098,7 @@ mod tests {
             quest: QuestId(TALK_SAVE.0),
             event: QuestLuaEvent::Finished,
         };
+
         assert_eq!(harness.intents(), [format!("{reached:?}")]);
     }
 
@@ -1126,6 +1135,7 @@ mod tests {
             quest: QUEST,
             event: QuestLuaEvent::Started,
         };
+
         assert!(matches!(failed, Err(ExecError::Refused(Retcode::FAIL))));
         assert_eq!(harness.intents(), [format!("{reached:?}")]);
     }
@@ -1138,15 +1148,7 @@ mod tests {
         run(&mut harness, set_game_time, &["x"]).unwrap();
         assert!(run(&mut harness, set_game_time, &[]).is_err());
 
-        let set = |minute_of_day| {
-            format!(
-                "{:?}",
-                SetGameTime {
-                    uid: UID,
-                    minute_of_day
-                }
-            )
-        };
+        let set = |minute_of_day| format!("{:?}", SetGameTime { uid: UID, minute_of_day });
         assert_eq!(harness.intents(), [set(450), set(0)]);
     }
 
@@ -1182,12 +1184,7 @@ mod tests {
     }
 
     fn talk_state(entity_id: EntityId, talk: TalkId, state: u32) -> String {
-        let set = SetGadgetTalkState {
-            uid: UID,
-            entity_id,
-            talk,
-            state,
-        };
+        let set = SetGadgetTalkState { uid: UID, entity_id, talk, state };
         format!("{set:?}")
     }
 
@@ -1234,6 +1231,7 @@ mod tests {
         for refused in [no_gadget, unnamed, other] {
             assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
         }
+
         assert!(harness.intents().is_empty());
     }
 
@@ -1320,6 +1318,7 @@ mod tests {
             finish_count: 1,
             ..Default::default()
         };
+
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].anecdote_info_list, [finished]);
     }

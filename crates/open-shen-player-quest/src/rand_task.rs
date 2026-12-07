@@ -1,4 +1,4 @@
-//! Random task rewards after official `PlayerRandTaskComp`; the encounter itself is the seam's.
+//! Random task rewards, while the encounter itself is the seam's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
@@ -8,16 +8,20 @@ use open_shen_types::{DropId, GroupId, ItemLimitType, UnixMillis};
 
 use crate::daily::grant_drop;
 
-/// Official `isCreatedByRandTask`, then `finishRandTask` on the scene; `None` when not created.
+/// Finishes the rand task on the scene.
+///
+/// `None` when the group was not created by one.
 pub type FinishRandTask = fn(&mut World, Entity, GroupId, u32, bool) -> Option<i64>;
 
-/// The seam's scene encounter, which bindings can't reach; unset, no group is a rand task's.
+/// The seam's scene encounter, which bindings can't reach.
+///
+/// Unset, no group is a rand task's.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct RandTaskHooks {
     pub finish: Option<FinishRandTask>,
 }
 
-/// Whose world the reward is paid in, official `ACTION_REASON_RAND_TASK_HOST` or `_GUEST`.
+/// Whose world the reward is paid in: host or guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Payee {
     Host,
@@ -30,16 +34,18 @@ pub struct RandTasks {
     pub(crate) last_reward: UnixMillis,
 }
 
-/// Official `getRewardNum`: rewards taken since the last daily boundary.
+/// Rewards taken since the last daily boundary.
 pub fn reward_num(world: &World, player: Entity) -> u32 {
     let Some(tasks) = world.get::<RandTasks>(player) else {
         return 0;
     };
+
     let now = world.resource::<WallClock>().now();
     let rules = world
         .get_resource::<DailyRules>()
         .copied()
         .unwrap_or_default();
+
     if boundaries_crossed(tasks.last_reward, now, rules) == 0 {
         tasks.reward_num
     } else {
@@ -47,10 +53,11 @@ pub fn reward_num(world: &World, player: Entity) -> u32 {
     }
 }
 
-/// Official `updateRewardNum`.
+/// Counts one more reward taken and stamps the day.
 pub fn record_reward(world: &mut World, player: Entity) {
     let num = reward_num(world, player);
     let now = world.resource::<WallClock>().now();
+
     if let Some(mut tasks) = world.get_mut::<RandTasks>(player) {
         tasks.reward_num = num + 1;
         // Never back: a later day a rewind left the stamp in keeps counting this reward.
@@ -58,7 +65,7 @@ pub fn record_reward(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `finishRandTask`'s per-player step: the drop and the count, only under `cap`.
+/// The per-player step: the drop and the count, only under `cap`.
 pub fn reward(world: &mut World, player: Entity, drop_id: DropId, cap: u32, payee: Payee) -> bool {
     if reward_num(world, player) >= cap {
         return false;
@@ -68,6 +75,7 @@ pub fn reward(world: &mut World, player: Entity, drop_id: DropId, cap: u32, paye
         Payee::Host => ActionReasonType::RAND_TASK_HOST,
         Payee::Guest => ActionReasonType::RAND_TASK_GUEST,
     };
+
     let reason = ActionReason::limited(reason, ItemLimitType::RAND_TASK_DROP);
     grant_drop(world, player, drop_id, reason);
     record_reward(world, player);

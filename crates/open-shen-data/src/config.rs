@@ -12,7 +12,7 @@ const SERVER_POOL: u32 = 16;
 pub struct DatabaseConfig {
     /// `sqlite://data/region-dev.db`, `postgres://`, `mysql://` or `mongodb://user:pass@host/db`.
     pub url: String,
-    /// `None` is 4 for SQLite and 16 for a server; an in-memory SQLite URL always gets 1.
+    /// `None` is 4 for SQLite and 16 for a server. An in-memory SQLite URL always gets 1.
     pub max_connections: Option<u32>,
     #[serde(rename = "acquire_timeout_ms", deserialize_with = "millis")]
     pub acquire_timeout: Duration,
@@ -57,7 +57,9 @@ pub enum Backend {
 }
 
 impl Backend {
-    /// The URL scheme picks the backend; an unknown one is `UnsupportedUrl`.
+    /// The URL scheme picks the backend.
+    ///
+    /// An unknown one is `UnsupportedUrl`.
     pub fn from_url(url: &str) -> Result<Self, DataError> {
         match url.split_once(':').map(|(scheme, _)| scheme) {
             Some("sqlite") => Ok(Self::Sqlite),
@@ -73,6 +75,7 @@ impl Backend {
 pub(crate) fn is_in_memory_sqlite(url: &str) -> bool {
     let rest = url.trim_start_matches("sqlite:").trim_start_matches("//");
     let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
+
     database == ":memory:" || params.split('&').any(|param| param == "mode=memory")
 }
 
@@ -136,20 +139,22 @@ mod tests {
             };
             assert_eq!(config.pool_size(Backend::Sqlite), 1, "{url}");
         }
+
         let file = DatabaseConfig {
             url: "sqlite://data/a.db".into(),
             ..Default::default()
         };
+
         assert_eq!(file.pool_size(Backend::Sqlite), 4);
+
         let postgres = DatabaseConfig {
             url: "postgres://h/db".into(),
             ..Default::default()
         };
+
         assert_eq!(postgres.pool_size(Backend::Postgres), 16);
-        let sized = DatabaseConfig {
-            max_connections: Some(3),
-            ..postgres
-        };
+
+        let sized = DatabaseConfig { max_connections: Some(3), ..postgres };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
         for backend in [Backend::MySql, Backend::MongoDb] {
             assert_eq!(
@@ -174,6 +179,7 @@ mod tests {
         let config: DatabaseConfig = serde_json::from_str(json).unwrap();
         assert_eq!(config.acquire_timeout, Duration::from_millis(2500));
         assert_eq!(config.sqlite_busy_timeout, Duration::ZERO);
+
         let defaults: DatabaseConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(defaults.acquire_timeout, Duration::from_secs(10));
         assert_eq!(defaults.sqlite_busy_timeout, Duration::from_secs(5));

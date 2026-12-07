@@ -20,7 +20,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsInRegion", is_in_region)
 }
 
-/// `{region_eid, entity_type}`; official counts the own group's region members of that type.
+/// Takes `{region_eid, entity_type}`.
+///
+/// Counts the own group's region members of that type.
 fn region_entity_count(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptError> {
     let region_eid: i64 = params
         .get("region_eid")
@@ -46,7 +48,9 @@ fn region_entity_count(cx: &mut ScriptCx, params: Table) -> Result<OrZero, Scrip
     Ok(OrZero(i64::try_from(count).unwrap_or(i64::MAX)))
 }
 
-/// `{region_eid}`; official `getConfigIdByEntityId` takes any member of the own group.
+/// Takes `{region_eid}`.
+///
+/// Answers the config id of any member of the own group.
 fn region_config_id(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptError> {
     let region_eid: i64 = params
         .get("region_eid")
@@ -60,7 +64,7 @@ fn region_config_id(cx: &mut ScriptCx, params: Table) -> Result<OrZero, ScriptEr
     Ok(OrZero(from.config_id.0.into()))
 }
 
-/// Official tests the player's current avatar against the own group's region shape.
+/// Tests the player's current avatar against the own group's region shape.
 fn is_in_region(
     cx: &mut ScriptCx,
     (uid, region_config_id): (u32, u32),
@@ -73,10 +77,7 @@ fn is_in_region(
         })?;
 
     let config_id = ConfigId(region_config_id);
-    let no_region = || ScriptError::NoEntity {
-        group_id: cx.frame.group_id,
-        config_id,
-    };
+    let no_region = || ScriptError::NoEntity { group_id: cx.frame.group_id, config_id };
     let region = member(cx.world, group, MemberKind::Region, config_id).ok_or_else(no_region)?;
     let shape = cx.world.get::<ScriptRegion>(region).ok_or_else(no_region)?;
 
@@ -114,6 +115,7 @@ pub(super) fn avatar_pos(world: &World, scene: Entity, uid: Uid) -> Option<Vec3>
     }
 
     let mut avatars = world.try_query_filtered::<(Entity, &Transform), With<CurrentAvatar>>()?;
+
     avatars
         .iter(world)
         .find(|(avatar, _)| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
@@ -138,7 +140,9 @@ init_config = { suite = 1 }
 suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
 "#;
 
-    /// The owner's avatar walks from far away into region 1; `body` runs in its enter action.
+    /// The owner's avatar walks from far away into region 1.
+    ///
+    /// `body` runs in its enter action.
     fn entered(body: &str) -> Vec<String> {
         let script = format!("{REGIONS}\nfunction action_enter(context, evt)\n{body}\nend");
         let mut harness = Harness::new(&[(7, &script)]);
@@ -148,6 +152,7 @@ suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
         harness.tick();
         harness.log();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness.log()
     }
 

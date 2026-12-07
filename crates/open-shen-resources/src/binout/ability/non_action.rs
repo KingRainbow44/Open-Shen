@@ -1,6 +1,6 @@
 //! `$type` names of the 7.2 predicate and config families that no `By` prefix gives away.
 
-/// 7.2 obfuscated predicate and config kinds, and the named ones it never runs as actions; sorted.
+/// 7.2 obfuscated predicate and config kinds, and the named ones it never runs as actions. Sorted.
 pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "ABLEKHNLCEE",
     "ACADJBPCJJI",

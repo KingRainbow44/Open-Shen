@@ -153,7 +153,9 @@ impl KcpServer {
         }
     }
 
-    /// Queues the message; nothing reaches the wire before the next `update` or `flush`.
+    /// Queues the message.
+    ///
+    /// Nothing reaches the wire before the next `update` or `flush`.
     pub fn send(&mut self, conv: Conv, message: &[u8]) -> Result<(), KcpError> {
         let session = self
             .sessions
@@ -170,6 +172,7 @@ impl KcpServer {
         session
             .control
             .flush(&mut transmit_to(&mut self.transmits, session.peer));
+
         Ok(())
     }
 
@@ -177,7 +180,9 @@ impl KcpServer {
         self.remove(conv, CloseCause::Local(reason));
     }
 
-    /// Closes once every queued segment is acked or `deadline` passes; no `Message` until then.
+    /// Closes once every queued segment is acked or `deadline` passes.
+    ///
+    /// No `Message` until then.
     pub fn close_after_flush(&mut self, conv: Conv, reason: CloseReason, deadline: Instant) {
         if let Some(session) = self.sessions.get_mut(&conv) {
             session.linger = Some(Linger { reason, deadline });
@@ -185,14 +190,15 @@ impl KcpServer {
     }
 
     pub fn update(&mut self, now: Instant) {
-        let now_ms = clock::millis_since(self.epoch, now);
         let check_wait_snd = self.next_wait_snd_check.is_some_and(|at| now >= at);
         if check_wait_snd {
             self.next_wait_snd_check = now.checked_add(self.config.wait_snd_check_interval);
         }
+
         self.connect_buckets
             .retain(|_, bucket| now - bucket.window_start < CONNECT_WINDOW);
 
+        let now_ms = clock::millis_since(self.epoch, now);
         let mut closing = Vec::new();
         for (&conv, session) in &mut self.sessions {
             let mut out = transmit_to(&mut self.transmits, session.peer);
@@ -201,6 +207,7 @@ impl KcpServer {
                 closing.push((conv, cause));
             }
         }
+
         for (conv, cause) in closing {
             self.remove(conv, cause);
         }
@@ -256,9 +263,11 @@ impl KcpServer {
                 Some(Handshake::Establish { .. }) | None => Err(Rejection::UnknownHandshake),
             };
         }
+
         if datagram.len() < HeaderForm::Plain.header_len() {
             return Err(Rejection::TooShort);
         }
+
         self.input(now, from, datagram)
     }
 
@@ -271,12 +280,14 @@ impl KcpServer {
         {
             return;
         }
+
         // The client retries its connect when the establish is lost.
         if let Some(&conv) = self.pending.get(&from) {
             let token = self.sessions[&conv].token;
             self.queue_frame(from, Handshake::Establish { conv, token, data });
             return;
         }
+
         let pending_full = self
             .config
             .max_pending_sessions
@@ -287,6 +298,7 @@ impl KcpServer {
             };
             self.remove(oldest, CloseCause::Evicted);
         }
+
         let conv = self.random_conv();
         let token = Token::new(token).unwrap_or_else(|| self.random_token());
         let session = Session {
@@ -298,6 +310,7 @@ impl KcpServer {
             dead_since: None,
             linger: None,
         };
+
         self.sessions.insert(conv, session);
         self.pending.insert(from, conv);
         self.queue_frame(from, Handshake::Establish { conv, token, data });
@@ -306,7 +319,9 @@ impl KcpServer {
             .push_back(KcpEvent::Connected { conv, peer: from });
     }
 
-    /// None with `evict_oldest_pending` off; a lingering session keeps its own close reason.
+    /// None with `evict_oldest_pending` off.
+    ///
+    /// A lingering session keeps its own close reason.
     fn oldest_evictable_pending(&self) -> Option<Conv> {
         if !self.config.evict_oldest_pending {
             return None;
@@ -316,26 +331,27 @@ impl KcpServer {
             .pending
             .values()
             .filter(|&conv| self.sessions[conv].linger.is_none());
+
         evictable
             .min_by_key(|&conv| (self.sessions[conv].last_input, *conv))
             .copied()
     }
 
     fn take_connect_budget(&mut self, now: Instant, ip: IpAddr) -> bool {
-        let bucket = self.connect_buckets.entry(ip).or_insert(ConnectBucket {
-            window_start: now,
-            count: 0,
-        });
+        let bucket = self
+            .connect_buckets
+            .entry(ip)
+            .or_insert(ConnectBucket { window_start: now, count: 0 });
         if now - bucket.window_start >= CONNECT_WINDOW {
-            *bucket = ConnectBucket {
-                window_start: now,
-                count: 0,
-            };
+            *bucket = ConnectBucket { window_start: now, count: 0 };
         }
+
         if bucket.count >= self.config.connects_per_second_per_ip {
             return false;
         }
+
         bucket.count += 1;
+
         true
     }
 
@@ -357,17 +373,22 @@ impl KcpServer {
         }
     }
 
-    /// Checks conv and token only, from any address, as the official `handle_disconnect_packet`.
+    /// Needs the right conv and token.
+    ///
+    /// The source address only counts with `pin_peer_address`.
     fn peer_disconnect(&mut self, from: SocketAddr, conv: u32, token: u32, code: u32) {
         let Some(conv) = Conv::new(conv) else {
             return;
         };
+
         let Some(session) = self.sessions.get(&conv) else {
             return;
         };
+
         if session.token.get() != token || (self.config.pin_peer_address && session.peer != from) {
             return;
         }
+
         self.remove(conv, CloseCause::Peer { code });
     }
 
@@ -379,18 +400,20 @@ impl KcpServer {
         if self.config.pin_peer_address && session.peer != from {
             return Err(Rejection::PeerMismatch);
         }
+
         let undecided = session.control.form().is_none();
         session.control.input(datagram)?;
         if let (true, Some(form)) = (undecided, session.control.form()) {
             debug_span!("session", conv = conv.get()).in_scope(|| debug!("form: {form:?}"));
         }
 
-        // Moved only after the conv and token passed, unlike the official server.
+        // The peer address follows the client only once its segments were accepted.
         session.peer = from;
         session.last_input = now;
         if let Some(pending_from) = session.pending_from.take() {
             self.pending.remove(&pending_from);
         }
+
         let flagged = [
             (
                 Rejection::CheckCode,
@@ -419,6 +442,7 @@ impl KcpServer {
             .control
             .update(clock::millis_since(self.epoch, now), &mut out);
         session.control.flush(&mut out);
+
         Ok(())
     }
 
@@ -431,9 +455,11 @@ impl KcpServer {
         let Some(mut session) = self.sessions.remove(&conv) else {
             return;
         };
+
         if let Some(pending_from) = session.pending_from {
             self.pending.remove(&pending_from);
         }
+
         if let Some(reason) = cause.disconnect_reason() {
             session
                 .control
@@ -441,6 +467,7 @@ impl KcpServer {
             let (conv, token, code) = (conv.get(), session.token.get(), reason.code());
             self.queue_frame(session.peer, Handshake::Disconnect { conv, token, code });
         }
+
         debug_span!("session", conv = conv.get()).in_scope(|| debug!("closed: {cause:?}"));
         self.events.push_back(KcpEvent::Closed { conv, cause });
     }
@@ -458,9 +485,11 @@ impl Session {
         {
             return Some(CloseCause::Local(linger.reason));
         }
+
         if now - self.last_input >= config.idle_timeout {
             return Some(CloseCause::Idle);
         }
+
         // The 7.x client can push KCP past its retransmit limit just before a delayed ack.
         match self.control.state() {
             LinkState::Dead => {
@@ -471,15 +500,19 @@ impl Session {
             }
             LinkState::Alive => self.dead_since = None,
         }
+
         if check_wait_snd && self.control.wait_snd() > config.wait_snd_max {
             return Some(CloseCause::WaitSndMax);
         }
+
         None
     }
 }
 
 impl CloseCause {
-    /// The code sent in our disconnect frame; none when the client closed first.
+    /// The code sent in our disconnect frame.
+    ///
+    /// None when the client closed first.
     fn disconnect_reason(self) -> Option<CloseReason> {
         match self {
             Self::Peer { .. } => None,
@@ -507,10 +540,7 @@ fn count_segments(
 
 fn transmit_to(transmits: &mut VecDeque<Transmit>, to: SocketAddr) -> impl FnMut(&[u8]) + '_ {
     move |payload| {
-        transmits.push_back(Transmit {
-            to,
-            payload: payload.to_vec(),
-        });
+        transmits.push_back(Transmit { to, payload: payload.to_vec() });
     }
 }
 
@@ -541,6 +571,7 @@ mod tests {
         fn with(config: KcpConfig) -> Self {
             let epoch = Instant::now();
             let server = KcpServer::new(config, epoch, StdRng::seed_from_u64(7));
+
             Self { server, epoch }
         }
 
@@ -603,12 +634,14 @@ mod tests {
     fn client(conv: u32, token: u32) -> Control {
         let mut client = Control::new(conv, token, &KcpConfig::default());
         client.update(0, &mut |_| {});
+
         client
     }
 
     fn flushed(control: &mut Control) -> Vec<Vec<u8>> {
         let mut datagrams = Vec::new();
         control.flush(&mut |datagram| datagrams.push(datagram.to_vec()));
+
         datagrams
     }
 
@@ -644,6 +677,7 @@ mod tests {
         let Some(Handshake::Establish { conv, token, data }) = frame(&transmit) else {
             panic!("not an establish");
         };
+
         assert_eq!(data, 42);
         assert_ne!(token.get(), 0);
         assert_eq!(harness.events(), [KcpEvent::Connected { conv, peer: A }]);
@@ -658,6 +692,7 @@ mod tests {
         let Some(Handshake::Establish { token, .. }) = frame(&transmit) else {
             panic!("not an establish");
         };
+
         assert_eq!(token.get(), 0xabcd);
     }
 
@@ -677,10 +712,7 @@ mod tests {
         harness.deliver(10, B, &sent(&mut client, b"moved"));
         assert!(harness.transmits().iter().all(|transmit| transmit.to == B));
         assert_eq!(harness.server.stats(conv).unwrap().peer, B);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"moved".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"moved".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 
@@ -697,10 +729,7 @@ mod tests {
 
     #[test]
     fn pinned_peer_address_rejects_a_segment_from_another_address() {
-        let config = KcpConfig {
-            pin_peer_address: true,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { pin_peer_address: true, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, mut client) = harness.connected_client(A);
         harness.deliver(10, B, &sent(&mut client, b"pinned"));
@@ -711,17 +740,10 @@ mod tests {
 
     #[test]
     fn pinned_peer_address_ignores_a_disconnect_from_another_address() {
-        let config = KcpConfig {
-            pin_peer_address: true,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { pin_peer_address: true, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 3,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 3 };
         harness.deliver(10, B, &[frame.encode().to_vec()]);
         assert_eq!(harness.server.len(), 1);
         harness.deliver(20, A, &[frame.encode().to_vec()]);
@@ -747,6 +769,7 @@ mod tests {
         for length in [0, 19, 21, 27] {
             harness.deliver(0, A, &[vec![0; length]]);
         }
+
         harness.deliver(0, A, &[vec![0; 20]]);
         assert_eq!(harness.rejected(Rejection::TooShort), 4);
         assert_eq!(harness.rejected(Rejection::UnknownHandshake), 1);
@@ -757,11 +780,7 @@ mod tests {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
         let code = CloseReason::ClientClose.code();
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code };
         harness.deliver(10, A, &[frame.encode().to_vec()]);
         assert_eq!(
             harness.events()[1..],
@@ -775,11 +794,7 @@ mod tests {
     fn disconnect_with_a_wrong_token_is_ignored() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get() ^ 1,
-            code: 1,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get() ^ 1, code: 1 };
         harness.deliver(10, A, &[frame.encode().to_vec()]);
         assert_eq!(harness.events().len(), 1);
         assert_eq!(harness.server.len(), 1);
@@ -789,11 +804,7 @@ mod tests {
     fn disconnect_from_another_address_closes_the_session() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
-        let frame = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 3,
-        };
+        let frame = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 3 };
         harness.deliver(10, B, &[frame.encode().to_vec()]);
         assert_eq!(
             harness.events()[1..],
@@ -825,6 +836,7 @@ mod tests {
             ms += 10;
             harness.update(ms);
         }
+
         (ms, segments(&harness.transmits()))
     }
 
@@ -838,6 +850,7 @@ mod tests {
             harness.update(ms);
             assert!(harness.events().is_empty(), "closed at {ms} ms");
         }
+
         harness.update(dead_ms + 1000);
         assert_eq!(harness.events(), [closed(conv, CloseCause::DeadLink)]);
         assert_eq!(
@@ -857,6 +870,7 @@ mod tests {
         for ms in (dead_ms + 500..dead_ms + 3000).step_by(10) {
             harness.update(ms);
         }
+
         assert!(harness.events().is_empty());
         assert_eq!(harness.server.len(), 1);
         assert_eq!(client.recv(), Some(b"unacked".to_vec()));
@@ -873,6 +887,7 @@ mod tests {
         for ack in &acks {
             client.input(ack).unwrap();
         }
+
         assert_eq!(client.wait_snd(), 0);
     }
 
@@ -891,6 +906,7 @@ mod tests {
         for push in &pushes {
             client.input(push).unwrap();
         }
+
         harness.deliver(20, A, &sent(&mut client, b"too late"));
         harness.update(30);
         assert_eq!(harness.events(), [closed(conv, CloseCause::Local(reason))]);
@@ -910,6 +926,7 @@ mod tests {
         for ms in (10..5000).step_by(10) {
             harness.update(ms);
         }
+
         assert_eq!(harness.events().len(), 1);
         harness.update(5000);
         assert_eq!(harness.events(), [closed(conv, CloseCause::Local(reason))]);
@@ -918,15 +935,13 @@ mod tests {
 
     #[test]
     fn wait_snd_over_the_limit_closes_with_wait_snd_max() {
-        let config = KcpConfig {
-            wait_snd_max: 3,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { wait_snd_max: 3, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (conv, _) = harness.connect(A);
         for _ in 0..4 {
             harness.server.send(conv, b"backlog").unwrap();
         }
+
         harness.update(990);
         assert_eq!(harness.events().len(), 1);
         harness.update(1000);
@@ -942,6 +957,7 @@ mod tests {
             wait_snd_check_interval: Duration::MAX,
             ..KcpConfig::default()
         };
+
         let mut harness = Harness::with(config);
         let (conv, _) = harness.connect(A);
         harness.server.send(conv, b"still here").unwrap();
@@ -956,11 +972,7 @@ mod tests {
         let (conv, token) = harness.connect(A);
         harness.server.close(conv, CloseReason::ServerKick);
         let transmits = harness.transmits();
-        let disconnect = Handshake::Disconnect {
-            conv: conv.get(),
-            token: token.get(),
-            code: 5,
-        };
+        let disconnect = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 5 };
         assert_eq!(transmits.last().unwrap().to, A);
         assert_eq!(frame(transmits.last().unwrap()), Some(disconnect));
         let cause = CloseCause::Local(CloseReason::ServerKick);
@@ -985,10 +997,7 @@ mod tests {
 
     #[test]
     fn full_table_drops_connects_silently() {
-        let config = KcpConfig {
-            max_sessions: 1,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { max_sessions: 1, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         harness.connect(A);
         harness.send_connect(0, B, 0, CONNECT_DATA);
@@ -1002,10 +1011,12 @@ mod tests {
             connects_per_second_per_ip: 2,
             ..KcpConfig::default()
         };
+
         let mut harness = Harness::with(config);
         for port in 1..=3 {
             harness.send_connect(0, SocketAddr::new(A.ip(), port), 0, CONNECT_DATA);
         }
+
         harness.send_connect(0, B, 0, CONNECT_DATA);
         assert_eq!(harness.transmits().len(), 3);
         harness.send_connect(1000, SocketAddr::new(A.ip(), 4), 0, CONNECT_DATA);
@@ -1024,15 +1035,13 @@ mod tests {
 
     #[test]
     fn acks_advertise_the_window_after_the_messages_are_drained() {
-        let config = KcpConfig {
-            receive_window: 8,
-            ..KcpConfig::default()
-        };
+        let config = KcpConfig { receive_window: 8, ..KcpConfig::default() };
         let mut harness = Harness::with(config);
         let (_, mut client) = harness.connected_client(A);
         for index in 0..8u8 {
             client.send(&[index; 20]).unwrap();
         }
+
         harness.deliver(10, A, &flushed(&mut client));
 
         let mut windows = Vec::new();
@@ -1044,6 +1053,7 @@ mod tests {
                 rest = tail;
             }
         }
+
         assert!(windows.len() >= 8, "{windows:?}");
         assert!(windows.iter().all(|wnd| *wnd == 8), "{windows:?}");
     }
@@ -1056,6 +1066,7 @@ mod tests {
         for message in &messages {
             client.send(message).unwrap();
         }
+
         let mut datagrams = flushed(&mut client);
         datagrams.reverse();
         harness.deliver(10, A, &datagrams);
@@ -1081,10 +1092,7 @@ mod tests {
         assert_eq!(resent[0][28..], datagrams[0][28..]);
         assert_ne!(resent, datagrams);
         harness.deliver(200, A, &resent);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events(), [message]);
         assert_eq!(segments(&harness.transmits()).len(), 1);
     }
@@ -1116,23 +1124,19 @@ mod tests {
             sn: 300,
             una: 0,
         };
+
         let mut datagram = sent(&mut client, b"hello").remove(0);
         header.encode(HeaderForm::Checked, b"far", &mut datagram);
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::OutsideWindow), 1);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 
     #[test]
     fn push_longer_than_the_mss_counts_as_push_too_long_with_the_cap_on() {
-        let mut harness = Harness::with(KcpConfig {
-            cap_push_length: true,
-            ..KcpConfig::default()
-        });
+        let mut harness =
+            Harness::with(KcpConfig { cap_push_length: true, ..KcpConfig::default() });
         let (conv, token) = harness.connect(A);
         let mut client = client(conv.get(), token.get());
         let header = SegmentHeader {
@@ -1145,15 +1149,13 @@ mod tests {
             sn: 1,
             una: 0,
         };
+
         let mut datagram = sent(&mut client, b"hello").remove(0);
         header.encode(HeaderForm::Checked, &[0; 1169], &mut datagram);
         harness.deliver(10, A, &[datagram]);
         assert_eq!(harness.rejected(Rejection::PushTooLong), 1);
         assert_eq!(harness.rejected(Rejection::BadLength), 0);
-        let message = KcpEvent::Message {
-            conv,
-            message: b"hello".to_vec(),
-        };
+        let message = KcpEvent::Message { conv, message: b"hello".to_vec() };
         assert_eq!(harness.events()[1..], [message]);
     }
 
@@ -1194,6 +1196,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         harness.send_connect(0, A, 0, CONNECT_DATA);
         harness.send_connect(10, B, 0, CONNECT_DATA);
         harness.transmits();
@@ -1219,6 +1222,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.send_connect(20, B, 0, CONNECT_DATA);
@@ -1255,6 +1259,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.send_connect(20, B, 0, CONNECT_DATA);
@@ -1279,6 +1284,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (active, mut client) = harness.connected_client(A);
         harness.deliver(10, A, &sent(&mut client, b"here"));
         harness.transmits();
@@ -1295,6 +1301,7 @@ mod tests {
             evict_oldest_pending: true,
             ..KcpConfig::default()
         });
+
         let (lingering, _) = harness.connect(A);
         let reason = CloseReason::ServerShutdown;
         harness

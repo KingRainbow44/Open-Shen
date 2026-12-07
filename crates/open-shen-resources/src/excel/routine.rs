@@ -3,7 +3,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `RoutineTypeExcelConfigData`; both counts read 5 in 7.2, so the key pair order is a guess.
+/// `RoutineTypeExcelConfigData`.
+///
+/// Both counts read 5 in 7.2, so the key pair order is a guess.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoutineTypeRow {
@@ -55,7 +57,9 @@ impl RoutineType {
     }
 }
 
-/// `RoutineDetailExcelConfigData`; every 7.2 `condVec` is empty, so conds are not read.
+/// `RoutineDetailExcelConfigData`.
+///
+/// Every 7.2 `condVec` is empty, so conds are not read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RoutineDetailRow {

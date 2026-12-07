@@ -48,18 +48,14 @@ use crate::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "world-scene",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "world-scene", api: 1, build };
 
 /// The player world's main scene when the pack has no `WorldExcelConfigData` row for it.
 pub const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
 
 const DEFAULT_WORLD_ID: &str = "CONST_VALUE_DEFAULT_WORLD_ID";
 
-/// Official `getDefaultWorldMainSceneId`: the default world's `WorldExcelConfigData` main scene.
+/// The default world's main scene, from `WorldExcelConfigData`.
 pub fn default_main_scene(data: &ResourcePack) -> SceneId {
     let world_id = data.item().const_values.u32(DEFAULT_WORLD_ID);
     let main = world_id.and_then(|world_id| data.scene().main_scene_of(world_id));
@@ -79,6 +75,7 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+
     r.react(|schedule| {
         schedule.add_systems(
             (
@@ -90,11 +87,13 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
     r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
     r.on_notify::<ForceDragBackTransferNotify>(on_force_drag_back_transfer);
     r.on_notify::<RefreshEntityAuthNotify>(on_refresh_entity_auth);
+
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
     r.on_request::<ClientSetGameTimeReq, ClientSetGameTimeRsp>(on_client_set_game_time);
     r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
@@ -104,11 +103,13 @@ fn build(r: &mut Registrar) {
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
     r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
     r.on_request::<SceneWeatherForcastReq, SceneWeatherForcastRsp>(on_scene_weather_forcast);
+
     r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     r.on_player(PlayerPhase::Leaving, leave_world);
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);
+
     transfer_guard::register(r);
 }
 
@@ -123,6 +124,7 @@ fn init(world: &mut World, init: &WorldInit) {
         root,
         owner_pause: ClockState::Running,
     });
+
     world.init_resource::<SceneIndex>();
     world.init_resource::<EntityIndex>();
     world.init_resource::<Peers>();
@@ -132,6 +134,7 @@ fn init(world: &mut World, init: &WorldInit) {
     if world.get_resource::<VisionTable>().is_none() {
         warn!("no vision table was preset, ranged entities are never seen in this world");
     }
+
     world.init_resource::<SceneLayouts>();
     world.init_resource::<SceneDummyPoints>();
     world.init_resource::<WorldSceneConfig>();
@@ -167,6 +170,7 @@ fn init(world: &mut World, init: &WorldInit) {
         };
         schedule(world, spec).expect("a wall timer with a non-zero period");
     }
+
     time::schedule_game_hour(world);
 }
 
@@ -178,10 +182,12 @@ fn on_spawned(world: &mut World, player: Entity) {
             emit(world, WorldFullKick { uid });
         }
     }
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
         time::restore_game_clock(world);
     }
+
     start_climate_timer(world, player);
     drop_saved_climate(world, player);
 }
@@ -200,14 +206,17 @@ mod tests {
             name: DEFAULT_WORLD_ID.to_owned(),
             value: vec![id.to_owned()],
         });
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", rows.into_iter().collect()).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_scene(SceneTables {
             worlds: Table::from_rows("worlds", worlds).unwrap(),
             ..SceneTables::default()
         });
+
         pack
     }
 

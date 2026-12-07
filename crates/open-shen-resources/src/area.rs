@@ -249,7 +249,7 @@ const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
-/// Official `FetterExcelConfigMgr` merges these five into one fetter list.
+/// Merged into one fetter list.
 const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/FettersExcelConfigData.json",
     "ExcelBinOutput/FetterInfoExcelConfigData.json",
@@ -504,9 +504,9 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
-    /// Optional; without it a trial with no costume of its own wears the default outfit.
+    /// Optional: without it a trial with no costume of its own wears the default outfit.
     pub replace_costumes: Table<AvatarReplaceCostumeRow>,
-    /// Optional; without it an extra prop item adds nothing.
+    /// Optional: without it an extra prop item adds nothing.
     pub extra_props: Table<AvatarExtraPropRow>,
     pub flycloaks: Table<AvatarFlycloakRow>,
     /// Keyed by world level, 0 included.
@@ -527,7 +527,7 @@ pub struct AvatarTables {
     pub extra_levels: Table<AvatarExtraLevelRow>,
     pub ability_groups: AbilityGroupTable,
     pub trials: Table<TrialAvatarRow>,
-    /// Keyed by level; `trial_template` picks one.
+    /// Keyed by level. `trial_template` picks one.
     pub trial_templates: Table<TrialAvatarTemplateRow>,
     pub trial_reliquaries: Table<TrialReliquaryRow>,
     /// Keyed by level.
@@ -542,11 +542,11 @@ pub struct AvatarTables {
     /// Optional: the quest renames of things that are not avatars, in the same columns.
     pub misc_renames: Table<AvatarRenameRow>,
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
-    /// Optional, server-only; without it every object is usable on every platform.
+    /// Optional, server-only: without it every object is usable on every platform.
     pub exclusive_rules: Table<ExclusiveRuleRow>,
-    /// Optional, server-only; without it every recommendation is refused.
+    /// Optional, server-only: without it every recommendation is refused.
     pub recommendations: Table<GameplayRecommendationRow>,
-    /// Optional, server-only; without it a duplicate falls back to 7.2's rule.
+    /// Optional, server-only: without it a duplicate falls back to 7.2's rule.
     pub card_changes: Table<AvatarCardChangeRow>,
 }
 
@@ -572,38 +572,40 @@ pub struct ItemTables {
     /// Keyed by rank and level.
     pub reliquary_levels: Table<ReliquaryLevelRow>,
     pub reliquary_sets: Table<ReliquarySetRow>,
-    /// Optional, server-only; without it no artifact main stat is guaranteed.
+    /// Optional, server-only: without it no artifact main stat is guaranteed.
     pub main_prop_guarantees: Table<MainPropGuaranteeRow>,
     /// Weapon refinements and artifact set bonuses.
     pub equip_affixes: Table<EquipAffixRow>,
-    /// In excel order, which official's weighted pick walks.
+    /// In excel order, which the weighted pick walks.
     pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
     pub buffs: Table<BuffRow>,
     pub share_cds: Table<ShareCdRow>,
-    /// Expiring materials, from the optional server overlay; a material without a row never expires.
+    /// Expiring materials, from the optional server overlay.
+    ///
+    /// A material without a row never expires.
     pub material_deletes: Table<MaterialDeleteRow>,
-    /// Official item output caps, from the optional server overlays; empty caps nothing.
+    /// Item output caps, from the optional server overlays. Empty caps nothing.
     pub item_limits: ItemLimits,
-    /// What each item delivered to the miracle ring is worth; absent loads empty.
+    /// What each item delivered to the miracle ring is worth. Absent loads empty.
     pub miracle_rings: Table<MiracleRingRow>,
     pub miracle_ring_drops: Table<MiracleRingDropRow>,
 }
 
 #[derive(Debug, Default)]
 pub struct DropTables {
-    /// Both drop overlays in one id space; empty when the pack has neither.
+    /// Both drop overlays in one id space. Empty when the pack has neither.
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
-    /// Official 3.4's reward limit types and counts; a reward without a row passes uncounted.
+    /// Reward limit types and counts. A reward without a row passes uncounted.
     pub reward_controls: Table<RewardControlRow>,
     pub mails: Table<MailRow>,
-    /// Optional; without it no birthday mail is sent.
+    /// Optional: without it no birthday mail is sent.
     pub birthday_mails: Table<BirthdayMailRow>,
-    /// Chest drop tags; empty when the pack has none.
+    /// Chest drop tags. Empty when the pack has none.
     pub chest_drops: ChestDrops,
-    /// Community drops for chests their script left without one; empty when the pack has none.
+    /// Community drops for chests their script left without one. Empty when the pack has none.
     pub chest_drop_fixes: ChestDropFixes,
-    /// Monster drop tags, official `findMonsterDropConfig`; empty when the pack has none.
+    /// Monster drop tags. Empty when the pack has none.
     pub monster_drop_tags: ChestDrops,
     pub subfields: SubfieldDrops,
 }
@@ -612,7 +614,7 @@ pub struct DropTables {
 pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
-    /// Optional; home plant trees read it.
+    /// Optional: home plant trees read it.
     pub gather_bundles: Table<GatherBundleRow>,
     pub interacts: Table<GadgetInteractRow>,
     pub props: Table<GadgetPropRow>,
@@ -620,7 +622,7 @@ pub struct GadgetTables {
     pub curves: Table<GadgetCurveRow>,
     /// Empty when the pack has no `BinOutput/Gadget`.
     pub configs: GadgetConfigs,
-    /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
+    /// The optional `Server/GadgetController.json`, absent in 7.2.
     pub controllers: Table<GadgetControllerRow>,
     pub chains: Table<GadgetChainRow>,
     /// The fishing tables are optional: a pack without them has no fish pools.
@@ -630,9 +632,9 @@ pub struct GadgetTables {
     pub fish_drops: Table<FishDropRow>,
     pub fish_stocks: Table<FishStockRow>,
     pub fish_baits: Table<FishBaitRow>,
-    /// Optional; without it no hit tree drops wood.
+    /// Optional: without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
-    /// Optional; the feature tag vehicle contents read it.
+    /// Optional: the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
 }
@@ -650,7 +652,7 @@ pub struct MonsterTables {
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<EntityMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
-    /// File order; official keeps the first row of an `envType`.
+    /// File order. The first row of an `envType` wins.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
     pub captures: Table<CaptureRow>,
     /// Keyed by capture type, `CaptureTag::capture_type`.
@@ -672,34 +674,34 @@ pub struct DungeonTables {
     pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
-    /// Official `dungeon_level_config_map`: each level config id's configs in file order.
+    /// Each level config id's configs in file order.
     pub level_entities: MultiTable<DungeonLevelEntityRow>,
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
     /// Optional: a pack without it lists no element trial on the map.
     pub element_trials: Table<DungeonElementChallengeRow>,
-    /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
+    /// General match teams. With the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
-    /// Scene play entries, keyed by entry id; optional, a pack without them opens no scene play.
+    /// Scene play entries, keyed by entry id. Optional, a pack without them opens no scene play.
     pub mp_play_groups: Table<MpPlayGroupRow>,
-    /// Keyed by play type code; optional, as the entries; an unknown type's row is skipped.
+    /// Keyed by play type code. Optional, as the entries. An unknown type's row is skipped.
     pub mp_play_scores: Table<MpPlayScoreRow>,
-    /// Keyed by index; optional, as the entries.
+    /// Keyed by index. Optional, as the entries.
     pub mp_play_ability_groups: Table<MpPlayAbilityGroupRow>,
-    /// Keyed by watcher id; optional, as the entries.
+    /// Keyed by watcher id. Optional, as the entries.
     pub mp_play_watchers: Table<MpPlayWatcherRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
-    /// One per dungeon sub type; `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
+    /// One per dungeon sub type. `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
     pub match_new_rules: Vec<MatchNewRuleRow>,
     pub drafts: Table<DraftRow>,
-    /// Scene minigames; 051's galleries run in dungeons and the big world alike.
+    /// Scene minigames. Galleries run in dungeons and the big world alike.
     pub galleries: Table<GalleryRow>,
-    /// One per listed play type; optional, a type it lacks keeps its control group loaded.
+    /// One per listed play type. Optional, a type it lacks keeps its control group loaded.
     pub multistages: Vec<MultistageRow>,
-    /// The optional `Server/StrengthenBasePoint.json`; official 3.4's, no newer dungeon.
+    /// The optional `Server/StrengthenBasePoint.json`. 3.4 data only, no newer dungeon.
     pub strengthen_bases: Table<StrengthenBasePointRow>,
     /// The optional `Server/StrengthenPoint.json`.
     pub strengthen_points: Table<StrengthenPointRow>,
@@ -720,7 +722,7 @@ pub struct CraftTables {
     pub reliquary_decomposes: Table<ReliquaryDecomposeRow>,
 }
 
-/// 049's overlay of the groups a pack's block scripts lack, keyed by scene and group.
+/// Overlay of the groups a pack's block scripts lack, keyed by scene and group.
 #[derive(Debug, Default)]
 pub struct WorldSpawnTables {
     pub spawns: Table<WorldSpawnRow>,
@@ -772,13 +774,13 @@ pub struct TowerTables {
     /// Keyed by reward group and floor index.
     pub rewards: Table<TowerRewardRow>,
     pub buffs: Table<TowerBuffRow>,
-    /// Keyed by last period's best floor index; a repeated one fails the load, as official.
+    /// Keyed by last period's best floor index. A repeated one fails the load.
     pub skip_floors: Table<TowerSkipFloorRow>,
-    /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
+    /// The optional `Server/TowerScheduleOverride.json`. Empty when the pack has none.
     pub overrides: Table<TowerScheduleOverride>,
 }
 
-/// The Imaginarium Theater's seasons, cast configs and acts (plan 082).
+/// The Imaginarium Theater's seasons, cast configs and acts.
 #[derive(Debug, Default)]
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
@@ -791,7 +793,7 @@ pub struct RoleCombatTables {
     pub act_rolls: Table<RoleCombatActRollRow>,
 }
 
-/// Statues, offerings, explore points, city reputation and the handbook (plan 069).
+/// Statues, offerings, explore points, city reputation and the handbook.
 #[derive(Debug, Default)]
 pub struct ExplorationTables {
     pub aranara_collections: Table<AranaraCollectionRow>,
@@ -804,9 +806,9 @@ pub struct ExplorationTables {
     pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
-    /// The optional `Server/ConfigDeathZone.json`; empty when the pack has none.
+    /// The optional `Server/ConfigDeathZone.json`. Empty when the pack has none.
     pub death_zones: Table<DeathZoneConfig>,
-    /// The optional `Server/ConfigRegionalPlay.json`; empty when the pack has none.
+    /// The optional `Server/ConfigRegionalPlay.json`. Empty when the pack has none.
     pub regional_plays: RegionalPlayConfigs,
     pub dungeon_map_areas: Table<DungeonMapAreaRow>,
     pub explore_materials: Table<ExploreMaterialRow>,
@@ -841,7 +843,7 @@ pub struct ExplorationTables {
     pub michiae_anti_erosions: Table<MichiaeAntiErosionRow>,
     /// Optional, as no other table needs it.
     pub michiae_erosion_areas: Table<MichiaeErosionAreaRow>,
-    /// Keyed by death zone level, level 0 a row; optional, as no other table needs it.
+    /// Keyed by death zone level, level 0 a row. Optional, as no other table needs it.
     pub death_region_levels: Table<DeathRegionLevelRow>,
     /// Keyed by offering and level.
     pub offering_levels: Table<OfferingLevelRow>,
@@ -854,7 +856,7 @@ pub struct ExplorationTables {
     pub tribe_levels: Table<TribeLevelRow>,
     pub tribe_explores: Table<TribeExploreRow>,
     pub tribe_quests: Table<TribeQuestRow>,
-    /// Keyed by tribe and entrance; optional, as no other table needs it.
+    /// Keyed by tribe and entrance. Optional, as no other table needs it.
     pub tribe_entrances: Table<TribeEntranceRow>,
     /// Optional, as no other table needs it.
     pub natlan_bounty_regions: Table<NatlanBountyRegionRow>,
@@ -874,7 +876,7 @@ pub struct SceneTables {
     pub points: HashMap<SceneId, ScenePoints>,
     /// `dungeon_entrances` of `points`.
     pub dungeon_entrances: BTreeMap<DungeonId, PointId>,
-    /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
+    /// Fishpond local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
     /// Optional: without it the player world's main scene falls back to scene 3.
@@ -893,7 +895,7 @@ pub struct SceneTables {
     /// Keyed by city id.
     pub cities: Table<CityRow>,
     pub triggers: Table<TriggerRow>,
-    /// Keyed by `area_id`; one `weather_area_id` can name several rows.
+    /// Keyed by `area_id`. One `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     /// Several rows per template, one per climate rolled from.
     pub weather_templates: Vec<WeatherTemplateRow>,
@@ -904,7 +906,7 @@ pub struct SceneTables {
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
     /// Empty when the pack has no `BinOutput/Scene/LevelLayout`.
     pub level_layouts: HashMap<SceneId, LevelLayout>,
-    /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
+    /// The 7.1-era set. Empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
     /// Empty when the pack has no `BinOutput/Scene/SceneNpcBorn`.
     pub npc_born: HashMap<SceneId, NpcBornGroups>,
@@ -920,14 +922,14 @@ pub struct SceneTables {
     pub climate: ClimateConfig,
     /// Empty when the pack has no `Scripts/Scene`.
     pub common_polygons: HashMap<SceneId, CommonPolygons>,
-    /// Only scenes with a `scene<N>_open_area.json`; the 7.2 pack's scene 3 one predates its map.
+    /// Only scenes with a `scene<N>_open_area.json`. The 7.2 pack's scene 3 one predates its map.
     pub open_areas: HashMap<SceneId, SceneOpenArea>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
     /// Keyed by a block entry's `refresh_id`.
     pub refresh_policies: Table<RefreshPolicyRow>,
-    /// Viewpoints one-off against their script; empty when the pack has none.
+    /// Viewpoints one-off against their script. Empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
     /// Empty when the pack has no `Server/TeamAbilityZone.json`.
     pub team_ability_zones: TeamAbilityZones,
@@ -943,10 +945,7 @@ struct AreaLoad<'a> {
 
 impl<'a> AreaLoad<'a> {
     fn new(pack: &'a PackDir) -> Self {
-        Self {
-            pack,
-            errors: Vec::new(),
-        }
+        Self { pack, errors: Vec::new() }
     }
 
     fn rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
@@ -1085,14 +1084,19 @@ impl AvatarTables {
         let mut load = AreaLoad::new(pack);
         let avatars: Vec<AvatarRow> = load.rows(AVATAR_EXCEL);
         warn_unknown(AVATAR_EXCEL, &avatars, AVATAR_UNKNOWN);
+
         let promotes: Vec<AvatarPromoteRow> = load.rows(AVATAR_PROMOTE_EXCEL);
         warn_unknown(AVATAR_PROMOTE_EXCEL, &promotes, AVATAR_PROMOTE_UNKNOWN);
+
         let open_states: Vec<OpenStateRow> = load.rows(OPEN_STATE_EXCEL);
         warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN);
+
         let skills: Vec<AvatarSkillRow> = load.rows(AVATAR_SKILL_EXCEL);
         warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN);
+
         let proud_skills: Vec<ProudSkillRow> = load.rows(PROUD_SKILL_EXCEL);
         warn_unknown(PROUD_SKILL_EXCEL, &proud_skills, PROUD_SKILL_UNKNOWN);
+
         let fetters: Vec<FetterRow> = FETTER_EXCELS
             .iter()
             .flat_map(|path| load.rows::<FetterRow>(path))
@@ -1141,6 +1145,7 @@ impl AvatarTables {
             recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
             card_changes: load.optional_table(AVATAR_CARD_CHANGE_OVERLAY),
         };
+
         load.finish(tables)
     }
 
@@ -1183,14 +1188,14 @@ impl AvatarTables {
         ]
     }
 
-    /// Official `isIpValidAvatarName`'s list: `name` is refused for that rename.
+    /// The rename's inappropriate-name list: `name` is refused for that rename.
     pub fn is_inappropriate_name(&self, rename_id: u32, name: &str) -> bool {
         self.inappropriate_names.iter().any(|row| {
             row.rename_ids.contains(&rename_id) && row.names.iter().any(|listed| listed == name)
         })
     }
 
-    /// Official `isExclusiveObjectCanUse`: an object no rule names is usable everywhere.
+    /// An object no rule names is usable everywhere.
     pub fn exclusive_object_can_use(
         &self,
         rule_type: ExclusiveRuleType,
@@ -1204,7 +1209,7 @@ impl AvatarTables {
         rule.is_none_or(|rule| rule.exclusive_platform.admits(platform_type))
     }
 
-    /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
+    /// The highest template level at or below `level`.
     pub fn trial_template(&self, level: u32) -> Option<&TrialAvatarTemplateRow> {
         self.trial_templates
             .iter()
@@ -1218,14 +1223,17 @@ impl WeaponTables {
         let mut load = AreaLoad::new(pack);
         let weapons: Vec<WeaponRow> = load.rows(WEAPON_EXCEL);
         warn_unknown(WEAPON_EXCEL, &weapons, WEAPON_UNKNOWN);
+
         let promotes: Vec<WeaponPromoteRow> = load.rows(WEAPON_PROMOTE_EXCEL);
         warn_unknown(WEAPON_PROMOTE_EXCEL, &promotes, WEAPON_PROMOTE_UNKNOWN);
+
         let tables = Self {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
             levels: load.read_table(WEAPON_LEVEL_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1248,51 +1256,67 @@ impl ItemTables {
                 load.errors.push(error);
                 ConstValues::default()
             });
+
         let mut materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
         warn_unknown(MATERIAL_EXCEL, &materials, MATERIAL_UNKNOWN);
+
         let marked = read_rows(pack, DROP_MATERIAL_OVERLAY, Presence::Optional)
             .and_then(|rows| mark_auto_enter_bag(DROP_MATERIAL_OVERLAY, &mut materials, rows));
         load.errors.extend(marked.err());
+
         let mut main_props: Vec<ReliquaryMainPropRow> = load.rows(RELIQUARY_MAIN_PROP_EXCEL);
         warn_unknown(RELIQUARY_MAIN_PROP_EXCEL, &main_props, MAIN_PROP_UNKNOWN);
+
         let weighed =
             read_rows(pack, MAIN_STAT_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
                 weigh_main_props(MAIN_STAT_WEIGHT_OVERLAY, &mut main_props, weights)
             });
+
         load.errors.extend(weighed.err());
+
         let main_prop_guarantees = read_rows(pack, MAIN_PROP_GUARANTEE_OVERLAY, Presence::Optional)
             .and_then(|rows| main_prop_guarantees(MAIN_PROP_GUARANTEE_OVERLAY, &main_props, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let mut affixes: Vec<ReliquaryAffixRow> = load.rows(RELIQUARY_AFFIX_EXCEL);
         warn_unknown(RELIQUARY_AFFIX_EXCEL, &affixes, AFFIX_UNKNOWN);
+
         let weighed = read_rows(pack, SUB_STAT_WEIGHT_OVERLAY, Presence::Optional)
             .and_then(|weights| weigh_affixes(SUB_STAT_WEIGHT_OVERLAY, &mut affixes, weights));
         load.errors.extend(weighed.err());
+
         let reliquaries: Vec<ReliquaryRow> = load.rows(RELIQUARY_EXCEL);
         warn_unknown(RELIQUARY_EXCEL, &reliquaries, RELIQUARY_UNKNOWN);
+
         let levels: Vec<ReliquaryLevelRow> = load.rows(RELIQUARY_LEVEL_EXCEL);
         warn_unknown(RELIQUARY_LEVEL_EXCEL, &levels, RELIQUARY_LEVEL_UNKNOWN);
+
         let equip_affixes: Vec<EquipAffixRow> = load.rows(EQUIP_AFFIX_EXCEL);
         warn_unknown(EQUIP_AFFIX_EXCEL, &equip_affixes, EQUIP_AFFIX_UNKNOWN);
+
         let mut reliquary_powerups: Vec<ReliquaryPowerupRow> = load.rows(RELIQUARY_POWERUP_EXCEL);
         let weighed =
             read_rows(pack, POWERUP_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
                 weigh_powerups(POWERUP_WEIGHT_OVERLAY, &mut reliquary_powerups, weights)
             });
+
         load.errors.extend(weighed.err());
+
         let material_deletes = read_rows(pack, MATERIAL_DELETE_OVERLAY, Presence::Optional)
             .and_then(|rows| material_deletes(MATERIAL_DELETE_OVERLAY, &materials, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let item_limits = load_item_limits(pack).unwrap_or_else(|error| {
             load.errors.push(error);
             ItemLimits::default()
         });
+
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -1312,6 +1336,7 @@ impl ItemTables {
             miracle_rings: load.optional_table(MIRACLE_RING_EXCEL),
             miracle_ring_drops: load.optional_table(MIRACLE_RING_DROP_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1336,6 +1361,7 @@ impl ItemTables {
 fn load_item_limits(pack: &PackDir) -> Result<ItemLimits, PackError> {
     let caps = read_rows(pack, ITEM_LIMIT_OVERLAY, Presence::Optional)?;
     let controls = read_rows(pack, OUTPUT_CONTROL_LIMIT_OVERLAY, Presence::Optional)?;
+
     item_limits(
         ITEM_LIMIT_OVERLAY,
         caps,
@@ -1354,28 +1380,33 @@ impl DropTables {
                 Err(error) => load.errors.push(error),
             }
         }
+
         let drops = drop_table(files).unwrap_or_else(|error| {
             load.errors.push(error);
             Table::default()
         });
+
         let chest_drops = read_rows(pack, CHEST_DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDrops::from_rows(CHEST_DROP_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDrops::default()
             });
+
         let chest_drop_fixes = read_rows(pack, CHEST_DROP_FIX_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDropFixes::from_rows(CHEST_DROP_FIX_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDropFixes::default()
             });
+
         let monster_drop_tags = read_rows(pack, MONSTER_DROP_TAG_OVERLAY, Presence::Optional)
             .and_then(|rows| ChestDrops::from_rows(MONSTER_DROP_TAG_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ChestDrops::default()
             });
+
         let subfields = read_rows(pack, DROP_SUBFIELD_OVERLAY, Presence::Optional)
             .and_then(|drops| {
                 let entities = read_rows(pack, ENTITY_SUBFIELD_OVERLAY, Presence::Optional)?;
@@ -1385,10 +1416,12 @@ impl DropTables {
                 load.errors.push(error);
                 SubfieldDrops::default()
             });
+
         let rewards = load.read_table(REWARD_EXCEL);
         let reward_controls = load.optional_table(REWARD_CONTROL_OVERLAY);
         let mails = load.read_table(MAIL_EXCEL);
         let birthday_mails = load.optional_table(BIRTHDAY_MAIL_EXCEL);
+
         load.finish(Self {
             drops,
             rewards,
@@ -1424,6 +1457,7 @@ impl GadgetTables {
             load.errors.append(&mut errors);
             GadgetConfigs::default()
         });
+
         let fish = load.optional_table(FISH_EXCEL);
         let fish_drops = read_rows(pack, FISH_DROP_OVERLAY, Presence::Optional)
             .and_then(|rows| check_fish_drops(FISH_DROP_OVERLAY, rows, &fish))
@@ -1431,6 +1465,7 @@ impl GadgetTables {
                 load.errors.push(error);
                 Table::default()
             });
+
         let train_paths = load.optional_rows(TRAIN_PATH_BINOUT);
         let train_paths = load.table(
             TRAIN_PATH_BINOUT,
@@ -1465,6 +1500,7 @@ impl GadgetTables {
                 paths: train_paths,
             },
         };
+
         load.finish(tables)
     }
 
@@ -1499,6 +1535,7 @@ impl MonsterTables {
         let mut load = AreaLoad::new(pack);
         let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
+
         let relationships: Vec<MonsterRelationshipRow> = load.rows(MONSTER_RELATIONSHIP_EXCEL);
         let overloads: Vec<MonsterRelOverloadRow> = load.optional_rows(MONSTER_REL_OVERLOAD_EXCEL);
         let checked = MonsterPolyDrops::check_overloads(
@@ -1509,21 +1546,25 @@ impl MonsterTables {
         if let Err(error) = checked {
             load.errors.push(error);
         }
+
         let poly_drops =
             MonsterPolyDrops::from_rows(MONSTER_RELATIONSHIP_EXCEL, &relationships, &overloads)
                 .unwrap_or_else(|error| {
                     load.errors.push(error);
                     MonsterPolyDrops::default()
                 });
+
         let mut drop_tag_limits =
             MonsterDropTagLimits::from_rows(MONSTER_RELATIONSHIP_EXCEL, relationships)
                 .unwrap_or_else(|error| {
                     load.errors.push(error);
                     MonsterDropTagLimits::default()
                 });
+
         if let Err(error) = drop_tag_limits.add_overloads(MONSTER_REL_OVERLOAD_EXCEL, &overloads) {
             load.errors.push(error);
         }
+
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
@@ -1542,10 +1583,11 @@ impl MonsterTables {
             drop_tag_limits,
             poly_drops,
         };
+
         load.finish(tables)
     }
 
-    /// Official `getCreatureDescribeId`: an animal's own id, else digits 2 to 6 of the id.
+    /// An animal's own id, else digits 2 to 6 of the id.
     pub fn creature_describe_id(&self, monster_id: MonsterId) -> Option<u32> {
         if self.animal_describes.contains(monster_id.0) {
             return Some(monster_id.0);
@@ -1553,12 +1595,14 @@ impl MonsterTables {
         self.type_describe(monster_id).map(|row| row.id)
     }
 
-    /// Official `getMonsterTypeId` then `findMonsterDescribeExcelConfig`; never an animal's.
+    /// The monster's type describe row. Never an animal's.
     pub fn type_describe(&self, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
         self.describes.get(monster_type_id(monster_id)?)
     }
 
-    /// Official `getCurrentMonsterDropTag` of a poly drop type; `None` for any other monster.
+    /// The drop tag of a poly drop type.
+    ///
+    /// `None` for any other monster.
     pub fn poly_drop_tag(
         &self,
         monster_id: MonsterId,
@@ -1568,12 +1612,13 @@ impl MonsterTables {
             .drop_tag(monster_type_id(monster_id)?, value)
     }
 
-    /// Official `getMonsterTagsSet`: the monster's non-zero capture types.
+    /// The monster's non-zero capture types.
     pub fn capture_tags(&self, monster: MonsterId) -> BTreeSet<u32> {
         let Some(row) = self.captures.get(monster) else {
             return BTreeSet::new();
         };
         let types = row.tags.iter().map(|tag| tag.capture_type);
+
         types.filter(|&capture_type| capture_type != 0).collect()
     }
 
@@ -1594,7 +1639,7 @@ impl MonsterTables {
     }
 }
 
-/// Official `getMonsterTypeId`: digits 2 to 6 of the id.
+/// Digits 2 to 6 of the id.
 fn monster_type_id(monster_id: MonsterId) -> Option<u32> {
     monster_id.0.to_string().get(1..6)?.parse().ok()
 }
@@ -1607,9 +1652,9 @@ impl NpcTables {
         if let Err(error) = check_first_mets(NPC_EXCEL, &npcs, &first_mets) {
             load.errors.push(error);
         }
-        let tables = Self {
-            npcs: load.table(NPC_EXCEL, npcs),
-        };
+
+        let tables = Self { npcs: load.table(NPC_EXCEL, npcs) };
+
         load.finish(tables)
     }
 
@@ -1631,6 +1676,7 @@ impl CraftTables {
             combines: load.read_table(COMBINE_EXCEL),
             reliquary_decomposes: load.read_table(RELIQUARY_DECOMPOSE_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1651,9 +1697,8 @@ impl CraftTables {
 impl WorldSpawnTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let tables = Self {
-            spawns: load.read_table(WORLD_SPAWNS_OVERLAY),
-        };
+        let tables = Self { spawns: load.read_table(WORLD_SPAWNS_OVERLAY) };
+
         load.finish(tables)
     }
 
@@ -1671,6 +1716,7 @@ impl WatcherTables {
             catalogs: load.read_table(CATALOG_EXCEL),
             worlds: load.read_table(WORLD_WATCHER_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1699,6 +1745,7 @@ impl AchievementTables {
             books_codex: load.read_table(BOOKS_CODEX_EXCEL),
             reliquary_codex: load.read_table(RELIQUARY_CODEX_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1738,6 +1785,7 @@ impl GachaTables {
             token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
             restricts: load.optional_table(GACHA_RESTRICT_EXCEL),
         };
+
         load.finish(tables)
     }
 
@@ -1764,6 +1812,7 @@ impl TowerTables {
                 load.errors.push(error);
                 Table::default()
             });
+
         let tables = Self {
             schedules,
             floors: load.read_table(TOWER_FLOOR_EXCEL),
@@ -1773,6 +1822,7 @@ impl TowerTables {
             skip_floors: load.read_table(TOWER_SKIP_FLOOR_EXCEL),
             overrides,
         };
+
         load.finish(tables)
     }
 
@@ -1822,7 +1872,9 @@ impl RoleCombatTables {
     }
 }
 
-/// The overlay's key is the act's with its `levelId`; a level listed twice for one act is refused.
+/// The overlay's key is the act's with its `levelId`.
+///
+/// A level listed twice for one act is refused.
 fn unique_act_levels(
     path: &str,
     rows: Vec<RoleCombatActRow>,
@@ -1833,6 +1885,7 @@ fn unique_act_levels(
         if row.key() == Default::default() {
             continue;
         }
+
         let key = (row.key(), row.level_id);
         if !seen.insert(key) {
             return Err(PackError::DuplicateKey {
@@ -1853,12 +1906,14 @@ impl ExplorationTables {
         let defaulted = read_rows(pack, GROUP_LINK_DEFAULT_OVERLAY, Presence::Optional)
             .and_then(|rows| set_default_activate(GROUP_LINK_DEFAULT_OVERLAY, &mut bundles, rows));
         load.errors.extend(defaulted.err());
+
         let death_zones = read_rows(pack, DEATH_ZONE_OVERLAY, Presence::Optional)
             .and_then(|rows| check_death_zones(DEATH_ZONE_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let regional_plays = read_regional_plays(pack).unwrap_or_else(|error| {
             load.errors.push(error);
             RegionalPlayConfigs::default()
@@ -1979,10 +2034,11 @@ impl ExplorationTables {
         ]
     }
 
-    /// Official `getInvestigateionMonsterCategory`: the first handbook enemy row listing it.
+    /// The first handbook enemy row listing it.
     pub fn monster_category(&self, monster_id: MonsterId) -> Option<MonsterCategory> {
         let mut enemies = self.investigation_monsters.iter();
         let enemy = enemies.find(|enemy| enemy.monster_id_list.contains(&monster_id))?;
+
         Some(enemy.monster_category)
     }
 }
@@ -2000,7 +2056,9 @@ fn check_overrides(
         } else {
             continue;
         };
+
         let path = TOWER_SCHEDULE_OVERLAY.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -2015,14 +2073,17 @@ impl DungeonTables {
             load.errors.push(error);
             Table::default()
         });
+
         let mut scores: Vec<MpPlayScoreRow> = load.optional_rows(MP_PLAY_SCORE_EXCEL);
         scores.retain(MpPlayScoreRow::has_known_type);
+
         let count_rows = load.optional_rows(CHALLENGE_COUNT_OVERLAY);
         let challenge_counts = challenge_counts(CHALLENGE_COUNT_OVERLAY, count_rows)
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 Table::default()
             });
+
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             challenge_counts,
@@ -2051,30 +2112,33 @@ impl DungeonTables {
             strengthen_bases: load.optional_table(STRENGTHEN_BASE_POINT_OVERLAY),
             strengthen_points: load.optional_table(STRENGTHEN_POINT_OVERLAY),
         };
+
         load.finish(tables)
     }
 
-    /// Official `getStrengthenPoint`: 0 for a type, rank or level without a row.
+    /// 0 for a type, rank or level without a row.
     pub fn strengthen_point(&self, point_type: StrengthenPointType, rank: u32, level: u32) -> u32 {
         let row = self.strengthen_points.get((point_type, rank, level));
         row.map_or(0, |row| row.point)
     }
 
-    /// Official `findMpPlayIdByGroupId`'s entry: the one whose activate or open groups hold it.
+    /// The play entry whose activate or open groups hold `group`.
     pub fn mp_play_entry_of_group(&self, group: GroupId) -> Option<&MpPlayGroupRow> {
         self.mp_play_groups
             .iter()
             .find(|row| row.holds_group(group))
     }
 
-    /// Official `randomOneMpConfigId`; every 7.2 play has one entry, so the first is taken.
+    /// Always the play's first entry.
+    ///
+    /// No play in the 7.2 data has a second to pick from.
     pub fn mp_play_entry(&self, play_id: u32) -> Option<&MpPlayGroupRow> {
         self.mp_play_groups
             .iter()
             .find(|row| row.play_id == play_id)
     }
 
-    /// Official `findAbilityGroupVecByPlayId`: every entry of the play lists its own indices.
+    /// Every entry of the play lists its own indices.
     pub fn mp_play_ability_groups_of(&self, play_id: u32) -> Vec<&MpPlayAbilityGroupRow> {
         let entries = self
             .mp_play_groups
@@ -2087,7 +2151,7 @@ impl DungeonTables {
             .collect()
     }
 
-    /// Official `getBattleWatcherIdByMpPlayId` past `findWatcherConfig`: none disused, by priority.
+    /// The play's watchers that are not disused, by priority.
     pub fn mp_play_watchers_of(&self, play_id: u32) -> Vec<&MpPlayWatcherRow> {
         let mut rows: Vec<&MpPlayWatcherRow> = self
             .mp_play_watchers
@@ -2099,7 +2163,7 @@ impl DungeonTables {
         rows
     }
 
-    /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
+    /// The entry row standing on the scene's point.
     pub fn entry_at(&self, scene_id: SceneId, point_id: PointId) -> Option<&DungeonEntryRow> {
         self.entries
             .iter()
@@ -2139,9 +2203,11 @@ impl SceneTables {
         let mut load = AreaLoad::new(pack);
         let scene_rows: Vec<SceneRow> = load.rows(SCENE_EXCEL);
         warn_unknown(SCENE_EXCEL, &scene_rows, SCENE_UNKNOWN);
+
         let scenes = load.table(SCENE_EXCEL, scene_rows);
         let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
         warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
+
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let worlds = load.optional_table(WORLD_EXCEL);
         let trans_point_rewards = load.optional_table(TRANS_POINT_REWARD_EXCEL);
@@ -2166,47 +2232,23 @@ impl SceneTables {
                 load.errors.push(error);
                 VisionRows::default()
             });
+
         let viewpoint_oneoffs = read_rows(pack, VIEWPOINT_ONEOFF_OVERLAY, Presence::Optional)
             .and_then(|rows| ViewpointOneoffs::from_rows(VIEWPOINT_ONEOFF_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ViewpointOneoffs::default()
             });
+
         let team_ability_zones = read_rows(pack, TEAM_ABILITY_ZONE_OVERLAY, Presence::Optional)
             .and_then(|rows| TeamAbilityZones::from_rows(TEAM_ABILITY_ZONE_OVERLAY, rows))
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 TeamAbilityZones::default()
             });
-        let files = read_dir::<ScenePointFile>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
-            load.errors.extend(errors);
-            Vec::new()
-        });
-        let mut points = HashMap::with_capacity(files.len());
-        let mut fishpond_points = HashMap::new();
-        let mut other = 0;
-        let mut skipped = 0;
-        for (name, file) in files {
-            let Some(scene) = scene_of_file(&name, SCENE_POINT_SUFFIX) else {
-                debug!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
-                skipped += 1;
-                continue;
-            };
-            let (file, ponds) = file.split();
-            for (local_id, pond) in ponds {
-                fishpond_points.insert((scene, local_id), pond);
-            }
-            other += file
-                .points
-                .values()
-                .filter(|point| point.kind == ScenePointKind::Other)
-                .count();
-            points.insert(scene, file);
-        }
-        if skipped > 0 {
-            warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
-        }
-        debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+
+        let (points, fishpond_points) = scene_points(&mut load);
+
         let world_area_shapes = world_area_shapes(&mut load);
         let level_layouts = level_layouts(&mut load);
         let point_arrays = point_arrays(&mut load);
@@ -2220,6 +2262,7 @@ impl SceneTables {
                 zones.retag_animal_areas(shapes);
             }
         }
+
         let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         let common_polygons = scene_files(&mut load, COMMON_POLYGON_SUFFIX);
         let open_areas = scene_files(&mut load, OPEN_AREA_SUFFIX);
@@ -2227,12 +2270,14 @@ impl SceneTables {
             load.errors.push(error);
             ClimateConfig::default()
         });
+
         let server_message_rows: Vec<ServerMessageRow> = load.optional_rows(SERVER_MESSAGE_EXCEL);
         let server_messages = ServerMessages::from_rows(SERVER_MESSAGE_EXCEL, &server_message_rows)
             .unwrap_or_else(|error| {
                 load.errors.push(error);
                 ServerMessages::default()
             });
+
         load.finish(Self {
             scenes,
             dungeon_entrances: dungeon_entrances(&points),
@@ -2301,6 +2346,7 @@ impl SceneTables {
             .values()
             .map(|file| file.polygons.len())
             .sum();
+
         vec![
             self.scenes.len(),
             points,
@@ -2337,14 +2383,14 @@ impl SceneTables {
 }
 
 impl SceneTables {
-    /// Official `findWeatherTemplate` and its `climate_prob_map` entry for `weather_type`.
+    /// The weather template and its climate probability entry for `weather_type`.
     pub fn weather_template(&self, name: &str, weather_type: &str) -> Option<&WeatherTemplateRow> {
         self.weather_templates
             .iter()
             .find(|row| row.template_name == name && row.weather_type == weather_type)
     }
 
-    /// Official `getLevelTagSeriesId`: the series whose subgroups list `tag`.
+    /// The series whose subgroups list `tag`.
     pub fn level_tag_series(&self, tag: u32) -> Option<&LevelTagGroupsRow> {
         self.level_tag_groups.iter().find(|row| {
             row.level_tag_group_list
@@ -2353,13 +2399,14 @@ impl SceneTables {
         })
     }
 
-    /// Official `getLevelTagSeriesGroupPair`: the series id and the index of `tag`'s subgroup.
+    /// The series id and the index of `tag`'s subgroup.
     pub fn level_tag_subgroup(&self, tag: u32) -> Option<(u32, usize)> {
         let row = self.level_tag_series(tag)?;
         let index = row
             .level_tag_group_list
             .iter()
             .position(|group| group.level_tag_id_list.contains(&tag))?;
+
         Some((row.id, index))
     }
 
@@ -2384,14 +2431,16 @@ impl SceneTables {
         Some(row.scene_id)
     }
 
-    /// Official `findFirstLevelWorldAreaConfig`, keyed by `areaID1` alone.
+    /// Keyed by `areaID1` alone.
     pub fn first_level_area(&self, area_id: u32) -> Option<&WorldAreaRow> {
         self.world_areas
             .iter()
             .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area_id)
     }
 
-    /// Official `getTerrainType` of a level 2 area; `None` without its row.
+    /// The terrain type of a level 2 area.
+    ///
+    /// `None` without its row.
     pub fn terrain_type(&self, level2_area_id: u32) -> AreaTerrainType {
         self.world_areas
             .iter()
@@ -2399,12 +2448,12 @@ impl SceneTables {
             .map_or(AreaTerrainType::None, |row| row.terrain_type)
     }
 
-    /// Official `findWorldExcelConfig` then its `main_scene_id`.
+    /// The `main_scene_id` of the world's row.
     pub fn main_scene_of(&self, world_id: u32) -> Option<SceneId> {
         self.worlds.get(world_id).map(|row| row.main_scene_id)
     }
 
-    /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
+    /// A scan: the table is small.
     pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
         self.triggers
             .iter()
@@ -2420,10 +2469,12 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         debug!("{WORLD_AREA_DIR}: not in the pack, no area polygons");
         return HashMap::new();
     }
+
     let files = read_dir::<WorldAreaShapes>(load.pack, WORLD_AREA_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut shapes = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, WORLD_AREA_SUFFIX) {
@@ -2433,6 +2484,7 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
             None => warn!("{WORLD_AREA_DIR}/{name}: not scene<N>_worldArea.json, skipped"),
         }
     }
+
     shapes
 }
 
@@ -2441,10 +2493,12 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
         debug!("{LEVEL_LAYOUT_DIR}: not in the pack, no area levels");
         return HashMap::new();
     }
+
     let files = read_dir::<LevelLayout>(load.pack, LEVEL_LAYOUT_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut layouts = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, LEVEL_LAYOUT_SUFFIX) {
@@ -2454,10 +2508,57 @@ fn level_layouts(load: &mut AreaLoad) -> HashMap<SceneId, LevelLayout> {
             None => warn!("{LEVEL_LAYOUT_DIR}/{name}: not scene<N>_levelLayout.json, skipped"),
         }
     }
+
     layouts
 }
 
-/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene; none without `Scripts/Scene`.
+/// Scene points by scene, and the fishpond points split off them.
+type ScenePointFiles = (
+    HashMap<SceneId, ScenePoints>,
+    HashMap<(SceneId, u32), FishpondPoint>,
+);
+
+/// Every scene point file by scene, and the fishpond local entities split off them.
+fn scene_points(load: &mut AreaLoad) -> ScenePointFiles {
+    let files = read_dir::<ScenePointFile>(load.pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+
+    let mut points = HashMap::with_capacity(files.len());
+    let mut fishpond_points = HashMap::new();
+    let mut other = 0;
+    let mut skipped = 0;
+    for (name, file) in files {
+        let Some(scene) = scene_of_file(&name, SCENE_POINT_SUFFIX) else {
+            debug!("{SCENE_POINT_DIR}/{name}: not scene<N>_point.json, skipped");
+            skipped += 1;
+            continue;
+        };
+
+        let (file, ponds) = file.split();
+        for (local_id, pond) in ponds {
+            fishpond_points.insert((scene, local_id), pond);
+        }
+
+        other += file
+            .points
+            .values()
+            .filter(|point| point.kind == ScenePointKind::Other)
+            .count();
+        points.insert(scene, file);
+    }
+
+    if skipped > 0 {
+        warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
+    }
+
+    debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+
+    (points, fishpond_points)
+}
+
+/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene. None without `Scripts/Scene`.
 fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
     let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {
@@ -2472,12 +2573,14 @@ fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMa
             load.errors.push(error);
             Vec::new()
         });
+
     for name in names {
         let file = name.rsplit('/').next().unwrap_or(&name);
         let Some(scene) = scene_of_file(file, suffix) else {
             warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
             continue;
         };
+
         match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
             Ok(parsed) => {
                 files.insert(scene, parsed);
@@ -2494,10 +2597,12 @@ fn npc_born(load: &mut AreaLoad) -> HashMap<SceneId, NpcBornGroups> {
         debug!("{NPC_BORN_DIR}: not in the pack, no NPCs of script-less groups");
         return HashMap::new();
     }
+
     let files = read_dir::<NpcBornGroups>(load.pack, NPC_BORN_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     let mut born = HashMap::with_capacity(files.len());
     for (name, file) in files {
         match scene_of_file(&name, NPC_BORN_SUFFIX) {
@@ -2507,6 +2612,7 @@ fn npc_born(load: &mut AreaLoad) -> HashMap<SceneId, NpcBornGroups> {
             None => warn!("{NPC_BORN_DIR}/{name}: not scene<N>_npcborn.json, skipped"),
         }
     }
+
     born
 }
 
@@ -2516,20 +2622,24 @@ fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
         debug!("{POINT_ARRAY_DIR}: not in the pack, no point array routes");
         return arrays;
     }
+
     let files = read_dir::<Vec<PointArray>>(load.pack, POINT_ARRAY_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     for (name, file) in files {
         let Some(scene) = scene_of_file(&name, POINT_ARRAY_SUFFIX) else {
             warn!("{POINT_ARRAY_DIR}/{name}: not scene<N>_point_array.json, skipped");
             continue;
         };
+
         let path = format!("{POINT_ARRAY_DIR}/{name}");
         if let Err(error) = arrays.insert(&path, scene, file) {
             load.errors.push(error);
         }
     }
+
     arrays
 }
 
@@ -2538,10 +2648,12 @@ fn routes(load: &mut AreaLoad) -> SceneRoutes {
         warn!("{ROUTE_DIR}: not in the pack (format 2.1 adds it), platforms on routes won't move");
         return SceneRoutes::default();
     }
+
     let files = read_dir::<RouteFile>(load.pack, ROUTE_DIR).unwrap_or_else(|errors| {
         load.errors.extend(errors);
         Vec::new()
     });
+
     SceneRoutes::from_files(ROUTE_DIR, files).unwrap_or_else(|error| {
         load.errors.push(error);
         SceneRoutes::default()
@@ -2575,6 +2687,7 @@ mod tests {
             .unwrap(),
             ..DungeonTables::default()
         };
+
         let indices = |play_id| {
             let rows = tables.mp_play_ability_groups_of(play_id);
             rows.iter().map(|row| row.index).collect::<Vec<_>>()
@@ -2601,6 +2714,7 @@ mod tests {
             .unwrap(),
             ..DungeonTables::default()
         };
+
         let ids = |play_id| {
             let rows = tables.mp_play_watchers_of(play_id);
             rows.iter().map(|row| row.id).collect::<Vec<_>>()
@@ -2625,11 +2739,13 @@ mod tests {
             .unwrap(),
             ..ExplorationTables::default()
         };
+
         let category = |id| tables.monster_category(MonsterId(id));
 
         assert_eq!(category(23040101), Some(MonsterCategory::Elite));
         assert_eq!(category(21010101), Some(MonsterCategory::Common));
         assert_eq!(category(20010101), None);
+
         let codes = [
             MonsterCategory::Common,
             MonsterCategory::Elite,
@@ -2703,6 +2819,7 @@ mod tests {
             .unwrap(),
             ..SceneTables::default()
         };
+
         let scene = |layer| tables.map_layer_scene(layer);
 
         assert_eq!(scene(3701), Some(SceneId(3)));
@@ -2728,6 +2845,7 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         };
+
         let level = |trial| {
             tables
                 .trial_template(trial)
@@ -2756,6 +2874,7 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         };
+
         let glider = |id, platform| {
             tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, id, platform)
         };
@@ -2798,6 +2917,7 @@ mod tests {
             animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
             ..MonsterTables::default()
         };
+
         let describe = |id| tables.creature_describe_id(MonsterId(id));
 
         assert_eq!(describe(28020307), Some(28020307));
@@ -2814,6 +2934,7 @@ mod tests {
             animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
             ..MonsterTables::default()
         };
+
         let title = |id| tables.type_describe(MonsterId(id)).map(|row| row.title_id);
 
         assert_eq!(title(20020101), Some(1201));
@@ -2837,6 +2958,7 @@ mod tests {
             poly_drops: MonsterPolyDrops::from_rows("rel", &relationships, &overloads).unwrap(),
             ..MonsterTables::default()
         };
+
         let tag = |id| tables.poly_drop_tag(MonsterId(id), |_| Some(1.0));
 
         assert_eq!(tag(26090101), Some("异化蕈兽"));
@@ -2892,6 +3014,7 @@ mod tests {
                 ("propGrowCurves.type", 1)
             ]
         );
+
         let skills: Vec<AvatarSkillRow> = parse(
             r#"[{"id": 1, "costElemType": "Ice"}, {"id": 2}, {"id": 3, "costElemType": "Plasma"}]"#,
         );
@@ -2899,6 +3022,7 @@ mod tests {
             warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN),
             [("costElemType", 1)]
         );
+
         let proud_skills: Vec<ProudSkillRow> = parse(
             r#"[{"proudSkillId": 1, "addProps": [{"propType": "FIGHT_PROP_NEW"}, {}]},
                 {"proudSkillId": 2, "addProps": [{"propType": "FIGHT_PROP_HP"}, {}]}]"#,
@@ -2916,6 +3040,7 @@ mod tests {
             ),
             [("addProps.propType", 2)]
         );
+
         let open_states: Vec<OpenStateRow> = parse(
             r#"[{"id": 1, "cond": [{"condType": "OPEN_STATE_COND_NEW"}, {},
                                    {"condType": "OPEN_STATE_COND_QUEST"}]},
@@ -2925,12 +3050,14 @@ mod tests {
             warn_unknown(OPEN_STATE_EXCEL, &open_states, OPEN_STATE_UNKNOWN),
             [("cond.condType", 2)]
         );
+
         let scenes: Vec<SceneRow> =
             parse(r#"[{"id": 3, "type": "SCENE_WORLD"}, {"id": 7, "type": "SCENE_HALL_WORLD"}]"#);
         assert_eq!(
             warn_unknown(SCENE_EXCEL, &scenes, SCENE_UNKNOWN),
             [("type", 1)]
         );
+
         let world_areas: Vec<WorldAreaRow> = parse(
             r#"[{"id": 1, "areaType": "LEVEL_3"}, {"id": 2, "areaType": "LEVEL_1"}, {"id": 3}]"#,
         );

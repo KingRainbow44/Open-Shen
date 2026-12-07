@@ -8,24 +8,26 @@ use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::{GoodsRecord, ShopRecords};
 
-/// Official `SHOP_TYPE_HOME`, the realm depot: the one shop whose limit strategies apply.
+/// The realm depot: the one shop whose limit strategies apply.
 pub(crate) const SHOP_TYPE_HOME: u32 = 1048;
 
 pub struct GoodsCtx<'a> {
     pub now: UnixMillis,
     pub player_level: u32,
-    /// The trust rank, read only for the realm depot and a trust rank precondition; else 0.
+    /// The trust rank, read only for the realm depot and a trust rank precondition, else 0.
     pub home_level: u32,
-    /// Official `isNChooseOneBought` of a pick-one goods; false for any other.
+    /// Whether a pick-one goods was bought, false for any other.
     pub choose_one_bought: bool,
-    /// Official `getShopScoinDiscountRate` of the goods' shop; 0 is none.
+    /// The discount rate of the goods' shop.
+    ///
+    /// 0 is none.
     pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
-    /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
+    /// Whether the activity goods are displayed, true outside activity shops.
     pub sheet_shown: bool,
-    /// Every goods of `pre_goods_ids` bought out; read only for the bought-out preconditions.
+    /// Every goods of `pre_goods_ids` bought out, read only for the bought-out preconditions.
     pub pre_goods_bought_out: bool,
 }
 
@@ -47,7 +49,9 @@ pub enum Remaining {
 pub struct GoodsView {
     pub visible: Visibility,
     pub bought: u32,
-    /// After the realm depot's limit strategies; 0 is unlimited.
+    /// After the realm depot's limit strategies.
+    ///
+    /// 0 is unlimited.
     pub buy_limit: u32,
     /// The Mora price after the city reputation discount.
     pub scoin: u32,
@@ -60,12 +64,14 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
         0 => bought_now(row, record, cx.now, cx.rules),
         _ => u32::from(cx.choose_one_bought),
     };
+
     let buy_limit = buy_limit(row, cx.home_level);
     let remaining = match buy_limit {
         _ if cx.choose_one_bought => Remaining::Left(0),
         0 => Remaining::Unlimited,
         limit => Remaining::Left(limit.saturating_sub(bought)),
     };
+
     let next_refresh = refresh::next_refresh(cycle(row), begin(row, cx.rules), cx.now, cx.rules);
 
     GoodsView {
@@ -78,18 +84,20 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
     }
 }
 
-/// Official `isGoodsDisplaySatisfied`, then the level range and precondition of `checkBuyGoods`.
+/// Display conditions, then the level range and precondition of a purchase.
 fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     let level = cx.player_level;
     let in_time = Window::of(row, cx.rules).contains(cx.now);
     if level < row.min_show_level || !cx.sheet_shown || !in_time {
         return Visibility::Hidden;
     }
+
     let Some(holds) = precondition_holds(row, cx) else {
         return Visibility::Hidden;
     };
 
     let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+
     if in_range && holds {
         Visibility::Buyable
     } else {
@@ -97,9 +105,9 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     }
 }
 
-/// Official `fillShopGoodsData`'s single limit: the row's, at most what a limited goods has left.
+/// The single limit: the row's, at most what a limited goods has left.
 pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
-    // Official subtracts unsigned, so a count past the limit wraps and leaves the row's.
+    // Unsigned subtraction: a count past the limit wraps and leaves the row's limit.
     let left = view.buy_limit.checked_sub(view.bought);
     match view.buy_limit {
         0 => single,
@@ -107,11 +115,12 @@ pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
     }
 }
 
-/// Official `getDiscountScoin`: down to a multiple of 5; a price cut to 5 or less stays whole.
+/// The discounted price, down to a multiple of 5, and a price cut to 5 or less stays whole.
 fn discount_scoin(rate: u32, scoin: u32) -> u32 {
     if rate == 0 || rate > 99 {
         return scoin;
     }
+
     let discounted = u64::from(scoin) * u64::from(rate) / 100;
     let discounted = u32::try_from(discounted).expect("a rate under 100 lowers the price");
     if discounted <= 5 {
@@ -121,22 +130,25 @@ fn discount_scoin(rate: u32, scoin: u32) -> u32 {
     discounted - discounted % 5
 }
 
-/// Official `changeBuyLimitByLimitCondition`: a cond other than the trust rank always holds.
+/// The row's limit, and a cond other than the trust rank always holds.
 fn buy_limit(row: &ShopGoodsRow, home_level: u32) -> u32 {
     if row.shop_type != SHOP_TYPE_HOME {
         return row.buy_limit;
     }
+
     let holds = |strategy: &&LimitStrategy| {
         strategy.limit_cond_type != ShopPrecondition::HomeLevel
             || home_level >= strategy.limit_cond_param
     };
+
     let raised = row.limit_strategy_list.iter().filter(holds);
+
     raised
         .map(|strategy| strategy.limit_num)
         .fold(row.buy_limit, u32::max)
 }
 
-/// Official `isNChooseOneBought`: a goods of `group` bought this cycle, or `row` ever.
+/// Whether a goods of `group` was bought this cycle, or `row` ever.
 pub(crate) fn choose_one_bought<'a>(
     row: &ShopGoodsRow,
     group: impl IntoIterator<Item = &'a ShopGoodsRow>,
@@ -148,6 +160,7 @@ pub(crate) fn choose_one_bought<'a>(
     let this_cycle =
         |goods: &ShopGoodsRow| bought_now(goods, record(goods.goods_id), now, rules) > 0;
     let ever = record(row.goods_id).is_some_and(|record| record.bought > 0);
+
     ever || group.into_iter().any(this_cycle)
 }
 
@@ -160,7 +173,7 @@ pub(crate) fn cycle(row: &ShopGoodsRow) -> RefreshCycle {
     RefreshCycle::of(row.refresh_type, row.refresh_param)
 }
 
-/// Official `refreshAndGetShopGoodsBoughtNum`: a purchase before the row's begin counts none.
+/// The bought count, and a purchase before the row's begin counts none.
 pub fn bought_now(
     row: &ShopGoodsRow,
     record: Option<&GoodsRecord>,
@@ -170,6 +183,7 @@ pub fn bought_now(
     let Some(record) = record else {
         return 0;
     };
+
     let begin = begin(row, rules);
     if record.last_buy < begin {
         return 0;
@@ -182,7 +196,7 @@ pub fn bought_now(
     }
 }
 
-/// Official `getPreGoodsIdVecByShopType` and `getPreGoodsIdVecBySheetId`, ascending.
+/// The pre goods ids of a shop type or a sheet, ascending.
 pub fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
     let others = goods.iter();
     let mut ids: Vec<u32> = match row.precondition {
@@ -203,12 +217,13 @@ pub fn pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32
             .collect(),
         _ => Vec::new(),
     };
+
     ids.sort_unstable();
 
     ids
 }
 
-/// Official `fillPreGoodsIdList`: as `pre_goods_ids`, but `_SPECIFY` sends its scalar param.
+/// As `pre_goods_ids`, but `_SPECIFY` sends its scalar param.
 pub(crate) fn shown_pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRow) -> Vec<u32> {
     match row.precondition {
         ShopPrecondition::Specify => vec![row.precondition_param],
@@ -216,7 +231,7 @@ pub(crate) fn shown_pre_goods_ids(goods: &Table<ShopGoodsRow>, row: &ShopGoodsRo
     }
 }
 
-/// Official `checkGoodsBoughtNumSatisfy`: at its limit, or bought once when unlimited.
+/// Whether the goods is at its limit, or bought once when unlimited.
 pub(crate) fn bought_out(
     row: &ShopGoodsRow,
     record: Option<&GoodsRecord>,
@@ -231,7 +246,7 @@ pub(crate) fn bought_out(
     }
 }
 
-/// The quest, trust rank and region preconditions of official `checkPreconditionSatisfy`.
+/// The quest, trust rank and region preconditions of a goods.
 fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
         .precondition_param_list
@@ -307,14 +322,12 @@ mod tests {
             sheet_shown: true,
             pre_goods_bought_out: false,
         };
+
         goods_view(row, record.as_ref(), &cx)
     }
 
     fn bought(count: u32, when: &str) -> Option<GoodsRecord> {
-        Some(GoodsRecord {
-            bought: count,
-            last_buy: at(when),
-        })
+        Some(GoodsRecord { bought: count, last_buy: at(when) })
     }
 
     #[test]
@@ -337,11 +350,7 @@ mod tests {
 
     #[test]
     fn goods_without_a_window_are_always_in_time() {
-        let row = ShopGoodsRow {
-            begin_time: None,
-            end_time: None,
-            ..row()
-        };
+        let row = ShopGoodsRow { begin_time: None, end_time: None, ..row() };
 
         assert_eq!(
             view(&row, None, 30, "2050-01-01 00:00:00").visible,
@@ -351,10 +360,7 @@ mod tests {
 
     #[test]
     fn goods_below_min_show_level_are_hidden() {
-        let row = ShopGoodsRow {
-            min_show_level: 20,
-            ..row()
-        };
+        let row = ShopGoodsRow { min_show_level: 20, ..row() };
 
         assert_eq!(
             view(&row, None, 19, "2026-11-21 12:00:00").visible,
@@ -370,10 +376,7 @@ mod tests {
             view(&row, None, 9, "2026-11-21 12:00:00").visible,
             Visibility::Shown
         );
-        let capped = ShopGoodsRow {
-            max_player_level: 20,
-            ..row
-        };
+        let capped = ShopGoodsRow { max_player_level: 20, ..row };
         assert_eq!(
             view(&capped, None, 21, "2026-11-21 12:00:00").visible,
             Visibility::Shown
@@ -416,10 +419,7 @@ mod tests {
 
     #[test]
     fn a_zero_buy_limit_is_unlimited() {
-        let row = ShopGoodsRow {
-            buy_limit: 0,
-            ..row()
-        };
+        let row = ShopGoodsRow { buy_limit: 0, ..row() };
 
         let view = view(
             &row,
@@ -433,10 +433,7 @@ mod tests {
 
     #[test]
     fn an_unknown_precondition_hides_the_goods() {
-        let row = ShopGoodsRow {
-            precondition: ShopPrecondition::Other,
-            ..row()
-        };
+        let row = ShopGoodsRow { precondition: ShopPrecondition::Other, ..row() };
 
         assert_eq!(
             view(&row, None, 30, "2026-11-21 12:00:00").visible,
@@ -518,10 +515,7 @@ mod tests {
 
     #[test]
     fn a_limit_strategy_outside_the_realm_depot_is_not_applied() {
-        let row = ShopGoodsRow {
-            shop_type: 1004,
-            ..depot_row()
-        };
+        let row = ShopGoodsRow { shop_type: 1004, ..depot_row() };
 
         let view = home_view(&row, None, 30, 10, "2026-11-21 12:00:00");
 
@@ -601,16 +595,11 @@ mod tests {
 
     fn records(bought: &[(u32, &str)]) -> ShopRecords {
         let record = |&(goods_id, when): &(u32, &str)| (goods_id, bought_at(1, when));
-        ShopRecords {
-            goods: bought.iter().map(record).collect(),
-        }
+        ShopRecords { goods: bought.iter().map(record).collect() }
     }
 
     fn bought_at(count: u32, when: &str) -> GoodsRecord {
-        GoodsRecord {
-            bought: count,
-            last_buy: at(when),
-        }
+        GoodsRecord { bought: count, last_buy: at(when) }
     }
 
     #[test]
@@ -660,10 +649,8 @@ mod tests {
             sheet_shown: true,
             pre_goods_bought_out: false,
         };
-        let unlimited = ShopGoodsRow {
-            buy_limit: 0,
-            ..pick_one(1)
-        };
+
+        let unlimited = ShopGoodsRow { buy_limit: 0, ..pick_one(1) };
 
         let open = goods_view(&unlimited, None, &cx(false));
         let closed = goods_view(&unlimited, None, &cx(true));
@@ -693,10 +680,7 @@ mod tests {
 
         let limited = view(&row, record, 30, "2026-11-21 12:00:00");
         let unlimited = view(
-            &ShopGoodsRow {
-                buy_limit: 0,
-                ..row
-            },
+            &ShopGoodsRow { buy_limit: 0, ..row },
             record,
             30,
             "2026-11-21 12:00:00",
@@ -716,6 +700,7 @@ mod tests {
             precondition,
             ..row()
         };
+
         let rows = vec![
             goods(3, 1002, 0, ShopPrecondition::None),
             goods(1, 1002, 0, ShopPrecondition::QuestFinish),
@@ -753,11 +738,13 @@ mod tests {
             precondition_param_list: vec!["102505".to_owned(), String::new()],
             ..row()
         };
+
         let rest = ShopGoodsRow {
             goods_id: 2,
             precondition: ShopPrecondition::Rest,
             ..row()
         };
+
         let table = Table::from_rows("goods", vec![row(), rest.clone()]).unwrap();
 
         assert_eq!(shown_pre_goods_ids(&table, &specify), [102504]);
@@ -770,12 +757,11 @@ mod tests {
         let out = |row: &ShopGoodsRow, count| {
             let record = bought(count, "2026-11-21 10:00:00");
             let now = at("2026-11-21 12:00:00");
+
             bought_out(row, record.as_ref(), 0, now, DailyRules::default())
         };
-        let unlimited = ShopGoodsRow {
-            buy_limit: 0,
-            ..row()
-        };
+
+        let unlimited = ShopGoodsRow { buy_limit: 0, ..row() };
 
         assert!(!out(&row(), 4));
         assert!(out(&row(), 5));

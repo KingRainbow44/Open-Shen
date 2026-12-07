@@ -25,7 +25,9 @@ pub struct ScriptInputs {
 #[derive(Resource)]
 pub struct ScriptVm(pub Vm);
 
-/// The running trigger call; 053's bindings read it instead of the Lua `context` table.
+/// The running trigger call.
+///
+/// The bindings read it instead of the Lua `context` table.
 #[derive(Resource, Clone, Debug)]
 pub struct CurrentCall {
     pub scene: Entity,
@@ -36,7 +38,7 @@ pub struct CurrentCall {
     pub source_eid: Option<EntityId>,
     pub target_eid: Option<EntityId>,
     pub function: Arc<str>,
-    /// The trigger whose condition or action runs, official `ScriptContext::trigger_wtr`.
+    /// The trigger whose condition or action runs.
     pub trigger: Arc<str>,
 }
 
@@ -55,21 +57,23 @@ pub fn lua_running(world: &World) -> bool {
     world.contains_resource::<RunningLua>()
 }
 
-/// Builds `ScriptVm` on first use; while a call holds it, nested use is `LuaRunning`.
+/// Builds `ScriptVm` on first use.
+///
+/// While a call holds it, nested use is `LuaRunning`.
 pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
     if world.contains_resource::<ScriptVm>() {
         return Ok(());
     }
+
     if lua_running(world) {
         return Err(GroupError::LuaRunning);
     }
+
     let inputs = world
         .get_resource::<ScriptInputs>()
         .cloned()
         .ok_or(GroupError::NoScriptInputs)?;
-    let sandbox = SandboxSpec {
-        constants: SANDBOX_TABLES.to_vec(),
-    };
+    let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
     let mut vm = Vm::new(inputs.cache, &sandbox, inputs.limits).map_err(GroupError::Vm)?;
     let installers = world
         .get_resource::<VmInstallers>()
@@ -80,9 +84,11 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
             error!("a script VM installer failed: {error}");
         }
     }
+
     if let Err(error) = vm.seal_globals() {
         error!("ScriptLib and the installed tables stay writable: {error}");
     }
+
     let mut groups = world.query::<(Entity, &Group)>();
     let active: Vec<Entity> = groups
         .iter(world)
@@ -91,9 +97,10 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
         .collect();
     world.insert_resource(ScriptVm(vm));
     for group in active {
-        // 019 logs a failed load once per path.
+        // A failed load is logged once per path.
         let _ = load_chunk(world, group);
     }
+
     Ok(())
 }
 
@@ -114,6 +121,7 @@ pub fn run_lua_call<T>(
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, world))
     }));
+
     world.remove_resource::<RunningLua>();
 
     Ok(result.unwrap_or_else(|payload| panic::resume_unwind(payload)))
@@ -172,6 +180,7 @@ fn call<T>(
         function: target.function.into(),
         trigger: target.trigger.into(),
     });
+
     let context = ContextFields {
         uid: evt.uid,
         owner_uid: Some(owner_uid),
@@ -179,6 +188,7 @@ fn call<T>(
         target_entity_id: evt.target_eid,
         group_id,
     };
+
     let key = ChunkKey::Group(group_id);
     let lua = world.resource::<ScriptVm>().0.lua().clone();
     world.insert_resource(RunningLua(lua));
@@ -186,9 +196,11 @@ fn call<T>(
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, &key, world, &context))
     }));
+
     world.remove_resource::<CurrentCall>();
     world.remove_resource::<RunningLua>();
     let result = result.unwrap_or_else(|payload| panic::resume_unwind(payload));
+
     result.map_err(|error| GroupError::Lua(group_id, error))
 }
 
@@ -201,6 +213,7 @@ impl ErrorThrottle {
     pub(crate) fn hit(&mut self, group: GroupId, function: &str) -> Option<u32> {
         let count = self.0.entry((group, function.to_owned())).or_default();
         *count += 1;
+
         (*count == 1 || count.is_power_of_two()).then_some(*count)
     }
 }
@@ -228,10 +241,7 @@ function action_boom(context, evt) error("boom") end
 function action_spin(context, evt) while true do end end
 "#;
 
-    const PING: TriggerCall = TriggerCall {
-        trigger: "ping",
-        function: "action_ping",
-    };
+    const PING: TriggerCall = TriggerCall { trigger: "ping", function: "action_ping" };
 
     fn harness(limits: VmLimits) -> (Harness, Entity) {
         let setup = Setup {
@@ -242,6 +252,7 @@ function action_spin(context, evt) while true do end end
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
+
         (harness, group)
     }
 
@@ -265,6 +276,7 @@ function action_spin(context, evt) while true do end end
                 |_, _, _, _| -> Result<(), LuaError> { panic!("a binding panicked") },
             )
         }));
+
         assert!(unwound.is_err());
         assert!(!lua_running(&harness.world));
         assert!(harness.world.contains_resource::<ScriptVm>());
@@ -296,6 +308,7 @@ function action_spin(context, evt) while true do end end
                 vm.is_loaded(&ChunkKey::Group(GroupId(7))),
             )
         });
+
         assert_eq!(inside.unwrap(), (true, true));
         assert!(!lua_running(&harness.world));
         assert!(harness.world.contains_resource::<ScriptVm>());
@@ -321,6 +334,7 @@ function action_spin(context, evt) while true do end end
         let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_lua_call(&mut harness.world, |_, _| panic!("a binding panicked"))
         }));
+
         assert!(unwound.is_err());
         assert!(!lua_running(&harness.world));
         assert!(harness.world.contains_resource::<ScriptVm>());
@@ -333,6 +347,7 @@ function action_spin(context, evt) while true do end end
         INSTALLER_RAN.store(true, Ordering::Relaxed);
         let loaded = vm.is_loaded(&ChunkKey::Group(GroupId(7)));
         CHUNK_SEEN_BY_INSTALLER.store(loaded, Ordering::Relaxed);
+
         Ok(())
     }
 
@@ -357,15 +372,14 @@ function action_spin(context, evt) while true do end end
             instructions_per_call: 20_000,
             ..VmLimits::default()
         };
+
         let (mut harness, group) = harness(limits);
-        let spin = TriggerCall {
-            trigger: "spin",
-            function: "action_spin",
-        };
+        let spin = TriggerCall { trigger: "spin", function: "action_spin" };
         let error = call_action(&mut harness.world, group, spin, &ScriptEvent::default());
         let Err(GroupError::Lua(_, LuaError::Budget { budget, .. })) = error else {
             panic!("{error:?}");
         };
+
         assert_eq!(budget, 20_000);
         assert!(!lua_running(&harness.world));
     }

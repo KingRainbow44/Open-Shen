@@ -1,4 +1,4 @@
-//! The map's element trial tips, official `SceneHandler::onGetMapMarkTipsReq`.
+//! The map's element trial tips.
 
 use std::collections::BTreeSet;
 
@@ -10,7 +10,9 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::PointId;
 use tracing::debug;
 
-/// The entrance point of each element trial dungeon, once; a trial without one is skipped.
+/// The entrance point of each element trial dungeon, once.
+///
+/// A trial without one is skipped.
 pub fn element_trial_points(data: &ResourcePack) -> BTreeSet<PointId> {
     let entrances = &data.scene().dungeon_entrances;
     let mut points = BTreeSet::new();
@@ -26,7 +28,7 @@ pub fn element_trial_points(data: &ResourcePack) -> BTreeSet<PointId> {
     points
 }
 
-/// Official sends the one trial entry even when it lists no point.
+/// The one trial entry is sent even when it lists no point.
 pub(super) fn on_get_map_mark_tips(
     world: &mut World,
     _ctx: &HandlerCtx,
@@ -70,6 +72,7 @@ mod tests {
             entry_point_id,
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (
                 TRIAL_DOOR,
@@ -89,9 +92,7 @@ mod tests {
             ),
         ]);
         let points = HashMap::from([(SceneId(3), ScenePoints { points })]);
-        let trial = |id| DungeonElementChallengeRow {
-            dungeon_id: DungeonId(id),
-        };
+        let trial = |id| DungeonElementChallengeRow { dungeon_id: DungeonId(id) };
         let trials = vec![trial(4022), trial(4023), trial(4024)];
 
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -100,10 +101,12 @@ mod tests {
             points,
             ..SceneTables::default()
         });
+
         pack.set_dungeon(DungeonTables {
             element_trials: Table::from_rows("element trials", trials).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -125,6 +128,7 @@ mod tests {
             tips_type: MapMarkTipsType::DUNGEON_ELEMENT_TRIAL,
             ..MapMarkTipsInfo::default()
         };
+
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.mark_tips_list, [trial]);
     }

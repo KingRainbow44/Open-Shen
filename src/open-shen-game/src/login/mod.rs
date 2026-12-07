@@ -15,7 +15,7 @@ pub mod segment_crc;
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
@@ -32,7 +32,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, debug, field, info_span, warn};
+use tracing::{Instrument, Span, debug, field, info_span, warn};
 
 pub use driver::LoginError;
 pub use enter::{ClientToken, LoginInfo, LoginKind};
@@ -41,8 +41,9 @@ pub use node::{PresenceTask, start_presence};
 
 use crate::config::LoginSaveConfig;
 use crate::coop::Target;
-use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldHandle, WorldTaskId};
+use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
+use crate::save::{LeaveReason, leave_world};
 
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
@@ -67,7 +68,9 @@ fn register(registrar: &mut Registrar) {
     registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
 }
 
-/// Node's epoch for one login of a uid; node ignores a status or abort at any other epoch.
+/// Node's epoch for one login of a uid.
+///
+/// Node ignores a status or abort at any other epoch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoginEpoch(NonZeroU64);
 
@@ -88,7 +91,7 @@ pub struct OnlineEntry {
     pub session: Option<SessionRef>,
     pub epoch: LoginEpoch,
     pub account: AccountId,
-    /// From sdk at login, replaced on `AccountChangedNotify`; what chat commands check.
+    /// From sdk at login, replaced on `AccountChangedNotify`, and what chat commands check.
     pub permissions: PermissionSet,
     pub created_at: UnixMillis,
     /// sdk's `AccountInfo.updated_at_ms` last applied, shared with the login that entered it.
@@ -124,12 +127,13 @@ impl PlayerLocator {
         self.write().insert(uid, entry);
     }
 
-    /// Only while the entry is still `world`'s; a newer world's entry for the uid stays.
+    /// Only while the entry is still `world`'s, as a newer world's entry for the uid stays.
     pub(crate) fn remove_from(&self, uid: Uid, world: WorldTaskId) -> Option<OnlineEntry> {
         let mut entries = self.write();
         if entries.get(&uid)?.world.id() != world {
             return None;
         }
+
         entries.remove(&uid)
     }
 
@@ -180,11 +184,11 @@ impl PlayerLocator {
             .count()
     }
 
-    fn read(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn read(&self) -> RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn write(&self) -> RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
         self.0.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -214,12 +218,16 @@ struct Attempt {
     committed: Arc<AtomicBool>,
     session: SessionRef,
     frames: mpsc::Sender<(ClientSeq, Packet)>,
-    /// Cancelled with the reason the session ends; the driver reads it before its commit only.
+    /// Cancelled with the reason the session ends.
+    ///
+    /// The driver reads it before its commit only.
     closed: CancellationToken,
     reason: Arc<Mutex<Option<CloseReason>>>,
-    /// A kick's reason; read when the player enters, so one after the commit is still honoured.
+    /// A kick's reason, read when the player enters.
+    ///
+    /// So a kick after the commit is still honoured.
     kick: Arc<Mutex<Option<CloseReason>>>,
-    /// The latest permissions change before the player is in the locator; `attach` applies it.
+    /// The latest permissions change before the player is in the locator, which `attach` applies.
     granted: Arc<Mutex<Option<PermissionSet>>>,
     /// Raised by sdk's answer at login and by each account notify applied since.
     account_updated_at: Arc<AtomicU64>,
@@ -280,13 +288,16 @@ impl LoginService {
     /// Refuses new logins, cancels those not yet committed and waits for every driver and hold.
     pub async fn stop(&self) {
         self.stopping.cancel();
+
         for attempt in lock(&self.attempts).iter() {
             lock(&attempt.reason).get_or_insert(CloseReason::ServerShutdown);
             attempt.closed.cancel();
         }
+
         for (_, (_, hold)) in lock(&self.holds).drain() {
             hold.abort();
         }
+
         self.tasks.close();
         self.tasks.wait().await;
     }
@@ -320,7 +331,7 @@ impl LoginService {
             .collect()
     }
 
-    /// Only `session`'s; a newer session under the key keeps its own.
+    /// Only `session`'s, as a newer session under the key keeps its own.
     fn forget_attempt(&self, session: &SessionRef) {
         lock(&self.attempts).retain(|attempt| !attempt.session.same_session(session));
     }
@@ -329,46 +340,54 @@ impl LoginService {
     fn uid_lock(&self, uid: Uid) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = lock(&self.uid_locks);
         locks.retain(|_, held| Arc::strong_count(held) > 1);
+
         locks.entry(uid).or_default().clone()
     }
 
-    /// Leaves `world` after the grace unless a login rebinds; none once stopping, worlds save it.
+    /// Leaves `world` after the grace unless a login rebinds, never once stopping (worlds save it).
     pub(crate) fn hold(&self, uid: Uid, world: WorldHandle) -> u64 {
         let grace = self.config.reconnect_grace();
         let id = self.next_hold.fetch_add(1, Ordering::Relaxed);
+
         // Checked under the lock `stop` drains with, or a hold could slip in after the drain.
         let mut holds = lock(&self.holds);
         if self.stopping.is_cancelled() {
             return id;
         }
+
         let handle = self.tasks.spawn(async move {
             tokio::time::sleep(grace).await;
-            let leave = move |cx: &mut crate::runtime::WorldCx<'_>| {
+            let leave = move |cx: &mut WorldCx<'_>| {
                 if cx.env().login.end_hold(uid, id) {
-                    crate::save::leave_world(cx, uid, crate::save::LeaveReason::GraceExpired);
+                    leave_world(cx, uid, LeaveReason::GraceExpired);
                 }
             };
+
             if let Err(error) = world.run(leave).await {
                 debug!("logging out held player {} failed: {error}", uid.0);
             }
         });
+
         if let Some((_, old)) = holds.insert(uid, (id, handle.abort_handle())) {
             old.abort();
         }
+
         id
     }
 
-    /// True when hold `id` was still the uid's; it is over either way.
+    /// True when hold `id` was still the uid's, and it is over either way.
     fn end_hold(&self, uid: Uid, id: u64) -> bool {
         let mut holds = lock(&self.holds);
         if holds.get(&uid).is_none_or(|&(held, _)| held != id) {
             return false;
         }
+
         holds.remove(&uid);
+
         true
     }
 
-    /// Holds the transfer for `went_offline`; past `transfer_timeout` it closes `TransferFailed`.
+    /// Holds the transfer for `went_offline`, closing `TransferFailed` past `transfer_timeout`.
     pub(crate) fn begin_transfer(
         self: &Arc<Self>,
         uid: Uid,
@@ -378,6 +397,7 @@ impl LoginService {
         let session = pending.session.clone();
         let id = self.next_transfer.fetch_add(1, Ordering::Relaxed);
         lock(&self.transfers).insert(uid, (id, pending));
+
         let (login, stopping) = (self.clone(), self.stopping.clone());
         let timeout = self.config.transfer_timeout();
         self.tasks.spawn(async move {
@@ -398,13 +418,15 @@ impl LoginService {
             .map(|(_, pending)| pending)
     }
 
-    /// True when transfer `id` was still the uid's; it is over either way.
+    /// True when transfer `id` was still the uid's, and it is over either way.
     fn end_transfer(&self, uid: Uid, id: u64) -> bool {
         let mut transfers = lock(&self.transfers);
         if transfers.get(&uid).is_none_or(|(held, _)| *held != id) {
             return false;
         }
+
         transfers.remove(&uid);
+
         true
     }
 
@@ -414,7 +436,7 @@ impl LoginService {
         }
     }
 
-    /// Uids of `account` logging in or present here, each once; with a stamp, only those behind it.
+    /// Uids of `account` logging in or present here, each once, and with a stamp only those behind.
     pub(crate) fn uids_of(&self, account: AccountId, updated_at: Option<u64>) -> Vec<Uid> {
         let behind = |held: &AtomicU64| applies(held, updated_at);
         let mut uids: Vec<Uid> = lock(&self.attempts)
@@ -422,17 +444,20 @@ impl LoginService {
             .filter(|attempt| attempt.account == account && behind(&attempt.account_updated_at))
             .map(|attempt| attempt.uid)
             .collect();
+
         let entries = self.locator.entries();
         let online = entries
             .into_iter()
             .filter(|(_, entry)| entry.account == account && behind(&entry.account_updated_at));
         uids.extend(online.map(|(uid, _)| uid));
+
         uids.sort_unstable();
         uids.dedup();
+
         uids
     }
 
-    /// Logins still entering keep it for their attach; returns how many present players took it.
+    /// Logins still entering keep it for their attach, returning how many present players took it.
     pub(crate) fn set_permissions(
         &self,
         account: AccountId,
@@ -452,7 +477,7 @@ impl LoginService {
             .set_permissions(account, permissions, updated_at)
     }
 
-    /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
+    /// Cancels a login of `uid` before its commit, or makes it leave as it enters, true if any.
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
         let mut cancelled = false;
@@ -462,11 +487,14 @@ impl LoginService {
             attempt.closed.cancel();
             cancelled = true;
         }
+
         cancelled
     }
 }
 
-/// Called by the tunnel reader on `Opened`; never awaits.
+/// Called by the tunnel reader on `Opened`.
+///
+/// Never awaits.
 pub fn on_session_open(
     env: &RuntimeEnv,
     session: SessionRef,
@@ -478,12 +506,14 @@ pub fn on_session_open(
         env.sessions.kick_session(&session, CloseReason::ServerKick);
         return;
     };
+
     let opened = Opened {
         uid: Uid(open.uid),
         account: AccountId(open.account_id),
         epoch,
         transfer: open.transfer.as_ref().and_then(Target::from_proto),
     };
+
     let context = login_context(trace, opened.uid);
     if env.login.stopping.is_cancelled() {
         env.sessions
@@ -491,6 +521,7 @@ pub fn on_session_open(
         node::publish_abort(env, opened.uid, epoch, &context);
         return;
     }
+
     let hotfix = hotfix_for(&open.client_version, &env.login.hotfix);
     debug!(
         "login of {} for client version {:?} has a hotfix entry: {}",
@@ -498,6 +529,7 @@ pub fn on_session_open(
         open.client_version,
         hotfix.is_some()
     );
+
     let (frames, received) = mpsc::channel(LOGIN_FRAMES);
     let attempt = Attempt {
         uid: opened.uid,
@@ -512,6 +544,7 @@ pub fn on_session_open(
         granted: Arc::default(),
         account_updated_at: Arc::default(),
     };
+
     let span = info_span!(
         "login",
         uid = opened.uid.0,
@@ -532,6 +565,12 @@ pub fn on_session_open(
         account_updated_at: attempt.account_updated_at.clone(),
         committed: attempt.committed.clone(),
     };
+
+    track_attempt(env, attempt, driven, span);
+}
+
+/// Cancels the stale attempts of the same session, then tracks the new one and drives it.
+fn track_attempt(env: &RuntimeEnv, attempt: Attempt, driven: driver::Attempt, span: Span) {
     let mut attempts = lock(&env.login.attempts);
     for stale in attempts
         .iter()
@@ -539,22 +578,22 @@ pub fn on_session_open(
     {
         stale.closed.cancel();
     }
+
     attempts.push(attempt);
     env.login.spawn(driver::drive(driven).instrument(span));
 }
 
-/// The gate session's trace, so the login reads as one trace from gate to dbgate; else a new one.
+/// The gate session's trace so the login reads as one trace from gate to dbgate, else a new one.
 fn login_context(trace: Option<TraceId>, uid: Uid) -> Context {
     match trace {
-        Some(trace) => Context {
-            trace: Some(trace),
-            uid: Some(uid),
-        },
+        Some(trace) => Context { trace: Some(trace), uid: Some(uid) },
         None => Context::for_player(uid),
     }
 }
 
-/// Called for frames of a session whose route is `Login`; never awaits.
+/// Called for frames of a session whose route is `Login`.
+///
+/// Never awaits.
 pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet) {
     let attempts = lock(&env.login.attempts);
     let Some(attempt) = attempts
@@ -564,6 +603,7 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
     else {
         return;
     };
+
     if attempt.frames.try_send((client_seq, packet)).is_err() {
         debug!(
             "frame from session {} logging in dropped",
@@ -572,7 +612,9 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
     }
 }
 
-/// Called when a session whose route is `Login` closes; only the attempt `session` opened.
+/// Called when a session whose route is `Login` closes.
+///
+/// Only the attempt `session` opened closes.
 pub fn on_session_closed(env: &RuntimeEnv, session: &SessionRef, reason: CloseReason) {
     let attempts = lock(&env.login.attempts);
     if let Some(attempt) = attempts
@@ -617,7 +659,7 @@ pub fn describe_metrics() {
     );
 }
 
-/// Raises `held` to a stamped notify's; false when it held a newer stamp, a stale notify.
+/// Raises `held` to a stamped notify's, or returns false when it held a newer stamp.
 fn applies(held: &AtomicU64, updated_at: Option<u64>) -> bool {
     updated_at.is_none_or(|stamp| held.fetch_max(stamp, Ordering::Relaxed) <= stamp)
 }
@@ -647,7 +689,9 @@ mod tests {
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
         };
+
         env.login.locator.insert(Uid(10001), entry);
+
         assert!(
             env.login
                 .locator
@@ -662,6 +706,7 @@ mod tests {
                 .is_some()
         );
         assert!(env.login.locator.is_empty());
+
         env.shutdown.cancel();
     }
 
@@ -687,9 +732,11 @@ mod tests {
         let world = env.directory.get_or_start(big(1), &env);
         let stale = env.login.hold(Uid(10001), world.clone());
         let current = env.login.hold(Uid(10001), world);
+
         assert!(!env.login.end_hold(Uid(10001), stale));
         assert!(env.login.end_hold(Uid(10001), current));
         assert!(!env.login.end_hold(Uid(10001), current));
+
         env.shutdown.cancel();
     }
 
@@ -709,13 +756,16 @@ mod tests {
         harness.start_login(7, 10001);
         harness.node.commit().await;
         let _load = harness.dbgate.next_load().await;
+
         let open = TunnelSessionOpen {
             uid: 10002,
             account_id: 10002,
             login_epoch: 8,
             ..TunnelSessionOpen::default()
         };
+
         on_session_open(&harness.env, harness.gate.reused_session(7), open, None);
+
         let committed = harness.env.login.committed_attempts();
         let committed: Vec<_> = committed
             .iter()
@@ -742,14 +792,17 @@ mod tests {
             session: session.clone(),
             target: Target::Player(HOST),
         };
+
         env.login
             .begin_transfer(GUEST, pending(), env.sessions.clone());
         coop.pass(20).await;
         assert!(env.login.take_transfer(GUEST).is_some());
+
         env.login
             .begin_transfer(GUEST, pending(), env.sessions.clone());
         coop.pass(15).await;
         assert!(env.login.take_transfer(GUEST).is_some());
+
         coop.shutdown().await;
     }
 }

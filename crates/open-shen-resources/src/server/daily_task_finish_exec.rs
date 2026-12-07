@@ -12,12 +12,14 @@ pub(crate) const DAILY_TASK_FINISH_EXEC_OVERLAY: &str = "Server/DailyTaskFinishE
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct DailyTaskFinishExecRow {
     pub id: u32,
-    /// Official `task_cycle_refresh_times`: finishes before a quest task leaves the common pool.
+    /// Finishes before a quest task leaves the common pool.
     pub cycle_count: u32,
     pub finish_exec: Vec<DailyTaskAction>,
 }
 
-/// 3.4's `DailyTaskAction`; a param list shorter than three reads 0 past its end.
+/// 3.4's `DailyTaskAction`.
+///
+/// A param list shorter than three reads 0 past its end.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct DailyTaskAction {
@@ -81,7 +83,9 @@ impl Row for DailyTaskFinishExecRow {
     }
 }
 
-/// An absent file is no finish actions and no cycle limits; a present one must parse.
+/// An absent file is no finish actions and no cycle limits.
+///
+/// A present one must parse.
 pub(crate) fn read_finish_execs(
     pack: &PackDir,
 ) -> Result<Table<DailyTaskFinishExecRow>, PackError> {
@@ -104,14 +108,17 @@ mod tests {
         let row: DailyTaskFinishExecRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.cycle_count), (20700, 3));
+
         let [inc, add] = &row.finish_exec[..] else {
             panic!("two actions");
         };
+
         assert_eq!(inc.action_type, DailyTaskActionType::IncVar);
         assert_eq!((inc.param(0), inc.param(1), inc.param(2)), (20700, 2, 0));
         assert_eq!(inc.cond_type, DailyTaskCondType::None);
         assert_eq!(add.action_type, DailyTaskActionType::AddPossiblePool);
         assert_eq!(add.cond_type, DailyTaskCondType::VarGt);
+
         let cond = (add.cond_param(0), add.cond_param(1), add.cond_param(2));
         assert_eq!(cond, (20700, 2, 2));
     }

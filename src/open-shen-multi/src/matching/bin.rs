@@ -76,7 +76,9 @@ impl MatchPlayer {
         }
     }
 
-    /// For the confirm prompt's player list; the blacklist stays in multi.
+    /// For the confirm prompt's player list.
+    ///
+    /// The blacklist stays in multi.
     fn to_bin(&self) -> MatchPlayerInfo {
         MatchPlayerInfo {
             uid: self.uid.0,
@@ -107,7 +109,9 @@ impl Clock {
     }
 }
 
-/// One notify per player the effect concerns; `Started` answers the add instead.
+/// One notify per player the effect concerns.
+///
+/// `Started` answers the add instead.
 pub(super) fn notifies(
     effect: &MatchEffect,
     kind: MatchKind,
@@ -121,11 +125,7 @@ pub(super) fn notifies(
     let addressed = match effect {
         MatchEffect::Started { .. } => Vec::new(),
         MatchEffect::Host { host } => vec![(*host, Event::Host(MatchHost::default()))],
-        MatchEffect::GuestOffered {
-            guest,
-            host,
-            deadline,
-        } => {
+        MatchEffect::GuestOffered { guest, host, deadline } => {
             let offered = MatchGuestOffered {
                 host_uid: host.0,
                 deadline_ms: clock.unix_ms(*deadline),
@@ -141,13 +141,7 @@ pub(super) fn notifies(
             };
             each(&[*guest, *host], Event::GuestAgreed(agreed))
         }
-        MatchEffect::TeamConfirm {
-            team,
-            members,
-            deadline,
-            param,
-            ai_seat,
-        } => {
+        MatchEffect::TeamConfirm { team, members, deadline, param, ai_seat } => {
             let confirm = MatchTeamConfirm {
                 team_id: team.0.get(),
                 match_id: kind.target(),
@@ -168,12 +162,7 @@ pub(super) fn notifies(
             };
             each(uids, Event::Agreed(agreed))
         }
-        MatchEffect::Dismissed {
-            team,
-            uids,
-            reason,
-            requeued,
-        } => {
+        MatchEffect::Dismissed { team, uids, reason, requeued } => {
             let dismissed = |requeued| MatchDismissed {
                 team_id: team.0.get(),
                 reason: reason.to_bin(),
@@ -194,10 +183,7 @@ pub(super) fn notifies(
             each(members, Event::Formed(formed))
         }
         MatchEffect::Removed { uids, reason } => {
-            let removed = MatchRemoved {
-                reason: reason.to_bin(),
-                ..MatchRemoved::default()
-            };
+            let removed = MatchRemoved { reason: reason.to_bin(), ..MatchRemoved::default() };
             each(uids, Event::Removed(removed))
         }
         MatchEffect::Requeued { uids } => each(uids, Event::Requeued(MatchRequeued::default())),
@@ -241,10 +227,7 @@ mod tests {
             param: 0,
             ai_seat: true,
         };
-        let clock = Clock {
-            now,
-            unix: UnixMillis(1_700_000_000_000),
-        };
+        let clock = Clock { now, unix: UnixMillis(1_700_000_000_000) };
 
         let sent = notifies(&effect, MatchKind::Gcg(104), clock);
 

@@ -9,7 +9,7 @@ use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
 use crate::{inference, occupancy, random};
 
-/// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
+/// `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
     wire::Quest {
         quest_id: quest.id.0,
@@ -25,7 +25,9 @@ pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
     }
 }
 
-/// The 7.2 client parses the key from decimal text; 0 stays off the wire, as the uint64 did.
+/// The 7.2 client parses the key from decimal text.
+///
+/// 0 stays off the wire, as the uint64 did.
 pub(crate) fn video_key_text(video_key: u64) -> String {
     if video_key == 0 {
         return String::new();
@@ -33,7 +35,7 @@ pub(crate) fn video_key_text(video_key: u64) -> String {
     video_key.to_string()
 }
 
-/// Official `ParentQuest::toClient`: `is_finished` means some child state was recorded.
+/// `is_finished` means some child state was recorded.
 pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQuest {
     let child_quest_list = parent
         .children
@@ -75,6 +77,7 @@ fn quest_wire(world: &World, player: Entity, quest: &SubQuest) -> wire::Quest {
     let mut wire = quest_proto(quest);
     wire.quest_config_id = random::config_id(world, player, quest.id).0;
     wire.lacking_resource_info = occupancy::sent_lacking(world, player, quest);
+
     wire
 }
 
@@ -93,6 +96,7 @@ fn parent_wire(
     for child in &mut wire.child_quest_list {
         child.quest_config_id = random::config_id(world, player, QuestId(child.quest_id)).0;
     }
+
     wire.is_random = true;
     wire.random_info = Some(wire::ParentQuestRandomInfo {
         entrance_id: info.entrance_id,
@@ -104,7 +108,7 @@ fn parent_wire(
     wire
 }
 
-/// Set while the `Login` refresh runs, official `refreshQuestComp(is_notify = false)`.
+/// Set while the `Login` refresh runs, which sends no notify.
 #[derive(Component, Debug)]
 pub(crate) struct Refreshing;
 
@@ -112,7 +116,9 @@ pub(crate) fn uid(world: &World, player: Entity) -> Option<Uid> {
     world.get::<PlayerUid>(player).map(|uid| uid.0)
 }
 
-/// Whom a quest notify goes to; nobody during the `Login` refresh, the burst carries the state.
+/// Whom a quest notify goes to.
+///
+/// Nobody during the `Login` refresh, the burst carries the state.
 pub(crate) fn audience(world: &World, player: Entity) -> Option<Uid> {
     if world.get::<Refreshing>(player).is_some() {
         return None;
@@ -124,13 +130,16 @@ pub(crate) fn send_list_update(world: &mut World, player: Entity, quest: QuestId
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(quest) = book(world, player).and_then(|book| book.quest(quest)) else {
         return;
     };
+
     let notify = wire::QuestListUpdateNotify {
         quest_list: vec![quest_wire(world, player, quest)],
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -138,10 +147,7 @@ pub(crate) fn send_del(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::QuestDelNotify {
-        quest_id: quest.0,
-        ..Default::default()
-    };
+    let notify = wire::QuestDelNotify { quest_id: quest.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -149,37 +155,40 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     let Some(uid) = audience(world, player) else {
         return;
     };
+
     let Some(parent) = book(world, player).and_then(|book| book.parent(main)) else {
         return;
     };
+
     let data = tables(world);
     let notify = wire::FinishedParentQuestUpdateNotify {
         parent_quest_list: vec![parent_wire(world, player, parent, data.quest())],
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyCancelFinishParentQuest`.
+/// Tells the client a finished parent quest was cancelled.
 pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: MainQuestId) {
     let Some(uid) = audience(world, player) else {
         return;
     };
-    let notify = wire::CancelFinishParentQuestNotify {
-        parent_quest_id: main.0,
-        ..Default::default()
-    };
+    let notify =
+        wire::CancelFinishParentQuestNotify { parent_quest_id: main.0, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyAllData` then `tryNotifyAllBeginChapter`, at the quest rank.
+/// Sends the player's whole quest state: parents, quests, conds, vars and chapters.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = uid(world, player) else {
         return;
     };
+
     let Some(book) = book(world, player) else {
         return;
     };
+
     let to = Recipient::Player(uid);
     let data = tables(world);
     let quest = data.quest();
@@ -190,6 +199,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
             .collect(),
         ..Default::default()
     };
+
     let quests = wire::QuestListNotify {
         quest_list: book
             .quests()
@@ -302,6 +312,7 @@ mod tests {
             aes_key: "00112233445566778899aabbccddeeff".into(),
             ..MainQuestRow::default()
         };
+
         let mains = Table::from_rows("mains", vec![main]).unwrap();
         let quest = QuestTables::new(mains, Table::default(), Table::default(), Table::default());
         let mut parent = ParentQuest::new(MainQuestId(351));
@@ -327,6 +338,7 @@ mod tests {
             video_key: 1_099_511_627_781,
             ..MainQuestRow::default()
         };
+
         let mains = Table::from_rows("mains", vec![main]).unwrap();
         let quest = QuestTables::new(mains, Table::default(), Table::default(), Table::default());
 

@@ -1,5 +1,4 @@
-//! The tower glue: `TowerEnterLevelReq`, buff and surrender executors, a refused entry, the settle,
-//! and the mirror avatar values on the real avatars.
+//! The tower glue: level entry, buff and surrender executors, the settle and mirror values.
 
 use std::collections::BTreeMap;
 
@@ -45,7 +44,7 @@ pub(super) fn register(r: &mut Registrar) {
 #[derive(Component)]
 struct TowerTeamLocked;
 
-/// 050's plan from 070's intent; a buff with no `TowerBuffExcelConfigData` row is dropped.
+/// Builds world-dungeon's plan from feature-tower's intent, dropping a buff with no table row.
 fn level_plan(
     tables: &TowerTables,
     intent: &EnterTowerLevel,
@@ -86,16 +85,19 @@ fn level_plan(
     }
 }
 
-/// From the spire, the request's point in the player's scene; from a level, none, 050 keeps it.
+/// The request's point in the player's scene from the spire.
+///
+/// From a level it is none, as the level keeps its own.
 fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId, PointId)> {
     if tower::in_level(world, player) || point_id == 0 {
         return None;
     }
     let presence = world.get::<ScenePresence>(player)?;
+
     Some((presence.scene_id, PointId(point_id)))
 }
 
-/// Official `enterTowerLevelDungeon`: 070's checks, then 050's entry, whose refusal is the Rsp's.
+/// Runs feature-tower's checks, then world-dungeon's entry, whose refusal is the response's.
 fn tower_enter_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -109,7 +111,9 @@ fn tower_enter_level(
     })
 }
 
-/// The first chosen team leads into the level with the run's values; the real ones are kept.
+/// The first chosen team leads into the level with the run's values.
+///
+/// The real ones are kept.
 fn enter_tower_level(
     world: &mut World,
     player: Entity,
@@ -145,13 +149,15 @@ fn enter_tower_level(
         put_on(world, player, *guid, *state);
     }
 
-    // Official sets team 1 only after `enterDungeon`, so a refused entry keeps the live half.
+    // Team 1 is set only after entering, so a refused entry keeps the live half.
     progress::set_up_team(world, player, intent.attempt, 1);
 
     Ok(())
 }
 
-/// The avatars' values now; a guid that is not one of the player's avatars is left out.
+/// The avatars' values now.
+///
+/// A guid that is not one of the player's avatars is left out.
 fn read_avatars(
     world: &World,
     player: Entity,
@@ -179,14 +185,16 @@ fn read_avatar(world: &World, player: Entity, guid: Guid) -> Option<AvatarState>
     ))
 }
 
-/// Official `resetMirrorAvatarCurProp`: energy, then HP with a revive or a death by it.
+/// Puts a mirror state on the avatar: energy, then HP with a revive or a death by it.
 fn put_on(world: &mut World, player: Entity, guid: Guid, state: AvatarState) {
     let Some(avatar) = avatar::by_guid(world, player, guid) else {
         return;
     };
+
     let Some(props) = world.get::<FightProps>(avatar) else {
         return;
     };
+
     let (max_hp, energy) = (props.max_hp(), props.energy());
     let alive = world
         .get::<Life>(avatar)
@@ -214,16 +222,20 @@ fn put_on(world: &mut World, player: Entity, guid: Guid, state: AvatarState) {
         (true, false) => set_life_state(world, avatar, LifeState::Dead, DieInfo::default()),
         (false, false) => Ok(()),
     };
+
     if let Err(error) = changed {
         debug!("tower avatar {guid:?} keeps its life state: {error}");
     }
 }
 
-/// The real values kept at the entry go back on; nothing while none are kept.
+/// The real values kept at the entry go back on.
+///
+/// Nothing happens while none are kept.
 fn put_back_overworld(world: &mut World, player: Entity) {
     let Some(mut kept) = world.get_mut::<OverworldAvatars>(player) else {
         return;
     };
+
     if kept.0.is_empty() {
         return;
     }
@@ -234,11 +246,12 @@ fn put_back_overworld(world: &mut World, player: Entity) {
     }
 }
 
-/// A relog or crash leaves a level without `DungeonLeft`; the next arrival outside one restores.
+/// A relog or crash leaves a level without `DungeonLeft`, so the next arrival outside one restores.
 fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
+
     if !tower::in_level(world, player) {
         progress::leave_finished_floor(world, player);
         unlock_team(world, player);
@@ -246,12 +259,15 @@ fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     }
 }
 
-/// A quest lock already held is left alone, as at entry; false when the team was not locked.
+/// A quest lock already held is left alone, as at entry.
+///
+/// False when the team was not locked.
 fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) -> bool {
     let ours = world.get::<TowerTeamLocked>(player).is_some();
     if !ours && lock::is_locked(world, player) {
         return false;
     }
+
     match lock::lock_guids(world, player, team) {
         Ok(()) => {
             world.entity_mut(player).insert(TowerTeamLocked);
@@ -264,11 +280,14 @@ fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) -> bool
     }
 }
 
-/// 050's `set_up_team` chose the next tower team; a team already on the field is kept.
+/// Fields the next tower team that `set_up_team` chose.
+///
+/// A team already on the field is kept.
 fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
     let Some(player) = world.resource::<PlayerIndex>().get(set_up.uid) else {
         return;
     };
+
     let fielded = lock::locked_guids(world, player) == Some(set_up.guids.as_slice());
     if fielded || !lock_team(world, player, set_up.uid, &set_up.guids) {
         tower::keep_team(world, player);
@@ -279,7 +298,7 @@ fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
         );
     }
 
-    // Official `forceSetUpTowerTeam`; the level's script calls `SetIsAllowUseSkill(1)` later.
+    // The level's script calls `SetIsAllowUseSkill(1)` later.
     set_allow_use_skill(world, player, false);
 
     let half = dungeon_of(world, player)
@@ -294,10 +313,12 @@ fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.tower().buffs.get(intent.buff.0) else {
         return;
     };
+
     let lasting = row.lasting_type != progress::LASTING_IMMEDIATE;
     if let Err(error) = tower::add_buff(world, player, BuffId(row.buff_id), lasting) {
         debug!(
@@ -320,6 +341,7 @@ fn tower_enter_failed(world: &mut World, failed: &TowerEnterFailed) {
     let Some(player) = world.resource::<PlayerIndex>().get(failed.uid) else {
         return;
     };
+
     on_enter_failed(world, player, failed.attempt, failed.live);
     // A live level keeps its team; one still standing in a settled level unlocks on leaving.
     if failed.live.is_none() && dungeon_of(world, player).is_none() {
@@ -340,7 +362,9 @@ fn unlock_team(world: &mut World, player: Entity) {
     }
 }
 
-/// 070's half of `TowerSettle`; a fail ignores the stars and the avatars.
+/// feature-tower's half of `TowerSettle`.
+///
+/// A fail ignores the stars and the avatars.
 fn tower_settle(
     outcome: DungeonOutcome,
     tower: &TowerOutcome,
@@ -356,6 +380,7 @@ fn tower_settle(
         .iter()
         .filter(|index| (1..=8).contains(*index))
         .fold(0, |bits, index| bits | 1 << (index - 1));
+
     TowerSettle {
         attempt: tower.attempt,
         outcome,
@@ -367,10 +392,11 @@ fn tower_settle(
     }
 }
 
-/// 050's statistic as 070 keeps it: damage taken truncated per avatar, as official.
+/// world-dungeon's statistic as feature-tower keeps it: damage taken truncated per avatar.
 fn level_fight(fight: &DungeonFightStatistic) -> FightStatistic {
     let (avatar, value) = fight.highest_hit;
     let damage_taken = fight.damage_taken.iter();
+
     FightStatistic {
         kills: fight.kills.clone(),
         highest_hit: FightPair { avatar, value },
@@ -383,7 +409,7 @@ fn level_fight(fight: &DungeonFightStatistic) -> FightStatistic {
     }
 }
 
-/// Official `onDungeonSettle` fills the settle notify's tower part; `None` off a tower level.
+/// Fills the settle notify's tower part, or `None` off a tower level.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let outcome = tower::settled_outcome(world, settled.scene)?;
     let player = world.resource::<PlayerIndex>().get(outcome.uid)?;
@@ -418,26 +444,31 @@ mod tests {
             argument_list: vec![1, 90],
             argument_list_upper: vec![1, 90],
         };
+
         let level = TowerLevelRow {
             level_id: 101,
             conds: vec![left_time],
             ..TowerLevelRow::default()
         };
+
         let buff = TowerBuffRow {
             tower_buff_id: 4,
             buff_id: 701_004,
             lasting_type: "TOWER_BUFF_LASTING_LEVEL".to_owned(),
         };
+
         let schedule = TowerScheduleRow {
             schedule_id: 126,
             monthly_level_config_id: 2209,
             ..TowerScheduleRow::default()
         };
+
         let floor = TowerFloorRow {
             floor_id: 1001,
             floor_level_config_id: 1313,
             ..TowerFloorRow::default()
         };
+
         TowerTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             floors: Table::from_rows("floors", vec![floor]).unwrap(),
@@ -473,6 +504,7 @@ mod tests {
             upper: ChallengeIndex(1),
             seconds: 90,
         };
+
         assert_eq!(plan.stars, [left_time]);
         assert_eq!((plan.attempt, plan.monster_level), (3, 24));
         assert_eq!((plan.floor_id, plan.dungeon_id), (1001, DungeonId(3310)));
@@ -533,15 +565,13 @@ mod tests {
 
         let expected = FightStatistic {
             kills: BTreeMap::from([(keqing, 4)]),
-            highest_hit: FightPair {
-                avatar: bennett,
-                value: 9_120,
-            },
+            highest_hit: FightPair { avatar: bennett, value: 9_120 },
             damage_taken: BTreeMap::from([(keqing, 120), (bennett, 80)]),
             normal_skills: BTreeMap::from([(keqing, 3)]),
             bursts: BTreeMap::from([(bennett, 1)]),
             ..FightStatistic::default()
         };
+
         assert_eq!(level, expected);
     }
 }

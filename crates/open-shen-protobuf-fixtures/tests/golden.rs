@@ -18,20 +18,19 @@ const AVATAR_ONE: u32 = 0x0800_0001;
 fn encode(version: Version, packet: impl Into<Packet>) -> (CmdId, Vec<u8>) {
     let mut out = Vec::new();
     let cmd_id = version.encode(&packet.into(), &mut out).expect("encodes");
+
     (cmd_id, out)
 }
 
 fn base(packet: impl Into<Packet>) -> Vec<u8> {
     let mut out = Vec::new();
     packet.into().encode_base(&mut out);
+
     out
 }
 
 fn ping_seq(seq: u32) -> PingReq {
-    PingReq {
-        seq,
-        ..PingReq::default()
-    }
+    PingReq { seq, ..PingReq::default() }
 }
 
 fn appear(entity: SceneEntityInfo) -> SceneEntityAppearNotify {
@@ -65,10 +64,7 @@ fn base_encode_uses_base_field_numbers() {
 
 #[test]
 fn repeated_scalars_are_written_packed() {
-    let ping = PingReq {
-        values: vec![1, 2, 3],
-        ..PingReq::default()
-    };
+    let ping = PingReq { values: vec![1, 2, 3], ..PingReq::default() };
     assert_eq!(base(ping.clone()), [0x32, 0x03, 0x01, 0x02, 0x03]);
     assert_eq!(ping.encode_to_vec(), [0x32, 0x03, 0x01, 0x02, 0x03]);
     assert_eq!(PingReq::decode(&[0x32, 0x03, 0x01, 0x02, 0x03]), Ok(ping));
@@ -93,10 +89,7 @@ fn proto3_defaults_are_omitted() {
 
 #[test]
 fn proto3_optional_zero_is_written() {
-    let ping = PingReq {
-        maybe: Some(0),
-        ..PingReq::default()
-    };
+    let ping = PingReq { maybe: Some(0), ..PingReq::default() };
     assert_eq!(base(ping.clone()), [0x20, 0x00]);
     assert_eq!(encode(Version::V99, ping.clone()).1, [0x60, 0x00]);
     assert_eq!(PingReq::decode(&[0x20, 0x00]), Ok(ping));
@@ -119,10 +112,7 @@ fn oneof_last_occurrence_wins_on_decode() {
         Some(Entity::MonsterId(5))
     );
     let bytes = [0x30, 0x05, 0x2a, 0x02, 0x08, 0x07];
-    let avatar = AvatarInfo {
-        guid: 7,
-        ..AvatarInfo::default()
-    };
+    let avatar = AvatarInfo { guid: 7, ..AvatarInfo::default() };
     assert_eq!(
         SceneEntityInfo::decode(&bytes).unwrap().entity,
         Some(Entity::Avatar(avatar))
@@ -135,6 +125,7 @@ fn map_entries_encode_in_key_order() {
         names: BTreeMap::from([(2, "b".to_owned()), (1, "a".to_owned())]),
         ..PingReq::default()
     };
+
     let entry = |key: u8, value: u8| [0x2a, 0x05, 0x08, key, 0x12, 0x01, value];
     assert_eq!(
         base(ping.clone()),
@@ -152,6 +143,7 @@ fn version_only_fields_land_in_unknown_fields() {
     let Packet::PingReq(ping) = packet else {
         panic!("decoded as {packet:?}");
     };
+
     assert_eq!(ping.seq, 1);
     let unknown: Vec<_> = ping.unknown_fields.iter().collect();
     assert_eq!(unknown.len(), 1);
@@ -203,20 +195,19 @@ fn absent_masked_field_decodes_to_the_inverse_of_zero() {
     let Packet::EnterSceneDoneRsp(rsp) = packet else {
         panic!("decoded as {packet:?}");
     };
+
     assert_eq!(rsp.retcode, 0i32.wrapping_add(48812) ^ 27936);
     assert_eq!(rsp.enter_scene_token, 34315 ^ 49009);
     assert_eq!(rsp.host_entity_id, 5);
     let (_, bytes) = encode(
         Version::V98,
-        EnterSceneDoneRsp {
-            retcode: 1000,
-            ..EnterSceneDoneRsp::default()
-        },
+        EnterSceneDoneRsp { retcode: 1000, ..EnterSceneDoneRsp::default() },
     );
     let packet = Version::V98.decode(CmdId(204), &bytes).unwrap();
     let Packet::EnterSceneDoneRsp(rsp) = packet else {
         panic!("decoded as {packet:?}");
     };
+
     assert_eq!(rsp.retcode, 1000);
     assert_eq!(rsp.host_entity_id, 0);
 }
@@ -241,6 +232,7 @@ fn absent_masked_entity_id_that_unmasks_to_an_invalid_id_fails_the_decode() {
         entity_id_shift: Some(21),
         origin: 98,
     };
+
     let reflective = open_shen_protobuf::reflect::merge_dynamic(
         &numbering,
         EntityOwner::descriptor().1,
@@ -249,12 +241,10 @@ fn absent_masked_entity_id_that_unmasks_to_an_invalid_id_fails_the_decode() {
     );
     assert_eq!(reflective, Err(DecodeError::InvalidEntityId { field: 2 }));
     let owner = MiscNotify {
-        owner: Some(EntityOwner {
-            owner_id: AVATAR_ONE,
-            ..EntityOwner::default()
-        }),
+        owner: Some(EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() }),
         ..MiscNotify::default()
     };
+
     let (cmd_id, bytes) = encode(Version::V98, owner.clone());
     assert_eq!(Version::V98.decode(cmd_id, &bytes).unwrap(), owner.into());
 }
@@ -268,6 +258,7 @@ fn fixed_width_repeats_and_oneof_enums_round_trip_in_every_numbering() {
         pick: Some(Pick::Kind(EnterType::SELF)),
         ..MiscNotify::default()
     };
+
     let weights = [
         &[0x0a, 0x10][..],
         &1.5f64.to_le_bytes(),
@@ -288,10 +279,12 @@ fn fixed_width_repeats_and_oneof_enums_round_trip_in_every_numbering() {
             "{version:?}"
         );
     }
+
     let angle = MiscNotify {
         pick: Some(Pick::Angle(0.0)),
         ..MiscNotify::default()
     };
+
     assert_eq!(base(angle), [0x2d, 0, 0, 0, 0]);
 }
 
@@ -301,6 +294,7 @@ fn entity_id_is_shifted_per_version_and_neutral_in_base() {
         entity_id: AVATAR_ONE,
         ..SceneEntityInfo::default()
     };
+
     let mut v99 = vec![0x18];
     open_shen_protobuf::encode::put_varint(&mut v99, 0x0800_0001);
     let mut v98 = vec![0x48];
@@ -329,6 +323,7 @@ fn masked_entity_id_is_shifted_before_masking() {
         host_entity_id: AVATAR_ONE,
         ..EnterSceneDoneRsp::default()
     };
+
     let (cmd_id, bytes) = encode(Version::V98, rsp.clone());
     let mut expected = vec![0x68];
     open_shen_protobuf::encode::put_varint(&mut expected, u64::from(0x0020_0001u32 ^ 5));
@@ -343,6 +338,7 @@ fn entity_ids_in_repeated_fields_and_map_keys_are_shifted() {
         owners: BTreeMap::from([(AVATAR_ONE, 3)]),
         ..SceneEntityInfo::default()
     };
+
     let (cmd_id, bytes) = encode(Version::V98, appear(entity.clone()));
     let body = entity_body(&bytes);
     let mut guests = vec![0x22, 0x05];
@@ -383,6 +379,7 @@ fn entity_id_too_wide_for_the_receiver_is_left_out_and_counted() {
         owners: BTreeMap::from([(too_wide, 1)]),
         ..SceneEntityInfo::default()
     };
+
     let before = Version::V98.encode_drops().entity_ids;
     let (_, bytes) = encode(Version::V98, appear(entity.clone()));
     assert_eq!(Version::V98.encode_drops().entity_ids - before, 3);
@@ -397,10 +394,7 @@ fn entity_id_too_wide_for_the_receiver_is_left_out_and_counted() {
 #[test]
 fn shared_message_uses_one_numbering_in_every_version() {
     let entity = SceneEntityInfo {
-        pos: Some(Vector {
-            x: 1.0,
-            ..Vector::default()
-        }),
+        pos: Some(Vector { x: 1.0, ..Vector::default() }),
         ..SceneEntityInfo::default()
     };
     let vector = [0x0d, 0, 0, 0x80, 0x3f];
@@ -416,10 +410,7 @@ fn shared_message_uses_one_numbering_in_every_version() {
 
 #[test]
 fn recursive_message_round_trips() {
-    let leaf = |value| TreeNode {
-        value,
-        ..TreeNode::default()
-    };
+    let leaf = |value| TreeNode { value, ..TreeNode::default() };
     let tree = TreeNotify {
         root: Some(TreeNode {
             value: 1,
@@ -432,10 +423,12 @@ fn recursive_message_round_trips() {
         }),
         ..TreeNotify::default()
     };
+
     for version in Version::ALL {
         let (cmd_id, bytes) = encode(*version, tree.clone());
         assert_eq!(version.decode(cmd_id, &bytes).unwrap(), tree.clone().into());
     }
+
     assert_eq!(TreeNotify::decode(&tree.encode_to_vec()), Ok(tree));
 }
 
@@ -445,10 +438,7 @@ fn command_missing_in_a_version_returns_not_in_version() {
     let result = Version::V98.encode(&OnlyInV99Req::default().into(), &mut out);
     assert!(matches!(
         result,
-        Err(ProtoError::NotInVersion {
-            version: "v98",
-            message: "OnlyInV99Req"
-        })
+        Err(ProtoError::NotInVersion { version: "v98", message: "OnlyInV99Req" })
     ));
     assert_eq!(Version::V98.cmd_id(MessageKind::OnlyInV99Req), None);
     assert_eq!(
@@ -461,10 +451,7 @@ fn command_missing_in_a_version_returns_not_in_version() {
 fn unknown_cmd_id_returns_unknown_cmd_id() {
     assert!(matches!(
         Version::V99.decode(CmdId(9999), &[]),
-        Err(ProtoError::UnknownCmdId {
-            version: "v99",
-            cmd_id: CmdId(9999)
-        })
+        Err(ProtoError::UnknownCmdId { version: "v99", cmd_id: CmdId(9999) })
     ));
     assert_eq!(Version::V99.kind(CmdId(9999)), None);
 }
@@ -476,6 +463,7 @@ fn every_kind_decodes_from_an_empty_body_in_every_version() {
             let Some(cmd_id) = version.cmd_id(*kind) else {
                 continue;
             };
+
             assert_eq!(version.kind(cmd_id), Some(*kind));
             let packet = version.decode(cmd_id, &[]).expect("empty body decodes");
             assert_eq!(packet.kind(), *kind);
@@ -499,6 +487,7 @@ fn message_kind_values_are_the_declared_command_ids() {
         assert_eq!(kind.to_u16(), id);
         assert_eq!(MessageKind::from_u16(id), Some(kind));
     }
+
     assert_eq!(MessageKind::ALL.len(), declared.len());
     assert_eq!(MessageKind::from_u16(9), None);
     assert_eq!(MessageKind::TreeNotify.name(), "TreeNotify");
@@ -560,10 +549,7 @@ fn open_enum_name_is_the_prefix_stripped_constant_name() {
         format!("{:?} {:?}", EnterType::NONE, EnterType(9)),
         "NONE 9"
     );
-    let ping = PingReq {
-        enter_type: EnterType(9),
-        ..PingReq::default()
-    };
+    let ping = PingReq { enter_type: EnterType(9), ..PingReq::default() };
     assert_eq!(PingReq::decode(&ping.encode_to_vec()), Ok(ping));
 }
 
@@ -574,6 +560,7 @@ fn standalone_message_encodes_with_each_versions_numbers() {
         region: "a".to_owned(),
         ..QueryRegionRsp::default()
     };
+
     let mut v99 = Vec::new();
     Version::V99
         .encode_standalone(StandaloneRef::QueryRegionRsp(&rsp), &mut v99)
@@ -589,10 +576,7 @@ fn standalone_message_encodes_with_each_versions_numbers() {
 #[test]
 fn nested_types_live_in_their_parents_module() {
     let entity = SceneEntityInfo {
-        motion: Some(Motion {
-            speed: 2.0,
-            ..Motion::default()
-        }),
+        motion: Some(Motion { speed: 2.0, ..Motion::default() }),
         ..SceneEntityInfo::default()
     };
     assert_eq!(entity.encode_to_vec(), [0x3a, 0x05, 0x0d, 0, 0, 0, 0x40]);

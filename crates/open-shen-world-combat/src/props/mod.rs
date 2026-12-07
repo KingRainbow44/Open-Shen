@@ -53,7 +53,7 @@ pub struct FightProps {
     cur: PropTable,
 }
 
-/// Recomputed from the layers; never stored in a source.
+/// Recomputed from the layers, never stored in a source.
 pub const DERIVED: [FightProp; 5] = [
     FightProp::MaxHp,
     FightProp::CurAttack,
@@ -62,7 +62,9 @@ pub const DERIVED: [FightProp; 5] = [
     FightProp::ChargeEfficiency,
 ];
 
-/// Written only through hp.rs, energy.rs and the debt rules; a source naming one is ignored.
+/// Written only through hp.rs, energy.rs and the debt rules.
+///
+/// A source naming one is ignored.
 pub const CUR: [FightProp; 11] = [
     FightProp::CurHp,
     FightProp::CurHpDebts,
@@ -77,7 +79,7 @@ pub const CUR: [FightProp; 11] = [
     FightProp::CurSpecialEnergy,
 ];
 
-/// Element, max energy prop and current energy prop, as official `getMaxEnergyType`.
+/// Element, max energy prop and current energy prop.
 pub const ENERGY: [(ElementType, FightProp, FightProp); 7] = [
     (
         ElementType::Fire,
@@ -117,7 +119,9 @@ pub const ENERGY: [(ElementType, FightProp, FightProp); 7] = [
 ];
 
 impl FightProps {
-    /// Base or base plus ability; derived and current props are looked up in their own tables.
+    /// Base or base plus ability.
+    ///
+    /// Derived and current props are looked up in their own tables.
     pub fn get(&self, prop: FightProp, layer: Layer) -> f32 {
         if DERIVED.contains(&prop) {
             return match layer {
@@ -125,9 +129,11 @@ impl FightProps {
                 Layer::WithAbility => self.derived.get(prop),
             };
         }
+
         if CUR.contains(&prop) {
             return self.cur.get(prop);
         }
+
         self.layered(prop, layer)
     }
 
@@ -171,12 +177,18 @@ impl FightProps {
         for (code, value) in self.base.iter().chain(self.ability.iter()) {
             *map.entry(code).or_insert(0.0) += value;
         }
+
         map.extend(self.derived.iter());
         map.extend(self.cur.iter());
+
         map
     }
 
-    /// Official `getFightPropValueMap(false)`; the client adds the ability layer, max HP aside.
+    /// The base layer, derived base values and current props.
+    ///
+    /// The client adds the ability layer.
+    ///
+    /// Max HP and the max energy props already carry it.
     pub fn appear_map(&self) -> BTreeMap<u32, f32> {
         let with_ability = |code: u32| {
             code == FightProp::MaxHp.code() || ENERGY.iter().any(|(_, max, _)| max.code() == code)
@@ -185,9 +197,11 @@ impl FightProps {
         for (code, value) in self.ability.iter().filter(|(code, _)| with_ability(*code)) {
             *map.entry(code).or_insert(0.0) += value;
         }
+
         map.extend(self.derived_base.iter());
         map.insert(FightProp::MaxHp.code(), self.max_hp());
         map.extend(self.cur.iter());
+
         map
     }
 
@@ -221,6 +235,7 @@ pub(crate) mod testing {
         for (source, props) in list {
             PropSources::set(&mut entry, *source, PropMap(props.to_vec()));
         }
+
         std::mem::take(&mut *entry)
     }
 
@@ -228,6 +243,7 @@ pub(crate) mod testing {
     pub(crate) fn with_base(base: &[(FightProp, f32)]) -> FightProps {
         let mut props = FightProps::default();
         recalc::refresh(&mut props, &sources(&[(PropSource::Base, base)]));
+
         props
     }
 }
@@ -284,7 +300,6 @@ mod tests {
     #[test]
     fn an_element_energy_is_the_burst_pool_of_an_avatar_without_a_gauge() {
         let props = testing::with_base(&[(FightProp::MaxWindEnergy, 60.0)]);
-
         assert_eq!(props.special_energy(), None);
         assert_eq!(
             props.burst_pool(),
@@ -299,7 +314,6 @@ mod tests {
             (FightProp::MaxFireEnergy, 0.0),
             (FightProp::MaxIceEnergy, 80.0),
         ]);
-
         assert_eq!(props.energy(), Some((ElementType::Ice, 0.0, 80.0)));
         assert_eq!(FightProps::default().energy(), None);
     }

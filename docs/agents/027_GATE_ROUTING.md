@@ -622,7 +622,7 @@ None.
 
 Unit tests:
 
-- `refuse.rs`: `node_refusals_map_to_the_official_retcodes`,
+- `refuse.rs`: `node_refusals_map_to_the_expected_retcodes`,
   `a_banned_account_is_black_uid_and_other_sdk_refusals_account_verify_error`,
   `a_deleted_player_is_account_verify_error_and_other_uid_refusals_are_copied`,
   `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`,

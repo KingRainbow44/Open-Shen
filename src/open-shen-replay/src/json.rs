@@ -45,11 +45,13 @@ pub(crate) fn read_message(
         fields: vec![None; descriptor.fields.len()],
         unknown_fields: UnknownFields::default(),
     };
+
     for (key, value) in object {
         if key == "_unknown" {
             dynamic.unknown_fields = read_unknown(value, origin)?;
             continue;
         }
+
         let index = descriptor
             .fields
             .iter()
@@ -58,6 +60,7 @@ pub(crate) fn read_message(
                 message: descriptor.name.to_string(),
                 field: key.clone(),
             })?;
+
         let reader = Reader { set, origin };
         dynamic.fields[index] = Some(reader.field(&descriptor.fields, index, value)?);
     }
@@ -82,20 +85,24 @@ impl Reader<'_> {
         if let Some(payload) = &field.payload {
             return self.payload(siblings, field, payload, json);
         }
+
         match field.rule {
             FieldRule::Implicit | FieldRule::Optional => self.value(field, field.kind, json),
             FieldRule::Repeated => {
                 let items = json.as_array().ok_or_else(|| mismatch(field, json))?;
                 let values = items.iter().map(|item| self.value(field, field.kind, item));
+
                 Ok(Value::List(values.collect::<Result<_, _>>()?))
             }
             FieldRule::Map { key } => {
                 let entries = json.as_object().ok_or_else(|| mismatch(field, json))?;
                 let mut map = Vec::with_capacity(entries.len());
+
                 for (text, entry) in entries {
                     let key = self.value(field, key, &Json::String(text.clone()))?;
                     map.push((key, self.value(field, field.kind, entry)?));
                 }
+
                 Ok(Value::Map(map))
             }
         }
@@ -127,6 +134,7 @@ impl Reader<'_> {
                 Value::Message(Box::new(read_message(self.set, index, json, self.origin)?))
             }
         };
+
         Ok(value)
     }
 
@@ -141,6 +149,7 @@ impl Reader<'_> {
         };
         let values = &self.set.enums[index as usize].values;
         let named = values.iter().find(|(_, value)| value == name.as_str());
+
         match named {
             Some((number, _)) => Ok(*number),
             None => name.parse().map_err(|_| JsonError::UnknownEnum {
@@ -150,7 +159,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `{"argument", "message"}` or `{"argument", "origin", "raw"}`; the selector rides inside.
+    /// `{"argument", "message"}` or `{"argument", "origin", "raw"}`.
+    ///
+    /// The selector rides inside.
     fn payload(
         self,
         siblings: &[FieldDescriptor],
@@ -190,28 +201,27 @@ impl Reader<'_> {
             (None, None) => (0, PayloadBody::Raw(Vec::new())),
         };
 
-        Ok(Value::Payload {
-            argument,
-            origin,
-            body,
-        })
+        Ok(Value::Payload { argument, origin, body })
     }
 }
 
 fn read_unknown(json: &Json, origin: u16) -> Result<UnknownFields, JsonError> {
     let malformed = || JsonError::Unknown(json.to_string());
     let mut unknown = UnknownFields::default();
+
     for entry in json.as_array().ok_or_else(malformed)? {
         let entry: &Map<String, Json> = entry.as_object().ok_or_else(malformed)?;
         let number = entry
             .get("field")
             .and_then(Json::as_u64)
             .ok_or_else(malformed)?;
+
         let data = entry
             .get("data")
             .and_then(Json::as_str)
             .and_then(|text| STANDARD.decode(text).ok())
             .ok_or_else(malformed)?;
+
         let value = match entry.get("wire").and_then(Json::as_str) {
             Some("varint") => UnknownValue::Varint(read_varint(&data).ok_or_else(malformed)?),
             Some("fixed64") => UnknownValue::Fixed64(u64::from_le_bytes(
@@ -223,21 +233,25 @@ fn read_unknown(json: &Json, origin: u16) -> Result<UnknownFields, JsonError> {
             Some("length_delimited") => UnknownValue::LengthDelimited(data),
             _ => return Err(malformed()),
         };
+
         let field = u32::try_from(number).map_err(|_| malformed())?;
         unknown.push(UnknownField { field, value });
     }
     unknown.set_origin(origin);
+
     Ok(unknown)
 }
 
 fn read_varint(bytes: &[u8]) -> Option<u64> {
     let mut value = 0u64;
+
     for (index, byte) in bytes.iter().enumerate() {
         value |= u64::from(byte & 0x7f) << (7 * index);
         if byte & 0x80 == 0 {
             return Some(value);
         }
     }
+
     None
 }
 
@@ -267,9 +281,7 @@ fn integer<T: TryFrom<i128>>(field: &FieldDescriptor, json: &Json) -> Result<T, 
 fn base64(field: &FieldDescriptor, json: &Json) -> Result<Vec<u8>, JsonError> {
     json.as_str()
         .and_then(|text| STANDARD.decode(text).ok())
-        .ok_or_else(|| JsonError::Base64 {
-            field: field.name.to_string(),
-        })
+        .ok_or_else(|| JsonError::Base64 { field: field.name.to_string() })
 }
 
 fn mismatch(field: &FieldDescriptor, json: &Json) -> JsonError {

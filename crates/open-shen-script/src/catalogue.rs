@@ -1,4 +1,4 @@
-//! Every `ScriptLib` name the official server or a reference exposes, or a 7.1-era script calls.
+//! Every `ScriptLib` name a script can call, and where its signature is known from.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FnClass {
@@ -20,9 +20,9 @@ pub enum FnClass {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// In hk4e-sources `ScriptLib::registerLib`.
+    /// Bound by the 3.4 ScriptLib.
     Official,
-    /// Grasscutter or AstaPS only.
+    /// Known from a reference implementation only.
     Reference,
     /// Post-3.4, read from its 7.1-era call sites.
     Recovered,
@@ -575,6 +575,8 @@ mod tests {
     use crate::catalogue::FnClass::{Log, Scene};
     use crate::catalogue::Origin::{Official, Recovered, Reference, Unrecovered};
 
+    use open_shen_lua::mlua::Value;
+
     #[test]
     fn the_catalogue_is_sorted_and_has_no_duplicates() {
         for pair in CATALOGUE.windows(2) {
@@ -612,7 +614,7 @@ mod tests {
         let vm = crate::testing::bare_vm();
         let lib = crate::script_lib(vm.lua()).unwrap();
         let mut bound = 0;
-        for pair in lib.pairs::<String, open_shen_lua::mlua::Value>() {
+        for pair in lib.pairs::<String, Value>() {
             let (name, _) = pair.unwrap();
             assert_eq!(
                 entry(&name).map(|entry| entry.provider),
@@ -621,6 +623,7 @@ mod tests {
             );
             bound += 1;
         }
+
         assert!(bound > 0);
     }
 

@@ -15,15 +15,15 @@ use crate::table::{Row, Table};
 pub struct DungeonRow {
     pub id: DungeonId,
     pub scene_id: SceneId,
-    /// `DUNGEON_FIGHT` and the other official `DungeonType` names; 190 in 7.2.
+    /// `DUNGEON_FIGHT` and the other dungeon type names.
     #[serde(rename = "type")]
     pub dungeon_type: String,
     pub sub_type: String,
     pub play_type: String,
     pub involve_type: String,
-    /// A `DungeonPassExcelConfigData` id; 0 for a dungeon that only a script ends.
+    /// A `DungeonPassExcelConfigData` id. 0 for a dungeon that only a script ends.
     pub pass_cond: u32,
-    /// Shared by the instance's players; absent is 0, no revive (official `getLeftReviveCount`).
+    /// Shared by the instance's players. Absent is 0, no revive.
     pub revive_max_count: u32,
     pub revive_interval_time: u32,
     pub is_ban_die_option_revive_after_settle: bool,
@@ -39,27 +39,27 @@ pub struct DungeonRow {
     pub limit_level: u32,
     pub forbidden_restart: bool,
     pub pass_jump_dungeon: DungeonId,
-    /// Server-only, absent is 0; 7.2's unnamed `DGINDCCGHIM` (5 rows) may be it, not read yet.
+    /// Server-only, absent is 0. 7.2's unnamed `DGINDCCGHIM` may be it, not read yet.
     pub prev_dungeon_id: DungeonId,
-    /// `SETTLE_SHOW_TIME_COST` and the other official names, padded with `SETTLE_SHOW_NONE`.
+    /// `SETTLE_SHOW_TIME_COST` and the other names, padded with `SETTLE_SHOW_NONE`.
     pub settle_shows: Vec<String>,
     pub is_dynamic_level: bool,
-    /// Official 3.4 only counts successes against it; nothing refuses an entry past it.
+    /// Only successes count against it. Nothing refuses an entry past it.
     pub day_enter_count: u32,
-    /// `[{}]` padding on every 7.2 row; the 3.4 server never reads it.
+    /// `[{}]` padding on every 7.2 row. The 3.4 server never reads it.
     #[serde(deserialize_with = "item_counts")]
     pub enter_cost_items: Vec<ItemCount>,
-    /// The client's preview of the first pass reward; on 36 7.2 rows, two in the reward table.
+    /// The client's preview of the first pass reward. On some 7.2 rows, two in the reward table.
     #[serde(rename = "firstPassRewardPreviewID")]
     pub first_pass_reward_preview_id: RewardId,
-    /// Server-only 3.4 `first_pass_reward_id`, seeded into the pack; absent is 0.
+    /// Server-only 3.4 `first_pass_reward_id`, seeded into the pack. Absent is 0.
     pub first_pass_reward_id: RewardId,
-    /// A `DungeonSerialConfigData` id; official reads it on `DUNGEON_BOSS` rows only.
+    /// A `DungeonSerialConfigData` id, read on `DUNGEON_BOSS` rows only.
     pub serial_id: u32,
-    /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key; empty on most rows.
+    /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key. Empty on most rows.
     #[serde(rename = "NLDNHHFINMF")]
     pub forbid_mp_type: String,
-    /// `DungeonLevelEntityConfigData` ids by weight; official picks one per instance.
+    /// `DungeonLevelEntityConfigData` ids by weight. One is picked per instance.
     pub level_config_map: BTreeMap<u32, u32>,
 }
 
@@ -67,7 +67,7 @@ impl DungeonRow {
     pub const BOSS: &str = "DUNGEON_BOSS";
     const MIRROR: &str = "DUNGEON_BIGWORLD_MIRROR";
 
-    /// Official `first_pass_reward_id`, else the client's preview id a pack without it holds.
+    /// The first pass reward, else the client's preview id a pack without it holds.
     pub fn first_pass_reward(&self) -> RewardId {
         if self.first_pass_reward_id.0 != 0 {
             return self.first_pass_reward_id;
@@ -89,7 +89,7 @@ impl Row for DungeonRow {
     }
 }
 
-/// Official `checkDungeonExcelConfigMap` refuses a `prevDungeonId` naming no dungeon.
+/// A `prevDungeonId` naming no dungeon is refused.
 pub(crate) fn check_prev_dungeons(
     path: &str,
     rows: Vec<DungeonRow>,
@@ -100,15 +100,19 @@ pub(crate) fn check_prev_dungeons(
         if prev == DungeonId(0) || ids.contains(&prev) {
             continue;
         }
+
         let path = path.to_owned();
         let message = format!("prevDungeonId {} has no dungeon row", prev.0);
+
         return Err(PackError::Invalid { path, row, message });
     }
 
     Table::from_rows(path, rows)
 }
 
-/// An entrance at a scene point; keyed by its own id, 151 rows in 7.2.
+/// An entrance at a scene point.
+///
+/// Keyed by its own id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonEntryRow {
@@ -116,19 +120,19 @@ pub struct DungeonEntryRow {
     /// The scene point the entrance stands on.
     pub dungeon_entry_id: PointId,
     pub scene_id: SceneId,
-    /// `DUNGEON_ENTRY_TYPE_TRIAL` and the other names; three 7.2 names spell it `DUNGEN_`.
+    /// `DUNGEON_ENTRY_TYPE_TRIAL` and the other names. Three 7.2 names spell it `DUNGEN_`.
     #[serde(rename = "type")]
     pub entry_type: String,
-    /// On a `DUNGEON_ENTRY_TYPE_TRIAL` entry, official `trial_dungeon_id_set`: the weekly bosses.
+    /// On a `DUNGEON_ENTRY_TYPE_TRIAL` entry: the weekly bosses.
     pub cooldown_tips_dungeon_id: Vec<DungeonId>,
     pub is_default_open: bool,
     pub is_daily_refresh: bool,
-    /// Listed on the Adventurer's Handbook Domains tab; 51 7.2 rows, all in scene 3.
+    /// Listed on the Adventurer's Handbook Domains tab, all in scene 3.
     pub is_show_in_adv_handbook: bool,
     pub cond_comb: LogicType,
     /// `[{}, {}]` padding on the default open rows.
     pub satisfied_cond: Vec<DungeonEntryCond>,
-    /// Official `reward_data_id`: granted when the entrance's point unlocks; 0 on most rows.
+    /// Granted when the entrance's point unlocks. 0 on most rows.
     pub reward_data_id: RewardId,
 }
 
@@ -136,7 +140,9 @@ impl DungeonEntryRow {
     pub const TRIAL: &str = "DUNGEON_ENTRY_TYPE_TRIAL";
 }
 
-/// One of an entry's explore conditions; the padding reads as an empty type.
+/// One of an entry's explore conditions.
+///
+/// The padding reads as an empty type.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonEntryCond {
@@ -163,7 +169,7 @@ impl Row for DungeonEntryRow {
 pub struct DungeonSerialRow {
     pub id: u32,
     pub max_take_num: u32,
-    /// Original resin a boss chest claim costs; absent on series that charge none.
+    /// Original resin a boss chest claim costs. Absent on series that charge none.
     pub take_cost: u32,
 }
 
@@ -174,7 +180,9 @@ impl Row for DungeonSerialRow {
     }
 }
 
-/// Weekly rotating dungeon pools; official reads no `cycleType`.
+/// Weekly rotating dungeon pools.
+///
+/// `cycleType` is not read.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonRosterRow {
@@ -199,7 +207,9 @@ pub struct DungeonRosterPool {
     pub dungeon_list: Vec<DungeonId>,
 }
 
-/// An element trial dungeon; the server reads no column past its id.
+/// An element trial dungeon.
+///
+/// The server reads no column past its id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonElementChallengeRow {
@@ -230,7 +240,9 @@ pub struct DailyDungeonRow {
 }
 
 impl DailyDungeonRow {
-    /// Official `getTimeWeekDay` numbering, Monday 1 to Sunday 7; any other day lists nothing.
+    /// Monday 1 to Sunday 7.
+    ///
+    /// Any other day lists nothing.
     pub fn on(&self, week_day: u32) -> &[DungeonId] {
         match week_day {
             1 => &self.monday,
@@ -252,7 +264,7 @@ impl Row for DailyDungeonRow {
     }
 }
 
-/// `logicType` is absent (official `LOGIC_NONE`, read as and) on all but 10 of 405 7.2 rows.
+/// `logicType` is absent (read as no logic) on all but a few 7.2 rows.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonPassRow {
@@ -272,24 +284,26 @@ impl Row for DungeonPassRow {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonPassCond {
-    /// `DUNGEON_COND_KILL_MONSTER` and the other official names; empty on padding.
+    /// `DUNGEON_COND_KILL_MONSTER` and the other names. Empty on padding.
     pub cond_type: String,
     pub param: Vec<u32>,
 }
 
-/// 7.2 has no 3.4 settle or hide column; the pack seeds the settle flag, the hide flag reads false.
+/// 7.2 has no 3.4 settle or hide column.
+///
+/// The pack seeds the settle flag, the hide flag reads false.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonChallengeRow {
     pub id: u32,
-    /// `CHALLENGE_KILL_COUNT` and the other official `ChallengeType` names; empty on 3 rows.
+    /// `CHALLENGE_KILL_COUNT` and the other `ChallengeType` names. Empty on a few rows.
     pub challenge_type: String,
     /// `CHALLENGE_RECORD_TYPE_IN_TIME`, or empty for none.
     pub record_type: String,
     pub is_success_when_not_settled: bool,
     pub is_settle_when_all_related_player_exit_sight_as_child: bool,
     pub is_hide_unrelated_player_as_father: bool,
-    /// `INTERRUPT_BUTTON_TYPE_HOST` or `_ALL`; empty for none.
+    /// `INTERRUPT_BUTTON_TYPE_HOST` or `_ALL`. Empty for none.
     pub interrupt_button_type: String,
     pub is_trans_back_when_interrupt: bool,
     pub team_ability_group_list: Vec<String>,
@@ -307,7 +321,7 @@ impl Row for DungeonChallengeRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonLevelEntityRow {
     pub id: u32,
-    /// A `BinOutput/LevelEntity` config name; some 7.2 rows hide the key.
+    /// A `BinOutput/LevelEntity` config name. Some 7.2 rows hide the key.
     #[serde(alias = "OGIFHDANOBP")]
     pub level_config_name: String,
 }
@@ -364,6 +378,7 @@ mod tests {
             dungeon_type: kind.to_owned(),
             ..DungeonRow::default()
         };
+
         let story = [
             "DUNGEON_PLOT",
             "DUNGEON_SORUSH_PLOT",
@@ -382,6 +397,7 @@ mod tests {
         for kind in story {
             assert!(row(kind).is_story(), "{kind}");
         }
+
         for kind in open {
             assert!(!row(kind).is_story(), "{kind}");
         }
@@ -439,6 +455,7 @@ mod tests {
         let missing = check_prev_dungeons("dungeons", missing).unwrap_err();
 
         assert_eq!(known.len(), 2);
+
         assert!(matches!(missing, PackError::Invalid { row: 1, .. }));
     }
 
@@ -452,11 +469,10 @@ mod tests {
         let [first_pass, plain] = &rows[..] else {
             panic!("two rows");
         };
+
         assert_eq!(first_pass.day_enter_count, 1);
-        let resin = ItemCount {
-            item: ItemId(106),
-            count: 20,
-        };
+
+        let resin = ItemCount { item: ItemId(106), count: 20 };
         assert_eq!(first_pass.enter_cost_items, [resin]);
         assert_eq!(first_pass.first_pass_reward_preview_id, RewardId(10311));
         assert_eq!(plain.day_enter_count, 0);
@@ -523,6 +539,7 @@ mod tests {
         let row = &rows[0];
 
         assert_eq!(row.cond_comb, LogicType::Or);
+
         let conds: Vec<(&str, u32)> = row
             .satisfied_cond
             .iter()
@@ -612,6 +629,7 @@ mod tests {
         for week_day in 1..=7 {
             assert_eq!(row.on(week_day), [DungeonId(week_day)]);
         }
+
         assert!(row.on(0).is_empty());
         assert!(row.on(8).is_empty());
     }

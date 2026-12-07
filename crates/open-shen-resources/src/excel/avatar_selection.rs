@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// One row per activity schedule; official reads it in `BaseActivity::selectAvatarCard`.
+/// One row per activity schedule.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarSelectionRow {
@@ -20,7 +20,9 @@ pub struct AvatarSelectionRow {
 }
 
 impl AvatarSelectionRow {
-    /// 7.2 rows lack `isNotConsumeItem`; official 3.4 sets it on exactly the rows with no cost.
+    /// 7.2 rows lack `isNotConsumeItem`.
+    ///
+    /// 3.4 sets it on exactly the rows with no cost.
     pub fn is_free(&self) -> bool {
         let unpriced = self.cost_item_id_list.is_empty() && self.cost_item_num_list.is_empty();
         self.is_not_consume_item || unpriced

@@ -38,16 +38,12 @@ use open_shen_types::Uid;
 use crate::deck::{DeckLimits, InitDeck};
 use crate::model::{GcgDeckSystem, GcgProgress};
 
-/// Official `GCGDeckSystem::onOpenStateChange`; the initial deck comes with it.
+/// Open state of the deck system, whose opening gives the initial deck.
 pub const DECK_SYSTEM_OPEN_STATE: OpenStateId = OpenStateId(3304);
-/// Official `GCGBasic::onOpenStateChange`; Invokation level 1 comes with it.
+/// Open state of the card game level, whose opening gives Invokation level 1.
 pub const LEVEL_OPEN_STATE: OpenStateId = OpenStateId(3300);
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-gcg",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-gcg", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
@@ -152,18 +148,21 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Grants the initial deck once the deck system's open state is open; true when it did.
+/// Grants the initial deck once the deck system's open state is open, and says if it did.
 pub(crate) fn open_if_due(world: &mut World, player: Entity) -> bool {
     if !is_open(world, player, DECK_SYSTEM_OPEN_STATE) {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(init) = InitDeck::from_const_values(&data.item().const_values) else {
         return false;
     };
+
     let now = world.resource::<WallClock>().now();
     let mut entity = world.entity_mut(player);
     let mut sys = entity.entry::<GcgDeckSystem>().or_default().into_mut();
+
     deck::open_deck_system(&mut sys, &init, now)
 }
 
@@ -173,11 +172,12 @@ fn on_level_state_opened(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// Official `onLevelStateOpen`: level 0 becomes 1 once the level's open state is open.
+/// Level 0 becomes 1 once the level's open state is open.
 pub(crate) fn open_level_if_due(world: &mut World, player: Entity) -> bool {
     if !is_open(world, player, LEVEL_OPEN_STATE) {
         return false;
     }
+
     let mut entity = world.entity_mut(player);
     let mut progress = entity.entry::<GcgProgress>().or_default().into_mut();
     if progress.level >= 1 {
@@ -185,10 +185,11 @@ pub(crate) fn open_level_if_due(world: &mut World, player: Entity) -> bool {
     }
 
     progress.level = 1;
+
     true
 }
 
-/// Official `tryUnlockDeck` at the current level; true when a slot opened.
+/// Unlocks the deck slots at the current level, and says if one opened.
 pub(crate) fn unlock_slots(world: &mut World, player: Entity) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let level = world
@@ -196,6 +197,7 @@ pub(crate) fn unlock_slots(world: &mut World, player: Entity) -> bool {
         .map_or(0, |progress| progress.level);
     let mut entity = world.entity_mut(player);
     let mut sys = entity.entry::<GcgDeckSystem>().or_default().into_mut();
+
     !deck::try_unlock_slots(&mut sys, &data.gcg().deck_storages, level).is_empty()
 }
 
@@ -219,6 +221,7 @@ mod tests {
 
     use super::*;
     use crate::model::DeckSlot;
+    use crate::model::GcgCardId;
     use crate::testing::Harness;
 
     fn slots(harness: &Harness) -> Vec<u32> {
@@ -244,7 +247,7 @@ mod tests {
         harness.open(DECK_SYSTEM_OPEN_STATE);
         let sys = harness.world.get::<GcgDeckSystem>(harness.player).unwrap();
         assert_eq!(sys.current, Some(DeckSlot(1)));
-        assert_eq!(sys.owned(crate::model::GcgCardId(101)), 2);
+        assert_eq!(sys.owned(GcgCardId(101)), 2);
         assert_eq!(slots(&harness), [1, 2]);
         let notified = harness.sent_of::<GCGDSDataNotify>();
         assert_eq!(notified.len(), 1);
@@ -255,10 +258,7 @@ mod tests {
     fn a_deck_save_before_3304_is_refused_and_the_initial_deck_still_comes() {
         let mut harness = Harness::new();
         unlock_slots(&mut harness.world, harness.player);
-        let save = open_shen_proto::game::GCGDSDeckSaveReq {
-            deck_id: 1,
-            ..Default::default()
-        };
+        let save = open_shen_proto::game::GCGDSDeckSaveReq { deck_id: 1, ..Default::default() };
 
         let ctx = harness.ctx(5);
         let refused = deck::on_deck_save(&mut harness.world, &ctx, save);

@@ -26,6 +26,7 @@ use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::consts::SANDBOX_TABLES;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
@@ -45,7 +46,9 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 /// Its row carries affix 9009.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
-/// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below; it drops `MoraDrop_Die` once.
+/// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below.
+///
+/// It drops `MoraDrop_Die` once.
 pub(crate) const MOLE: MonsterId = MonsterId(28050201);
 /// Holds a `PLAIN` weapon.
 pub(crate) const ARMED: MonsterId = MonsterId(21020101);
@@ -97,18 +100,13 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
+
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -129,6 +127,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         point_arrays: point_arrays(),
@@ -136,12 +135,14 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         environment_zones: [(BIG_WORLD, ambush_zones())].into(),
         ..SceneTables::default()
     });
+
     pack.set_item(ItemTables::default());
     let row = |id, gadget_type: &str| GadgetRow {
         id,
         gadget_type: gadget_type.to_owned(),
         ..GadgetRow::default()
     };
+
     let gadgets = vec![
         row(PLAIN, "Gadget"),
         row(WORKTOP, "Worktop"),
@@ -157,18 +158,17 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         vehicle_type: VehicleType::Skiff,
         default_level: 30,
         server_buff_id: None,
-        stamina: VehicleStamina {
-            upper_limit: 240.0,
-            ..VehicleStamina::default()
-        },
+        stamina: VehicleStamina { upper_limit: 240.0, ..VehicleStamina::default() },
         has_seats: true,
     };
+
     let flower = GatherRow {
         point_type: FLOWER_POINT,
         gadget_id: FLOWER,
         item_id: ItemId(101001),
         ..GatherRow::default()
     };
+
     let controllers = controllers
         .iter()
         .map(|(gadget_id, name, _)| GadgetControllerRow {
@@ -183,43 +183,47 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         configs: GadgetConfigs::default().with_vehicle("Skiff_Normal_01", skiff),
         ..GadgetTables::default()
     });
+
     let hili = MonsterRow {
         id: HILI,
         monster_type: "MONSTER_ORDINARY".to_owned(),
         affix: vec![9009],
         ..MonsterRow::default()
     };
+
     let mole = MonsterRow {
         id: MOLE,
         monster_type: "MONSTER_ORDINARY".to_owned(),
         server_script: "MonsterProbe".to_owned(),
         ..MonsterRow::default()
     };
+
     let armed = MonsterRow {
         id: ARMED,
         monster_type: "MONSTER_ORDINARY".to_owned(),
         equips: vec![PLAIN],
         ..MonsterRow::default()
     };
+
     let monsters = vec![hili, mole, armed];
     pack.set_monster(MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
         ..MonsterTables::default()
     });
-    pack.set_drops(DropTables {
-        subfields: subfields(),
-        ..DropTables::default()
-    });
+
+    pack.set_drops(DropTables { subfields: subfields(), ..DropTables::default() });
     let barrels = DungeonChallengeRow {
         id: TRIGGER_IN_TIME,
         challenge_type: "CHALLENGE_TRIGGER_IN_TIME".to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     let kills = DungeonChallengeRow {
         id: KILL_COUNT,
         challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows(
             "DungeonChallengeConfigData.json",
@@ -228,6 +232,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -242,6 +247,7 @@ fn ambush_zones() -> EnvironmentZones {
         zone_bits: ZONE_AMBUSH_MONSTER,
         ..EnvironmentZone::default()
     };
+
     EnvironmentZones { zones: vec![zone] }
 }
 
@@ -272,6 +278,7 @@ fn subfields() -> SubfieldDrops {
         }],
     };
     let entities = vec![plain, mole];
+
     SubfieldDrops::from_rows("Server/EntityDropSubfield.json", vec![drop], entities).unwrap()
 }
 
@@ -296,6 +303,7 @@ fn routes() -> SceneRoutes {
         ],
     };
     let files = vec![("scene3_routes.json".to_owned(), file)];
+
     SceneRoutes::from_files("BinOutput/LevelDesign/Routes", files).unwrap()
 }
 
@@ -320,6 +328,7 @@ fn point_arrays() -> ScenePointArrays {
     arrays
         .insert("scene3_point_array.json", BIG_WORLD, vec![array])
         .unwrap();
+
     arrays
 }
 
@@ -331,6 +340,7 @@ fn sources(groups: &[(u32, &str)], controllers: &[Controller]) -> Vec<(String, V
             GROUP_POS.x, GROUP_POS.y, GROUP_POS.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -346,6 +356,7 @@ fn sources(groups: &[(u32, &str)], controllers: &[Controller]) -> Vec<(String, V
             (*source).to_owned(),
         ));
     }
+
     files.push((
         "Monster/MonsterProbe.lua".to_owned(),
         MONSTER_PROBE.to_owned(),
@@ -356,6 +367,7 @@ fn sources(groups: &[(u32, &str)], controllers: &[Controller]) -> Vec<(String, V
             files.push((path, (*source).to_owned()));
         }
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -380,12 +392,9 @@ impl Harness {
     pub fn with_controllers(groups: &[(u32, &str)], controllers: &[Controller]) -> Self {
         let cache = ScriptCache::preload(sources(groups, controllers));
         let sandbox = SandboxSpec {
-            constants: [
-                open_shen_world_group::consts::SANDBOX_TABLES,
-                open_shen_world_gadget::SANDBOX_TABLES,
-            ]
-            .concat(),
+            constants: [SANDBOX_TABLES, open_shen_world_gadget::SANDBOX_TABLES].concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
         for gadget in [PLAIN, WORKTOP, PLATFORM, GEAR, FLOWER] {
@@ -393,17 +402,16 @@ impl Harness {
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
         }
+
         for monster in [HILI, MOLE] {
             levels
                 .monsters
                 .insert(monster, RowLevel::Level(VisionLevel::Normal));
         }
+
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -414,6 +422,7 @@ impl Harness {
             data: Arc::new(pack(controllers)),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -421,6 +430,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -429,6 +439,7 @@ impl Harness {
             world.insert_resource(Log::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut world = parts.world;
         registry
             .restore_player(
@@ -439,12 +450,8 @@ impl Harness {
             )
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
-        Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-        }
+
+        Self { world, registry, react: parts.react, scene }
     }
 
     pub fn load(&mut self, group: u32) -> Entity {
@@ -457,6 +464,7 @@ impl Harness {
         let group = loaded.unwrap();
         self.settle();
         self.log();
+
         group
     }
 
@@ -528,6 +536,7 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((props, Life::ALIVE, HpGuards::default()));
     }
 
@@ -553,7 +562,9 @@ impl Harness {
     }
 }
 
-/// One controller for `PLAIN` and `GEAR`; `param1` picks what `OnClientExecuteReq` does.
+/// One controller for `PLAIN` and `GEAR`.
+///
+/// `param1` picks what `OnClientExecuteReq` does.
 pub(crate) const PROBE: &str = "\
 count = 0
 function OnClientExecuteReq(context, a, b, c)
@@ -600,7 +611,9 @@ function OnTimer(context, now)
 end
 ";
 
-/// `MOLE`'s controller; its drop needs the monster still in its scene.
+/// `MOLE`'s controller.
+///
+/// Its drop needs the monster still in its scene.
 const MONSTER_PROBE: &str = "\
 function OnDie(context, element_type, strike_type)
     Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' ' .. context.group_id .. ' '
@@ -632,5 +645,6 @@ pub(crate) fn controller_harness(action: &str) -> (Harness, Entity) {
     ];
     let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
     let loaded = harness.load(7);
+
     (harness, loaded)
 }

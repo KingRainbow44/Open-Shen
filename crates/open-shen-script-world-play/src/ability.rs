@@ -38,6 +38,7 @@ fn change(
     let gallery = find(cx, gallery_id)?;
     let uids: Vec<Uid> = uids.into_iter().map(Uid).collect();
     change_selectable_group(cx.world, gallery, target, change, &uids, index).map_err(refused)?;
+
     Ok(0)
 }
 

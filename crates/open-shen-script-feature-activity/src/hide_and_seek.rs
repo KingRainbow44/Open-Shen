@@ -1,4 +1,4 @@
-//! Official 3.4 `ScriptLib`'s hide and seek reads that need the player's activity.
+//! 3.4 `ScriptLib` hide and seek reads that need the player's activity.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
@@ -22,6 +22,7 @@ fn play_index(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
     let activity = opening(cx.world, owner)?;
+
     Ok(OrZero(state(cx.world, owner, activity).play_index.into()))
 }
 
@@ -34,7 +35,9 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
         .filter(|_| presence.is_some_and(|presence| presence.scene == cx.frame.scene))
         .ok_or(ScriptError::NoPlayer(uid))?;
     let activity = opening(cx.world, player)?;
+
     cx.group()?;
+
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
     let play = hide_and_seek::find(cx.world, scene, group_id, play_index)
         .and_then(|play| cx.world.get::<HideAndSeekPlay>(play))
@@ -43,6 +46,7 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
                 "group {group_id} runs no hide and seek play {play_index}"
             ))
         })?;
+
     let camp = play
         .camp(uid)
         .ok_or_else(|| refused(format!("{uid} has no camp in the play")))?;
@@ -53,21 +57,18 @@ fn skill_list(cx: &mut ScriptCx, (play_index, uid): (u32, u32)) -> Result<Vec<u3
         .copied()
         .unwrap_or_default();
     let data = cx.world.resource::<GameData>().0.clone();
+
     skill_gallery_indexes(&data, activity, camp, &picked)
         .ok_or_else(|| refused("a skill without a gallery index (079)".to_owned()))
 }
 
-/// Official `findOpenningActivity<HideAndSeekActivity>`.
 fn opening(world: &World, player: Entity) -> Result<ActivityId, ScriptError> {
     opening_hide_and_seek(world, player)
         .ok_or_else(|| refused("no opening hide and seek activity".to_owned()))
 }
 
 fn refused(message: String) -> ScriptError {
-    ScriptError::BadArgument {
-        name: "context",
-        message,
-    }
+    ScriptError::BadArgument { name: "context", message }
 }
 
 #[cfg(test)]
@@ -103,6 +104,7 @@ mod tests {
 
         harness.open(HIDE_AND_SEEK);
         assert_eq!(harness.call(), ["0"]);
+
         let owner = harness.owner();
         let activity = ActivityId(HIDE_AND_SEEK);
         next_play_index(&mut harness.world, owner, activity).unwrap();
@@ -150,12 +152,10 @@ mod tests {
         harness.open(HIDE_AND_SEEK);
         harness.enter_scene();
         start(&mut harness, OWNER, [OWNER, OTHER]);
+
         let mut plays = harness.world.query::<&mut HideAndSeekPlay>();
         let mut play = plays.iter_mut(&mut harness.world).next().unwrap();
-        let picked = PickedSkills {
-            hunter: [None, Some(31), None],
-            prey: [None; 3],
-        };
+        let picked = PickedSkills { hunter: [None, Some(31), None], prey: [None; 3] };
         play.skills.insert(OWNER, picked);
 
         assert_eq!(harness.call(), ["111,104,105", ""]);

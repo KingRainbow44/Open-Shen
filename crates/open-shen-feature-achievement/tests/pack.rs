@@ -10,7 +10,9 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: pack.into() };
+
     Some(ResourcePack::load(&config, areas).unwrap())
 }
 
@@ -19,6 +21,7 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Monster]) else {
         return;
     };
+
     let tables = data.achievement();
     let index = CodexIndex::build(tables, &data.item().reliquaries);
     let known = |kind, ids: Vec<u32>| {
@@ -46,16 +49,15 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     assert_eq!(known(CodexType::Pushtips, tips), 776);
     assert_eq!(known(CodexType::Books, books), 280);
     assert_eq!(known(CodexType::Reliquary, sets), 129);
-    let slime = CodexInput::MonsterKilled {
-        monster_id: MonsterId(20_011_201),
-    };
+
+    let slime = CodexInput::MonsterKilled { monster_id: MonsterId(20_011_201) };
     let unlocked = index.unlock(data.monster(), &slime);
     assert_eq!(unlocked, Some((CodexType::Animal, 20_011_201)));
-    let kill = |id| CodexInput::MonsterKilled {
-        monster_id: MonsterId(id),
-    };
+
+    let kill = |id| CodexInput::MonsterKilled { monster_id: MonsterId(id) };
     let archdeacon = index.unlock(data.monster(), &kill(22_100_101));
     let crane = index.unlock(data.monster(), &kill(28_030_107));
+
     assert_eq!(archdeacon, Some((CodexType::Animal, 22_100_501)));
     assert_eq!(crane, Some((CodexType::Animal, 28_030_101)));
 }
@@ -65,6 +67,7 @@ fn a_7_2_artifact_set_needs_every_slot_its_rank_has() {
     let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Monster]) else {
         return;
     };
+
     let index = CodexIndex::build(data.achievement(), &data.item().reliquaries);
     let obtained = |item| CodexInput::ItemObtained { item: ItemId(item) };
     let held = |ids: &[u32]| {
@@ -77,6 +80,7 @@ fn a_7_2_artifact_set_needs_every_slot_its_rank_has() {
 
     assert_eq!(flower, Some((CodexType::Reliquary, 30_106_001)));
     assert_eq!(circlet, Some((CodexType::Reliquary, 30_108_303)));
+
     let five = [60_110, 60_120, 60_130, 60_140, 60_150];
     assert!(index.suit_complete(30_106_001, held(&five)));
     assert!(!index.suit_complete(30_106_001, held(&five[1..])));
@@ -88,6 +92,7 @@ fn the_seven_grouped_7_2_tutorials_share_one_recent_slot() {
     let Some(data) = real_pack(&[Area::Achievement, Area::Item, Area::Watcher]) else {
         return;
     };
+
     let index = CodexIndex::build(data.achievement(), &data.item().reliquaries)
         .with_push_tip_groups(&data.watcher().push_tips);
 

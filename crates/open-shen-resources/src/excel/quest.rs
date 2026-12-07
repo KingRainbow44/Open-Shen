@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer};
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName};
 use crate::table::Row;
 
-/// Official `CommonMiscs::evaluateLogicComb` over one flag per cond or content, in data order.
+/// Combines one flag per cond or content, in data order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum LogicType {
     #[default]
@@ -14,7 +14,7 @@ pub enum LogicType {
     And,
     #[serde(rename = "LOGIC_OR")]
     Or,
-    /// Official evaluates it as `And`; nothing is negated.
+    /// Evaluated as `And`. Nothing is negated.
     #[serde(rename = "LOGIC_NOT")]
     Not,
     #[serde(rename = "LOGIC_A_AND_ETCOR")]
@@ -34,6 +34,7 @@ impl LogicType {
     pub fn eval(self, holds: &[bool]) -> bool {
         let all = |slice: &[bool]| slice.iter().all(|&held| held);
         let any = |slice: &[bool]| slice.iter().any(|&held| held);
+
         if holds.is_empty() {
             return true;
         }
@@ -55,7 +56,9 @@ impl LogicType {
     }
 }
 
-/// `MainQuestExcelConfigData.type`; a row without one is `AQ`, the client's code 0.
+/// `MainQuestExcelConfigData.type`.
+///
+/// A row without one is `AQ`, the client's code 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MainQuestType {
     #[default]
@@ -77,7 +80,9 @@ pub enum MainQuestType {
     World,
 }
 
-/// `activeMode`; a row without one is `PLAY_MODE_ALL`, the client's code 0.
+/// `activeMode`.
+///
+/// A row without one is `PLAY_MODE_ALL`, the client's code 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum PlayMode {
     #[default]
@@ -104,22 +109,24 @@ pub struct MainQuestRow {
     pub repeatable: bool,
     #[serde(deserialize_with = "nonzero_chapter")]
     pub chapter_id: Option<ChapterId>,
-    /// Official `res_id`: the `QuestResCollectionExcelConfigData` row it belongs to, 0 for none.
+    /// The `QuestResCollectionExcelConfigData` row it belongs to, 0 for none.
     pub res_id: u32,
     pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>,
     pub series: u32,
-    /// Stands in for official's server-only `activity_type`, which 7.2 mains lack; 0 for none.
+    /// Stands in for the server-only `activity_type`, which 7.2 mains lack. 0 for none.
     pub activity_id: u32,
-    /// Server-only, from `Server/QuestVideoKey.json`; 0 is official's default too.
+    /// Server-only, from `Server/QuestVideoKey.json`. 0 is the default too.
     #[serde(skip)]
     pub video_key: u64,
-    /// Server-only, beside `video_key`; empty unless the main's cutscenes are AES encrypted.
+    /// Server-only, beside `video_key`. Empty unless the main's cutscenes are AES encrypted.
     #[serde(skip)]
     pub aes_key: Box<str>,
 }
 
-/// `ChapterExcelConfigData`; a chapter without a begin or end quest never changes state there.
+/// `ChapterExcelConfigData`.
+///
+/// A chapter without a begin or end quest never changes state there.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChapterRow {
@@ -127,13 +134,15 @@ pub struct ChapterRow {
     pub begin_quest_id: QuestId,
     pub end_quest_id: QuestId,
     pub need_player_level: u32,
-    /// Official `related_activity_id`: while it is open the chapter is pre-open; 0 for none.
+    /// While it is open the chapter is pre-open. 0 for none.
     pub activity_id: u32,
-    /// Official `in_activity_need_player_level`, which replaces `need_player_level` when pre-open.
+    /// Replaces `need_player_level` when pre-open.
     pub in_activity_need_player_level: u32,
 }
 
-/// `QuestResCollectionExcelConfigData`: official uses only the id; the 7.2 rest is scrambled.
+/// `QuestResCollectionExcelConfigData`: only the id is used.
+///
+/// The 7.2 rest is scrambled.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct QuestResCollectionRow {
@@ -148,18 +157,20 @@ pub struct TribalChapterRow {
     pub chapter_id: ChapterId,
 }
 
-/// `QuestGlobalVarConfigData`; most 7.2 rows carry no `defaultValue`, so they start at 0.
+/// `QuestGlobalVarConfigData`.
+///
+/// Most 7.2 rows carry no `defaultValue`, so they start at 0.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct QuestGlobalVarRow {
     pub id: u32,
     pub default_value: i32,
-    /// Scene groups whose Lua writes the var; scrambled in 7.2, post-3.4, so no official name.
+    /// Scene groups whose Lua writes the var. Scrambled in 7.2, so unnamed.
     #[serde(alias = "HHPODGKCNCF")]
     pub groups: Vec<u32>,
 }
 
-/// Official's excel loader sizes every accept cond to five params, a blank one 0.
+/// Every accept cond is sized to five params, a blank one 0.
 const COND_PARAMS: usize = 5;
 
 /// An accept cond: `{"type": "QUEST_COND_STATE_EQUAL", "param": [35104, 3]}`.
@@ -186,7 +197,7 @@ pub struct QuestContent {
     pub kind: TypeName<QuestContentType>,
     #[serde(rename = "param")]
     pub params: Vec<i64>,
-    /// The 7.2 binout scrambles the key; the fan seed's `param_str` values match it.
+    /// The 7.2 binout scrambles the key. The fan seed's `param_str` values match it.
     #[serde(alias = "BGHPAKBEPND")]
     pub param_str: Box<str>,
     pub count: u32,
@@ -201,7 +212,7 @@ impl QuestCond {
 }
 
 impl QuestContent {
-    /// Official `Quest::isCondSatisfy`: a count of 0 needs one step like a count of 1.
+    /// A count of 0 needs one step like a count of 1.
     pub fn target(&self) -> u32 {
         self.count.max(1)
     }
@@ -226,6 +237,7 @@ fn five_params<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<i64>, D
     if params.len() < COND_PARAMS {
         params.resize(COND_PARAMS, 0);
     }
+
     Ok(params)
 }
 
@@ -236,7 +248,7 @@ fn nonzero_chapter<'de, D: Deserializer<'de>>(
     Ok((id != 0).then_some(ChapterId(id)))
 }
 
-/// The dump pads cond and exec lists with typeless `{}` entries; those are dropped here.
+/// Drops the typeless `{}` entries the dump pads cond and exec lists with.
 pub(crate) fn drop_padding<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -244,6 +256,7 @@ where
 {
     let mut entries = Vec::<T>::deserialize(deserializer)?;
     entries.retain(|entry| !entry.is_padding());
+
     Ok(entries)
 }
 
@@ -321,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn every_logic_type_matches_the_official_truth_table() {
+    fn every_logic_type_matches_the_truth_table() {
         let cases: &[(LogicType, &[bool], bool)] = &[
             (LogicType::Or, &[F, F], false),
             (LogicType::Or, &[F, T], true),
@@ -352,6 +365,7 @@ mod tests {
         for &(comb, holds, expected) in cases {
             assert_eq!(comb.eval(holds), expected, "{comb:?} over {holds:?}");
         }
+
         for comb in [
             LogicType::Or,
             LogicType::AOrEtcAnd,
@@ -363,10 +377,7 @@ mod tests {
 
     #[test]
     fn a_content_with_count_zero_needs_one() {
-        let content = |count| QuestContent {
-            count,
-            ..QuestContent::default()
-        };
+        let content = |count| QuestContent { count, ..QuestContent::default() };
 
         assert_eq!(content(0).target(), 1);
         assert_eq!(content(1).target(), 1);

@@ -51,7 +51,7 @@ pub(crate) const GOAL: GoalId = GoalId(1);
 pub(crate) const STUCK_GOAL: GoalId = GoalId(2);
 /// The capped pair, with no reward.
 pub(crate) const BARE_GOAL: GoalId = GoalId(3);
-/// The stage chain; it has no goal row.
+/// The stage chain, with no goal row.
 const STAGE_GOAL: GoalId = GoalId(4);
 
 pub(crate) const GEM: ItemId = ItemId(201);
@@ -125,10 +125,7 @@ pub(crate) fn achievement_tables() -> AchievementTables {
         stage(STAGE_TWO, Some(STAGE_ONE), 3),
         achievement(ZERO, GoalId(0), obtain, 0, ACHIEVEMENT_REWARD),
     ];
-    let goal = |id: GoalId, finish_reward_id| AchievementGoalRow {
-        id: id.0,
-        finish_reward_id,
-    };
+    let goal = |id: GoalId, finish_reward_id| AchievementGoalRow { id: id.0, finish_reward_id };
     let goals = vec![
         goal(GoalId(0), RewardId(0)),
         goal(GOAL, GOAL_REWARD),
@@ -151,25 +148,30 @@ fn test_pack() -> ResourcePack {
         stack_limit,
         ..MaterialRow::default()
     };
+
     let unlock_codex = ItemUse {
         use_op: ItemUseOp::UnlockCodex,
         use_param: vec![BOOK_CODEX.to_string()],
     };
+
     let book = MaterialRow {
         item_use: vec![unlock_codex],
         use_on_gain: true,
         ..material(BOOK, 5)
     };
+
     let main_prop = ReliquaryMainPropRow {
         id: 1,
         prop_depot_id: RELIC_DEPOT,
         prop_type: FightProp::HpPercent,
         weight: 1,
     };
+
     let codex_guide = ConstValueRow {
         name: "CONST_VALUE_CODEX_GUIDE_PAPAM".to_owned(),
         value: vec!["29".to_owned(), "5".to_owned()],
     };
+
     pack.set_item(ItemTables {
         materials: Table::from_rows(
             "materials",
@@ -187,19 +189,18 @@ fn test_pack() -> ResourcePack {
         const_values: ConstValues::from_rows("consts", vec![codex_guide]).unwrap(),
         ..ItemTables::default()
     });
-    let sword = WeaponRow {
-        id: SWORD,
-        rank_level: 1,
-        ..WeaponRow::default()
-    };
+
+    let sword = WeaponRow { id: SWORD, rank_level: 1, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![sword]).unwrap(),
         ..WeaponTables::default()
     });
+
     let reward = |reward_id, item, count| RewardRow {
         reward_id,
         reward_item_list: vec![ItemCount { item, count }],
     };
+
     let rewards = vec![
         reward(ACHIEVEMENT_REWARD, GEM, 5),
         reward(GOAL_REWARD, GEM, 50),
@@ -210,6 +211,7 @@ fn test_pack() -> ResourcePack {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         ..DropTables::default()
     });
+
     pack.set_monster(monster_tables());
     pack.set_quest(QuestTables::default());
     let tip = |push_tips_id, watcher_id, reward_id| PushTipsRow {
@@ -218,6 +220,7 @@ fn test_pack() -> ResourcePack {
         reward_id,
         ..PushTipsRow::default()
     };
+
     let tips = vec![
         tip(TIP, TIP, TIP_REWARD.0),
         tip(BARE_TIP, 0, 0),
@@ -229,7 +232,9 @@ fn test_pack() -> ResourcePack {
         push_tips: Table::from_rows("push tips", tips).unwrap(),
         ..WatcherTables::default()
     });
+
     pack.set_achievement(achievement_tables());
+
     pack
 }
 
@@ -256,6 +261,7 @@ impl Harness {
     pub fn with_save(save: &SaveEnvelope) -> Self {
         let mut harness = Self::restored(save);
         harness.sent();
+
         harness
     }
 
@@ -272,6 +278,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -279,11 +286,13 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(&mut harness.world, UID, save, WorldRole::Owner)
             .unwrap();
         harness.settle();
+
         harness
     }
 
@@ -309,6 +318,7 @@ impl Harness {
     pub fn run<T>(&mut self, f: impl FnOnce(&mut World, Entity) -> T) -> T {
         let out = f(&mut self.world, self.player);
         self.settle();
+
         out
     }
 
@@ -341,10 +351,7 @@ impl Harness {
     }
 
     pub fn set_entry(&mut self, id: AchievementId, status: Status) {
-        let entry = Entry {
-            status,
-            finished_at_secs: 1,
-        };
+        let entry = Entry { status, finished_at_secs: 1 };
         let mut player = self.world.entity_mut(self.player);
         let mut state = player.entry::<Achievements>().or_default().into_mut();
         state.entries.insert(id, entry);

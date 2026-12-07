@@ -17,7 +17,9 @@ pub struct PathHashIndex {
     by_hash: Table<PathHashRow>,
 }
 
-/// One entry of `Index/PathHash.json`; its `source` field is not read.
+/// One entry of `Index/PathHash.json`.
+///
+/// Its `source` field is not read.
 #[derive(Debug, Deserialize)]
 pub struct PathHashRow {
     pub hash: PathHash,
@@ -34,9 +36,7 @@ impl Row for PathHashRow {
 impl PathHashIndex {
     /// Rejects a duplicate hash, naming `Index/PathHash.json`.
     pub fn from_rows(rows: Vec<PathHashRow>) -> Result<Self, PackError> {
-        Ok(Self {
-            by_hash: Table::from_rows(PATH_HASH_INDEX, rows)?,
-        })
+        Ok(Self { by_hash: Table::from_rows(PATH_HASH_INDEX, rows)? })
     }
 
     pub(crate) fn load(pack: &PackDir) -> Result<Self, PackError> {
@@ -88,10 +88,7 @@ mod tests {
 
     #[test]
     fn path_hash_index_from_rows_rejects_a_duplicate_hash() {
-        let row = |hash, path: &str| PathHashRow {
-            hash: PathHash(hash),
-            path: path.to_owned(),
-        };
+        let row = |hash, path: &str| PathHashRow { hash: PathHash(hash), path: path.to_owned() };
 
         let index = PathHashIndex::from_rows(vec![row(7, "BinOutput/Gadget/A.json")]).unwrap();
         let error = PathHashIndex::from_rows(vec![
@@ -102,9 +99,11 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(index.path(PathHash(7)), Some("BinOutput/Gadget/A.json"));
+
         let PackError::DuplicateKey { path, row, .. } = error else {
             panic!("{error:?}");
         };
+
         assert_eq!((path.as_str(), row), (PATH_HASH_INDEX, 2));
     }
 }

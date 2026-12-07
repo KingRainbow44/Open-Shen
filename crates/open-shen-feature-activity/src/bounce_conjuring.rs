@@ -1,4 +1,4 @@
-//! Official `BounceConjuringActivity`'s chapters: each one's watchers and best total score.
+//! Bounce conjuring chapters: each one's watchers and best total score.
 
 use std::collections::BTreeMap;
 
@@ -34,7 +34,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::BounceConjuring)
 };
 
-/// Official `GalleryBounceConjuringSettleEvent`, as each settled player's activity reads it.
+/// The settle event, as each settled player's activity reads it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChapterSettle {
     pub gallery_id: u32,
@@ -42,12 +42,13 @@ pub struct ChapterSettle {
     pub players: BTreeMap<u32, BounceConjuringGallerySettleInfo>,
 }
 
-/// Official `onGallerySettleEvent`: the settle notify, and a higher total kept as the best.
+/// The settle notify, and a higher total kept as the best.
 pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::BounceConjuring)
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bounce_conjuring;
     let Some(chapter) = tables.chapter_of_gallery(settle.gallery_id) else {
@@ -68,6 +69,7 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
         is_new_record,
         ..BounceConjuringSettleNotify::default()
     };
+
     send_to(world, player, notify);
 
     if is_new_record {
@@ -77,7 +79,7 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
     }
 }
 
-/// Official `checkGeneralMatch`'s bounce conjuring case: the one param is an open chapter.
+/// The bounce conjuring match case: the one param is an open chapter.
 pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::BounceConjuring);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -87,7 +89,7 @@ pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), 
 
     let data = world.resource::<GameData>().0.clone();
     let chapter = data.activity().bounce_conjuring.chapters.get(*chapter_id);
-    // Official reads an unknown chapter's open time as 0, so it opens with the activity.
+    // An unknown chapter's open time reads as 0, so it opens with the activity.
     let open_day = chapter.map_or(0, |chapter| chapter.open_day);
     if !is_chapter_open(world, player, activity, open_day) {
         return Err(Retcode::FAIL);
@@ -96,7 +98,7 @@ pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), 
     Ok(())
 }
 
-/// Official `BounceConjuringScoreWatcher`, raised on every settled player standing in the scene.
+/// Raised on every settled player standing in the scene.
 pub fn report_score(world: &mut World, player: Entity, gallery_id: u32, total_score: u32) {
     let kind = WatcherTriggerType::BounceConjuringScore;
     watcher::report_with(world, player, kind, &(gallery_id, total_score), score_step);
@@ -107,17 +109,18 @@ pub(crate) fn install_refresh(world: &mut World) {
     watcher::set_leaf_refresh(world, kind, best_score_now);
 }
 
-/// p0 the gallery, p1 the least total.
+/// `param[0]` the gallery, `param[1]` the least total.
 fn score_step(config: &WatcherConfig, &(gallery_id, total): &(u32, u32)) -> Option<Step> {
     let enough = total >= config.param(1).unwrap_or(0);
     (config.param(0) == Some(gallery_id) && enough).then_some(Step::Add(1))
 }
 
-/// Official `refreshProgressImpl`: an unmoved watcher counts the opening activity's best.
+/// An unmoved watcher counts the opening activity's best.
 fn best_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
+
     let opening = opening_of_type(cx.world, cx.player, NewActivityType::BounceConjuring);
     let (activity, _) = opening?;
     let gallery_id = config.param(0)?;
@@ -126,13 +129,14 @@ fn best_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     score_step(config, &(gallery_id, best))
 }
 
-/// Official `getBestScoreByGalleryId`, 0 for a gallery no chapter names.
+/// The best score by gallery id, 0 for a gallery no chapter names.
 fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, gallery: u32) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bounce_conjuring;
     let Some(chapter) = tables.chapter_of_gallery(gallery) else {
         return 0;
     };
+
     let detail = read_detail::<BounceConjuringDetailBin>(world, player, activity);
 
     detail
@@ -140,7 +144,7 @@ fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, ga
         .unwrap_or(0)
 }
 
-/// Official's open stage execs add each chapter's watchers on its day; its `openDay` stands in.
+/// The stage execs add each chapter's watchers, `openDay` standing in for its day.
 fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -154,9 +158,11 @@ fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: Activi
         if record.is_none_or(|record| record.is_watcher_finished(id)) {
             continue;
         }
+
         let Some(row) = tables.watchers.get(id) else {
             continue;
         };
+
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
         watcher::add(
             world,
@@ -167,13 +173,14 @@ fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: Activi
     }
 }
 
-/// Official's exec resends the info with a chapter's watchers; the close shows on the day after.
+/// The exec resends the info with a chapter's watchers.
+///
+/// The close shows on the day after.
 fn open_due_chapters(world: &mut World, player: Entity, activity: ActivityId) {
     add_open_chapter_watchers(world, player, activity);
     send_info(world, player, activity);
 }
 
-/// Official `delAllChapterWatcher`.
 fn remove_chapter_watchers(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let chapters = data.activity().bounce_conjuring.chapters.iter();
@@ -182,7 +189,7 @@ fn remove_chapter_watchers(world: &mut World, player: Entity, _: ActivityId) {
     }
 }
 
-/// Official `fillWatcherProtoList`: each open chapter's watchers.
+/// Each open chapter's watchers.
 fn open_chapter_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
     let data = world.resource::<GameData>().0.clone();
     let chapters = data.activity().bounce_conjuring.chapters.iter();
@@ -193,7 +200,7 @@ fn open_chapter_watchers(world: &World, player: Entity, activity: ActivityId) ->
         .collect()
 }
 
-/// Official `isChapterOpen`: opening, the content not closed, past the chapter's open day.
+/// Opening, the content not closed, past the chapter's open day.
 fn is_chapter_open(world: &World, player: Entity, activity: ActivityId, open_day: u32) -> bool {
     let now = world.resource::<WallClock>().now();
     let record = world
@@ -206,7 +213,9 @@ fn is_chapter_open(world: &World, player: Entity, activity: ActivityId, open_day
         && open_day <= day_index(world, player, activity)
 }
 
-/// Official closes by a server exec the day after the stay; that day stands in for it.
+/// The close comes by a server exec the day after the stay.
+///
+/// That day stands in for it.
 fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let record = world
         .get::<Activities>(player)
@@ -218,7 +227,7 @@ fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> boo
     record.is_none_or(|record| record.content_closed || !record.is_open()) || past_stay
 }
 
-/// Official `toClient`: every chapter row with its open time and best, the content close.
+/// Every chapter row with its open time and best, the content close.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let best_scores = read_detail::<BounceConjuringDetailBin>(world, player, activity)?.best_scores;
@@ -232,6 +241,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         best_score: best_scores.get(&chapter.chapter_id).copied().unwrap_or(0),
         ..BounceConjuringChapterInfo::default()
     };
+
     let stay = tables.stay_days(activity.0);
 
     Some(Detail::BounceConjuringInfo(
@@ -260,6 +270,7 @@ mod tests {
             total_score,
             players: BTreeMap::from([(UID.0, BounceConjuringGallerySettleInfo::default())]),
         };
+
         report_score(&mut harness.world, player, gallery_id, total_score);
         gallery_settled(&mut harness.world, player, &settled);
         harness.settle();
@@ -276,6 +287,7 @@ mod tests {
     fn listed(harness: &Harness) -> Vec<u32> {
         let info = activity_info(&harness.world, harness.player, ActivityId(BOUNCE)).unwrap();
         let watchers = info.watcher_info_list.iter();
+
         watchers.map(|watcher| watcher.watcher_id).collect()
     }
 
@@ -283,9 +295,7 @@ mod tests {
     fn a_chapter_lists_its_watchers_from_its_open_day() {
         let mut harness = Harness::open(BOUNCE);
         assert_eq!(listed(&harness), [BOUNCE_SCORE_WATCHER]);
-
         harness.advance_to(UnixMillis(NOW.0 + 2 * DAY_MS));
-
         assert_eq!(
             listed(&harness),
             [BOUNCE_SCORE_WATCHER, LATE_BOUNCE_WATCHER]
@@ -319,6 +329,7 @@ mod tests {
             .collect();
         assert_eq!(records, [(1, 900, true), (1, 700, false)]);
         assert!(notifies[0].settle_info_map.contains_key(&UID.0));
+
         let best: Vec<(u32, u32)> = shown(&harness)
             .chapter_info_list
             .iter()
@@ -363,9 +374,7 @@ mod tests {
     #[test]
     fn a_match_needs_the_opening_activity() {
         let harness = Harness::open(BANNER);
-
         let checked = check_match(&harness.world, harness.player, &[1]);
-
         assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE));
     }
 
@@ -373,7 +382,6 @@ mod tests {
     fn a_match_takes_exactly_one_param() {
         let harness = Harness::open(BOUNCE);
         let check = |params: &[u32]| check_match(&harness.world, harness.player, params);
-
         assert_eq!(check(&[]), Err(Retcode::FAIL));
         assert_eq!(check(&[1, 1]), Err(Retcode::FAIL));
     }
@@ -405,9 +413,7 @@ mod tests {
     #[test]
     fn a_settle_without_an_opening_activity_keeps_no_best() {
         let mut harness = Harness::open(BANNER);
-
         settle(&mut harness, BOUNCE_GALLERY, 2000);
-
         assert!(harness.sent_of::<BounceConjuringSettleNotify>().is_empty());
     }
 }

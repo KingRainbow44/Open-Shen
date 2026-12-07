@@ -7,7 +7,9 @@ use crate::exec::{ExecCtx, ExecError, eval, note_unimplemented};
 
 type HealPaying = fn(&mut World, Entity, f32, bool) -> DebtHeal;
 
-/// world-combat's HP debt calls; the plugin installs `COMBAT`, tests may swap them.
+/// world-combat's HP debt calls.
+///
+/// The plugin installs `COMBAT`, tests may swap them.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HpDebtHooks {
     /// `change_hp_debts(avatar, delta, tag)`.
@@ -47,7 +49,7 @@ pub(super) fn reduce_hp_debts(
     change_debts(world, ctx, action, -1.0)
 }
 
-/// Avatar targets only, as Starlight (kitkat-multiverse) on 7.0.
+/// Changes an avatar's HP debt by `sign` times the evaluated value, ignoring other targets.
 fn change_debts(
     world: &mut World,
     ctx: &ExecCtx,
@@ -57,9 +59,11 @@ fn change_debts(
     let ActionParams::HpDebts(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if world.get::<Avatar>(ctx.target).is_none() {
         return Ok(());
     }
+
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         note_unimplemented(world, &action.type_name);
         return Ok(());
@@ -105,6 +109,7 @@ mod tests {
     fn hooked() -> Stage {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
         stage.harness.world.resource_mut::<HpDebtHooks>().change = Some(record);
+
         stage
     }
 
@@ -184,6 +189,7 @@ mod tests {
             amount: DynamicFloat::Const(100.0),
             ..HealHpParams::default()
         };
+
         let sites = vec![
             (on_added(1), debts(ActionKind::AddHpDebts, 300.0)),
             (

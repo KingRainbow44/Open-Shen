@@ -15,11 +15,13 @@ use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::props::{ModifierProperty, add_properties, remove_properties};
 use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
-/// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
+/// The `[game.ability]` settings.
+///
+/// `u32::MAX` lifts the modifier id bound.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct AbilityConfig {
     pub max_instanced_modifier_id: u32,
-    /// Official `is_use_server_override_map`: evals and syncs prefer the server's overrides.
+    /// Evals and syncs prefer the server's overrides.
     pub use_server_override_map: bool,
 }
 
@@ -32,19 +34,19 @@ impl Default for AbilityConfig {
     }
 }
 
-/// Switches `[game.ability]` does not carry yet; both off, as official runs.
+/// Switches `[game.ability]` does not carry yet, all off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct AbilitySwitches {
-    /// Official `is_use_server_dynamic_value`; hashed evals skip its unset reaction damage rule.
+    /// Hashed evals skip its unset reaction damage rule.
     pub use_server_dynamic_value: bool,
-    /// Expire a modifier `MODIFIER_GRACE` past its config `duration`; official never does.
+    /// Expire a modifier `MODIFIER_GRACE` past its config `duration`, else it lasts until removed.
     pub expire_modifiers: bool,
 }
 
 /// How long a modifier outlives its `duration` before `tick_modifiers` takes it.
 const MODIFIER_GRACE: Duration = Duration::from_secs(1);
 
-/// The two id spaces of official `findAppliedModifier(id, is_server_modifier)`.
+/// The two id spaces an applied modifier is found in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModifierScope {
     Ability,
@@ -52,7 +54,9 @@ pub enum ModifierScope {
 }
 
 impl From<ModifierSource> for ModifierScope {
-    /// 7.2's `SERVER` source has no 3.4 counterpart; it reads as the bool's true did.
+    /// 7.2's `SERVER` source has no 3.4 counterpart.
+    ///
+    /// It reads as the bool's true did.
     fn from(source: ModifierSource) -> Self {
         if source == ModifierSource::NORMAL {
             Self::Ability
@@ -84,7 +88,7 @@ pub struct Durability {
 pub struct AppliedModifier {
     pub id: InstancedModifierId,
     pub scope: ModifierScope,
-    /// The head's `target_id`, else the entry's entity; `None` for an unresolved `target_id`.
+    /// The head's `target_id`, else the entry's entity. `None` for an unresolved `target_id`.
     pub parent_entity: Option<Entity>,
     pub parent_ability: InstancedAbilityId,
     pub parent_name: AbilityHash,
@@ -92,7 +96,7 @@ pub struct AppliedModifier {
     /// `modifier_local_id`, the index in the parent config's name-sorted modifiers.
     pub config_index: u32,
     pub state: Option<AbilityState>,
-    /// Raw, as the client sent it; 0 is none.
+    /// Raw, as the client sent it. 0 is none.
     pub apply_entity_id: u32,
     pub attached: Option<AbilityAttachedModifier>,
     pub is_attached_parent_ability: bool,
@@ -111,7 +115,7 @@ pub struct AppliedModifier {
     /// The config `elementType` hash with its `elementDurability`, evaluated when applied.
     pub element: Option<(AbilityHash, f32)>,
     pub applied_at: UnixMillis,
-    /// The player whose invoke added it; `None` for a server-made one.
+    /// The player whose invoke added it. `None` for a server-made one.
     pub added_by: Option<Uid>,
 }
 
@@ -139,7 +143,7 @@ impl Modifiers {
     }
 }
 
-/// Official refuses id 0 and ids above `max_instanced_modifier_id`.
+/// Refuses id 0 and ids above `max_instanced_modifier_id`.
 pub fn apply_modifier(
     world: &mut World,
     target: Entity,
@@ -159,6 +163,7 @@ pub fn apply_modifier(
     if remove_modifier(world, target, key).is_some() {
         debug!("{target}: modifier {key:?} replaced");
     }
+
     let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
     let apply_entity_id = modifier.apply_entity_id;
     let properties = modifier.ability_properties.clone();
@@ -170,16 +175,21 @@ pub fn apply_modifier(
         .into_mut()
         .0
         .insert(key, modifier);
+
     if let Some(ratio) = ratio {
         add_threshold(world, target, key, ratio);
     }
+
     if !properties.is_empty() {
         add_properties(world, target, key, &properties);
     }
+
     if let Some(state) = state {
         push_state(world, target, state, apply_entity_id);
     }
+
     attach_modifier(world, target, &mixins);
+
     Ok(())
 }
 
@@ -194,16 +204,19 @@ pub fn remove_modifier(
     if removed.hp_threshold_ratio.is_some() {
         remove_threshold(world, target, key);
     }
+
     if !removed.ability_properties.is_empty() {
         remove_properties(world, target, key);
     }
+
     if let Some(state) = removed.state {
         pop_state(world, target, state);
     }
+
     Some(removed)
 }
 
-/// Tick schedule: under `expire_modifiers`, removes each modifier past its duration and grace.
+/// Removes each modifier past its duration and grace, when `expire_modifiers` is on.
 pub(crate) fn tick_modifiers(world: &mut World, held: &mut QueryState<(Entity, &Modifiers)>) {
     if !world.resource::<AbilitySwitches>().expire_modifiers {
         return;
@@ -278,6 +291,7 @@ mod tests {
         for id in [1, 2] {
             apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
         }
+
         remove_modifier(&mut harness.world, entity, key(1)).unwrap();
         assert!(guards(&harness, entity).invincible.is_set());
 
@@ -313,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn removing_lock_hp_clears_the_config_lock_as_official() {
+    fn removing_lock_hp_clears_the_config_lock() {
         let mut harness = Harness::new();
         let mut config = HpGuards::default();
         config.lock_hp.set(PileSlot::Base, true);
@@ -348,6 +362,7 @@ mod tests {
         for id in [1, 2] {
             apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
         }
+
         remove_modifier(&mut harness.world, entity, key(1)).unwrap();
         assert!(
             harness
@@ -402,6 +417,7 @@ mod tests {
             hp_threshold_ratio: Some(ratio),
             ..testing::modifier(entity, InstancedAbilityId(1), id)
         };
+
         let ratio = |world: &World| world.get::<HpGuards>(entity).unwrap().hp_threshold_ratio;
 
         apply_modifier(world, entity, line(1, 0.5)).unwrap();
@@ -447,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn a_modifier_id_above_2000_is_refused_by_default_as_official() {
+    fn a_modifier_id_above_2000_is_refused_by_default() {
         let mut harness = Harness::new();
         let entity = harness.world.spawn_empty().id();
 
@@ -467,6 +483,7 @@ mod tests {
             max_instanced_modifier_id: u32::MAX,
             ..AbilityConfig::default()
         });
+
         let entity = harness.world.spawn_empty().id();
         let modifier = testing::modifier(entity, InstancedAbilityId(1), 5_000_000);
 
@@ -496,20 +513,20 @@ mod tests {
             expire_modifiers: true,
             ..AbilitySwitches::default()
         });
+
         let entity = harness.world.spawn_empty().id();
         let start = harness.world.resource::<WallClock>().now();
         let world = &mut harness.world;
         for (id, seconds) in [(1, 5), (2, 60)] {
-            let modifier = AppliedModifier {
-                applied_at: start,
-                ..lasting(entity, id, seconds)
-            };
+            let modifier = AppliedModifier { applied_at: start, ..lasting(entity, id, seconds) };
             apply_modifier(world, entity, modifier).unwrap();
         }
+
         let plain = AppliedModifier {
             applied_at: start,
             ..testing::modifier(entity, InstancedAbilityId(1), 3)
         };
+
         apply_modifier(world, entity, plain).unwrap();
 
         advance(&mut harness, Duration::from_millis(5_900));
@@ -517,6 +534,7 @@ mod tests {
             let modifiers = harness.world.get::<Modifiers>(entity).unwrap();
             modifiers.iter().map(|modifier| modifier.id.0).collect()
         };
+
         assert_eq!(held(&harness), [1, 2, 3]);
         advance(&mut harness, Duration::from_millis(200));
         assert_eq!(held(&harness), [2, 3]);
@@ -527,10 +545,7 @@ mod tests {
         let mut harness = Harness::new();
         let entity = harness.world.spawn_empty().id();
         let start = harness.world.resource::<WallClock>().now();
-        let modifier = AppliedModifier {
-            applied_at: start,
-            ..lasting(entity, 1, 1)
-        };
+        let modifier = AppliedModifier { applied_at: start, ..lasting(entity, 1, 1) };
         apply_modifier(&mut harness.world, entity, modifier).unwrap();
 
         advance(&mut harness, Duration::from_secs(60));
@@ -540,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn modifier_id_zero_is_rejected_as_official() {
+    fn modifier_id_zero_is_rejected() {
         let mut harness = Harness::new();
         let entity = harness.world.spawn_empty().id();
         let modifier = testing::modifier(entity, InstancedAbilityId(1), 0);

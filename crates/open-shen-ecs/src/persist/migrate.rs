@@ -2,7 +2,9 @@ use std::borrow::Cow;
 
 use super::{PartError, PersistEntry};
 
-/// A part's payload version; the first is 1.
+/// A part's payload version.
+///
+/// The first is 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SchemaVersion(pub u16);
 
@@ -44,26 +46,26 @@ pub enum MigrateError {
     },
 }
 
-/// Runs `entry.steps` from `stored` up to `entry.schema`; borrows when nothing ran.
+/// Runs `entry.steps` from `stored` up to `entry.schema`.
 pub fn migrate<'a>(
     entry: &PersistEntry,
     stored: SchemaVersion,
     bytes: &'a [u8],
 ) -> Result<Cow<'a, [u8]>, MigrateError> {
     check_steps(entry)?;
+
     let tag = entry.tag;
     if stored.0 == 0 {
         return Err(MigrateError::ZeroVersion { tag });
     }
+
     if stored > entry.schema {
-        return Err(MigrateError::Newer {
-            tag,
-            stored,
-            current: entry.schema,
-        });
+        return Err(MigrateError::Newer { tag, stored, current: entry.schema });
     }
+
+    let pending = &entry.steps[usize::from(stored.0 - 1)..];
     let mut bytes = Cow::Borrowed(bytes);
-    for step in &entry.steps[usize::from(stored.0 - 1)..] {
+    for step in pending {
         let upgraded = (step.run)(&bytes).map_err(|source| MigrateError::Step {
             tag,
             from: step.from,
@@ -71,6 +73,7 @@ pub fn migrate<'a>(
         })?;
         bytes = Cow::Owned(upgraded);
     }
+
     Ok(bytes)
 }
 
@@ -79,6 +82,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
     let Some(expected) = entry.schema.0.checked_sub(1) else {
         return Err(MigrateError::ZeroVersion { tag: entry.tag });
     };
+
     let expected = usize::from(expected);
     if entry.steps.len() != expected {
         return Err(MigrateError::StepCount {
@@ -88,6 +92,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             found: entry.steps.len(),
         });
     }
+
     for (from, step) in (1..entry.schema.0).map(SchemaVersion).zip(entry.steps) {
         if step.from != from {
             return Err(MigrateError::StepOrder {
@@ -97,6 +102,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             });
         }
     }
+
     Ok(())
 }
 
@@ -108,6 +114,7 @@ mod tests {
     fn append(byte: u8, bytes: &[u8]) -> Vec<u8> {
         let mut upgraded = bytes.to_vec();
         upgraded.push(byte);
+
         upgraded
     }
 

@@ -132,7 +132,7 @@ mod tower;
 mod tree;
 #[cfg(feature = "feature-activity")]
 mod trial_avatar;
-// Only the home glue calls it yet: the equip, item and interact handlers move onto it later.
+// Dead code unless the home glue is built; it is the only caller.
 #[cfg_attr(
     not(any(test, all(feature = "world-home", feature = "feature-home"))),
     expect(dead_code)
@@ -160,11 +160,7 @@ pub(crate) use team::set_up_current_team;
 pub(crate) use widget::{capture_by_console, settle_avatar_catch};
 
 /// Registered last, so its subscribers run after every same-side subscriber.
-pub const PLUGIN: Plugin = Plugin {
-    name: "game-seam",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "game-seam", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);
@@ -472,6 +468,7 @@ mod tests {
             owner_uid: HOST,
             enter_type: EnterType::ENTER_SELF,
         };
+
         emit(&mut world, entered);
         testing::emitted::<EnteredScene>(&mut world, &registry);
 

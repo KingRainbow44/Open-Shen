@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
 use crate::recording::Received;
 
-/// Pushes on a timer or a ping; their count depends on how long the run took, not on the build.
+/// Pushes on a timer or a ping. Their count depends on how long the run took, not on the build.
 const NOISY_KINDS: [&str; 6] = [
     "PingRsp",
     "PlayerTimeNotify",
@@ -39,14 +39,13 @@ pub(crate) struct Rules {
 }
 
 impl IgnoreRule {
-    /// `Kind.path.to.field`; a bare kind ignores the whole body, so only its order counts.
+    /// `Kind.path.to.field`.
+    ///
+    /// A bare kind ignores the whole body, so only its order counts.
     pub fn parse(text: &str) -> Self {
         let mut segments = text.split('.').map(str::to_owned);
         let kind = segments.next().unwrap_or_default();
-        Self {
-            kind,
-            path: segments.collect(),
-        }
+        Self { kind, path: segments.collect() }
     }
 
     fn covers(&self, kind: &str, path: &[String]) -> bool {
@@ -66,8 +65,10 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
         .ignore
         .extend(REPLAY_IGNORES.iter().map(|rule| IgnoreRule::parse(rule)));
     let rules = &rules;
+
     let golden = watched(golden, rules);
     let replies = watched(replies, rules);
+
     // Replies past the golden's end only show the replay ran its settle time.
     for (index, expected) in golden.iter().enumerate() {
         let got = replies
@@ -98,6 +99,7 @@ pub(crate) fn compare(golden: &[Received], replies: &[Received], rules: &Rules) 
             return Verdict::Diff(format!("{kind} #{occurrence} {difference}"));
         }
     }
+
     Verdict::Same
 }
 
@@ -144,44 +146,63 @@ impl Walk<'_> {
         {
             return None;
         }
+
         match (expected, got) {
             (Json::Object(expected), Json::Object(got)) => {
-                let keys = expected
-                    .keys()
-                    .chain(got.keys().filter(|key| !expected.contains_key(*key)));
-                for key in keys {
-                    if is_volatile(key) {
-                        continue;
-                    }
-                    path.push(key.clone());
-                    let found = match (expected.get(key), got.get(key)) {
-                        (Some(expected), Some(got)) => self.first_difference(path, expected, got),
-                        (expected, got) => self.missing(path, expected, got),
-                    };
-                    path.pop();
-                    if found.is_some() {
-                        return found;
-                    }
-                }
-                None
+                self.object_difference(path, expected, got)
             }
-            (Json::Array(expected), Json::Array(got)) => {
-                for index in 0..expected.len().max(got.len()) {
-                    path.push(index.to_string());
-                    let found = match (expected.get(index), got.get(index)) {
-                        (Some(expected), Some(got)) => self.first_difference(path, expected, got),
-                        (expected, got) => self.missing(path, expected, got),
-                    };
-                    path.pop();
-                    if found.is_some() {
-                        return found;
-                    }
-                }
-                None
-            }
+            (Json::Array(expected), Json::Array(got)) => self.array_difference(path, expected, got),
             _ if expected == got => None,
             _ => Some(describe(path, Some(expected), Some(got))),
         }
+    }
+
+    fn object_difference(
+        &self,
+        path: &mut Vec<String>,
+        expected: &Map<String, Json>,
+        got: &Map<String, Json>,
+    ) -> Option<String> {
+        let keys = expected
+            .keys()
+            .chain(got.keys().filter(|key| !expected.contains_key(*key)));
+        for key in keys {
+            if is_volatile(key) {
+                continue;
+            }
+            path.push(key.clone());
+            let found = match (expected.get(key), got.get(key)) {
+                (Some(expected), Some(got)) => self.first_difference(path, expected, got),
+                (expected, got) => self.missing(path, expected, got),
+            };
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+
+        None
+    }
+
+    fn array_difference(
+        &self,
+        path: &mut Vec<String>,
+        expected: &[Json],
+        got: &[Json],
+    ) -> Option<String> {
+        for index in 0..expected.len().max(got.len()) {
+            path.push(index.to_string());
+            let found = match (expected.get(index), got.get(index)) {
+                (Some(expected), Some(got)) => self.first_difference(path, expected, got),
+                (expected, got) => self.missing(path, expected, got),
+            };
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+
+        None
     }
 
     fn missing(
@@ -198,6 +219,7 @@ impl Walk<'_> {
         {
             return None;
         }
+
         Some(describe(path, expected, got))
     }
 }
@@ -228,11 +250,7 @@ mod tests {
     use super::*;
 
     fn reply(kind: &str, body: Json) -> Received {
-        Received {
-            at_ms: 0,
-            kind: kind.into(),
-            body,
-        }
+        Received { at_ms: 0, kind: kind.into(), body }
     }
 
     fn rules(watch: &[&str], ignore: &[&str]) -> Rules {

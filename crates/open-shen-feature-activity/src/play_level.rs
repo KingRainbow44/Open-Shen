@@ -1,4 +1,6 @@
-//! Post-3.4 activity play levels as their watchers read them; the ranked match plays report.
+//! Post-3.4 activity play levels as their watchers read them.
+//!
+//! Includes the ranked match plays report.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -39,14 +41,16 @@ const KINDS: [(WatcherTriggerType, Meets); 6] = [
     ),
 ];
 
-/// Built on assumed readings (061): each finish a kind's check passes adds one.
+/// Built on assumed readings: each finish a kind's check passes adds one.
 pub fn play_level_finished(world: &mut World, player: Entity, finish: &PlayLevelFinish) {
     for (kind, meets) in KINDS {
         watcher::report_with(world, player, kind, &(finish, meets), finished_level);
     }
 }
 
-/// A settled gallery a ranked match level names reports that level; any other gallery is skipped.
+/// A settled gallery a ranked match level names reports that level.
+///
+/// Any other gallery is skipped.
 pub fn ranked_match_settled(
     world: &mut World,
     player: Entity,
@@ -68,6 +72,7 @@ pub fn ranked_match_settled(
         elapsed_secs,
         ..PlayLevelFinish::default()
     };
+
     play_level_finished(world, player, &finish);
 }
 
@@ -130,7 +135,9 @@ enum Comparison {
     AtLeast,
 }
 
-/// The data holds only `==` and `>=`; any other term, or an unknown field, never holds.
+/// The data holds only `==` and `>=`.
+///
+/// Any other term, or an unknown field, never holds.
 fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> bool {
     let split = match term.split_once(">=") {
         Some(sides) => Some((sides, Comparison::AtLeast)),
@@ -138,9 +145,11 @@ fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> b
             .split_once("==")
             .map(|sides| (sides, Comparison::Equal)),
     };
+
     let Some(((field, value), comparison)) = split else {
         return false;
     };
+
     let (Some(actual), Some(wanted)) = (field_value(finish, field.trim()), operand(config, value))
     else {
         return false;
@@ -218,10 +227,8 @@ mod tests {
             score: 6000,
             ..finish_of("DigV2", 5)
         };
-        let won = PlayLevelFinish {
-            succeeded: true,
-            ..lost.clone()
-        };
+
+        let won = PlayLevelFinish { succeeded: true, ..lost.clone() };
 
         assert!(meets_cond(&cond("", ""), &lost));
         assert!(!meets_cond(&cond("IS_SUCC==1&&SCORE>=5000", ""), &lost));
@@ -231,14 +238,8 @@ mod tests {
 
     #[test]
     fn a_param_reference_reads_the_rows_param_counted_from_one() {
-        let finish = PlayLevelFinish {
-            score: 5000,
-            ..finish_of("DigV2", 5)
-        };
-        let short = PlayLevelFinish {
-            score: 4999,
-            ..finish.clone()
-        };
+        let finish = PlayLevelFinish { score: 5000, ..finish_of("DigV2", 5) };
+        let short = PlayLevelFinish { score: 4999, ..finish.clone() };
 
         assert!(meets_cond(&cond("SCORE>={param4}", "5000"), &finish));
         assert!(!meets_cond(&cond("SCORE>={param4}", "5000"), &short));
@@ -316,6 +317,7 @@ mod tests {
             hit_point: 6,
             ..finish_of("Party", 2)
         };
+
         play_level_finished(&mut harness.world, player, &finish);
         harness.settle();
 
@@ -337,6 +339,7 @@ mod tests {
             finished,
             &config(kind, ["TeyvatRescue", "301", "", ""]),
         );
+
         let kind = WatcherTriggerType::ActivityPlayLevelSucc;
         watcher::add(
             &mut harness.world,
@@ -345,10 +348,7 @@ mod tests {
             &config(kind, ["TeyvatRescue", "301", "", ""]),
         );
 
-        let lost = PlayLevelFinish {
-            succeeded: false,
-            ..finish_of("TeyvatRescue", 301)
-        };
+        let lost = PlayLevelFinish { succeeded: false, ..finish_of("TeyvatRescue", 301) };
         play_level_finished(&mut harness.world, player, &lost);
         harness.settle();
 
@@ -357,10 +357,7 @@ mod tests {
     }
 
     fn ranked_match_harness() -> Harness {
-        let level = |level_id, gallery_id| RankedMatchLevelRow {
-            level_id,
-            gallery_id,
-        };
+        let level = |level_id, gallery_id| RankedMatchLevelRow { level_id, gallery_id };
         let shooting = vec![level(1, 90_401), level(2, 90_402)];
         let puzzle = vec![level(6, 90_606)];
 

@@ -23,6 +23,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetAranaraCollectableCountByTypeAndState",
         get_aranara_count,
     )?;
+
     bind(
         lua,
         lib,
@@ -31,7 +32,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `findCity(city_id)`; `scene_id` only reaches its log line.
+/// The owner's level of the city.
+///
+/// `scene_id` is only named in the error.
 fn get_host_city_level(
     cx: &mut ScriptCx,
     (scene_id, city_id): (u32, u32),
@@ -42,6 +45,7 @@ fn get_host_city_level(
             name: "city_id",
             message: format!("the owner has no city {city_id} (scene {scene_id})"),
         })?;
+
     Ok(level.into())
 }
 
@@ -61,10 +65,13 @@ fn get_aranara_count(
         Some(state),
     );
     let owner = scene_owner(cx)?;
+
     Ok(aranara::count(cx.world, owner, collection_type, state).into())
 }
 
-/// Official `getActiveGroup` takes the id as given, so 0 is no group.
+/// Collects every collectable aranara of the type, then raises the event on the group.
+///
+/// A group id of 0 is no group.
 fn receive_all_aranara(
     cx: &mut ScriptCx,
     (group_id, collection_type): (u32, u32),
@@ -86,16 +93,18 @@ fn receive_all_aranara(
         uid: cx.frame.uid,
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(
         EventType::AranaraCollectionCollected,
         GroupTarget::Group(group),
         evt,
     );
     raise(cx.world, event);
+
     Ok(0)
 }
 
-/// Official logs an unknown type (here: no rows) or a state past `FINISHED`, and carries on.
+/// Logs an unknown type (no rows) or a state past `FINISHED`, then carries on.
 fn warn_invalid_aranara(cx: &ScriptCx, name: &str, collection_type: u32, state: Option<u32>) {
     let rows = &cx
         .world
@@ -121,7 +130,7 @@ fn warn_invalid_aranara(cx: &ScriptCx, name: &str, collection_type: u32, state: 
     }
 }
 
-/// Official `Scene::getOwnPlayer`, `Group::getOwnerPlayer` too.
+/// The scene's owner, who also owns its groups.
 pub(crate) fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
@@ -147,10 +156,7 @@ mod tests {
             "Record(context, ScriptLib.GetHostCityLevel(context, 3, 1))
              Record(context, ScriptLib.GetHostCityLevel(context, 3, 2))",
         );
-        let record = CityRecord {
-            level: 4,
-            crystals: 0,
-        };
+        let record = CityRecord { level: 4, crystals: 0 };
         let owner = harness.owner();
         let cities = Cities(BTreeMap::from([(CityId(1), record)]));
         harness.world.entity_mut(owner).insert(cities);
@@ -164,10 +170,7 @@ mod tests {
             "Record(context, ScriptLib.GetOfferingLevel(context, 1))
              Record(context, ScriptLib.GetOfferingLevel(context, 2))",
         );
-        let record = OfferingRecord {
-            level: 3,
-            ..OfferingRecord::default()
-        };
+        let record = OfferingRecord { level: 3, ..OfferingRecord::default() };
         let owner = harness.owner();
         let offerings = Offerings(BTreeMap::from([(1, record)]));
         harness.world.entity_mut(owner).insert(offerings);

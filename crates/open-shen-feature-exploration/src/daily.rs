@@ -1,21 +1,24 @@
-//! Day and week boundaries on 054's daily reset clock.
+//! Day and week boundaries on the daily reset clock.
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_types::UnixMillis;
 
-/// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
+/// The next Monday at the reset hour, local time.
 pub(crate) fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
+
     rules.timezone.day_start(monday + 7, reset)
 }
 
-/// A week turned since `last`; a `last` in a later week (a rewound clock) holds through it.
+/// Whether a week turned since `last`.
+///
+/// A `last` in a later week (a rewound clock) holds until that week has passed.
 pub(crate) fn new_week(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
     next_week_start(last, rules) <= now
 }
 
-/// Official `getTimeDay`: local days since the epoch, each starting `start` seconds in.
+/// Local days since the epoch, each starting `start` seconds in.
 pub(crate) fn day_of(at_secs: u32, start: u32, rules: DailyRules) -> i64 {
     let at = UnixMillis(u64::from(at_secs) * 1000);
     rules.timezone.local_day(at, i64::from(start) * 1000)
@@ -41,7 +44,6 @@ mod tests {
     fn a_day_starts_at_its_start_time_in_local_time() {
         let reset = (MONDAY_RESET.0 / 1000) as u32;
         let start = 4 * 3600;
-
         assert_eq!(
             day_of(reset, start, rules()),
             day_of(reset - 1, start, rules()) + 1
@@ -56,7 +58,6 @@ mod tests {
     fn the_next_week_starts_on_monday_at_the_reset_hour() {
         let friday = UnixMillis(MONDAY_RESET.0 - 3 * DAY_MS);
         let sunday_night = UnixMillis(MONDAY_RESET.0 - 1);
-
         assert_eq!(next_week_start(friday, rules()), MONDAY_RESET);
         assert_eq!(next_week_start(sunday_night, rules()), MONDAY_RESET);
     }
@@ -64,7 +65,6 @@ mod tests {
     #[test]
     fn monday_at_the_reset_hour_starts_the_week_after() {
         let next = UnixMillis(MONDAY_RESET.0 + 7 * DAY_MS);
-
         assert_eq!(next_week_start(MONDAY_RESET, rules()), next);
     }
 

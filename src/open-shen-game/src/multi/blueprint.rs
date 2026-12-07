@@ -45,11 +45,7 @@ async fn send(
     request: &BlueprintRequest,
 ) -> Result<BlueprintReply, Retcode> {
     match request {
-        BlueprintRequest::Publish {
-            placement,
-            arrangement,
-            ..
-        } => {
+        BlueprintRequest::Publish { placement, arrangement, .. } => {
             let request = PublishBlueprintReq {
                 uid: uid.0,
                 module_id: placement.module.0,
@@ -58,13 +54,12 @@ async fn send(
                 arrangement: arrangement.clone(),
                 ..PublishBlueprintReq::default()
             };
+
             let published = calls
                 .request_region(uid, &multi::BLUEPRINT_PUBLISH, &request)
                 .await;
             let rsp = answered(published, |rsp| rsp.retcode)?;
-            Ok(BlueprintReply::Published {
-                share_code: rsp.share_code,
-            })
+            Ok(BlueprintReply::Published { share_code: rsp.share_code })
         }
         BlueprintRequest::Lookup { share_code, .. } => {
             let request = LookupBlueprintReq {
@@ -72,6 +67,7 @@ async fn send(
                 share_code: share_code.clone(),
                 ..LookupBlueprintReq::default()
             };
+
             let looked = calls
                 .request_region(uid, &multi::BLUEPRINT_LOOKUP, &request)
                 .await;
@@ -80,6 +76,7 @@ async fn send(
                 warn!("blueprint {share_code} found without its record");
                 return Err(Retcode::FAIL);
             };
+
             Ok(BlueprintReply::Found(Found {
                 owner: Uid(record.owner_uid),
                 placement: Placement {
@@ -91,9 +88,7 @@ async fn send(
                 arrangement: record.arrangement,
             }))
         }
-        BlueprintRequest::SetCopy {
-            share_code, copy, ..
-        } => {
+        BlueprintRequest::SetCopy { share_code, copy, .. } => {
             let request = UpdateBlueprintReq {
                 uid: uid.0,
                 share_code: share_code.clone(),
@@ -119,7 +114,7 @@ async fn send(
     }
 }
 
-/// A transport failure answers `FAIL`; multi's own refusal keeps its retcode.
+/// A transport failure answers `FAIL`, and multi's own refusal keeps its retcode.
 fn answered<R>(reply: Result<R, String>, retcode: impl FnOnce(&R) -> i32) -> Result<R, Retcode> {
     let rsp = reply.map_err(|error| {
         warn!("blueprint index unreachable: {error}");

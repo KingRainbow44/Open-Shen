@@ -81,10 +81,7 @@ fn start(
 
 async fn until_served(client: &Broker) {
     let route = client.route(&dbgate::PLAYER_UID);
-    let probe = GetPlayerUidReq {
-        account_id: 1,
-        ..GetPlayerUidReq::default()
-    };
+    let probe = GetPlayerUidReq { account_id: 1, ..GetPlayerUidReq::default() };
     loop {
         match client.request(&route, &probe, &Context::default()).await {
             Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
@@ -93,7 +90,9 @@ async fn until_served(client: &Broker) {
     }
 }
 
-/// Sends `req` once `rpc` is subscribed; `until_served` only waits for the first subject.
+/// Sends `req` once `rpc` is subscribed.
+///
+/// `until_served` only waits for the first subject.
 async fn once_served<Q: Message, R: Message>(
     client: &Broker,
     rpc: &Rpc<Q, R>,
@@ -128,7 +127,9 @@ async fn stored_block_ids(db: &TempDb) -> Vec<u32> {
         .collect()
 }
 
-/// A commit of a player never saved, keeping `ids`; the blocks the store holds besides go.
+/// A commit of a player never saved, keeping `ids`.
+///
+/// The blocks the store holds besides go.
 fn import_commit(ids: &[u32]) -> ImportPlayerReq {
     let blob = SealedBlob::seal(BlobKind::Player, b"imported").unwrap();
     ImportPlayerReq {
@@ -166,10 +167,7 @@ async fn save_blocks(client: &Broker, ids: impl IntoIterator<Item = u32>) {
 /// `block.load` is subscribed after `player.save`, so an instance paging it serves saves too.
 async fn until_both_instances_serve(client: &Broker) {
     let route = client.route(&dbgate::BLOCK_LOAD);
-    let req = LoadBlocksReq {
-        uid: 100_000_000,
-        ..LoadBlocksReq::default()
-    };
+    let req = LoadBlocksReq { uid: 100_000_000, ..LoadBlocksReq::default() };
     let mut page_sizes = HashSet::new();
     while page_sizes.len() < 2 {
         let page = client.request(&route, &req, &Context::default()).await;
@@ -204,10 +202,7 @@ async fn an_undecodable_request_is_answered_with_bad_request() {
     let result = once_served(&client, &FIND_WITH_BYTES, &garbage).await;
     assert!(matches!(
         result,
-        Err(BrokerError::Remote {
-            status: FailStatus::BadRequest,
-            ..
-        })
+        Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
     ));
     shutdown.cancel();
     served.await.unwrap().unwrap();
@@ -221,19 +216,13 @@ async fn a_uid_exists_from_its_allocation_before_any_save() {
         broker(&bus, ServiceKind::Gate, 1),
         broker(&bus, ServiceKind::Multi, 1),
     );
-    let account = GetPlayerUidReq {
-        account_id: 1,
-        ..GetPlayerUidReq::default()
-    };
+    let account = GetPlayerUidReq { account_id: 1, ..GetPlayerUidReq::default() };
     let uid = once_served(&gate, &dbgate::PLAYER_UID, &account)
         .await
         .unwrap()
         .uid;
 
-    let ask = |uid| UidReq {
-        uid,
-        ..UidReq::default()
-    };
+    let ask = |uid| UidReq { uid, ..UidReq::default() };
     let found = once_served(&multi, &dbgate::PLAYER_EXISTS, &ask(uid)).await;
     let found = found.unwrap();
     assert_eq!(
@@ -245,10 +234,7 @@ async fn a_uid_exists_from_its_allocation_before_any_save() {
     let refused = once_served(&gate, &dbgate::PLAYER_EXISTS, &ask(uid)).await;
     assert!(matches!(
         refused,
-        Err(BrokerError::Remote {
-            status: FailStatus::BadRequest,
-            ..
-        })
+        Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
     ));
 
     shutdown.cancel();
@@ -287,10 +273,7 @@ async fn two_dbgate_instances_split_requests_and_never_regress_a_save() {
         }
     }
 
-    let load = LoadPlayerReq {
-        uid: 100_000_000,
-        ..LoadPlayerReq::default()
-    };
+    let load = LoadPlayerReq { uid: 100_000_000, ..LoadPlayerReq::default() };
     let loaded = client
         .request(
             &client.route(&dbgate::PLAYER_LOAD),
@@ -477,10 +460,7 @@ async fn an_import_page_writes_its_blocks_only_once_node_grants_the_hold() {
                 [1, 2],
                 "written before the hold"
             );
-            let reply = HoldLoginsRsp {
-                retcode: hold.0,
-                ..HoldLoginsRsp::default()
-            };
+            let reply = HoldLoginsRsp { retcode: hold.0, ..HoldLoginsRsp::default() };
             request.reply(&reply).await.unwrap();
         };
         let (reply, ()) = tokio::join!(page, answered);
@@ -531,10 +511,7 @@ async fn an_import_commit_without_a_node_is_unavailable_and_deletes_nothing() {
     let reply = once_served(&admin, &dbgate::PLAYER_IMPORT_COMMIT, &import_commit(&[])).await;
     assert!(matches!(
         reply,
-        Err(BrokerError::Remote {
-            status: FailStatus::Unavailable,
-            ..
-        })
+        Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
     ));
     assert_eq!(stored_block_ids(&db).await, [1]);
     shutdown.cancel();
@@ -559,10 +536,7 @@ async fn an_import_step_gives_up_on_a_slow_node_before_the_caller_times_out() {
     assert!(
         matches!(
             reply,
-            Err(BrokerError::Remote {
-                status: FailStatus::Unavailable,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
         ),
         "{reply:?}"
     );

@@ -1,4 +1,6 @@
-//! Official `SummerTimeActivity`'s float signals and sprint boat races; stages are not built.
+//! Summer time float signals and sprint boat races.
+//!
+//! Stages are not built.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,14 +35,16 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::SummerTime)
 };
 
-/// Official `SUMMER_TIME_SPRINT_BOAT_TIME` and `_GATHER_POINT` challenge marks.
+/// The `SUMMER_TIME_SPRINT_BOAT_TIME` and `_GATHER_POINT` challenge marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SprintBoatMarkKind {
     Time,
     GatherPoint,
 }
 
-/// Official `LuaMarkedChallengeEvent` of a sprint boat mark; `value` is seconds left or gathered.
+/// The marked challenge event of a sprint boat mark.
+///
+/// `value` is seconds left or gathered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SprintBoatMark {
     pub group_id: GroupId,
@@ -50,11 +54,12 @@ pub struct SprintBoatMark {
     pub success: bool,
 }
 
-/// Official `onMarkedChallengeEvent` on the world owner's opening summer time.
+/// The marked challenge event on the world owner's opening summer time.
 pub fn sprint_boat_marked(world: &mut World, player: Entity, mark: &SprintBoatMark) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::SummerTime) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let race = tables
@@ -73,49 +78,58 @@ pub fn sprint_boat_marked(world: &mut World, player: Entity, mark: &SprintBoatMa
     if mark.kind == SprintBoatMarkKind::GatherPoint {
         boat.gather_points = mark.value;
         boat.gather_limit = mark.limit;
+
         return write_detail(world, player, activity, &saved);
     }
 
     if mark.success {
         boat.is_touched = true;
         boat.left_time_s = mark.value;
+
         let time_points = mark.value.saturating_mul(race.time_factor);
         let gather_points = boat.gather_points.saturating_mul(race.gold_factor);
         boat.new_score = time_points.saturating_add(gather_points);
+
         let reached = (mark.group_id, boat.new_score);
         let kind = WatcherTriggerType::GroupSummerTimeSprintBoatReachPoints;
         watcher::report_with(world, player, kind, &reached, reach_points_step);
     }
-    // Official's settle notify: 7.2 has none, so only the best score and the info remain.
+
+    // 7.2 has no settle notify, so only the best score and the info remain.
     boat.best_score = boat.best_score.max(boat.new_score);
     write_detail(world, player, activity, &saved);
     send_info(world, player, activity);
 }
 
-/// Official `GroupSummerTimeSprintBoatReachPointsWatcher`: `param[0]` the group, progress raised.
+/// `param[0]` the group, progress raised.
 fn reach_points_step(config: &WatcherConfig, &(group, points): &(GroupId, u32)) -> Option<Step> {
     (config.param(0) == Some(group.0)).then_some(Step::Max(points))
 }
 
-/// Official `rewriteRaceConfig`: the first medal watcher's `param[0]`.
+/// The first medal watcher's `param[0]`.
 fn race_group(tables: &ActivityTables, race: &SummerTimeRaceRow) -> Option<GroupId> {
     let watcher = tables.watchers.get(*race.medal_watcher.first()?)?;
     let group = watcher.trigger_config.params[0].parse().ok()?;
+
     Some(GroupId(group))
 }
 
-/// Official `rewriteRaceConfig`: the race cond's first `DAYS_GREAT_EQUAL` param, else 0.
+/// The race cond's first `DAYS_GREAT_EQUAL` param, else 0.
 fn race_open_day(tables: &ActivityTables, race: &SummerTimeRaceRow) -> u32 {
     let days = TypeName::Known(NewActivityCondType::DaysGreatEqual);
     let Some(cond) = tables.conds.get(race.activity_cond_id) else {
         return 0;
     };
+
     let item = cond.items.iter().find(|item| item.cond_type == days);
     let day = item.and_then(|item| item.param(0));
+
     day.and_then(|day| u32::try_from(day).ok()).unwrap_or(0)
 }
 
-/// Official `toClient`'s sprint boat records and content close; stages, signals and coins are not.
+/// The sprint boat records and content close.
+///
+/// Stages, signals and coins are not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<SummerTimeDetailBin>(world, player, activity)?;
@@ -130,6 +144,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             .cloned()
             .unwrap_or_default();
         let open_day = race_open_day(tables, race);
+
         SummerTimeSprintBoatRecord {
             group_id: race_group(tables, race).map_or(0, |group| group.0),
             watcher_id_list: race.medal_watcher.clone(),
@@ -139,8 +154,9 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..SummerTimeSprintBoatRecord::default()
         }
     };
+
     let record_list = tables.summer_time_races.iter().map(record_of).collect();
-    // Official `findSummerTimePreviewData` takes the table's first row.
+    // The preview data takes the table's first row.
     let preview = tables.summer_time_previews.iter().next();
     let close_day = preview.map(|preview| preview.content_duration);
     let content_close_time =
@@ -157,18 +173,19 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Why official `unlockFloatSignal` answers -1.
+/// Why unlocking a float signal answers -1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FloatSignalRefusal {
     /// No summer time is opening, or its content is closed.
     Closed,
     NoSignal,
-    /// The signal has no `relative_order`; only official 3.4's data carries one.
+    /// The signal has no `relative_order`, which only the 3.4 data carries.
     NoOrder,
 }
 
-/// Official `unlockFloatSignal` on the group owner's opening summer time; the two notifies it
-/// sends have no 7.2 command, so the next signal is only stored.
+/// Unlocks a float signal on the group owner's opening summer time.
+///
+/// The two notifies it sends have no 7.2 command, so the next signal is only stored.
 pub fn unlock_float_signal(
     world: &mut World,
     owner: Entity,
@@ -183,6 +200,7 @@ pub fn unlock_float_signal(
     if record.is_none_or(|record| record.content_closed) {
         return Err(FloatSignalRefusal::Closed);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let signals = &data.activity().summer_time_float_signals;
     let signal = signals
@@ -199,9 +217,11 @@ pub fn unlock_float_signal(
     if !state.unlock(&zones, signal.id) {
         return Ok(());
     }
+
     let Some(earlier) = zones.earlier(signal.mist_zone_id, signal.relative_order) else {
         return Err(FloatSignalRefusal::NoOrder);
     };
+
     state.disabled.extend(earlier);
     if state.disabled.len() == signals.len() {
         state.last = 0;
@@ -209,6 +229,7 @@ pub fn unlock_float_signal(
     } else {
         state.next = zones.next(signal.mist_zone_id, signal.relative_order);
     }
+
     debug!(
         "summer time {activity:?}: signal {} unlocked, next {}",
         signal.id, state.next
@@ -216,10 +237,11 @@ pub fn unlock_float_signal(
 
     state.write_bin(&mut saved);
     write_detail(world, owner, activity, &saved);
+
     Ok(())
 }
 
-/// Official `SummerTimeActivity`'s signal state.
+/// The signal state.
 struct FloatSignals {
     disabled: BTreeSet<u32>,
     unlocked_zones: BTreeSet<u32>,
@@ -249,6 +271,7 @@ impl FloatSignals {
         let Some(&(zone, anchor)) = zones.signals.get(&signal) else {
             return false;
         };
+
         if !self.disabled.contains(&signal) {
             if anchor {
                 self.disabled.extend(zones.signals_of(zone));
@@ -265,11 +288,12 @@ impl FloatSignals {
         }
 
         self.last = signal;
+
         true
     }
 }
 
-/// Official `mist_zone_signal_order_map` and each signal's zone and anchor flag.
+/// Each signal's zone, order and anchor flag.
 struct MistZones {
     /// Zone, then `relative_order`, to signal id.
     order: BTreeMap<u32, BTreeMap<u32, u32>>,
@@ -278,16 +302,14 @@ struct MistZones {
 
 impl MistZones {
     fn new(rows: &Table<SummerTimeFloatSignalRow>) -> Self {
-        let mut zones = Self {
-            order: BTreeMap::new(),
-            signals: BTreeMap::new(),
-        };
+        let mut zones = Self { order: BTreeMap::new(), signals: BTreeMap::new() };
         for row in rows.iter().filter(|row| row.relative_order != 0) {
             let zone = zones.order.entry(row.mist_zone_id).or_default();
             zone.insert(row.relative_order, row.id);
             let place = (row.mist_zone_id, row.is_transfer_anchor);
             zones.signals.insert(row.id, place);
         }
+
         zones
     }
 
@@ -298,27 +320,30 @@ impl MistZones {
             .flat_map(|order| order.values().copied())
     }
 
-    /// The signals official disables before this one; the zone's first stays open beside its
-    /// second, as official's `prev == begin` check leaves it.
+    /// The signals disabled before this one.
+    ///
+    /// The zone's first stays open beside its second.
     fn earlier(&self, zone: u32, relative_order: u32) -> Option<Vec<u32>> {
         let order = self.order.get(&zone)?;
         order.get(&relative_order)?;
         let before: Vec<u32> = order.range(..relative_order).map(|(_, id)| *id).collect();
+
         Some(if before.len() < 2 { Vec::new() } else { before })
     }
 
-    /// Official `findNextFloatSignal`: the zone's next by order, else the next zone's first, else 0.
+    /// The zone's next by order, else the next zone's first, else 0.
     fn next(&self, zone: u32, relative_order: u32) -> u32 {
         let later = self.order.get(&zone).and_then(|order| {
             let mut after = order.range(relative_order + 1..);
             after.next().map(|(_, id)| *id)
         });
         let next_zone = || self.signals_of(zone + 1).next();
+
         later.or_else(next_zone).unwrap_or(0)
     }
 }
 
-/// Official loads its groups by server-only execs; every float signal's group stands in.
+/// Every float signal's group stands in for the server-only group loads.
 fn register_signal_groups(world: &mut World, player: Entity, _: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     for group in signal_groups(data.activity()) {
@@ -332,10 +357,11 @@ fn unregister_signal_groups(world: &mut World, player: Entity, _: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Several signals share a group; each group once, ascending.
+/// The groups of the signals, each once and ascending.
 fn signal_groups(tables: &ActivityTables) -> Vec<GroupId> {
     let signals = tables.summer_time_float_signals.iter();
     let groups: BTreeSet<GroupId> = signals.map(|signal| signal.group_id).collect();
+
     groups.into_iter().collect()
 }
 
@@ -347,13 +373,7 @@ mod tests {
     use crate::testing::*;
 
     fn mark(harness: &mut Harness, group_id: GroupId, kind: SprintBoatMarkKind, value: u32) {
-        let mark = SprintBoatMark {
-            group_id,
-            kind,
-            value,
-            limit: 20,
-            success: true,
-        };
+        let mark = SprintBoatMark { group_id, kind, value, limit: 20, success: true };
         let player = harness.player;
         sprint_boat_marked(&mut harness.world, player, &mark);
         harness.settle();
@@ -368,6 +388,7 @@ mod tests {
         let activity = ActivityId(SUMMER_TIME);
         let saved = read_detail::<SummerTimeDetailBin>(&harness.world, harness.player, activity);
         let boats = saved.unwrap().sprint_boats;
+
         boats
             .into_iter()
             .map(|(race, boat)| (race, boat.is_touched, boat.best_score))
@@ -473,6 +494,7 @@ mod tests {
             Some(Detail::SummerTimeInfo(info)) => (info.content_close_time, info.is_content_closed),
             other => panic!("no summer time detail: {other:?}"),
         };
+
         let open = closes(&harness);
 
         let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
@@ -491,6 +513,7 @@ mod tests {
         let group = SIGNAL_GROUPS[(id as usize + 1) % 2];
         let config = ConfigId(id * 1000 + 70_001);
         let player = harness.player;
+
         unlock_float_signal(&mut harness.world, player, group, config)
     }
 
@@ -499,6 +522,7 @@ mod tests {
         let activity = ActivityId(SUMMER_TIME);
         let saved = read_detail::<SummerTimeDetailBin>(&harness.world, harness.player, activity);
         let saved = saved.unwrap_or_default();
+
         (
             saved.disabled_float_signals,
             saved.unlocked_mist_zones,
@@ -537,9 +561,13 @@ mod tests {
         let mut harness = Harness::open(SUMMER_TIME);
 
         unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
+
         let zone_one = signal_state(&harness);
+
         unlock(&mut harness, 6).unwrap();
+
         let zone_two = signal_state(&harness);
+
         unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
         harness.relog();
 
@@ -554,7 +582,9 @@ mod tests {
 
         unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
         unlock(&mut harness, 5).unwrap();
+
         let before = signal_state(&harness);
+
         assert_eq!(unlock(&mut harness, 2), Ok(()));
         assert_eq!(signal_state(&harness), before);
         unlock(&mut harness, 6).unwrap();
@@ -589,12 +619,10 @@ mod tests {
         let mut pack = test_pack();
         let mut tables = activity_tables();
         let rows = tables.summer_time_float_signals.iter().cloned();
-        let rows = rows.map(|row| SummerTimeFloatSignalRow {
-            relative_order: 0,
-            ..row
-        });
+        let rows = rows.map(|row| SummerTimeFloatSignalRow { relative_order: 0, ..row });
         tables.summer_time_float_signals = Table::from_rows("signals", rows.collect()).unwrap();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(SUMMER_TIME, pack);
 
         assert_eq!(unlock(&mut harness, 3), Err(FloatSignalRefusal::NoOrder));

@@ -2471,7 +2471,7 @@ Unit tests:
 - `an_invite_duel_is_active_as_pvp`
 - `a_failed_invite_duel_drops_the_creating_link`
 - `inviting_a_guest_notifies_the_guest_and_keeps_the_invite_on_the_host`
-- `an_invite_refuses_self_a_stranger_and_closed_open_states_in_official_order`
+- `an_invite_refuses_by_host_state_then_self_then_stranger_then_guest_state`
 - `a_guest_without_a_valid_deck_is_refused_with_the_target_retcode`
 - `a_host_without_a_valid_deck_is_refused_before_the_guest_is_looked_up`
 - `a_host_visiting_another_world_reaches_no_guest`

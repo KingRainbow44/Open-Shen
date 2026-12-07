@@ -5,7 +5,7 @@ use tracing::debug;
 use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
-/// Official `AbilityDebugMixin`: a log line on add and on remove.
+/// A log line on add and on remove.
 pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(added),

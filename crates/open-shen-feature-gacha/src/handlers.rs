@@ -19,14 +19,14 @@ use crate::roll::{GuaranteeRule, Wish};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaType, PityKey, Rarity};
 
-/// The only two `gacha_times` official accepts.
+/// The only two `gacha_times` the client sends.
 pub(crate) const SINGLE_PULL: u32 = 1;
 pub(crate) const TEN_PULL: u32 = 10;
 
-/// Official `OPEN_STATE_GACHA`; the 7.2 pack opens it with quest 2010001.
+/// The 7.2 pack opens it with quest 2010001.
 pub(crate) const OPEN_STATE_GACHA: OpenStateId = OpenStateId(31);
 
-/// Official asks this before anything else in every gacha request.
+/// Asked before anything else in every gacha request.
 pub(crate) fn is_locked(world: &World, player: Entity) -> bool {
     !basic::is_open(world, player, OPEN_STATE_GACHA)
 }
@@ -44,10 +44,13 @@ pub(crate) fn open_for<'a>(
         BannerCond::PlayerLevelAtLeast(at_least) => level >= at_least,
         BannerCond::QuestFinished(quest) => is_quest_finished(world, player, quest),
     };
+
     set.open_at(windows, now, &holds)
 }
 
-/// The open banner a request names; `GACHA_INAVAILABLE` when nothing is open at all.
+/// The open banner a request names.
+///
+/// `GACHA_INAVAILABLE` when nothing is open at all.
 pub(crate) fn find_open<'a>(
     world: &World,
     player: Entity,
@@ -92,12 +95,14 @@ pub(crate) fn record_for(
             .find(|open| open.gacha_type() == GachaType::ActivityAvatar),
         _ => Some(banner),
     };
-    // No 301 open: official rolls on the record as it stands.
+
+    // No 301 open: rolls on the record as it stands.
     if let Some(owner) = owner {
         record.switch_schedule(owner.schedule_id, &owner.rules, owner.wish);
     }
 
     let rules = set.rules_of(record.pity.guarantees.keys().copied());
+
     (record, rules)
 }
 
@@ -110,7 +115,7 @@ pub(crate) fn store_record(
     store(world, player, PityKey::of(banner.gacha_type()), record);
 }
 
-/// Official `getGachaRecord` of a wish-2 banner, which counts its own pulls; `None` for the rest.
+/// The record of a wish-2 banner, which counts its own pulls, `None` for any other banner.
 pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Option<GachaRecord> {
     if banner.gacha_type() != GachaType::SpecialActivityAvatar {
         return None;
@@ -123,6 +128,7 @@ pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Opti
         .cloned()
         .unwrap_or_default();
     record.switch_schedule(banner.schedule_id, &banner.rules, banner.wish);
+
     Some(record)
 }
 
@@ -141,7 +147,7 @@ fn store(world: &mut World, player: Entity, key: PityKey, record: GachaRecord) {
     state.records.insert(key, record);
 }
 
-/// Official `isUnderGeneralRestrict`; a type with no `GachaRestrictConfigData` row is not limited.
+/// A type with no `GachaRestrictConfigData` row is not limited.
 pub(crate) fn check_restrict(
     world: &World,
     banner: &Banner,
@@ -156,9 +162,11 @@ pub(crate) fn check_restrict(
     let Some(row) = tables.restricts.get(banner.gacha_type().code()) else {
         return Ok(());
     };
+
     if counted.schedule_daily.saturating_add(times) > row.general_limit_count {
         return Err(Retcode::GACHA_GENERAL_TIMES_LIMIT);
     }
+
     Ok(())
 }
 
@@ -168,16 +176,17 @@ pub(crate) fn general_restrict(world: &World) -> bool {
         .is_some_and(|rules| rules.general_restrict)
 }
 
-/// Official `getGachaTimesLimit` and `getLeftGachaTimes`: only the beginner's wish has a limit.
+/// Only the beginner's wish has a limit.
 pub(crate) fn times_limit(banner: &Banner, record: &GachaRecord) -> (u32, u32) {
     let Some(newbie) = banner.row.newbie else {
         return (u32::MAX, u32::MAX);
     };
     let limit = newbie.gacha_times_limit;
+
     (limit, limit.saturating_sub(record.pity.total))
 }
 
-/// Official `getGachaCostItem`: a ten-pull costs ten singles, the beginner's wish has its own.
+/// A ten-pull costs ten singles, the beginner's wish has its own.
 pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> ItemCount {
     let row = banner.row;
     let Some(newbie) = row.newbie else {
@@ -195,6 +204,7 @@ pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> Item
         TEN_PULL => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
         _ => (newbie.single_cost_item_id, newbie.single_cost_item_num),
     };
+
     ItemCount { item, count }
 }
 
@@ -253,6 +263,7 @@ fn gacha_info(
         item_parent_type: config.rarity.code(),
         ..GachaUpInfo::default()
     });
+
     let record_url = url(&row.record_url, banner);
     let prob_url = prob_url(&row.prob_url, banner);
     let (limit, left) = times_limit(banner, counted);
@@ -284,6 +295,7 @@ fn gacha_info(
         cur_schedule_daily_gacha_times: counted.schedule_daily,
         ..GachaInfo::default()
     };
+
     if let Some(config) = banner.wish {
         let wish = record.pity.wish;
         info.wish_item_id = wish.map_or(0, |wish| wish.item.0);
@@ -302,10 +314,13 @@ fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaIn
     let counted = own.as_ref().unwrap_or(&record);
     let (_, left) = times_limit(banner, counted);
     let data = &world.resource::<GameData>().0;
+
     (left > 0).then(|| gacha_info(data, banner, &record, counted))
 }
 
-/// Open banners and the general restriction switch; a bare 141 while locked, a bare 1401 with none.
+/// Open banners and the general restriction switch.
+///
+/// A bare 141 while locked, a bare 1401 with none.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -348,7 +363,7 @@ pub(crate) fn on_get_gacha_info(
     }
 }
 
-/// Official `onGachaOpenWishNotify`: the open banner's path is no longer new.
+/// The open banner's path is no longer new.
 pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: GachaOpenWishNotify) {
     if is_locked(world, ctx.player) {
         return debug!("wish path opened while the wish state is locked");
@@ -367,7 +382,7 @@ pub(crate) fn on_gacha_open_wish(world: &mut World, ctx: &HandlerCtx, notify: Ga
     store_record(world, ctx.player, &banner, record);
 }
 
-/// Official `notifyAllData`: whether any open schedule's path is new, unsent while none is open.
+/// Whether any open schedule's path is new, unsent while none is open.
 pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -384,10 +399,7 @@ pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
     let is_new = open
         .iter()
         .any(|banner| record_for(world, player, banner).0.new_wish);
-    let notify = GachaSimpleInfoNotify {
-        is_new,
-        ..GachaSimpleInfoNotify::default()
-    };
+    let notify = GachaSimpleInfoNotify { is_new, ..GachaSimpleInfoNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -412,7 +424,7 @@ pub(crate) fn on_gacha_wish(
     })
 }
 
-/// Official `onGachaWishReq`: a pool item up at the path's rarity, or 0 to clear the path.
+/// A pool item up at the path's rarity, or 0 to clear the path.
 fn set_wish(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -430,6 +442,7 @@ fn set_wish(
         if !banner.pool.iter().any(|row| row.item_id == item) {
             return Err(Retcode::FAIL);
         }
+
         let up = banner
             .up
             .iter()
@@ -438,6 +451,7 @@ fn set_wish(
             return Err(Retcode::GACHA_WISH_INVALID_ITEM);
         }
     }
+
     let (mut record, _) = record_for(world, player, &banner);
     let current = record.pity.wish.map_or(ItemId(0), |wish| wish.item);
     if current == item {
@@ -488,6 +502,7 @@ mod tests {
             gacha_type,
             ..GachaWishReq::default()
         };
+
         on_gacha_wish(&mut harness.world, &ctx, req)
     }
 
@@ -552,11 +567,9 @@ mod tests {
             up5_items: vec![STANDARD_FIVE.0],
             ..BannerOverridesBin::default()
         };
+
         overrides.encode(&mut payload);
-        let rerun = RawBannerEntry {
-            payload,
-            ..entry(SCHEDULE, CHARACTER)
-        };
+        let rerun = RawBannerEntry { payload, ..entry(SCHEDULE, CHARACTER) };
         apply_banner_windows(&mut harness.world, 2, [rerun]);
 
         let rsp = info(&mut harness);
@@ -619,6 +632,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..GetGachaInfoRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert_eq!(harness.random(), before);
     }
@@ -632,8 +646,10 @@ mod tests {
             gacha_schedule_id: schedule,
             ..DoGachaReq::default()
         };
+
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -723,6 +739,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..GachaOpenWishNotify::default()
         };
+
         on_gacha_open_wish(&mut harness.world, &ctx, opened);
         let after = info(&mut harness).gacha_info_list[0].is_new_wish;
 
@@ -741,6 +758,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..GachaWishRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert!(harness.state().records.is_empty());
     }
@@ -763,10 +781,7 @@ mod tests {
         open_path(&mut harness);
         let after = simple_info(&mut harness);
 
-        let notify = |is_new| GachaSimpleInfoNotify {
-            is_new,
-            ..GachaSimpleInfoNotify::default()
-        };
+        let notify = |is_new| GachaSimpleInfoNotify { is_new, ..GachaSimpleInfoNotify::default() };
         assert_eq!(before, [notify(true)]);
         assert_eq!(after, [notify(false)]);
     }
@@ -786,10 +801,7 @@ mod tests {
 
         reload_banners(&mut harness.world, Arc::new(tables_with(|_| {})));
 
-        let notify = GachaSimpleInfoNotify {
-            is_new: true,
-            ..GachaSimpleInfoNotify::default()
-        };
+        let notify = GachaSimpleInfoNotify { is_new: true, ..GachaSimpleInfoNotify::default() };
         assert_eq!(harness.sent_of::<GachaSimpleInfoNotify>(), [notify]);
     }
 

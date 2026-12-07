@@ -16,7 +16,7 @@ use super::grant::ObtainedItem;
 use super::stacks::{ItemStacks, Stack};
 use super::{ActionReason, BagLimits, ItemClass, classify};
 
-/// Which bag check refused; official sets `is_drop` only for the loose one.
+/// Which bag check refused, where `is_drop` is set only for the loose one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BagCheck {
     Strict,
@@ -37,7 +37,7 @@ enum StoreChange {
     Stack(ItemId),
 }
 
-/// Which stores a bag check found full; official sends both sets in one notify.
+/// Which stores a bag check found full, with both sets going in one notify.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exceeded {
     pub items: BTreeSet<ItemId>,
@@ -66,6 +66,7 @@ pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
             (relic.item_id, reliquary_detail(world, relic)?)
         }
     };
+
     Some(Item {
         item_id: item_id.0,
         guid: guid.0,
@@ -93,6 +94,7 @@ fn weapon_detail(world: &World, entity: Entity, weapon: &Weapon) -> Option<equip
 fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
     let data = world.resource::<GameData>().0.clone();
     data.item().reliquaries.get(relic.item_id)?;
+
     Some(equip::Detail::Reliquary(ReliquaryInfo {
         level: relic.level,
         exp: relic.exp,
@@ -115,10 +117,9 @@ fn stack_item(
             delete_info: super::expire::delete_info(world, player, item_id),
             ..Default::default()
         }),
-        ItemClass::Furniture => item::Detail::Furniture(Furniture {
-            count: stack.count,
-            ..Default::default()
-        }),
+        ItemClass::Furniture => {
+            item::Detail::Furniture(Furniture { count: stack.count, ..Default::default() })
+        }
         _ => return None,
     };
     Some(Item {
@@ -134,10 +135,11 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     let data = world.resource::<GameData>().0.clone();
     let class = classify(&data, item_id)?;
     let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
+
     stack_item(world, player, item_id, stack, class)
 }
 
-/// Official `is_show_gadget_auto_pick_drop_info_notify`: stored items by guid, the rest per id.
+/// Stored items by guid, the rest per id.
 pub fn auto_pick_drop_info(
     world: &World,
     player: Entity,
@@ -160,12 +162,10 @@ pub fn auto_pick_drop_info(
         let item = classify(&data, line.item_id)
             .zip(stored)
             .and_then(|(class, stack)| {
-                let added = Stack {
-                    count: line.count,
-                    ..stack
-                };
+                let added = Stack { count: line.count, ..stack };
                 stack_item(world, player, line.item_id, added, class)
             });
+
         match item {
             Some(item) => item_list.push(item),
             None => {
@@ -185,10 +185,8 @@ pub fn auto_pick_drop_info(
             ..Default::default()
         });
     }
-    GadgetAutoPickDropInfoNotify {
-        item_list,
-        ..Default::default()
-    }
+
+    GadgetAutoPickDropInfoNotify { item_list, ..Default::default() }
 }
 
 /// The item part of the login burst: store limits, the store, then the 7.2 unlock guard's table.
@@ -196,6 +194,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let limits = weight_limit_notify(world.resource::<BagLimits>());
     let store = PlayerStoreNotify {
         item_list: store_items(world, player),
@@ -203,6 +202,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         weight_limit: limits.weight_limit,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), limits);
     send(world, Recipient::Player(uid), store);
     send(
@@ -227,7 +227,7 @@ pub(super) fn send_store_change(world: &mut World, player: Entity, entity: Entit
     send(world, Recipient::Player(uid), change);
 }
 
-/// Official `tryNotifyCheckAddItemExceedLimitNotify`: sent at once, unless the reason hides it.
+/// Sent at once, unless the reason hides it.
 pub(super) fn send_exceed_limit(
     world: &mut World,
     player: Entity,
@@ -238,9 +238,11 @@ pub(super) fn send_exceed_limit(
     if !reason.is_show_check_add_item_exceed_limit_notify || exceeded.is_empty() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let notify = CheckAddItemExceedLimitNotify {
         exceeded_item_list: exceeded.items.iter().map(|item| item.0).collect(),
         exceeded_item_type_list: exceeded.stores.iter().copied().collect(),
@@ -249,6 +251,7 @@ pub(super) fn send_exceed_limit(
         reason: reason.reason_type.0 as u32,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -279,7 +282,9 @@ pub(super) fn queue_stack_deleted(world: &mut World, player: Entity, guid: Guid)
     }
 }
 
-/// No hint for regen and resin purchases; a transform result also joins its id in `item_list`.
+/// No hint for regen and resin purchases.
+///
+/// A transform result also joins its id in `item_list`.
 pub(super) fn queue_hint(
     world: &mut World,
     player: Entity,
@@ -290,6 +295,7 @@ pub(super) fn queue_hint(
     if reason == ActionReasonType::AUTO_RECOVER || reason == ActionReasonType::BUY_RESIN {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let (transformed, kept): (Vec<_>, Vec<_>) = obtained
         .iter()
@@ -298,10 +304,7 @@ pub(super) fn queue_hint(
     let mut item_list: Vec<ItemHint> = kept.into_iter().map(item_hint).collect();
     let mut overflow_transformed_item_list = Vec::new();
     for item in transformed {
-        let hint = ItemHint {
-            is_new: false,
-            ..item_hint(item)
-        };
+        let hint = ItemHint { is_new: false, ..item_hint(item) };
         match item_list
             .iter_mut()
             .find(|kept| kept.item_id == hint.item_id)
@@ -311,6 +314,7 @@ pub(super) fn queue_hint(
         }
         overflow_transformed_item_list.push(hint);
     }
+
     if item_list.is_empty() {
         return;
     }
@@ -322,19 +326,19 @@ pub(super) fn queue_hint(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
     batch.hints.push(hint);
 }
 
-/// Official hints a used-on-gain item only when its row sets `isForceGetHint`.
+/// A used-on-gain item is hinted only when its row sets `isForceGetHint`.
 fn silently_used(data: &ResourcePack, item_id: ItemId) -> bool {
     let forced = data
         .item()
         .materials
         .get(item_id)
         .is_some_and(|row| row.is_force_get_hint);
-
     classify(data, item_id) == Some(ItemClass::UsedOnGain) && !forced
 }
 
@@ -362,7 +366,7 @@ pub(crate) fn flush_store(world: &mut World, batches: &mut QueryState<(Entity, &
     }
 }
 
-/// Sends one player's queued props, store change and hints now, as official `addItemBatch` does.
+/// Sends one player's queued props, store change and hints now.
 pub fn flush_item_notifies(world: &mut World, player: Entity) {
     crate::basic::props::flush_prop_notifies(world, player);
     flush_store_for(world, player);
@@ -372,14 +376,12 @@ fn flush_store_for(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(mut batch) = world.get_mut::<StoreBatch>(player) else {
         return;
     };
-    let StoreBatch {
-        changed,
-        deleted,
-        hints,
-    } = std::mem::take(&mut *batch);
+
+    let StoreBatch { changed, deleted, hints } = std::mem::take(&mut *batch);
 
     let item_list: Vec<Item> = changed
         .into_iter()
@@ -396,6 +398,7 @@ fn flush_store_for(world: &mut World, player: Entity) {
         };
         send(world, Recipient::Player(uid), change);
     }
+
     if !deleted.is_empty() {
         let deleted = StoreItemDelNotify {
             guid_list: deleted.into_iter().map(|guid| guid.0).collect(),
@@ -410,7 +413,7 @@ fn flush_store_for(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllItem` walks the store by guid.
+/// Walks the store by guid.
 fn store_items(world: &World, player: Entity) -> Vec<Item> {
     let mut items: Vec<Item> = world
         .get::<Children>(player)
@@ -425,11 +428,13 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         });
         items.extend(shown);
     }
+
     items.sort_unstable_by_key(|item| item.guid);
+
     items
 }
 
-/// The soft limits, as official `notifyMaxWeight`.
+/// The soft limits.
 fn weight_limit_notify(limits: &BagLimits) -> StoreWeightLimitNotify {
     StoreWeightLimitNotify {
         store_type: StoreType::PACK,
@@ -458,11 +463,12 @@ mod tests {
     const MORA: ItemId = ItemId(202);
     const ADVENTURE_EXP: ItemId = ItemId(102);
 
-    fn grant(harness: &mut Harness, item_id: open_shen_types::ItemId) -> Entity {
+    fn grant(harness: &mut Harness, item_id: ItemId) -> Entity {
         let player = harness.player;
         let report = grant_equipment(&mut harness.world, player, item_id, EquipInit::NEW_WEAPON);
         let guid = report.obtained[0].guid.unwrap();
         harness.sent();
+
         harness.world.resource::<GuidIndex>().get(guid).unwrap()
     }
 
@@ -472,18 +478,9 @@ mod tests {
         let player = harness.player;
         let weapon = grant(&mut harness, DULL_BLADE);
         let lines = [
-            ItemCount {
-                item: ORE,
-                count: 3,
-            },
-            ItemCount {
-                item: MORA,
-                count: 100,
-            },
-            ItemCount {
-                item: MORA,
-                count: 50,
-            },
+            ItemCount { item: ORE, count: 3 },
+            ItemCount { item: MORA, count: 100 },
+            ItemCount { item: MORA, count: 50 },
         ];
         let reason = ActionReasonType::DUNGEON_STATUE_DROP.into();
         let mut obtained = super::super::grant(&mut harness.world, player, &lines, reason).obtained;
@@ -513,6 +510,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         let blade = item_proto(&harness.world, weapon).unwrap();
         let expected = vec![
             counted(ORE, stack_guid, 3),
@@ -531,10 +529,12 @@ mod tests {
         let Some(item::Detail::Equip(equip)) = item.detail else {
             panic!("not equipment: {item:?}");
         };
+
         assert!(equip.is_locked);
         let Some(equip::Detail::Weapon(weapon)) = equip.detail else {
             panic!("not a weapon: {equip:?}");
         };
+
         assert_eq!((weapon.level, weapon.exp, weapon.promote_level), (1, 0, 0));
         let affixes: Vec<_> = weapon.affix_map.into_iter().collect();
         assert_eq!(affixes, [(111_501, 0)]);
@@ -598,6 +598,7 @@ mod tests {
         let Some(item::Detail::Material(material)) = &store.item_list[1].detail else {
             panic!("not a material: {:?}", store.item_list[1]);
         };
+
         assert_eq!(material.count, 7);
     }
 
@@ -623,17 +624,20 @@ mod tests {
         let Some(item::Detail::Equip(equip)) = &store.item_list[0].detail else {
             panic!("not equipment: {:?}", store.item_list[0]);
         };
+
         let expected = ReliquaryInfo {
             level: 1,
             main_prop_id: relic.main_prop,
             append_prop_id_list: relic.append_props,
             ..Default::default()
         };
+
         assert_eq!(equip.detail, Some(equip::Detail::Reliquary(expected)));
         assert!(!equip.is_locked);
         let Some(item::Detail::Furniture(furniture)) = &store.item_list[1].detail else {
             panic!("not furniture: {:?}", store.item_list[1]);
         };
+
         assert_eq!(furniture.count, 2);
     }
 
@@ -655,10 +659,7 @@ mod tests {
     fn give(harness: &mut Harness, list: &[(ItemId, u32)], reason: ActionReasonType) {
         let items: Vec<_> = list
             .iter()
-            .map(|(item, count)| ItemCount {
-                item: *item,
-                count: *count,
-            })
+            .map(|(item, count)| ItemCount { item: *item, count: *count })
             .collect();
         let player = harness.player;
         crate::item::grant(&mut harness.world, player, &items, reason.into());
@@ -780,6 +781,7 @@ mod tests {
             .into_iter()
             .find(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
             .unwrap();
+
         ItemAddHintNotify::try_from(hint).unwrap()
     }
 

@@ -77,7 +77,7 @@ pub(crate) const FORGE: u32 = 901;
 pub(crate) const FORGE_SECS: u32 = 10;
 pub(crate) const FORGE_POINT_COST: u32 = 100;
 pub(crate) const FORGE_DAY_LIMIT: u32 = 1000;
-/// Forged only at world levels 3 and up; its row has no seeded unlock method.
+/// Forged only at world levels 3 and up, as its row has no seeded unlock method.
 pub(crate) const HIGH_FORGE: u32 = 902;
 /// Not shown by default, so only `FORGE_FORMULA` unlocks it.
 pub(crate) const LOCKED_FORGE: u32 = 903;
@@ -85,7 +85,7 @@ pub(crate) const OPEN_STATE_FORGE: OpenStateId = OpenStateId(37);
 pub(crate) const OPEN_STATE_COMBINE: OpenStateId = OpenStateId(30);
 
 pub(crate) const COMBINE: u32 = 901;
-/// Paid with `ActionReasonType::CONVERT`; its row has no seeded unlock method.
+/// Paid with `ActionReasonType::CONVERT`, as its row has no seeded unlock method.
 pub(crate) const CONVERT: u32 = 902;
 /// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
 pub(crate) const DROP_CONVERT: u32 = 903;
@@ -111,10 +111,7 @@ fn material(id: ItemId) -> MaterialRow {
 }
 
 fn unlock_item(id: ItemId, use_op: ItemUseOp, unlocked: u32) -> MaterialRow {
-    let item_use = ItemUse {
-        use_op,
-        use_param: vec![unlocked.to_string()],
-    };
+    let item_use = ItemUse { use_op, use_param: vec![unlocked.to_string()] };
     MaterialRow {
         item_use: vec![item_use],
         max_use_count: 1,
@@ -132,11 +129,7 @@ fn proud(id: u32, kind: &str, params: &[&str]) -> ProudSkillRow {
 }
 
 fn avatar_tables() -> AvatarTables {
-    let avatar = |id| AvatarRow {
-        id,
-        initial_weapon: BLADE,
-        ..AvatarRow::default()
-    };
+    let avatar = |id| AvatarRow { id, initial_weapon: BLADE, ..AvatarRow::default() };
     let proud_skills = vec![
         proud(1, "PROUD_EFFECT_COOK_CAN_NOT_COOK", &["", "", "", "", ""]),
         proud(
@@ -171,15 +164,13 @@ fn avatar_tables() -> AvatarTables {
             &["1", "", "", "EFFECT_TARGET_SOLO"],
         ),
     ];
-    let closed = |id: OpenStateId| OpenStateRow {
-        id: id.0,
-        ..OpenStateRow::default()
-    };
+    let closed = |id: OpenStateId| OpenStateRow { id: id.0, ..OpenStateRow::default() };
     let open_states = vec![
         closed(crate::cook::OPEN_STATE),
         closed(OPEN_STATE_COMBINE),
         closed(OPEN_STATE_FORGE),
     ];
+
     AvatarTables {
         avatars: Table::from_rows(
             "avatars",
@@ -211,6 +202,7 @@ fn item_tables() -> ItemTables {
         name: name.to_owned(),
         value: vec![value.to_string()],
     };
+
     let constants = vec![
         constant("CONST_VALUE_COMPOUND_QUEUE_MAX_COUNT", 999),
         constant("CONST_VALUE_COMPOUND_BOOST_ITEM_ID", BOOST_KEY.0),
@@ -224,6 +216,7 @@ fn item_tables() -> ItemTables {
         unlock_item(FORGE_FORMULA, ItemUseOp::UnlockForge, LOCKED_FORGE),
         unlock_item(COMBINE_FORMULA, ItemUseOp::UnlockCombine, LOCKED_COMBINE),
     ]);
+
     ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
@@ -318,19 +311,11 @@ fn craft_tables() -> CraftTables {
         param_vec: vec![SPECIALTY.0],
         complex_param_vec: vec![100, 100, 100],
     };
-    let boost = CompoundBoostRow {
-        id: BOOST_MATERIAL,
-        boost_time_secs: BOOST_SECS,
-    };
+
+    let boost = CompoundBoostRow { id: BOOST_MATERIAL, boost_time_secs: BOOST_SECS };
     let updates = vec![
-        ForgeUpdateRow {
-            player_level: 1,
-            forge_queue_num: 1,
-        },
-        ForgeUpdateRow {
-            player_level: 5,
-            forge_queue_num: 2,
-        },
+        ForgeUpdateRow { player_level: 1, forge_queue_num: 1 },
+        ForgeUpdateRow { player_level: 5, forge_queue_num: 2 },
     ];
     let recipes = vec![
         recipe(RECIPE, true),
@@ -340,10 +325,7 @@ fn craft_tables() -> CraftTables {
     let compounds = vec![
         compound(COMPOUND, true),
         compound(OTHER_COMPOUND, true),
-        CompoundRow {
-            group_id: 2,
-            ..compound(LOCKED_COMPOUND, false)
-        },
+        CompoundRow { group_id: 2, ..compound(LOCKED_COMPOUND, false) },
         CompoundRow {
             compound_type: CompoundType::RandomCook,
             group_id: 3,
@@ -387,6 +369,7 @@ fn craft_tables() -> CraftTables {
             ..combine(QUEST_COMBINE, RecipeType::Combine)
         },
     ];
+
     CraftTables {
         recipes: Table::from_rows("recipes", recipes).unwrap(),
         bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
@@ -411,6 +394,7 @@ fn drop_tables() -> DropTables {
         entries: vec![dish],
         ..DropRow::default()
     };
+
     DropTables {
         drops: Table::from_rows("drops", vec![row]).unwrap(),
         ..DropTables::default()
@@ -419,19 +403,18 @@ fn drop_tables() -> DropTables {
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let blade = WeaponRow {
-        id: BLADE,
-        ..WeaponRow::default()
-    };
+    let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_item(item_tables());
     pack.set_craft(craft_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());
+
     pack
 }
 
@@ -481,6 +464,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -488,6 +472,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -503,14 +488,17 @@ impl Harness {
         for (avatar, skill) in [(COOK, None), (NO_COOK, Some(1)), (DOUBLER, Some(2))] {
             harness.obtain(avatar, skill);
         }
+
         let no_cook = avatar::by_id(&harness.world, harness.player, NO_COOK).unwrap();
         add_proud_skill(&mut harness.world, no_cook, 6);
         let doubler = avatar::by_id(&harness.world, harness.player, DOUBLER).unwrap();
         for skill in [3, 4, 5] {
             add_proud_skill(&mut harness.world, doubler, skill);
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -551,7 +539,9 @@ impl Harness {
         cooking.recipes.insert(recipe, proficiency);
     }
 
-    /// A live achievement watcher of `kind`, far from its target; `params` fill slots 0 and 1.
+    /// A live achievement watcher of `kind`, far from its target.
+    ///
+    /// `params` fill slots 0 and 1.
     pub fn watch(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) -> WatcherId {
         let id = WatcherId::new(WatcherKind::Achievement, id);
         let config = WatcherConfig {
@@ -559,9 +549,11 @@ impl Harness {
             params: [params[0], params[1], "", "", ""].map(Box::from),
             progress: 1000,
         };
+
         open_shen_player_watcher::add(&mut self.world, self.player, id, &config);
         self.settle();
         self.sent();
+
         id
     }
 

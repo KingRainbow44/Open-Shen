@@ -42,12 +42,14 @@ use crate::http::envelope::Refused;
 use crate::http::geoip::{GeoIp, is_country_code};
 use crate::http::stubs::{COUNTRY, STUBS, Stub, StubError, StubSet};
 
-/// `/mdk/shield/api/login` is served under `/hk4e_global` and bare; the CN client is no target.
+/// `/mdk/shield/api/login` is served under `/hk4e_global` and bare.
+///
+/// The CN client is no target.
 pub(crate) const PREFIXES: [&str; 2] = ["/hk4e_global", ""];
 const BODY_LIMIT: usize = 1024 * 1024;
 const STORE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What every client-facing handler reads; cheap to clone.
+/// What every client-facing handler reads, cheap to clone.
 #[derive(Clone)]
 pub struct SdkState {
     pub accounts: Accounts,
@@ -55,7 +57,7 @@ pub struct SdkState {
     pub stubs: Arc<StubSet>,
     pub announcements: Arc<Announcements>,
     pub geoip: Arc<GeoIp>,
-    /// The `/starlight/patchConfig` body; `None` without a loadable server key.
+    /// The `/starlight/patchConfig` body. `None` without a loadable server key.
     pub patch_config: Option<Arc<str>>,
 }
 
@@ -68,7 +70,9 @@ pub enum StateError {
 }
 
 impl SdkState {
-    /// Reads the overrides and announcement files; the patch body comes from `[crypto] keys_dir`.
+    /// Reads the overrides and announcement files.
+    ///
+    /// The patch body comes from `[crypto] keys_dir`.
     pub fn load(
         config: Arc<SdkConfig>,
         accounts: Accounts,
@@ -90,7 +94,9 @@ impl SdkState {
                 None
             }
         };
+
         let geoip = GeoIp::new(client, config.geoip.clone());
+
         Ok(Self {
             accounts,
             config,
@@ -125,13 +131,36 @@ impl SdkState {
                 );
             }
         }
+
         country
     }
 }
 
-/// Every client-facing sdk route; needs `ConnectInfo<SocketAddr>` like `serve_http` gives.
+/// Every client-facing sdk route.
+///
+/// Needs `ConnectInfo<SocketAddr>` like `serve_http` gives.
 pub fn router(state: SdkState) -> Router {
-    let mut router = Router::new();
+    let router = login_routes(Router::new());
+    let router = stub_routes(router);
+    let router = announcement_routes(router);
+
+    router
+        .route(gate::GATE_ADDRESS_PATH, get(gate::gate_address))
+        .route("/device-fp/api/getFp", post(device::get_fp))
+        .route("/_ts", get(device::server_time))
+        .route("/starlight/patchConfig", get(patch::patch_config))
+        .route(announce::PAGE_PATH, get(announce::page))
+        .route("/announcement/assets/{*path}", get(announce::asset))
+        .route("/admin/mi18n/{*path}", get(mi18n))
+        .route(luckycat::CHECKOUT_PATH, get(luckycat::pay_page))
+        .fallback(luckycat::pay_page_or_unknown)
+        .method_not_allowed_fallback(unknown)
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(middleware::from_fn(log_request))
+        .with_state(state)
+}
+
+fn login_routes(mut router: Router<SdkState>) -> Router<SdkState> {
     for (path, method) in [
         (
             "/account/ma-passport/api/appLoginByPassword",
@@ -154,6 +183,11 @@ pub fn router(state: SdkState) -> Router {
             router = router.route(&path, method.clone());
         }
     }
+
+    router
+}
+
+fn stub_routes(mut router: Router<SdkState>) -> Router<SdkState> {
     for stub in STUBS {
         for &path in stub.paths {
             let paths = if stub.prefixed {
@@ -170,29 +204,24 @@ pub fn router(state: SdkState) -> Router {
             }
         }
     }
+
+    router
+}
+
+fn announcement_routes(mut router: Router<SdkState>) -> Router<SdkState> {
     for board in ["/common/hk4e_global", "/common/hk4e_cn"] {
         let api = format!("{board}/announcement/api");
         router = router
             .route(&format!("{api}/getAnnList"), get(announce::ann_list))
             .route(&format!("{api}/getAnnContent"), get(announce::ann_content));
     }
+
     router
-        .route(gate::GATE_ADDRESS_PATH, get(gate::gate_address))
-        .route("/device-fp/api/getFp", post(device::get_fp))
-        .route("/_ts", get(device::server_time))
-        .route("/starlight/patchConfig", get(patch::patch_config))
-        .route(announce::PAGE_PATH, get(announce::page))
-        .route("/announcement/assets/{*path}", get(announce::asset))
-        .route("/admin/mi18n/{*path}", get(mi18n))
-        .route(luckycat::CHECKOUT_PATH, get(luckycat::pay_page))
-        .fallback(luckycat::pay_page_or_unknown)
-        .method_not_allowed_fallback(unknown)
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
-        .layer(middleware::from_fn(log_request))
-        .with_state(state)
 }
 
-/// `GET /healthz`, 200 with an empty body; sdk is global, so it answers no broker ping.
+/// `GET /healthz`, 200 with an empty body.
+///
+/// The sdk is global, so it answers no broker ping.
 pub fn health() -> Router {
     Router::new().route("/healthz", get(StatusCode::OK))
 }
@@ -210,13 +239,17 @@ pub(crate) fn pick_country(looked_up: Option<String>, stored: &str, fallback: &s
     }
 }
 
-/// The first and last character kept, the rest `*`; `None` and one character are `""`.
+/// The first and last character kept, the rest `*`.
+///
+/// `None` and one character are `""`.
 pub(crate) fn mask(text: Option<&str>) -> String {
     let chars: Vec<char> = text.unwrap_or_default().chars().collect();
     let [first, .., last] = chars.as_slice() else {
         return String::new();
     };
+
     let hidden = "*".repeat(chars.len() - 2);
+
     format!("{first}{hidden}{last}")
 }
 
@@ -235,9 +268,11 @@ async fn log_request(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let started = Instant::now();
+
     let response = next.run(request).await;
     let status = response.status();
     debug!("{method} {path} -> {status} in {:?}", started.elapsed());
+
     response
 }
 
@@ -258,6 +293,7 @@ async fn serve_stub(
         let client = state.client_ip(peer, &headers);
         body = body.replace(COUNTRY, &state.country(client, "").await);
     }
+
     ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
@@ -266,6 +302,7 @@ async fn mi18n(Path(path): Path<String>) -> Response {
     if !path.ends_with("-version.json") {
         return StatusCode::NOT_FOUND.into_response();
     }
+
     (
         [(header::CONTENT_TYPE, "application/json")],
         r#"{"version":1}"#,

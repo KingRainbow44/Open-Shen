@@ -1,4 +1,4 @@
-//! The NPC opponent: official `card_ai` behaviour trees over the engine's duel.
+//! The NPC opponent: behaviour trees over the engine's duel.
 
 mod monster;
 mod nodes;
@@ -29,18 +29,21 @@ use plans::{DiceCounts, Plan};
 
 static REFUSED: AtomicU32 = AtomicU32::new(0);
 
-/// Picks `who`'s operation while the duel waits for it; never one `apply` would refuse then.
+/// Picks `who`'s operation while the duel waits for it.
+///
+/// Never one `apply` would refuse then.
 pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation {
     let fallback = duel.default_operation(who);
     let choice = match duel.plays_intentions(who) {
         true => monster::monster_choice(duel, catalog, who),
         false => tree_choice(duel, catalog, tree, who),
     };
+
     let Some(op) = choice else {
         return fallback;
     };
 
-    // Official `doDefaultOp` stands in whenever the tree or its plan fails.
+    // The default operation stands in whenever the tree or its plan fails.
     match duel.clone().apply(catalog, who, op.clone(), duel.now) {
         Ok(_) => op,
         Err(error) => {
@@ -54,7 +57,9 @@ pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller
     }
 }
 
-/// The tree's own choice, before `decide` tries it on a copy; `None` when no node picks one.
+/// The tree's own choice, before `decide` tries it on a copy.
+///
+/// `None` when no node picks one.
 pub fn tree_choice(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -69,7 +74,7 @@ pub fn tree_choice(
     tick.board.chosen
 }
 
-/// One decision: the duel as `who` acts in it, and a blackboard as official `tickRoot` clears it.
+/// One decision: the duel as `who` acts in it, and a blackboard cleared per tick.
 struct Tick<'a> {
     duel: &'a Duel,
     catalog: &'a CardCatalog,
@@ -96,13 +101,13 @@ impl<'a> Tick<'a> {
         &self.duel.fields[self.who.index()]
     }
 
-    /// The first operation a node picks is the decision, as official nodes `process` at once.
+    /// The first operation a node picks is the decision, and nodes process at once.
     fn choose(&mut self, op: Operation) {
         self.board.chosen.get_or_insert(op);
     }
 }
 
-/// Official `BLACK_BOARD_GLOBAL_KEY_*` values, plus the integers `Assign` writes.
+/// The global blackboard values, plus the integers `Assign` writes.
 struct Blackboard {
     phase: PhaseKind,
     ints: BTreeMap<String, i32>,
@@ -150,12 +155,15 @@ mod tests {
     const MAX_OPERATIONS: usize = 600;
     const FREE_SWITCH: u32 = 900_001;
 
-    /// Plays the duel out with the tree on both sides; each choice it makes must be accepted.
+    /// Plays the duel out with the tree on both sides.
+    ///
+    /// Each choice it makes must be accepted.
     fn play_out(catalog: &CardCatalog, mut duel: Duel, seed: u64) {
         for _ in 0..MAX_OPERATIONS {
             if duel.outcome().is_some() {
                 break;
             }
+
             let who = Controller::ALL
                 .into_iter()
                 .find(|controller| duel.awaiting().waits_for(*controller))
@@ -169,6 +177,7 @@ mod tests {
                     "seed {seed}: tree chose {op:?}, refused: {tried:?}"
                 );
             }
+
             let op = decide(&duel, catalog, AiTree::built_in(), who);
             let applied = duel.apply(catalog, who, op.clone(), T0);
 
@@ -203,6 +212,7 @@ mod tests {
             for controller in Controller::ALL {
                 create(&mut duel, &catalog, controller, FREE_SWITCH, combat);
             }
+
             play_out(&catalog, duel, seed);
         }
     }

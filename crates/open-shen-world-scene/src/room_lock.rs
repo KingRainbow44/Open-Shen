@@ -1,4 +1,4 @@
-//! Official `PlayerRoomScene`'s lock: while it holds, the room sends its owner to the main scene.
+//! While the lock holds, the room sends its owner to the main scene.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -10,25 +10,31 @@ use tracing::debug;
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
 use crate::world::{WorldState, owned_world, owned_world_mut};
 
-/// Official checks a room on its scene timer.
+/// How often a room is checked.
 pub(crate) const ROOM_LOCK_PERIOD: Duration = Duration::from_secs(1);
 
-/// Locks asked for while a guest, by room; they land once the player holds its own world.
+/// Locks asked for while a guest, by room.
+///
+/// They land once the player holds its own world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingRoomLocks(pub BTreeMap<SceneId, bool>);
 
-/// Official `lockPlayerRoomScene` and its unlock on the own world from anywhere; false for -1.
+/// Locks or unlocks the room on the own world from anywhere.
+///
+/// False for -1.
 pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool) -> bool {
     if world.resource::<WorldState>().main_scene == Some(scene_id) {
         debug!("the main scene is never locked");
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.scene().scenes.get(scene_id);
     if !row.is_some_and(|row| row.scene_type == SceneType::Room) {
         debug!("scene {scene_id} is not a room, its lock is not set");
         return false;
     }
+
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
         let mut entity = world.entity_mut(player);
@@ -40,15 +46,19 @@ pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, loc
     lock_owned_room(world, scene_id, locked)
 }
 
-/// The world owner's room; a refusal leaves the save untouched.
+/// The world owner's room.
+///
+/// A refusal leaves the save untouched.
 fn lock_owned_room(world: &mut World, scene_id: SceneId, locked: bool) -> bool {
     let Some(mut owned) = owned_world_mut(world) else {
         return false;
     };
+
     let Some(scene) = owned.bypass_change_detection().scenes.get_mut(&scene_id) else {
         debug!("room {scene_id} was never entered, its lock is not set");
         return false;
     };
+
     if locked && scene.room_locked {
         debug!("room {scene_id} is already locked");
         return false;
@@ -73,6 +83,7 @@ fn apply_pending_room_locks(world: &mut World) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let pending = world.get::<PendingRoomLocks>(player);
     if pending.is_none_or(|pending| pending.0.is_empty()) || owned_world(world).is_none() {
         return;
@@ -87,22 +98,25 @@ fn apply_pending_room_locks(world: &mut World) {
     }
 }
 
-/// Official `PlayerRoomScene::onTimer`'s host branch: back to the main scene.
+/// Sends the host back to the main scene.
 fn expel_from_locked_room(world: &mut World) {
     let state = world.resource::<WorldState>();
     let (owner, main_scene) = (state.owner, state.main_scene);
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let Some(scene_id) = world
         .get::<ScenePresence>(player)
         .map(|in_scene| in_scene.scene_id)
     else {
         return;
     };
+
     let (Some(owned), Some(main_scene)) = (owned_world(world), main_scene) else {
         return;
     };
+
     let locked = owned
         .scenes
         .get(&scene_id)
@@ -115,17 +129,16 @@ fn expel_from_locked_room(world: &mut World) {
         .scenes
         .get(&main_scene)
         .and_then(|scene| scene.owner_location);
-    // Official `getPlayerLocation`: the last valid place, else the scene's born point.
+    // The last valid place, else the scene's born point.
     let dest = match saved {
         Some(saved) => TransferDest::Pos {
             scene_id: main_scene,
             pos: saved.last_valid_pos,
             rot: Some(saved.last_valid_rot),
         },
-        None => TransferDest::Born {
-            scene_id: main_scene,
-        },
+        None => TransferDest::Born { scene_id: main_scene },
     };
+
     if let Err(code) = begin_transfer(world, player, dest, TransferReason::ForceQuitScene) {
         debug!("{owner} stays in locked room {scene_id}: {code:?}");
     }
@@ -216,6 +229,7 @@ mod tests {
             let owned = harness.world.entity(owner).get_ref::<OwnedWorld>().unwrap();
             owned.last_changed()
         };
+
         let before = saved_at(&harness);
 
         let again = set_room_locked(&mut harness.world, owner, testing::ROOM, true);
@@ -265,6 +279,7 @@ mod tests {
             last_valid_pos: Vec3::new(11.0, 2.0, 3.0),
             last_valid_rot: Vec3::new(0.0, 45.0, 0.0),
         };
+
         harness.transfer(owner, room(), TransferReason::PersonalScene);
         let mut owned = harness.world.get_mut::<OwnedWorld>(owner).unwrap();
         owned

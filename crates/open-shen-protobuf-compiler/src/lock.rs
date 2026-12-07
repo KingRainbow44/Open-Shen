@@ -66,23 +66,13 @@ impl fmt::Display for LockViolation {
             Self::ReservedReused { message, number } => {
                 write!(f, "{message} uses reserved number {number}")
             }
-            Self::TypeChanged {
-                message,
-                number,
-                old,
-                new,
-            } => {
+            Self::TypeChanged { message, number, old, new } => {
                 write!(
                     f,
                     "{message} field {number} changed type from {old} to {new}"
                 )
             }
-            Self::LabelChanged {
-                message,
-                number,
-                old,
-                new,
-            } => {
+            Self::LabelChanged { message, number, old, new } => {
                 write!(
                     f,
                     "{message} field {number} changed label from {old} to {new}"
@@ -91,10 +81,7 @@ impl fmt::Display for LockViolation {
             Self::OneofChanged { message, number } => {
                 write!(f, "{message} field {number} moved into or out of a oneof")
             }
-            Self::EnumValueRemoved {
-                enumeration,
-                number,
-            } => {
+            Self::EnumValueRemoved { enumeration, number } => {
                 write!(f, "{enumeration} value {number} was removed")
             }
             Self::CommandIdReused { id, old, new } => {
@@ -114,6 +101,7 @@ pub fn check(lock_path: &Path, generated: &str) {
         Ok(target) => unreserve(&on_disk, &target),
         Err(_) => on_disk.clone(),
     };
+
     let violations = compare(&old, generated);
     if !violations.is_empty() {
         let list: Vec<String> = violations.iter().map(ToString::to_string).collect();
@@ -123,15 +111,18 @@ pub fn check(lock_path: &Path, generated: &str) {
             list.join("\n")
         );
     }
+
     let blessed = bless(&old, generated);
     if blessed == on_disk {
         return;
     }
+
     if std::env::var(BLESS_ENV).is_ok_and(|value| value == "1") {
         fs::write(lock_path, blessed)
             .unwrap_or_else(|error| panic!("writing {}: {error}", lock_path.display()));
         return;
     }
+
     panic!(
         "{} is out of date; regenerate with {BLESS_ENV}=1 cargo test",
         lock_path.display()
@@ -141,14 +132,25 @@ pub fn check(lock_path: &Path, generated: &str) {
 pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
     let new = Lock::parse(new);
     let old = Lock::parse(old).renamed_towards(&new);
+    let mut violations = message_violations(&old, &new);
+    violations.extend(enum_violations(&old, &new));
+    violations.extend(command_violations(&old, &new));
+
+    violations
+}
+
+/// Reports fields removed, retyped, relabelled or moved, and reserved numbers reused.
+fn message_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
     let mut violations = Vec::new();
     for (name, old_message) in &old.messages {
         let Some(new_message) = new.messages.get(name) else {
             continue;
         };
+
         for (number, old_field) in &old_message.fields {
             let number = *number;
             let message = name.clone();
+
             match new_message.fields.get(&number) {
                 None if new_message.is_reserved(number) => {}
                 None => violations.push(LockViolation::FieldRemoved { message, number }),
@@ -173,19 +175,26 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
                 }
             }
         }
+
         for number in new_message.fields.keys() {
             if old_message.is_reserved(*number) {
-                violations.push(LockViolation::ReservedReused {
-                    message: name.clone(),
-                    number: *number,
-                });
+                violations
+                    .push(LockViolation::ReservedReused { message: name.clone(), number: *number });
             }
         }
     }
+
+    violations
+}
+
+/// Reports enum values removed since the old lock.
+fn enum_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
+    let mut violations = Vec::new();
     for (name, old_values) in &old.enums {
         let Some(new_values) = new.enums.get(name) else {
             continue;
         };
+
         for number in old_values.keys() {
             if !new_values.contains_key(number) {
                 violations.push(LockViolation::EnumValueRemoved {
@@ -195,6 +204,13 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
             }
         }
     }
+
+    violations
+}
+
+/// Reports command ids reused for another message, and messages moved to another id.
+fn command_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
+    let mut violations = Vec::new();
     for (id, new_command) in &new.commands {
         let old_command = match old.commands.get(id) {
             Some(old_command) if old_command == new_command => continue,
@@ -208,6 +224,7 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
             new: new_command.clone(),
         });
     }
+
     for (old_id, name) in &old.commands {
         let Some((new_id, _)) = new.commands.iter().find(|(_, new_name)| *new_name == name) else {
             continue;
@@ -220,6 +237,7 @@ pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
             });
         }
     }
+
     violations
 }
 
@@ -234,13 +252,16 @@ fn oneof_moved(old: &MessageLock, new: &MessageLock, number: u32) -> bool {
     if oneof(old, number).is_some() != oneof(new, number).is_some() {
         return true;
     }
+
     old.fields
         .keys()
         .filter(|other| **other != number && new.fields.contains_key(other))
         .any(|other| shares(old, *other) != shares(new, *other))
 }
 
-/// Frees `<package>.<Message>.<number>` in `old`; never free a number a removed field wrote.
+/// Frees `<package>.<Message>.<number>` in `old`.
+///
+/// Never frees a number a removed field wrote.
 pub(crate) fn unreserve(old: &str, target: &str) -> String {
     let parsed = target
         .rsplit_once('.')
@@ -254,12 +275,14 @@ pub(crate) fn unreserve(old: &str, target: &str) -> String {
     let Some(message_name) = name.strip_prefix(&package) else {
         return old.to_owned();
     };
+
     let Some(message) = lock.messages.get_mut(message_name) else {
         panic!(
             "{UNRESERVE_ENV}: the {} lock has no message {message_name}; {ONE_CRATE}",
             lock.package
         );
     };
+
     if !message.is_reserved(number) {
         panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}; {ONE_CRATE}");
     }
@@ -277,6 +300,7 @@ pub(crate) fn unreserve(old: &str, target: &str) -> String {
         })
         .flatten()
         .collect();
+
     message.reserved.sort_unstable();
     message.reserved.dedup();
 
@@ -297,28 +321,29 @@ pub(crate) fn bless(old: &str, new: &str) -> String {
             message.reserved.sort_unstable();
         }
     }
+
     lock.reserved_commands.extend(old.reserved_commands);
     for id in old.commands.keys() {
         if !lock.commands.contains_key(id) {
             lock.reserved_commands.insert(*id);
         }
     }
+
     lock.render()
 }
 
 pub(crate) fn render(schema: &Schema) -> String {
-    let mut lock = Lock {
-        package: schema.package.clone(),
-        ..Lock::default()
-    };
+    let mut lock = Lock { package: schema.package.clone(), ..Lock::default() };
     for message in schema.messages.iter().filter(|m| m.role != Role::Common) {
         if let Some(id) = message.command_id {
             lock.commands.insert(id, message.dotted.clone());
         }
+
         let mut entry = MessageLock {
             reserved: message.reserved.clone(),
             ..MessageLock::default()
         };
+
         for field in &message.fields {
             let (ty, label) = match &field.ty {
                 FieldType::Map { key, value } => (
@@ -339,8 +364,10 @@ pub(crate) fn render(schema: &Schema) -> String {
                 },
             );
         }
+
         lock.messages.insert(message.dotted.clone(), entry);
     }
+
     for enumeration in schema.enums.iter().filter(|e| e.role != Role::Common) {
         let values = lock.enums.entry(enumeration.dotted.clone()).or_default();
         for value in &enumeration.values {
@@ -350,6 +377,7 @@ pub(crate) fn render(schema: &Schema) -> String {
                 .push(value.proto_name.clone());
         }
     }
+
     lock.render()
 }
 
@@ -416,9 +444,11 @@ impl MessageLock {
                     "  field {number} {} {} {}{oneof}",
                     field.name, field.ty, field.label
                 );
+
                 (*number, line)
             })
             .collect();
+
         for (start, end) in &self.reserved {
             let line = if start == end {
                 format!("  reserved {start}")
@@ -427,7 +457,9 @@ impl MessageLock {
             };
             lines.push((*start, line));
         }
+
         lines.sort();
+
         lines
     }
 }
@@ -467,16 +499,19 @@ impl Lock {
                     let (Some(owner), Ok(number)) = (&message, number.parse()) else {
                         continue;
                     };
+
                     let oneof = match rest {
                         ["oneof", oneof] => Some((*oneof).to_owned()),
                         _ => None,
                     };
+
                     let field = FieldLock {
                         name: name.to_owned(),
                         ty: ty.to_owned(),
                         label: label.to_owned(),
                         oneof,
                     };
+
                     let entry = lock
                         .messages
                         .get_mut(owner)
@@ -487,6 +522,7 @@ impl Lock {
                     let Some(owner) = &message else {
                         continue;
                     };
+
                     let (start, end) = range.split_once('-').unwrap_or((range, range));
                     if let (Ok(start), Ok(end)) = (start.parse(), end.parse()) {
                         let entry = lock
@@ -506,6 +542,7 @@ impl Lock {
                 _ => {}
             }
         }
+
         lock
     }
 
@@ -526,6 +563,7 @@ impl Lock {
                 None => out.push_str(&format!("reserved command {id}\n")),
             }
         }
+
         for (name, message) in &self.messages {
             out.push_str(&format!("message {name}\n"));
             for (_, line) in message.lines() {
@@ -533,6 +571,7 @@ impl Lock {
                 out.push('\n');
             }
         }
+
         for (name, values) in &self.enums {
             out.push_str(&format!("enum {name}\n"));
             for (number, names) in values {
@@ -541,6 +580,7 @@ impl Lock {
                 }
             }
         }
+
         out
     }
 
@@ -550,10 +590,12 @@ impl Lock {
         let body = |message: &MessageLock| -> Vec<String> {
             message.lines().into_iter().map(|(_, line)| line).collect()
         };
+
         for (name, message) in &self.messages {
             if new.messages.contains_key(name) {
                 continue;
             }
+
             let candidates: Vec<&String> = new
                 .messages
                 .iter()
@@ -562,14 +604,17 @@ impl Lock {
                 })
                 .map(|(other, _)| other)
                 .collect();
+
             if let [only] = candidates[..] {
                 renames.insert(name.clone(), only.clone());
             }
         }
+
         for (name, values) in &self.enums {
             if new.enums.contains_key(name) {
                 continue;
             }
+
             let candidates: Vec<&String> = new
                 .enums
                 .iter()
@@ -578,19 +623,23 @@ impl Lock {
                 })
                 .map(|(other, _)| other)
                 .collect();
+
             if let [only] = candidates[..] {
                 renames.insert(name.clone(), only.clone());
             }
         }
+
         if renames.is_empty() {
             return self;
         }
+
         let rename = |name: &str| {
             renames
                 .get(name)
                 .cloned()
                 .unwrap_or_else(|| name.to_owned())
         };
+
         self.messages = std::mem::take(&mut self.messages)
             .into_iter()
             .map(|(name, mut message)| {
@@ -600,6 +649,7 @@ impl Lock {
                 (rename(&name), message)
             })
             .collect();
+
         self.enums = std::mem::take(&mut self.enums)
             .into_iter()
             .map(|(name, values)| (rename(&name), values))
@@ -607,6 +657,7 @@ impl Lock {
         for name in self.commands.values_mut() {
             *name = rename(name);
         }
+
         self
     }
 }
@@ -683,10 +734,7 @@ mod tests {
         let new = lock(&OLD.replace("field 1 seq", "field 3 seq"));
         assert_eq!(
             compare(&lock(OLD), &new),
-            [LockViolation::FieldRemoved {
-                message: "PingReq".to_owned(),
-                number: 1
-            }]
+            [LockViolation::FieldRemoved { message: "PingReq".to_owned(), number: 1 }]
         );
         let reserved = lock(&OLD.replace("  field 1 seq uint32 implicit\n", "  reserved 1\n"));
         assert_eq!(compare(&lock(OLD), &reserved), []);
@@ -728,10 +776,7 @@ mod tests {
         ));
         assert_eq!(
             compare(&old, &new),
-            [LockViolation::ReservedReused {
-                message: "Point".to_owned(),
-                number: 5
-            }]
+            [LockViolation::ReservedReused { message: "Point".to_owned(), number: 5 }]
         );
         let dropped_reserved = lock(OLD);
         assert_eq!(compare(&old, &dropped_reserved), []);
@@ -764,11 +809,7 @@ mod tests {
         let renumbered = lock(&OLD.replace("command 1 PingReq\n", "command 2 PingReq\n"));
         assert_eq!(
             compare(&lock(OLD), &renumbered),
-            [LockViolation::CommandRenumbered {
-                name: "PingReq".to_owned(),
-                old: 1,
-                new: 2
-            }]
+            [LockViolation::CommandRenumbered { name: "PingReq".to_owned(), old: 1, new: 2 }]
         );
     }
 
@@ -810,10 +851,7 @@ mod tests {
         let new = with_point_line("  field 2 y float implicit\n");
         assert_eq!(
             compare(&old, &new),
-            [LockViolation::ReservedReused {
-                message: "Point".to_owned(),
-                number: 2
-            }]
+            [LockViolation::ReservedReused { message: "Point".to_owned(), number: 2 }]
         );
 
         let freed = unreserve(&old, "open_shen.proto.Point.2");

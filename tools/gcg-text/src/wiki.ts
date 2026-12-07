@@ -1,4 +1,4 @@
-import type { Kind, TextEntry } from "./extract.ts";
+import type { Kind, TextEntry, WikiEffect } from "./extract.ts";
 import { type WikiCache, category, page } from "./wikiCache.ts";
 
 /** Character card pages carry no effect; their skills have pages of their own. */
@@ -22,6 +22,7 @@ export function findTitle(
     if (fitting.length === 1) {
         return fitting[0];
     }
+
     if (owner === undefined) {
         return undefined;
     }
@@ -40,6 +41,7 @@ export function infoboxEffect(wikitext: string): string | undefined {
     const end = wikitext.indexOf("\n}}", start);
     const infobox = wikitext.slice(start, end === -1 ? undefined : end);
     const effect = EFFECT.exec(infobox)?.[1]?.trim();
+
     return effect === "" ? undefined : effect;
 }
 
@@ -64,23 +66,33 @@ export async function fillGaps(
             continue;
         }
 
-        const titles = await category(cache, listing);
         const owner = entry.kind === "skill" ? owners.get(entry.id) : undefined;
-        const title = findTitle(titles, entry.name, owner);
-        if (title === undefined) {
-            continue;
-        }
-
-        const wikitext = await page(cache, title);
-        const effect =
-            wikitext === undefined ? undefined : infoboxEffect(wikitext);
-        if (effect !== undefined) {
-            entry.wiki = { title, effect };
+        const wiki = await wikiEffect(cache, listing, entry.name, owner);
+        if (wiki !== undefined) {
+            entry.wiki = wiki;
             filled += 1;
         }
     }
 
     return filled;
+}
+
+async function wikiEffect(
+    cache: WikiCache,
+    listing: string,
+    name: string,
+    owner: string | undefined
+): Promise<WikiEffect | undefined> {
+    const titles = await category(cache, listing);
+    const title = findTitle(titles, name, owner);
+    if (title === undefined) {
+        return undefined;
+    }
+
+    const wikitext = await page(cache, title);
+    const effect = wikitext === undefined ? undefined : infoboxEffect(wikitext);
+
+    return effect === undefined ? undefined : { title, effect };
 }
 
 function namesakes(entries: TextEntry[], entry: TextEntry): number[] {

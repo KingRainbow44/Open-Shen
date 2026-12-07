@@ -19,20 +19,20 @@ use crate::state::{
 };
 use crate::table::{Cx, RefreshFn, TriggerMode, handler};
 
-/// `Add` saturates at `u32::MAX`, not the target: official progress runs past it.
+/// `Add` saturates at `u32::MAX`, not the target: progress runs past it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Add(u32),
-    /// Official `subProgress`, floored at 0.
+    /// Floored at 0.
     Sub(u32),
     Set(u32),
     Max(u32),
-    /// Official `var_map_.emplace(key, 0)`, then `cur` set to `then` when given.
+    /// Registers `key` at 0 if new, then sets `cur` to `then` when given.
     Mark {
         key: u32,
         then: Option<u32>,
     },
-    /// Official `var_map_[key] = value`, then `cur` set to `then` when given.
+    /// Stores `value` under `key`, then sets `cur` to `then` when given.
     Var {
         key: u32,
         value: i32,
@@ -52,24 +52,24 @@ impl Step {
     }
 }
 
-/// Leaf refreshes by kind; this crate cannot read the leaf's records itself.
+/// Leaf refreshes by kind, as this crate cannot read the leaf's records itself.
 #[derive(Resource, Default)]
 struct LeafRefreshes(BTreeMap<WatcherTriggerType, RefreshFn>);
 
-/// Official `RefreshableServerWatcher` for a `Leaf` kind, run on add while unfinished.
+/// Sets the refresh of a `Leaf` kind, run on add while unfinished.
 pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: RefreshFn) {
     let mut refreshes = world.get_resource_or_init::<LeafRefreshes>();
     refreshes.0.insert(kind, refresh);
 }
 
-/// Idempotent: a second add with the same config keeps progress; another config is ignored.
+/// Idempotent: a second add with the same config keeps progress, another config is ignored.
 pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig) {
     if insert(world, player, id, config, None) {
         client::announce_added(world, player, id);
     }
 }
 
-/// Official `addWatcher` with `initial_progress`: one not live starts at `cur`, not its save.
+/// Adds with `initial_progress`: one not live starts at `cur`, not its save.
 pub fn add_from(
     world: &mut World,
     player: Entity,
@@ -95,7 +95,9 @@ pub fn add_all(
     });
 }
 
-/// Official `addWatcher` minus the notify; true when new, and a finished one fires at once.
+/// Adds without the notify.
+///
+/// True when new, and a finished one fires at once.
 pub(crate) fn insert(
     world: &mut World,
     player: Entity,
@@ -112,29 +114,27 @@ pub(crate) fn insert(
         }
         return false;
     }
+
     let (saved, added_at) = match (start, watchers.dormant.remove(&id)) {
-        (Some(cur), _) => (
-            Saved {
-                cur,
-                ..Saved::default()
-            },
-            now,
-        ),
+        (Some(cur), _) => (Saved { cur, ..Saved::default() }, now),
         (None, Some(saved)) => (saved, None),
         (None, None) => (Saved::default(), now),
     };
+
     let state = WatcherState {
         config: Arc::new(config.clone()),
         cur: saved.cur,
         vars: saved.vars,
         added_at,
     };
+
     let finished = state.is_finished();
     watchers.active.insert(id, state);
     if let Some(kind) = config.trigger.known() {
         let mut index = entity.entry::<WatcherIndex>().or_default().into_mut();
         index.0.entry(kind).or_default().insert(id);
     }
+
     if config.trigger.known() == Some(WatcherTriggerType::CombatConfigCommon) {
         client::refresh_ability_groups(world, player);
     }
@@ -144,53 +144,51 @@ pub(crate) fn insert(
     } else {
         refresh(world, player, id);
     }
+
     true
 }
 
-/// Official `refreshProgress`, run on add while the watcher is unfinished.
+/// Run on add while the watcher is unfinished.
 pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
     let Some(state) = live(world, player, id) else {
         return;
     };
+
     if state.is_finished() {
         return;
     }
+
     let Some(kind) = state.config.trigger.known() else {
         return;
     };
+
     let refresh = match handler(kind).map(|handler| &handler.mode) {
-        Some(TriggerMode::Server {
-            refresh: Some(refresh),
-            ..
-        }) => *refresh,
+        Some(TriggerMode::Server { refresh: Some(refresh), .. }) => *refresh,
         Some(TriggerMode::Leaf) => {
             let installed = world.get_resource::<LeafRefreshes>();
             let Some(&refresh) = installed.and_then(|refreshes| refreshes.0.get(&kind)) else {
                 return;
             };
+
             refresh
         }
         _ => return,
     };
-    let cx = Cx {
-        world,
-        player,
-        cur: state.cur,
-        vars: &state.vars,
-    };
+
+    let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
     if let Some(step) = refresh(&cx, &state.config) {
         apply(world, player, id, step);
     }
 }
 
-/// Official `delWatcherAndNotify`; the progress goes with it.
+/// The progress goes with it.
 pub fn remove(world: &mut World, player: Entity, id: WatcherId) {
     if take(world, player, id).is_some() {
         client::announce_removed(world, player, id);
     }
 }
 
-/// Official `delWatcher`: gone with no `WatcherChangeNotify`, and a dormant save with it.
+/// Gone with no `WatcherChangeNotify`, and a dormant save with it.
 pub fn delete(world: &mut World, player: Entity, id: WatcherId) {
     take(world, player, id);
     if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
@@ -203,6 +201,7 @@ pub fn delete_kind(world: &mut World, player: Entity, kind: WatcherKind) {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return;
     };
+
     let held: Vec<WatcherId> = watchers
         .active
         .keys()
@@ -228,14 +227,12 @@ pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<S
     {
         ids.remove(&id);
     }
+
     if kind == Some(WatcherTriggerType::CombatConfigCommon) {
         client::refresh_ability_groups(world, player);
     }
 
-    Some(Saved {
-        cur: state.cur,
-        vars: state.vars,
-    })
+    Some(Saved { cur: state.cur, vars: state.vars })
 }
 
 pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherProgress> {
@@ -258,7 +255,9 @@ fn default_matcher(config: &WatcherConfig, &(param, delta): &(u32, u32)) -> Opti
     matches.then_some(Step::Add(delta))
 }
 
-/// Leaf entry for anything richer; only a kind whose entry is `Leaf` moves.
+/// Leaf entry for anything richer.
+///
+/// Only a kind whose entry is `Leaf` moves.
 pub fn report_with<T>(
     world: &mut World,
     player: Entity,
@@ -293,9 +292,11 @@ fn report_matched(
         debug!("report of {kind:?}, which no leaf owns, dropped");
         return;
     }
+
     let Some(watchers) = world.get::<Watchers>(player) else {
         return;
     };
+
     let ids = world
         .get::<WatcherIndex>(player)
         .map(|index| index.ids(kind))
@@ -305,22 +306,19 @@ fn report_matched(
         let Some(state) = watchers.active.get(&id) else {
             continue;
         };
-        let cx = Cx {
-            world,
-            player,
-            cur: state.cur,
-            vars: &state.vars,
-        };
+
+        let cx = Cx { world, player, cur: state.cur, vars: &state.vars };
         if let Some(step) = matcher(&cx, &state.config) {
             steps.push((id, step));
         }
     }
+
     for (id, step) in steps {
         apply(world, player, id, step);
     }
 }
 
-/// Official `ServerFinishWatcher`: a live watcher jumps to its target; unknown ids are ignored.
+/// A live watcher jumps to its target, unknown ids are ignored.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     let Some(total) = live(world, player, id).map(|state| state.config.progress) else {
         debug!("finish of watcher {id:?}, which is not live, ignored");
@@ -329,12 +327,13 @@ pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     apply(world, player, id, Step::Max(total));
 }
 
-/// Official `tryAddWatcherProgress` for a bare row id: every live watcher with that id steps.
+/// Adds to a bare row id: every live watcher with that id steps.
 pub fn add_raw(world: &mut World, player: Entity, id: u32, delta: u32) {
     let ids = live_with_raw_id(world, player, id);
     if ids.is_empty() {
         debug!("progress for watcher {id}, which is not live, ignored");
     }
+
     for id in ids {
         apply(world, player, id, Step::Add(delta));
     }
@@ -353,14 +352,18 @@ fn live_with_raw_id(world: &World, player: Entity, id: u32) -> Vec<WatcherId> {
         .collect()
 }
 
-/// Emits `WatcherProgressed` on a change; a finished global watcher then retires.
+/// Emits `WatcherProgressed` on a change.
+///
+/// A finished global watcher then retires.
 pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step) {
     let Some(mut watchers) = world.get_mut::<Watchers>(player) else {
         return;
     };
+
     let Some(state) = watchers.active.get_mut(&id) else {
         return;
     };
+
     match step {
         Step::Mark { key, .. } => {
             state.vars.entry(key).or_insert(0);
@@ -370,19 +373,22 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
         }
         _ => {}
     }
+
     let cur = step.apply(state.cur);
     if cur == state.cur {
         return;
     }
+
     state.cur = cur;
     progressed(world, player, id);
 }
 
-/// Official `fireWatcherProgressUpdateEvent` and its handler, which retires a finished global.
+/// Fires the update event and its handler, which retires a finished global.
 fn progressed(world: &mut World, player: Entity, id: WatcherId) {
     let Some(progress) = live(world, player, id).map(|state| state.progress()) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -394,6 +400,7 @@ fn progressed(world: &mut World, player: Entity, id: WatcherId) {
         total: progress.total,
         status: progress.status,
     };
+
     emit(world, event);
     if id.kind == WatcherKind::Global && progress.status == WatcherStatus::Finished {
         global::finish(world, player, id.id);
@@ -416,6 +423,7 @@ pub(crate) fn pay_rewards(
             reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?,
         ));
     }
+
     let items: Vec<_> = lines_of
         .iter()
         .flat_map(|(_, lines)| lines.clone())
@@ -429,6 +437,7 @@ pub(crate) fn pay_rewards(
             kept.extend(lines);
         }
     }
+
     item::grant(world, player, &kept, reason);
 
     Ok(())
@@ -518,7 +527,7 @@ mod tests {
         harness.run(|world, player| finish(world, player, ACHIEVEMENT));
 
         let progress = harness.progress(ACHIEVEMENT).unwrap();
-        assert_eq!(progress.status, crate::WatcherStatus::Finished);
+        assert_eq!(progress.status, WatcherStatus::Finished);
     }
 
     #[test]
@@ -610,7 +619,7 @@ mod tests {
 
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
-        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
+        assert_eq!(progressed[0].status, WatcherStatus::Finished);
     }
 
     #[test]
@@ -626,11 +635,11 @@ mod tests {
         let progressed = harness.take_progressed();
         assert_eq!(progressed.len(), 1);
         assert_eq!((progressed[0].cur, progressed[0].total), (0, 0));
-        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
+        assert_eq!(progressed[0].status, WatcherStatus::Finished);
     }
 
     #[test]
-    fn progress_runs_past_the_target_as_official() {
+    fn progress_runs_past_the_target() {
         let mut harness = Harness::new();
         harness.add(ACHIEVEMENT, &obtain(2));
 
@@ -640,7 +649,7 @@ mod tests {
         let progress = harness.progress(ACHIEVEMENT).unwrap();
         assert_eq!(
             (progress.cur, progress.status),
-            (4, crate::WatcherStatus::Finished)
+            (4, WatcherStatus::Finished)
         );
     }
 
@@ -691,6 +700,7 @@ mod tests {
             trigger: TypeName::Unknown("TRIGGER_FROM_8_0".into()),
             ..unsupported.clone()
         };
+
         let other = WatcherId::new(WatcherKind::Activity, 2);
         harness.add(ACHIEVEMENT, &unsupported);
         harness.add(other, &unknown);
@@ -704,7 +714,7 @@ mod tests {
         assert_eq!(harness.progress(other).unwrap().cur, 0);
     }
 
-    /// Official `CityLevelUpWatcher::refreshProgressImpl`, with city 1 reading level 3.
+    /// With city 1 reading level 3.
     fn city_1_at_level_3(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
         let reached = cx.cur == 0 && config.param(0) == Some(1) && config.param(1) <= Some(3);
         reached.then_some(Step::Add(1))
@@ -743,6 +753,7 @@ mod tests {
             .iter()
             .all(|id| *id == key || cx.vars.contains_key(id));
         let then = both.then(|| cx.cur + 1);
+
         Some(Step::Mark { key, then })
     }
 

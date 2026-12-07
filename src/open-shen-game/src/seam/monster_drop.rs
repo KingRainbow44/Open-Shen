@@ -1,4 +1,4 @@
-//! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
+//! Monster, gadget, HP threshold and subfield drops, rolled per owner.
 
 use std::slice;
 
@@ -22,7 +22,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
-/// Official `dropDie` names these three, which never roll their script drop.
+/// These three monsters never roll their script drop.
 const SCRIPT_DROP_BANNED: [(GroupId, ConfigId); 3] = [
     (GroupId(133_103_545), ConfigId(545_001)),
     (GroupId(133_103_545), ConfigId(545_009)),
@@ -31,11 +31,14 @@ const SCRIPT_DROP_BANNED: [(GroupId, ConfigId); 3] = [
 
 /// The script drop, then the excel kill drop, each for its own owners and under its own limit.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    // Step 1: Resolve the drops for the monster.
     let data = world.resource::<GameData>().0.clone();
     let banned = SCRIPT_DROP_BANNED.contains(&(died.group_id, died.config_id));
     let script =
         script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level).filter(|_| !banned);
     let kill = died.kill_drop.map(|drop| (drop, 1));
+
+    // Step 2: Roll drops for players.
     let rolls = [
         (script, &died.script_drop_owners, died.drop_limit),
         (
@@ -44,10 +47,12 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
             ItemLimitType::MONSTER_EXCEL_DROP,
         ),
     ];
+
     for (roll, owners, item_limit) in rolls {
         let Some((drop, count)) = roll else {
             continue;
         };
+
         for owner in owners {
             let origin = DropOrigin {
                 scene: died.scene,
@@ -60,6 +65,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
                 item_limit,
                 room: died.room,
             };
+
             let level = player_level(world, *owner);
             drop_for(world, &origin, drop, count, level);
         }
@@ -68,10 +74,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
 
 fn on_monster_hp_dropped(world: &mut World, dropped: &MonsterHpDropped) {
     for owner in &dropped.owners {
-        let origin = DropOrigin {
-            owner: *owner,
-            ..dropped.origin
-        };
+        let origin = DropOrigin { owner: *owner, ..dropped.origin };
         let level = player_level(world, *owner);
         drop_for(world, &origin, dropped.drop, 1, level);
     }
@@ -79,16 +82,13 @@ fn on_monster_hp_dropped(world: &mut World, dropped: &MonsterHpDropped) {
 
 fn on_subfield_dropped(world: &mut World, dropped: &SubfieldDropped) {
     for owner in &dropped.owners {
-        let origin = DropOrigin {
-            owner: *owner,
-            ..dropped.origin
-        };
+        let origin = DropOrigin { owner: *owner, ..dropped.origin };
         let level = player_level(world, *owner);
         drop_for(world, &origin, dropped.drop, 1, level);
     }
 }
 
-/// Official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the tag's level row.
+/// `drop_id` rolled once, else the drop tag's row for the monster's level.
 fn script_drop(
     data: &ResourcePack,
     drop: Option<DropId>,
@@ -99,14 +99,16 @@ fn script_drop(
         return Some((drop, 1));
     }
     let row = data.drops().monster_drop_tags.find(drop_tag?, level)?;
+
     Some((row.drop_id, row.drop_count))
 }
 
-/// Rolled once per owner at that owner's level, as official `Gadget::dropDie`.
+/// Rolls the gadget's drop once per owner, at that owner's level.
 fn on_gadget_died(world: &mut World, died: &GadgetDied) {
     let Some(DieDrop { drop, item_limit }) = died.drop else {
         return;
     };
+
     for owner in &died.owners {
         let origin = DropOrigin {
             scene: died.scene,
@@ -132,7 +134,7 @@ pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner, returning the roll; it checks no bag space.
+/// Rolls one owner's drop and returns the items, without checking bag space.
 pub(super) fn drop_for(
     world: &mut World,
     origin: &DropOrigin,
@@ -143,6 +145,7 @@ pub(super) fn drop_for(
     let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
         return Vec::new();
     };
+
     let rolled = roll_drop(world, player, drop, count, level, origin.item_limit);
     let items = match rolled {
         Ok(items) => items,
@@ -165,6 +168,7 @@ pub(super) fn drop_for(
     }
 
     spawn_world_drops(world, origin, &drops);
+
     items
 }
 
@@ -203,12 +207,14 @@ mod tests {
             drop_count,
             ..ChestDropRow::default()
         };
+
         let rows = vec![row(1, 304000000, 1), row(5, 304000100, 3)];
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_drops(DropTables {
             monster_drop_tags: ChestDrops::from_rows("MonsterDropTag.json", rows).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -250,6 +256,7 @@ mod tests {
             auto_enter_bag: Some(true),
             ..MaterialRow::default()
         };
+
         let row = |id, item: ItemId| DropRow {
             id,
             entries: vec![DropEntry {
@@ -259,6 +266,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
+
         let materials = vec![material(SCRIPT_ITEM), material(KILL_ITEM)];
         let drops = vec![row(SCRIPT_DROP, SCRIPT_ITEM), row(KILL_DROP, KILL_ITEM)];
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -275,6 +283,7 @@ mod tests {
             drops: Table::from_rows("drops", drops).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -287,10 +296,7 @@ mod tests {
     }
 
     fn material_key(item: ItemId) -> ItemLimitKey {
-        ItemLimitKey {
-            item_type: ItemType::Material,
-            index: item.0,
-        }
+        ItemLimitKey { item_type: ItemType::Material, index: item.0 }
     }
 
     /// A world with both players, and a kill whose kill drop bans the guest.
@@ -346,16 +352,14 @@ mod tests {
                 count(&world, player, KILL_ITEM),
             )
         };
+
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
     }
 
     #[test]
     fn a_full_material_bag_still_takes_a_kills_bag_lines() {
         let (mut world, owner, _, died) = killed();
-        let full = Limit {
-            soft: 0,
-            hard: 2000,
-        };
+        let full = Limit { soft: 0, hard: 2000 };
         world.resource_mut::<BagLimits>().material_kinds = full;
 
         on_monster_died(&mut world, &died);
@@ -367,10 +371,7 @@ mod tests {
     #[test]
     fn a_kill_drop_clips_a_bag_line_at_its_stack_limit() {
         let (mut world, owner, _, died) = killed();
-        let full_stack = ItemCount {
-            item: SCRIPT_ITEM,
-            count: STACK_LIMIT,
-        };
+        let full_stack = ItemCount { item: SCRIPT_ITEM, count: STACK_LIMIT };
         grant(
             &mut world,
             owner,
@@ -385,17 +386,15 @@ mod tests {
     }
 
     #[test]
-    fn the_three_monsters_official_bans_roll_only_their_kill_drop() {
+    fn the_three_banned_monsters_roll_only_their_kill_drop() {
         let (mut world, owner, _, died) = killed();
         let banned = MonsterDied {
             group_id: GroupId(133_103_545),
             config_id: ConfigId(545_009),
             ..died.clone()
         };
-        let other = MonsterDied {
-            config_id: ConfigId(545_002),
-            ..banned.clone()
-        };
+
+        let other = MonsterDied { config_id: ConfigId(545_002), ..banned.clone() };
 
         on_monster_died(&mut world, &banned);
         assert_eq!(count(&world, owner, SCRIPT_ITEM), 0);

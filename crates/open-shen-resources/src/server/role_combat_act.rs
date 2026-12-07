@@ -3,7 +3,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// One Imaginarium Theater act of a season and difficulty; several levels may share an index.
+/// One Imaginarium Theater act of a season and difficulty.
+///
+/// Several levels may share an index.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleCombatActRow {
@@ -13,7 +15,7 @@ pub struct RoleCombatActRow {
     pub act_index: u32,
     pub level_id: u32,
     pub scene_id: SceneId,
-    /// Absent when the act's dungeon was never seen; such an act cannot be entered.
+    /// Absent when the act's dungeon was never seen. Such an act cannot be entered.
     #[serde(default)]
     pub dungeon_id: Option<DungeonId>,
     #[serde(default)]
@@ -128,6 +130,7 @@ mod tests {
         let row: RoleCombatActRollRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.key(), (31, 127, 2));
+
         let levels: Vec<_> = row.levels.iter().map(|l| (l.level_id, l.weight)).collect();
         assert_eq!(levels, [(902, 3), (905, 1)]);
     }

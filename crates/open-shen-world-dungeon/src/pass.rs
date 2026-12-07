@@ -1,4 +1,4 @@
-//! Pass conditions, official `DungeonCondition` and `DungeonScene::checkDungeonResult`.
+//! Pass conditions and the dungeon result they decide.
 
 use open_shen_resources::{DungeonPassCond, DungeonPassRow};
 use open_shen_types::{GroupId, MonsterId, QuestId};
@@ -14,7 +14,7 @@ pub enum PassCond {
     FinishQuest {
         quest: QuestId,
     },
-    /// Official matches the script's challenge index, not a `DungeonChallengeConfigData` id.
+    /// Matches the script's challenge index, not a `DungeonChallengeConfigData` id.
     FinishChallenge {
         index: ChallengeIndex,
     },
@@ -26,7 +26,7 @@ pub enum PassCond {
     KillGroupMonster {
         group: GroupId,
     },
-    /// A count of 0 is met by the first kill, as official `count <= ++kills`.
+    /// A count of 0 is met by the first kill.
     KillMonster {
         monster: MonsterId,
         count: u32,
@@ -34,7 +34,7 @@ pub enum PassCond {
     KillMonsterCount {
         count: u32,
     },
-    /// `monster_type` is the official `MonsterType` code.
+    /// `monster_type` is the client's `MonsterType` code.
     KillTypeMonster {
         monster_type: u32,
         count: u32,
@@ -56,7 +56,9 @@ pub struct PassRule {
 }
 
 impl PassRule {
-    /// Padding conds without a `condType` are dropped; an absent `logicType` is and.
+    /// Padding conds without a `condType` are dropped.
+    ///
+    /// An absent `logicType` is and.
     pub fn from_row(row: &DungeonPassRow) -> Self {
         let logic = match row.logic_type.as_str() {
             "LOGIC_OR" => PassLogic::Or,
@@ -77,29 +79,25 @@ fn parse_cond(cond: &DungeonPassCond) -> PassCond {
     let param = |index: usize| cond.param.get(index).copied().unwrap_or_default();
     match cond.cond_type.as_str() {
         "DUNGEON_COND_IN_TIME" => PassCond::InTime { seconds: param(0) },
-        "DUNGEON_COND_FINISH_QUEST" => PassCond::FinishQuest {
-            quest: QuestId(param(0)),
-        },
-        "DUNGEON_COND_FINISH_CHALLENGE" => PassCond::FinishChallenge {
-            index: ChallengeIndex(param(0)),
-        },
+        "DUNGEON_COND_FINISH_QUEST" => PassCond::FinishQuest { quest: QuestId(param(0)) },
+        "DUNGEON_COND_FINISH_CHALLENGE" => {
+            PassCond::FinishChallenge { index: ChallengeIndex(param(0)) }
+        }
         "DUNGEON_COND_END_MULTISTAGE_PLAY" => PassCond::EndMultistagePlay {
             group: GroupId(param(0)),
             play_index: param(1),
             force_success: param(2) != 0,
         },
-        "DUNGEON_COND_KILL_GROUP_MONSTER" => PassCond::KillGroupMonster {
-            group: GroupId(param(0)),
-        },
-        "DUNGEON_COND_KILL_MONSTER" => PassCond::KillMonster {
-            monster: MonsterId(param(0)),
-            count: param(1),
-        },
+        "DUNGEON_COND_KILL_GROUP_MONSTER" => {
+            PassCond::KillGroupMonster { group: GroupId(param(0)) }
+        }
+        "DUNGEON_COND_KILL_MONSTER" => {
+            PassCond::KillMonster { monster: MonsterId(param(0)), count: param(1) }
+        }
         "DUNGEON_COND_KILL_MONSTER_COUNT" => PassCond::KillMonsterCount { count: param(0) },
-        "DUNGEON_COND_KILL_TYPE_MONSTER" => PassCond::KillTypeMonster {
-            monster_type: param(0),
-            count: param(1),
-        },
+        "DUNGEON_COND_KILL_TYPE_MONSTER" => {
+            PassCond::KillTypeMonster { monster_type: param(0), count: param(1) }
+        }
         other => PassCond::Unknown(other.to_owned()),
     }
 }
@@ -147,7 +145,7 @@ pub struct PassTracker {
     states: Vec<CondState>,
     kills: Vec<u32>,
     state: PassState,
-    /// Official `relax_secs_`, added to every `InTime`.
+    /// Added to every `InTime`.
     relax_s: u32,
 }
 
@@ -155,6 +153,7 @@ impl PassTracker {
     pub fn new(rule: PassRule) -> Self {
         let states = rule.conds.iter().map(initial_state).collect();
         let kills = vec![0; rule.conds.len()];
+
         Self {
             rule,
             states,
@@ -176,7 +175,7 @@ impl PassTracker {
         })
     }
 
-    /// Official `relaxTimeRestriction`; false when no `InTime` takes it.
+    /// False when no `InTime` takes it.
     pub fn relax(&mut self, seconds: u32) -> bool {
         let timed = self
             .rule
@@ -186,10 +185,11 @@ impl PassTracker {
         if timed {
             self.relax_s = self.relax_s.saturating_add(seconds);
         }
+
         timed
     }
 
-    /// Official checks the result only when a condition changed, so a final state sticks.
+    /// The result is rechecked only when a condition changed, so a final state sticks.
     pub fn apply(&mut self, input: &PassInput) -> PassState {
         if self.state != PassState::Pending {
             return self.state;
@@ -200,11 +200,13 @@ impl PassTracker {
             if self.states[index] != initial_state(cond) {
                 continue;
             }
+
             if let Some(state) = step(cond, &mut self.kills[index], self.relax_s, input) {
                 self.states[index] = state;
                 changed = true;
             }
         }
+
         if changed {
             self.state = self.result();
         }
@@ -237,6 +239,7 @@ impl PassTracker {
             PassLogic::And => met >= total,
             PassLogic::Or => met > 0,
         };
+
         let failed = match self.rule.logic {
             PassLogic::And => not_met > 0,
             PassLogic::Or => not_met >= total,
@@ -247,7 +250,7 @@ impl PassTracker {
         } else if passed {
             PassState::Passed
         } else if failed {
-            // Official settles a failed condition with no reason; `TimeOut` stands in.
+            // A failed condition settles with no reason; `TimeOut` stands in.
             PassState::Failed(FailReason::TimeOut)
         } else {
             PassState::Pending
@@ -255,7 +258,7 @@ impl PassTracker {
     }
 }
 
-/// Official `DungeonCondInTime` starts met and only its timer can unset it.
+/// An in-time condition starts met and only its timer can unset it.
 fn initial_state(cond: &PassCond) -> CondState {
     match cond {
         PassCond::InTime { .. } => CondState::Met,
@@ -273,22 +276,11 @@ fn step(cond: &PassCond, kills: &mut u32, relax_s: u32, input: &PassInput) -> Op
         (PassCond::FinishQuest { quest }, PassInput::QuestFinished(done)) => met(quest == done),
         (
             PassCond::FinishChallenge { index },
-            PassInput::ChallengeFinished {
-                index: done,
-                result,
-            },
+            PassInput::ChallengeFinished { index: done, result },
         ) => met(index == done && *result == ChallengeResult::Success),
         (
-            PassCond::EndMultistagePlay {
-                group,
-                play_index,
-                force_success,
-            },
-            PassInput::MultistageEnded {
-                group: done,
-                play_index: index,
-                success,
-            },
+            PassCond::EndMultistagePlay { group, play_index, force_success },
+            PassInput::MultistageEnded { group: done, play_index: index, success },
         ) if group == done && play_index == index => {
             let met = *success || *force_success;
             Some(if met {
@@ -302,22 +294,14 @@ fn step(cond: &PassCond, kills: &mut u32, relax_s: u32, input: &PassInput) -> Op
         }
         (
             PassCond::KillMonster { monster, count },
-            PassInput::MonsterKilled {
-                monster: killed, ..
-            },
+            PassInput::MonsterKilled { monster: killed, .. },
         ) if monster == killed => count_kill(kills, *count),
         (PassCond::KillMonsterCount { count }, PassInput::MonsterKilled { .. }) => {
             count_kill(kills, *count)
         }
         (
-            PassCond::KillTypeMonster {
-                monster_type,
-                count,
-            },
-            PassInput::MonsterKilled {
-                monster_type: killed,
-                ..
-            },
+            PassCond::KillTypeMonster { monster_type, count },
+            PassInput::MonsterKilled { monster_type: killed, .. },
         ) if monster_type == killed => count_kill(kills, *count),
         _ => None,
     }
@@ -341,31 +325,19 @@ mod tests {
     }
 
     fn challenge(index: u32, result: ChallengeResult) -> PassInput {
-        PassInput::ChallengeFinished {
-            index: ChallengeIndex(index),
-            result,
-        }
+        PassInput::ChallengeFinished { index: ChallengeIndex(index), result }
     }
 
     fn kill(monster_type: u32) -> PassInput {
-        PassInput::MonsterKilled {
-            monster: HILI,
-            monster_type,
-        }
+        PassInput::MonsterKilled { monster: HILI, monster_type }
     }
 
     fn multistage_ended(group: u32, play_index: u32) -> PassInput {
-        PassInput::MultistageEnded {
-            group: GroupId(group),
-            play_index,
-            success: true,
-        }
+        PassInput::MultistageEnded { group: GroupId(group), play_index, success: true }
     }
 
     fn finish_challenge(index: u32) -> PassCond {
-        PassCond::FinishChallenge {
-            index: ChallengeIndex(index),
-        }
+        PassCond::FinishChallenge { index: ChallengeIndex(index) }
     }
 
     #[test]
@@ -463,10 +435,7 @@ mod tests {
 
     #[test]
     fn kill_type_monster_counts_only_its_monster_type() {
-        let cond = PassCond::KillTypeMonster {
-            monster_type: BOSS,
-            count: 2,
-        };
+        let cond = PassCond::KillTypeMonster { monster_type: BOSS, count: 2 };
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         assert_eq!(pass.apply(&kill(BOSS)), PassState::Pending);
@@ -476,10 +445,7 @@ mod tests {
 
     #[test]
     fn a_kill_monster_condition_with_a_zero_count_passes_on_the_first_kill() {
-        let cond = PassCond::KillMonster {
-            monster: HILI,
-            count: 0,
-        };
+        let cond = PassCond::KillMonster { monster: HILI, count: 0 };
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         assert_eq!(pass.apply(&kill(1)), PassState::Passed);
@@ -582,6 +548,7 @@ mod tests {
             play_index: 999,
             force_success: false,
         };
+
         let mut pass = tracker(PassLogic::And, vec![cond]);
 
         let other_group = pass.apply(&multistage_ended(242006001, 999));
@@ -613,6 +580,7 @@ mod tests {
             play_index: 999,
             force_success: true,
         };
+
         assert_eq!(rule.conds, [cond]);
     }
 
@@ -622,6 +590,7 @@ mod tests {
             cond_type: cond_type.to_owned(),
             param,
         };
+
         let row = DungeonPassRow {
             id: 13,
             logic_type: "LOGIC_OR".to_owned(),
@@ -635,10 +604,7 @@ mod tests {
         let rule = PassRule::from_row(&row);
 
         assert_eq!(rule.logic, PassLogic::Or);
-        let kill_type = PassCond::KillTypeMonster {
-            monster_type: 2,
-            count: 2,
-        };
+        let kill_type = PassCond::KillTypeMonster { monster_type: 2, count: 2 };
         assert_eq!(
             rule.conds,
             [PassCond::KillMonsterCount { count: 100 }, kill_type]

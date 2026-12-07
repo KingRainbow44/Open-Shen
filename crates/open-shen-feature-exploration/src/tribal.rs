@@ -1,4 +1,4 @@
-//! Natlan's tribal reputation, recovered from the 7.2 data on official `CityReputation`'s rules.
+//! Natlan's tribal reputation, built from the 7.2 data on the city reputation rules.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,11 +90,14 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `CityReputation::addExp` and `tryLevelup`; a closed tribe stores the exp silently.
+/// Adds exp and levels the tribe up.
+///
+/// A closed tribe stores the exp silently.
 pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
     let Some(mut record) = record(world, player, tribe) else {
         return;
     };
+
     if exp == 0 {
         return;
     }
@@ -103,9 +106,11 @@ pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
     let tables = data.exploration();
     let before = (record.level, record.exp);
     let was_last = is_last_level(tables, tribe, &record);
+
     record.exp = record.exp.saturating_add(exp);
     level_up(tables, tribe, &mut record);
     let is_last = is_last_level(tables, tribe, &record);
+
     let notify = TribalReputationExpNotify {
         tribe_id: tribe.0,
         level: record.level,
@@ -113,6 +118,7 @@ pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
         old_level: before.0,
         ..TribalReputationExpNotify::default()
     };
+
     let changed = (record.level, record.exp) != before;
     let open = check_open(world, player, tribe).is_ok();
     store(world, player, tribe, record);
@@ -120,6 +126,7 @@ pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
     if changed && open {
         send_to(world, player, notify);
     }
+
     if is_last && !was_last {
         open_state::recheck(world, player, CondKind::TribalReputationFinishNum);
     }
@@ -129,15 +136,18 @@ fn level_up(tables: &ExplorationTables, tribe: TribeId, record: &mut TribeReputa
     let Some(mut row) = tables.tribe_levels.get((tribe.0, record.level)) else {
         return;
     };
+
     let max = max_level(tables, tribe);
     while record.exp >= row.next_level_exp && record.level < max {
         let Some(next) = tables.tribe_levels.get((tribe.0, record.level + 1)) else {
             break;
         };
+
         record.exp -= row.next_level_exp;
         record.level += 1;
         row = next;
     }
+
     if record.level >= max && record.exp > row.next_level_exp {
         record.exp = row.next_level_exp;
     }
@@ -201,10 +211,12 @@ pub(crate) fn check_open(world: &World, player: Entity, tribe: TribeId) -> Resul
         .tribes
         .get(tribe.0)
         .ok_or(Retcode::FAIL)?;
+
     let open = match names::by_name(&row.open_state) {
         Some(id) => is_state_open(world, player, id),
         None => true,
     };
+
     if !open {
         return Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN);
     }
@@ -223,14 +235,18 @@ pub(crate) fn is_entrance_open(
     let Some(row) = data.exploration().tribe_entrances.get((tribe.0, entrance)) else {
         return true;
     };
+
     let tribe_level = level(world, player, tribe).unwrap_or(0);
+
     row.cond_vec.iter().all(|cond| match cond.kind {
         EntranceCondType::TribalReputationLevel => tribe_level >= cond.param1,
         _ => false,
     })
 }
 
-/// As official `takeLevelReward`; `on_take_level_reward` calls it for the 7.2 request.
+/// Takes a level reward.
+///
+/// `on_take_level_reward` calls it for the 7.2 request.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
@@ -242,9 +258,11 @@ pub fn take_level_reward(
     if record.level_rewards.contains(&level) {
         return Err(Retcode::TRIBAL_REPUTATION_LEVEL_TAKEN);
     }
+
     if record.level < level {
         return Err(Retcode::TRIBAL_REPUTATION_LEVEL_NOT_REACH);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .exploration()
@@ -255,10 +273,11 @@ pub fn take_level_reward(
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.level_rewards.insert(level);
+
     Ok(claim(world, player, tribe, record, plan))
 }
 
-/// As official `takeExploreReward`, over the tribe's own areas.
+/// Takes an explore reward, over the tribe's own areas.
 pub fn take_explore_reward(
     world: &mut World,
     player: Entity,
@@ -269,10 +288,12 @@ pub fn take_explore_reward(
     if !is_entrance_open(world, player, tribe, ReputationEntrance::Explore) {
         return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
     }
+
     let mut record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
     if record.explore_rewards.contains(&explore_id) {
         return Err(Retcode::TRIBAL_REPUTATION_TAKEN_EXPLORE_REWARD);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let row = tables
@@ -286,14 +307,16 @@ pub fn take_explore_reward(
     if explore::percent(tables, explored, &areas.explore_area_vec) < row.explore_progress {
         return Err(Retcode::TRIBAL_REPUTATION_EXPLORE_NOT_REACH);
     }
+
     let reason = ActionReasonType::CITY_REPUTATION_EXPLORE;
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.explore_rewards.insert(explore_id);
+
     Ok(claim(world, player, tribe, record, plan))
 }
 
-/// As official `takeParentQuestReward`.
+/// Takes a parent quest reward.
 pub fn take_parent_quest_reward(
     world: &mut World,
     player: Entity,
@@ -304,13 +327,16 @@ pub fn take_parent_quest_reward(
     if !is_entrance_open(world, player, tribe, ReputationEntrance::Quest) {
         return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
     }
+
     let mut record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
     if record.parent_quest_rewards.contains(&main) {
         return Err(Retcode::TRIBAL_REPUTATION_PARENT_QUEST_TAKEN);
     }
+
     if !conds::parent_quest_finished(world, player, main) {
         return Err(Retcode::TRIBAL_REPUTATION_PARENT_QUEST_UNFINISH);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .exploration()
@@ -322,6 +348,7 @@ pub fn take_parent_quest_reward(
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
     record.parent_quest_rewards.insert(main);
+
     Ok(claim(world, player, tribe, record, plan))
 }
 
@@ -335,10 +362,13 @@ fn claim(
 ) -> Vec<ItemCount> {
     store(world, player, tribe, record);
     reward::pay(world, player, &plan);
+
     plan.shown
 }
 
-/// Official `hasReward`'s level, quest and explore checks; a tribe has no bounty reward.
+/// The level, quest and explore rewards the tribe has waiting.
+///
+/// It has no bounty reward.
 fn waiting_rewards(
     world: &World,
     player: Entity,
@@ -389,7 +419,9 @@ fn explore_percent(
     explore::percent(tables, explored, &row.explore_area_vec)
 }
 
-/// Each open tribe with a reward waiting; past official 3.4, which has no tribes.
+/// Each open tribe with a reward waiting.
+///
+/// 3.4 has no tribes.
 pub(crate) fn waiting_by_tribe(
     world: &World,
     player: Entity,
@@ -436,40 +468,15 @@ fn tribe_parent_quests(tables: &ExplorationTables, tribe: TribeId) -> Vec<MainQu
         .collect()
 }
 
-/// Official `CityReputation::toClient`'s shape, on the tribe's own pages.
+/// The tribe's info page, shaped as a city's.
 fn info(world: &World, player: Entity, tribe: TribeId) -> Result<TribalReputationInfo, Retcode> {
     check_open(world, player, tribe)?;
     let record = record(world, player, tribe).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
 
-    let explore_open = is_entrance_open(world, player, tribe, ReputationEntrance::Explore);
-    let mut explore_info = TribalReputationExploreInfo {
-        is_open: explore_open,
-        ..TribalReputationExploreInfo::default()
-    };
-    if explore_open {
-        let areas = tables.tribes.get(tribe.0).ok_or(Retcode::FAIL)?;
-        let empty = AreaExplore::default();
-        let explored = world.get::<AreaExplore>(player).unwrap_or(&empty);
-        explore_info.taken_explore_reward_list = record.explore_rewards.iter().copied().collect();
-        explore_info.explore_percent = explore::percent(tables, explored, &areas.explore_area_vec);
-    }
-
-    let quest_open = is_entrance_open(world, player, tribe, ReputationEntrance::Quest);
-    let mut quest_info = TribalReputationQuestInfo {
-        is_open: quest_open,
-        ..TribalReputationQuestInfo::default()
-    };
-    if quest_open {
-        let taken = record.parent_quest_rewards.iter().map(|main| main.0);
-        quest_info.taken_parent_quest_reward_list = taken.collect();
-        quest_info.finished_parent_quest_list = tribe_parent_quests(tables, tribe)
-            .into_iter()
-            .filter(|main| conds::parent_quest_finished(world, player, *main))
-            .map(|main| main.0)
-            .collect();
-    }
+    let explore_info = explore_page(world, player, tribe, tables, &record)?;
+    let quest_info = quest_page(world, player, tribe, tables, &record);
 
     let hunter_open = is_entrance_open(world, player, tribe, ReputationEntrance::Hunter);
     let mut next_refresh_time = 0;
@@ -494,6 +501,54 @@ fn info(world: &World, player: Entity, tribe: TribeId) -> Result<TribalReputatio
     })
 }
 
+fn explore_page(
+    world: &World,
+    player: Entity,
+    tribe: TribeId,
+    tables: &ExplorationTables,
+    record: &TribeReputation,
+) -> Result<TribalReputationExploreInfo, Retcode> {
+    let explore_open = is_entrance_open(world, player, tribe, ReputationEntrance::Explore);
+    let mut explore_info = TribalReputationExploreInfo {
+        is_open: explore_open,
+        ..TribalReputationExploreInfo::default()
+    };
+    if explore_open {
+        let areas = tables.tribes.get(tribe.0).ok_or(Retcode::FAIL)?;
+        let empty = AreaExplore::default();
+        let explored = world.get::<AreaExplore>(player).unwrap_or(&empty);
+        explore_info.taken_explore_reward_list = record.explore_rewards.iter().copied().collect();
+        explore_info.explore_percent = explore::percent(tables, explored, &areas.explore_area_vec);
+    }
+
+    Ok(explore_info)
+}
+
+fn quest_page(
+    world: &World,
+    player: Entity,
+    tribe: TribeId,
+    tables: &ExplorationTables,
+    record: &TribeReputation,
+) -> TribalReputationQuestInfo {
+    let quest_open = is_entrance_open(world, player, tribe, ReputationEntrance::Quest);
+    let mut quest_info = TribalReputationQuestInfo {
+        is_open: quest_open,
+        ..TribalReputationQuestInfo::default()
+    };
+    if quest_open {
+        let taken = record.parent_quest_rewards.iter().map(|main| main.0);
+        quest_info.taken_parent_quest_reward_list = taken.collect();
+        quest_info.finished_parent_quest_list = tribe_parent_quests(tables, tribe)
+            .into_iter()
+            .filter(|main| conds::parent_quest_finished(world, player, *main))
+            .map(|main| main.0)
+            .collect();
+    }
+
+    quest_info
+}
+
 pub(crate) fn on_take_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -514,10 +569,7 @@ pub(crate) fn on_take_level_reward(
 }
 
 fn shown_plan(items: Vec<ItemCount>) -> RewardPlan {
-    RewardPlan {
-        shown: items,
-        ..RewardPlan::default()
-    }
+    RewardPlan { shown: items, ..RewardPlan::default() }
 }
 
 pub(crate) fn on_take_explore_reward(
@@ -560,7 +612,9 @@ pub(crate) fn on_take_parent_quest_reward(
     }
 }
 
-/// A city reward for `finish_num` of its tribes at their max level; 3.4 has no total reward.
+/// A city reward for `finish_num` of its tribes at their max level.
+///
+/// 3.4 has no total reward.
 pub fn take_total_reward(
     world: &mut World,
     player: Entity,
@@ -574,6 +628,7 @@ pub fn take_total_reward(
         .get(config_id)
         .filter(|row| row.city_id == city.0)
         .ok_or(Retcode::FAIL)?;
+
     let mut taken = world
         .get::<TakenTotalRewards>(player)
         .cloned()
@@ -581,9 +636,11 @@ pub fn take_total_reward(
     if taken.0.contains(&config_id) {
         return Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_TAKEN);
     }
+
     if finish_num(world, player, city) < row.finish_num {
         return Err(Retcode::CITY_REPUTATION_TOTAL_REWARD_NOT_REACH);
     }
+
     let reason = ActionReasonType::CITY_REPUTATION_LEVEL;
     let plan = reward::check(world, player, row.reward_id, reason)?;
 
@@ -686,7 +743,9 @@ fn brief(
     }
 }
 
-/// Every tribe's brief; the 7.2 client opens a tribe page's level conds from it.
+/// Every tribe's brief.
+///
+/// The 7.2 client opens a tribe page's level conds from it.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let tribes = world.get::<Tribes>(player).cloned().unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
@@ -701,6 +760,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         brief_info_list,
         ..TribalReputationDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -751,7 +811,6 @@ mod tests {
     #[test]
     fn a_tribe_exp_item_adds_exp_to_its_tribe() {
         let mut harness = Harness::new();
-
         obtain(&mut harness, TRIBE_EXP_ITEM, 30);
         obtain(&mut harness, GEM, 30);
 
@@ -761,7 +820,6 @@ mod tests {
     #[test]
     fn exp_levels_up_through_next_level_exp() {
         let mut harness = Harness::new();
-
         add_exp(&mut harness.world, harness.player, tribe(), 150);
 
         assert_eq!((record(&harness).level, record(&harness).exp), (1, 50));
@@ -770,7 +828,6 @@ mod tests {
     #[test]
     fn exp_past_the_last_level_is_clamped_and_the_level_stays() {
         let mut harness = Harness::new();
-
         add_exp(&mut harness.world, harness.player, tribe(), 10_000);
         add_exp(&mut harness.world, harness.player, tribe(), 10);
 
@@ -836,7 +893,6 @@ mod tests {
     fn a_closed_tribe_is_refused_as_not_open() {
         let mut harness = Harness::new();
         let closed = TribeId(TRIBE_CLOSED);
-
         let rsp = take_level_reward(&mut harness.world, harness.player, closed, 0);
 
         assert_eq!(rsp, Err(Retcode::TRIBAL_REPUTATION_NOT_OPEN));
@@ -891,10 +947,7 @@ mod tests {
     #[test]
     fn waiting_by_tribe_leaves_out_closed_tribes_and_tribes_with_nothing_waiting() {
         let mut harness = Harness::new();
-        let reached = TribeReputation {
-            level: 1,
-            ..TribeReputation::default()
-        };
+        let reached = TribeReputation { level: 1, ..TribeReputation::default() };
         store(
             &mut harness.world,
             harness.player,
@@ -964,10 +1017,7 @@ mod tests {
         let mut harness = Harness::new();
 
         let closed = harness.call(on_get_info, info_req(TRIBE_CLOSED));
-        let guest = WorldFacts {
-            in_own_world: false,
-            ..WorldFacts::default()
-        };
+        let guest = WorldFacts { in_own_world: false, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(guest);
         let away = harness.call(on_get_info, info_req(TRIBE));
 
@@ -1180,10 +1230,7 @@ mod tests {
             config_id: TOTAL_REWARD_ONE,
             ..TakeCityReputationTotalRewardReq::default()
         };
-        let guest = WorldFacts {
-            in_own_world: false,
-            ..WorldFacts::default()
-        };
+        let guest = WorldFacts { in_own_world: false, ..WorldFacts::default() };
 
         let first = harness.call(on_take_total_reward, req.clone());
         let again = harness.call(on_take_total_reward, req.clone());

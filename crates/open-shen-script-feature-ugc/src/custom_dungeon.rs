@@ -15,10 +15,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetCurrentCustomDungeonForbidSkill", forbid_skill)?;
     bind(lua, lib, "GetCurrentCustomDungeonParamVec", param_vec)?;
     bind(lua, lib, "GetCustomDungeonCoinNum", coin_num)?;
+
     bind(lua, lib, "GetCustomDungeonOpenRoomVec", open_room_vec)
 }
 
-/// 11057 is official's answer, not a failure: the owner is never in a custom dungeon.
+/// 11057 is the expected answer, not a failure: the owner is never in a custom dungeon.
 fn enter_official_edit(cx: &mut ScriptCx, _room_id: u32) -> Result<i64, ScriptError> {
     let kind = cx
         .world

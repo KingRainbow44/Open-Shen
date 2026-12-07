@@ -14,11 +14,7 @@ use open_shen_proto::game::{
     ReadMailNotify,
 };
 
-pub const PLUGIN: Plugin = Plugin {
-    name: "feature-mail",
-    api: 1,
-    build,
-};
+pub const PLUGIN: Plugin = Plugin { name: "feature-mail", api: 1, build };
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);

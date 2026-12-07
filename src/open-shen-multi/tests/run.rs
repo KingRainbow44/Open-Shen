@@ -19,7 +19,9 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     Broker::in_process(bus, identity, &config)
 }
 
-/// Answers `server.list` with `servers`; registrations go unanswered, which presence retries.
+/// Answers `server.list` with `servers`.
+///
+/// Registrations go unanswered, which presence retries.
 async fn fake_node(bus: &InProcessBus, servers: Vec<ServerInfo>, tasks: &mut JoinSet<()>) {
     let node = broker(bus, ServiceKind::Node, 1);
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
@@ -113,10 +115,7 @@ async fn a_multi_with_another_partition_count_refuses_to_start() {
     assert!(
         matches!(
             refused,
-            Err(MultiError::PartitionCountMismatch {
-                region: 3,
-                configured: 2
-            })
+            Err(MultiError::PartitionCountMismatch { region: 3, configured: 2 })
         ),
         "{refused:?}"
     );
@@ -173,19 +172,13 @@ async fn a_running_multi_serves_the_mail_subjects_of_its_partitions_only() {
     tokio::time::sleep(Duration::from_secs(1)).await;
 
     let game = broker(&bus, ServiceKind::Game, 4);
-    let request = GetMailsReq {
-        uid: 7,
-        ..GetMailsReq::default()
-    };
+    let request = GetMailsReq { uid: 7, ..GetMailsReq::default() };
     let ours = game.route_part(&multi::MAIL_LIST, 1);
     let answered = game.request(&ours, &request, &Context::default()).await;
     assert!(
         matches!(
             answered,
-            Err(BrokerError::Remote {
-                status: FailStatus::Unavailable,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
         ),
         "no dbgate, so the served partition answers unavailable: {answered:?}"
     );
@@ -217,19 +210,13 @@ async fn a_running_multi_serves_the_social_subjects_of_its_partitions_only() {
     tokio::time::sleep(Duration::from_secs(1)).await;
 
     let game = broker(&bus, ServiceKind::Game, 4);
-    let request = GetFriendsReq {
-        uid: 7,
-        ..GetFriendsReq::default()
-    };
+    let request = GetFriendsReq { uid: 7, ..GetFriendsReq::default() };
     let ours = game.route_part(&multi::SOCIAL_FRIEND_LIST, 1);
     let answered = game.request(&ours, &request, &Context::default()).await;
     assert!(
         matches!(
             answered,
-            Err(BrokerError::Remote {
-                status: FailStatus::Unavailable,
-                ..
-            })
+            Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
         ),
         "no dbgate, so the served partition answers unavailable: {answered:?}"
     );

@@ -1,4 +1,4 @@
-//! What the pack says about a reunion: its constants, its schedule, its watchers and privileges.
+//! Reunion rows from the pack, in the shape the player side reads.
 
 use std::collections::BTreeSet;
 
@@ -18,7 +18,7 @@ const V2_WATCHER_TYPES: [(&str, u32); 4] = [
     ("REUNION_V2_WATCHER_TYPE_BEYOND", 4),
 ];
 
-/// Official `getReunionCDTime`, `getReunionPlayerLostTime` and `getReunionLastTime`, in days.
+/// The reunion cooldown, lost time and last time, in days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rules {
     pub cd_days: u32,
@@ -27,7 +27,9 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
-    /// `45, 14, 14` in 7.2; the order of the two 14s is assumed.
+    /// `45, 14, 14` in 7.2.
+    ///
+    /// The order of the two 14s is assumed.
     pub fn from_consts(values: &ConstValues) -> Option<Self> {
         Some(Self {
             cd_days: values.u32_at(REUNION_PARAM, 0)?,
@@ -56,22 +58,23 @@ impl GiftRules {
     }
 }
 
-/// Official `findCurVersionReunionScheduleConfig`: the only row; several mean none.
+/// The only row, where several mean none.
 pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionScheduleRow> {
     let mut rows = tables.schedules.iter();
     let only = rows.next()?;
     if rows.next().is_some() {
         return None;
     }
+
     Some(only)
 }
 
-/// Official `ReunionPrivilegeType`: what a privilege doubles.
+/// What a privilege doubles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrivilegeKind {
-    /// A domain's Petrified Tree; the sub type is the dungeon's type name.
+    /// A domain's Petrified Tree, the sub type being the dungeon's type name.
     Dungeon,
-    /// A ley line blossom; the sub type is the chest's refresh type name.
+    /// A ley line blossom, the sub type being the chest's refresh type name.
     Blossom,
 }
 
@@ -84,7 +87,7 @@ impl PrivilegeKind {
     }
 }
 
-/// Official `isLevelInWatcherLevelRange`: `lower <= level < upper` in any range; none is any.
+/// `lower <= level < upper` in any range, where none is any.
 pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
     let mut ranges = range.split(';').filter(|part| !part.trim().is_empty());
     let mut any = false;
@@ -96,14 +99,16 @@ pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
         else {
             continue;
         };
+
         if (lower..upper).contains(&level) {
             return true;
         }
     }
+
     !any
 }
 
-/// Official `findReunionMissionWatcherSet` then `getWatcherSet`: live rows the level allows.
+/// The reunion mission watcher set, then the live rows the level allows.
 pub(crate) fn watcher_set(tables: &ReunionTables, group: u32, level: u32) -> BTreeSet<u32> {
     tables
         .watchers
@@ -134,6 +139,7 @@ pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
         .v2_watchers
         .iter()
         .filter(|row| row.watcher_group_id == group);
+
     rows.map(|row| row.id).collect()
 }
 
@@ -148,6 +154,7 @@ pub(crate) fn gift_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
         .v2_gift_watchers
         .iter()
         .filter(|row| row.watcher_group_id == group);
+
     rows.map(|row| row.id).collect()
 }
 
@@ -161,7 +168,7 @@ pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
     row.progress.saturating_mul(row.max_count)
 }
 
-/// The completions a task's watcher at `cur` holds; none for a row without a step.
+/// The completions a task's watcher at `cur` holds, none for a row without a step.
 pub(crate) fn gift_completions(row: &ReunionV2GiftWatcherRow, cur: u32) -> u32 {
     cur.checked_div(row.progress)
         .unwrap_or(0)
@@ -173,7 +180,9 @@ pub(crate) fn v2_watcher_type_code(name: &str) -> Option<u32> {
     known.map(|(_, code)| *code)
 }
 
-/// A V2 watcher's `REUNION_FINISH_WATCHER` param; an area one only in the schedule's locales.
+/// A V2 watcher's `REUNION_FINISH_WATCHER` param.
+///
+/// An area one only in the schedule's locales.
 pub(crate) fn gift_finish_code(tables: &ReunionTables, id: u32) -> Option<u32> {
     let row = tables.v2_watchers.get(id)?;
     let code = v2_watcher_type_code(&row.watcher_type)?;
@@ -186,6 +195,7 @@ pub(crate) fn gift_finish_code(tables: &ReunionTables, id: u32) -> Option<u32> {
         .area_ids
         .iter()
         .filter_map(|area| tables.v2_areas.get(*area));
+
     areas
         .any(|area| area.watcher_list.contains(&id))
         .then_some(code)
@@ -221,17 +231,9 @@ mod tests {
             value: ["45", "14", "15", "", "", ""].map(str::to_owned).to_vec(),
         };
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
-
         let rules = Rules::from_consts(&values).unwrap();
 
-        assert_eq!(
-            rules,
-            Rules {
-                cd_days: 45,
-                lost_days: 14,
-                last_days: 15,
-            }
-        );
+        assert_eq!(rules, Rules { cd_days: 45, lost_days: 14, last_days: 15 });
     }
 
     #[test]
@@ -260,21 +262,18 @@ mod tests {
             .unwrap(),
             ..ReunionTables::default()
         };
-
         assert_eq!(watcher_set(&tables, 1001, 30), BTreeSet::from([1]));
         assert_eq!(watcher_set(&tables, 1001, 55), BTreeSet::from([1, 2]));
     }
 
     #[test]
     fn only_a_single_schedule_row_is_current() {
-        let row = |id| ReunionScheduleRow {
-            id,
-            ..ReunionScheduleRow::default()
-        };
+        let row = |id| ReunionScheduleRow { id, ..ReunionScheduleRow::default() };
         let one = ReunionTables {
             schedules: Table::from_rows("schedules", vec![row(1005)]).unwrap(),
             ..ReunionTables::default()
         };
+
         let two = ReunionTables {
             schedules: Table::from_rows("schedules", vec![row(1005), row(1006)]).unwrap(),
             ..ReunionTables::default()
@@ -295,17 +294,20 @@ mod tests {
                 gift_watcher_group_id: *group,
                 ..ReunionV2ScheduleRow::default()
             });
+
         let watcher = |id, group| ReunionV2WatcherRow {
             id,
             watcher_group_id: group,
             ..ReunionV2WatcherRow::default()
         };
+
         let watchers = vec![watcher(1, 10001), watcher(2, 10002), watcher(3, 10002)];
         let gift = |id, group| ReunionV2GiftWatcherRow {
             id,
             watcher_group_id: group,
             ..ReunionV2GiftWatcherRow::default()
         };
+
         let gifts = vec![gift(11, 10001), gift(12, 10002), gift(13, 10002)];
 
         ReunionTables {
@@ -323,17 +325,9 @@ mod tests {
             value: ["30", "45", "60", "", "", ""].map(str::to_owned).to_vec(),
         };
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
-
         let rules = GiftRules::from_consts(&values).unwrap();
 
-        assert_eq!(
-            rules,
-            GiftRules {
-                level: 30,
-                lost_days: 45,
-                cd_days: 60,
-            }
-        );
+        assert_eq!(rules, GiftRules { level: 30, lost_days: 45, cd_days: 60 });
     }
 
     #[test]
@@ -353,7 +347,6 @@ mod tests {
             max_count: 14,
             ..ReunionV2GiftWatcherRow::default()
         };
-
         assert_eq!(gift_target(&resin), 1400);
     }
 
@@ -376,6 +369,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -394,6 +388,7 @@ mod tests {
             let codes = held.iter().filter_map(|id| gift_finish_code(tables, *id));
             codes.filter(|&counted| counted == code).count()
         };
+
         let finish_tasks = tasks
             .iter()
             .filter_map(|id| tables.v2_gift_watchers.get(*id))
@@ -414,6 +409,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -442,12 +438,14 @@ mod tests {
             area_ids: vec![16],
             ..ReunionV2ScheduleRow::default()
         };
+
         let watcher = |id, kind: &str| ReunionV2WatcherRow {
             id,
             watcher_group_id: 10002,
             watcher_type: kind.to_owned(),
             ..ReunionV2WatcherRow::default()
         };
+
         let watchers = vec![
             watcher(4, "REUNION_V2_WATCHER_TYPE_AREA"),
             watcher(5, "REUNION_V2_WATCHER_TYPE_AREA"),
@@ -496,6 +494,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
 
@@ -505,13 +504,16 @@ mod tests {
         assert!(!watchers.contains(&53002));
     }
 
-    /// Official 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
+    /// 3.4 gives schedule 1005 mission 5.
+    ///
+    /// The 7.2 row's swapped ids give mission 3.
     #[test]
     fn the_real_packs_schedule_mission_can_reach_its_last_breakpoint() {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -522,8 +524,10 @@ mod tests {
         let reachable = |level| {
             let watchers = watcher_set(tables, mission.watcher_group_id, level);
             let rows = watchers.iter().filter_map(|id| tables.watchers.get(*id));
+
             rows.map(|row| row.score).sum::<u32>()
         };
+
         let best = (1..=MAX_LEVEL).map(reachable).max().unwrap_or(0);
 
         assert!(best >= last, "mission {}: {best} of {last}", mission.id);

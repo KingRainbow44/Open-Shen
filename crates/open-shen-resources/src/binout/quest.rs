@@ -6,7 +6,9 @@ use crate::excel::quest::{LogicType, QuestContent, QuestExec, drop_padding};
 use crate::server::quest_accept::AcceptData;
 use crate::table::Row;
 
-/// `BinOutput/Quest/<main id>.json`; only the sub quests are read, the main comes from the excel.
+/// `BinOutput/Quest/<main id>.json`.
+///
+/// Only the sub quests are read, the main comes from the excel.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct QuestFile {
@@ -14,7 +16,9 @@ pub(crate) struct QuestFile {
     pub sub_quests: Vec<SubQuestRow>,
 }
 
-/// One step of a main quest; `accept` is the `Server/QuestAccept.json` row, which 7.2 lacks.
+/// One step of a main quest.
+///
+/// `accept` is the `Server/QuestAccept.json` row, which 7.2 lacks.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubQuestRow {
@@ -28,7 +32,7 @@ pub struct SubQuestRow {
     pub sub_id_set: u32,
     #[serde(skip)]
     pub accept: Option<AcceptData>,
-    /// Absent from every 7.2 binout row; `Server/QuestAccept.json` fills it from older dumps.
+    /// Absent from every 7.2 binout row. `Server/QuestAccept.json` fills it from older dumps.
     pub finish_cond_comb: LogicType,
     #[serde(deserialize_with = "drop_padding")]
     pub finish_cond: Vec<QuestContent>,
@@ -44,20 +48,22 @@ pub struct SubQuestRow {
     pub is_rewind: bool,
     pub is_mp_block: bool,
     pub ban_type: Option<QuestBanGroup>,
-    /// Official `is_refresh_single_mode_only`; no 7.2 binout row has it, the accept overlay does.
+    /// No 7.2 binout row has it, the accept overlay does.
     #[serde(skip)]
     pub is_refresh_single_mode_only: bool,
-    /// Granted on finish; 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
+    /// Granted on finish. 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
     #[serde(deserialize_with = "gain_lines")]
     pub gain_items: Vec<ItemCount>,
-    /// Official server-side columns 7.2 strips; `Server/QuestAccept.json` can seed all four.
+    /// Server-side columns 7.2 strips. `Server/QuestAccept.json` can seed all four.
     pub exclusive_npc_list: Vec<NpcId>,
     pub shared_npc_list: Vec<NpcId>,
     pub exclusive_place_list: Vec<u32>,
     pub exclusive_npc_priority: u32,
 }
 
-/// `showType`; 7.2 writes only `QUEST_HIDDEN` and leaves shown steps without the key.
+/// `showType`.
+///
+/// 7.2 writes only `QUEST_HIDDEN` and leaves shown steps without the key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum QuestShowType {
     #[default]
@@ -67,7 +73,9 @@ pub enum QuestShowType {
     Hidden,
 }
 
-/// `banType`; the 7.2 client bans joining co-op under every group while the step runs.
+/// `banType`.
+///
+/// The 7.2 client bans joining co-op under every group while the step runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum QuestBanGroup {
     #[serde(rename = "BAN_GROUP_COMMON")]
@@ -80,7 +88,9 @@ pub enum QuestBanGroup {
     TransportGotoScene,
 }
 
-/// Count-0 lines are padding too, as the pack builder reads them; kept, they'd block the overlay.
+/// Count-0 lines are padding too, as the pack builder reads them.
+///
+/// Kept, they'd block the overlay.
 fn gain_lines<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ItemCount>, D::Error> {
     let mut lines = item_counts(deserializer)?;
     lines.retain(|line| line.count > 0);
@@ -121,9 +131,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(file.id, MainQuestId(351));
+
         let [first, second] = &file.sub_quests[..] else {
             panic!("two sub quests");
         };
+
         assert_eq!(
             (first.id, first.main, first.order),
             (QuestId(35100), file.id, 2)
@@ -135,6 +147,7 @@ mod tests {
             TypeName::Known(QuestContentType::TriggerFire)
         );
         assert_eq!(first.finish_cond[0].params, [35100, 0]);
+
         assert!(second.finish_parent && second.is_mp_block);
         assert_eq!(
             second.fail_exec[0].kind,
@@ -164,10 +177,7 @@ mod tests {
         )
         .unwrap();
 
-        let gain = ItemCount {
-            item: ItemId(1021),
-            count: 1,
-        };
+        let gain = ItemCount { item: ItemId(1021), count: 1 };
         assert_eq!(sub.gain_items, [gain]);
     }
 }

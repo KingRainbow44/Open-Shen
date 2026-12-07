@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"dropTag": "搜刮点解谜通用蒙德", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`; seeded.
+/// Seeded row: `{"dropTag": "..", "minLevel": 1, "dropId": 20000000, "dropCount": 1}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ChestDropRow {
@@ -16,23 +16,25 @@ pub struct ChestDropRow {
     pub source_type: u32,
 }
 
-/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`; empty when absent.
+/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`. Empty when absent.
 #[derive(Debug, Default)]
 pub struct ChestDrops {
     by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>>,
 }
 
 impl ChestDrops {
-    /// Official `rewriteDropTagExcelConfig`: a repeated tag and level, or a tag not from 1, fails.
+    /// A repeated tag and level, or a tag not from 1, fails.
     pub fn from_rows(path: &str, rows: Vec<ChestDropRow>) -> Result<Self, PackError> {
         let mut lowest: HashMap<&str, u32> = HashMap::new();
         for chest in &rows {
             let level = lowest.entry(&chest.drop_tag).or_insert(chest.min_level);
             *level = (*level).min(chest.min_level);
         }
+
         let late_start = rows.iter().position(|chest| {
             chest.min_level != 1 && lowest[chest.drop_tag.as_str()] == chest.min_level
         });
+
         if let Some(row) = late_start {
             let chest = &rows[row];
             return Err(PackError::Invalid {
@@ -44,6 +46,7 @@ impl ChestDrops {
                 ),
             });
         }
+
         let mut by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>> = HashMap::new();
         for (row, chest) in rows.into_iter().enumerate() {
             let levels = by_tag.entry(chest.drop_tag.clone()).or_default();
@@ -56,10 +59,11 @@ impl ChestDrops {
             }
             levels.insert(chest.min_level, chest);
         }
+
         Ok(Self { by_tag })
     }
 
-    /// Official `findChestDropConfig`: the tag's row at the highest `minLevel` not above `level`.
+    /// The tag's row at the highest `minLevel` not above `level`.
     pub fn find(&self, drop_tag: &str, level: u32) -> Option<&ChestDropRow> {
         let levels = self.by_tag.get(drop_tag)?;
         levels.range(..=level).next_back().map(|(_, chest)| chest)
@@ -95,12 +99,14 @@ mod tests {
         .unwrap();
 
         assert_eq!(drops.len(), 3);
+
         let at = |level| drops.find("chest", level).map(|row| row.drop_id);
         assert_eq!(at(1), Some(DropId(1001)));
         assert_eq!(at(29), Some(DropId(1001)));
         assert_eq!(at(30), Some(DropId(1030)));
         assert_eq!(at(90), Some(DropId(1030)));
         assert_eq!(at(0), None);
+
         let low = drops.find("chest", 5).unwrap();
         assert_eq!((low.drop_count, low.source_type), (2, 24));
         assert_eq!(drops.find("missing", 30), None);

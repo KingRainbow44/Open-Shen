@@ -31,7 +31,9 @@ pub(crate) fn on_get_friend_list(world: &mut World, ctx: &HandlerCtx, _: GetPlay
     cache::fetch(world, ctx.player, Some(*ctx));
 }
 
-/// A failed fetch keeps a `Ready` cache; one that raced an edit or push is fetched again.
+/// A failed fetch keeps a `Ready` cache.
+///
+/// One that raced an edit or push is fetched again.
 pub(crate) fn on_record(
     world: &mut World,
     player: Entity,
@@ -43,6 +45,7 @@ pub(crate) fn on_record(
         SocialReply::Record(record) => Some(record),
         _ => None,
     });
+
     let mut cache = cache::cache_mut(world, player);
     match record {
         Ok(_) if cache.generation != generation => {
@@ -56,19 +59,19 @@ pub(crate) fn on_record(
             }
         }
     }
+
     let ready = cache.state == CacheState::Ready;
     let uids: Vec<Uid> = cache.friends.union(&cache.asks).copied().collect();
 
     let Some(ctx) = ctx else {
         return;
     };
+
     if !ready || uids.is_empty() {
         return respond_friend_list(world, &ctx, Vec::new());
     }
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::FriendList,
-    };
+
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::FriendList };
     call::call(world, &ctx, request);
 }
 
@@ -81,10 +84,12 @@ pub(crate) fn on_friend_briefs(
     let Some(ctx) = ctx else {
         return;
     };
+
     let entries = entries.unwrap_or_else(|retcode| {
         debug!("friend list briefs failed with retcode {}", retcode.0);
         Vec::new()
     });
+
     let asks = world
         .get::<cache::SocialCache>(player)
         .map(|cache| cache.asks.clone())
@@ -97,12 +102,15 @@ pub(crate) fn on_friend_briefs(
     respond_friend_list(world, &ctx, entries);
 }
 
-/// The contact first, then friends; without multi the contact alone, so the console still works.
+/// The contact first, then friends.
+///
+/// Without multi the contact alone, so the console still works.
 fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEntry>) {
     let mut rsp = GetPlayerFriendListRsp {
         friend_list: vec![contact_brief(world.resource::<ContactProfile>())],
         ..GetPlayerFriendListRsp::default()
     };
+
     for entry in entries {
         let brief = friend_brief(world, &entry.brief, entry.online, &entry.remark);
         if entry.friend {
@@ -115,7 +123,9 @@ fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEn
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The cached askers' briefs, as official 3.4; `SVR_ERROR` until the cache is `Ready`.
+/// The cached askers' briefs.
+///
+/// `SVR_ERROR` until the cache is `Ready`.
 pub(crate) fn on_get_ask_friend_list(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -125,19 +135,17 @@ pub(crate) fn on_get_ask_friend_list(
         cache::retry(world, ctx.player);
         return on_ask_briefs(world, ctx.player, Some(*ctx), Err(Retcode::SVR_ERROR));
     };
+
     let uids: Vec<Uid> = ready.asks.iter().copied().collect();
     if uids.is_empty() {
         return on_ask_briefs(world, ctx.player, Some(*ctx), Ok(Vec::new()));
     }
 
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::AskList,
-    };
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::AskList };
     call::call(world, ctx, request);
 }
 
-/// Multi's retcode is forwarded, as official `onServerGetAskFriendBrief` does.
+/// Multi's retcode is forwarded.
 pub(crate) fn on_ask_briefs(
     world: &mut World,
     player: Entity,
@@ -166,6 +174,7 @@ fn ask_briefs(world: &World, player: Entity, entries: &[BriefEntry]) -> Vec<Frie
         return Vec::new();
     };
     let asking = |entry: &&BriefEntry| cache.asks.contains(&Uid(entry.brief.uid));
+
     entries
         .iter()
         .filter(asking)
@@ -185,15 +194,19 @@ fn check_ask(world: &World, ctx: &HandlerCtx, target: Uid) -> Result<(), Retcode
     if target == ctx.uid {
         return Err(Retcode::CANNOT_ADD_SELF_FRIEND);
     }
+
     if target == SERVER_CONTACT_UID {
         return Err(Retcode::CANNOT_ADD_TARGET_FRIEND);
     }
+
     let Some(cache) = cache::ready(world, ctx.player) else {
         return Ok(());
     };
+
     if cache.friends.contains(&target) {
         return Err(Retcode::PLAYER_ALREADY_IS_FRIEND);
     }
+
     if cache.blacklist.contains(&target) {
         return Err(Retcode::BLACKLIST_PLAYER_CANNOT_ADD_FRIEND);
     }
@@ -228,7 +241,7 @@ pub(crate) fn on_deal_add_friend(world: &mut World, ctx: &HandlerCtx, req: DealA
     call::call(world, ctx, SocialRequest::Deal { from, deal });
 }
 
-/// Official 3.4 answers the accepter with `DealAddFriendRsp` alone; the asker gets the notify.
+/// The accepter gets `DealAddFriendRsp` alone, the asker gets the notify.
 pub(crate) fn on_dealt(
     world: &mut World,
     player: Entity,
@@ -315,7 +328,7 @@ pub(crate) fn on_add_blacklist(world: &mut World, ctx: &HandlerCtx, req: AddBlac
     call::call(world, ctx, SocialRequest::Block { other });
 }
 
-/// Multi ended any friendship and dropped the asks both ways; the brief fills the response.
+/// Multi ended any friendship and dropped the asks both ways, the brief fills the response.
 pub(crate) fn on_blocked(
     world: &mut World,
     player: Entity,
@@ -335,10 +348,8 @@ pub(crate) fn on_blocked(
     let Some(ctx) = ctx else {
         return;
     };
-    let request = SocialRequest::Briefs {
-        uids: vec![other],
-        purpose: BriefPurpose::Blocked,
-    };
+
+    let request = SocialRequest::Briefs { uids: vec![other], purpose: BriefPurpose::Blocked };
     call::call(world, &ctx, request);
 }
 
@@ -367,10 +378,7 @@ fn respond_block(
             target_friend_brief: Some(brief),
             ..AddBlacklistRsp::default()
         },
-        Err(retcode) => AddBlacklistRsp {
-            retcode: retcode.0,
-            ..AddBlacklistRsp::default()
-        },
+        Err(retcode) => AddBlacklistRsp { retcode: retcode.0, ..AddBlacklistRsp::default() },
     };
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
@@ -395,11 +403,13 @@ pub(crate) fn on_unblocked(
     let Some(ctx) = ctx else {
         return;
     };
+
     let rsp = RemoveBlacklistRsp {
         target_uid: other.0,
         retcode: retcode_of(unblocked),
         ..RemoveBlacklistRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
@@ -409,15 +419,13 @@ pub(crate) fn on_get_blacklist(world: &mut World, ctx: &HandlerCtx, _: GetPlayer
         cache::retry(world, ctx.player);
         return on_blacklist_briefs(world, Some(*ctx), Err(Retcode::SVR_ERROR));
     };
+
     let uids: Vec<Uid> = ready.blacklist.iter().copied().collect();
     if uids.is_empty() {
         return on_blacklist_briefs(world, Some(*ctx), Ok(Vec::new()));
     }
 
-    let request = SocialRequest::Briefs {
-        uids,
-        purpose: BriefPurpose::Blacklist,
-    };
+    let request = SocialRequest::Briefs { uids, purpose: BriefPurpose::Blacklist };
     call::call(world, ctx, request);
 }
 
@@ -455,17 +463,19 @@ pub(crate) fn on_set_remark(world: &mut World, ctx: &HandlerCtx, req: SetFriendR
     call::call(world, ctx, SocialRequest::Remark { other, remark });
 }
 
-/// In official `onSetFriendRemarkNameReq`'s order: self, then `checkStrUtf8Len`, then friendship.
+/// Checks run in this order: self, then the remark's UTF-8 length, then friendship.
 fn check_remark(world: &World, ctx: &HandlerCtx, other: Uid, remark: &str) -> Result<(), Retcode> {
     if other == ctx.uid {
         return Err(Retcode::FAIL);
     }
+
     if let Err(refusal) = open_shen_common::check_utf8_len(remark, MAX_REMARK_CHARS) {
         return Err(match refusal {
             Utf8Refusal::Unsupported => Retcode::REMARK_UTF8_ERROR,
             Utf8Refusal::TooLong => Retcode::REMARK_TOO_LONG,
         });
     }
+
     let cached = cache::ready(world, ctx.player);
     if cached.is_some_and(|cache| !cache.friends.contains(&other)) {
         return Err(Retcode::NOT_FRIEND);
@@ -474,7 +484,7 @@ fn check_remark(world: &World, ctx: &HandlerCtx, other: Uid, remark: &str) -> Re
     Ok(())
 }
 
-/// `is_clear_remark` marks an emptied remark, as official `setFriendRemarkName` sets it.
+/// `is_clear_remark` marks an emptied remark.
 pub(crate) fn on_remarked(
     world: &mut World,
     ctx: Option<HandlerCtx>,
@@ -526,15 +536,13 @@ pub(crate) fn on_added_push(
         target_friend_brief: Some(pushed_brief(world, uid, brief)),
         ..AddFriendNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
 pub(crate) fn on_removed_push(world: &mut World, player: Entity, uid: Uid) {
     cache::edit(world, player).friends.remove(&uid);
-    let notify = DeleteFriendNotify {
-        target_uid: uid.0,
-        ..DeleteFriendNotify::default()
-    };
+    let notify = DeleteFriendNotify { target_uid: uid.0, ..DeleteFriendNotify::default() };
     send_to(world, player, notify);
 }
 
@@ -582,13 +590,16 @@ pub(crate) fn on_online_briefs(
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// No Miliastra Wonderland data; a uid multi left out stays out, so the client keeps its own.
+/// No Miliastra Wonderland data.
+///
+/// A uid multi left out stays out, so the client keeps its own.
 fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> {
     let online = |uid: Uid| {
         if uid == SERVER_CONTACT_UID {
             return Some(true);
         }
         let entry = entries.iter().find(|entry| entry.brief.uid == uid.0)?;
+
         Some(entry.online)
     };
 
@@ -607,19 +618,18 @@ fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> 
         .collect()
 }
 
-/// Miliastra Wonderland social data, which no player has; the client pairs the reply by `param`.
+/// Miliastra Wonderland social data, which no player has.
+///
+/// The client pairs the reply by `param`.
 pub(crate) fn on_get_beyond_player_social_info(
     _: &mut World,
     _: &HandlerCtx,
     req: GetBeyondPlayerSocialInfoReq,
 ) -> GetBeyondPlayerSocialInfoRsp {
-    GetBeyondPlayerSocialInfoRsp {
-        param: req.param,
-        ..Default::default()
-    }
+    GetBeyondPlayerSocialInfoRsp { param: req.param, ..Default::default() }
 }
 
-/// Reports go nowhere yet; the log keeps them.
+/// Reports go nowhere yet, the log keeps them.
 pub(crate) fn on_player_report(
     _: &mut World,
     ctx: &HandlerCtx,
@@ -635,7 +645,7 @@ pub(crate) fn on_player_report(
     }
 }
 
-/// The fields the official brief fill sets that the contact has.
+/// The brief fields the contact has.
 fn contact_brief(profile: &ContactProfile) -> FriendBrief {
     let picture = ProfilePicture {
         avatar_id: profile.head_avatar_id.0,
@@ -656,6 +666,7 @@ fn contact_brief(profile: &ContactProfile) -> FriendBrief {
 fn found_brief(world: &World, uid: Uid, entries: Result<Vec<BriefEntry>, Retcode>) -> FriendBrief {
     let entries = entries.unwrap_or_default();
     let found = entries.iter().find(|entry| entry.brief.uid == uid.0);
+
     found.map_or_else(
         || bare_brief(uid),
         |entry| friend_brief(world, &entry.brief, entry.online, &entry.remark),
@@ -695,10 +706,7 @@ mod tests {
     const ASKER: Uid = Uid(100_000_003);
 
     fn block(other: Uid) -> AddBlacklistReq {
-        AddBlacklistReq {
-            target_uid: other.0,
-            ..AddBlacklistReq::default()
-        }
+        AddBlacklistReq { target_uid: other.0, ..AddBlacklistReq::default() }
     }
 
     #[test]
@@ -717,6 +725,7 @@ mod tests {
             param: 0xFFFF_FFFE,
             ..GetBeyondPlayerSocialInfoRsp::default()
         };
+
         assert_eq!(rsp, expected);
     }
 
@@ -734,6 +743,7 @@ mod tests {
             online_state,
             ..BeyondPlayerInfo::default()
         };
+
         let expected = [
             state(FRIEND, OnlineState::OFFLINE),
             state(SERVER_CONTACT_UID, OnlineState::ONLINE),
@@ -769,10 +779,12 @@ mod tests {
             uids: vec![FRIEND, SERVER_CONTACT_UID],
             purpose: BriefPurpose::Online { reason: 2 },
         };
+
         assert_eq!(asked, expected);
         let Packet::GetBeyondPlayerInfoRsp(rsp) = only(&mut world) else {
             panic!("a beyond info response expected");
         };
+
         assert_eq!((rsp.reason, rsp.retcode), (2, 0));
         let expected = [
             (FRIEND.0, OnlineState::OFFLINE),
@@ -792,6 +804,7 @@ mod tests {
         let Packet::GetBeyondPlayerInfoRsp(rsp) = only(&mut world) else {
             panic!("a beyond info response expected");
         };
+
         assert_eq!((rsp.reason, rsp.retcode), (2, 0));
         assert_eq!(
             states_of(&rsp),
@@ -811,16 +824,14 @@ mod tests {
     ) -> SocialRequest {
         let [call] = calls(world).try_into().unwrap();
         on_social_reply(world, player, call.ctx, call.request.clone(), reply);
+
         call.request
     }
 
     #[test]
     fn asking_yourself_answers_at_once() {
         let (mut world, player) = world_with_player();
-        let req = AskAddFriendReq {
-            target_uid: UID.0,
-            ..AskAddFriendReq::default()
-        };
+        let req = AskAddFriendReq { target_uid: UID.0, ..AskAddFriendReq::default() };
 
         on_ask_add_friend(&mut world, &ctx(player), req);
 
@@ -828,6 +839,7 @@ mod tests {
         let Packet::AskAddFriendRsp(rsp) = only(&mut world) else {
             panic!("an ask response expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::CANNOT_ADD_SELF_FRIEND.0);
         assert_eq!(rsp.target_uid, UID.0);
     }
@@ -837,20 +849,11 @@ mod tests {
         let (mut world, player) = world_with_player();
         let target_uid = SERVER_CONTACT_UID.0;
 
-        let ask = AskAddFriendReq {
-            target_uid,
-            ..AskAddFriendReq::default()
-        };
+        let ask = AskAddFriendReq { target_uid, ..AskAddFriendReq::default() };
         on_ask_add_friend(&mut world, &ctx(player), ask);
-        let delete = DeleteFriendReq {
-            target_uid,
-            ..DeleteFriendReq::default()
-        };
+        let delete = DeleteFriendReq { target_uid, ..DeleteFriendReq::default() };
         on_delete_friend(&mut world, &ctx(player), delete);
-        let block = AddBlacklistReq {
-            target_uid,
-            ..AddBlacklistReq::default()
-        };
+        let block = AddBlacklistReq { target_uid, ..AddBlacklistReq::default() };
         on_add_blacklist(&mut world, &ctx(player), block);
 
         assert!(calls(&mut world).is_empty());
@@ -884,16 +887,15 @@ mod tests {
         let Packet::SetFriendRemarkNameRsp(rsp) = only_of(refused) else {
             panic!("a remark response expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::REMARK_TOO_LONG.0);
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let expected = SocialRequest::Remark {
-            other: FRIEND,
-            remark: "é".repeat(20),
-        };
+        let expected = SocialRequest::Remark { other: FRIEND, remark: "é".repeat(20) };
         assert_eq!(stored, expected);
         let Packet::SetFriendRemarkNameRsp(rsp) = only(&mut world) else {
             panic!("a remark response expected");
         };
+
         assert_eq!(
             (rsp.retcode, rsp.uid, rsp.is_clear_remark),
             (0, FRIEND.0, false)
@@ -928,10 +930,7 @@ mod tests {
             .collect();
         assert_eq!(retcodes, [Retcode::REMARK_UTF8_ERROR.0; 2]);
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let expected = SocialRequest::Remark {
-            other: FRIEND,
-            remark: "é".repeat(20),
-        };
+        let expected = SocialRequest::Remark { other: FRIEND, remark: "é".repeat(20) };
         assert_eq!(stored, expected);
     }
 
@@ -952,6 +951,7 @@ mod tests {
             other: FRIEND,
             remark: "\u{3000}pal\u{a0}".to_owned(),
         };
+
         assert_eq!(stored, expected);
     }
 
@@ -968,14 +968,12 @@ mod tests {
         on_set_remark(&mut world, &ctx(player), blank);
 
         let stored = answer(&mut world, player, Ok(SocialReply::Done));
-        let cleared = SocialRequest::Remark {
-            other: FRIEND,
-            remark: String::new(),
-        };
+        let cleared = SocialRequest::Remark { other: FRIEND, remark: String::new() };
         assert_eq!(stored, cleared);
         let Packet::SetFriendRemarkNameRsp(rsp) = only(&mut world) else {
             panic!("a remark response expected");
         };
+
         assert!(rsp.is_clear_remark);
     }
 
@@ -988,6 +986,7 @@ mod tests {
             remark_name,
             ..SetFriendRemarkNameReq::default()
         };
+
         let stranger = Uid(100_000_009);
 
         on_set_remark(&mut world, &ctx(player), remark(UID, "é".repeat(21)));
@@ -1010,10 +1009,8 @@ mod tests {
     fn asking_a_friend_answers_already_friends_without_calling_multi() {
         let (mut world, player) = world_with_player();
         ready(&mut world, player, &[FRIEND.0], &[]);
-        let ask = |target: Uid| AskAddFriendReq {
-            target_uid: target.0,
-            ..AskAddFriendReq::default()
-        };
+        let ask =
+            |target: Uid| AskAddFriendReq { target_uid: target.0, ..AskAddFriendReq::default() };
 
         on_ask_add_friend(&mut world, &ctx(player), ask(FRIEND));
         let refused = packets(&mut world);
@@ -1022,12 +1019,14 @@ mod tests {
         let Packet::AskAddFriendRsp(rsp) = only_of(refused) else {
             panic!("an ask response expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::PLAYER_ALREADY_IS_FRIEND.0);
         let asked = answer(&mut world, player, Err(Retcode::IN_TARGET_BLACKLIST));
         assert_eq!(asked, SocialRequest::Ask { to: ASKER });
         let Packet::AskAddFriendRsp(rsp) = only(&mut world) else {
             panic!("an ask response expected");
         };
+
         assert_eq!(
             (rsp.retcode, rsp.target_uid),
             (Retcode::IN_TARGET_BLACKLIST.0, ASKER.0)
@@ -1050,6 +1049,7 @@ mod tests {
             asks: vec![ASKER],
             blacklist: Vec::new(),
         };
+
         let fetched = answer(&mut world, player, Ok(SocialReply::Record(record)));
         let mut friend = entry(FRIEND.0, "Aether", true);
         friend.online = false;
@@ -1062,10 +1062,12 @@ mod tests {
             uids: vec![FRIEND, ASKER],
             purpose: BriefPurpose::FriendList,
         };
+
         assert_eq!(asked, expected);
         let Packet::GetPlayerFriendListRsp(rsp) = only(&mut world) else {
             panic!("a friend list expected");
         };
+
         let friends: Vec<u32> = rsp.friend_list.iter().map(|brief| brief.uid).collect();
         assert_eq!(friends, [SERVER_CONTACT_UID.0, FRIEND.0]);
         let contact = &rsp.friend_list[0];
@@ -1091,6 +1093,7 @@ mod tests {
         let Packet::GetPlayerFriendListRsp(rsp) = only(&mut world) else {
             panic!("a friend list expected");
         };
+
         assert_eq!(rsp.retcode, 0);
         let friends: Vec<u32> = rsp.friend_list.iter().map(|brief| brief.uid).collect();
         assert_eq!(friends, [SERVER_CONTACT_UID.0]);
@@ -1111,15 +1114,13 @@ mod tests {
         on_deal_add_friend(&mut world, &ctx(player), req);
         let dealt = answer(&mut world, player, Ok(SocialReply::Done));
 
-        let deal = SocialRequest::Deal {
-            from: ASKER,
-            deal: Deal::Accept,
-        };
+        let deal = SocialRequest::Deal { from: ASKER, deal: Deal::Accept };
         assert_eq!(dealt, deal);
         assert!(calls(&mut world).is_empty());
         let Packet::DealAddFriendRsp(rsp) = only(&mut world) else {
             panic!("a deal response alone expected");
         };
+
         assert_eq!(
             (rsp.retcode, rsp.target_uid, rsp.deal_add_friend_result),
             (0, ASKER.0, DealAddFriendResultType::ACCEPT)
@@ -1141,6 +1142,7 @@ mod tests {
             uids: vec![FRIEND, ASKER],
             purpose: BriefPurpose::FriendList,
         };
+
         assert_eq!(call.request, expected);
         assert!(packets(&mut world).is_empty());
         let cache = world.get::<SocialCache>(player).unwrap();
@@ -1158,10 +1160,7 @@ mod tests {
         answer(&mut world, player, Ok(SocialReply::Done));
         answer(&mut world, player, Ok(SocialReply::Briefs(Vec::new())));
         packets(&mut world);
-        let stale = FriendRecord {
-            friends: vec![FRIEND],
-            ..FriendRecord::default()
-        };
+        let stale = FriendRecord { friends: vec![FRIEND], ..FriendRecord::default() };
         let reply = Ok(SocialReply::Record(stale));
         on_social_reply(&mut world, player, fetch.ctx, fetch.request.clone(), reply);
         let [again] = calls(&mut world).try_into().unwrap();
@@ -1186,6 +1185,7 @@ mod tests {
         let Packet::GetPlayerBlacklistRsp(rsp) = only(&mut world) else {
             panic!("a blacklist response expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         let [call] = calls(&mut world).try_into().unwrap();
         assert_eq!(call.request, SocialRequest::FetchRecord { generation: 0 });
@@ -1211,10 +1211,12 @@ mod tests {
             uids: vec![ASKER, other],
             purpose: BriefPurpose::AskList,
         };
+
         assert_eq!(asked, expected);
         let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
             panic!("an ask list expected");
         };
+
         assert_eq!(rsp.retcode, 0);
         let askers: Vec<&str> = rsp
             .ask_friend_list
@@ -1240,6 +1242,7 @@ mod tests {
         let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
             panic!("an ask list expected");
         };
+
         assert_eq!((rsp.retcode, rsp.ask_friend_list.len()), (0, 0));
     }
 
@@ -1258,6 +1261,7 @@ mod tests {
         let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
             panic!("an ask list expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         assert!(rsp.ask_friend_list.is_empty());
     }
@@ -1277,6 +1281,7 @@ mod tests {
         let Packet::GetPlayerAskFriendListRsp(rsp) = only(&mut world) else {
             panic!("an ask list expected");
         };
+
         assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
         let [call] = calls(&mut world).try_into().unwrap();
         assert_eq!(call.request, SocialRequest::FetchRecord { generation: 0 });
@@ -1301,6 +1306,7 @@ mod tests {
         let Packet::AddBlacklistRsp(rsp) = only(&mut world) else {
             panic!("a blacklist response expected");
         };
+
         assert_eq!(rsp.target_friend_brief.unwrap().nickname, "Aether");
     }
 
@@ -1319,10 +1325,7 @@ mod tests {
         on_social_push(
             &mut world,
             player,
-            SocialPush::Added {
-                uid: ASKER,
-                brief: None,
-            },
+            SocialPush::Added { uid: ASKER, brief: None },
         );
         on_social_push(&mut world, player, SocialPush::Removed { uid: FRIEND });
 
@@ -1337,6 +1340,7 @@ mod tests {
         let Packet::AskAddFriendNotify(notify) = &sent[0] else {
             unreachable!();
         };
+
         let brief = notify.target_friend_brief.as_ref().unwrap();
         assert_eq!(brief.online_state, FriendOnlineState::ONLINE);
         let cache = world.get::<SocialCache>(player).unwrap();

@@ -1,4 +1,4 @@
-//! Official `BuoyantCombatGallery`: kill scores from the row's `param`, scaled by the level.
+//! Kill scores from the row's `param`, scaled by the level.
 
 use std::collections::BTreeMap;
 
@@ -28,18 +28,15 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: Some(on_avatar_died),
 };
 
-/// Official `BuoyantCombaLevelParam`: one start level's monster revise level and score ratio.
+/// One start level's monster revise level and score ratio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuoyantLevel {
     pub revise_level: u32,
     pub multiple: u32,
 }
 
-/// Official's level param when the gallery's level has none.
-const NO_LEVEL: BuoyantLevel = BuoyantLevel {
-    revise_level: 0,
-    multiple: 1,
-};
+/// The level param used when the gallery's level has none.
+const NO_LEVEL: BuoyantLevel = BuoyantLevel { revise_level: 0, multiple: 1 };
 
 /// On the gallery entity.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -47,7 +44,7 @@ pub struct BuoyantCombat {
     normal: BTreeMap<MonsterId, u32>,
     special: BTreeMap<MonsterId, u32>,
     levels: Vec<BuoyantLevel>,
-    /// Official `difficult_level_`, an index into `levels`, set before the start.
+    /// An index into `levels`, set before the start.
     pub level: u32,
     pub kill_monster_count: u32,
     pub kill_special_monster_count: u32,
@@ -61,15 +58,14 @@ impl BuoyantCombat {
         let [normal, special, revise, multiples, ..] = param else {
             return None;
         };
+
         let revise = list(revise)?;
         let multiples = list(multiples)?;
         if revise.len() != multiples.len() {
             return None;
         }
-        let level = |(&revise_level, &multiple)| BuoyantLevel {
-            revise_level,
-            multiple,
-        };
+
+        let level = |(&revise_level, &multiple)| BuoyantLevel { revise_level, multiple };
 
         Some(Self {
             normal: scores(normal)?,
@@ -79,7 +75,7 @@ impl BuoyantCombat {
         })
     }
 
-    /// Official `getCurDifficultLevelParam`.
+    /// The level param of the chosen difficulty.
     pub fn level_param(&self) -> BuoyantLevel {
         let at = usize::try_from(self.level).ok();
         let param = at.and_then(|at| self.levels.get(at));
@@ -87,7 +83,7 @@ impl BuoyantCombat {
         param.copied().unwrap_or(NO_LEVEL)
     }
 
-    /// Official `trySetDifficultLevel`: only a level the row lists.
+    /// Only a level the row lists.
     pub fn set_level(&mut self, level: u32) -> Result<(), Retcode> {
         let listed = usize::try_from(level).is_ok_and(|at| at < self.levels.len());
         if !listed {
@@ -95,10 +91,11 @@ impl BuoyantCombat {
         }
 
         self.level = level;
+
         Ok(())
     }
 
-    /// Official `onKillMonster`: a monster in neither list scores nothing.
+    /// A monster in neither list scores nothing.
     pub fn kill(&mut self, monster: MonsterId) {
         let multiple = self.level_param().multiple;
         let score = if let Some(score) = self.normal.get(&monster) {
@@ -122,7 +119,9 @@ impl BuoyantCombat {
     }
 }
 
-/// `"7:15,9:15"`; an empty list scores nothing, a malformed entry fails the row.
+/// `"7:15,9:15"`.
+///
+/// An empty list scores nothing and a malformed entry fails the row.
 fn scores(list: &str) -> Option<BTreeMap<MonsterId, u32>> {
     let mut scores = BTreeMap::new();
     for entry in list.split(',').filter(|entry| !entry.trim().is_empty()) {
@@ -141,7 +140,7 @@ fn list(items: &str) -> Option<Vec<u32>> {
     items.map(|item| item.trim().parse().ok()).collect()
 }
 
-/// Official `startBuoyantCombatGallery`'s level, set on the prepared gallery before its start.
+/// Sets the level on the prepared gallery before its start.
 pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode> {
     let mut combat = world
         .get_mut::<BuoyantCombat>(gallery)
@@ -159,16 +158,18 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official also sets the control group's revise level; its monsters created after take it.
+/// Also sets the control group's revise level, and its monsters created after take it.
 fn on_start(world: &mut World, gallery: Entity) {
     let Some(mut combat) = world.get_mut::<BuoyantCombat>(gallery) else {
         return;
     };
+
     combat.clear();
     let revise_level = combat.level_param().revise_level;
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let (scene, control_group) = (held.scene, held.control_group);
     if control_group.0 == 0 {
         return;
@@ -194,7 +195,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     info.info = Some(scene_gallery_info::Info::BuoyantCombatInfo(combat_info));
 }
 
-/// Official `onStop` settles every stop, whatever its reason.
+/// Settles every stop, whatever its reason.
 fn settle_detail(world: &World, gallery: Entity, _: StopReason) -> SettleDetail {
     let (Some(held), Some(combat)) = (
         world.get::<Gallery>(gallery),
@@ -221,6 +222,7 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if uid == 0 || !recipients(world, gallery).contains(&Uid(uid)) {
         return Err(Retcode::FAIL);
     }
+
     let monster_id = u32::try_from(update.get("monster_id")).unwrap_or_default();
     let target_id = u32::try_from(update.get("target_id")).unwrap_or_default();
 
@@ -230,15 +232,17 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     if monster_id != 0 {
         combat.kill(MonsterId(monster_id));
     }
+
     if target_id != 0 {
         combat.kill_target_count += 1;
     }
+
     mark_info(world, gallery);
 
     Ok(())
 }
 
-/// Official stops it with no reason once its player's whole team is down.
+/// Stops with no reason once its player's whole team is down.
 fn on_avatar_died(world: &mut World, gallery: Entity, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -295,10 +299,7 @@ mod tests {
         assert_eq!(combat.score, 3 * (55 + 125));
         assert_eq!(combat.kill_monster_count, 1);
         assert_eq!(combat.kill_special_monster_count, 1);
-        let level = BuoyantLevel {
-            revise_level: 64,
-            multiple: 3,
-        };
+        let level = BuoyantLevel { revise_level: 64, multiple: 3 };
         assert_eq!(combat.level_param(), level);
     }
 
@@ -324,6 +325,7 @@ mod tests {
         let Some(scene_gallery_info::Info::BuoyantCombatInfo(info)) = info else {
             panic!("{info:?}");
         };
+
         assert_eq!((info.score, info.kill_monster_count), (3 * 55, 1));
         assert!(find(&harness.world, scene, BUOYANT_COMBAT).is_none());
         let settled = harness.events::<GallerySettled>();
@@ -332,6 +334,7 @@ mod tests {
         let SettleDetail::BuoyantCombat(detail) = &settled[0].result.detail else {
             panic!("{:?}", settled[0].result.detail);
         };
+
         assert_eq!((detail.gallery_level, detail.gallery_multiple), (2, 3));
         assert_eq!(
             (detail.kill_target_count, detail.gallery_id),
@@ -367,6 +370,7 @@ mod tests {
             numbers: [("uid".to_owned(), 99)].into_iter().collect(),
             ..ScoreUpdate::default()
         };
+
         let stranger = update_player_score(&mut harness.world, gallery, &update);
 
         assert_eq!(refused, Err(Retcode::FAIL));

@@ -1,4 +1,4 @@
-//! Official `getPlayCardTarget`: which character or summon the NPC plays a card on.
+//! Which character or summon the NPC plays a card on.
 
 use std::cmp::Ordering;
 
@@ -12,7 +12,7 @@ use crate::ids::{CardGuid, CardId, Controller, TokenKey};
 use crate::script::CardTag;
 use crate::state::{Duel, Life};
 
-/// Official `GCGUtils::getAllWeaponTagSet`.
+/// Every weapon tag.
 const WEAPON_TAGS: [&str; 6] = [
     "GCG_TAG_WEAPON_NONE",
     "GCG_TAG_WEAPON_SWORD",
@@ -22,15 +22,15 @@ const WEAPON_TAGS: [&str; 6] = [
     "GCG_TAG_WEAPON_POLE",
 ];
 
-/// Official `CharacterCardSortInfo` (HP) and `SummonCardSortInfo` (the shown token).
+/// A character sorted by HP, a summon by its shown token.
 struct Candidate {
     card: CardGuid,
     value: u32,
-    /// Counts down from the zone size in zone order, as official `stage_order`.
+    /// Counts down from the zone size in zone order.
     order: usize,
 }
 
-/// Official `isTargetValid` on character targets: one per choose config, each taken by it.
+/// One per choose config, each taken by it, for character targets.
 pub(crate) fn choose_accepts(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -71,7 +71,7 @@ pub(crate) fn free_play_targets(
 }
 
 impl Tick<'_> {
-    /// Official `getPlayCardTarget`: one target per choose config, `None` when one finds none.
+    /// One target per choose config, `None` when one finds none.
     pub(super) fn card_targets(&self, card: CardGuid) -> Option<Vec<CardGuid>> {
         let id = self.duel.cards[&card].id;
         let mut targets = Vec::new();
@@ -92,7 +92,7 @@ impl Tick<'_> {
         Some(targets)
     }
 
-    /// Official `getPlayCardCharacterTarget`: the first living character past filter and sort.
+    /// The first living character past filter and sort.
     fn character_target(
         &self,
         config: &ChooseConfig,
@@ -108,20 +108,23 @@ impl Tick<'_> {
             if !open || !self.meets_filter(config, *character) || self.excluded(card, *character) {
                 continue;
             }
+
             candidates.push(Candidate {
                 card: *character,
                 value: self.duel.character(*character).map_or(0, |state| state.hp),
                 order: stage_order,
             });
+
             stage_order = stage_order.saturating_sub(1);
         }
 
-        // Official `std::sort` on at most four characters runs an insertion sort, which is stable.
+        // Stable on purpose: sorting at most four characters is an insertion sort.
         candidates.sort_by(|left, right| self.compare(&config.sorts, false, left, right));
+
         candidates.first().map(|first| first.card)
     }
 
-    /// Official `getPlayCardSummonTarget`: the first summon past filter and sort.
+    /// The first summon past filter and sort.
     fn summon_target(
         &self,
         config: &ChooseConfig,
@@ -142,26 +145,25 @@ impl Tick<'_> {
             let Some(def) = self.catalog.card(self.duel.cards[summon].id) else {
                 continue;
             };
+
             let value = def
                 .token_to_show
                 .map_or(0, |token| self.token(*summon, token));
-            candidates.push(Candidate {
-                card: *summon,
-                value,
-                order: attend_order,
-            });
+            candidates.push(Candidate { card: *summon, value, order: attend_order });
         }
 
-        // Official `std::sort` on at most four summons runs an insertion sort, which is stable.
+        // Stable on purpose: sorting at most four summons is an insertion sort.
         candidates.sort_by(|left, right| self.compare(&config.sorts, true, left, right));
+
         candidates.first().map(|first| first.card)
     }
 
-    /// Official `isTargetValid` on one character: its kind, any one tag, its camp, every condition.
+    /// Its kind, any one tag, its camp, every condition.
     fn takes(&self, config: &ChooseConfig, character: CardGuid) -> bool {
         if self.duel.character(character).is_none() {
             return false;
         }
+
         let tags = self.character_tags(character);
         let owner = self.duel.owner(character);
 
@@ -172,6 +174,7 @@ impl Tick<'_> {
             GcgChooseCamp::Enemy => owner == self.who.other(),
             GcgChooseCamp::Unknown => true,
         };
+
         let conds = config
             .conds
             .iter()
@@ -180,7 +183,7 @@ impl Tick<'_> {
         kind && tagged && camp && conds
     }
 
-    /// Official `checkMeetFilter`: every tag on the card and every condition held.
+    /// Every tag on the card and every condition held.
     fn meets_filter(&self, config: &ChooseConfig, card: CardGuid) -> bool {
         let tags = self.tags_of(card);
 
@@ -188,10 +191,11 @@ impl Tick<'_> {
             && config.conds.iter().all(|cond| self.cond_holds(cond, card))
     }
 
-    /// Official `isTargetCardCondValid` with the empty target list the NPC passes.
+    /// The condition holds with the empty target list the NPC passes.
     fn cond_holds(&self, cond: &GcgChooseCond, character: CardGuid) -> bool {
         let owner = self.duel.owner(character);
         let value = cond.value;
+
         match cond.kind {
             Some(GcgChooseCondType::Card) => self.duel.cards[&character].id == CardId(value),
             Some(GcgChooseCondType::Onstage) => {
@@ -219,7 +223,7 @@ impl Tick<'_> {
         }
     }
 
-    /// Official `checkTargetCharacterModifyValid` on the card's `targetExcludeTags`.
+    /// Whether the card's `targetExcludeTags` exclude the character.
     fn excluded(&self, card: CardId, character: CardGuid) -> bool {
         let exclude = self
             .catalog
@@ -229,7 +233,7 @@ impl Tick<'_> {
         self.holds_tag(character, exclude)
     }
 
-    /// Official `CharacterCardInfoComparer`, else `SummonCardInfoComparer`: first telling sort wins.
+    /// The character sort, else the summon sort: the first telling sort wins.
     fn compare(
         &self,
         sorts: &[ChooseSort],
@@ -250,10 +254,12 @@ impl Tick<'_> {
                 }
                 _ => Ordering::Equal,
             };
+
             let ordering = match sort.larger {
                 true => ordering.reverse(),
                 false => ordering,
             };
+
             if ordering != Ordering::Equal {
                 return ordering;
             }
@@ -262,7 +268,7 @@ impl Tick<'_> {
         Ordering::Equal
     }
 
-    /// A character's tags, else the card's own, as official `GCGCard::isHasTag` reads either.
+    /// A character's tags, else the card's own.
     fn tags_of(&self, card: CardGuid) -> &[CardTag] {
         match self.duel.character(card) {
             Some(_) => self.character_tags(card),
@@ -270,7 +276,7 @@ impl Tick<'_> {
         }
     }
 
-    /// A negative count reads 0, as official's unsigned `getToken`.
+    /// A negative count reads 0.
     fn token(&self, card: CardGuid, token: TokenKey) -> u32 {
         let held = self.duel.cards[&card].tokens.get(&token).copied();
 
@@ -307,7 +313,7 @@ impl Tick<'_> {
         })
     }
 
-    /// Official `SAME_WEAPON_TYPE_CHAR_COUNT`: living characters on its side sharing its weapon.
+    /// Living characters on its side sharing its weapon.
     fn same_weapon_count(&self, character: CardGuid) -> u32 {
         let tags = self.character_tags(character);
         let Some(weapon) = tags
@@ -316,6 +322,7 @@ impl Tick<'_> {
         else {
             return 0;
         };
+
         let owner = self.duel.owner(character);
         let field = &self.duel.fields[owner.index()];
         let sharing = field

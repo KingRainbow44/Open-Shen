@@ -32,7 +32,7 @@ use tracing::debug;
 
 use crate::runtime::{WorldCx, WorldHandle};
 
-/// Multi calls from one world, inserted by its task; the replies come back to that world.
+/// Multi calls from one world, inserted by its task, with the replies coming back to that world.
 #[derive(Resource, Clone)]
 pub(crate) struct ServerCalls {
     broker: Broker,
@@ -42,11 +42,7 @@ pub(crate) struct ServerCalls {
 
 impl ServerCalls {
     pub(crate) fn new(broker: Broker, world: WorldHandle, tasks: TaskTracker) -> Self {
-        Self {
-            broker,
-            world,
-            tasks,
-        }
+        Self { broker, world, tasks }
     }
 
     /// Sends now to `owner`'s partition, then runs `then` on this world with the reply.
@@ -115,6 +111,7 @@ impl ServerCalls {
         let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.route_part(rpc, partition.0);
         let reply = self.broker.request(&route, request, &context).await;
+
         reply.map_err(|error| error.to_string())
     }
 
@@ -128,6 +125,7 @@ impl ServerCalls {
         let context = Context::for_player(caller);
         let route = self.broker.route_part(rpc, PartitionMap::REGION.0);
         let reply = self.broker.request(&route, request, &context).await;
+
         reply.map_err(|error| error.to_string())
     }
 
@@ -141,6 +139,7 @@ impl ServerCalls {
         let context = Context::for_player(caller);
         let route = self.broker.topic_part(topic, PartitionMap::REGION.0);
         let sent = self.broker.publish(&route, message, &context).await;
+
         sent.map_err(|error| error.to_string())
     }
 
@@ -169,6 +168,7 @@ impl ServerCalls {
         let partition = partition_of(&self.broker, key, &context).await?;
         let route = self.broker.topic_part(topic, partition.0);
         let sent = self.broker.publish(&route, message, &context).await;
+
         sent.map_err(|error| error.to_string())
     }
 
@@ -179,7 +179,7 @@ impl ServerCalls {
     }
 }
 
-/// The world's `ServerCalls`; every world task inserts one before any plugin runs.
+/// The world's `ServerCalls`, which every world task inserts before any plugin runs.
 pub(crate) fn calls(world: &World) -> ServerCalls {
     world.resource::<ServerCalls>().clone()
 }
@@ -194,6 +194,7 @@ pub(crate) async fn partition_of(
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()
     };
+
     let route = broker.route(&node::SERVER_LIST);
     let listed = broker.request(&route, &request, context).await;
     let rsp = listed.map_err(|error| format!("node did not list the multis: {error}"))?;
@@ -202,6 +203,7 @@ pub(crate) async fn partition_of(
     }
 
     let map = PartitionMap::from_servers(&rsp.servers);
+
     map.map(|map| map.of_key(key))
         .ok_or_else(|| "no multi registered a partition count".to_owned())
 }

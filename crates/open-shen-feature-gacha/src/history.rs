@@ -1,4 +1,4 @@
-//! Wish records and the authkey the history page checks; the game runs both intents.
+//! Wish records and the authkey the history page checks, both run as intents by the game.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{GetAuthkeyReq, GetAuthkeyRsp};
@@ -14,7 +14,7 @@ const GAME_BIZ: &str = "hk4e_global";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppendGachaRecords {
     pub uid: Uid,
-    /// The banner's own type, as official logs it: a wish-2 pull is 400, not its pity key's 301.
+    /// The banner's own type: a wish-2 pull is 400, not its pity key's 301.
     pub gacha_type: GachaType,
     pub schedule_id: u32,
     pub at: UnixMillis,
@@ -34,15 +34,13 @@ impl Intent for AppendGachaRecords {}
 impl Intent for IssueAuthkey {}
 
 pub(crate) fn on_get_authkey(world: &mut World, ctx: &HandlerCtx, req: GetAuthkeyReq) {
-    let issue = IssueAuthkey {
-        uid: ctx.uid,
-        ctx: *ctx,
-        req,
-    };
+    let issue = IssueAuthkey { uid: ctx.uid, ctx: *ctx, req };
     request(world, issue);
 }
 
-/// The executor's way back in; any sdk failure answers `SVR_ERROR` with an empty authkey.
+/// Answers a wish history authkey request with the issued key.
+///
+/// Any sdk failure answers `SVR_ERROR` with an empty authkey.
 pub fn on_authkey_issued(
     world: &mut World,
     ctx: &HandlerCtx,

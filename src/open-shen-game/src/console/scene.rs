@@ -36,7 +36,7 @@ pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
 
 const GM_REVISE_LEVEL: u32 = 0;
 
-/// Official GM `GROUP_SUITE ADD_EXTRA`: only a group loaded in the player's scene.
+/// Adds an extra suite to a group loaded in the player's scene.
 pub(super) fn suite(
     world: &mut World,
     player: Entity,
@@ -55,7 +55,7 @@ pub(super) fn suite(
     Ok(vec![format!("added suite {suite} to group {}", group_id.0)])
 }
 
-/// Official GM `DYNAMICGROUP REG`: a `dynamic_load` group of the player's scene, held by them.
+/// Registers a `dynamic_load` group of the player's scene, held by the player.
 pub(super) fn dynamic_group(
     world: &mut World,
     player: Entity,
@@ -137,6 +137,7 @@ pub(super) fn group(
         params: [param1, param2, param3],
         source,
     } = group_event_args(args)?;
+
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let scene = world
         .get::<ScenePresence>(player)
@@ -153,6 +154,7 @@ pub(super) fn group(
         source_name: source,
         ..Default::default()
     };
+
     let event = GroupEvent::new(kind, GroupTarget::Group(group), evt);
     raise(world, event);
 
@@ -163,14 +165,9 @@ pub(super) fn group(
     )])
 }
 
-/// No official twin: a loaded common chest's tag, for a tag with no `Server/ChestDrop` row.
+/// Sets a loaded common chest's drop tag, for a tag with no `Server/ChestDrop` row.
 fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let DropTagArgs {
-        group: group_id,
-        config,
-        tag,
-        level,
-    } = drop_tag_args(args)?;
+    let DropTagArgs { group: group_id, config, tag, level } = drop_tag_args(args)?;
     let scene = world
         .get::<ScenePresence>(player)
         .ok_or("the player is in no scene")?
@@ -191,13 +188,9 @@ fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     Ok(vec![reply])
 }
 
-/// Official GM `GROUP SETVAR`: a declared variable, raising its `VARIABLE_CHANGE`.
+/// Sets a variable the group's script declares, raising its `VARIABLE_CHANGE`.
 fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    let SetVarArgs {
-        group: group_id,
-        name,
-        value,
-    } = set_var_args(args)?;
+    let SetVarArgs { group: group_id, name, value } = set_var_args(args)?;
     let scene = world
         .get::<ScenePresence>(player)
         .ok_or("the player is in no scene")?
@@ -213,7 +206,7 @@ fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     )])
 }
 
-/// Official GM `GROUP UNLOAD` then `GROUP LOAD`: the group saved, then loaded from its save.
+/// Reloads the group from its save.
 fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let group_id = reload_args(args)?;
     let scene = world
@@ -234,7 +227,7 @@ fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     Ok(vec![format!("reloaded group {}", group_id.0)])
 }
 
-/// Official GM `GROUP REFRESH <group_id> <suite>`: script `RefreshGroup`'s path to that suite.
+/// Sends the group to a suite by the path script `RefreshGroup` takes.
 fn refresh_suite(
     world: &mut World,
     player: Entity,
@@ -253,6 +246,7 @@ fn refresh_suite(
         exclude_current: false,
         chest_records: ChestRecords::Clear,
     };
+
     let now = refresh(world, group, request).map_err(|error| error.to_string())?;
     if now != suite {
         return Ok(vec![format!(
@@ -267,7 +261,7 @@ fn refresh_suite(
     )])
 }
 
-/// `SelectWorktopOptionReq`'s path with every check; official GM `WORKTOP_SELECT` skips reach.
+/// Selects a worktop option along `SelectWorktopOptionReq`'s path, reach check included.
 pub(super) fn worktop(
     world: &mut World,
     player: Entity,
@@ -300,7 +294,9 @@ pub(super) fn worktop(
     )])
 }
 
-/// The one worktop of `scene` with that config id; several are listed for the caller to pick.
+/// The one worktop of `scene` with that config id.
+///
+/// Several are listed for the caller to pick.
 fn worktop_by_config(
     world: &mut World,
     scene: Entity,
@@ -328,7 +324,7 @@ fn worktop_by_config(
     }
 }
 
-/// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
+/// Changes the level tag, which is the world owner's, without the cooldown check.
 pub(super) fn level_tag(
     world: &mut World,
     player: Entity,
@@ -355,7 +351,7 @@ pub(super) fn level_tag(
     Ok(vec![format!("changed level tag to {tag}")])
 }
 
-/// Official GM `DUNGEON <id>`: the dungeon entry with no entrance point.
+/// Enters the dungeon without an entrance point.
 pub(super) fn dungeon(
     world: &mut World,
     player: Entity,
@@ -364,10 +360,11 @@ pub(super) fn dungeon(
     let id = one_id(args, DUNGEON_USAGE)?;
     crate::seam::enter_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot enter dungeon {id}: {retcode:?}"))?;
+
     Ok(vec![format!("entering dungeon {id}")])
 }
 
-/// No official twin: the host's lobby for a dungeon the 7.2 client offers none for.
+/// Forms the host's lobby for a dungeon the 7.2 client offers none for.
 pub(super) fn dungeon_team(
     world: &mut World,
     player: Entity,
@@ -376,12 +373,13 @@ pub(super) fn dungeon_team(
     let id = one_id(args, DUNGEON_TEAM_USAGE)?;
     let members = form_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot form a team for dungeon {id}: {retcode:?}"))?;
+
     Ok(vec![format!(
         "formed a ready team of {members} for dungeon {id}"
     )])
 }
 
-/// Official GM `RANDTASK TRYCREATE`: the scene's tasks cleared, then this one nearby.
+/// Spawns this rand task nearby, after clearing the scene's tasks.
 pub(super) fn rand_task(
     world: &mut World,
     player: Entity,
@@ -389,6 +387,7 @@ pub(super) fn rand_task(
 ) -> Result<Vec<String>, String> {
     let id = one_id(args, RAND_TASK_USAGE)?;
     crate::seam::create_rand_task_by_gm(world, player, id)?;
+
     Ok(vec![format!("spawned rand task {id}")])
 }
 
@@ -409,6 +408,7 @@ fn dynamic_group_args(args: &[String]) -> Result<GroupId, String> {
     let [action, group] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("reg") {
         return Err(usage());
     }
@@ -421,6 +421,7 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     let [action, group, event, rest @ ..] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("event") || rest.len() > 4 {
         return Err(usage());
     }
@@ -435,14 +436,10 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     for (param, text) in params.iter_mut().zip(rest) {
         *param = text.parse().map_err(|_| usage())?;
     }
+
     let source = rest.get(3).cloned().unwrap_or_default();
 
-    Ok(GroupEventArgs {
-        group,
-        kind,
-        params,
-        source,
-    })
+    Ok(GroupEventArgs { group, kind, params, source })
 }
 
 fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
@@ -450,6 +447,7 @@ fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
     let [_, group, config, tag, level @ ..] = args else {
         return Err(usage());
     };
+
     if level.len() > 1 {
         return Err(usage());
     }
@@ -461,12 +459,7 @@ fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
         None => None,
     };
 
-    Ok(DropTagArgs {
-        group,
-        config,
-        tag: tag.clone(),
-        level,
-    })
+    Ok(DropTagArgs { group, config, tag: tag.clone(), level })
 }
 
 fn set_var_args(args: &[String]) -> Result<SetVarArgs, String> {

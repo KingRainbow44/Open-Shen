@@ -39,28 +39,35 @@ use open_shen_types::{
     UnixMillis,
 };
 
-use crate::cond::{CondCx, CondHandler};
-use crate::event::{
-    GadgetGivingChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
-    PersonalLineUnlocked, QuestStateChanged,
+use crate::{
+    cond::{CondCx, CondHandler},
+    content::CONTENTS,
+    event::{
+        GadgetGivingChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
+        PersonalLineUnlocked, QuestStateChanged,
+    },
+    exec::{ExecCx, ExecError, ExecHandler},
+    gate::Gate,
+    handler::ACTIVITY,
+    handler::EXPLORATION,
+    handler::GCG,
+    handler::{Handlers, Needs, Provenance},
+    intent::{
+        ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
+        ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
+        RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+        RegisterDailyTaskGroups, RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain,
+        RemovePatternGroup, ResetPersistentDungeon, ReviveTeam, SetActivityCondState,
+        SetAranaraCollection, SetClimateArea, SetDungeonExitPoint, SetDungeonWeatherArea,
+        SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, SpawnVehicle,
+        TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+        UnregisterQuestSceneRange,
+    },
+    ops::{AcceptSource, QuestOp, push},
+    reads::WorldReads,
+    scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts},
+    state::{ParentQuestState, QuestBook, QuestState},
 };
-use crate::exec::{ExecCx, ExecError, ExecHandler};
-use crate::gate::Gate;
-use crate::handler::{Handlers, Needs, Provenance};
-use crate::intent::{
-    ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
-    ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
-    RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups,
-    RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain, RemovePatternGroup,
-    ResetPersistentDungeon, ReviveTeam, SetActivityCondState, SetAranaraCollection, SetClimateArea,
-    SetDungeonExitPoint, SetDungeonWeatherArea, SetGadgetTalkState, SetGameTime, SetSceneTag,
-    SetWeatherArea, SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups,
-    UnregisterDynamicGroup, UnregisterQuestSceneRange,
-};
-use crate::ops::{AcceptSource, QuestOp, push};
-use crate::reads::WorldReads;
-use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
-use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     AbilityTables, BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow,
     GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables,
@@ -75,7 +82,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// Made up, as is every quest id below: two steps, a chapter from the first to the last.
 pub(crate) const MAIN: MainQuestId = MainQuestId(901);
 pub(crate) const QUEST: QuestId = QuestId(90101);
-/// Accepted once `QUEST` is finished; finishes the parent.
+/// Accepted once `QUEST` is finished, and finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
 /// Made up: the profile picture `MAIN` unlocks.
@@ -91,7 +98,7 @@ pub(crate) const REWARD_MORA: u32 = 10;
 pub(crate) const COOP_REWARD_ITEMS: RewardId = RewardId(90002);
 pub(crate) const WORD_BASE: u32 = 901101;
 pub(crate) const WORD_LINK: u32 = 901102;
-/// Unlocked by associating `WORD_BASE` with `WORD_LINK`; submitting it gives `WORD_CONCLUSION`.
+/// Unlocked by associating `WORD_BASE` with `WORD_LINK`, and submitting it gives `WORD_CONCLUSION`.
 pub(crate) const WORD_HIDDEN: u32 = 901103;
 pub(crate) const WORD_CONCLUSION: u32 = 901101;
 const PAGE: u32 = 9011;
@@ -120,11 +127,11 @@ pub(crate) const IN_ACTIVITY_LEVEL: u32 = 20;
 /// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
 pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
 pub(crate) const TRIBAL_ROW: u32 = 1;
-/// Repeatable; `STEP` finishes it, `PARALLEL` waits on `STEP` being unfinished.
+/// Repeatable, with `STEP` finishing it and `PARALLEL` waiting on `STEP` being unfinished.
 pub(crate) const REPEAT_MAIN: MainQuestId = MainQuestId(907);
 pub(crate) const STEP: QuestId = QuestId(90701);
 pub(crate) const PARALLEL: QuestId = QuestId(90702);
-/// `ENTRANCE` waits on another main; `MIDDLE` holds on a fresh account but is no entrance.
+/// `ENTRANCE` waits on another main, and `MIDDLE` holds on a fresh account but is no entrance.
 const ENTRANCE_MAIN: MainQuestId = MainQuestId(908);
 pub(crate) const ENTRANCE: QuestId = QuestId(90801);
 pub(crate) const MIDDLE: QuestId = QuestId(90802);
@@ -135,10 +142,10 @@ pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
 /// Accepted only by a GM: finishes on global var 9001 reaching 3, fails on quest var 0 reaching 2.
 pub(crate) const VAR_QUEST: QuestId = QuestId(91001);
 const VAR_MAIN: MainQuestId = MainQuestId(910);
-/// Accepted on level tag 7, finished by level tag 8; only the built conds accept it.
+/// Accepted on level tag 7 and finished by level tag 8, and only the built conds accept it.
 pub(crate) const TAG_QUEST: QuestId = QuestId(91101);
 const TAG_MAIN: MainQuestId = MainQuestId(911);
-/// Accepted once `MATERIAL` was ever obtained; only the built conds accept it.
+/// Accepted once `MATERIAL` was ever obtained, and only the built conds accept it.
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
@@ -146,7 +153,7 @@ pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
 /// Accepted only by a GM: finishes on dungeon 1001 finished, fails on dungeon 1002 failed.
 pub(crate) const DUNGEON_QUEST: QuestId = QuestId(91401);
 const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
-/// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
+/// Accepted once `DUNGEON_QUEST` finished and the level cond holds, and finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
 pub(crate) const DAILY_DUNGEON: DungeonId = DungeonId(5001);
@@ -154,7 +161,7 @@ pub(crate) const WEEKLY_DUNGEON: DungeonId = DungeonId(5002);
 /// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
 pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
-/// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
+/// Accepted once `BEGIN_TRIAL` finished, and its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
 /// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
 pub(crate) const MIRROR_QUEST: QuestId = QuestId(92301);
@@ -162,7 +169,7 @@ pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
 /// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
 pub(crate) const GAIN_QUEST: QuestId = QuestId(91801);
 const GAIN_MAIN: MainQuestId = MainQuestId(918);
-/// Accepted while standing in scene 20299; only the built conds accept it.
+/// Accepted while standing in scene 20299, and only the built conds accept it.
 pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
 const PRESENT_MAIN: MainQuestId = MainQuestId(919);
 /// Accepted while a group script raises the key `42`.
@@ -191,7 +198,7 @@ pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94901);
 const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(949);
 /// 7.2 accept 200001 waits on this schedule of activity 2005.
 pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
-/// Accepted once Invokation exp overflows at `GCG_LOCK_LEVEL`; finished by winning level 20001.
+/// Accepted once Invokation exp overflows at `GCG_LOCK_LEVEL`, and finished by winning level 20001.
 pub(crate) const GCG_QUEST: QuestId = QuestId(95101);
 const GCG_MAIN: MainQuestId = MainQuestId(951);
 pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
@@ -201,16 +208,16 @@ const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
 /// Accepted once the world level limit reaches 1.
 pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
 const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
-/// Accepted while exactly one `MATERIAL` is held; only the built conds accept it.
+/// Accepted while exactly one `MATERIAL` is held, and only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
-/// Accepted once global var 9001 leaves its default 0; only the built conds accept it.
+/// Accepted once global var 9001 leaves its default 0, and only the built conds accept it.
 pub(crate) const GLOBAL_NOT_QUEST: QuestId = QuestId(97201);
 const GLOBAL_NOT_MAIN: MainQuestId = MainQuestId(972);
-/// Accepted between `QUEST`'s start and `NEXT`'s end; only the built conds accept it.
+/// Accepted between `QUEST`'s start and `NEXT`'s end, and only the built conds accept it.
 pub(crate) const INTERVAL_QUEST: QuestId = QuestId(97301);
 const INTERVAL_MAIN: MainQuestId = MainQuestId(973);
-/// Accepted once `MAIN`'s quest var 0 leaves 0, though its own main is 974; only the built conds.
+/// Accepted once `MAIN`'s quest var 0 leaves 0, though its main is 974. Built conds only.
 pub(crate) const VAR_READER_QUEST: QuestId = QuestId(97401);
 const VAR_READER_MAIN: MainQuestId = MainQuestId(974);
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
@@ -249,13 +256,13 @@ const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 pub(crate) const ANECDOTE: u32 = 100001;
 pub(crate) const OTHER_ANECDOTE: u32 = 100002;
 pub(crate) const ANECDOTE_AREA: u32 = 1;
-/// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`; no test main finishes it.
+/// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`, which no test main finishes.
 pub(crate) const ANECDOTE_GUIDE: MainQuestId = MainQuestId(72738);
 
-/// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
+/// Accepted only by a GM, as are the waiters below, and holds `HELD_NPC` and `HELD_PLACE`.
 pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
 const HOLDER_MAIN: MainQuestId = MainQuestId(987);
-/// Lists `HELD_NPC` as shared; accepted while `SHARE_VAR` is 1.
+/// Lists `HELD_NPC` as shared, and is accepted while `SHARE_VAR` is 1.
 pub(crate) const SHARER_QUEST: QuestId = QuestId(98801);
 const SHARER_MAIN: MainQuestId = MainQuestId(988);
 /// Lists `HELD_NPC` as exclusive, as does `SECOND_WAITER`.
@@ -270,17 +277,17 @@ pub(crate) const HELD_NPC: NpcId = NpcId(9870);
 /// `SHARER_QUEST` is accepted while this global var is 1.
 pub(crate) const SHARE_VAR: u32 = 9870;
 pub(crate) const HELD_PLACE: u32 = 987;
-/// Lists `LOOP_NPC` as both exclusive and shared; accepted while `SHARE_VAR` is 1.
+/// Lists `LOOP_NPC` as both exclusive and shared, and is accepted while `SHARE_VAR` is 1.
 pub(crate) const SELF_SHARER: QuestId = QuestId(99201);
 const SELF_SHARER_MAIN: MainQuestId = MainQuestId(992);
 const LOOP_NPC: NpcId = NpcId(9920);
-/// Each holds the NPC the other shares; both accepted while `SHARE_VAR` is 1.
+/// Each holds the NPC the other shares, and both are accepted while `SHARE_VAR` is 1.
 pub(crate) const MUTUAL_FIRST: QuestId = QuestId(99301);
 pub(crate) const MUTUAL_SECOND: QuestId = QuestId(99302);
 const MUTUAL_MAIN: MainQuestId = MainQuestId(993);
 const MUTUAL_FIRST_NPC: NpcId = NpcId(9930);
 const MUTUAL_SECOND_NPC: NpcId = NpcId(9931);
-/// The GM-only root holds the NPC both middles share; the tail shares each middle's own NPC.
+/// The GM-only root holds the NPC both middles share, and the tail shares each middle's own NPC.
 pub(crate) const CONVERGE_ROOT: QuestId = QuestId(99401);
 pub(crate) const CONVERGE_LEFT: QuestId = QuestId(99402);
 pub(crate) const CONVERGE_RIGHT: QuestId = QuestId(99403);
@@ -290,20 +297,20 @@ const CONVERGE_ROOT_NPC: NpcId = NpcId(9940);
 const CONVERGE_LEFT_NPC: NpcId = NpcId(9941);
 const CONVERGE_RIGHT_NPC: NpcId = NpcId(9942);
 
-/// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
+/// Accepted only by a GM, and its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
 const FAN_GATE_MAIN: MainQuestId = MainQuestId(945);
 /// Main 303's shape: parallel steps, all entrances waiting on the same finished quest.
 const FAN_MAIN: MainQuestId = MainQuestId(946);
 pub(crate) const FAN_STEPS: u32 = 70;
-/// In another main; `FAN_FOLLOW` is accepted once it is unfinished.
+/// In another main, with `FAN_FOLLOW` accepted once it is unfinished.
 pub(crate) const FAN_AFTER: QuestId = QuestId(94701);
 const FAN_AFTER_MAIN: MainQuestId = MainQuestId(947);
 pub(crate) const FAN_FOLLOW: QuestId = QuestId(94702);
 
 /// Quest 398's shape: three steps in turn, each adding 1 to `COUNTED` as it finishes.
 const COUNTER_MAIN: MainQuestId = MainQuestId(948);
-/// GM-only; its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
+/// GM-only, and its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
 pub(crate) const COUNTER_GATE: QuestId = QuestId(94801);
 pub(crate) const COUNTER_PRODUCERS: [QuestId; 3] = [QuestId(94802), QuestId(94803), QuestId(94804)];
 /// Accepted with the first producer, finished at 3, then adds 1 to `COUNTED_NEXT`.
@@ -329,7 +336,7 @@ pub(crate) const MISC_RENAME: u32 = 2;
 /// 19182's shape: GM-only, finished once `CHECK` succeeds.
 pub(crate) const CHECK_QUEST: QuestId = QuestId(99601);
 pub(crate) const CHECK_MAIN: MainQuestId = MainQuestId(996);
-/// Target 15 on a 20 face die; `HELD_BONUS` adds 5, `UNHELD_BONUS` would add 3.
+/// Target 15 on a 20 face die, where `HELD_BONUS` adds 5 and `UNHELD_BONUS` would add 3.
 pub(crate) const CHECK: u32 = 9601;
 /// A check of another parent quest.
 pub(crate) const OTHER_CHECK: u32 = 9602;
@@ -343,7 +350,7 @@ pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
 pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
 pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
 
-/// Repeatable, GM-only steps; the middle one's finish exec rolls back to the first.
+/// Repeatable, GM-only steps, where the middle one's finish exec rolls back to the first.
 pub(crate) const LOOP_MAIN: MainQuestId = MainQuestId(997);
 pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
 pub(crate) const LOOP_BACK: QuestId = QuestId(99702);
@@ -374,8 +381,9 @@ const ELEMENT_MAIN: MainQuestId = MainQuestId(959);
 /// Accepted while the current avatar can change element.
 pub(crate) const CAN_CHANGE_QUEST: QuestId = QuestId(96001);
 const CAN_CHANGE_MAIN: MainQuestId = MainQuestId(960);
-/// Single-mode, accepted only by a GM, finished on `REFRESH_VAR` reaching 3; only the held one
-/// is marked refreshed in single mode only.
+/// Single-mode, accepted only by a GM, finished on `REFRESH_VAR` reaching 3.
+///
+/// Only the held one is marked refreshed in single mode only.
 pub(crate) const HELD_REFRESH_QUEST: QuestId = QuestId(96101);
 const HELD_REFRESH_MAIN: MainQuestId = MainQuestId(961);
 pub(crate) const FREE_REFRESH_QUEST: QuestId = QuestId(96201);
@@ -384,9 +392,9 @@ const FREE_REFRESH_MAIN: MainQuestId = MainQuestId(962);
 pub(crate) const COMMISSION_MAIN: MainQuestId = MainQuestId(963);
 pub(crate) const COMMISSION_END: QuestId = QuestId(96301);
 pub(crate) const COMMISSION_SIBLING: QuestId = QuestId(96302);
-/// Shaped like commission 24007 with official 3.4's rows, each step also on `COMMISSION_TASK`.
+/// Shaped like commission 24007 with the 3.4 rows, each step also on `COMMISSION_TASK`.
 pub(crate) const STARTED_COMMISSION_MAIN: MainQuestId = MainQuestId(968);
-/// The same steps with the seed's rows, which lack official's `DAILY_TASK_START`.
+/// The same steps with the seed's rows, which lack `DAILY_TASK_START`.
 pub(crate) const SEEDED_COMMISSION_MAIN: MainQuestId = MainQuestId(969);
 /// Has no row: `DAILY_TASK_START` reads only the held tasks.
 pub(crate) const COMMISSION_TASK: u32 = 9104;
@@ -420,7 +428,7 @@ pub(crate) const OTHER_CRICKET: ItemId = ItemId(100122);
 const TALK_MAIN: MainQuestId = MainQuestId(931);
 pub(crate) const TALK_STEP: QuestId = QuestId(93101);
 pub(crate) const TALK_NEXT: QuestId = QuestId(93102);
-/// Offered on `TALK_WAITED`; `TALK_UNOFFERED` also waits on a cond that never holds.
+/// Offered on `TALK_WAITED`, while `TALK_UNOFFERED` also waits on a cond that never holds.
 const TALKED_MAIN: MainQuestId = MainQuestId(932);
 pub(crate) const TALKED_INTO: QuestId = QuestId(93201);
 pub(crate) const TALK_UNOFFERED: QuestId = QuestId(93202);
@@ -451,15 +459,15 @@ pub(crate) const TALK_GADGET: TalkId = TalkId(93118);
 pub(crate) const TALK_LOOSE_GADGET: TalkId = TalkId(93119);
 /// Two `MATERIAL`, taken.
 pub(crate) const GIVE_EXACT: u32 = 9301;
-/// One `MATERIAL`, taken; repeatable and restarted once given.
+/// One `MATERIAL`, taken, repeatable and restarted once given.
 pub(crate) const GIVE_RESET: u32 = 9302;
-/// One `MATERIAL`, kept, yet repeatable: official refuses it.
+/// One `MATERIAL`, kept, yet repeatable: refused.
 pub(crate) const GIVE_KEEP: u32 = 9303;
 /// A gadget giving of one `MATERIAL`, taken, repeatable and taken back.
 pub(crate) const GIVE_GADGET: u32 = 9304;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
-/// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
+/// City 1 opens on `DAILY_CITY_QUEST`, and the first refresh issues both daily tasks.
 pub(crate) const DAILY_SCENE: u32 = 9101;
 pub(crate) const DAILY_QUEST: u32 = 9102;
 /// The common pool's one weighted task, drawn by every refresh past the first.
@@ -470,7 +478,7 @@ pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
 pub(crate) const DAILY_MAIN: MainQuestId = MainQuestId(936);
 pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
 const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
-/// In `CHAPTER`, waits on `QUEST`; unlocking it accepts `LINE_QUEST`.
+/// In `CHAPTER`, waits on `QUEST`, and unlocking it accepts `LINE_QUEST`.
 pub(crate) const LINE: u32 = 1;
 pub(crate) const LINE_QUEST: QuestId = QuestId(93801);
 const LINE_MAIN: MainQuestId = MainQuestId(938);
@@ -483,15 +491,15 @@ const HIGH_LINE_MAIN: MainQuestId = MainQuestId(924);
 pub(crate) const LINE_LATER: u32 = 3;
 /// In `CHAPTER`, waits on `DAILY_CITY_QUEST`, whose main has no chapter, so it never holds.
 pub(crate) const LINE_LOOSE: u32 = 4;
-/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
+/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL` and has one ending.
 pub(crate) const COOP_CHAPTER: u32 = 9401;
-/// Start -> `COOP_MIDDLE` -> `COOP_END`; accepts `COOP_QUEST`.
+/// Start -> `COOP_MIDDLE` -> `COOP_END`, accepting `COOP_QUEST`.
 pub(crate) const COOP_POINT: u32 = 940101;
 /// Accepts and ends with `COOP_MIDDLE_QUEST`.
 pub(crate) const COOP_MIDDLE: u32 = 940102;
 /// Finishes with `COOP_ENDING`.
 pub(crate) const COOP_END: u32 = 940191;
-/// End save points of `COOP_CHAPTER`'s config; only the first names an end point.
+/// End save points of `COOP_CHAPTER`'s config, of which only the first names an end point.
 pub(crate) const COOP_ENDING: u32 = 101;
 pub(crate) const COOP_LOOSE_ENDING: u32 = 102;
 /// A plain save point of `COOP_CHAPTER`'s config.
@@ -519,7 +527,7 @@ pub(crate) const COOP_CG: u32 = 9401001;
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
 pub(crate) const DAILY_REVISE_LEVEL: u32 = 7;
-/// The score talk; the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
+/// The score talk, where the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
 pub(crate) const DAILY_SCORE_TALK: TalkId = TalkId(93118);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -571,12 +579,15 @@ fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
         HIGH_MAIN | HIGH_LINE_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
+
     let res_id = match id {
         MAIN => MAIN_COLLECTION,
         HIGH_MAIN | SINGLE => PAIR_COLLECTION,
         _ => 0,
     };
+
     let reward_id_list = if id == MAIN { vec![REWARD] } else { Vec::new() };
+
     MainQuestRow {
         id,
         active_mode,
@@ -595,6 +606,7 @@ pub(crate) fn test_tables() -> QuestTables {
             &[i64::from(quest.0), i64::from(state.code())],
         )]
     };
+
     let set_global = |key: &str, value: &str| QuestExec {
         kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
         params: vec![key.into(), value.into()],
@@ -620,6 +632,7 @@ pub(crate) fn test_tables() -> QuestTables {
     if let Some(accept) = &mut rewind.accept {
         accept.begin_exec = vec![set_global("9001", "7")];
     }
+
     let rewind_next = sub(
         REWIND_NEXT,
         REWIND_MAIN,
@@ -642,6 +655,7 @@ pub(crate) fn test_tables() -> QuestTables {
             &[i64::from(quest.0), i64::from(state.code())],
         )]
     };
+
     let mut subs = vec![
         first,
         last,
@@ -705,6 +719,7 @@ pub(crate) fn test_tables() -> QuestTables {
         count: 2,
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
+
     subs.push(progress);
     let mut gain = sub(
         GAIN_QUEST,
@@ -716,10 +731,8 @@ pub(crate) fn test_tables() -> QuestTables {
         kind: TypeName::Known(QuestExecType::DelPackItem),
         params: vec![MATERIAL.0.to_string().into(), "1".into()],
     }];
-    gain.gain_items = vec![ItemCount {
-        item: MATERIAL,
-        count: 2,
-    }];
+
+    gain.gain_items = vec![ItemCount { item: MATERIAL, count: 2 }];
     subs.push(gain);
     subs.extend(time_subs(&state));
     subs.extend(dungeon_subs(&state, &level));
@@ -793,6 +806,7 @@ pub(crate) fn test_tables() -> QuestTables {
         param_str: "Q3007CityCenterPos;1072,1073,1074,1075".into(),
         ..content(QuestContentType::LeaveSceneRangeAndRoom, &[3, 230])
     }];
+
     subs.push(room);
     let mut range = sub(
         RANGE_QUEST,
@@ -804,11 +818,13 @@ pub(crate) fn test_tables() -> QuestTables {
         param_str: "Q102204Lily".into(),
         ..content(QuestContentType::LeaveSceneRange, &[3, 50])
     }];
+
     subs.push(range);
     subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
     });
+
     let forced_next = state(FORCED_ENTRANCE, QuestState::Finished);
     subs.push(sub(FORCED_NEXT, FORCED_MAIN, 2, forced_next));
     let high = vec![cond(
@@ -826,11 +842,9 @@ pub(crate) fn test_tables() -> QuestTables {
         }],
         ..sub(id, ROWLESS_MAIN, order, Vec::new())
     };
+
     subs.push(counted(ROWLESS_STEP, 1));
-    subs.push(SubQuestRow {
-        is_rewind: true,
-        ..counted(ROWLESS_REWIND, 2)
-    });
+    subs.push(SubQuestRow { is_rewind: true, ..counted(ROWLESS_REWIND, 2) });
     let gm_only = state(QuestId(4242), QuestState::Finished);
     let mut parent_wait = sub(PARENT_WAIT_QUEST, PARENT_WAIT_MAIN, 1, gm_only);
     parent_wait.finish_cond = vec![content(
@@ -859,6 +873,7 @@ pub(crate) fn test_tables() -> QuestTables {
         param_str: "10101,10107".into(),
         ..content(QuestContentType::EventsItemStatus, &[4004, 1])
     }];
+
     subs.push(events);
     let mut abyss_level = sub(
         ABYSS_LEVEL_QUEST,
@@ -942,6 +957,7 @@ pub(crate) fn test_tables() -> QuestTables {
         repeatable: true,
         ..main_row(id, PlayMode::All)
     };
+
     let mains = vec![
         MainQuestRow {
             video_key: VIDEO_KEY,
@@ -1032,10 +1048,7 @@ pub(crate) fn test_tables() -> QuestTables {
         commission,
         commission_iq(STARTED_COMMISSION_MAIN),
         commission_iq(SEEDED_COMMISSION_MAIN),
-        MainQuestRow {
-            series: 94,
-            ..main_row(COOP_MAIN, PlayMode::All)
-        },
+        MainQuestRow { series: 94, ..main_row(COOP_MAIN, PlayMode::All) },
     ];
     let chapters = vec![
         ChapterRow {
@@ -1092,18 +1105,12 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.daily = test_daily();
     tables.personal_lines = Table::from_rows("personal lines", test_lines()).unwrap();
     tables.coop = test_coop();
-    let tribal = TribalChapterRow {
-        id: TRIBAL_ROW,
-        chapter_id: TRIBAL_CHAPTER,
-    };
+    let tribal = TribalChapterRow { id: TRIBAL_ROW, chapter_id: TRIBAL_CHAPTER };
     tables.tribal_chapters = Table::from_rows("tribal chapters", vec![tribal]).unwrap();
     tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
     tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
     tables.places = Table::from_rows("places", test_places()).unwrap();
-    let level = |level_id, limit_region_id| AbyssWarLevelRow {
-        level_id,
-        limit_region_id,
-    };
+    let level = |level_id, limit_region_id| AbyssWarLevelRow { level_id, limit_region_id };
     let levels = vec![level(1, 0), level(ABYSS_LEVEL, ABYSS_REGION)];
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     tables.checks = Table::from_rows("checks", test_checks()).unwrap();
@@ -1113,13 +1120,13 @@ pub(crate) fn test_tables() -> QuestTables {
         area_id: ANECDOTE_AREA,
         places: Vec::new(),
     });
+
     tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
-    let area = AnecdoteAreaRow {
-        area_id: ANECDOTE_AREA,
-    };
+    let area = AnecdoteAreaRow { area_id: ANECDOTE_AREA };
     tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
     tables.anecdote_guide = Some(ANECDOTE_GUIDE);
     add_random(&mut tables);
+
     tables
 }
 
@@ -1174,16 +1181,14 @@ pub(crate) const EMPTY_PLACE: u32 = 37210985;
 
 /// 1001 and 1002 start enabled, 1003 does not.
 fn test_holy_soil() -> Vec<HolySoilRegionRow> {
-    let region = |region_id, enabled_by_default| HolySoilRegionRow {
-        region_id,
-        enabled_by_default,
-    };
+    let region =
+        |region_id, enabled_by_default| HolySoilRegionRow { region_id, enabled_by_default };
     vec![region(1001, true), region(1002, true), region(1003, false)]
 }
 
 pub(crate) const RANDOM_ENTRANCE: u32 = 1;
 pub(crate) const RANDOM_TEMPLATE: MainQuestId = MainQuestId(30000);
-/// Accepted at once; its begin exec sets the global var its sample row names.
+/// Accepted at once, and its begin exec sets the global var its sample row names.
 pub(crate) const RANDOM_FIRST: QuestId = QuestId(3000001);
 /// The exclusive NPC of `RANDOM_FIRST`, through the elem's `{QuestNpcID}`.
 pub(crate) const RANDOM_NPC: NpcId = NpcId(1001);
@@ -1199,6 +1204,7 @@ fn add_random(tables: &mut QuestTables) {
         weight: 1,
         ..RandomEntranceRow::default()
     };
+
     let text = |values: &[&str]| values.iter().map(|&value| value.into()).collect();
     let first = RandomQuestRow {
         id: RANDOM_FIRST,
@@ -1217,6 +1223,7 @@ fn add_random(tables: &mut QuestTables) {
         exclusive_npc_list: "{QuestNpcID}".into(),
         ..RandomQuestRow::default()
     };
+
     let second = RandomQuestRow {
         id: RANDOM_SECOND,
         main: RANDOM_TEMPLATE,
@@ -1233,6 +1240,7 @@ fn add_random(tables: &mut QuestTables) {
         finish_parent: true,
         ..RandomQuestRow::default()
     };
+
     let template = RandomTemplateRow {
         main_id: RANDOM_TEMPLATE,
         elem_list: vec![RandomQuestElem {
@@ -1240,6 +1248,7 @@ fn add_random(tables: &mut QuestTables) {
             pool_id: 3000101,
         }],
     };
+
     let sample = RandomElemRow {
         id: RANDOM_SAMPLE,
         pool_id: 3000101,
@@ -1265,10 +1274,7 @@ fn add_random(tables: &mut QuestTables) {
 }
 
 fn test_coop() -> CoopTables {
-    let coop_cond = |cond_type, arg| CoopCond {
-        cond_type,
-        args: vec![arg, 0],
-    };
+    let coop_cond = |cond_type, arg| CoopCond { cond_type, args: vec![arg, 0] };
     let chapter = |id, begin: &str, unlock_cond| CoopChapterRow {
         id,
         begin_time_str: begin.to_owned(),
@@ -1276,6 +1282,7 @@ fn test_coop() -> CoopTables {
         open_material_num: 1,
         unlock_cond,
     };
+
     let conds = vec![
         coop_cond(CoopCondType::FinishQuest, QUEST.0),
         coop_cond(CoopCondType::PlayerLevel, 2),
@@ -1292,6 +1299,7 @@ fn test_coop() -> CoopTables {
         post_point_list: post.to_vec(),
         ..CoopPointRow::default()
     };
+
     let mut middle = point(
         COOP_MIDDLE,
         COOP_CHAPTER,
@@ -1323,24 +1331,17 @@ fn test_coop() -> CoopTables {
             (COOP_SAVE, false),
             (202, false),
         ]),
-        temp_vars: BTreeMap::from([(
-            1,
-            CoopTempVar {
-                is_coop_var: false,
-                value: 2,
-            },
-        )]),
+        temp_vars: BTreeMap::from([(1, CoopTempVar { is_coop_var: false, value: 2 })]),
     };
-    let main = MainCoopRow {
-        id: COOP_CHAPTER,
-        main_quest_series: 94,
-    };
+
+    let main = MainCoopRow { id: COOP_CHAPTER, main_quest_series: 94 };
     let reward = CoopRewardRow {
         id: COOP_REWARD,
         chapter_id: COOP_CHAPTER,
         reward_cond: Vec::new(),
         reward_id: COOP_REWARD_ITEMS,
     };
+
     let cg = CoopCgRow {
         id: COOP_CG,
         chapter_id: COOP_CHAPTER,
@@ -1348,6 +1349,7 @@ fn test_coop() -> CoopTables {
         cg_type: CoopCgType::Female,
         unlock_cond: vec![coop_cond(CoopCondType::CoopPointFinish, COOP_END)],
     };
+
     CoopTables {
         mains: Table::from_rows("main coops", vec![main]).unwrap(),
         cgs: Table::from_rows("coop cgs", vec![cg]).unwrap(),
@@ -1386,7 +1388,9 @@ fn test_lines() -> Vec<PersonalLineRow> {
     ]
 }
 
-/// Two kills in `DAILY_GROUP` finish `DAILY_SCENE`; `DAILY_QUEST` finishes on its notify.
+/// Two kills in `DAILY_GROUP` finish `DAILY_SCENE`.
+///
+/// `DAILY_QUEST` finishes on its notify.
 fn test_daily() -> DailyTaskTables {
     let task = |id, task_type, finish_type, finish_progress| DailyTaskRow {
         id,
@@ -1399,10 +1403,12 @@ fn test_daily() -> DailyTaskTables {
         task_reward_id: 1,
         ..DailyTaskRow::default()
     };
+
     let quest_task = DailyTaskRow {
         quest_id: DAILY_QUEST_STEP,
         ..task(DAILY_QUEST, DailyTaskType::Quest, DailyFinishType::None, 0)
     };
+
     let tasks = vec![
         task(
             DAILY_SCENE,
@@ -1422,10 +1428,8 @@ fn test_daily() -> DailyTaskTables {
         drop_id: DropId(MATERIAL.0),
         preview_reward_id: DAILY_PREVIEW,
     };
-    let reward = |id| DailyTaskRewardRow {
-        id,
-        drop_vec: vec![drop],
-    };
+
+    let reward = |id| DailyTaskRewardRow { id, drop_vec: vec![drop] };
     let level = DailyTaskLevelRow {
         id: 1,
         min_player_level: 1,
@@ -1434,16 +1438,19 @@ fn test_daily() -> DailyTaskTables {
         score_drop_id: DropId(MATERIAL.0),
         score_preview_reward_id: SCORE_PREVIEW,
     };
+
     let city = CityTaskOpenRow {
         city_id: 1,
         quest_id: DAILY_CITY_QUEST,
         backup_vec: vec![DAILY_COMMON],
     };
+
     let pool_row = DailyTaskPoolRow {
         id: DAILY_COMMON,
         weight: 1,
         ..DailyTaskPoolRow::default()
     };
+
     DailyTaskTables {
         tasks: Table::from_rows("daily tasks", tasks).unwrap(),
         levels: Table::from_rows("daily levels", vec![level]).unwrap(),
@@ -1463,6 +1470,7 @@ fn daily_finish_execs() -> Vec<DailyTaskFinishExecRow> {
         action_type,
         param: param.to_vec(),
     };
+
     let none = DailyTaskCondType::None;
     let eq = DailyTaskCondType::VarEq;
     let scene = DAILY_SCENE as i32;
@@ -1484,20 +1492,19 @@ fn daily_finish_execs() -> Vec<DailyTaskFinishExecRow> {
         action(DailyTaskActionType::SetVar, &[4242, 0, 1], none, &[]),
         action(DailyTaskActionType::AddSurePool, &[scene], none, &[]),
     ];
-    let scene_row = DailyTaskFinishExecRow {
-        id: DAILY_SCENE,
-        cycle_count: 1,
-        finish_exec,
-    };
+    let scene_row = DailyTaskFinishExecRow { id: DAILY_SCENE, cycle_count: 1, finish_exec };
     let quest_row = DailyTaskFinishExecRow {
         id: DAILY_QUEST,
         cycle_count: 1,
         finish_exec: Vec::new(),
     };
+
     vec![scene_row, quest_row]
 }
 
-/// The talk, giving and bargain quests; none accepts on a fresh account.
+/// The talk, giving and bargain quests.
+///
+/// None accepts on a fresh account.
 fn task_subs(
     state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>,
     level: &dyn Fn() -> Vec<QuestCond>,
@@ -1520,6 +1527,7 @@ fn task_subs(
         param_str: format!("7,{}", TALK_ANY.0).into(),
         ..content(QuestContentType::CompleteAnyTalk, &[])
     }];
+
     let waited = cond(QuestCondType::CompleteTalk, &[talk(TALK_WAITED)]);
     let into = sub(
         TALKED_INTO,
@@ -1596,12 +1604,14 @@ fn test_talks() -> TalkTables {
         kind: TypeName::Known(kind),
         params: params.iter().map(|param| (*param).into()).collect(),
     };
+
     let talk = |id: TalkId, main: MainQuestId, finish_exec| TalkRow {
         id,
         quest_id: main,
         finish_exec,
         ..TalkRow::default()
     };
+
     let gadget_talk = |id, config, group, state| TalkRow {
         extra_load_mark_id: vec![config, group],
         ..talk(
@@ -1610,12 +1620,14 @@ fn test_talks() -> TalkTables {
             vec![exec(TalkExecType::SetGadgetState, &[state])],
         )
     };
+
     let unowned = MainQuestId(0);
     let set_global = |value| exec(TalkExecType::SetQuestGlobalVar, &["9001", value]);
     let later = TalkExec {
         kind: TypeName::Unknown("TALK_EXEC_LATER".into()),
         params: Vec::new(),
     };
+
     let talks = vec![
         talk(
             TALK_SAVE,
@@ -1654,6 +1666,7 @@ fn test_talks() -> TalkTables {
         gadget_talk(TALK_GADGET, 249014, 133107249, "24901401"),
         gadget_talk(TALK_LOOSE_GADGET, 0, 0, "1"),
     ];
+
     TalkTables::new(Table::from_rows("talks", talks).unwrap())
 }
 
@@ -1661,10 +1674,7 @@ fn test_givings() -> GivingTables {
     let giving = |id, count, is_remove_item, is_repeatable| GivingRow {
         id,
         giving_method: GivingMethod::Exact,
-        exact_items: vec![ItemCount {
-            item: MATERIAL,
-            count,
-        }],
+        exact_items: vec![ItemCount { item: MATERIAL, count }],
         is_remove_item,
         is_repeatable,
         is_reset: is_repeatable,
@@ -1682,6 +1692,7 @@ fn test_givings() -> GivingTables {
         giving(GIVE_KEEP, 1, false, true),
         gadget,
     ];
+
     GivingTables {
         givings: Table::from_rows("givings", givings).unwrap(),
         groups: Table::default(),
@@ -1702,10 +1713,7 @@ fn test_bargain() -> BargainRow {
 }
 
 fn test_inference() -> InferenceTables {
-    let page = InferencePageRow {
-        page_id: PAGE,
-        parent_quest_id: MAIN,
-    };
+    let page = InferencePageRow { page_id: PAGE, parent_quest_id: MAIN };
     let word = |word_id, default_unlock| InferenceWordRow {
         word_id,
         page_id: PAGE,
@@ -1713,6 +1721,7 @@ fn test_inference() -> InferenceTables {
         is_can_interpret: true,
         ..InferenceWordRow::default()
     };
+
     let base = InferenceWordRow {
         is_can_associate: true,
         associate_words: vec![WORD_LINK],
@@ -1722,10 +1731,12 @@ fn test_inference() -> InferenceTables {
         }],
         ..word(WORD_BASE, true)
     };
+
     let conclusion = InferenceConclusionRow {
         conclusion_id: WORD_CONCLUSION,
         word_list: vec![WORD_HIDDEN],
     };
+
     InferenceTables::new(
         Table::from_rows("pages", vec![page]).unwrap(),
         Table::from_rows(
@@ -1750,34 +1761,31 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
         initial_weapon: TRIAL_WEAPON,
         ..AvatarRow::default()
     };
+
     let trial = |id: TrialId, avatar: AvatarId| TrialAvatarRow {
         trial_avatar_id: id.0,
         trial_avatar_param_list: vec![avatar.0, 1],
         ..TrialAvatarRow::default()
     };
+
     let (amber, kaeya) = (AvatarId(10000021), AvatarId(10000015));
-    let depot = AvatarSkillDepotRow {
-        id: depot,
-        ..AvatarSkillDepotRow::default()
-    };
+    let depot = AvatarSkillDepotRow { id: depot, ..AvatarSkillDepotRow::default() };
     let trials = vec![trial(TRIAL, amber), trial(OTHER_TRIAL, kaeya)];
+
     (vec![avatar(amber), avatar(kaeya)], depot, trials)
 }
 
 /// `GCGGameGroupExcelConfigData`'s one 7.2 row: the card game tutorial, levels in play order.
 pub(crate) const GCG_GUIDE_GROUP: i64 = 1;
 
-/// An NPC whose first meeting is `MET_NPC_FIRST_MET`; `UNMET_NPC` names none.
+/// An NPC whose first meeting is `MET_NPC_FIRST_MET`, while `UNMET_NPC` names none.
 pub(crate) const MET_NPC: NpcId = NpcId(501);
 pub(crate) const MET_NPC_FIRST_MET: u32 = 14;
 pub(crate) const UNMET_NPC: NpcId = NpcId(502);
 
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    let open_state = |id| OpenStateRow {
-        id,
-        ..OpenStateRow::default()
-    };
+    let open_state = |id| OpenStateRow { id, ..OpenStateRow::default() };
     let open_states = vec![open_state(57), open_state(4104), open_state(4105)];
     let level_lock = LevelLockRow {
         world_level: 0,
@@ -1785,12 +1793,14 @@ pub(crate) fn test_pack() -> ResourcePack {
         unlock_player_level: 0,
         unlock_main_quest_id: MainQuestId(0),
     };
+
     let (traveler, mut depots, skills) = traveler_rows();
     let picture = ProfilePictureRow {
         id: MAIN_PICTURE,
         unlock_type: ProfilePictureUnlockType::ByParentQuest,
         unlock_param: MAIN.0,
     };
+
     let (mut avatars, depot, trials) = trial_tables();
     avatars.push(traveler);
     depots.push(depot);
@@ -1798,6 +1808,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         trial_avatar_level: 1,
         ..TrialAvatarTemplateRow::default()
     };
+
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
@@ -1812,24 +1823,25 @@ pub(crate) fn test_pack() -> ResourcePack {
         inappropriate_names: Table::from_rows("names", vec![jester()]).unwrap(),
         ..AvatarTables::default()
     });
-    let weapon = WeaponRow {
-        id: TRIAL_WEAPON,
-        ..WeaponRow::default()
-    };
+
+    let weapon = WeaponRow { id: TRIAL_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
     });
+
     let material = MaterialRow {
         id: MATERIAL,
         item_type: ItemType::Material,
         stack_limit: 999,
         ..MaterialRow::default()
     };
+
     let limit = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
     };
+
     let limits = vec![
         limit("CONST_VALUE_MATERIAL_ITEM_LIMIT", &["2600", "3000"]),
         limit("CONST_VALUE_NPC_CONFLICT_DISTANCE", &["200"]),
@@ -1856,6 +1868,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         material_type: MaterialType::Cricket,
         ..MaterialRow::default()
     };
+
     let materials = vec![cricket(CRICKET), cricket(OTHER_CRICKET), material];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
@@ -1863,27 +1876,25 @@ pub(crate) fn test_pack() -> ResourcePack {
         item_limits: score_limit(),
         ..ItemTables::default()
     });
+
     let reward = |reward_id| RewardRow {
         reward_id,
-        reward_item_list: vec![ItemCount {
-            item: ItemId(202),
-            count: REWARD_MORA,
-        }],
+        reward_item_list: vec![ItemCount { item: ItemId(202), count: REWARD_MORA }],
     };
+
     let once = RewardControlRow {
         reward_id: COOP_REWARD_ITEMS,
-        count_limits: DropCountLimits {
-            history: Some(1),
-            ..DropCountLimits::default()
-        },
+        count_limits: DropCountLimits { history: Some(1), ..DropCountLimits::default() },
         ..RewardControlRow::default()
     };
+
     let rewards = vec![reward(REWARD), reward(COOP_REWARD_ITEMS)];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         reward_controls: Table::from_rows("reward controls", vec![once]).unwrap(),
         ..DropTables::default()
     });
+
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     let (gadget, ability) = vehicle_tables();
@@ -1893,29 +1904,23 @@ pub(crate) fn test_pack() -> ResourcePack {
         id: 1,
         level_list: vec![30101, 30102, 30104, 30105],
     };
+
     pack.set_gcg(GcgTables {
         game_groups: Table::from_rows("game groups", vec![guide]).unwrap(),
         ..GcgTables::default()
     });
+
     pack.set_dungeon(dungeon_tables());
-    let npc = |id, first_met_id| NpcRow {
-        id,
-        first_met_id,
-        ..NpcRow::default()
-    };
+    let npc = |id, first_met_id| NpcRow { id, first_met_id, ..NpcRow::default() };
     let npcs = vec![npc(MET_NPC, MET_NPC_FIRST_MET), npc(UNMET_NPC, 0)];
-    pack.set_npc(NpcTables {
-        npcs: Table::from_rows("npcs", npcs).unwrap(),
-    });
+    pack.set_npc(NpcTables { npcs: Table::from_rows("npcs", npcs).unwrap() });
+
     pack
 }
 
 /// 45003011 a Drillhead (tags 30010, 30011), 45003021 a Hookwalker (30010, 30012), 45001001 bare.
 fn vehicle_tables() -> (GadgetTables, AbilityTables) {
-    let vehicle = |id, feature_tag_group_id| VehicleRow {
-        id: GadgetId(id),
-        feature_tag_group_id,
-    };
+    let vehicle = |id, feature_tag_group_id| VehicleRow { id: GadgetId(id), feature_tag_group_id };
     let vehicles = vec![
         vehicle(45003011, 30000011),
         vehicle(45003021, 30000012),
@@ -1931,24 +1936,24 @@ fn vehicle_tables() -> (GadgetTables, AbilityTables) {
         vehicles: Table::from_rows("vehicles", vehicles).unwrap(),
         ..GadgetTables::default()
     };
+
     let ability = AbilityTables {
         feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
         ..AbilityTables::default()
     };
+
     (gadget, ability)
 }
 
 /// The score reward's `DAILY_TASK_SCORE` caps `MATERIAL` at 1, so a line past 2 is forbidden.
 fn score_limit() -> ItemLimits {
-    let key = ItemLimitKey {
-        item_type: ItemType::Material,
-        index: MATERIAL.0,
-    };
+    let key = ItemLimitKey { item_type: ItemType::Material, index: MATERIAL.0 };
     let limit = OutputLimit {
         caps: [(key, 1)].into(),
         forbiddable: [key].into(),
         ..OutputLimit::default()
     };
+
     ItemLimits([(ItemLimitType::DAILY_TASK_SCORE, limit)].into())
 }
 
@@ -1987,6 +1992,7 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_quest_id: QuestId(0),
         ..Default::default()
     };
+
     vec![wanderer, manekin]
 }
 
@@ -2018,20 +2024,20 @@ fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>)
         cand_skill_depot_ids: vec![COMMON_DEPOT, WIND_DEPOT],
         ..AvatarRow::default()
     };
-    let common = AvatarSkillDepotRow {
-        id: COMMON_DEPOT,
-        ..AvatarSkillDepotRow::default()
-    };
+
+    let common = AvatarSkillDepotRow { id: COMMON_DEPOT, ..AvatarSkillDepotRow::default() };
     let wind = AvatarSkillDepotRow {
         id: WIND_DEPOT,
         energy_skill: burst,
         ..AvatarSkillDepotRow::default()
     };
+
     let skill = AvatarSkillRow {
         id: burst,
         cost_elem_type: ElementType::Wind,
         ..AvatarSkillRow::default()
     };
+
     (traveler, vec![common, wind], vec![skill])
 }
 
@@ -2047,7 +2053,9 @@ fn time_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQu
         param_str: "1".into(),
         ..content(QuestContentType::TimeVarGtEq, &[main, 0])
     }];
+
     let day_old = vec![cond(QuestCondType::TimeVarPassDay, &[main, 0, 1])];
+
     vec![timed, sub(TIME_ACCEPTED, TIME_MAIN, 2, day_old)]
 }
 
@@ -2068,6 +2076,7 @@ fn dungeon_subs(
     conds.extend(state(DUNGEON_QUEST, QuestState::Finished));
     let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
     after.finish_cond = vec![finished_1001];
+
     vec![gm_only, after]
 }
 
@@ -2144,6 +2153,7 @@ fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQue
     ));
     let after = state(FAN_AFTER, QuestState::Unfinished);
     subs.push(sub(FAN_FOLLOW, FAN_AFTER_MAIN, 2, after));
+
     subs
 }
 
@@ -2205,10 +2215,12 @@ fn counter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
         kind: TypeName::Known(QuestExecType::AddQuestProgress),
         params: vec![id.to_string().into(), "1".into()],
     };
+
     let counted = |id: i64, count: u32| QuestContent {
         count,
         ..content(QuestContentType::AddQuestProgress, &[id, 0])
     };
+
     let gated = || state(COUNTER_GATE, QuestState::Finished);
 
     let gm_only = state(QuestId(4242), QuestState::Finished);
@@ -2286,10 +2298,7 @@ fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
         step.finish_cond.insert(0, caught);
         step.fail_cond = vec![content(QuestContentType::NotFinishPlot, &[plot(id), 0])];
 
-        SubQuestRow {
-            finish_cond_comb,
-            ..step
-        }
+        SubQuestRow { finish_cond_comb, ..step }
     };
 
     vec![
@@ -2308,10 +2317,7 @@ fn refresh_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
         );
         step.finish_cond = vec![reached];
 
-        SubQuestRow {
-            is_refresh_single_mode_only,
-            ..step
-        }
+        SubQuestRow { is_refresh_single_mode_only, ..step }
     };
 
     vec![
@@ -2341,6 +2347,7 @@ fn commission_steps(main: MainQuestId, task_start: TaskStart) -> Vec<SubQuestRow
             &[step, i64::from(QuestState::Finished.code())],
         )
     };
+
     let conds = |waits_on| match task_start {
         TaskStart::EveryStep => vec![running.clone(), finished(waits_on)],
         TaskStart::EntranceOnly => vec![finished(waits_on)],
@@ -2351,6 +2358,7 @@ fn commission_steps(main: MainQuestId, task_start: TaskStart) -> Vec<SubQuestRow
     for order in 2..=5 {
         steps.push(sub(commission_step(main, order), main, order, conds(1)));
     }
+
     let mut end = sub(commission_step(main, 6), main, 6, conds(5));
     end.finish_parent = true;
     steps.push(end);
@@ -2368,6 +2376,7 @@ fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec
             ..sub(id, main, 1, gm_only)
         }
     };
+
     let left_branch = || {
         let differs = |key: u32, value| {
             content(
@@ -2377,6 +2386,7 @@ fn multi_fail_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec
         };
         vec![differs(BRANCH_VAR, 2), differs(SIDE_VAR, 0)]
     };
+
     let gave_up_the_ride = || {
         vec![
             content(QuestContentType::TeamDead, &[0, 0]),
@@ -2430,12 +2440,14 @@ fn scene_tables() -> SceneTables {
         kind: ScenePointKind::SceneTransPoint,
         ..ScenePoint::default()
     };
+
     let in_city = |kind, trans_type| ScenePoint {
         kind,
         trans_type,
         area_id: CITY_AREA,
         ..ScenePoint::default()
     };
+
     let points = ScenePoints {
         points: BTreeMap::from([
             (SCENE_POINT, waypoint),
@@ -2453,10 +2465,8 @@ fn scene_tables() -> SceneTables {
             ),
         ]),
     };
-    let city = CityRow {
-        city_id: CITY,
-        area_id_vec: vec![CITY_AREA],
-    };
+
+    let city = CityRow { city_id: CITY, area_id_vec: vec![CITY_AREA] };
     let city_area = WorldAreaRow {
         id: 1,
         scene_id: SceneId(3),
@@ -2465,16 +2475,14 @@ fn scene_tables() -> SceneTables {
         area_id2: 0,
         ..Default::default()
     };
+
     let map_area = MapAreaRow {
         id: MAP_AREA,
         scene_id: SceneId(3),
         map_area_state: MapAreaState::None,
     };
-    let scene = |id, scene_type| SceneRow {
-        id: SceneId(id),
-        scene_type,
-        ..SceneRow::default()
-    };
+
+    let scene = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
     let scenes = vec![
         scene(3, SceneType::World),
         scene(1080, SceneType::Room),
@@ -2485,6 +2493,7 @@ fn scene_tables() -> SceneTables {
             ..scene(PERSISTENT_SCENE.0, SceneType::Dungeon)
         },
     ];
+
     SceneTables {
         scenes: Table::from_rows("scenes", scenes).unwrap(),
         points: HashMap::from([(SceneId(3), points)]),
@@ -2499,25 +2508,16 @@ fn scene_tables() -> SceneTables {
 }
 
 fn map_layer_rows() -> Vec<MapLayerRow> {
-    let layer = |id| MapLayerRow {
-        id,
-        floor_id: MAP_LAYER_FLOOR,
-    };
+    let layer = |id| MapLayerRow { id, floor_id: MAP_LAYER_FLOOR };
     vec![layer(MAP_LAYER), layer(SUB_MAP_LAYER)]
 }
 
 fn map_layer_floor() -> MapLayerFloorRow {
-    MapLayerFloorRow {
-        id: MAP_LAYER_FLOOR,
-        group_id: MAP_LAYER_GROUP,
-    }
+    MapLayerFloorRow { id: MAP_LAYER_FLOOR, group_id: MAP_LAYER_GROUP }
 }
 
 fn map_layer_group() -> MapLayerGroupRow {
-    MapLayerGroupRow {
-        id: MAP_LAYER_GROUP,
-        area_id_list: vec![CITY_AREA],
-    }
+    MapLayerGroupRow { id: MAP_LAYER_GROUP, area_id_list: vec![CITY_AREA] }
 }
 
 fn level_holds(_: &CondCx, _: &QuestCond) -> bool {
@@ -2533,6 +2533,7 @@ fn state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
         return false;
     };
     let quest = QuestId(u32::try_from(quest).unwrap());
+
     crate::api::state(cx.world, cx.player, quest).code() == u32::try_from(state).unwrap()
 }
 
@@ -2544,6 +2545,7 @@ fn set_global(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let key = exec.params[0].parse().unwrap();
     let value = exec.params[1].parse().unwrap();
     crate::vars::set_global_var(cx.world, cx.player, key, value);
+
     Ok(())
 }
 
@@ -2609,25 +2611,13 @@ fn log_intent<I: Intent>(world: &mut World, intent: I) {
 }
 
 /// Stands in for feature-activity, so the gate passes the quests its handlers need.
-const ACTIVITY_STAND_IN: Plugin = Plugin {
-    name: crate::handler::ACTIVITY,
-    api: 1,
-    build: |_| {},
-};
+const ACTIVITY_STAND_IN: Plugin = Plugin { name: ACTIVITY, api: 1, build: |_| {} };
 
 /// Stands in for feature-exploration, so the gate passes the quests its handlers need.
-const EXPLORATION_STAND_IN: Plugin = Plugin {
-    name: crate::handler::EXPLORATION,
-    api: 1,
-    build: |_| {},
-};
+const EXPLORATION_STAND_IN: Plugin = Plugin { name: EXPLORATION, api: 1, build: |_| {} };
 
 /// Stands in for feature-gcg, so the gate passes the quests its handlers need.
-const GCG_STAND_IN: Plugin = Plugin {
-    name: crate::handler::GCG,
-    api: 1,
-    build: |_| {},
-};
+const GCG_STAND_IN: Plugin = Plugin { name: GCG, api: 1, build: |_| {} };
 
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-quest-log",
@@ -2641,30 +2631,37 @@ const TEST_PLUGIN: Plugin = Plugin {
             let entry = (event.quest_id, event.state);
             world.get_resource_or_init::<StateLog>().quests.push(entry);
         });
+
         registrar.on_event::<ParentQuestStateChanged>(|world, event| {
             let entry = (event.main_id, event.state);
             world.get_resource_or_init::<StateLog>().parents.push(entry);
         });
+
         registrar.on_intent::<UnregisterQuestSceneRange>(|world, intent| {
             let cleared = &mut world.get_resource_or_init::<StateLog>().cleared_ranges;
             cleared.push(intent.quest);
         });
+
         registrar.on_event::<PersonalLineUnlocked>(|world, event| {
             let unlocked = &mut world.get_resource_or_init::<StateLog>().unlocked_lines;
             unlocked.push(event.id);
         });
+
         registrar.on_event::<GadgetGivingChanged>(|world, event| {
             let changes = &mut world.get_resource_or_init::<StateLog>().gadget_givings;
             changes.push(*event);
         });
+
         registrar.on_event::<MainCoopSaved>(|world, event| {
             let saves = &mut world.get_resource_or_init::<StateLog>().coop_saves;
             saves.push(event.clone());
         });
+
         registrar.on_event::<MainCoopVarSet>(|world, event| {
             let vars = &mut world.get_resource_or_init::<StateLog>().coop_vars;
             vars.push(*event);
         });
+
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<SetAranaraCollection>);
         registrar.on_intent(log_intent::<SetActivityCondState>);
@@ -2722,6 +2719,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -2729,6 +2727,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -2742,6 +2741,7 @@ impl Harness {
         harness.settle();
         harness.sent();
         harness.clear_events();
+
         harness
     }
 
@@ -2753,8 +2753,10 @@ impl Harness {
             source: AcceptSource::Cond,
             gate: Gate::Honour,
         });
+
         harness.sent();
         harness.clear_events();
+
         harness
     }
 
@@ -2765,6 +2767,7 @@ impl Harness {
         harness.push(QuestOp::Finish { quest: NEXT });
         harness.sent();
         harness.clear_events();
+
         harness
     }
 
@@ -2773,11 +2776,8 @@ impl Harness {
             TestHandlers::Accept => ACCEPT_CONDS,
             TestHandlers::Refuse => REFUSE_CONDS,
         };
-        self.world.insert_resource(Handlers {
-            conds,
-            contents: crate::content::CONTENTS,
-            execs: EXECS,
-        });
+        self.world
+            .insert_resource(Handlers { conds, contents: CONTENTS, execs: EXECS });
     }
 
     pub fn push(&mut self, op: QuestOp) {
@@ -2865,6 +2865,7 @@ impl Harness {
     pub fn only_sent<M: TryFrom<Packet>>(&mut self) -> M {
         let sent = self.sent();
         assert_eq!(sent.len(), 1, "{:?}", kinds(&sent));
+
         decode(sent[0].clone())
     }
 
@@ -2942,6 +2943,7 @@ pub(crate) fn run_exec(
         kind: TypeName::Known(QuestExecType::None),
         params: params.iter().map(|param| (*param).into()).collect(),
     };
+
     let mut cx = ExecCx {
         world: &mut harness.world,
         player: harness.player,
@@ -2949,8 +2951,10 @@ pub(crate) fn run_exec(
         quest,
         main,
     };
+
     let result = run(&mut cx, &exec);
     harness.settle();
+
     result
 }
 

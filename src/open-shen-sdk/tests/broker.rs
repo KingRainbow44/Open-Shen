@@ -67,13 +67,7 @@ async fn harness() -> Harness {
     let max_in_flight = config.max_requests_in_flight as usize;
     let serving = serve(&server, services, max_in_flight, shutdown.clone()).await;
     served.spawn(serving.unwrap());
-    Harness {
-        bus,
-        accounts,
-        store,
-        shutdown,
-        served,
-    }
+    Harness { bus, accounts, store, shutdown, served }
 }
 
 impl Harness {
@@ -151,10 +145,7 @@ fn verify(account: AccountId, combo_token: &str) -> VerifyTokenReq {
 }
 
 fn account(id: AccountId) -> AccountIdReq {
-    AccountIdReq {
-        account_id: id.0,
-        ..AccountIdReq::default()
-    }
+    AccountIdReq { account_id: id.0, ..AccountIdReq::default() }
 }
 
 fn put(key: &str, value_json: &str) -> PutSettingReq {
@@ -176,10 +167,7 @@ fn entry(at_ms: u64, caller: &str, target_uid: u32) -> AppendAuditReq {
         outcome: "ok".into(),
         ..AuditEntry::default()
     };
-    AppendAuditReq {
-        entry: Some(entry),
-        ..AppendAuditReq::default()
-    }
+    AppendAuditReq { entry: Some(entry), ..AppendAuditReq::default() }
 }
 
 #[tokio::test]
@@ -269,12 +257,15 @@ async fn an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_reques
         (status, error.as_str()),
         (FailStatus::BadRequest, "game may not call account.ban")
     );
+
     let row = sdk.store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(row.banned_until, None);
+
     let verify = sdk
         .try_ask(GAME, &sdk::TOKEN_VERIFY, &verify(id, "x"))
         .await;
     assert_eq!(remote_status(verify), FailStatus::BadRequest);
+
     let append = sdk
         .try_ask(GATE, &sdk::AUDIT_APPEND, &entry(0, "gate 1", 0))
         .await;
@@ -312,6 +303,7 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
     let id = sdk.create("lumine").await;
     let combo = sdk.combo(id, "lumine", UnixMillis::now()).await;
     let mut changes = sdk.watch(&sdk::ACCOUNT_CHANGED).await;
+
     let request = BanAccountReq {
         account_id: id.0,
         until_ms: 0,
@@ -320,18 +312,21 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
     };
     let banned = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &request).await;
     assert_eq!(banned.retcode, Retcode::SUCC.0);
+
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::BANNED);
     let info = changed.account.unwrap();
     assert_eq!(info.account_id, id.0);
     assert_eq!(info.banned_until_ms, u64::MAX);
     assert_eq!(info.ban_reason, "cheating");
+
     let refused = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(refused.retcode, Retcode::ACCOUNT_FREEZE.0);
     assert_eq!(
         (refused.banned_until_ms, refused.ban_reason.as_str()),
         (u64::MAX, "cheating")
     );
+
     let unbanned = sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
     assert_eq!(unbanned.account.unwrap().banned_until_ms, 0);
 }
@@ -342,6 +337,7 @@ async fn a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_
     let id = sdk.create("lumine").await;
     let combo = sdk.combo(id, "lumine", UnixMillis::now()).await;
     let until_ms = UnixMillis::now().0 + 60_000;
+
     let ban = BanAccountReq {
         account_id: id.0,
         until_ms,
@@ -350,6 +346,7 @@ async fn a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_
     };
     let banned = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &ban).await;
     assert_eq!(banned.retcode, Retcode::SUCC.0);
+
     let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(verified.retcode, Retcode::ACCOUNT_FREEZE.0);
     assert_eq!(verified.account, None);
@@ -357,6 +354,7 @@ async fn a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_
         (verified.banned_until_ms, verified.ban_reason.as_str()),
         (until_ms, "botting")
     );
+
     for guess in ["x", "A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0"] {
         let guessed = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, guess)).await;
         assert_eq!(guessed.retcode, Retcode::TOKEN_ERROR.0, "{guess}");
@@ -366,6 +364,7 @@ async fn a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_
             "{guess}"
         );
     }
+
     sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
     let unbanned = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(unbanned.retcode, Retcode::SUCC.0);
@@ -430,10 +429,7 @@ async fn setting_permissions_publishes_account_changed() {
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::PERMISSIONS);
     assert_eq!(changed.account.unwrap().permissions, "command.*");
-    let bad = SetPermissionsReq {
-        permissions: "Not A Node".into(),
-        ..request
-    };
+    let bad = SetPermissionsReq { permissions: "Not A Node".into(), ..request };
     let bad = sdk.ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &bad).await;
     assert_eq!(bad.retcode, Retcode::FAIL.0);
 }
@@ -443,6 +439,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
     let sdk = harness().await;
     let moved = sdk.create("lumine").await;
     let kept = sdk.create("aether").await;
+
     let request = SetPermissionsReq {
         account_id: kept.0,
         permissions: "command.*".into(),
@@ -450,6 +447,7 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
     };
     sdk.ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &request)
         .await;
+
     let replace = ReplacePermissionsReq {
         from: "player.*".into(),
         to: "player.*,command.give".into(),
@@ -459,12 +457,11 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         .ask(GAME, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
         .await;
     assert_eq!((reply.retcode, reply.changed), (Retcode::SUCC.0, 1));
+
     let moved = sdk.store.account_by_id(moved).await.unwrap().unwrap();
     assert!(moved.permissions.to_db_string().contains("command.give"));
-    let bad = ReplacePermissionsReq {
-        to: "Not A Node".into(),
-        ..replace
-    };
+
+    let bad = ReplacePermissionsReq { to: "Not A Node".into(), ..replace };
     let bad = sdk
         .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &bad)
         .await;
@@ -484,6 +481,7 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
     let issued = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &issue).await;
     assert_eq!(issued.retcode, Retcode::SUCC.0);
     assert!(issued.expires_at_ms > UnixMillis::now().0);
+
     let request = VerifyAuthkeyReq {
         authkey: issued.authkey,
         ..VerifyAuthkeyReq::default()
@@ -492,16 +490,15 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
     assert_eq!(owner.retcode, Retcode::SUCC.0);
     assert_eq!((owner.account_id, owner.uid), (id.0, 100_000_001));
     assert_eq!(owner.region, "dev");
+
     let forged = VerifyAuthkeyReq {
         authkey: "dev.100000001.not-an-authkey".into(),
         ..VerifyAuthkeyReq::default()
     };
     let forged = sdk.ask(GAME, &sdk::AUTHKEY_VERIFY, &forged).await;
     assert_eq!(forged.retcode, Retcode::TOKEN_ERROR.0);
-    let global = IssueAuthkeyReq {
-        region: "global".into(),
-        ..issue
-    };
+
+    let global = IssueAuthkeyReq { region: "global".into(), ..issue };
     let global = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &global).await;
     assert_eq!(global.retcode, Retcode::FAIL.0);
 }
@@ -511,16 +508,19 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
     let sdk = harness().await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
     let window = r#"{"begin":1763300000,"end":1763303600}"#;
+
     for request in [put("maintenance/dev", window), put("other", "1")] {
         let reply = sdk.ask(ADMIN, &sdk::SETTING_PUT, &request).await;
         assert_eq!(reply.retcode, Retcode::SUCC.0);
     }
+
     let changed = next(&mut changes).await.setting.unwrap();
     assert_eq!(
         (changed.key.as_str(), changed.value_json.as_str()),
         ("maintenance/dev", window)
     );
     assert_eq!(changed.updated_by, "console 1");
+
     let list = ListSettingsReq {
         prefix: "maintenance/".into(),
         ..ListSettingsReq::default()
@@ -529,6 +529,7 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
     assert_eq!(listed.retcode, Retcode::SUCC.0);
     assert_eq!(listed.settings.len(), 1);
     assert_eq!(listed.settings[0], changed);
+
     let every = sdk
         .ask(DISPATCH, &sdk::SETTING_LIST, &ListSettingsReq::default())
         .await;
@@ -653,6 +654,7 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
         let reply = sdk.ask(GAME, &sdk::AUDIT_APPEND, &request).await;
         assert_eq!(reply.retcode, Retcode::SUCC.0);
     }
+
     let at = |reply: &open_shen_transport::proto::ListAuditRsp| -> Vec<u64> {
         reply.entries.iter().map(|entry| entry.at_ms).collect()
     };
@@ -662,6 +664,7 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
     assert_eq!(at(&every), [4_000, 3_000, 2_000, 1_000]);
     assert_eq!(every.entries[3].target_uid, 0);
     assert_ne!(every.entries[0].id, 0);
+
     let filtered = ListAuditReq {
         since_ms: 2_000,
         until_ms: 3_000,
@@ -671,10 +674,8 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
     };
     let filtered = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &filtered).await;
     assert_eq!(at(&filtered), [3_000]);
-    let limited = ListAuditReq {
-        limit: 2,
-        ..ListAuditReq::default()
-    };
+
+    let limited = ListAuditReq { limit: 2, ..ListAuditReq::default() };
     let limited = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &limited).await;
     assert_eq!(at(&limited), [4_000, 3_000]);
 }
@@ -713,16 +714,19 @@ async fn a_bulk_replace_over_1024_accounts_publishes_every_change() {
             .await
             .unwrap();
     }
+
     let mut changes = sdk.watch(&sdk::ACCOUNT_CHANGED).await;
     let replace = ReplacePermissionsReq {
         from: "player.*".into(),
         to: "command.*".into(),
         ..ReplacePermissionsReq::default()
     };
+
     let reply = sdk
         .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
         .await;
     assert_eq!(reply.changed, count);
+
     for _ in 0..count {
         let changed = next(&mut changes).await;
         assert_eq!(changed.change, AccountChange::PERMISSIONS);

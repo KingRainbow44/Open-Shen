@@ -1,4 +1,4 @@
-//! Rotating goods: the item a row sells this period, as official `getSellingItemId`.
+//! Rotating goods: the item a row sells this period.
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{LocalTime, ShopGoodsRow};
@@ -6,7 +6,7 @@ use open_shen_types::{ItemId, UnixMillis};
 
 use super::refresh::{RefreshCycle, periods_passed};
 
-/// The row's window in the region's time zone; `None` on a side the row leaves open.
+/// The row's window in the region's time zone, `None` on a side the row leaves open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
     pub begin: Option<UnixMillis>,
@@ -27,7 +27,7 @@ impl Window {
     }
 }
 
-/// `None` when official refuses: no window, outside it, a zero refresh param or an empty list.
+/// `None` when nothing sells: no window, outside it, a zero refresh param or an empty list.
 pub fn selling_item(
     row: &ShopGoodsRow,
     rotate: &[ItemId],
@@ -43,6 +43,7 @@ pub fn selling_item(
     let (Some(begin), Some(_)) = (window.begin, window.end) else {
         return None;
     };
+
     if !window.contains(now) || row.refresh_param == 0 || rotate.is_empty() {
         return None;
     }
@@ -54,6 +55,7 @@ pub fn selling_item(
         RefreshCycle::Weekly(_) | RefreshCycle::Monthly(_) => passed,
         RefreshCycle::None => return None,
     };
+
     rotate.get(index as usize % rotate.len()).copied()
 }
 
@@ -126,10 +128,7 @@ mod tests {
 
     #[test]
     fn a_zero_refresh_param_sells_nothing() {
-        let row = ShopGoodsRow {
-            refresh_param: 0,
-            ..monthly()
-        };
+        let row = ShopGoodsRow { refresh_param: 0, ..monthly() };
 
         assert_eq!(selling(&row, None, "2026-11-21 12:00:00"), None);
     }
@@ -142,20 +141,13 @@ mod tests {
 
         assert_eq!(selling(&row, None, "2020-09-30 12:00:00"), None);
         assert_eq!(selling_item(&row, &[], None, now, rules), None);
-        let open = ShopGoodsRow {
-            end_time: None,
-            ..monthly()
-        };
+        let open = ShopGoodsRow { end_time: None, ..monthly() };
         assert_eq!(selling(&open, None, "2026-11-21 12:00:00"), None);
     }
 
     #[test]
     fn a_row_that_does_not_rotate_sells_its_own_item() {
-        let row = ShopGoodsRow {
-            item_id: ItemId(104003),
-            rotate_id: 0,
-            ..monthly()
-        };
+        let row = ShopGoodsRow { item_id: ItemId(104003), rotate_id: 0, ..monthly() };
 
         assert_eq!(
             selling(&row, None, "2040-01-01 00:00:00"),

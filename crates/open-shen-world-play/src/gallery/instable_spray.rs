@@ -1,18 +1,18 @@
-//! Official `InstableSprayGallery::doBuffGacha`: the buffs a running instable spray level rolls.
+//! The buffs a running instable spray level rolls.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{InstableSprayGachaRow, InstableSprayLevelRow, Table};
 
 use crate::gallery::{Gallery, GalleryStage, scene_s};
 
-/// Official 3.4's overall row; the 7.2 excel has no such column.
+/// The 3.4 overall row, as the 7.2 excel has no such column.
 const WEIGHT_DOWN_PERCENT: u32 = 50;
 
-/// Official `buff_id_vec_`, the last roll's buffs.
+/// The last roll's buffs.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffs(pub Vec<u32>);
 
-/// `None` where official answers -1; the level is the row naming the gallery, not the dungeon's.
+/// `None` for a failed roll, with the level from the row naming the gallery, not the dungeon's.
 pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>> {
     let held = world.get::<Gallery>(gallery)?;
     let (id, scene) = (held.id, held.scene);
@@ -20,6 +20,7 @@ pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>> {
         GalleryStage::Started { start_s, .. } => start_s,
         _ => 0,
     };
+
     let elapsed_s = scene_s(world, scene).checked_sub(start_s)?;
     let previous = world
         .get::<InstableSprayBuffs>(gallery)
@@ -48,7 +49,7 @@ pub fn do_buff_gacha(world: &mut World, gallery: Entity) -> Option<Vec<u32>> {
     Some(buffs)
 }
 
-/// Official `getGachaStageByGalleryTime`: the first stage from 1 whose end is not past, else 0.
+/// The first stage from 1 whose end is not past, else 0.
 fn gacha_stage(rows: &Table<InstableSprayGachaRow>, elapsed_s: u32) -> u32 {
     for stage in (1..).take(rows.len()) {
         let Some(row) = rows.get(stage) else {
@@ -62,7 +63,7 @@ fn gacha_stage(rows: &Table<InstableSprayGachaRow>, elapsed_s: u32) -> u32 {
     0
 }
 
-/// Official `doBuffGachaInternal`: the count, then that many buffs without repeats.
+/// The count, then that many buffs without repeats.
 fn roll(
     level: &InstableSprayLevelRow,
     gacha: &InstableSprayGachaRow,
@@ -97,7 +98,7 @@ fn roll(
     Some(drawn)
 }
 
-/// Official's float product, truncated.
+/// The float product, truncated.
 fn weighed_down(weight: u32) -> u32 {
     let kept = u64::from(weight) * u64::from(100 - WEIGHT_DOWN_PERCENT) / 100;
     u32::try_from(kept).expect("a share of a u32 fits a u32")
@@ -160,6 +161,7 @@ mod tests {
             assert_eq!((buffs.len(), distinct.len()), (3, 3));
             assert!(buffs.iter().all(|buff| level().buff_id_list.contains(buff)));
         }
+
         let mut all = roll(&level(), &four, &[], &mut rng).unwrap();
         all.sort_unstable();
         assert_eq!(all, [22, 23, 33, 40]);

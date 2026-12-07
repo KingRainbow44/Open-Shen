@@ -22,7 +22,7 @@ pub use router::{AdminRouter, op_name, text_mail};
 use crate::identity::{Region, ServerId};
 use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
 
-/// Who asked; `Display` is the audit form.
+/// Who asked, with `Display` as the audit form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caller {
     Player(Uid),
@@ -36,7 +36,7 @@ pub struct AdminRequest {
     /// `None`: the router's own region.
     pub region: Option<Region>,
     pub target: Option<Uid>,
-    /// `QuestReport`'s game; `None`: the lowest live one.
+    /// `QuestReport`'s game. `None`: the lowest live one.
     pub server: Option<ServerId>,
     pub op: AdminOp,
 }
@@ -54,7 +54,7 @@ pub enum StandingChange {
     Reactivate,
 }
 
-/// One of 026's protocol requests, sent to every gate of a region.
+/// One protocol request, sent to every gate of a region.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProtoOp {
     Remap(ProtoRemapReq),
@@ -105,10 +105,7 @@ impl From<&Caller> for CallerInfo {
             Caller::Console { server } => caller_info::Who::ConsoleServerId(server.get()),
             Caller::Token(name) => caller_info::Who::TokenName(name.clone()),
         };
-        Self {
-            who: Some(who),
-            ..Self::default()
-        }
+        Self { who: Some(who), ..Self::default() }
     }
 }
 
@@ -145,7 +142,9 @@ impl AdminError {
         }
     }
 
-    /// What a game answers on `admin.command`; `message` carries the error's own text.
+    /// What a game answers on `admin.command`.
+    ///
+    /// `message` carries the error's own text.
     pub fn to_command_rsp(&self) -> AdminCommandRsp {
         AdminCommandRsp {
             retcode: Retcode::FAIL.0,
@@ -186,7 +185,9 @@ impl AdminError {
         }
     }
 
-    /// The game's answer for `uid`; a failure without a code is `Internal`.
+    /// The game's answer for `uid`.
+    ///
+    /// A failure without a code is `Internal`.
     pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<String>, Self> {
         if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
             return Ok(rsp.output);
@@ -207,6 +208,7 @@ impl AdminError {
             AdminErrorCode::TIMEOUT => Self::Timeout(rsp.message),
             _ => Self::Internal(rsp.message),
         };
+
         Err(error)
     }
 
@@ -235,9 +237,7 @@ mod tests {
     fn a_caller_round_trips_through_caller_info() {
         let callers = [
             Caller::Player(UID),
-            Caller::Console {
-                server: ServerId::new(3).unwrap(),
-            },
+            Caller::Console { server: ServerId::new(3).unwrap() },
             Caller::Token("ops".to_owned()),
         ];
         for caller in callers {
@@ -252,6 +252,7 @@ mod tests {
             who: Some(caller_info::Who::ConsoleServerId(0)),
             ..CallerInfo::default()
         };
+
         for info in [unset, console_zero] {
             assert!(matches!(
                 Caller::try_from(&info),
@@ -262,9 +263,7 @@ mod tests {
 
     #[test]
     fn the_caller_displays_in_its_audit_form() {
-        let console = Caller::Console {
-            server: ServerId::new(1).unwrap(),
-        };
+        let console = Caller::Console { server: ServerId::new(1).unwrap() };
         assert_eq!(Caller::Player(UID).to_string(), "player 100000001");
         assert_eq!(console.to_string(), "console 1");
         assert_eq!(Caller::Token("ops".to_owned()).to_string(), "token ops");

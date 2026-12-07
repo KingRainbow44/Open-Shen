@@ -12,7 +12,7 @@ use crate::script::TriggerPoint;
 use crate::state::{Duel, Life, Zone};
 use crate::trigger::Event;
 
-/// Official `doSpecificControllerSkillPreview`: what each skill and switch would do now.
+/// What each skill and switch would do now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillPreview {
     pub controller: Controller,
@@ -22,7 +22,9 @@ pub struct SkillPreview {
     pub cards: Vec<CardPreview>,
 }
 
-/// A flagged hand card played on `target`; a card that picks none still names each character.
+/// A flagged hand card played on `target`.
+///
+/// A card that picks none still names each character.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardPreview {
     pub card: CardGuid,
@@ -37,7 +39,7 @@ pub struct SwitchPreview {
     pub result: PreviewResult,
 }
 
-/// Official `GCGSkillPreviewInfo` for one option.
+/// The preview of one option.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreviewResult {
     pub hp: BTreeMap<CardGuid, HpChange>,
@@ -65,7 +67,7 @@ pub enum HpChangeKind {
 }
 
 impl HpChange {
-    /// Official `GCGSkillPreviewHp::toClient`: a hit counts as damage unless healing outweighs it.
+    /// A hit counts as damage unless healing outweighs it.
     pub fn kind(&self) -> HpChangeKind {
         match self.damaged && self.sum <= 0 || !self.healed {
             true => HpChangeKind::Damage,
@@ -104,7 +106,9 @@ pub struct PreviewCard {
     pub owner: Option<CardGuid>,
 }
 
-/// One `react` on a preview clone; no message names the element a reaction consumed.
+/// One `react` on a preview clone.
+///
+/// No message names the element a reaction consumed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Attach {
     pub(crate) target: CardGuid,
@@ -120,6 +124,7 @@ impl Duel {
         if self.phase != Phase::Main || self.awaiting != (Awaiting::Action { who }) {
             return None;
         }
+
         let active = self.active(who)?;
         if !self.can_attack(catalog, active) {
             return None;
@@ -133,6 +138,7 @@ impl Duel {
                 (skill, result)
             })
             .collect();
+
         let switches = self.fields[who.index()]
             .characters
             .iter()
@@ -154,7 +160,7 @@ impl Duel {
         })
     }
 
-    /// Official `isActivelyUse`: the character's own skills a player could pick.
+    /// The character's own skills a player could pick.
     fn previewed_skills(&self, catalog: &CardCatalog, active: CardGuid) -> Vec<SkillId> {
         let Some(character) = catalog.character(self.cards[&active].id) else {
             return Vec::new();
@@ -174,7 +180,7 @@ impl Duel {
             .collect()
     }
 
-    /// Official `doSpecificControllerSkillPreview`'s hand loop over the flagged cards.
+    /// Previews the flagged hand cards.
     fn card_previews(&self, catalog: &CardCatalog, who: Controller) -> Vec<CardPreview> {
         let field = &self.fields[who.index()];
         let mut previews = Vec::new();
@@ -183,7 +189,9 @@ impl Duel {
             if !catalog.needs_preview(id) {
                 continue;
             }
+
             let picks = !catalog.choose_configs(id).is_empty();
+
             for target in &field.characters {
                 let targets = if picks { vec![*target] } else { Vec::new() };
                 if picks && !choose_accepts(self, catalog, who, id, &targets) {
@@ -194,12 +202,9 @@ impl Duel {
                 let result = self.preview(|copy| {
                     played = copy.preview_play(catalog, who, *card, &targets);
                 });
+
                 if played {
-                    previews.push(CardPreview {
-                        card: *card,
-                        target: *target,
-                        result,
-                    });
+                    previews.push(CardPreview { card: *card, target: *target, result });
                 }
             }
         }
@@ -207,7 +212,9 @@ impl Duel {
         previews
     }
 
-    /// Runs one option on a copy; the copy and everything it drew or rolled are dropped.
+    /// Runs one option on a copy.
+    ///
+    /// The copy and everything it drew or rolled are dropped.
     fn preview(&self, run: impl FnOnce(&mut Self)) -> PreviewResult {
         let mut copy = self.clone();
         copy.attaches = Some(Vec::new());
@@ -220,7 +227,7 @@ impl Duel {
         PreviewResult::read(self, &copy, &packs, &attaches)
     }
 
-    /// Official `GCGActionPreviewAttack`: no dice, the energy cost as far as it goes, no turn end.
+    /// No dice, the energy cost as far as it goes, no turn end.
     fn preview_skill(
         &mut self,
         catalog: &CardCatalog,
@@ -240,6 +247,7 @@ impl Duel {
                     .map(|item| u32::from(item.count))
                     .sum()
             });
+
         let character = self
             .character_mut(active)
             .expect("the active character exists");
@@ -258,10 +266,11 @@ impl Duel {
             reacted: None,
             targets: Vec::new(),
         };
+
         self.resolve(catalog, vec![used]);
     }
 
-    /// Official `setOnStage` then `ACTION_CHANGE_CHARACTER_POST`: no dice, no turn end.
+    /// No dice, no turn end.
     fn preview_switch(&mut self, catalog: &CardCatalog, who: Controller, to: CardGuid) {
         let from = self.active(who);
         let field = &mut self.fields[who.index()];
@@ -273,6 +282,7 @@ impl Duel {
             from,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         };
+
         self.resolve(catalog, vec![Action::Fire(switched)]);
     }
 }
@@ -280,10 +290,7 @@ impl Duel {
 impl PreviewResult {
     /// What `copy` emitted in `packs`, against `live` as it was before.
     fn read(live: &Duel, copy: &Duel, packs: &[Pack], attaches: &[Attach]) -> Self {
-        let mut result = Self {
-            reactions: reactions(attaches),
-            ..Self::default()
-        };
+        let mut result = Self { reactions: reactions(attaches), ..Self::default() };
         let mut actives: BTreeMap<Controller, Option<CardGuid>> = Controller::ALL
             .into_iter()
             .map(|side| (side, live.active(side)))
@@ -322,60 +329,34 @@ impl PreviewResult {
                 change.sum -= i32::try_from(*damage).unwrap_or(i32::MAX);
                 change.damaged = true;
             }
-            Msg::TokenChange {
-                card,
-                token,
-                before,
-                after,
-                reason,
-            } => self.read_token(*card, *token, *before, *after, *reason),
-            Msg::AddCards {
-                controller,
-                zone,
-                cards,
-                ..
-            } if !hidden(*zone) => {
+            Msg::TokenChange { card, token, before, after, reason } => {
+                self.read_token(*card, *token, *before, *after, *reason)
+            }
+            Msg::AddCards { controller, zone, cards, .. } if !hidden(*zone) => {
                 let entered = cards
                     .iter()
                     .map(|guid| card(*guid, *controller, *zone, None));
                 self.added.extend(entered);
             }
-            Msg::RemoveCards {
-                controller,
-                zone,
-                cards,
-                ..
-            } if !hidden(*zone) => {
+            Msg::RemoveCards { controller, zone, cards, .. } if !hidden(*zone) => {
                 let left = cards
                     .iter()
                     .map(|guid| card(*guid, *controller, *zone, None));
                 self.removed.extend(left);
             }
-            Msg::ModifyAdd {
-                controller,
-                owner,
-                cards,
-                ..
-            } => {
+            Msg::ModifyAdd { controller, owner, cards, .. } => {
                 let entered = cards
                     .iter()
                     .map(|guid| card(*guid, *controller, Zone::Modify, Some(*owner)));
                 self.added.extend(entered);
             }
-            Msg::ModifyRemove {
-                controller,
-                owner,
-                cards,
-                ..
-            } => {
+            Msg::ModifyRemove { controller, owner, cards, .. } => {
                 let left = cards
                     .iter()
                     .map(|guid| card(*guid, *controller, Zone::Modify, Some(*owner)));
                 self.removed.extend(left);
             }
-            Msg::SelectOnStageByEffect {
-                controller, card, ..
-            } => {
+            Msg::SelectOnStageByEffect { controller, card, .. } => {
                 let before = actives.insert(*controller, Some(*card)).flatten();
                 if let Some(before) = before {
                     self.switched.push((before, *card));
@@ -385,7 +366,9 @@ impl PreviewResult {
         }
     }
 
-    /// Heals count towards HP; other tokens keep their first before and last after.
+    /// Heals count towards HP.
+    ///
+    /// Other tokens keep their first before and last after.
     fn read_token(
         &mut self,
         card: CardGuid,
@@ -400,8 +383,10 @@ impl PreviewResult {
                 change.sum += after - before;
                 change.healed = true;
             }
+
             return;
         }
+
         if (TokenKey::ATTACH_CRYO..=TokenKey::ATTACH_ANEMO).contains(&token) {
             return;
         }
@@ -409,11 +394,7 @@ impl PreviewResult {
         let tokens = self.tokens.entry(card).or_default();
         match tokens.iter_mut().find(|seen| seen.token == token) {
             Some(seen) => seen.after = after,
-            None => tokens.push(TokenPreview {
-                token,
-                before,
-                after,
-            }),
+            None => tokens.push(TokenPreview { token, before, after }),
         }
     }
 }
@@ -423,7 +404,7 @@ fn hidden(zone: Zone) -> bool {
     matches!(zone, Zone::Hand | Zone::Deck)
 }
 
-/// Official `genPreviewReaction`, per character an element reached.
+/// Per character an element reached.
 fn reactions(attaches: &[Attach]) -> BTreeMap<CardGuid, ReactionPreview> {
     let mut first_seen: BTreeMap<CardGuid, &[Element]> = BTreeMap::new();
     let mut last_seen: BTreeMap<CardGuid, &[Element]> = BTreeMap::new();
@@ -432,9 +413,11 @@ fn reactions(attaches: &[Attach]) -> BTreeMap<CardGuid, ReactionPreview> {
         if attach.reacted_with.is_none() && attach.before == attach.after {
             continue;
         }
+
         first_seen.entry(attach.target).or_insert(&attach.before);
         last_seen.insert(attach.target, &attach.after);
         let preview = previews.entry(attach.target).or_default();
+
         if let Some(consumed) = attach.reacted_with {
             let pair = (attach_token(consumed), attach_token(attach.incoming));
             preview.reactions.push(pair);
@@ -487,10 +470,7 @@ mod tests {
 
     fn attack(duel: &mut Duel, catalog: &CardCatalog, skill: SkillId) -> Vec<Pack> {
         give_omni(duel, Controller::A, 8);
-        let op = Operation::Attack {
-            skill,
-            dice: vec![0, 1, 2],
-        };
+        let op = Operation::Attack { skill, dice: vec![0, 1, 2] };
 
         duel.apply(catalog, Controller::A, op, T0).unwrap()
     }
@@ -539,10 +519,7 @@ mod tests {
             id: CHOICE,
             target_camp: GcgChooseCamp::Friendly,
             card_type: GcgCardType::Character,
-            cond_list: vec![GcgChooseCond {
-                kind: Some(GcgChooseCondType::Onstage),
-                value: 1,
-            }],
+            cond_list: vec![GcgChooseCond { kind: Some(GcgChooseCondType::Onstage), value: 1 }],
             ..GcgChooseRow::default()
         }
     }
@@ -559,11 +536,7 @@ mod tests {
 
         let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
 
-        let hit = HpChange {
-            sum: -2,
-            damaged: true,
-            healed: false,
-        };
+        let hit = HpChange { sum: -2, damaged: true, healed: false };
         assert_eq!(preview.cards.len(), 1, "{:?}", preview.cards);
         assert_eq!((preview.cards[0].card, preview.cards[0].target), (card, a));
         assert_eq!(preview.cards[0].result.hp, BTreeMap::from([(b, hit)]));
@@ -669,12 +642,14 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
 
         assert!(!preview.cards.is_empty());
         for option in &preview.cards {
             assert_eq!(option.result.hp[&b].sum, -2, "{:?}", option.result.hp);
         }
+
         assert_eq!(duel.character(b).unwrap().hp, hp - 3);
     }
 
@@ -707,23 +682,16 @@ mod tests {
         let result = preview_of(&duel, &catalog, ICE_ELEMENTAL);
         attack(&mut duel, &catalog, ICE_ELEMENTAL);
 
-        let hit = HpChange {
-            sum: -3,
-            damaged: true,
-            healed: false,
-        };
+        let hit = HpChange { sum: -3, damaged: true, healed: false };
         assert_eq!(result.hp, BTreeMap::from([(b, hit)]));
         assert_eq!(hit.kind(), HpChangeKind::Damage);
         let cryo = ReactionPreview {
             fresh: vec![attach_token(Element::Cryo)],
             ..ReactionPreview::default()
         };
+
         assert_eq!(result.reactions, BTreeMap::from([(b, cryo)]));
-        let energy = TokenPreview {
-            token: TokenKey::ENERGY,
-            before: 0,
-            after: 1,
-        };
+        let energy = TokenPreview { token: TokenKey::ENERGY, before: 0, after: 1 };
         assert_eq!(result.tokens.get(&a), Some(&vec![energy]));
         let after: Vec<i32> = hp_of_every_character(&duel).into_values().collect();
         assert_eq!(predicted_hp(&result, &before), after);
@@ -748,6 +716,7 @@ mod tests {
             reactions: vec![(attach_token(Element::Hydro), attach_token(Element::Cryo))],
             ..ReactionPreview::default()
         };
+
         assert_eq!(result.reactions, BTreeMap::from([(b, frozen)]));
         let reacted = msgs(&packs)
             .into_iter()
@@ -783,6 +752,7 @@ mod tests {
         let [added] = result.added.as_slice() else {
             panic!("{:?}", result.added);
         };
+
         assert_eq!(
             (added.controller, added.zone, added.id, added.owner),
             (Controller::A, Zone::Modify, CardId(STATUS), Some(a))
@@ -799,10 +769,7 @@ mod tests {
             character_statuses: vec![CardId(STATUS)],
             ..DuelMode::default()
         };
-        setup.seats[1].reserve = vec![ReserveCard {
-            id: CardId(1701),
-            cond_count: 2,
-        }];
+        setup.seats[1].reserve = vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
         let mut duel = started(&catalog, setup, 1);
         to_main(&catalog, &mut duel, [0, 0]);
         let b = duel.active(Controller::B).unwrap();
@@ -832,10 +799,7 @@ mod tests {
 
         let preview = duel.skill_preview(&catalog, Controller::A).unwrap();
         give_omni(&mut duel, Controller::A, 8);
-        let switch = Operation::SelectOnStage {
-            character: standby[0],
-            dice: vec![0],
-        };
+        let switch = Operation::SelectOnStage { character: standby[0], dice: vec![0] };
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
 
         let targets: Vec<CardGuid> = preview.switches.iter().map(|option| option.to).collect();
@@ -860,6 +824,7 @@ mod tests {
         for viewer in Controller::ALL {
             assert_eq!(duel.view(viewer), twin.view(viewer));
         }
+
         let live = attack(&mut duel, &catalog, ICE_ELEMENTAL);
         let untouched = attack(&mut twin, &catalog, ICE_ELEMENTAL);
         assert_eq!(live, untouched);

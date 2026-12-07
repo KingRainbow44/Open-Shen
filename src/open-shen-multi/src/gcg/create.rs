@@ -15,7 +15,7 @@ use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
 
-/// Omnipotent Guide's mode card; its skill fixes each roll to eight Omni.
+/// Omnipotent Guide's mode card. Its skill fixes each roll to eight Omni.
 const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
 /// Practice's combat status: the first card each round costs 2 less.
 const PRACTICE: CardId = CardId(510_201);
@@ -27,7 +27,7 @@ const REINFORCEMENTS: CardId = CardId(510_301);
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 /// The `gameType` of Automatic Artistry, rule 3's only game.
 const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
-/// Discover refreshes each Automatic Artistry side starts with (agent: no column is named yet).
+/// Discover refreshes each Automatic Artistry side starts with. No pack column names it.
 const ARTISTRY_DISCOVER_REFRESHES: u32 = 1;
 
 /// What a create request turns into before a room is built around it.
@@ -48,72 +48,44 @@ pub(crate) struct CreateData<'a> {
     pub(crate) default_pvp_game: Option<u32>,
 }
 
-/// Seats the request's players; one player meets `ai_seat`, else `ai_deck`, else the enemy deck.
+/// Seats the request's players.
+///
+/// One player meets `ai_seat`, else `ai_deck`, else the enemy deck.
 pub(crate) fn plan(
     request: &CreateGcgDuelReq,
     sender: ServerId,
     data: &CreateData<'_>,
     config: &GcgConfig,
 ) -> Result<Plan, Retcode> {
-    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
-        (Some(id), _) => id,
-        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
-        (None, id) => id,
-    };
-    let Some(game) = data.tables.games.get(game_id) else {
-        return Err(Retcode::GCG_GAME_ID_INVALID);
-    };
+    let (game_id, game) = find_game(request, data)?;
+
     let rule = RuleId(game.rule_id);
     if data.catalog.rule(rule).is_none() {
         return Err(Retcode::GCG_GAME_ID_INVALID);
     }
+
     let mode = duel_mode(game)?;
     let endless_swarm = is_endless_swarm(request.business_type);
     let mut last_round = None;
 
-    let player_seat = |player: &GcgPlayerData| -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
-        let uid = Uid(player.uid);
-        if uid == Uid(0) {
-            return Err(Retcode::FAIL);
-        }
-        let game = ServerId::new(player.game).unwrap_or(sender);
-        let seat = Seat::Player {
-            uid,
-            game,
-            link: Link::Loading,
-        };
-        Ok((seat, show(player), player_setup(player)))
-    };
-    let [(first_seat, first_show, first_setup), second] = match request.players.as_slice() {
+    let [
+        (first_seat, first_show, first_setup),
+        (second_seat, second_show, second_setup),
+    ] = match request.players.as_slice() {
         [one] => {
-            let (deck, list) = match &request.ai_seat {
-                Some(drafted) => (DeckId(0), deck_list(drafted)),
-                None => ai_deck(request, game, data.catalog)?,
-            };
-            let mut setup = fixed(list);
-            setup.intentions = planned_intentions(data.tables, game_id);
-            setup.reserve = reserve(data.tables, deck);
-            if request.ai_hp_bonus > 0 {
-                setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
-            }
+            let ai = ai_seat(request, game, game_id, data)?;
             if endless_swarm {
                 last_round = stage_rounds(data.tables, game_id);
             }
-            let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
-            [player_seat(one)?, ai]
+
+            [player_seat(one, sender)?, ai]
         }
-        [one, two] if one.uid != two.uid => [player_seat(one)?, player_seat(two)?],
+        [one, two] if one.uid != two.uid => [player_seat(one, sender)?, player_seat(two, sender)?],
         _ => return Err(Retcode::FAIL),
     };
-    let (second_seat, second_show, second_setup) = second;
 
     let times = room_times(data.tables, data.catalog, rule, config);
-    let timers = config.operation_timers.map(|timers| PhaseTimers {
-        turn_ms: timers.turn_ms,
-        start_bonus_ms: timers.start_bonus_ms,
-        roll_bonus_ms: timers.roll_bonus_ms,
-        round_bonus_ms: timers.round_bonus_ms,
-    });
+    let timers = phase_timers(config);
 
     Ok(Plan {
         game_id,
@@ -129,6 +101,68 @@ pub(crate) fn plan(
         shows: [first_show, second_show],
         times,
     })
+}
+
+/// The game the request names, the match AI's or the default PvP game for id 0.
+fn find_game<'a>(
+    request: &CreateGcgDuelReq,
+    data: &CreateData<'a>,
+) -> Result<(u32, &'a GcgGameRow), Retcode> {
+    let game_id = match (match_ai_game(request, data.tables), request.game_id) {
+        (Some(id), _) => id,
+        (None, 0) => data.default_pvp_game.ok_or(Retcode::GCG_GAME_ID_INVALID)?,
+        (None, id) => id,
+    };
+    let Some(game) = data.tables.games.get(game_id) else {
+        return Err(Retcode::GCG_GAME_ID_INVALID);
+    };
+
+    Ok((game_id, game))
+}
+
+fn player_seat(
+    player: &GcgPlayerData,
+    sender: ServerId,
+) -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
+    let uid = Uid(player.uid);
+    if uid == Uid(0) {
+        return Err(Retcode::FAIL);
+    }
+
+    let game = ServerId::new(player.game).unwrap_or(sender);
+    let seat = Seat::Player { uid, game, link: Link::Loading };
+
+    Ok((seat, show(player), player_setup(player)))
+}
+
+fn phase_timers(config: &GcgConfig) -> Option<PhaseTimers> {
+    config.operation_timers.map(|timers| PhaseTimers {
+        turn_ms: timers.turn_ms,
+        start_bonus_ms: timers.start_bonus_ms,
+        roll_bonus_ms: timers.roll_bonus_ms,
+        round_bonus_ms: timers.round_bonus_ms,
+    })
+}
+
+/// The AI side of a one-player duel: its drafted or catalog deck, intentions, reserve and HP.
+fn ai_seat(
+    request: &CreateGcgDuelReq,
+    game: &GcgGameRow,
+    game_id: u32,
+    data: &CreateData<'_>,
+) -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
+    let (deck, list) = match &request.ai_seat {
+        Some(drafted) => (DeckId(0), deck_list(drafted)),
+        None => ai_deck(request, game, data.catalog)?,
+    };
+    let mut setup = fixed(list);
+    setup.intentions = planned_intentions(data.tables, game_id);
+    setup.reserve = reserve(data.tables, deck);
+    if request.ai_hp_bonus > 0 {
+        setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
+    }
+
+    Ok((Seat::Ai { deck }, SeatShow::default(), setup))
 }
 
 /// The rule's init and disconnect timeouts and AI think times, `[multi.gcg]` for the rest.
@@ -163,7 +197,9 @@ pub(crate) fn room_times(
     }
 }
 
-/// A refused player deck is the client's deck error; anything else is the game's.
+/// A refused player deck is the client's deck error.
+///
+/// Anything else is the game's.
 pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     let seat = match error {
         SetupError::DeckSize(seat, ..)
@@ -182,7 +218,7 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     }
 }
 
-/// Official `getAIGameIdByMatchId`: the match row's `aiGameId`, `None` without one.
+/// The match row's `aiGameId`, `None` without one.
 fn match_ai_game(request: &CreateGcgDuelReq, tables: &GcgTables) -> Option<u32> {
     let row = tables.matches.get(request.ai_match_id)?;
     Some(row.ai_game_id).filter(|&id| id != 0)
@@ -215,7 +251,9 @@ pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) ->
         .collect()
 }
 
-/// Any game row's mode; `PVE_ABC` plays automatic, a festival mode with no rules is refused.
+/// Any game row's mode.
+///
+/// `PVE_ABC` plays automatic, a festival mode with no rules is refused.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     if game.game_type == AUTOMATIC_ARTISTRY || game.mode_type == GcgFestivalMode::Abc {
         return Ok(DuelMode {
@@ -224,6 +262,7 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
             ..DuelMode::default()
         });
     }
+
     let combat_statuses = match game.mode_type {
         GcgFestivalMode::None | GcgFestivalMode::Pick => Vec::new(),
         GcgFestivalMode::Paimon => vec![OMNIPOTENT_GUIDE],
@@ -234,6 +273,7 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
             return Err(Retcode::GCG_GAME_ID_INVALID);
         }
     };
+
     let character_statuses = match game.mode_type {
         GcgFestivalMode::CostReduction => vec![PRACTICE_PER_CHARACTER],
         _ => Vec::new(),
@@ -249,7 +289,9 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     })
 }
 
-/// Official `GCGPhaseStart`: the game's `initHand`; the player is the first seat.
+/// The game's `initHand`.
+///
+/// The player is the first seat.
 fn first_hand(game: &GcgGameRow) -> FirstHand {
     match game.init_hand {
         GcgInitHand::Random => FirstHand::Random,
@@ -302,7 +344,9 @@ fn fixed(deck: DeckList) -> SeatSetup {
     }
 }
 
-/// Each character's card HP plus `bonus`; `check_seat` refuses an unknown character later.
+/// Each character's card HP plus `bonus`.
+///
+/// `check_seat` refuses an unknown character later.
 fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     let hp = |id: &CardId| {
         catalog
@@ -312,7 +356,7 @@ fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     deck.characters.iter().map(hp).collect()
 }
 
-/// The deck row's reserve, padding dropped; official `initCardGroup` fills it for any deck.
+/// The deck row's reserve, padding dropped. Any deck gets it filled.
 fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     let Some(row) = tables.decks.get(deck.0) else {
         return Vec::new();
@@ -321,10 +365,7 @@ fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     row.reserve
         .iter()
         .filter(|entry| entry.id != 0)
-        .map(|entry| ReserveCard {
-            id: CardId(entry.id),
-            cond_count: entry.cond_count,
-        })
+        .map(|entry| ReserveCard { id: CardId(entry.id), cond_count: entry.cond_count })
         .collect()
 }
 
@@ -337,7 +378,7 @@ fn stage_rounds(tables: &GcgTables, game_id: u32) -> Option<u32> {
         .map(|stage| stage.rounds)
 }
 
-/// The game's PvE intentions from the pack, for its NPC side (076 "PvE intentions").
+/// The game's PvE intentions from the pack, for its NPC side.
 fn planned_intentions(tables: &GcgTables, game_id: u32) -> Vec<PlannedIntention> {
     tables
         .pve_intentions
@@ -390,14 +431,8 @@ mod tests {
             character_list: deck.characters.iter().map(|card| card.0).collect(),
             card_list: deck.cards.iter().map(|card| card.0).collect(),
             reserve: vec![
-                GcgDeckReserveRow {
-                    id: 1701,
-                    cond_count: 2,
-                },
-                GcgDeckReserveRow {
-                    id: 1101,
-                    cond_count: 0,
-                },
+                GcgDeckReserveRow { id: 1701, cond_count: 2 },
+                GcgDeckReserveRow { id: 1101, cond_count: 0 },
                 GcgDeckReserveRow::default(),
             ],
         };
@@ -487,11 +522,7 @@ mod tests {
     }
 
     fn request(game_id: u32, players: Vec<GcgPlayerData>) -> CreateGcgDuelReq {
-        CreateGcgDuelReq {
-            game_id,
-            players,
-            ..CreateGcgDuelReq::default()
-        }
+        CreateGcgDuelReq { game_id, players, ..CreateGcgDuelReq::default() }
     }
 
     fn planned(request: &CreateGcgDuelReq, config: &GcgConfig) -> Result<Plan, Retcode> {
@@ -530,12 +561,7 @@ mod tests {
     fn a_lone_player_meets_the_games_enemy_deck_as_a_fixed_ai_seat() {
         let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
 
-        assert_eq!(
-            planned.seats[1],
-            Seat::Ai {
-                deck: DeckId(ENEMY)
-            }
-        );
+        assert_eq!(planned.seats[1], Seat::Ai { deck: DeckId(ENEMY) });
         assert_eq!(planned.setup.seats[1].kind, SeatKind::Fixed);
         assert_eq!(planned.setup.seats[0].kind, SeatKind::Built);
         let Seat::Player { game, .. } = planned.seats[0] else {
@@ -569,10 +595,8 @@ mod tests {
 
     #[test]
     fn a_match_ai_fallback_plays_its_match_row_s_ai_game_else_the_match_s_game() {
-        let fallback = |ai_match_id| CreateGcgDuelReq {
-            ai_match_id,
-            ..request(10, vec![player(1)])
-        };
+        let fallback =
+            |ai_match_id| CreateGcgDuelReq { ai_match_id, ..request(10, vec![player(1)]) };
         let config = GcgConfig::default();
 
         let ai_game = planned(&fallback(AI_GAME_MATCH), &config).unwrap();
@@ -610,11 +634,7 @@ mod tests {
         let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
 
         let expected = [
-            PlannedIntention {
-                round: 1,
-                slot: 0,
-                skills: vec![SkillId(11011)],
-            },
+            PlannedIntention { round: 1, slot: 0, skills: vec![SkillId(11011)] },
             PlannedIntention {
                 round: 2,
                 slot: 2,
@@ -629,10 +649,7 @@ mod tests {
     fn an_ai_hp_bonus_raises_each_ai_character_s_hp_and_leaves_the_player_s() {
         let tables = tables();
         let catalog = CardCatalog::load(&tables).unwrap();
-        let bonused = CreateGcgDuelReq {
-            ai_hp_bonus: 3,
-            ..request(1101, vec![player(1)])
-        };
+        let bonused = CreateGcgDuelReq { ai_hp_bonus: 3, ..request(1101, vec![player(1)]) };
 
         let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
         let bonused = planned(&bonused, &GcgConfig::default()).unwrap();
@@ -646,10 +663,8 @@ mod tests {
 
     #[test]
     fn every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type() {
-        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
-            id: CardId(id),
-            cond_count,
-        });
+        let expected = [(1701, 2), (1101, 0)]
+            .map(|(id, cond_count)| ReserveCard { id: CardId(id), cond_count });
 
         for business in [
             GCGGameBusinessType::NONE,
@@ -752,10 +767,7 @@ mod tests {
 
     #[test]
     fn the_first_hand_is_the_games_init_hand_and_random_without_one() {
-        let game = |init_hand| GcgGameRow {
-            init_hand,
-            ..GcgGameRow::default()
-        };
+        let game = |init_hand| GcgGameRow { init_hand, ..GcgGameRow::default() };
 
         assert_eq!(first_hand(&game(GcgInitHand::Random)), FirstHand::Random);
         assert_eq!(
@@ -880,10 +892,7 @@ mod tests {
         ];
 
         for mode_type in modes {
-            let game = GcgGameRow {
-                mode_type,
-                ..GcgGameRow::default()
-            };
+            let game = GcgGameRow { mode_type, ..GcgGameRow::default() };
             let runs = duel_mode(&game).is_ok();
             let built = mode_type == GcgFestivalMode::None || mode_type.is_built();
             assert!(runs || !built, "{mode_type:?}");
@@ -904,10 +913,7 @@ mod tests {
     fn a_rule_with_a_rule_ai_row_thinks_by_it_and_one_without_waits_the_configured_time() {
         let mut tables = tables();
         let catalog = CardCatalog::load(&tables).unwrap();
-        let config = GcgConfig {
-            ai_think_ms: 1500,
-            ..GcgConfig::default()
-        };
+        let config = GcgConfig { ai_think_ms: 1500, ..GcgConfig::default() };
         let row = GcgRuleAiRow {
             rule_id: TestCatalog::RULE.0,
             swap_think_secs: [5, 7],
@@ -946,9 +952,7 @@ mod tests {
                 game: ServerId::new(4).unwrap(),
                 link: Link::Loading,
             },
-            Seat::Ai {
-                deck: DeckId(ENEMY),
-            },
+            Seat::Ai { deck: DeckId(ENEMY) },
         ];
         let card = CardId(1);
 

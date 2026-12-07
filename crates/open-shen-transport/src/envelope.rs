@@ -17,7 +17,9 @@ const LENGTH_PREFIX: usize = 2;
 const MAX_HEADER_LEN: usize = 4096;
 const MAX_ERROR_LEN: usize = 1024;
 
-/// Correlates log lines across servers; carried as a span field, never used for routing.
+/// Correlates log lines across servers.
+///
+/// Carried as a span field, never used for routing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TraceId(NonZeroU64);
 
@@ -50,10 +52,7 @@ pub struct Context {
 
 impl Context {
     pub fn new_trace() -> Self {
-        Self {
-            trace: Some(TraceId::random()),
-            uid: None,
-        }
+        Self { trace: Some(TraceId::random()), uid: None }
     }
 
     pub fn for_player(uid: Uid) -> Self {
@@ -61,13 +60,12 @@ impl Context {
     }
 
     pub fn with_uid(&self, uid: Uid) -> Self {
-        Self {
-            uid: Some(uid),
-            ..self.clone()
-        }
+        Self { uid: Some(uid), ..self.clone() }
     }
 
-    /// The `rpc` span a handler of this message runs in; an unset trace or uid stays empty.
+    /// The `rpc` span a handler of this message runs in.
+    ///
+    /// An unset trace or uid stays empty.
     pub fn span(&self) -> Span {
         info_span!(
             "rpc",
@@ -92,13 +90,16 @@ pub(crate) struct Header {
     pub error: String,
 }
 
-/// `header_len: u16 BE`, the `Envelope`, then the body; `error` is cut to 1024 bytes.
+/// `header_len: u16 BE`, the `Envelope`, then the body.
+///
+/// `error` is cut to 1024 bytes.
 pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
     let error = &header.error[..header.error.floor_char_boundary(MAX_ERROR_LEN)];
     let sender_region = match &header.sender.scope {
         Scope::Global => String::new(),
         Scope::Region(region) => region.as_str().to_owned(),
     };
+
     let envelope = Envelope {
         sender_kind: u32::from(header.sender.kind as u8),
         sender_id: header.sender.id.get(),
@@ -110,22 +111,27 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
         error: error.to_owned(),
         ..Envelope::default()
     };
+
     let header_len = envelope.encoded_len();
     let prefix = u16::try_from(header_len).expect("region and error caps keep the header small");
     let mut out = Vec::with_capacity(LENGTH_PREFIX + header_len + body.encoded_len());
     out.extend_from_slice(&prefix.to_be_bytes());
     envelope.encode(&mut out);
     body.encode(&mut out);
+
     Bytes::from(out)
 }
 
-/// The body is a slice of `payload`, never a copy; player blobs reach several MiB.
+/// The body is a slice of `payload`, never a copy.
+///
+/// Player blobs reach several MiB.
 pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), EnvelopeError> {
     let prefix = payload.first_chunk().ok_or(EnvelopeError::Truncated)?;
     let header_len = usize::from(u16::from_be_bytes(*prefix));
     if header_len > MAX_HEADER_LEN {
         return Err(EnvelopeError::HeaderTooLarge(header_len));
     }
+
     let body_start = LENGTH_PREFIX + header_len;
     let header_bytes = payload
         .get(LENGTH_PREFIX..body_start)
@@ -142,14 +148,10 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         "" => Scope::Global,
         region => Scope::Region(Region::new(region).map_err(EnvelopeError::BadRegion)?),
     };
+
     check_kind_scope(&scope, kind)?;
     let header = Header {
-        sender: Sender {
-            scope,
-            kind,
-            id,
-            incarnation,
-        },
+        sender: Sender { scope, kind, id, incarnation },
         context: Context {
             trace: NonZeroU64::new(envelope.trace_id).map(TraceId),
             uid: (envelope.uid != 0).then_some(Uid(envelope.uid)),
@@ -157,6 +159,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         status: envelope.status,
         error: envelope.error,
     };
+
     Ok((header, payload.slice(body_start..)))
 }
 
@@ -223,10 +226,7 @@ mod tests {
     }
 
     fn body(uid: u32) -> Envelope {
-        Envelope {
-            uid,
-            ..Envelope::default()
-        }
+        Envelope { uid, ..Envelope::default() }
     }
 
     fn assert_same(decoded: &Header, expected: &Header) {
@@ -240,6 +240,7 @@ mod tests {
     fn payload_with_header(envelope: &Envelope) -> Bytes {
         let mut bytes = (envelope.encoded_len() as u16).to_be_bytes().to_vec();
         envelope.encode(&mut bytes);
+
         Bytes::from(bytes)
     }
 
@@ -251,6 +252,7 @@ mod tests {
             assert_same(&decoded, &header);
             assert_eq!(Envelope::decode(&rest).unwrap().uid, 42);
         }
+
         let payload = encode_payload(&empty_header(), &body(0));
         let incarnation = [0x19, 0x01, 0, 0, 0, 0, 0, 0, 0];
         assert_eq!(payload[..6], [0x00, 0x0d, 0x08, 0x01, 0x10, 0x01]);
@@ -297,6 +299,7 @@ mod tests {
             sender_region: region.into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(9, 1, "dev")),
@@ -326,6 +329,7 @@ mod tests {
             sender_region: "dev".into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(0)),
@@ -358,6 +362,7 @@ mod tests {
             sender_region: region.into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(5, "")),

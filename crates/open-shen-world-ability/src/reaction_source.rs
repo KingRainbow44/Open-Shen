@@ -1,4 +1,4 @@
-//! Official `recordElementReactionModifierSource`: whose reaction a level modifier carries.
+//! Whose reaction a level modifier carries.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::AbilityState;
@@ -17,7 +17,9 @@ const SHOCK_MODIFIERS: [&str; 2] = ["Shock_Modifier", "Shock_Alter_Modifier"];
 const CONDUCT_SHOCK_MODIFIERS: [&str; 2] = ["ConductShock", "ConductShock_Alter"];
 const FREEZE_MODIFIERS: [&str; 2] = ["FreezeModifier", "Freeze_Alter_Modifier"];
 
-/// After `modifier` of `ability` landed on `target`; only a scene caster's modifier counts.
+/// After `modifier` of `ability` landed on `target`.
+///
+/// Only a scene caster's modifier counts.
 pub(crate) fn record(
     world: &mut World,
     target: Entity,
@@ -34,6 +36,7 @@ pub(crate) fn record(
     {
         return;
     }
+
     let Some(in_scene) = world.get::<InScene>(target).copied() else {
         return;
     };
@@ -42,10 +45,12 @@ pub(crate) fn record(
         0 => in_scene.id,
         raw => EntityId::from_raw(raw),
     };
+
     if shock {
         world.entity_mut(target).insert(ShockSource(applier));
         return;
     }
+
     if conduct {
         let source = entity_by_id(world, in_scene.scene, applier)
             .and_then(|applier| first_source(world, applier, AbilityState::ElementShock))
@@ -60,6 +65,7 @@ pub(crate) fn record(
     let Some(uid) = source.and_then(|source| original_player(world, source)) else {
         return;
     };
+
     let watched = WatchedReaction {
         uid,
         target,
@@ -68,6 +74,7 @@ pub(crate) fn record(
         is_die: false,
         site: ReactionSite::Modifier,
     };
+
     emit(world, watched);
 }
 
@@ -80,6 +87,8 @@ mod tests {
     };
 
     use super::*;
+    use crate::ids::InstancedAbilityId;
+    use crate::modifier::AppliedModifier;
     use crate::testing::{Harness, OWNER};
 
     struct Level {
@@ -95,12 +104,8 @@ mod tests {
             let scene = harness.big_world();
             let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
             let monster = harness.monster(scene, OWNER);
-            Self {
-                harness,
-                scene,
-                avatar,
-                monster,
-            }
+
+            Self { harness, scene, avatar, monster }
         }
 
         fn record(&mut self, caster: Entity, ability: &str, modifier: &str) {
@@ -151,6 +156,7 @@ mod tests {
             is_die: false,
             site: ReactionSite::Modifier,
         };
+
         assert_eq!(level.harness.events::<WatchedReaction>(), [expected]);
     }
 
@@ -195,11 +201,12 @@ mod tests {
         let mut level = Level::new();
         let conductor = level.harness.monster(level.scene, OWNER);
         let shocker = level.harness.entity_id(level.avatar);
-        let shock = crate::modifier::AppliedModifier {
-            state: Some(open_shen_resources::AbilityState::ElementShock),
+        let shock = AppliedModifier {
+            state: Some(AbilityState::ElementShock),
             apply_entity_id: shocker,
-            ..crate::testing::modifier(conductor, crate::ids::InstancedAbilityId(1), 1)
+            ..crate::testing::modifier(conductor, InstancedAbilityId(1), 1)
         };
+
         crate::modifier::apply_modifier(&mut level.harness.world, conductor, shock).unwrap();
 
         let conductor_id = level.harness.entity_id(conductor);

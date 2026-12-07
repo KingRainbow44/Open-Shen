@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the winter camp snowman edit no client sends.
+//! The winter camp snowman edit, which no client sends.
 
 use open_shen_ecs::ids::PlayerUid;
 use open_shen_ecs::prelude::*;
@@ -40,6 +40,7 @@ fn console_arg(args: &[String]) -> Result<WinterCampEditSnowmanCombinationReq, S
     let [action, entity_id, nodes @ ..] = args else {
         return Err(usage());
     };
+
     if !action.eq_ignore_ascii_case("snowman") {
         return Err(usage());
     }
@@ -50,6 +51,7 @@ fn console_arg(args: &[String]) -> Result<WinterCampEditSnowmanCombinationReq, S
         .iter()
         .map(|word| node_arg(word))
         .collect::<Result<Vec<_>, _>>()?;
+
     Ok(WinterCampEditSnowmanCombinationReq {
         entity_id,
         combination_info: Some(CustomGadgetTreeInfo {
@@ -60,30 +62,13 @@ fn console_arg(args: &[String]) -> Result<WinterCampEditSnowmanCombinationReq, S
     })
 }
 
-/// Official `onEditSnowmanCombinationReq`, every check in its order.
+/// Checks the request in order, then edits the snowman's tree.
 fn edit(
     world: &mut World,
     player: Entity,
     req: &WinterCampEditSnowmanCombinationReq,
 ) -> Result<(), Retcode> {
-    opening_winter_camp(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
-    let scene = world
-        .get::<ScenePresence>(player)
-        .ok_or(Retcode::CUR_SCENE_IS_NULL)?
-        .scene;
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    if uid != Some(world.resource::<WorldState>().owner) {
-        return Err(Retcode::NOT_IN_SELF_SCENE);
-    }
-    let snowman = entity_by_id(world, scene, EntityId::from_raw(req.entity_id))
-        .filter(|&entity| world.get::<Gadget>(entity).is_some())
-        .ok_or(Retcode::ENTITY_NOT_EXIST)?;
-    if world.get::<CustomGadgetTree>(snowman).is_none() {
-        return Err(Retcode::WINTER_CAMP_GADGET_INVALID);
-    }
-    let from = world.get::<FromGroup>(snowman);
-    let group_id = from.map_or(GroupId(0), |from| from.group_id);
-    check_snowman_group(world, player, group_id)?;
+    let snowman = checked_snowman(world, player, req.entity_id)?;
 
     let nodes: Vec<TreeNode> = req
         .combination_info
@@ -102,7 +87,33 @@ fn edit(
     edit_snowman(world, player, root, &parts.needed)?;
     update_tree(world, snowman, nodes);
     report_snowman_edit(world, player);
+
     Ok(())
+}
+
+fn checked_snowman(world: &mut World, player: Entity, entity_id: u32) -> Result<Entity, Retcode> {
+    opening_winter_camp(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::CUR_SCENE_IS_NULL)?
+        .scene;
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if uid != Some(world.resource::<WorldState>().owner) {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+
+    let snowman = entity_by_id(world, scene, EntityId::from_raw(entity_id))
+        .filter(|&entity| world.get::<Gadget>(entity).is_some())
+        .ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    if world.get::<CustomGadgetTree>(snowman).is_none() {
+        return Err(Retcode::WINTER_CAMP_GADGET_INVALID);
+    }
+
+    let from = world.get::<FromGroup>(snowman);
+    let group_id = from.map_or(GroupId(0), |from| from.group_id);
+    check_snowman_group(world, player, group_id)?;
+
+    Ok(snowman)
 }
 
 #[cfg(test)]
@@ -131,11 +142,13 @@ mod tests {
             config_id: 1,
             slot: "Head".to_owned(),
         };
+
         let hat = TreeNode {
             parent_index: 0,
             config_id: 2,
             slot: "Hat".to_owned(),
         };
+
         assert_eq!(nodes, [head, hat]);
         assert!(line(&["snowman"]).is_err());
         assert!(line(&["booth", "1"]).is_err());

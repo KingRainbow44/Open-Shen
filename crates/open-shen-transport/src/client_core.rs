@@ -23,7 +23,7 @@ pub(crate) struct RawMessage {
 
 /// Demux shared by the hub and in-process clients: deliveries to subscriptions and requests.
 pub(crate) struct ClientCore {
-    /// `_INBOX.<16 hex>`, random per client; a request's reply goes to `<inbox>.<token>`.
+    /// `_INBOX.<16 hex>`, random per client. A request's reply goes to `<inbox>.<token>`.
     inbox: Arc<str>,
     subs: Mutex<HashMap<Sid, mpsc::Sender<RawMessage>>>,
     pending: Mutex<HashMap<u64, Pending>>,
@@ -59,21 +59,15 @@ impl ClientCore {
     /// Never awaits, so a reader task can call it for every frame.
     pub(crate) fn handle(&self, delivery: Delivery) {
         match delivery {
-            Delivery::Message {
-                sid,
-                subject,
-                reply,
-                payload,
-            } => {
+            Delivery::Message { sid, subject, reply, payload } => {
                 let subs = self.subs();
                 let Some(sender) = subs.get(&sid) else {
                     return;
                 };
-                if let Err(TrySendError::Full(message)) = sender.try_send(RawMessage {
-                    subject,
-                    reply,
-                    payload,
-                }) {
+
+                if let Err(TrySendError::Full(message)) =
+                    sender.try_send(RawMessage { subject, reply, payload })
+                {
                     metrics::dropped(self.backend, 1);
                     warn_dropped(&message.subject);
                 }
@@ -99,13 +93,16 @@ impl ClientCore {
             self.pending().remove(&token);
             return Err(BackendError::Closed);
         }
+
         let to = ReplyTo::new(format!("{}.{token}", self.inbox));
         let exchange = async {
             send(to).await?;
             receiver.await.unwrap_or(Err(BackendError::Closed))
         };
+
         let result = tokio::time::timeout(timeout, exchange).await;
         self.pending().remove(&token);
+
         result.unwrap_or(Err(BackendError::Timeout))
     }
 
@@ -113,6 +110,7 @@ impl ClientCore {
         let sid = self.next_sid.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(self.capacity);
         self.subs().insert(sid, sender);
+
         (sid, receiver)
     }
 
@@ -195,10 +193,7 @@ mod tests {
         assert!(matches!(result, Err(BackendError::Timeout)));
         assert!(core.pending.lock().unwrap().is_empty());
         let to = sent.unwrap();
-        core.handle(Delivery::Reply {
-            to,
-            payload: Bytes::from_static(b"late"),
-        });
+        core.handle(Delivery::Reply { to, payload: Bytes::from_static(b"late") });
     }
 
     #[tokio::test]
@@ -208,10 +203,7 @@ mod tests {
 
         let result = core
             .request(Duration::from_secs(1), |to| async move {
-                replier.handle(Delivery::Reply {
-                    to,
-                    payload: Bytes::from_static(b"ok"),
-                });
+                replier.handle(Delivery::Reply { to, payload: Bytes::from_static(b"ok") });
                 Ok(())
             })
             .await;
@@ -244,9 +236,7 @@ mod tests {
             to: ReplyTo::new(format!("{other}.1")),
             payload: Bytes::new(),
         });
-        core.handle(Delivery::NoResponders {
-            to: ReplyTo::new("_INBOX.short"),
-        });
+        core.handle(Delivery::NoResponders { to: ReplyTo::new("_INBOX.short") });
     }
 
     #[test]

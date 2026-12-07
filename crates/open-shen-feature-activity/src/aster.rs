@@ -1,4 +1,4 @@
-//! Official `AsterActivity`: phases, little stages, mid camps, credit, token, special reward.
+//! Aster activity: progress through its phases and the rewards it pays.
 
 use std::time::Duration;
 
@@ -43,10 +43,10 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Aster)
 };
 
-/// Official `tryStartAsterLittleStage` adds up to this many seconds to a stage's wait.
+/// Up to this many seconds are added to a stage's wait.
 const STAGE_START_JITTER_S: u32 = 5;
 
-/// Runtime only, as official `aster_little_timer_ptr_`: a login starts a due stage again.
+/// Runtime only: a login starts a due stage again.
 #[derive(Component)]
 struct AsterLittleTimer(TimerId);
 
@@ -55,21 +55,23 @@ const MID: u32 = 2;
 const LARGE: u32 = 3;
 const MID_NPC_TALK: &str = "CONST_VALUE_ASTER_MIDDLE_NPC_TALK_ID";
 
-/// Official `execAction`'s Aster actions.
+/// The Aster actions of an exec.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AsterExec {
     OpenPhase(u32),
     CloseContent,
 }
 
-/// Official `AsterMidCampBattleInfo`, kept in memory only: a login starts without one.
+/// Kept in memory only: a login starts without one.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AsterMidBattle {
     camp_id: u32,
     difficulty_id: u32,
 }
 
-/// The mid camps changed; the seam sends their positions to the owner's world.
+/// The mid camps changed.
+///
+/// The seam sends their positions to the owner's world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AsterMidCampsChanged {
     pub uid: Uid,
@@ -81,6 +83,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return debug!("aster {activity:?}: no record for {exec:?}");
     };
+
     if detail.is_content_closed {
         return;
     }
@@ -99,13 +102,13 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     }
 }
 
-/// Official `onSettle`: `closeAsterContent`, then every phase's watchers go.
+/// Closes the Aster content, then every phase's watchers go.
 fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     run_exec(world, player, activity, AsterExec::CloseContent);
     remove_phase_watchers(world, player);
 }
 
-/// Official `onOpenPhase`: the little phase takes its first stage; the phase's watchers last.
+/// The little phase takes its first stage, then adds the phase's watchers.
 fn open_phase(
     world: &mut World,
     player: Entity,
@@ -119,13 +122,16 @@ fn open_phase(
         LARGE => &mut detail.is_large_open,
         _ => return debug!("aster {activity:?}: no phase {phase}"),
     };
+
     if *open {
         return;
     }
+
     *open = true;
     if phase == LITTLE {
         accept_next_stage(world, player, activity, &mut detail);
     }
+
     write_detail(world, player, activity, &detail);
 
     match phase {
@@ -136,17 +142,15 @@ fn open_phase(
             send_to(
                 world,
                 player,
-                AsterLargeInfoNotify {
-                    info: Some(info),
-                    ..Default::default()
-                },
+                AsterLargeInfoNotify { info: Some(info), ..Default::default() },
             );
         }
     }
+
     add_phase_watchers(world, player, activity, phase);
 }
 
-/// Official `isPhaseOpen`: the record opening, its content open and the phase's flag.
+/// The record opening, its content open and the phase's flag.
 fn is_phase_open(
     world: &World,
     player: Entity,
@@ -170,7 +174,7 @@ fn is_phase_open(
     }
 }
 
-/// Official `acceptAsterLittleNextStage`: the first stage, else the one after the current.
+/// The first stage, else the one after the current.
 fn accept_next_stage(
     world: &mut World,
     player: Entity,
@@ -183,6 +187,7 @@ fn accept_next_stage(
         0 => tables.first_little_stage().unwrap_or(0),
         current => tables.next_little_stage(current),
     };
+
     if !tables.littles.contains(next) {
         return debug!(
             "aster {activity:?}: no little stage after {}",
@@ -195,7 +200,7 @@ fn accept_next_stage(
     try_start_stage(world, player, activity, detail);
 }
 
-/// Official `tryStartAsterLittleStage`: started from its open day, else a timer waits for it.
+/// Started from its open day, else a timer waits for it.
 fn try_start_stage(
     world: &mut World,
     player: Entity,
@@ -206,6 +211,7 @@ fn try_start_stage(
     if detail.little_stage_id == 0 || !unstarted {
         return;
     }
+
     let begin = stage_begin(world, player, activity, detail.little_stage_id);
     if begin == 0 {
         return debug!(
@@ -213,6 +219,7 @@ fn try_start_stage(
             detail.little_stage_id
         );
     }
+
     let now = now_secs(world);
     if now >= begin {
         detail.little_stage_state = AsterLittleStageState::STARTED.0;
@@ -250,16 +257,18 @@ fn stop_stage_timer(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onAsterLittleTimer`: a stage still unstarted starts.
+/// A stage still unstarted starts.
 fn on_stage_timer(world: &mut World, fired: Fired) {
     let player = fired.owner;
     world.entity_mut(player).remove::<AsterLittleTimer>();
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.little_stage_state != AsterLittleStageState::UNSTARTED.0 {
         return debug!("aster {activity:?}: little stage timer on a started stage");
     }
@@ -269,20 +278,23 @@ fn on_stage_timer(world: &mut World, fired: Fired) {
     send_little_info(world, player, activity, &detail);
 }
 
-/// Official `afterTakenWatcherReward`: a started stage whose watchers are all taken finishes.
+/// A started stage whose watchers are all taken finishes.
 fn on_watcher_reward_taken(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().aster;
     if tables.phase_of_watcher(id) != LITTLE {
         return;
     }
+
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+
     let started = detail.little_stage_state == AsterLittleStageState::STARTED.0;
     if !is_phase_open(world, player, activity, &detail, LITTLE) || !started {
         return;
     }
+
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -297,11 +309,12 @@ fn on_watcher_reward_taken(world: &mut World, player: Entity, activity: Activity
     if !tables.is_last_little_stage(stage) {
         accept_next_stage(world, player, activity, &mut detail);
     }
+
     write_detail(world, player, activity, &detail);
     send_little_info(world, player, activity, &detail);
 }
 
-/// Official `addPhaseWatcher`: each of the phase's watchers not finished or taken yet.
+/// Each of the phase's watchers not finished or taken yet.
 fn add_phase_watchers(world: &mut World, player: Entity, activity: ActivityId, phase: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -312,10 +325,12 @@ fn add_phase_watchers(world: &mut World, player: Entity, activity: ActivityId, p
         if record.is_none_or(|record| record.is_watcher_finished(id)) {
             continue;
         }
+
         let Some(row) = tables.watchers.get(id) else {
             debug!("aster phase {phase} watcher {id} has no row");
             continue;
         };
+
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
         watcher::add(
             world,
@@ -326,7 +341,6 @@ fn add_phase_watchers(world: &mut World, player: Entity, activity: ActivityId, p
     }
 }
 
-/// Official `delAsterWatchers`.
 fn remove_phase_watchers(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for id in data.activity().aster.watchers() {
@@ -334,7 +348,7 @@ fn remove_phase_watchers(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `fillWatcherProtoList`: each opened phase's watchers before the row's.
+/// Each opened phase's watchers before the row's.
 fn open_phase_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
     let detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
@@ -350,12 +364,13 @@ fn open_phase_watchers(world: &World, player: Entity, activity: ActivityId) -> V
         .collect()
 }
 
-/// Official `onLogin`: a battle never survives it, and the mid camps' groups load again.
+/// A battle never survives it, and the mid camps' groups load again.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     world.entity_mut(player).remove::<AsterMidBattle>();
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+
     let mut changed = false;
     for action in met_actions(world, player, activity) {
         let CondAction::Aster(exec) = action else {
@@ -363,9 +378,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         };
         changed |= catch_up(&mut detail, exec);
     }
+
     if changed {
         write_detail(world, player, activity, &detail);
     }
+
     if detail.is_content_closed {
         return;
     }
@@ -374,6 +391,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     if detail.is_mid_open && detail.mid_refresh_id != 0 {
         start_mid_groups(world, player, detail.mid_refresh_id);
     }
+
     for phase in [LITTLE, MID, LARGE] {
         if is_phase_open(world, player, activity, &detail, phase) {
             add_phase_watchers(world, player, activity, phase);
@@ -381,13 +399,15 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Official `is_content_closed_`, which the base login reads before its groups and watchers.
+/// Whether the content is closed, which the base login reads before its groups and watchers.
 fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let detail = read_detail::<AsterDetailBin>(world, player, activity);
     detail.is_some_and(|detail| detail.is_content_closed)
 }
 
-/// An unstarted stage starts or waits again; a little phase a catch-up opened takes its first.
+/// An unstarted stage starts or waits again.
+///
+/// A little phase a catch-up opened takes its first.
 fn start_little_stage_on_login(
     world: &mut World,
     player: Entity,
@@ -397,6 +417,7 @@ fn start_little_stage_on_login(
     if !is_phase_open(world, player, activity, &detail, LITTLE) {
         return;
     }
+
     let before = detail.clone();
 
     if detail.little_stage_id == 0 {
@@ -404,12 +425,15 @@ fn start_little_stage_on_login(
     } else {
         try_start_stage(world, player, activity, &mut detail);
     }
+
     if detail != before {
         write_detail(world, player, activity, &detail);
     }
 }
 
-/// A met cond's exec skipped before it was known; the login sends no notify for it.
+/// A met cond's exec skipped before it was known.
+///
+/// The login sends no notify for it.
 fn catch_up(detail: &mut AsterDetailBin, exec: AsterExec) -> bool {
     if detail.is_content_closed {
         return false;
@@ -425,7 +449,7 @@ fn catch_up(detail: &mut AsterDetailBin, exec: AsterExec) -> bool {
     !std::mem::replace(flag, true)
 }
 
-/// Official `checkCondIsMeet`'s `ASTER_MID_CAMP_REFRESHABLE`.
+/// The `ASTER_MID_CAMP_REFRESHABLE` cond.
 fn cond(
     world: &World,
     player: Entity,
@@ -436,16 +460,18 @@ fn cond(
     if item.cond_type != TypeName::Known(refreshable) {
         return None;
     }
+
     let detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
 
     Some(is_refreshable(world, &detail))
 }
 
-/// Official `isAsterMidCampRefreshable`: the mid open and every camp of its refresh finished.
+/// The mid open and every camp of its refresh finished.
 fn is_refreshable(world: &World, detail: &AsterDetailBin) -> bool {
     if detail.is_content_closed || !detail.is_mid_open {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().aster.mids.get(detail.mid_refresh_id) else {
         return true;
@@ -456,15 +482,17 @@ fn is_refreshable(world: &World, detail: &AsterDetailBin) -> bool {
         .all(|camp| detail.mid_finished_camps.contains(camp))
 }
 
-/// Official `onCompleteTalk`: the mid NPC's talk lays out a new set of camps when it may.
+/// The mid NPC's talk lays out a new set of camps when it may.
 pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if data.item().const_values.u32(MID_NPC_TALK) != Some(event.talk_id.0) {
         return;
     }
+
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return;
     };
@@ -472,14 +500,16 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
     refresh_camps(world, player, activity);
 }
 
-/// Official `refreshAsterMidCamp`; a refusal still resends the camps.
+/// A refusal still resends the camps.
 fn refresh_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+
     if !is_refreshable(world, &detail) {
         return camps_changed(world, player);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let refresh_ids: Vec<u32> = data
         .activity()
@@ -491,15 +521,18 @@ fn refresh_camps(world: &mut World, player: Entity, activity: ActivityId) {
     let Ok(count) = u32::try_from(refresh_ids.len()) else {
         return;
     };
+
     if count == 0 {
         return;
     }
+
     let at = world.resource_mut::<WorldRng>().below(count);
     let Some(&refresh_id) = usize::try_from(at).ok().and_then(|at| refresh_ids.get(at)) else {
         return;
     };
 
     let old = std::mem::replace(&mut detail.mid_refresh_id, refresh_id);
+
     detail.mid_refresh_time = now_secs(world);
     detail.mid_finished_camps.clear();
     clear_mid_groups(world, player, old);
@@ -514,7 +547,7 @@ fn now_secs(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `startAsterMidGroups`: each camp's group and its battle groups.
+/// Each camp's group and its battle groups.
 fn start_mid_groups(world: &mut World, player: Entity, refresh_id: u32) {
     for group in mid_groups(world, refresh_id) {
         vintage::register(world, player, group);
@@ -534,6 +567,7 @@ fn mid_groups(world: &World, refresh_id: u32) -> Vec<GroupId> {
     let Some(row) = tables.mids.get(refresh_id) else {
         return Vec::new();
     };
+
     let camps = row
         .camp_vec
         .iter()
@@ -552,29 +586,32 @@ fn camps_changed(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `fillAsterMidCampInfoNotify`'s camps: the refresh's unfinished ones and their groups.
+/// The camps: the refresh's unfinished ones and their groups.
 pub fn mid_camps(world: &World, player: Entity) -> Vec<(u32, GroupId)> {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return Vec::new();
     };
+
     let detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_content_closed || !detail.is_mid_open {
         return Vec::new();
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().aster;
     let Some(row) = tables.mids.get(detail.mid_refresh_id) else {
         return Vec::new();
     };
+
     let finished = &detail.mid_finished_camps;
     let open = row.camp_vec.iter().filter(|camp| !finished.contains(camp));
-    // Official stops at the first camp without a groups row.
+    // Stops at the first camp without a groups row.
     let camps = open.map_while(|&camp| tables.mid_groups.get(camp).map(|row| (camp, row.group_id)));
 
     camps.map(|(camp, group)| (camp, GroupId(group))).collect()
 }
 
-/// Official `isAsterMidCampValid`: an unfinished camp of the current refresh.
+/// An unfinished camp of the current refresh.
 fn is_camp_valid(world: &World, detail: &AsterDetailBin, camp_id: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().aster.mids.get(detail.mid_refresh_id) else {
@@ -584,7 +621,7 @@ fn is_camp_valid(world: &World, detail: &AsterDetailBin, camp_id: u32) -> bool {
     row.camp_vec.contains(&camp_id) && !detail.mid_finished_camps.contains(&camp_id)
 }
 
-/// Official `findActivity<AsterActivity>` by the request's schedule.
+/// The Aster activity of the request's schedule.
 pub fn holds_schedule(world: &World, player: Entity, schedule_id: u32) -> bool {
     held_by_schedule(world, player, schedule_id).is_some()
 }
@@ -602,7 +639,7 @@ fn held_by_schedule(world: &World, player: Entity, schedule_id: u32) -> Option<A
         .map(|(id, _)| *id)
 }
 
-/// Official `onTakeAsterSpecialRewardReq`; no command id names it, so no handler calls it yet.
+/// Grants the Aster special reward once every watcher of its preview is finished.
 pub fn take_special_reward(
     world: &mut World,
     player: Entity,
@@ -616,10 +653,12 @@ pub fn take_special_reward(
     let Some(record) = record.filter(|record| record.is_opening(now)) else {
         return Err(Retcode::ACTIVITY_CLOSE);
     };
+
     let mut detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_special_reward_taken {
         return Err(Retcode::ASTER_SPECIAL_REWARD_HAS_TAKEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let preview = data.activity().aster.previews.get(activity.0);
     let preview = preview.ok_or(Retcode::FAIL)?;
@@ -633,16 +672,20 @@ pub fn take_special_reward(
         warn!("aster special reward {reward_id:?} does not resolve: {error}");
         Retcode::FAIL
     })?;
+
     let item_limit = reward_item_limit(&data, activity);
     let reason = ActionReason::limited(ActionReasonType::ASTER_TAKE_SPECIAL_REWARD, item_limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     item::grant(world, player, &items, reason);
     detail.is_special_reward_taken = true;
     write_detail(world, player, activity, &detail);
+
     Ok(())
 }
 
-/// Official `checkAddVirtualItem`'s credit and token; the token's check reads the credit too.
+/// The credit and token add check.
+///
+/// The token's check reads the credit too.
 pub(crate) fn check_currency(
     world: &World,
     player: Entity,
@@ -663,7 +706,7 @@ pub(crate) fn check_currency(
     }
 }
 
-/// Official `checkSubVirtualItem`'s credit and token.
+/// The credit and token spend check.
 pub(crate) fn check_spend(
     world: &World,
     player: Entity,
@@ -678,6 +721,7 @@ pub(crate) fn check_spend(
     } else {
         (detail.token, Retcode::ASTER_TOKEN_NOT_ENOUGH)
     };
+
     if held < count {
         return Err(short);
     }
@@ -685,11 +729,12 @@ pub(crate) fn check_spend(
     Ok(())
 }
 
-/// Official `subVirtualItem`'s credit and token, after `check_spend` passed.
+/// Spends the credit and token, after `check_spend` passed.
 pub(crate) fn spend(world: &mut World, player: Entity, item: ItemId, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return warn!("{count} of aster item {item:?} paid with no aster open");
     };
+
     let mut detail = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     let held = if item == AppliedVirtual::AsterCredit.item_id() {
         &mut detail.credit
@@ -701,16 +746,21 @@ pub(crate) fn spend(world: &mut World, player: Entity, item: ItemId, count: u32)
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `addVirtualItem`'s credit and token; `AsterMiscInfoNotify` has no command id to send.
+/// Adds the credit and token.
+///
+/// `AsterMiscInfoNotify` has no command id to send.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let sum = |virtual_item: AppliedVirtual| {
         let id = virtual_item.item_id();
         let counts = items.iter().filter(|item| item.item_id == id);
+
         counts.fold(0, |sum: u32, item| sum.saturating_add(item.count))
     };
+
     let (credit, token) = (
         sum(AppliedVirtual::AsterCredit),
         sum(AppliedVirtual::AsterToken),
@@ -718,6 +768,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if credit == 0 && token == 0 {
         return;
     }
+
     let player = event.player;
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return debug!("{credit} aster credit and {token} token lost: no aster is open");
@@ -729,7 +780,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     write_detail(world, player, activity, &detail);
 }
 
-/// Official `isPhaseOpen(2)`, the pick's first check.
+/// Phase 2 must be open: the pick's first check.
 pub fn is_mid_open(world: &World, player: Entity) -> bool {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return false;
@@ -739,7 +790,7 @@ pub fn is_mid_open(world: &World, player: Entity) -> bool {
     !detail.is_content_closed && detail.is_mid_open
 }
 
-/// Official `selectAsterMidDifficulty` after the gadget lookup: the monster level to raise.
+/// After the gadget lookup: the monster level to raise.
 pub fn select_mid_difficulty(
     world: &mut World,
     player: Entity,
@@ -749,19 +800,23 @@ pub fn select_mid_difficulty(
     let Some((record, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return Err(Retcode::FAIL);
     };
+
     let detail = read_detail::<AsterDetailBin>(world, player, record).unwrap_or_default();
     if detail.is_content_closed || !detail.is_mid_open {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let activity = data.activity();
     let camp_id = activity.aster.camp_of_group(group_id.0).unwrap_or(0);
     if !is_camp_valid(world, &detail, camp_id) {
         return Err(Retcode::FAIL);
     }
+
     if world.get::<AsterMidBattle>(player).is_some() {
         return Err(Retcode::ASTER_MID_PREVIOUS_BATTLE_NOT_FINISHED);
     }
+
     let row = activity
         .aster_mid_difficulties
         .get(difficulty_id)
@@ -771,38 +826,40 @@ pub fn select_mid_difficulty(
         return Err(Retcode::FAIL);
     }
 
-    let battle = AsterMidBattle {
-        camp_id,
-        difficulty_id,
-    };
+    let battle = AsterMidBattle { camp_id, difficulty_id };
     world.entity_mut(player).insert(battle);
+
     Ok(row.monster_level)
 }
 
-/// Official `onSealEnergyChargeBattleEnd`: a seal of the battle's camp ends the battle.
+/// A seal of the battle's camp ends the battle.
 pub fn mid_battle_ended(world: &mut World, player: Entity, group_id: GroupId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(camp_id) = data.activity().aster.camp_of_group(group_id.0) else {
         return;
     };
+
     let battle = world.get::<AsterMidBattle>(player);
     if battle.is_some_and(|battle| battle.camp_id == camp_id) {
         world.entity_mut(player).remove::<AsterMidBattle>();
     }
 }
 
-/// Official `onGeneralRewardDestroy`; true on a finished camp, the caller broadcasts the camps.
+/// True on a finished camp, the caller broadcasts the camps.
 pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId) -> bool {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Aster) else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(camp_id) = data.activity().aster.camp_of_group(group_id.0) else {
         return false;
     };
+
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return false;
     };
+
     let open = !detail.is_content_closed && detail.is_mid_open;
     if !open || !is_camp_valid(world, &detail, camp_id) {
         debug!("aster mid camp {camp_id} is not valid");
@@ -811,10 +868,11 @@ pub fn mid_reward_destroyed(world: &mut World, player: Entity, group_id: GroupId
 
     vintage::insert_sorted(&mut detail.mid_finished_camps, camp_id);
     write_detail(world, player, activity, &detail);
+
     true
 }
 
-/// Official `onTakeGeneralReward`: a camp's reward taken counts toward the mid's collect count.
+/// A camp's reward taken counts toward the mid's collect count.
 fn on_general_reward_taken(
     world: &mut World,
     player: Entity,
@@ -825,6 +883,7 @@ fn on_general_reward_taken(
     let Some(mut detail) = read_detail::<AsterDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let camp = data.activity().aster.camp_of_group(group_id.0);
     if detail.is_content_closed || !detail.is_mid_open || camp.is_none() {
@@ -841,10 +900,7 @@ fn send_mid_info(world: &mut World, player: Entity, activity: ActivityId, detail
     send_to(
         world,
         player,
-        AsterMidInfoNotify {
-            info: Some(info),
-            ..Default::default()
-        },
+        AsterMidInfoNotify { info: Some(info), ..Default::default() },
     );
 }
 
@@ -855,13 +911,14 @@ fn phase_begin(world: &World, player: Entity, activity: ActivityId, phase: u32) 
     else {
         return 0;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let open_day = data.activity().aster.phase_open_day(activity.0, phase);
 
     begin_secs_by_open_day(open_day, record.begin, *world.resource::<DailyRules>())
 }
 
-/// Official `getBeginTimeByOpenDay` of the stage's open day; 0 without its row.
+/// The begin time of the stage's open day, 0 without its row.
 fn stage_begin(world: &World, player: Entity, activity: ActivityId, stage_id: u32) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -885,14 +942,10 @@ fn send_little_info(
     send_to(
         world,
         player,
-        AsterLittleInfoNotify {
-            info: Some(info),
-            ..Default::default()
-        },
+        AsterLittleInfoNotify { info: Some(info), ..Default::default() },
     );
 }
 
-/// Official `AsterLittleInfo::toClient`.
 fn little_info(
     world: &World,
     player: Entity,
@@ -911,7 +964,7 @@ fn little_info(
     }
 }
 
-/// Official `AsterMidInfo::toClient`: its camps go out in their own notify.
+/// Its camps go out in their own notify.
 fn mid_info(
     world: &World,
     player: Entity,
@@ -939,7 +992,6 @@ fn large_info(
     }
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<AsterDetailBin>(world, player, activity).unwrap_or_default();
     let record = world.get::<Activities>(player)?.get(activity)?;
@@ -983,7 +1035,9 @@ mod tests {
     const BATTLE_GROUP: u32 = 302_001_058;
     const OTHER_CAMP_GROUP: u32 = 302_001_021;
     const DIFFICULTY: u32 = 2;
-    /// Stage 1's watchers; `STAGE_TWO_WATCHER` is stage 2's, all three of the little phase.
+    /// Stage 1's watchers.
+    ///
+    /// `STAGE_TWO_WATCHER` is stage 2's, all three of the little phase.
     const STAGE_ONE_WATCHERS: [u32; 2] = [12_001_101, 12_001_102];
     const STAGE_TWO_WATCHER: u32 = 12_001_103;
     /// The mid phase's one watcher, which the special reward needs.
@@ -1005,29 +1059,21 @@ mod tests {
             watchers: vec![ROW_WATCHER],
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
-        let camp = |id, group_id, battle_group_vec| AsterMidGroupsRow {
-            id,
-            group_id,
-            battle_group_vec,
-        };
-        let stage = |id, chapter_id, openday| AsterStageRow {
-            id,
-            activity_id: ASTER,
-            chapter_id,
-            openday,
-        };
+        let camp =
+            |id, group_id, battle_group_vec| AsterMidGroupsRow { id, group_id, battle_group_vec };
+        let stage =
+            |id, chapter_id, openday| AsterStageRow { id, activity_id: ASTER, chapter_id, openday };
         let little = |stage_id, next_stage_id_vec, open_day, mission_vec| AsterLittleRow {
             stage_id,
             next_stage_id_vec,
             open_day,
             mission_vec,
         };
-        let mission = |mission_id, phase, watcher_id| AsterMissionRow {
-            mission_id,
-            phase,
-            watcher_id,
-        };
+
+        let mission =
+            |mission_id, phase, watcher_id| AsterMissionRow { mission_id, phase, watcher_id };
         let little_watchers = [
             STAGE_ONE_WATCHERS[0],
             STAGE_ONE_WATCHERS[1],
@@ -1037,6 +1083,7 @@ mod tests {
         for id in little_watchers.into_iter().chain([MID_WATCHER]) {
             watchers.push(watcher_row(id, "", false));
         }
+
         watchers.push(watcher_row(ROW_WATCHER, "7", false));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         let mut ability_groups: Vec<_> = tables.ability_groups.iter().cloned().collect();
@@ -1046,6 +1093,7 @@ mod tests {
             avatar_id: AvatarId(10_000_031),
             ability_group: "ActivityAbility_Aster_SpecialAvatarDamageUp_60".to_owned(),
         });
+
         tables.ability_groups = Table::from_rows("ability groups", ability_groups).unwrap();
         tables.aster = AsterTables {
             littles: Table::from_rows(
@@ -1087,6 +1135,7 @@ mod tests {
             .unwrap(),
             stages: Table::from_rows("stages", vec![stage(1, 1, 1), stage(2, 2, 3)]).unwrap(),
         };
+
         tables.aster_mid_difficulties = Table::from_rows(
             "difficulties",
             vec![AsterMidDifficultyRow {
@@ -1103,10 +1152,12 @@ mod tests {
             name: MID_NPC_TALK.to_owned(),
             value: vec![TALK.to_string()],
         };
+
         items.const_values = ConstValues::from_rows("const", vec![talk]).unwrap();
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack.set_item(items);
+
         pack
     }
 
@@ -1117,10 +1168,7 @@ mod tests {
     }
 
     fn talk(harness: &mut Harness, talk_id: u32) {
-        let event = TalkFinished {
-            uid: UID,
-            talk_id: TalkId(talk_id),
-        };
+        let event = TalkFinished { uid: UID, talk_id: TalkId(talk_id) };
         on_talk_finished(&mut harness.world, &event);
         harness.settle();
     }
@@ -1130,6 +1178,7 @@ mod tests {
         let Some(Detail::AsterInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no aster detail");
         };
+
         detail
     }
 
@@ -1147,6 +1196,7 @@ mod tests {
         let mut harness = Harness::open_in(ASTER, pack());
         exec(&mut harness, AsterExec::OpenPhase(MID));
         talk(&mut harness, TALK);
+
         harness
     }
 
@@ -1179,10 +1229,12 @@ mod tests {
 
         let notifies = harness.sent_of::<AsterMidInfoNotify>();
         assert_eq!(notifies.len(), 1);
+
         let detail = info(&harness);
         let mid = detail.aster_mid.unwrap();
         assert!(mid.is_open);
         assert!(!detail.aster_little.unwrap().is_open);
+
         let record = harness.world.get::<Activities>(harness.player).unwrap();
         let begin = record.get(ActivityId(ASTER)).unwrap().begin;
         let rules = *harness.world.resource::<DailyRules>();
@@ -1249,6 +1301,7 @@ mod tests {
         harness.world.entity_mut(player).insert(WorldLevel(2));
 
         assert_eq!(select(&mut harness, CAMP_GROUP, DIFFICULTY), Ok(24));
+
         let busy = Err(Retcode::ASTER_MID_PREVIOUS_BATTLE_NOT_FINISHED);
         assert_eq!(select(&mut harness, OTHER_CAMP_GROUP, DIFFICULTY), busy);
         mid_battle_ended(&mut harness.world, player, GroupId(OTHER_CAMP_GROUP));
@@ -1316,6 +1369,7 @@ mod tests {
         assert_eq!(unloaded.len(), 1);
         assert_eq!(unloaded[0].groups.len(), 3);
         assert!(harness.world.get::<AsterMidBattle>(player).is_none());
+
         let saved = read_detail::<AsterDetailBin>(&harness.world, player, ActivityId(ASTER));
         assert!(saved.unwrap().is_content_closed);
     }
@@ -1335,6 +1389,7 @@ mod tests {
                 GadgetId(70_360_001),
             );
         };
+
         take(&mut harness, CAMP_GROUP);
         take(&mut harness, 133_001_001);
 
@@ -1353,6 +1408,7 @@ mod tests {
         assert_eq!(unloaded.len(), 1);
         assert_eq!(unloaded[0].groups.len(), 3);
         assert!(camps(&harness).is_empty());
+
         let detail = info(&harness);
         assert!(detail.is_content_closed);
         assert!(!detail.aster_large.unwrap().is_open);
@@ -1405,6 +1461,7 @@ mod tests {
             let saved = read_detail::<AsterDetailBin>(&harness.world, player, ActivityId(ASTER));
             is_refreshable(&harness.world, &saved.unwrap_or_default())
         };
+
         assert!(!refreshable(&harness));
 
         exec(&mut harness, AsterExec::OpenPhase(MID));
@@ -1440,27 +1497,23 @@ mod tests {
     }
 
     fn obtain(harness: &mut Harness, item: AppliedVirtual, count: u32) -> Result<(), Retcode> {
-        let items = [ItemCount {
-            item: item.item_id(),
-            count,
-        }];
+        let items = [ItemCount { item: item.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
         let (world, player) = (&mut harness.world, harness.player);
         item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
         item::grant(world, player, &items, reason);
         harness.settle();
+
         Ok(())
     }
 
     fn pay(harness: &mut Harness, item: AppliedVirtual, count: u32) -> Result<(), Retcode> {
-        let cost = Cost(vec![ItemCount {
-            item: item.item_id(),
-            count,
-        }]);
+        let cost = Cost(vec![ItemCount { item: item.item_id(), count }]);
         let (world, player) = (&mut harness.world, harness.player);
         let token = item::check_cost(world, player, &cost, ActionReasonType::SHOP);
         item::pay(world, token.map_err(|code| Retcode(code.0))?);
         harness.settle();
+
         Ok(())
     }
 
@@ -1479,6 +1532,7 @@ mod tests {
         assert!(finished(&harness, STAGE_ONE_WATCHERS[0]));
         assert!(finished(&harness, STAGE_TWO_WATCHER));
         assert!(!finished(&harness, MID_WATCHER));
+
         let listed = open_phase_watchers(&harness.world, harness.player, ActivityId(ASTER));
         assert_eq!(
             listed,
@@ -1506,6 +1560,7 @@ mod tests {
         assert_eq!(waiting.stage_state, AsterLittleStageState::UNSTARTED);
         assert_eq!(waiting.stage_begin_time, stage_two_begin());
         assert_eq!(harness.sent_of::<AsterLittleInfoNotify>().len(), 1);
+
         let jitter = u64::from(STAGE_START_JITTER_S);
         harness.advance_to(UnixMillis(
             (u64::from(stage_two_begin()) + jitter + 1) * 1000,
@@ -1545,6 +1600,7 @@ mod tests {
     fn a_settle_deletes_the_phase_watchers_and_stops_the_stage_timer() {
         let mut harness = Harness::open_in(ASTER, pack());
         let player = harness.player;
+
         exec(&mut harness, AsterExec::OpenPhase(LITTLE));
         take_stage_one(&mut harness);
         exec(&mut harness, AsterExec::OpenPhase(MID));
@@ -1569,10 +1625,13 @@ mod tests {
             (info(&harness).aster_credit, info(&harness).aster_token),
             (2, 2)
         );
+
         let short = pay(&mut harness, AppliedVirtual::AsterToken, 3);
         assert_eq!(short, Err(Retcode::ASTER_TOKEN_NOT_ENOUGH));
+
         let overflow = obtain(&mut harness, AppliedVirtual::AsterToken, u32::MAX);
         assert_eq!(overflow, Err(Retcode::ASTER_TOKEN_EXCEED_LIMIT));
+
         let obtained = ObtainedItem {
             item_id: AppliedVirtual::AsterToken.item_id(),
             count: 4,
@@ -1580,6 +1639,7 @@ mod tests {
             new: false,
             by_overflow_transform: false,
         };
+
         let event = PlayerEvent {
             uid: UID,
             player: harness.player,
@@ -1588,6 +1648,7 @@ mod tests {
                 reason: ActionReasonType::GM,
             },
         };
+
         on_player_event(&mut harness.world, &event);
         assert_eq!(info(&harness).aster_token, 6);
     }
@@ -1599,6 +1660,7 @@ mod tests {
         let take = |harness: &mut Harness, schedule| {
             take_special_reward(&mut harness.world, player, schedule)
         };
+
         exec(&mut harness, AsterExec::OpenPhase(MID));
 
         assert_eq!(take(&mut harness, schedule), Err(Retcode::FAIL));
@@ -1608,8 +1670,10 @@ mod tests {
 
         assert_eq!(harness.count(GEM), gems + 10);
         assert!(info(&harness).is_special_reward_taken);
+
         let again = take(&mut harness, schedule);
         assert_eq!(again, Err(Retcode::ASTER_SPECIAL_REWARD_HAS_TAKEN));
+
         let stranger = take(&mut harness, schedule + 1);
         assert_eq!(stranger, Err(Retcode::NOT_FOUND_CONFIG));
     }

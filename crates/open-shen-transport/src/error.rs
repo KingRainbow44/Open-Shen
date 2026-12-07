@@ -82,11 +82,9 @@ impl BackendError {
         match self {
             Self::NoResponders => BrokerError::NoResponders { subject },
             Self::Timeout => BrokerError::Timeout { subject, timeout },
-            Self::PayloadTooLarge { size, limit } => BrokerError::PayloadTooLarge {
-                subject,
-                size,
-                limit,
-            },
+            Self::PayloadTooLarge { size, limit } => {
+                BrokerError::PayloadTooLarge { subject, size, limit }
+            }
             other => BrokerError::Backend(other),
         }
     }

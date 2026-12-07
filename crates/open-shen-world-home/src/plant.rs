@@ -10,10 +10,13 @@ use open_shen_proto::game::{
 use open_shen_resources::{GatherBundleRow, HomePlantRow, HomeTables, ResourcePack, Table};
 use open_shen_types::{ItemId, Retcode, SceneId, Uid, UnixMillis};
 
-use crate::arrangement::SceneArrangement;
-use crate::module::HomeModules;
-use crate::root::home_root;
-use crate::visitors::{HomeRole, role};
+use crate::{
+    arrangement::SceneArrangement,
+    crops::SubKey,
+    module::HomeModules,
+    root::home_root,
+    visitors::{HomeRole, role},
+};
 
 /// Module id, scene id and field guid to its crops, saved in `world-home/plant`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -30,11 +33,11 @@ pub struct SubField {
     pub seed: Option<ItemId>,
     pub planted_at: Option<UnixMillis>,
     pub home_gather_id: u32,
-    /// Official `bundle_index_set`: the crop's gather points not yet harvested.
+    /// The crop's gather points not yet harvested.
     pub gathers_left: BTreeSet<u32>,
 }
 
-/// Official `HomePlantFieldStatus`.
+/// A plant sub field's status, as the client numbers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubFieldStatus {
     None,
@@ -43,21 +46,23 @@ pub enum SubFieldStatus {
     Gather,
 }
 
-/// A checked `HomePlantSeedReq`: the seed for each empty sub field, in the official order.
+/// A checked `HomePlantSeedReq`: the seed for each empty sub field, in the client's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SowPlan {
     pub field_guid: u32,
     pub seeds: Vec<(u32, ItemId)>,
-    /// Seed id and count, 055's cost.
+    /// Seed id and count, the cost to pay.
     pub cost: Vec<(ItemId, u32)>,
 }
 
-/// Official `getFieldStatus`: growth is wall time since sowing, so it runs while unloaded.
+/// Growth is wall time since sowing, so it runs while unloaded.
 pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldStatus {
     let (Some(_), Some(at)) = (sub.seed, sub.planted_at) else {
         return SubFieldStatus::None;
     };
+
     let grown = now.0.saturating_sub(at.0) / 1000;
+
     if grown >= u64::from(row.grow_secs) {
         SubFieldStatus::Gather
     } else if grown >= u64::from(row.sprout_secs) {
@@ -67,7 +72,7 @@ pub fn status(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> SubFieldSt
     }
 }
 
-/// Official `HomeSubFieldData::seed`: a bundle's typed points, else (or with no row) point 0.
+/// A bundle's typed points, else (or with no row) point 0.
 pub fn fresh_gathers(bundle_id: u32, bundles: &Table<GatherBundleRow>) -> BTreeSet<u32> {
     let Some(bundle) = bundles.get(bundle_id) else {
         return BTreeSet::from([0]);
@@ -95,7 +100,7 @@ pub(crate) fn sown_gathers(
     fresh_gathers(bundle_id, &data.gadget().gather_bundles)
 }
 
-/// Official `getNextStatusTime`: the wait until the sub field's next status; none once ripe.
+/// The wait until the sub field's next status, `None` once ripe.
 pub fn next_change(sub: &SubField, row: &HomePlantRow, now: UnixMillis) -> Option<Duration> {
     let at = sub.planted_at.filter(|_| sub.seed.is_some())?;
     let secs = match status(sub, row, now) {
@@ -126,7 +131,7 @@ pub fn check_sow(
     if start.seed.is_some() {
         return Err(Retcode::HOME_PLANT_FIELD_NOT_EMPTY);
     }
-    // Official `getEmptySubFieldVec`: empty subs from `index` on, wrapping round.
+
     let size = field.subs.len();
     let empty: Vec<u32> = (index as usize..index as usize + size)
         .map(|at| at % size)
@@ -136,6 +141,7 @@ pub fn check_sow(
     if empty.len() < seeds.len() {
         return Err(Retcode::HOME_PLANT_SUB_FIELD_NUM_NOT_ENOUGH);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let mut cost: BTreeMap<ItemId, u32> = BTreeMap::new();
     for seed in seeds {
@@ -149,6 +155,7 @@ pub fn check_sow(
         }
         *cost.entry(*seed).or_default() += 1;
     }
+
     Ok(SowPlan {
         field_guid,
         seeds: empty.into_iter().zip(seeds.iter().copied()).collect(),
@@ -161,6 +168,7 @@ pub fn apply_sow(world: &mut World, plan: &SowPlan) {
     let Some((key, _)) = current_field(world, plan.field_guid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let root = home_root(world).expect("current_field found the root");
@@ -168,6 +176,7 @@ pub fn apply_sow(world: &mut World, plan: &SowPlan) {
         let Some(row) = data.home().plants.get(*seed) else {
             continue;
         };
+
         let weights: Vec<(u32, u32)> = row
             .home_gathers
             .iter()
@@ -188,6 +197,7 @@ pub fn apply_sow(world: &mut World, plan: &SowPlan) {
         else {
             continue;
         };
+
         *sub = SubField {
             seed: Some(*seed),
             planted_at: Some(now),
@@ -195,6 +205,7 @@ pub fn apply_sow(world: &mut World, plan: &SowPlan) {
             gathers_left: sown_gathers(&data, row, gather),
         };
     }
+
     crate::crops::show_changes(world);
 }
 
@@ -210,18 +221,20 @@ pub fn weed(world: &mut World, uid: Uid, field_guid: u32, index: u32) -> Result<
     if sub.seed.is_none() {
         return Err(Retcode::HOME_PLANT_FIELD_EMPTY);
     }
+
     let root = home_root(world).expect("current_field found the root");
     let mut fields = world
         .get_mut::<HomeFields>(root)
         .expect("current_field read it");
     fields.0.get_mut(&key).expect("current_field found it").subs[index as usize] =
         SubField::default();
-    crate::crops::clear_sub(world, crate::crops::SubKey { field: key, index });
+    crate::crops::clear_sub(world, SubKey { field: key, index });
     crate::crops::reschedule(world);
+
     Ok(())
 }
 
-/// Official `updateFieldData`: a moved field keeps its crops, a removed one drops them.
+/// A moved field keeps its crops, a removed one drops them.
 pub(crate) fn sync_fields(
     fields: &mut HomeFields,
     tables: &HomeTables,
@@ -242,13 +255,14 @@ pub(crate) fn sync_fields(
         });
         kept.insert(key, field);
     }
+
     fields
         .0
         .retain(|(module, scene, _), _| (*module, *scene) != (module_id, scene_id));
     fields.0.extend(kept);
 }
 
-/// Official `onUpdateArrangementInfo`: the module's fields to the owner, so a new one can be sown.
+/// The module's fields to the owner, so a new one can be sown.
 pub(crate) fn on_arranged(world: &mut World) {
     let owner = world.resource::<WorldOwner>().uid;
     if world.resource::<PlayerIndex>().get(owner).is_none() {
@@ -259,6 +273,7 @@ pub(crate) fn on_arranged(world: &mut World) {
         field_list: field_list(world),
         ..HomePlantInfoNotify::default()
     };
+
     send(world, Recipient::Player(owner), notify);
 }
 
@@ -267,12 +282,14 @@ pub fn field_list(world: &World) -> Vec<HomePlantFieldData> {
     let Some(root) = home_root(world) else {
         return Vec::new();
     };
+
     let Some(module_id) = world
         .get::<HomeModules>(root)
         .and_then(|modules| modules.current)
     else {
         return Vec::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
     let modules = world.get::<HomeModules>(root).expect("checked above");
@@ -317,6 +334,7 @@ fn sub_field_data(tables: &HomeTables, sub: &SubField, now: UnixMillis) -> HomeP
     let end = sub
         .planted_at
         .map_or(0, |at| (at.0 / 1000) as u32 + row.grow_secs);
+
     HomePlantSubFieldData {
         home_gather_id: sub.home_gather_id,
         field_status: client_status(status(sub, row, now)),
@@ -338,6 +356,7 @@ fn client_status(status: SubFieldStatus) -> HomePlantFieldStatus {
 fn current_field(world: &World, field_guid: u32) -> Option<((u32, SceneId, u32), &Field)> {
     let root = home_root(world)?;
     let module_id = world.get::<HomeModules>(root)?.current?;
+
     world
         .get::<HomeFields>(root)?
         .0
@@ -388,10 +407,7 @@ mod tests {
         PlacedField {
             guid,
             furniture_id: FIELD,
-            pose: Pose {
-                pos: Vec3::new(x, 0.0, 0.0),
-                ..Pose::default()
-            },
+            pose: Pose { pos: Vec3::new(x, 0.0, 0.0), ..Pose::default() },
             sub_fields: vec![Pose::default(); 4],
         }
     }
@@ -412,6 +428,7 @@ mod tests {
         let arrangement = exterior.clone();
         let mut fields = world.get_mut::<HomeFields>(root).unwrap();
         sync_fields(&mut fields, &crate::testing::tables(), 1, &arrangement);
+
         world
     }
 

@@ -8,13 +8,14 @@ use crate::table::Row;
 pub struct LocalTime(pub i64);
 
 impl LocalTime {
-    /// `YYYY-MM-DD HH:MM:SS`, or with `T` between date and time; nothing else.
+    /// `YYYY-MM-DD HH:MM:SS`, or with `T` between date and time. Nothing else.
     pub fn parse(text: &str) -> Option<Self> {
         let bytes = text.as_bytes();
         let separators = [(4, b'-'), (7, b'-'), (13, b':'), (16, b':')];
         if bytes.len() != 19 || !matches!(bytes[10], b' ' | b'T') {
             return None;
         }
+
         if separators.iter().any(|&(at, byte)| bytes[at] != byte) {
             return None;
         }
@@ -22,22 +23,26 @@ impl LocalTime {
         let number = |at: usize, len: usize| -> Option<i64> {
             let digits = &bytes[at..at + len];
             digits.iter().all(u8::is_ascii_digit).then_some(())?;
+
             Some(
                 digits
                     .iter()
                     .fold(0, |sum, digit| sum * 10 + i64::from(digit - b'0')),
             )
         };
+
         let (year, month, day) = (number(0, 4)?, number(5, 2)?, number(8, 2)?);
         let (hour, minute, second) = (number(11, 2)?, number(14, 2)?, number(17, 2)?);
         if !(1..=12).contains(&month) || day < 1 || day > days_in_month(year, month) {
             return None;
         }
+
         if hour > 23 || minute > 59 || second > 59 {
             return None;
         }
 
         let secs = days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second;
+
         Some(Self(secs * 1000))
     }
 
@@ -65,6 +70,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let shifted_month = (month + 9) % 12;
     let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -96,14 +102,16 @@ pub struct TowerScheduleRow {
     pub reward_group: u32,
     /// Sent in the tower level's `DungeonDataNotify`.
     pub monthly_level_config_id: u32,
-    /// Granted on the next period's first visit; 3.4 sets none and 7.2 lacks the column.
+    /// Granted on the next period's first visit. 3.4 sets none and 7.2 lacks the column.
     pub commemorative_reward: RewardId,
-    /// 1 lets the schedule's first visit skip floors; 7.2 sets it from schedule 96 on (inferred).
+    /// 1 lets the schedule's first visit skip floors. 7.2 sets it from schedule 96 on (inferred).
     #[serde(alias = "CACGKJMEHFE")]
     pub floor_skip: u32,
 }
 
-/// The dump pads `schedules` with `{}`; a slot with a floor list but no time is an error.
+/// The dump pads `schedules` with `{}`.
+///
+/// A slot with a floor list but no time is an error.
 fn details<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<TowerScheduleDetail>, D::Error> {
@@ -124,12 +132,10 @@ fn details<'de, D: Deserializer<'de>>(
                 "schedule detail without an open time",
             ));
         };
+
         let open_time = LocalTime::parse(&text)
             .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
-        details.push(TowerScheduleDetail {
-            floor_list: slot.floor_list,
-            open_time,
-        });
+        details.push(TowerScheduleDetail { floor_list: slot.floor_list, open_time });
     }
 
     Ok(details)
@@ -168,14 +174,14 @@ impl Row for TowerFloorRow {
     }
 }
 
-/// One star condition; 050 reads these when it builds the level.
+/// One star condition, read when the level is built.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TowerCond {
-    /// `TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN` and the other official `TowerCondType` names.
+    /// `TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN` and the other `TowerCondType` names.
     pub tower_cond_type: String,
     pub argument_list: Vec<u32>,
-    /// The second half of a mirrored level; a left time check falls back to its index.
+    /// The second half of a mirrored level. A left time check falls back to its index.
     pub argument_list_upper: Vec<u32>,
 }
 

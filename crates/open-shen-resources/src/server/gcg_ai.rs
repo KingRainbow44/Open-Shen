@@ -7,7 +7,9 @@ pub(crate) const CARD_AI_OVERLAY: &str = "Server/Gcg/CardAi.json";
 pub(crate) const RULE_AI_OVERLAY: &str = "Server/Gcg/RuleAi.json";
 pub(crate) const SKILL_AI_OVERLAY: &str = "Server/Gcg/SkillAi.json";
 
-/// 3.4's `GCGDeckExcelConfig` AI columns; `protect_priority[i]` belongs to `characterList[i]`.
+/// 3.4's `GCGDeckExcelConfig` AI columns.
+///
+/// `protect_priority[i]` belongs to `characterList[i]`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GcgDeckAiRow {
@@ -25,7 +27,9 @@ impl Row for GcgDeckAiRow {
     }
 }
 
-/// 3.4's `GCGCardExcelConfig` AI columns; 0 and empty mean unset.
+/// 3.4's `GCGCardExcelConfig` AI columns.
+///
+/// 0 and empty mean unset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct GcgCardAiRow {
@@ -52,11 +56,11 @@ pub struct GcgRuleAiRow {
     pub rule_id: u32,
     pub reroll_think_secs: [u32; 2],
     pub onstage_think_secs: [u32; 2],
-    /// The redraw: official `ai_redraw_think_time`.
+    /// The redraw think time.
     pub swap_think_secs: [u32; 2],
     pub first_action_think_secs: [u32; 2],
     pub later_action_think_secs: [u32; 2],
-    /// Official `monster_think_time_ms`, the PvE intention seat's flat delay; 0 is unset.
+    /// The PvE intention seat's flat delay. 0 is unset.
     #[serde(default)]
     pub monster_think_ms: u32,
 }
@@ -68,17 +72,19 @@ impl Row for GcgRuleAiRow {
     }
 }
 
-/// 3.4's `GCGSkillExcelConfig` AI columns; 0 and empty mean unset.
+/// 3.4's `GCGSkillExcelConfig` AI columns.
+///
+/// 0 and empty mean unset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct GcgSkillAiRow {
     pub skill_id: u32,
-    /// Official `block_ai_card_list`, held back by `blocking_card_count` of these in play.
+    /// Held back by `blocking_card_count` of these in play.
     pub blocking_card_ids: Vec<u32>,
     pub blocking_card_count: u32,
-    /// Official `block_ai_summon_num`: held back while its side has this many summons.
+    /// Held back while its side has this many summons.
     pub blocking_summon_count: u32,
-    /// Official `is_not_add_ai_direct_use_skill_num`: a use the trees' skill limit skips.
+    /// A use the trees' skill limit skips.
     pub not_in_skill_limit: bool,
 }
 

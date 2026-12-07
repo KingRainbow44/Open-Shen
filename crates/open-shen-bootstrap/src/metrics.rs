@@ -36,7 +36,9 @@ pub enum MetricsError {
     AlreadySet,
 }
 
-/// Binds and sets the process recorder, inside a tokio runtime; the future serves `/metrics`.
+/// Binds and sets the process recorder, inside a tokio runtime.
+///
+/// The future serves `/metrics`.
 pub fn install_metrics(
     config: &MetricsConfig,
     process: &str,
@@ -45,26 +47,32 @@ pub fn install_metrics(
     if !config.enabled {
         return Ok(None);
     }
+
     let mut builder = PrometheusBuilder::new().with_http_listener(config.listen);
     for (key, value) in global_labels(process, server) {
         builder = builder.add_global_label(key, value);
     }
-    let (recorder, exporter) = builder.build().map_err(|source| MetricsError::Build {
-        addr: config.listen,
-        source,
-    })?;
+
+    let (recorder, exporter) = builder
+        .build()
+        .map_err(|source| MetricsError::Build { addr: config.listen, source })?;
     metrics::set_global_recorder(recorder).map_err(|_| MetricsError::AlreadySet)?;
+
     Ok(Some(exporter))
 }
 
-/// `process` is a service kind label or `all-in-one`; sdk and dispatch belong to no region.
+/// `process` is a service kind label or `all-in-one`.
+///
+/// `sdk` and `dispatch` belong to no region.
 fn global_labels(process: &str, server: &ServerSection) -> Vec<(&'static str, String)> {
     let mut labels = vec![("process", process.to_owned())];
     let global = ServiceKind::from_label(process).is_some_and(ServiceKind::is_global);
     if let Some(region) = server.region.as_ref().filter(|_| !global) {
         labels.push(("region", region.as_str().to_owned()));
     }
+
     labels.push(("server_id", server.id.to_string()));
+
     labels
 }
 
@@ -97,6 +105,7 @@ mod tests {
                 ("server_id", "2".to_string()),
             ]
         };
+
         assert_eq!(labels("gate"), regional("gate"));
         assert_eq!(labels("all-in-one"), regional("all-in-one"));
         for global in ["sdk", "dispatch"] {

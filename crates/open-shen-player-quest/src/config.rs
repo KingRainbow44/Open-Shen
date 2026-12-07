@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
 
-/// `[game.quest]`, inserted by the game; every switch is off by default.
+/// `[game.quest]`, inserted by the game.
+///
+/// Every switch is off by default.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct QuestConfig {
-    /// Stricter than official, whose `checkCond` holds a cond kind it has no case for.
+    /// Stricter than the client data: a cond kind with no case does not hold.
     pub strict_unsupported_cond: bool,
 }

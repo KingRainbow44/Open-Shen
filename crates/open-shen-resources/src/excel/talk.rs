@@ -12,7 +12,7 @@ use crate::table::{Row, Table};
 #[serde(rename_all = "camelCase", default)]
 pub struct TalkRow {
     pub id: TalkId,
-    /// A main quest id; 0 for talks no quest owns.
+    /// A main quest id. 0 for talks no quest owns.
     pub quest_id: MainQuestId,
     /// Config id, then group id, of the gadget `TALK_EXEC_SET_GADGET_STATE` expects to talk to.
     pub extra_load_mark_id: Vec<u32>,
@@ -31,13 +31,15 @@ pub struct TalkRow {
 pub struct TalkCond {
     #[serde(rename = "type")]
     pub kind: TypeName<QuestCondType>,
-    /// Trailing blanks dropped; a blank between two values keeps its slot.
+    /// Trailing blanks dropped. A blank between two values keeps its slot.
     #[serde(rename = "param", deserialize_with = "trailing_blanks_dropped")]
     pub params: Vec<Box<str>>,
 }
 
 impl TalkCond {
-    /// The param at `index` as a number; `None` when blank, missing or a list like `"1,2"`.
+    /// The param at `index` as a number.
+    ///
+    /// `None` when blank, missing or a list like `"1,2"`.
     pub fn number(&self, index: usize) -> Option<i64> {
         self.params.get(index)?.parse().ok()
     }
@@ -148,6 +150,7 @@ impl TalkTables {
         for talk in talks.iter().filter(|talk| talk.quest_id.0 != 0) {
             by_main.entry(talk.quest_id).or_default().push(talk.id);
         }
+
         for list in by_main.values_mut() {
             list.sort_unstable();
         }
@@ -158,15 +161,12 @@ impl TalkTables {
                 led_from.entry(next).or_default().push(talk.id);
             }
         }
+
         for list in led_from.values_mut() {
             list.sort_unstable();
         }
 
-        Self {
-            talks,
-            by_main,
-            led_from,
-        }
+        Self { talks, by_main, led_from }
     }
 
     pub fn talks_of(&self, main: MainQuestId) -> &[TalkId] {
@@ -223,9 +223,11 @@ mod tests {
         let row: TalkRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.begin_cond_comb, LogicType::Or);
+
         let [state, giving] = &row.begin_cond[..] else {
             panic!("two conds: {:?}", row.begin_cond);
         };
+
         assert_eq!(state.kind, TypeName::Known(QuestCondType::StateEqual));
         assert_eq!(state.params, [Box::from("101404"), Box::from("2")]);
         assert_eq!(
@@ -255,6 +257,7 @@ mod tests {
             quest_id: MainQuestId(quest_id),
             ..TalkRow::default()
         };
+
         let talks = vec![talk(99813, 998), talk(99812, 998), talk(1, 0)];
 
         let tables = TalkTables::new(Table::from_rows("talks", talks).unwrap());
@@ -273,6 +276,7 @@ mod tests {
             next_talks: next_talks.iter().copied().map(TalkId).collect(),
             ..TalkRow::default()
         };
+
         let talks = vec![
             talk(401204, &[401226]),
             talk(401203, &[401225, 401226]),

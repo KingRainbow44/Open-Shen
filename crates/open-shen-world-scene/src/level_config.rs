@@ -1,4 +1,4 @@
-//! Official `SceneEntity::level_config_name_vec_`: the level entity configs a scene holds.
+//! The level entity configs a scene holds.
 
 use open_shen_ecs::prelude::*;
 use tracing::warn;
@@ -6,20 +6,23 @@ use tracing::warn;
 use crate::info::InfoHooks;
 use crate::scene::SceneRoot;
 
-/// The scene row's config first, then each one added; only names the pack holds.
+/// The scene row's config first, then each one added.
+///
+/// Only names the pack holds.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelConfigs(pub Vec<String>);
 
-/// Official `addInitLevelConfig`: a config the pack lacks is refused, nothing added.
+/// A config the pack lacks is refused, nothing added.
 pub fn add_level_config(world: &mut World, scene: Entity, name: &str) -> bool {
     let added = push_level_config(world, scene, name);
     if added {
         run_changed_hooks(world, scene);
     }
+
     added
 }
 
-/// Back to the scene row's config alone, as official's fresh `createSceneEntity`.
+/// Back to the scene row's config alone.
 pub fn reset_level_configs(world: &mut World, scene: Entity) {
     init_level_configs(world, scene);
     run_changed_hooks(world, scene);
@@ -31,6 +34,7 @@ pub(crate) fn init_level_configs(world: &mut World, scene: Entity) {
     let Some(name) = row_config(world, scene) else {
         return;
     };
+
     if !name.is_empty() {
         push_level_config(world, scene, &name);
     }
@@ -45,6 +49,7 @@ fn push_level_config(world: &mut World, scene: Entity, name: &str) -> bool {
     let mut entity = world.entity_mut(scene);
     let mut configs = entity.entry::<LevelConfigs>().or_default().into_mut();
     configs.0.push(name.to_owned());
+
     true
 }
 
@@ -55,7 +60,7 @@ fn run_changed_hooks(world: &mut World, scene: Entity) {
     }
 }
 
-/// Official `fillSceneDataNotify`: every held config but the scene row's own.
+/// Every held config but the scene row's own.
 pub(crate) fn notified_level_configs(world: &World, scene: Entity) -> Vec<String> {
     let Some(configs) = world.get::<LevelConfigs>(scene) else {
         return Vec::new();
@@ -74,6 +79,7 @@ fn row_config(world: &World, scene: Entity) -> Option<String> {
     let id = world.get::<SceneRoot>(scene)?.id;
     let data = &world.resource::<GameData>().0;
     let row = data.scene().scenes.get(id)?;
+
     Some(row.level_entity_config.clone())
 }
 

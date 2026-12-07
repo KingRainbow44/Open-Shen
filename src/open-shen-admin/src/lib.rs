@@ -8,16 +8,19 @@ mod status;
 mod tls;
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use open_shen_admin_api::v1::admin_service_server::AdminServiceServer;
 use open_shen_transport::admin::AdminRouter;
-use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
+use open_shen_transport::{
+    Broker, BrokerError, LoadReport, Presence, PresenceEvent, Region, Scope,
+};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tonic::service::interceptor::InterceptedService;
-use tonic::transport::Server;
 use tonic::transport::server::TcpIncoming;
+use tonic::transport::{Server, ServerTlsConfig};
 use tracing::{error, info};
 
 pub use crate::auth::{TokenAuth, TokenCaller};
@@ -51,13 +54,9 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> Result<(), AdminServerError> {
     tls::check_listen(config.listen, config.tls.as_ref())?;
-    let listener =
-        TcpListener::bind(config.listen)
-            .await
-            .map_err(|source| AdminServerError::Bind {
-                addr: config.listen,
-                source,
-            })?;
+    let listener = TcpListener::bind(config.listen)
+        .await
+        .map_err(|source| AdminServerError::Bind { addr: config.listen, source })?;
 
     run_on(listener, config, broker, shutdown).await
 }
@@ -71,45 +70,26 @@ pub async fn run_on(
 ) -> Result<(), AdminServerError> {
     let listen = listener
         .local_addr()
-        .map_err(|source| AdminServerError::Bind {
-            addr: config.listen,
-            source,
-        })?;
+        .map_err(|source| AdminServerError::Bind { addr: config.listen, source })?;
     let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
     tls::check_listen(listen, config.tls.as_ref())?;
     let tls = config.tls.as_ref().map(tls::server_tls).transpose()?;
+
     // Other crates link rustls with aws-lc too, and tonic's server takes the process default.
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("the bootstrap gives admin its region's scope");
     };
+
     let stop = shutdown.child_token();
     let ping = broker.serve_ping(stop.clone()).await?;
-    // Admin reports no load; the receiver keeps the default after the sender drops.
-    let (_, load) = watch::channel(LoadReport::default());
-    let (presence, events) = Presence::start(
-        broker.clone(),
-        region,
-        Vec::new(),
-        Vec::new(),
-        load,
-        config.heartbeat_interval,
-    );
 
-    let admin = Admin::new(AdminRouter::new(broker.clone()), broker.scope().clone());
-    let service = AdminServiceServer::new(admin)
-        .max_decoding_message_size(config.max_message_bytes)
-        .max_encoding_message_size(config.max_message_bytes);
-    let mut server = Server::builder();
-    if let Some(tls) = tls {
-        server = server
-            .tls_config(tls)
-            .map_err(|source| AdminServerError::Listen {
-                addr: listen,
-                source,
-            })?;
-    }
+    let (presence, events) = start_presence(&broker, region, config.heartbeat_interval);
+
+    let service = admin_service(&config, &broker);
+    let mut server = server_builder(tls, listen)?;
+
     info!(
         "admin listening on {} ({})",
         listen,
@@ -119,6 +99,7 @@ pub async fn run_on(
             "plaintext"
         }
     );
+
     // Unlike `serve_with_shutdown`, an incoming stream skips the builder's default nodelay.
     let incoming = TcpIncoming::from(listener).with_nodelay(Some(true));
     let serving = server
@@ -134,11 +115,50 @@ pub async fn run_on(
     };
     stop.cancel();
     presence.stop().await;
+
     if let Err(error) = ping.await {
         error!("admin ping task failed: {error}");
     }
 
     served
+}
+
+fn start_presence(
+    broker: &Broker,
+    region: Region,
+    heartbeat_interval: Duration,
+) -> (Presence, mpsc::Receiver<PresenceEvent>) {
+    // Admin reports no load; the receiver keeps the default after the sender drops.
+    let (_, load) = watch::channel(LoadReport::default());
+    Presence::start(
+        broker.clone(),
+        region,
+        Vec::new(),
+        Vec::new(),
+        load,
+        heartbeat_interval,
+    )
+}
+
+fn admin_service(config: &AdminConfig, broker: &Broker) -> AdminServiceServer<Admin> {
+    let admin = Admin::new(AdminRouter::new(broker.clone()), broker.scope().clone());
+    AdminServiceServer::new(admin)
+        .max_decoding_message_size(config.max_message_bytes)
+        .max_encoding_message_size(config.max_message_bytes)
+}
+
+fn server_builder(
+    tls: Option<ServerTlsConfig>,
+    listen: SocketAddr,
+) -> Result<Server, AdminServerError> {
+    let mut server = Server::builder();
+    if let Some(tls) = tls {
+        server = server
+            .tls_config(tls)
+            .map_err(|source| AdminServerError::Listen { addr: listen, source })?;
+    }
+
+    Ok(server)
 }
 
 async fn follow_presence(

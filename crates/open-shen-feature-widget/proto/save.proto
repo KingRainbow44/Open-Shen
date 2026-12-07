@@ -23,7 +23,7 @@ message WidgetCompBin {
   uint64 avatar_net_last_use_ms = 18;
 }
 
-// Official `WidgetCoolDownInfoBin`, keyed by cooldown group.
+// Keyed by cooldown group.
 message CooldownBin {
   uint32 id = 1;
   uint64 last_use_ms = 2;
@@ -52,7 +52,7 @@ message DetectorHintBin {
   uint32 scene_id = 5;
 }
 
-// The `feature-widget/fireworks` part, official `PlayerFireworksCompBin`.
+// The `feature-widget/fireworks` part.
 message FireworksCompBin {
   repeated FireworksReformBin reforms = 1;
   uint32 last_launch_scheme_id = 2;
@@ -75,13 +75,13 @@ message FireworksParamBin {
   int32 value = 2;
 }
 
-// The `feature-widget/miracle-ring` part, official `PlayerMiracleRingCompBin`.
+// The `feature-widget/miracle-ring` part.
 message MiracleRingCompBin {
   uint32 last_take_reward_time = 1;
   repeated MiracleRingDropBin drops = 2;
 }
 
-// Official `MiracleRingDropParam`: a 3.4 `MiracleTag` code and its delivered count.
+// A 3.4 `MiracleTag` code and its delivered count.
 message MiracleRingDropBin {
   uint32 tag = 1;
   uint32 count = 2;

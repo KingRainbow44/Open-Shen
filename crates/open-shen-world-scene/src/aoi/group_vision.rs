@@ -2,14 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 
-/// Official `PlayerViewMgr`'s default own set.
+/// The default own set.
 pub(crate) const DEFAULT_TYPE: u32 = 1;
 
-/// On a group member: its group's vision type; absent means none (the group crate inserts it).
+/// On a group member: its group's vision type.
+///
+/// Absent means none (the group crate inserts it).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupVisionType(pub u32);
 
-/// A scene's official `mutex_table`: each source vision type and the region types it hides.
+/// A scene's mutex table: each source vision type and the region types it hides.
 pub type VisionTypeMutex = BTreeMap<u32, BTreeSet<u32>>;
 
 /// On the player: its own set, the sets of the regions it stands in, and their union.
@@ -19,7 +21,7 @@ pub struct GroupVisionTypes {
     regions: BTreeMap<Entity, BTreeSet<u32>>,
     /// The region types the scene's mutex table leaves standing.
     active: BTreeSet<u32>,
-    /// Official `is_region_group_vision_active_`; a new scene starts with it on.
+    /// Region sets join the final set. A new scene starts with it on.
     region_vision: bool,
     final_set: BTreeSet<u32>,
 }
@@ -41,7 +43,7 @@ impl GroupVisionTypes {
         &self.own
     }
 
-    /// The own set united with the active region types; official `getGroupVisionTypeSet`.
+    /// The own set united with the active region types.
     pub fn final_set(&self) -> &BTreeSet<u32> {
         &self.final_set
     }
@@ -62,7 +64,7 @@ impl GroupVisionTypes {
     }
 }
 
-/// Official `fillActiveRegionGroupVisionTypeSet`: region types minus those a held source hides.
+/// Region types minus those a held source hides.
 fn active_region_types(
     regions: &BTreeMap<Entity, BTreeSet<u32>>,
     mutex: &VisionTypeMutex,
@@ -78,7 +80,9 @@ fn active_region_types(
     types.difference(&hidden).copied().collect()
 }
 
-/// Whether `player`'s final set holds `vision_type`; a player never given a set holds only 1.
+/// Whether `player`'s final set holds `vision_type`.
+///
+/// A player never given a set holds only 1.
 pub fn holds_group_vision_type(world: &World, player: Entity, vision_type: u32) -> bool {
     match world.get::<GroupVisionTypes>(player) {
         Some(types) => types.contains(vision_type),
@@ -91,6 +95,7 @@ fn update(world: &mut World, player: Entity, change: impl FnOnce(&mut GroupVisio
     let Ok(mut held) = world.get_entity_mut(player) else {
         return;
     };
+
     let mut types = held.get::<GroupVisionTypes>().cloned().unwrap_or_default();
     change(&mut types);
     types.recalc();
@@ -105,31 +110,33 @@ fn update(world: &mut World, player: Entity, change: impl FnOnce(&mut GroupVisio
     }
 }
 
-/// Official `setGroupVisionTypeSet`: the own set becomes `types`.
+/// The own set becomes `types`.
 pub fn set_group_vision_types(world: &mut World, player: Entity, types: BTreeSet<u32>) {
     update(world, player, |held| held.own = types);
 }
 
-/// Official `addGroupVisionTypeSet`: the own set gains `types`.
+/// The own set gains `types`.
 pub fn add_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>) {
     update(world, player, |held| held.own.extend(types.iter().copied()));
 }
 
-/// Official `delGroupVisionTypeSet`: the own set loses `types`.
+/// The own set loses `types`.
 pub fn del_group_vision_types(world: &mut World, player: Entity, types: &BTreeSet<u32>) {
     update(world, player, |held| {
         held.own.retain(|kept| !types.contains(kept))
     });
 }
 
-/// Official `resetGroupVisionTypeSet`: the own set back to `{1}`.
+/// The own set back to `{1}`.
 pub fn reset_group_vision_types(world: &mut World, player: Entity) {
     update(world, player, |held| {
         held.own = BTreeSet::from([DEFAULT_TYPE])
     });
 }
 
-/// While an avatar of the player stands in `region`; `mutex` is the scene's table.
+/// While an avatar of the player stands in `region`.
+///
+/// `mutex` is the scene's table.
 pub fn add_region_group_vision_types(
     world: &mut World,
     player: Entity,
@@ -155,12 +162,14 @@ pub fn del_region_group_vision_types(
     });
 }
 
-/// Official `setRegionGroupVisionActive`: off, region sets still count but join no final set.
+/// Off, region sets still count but join no final set.
 pub fn set_region_group_vision(world: &mut World, player: Entity, active: bool) {
     update(world, player, |held| held.region_vision = active);
 }
 
-/// Official `resetPlayerViewMgr` on a goto: the default sets; the region switch stays.
+/// On a goto: the default sets.
+///
+/// The region switch stays.
 pub(crate) fn clear_group_vision_types(world: &mut World, player: Entity) {
     update(world, player, |held| {
         *held = GroupVisionTypes {
@@ -183,6 +192,7 @@ mod tests {
     fn player() -> (World, Entity) {
         let mut world = World::new();
         let player = world.spawn_empty().id();
+
         (world, player)
     }
 

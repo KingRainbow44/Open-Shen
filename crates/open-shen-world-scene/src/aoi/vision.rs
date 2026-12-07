@@ -12,7 +12,7 @@ pub enum VisionLevel {
     Super = 3,
     Nearby = 4,
     SuperNearby = 5,
-    /// Post-3.4; the 7.2 client knows only its code.
+    /// Post-3.4. The 7.2 client knows only its code.
     HalfRemote = 6,
 }
 
@@ -68,7 +68,9 @@ pub struct VisionSpec {
 }
 
 impl VisionSpec {
-    /// Cells on each side of the eye cell; never below 1 (official `isInSightRange`).
+    /// Cells on each side of the eye cell.
+    ///
+    /// Never below 1.
     pub const fn radius_cells(self) -> i32 {
         match self.range_m.checked_div(self.grid_width_m) {
             Some(0) | None => 1,
@@ -78,18 +80,21 @@ impl VisionSpec {
     }
 }
 
-/// Inferred server-only spec; no pack row carries it yet.
-pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec {
-    grid_width_m: 100,
-    range_m: 400,
-};
+/// The half-remote vision spec, inferred.
+///
+/// No pack row carries it yet.
+pub(crate) const RECORDED_HALF_REMOTE: VisionSpec = VisionSpec { grid_width_m: 100, range_m: 400 };
 
-/// Inserted by the game from the pack's vision overlay; without it nothing ranged is seen.
+/// Inserted by the game from the pack's vision overlay.
+///
+/// Without it nothing ranged is seen.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisionTable([VisionSpec; LEVELS]);
 
 impl VisionTable {
-    /// Rejects a missing level or a zero width, as official; half remote has an inferred default.
+    /// Rejects a missing level or a zero width.
+    ///
+    /// Half remote has an inferred default.
     pub fn from_rows(rows: &[(VisionLevel, VisionSpec)]) -> Result<Self, AoiError> {
         let mut specs = [None; LEVELS];
         specs[VisionLevel::HalfRemote.index()] = Some(RECORDED_HALF_REMOTE);
@@ -104,6 +109,7 @@ impl VisionTable {
         for level in VisionLevel::ALL {
             table[level.index()] = specs[level.index()].ok_or(AoiError::MissingVision(level))?;
         }
+
         Ok(Self(table))
     }
 
@@ -126,13 +132,13 @@ pub enum Visibility {
     Range(VisionLevel),
     /// Seen by every entered player of the scene: players' current avatars.
     Always,
-    /// As `Range`, but only by one player (official `only_vision_uid`).
+    /// As `Range`, but only by one player.
     OwnerOnly { uid: Uid, level: VisionLevel },
     /// In the scene, never in a view: team entities, the mp level entity, regions.
     Hidden,
     /// As `Range`, but only by players whose `ActiveParentQuests` holds `quest`.
     Quest { quest: QuestId, level: VisionLevel },
-    /// In its owner's sight group: seen exactly while the owner is (official `EntitySightGroup`).
+    /// In its owner's sight group: seen exactly while the owner is.
     WithOwner(Entity),
 }
 
@@ -165,15 +171,7 @@ pub(crate) mod tests {
             (VisionLevel::Nearby, 40, 20),
             (VisionLevel::SuperNearby, 20, 20),
         ]
-        .map(|(level, range_m, grid_width_m)| {
-            (
-                level,
-                VisionSpec {
-                    grid_width_m,
-                    range_m,
-                },
-            )
-        });
+        .map(|(level, range_m, grid_width_m)| (level, VisionSpec { grid_width_m, range_m }));
         VisionTable::from_rows(&rows).unwrap()
     }
 
@@ -182,24 +180,15 @@ pub(crate) mod tests {
         let table = seed_table();
         let radii = VisionLevel::ALL.map(|level| table.get(level).radius_cells());
         assert_eq!(radii, [4, 4, 4, 4, 2, 1, 4]);
-        let narrow = VisionSpec {
-            grid_width_m: 40,
-            range_m: 16,
-        };
+        let narrow = VisionSpec { grid_width_m: 40, range_m: 16 };
         assert_eq!(narrow.radius_cells(), 1);
-        let wide = VisionSpec {
-            grid_width_m: 30,
-            range_m: 89,
-        };
+        let wide = VisionSpec { grid_width_m: 30, range_m: 89 };
         assert_eq!(wide.radius_cells(), 2);
     }
 
     #[test]
     fn half_remote_takes_the_recorded_spec_unless_a_row_names_it() {
-        let wider = VisionSpec {
-            grid_width_m: 50,
-            range_m: 300,
-        };
+        let wider = VisionSpec { grid_width_m: 50, range_m: 300 };
         let mut rows: Vec<_> = VisionLevel::ALL[..6]
             .iter()
             .map(|level| (*level, wider))
@@ -219,10 +208,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_vision_table_missing_a_level_is_refused() {
-        let spec = VisionSpec {
-            grid_width_m: 20,
-            range_m: 80,
-        };
+        let spec = VisionSpec { grid_width_m: 20, range_m: 80 };
         let partial: Vec<_> = VisionLevel::ALL[..5]
             .iter()
             .map(|level| (*level, spec))
@@ -231,10 +217,7 @@ pub(crate) mod tests {
             VisionTable::from_rows(&partial),
             Err(AoiError::MissingVision(VisionLevel::SuperNearby))
         );
-        let zero = VisionSpec {
-            grid_width_m: 0,
-            range_m: 80,
-        };
+        let zero = VisionSpec { grid_width_m: 0, range_m: 80 };
         let mut rows: Vec<_> = VisionLevel::ALL
             .iter()
             .map(|level| (*level, spec))

@@ -24,6 +24,7 @@ fn changed(cx: &DirtyCx) -> bool {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let reunion = cx.root().get::<Reunion>().cloned().unwrap_or_default();
     to_bin(&reunion).encode(out);
+
     Ok(())
 }
 
@@ -31,6 +32,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = ReunionCompBin::decode(bytes)?;
     cx.world().entity_mut(root).insert(from_bin(bin));
+
     Ok(())
 }
 
@@ -188,7 +190,6 @@ mod tests {
                 },
             }),
         };
-
         let mut bytes = Vec::new();
         to_bin(&reunion).encode(&mut bytes);
 
@@ -199,7 +200,6 @@ mod tests {
     fn a_save_with_no_reunion_loads_none_activated() {
         let mut bytes = Vec::new();
         to_bin(&Reunion::default()).encode(&mut bytes);
-
         assert_eq!(
             from_bin(ReunionCompBin::decode(&bytes).unwrap()),
             Reunion::default()

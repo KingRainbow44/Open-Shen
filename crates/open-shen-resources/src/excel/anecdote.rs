@@ -48,7 +48,9 @@ pub struct AnecdoteConstRow {
 
 const GUIDE_PARENT_QUEST: &str = "ANECDOTE_GUIDE_PARENT_QUEST_ID";
 
-/// The parent quest whose finish opens anecdotes; `None` when the row is absent or not a number.
+/// The parent quest whose finish opens anecdotes.
+///
+/// `None` when the row is absent or not a number.
 pub(crate) fn guide_parent_quest(rows: &[AnecdoteConstRow]) -> Option<MainQuestId> {
     let row = rows.iter().find(|row| row.name == GUIDE_PARENT_QUEST)?;
     row.param.parse().ok().map(MainQuestId)
@@ -75,10 +77,7 @@ mod tests {
         let rows = r#"[{"param": "48", "type": "ANECDOTE_WISH_CD"},
             {"param": "72738", "type": "ANECDOTE_GUIDE_PARENT_QUEST_ID"}]"#;
         let rows: Vec<AnecdoteConstRow> = serde_json::from_str(rows).unwrap();
-        let bad = [AnecdoteConstRow {
-            name: GUIDE_PARENT_QUEST.into(),
-            param: "x".into(),
-        }];
+        let bad = [AnecdoteConstRow { name: GUIDE_PARENT_QUEST.into(), param: "x".into() }];
 
         assert_eq!(guide_parent_quest(&rows), Some(MainQuestId(72738)));
         assert_eq!(guide_parent_quest(&rows[..1]), None);

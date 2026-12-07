@@ -38,13 +38,8 @@ pub(crate) enum CodecError {
 pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<u8>), CodecError> {
     let kind = kind_by_name(kind_name)?;
     let message = message_index(kind).ok_or_else(|| CodecError::UnknownKind(kind_name.into()))?;
-    let dynamic =
-        read_message(&DESCRIPTORS, message, body, VERSION.origin()).map_err(|source| {
-            CodecError::Json {
-                kind: kind_name.into(),
-                source,
-            }
-        })?;
+    let dynamic = read_message(&DESCRIPTORS, message, body, VERSION.origin())
+        .map_err(|source| CodecError::Json { kind: kind_name.into(), source })?;
 
     let base = Numbering {
         set: &DESCRIPTORS,
@@ -53,13 +48,12 @@ pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<
     };
     let mut base_bytes = Vec::new();
     encode_dynamic(&base, message, &dynamic, &mut base_bytes);
-    let packet = Packet::decode_base(kind, &base_bytes).map_err(|source| CodecError::Base {
-        kind: kind_name.into(),
-        source,
-    })?;
+    let packet = Packet::decode_base(kind, &base_bytes)
+        .map_err(|source| CodecError::Base { kind: kind_name.into(), source })?;
 
     let mut out = Vec::new();
     let cmd_id = VERSION.encode(&packet, &mut out)?;
+
     Ok((cmd_id, out))
 }
 
@@ -91,6 +85,7 @@ pub(crate) fn write_frame(cmd_id: CmdId, head: &PacketHead, body: &[u8]) -> Vec<
     let head = head.encode_to_vec();
     let head_len = u16::try_from(head.len()).expect("a PacketHead is a few dozen bytes");
     let body_len = u32::try_from(body.len()).expect("a recorded body is far below 4 GiB");
+
     let mut out = Vec::with_capacity(FRAME_OVERHEAD + head.len() + body.len());
     out.extend_from_slice(&HEAD_MAGIC.to_be_bytes());
     out.extend_from_slice(&cmd_id.0.to_be_bytes());
@@ -99,6 +94,7 @@ pub(crate) fn write_frame(cmd_id: CmdId, head: &PacketHead, body: &[u8]) -> Vec<
     out.extend_from_slice(&head);
     out.extend_from_slice(body);
     out.extend_from_slice(&TAIL_MAGIC.to_be_bytes());
+
     out
 }
 
@@ -113,10 +109,12 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
     if message.len() < FRAME_OVERHEAD {
         return Err(CodecError::Frame("shorter than a frame"));
     }
+
     let word = |at: usize| u16::from_be_bytes([message[at], message[at + 1]]);
     if word(0) != HEAD_MAGIC || word(message.len() - 2) != TAIL_MAGIC {
         return Err(CodecError::Frame("bad magic"));
     }
+
     let head_len = usize::from(word(4));
     let body_len = u32::from_be_bytes([message[6], message[7], message[8], message[9]]);
     if FRAME_OVERHEAD as u64 + head_len as u64 + u64::from(body_len) != message.len() as u64 {
@@ -125,35 +123,39 @@ pub(crate) fn parse_frame(message: &[u8]) -> Result<Frame, CodecError> {
 
     let (head, body) = message[10..message.len() - 2].split_at(head_len);
     let head = PacketHead::decode(head).map_err(|_| CodecError::Frame("bad PacketHead"))?;
-    Ok(Frame {
-        cmd_id: CmdId(word(2)),
-        head,
-        body: body.to_vec(),
-    })
+
+    Ok(Frame { cmd_id: CmdId(word(2)), head, body: body.to_vec() })
 }
 
-/// Parts of a frame the gate cut past the KCP limit; each body holds its part as bytes at 1.
+/// Parts of a frame the gate cut past the KCP limit.
+///
+/// Each body holds its part as bytes at 1.
 #[derive(Default)]
 pub(crate) struct Chunks {
     parts: Vec<Option<Vec<u8>>>,
 }
 
 impl Chunks {
-    /// The whole inner frame once its last part is in; a plain frame passes straight through.
+    /// The whole inner frame once its last part is in.
+    ///
+    /// A plain frame passes straight through.
     pub fn take(&mut self, frame: Frame) -> Result<Option<Frame>, CodecError> {
         let count = frame.head.total_chunks_count as usize;
         if count == 0 {
             return Ok(Some(frame));
         }
+
         if self.parts.len() != count {
             self.parts = vec![None; count];
         }
+
         let part = chunk_part(&frame.body).ok_or(CodecError::Frame("bad chunk body"))?;
         let slot = self
             .parts
             .get_mut(frame.head.chunk_id as usize)
             .ok_or(CodecError::Frame("chunk id past the count"))?;
         *slot = Some(part);
+
         if self.parts.iter().any(Option::is_none) {
             return Ok(None);
         }
@@ -230,10 +232,7 @@ mod tests {
 
     #[test]
     fn a_frame_round_trips_with_its_head() {
-        let head = PacketHead {
-            client_sequence_id: 7,
-            ..PacketHead::default()
-        };
+        let head = PacketHead { client_sequence_id: 7, ..PacketHead::default() };
         let frame = parse_frame(&write_frame(CmdId(26605), &head, &[8, 1])).unwrap();
         assert_eq!(frame.cmd_id, CmdId(26605));
         assert_eq!(frame.head.client_sequence_id, 7);

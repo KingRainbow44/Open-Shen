@@ -1,4 +1,4 @@
-//! 055's `CUR_PHLOGISTON` prop on the owner's team entity, where the 7.2 phlogiston bar reads.
+//! The `CUR_PHLOGISTON` prop on the owner's team entity, where the 7.2 phlogiston bar reads.
 
 use std::collections::BTreeMap;
 
@@ -34,10 +34,12 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     let Some(limit) = data.item().const_values.u32(LIMIT) else {
         return;
     };
+
     let held = prop(world, player, PlayerProp::CurPhlogiston);
     let Some((next, owed)) = changed(held, owed(world, player), event.change, limit as f32) else {
         return;
     };
+
     let Ok(mut holder) = world.get_entity_mut(player) else {
         return;
     };
@@ -51,12 +53,15 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     let Some(key) = team_key(world) else {
         return;
     };
+
     for team in teams_of(world, player) {
         set_server_global_value(world, team, &key, shown(next, owed));
     }
 }
 
-/// The prop and what it owes after `change`, clamped to 0..`limit`; `None` if nothing moves.
+/// The prop and what it owes after `change`, clamped to 0..`limit`.
+///
+/// `None` if nothing moves.
 fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> Option<(i64, f32)> {
     let exact = match change {
         PhlogistonChange::By(0.0) => return None,
@@ -86,11 +91,7 @@ fn owed(world: &World, player: Entity) -> f32 {
 }
 
 fn prop_changed(world: &mut World, event: &PlayerEvent) {
-    let PlayerEventKind::PropChanged {
-        prop: PlayerProp::CurPhlogiston,
-        new,
-        ..
-    } = event.kind
+    let PlayerEventKind::PropChanged { prop: PlayerProp::CurPhlogiston, new, .. } = event.kind
     else {
         return;
     };
@@ -112,9 +113,11 @@ fn seed_team(world: &mut World, team: Entity, kind: ServerEntity) {
     let Some(owner) = world.get::<TeamEntity>(team).map(|team| team.owner) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let Some(key) = team_key(world) else {
         return;
     };
@@ -169,6 +172,7 @@ mod tests {
                 data: Arc::new(pack()),
                 now: UnixMillis(1_000_000),
             };
+
             let preset = scene_three_preset("");
             let parts = registry.new_world(&init, &|world| preset.insert(world));
             let mut world = parts.world;
@@ -181,12 +185,7 @@ mod tests {
                 )
                 .unwrap();
 
-            Self {
-                registry,
-                world,
-                react: parts.react,
-                player,
-            }
+            Self { registry, world, react: parts.react, player }
         }
 
         fn set_phlogiston(&mut self, value: i64) {
@@ -221,9 +220,7 @@ mod tests {
 
         /// A fresh login entry up to `SceneInitFinishReq`, which joins the scene.
         fn enter_scene(&mut self) {
-            let login = LoginEnter {
-                kind: LoginEnterKind::Fresh,
-            };
+            let login = LoginEnter { kind: LoginEnterKind::Fresh };
             let token = begin_login_enter(&mut self.world, self.player, login)
                 .unwrap()
                 .0;
@@ -232,10 +229,12 @@ mod tests {
                 enter_scene_token: token,
                 ..EnterSceneReadyReq::default()
             };
+
             let init = SceneInitFinishReq {
                 enter_scene_token: token,
                 ..SceneInitFinishReq::default()
             };
+
             send_request(&mut self.world, &self.registry, OWNER, ready.into());
             send_request(&mut self.world, &self.registry, OWNER, init.into());
         }
@@ -252,14 +251,17 @@ mod tests {
             name: TEAM_SGV_KEY.to_owned(),
             value: vec![KEY.to_owned()],
         };
+
         let limit = ConstValueRow {
             name: LIMIT.to_owned(),
             value: vec!["100".to_owned()],
         };
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("consts", vec![key, limit]).unwrap(),
             ..ItemTables::default()
         });
+
         pack
     }
 
@@ -345,10 +347,7 @@ mod tests {
         let player = owner.player;
         emit(
             &mut owner.world,
-            PhlogistonChanged {
-                player,
-                change: PhlogistonChange::By(-1.0),
-            },
+            PhlogistonChanged { player, change: PhlogistonChange::By(-1.0) },
         );
 
         owner.world.despawn(player);

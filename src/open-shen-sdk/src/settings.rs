@@ -45,12 +45,14 @@ impl Settings {
         Self { store }
     }
 
-    /// Keys starting with `prefix`, in key order; `""` lists every setting.
+    /// Keys starting with `prefix`, in key order, `""` lists every setting.
     pub async fn list(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
         self.store.list_settings(prefix).await
     }
 
-    /// `value` must parse as JSON and be at most 16 KiB; the row comes back with its stored stamp.
+    /// `value` must parse as JSON and be at most 16 KiB.
+    ///
+    /// The row comes back with its stored stamp.
     pub async fn put(
         &self,
         key: &SettingKey,
@@ -66,10 +68,13 @@ impl Settings {
             updated_by: by.to_owned(),
         };
         row.updated_at = self.store.put_setting(&row).await?;
+
         Ok(row)
     }
 
-    /// The stored stamp, never below the row's last; `None` when no such setting was stored.
+    /// The stored stamp, never below the row's last.
+    ///
+    /// `None` when no such setting was stored.
     pub async fn delete(
         &self,
         key: &SettingKey,
@@ -84,6 +89,7 @@ fn check_value(value: &str) -> Result<(), SettingError> {
     if value.len() > MAX_VALUE_LEN {
         return Err(SettingError::TooLarge(value.len()));
     }
+
     serde_json::from_str::<serde::de::IgnoredAny>(value)
         .map(drop)
         .map_err(|error| SettingError::NotJson(error.to_string()))

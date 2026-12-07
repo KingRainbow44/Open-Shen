@@ -1,4 +1,4 @@
-//! Official `FleurFairActivity`: the dungeon unlock, its sections, the minigames and the detail.
+//! Fleur fair activity: its dungeon, sections and minigames.
 
 use std::collections::BTreeMap;
 
@@ -41,7 +41,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::FleurFair)
 };
 
-/// The dungeon watcher kinds whose finish official counts as a dungeon mission.
+/// The dungeon watcher kinds whose finish counts as a dungeon mission.
 const DUNGEON_MISSIONS: [WatcherTriggerType; 4] = [
     WatcherTriggerType::FleurFairDungeonFinishInLimitTime,
     WatcherTriggerType::FleurFairDungeonFinishKeepEnergy,
@@ -53,7 +53,9 @@ const BALLOON: &str = "FLEUR_FAIR_MINI_GAME_BALLOON";
 const FALL: &str = "FLEUR_FAIR_MINI_GAME_FALL";
 const MUSIC: &str = "FLEUR_FAIR_MINI_GAME_MUSIC";
 
-/// A fleur fair exec official's `execAction` override runs; the content close is the base's.
+/// A fleur fair exec the kind's own exec runs.
+///
+/// The content close is the base's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FleurFairExec {
     UnlockDungeon,
@@ -77,18 +79,18 @@ impl ScoredMinigame {
     }
 }
 
-/// Official `GalleryBalloonSettleEvent` and `GalleryFallSettleEvent`, raised on the owner.
+/// The balloon and fall gallery settle events, raised on the owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MinigameSettle {
     pub minigame: ScoredMinigame,
     pub gallery_id: u32,
-    /// Official `is_single`; only a single player run can set the owner's best.
+    /// Only a single player run can set the owner's best.
     pub single: bool,
     /// Every gallery player's final score.
     pub scores: BTreeMap<Uid, u32>,
 }
 
-/// Official `FleurFairDungeonFinishEvent`, as the four section watcher kinds read it.
+/// The dungeon finish event, as the four section watcher kinds read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DungeonFinish {
     pub success: bool,
@@ -101,7 +103,7 @@ pub struct DungeonFinish {
     pub buff_num: u32,
 }
 
-/// Official `FleurFairDungeonFinishEvent` on the player: its four section watcher kinds.
+/// The dungeon finish event on the player: its four section watcher kinds.
 pub fn dungeon_finished(world: &mut World, player: Entity, finish: &DungeonFinish) {
     if !finish.success {
         return;
@@ -109,15 +111,18 @@ pub fn dungeon_finished(world: &mut World, player: Entity, finish: &DungeonFinis
 
     let kind = WatcherTriggerType::FleurFairDungeonFinishInLimitTime;
     watcher::report_with(world, player, kind, finish, in_limit_time_step);
+
     let kind = WatcherTriggerType::FleurFairDungeonFinishKeepEnergy;
     watcher::report_with(world, player, kind, finish, keep_energy_step);
+
     let kind = WatcherTriggerType::FleurFairDungeonFinishWithGroupVariable;
     watcher::report_with(world, player, kind, finish, group_variable_step);
+
     let kind = WatcherTriggerType::FleurFairDungeonFinishWithBuffNum;
     watcher::report_with(world, player, kind, finish, buff_num_step);
 }
 
-/// Official `FleurFairDungeonFinishInLimitTimeWatcher`: type 1 both stages, 2 the boss alone.
+/// Type 1 both stages, 2 the boss alone.
 fn in_limit_time_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
     let limit_s = config.param(1)?;
     let cost_s = match config.param(0)? {
@@ -129,25 +134,26 @@ fn in_limit_time_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<
     (cost_s <= limit_s).then_some(Step::Add(1))
 }
 
-/// Official `FleurFairDungeonFinishKeepEnergyWatcher`: the least energy held, at least `param[0]`.
+/// The least energy held, at least `param[0]`.
 fn keep_energy_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
     (finish.min_energy >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `FleurFairDungeonFinishWithBuffNumWatcher`.
 fn buff_num_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
     (finish.buff_num >= config.param(0)?).then_some(Step::Add(1))
 }
 
-/// Official `FleurFairDungeonFinishWithGroupVariableWatcher`: `name:gallery`, target, ordering.
+/// `name:gallery`, target, ordering.
 fn group_variable_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option<Step> {
     let (name, gallery) = match config.params[0].rsplit_once(':') {
         Some((name, gallery)) => (name, gallery.trim().parse::<u32>().ok()?),
         None => (&*config.params[0], 0),
     };
+
     if gallery != 0 && !finish.gallery_ids.contains(&gallery) {
         return None;
     }
+
     let target: i32 = config.params[1].trim().parse().ok()?;
     let value = finish.uid_values.get(name).copied().unwrap_or(0);
 
@@ -159,14 +165,16 @@ fn group_variable_step(config: &WatcherConfig, finish: &DungeonFinish) -> Option
         4 => value >= target,
         _ => false,
     };
+
     meets.then_some(Step::Add(1))
 }
 
-/// Official `onDungeonSettle`'s win: the section's success reward, with the fleur fair open.
+/// A win: the section's success reward, with the fleur fair open.
 pub fn dungeon_won(world: &mut World, player: Entity, reward_id: RewardId) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let items = match reward::items(&data, reward_id) {
         Ok(items) => items,
@@ -178,16 +186,18 @@ pub fn dungeon_won(world: &mut World, player: Entity, reward_id: RewardId) {
     if let Err(code) = item::check_grant(world, player, &items, reason) {
         return debug!("fleur fair success reward {reward_id:?} refused: {code:?}");
     }
+
     if item::check_and_record_reward(world, player, reward_id, item_limit) {
         item::grant(world, player, &items, reason);
     }
 }
 
-/// Official `addVirtualItem`'s item 119: tokens obtained while a fleur fair is open.
+/// Item 119: tokens obtained while a fleur fair is open.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let token = AppliedVirtual::FleurFairToken.item_id();
     let count = items
         .iter()
@@ -198,14 +208,16 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `addToken`, after `addVirtualItem` cuts the count to what the latest section allows.
+/// Adds the token, after the item add cuts the count to what the latest section allows.
 fn add_tokens(world: &mut World, player: Entity, count: u32) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return debug!("{count} fleur fair tokens lost: no fleur fair is open");
     };
+
     let Some(mut saved) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let latest = saved.open_sections.last().copied().unwrap_or(0);
     let row = section_row(&data.activity().fleur_fair_dungeons, activity, latest);
@@ -221,7 +233,9 @@ fn add_tokens(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
-/// Official `fillActivityCoinInfo`'s token; the credit, item 118, is not built.
+/// The token of the coin info.
+///
+/// The credit, item 118, is not built.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<FleurFairDetailBin>(world, player, activity);
     let tokens = saved.map_or(0, |saved| saved.token);
@@ -229,7 +243,7 @@ fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u
     BTreeMap::from([(AppliedVirtual::FleurFairToken.item_id().0, tokens)])
 }
 
-/// Official `unlockDungeon`, `openDungeonSection` and `openMinigame`, each resending the info.
+/// Unlocking a dungeon, opening a section or a minigame, each resending the info.
 pub(crate) fn run_exec(
     world: &mut World,
     player: Entity,
@@ -239,6 +253,7 @@ pub(crate) fn run_exec(
     let Some(mut saved) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return debug!("fleur fair {activity:?}: no record for {exec:?}");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
 
@@ -248,9 +263,11 @@ pub(crate) fn run_exec(
             if !saved.dungeon_unlocked {
                 debug!("fleur fair {activity:?}: section {section} opens on a locked dungeon");
             }
+
             if section_row(&tables.fleur_fair_dungeons, activity, section).is_none() {
                 return debug!("fleur fair {activity:?}: section {section} has no dungeon row");
             }
+
             insert_sorted(&mut saved.open_sections, section);
             write_detail(world, player, activity, &saved);
             let row = section_row(&tables.fleur_fair_dungeons, activity, section);
@@ -262,6 +279,7 @@ pub(crate) fn run_exec(
             let Some(row) = tables.fleur_fair_minigames.get(minigame) else {
                 return debug!("fleur fair {activity:?}: minigame {minigame} has no row");
             };
+
             insert_sorted(&mut saved.open_minigames, minigame);
             if row.mini_game_type == MUSIC {
                 open_music(&mut saved, row, &tables.music_infos);
@@ -273,7 +291,7 @@ pub(crate) fn run_exec(
     send_info(world, player, activity);
 }
 
-/// Official `FleurFairMusic::onGameOpen`: every level of its music, the first one unlocked.
+/// Every level of its music, the first one unlocked.
 fn open_music(
     saved: &mut FleurFairDetailBin,
     row: &FleurFairMiniGameRow,
@@ -293,11 +311,9 @@ fn open_music(
         is_unlock: level == first,
         ..FleurFairMusicRecordBin::default()
     };
+
     let records = levels.iter().map(|&level| (level, record(level))).collect();
-    let music = FleurFairMusicBin {
-        records,
-        ..FleurFairMusicBin::default()
-    };
+    let music = FleurFairMusicBin { records, ..FleurFairMusicBin::default() };
     saved.musics.insert(row.id, music);
 }
 
@@ -309,14 +325,14 @@ struct MusicSettle {
     combo: u32,
 }
 
-/// The settle reply's two flags, which official sends whatever the retcode.
+/// The settle reply's two flags, which are sent whatever the retcode.
 #[derive(Clone, Copy, Debug, Default)]
 struct MusicOutcome {
     is_unlock_next_level: bool,
     is_new_record: bool,
 }
 
-/// Official `onFleurFairMusicGameSettleReq` and `onMusicGameSettle`.
+/// Settles a fleur fair music game round.
 pub(crate) fn on_music_game_settle(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -334,6 +350,7 @@ pub(crate) fn on_music_game_settle(
         score: req.score,
         combo: req.combo,
     };
+
     let mut outcome = MusicOutcome::default();
     let settled = music_game_settled(world, ctx.player, activity, settle, &mut outcome);
     if let Err(retcode) = settled {
@@ -361,6 +378,7 @@ fn music_game_settled(
     if record.is_none_or(|record| record.content_closed) {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let basic = tables.music_game_basics.get(settle.music_basic_id);
@@ -387,10 +405,11 @@ fn music_game_settled(
     let kind = WatcherTriggerType::FleurFairMusicGameReachScore;
     watcher::report_with(world, player, kind, &settle, music_score_step);
     send_info(world, player, activity);
+
     Ok(())
 }
 
-/// The record changes before official's later refusals, so a refused settle still keeps them.
+/// The record changes before the later refusals, so a refused settle still keeps them.
 fn keep_music_record(
     music: &mut FleurFairMusicBin,
     basic: &MusicGameBasicRow,
@@ -403,21 +422,25 @@ fn keep_music_record(
     if !record.is_unlock {
         return Err(Retcode::FLEUR_FAIR_MUSIC_GAME_DIFFICULTY_NOT_UNLOCK);
     }
+
     if record.max_score < settle.score {
         outcome.is_new_record = true;
         record.max_score = settle.score;
     }
-    // Official takes the larger of the best score and the combo, not of the two combos.
+
+    // The larger of the best score and the combo is taken, not of the two combos.
     record.max_combo = record.max_score.max(settle.combo);
 
     let first_score_level = basic.score_level_list.first().ok_or(Retcode::FAIL)?;
     if *first_score_level > settle.score {
         return Ok(());
     }
+
     // `musicLevel` counts from 1, so it indexes the next level; the last one reaches the 0 pad.
     let Some(next) = info.level_id.get(basic.music_level as usize) else {
         return Ok(());
     };
+
     let next = music.records.get_mut(next).ok_or(Retcode::FAIL)?;
     if !next.is_unlock {
         next.is_unlock = true;
@@ -427,14 +450,15 @@ fn keep_music_record(
     Ok(())
 }
 
-/// Official `FleurFairMusicGameReachScoreWatcher`: `param[0]` the level, `param[1]` its score.
+/// `param[0]` the level, `param[1]` its score.
 fn music_score_step(config: &WatcherConfig, settle: &MusicSettle) -> Option<Step> {
     let level = config.param(0) == Some(settle.music_basic_id);
     let reached = config.param(1).is_some_and(|score| settle.score >= score);
+
     (level && reached).then_some(Step::Add(1))
 }
 
-/// Official `onFleurFairReplayMiniGameReq` up to the jump: an open balloon or fall's revive point.
+/// The replay request up to the jump: an open balloon or fall's revive point.
 pub fn replay_point(
     world: &World,
     player: Entity,
@@ -448,6 +472,7 @@ pub fn replay_point(
     if row.mini_game_type != BALLOON && row.mini_game_type != FALL {
         return Err(Retcode::FAIL);
     }
+
     let records = world.get::<Activities>(player);
     let record = records.and_then(|records| records.get(activity));
     let saved = read_detail::<FleurFairDetailBin>(world, player, activity).unwrap_or_default();
@@ -458,17 +483,19 @@ pub fn replay_point(
 
     let gallery = data.dungeon().galleries.get(row.config_id);
     let gallery = gallery.ok_or(Retcode::FAIL)?;
+
     Ok((
         gallery.revive_point_group_id,
         gallery.revive_point_config_id,
     ))
 }
 
-/// Official `getLastestDungeonSectionId` of the player's opening fleur fair; 0 without one.
+/// The latest dungeon section id of the player's opening fleur fair, or 0 without one.
 pub fn latest_dungeon_section(world: &World, player: Entity) -> u32 {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return 0;
     };
+
     let Some(state) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return 0;
     };
@@ -476,7 +503,7 @@ pub fn latest_dungeon_section(world: &World, player: Entity) -> u32 {
     state.open_sections.last().copied().unwrap_or(0)
 }
 
-/// Official `checkEnterDungeon`: the cond execs' unlock, then the latest open section's dungeon.
+/// The cond execs' unlock, then the latest open section's dungeon.
 pub(crate) fn check_enter_dungeon(
     world: &World,
     player: Entity,
@@ -502,21 +529,25 @@ pub(crate) fn check_enter_dungeon(
     Ok(())
 }
 
-/// Official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`, co-op runs included.
+/// The balloon and fall gallery settles, co-op runs included.
 pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSettle) {
+    // Step 1: Find the activity and its record.
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::FleurFair) else {
         return;
     };
+
     let Some(record) = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
     else {
         return;
     };
+
     let gallery_id = settle.gallery_id;
     if record.content_closed {
         return debug!("fleur fair {activity:?}: content closed, gallery {gallery_id} not kept");
     }
+
     let begin = record.begin;
     let Some(owner) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -531,6 +562,7 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
     let Some(row) = row else {
         return debug!("fleur fair {activity:?}: no {minigame:?} minigame on gallery {gallery_id}");
     };
+
     let open_time = begin_secs_by_open_day(row.open_day, begin, *world.resource::<DailyRules>());
     let now_secs = world.resource::<WallClock>().now().0 / 1000;
     if now_secs < u64::from(open_time) {
@@ -540,6 +572,7 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
         );
     }
 
+    // Step 2: Keep the best score and tell the players.
     let new_record = settle.single && keep_best(world, player, activity, row.id, settle, owner);
     let is_new_record = |uid: Uid| new_record && uid == owner;
     let players = world.resource::<PlayerIndex>();
@@ -560,7 +593,7 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
     send_info(world, player, activity);
 }
 
-/// The owner's score kept when it beats the minigame's best; true when it did.
+/// The owner's score kept when it beats the minigame's best, true when it did.
 fn keep_best(
     world: &mut World,
     player: Entity,
@@ -572,6 +605,7 @@ fn keep_best(
     let Some(&score) = settle.scores.get(&owner) else {
         return false;
     };
+
     let mut saved = read_detail::<FleurFairDetailBin>(world, player, activity).unwrap_or_default();
     let best = saved.best_scores.entry(minigame_id).or_default();
     if score <= *best {
@@ -646,6 +680,7 @@ fn open_missing_music_records(world: &mut World, player: Entity, activity: Activ
     let Some(mut saved) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let missing: Vec<&FleurFairMiniGameRow> = saved
@@ -662,22 +697,26 @@ fn open_missing_music_records(world: &mut World, player: Entity, activity: Activ
     for row in missing {
         open_music(&mut saved, row, &tables.music_infos);
     }
+
     write_detail(world, player, activity, &saved);
 }
 
-/// Official keeps them across logins; this crate's watchers load dormant, so login adds them back.
+/// Kept across logins.
+///
+/// This crate's watchers load dormant, so login adds them back.
 fn add_open_section_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     for id in open_section_watchers(world, player, activity) {
         add_section_watcher(world, player, activity, id);
     }
 }
 
-/// Official `addWatcherIdList`: a watcher with no row, finished, taken or held is skipped.
+/// A watcher with no row, finished, taken or held is skipped.
 fn add_section_watcher(world: &mut World, player: Entity, activity: ActivityId, id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().watchers.get(id) else {
         return debug!("fleur fair {activity:?}: section watcher {id} has no row");
     };
+
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -694,11 +733,12 @@ fn add_section_watcher(world: &mut World, player: Entity, activity: ActivityId, 
     );
 }
 
-/// Official `fillWatcherProtoList`: each open section's watchers, by section.
+/// Each open section's watchers, by section.
 fn open_section_watchers(world: &World, player: Entity, activity: ActivityId) -> Vec<u32> {
     let Some(state) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
         return Vec::new();
     };
+
     let sections = &world
         .resource::<GameData>()
         .0
@@ -713,15 +753,17 @@ fn open_section_watchers(world: &World, player: Entity, activity: ActivityId) ->
         .collect()
 }
 
-/// Official `onWatcherFinish`: a finished dungeon watcher raises `FleurFairDungeonMissionFinish`.
+/// A finished dungeon watcher raises `FleurFairDungeonMissionFinish`.
 fn on_watcher_finished(world: &mut World, player: Entity, _: ActivityId, watcher_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().watchers.get(watcher_id) else {
         return;
     };
+
     let TypeName::Known(trigger) = row.trigger_config.trigger else {
         return;
     };
+
     if !DUNGEON_MISSIONS.contains(&trigger) {
         return;
     }
@@ -746,7 +788,6 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) {
     }
 }
 
-/// Official `toClient`.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let state = read_detail::<FleurFairDetailBin>(world, player, activity)?;
@@ -760,6 +801,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         open_time: open_time(chapter.open_day),
         ..FleurFairChapterInfo::default()
     };
+
     let chapter_info_list = tables
         .fleur_fair_chapters
         .iter()
@@ -778,6 +820,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_open: state.open_sections.contains(&row.section_id),
         ..FleurFairDungeonSectionInfo::default()
     };
+
     let dungeon_section_info_map = tables
         .fleur_fair_dungeons
         .iter()
@@ -800,7 +843,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `FleurFairMinigame::toClient` with each type's `toDetailClient`.
+/// The minigame info with each type's detail.
 fn minigame_info(
     row: &FleurFairMiniGameRow,
     state: &FleurFairDetailBin,
@@ -831,7 +874,6 @@ fn minigame_info(
     }
 }
 
-/// Official `FleurFairMusic::toDetailClient`.
 fn music_info(music: Option<&FleurFairMusicBin>) -> FleurFairMusicGameInfo {
     let records = music.into_iter().flat_map(|music| &music.records);
     let record = |record: &FleurFairMusicRecordBin| FleurFairMusicRecord {
@@ -909,6 +951,7 @@ mod tests {
         let activity = ActivityId(FLEUR_FAIR);
         let info = activity_info(&harness.world, harness.player, activity).unwrap();
         let watchers = info.watcher_info_list.iter();
+
         watchers.map(|watcher| watcher.watcher_id).collect()
     }
 
@@ -923,6 +966,7 @@ mod tests {
             let notify = FleurFairBalloonSettleNotify::try_from(outbound.packet).ok()?;
             Some((outbound.to, notify))
         };
+
         sent.into_iter().filter_map(notify).collect()
     }
 
@@ -958,6 +1002,7 @@ mod tests {
 
         assert_eq!(before, FleurFairDetailBin::default());
         assert_eq!(sent, 3);
+
         let after = saved(&harness);
         assert!(after.dungeon_unlocked);
         assert_eq!(
@@ -1020,8 +1065,10 @@ mod tests {
     fn a_relog_adds_the_open_sections_unfinished_watchers_again() {
         let mut harness = Harness::open(FLEUR_FAIR);
         let player = harness.player;
+
         exec(&mut harness, FleurFairExec::OpenSection(1));
         exec(&mut harness, FleurFairExec::OpenSection(2));
+
         let late = WatcherId::new(WatcherKind::Activity, FLEUR_LATE_SECTION_WATCHER);
         watcher::finish(&mut harness.world, player, late);
         harness.settle();
@@ -1046,6 +1093,7 @@ mod tests {
             params: Default::default(),
             progress: 20,
         };
+
         watcher::add(&mut harness.world, player, mission, &config);
         exec(&mut harness, FleurFairExec::OpenSection(1));
 
@@ -1063,13 +1111,19 @@ mod tests {
         let check = |harness: &Harness, dungeon| {
             check_enter_activity_dungeon(&harness.world, harness.player, dungeon)
         };
+
         let locked = check(&harness, FLEUR_FAIR_DUNGEON);
 
         exec(&mut harness, FleurFairExec::UnlockDungeon);
+
         let no_section = check(&harness, FLEUR_FAIR_DUNGEON);
+
         exec(&mut harness, FleurFairExec::OpenSection(1));
+
         let first = [FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON].map(|id| check(&harness, id));
+
         exec(&mut harness, FleurFairExec::OpenSection(3));
+
         let late = [FLEUR_FAIR_DUNGEON, FLEUR_FAIR_LATE_DUNGEON].map(|id| check(&harness, id));
 
         assert_eq!(locked, Err(Retcode::FLEUR_FAIR_DUNGEON_LOCKED));
@@ -1096,19 +1150,22 @@ mod tests {
         assert_eq!(chapters, [(1, day_secs(1)), (2, day_secs(4))]);
         assert!(!info.is_content_closed && info.is_dungeon_unlocked);
         assert_eq!(info.content_close_time, day_secs(18));
+
         let balloon = &info.minigame_info_map[&1001];
         assert_eq!((balloon.open_time, balloon.is_open), (day_secs(1), true));
-        let best = FleurFairBalloonInfo {
-            best_score: 640,
-            ..FleurFairBalloonInfo::default()
-        };
+
+        let best = FleurFairBalloonInfo { best_score: 640, ..FleurFairBalloonInfo::default() };
         assert_eq!(balloon.detail, Some(MinigameDetail::BalloonInfo(best)));
+
         let late = &info.minigame_info_map[&1002];
         assert_eq!((late.open_time, late.is_open), (day_secs(4), false));
+
         let fall = &info.minigame_info_map[&2001].detail;
         assert!(matches!(fall, Some(MinigameDetail::FallInfo(_))));
+
         let music = &info.minigame_info_map[&3001].detail;
         assert!(matches!(music, Some(MinigameDetail::MusicInfo(_))));
+
         let sections: Vec<_> = (1..=3)
             .map(|id| {
                 let section = &info.dungeon_section_info_map[&id];
@@ -1135,6 +1192,7 @@ mod tests {
 
         assert_eq!(saved(&harness).best_scores, [(1001, 500)].into());
         assert_eq!(sent, 2);
+
         let mut closed = Harness::open(FLEUR_FAIR);
         let mut activities = closed.world.get_mut::<Activities>(closed.player).unwrap();
         let record = activities.records.get_mut(&ActivityId(FLEUR_FAIR)).unwrap();
@@ -1157,8 +1215,10 @@ mod tests {
         let new_record = |sent: &[(Recipient, FleurFairBalloonSettleNotify)]| {
             let info = &sent[0].1.settle_info_map[&UID.0];
             let score = info.settle_info.as_ref().map(|settle| settle.final_score);
+
             (sent[0].1.minigame_id, score, info.is_new_record)
         };
+
         assert_eq!(new_record(&higher), (1001, Some(700), true));
         assert_eq!(new_record(&lower), (1001, Some(600), false));
     }
@@ -1178,8 +1238,10 @@ mod tests {
 
         assert!(saved(&harness).best_scores.is_empty());
         assert_eq!(notifies.len(), 1);
+
         let (to, notify) = &notifies[0];
         assert_eq!(*to, Recipient::Players(vec![UID]));
+
         let players: Vec<_> = notify
             .settle_info_map
             .iter()
@@ -1208,7 +1270,9 @@ mod tests {
         assert_eq!((falls, infos), (1, 1));
     }
 
-    /// A section watcher of `kind` with `params`, each a pack row's shape; the ids are its index.
+    /// A section watcher of `kind` with `params`, each a pack row's shape.
+    ///
+    /// The ids are its index.
     fn section_watchers(harness: &mut Harness, rows: &[(WatcherTriggerType, [&str; 3])]) {
         let player = harness.player;
         for (index, (kind, params)) in rows.iter().enumerate() {
@@ -1218,9 +1282,11 @@ mod tests {
                 params: [a, b, c, "", ""].map(Box::from),
                 progress: 1,
             };
+
             let id = WatcherId::new(WatcherKind::Activity, FINISH_WATCHERS + index as u32);
             watcher::add(&mut harness.world, player, id, &config);
         }
+
         harness.settle();
     }
 
@@ -1229,6 +1295,7 @@ mod tests {
             .map(|index| {
                 let id = WatcherId::new(WatcherKind::Activity, FINISH_WATCHERS + index as u32);
                 let progress = watcher::progress(&harness.world, harness.player, id);
+
                 progress.is_some_and(|progress| progress.cur == 1)
             })
             .collect()
@@ -1302,8 +1369,10 @@ mod tests {
             dungeon_won(&mut harness.world, player, FLEUR_FAIR_TOKENS);
             harness.settle();
             let saved = saved(harness);
+
             (saved.token, saved.obtained_token)
         };
+
         let mut harness = Harness::open(FLEUR_FAIR);
         exec(&mut harness, FleurFairExec::OpenSection(1));
 
@@ -1348,6 +1417,7 @@ mod tests {
         let records = music.records.into_iter();
         let records =
             records.map(|(id, record)| (id, record.is_unlock, record.max_score, record.max_combo));
+
         records.collect()
     }
 
@@ -1377,6 +1447,7 @@ mod tests {
         let Some(MinigameDetail::MusicInfo(music)) = &music.detail else {
             panic!("no music detail");
         };
+
         let unlocked = music
             .music_record_map
             .iter()
@@ -1389,9 +1460,11 @@ mod tests {
     fn a_login_opens_the_records_of_a_music_minigame_opened_without_them() {
         let mut harness = Harness::open(FLEUR_FAIR);
         exec(&mut harness, FleurFairExec::OpenMinigame(MUSIC_MINIGAME));
+
         let opened = records(&harness);
         let mut older = saved(&harness);
         older.musics.clear();
+
         let (world, player) = (&mut harness.world, harness.player);
         write_detail(world, player, ActivityId(FLEUR_FAIR), &older);
 
@@ -1418,8 +1491,9 @@ mod tests {
         assert_eq!(answer(&low), (0, 1, true, false));
         assert_eq!(answer(&passed), (0, 1, true, true));
         assert_eq!(answer(&lower), (0, 1, false, false));
+
         let level_one = records(&harness)[1];
-        // Official keeps the larger of the best score and the combo.
+        // The larger of the best score and the combo is kept.
         assert_eq!(level_one, (1, true, 120, 400));
         assert!(records(&harness)[2].1);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 3);
@@ -1444,7 +1518,9 @@ mod tests {
     fn a_music_settle_of_a_locked_level_a_closed_minigame_or_no_fleur_fair_is_refused() {
         let mut harness = Harness::open(FLEUR_FAIR);
         let not_open = music_settle(&mut harness, 1, 120, 0);
+
         exec(&mut harness, FleurFairExec::OpenMinigame(MUSIC_MINIGAME));
+
         let locked = music_settle(&mut harness, 2, 120, 0);
         let unknown = music_settle(&mut harness, 404, 120, 0);
         let mut closed = Harness::new();
@@ -1452,9 +1528,11 @@ mod tests {
 
         let not_open_code = Retcode::FLEUR_FAIR_MINIGAME_NOT_OPEN.0;
         assert_eq!(answer(&not_open), (not_open_code, 1, false, false));
+
         let locked_code = Retcode::FLEUR_FAIR_MUSIC_GAME_DIFFICULTY_NOT_UNLOCK.0;
         assert_eq!(answer(&locked), (locked_code, 2, false, false));
         assert_eq!(answer(&unknown), (Retcode::FAIL.0, 404, false, false));
+
         let close = Retcode::ACTIVITY_CLOSE.0;
         assert_eq!(answer(&no_fleur_fair), (close, 0, false, false));
         assert_eq!(records(&harness)[2], (2, false, 0, 0));
@@ -1469,6 +1547,7 @@ mod tests {
         }
 
         let point = |minigame| replay_point(&harness.world, harness.player, minigame);
+
         assert_eq!(not_open, Err(Retcode::FLEUR_FAIR_MINIGAME_NOT_OPEN));
         assert_eq!(point(1001), Ok(FLEUR_FAIR_REVIVE));
         assert_eq!(point(2001), Err(Retcode::FAIL));
@@ -1481,6 +1560,7 @@ mod tests {
         let closed = Harness::new();
         let mut harness = Harness::open(FLEUR_FAIR);
         exec(&mut harness, FleurFairExec::OpenMinigame(1001));
+
         let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
         let record = activities.records.get_mut(&ActivityId(FLEUR_FAIR)).unwrap();
         record.content_closed = true;
@@ -1501,6 +1581,7 @@ mod tests {
             params: ["1", "120", "", "", ""].map(Box::from),
             progress: 2,
         };
+
         let id = WatcherId::new(WatcherKind::BattlePass, MUSIC_WATCHER);
         watcher::add(&mut harness.world, player, id, &config);
         exec(&mut harness, FleurFairExec::OpenMinigame(MUSIC_MINIGAME));

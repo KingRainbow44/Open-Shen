@@ -47,7 +47,9 @@ pub struct ScriptCache {
 }
 
 impl ScriptCache {
-    /// Blocking: compiles every script, keyed by its path under `Scripts/`; no file I/O.
+    /// Blocking: compiles every script, keyed by its path under `Scripts/`.
+    ///
+    /// No file I/O.
     pub fn preload(sources: impl IntoIterator<Item = (String, Vec<u8>)>) -> Arc<Self> {
         Arc::new(Self::compile(sources))
     }
@@ -59,6 +61,7 @@ impl ScriptCache {
                 if source.starts_with(UTF8_BOM) {
                     source.drain(..UTF8_BOM.len());
                 }
+
                 (path, source)
             })
             .collect();
@@ -71,6 +74,7 @@ impl ScriptCache {
             }
             scripts.insert(path, entry);
         }
+
         Self {
             scripts,
             groups: Mutex::new(HashMap::new()),
@@ -84,9 +88,7 @@ impl ScriptCache {
         match self.scripts.get(path) {
             Some(Ok(script)) => Ok(script.clone()),
             Some(Err(failure)) => Err(failure.error(path)),
-            None => Err(LuaError::NotFound {
-                path: path.to_owned(),
-            }),
+            None => Err(LuaError::NotFound { path: path.to_owned() }),
         }
     }
 
@@ -99,19 +101,17 @@ impl ScriptCache {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = groups.get_mut(path)?;
         entry.last_used = now;
+
         Some(entry.group.clone())
     }
 
     pub fn set_group(&self, path: &str, group: Arc<GroupScript>) {
-        let entry = GroupEntry {
-            group,
-            last_used: Instant::now(),
-        };
+        let entry = GroupEntry { group, last_used: Instant::now() };
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         groups.insert(path.to_owned(), entry);
     }
 
-    /// Drops group structs no `Vm` holds and none fetched for `idle`; bytecode stays.
+    /// Drops group structs no `Vm` holds and none fetched for `idle`, keeping the bytecode.
     pub fn evict_idle(&self, idle: Duration, now: Instant) -> usize {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let before = groups.len();
@@ -119,10 +119,13 @@ impl ScriptCache {
             Arc::strong_count(&entry.group) > 1
                 || now.saturating_duration_since(entry.last_used) < idle
         });
+
         before - groups.len()
     }
 
-    /// Logs a script's failure once per path; memory failures depend on the `Vm`, so throttled.
+    /// Logs a script's failure once per path.
+    ///
+    /// Memory failures depend on the `Vm`, so throttled.
     pub(crate) fn report(&self, path: &str, failure: &LuaError) {
         if let LuaError::Memory { .. } = failure {
             let count = self.memory_failures.fetch_add(1, Ordering::Relaxed) + 1;
@@ -153,14 +156,8 @@ impl CompileFailure {
     fn error(&self, path: &str) -> LuaError {
         let path = path.to_owned();
         match self {
-            Self::Syntax(message) => LuaError::Syntax {
-                path,
-                message: message.clone(),
-            },
-            Self::Require(message) => LuaError::Runtime {
-                path,
-                message: message.clone(),
-            },
+            Self::Syntax(message) => LuaError::Syntax { path, message: message.clone() },
+            Self::Require(message) => LuaError::Runtime { path, message: message.clone() },
         }
     }
 }
@@ -183,8 +180,10 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
             let entry = compile_one(&lua, path, &sources[*path], sources);
             compiled.push(((*path).clone(), entry.map(Arc::new)));
         }
+
         compiled
     };
+
     thread::scope(|scope| {
         let mut handles = Vec::new();
         for _ in 1..workers {
@@ -199,6 +198,7 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
                 }
             }
         }
+
         let mut compiled = drain();
         for handle in handles {
             compiled.extend(
@@ -207,6 +207,7 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
                     .unwrap_or_else(|panic| panic::resume_unwind(panic)),
             );
         }
+
         compiled
     })
 }
@@ -236,6 +237,7 @@ fn compile_one(
             }
             other => CompileFailure::Syntax(other.to_string()),
         })?;
+
     Ok(CompiledScript {
         path: path.to_owned(),
         bytecode: function.dump(false).into_boxed_slice(),
@@ -321,9 +323,11 @@ mod tests {
             let LuaError::Syntax { path, message } = &error else {
                 panic!("{error}");
             };
+
             assert_eq!(path, "Gadget/broken.lua");
             assert!(message.contains(":1:"), "{message}");
         }
+
         assert!(matches!(
             cache.get("Gadget/absent.lua"),
             Err(LuaError::NotFound { .. })
@@ -356,6 +360,7 @@ mod tests {
         for _ in 0..3 {
             cache.report("Gadget/full.lua", &memory);
         }
+
         assert!(!cache.reported.lock().unwrap().contains("Gadget/full.lua"));
         assert_eq!(cache.memory_failures.load(Ordering::Relaxed), 3);
     }

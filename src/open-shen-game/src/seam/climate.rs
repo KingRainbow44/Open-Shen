@@ -1,4 +1,4 @@
-//! 039's climate meter onto 054's props, 042's team buffs and the area play notify.
+//! The climate meter's props, team buffs, area play notify and quest trigger.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::PlayerProp;
@@ -81,6 +81,7 @@ fn climate_changed(world: &mut World, event: &ClimateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(meter) = world.get::<ClimateMeter>(player).cloned() else {
         return;
     };
@@ -103,6 +104,7 @@ fn climate_changed(world: &mut World, event: &ClimateChanged) {
         PlayerProp::CurClimateAreaId,
         meter.area_id.into(),
     );
+
     let area_type = meter.area_type.into();
     set_prop(
         world,
@@ -114,11 +116,12 @@ fn climate_changed(world: &mut World, event: &ClimateChanged) {
     refresh_buffs(world, player, &meter);
 }
 
-/// Official `checkTransferPlayerOnTransClimateFull`: off to the area's best trans point.
+/// Sends the player to the area's best trans point once the meter is full.
 fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(pos) = world.get::<PlayerLocation>(player).map(|at| at.pos) else {
         return;
     };
@@ -130,10 +133,8 @@ fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
             event.area_id, event.scene_id.0
         );
     };
-    let dest = TransferDest::Point {
-        scene_id: event.scene_id,
-        point_id,
-    };
+
+    let dest = TransferDest::Point { scene_id: event.scene_id, point_id };
     if let Err(retcode) = begin_transfer(world, player, dest, event.reason) {
         warn!(
             "trans climate move of {} to point {} refused: {retcode:?}",
@@ -142,7 +143,9 @@ fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
     }
 }
 
-/// The area's trans points in file order; a point with no config is skipped, as official.
+/// The area's trans points in file order.
+///
+/// A point with no config is skipped.
 fn trans_candidates(
     world: &World,
     player: Entity,
@@ -178,7 +181,7 @@ fn trans_candidates(
     candidates
 }
 
-/// Official `onPostEnterSceneEvent`.
+/// Re-applies the climate buffs on entering a scene.
 fn climate_buffs_on_entered_scene(world: &mut World, event: &EnteredScene) {
     if !enabled(world) {
         return;
@@ -186,6 +189,7 @@ fn climate_buffs_on_entered_scene(world: &mut World, event: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(meter) = world.get::<ClimateMeter>(player).cloned() else {
         return;
     };
@@ -193,7 +197,7 @@ fn climate_buffs_on_entered_scene(world: &mut World, event: &EnteredScene) {
     refresh_buffs(world, player, &meter);
 }
 
-/// Official `refreshCurrentClimateServerBuffs`: drop the held deleted ones, add the missing ones.
+/// Drops the held buffs the meter deletes and adds the ones it lacks.
 fn refresh_buffs(world: &mut World, player: Entity, meter: &ClimateMeter) {
     let buffs = meter.server_buffs(rates(world));
 
@@ -202,6 +206,7 @@ fn refresh_buffs(world: &mut World, player: Entity, meter: &ClimateMeter) {
             del_team_buff_id(world, player, BuffId(id));
         }
     }
+
     for id in buffs.add {
         if holds(world, player, id) {
             continue;

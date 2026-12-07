@@ -46,10 +46,13 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
         activity_schedule_list,
         ..ActivityScheduleInfoNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
-/// Official `onGetActivityScheduleReq`, the login notify's list; neither drops a far begin yet.
+/// The schedule request's list, as in the login notify.
+///
+/// Neither drops a far begin yet.
 pub(crate) fn on_get_activity_schedule(
     world: &mut World,
     _: &HandlerCtx,
@@ -63,7 +66,9 @@ pub(crate) fn on_get_activity_schedule(
     }
 }
 
-/// Official `onGetActivityInfoReq`: opening records only; the client drops the ids left out.
+/// Opening records only.
+///
+/// The client drops the ids left out.
 pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq) {
     let now = world.resource::<WallClock>().now();
     let opening = |activity: &ActivityId| {
@@ -72,6 +77,7 @@ pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: Get
             .and_then(|activities| activities.get(*activity));
         record.is_some_and(|record| record.is_opening(now))
     };
+
     let ids = req.activity_id_list.into_iter().map(ActivityId);
     let opened: Vec<ActivityId> = ids.filter(opening).collect();
     let activity_info_list = opened
@@ -87,12 +93,13 @@ pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: Get
         disable_transfer_point_interaction_list: disabled_points,
         ..GetActivityInfoRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 
     ley_line::notify_reliquaries_after_info(world, ctx.player, &opened);
 }
 
-/// Official `onActivityTakeWatcherRewardReq`: a closed activity's reply carries no ids.
+/// A closed activity's reply carries no ids.
 pub(crate) fn on_take_watcher_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -117,7 +124,9 @@ pub(crate) fn on_take_watcher_reward(
     }
 }
 
-/// Official `onActivityTakeWatcherRewardBatchReq`: claims what it can; an empty list fails.
+/// Claims what it can.
+///
+/// An empty list fails.
 pub(crate) fn on_take_watcher_reward_batch(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -128,6 +137,7 @@ pub(crate) fn on_take_watcher_reward_batch(
         activity_id: req.activity_id,
         ..ActivityTakeWatcherRewardBatchRsp::default()
     };
+
     if open_record(world, ctx.player, activity).is_none() {
         rsp.retcode = Retcode::ACTIVITY_CLOSE.0;
         return rsp;
@@ -156,13 +166,9 @@ pub(crate) fn on_take_watcher_reward_batch(
     rsp
 }
 
-/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+/// Other items as given, then materials summed by ascending id.
 fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
-    let param = |item_id, count| ItemParam {
-        item_id,
-        count,
-        ..ItemParam::default()
-    };
+    let param = |item_id, count| ItemParam { item_id, count, ..ItemParam::default() };
     let mut params = Vec::new();
     let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
     for line in items {
@@ -173,6 +179,7 @@ fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
             params.push(param(line.item.0, line.count));
         }
     }
+
     for (item, count) in materials {
         params.push(param(item, count));
     }
@@ -196,7 +203,7 @@ pub(crate) fn on_take_score_reward(
     }
 }
 
-/// Official `onActivityTakeAllScoreRewardReq`: answers every row taken so far, not only this claim.
+/// Answers every row taken so far, not only this claim.
 pub(crate) fn on_take_all_score_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -223,7 +230,7 @@ pub(crate) fn on_take_all_score_reward(
     }
 }
 
-/// Official `setBannerCleared`.
+/// Marks an activity's banner cleared, refusing a closed activity or a banner already cleared.
 pub(crate) fn on_banner_clear(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -248,7 +255,7 @@ pub(crate) fn on_banner_clear(
     }
 }
 
-/// Official `onActivitySelectAvatarCardReq`: only an open activity's answer echoes the pick.
+/// Only an open activity's answer echoes the pick.
 pub(crate) fn on_select_avatar_card(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -272,7 +279,7 @@ pub(crate) fn on_select_avatar_card(
     }
 }
 
-/// Official `onActivityPlayOpenAnimNotify`: the client played the opening animation.
+/// The client played the opening animation.
 pub(crate) fn on_play_open_anim(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -290,6 +297,7 @@ fn open_record(
 ) -> Option<&mut ActivityRecord> {
     let now = world.resource::<WallClock>().now();
     let activities = world.get_mut::<Activities>(player)?.into_inner();
+
     activities
         .records
         .get_mut(&activity)
@@ -357,11 +365,13 @@ mod tests {
         let mut before = Harness::new();
         let end = UnixMillis(NOW.0 + 3_600_000);
         before.apply_next(vec![entry(1, BANNER, BEGIN, end)]);
+
         let mut harness = Harness::restored(&before.extract());
         harness
             .world
             .resource_mut::<WallClock>()
             .set(UnixMillis(end.0 + 1));
+
         let req = GetActivityInfoReq {
             activity_id_list: vec![BANNER],
             ..GetActivityInfoReq::default()
@@ -402,6 +412,7 @@ mod tests {
             watcher_id: WATCHER,
             ..ActivityTakeWatcherRewardReq::default()
         };
+
         let batch = ActivityTakeWatcherRewardBatchReq {
             activity_id: BANNER,
             watcher_id_list: vec![MIXED_WATCHER],
@@ -436,11 +447,13 @@ mod tests {
             watcher_id: WATCHER,
             ..ActivityTakeWatcherRewardReq::default()
         };
+
         let batch = ActivityTakeWatcherRewardBatchReq {
             activity_id: BANNER,
             watcher_id_list: vec![WATCHER],
             ..ActivityTakeWatcherRewardBatchReq::default()
         };
+
         let score = ActivityTakeScoreRewardReq {
             activity_id: BANNER,
             reward_config_id: SCORE_100,
@@ -466,6 +479,7 @@ mod tests {
             watcher_id_list: vec![OTHER_WATCHER],
             ..ActivityTakeWatcherRewardBatchReq::default()
         };
+
         let empty = ActivityTakeWatcherRewardBatchReq {
             activity_id: BANNER,
             ..ActivityTakeWatcherRewardBatchReq::default()
@@ -486,11 +500,13 @@ mod tests {
             watcher_id: OTHER_WATCHER,
             ..ActivityTakeWatcherRewardReq::default()
         };
+
         let unfinished = ActivityTakeWatcherRewardReq {
             activity_id: BANNER,
             watcher_id: WATCHER,
             ..ActivityTakeWatcherRewardReq::default()
         };
+
         let batch = ActivityTakeWatcherRewardBatchReq {
             activity_id: OTHER,
             watcher_id_list: vec![OTHER_WATCHER],
@@ -548,10 +564,12 @@ mod tests {
             activity_id_list: vec![BANNER],
             ..GetActivityInfoReq::default()
         };
+
         let played = ActivityPlayOpenAnimNotify {
             activity_id: BANNER,
             ..ActivityPlayOpenAnimNotify::default()
         };
+
         let cleared = ActivityBannerClearReq {
             activity_id: BANNER,
             ..ActivityBannerClearReq::default()
@@ -567,6 +585,7 @@ mod tests {
             let info = &rsp.activity_info_list[0];
             (info.is_play_open_anim, info.is_banner_cleared)
         };
+
         assert_eq!(flags(&before), (false, false));
         assert_eq!(flags(&after), (true, true));
     }
@@ -578,6 +597,7 @@ mod tests {
         set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
         add_score(world, player, ActivityId(BANNER), 250);
         take_score_reward(world, player, ActivityId(BANNER), SCORE_200).unwrap();
+
         let req = ActivityTakeAllScoreRewardReq {
             activity_id: BANNER,
             ..ActivityTakeAllScoreRewardReq::default()
@@ -597,6 +617,7 @@ mod tests {
         set_score_limit(world, player, ActivityId(BANNER), SCORE_LIMIT_300);
         add_score(world, player, ActivityId(BANNER), 150);
         take_score_reward(world, player, ActivityId(BANNER), SCORE_100).unwrap();
+
         let gems = harness.count(GEM);
         let req = ActivityTakeAllScoreRewardReq {
             activity_id: BANNER,
@@ -617,6 +638,7 @@ mod tests {
             activity_id: BANNER,
             ..ActivityTakeAllScoreRewardReq::default()
         };
+
         let rowless = ActivityTakeAllScoreRewardReq {
             activity_id: OTHER,
             ..ActivityTakeAllScoreRewardReq::default()

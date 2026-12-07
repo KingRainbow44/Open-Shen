@@ -4,7 +4,9 @@ use std::sync::Arc;
 use super::SchemaVersion;
 use crate::prelude::*;
 
-/// One root's parts, keyed by tag string; 015 maps it to `PlayerData` and back.
+/// One root's parts, keyed by tag string.
+///
+/// Mapped to `PlayerData` and back.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SaveEnvelope {
     pub components: BTreeMap<String, StoredBlob>,

@@ -4,11 +4,13 @@ use tracing::{error, warn};
 
 use crate::item::ItemStacks;
 
-/// The last sequence handed out; the next guid takes the one after it.
+/// The last sequence handed out. The next guid takes last + 1.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(pub(crate) u32);
 
-/// `(uid << 32) | seq` from seq 1, the official `genGuid`; `None` once every seq is used.
+/// `(uid << 32) | seq` from seq 1.
+///
+/// `None` once every seq is used.
 pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
     let uid = world
         .get::<PlayerUid>(player)
@@ -20,7 +22,9 @@ pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
         error!("player {uid} ran out of guids");
         return None;
     };
+
     seq.0 = next;
+
     Some(Guid::new(uid, next))
 }
 
@@ -29,6 +33,7 @@ pub(crate) fn raise_past_objects(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let objects = world
         .get::<Children>(player)
         .into_iter()
@@ -48,6 +53,7 @@ pub(crate) fn raise_past_objects(world: &mut World, player: Entity) {
     let Some(highest) = highest else {
         return;
     };
+
     let mut entity = world.entity_mut(player);
     let mut seq = entity.entry::<GuidSeq>().or_default().into_mut();
     if seq.0 < highest {
@@ -84,10 +90,7 @@ mod tests {
         let uid = Uid(10001);
         let player = spawn_player(&mut world, uid).unwrap();
         let mut stacks = ItemStacks::default();
-        let stack = Stack {
-            guid: Guid::new(uid, 9),
-            count: 1,
-        };
+        let stack = Stack { guid: Guid::new(uid, 9), count: 1 };
         stacks.set(ItemId(202), stack);
         world.entity_mut(player).insert((GuidSeq(3), stacks));
 

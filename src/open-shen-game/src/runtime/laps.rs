@@ -21,7 +21,7 @@ impl Laps {
         }
     }
 
-    /// Closes `phase` at now; it took the time since the previous lap.
+    /// Closes `phase` at now, which took the time since the previous lap.
     pub(crate) fn lap(&mut self, phase: &'static str) {
         let now = Instant::now();
         self.laps.push((phase, now - self.last));
@@ -47,7 +47,7 @@ impl fmt::Display for Laps {
     }
 }
 
-/// This thread's major page faults so far, each a page read back from swap; `None` off Linux.
+/// This thread's major page faults so far, each a page read back from swap, or `None` off Linux.
 #[cfg(target_os = "linux")]
 pub(crate) fn major_faults() -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
@@ -59,6 +59,7 @@ pub(crate) fn major_faults() -> Option<u64> {
 
     // SAFETY: a zero status means `getrusage` filled `usage`.
     let usage = unsafe { usage.assume_init() };
+
     u64::try_from(usage.ru_majflt).ok()
 }
 

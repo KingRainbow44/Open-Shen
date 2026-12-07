@@ -10,7 +10,9 @@ use tracing::debug;
 use crate::monster::Monster;
 use crate::monster::death::hated_by;
 
-/// Official `tryAddWatcherProgress(watcher_id, 1)`; the seam hands it to player-watcher.
+/// Adds one step to a watcher.
+///
+/// The seam hands it to player-watcher.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WatcherProgressAdded {
     pub uid: Uid,
@@ -19,7 +21,7 @@ pub struct WatcherProgressAdded {
 
 impl Event for WatcherProgressAdded {}
 
-/// Official `AbilityServerFinishWatcherMixin::onKill`; despite the name it adds one step.
+/// Finishes the watcher on a kill, though despite the name it adds one step.
 pub(crate) fn finish_watcher_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -30,6 +32,7 @@ pub(crate) fn finish_watcher_on_kill(
     let MixinParams::FinishWatcher(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let monster = ctx.entity;
     if world.get::<Monster>(monster).is_none() || died.kill_self_type == KillSelfType::Disappear {
         return Ok(());
@@ -48,7 +51,9 @@ pub(crate) fn finish_watcher_on_kill(
     Ok(())
 }
 
-/// Official fills only the attack tag of the `AttackResult` the predicates read.
+/// Whether the killer passes the predicates.
+///
+/// Only the attack tag of the `AttackResult` is filled.
 fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &CreatureDied) -> bool {
     let attack = AttackConfig {
         attack_tag: died.attack_tag.clone().unwrap_or_default(),
@@ -74,6 +79,7 @@ fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &Creat
         hit: Some(&hit),
         heal_tag: None,
     };
+
     run_predicates(world, &predicate_ctx, &mixin.predicates)
 }
 
@@ -114,15 +120,9 @@ mod tests {
             kind: MixinKind::ServerFinishWatcher,
             type_name: ConfigTypeName("ServerFinishWatcherMixin".into()),
             predicates,
-            params: MixinParams::FinishWatcher(FinishWatcherParams {
-                watcher_id: WATCHER,
-            }),
+            params: MixinParams::FinishWatcher(FinishWatcherParams { watcher_id: WATCHER }),
         });
-        let site = LocalId::AbilityMixin {
-            mixin: 0,
-            config: 0,
-            action: 0,
-        };
+        let site = LocalId::AbilityMixin { mixin: 0, config: 0, action: 0 };
         let config = ConfigAbility {
             name: "Test_FinishWatcher".to_owned(),
             hash: ON_KILL,
@@ -131,6 +131,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: [(site, mixin)].into_iter().collect(),
         };
+
         AbilityTables {
             configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
             ..AbilityTables::default()
@@ -181,21 +182,18 @@ mod tests {
     fn added(harness: &mut Harness, died: &CreatureDied) -> Vec<WatcherProgressAdded> {
         on_creature_died(&mut harness.world, died);
         harness.settle();
+
         harness.events::<WatcherProgressAdded>()
     }
 
     fn step(uid: Uid) -> WatcherProgressAdded {
-        WatcherProgressAdded {
-            uid,
-            watcher_id: WATCHER,
-        }
+        WatcherProgressAdded { uid, watcher_id: WATCHER }
     }
 
     #[test]
     fn a_killed_monster_steps_the_watcher_of_the_killer_and_each_engaged_player() {
         let (mut harness, scene, monster) = fixture(Vec::new());
         let died = died(scene, monster, "Normal", KillSelfType::None);
-
         let added = added(&mut harness, &died);
 
         assert_eq!(added, [step(OWNER), step(GUEST)]);
@@ -216,6 +214,7 @@ mod tests {
             target: ActionTarget::Target,
             params: PredicateParams::Names(vec![SELF_DAMAGE.to_owned()]),
         };
+
         let (mut harness, scene, monster) = fixture(vec![tags.clone()]);
         let missed = died(scene, monster, "Normal", KillSelfType::None);
         assert!(added(&mut harness, &missed).is_empty());

@@ -23,7 +23,9 @@ fn choice(world: &World, uid: Uid, level_id: u32) -> Option<u32> {
     chosen_skill(world, player, level_id)
 }
 
-/// Official `onCoinCollectChooseSkillReq`; the 7.2 client has no command id for it.
+/// Records the player's skill choice for a level.
+///
+/// The 7.2 client has no command id for it.
 fn choose_coin_collect_skill(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -45,6 +47,7 @@ fn choose_coin_collect_skill(
         level_id: req.level_id,
         skill_no: req.choose_skill_no,
     };
+
     let chosen = choose_skill(world, ctx.player, choice);
     if let Err(retcode) = chosen {
         debug!("{} cannot choose {choice:?}: {retcode:?}", ctx.uid);
@@ -58,11 +61,12 @@ fn choose_coin_collect_skill(
     }
 }
 
-/// Official `getCurScene`, then `isPlayerInStartedGallery<CoinCollectGallery>`.
+/// Playing when a running coin collect gallery of the scene holds the player.
 fn place_of(world: &World, ctx: &HandlerCtx) -> CoinCollectPlace {
     let Some(presence) = world.get::<ScenePresence>(ctx.player) else {
         return CoinCollectPlace::NotInScene;
     };
+
     let galleries = world.get::<SceneGalleries>(presence.scene);
     let galleries = galleries.into_iter().flat_map(|held| held.0.values());
     let playing = galleries.filter_map(|gallery| world.get::<Gallery>(*gallery));

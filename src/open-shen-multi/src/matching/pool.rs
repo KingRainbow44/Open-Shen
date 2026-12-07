@@ -37,13 +37,13 @@ pub(crate) enum MatchEffect {
         param: u32,
         ai_seat: bool,
     },
-    /// `agreed` just agreed; `Uid(0)` is the AI seat, as officially.
+    /// `agreed` just agreed. `Uid(0)` is the AI seat.
     Agreed {
         team: TeamId,
         uids: Vec<Uid>,
         agreed: Vec<Uid>,
     },
-    /// `uids` did not agree and are out; `requeued` wait again.
+    /// `uids` did not agree and are out. `requeued` wait again.
     Dismissed {
         team: TeamId,
         uids: Vec<Uid>,
@@ -91,14 +91,17 @@ pub(crate) enum MatchError {
     NotHosting(Uid),
 }
 
-/// Official `processMatchUnitWithoutTeam` stops collecting at this many waiting units.
+/// A placement pass stops collecting at this many waiting units.
 const MAX_WAITING_PER_PASS: usize = 2000;
-/// Official `selectSuitableMatchTeam` draws this many candidate hosts.
+/// A guest draws this many candidate hosts.
 const CANDIDATE_SAMPLE: usize = 20;
-/// The AI seat's uid in `Agreed`, as official `aiConfirm` sends it.
+/// The AI seat's uid in `Agreed`.
 const AI_SEAT: Uid = Uid(0);
+const GCG_UNIT_PLAYERS: u8 = 1;
+/// How long the AI seat takes to agree, drawn per team.
+const AI_AGREE_SECS: std::ops::RangeInclusive<u64> = 1..=3;
 
-/// Official `MatchCostTimeInfo`: the last 100 waits, guessed at 30 min below 50 samples.
+/// The last 100 waits, guessed at 30 min below 50 samples.
 #[derive(Debug, Default)]
 struct Waits {
     samples: VecDeque<Duration>,
@@ -142,7 +145,7 @@ struct AiSeat {
     agreed: bool,
 }
 
-/// One official match pool: host and guest placement, or team confirmation.
+/// One match pool: host and guest placement, or team confirmation.
 #[derive(Debug)]
 pub(crate) struct Pool {
     kind: MatchKind,
@@ -192,6 +195,7 @@ impl Pool {
         if let Some(queued) = unit.players.iter().find(|player| self.holds(player.uid)) {
             return Err(MatchError::AlreadyQueued(queued.uid));
         }
+
         let cap = self.unit_cap();
         if unit.players.len() > usize::from(cap) {
             return Err(MatchError::TooManyPlayers(unit.players.len(), cap));
@@ -255,6 +259,7 @@ impl Pool {
         let Some(unit) = self.units.get_mut(&MatchUnitId(host)) else {
             return Err(MatchError::NoSuchUnit(host));
         };
+
         if unit.identity != Identity::Host {
             return Err(MatchError::NotHosting(host));
         }
@@ -313,9 +318,10 @@ impl Pool {
         Ok(())
     }
 
-    /// Expiries first, then placement, as one official `dealMatch` pass.
+    /// Expiries first, then placement.
     pub(crate) fn tick(&mut self, now: Instant, rng: &mut impl Rng) -> Vec<MatchEffect> {
         let mut effects = Vec::new();
+
         if self.kind.forms_teams() {
             self.expire_waiting(now, &mut effects);
             self.refresh_teams(now, &mut effects);
@@ -328,10 +334,10 @@ impl Pool {
         effects
     }
 
-    /// A card game unit is one player, as official `GCGMatchUnit::initMaxPlayers`.
+    /// A card game unit is one player.
     fn unit_cap(&self) -> u8 {
         match self.kind {
-            MatchKind::Gcg(_) => 1,
+            MatchKind::Gcg(_) => GCG_UNIT_PLAYERS,
             _ => self.rules.max_players,
         }
     }
@@ -345,10 +351,8 @@ impl Pool {
         if let Identity::Guest(host) = unit.identity {
             self.withdraw_offer(host, id);
         }
-        effects.push(MatchEffect::Removed {
-            uids: vec![id.0],
-            reason,
-        });
+
+        effects.push(MatchEffect::Removed { uids: vec![id.0], reason });
     }
 
     fn withdraw_offer(&mut self, host: MatchUnitId, guest: MatchUnitId) {
@@ -359,6 +363,7 @@ impl Pool {
 
     fn expire_hosts_and_guests(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let ids: Vec<MatchUnitId> = self.units.keys().copied().collect();
+
         for id in ids {
             let Some(unit) = self.units.get_mut(&id) else {
                 continue;
@@ -368,6 +373,7 @@ impl Pool {
                 self.drop_unit(id, RemoveReason::Failed, effects);
                 continue;
             }
+
             match unit.identity {
                 Identity::None => {}
                 Identity::Host => {
@@ -377,6 +383,7 @@ impl Pool {
                     let full = unit.players.len() >= usize::from(self.rules.max_players);
                     let waited = now > unit.begin + self.rules.host_timeout;
                     let no_slots = unit.slots.is_empty();
+
                     if alone && full {
                         self.drop_unit(id, RemoveReason::Finished, effects);
                     } else if alone && waited && no_slots {
@@ -388,6 +395,7 @@ impl Pool {
                     if now <= offered + self.rules.guest_confirm {
                         continue;
                     }
+
                     if unit.rematches > self.rules.rematch_limit {
                         self.drop_unit(id, RemoveReason::Failed, effects);
                         continue;
@@ -460,7 +468,7 @@ impl Pool {
         });
     }
 
-    /// Official `selectSuitableMatchTeam` then `computeBestMatchTeam`; `None` hosts alone.
+    /// The best fitting host among a sample of hosts, or `None` to host alone.
     fn best_host(
         &self,
         guest: MatchUnitId,
@@ -510,7 +518,7 @@ impl Pool {
         Some(host.id)
     }
 
-    /// World level, room and blacklists both ways, as official `selectSuitableMatchTeam`.
+    /// World level, room and blacklists both ways.
     fn fits(&self, guest: &MatchUnit, host: &MatchUnit) -> bool {
         if host.host().world_level > guest.host().world_level
             || host.possible_players() >= usize::from(self.rules.max_players)
@@ -582,9 +590,7 @@ impl Pool {
                 .expect("confirmed units are in the pool");
             unit.rematch(now);
             self.withdraw_offer(host, guest);
-            effects.push(MatchEffect::Requeued {
-                uids: vec![guest.0],
-            });
+            effects.push(MatchEffect::Requeued { uids: vec![guest.0] });
             return;
         }
 
@@ -592,17 +598,11 @@ impl Pool {
             .units
             .remove(&guest)
             .expect("confirmed units are in the pool");
-        let slot = Slot {
-            since: now,
-            level: unit.host().level,
-        };
+        let slot = Slot { since: now, level: unit.host().level };
         let team = self.units.get_mut(&host).expect("checked above");
         team.offered.remove(&guest);
         team.slots.insert(guest.0, slot);
-        effects.push(MatchEffect::GuestAgreed {
-            guest: guest.0,
-            host: host.0,
-        });
+        effects.push(MatchEffect::GuestAgreed { guest: guest.0, host: host.0 });
     }
 
     fn team_of(&self, id: MatchUnitId) -> Option<TeamId> {
@@ -634,11 +634,7 @@ impl Pool {
             return;
         }
 
-        effects.push(MatchEffect::Agreed {
-            team,
-            uids,
-            agreed: vec![id.0],
-        });
+        effects.push(MatchEffect::Agreed { team, uids, agreed: vec![id.0] });
         self.form_if_agreed(team, effects);
     }
 
@@ -658,6 +654,7 @@ impl Pool {
         for id in &formed.members {
             self.units.remove(id);
         }
+
         effects.push(MatchEffect::TeamFormed {
             team,
             kind: self.kind,
@@ -687,7 +684,9 @@ impl Pool {
         });
     }
 
-    /// Official `isMatchTimeout` and sync check; `updateMatchTeam` skips a confirming team.
+    /// A waiting unit fails on a missed sync or times out.
+    ///
+    /// A confirming team is skipped.
     fn expire_waiting(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let expired: Vec<(MatchUnitId, RemoveReason)> = self
             .units
@@ -708,9 +707,12 @@ impl Pool {
         }
     }
 
-    /// The AI seat agrees once its delay passed; a deadline drops whoever did not agree.
+    /// The AI seat agrees once its delay passed.
+    ///
+    /// A deadline drops whoever did not agree.
     fn refresh_teams(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let teams: Vec<TeamId> = self.teams.keys().copied().collect();
+
         for team in teams {
             let uids = self.member_uids(team);
             let confirming = self.teams.get_mut(&team).expect("listed above");
@@ -719,11 +721,7 @@ impl Pool {
                 && now >= seat.agrees_at
             {
                 seat.agreed = true;
-                effects.push(MatchEffect::Agreed {
-                    team,
-                    uids,
-                    agreed: vec![AI_SEAT],
-                });
+                effects.push(MatchEffect::Agreed { team, uids, agreed: vec![AI_SEAT] });
                 self.form_if_agreed(team, effects);
                 continue;
             }
@@ -731,6 +729,7 @@ impl Pool {
             if now <= confirming.deadline {
                 continue;
             }
+
             let late: Vec<MatchUnitId> = confirming
                 .members
                 .iter()
@@ -741,7 +740,9 @@ impl Pool {
         }
     }
 
-    /// Official `processSingleMatchUnit` in uid order; leftovers confirm from the minimum.
+    /// Fills teams in uid order.
+    ///
+    /// Leftovers confirm from the minimum size.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -753,12 +754,14 @@ impl Pool {
             .collect();
 
         let mut forming: Vec<Forming> = Vec::new();
+
         for id in waiting {
             let unit = &self.units[&id];
             let count = unit.players.len();
             if count > size {
                 continue;
             }
+
             let index = match join_forming(&mut forming, id, count, &unit.params, size) {
                 Some(index) => index,
                 None => {
@@ -770,6 +773,7 @@ impl Pool {
                     forming.len() - 1
                 }
             };
+
             if forming[index].players == size {
                 let team = forming.remove(index);
                 self.open_forming(team, now, rng, effects);
@@ -777,6 +781,7 @@ impl Pool {
         }
 
         let min = usize::from(self.rules.min_players);
+
         for team in forming {
             if team.players >= min {
                 self.open_forming(team, now, rng, effects);
@@ -815,11 +820,8 @@ impl Pool {
             return;
         }
 
-        let delay = Duration::from_secs(rng.random_range(1..=3));
-        let seat = AiSeat {
-            agrees_at: now + delay,
-            agreed: false,
-        };
+        let delay = Duration::from_secs(rng.random_range(AI_AGREE_SECS));
+        let seat = AiSeat { agrees_at: now + delay, agreed: false };
         self.open_confirm(vec![alone], 0, Some(seat), now, effects);
     }
 
@@ -845,12 +847,7 @@ impl Pool {
             ai_seat: ai.is_some(),
         });
 
-        let confirming = Team {
-            members,
-            deadline,
-            agreed: BTreeSet::new(),
-            ai,
-        };
+        let confirming = Team { members, deadline, agreed: BTreeSet::new(), ai };
         self.teams.insert(team, confirming);
     }
 }
@@ -862,7 +859,7 @@ struct Forming {
     params: BTreeSet<u32>,
 }
 
-/// Official `joinCandidateTeam`: the unit joins the first team with room sharing a param.
+/// The unit joins the first team with room sharing a param.
 fn join_forming(
     forming: &mut [Forming],
     id: MatchUnitId,
@@ -874,9 +871,11 @@ fn join_forming(
         if team.players + count > size {
             continue;
         }
+
         let Some(shared) = shared_params(&team.params, params) else {
             continue;
         };
+
         team.members.push(id);
         team.players += count;
         team.params = shared;
@@ -886,7 +885,7 @@ fn join_forming(
     None
 }
 
-/// Official `GeneralMatchTeam::addMatchUnit`: a team with params keeps only units sharing one.
+/// A team with params keeps only units sharing one.
 fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<u32>> {
     let shared: BTreeSet<u32> = team.intersection(unit).copied().collect();
     if !team.is_empty() && shared.is_empty() {
@@ -896,13 +895,13 @@ fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<
     Some(shared)
 }
 
-/// Official `GeneralMatchTeam::onMatchSucc`'s random pick; 0 without params.
+/// A random pick among the params. 0 without any.
 fn draw_param(params: BTreeSet<u32>, rng: &mut impl Rng) -> u32 {
     let params: Vec<u32> = params.into_iter().collect();
     params.choose(rng).copied().unwrap_or(0)
 }
 
-/// A host's team as `DungeonMatchPool::computeBestMatchTeam` compares it.
+/// A host's team as the dungeon pool compares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TeamView {
     wait_secs: u64,
@@ -918,7 +917,7 @@ struct NewRuleContext {
     guest_is_old: bool,
 }
 
-/// `lhs` ranks strictly before `rhs`, the official lambda ported as written.
+/// `lhs` ranks strictly before `rhs` in the new player rule's order.
 fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> bool {
     let boundary = context.time_boundary_secs;
     let last = context.max_players - 1;
@@ -943,6 +942,7 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     if lhs_waited != rhs_waited {
         return lhs_waited;
     }
+
     if lhs_waited {
         return final_compare();
     }
@@ -951,6 +951,7 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     if lhs_room != rhs_room {
         return lhs_room;
     }
+
     if lhs_room || lhs.old_players == rhs.old_players {
         return final_compare();
     }
@@ -958,9 +959,10 @@ fn new_rule_before(lhs: TeamView, rhs: TeamView, context: NewRuleContext) -> boo
     by_old_players()
 }
 
-/// Official `MatchPoolBase::computeBestMatchTeam`: highest world level, then fewest players.
+/// Highest world level, then fewest players.
 fn best_by_world_level(hosts: &[&MatchUnit]) -> Option<MatchUnitId> {
     let mut best: Option<&MatchUnit> = None;
+
     for &host in hosts {
         let before = best.is_none_or(|leader| {
             let (level, leading) = (host.host().world_level, leader.host().world_level);
@@ -1050,11 +1052,9 @@ mod tests {
 
     fn offered_host(effects: &[MatchEffect], guest: u32) -> Option<Uid> {
         effects.iter().find_map(|effect| match effect {
-            MatchEffect::GuestOffered {
-                guest: offered,
-                host,
-                ..
-            } if *offered == Uid(guest) => Some(*host),
+            MatchEffect::GuestOffered { guest: offered, host, .. } if *offered == Uid(guest) => {
+                Some(*host)
+            }
             _ => None,
         })
     }
@@ -1066,10 +1066,7 @@ mod tests {
 
         let started = pool.add(solo(DUNGEON, player(1, 4), now), now).unwrap();
         let estimate = Duration::from_secs(1800);
-        let expected = MatchEffect::Started {
-            uids: vec![Uid(1)],
-            estimate,
-        };
+        let expected = MatchEffect::Started { uids: vec![Uid(1)], estimate };
         assert_eq!(started, [expected]);
         let again = MatchUnit::new(DUNGEON, player(2, 4), vec![player(1, 4)], false, now);
         assert_eq!(pool.add(again, now), Err(MatchError::AlreadyQueued(Uid(1))));
@@ -1108,11 +1105,7 @@ mod tests {
         let effects = pool.tick(now, &mut rng());
         assert_eq!(offered_host(&effects, 9), Some(Uid(2)));
         let deadline = now + Duration::from_secs(30);
-        let offered = MatchEffect::GuestOffered {
-            guest: Uid(9),
-            host: Uid(2),
-            deadline,
-        };
+        let offered = MatchEffect::GuestOffered { guest: Uid(9), host: Uid(2), deadline };
         assert!(effects.contains(&offered));
         assert_eq!(identity(&pool, 9), Identity::Guest(MatchUnitId(Uid(2))));
     }
@@ -1189,10 +1182,7 @@ mod tests {
         pool.tick(now, &mut rng());
 
         let agreed = pool.confirm(Uid(9), true, now).unwrap();
-        let expected = MatchEffect::GuestAgreed {
-            guest: Uid(9),
-            host: Uid(1),
-        };
+        let expected = MatchEffect::GuestAgreed { guest: Uid(9), host: Uid(1) };
         assert_eq!(agreed, [expected]);
         assert!(!pool.has_unit(Uid(9)));
         let host = &pool.units[&MatchUnitId(Uid(1))];
@@ -1214,10 +1204,7 @@ mod tests {
         pool.tick(now, &mut rng());
 
         let refused = pool.confirm(Uid(9), false, now).unwrap();
-        let expected = MatchEffect::Removed {
-            uids: vec![Uid(9)],
-            reason: RemoveReason::Refused,
-        };
+        let expected = MatchEffect::Removed { uids: vec![Uid(9)], reason: RemoveReason::Refused };
         assert_eq!(refused, [expected]);
         assert!(!pool.has_unit(Uid(9)));
         pool.add(solo(DUNGEON, player(8, 5), now), now).unwrap();
@@ -1285,10 +1272,7 @@ mod tests {
         now += Duration::from_secs(31);
         sync_all(&mut pool, now);
         let effects = pool.tick(now, &mut rng());
-        let failed = MatchEffect::Removed {
-            uids: vec![Uid(9)],
-            reason: RemoveReason::Failed,
-        };
+        let failed = MatchEffect::Removed { uids: vec![Uid(9)], reason: RemoveReason::Failed };
         assert_eq!(effects, [failed]);
         assert!(pool.units[&MatchUnitId(Uid(1))].offered.is_empty());
     }
@@ -1333,10 +1317,7 @@ mod tests {
         pool.confirm(Uid(9), true, now).unwrap();
         pool.member(Uid(1), Uid(9), true).unwrap();
 
-        let finished = MatchEffect::Removed {
-            uids: vec![Uid(1)],
-            reason: RemoveReason::Finished,
-        };
+        let finished = MatchEffect::Removed { uids: vec![Uid(1)], reason: RemoveReason::Finished };
         assert_eq!(pool.tick(now, &mut rng()), [finished]);
         assert!(!pool.has_unit(Uid(1)));
     }
@@ -1370,10 +1351,7 @@ mod tests {
         assert!(pool.tick(hour, &mut rng()).is_empty());
         let past = hour + Duration::from_secs(1);
         sync_all(&mut pool, past);
-        let timeout = MatchEffect::Removed {
-            uids: vec![Uid(1)],
-            reason: RemoveReason::Timeout,
-        };
+        let timeout = MatchEffect::Removed { uids: vec![Uid(1)], reason: RemoveReason::Timeout };
         assert_eq!(pool.tick(past, &mut rng()), [timeout]);
     }
 
@@ -1408,10 +1386,7 @@ mod tests {
             pool.tick(now + Duration::from_secs(30), &mut rng())
                 .is_empty()
         );
-        let failed = MatchEffect::Removed {
-            uids: vec![Uid(1)],
-            reason: RemoveReason::Failed,
-        };
+        let failed = MatchEffect::Removed { uids: vec![Uid(1)], reason: RemoveReason::Failed };
         assert_eq!(
             pool.tick(now + Duration::from_secs(31), &mut rng()),
             [failed]
@@ -1441,25 +1416,17 @@ mod tests {
     }
 
     fn view(wait_secs: u64, possible: usize, old_players: usize) -> TeamView {
-        TeamView {
-            wait_secs,
-            possible,
-            old_players,
-        }
+        TeamView { wait_secs, possible, old_players }
     }
 
-    /// Golden cases read off `DungeonMatchPool::computeBestMatchTeam`'s lambdas in hk4e-sources.
     #[test]
-    fn the_new_player_comparator_matches_the_official_lambdas() {
+    fn the_new_player_comparator_orders_the_golden_cases() {
         let new_guest = NewRuleContext {
             max_players: 4,
             time_boundary_secs: 5,
             guest_is_old: false,
         };
-        let old_guest = NewRuleContext {
-            guest_is_old: true,
-            ..new_guest
-        };
+        let old_guest = NewRuleContext { guest_is_old: true, ..new_guest };
         let cases = [
             (view(5, 3, 0), view(4, 1, 2), new_guest, true),
             (view(4, 1, 2), view(5, 3, 0), new_guest, false),
@@ -1490,10 +1457,7 @@ mod tests {
     }
 
     fn leveled(uid: u32, level: u32) -> MatchPlayer {
-        MatchPlayer {
-            level,
-            ..player(uid, 5)
-        }
+        MatchPlayer { level, ..player(uid, 5) }
     }
 
     #[test]
@@ -1560,12 +1524,9 @@ mod tests {
 
     fn team_of(effects: &[MatchEffect]) -> Option<(TeamId, Vec<MatchPlayer>, Instant)> {
         effects.iter().find_map(|effect| match effect {
-            MatchEffect::TeamConfirm {
-                team,
-                members,
-                deadline,
-                ..
-            } => Some((*team, members.clone(), *deadline)),
+            MatchEffect::TeamConfirm { team, members, deadline, .. } => {
+                Some((*team, members.clone(), *deadline))
+            }
             _ => None,
         })
     }
@@ -1596,11 +1557,7 @@ mod tests {
         };
         assert_eq!(first, [agreed]);
         let second = pool.confirm(Uid(2), true, now).unwrap();
-        let formed = MatchEffect::TeamFormed {
-            team,
-            kind: GCG,
-            members: vec![Uid(1), Uid(2)],
-        };
+        let formed = MatchEffect::TeamFormed { team, kind: GCG, members: vec![Uid(1), Uid(2)] };
         assert_eq!(second.last(), Some(&formed));
         assert!(!pool.has_unit(Uid(1)) && !pool.has_unit(Uid(2)));
     }
@@ -1711,17 +1668,9 @@ mod tests {
         let after = ai_time + Duration::from_secs(3);
         sync_all(&mut pool, after);
         let effects = pool.tick(after, &mut rng());
-        let ai_agreed = MatchEffect::Agreed {
-            team,
-            uids: vec![Uid(1)],
-            agreed: vec![AI_SEAT],
-        };
+        let ai_agreed = MatchEffect::Agreed { team, uids: vec![Uid(1)], agreed: vec![AI_SEAT] };
         assert_eq!(effects[0], ai_agreed);
-        let formed = MatchEffect::TeamFormed {
-            team,
-            kind: GCG,
-            members: vec![Uid(1)],
-        };
+        let formed = MatchEffect::TeamFormed { team, kind: GCG, members: vec![Uid(1)] };
         assert_eq!(effects[1], formed);
     }
 
@@ -1759,10 +1708,7 @@ mod tests {
     #[test]
     fn a_general_team_confirms_once_its_minimum_waits_below_the_maximum() {
         let now = Instant::now();
-        let rules = PoolRules {
-            min_players: 2,
-            ..rules(4)
-        };
+        let rules = PoolRules { min_players: 2, ..rules(4) };
         let mut pool = Pool::new(GENERAL, rules);
         pool.add(solo(GENERAL, player(1, 5), now), now).unwrap();
         assert!(team_of(&pool.tick(now, &mut rng())).is_none());

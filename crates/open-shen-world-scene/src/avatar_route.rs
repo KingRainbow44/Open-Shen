@@ -13,13 +13,13 @@ use crate::ids::InScene;
 use crate::scene::SceneRoot;
 use crate::team::current_avatar;
 
-/// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
+/// The most points one route holds.
 const MAX_ROUTE_POINTS: usize = 1000;
 
-/// Official `internalMoveAvatarByPointArray` starts the route the player's rtt late, up to this.
+/// The route starts the player's rtt late, up to this.
 const MAX_START_DELAY_MS: u32 = 999;
 
-/// Official's lead point before each array point moves at this and arrives within 2 m.
+/// The lead point before each array point moves at this and arrives within 2 m.
 const LEAD_VELOCITY: f32 = 1.0;
 const LEAD_ARRIVE_RANGE: f32 = 2.0;
 
@@ -29,7 +29,7 @@ pub struct PointArrayMove {
     pub point_array_id: u32,
     /// Point ids of the array, in travel order.
     pub points: Vec<u32>,
-    /// The script's `speed`; 0 keeps each point's own velocity.
+    /// The script's `speed`. 0 keeps each point's own velocity.
     pub speed: f32,
     /// 0 for `MoveAvatarByPointArray`.
     pub template_id: u32,
@@ -37,7 +37,7 @@ pub struct PointArrayMove {
     pub client_params: String,
 }
 
-/// Official `internalMoveAvatarByPointArray`: the client walks the route, the server only tells it.
+/// The client walks the route, the server only tells it.
 pub fn move_avatar_by_point_array(
     world: &mut World,
     scene: Entity,
@@ -50,6 +50,7 @@ pub fn move_avatar_by_point_array(
         );
         Retcode::FAIL
     };
+
     let player = world
         .resource::<PlayerIndex>()
         .get(mv.uid)
@@ -59,6 +60,7 @@ pub fn move_avatar_by_point_array(
                 .is_some_and(|presence| presence.scene == scene)
         })
         .ok_or_else(|| refuse("not in the scene"))?;
+
     let avatar = current_avatar(world, player).ok_or_else(|| refuse("no current avatar"))?;
     let (Some(in_scene), Some(transform)) = (
         world.get::<InScene>(avatar).copied(),
@@ -66,31 +68,12 @@ pub fn move_avatar_by_point_array(
     ) else {
         return Err(refuse("the avatar is not placed"));
     };
+
     if mv.points.is_empty() || mv.points.len() > MAX_ROUTE_POINTS {
         return Err(refuse("no points, or too many"));
     }
 
-    let scene_id = world
-        .get::<SceneRoot>(scene)
-        .ok_or_else(|| refuse("not a scene"))?
-        .id;
-    let data = world.resource::<GameData>().0.clone();
-    let array = data
-        .scene()
-        .point_arrays
-        .get(scene_id, mv.point_array_id)
-        .ok_or_else(|| refuse("no such point array"))?;
-    let points: Vec<&PlatformPoint> = mv
-        .points
-        .iter()
-        .map(|point_id| array.point(*point_id))
-        .collect::<Option<_>>()
-        .ok_or_else(|| refuse("a point the array lacks"))?;
-    let route = Route {
-        route_points: route_points(transform.pos, &points, mv.speed),
-        ..Route::default()
-    };
-
+    let route = build_route(world, scene, &mv, transform.pos).map_err(refuse)?;
     let rtt_ms = world.get::<PlayerRtt>(player).map_or(0, |rtt| rtt.0);
     let start = world
         .get::<PausableClock>(scene)
@@ -104,13 +87,42 @@ pub fn move_avatar_by_point_array(
         template_id: mv.template_id,
         ..AvatarFollowRouteNotify::default()
     };
+
     let viewers = viewers_of(world, avatar);
     send(world, Recipient::Players(viewers), notify);
 
     Ok(())
 }
 
-/// Official `PlatformRoute::initByPointArray` on the array points, each led by a turn to face it.
+/// The route over the array's points, refused with the reason it cannot be built.
+fn build_route(
+    world: &World,
+    scene: Entity,
+    mv: &PointArrayMove,
+    from: Vec3,
+) -> Result<Route, &'static str> {
+    let scene_id = world.get::<SceneRoot>(scene).ok_or("not a scene")?.id;
+
+    let data = world.resource::<GameData>().0.clone();
+    let array = data
+        .scene()
+        .point_arrays
+        .get(scene_id, mv.point_array_id)
+        .ok_or("no such point array")?;
+    let points: Vec<&PlatformPoint> = mv
+        .points
+        .iter()
+        .map(|point_id| array.point(*point_id))
+        .collect::<Option<_>>()
+        .ok_or("a point the array lacks")?;
+
+    Ok(Route {
+        route_points: route_points(from, &points, mv.speed),
+        ..Route::default()
+    })
+}
+
+/// The array points, each led by a turn to face it.
 fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RoutePoint> {
     let mut route = Vec::with_capacity(points.len() * 2);
     let mut previous = from;
@@ -121,6 +133,7 @@ fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RouteP
             arrive_range: LEAD_ARRIVE_RANGE,
             ..PlatformPoint::default()
         };
+
         let velocity = if speed == 0.0 { point.velocity } else { speed };
         route.push(to_route_point(&lead, rotation, LEAD_VELOCITY));
         route.push(to_route_point(point, rotation, velocity));
@@ -130,7 +143,7 @@ fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RouteP
     route
 }
 
-/// Official `ArrayRoutePoint::toClient`, with the rotation and velocity the move replaced.
+/// A route point with the rotation and velocity the move replaced.
 fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> RoutePoint {
     let move_params = if velocity > 0.0 {
         Some(route_point::MoveParams::Velocity(velocity))
@@ -163,7 +176,9 @@ fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> Route
     }
 }
 
-/// Official `directionToRotation(dir, false)` in radians. Not a look rotation; don't make it one.
+/// A direction as a rotation in radians. Not a look rotation.
+///
+/// Don't make it one.
 fn facing(dir: Vec3) -> Vec3 {
     let length = dir.length();
     let unit = if length <= f32::EPSILON {
@@ -194,7 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn facing_is_officials_direction_to_rotation_in_radians() {
+    fn facing_is_the_direction_to_rotation_in_radians() {
         let cases = [
             (Vec3::new(3.0, 0.0, 4.0), Vec3::new(0.0, 0.500_654_7, 0.0)),
             (
@@ -311,6 +326,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::new(0.0, 0.0, 0.0));
         harness.clear_sent();
+
         (harness, scene, avatar)
     }
 
@@ -360,6 +376,7 @@ mod tests {
             let refused = move_avatar_by_point_array(&mut harness.world, scene, mv);
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert!(harness.sent::<AvatarFollowRouteNotify>().is_empty());
     }
 

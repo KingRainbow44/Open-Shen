@@ -18,10 +18,7 @@ pub(crate) struct AreaKey {
 
 impl AreaKey {
     fn of(area: &CurrentArea) -> Self {
-        Self {
-            scene: area.scene,
-            level1: area.level1,
-        }
+        Self { scene: area.scene, level1: area.level1 }
     }
 }
 
@@ -29,7 +26,7 @@ impl AreaKey {
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HeldArea {
     area: AreaKey,
-    /// Only the names this hold attached; one another system held first stays that system's.
+    /// Only the names this hold attached. One another system held first stays that system's.
     team: Vec<String>,
     avatars: Vec<String>,
 }
@@ -54,7 +51,7 @@ pub(crate) type AreaFilter = (
     Or<(Changed<CurrentArea>, (With<HeldArea>, Without<CurrentArea>))>,
 );
 
-/// React schedule: swaps the groups of the level 1 area a player left for the one it entered.
+/// Swaps the groups of the level 1 area a player left for the one it entered.
 pub(crate) fn sync_area_groups(world: &mut World, players: &mut QueryState<AreaQuery, AreaFilter>) {
     let moved: Vec<(Entity, Option<AreaKey>)> = players
         .iter(world)
@@ -91,11 +88,7 @@ fn swap_groups(world: &mut World, player: Entity, now: Option<AreaKey>) {
     });
 
     if let Some(area) = now {
-        let held = HeldArea {
-            area,
-            team,
-            avatars,
-        };
+        let held = HeldArea { area, team, avatars };
         world.entity_mut(player).insert(held);
     }
 }
@@ -131,7 +124,9 @@ fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool
         .is_some_and(|groups| groups.held(target).contains(name))
 }
 
-/// The team ability group names the level 1 row of `area` lists; none without a row.
+/// The team ability group names the level 1 row of `area` lists.
+///
+/// None without a row.
 pub(crate) fn team_groups<'a>(data: &'a ResourcePack, area: &CurrentArea) -> &'a [String] {
     groups(level1_row(data, Some(AreaKey::of(area))), GroupTarget::Team)
 }
@@ -190,12 +185,7 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
         let player = harness.player(OWNER);
 
-        Standing {
-            harness,
-            player,
-            avatar,
-            team,
-        }
+        Standing { harness, player, avatar, team }
     }
 
     fn stand_in(standing: &mut Standing, level1: u32) {
@@ -378,11 +368,9 @@ mod tests {
                 pos: Vec3::ZERO,
                 same_scene: SameScene::No,
             },
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(standing.player).insert(entering);
 
         for hook in world.resource::<InfoHooks>().joining.clone() {

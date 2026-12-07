@@ -4,10 +4,10 @@ use open_shen_ecs::prelude::{WallClock, World};
 use open_shen_proto::game::{ChatInfo, PlayerChatNotify, chat_info};
 use open_shen_types::Uid;
 
-/// Official `CHANNEL_TEAM`, the channel every player of a world is in.
+/// The channel every player of a world is in.
 pub(super) const WORLD_CHANNEL: u32 = 0;
 
-/// Official `ChatInfo.SystemHintType`.
+/// The kinds of system line a `ChatInfo` can carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hint {
     EnterWorld,
@@ -23,7 +23,7 @@ impl Hint {
     }
 }
 
-/// Official `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel` line for `uid`.
+/// The system line telling the world's chat that `uid` entered or left.
 pub(super) fn hint(world: &World, uid: Uid, hint: Hint) -> PlayerChatNotify {
     let system_hint = chat_info::SystemHint {
         r#type: hint.code(),
@@ -35,6 +35,7 @@ pub(super) fn hint(world: &World, uid: Uid, hint: Hint) -> PlayerChatNotify {
         content: Some(chat_info::Content::SystemHint(system_hint)),
         ..ChatInfo::default()
     };
+
     world_line(chat_info)
 }
 
@@ -79,6 +80,7 @@ mod tests {
             })),
             ..ChatInfo::default()
         };
+
         assert_eq!((entered.channel_id, left.channel_id), (0, 0));
         assert_eq!(entered.chat_info, Some(line(1)));
         assert_eq!(left.chat_info, Some(line(2)));

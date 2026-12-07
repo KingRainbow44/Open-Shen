@@ -36,7 +36,7 @@ pub struct CommandSpec {
     /// `"give <item_id> [count]"`
     pub usage: &'static str,
     pub summary: &'static str,
-    /// A `PermissionNode`, checked when the registry is built; `None` only for a builtin.
+    /// A `PermissionNode` checked when the registry is built, `None` only for a builtin.
     pub node: Option<&'static str>,
     pub target: TargetRule,
     pub kind: SpecKind,
@@ -46,7 +46,7 @@ pub struct CommandSpec {
 pub enum TargetRule {
     /// Server-wide: list, announce.
     None,
-    /// Any existing player; offline targets go through the offline queue.
+    /// Any existing player, with offline targets going through the offline queue.
     Player,
     /// The target must be online somewhere in the region.
     Online,

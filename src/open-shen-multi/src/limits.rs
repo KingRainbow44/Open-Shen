@@ -28,16 +28,17 @@ pub(crate) struct Limits {
     pub(crate) mail: MailCaps,
     pub(crate) social: SocialLimits,
     pub(crate) match_sizes: MatchSizes,
-    /// Banner row ids, filled by `read_limits` from the gacha area; others' entries are refused.
+    /// Banner row ids, filled by `read_limits` from the gacha area. Others' entries are refused.
     pub(crate) banners: BTreeSet<u32>,
     /// The `Server/ActivitySchedule` entries, filled by `read_limits` from the activity area.
     pub(crate) pack_calendar: Vec<CalendarEntryBin>,
 }
 
-/// Official `MatchUnitBase`'s cap, kept when `initMaxPlayers` finds no row.
+/// A match unit's cap when the pack has no row for it.
 const DEFAULT_MAX_PLAYERS: u8 = 4;
+const CHESS_MAX_PLAYERS: u8 = 2;
 
-/// The match pools' sizes, each official `initMaxPlayers` read from the pack.
+/// The match pools' sizes, each read from the pack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MatchSizes {
     chess: HashSet<DungeonId>,
@@ -46,7 +47,7 @@ pub(crate) struct MatchSizes {
     new_rules: HashMap<DungeonId, NewPlayerRule>,
 }
 
-/// Official `GeneralMatchTeam`: formed from `min_players` up to `max_players`.
+/// A general team: formed from `min_players` up to `max_players`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GeneralTeam {
     pub(crate) min_players: u8,
@@ -78,35 +79,30 @@ impl MatchSizes {
             .filter_map(|row| Some((row.id, new_rule(row, &tables.match_new_rules)?)))
             .collect();
 
-        Self {
-            chess,
-            mp_plays,
-            generals,
-            new_rules,
-        }
+        Self { chess, mp_plays, generals, new_rules }
     }
 
-    /// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
+    /// 2 for a `DUNGEON_CHESS` dungeon, else 4.
     pub(crate) fn dungeon(&self, dungeon: DungeonId) -> u8 {
         if self.chess.contains(&dungeon) {
-            2
+            CHESS_MAX_PLAYERS
         } else {
             DEFAULT_MAX_PLAYERS
         }
     }
 
-    /// Official `MpPlayMatchUnit::initMaxPlayers`, 4 without a row.
+    /// A multiplayer play's cap, 4 without a row.
     pub(crate) fn mp_play(&self, id: u32) -> u8 {
         let cap = self.mp_plays.get(&id).copied();
         cap.unwrap_or(DEFAULT_MAX_PLAYERS)
     }
 
-    /// The dungeon pool's own placement rule, official `rewriteMatchNewRuleConfig`.
+    /// The dungeon pool's own placement rule.
     pub(crate) fn new_player(&self, dungeon: DungeonId) -> Option<NewPlayerRule> {
         self.new_rules.get(&dungeon).copied()
     }
 
-    /// `None` without a `MatchExcelConfigData` row, where official fails the team.
+    /// `None` without a `MatchExcelConfigData` row, which fails the team.
     pub(crate) fn general(&self, id: u32) -> Option<GeneralTeam> {
         self.generals.get(&id).copied()
     }
@@ -123,7 +119,9 @@ impl GeneralTeam {
     }
 }
 
-/// An enabled sub type row the dungeon's `limitLevel` reaches; `DUNGEON_SUB_NONE` has none.
+/// An enabled sub type row the dungeon's `limitLevel` reaches.
+///
+/// `DUNGEON_SUB_NONE` has none.
 fn new_rule(dungeon: &DungeonRow, rules: &[MatchNewRuleRow]) -> Option<NewPlayerRule> {
     if dungeon.sub_type.is_empty() || dungeon.sub_type == "DUNGEON_SUB_NONE" {
         return None;
@@ -133,6 +131,7 @@ fn new_rule(dungeon: &DungeonRow, rules: &[MatchNewRuleRow]) -> Option<NewPlayer
         .iter()
         .find(|rule| rule.dungeon_sub_type == dungeon.sub_type)?;
     let applies = rule.is_enable && dungeon.limit_level >= rule.min_level;
+
     applies.then(|| NewPlayerRule {
         level_boundary: rule.player_level_boundary,
         time_boundary: Duration::from_secs(u64::from(rule.time_boundary_secs)),
@@ -151,9 +150,7 @@ impl Limits {
         social: &SocialConfig,
     ) -> Result<Self, MissingConst> {
         let slot = |name, slot| slot_of(values, name, slot);
-        let mail = MailCaps {
-            normal: slot(MAIL_MAX_NUM, 0)?,
-        };
+        let mail = MailCaps { normal: slot(MAIL_MAX_NUM, 0)? };
 
         let max_friends = match social.max_friends {
             Some(count) => count,
@@ -211,7 +208,7 @@ mod tests {
         ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
     }
 
-    fn official() -> ConstValues {
+    fn pack_values() -> ConstValues {
         values(&[
             (MAIL_MAX_NUM, &["1000", "1000", "", "", "", ""]),
             (SOCIAL_CONFIG, &["200", "50", "50", "30", "50", "10"]),
@@ -221,7 +218,7 @@ mod tests {
     #[test]
     fn the_pack_rows_give_the_mail_and_social_caps() {
         let limits = Limits::read(
-            &official(),
+            &pack_values(),
             &DungeonTables::default(),
             &SocialConfig::default(),
         )
@@ -243,7 +240,7 @@ mod tests {
             friend_caps_at_ask: true,
             ..SocialConfig::default()
         };
-        let limits = Limits::read(&official(), &DungeonTables::default(), &social)
+        let limits = Limits::read(&pack_values(), &DungeonTables::default(), &social)
             .unwrap()
             .social;
 
@@ -254,7 +251,7 @@ mod tests {
             max_blacklist: Some(BlacklistCap::Count(7)),
             ..SocialConfig::default()
         };
-        let limits = Limits::read(&official(), &DungeonTables::default(), &counted)
+        let limits = Limits::read(&pack_values(), &DungeonTables::default(), &counted)
             .unwrap()
             .social;
         assert_eq!(limits.max_blacklist, 7);
@@ -268,10 +265,7 @@ mod tests {
             &DungeonTables::default(),
             &SocialConfig::default(),
         );
-        let first = MissingConst {
-            name: SOCIAL_CONFIG,
-            slot: 0,
-        };
+        let first = MissingConst { name: SOCIAL_CONFIG, slot: 0 };
         assert_eq!(missing, Err(first));
 
         let social = SocialConfig {
@@ -284,10 +278,7 @@ mod tests {
 
         let zero = values(&[(MAIL_MAX_NUM, &["0"]), (SOCIAL_CONFIG, &["1", "1", "1"])]);
         let refused = Limits::read(&zero, &DungeonTables::default(), &SocialConfig::default());
-        let mail = MissingConst {
-            name: MAIL_MAX_NUM,
-            slot: 0,
-        };
+        let mail = MissingConst { name: MAIL_MAX_NUM, slot: 0 };
         assert_eq!(refused, Err(mail));
     }
 
@@ -343,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn an_enabled_sub_type_rule_applies_from_its_min_level_as_official() {
+    fn an_enabled_sub_type_rule_applies_from_its_min_level() {
         let sizes = MatchSizes::read(&new_rule_tables());
 
         let rule = NewPlayerRule {
@@ -415,12 +406,8 @@ mod tests {
     }
 
     #[test]
-    fn a_general_row_without_a_confirm_time_confirms_at_once_as_official() {
-        let general = MatchRow {
-            id: 7,
-            max_player_num: 2,
-            ..MatchRow::default()
-        };
+    fn a_general_row_without_a_confirm_time_confirms_at_once() {
+        let general = MatchRow { id: 7, max_player_num: 2, ..MatchRow::default() };
         let sizes = MatchSizes::read(&match_tables(vec![general], Vec::new()));
 
         let confirm = sizes.general(7).map(|team| team.confirm);
@@ -428,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_pack_gives_the_official_caps_and_chat_length() {
+    fn the_7_2_pack_gives_the_expected_caps_and_chat_length() {
         let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;

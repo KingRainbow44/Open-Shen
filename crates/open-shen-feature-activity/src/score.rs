@@ -1,4 +1,4 @@
-//! Activity scores and their reward rows (official `takeScoreReward`, `takeAllScoreRewards`).
+//! Activity scores and their reward rows: taking one and taking all.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
@@ -14,11 +14,12 @@ use crate::info::send_info;
 use crate::record::{Activities, ActivityRecord};
 use crate::watcher;
 
-/// Official `addScoreWithLimit`: nothing past the limit, 0 before one is set; returns the add.
+/// Adds to an open record's score up to its limit, 0 before one is set, returning the amount added.
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32 {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return 0;
     };
+
     let Some(record) = activities
         .records
         .get_mut(&activity)
@@ -26,30 +27,38 @@ pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount
     else {
         return 0;
     };
+
     let added = amount.min(record.score_limit.saturating_sub(record.score));
     if added == 0 {
         return 0;
     }
+
     record.score += added;
 
     watcher::on_score_added(world, player, activity, added);
     send_info(world, player, activity);
     update_conds(world, player);
+
     added
 }
 
-/// Official `SET_SCORE_LIMIT`: the limit row's value; an unknown row changes nothing.
+/// The limit row's value.
+///
+/// An unknown row changes nothing.
 pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(limit) = data.activity().score_limits.get(row) else {
         return warn!("activity {activity:?}: no score limit row {row}");
     };
+
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
+
     record.score_limit = limit.limit_value;
 
     send_info(world, player, activity);
@@ -67,7 +76,7 @@ pub fn add_score_by_gm(
     Ok(add_score(world, player, activity, amount))
 }
 
-/// Official GM `SETSCORELIMIT` (`setScoreLimitByGm`): the raw limit on an opening record.
+/// GM `SETSCORELIMIT`: the raw limit on an opening record.
 pub fn set_score_limit_by_gm(
     world: &mut World,
     player: Entity,
@@ -82,6 +91,7 @@ pub fn set_score_limit_by_gm(
     }
 
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -108,9 +118,11 @@ pub(crate) fn take_score_reward(
     {
         return Err(Retcode::FAIL);
     }
+
     if record.taken_score_rewards.contains(&reward_id) {
         return Err(Retcode::REWARD_HAS_TAKEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .activity()
@@ -124,7 +136,9 @@ pub(crate) fn take_score_reward(
     grant(world, player, activity, &[reward_id])
 }
 
-/// Every claimable row, id order, one bag check; answers their ids. No score rows `FAIL`.
+/// Every claimable row, id order, one bag check.
+///
+/// Answers their ids. No score rows `FAIL`.
 pub fn take_all_score_rewards(
     world: &mut World,
     player: Entity,
@@ -145,6 +159,7 @@ pub fn take_all_score_rewards(
     let claimable: Vec<u32> = claimable(rows, &record).map(|row| row.id).collect();
 
     grant(world, player, activity, &claimable)?;
+
     Ok(claimable)
 }
 
@@ -162,7 +177,7 @@ fn open_record(
     record.cloned().ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// One bag check over every row (official `checkGrantRewards`), then pay, mark and notify.
+/// One bag check over every row, then pay, mark and notify.
 fn grant(
     world: &mut World,
     player: Entity,
@@ -182,9 +197,11 @@ fn grant(
             warn!("activity score reward {id} refused, its reward does not resolve: {error}");
             Retcode::FAIL
         })?;
+
         rewards.push((row.reward_id, row_items.clone()));
         items.extend(row_items);
     }
+
     let item_limit = reward_item_limit(&data, activity);
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_SCORE, item_limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
@@ -195,6 +212,7 @@ fn grant(
             kept.extend(row_items);
         }
     }
+
     item::grant(world, player, &kept, reason);
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
@@ -204,13 +222,15 @@ fn grant(
 
     send_info(world, player, activity);
     update_conds(world, player);
+
     Ok(())
 }
 
-/// Official `getRewardItemLimitTypeByActivityId`.
+/// The item limit type an activity's rewards fall under, `NONE` without a row.
 pub(crate) fn reward_item_limit(data: &ResourcePack, activity: ActivityId) -> ItemLimitType {
     let tables = data.activity();
     let row = tables.activities.get(activity.0);
+
     row.map_or(ItemLimitType::NONE, |row| {
         tables.item_limits.reward(&row.activity_type)
     })
@@ -237,13 +257,13 @@ mod tests {
             ActivityId(BANNER),
             limit_row,
         );
+
         harness
     }
 
     fn hold_gems(harness: &mut Harness, count: u32) {
         let items = [ItemCount { item: GEM, count }];
         let reason = ActionReason::new(ActionReasonType::GM);
-
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.sent();
     }
@@ -281,9 +301,7 @@ mod tests {
     #[test]
     fn no_score_is_added_before_a_limit_is_set() {
         let mut harness = Harness::open(BANNER);
-
         let added = add_score(&mut harness.world, harness.player, ActivityId(BANNER), 100);
-
         assert_eq!(added, 0);
         assert_eq!(score_and_limit(&harness), (0, 0));
     }
@@ -291,9 +309,7 @@ mod tests {
     #[test]
     fn a_set_score_limit_reads_its_row_and_shows_on_the_info() {
         let harness = limited(SCORE_LIMIT_300);
-
         let info = activity_info(&harness.world, harness.player, ActivityId(BANNER)).unwrap();
-
         assert_eq!(score_and_limit(&harness), (0, 300));
         assert_eq!(info.score_limit, 300);
     }
@@ -301,10 +317,8 @@ mod tests {
     #[test]
     fn an_unknown_score_limit_row_changes_nothing() {
         let mut harness = limited(SCORE_LIMIT_300);
-
         let player = harness.player;
         set_score_limit(&mut harness.world, player, ActivityId(BANNER), 9_999);
-
         assert_eq!(score_and_limit(&harness), (0, 300));
     }
 
@@ -321,20 +335,19 @@ mod tests {
 
     /// `GENERAL_BANNER` rewards counted under `BLOSSOM_CHEST_DROP`, which caps `GEM` at 2.
     fn capped_rewards() -> Harness {
-        let gem = ItemLimitKey {
-            item_type: ItemType::Material,
-            index: GEM.0,
-        };
+        let gem = ItemLimitKey { item_type: ItemType::Material, index: GEM.0 };
         let capped = OutputLimit {
             caps: [(gem, 2)].into(),
             forbiddable: [gem].into(),
             ..OutputLimit::default()
         };
+
         let mut pack = test_pack();
         pack.set_item(ItemTables {
             item_limits: ItemLimits([(ItemLimitType::BLOSSOM_CHEST_DROP, capped)].into()),
             ..item_tables()
         });
+
         let banner = TypeName::Known(NewActivityType::GeneralBanner);
         pack.set_activity(ActivityTables {
             item_limits: ActivityItemLimits {
@@ -400,9 +413,13 @@ mod tests {
 
         let player = harness.player;
         take_score_reward(&mut harness.world, player, ActivityId(BANNER), SCORE_200).unwrap();
+
         let after_one = taken_rows_sent(&mut harness);
+
         take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
+
         let after_all = taken_rows_sent(&mut harness);
+
         take_all_score_rewards(&mut harness.world, player, ActivityId(BANNER)).unwrap();
 
         assert_eq!(after_one, [vec![SCORE_200]]);
@@ -443,14 +460,12 @@ mod tests {
     #[test]
     fn a_score_reward_of_a_closed_activity_is_refused() {
         let mut harness = Harness::new();
-
         let taken = take_score_reward(
             &mut harness.world,
             harness.player,
             ActivityId(BANNER),
             SCORE_100,
         );
-
         assert_eq!(taken, Err(Retcode::ACTIVITY_CLOSE));
     }
 

@@ -15,7 +15,7 @@ use crate::equip::{EquipChange, EquipSlot};
 use crate::item::ObtainedItem;
 use crate::scene_progress::ForceState;
 
-/// Every player-core module publishes this one event; subscribers match on `kind`.
+/// Every player-core module publishes this one event, and subscribers match on `kind`.
 #[derive(Clone, Debug)]
 pub struct PlayerEvent {
     pub uid: Uid,
@@ -51,7 +51,7 @@ pub enum PlayerEventKind {
         old: i64,
         new: i64,
     },
-    /// Official `PlayerLoginEvent`; `last` is 0 before the first login.
+    /// `last` is 0 before the first login.
     LoggedIn {
         last: UnixMillis,
         now: UnixMillis,
@@ -63,7 +63,7 @@ pub enum PlayerEventKind {
     PauseChanged {
         state: ClockState,
     },
-    /// Official `setIsGameTimeLockedByClient`, on each change of the client's own lock.
+    /// On each change of the client's own lock.
     ClientTimeLockChanged {
         lock: GameTimeLock,
     },
@@ -126,13 +126,13 @@ pub enum PlayerEventKind {
         guid: Guid,
         talent: TalentId,
     },
-    /// Official `triggerElementTypeChange`: the energy skill's element before and after.
+    /// The energy skill's element before and after.
     ElementChanged {
         guid: Guid,
         old: ElementType,
         new: ElementType,
     },
-    /// A successful `AvatarChangeCostumeReq`; official sends the skill info after its response.
+    /// A successful `AvatarChangeCostumeReq`, whose skill info goes after the response.
     CostumeChanged {
         guid: Guid,
     },
@@ -140,29 +140,29 @@ pub enum PlayerEventKind {
     WeaponSkinChanged {
         guid: Guid,
     },
-    /// Official `FetterLevelUpdateEvent`, once per exp add that moved the friendship level.
+    /// Once per exp add that moved the friendship level.
     FetterLevelUp {
         guid: Guid,
         level: u32,
     },
-    /// Official `AvatarExpeditionStartEvent`, once per avatar a start request sent out.
+    /// Once per avatar a start request sent out.
     ExpeditionStarted {
         guid: Guid,
         expedition_id: u32,
     },
-    /// Official `AvatarExpeditionFinishEvent`, when the timer ends it during a session.
+    /// When the timer ends it during a session.
     ExpeditionFinished {
         guid: Guid,
         expedition_id: u32,
     },
-    /// Official `WearOrTakeOffEquipEvent`, in official `wearEquip` order: a swap's take-offs first.
+    /// A swap's take-offs come first.
     EquipChanged {
         avatar: Guid,
         slot: EquipSlot,
         item: ItemId,
         change: EquipChange,
     },
-    /// Official `changeCurAvatar`: never for the first team, a death swap or a scene entry.
+    /// Never for the first team, a death swap or a scene entry.
     CurrentAvatarChanged {
         old: Guid,
         new: Guid,
@@ -189,21 +189,21 @@ pub enum PlayerEventKind {
         force_id: u32,
         state: ForceState,
     },
-    /// Official `GadgetChainSetLevelEvent`, on every set, also when the level stays.
+    /// On every set, also when the level stays.
     GadgetChainLevelChanged {
         chain_id: u32,
         old_level: u32,
         level: u32,
     },
-    /// Official `FinishDungeonEvent`, once per player per successful run.
+    /// Once per player per successful run.
     DungeonFinished {
         dungeon_id: DungeonId,
         first_pass: FirstPass,
         mode: RunMode,
     },
-    /// Official `BossChestTakeEvent`, once per open-world boss chest take.
+    /// Once per open-world boss chest take.
     BossChestTaken,
-    /// Official `SeeAnimalEvent`, on a monster's first sighting only.
+    /// On a monster's first sighting only.
     MonsterSeen {
         monster_id: MonsterId,
     },

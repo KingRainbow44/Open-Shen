@@ -9,7 +9,9 @@ pub(crate) struct AvatarCard {
     pub avatar: AvatarId,
 }
 
-/// A card id, or a bare avatar id an older overlay carries; `None` when either side is missing.
+/// A card id, or a bare avatar id an older overlay carries.
+///
+/// `None` when either side is missing.
 pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCard> {
     let avatars = &data.avatar().avatars;
     let materials = &data.item().materials;
@@ -22,6 +24,7 @@ pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCar
     if !avatars.contains(avatar) {
         return None;
     }
+
     // 7.2's 3004 also gains Ayaka, at level 15; the gacha card is the one without a level.
     let card = materials
         .iter()
@@ -37,7 +40,7 @@ pub(crate) fn client_item(data: &ResourcePack, item: ItemId) -> ItemId {
     avatar_card(data, item).map_or(item, |found| found.card)
 }
 
-/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then an initial level, blank for 1.
+/// The avatar id, then an initial level, blank for 1.
 fn gain_params(row: &MaterialRow) -> Option<&[String]> {
     if row.material_type != MaterialType::Avatar {
         return None;
@@ -45,6 +48,7 @@ fn gain_params(row: &MaterialRow) -> Option<&[String]> {
 
     let mut uses = row.item_use.iter();
     let gain = uses.find(|item_use| item_use.use_op == ItemUseOp::GainAvatar)?;
+
     Some(gain.use_param.as_slice())
 }
 
@@ -76,6 +80,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..DoGachaReq::default()
         };
+
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
 
@@ -89,6 +94,7 @@ mod tests {
     fn added_avatar(harness: &mut Harness) -> Option<u32> {
         let added = harness.sent_of::<AvatarAddNotify>();
         let info = added.first()?.avatar.as_ref()?;
+
         Some(info.avatar_id)
     }
 
@@ -98,10 +104,7 @@ mod tests {
 
         let found = avatar_card(&data, card(PROMO));
 
-        let expected = AvatarCard {
-            card: card(PROMO),
-            avatar: AvatarId(PROMO.0),
-        };
+        let expected = AvatarCard { card: card(PROMO), avatar: AvatarId(PROMO.0) };
         assert_eq!(found, Some(expected));
     }
 

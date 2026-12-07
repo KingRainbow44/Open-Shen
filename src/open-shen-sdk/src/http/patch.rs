@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::http::SdkState;
 
-/// Starlight (kitkat-multiverse)'s field names, so either patch works against either server.
+/// The field names the patched client reads from `/starlight/patchConfig`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PatchConfig {
@@ -24,12 +24,15 @@ struct PatchConfig {
 pub fn rsa_key_xml(key: &PublicKey) -> String {
     let exponent = STANDARD.encode(key.e_bytes());
     let modulus = STANDARD.encode(key.n_bytes());
+
     format!(
         "<RSAKeyValue><Exponent>{exponent}</Exponent><Modulus>{modulus}</Modulus></RSAKeyValue>"
     )
 }
 
-/// `password` is `None` under `rsa_or_plain` without a key; the patch then keeps the client's own.
+/// `password` is `None` under `rsa_or_plain` without a key.
+///
+/// The patch then keeps the client's own.
 pub fn patch_config_body(server: &PublicKey, password: Option<&PublicKey>) -> String {
     let check_sign_key = server
         .to_public_key_pem(LineEnding::LF)
@@ -39,10 +42,13 @@ pub fn patch_config_body(server: &PublicKey, password: Option<&PublicKey>) -> St
         check_sign_key,
         use_sdk_rsa: password.is_some(),
     };
+
     serde_json::to_string(&config).expect("the patch config serialises")
 }
 
-/// `GET /starlight/patchConfig`; a 404 sends the patch to its embedded copy of the committed keys.
+/// `GET /starlight/patchConfig`.
+///
+/// A 404 sends the patch to its embedded copy of the committed keys.
 pub(crate) async fn patch_config(State(state): State<SdkState>) -> Response {
     match &state.patch_config {
         Some(body) => (
@@ -69,7 +75,9 @@ mod tests {
         LJKIJ9dMCNdnAlkXTlMg86QQAhHZN83vP4swj5ILcrGNKl3YAZ49fvzo7nheuTt0/40f0HkHdNa1dUHECBs=\
         </Modulus></RSAKeyValue>";
 
-    /// From `openssl pkey -pubout` on `resources/keys/server.der`; a swapped committed key fails.
+    /// From `openssl pkey -pubout` on `resources/keys/server.der`.
+    ///
+    /// A swapped committed key fails.
     const SERVER_PEM: &str = "-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxbbx2m1feHyrQ7jP+8mt
 DF/pyYLrJWKWAdEv3wZrOtjOZzeLGPzsmkcgncgoRhX4dT+1itSMR9j9m0/OwsH2

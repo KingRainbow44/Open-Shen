@@ -98,18 +98,12 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
                 world.resource_mut::<Log>().0.push(text);
             })
         })
-        .map_err(|error| LuaError::Runtime {
-            path: "probe".into(),
-            message: error.to_string(),
-        })?;
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
     vm.install_global("Record", Value::Function(record))
 }
 
 fn table() -> VisionTable {
-    let spec = |grid_width_m, range_m| VisionSpec {
-        grid_width_m,
-        range_m,
-    };
+    let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
     VisionTable::from_rows(&[
         (VisionLevel::Normal, spec(100, 250)),
         (VisionLevel::LittleRemote, spec(250, 500)),
@@ -136,16 +130,15 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     let persistent_scene = SceneRow {
         id: PERSISTENT_SCENE,
         scene_type: SceneType::Dungeon,
         subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".to_owned(),
         ..SceneRow::default()
     };
-    let point = |kind| ScenePoint {
-        kind,
-        ..ScenePoint::default()
-    };
+
+    let point = |kind| ScenePoint { kind, ..ScenePoint::default() };
     let points = ScenePoints {
         points: [
             (WAY_POINT, point(ScenePointKind::DungeonWayPoint)),
@@ -153,44 +146,52 @@ fn pack() -> ResourcePack {
         ]
         .into(),
     };
+
     let scenes = vec![scene, persistent_scene];
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SCENE, points)].into(),
         ..SceneTables::default()
     });
+
     let dungeon = DungeonRow {
         id: DUNGEON,
         scene_id: SCENE,
         involve_type: "INVOLVE_ONLY_SINGLE".to_owned(),
         ..DungeonRow::default()
     };
+
     let persistent = DungeonRow {
         id: PERSISTENT,
         scene_id: PERSISTENT_SCENE,
         limit_level: 99,
         ..DungeonRow::default()
     };
+
     let pool = |ids: &[u32]| DungeonRosterPool {
         dungeon_list: ids.iter().copied().map(DungeonId).collect(),
     };
+
     let roster = DungeonRosterRow {
         id: 1,
         cycle_time: 10080,
         open_time: LocalTime::parse("2021-02-22 04:00:00").unwrap(),
         roster_pool: vec![pool(&[110]), pool(&[115, 114]), pool(&[118])],
     };
+
     let open = DungeonRow {
         id: OPEN_PERSISTENT,
         scene_id: PERSISTENT_SCENE,
         ..DungeonRow::default()
     };
+
     let dungeons = vec![dungeon, persistent, open];
     pack.set_dungeon(DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
         rosters: ResourceTable::from_rows("DungeonRosterConfigData.json", vec![roster]).unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -219,20 +220,15 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded in scene 3, its `action_call` running `call`; no dungeon instance yet.
+    /// Group 7 loaded in scene 3, its `action_call` running `call`, with no dungeon instance yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec {
-            constants: SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
-        let inputs = ScriptInputs {
-            cache,
-            limits: VmLimits::default(),
-        };
+        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
@@ -244,6 +240,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -251,6 +248,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -271,13 +269,7 @@ impl Harness {
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, SceneKind::BigWorld).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
-        let mut harness = Self {
-            world,
-            registry,
-            react: parts.react,
-            scene,
-            group,
-        };
+        let mut harness = Self { world, registry, react: parts.react, scene, group };
         harness.settle();
 
         harness
@@ -314,7 +306,7 @@ impl Harness {
         self.world.entity_mut(self.scene).insert(clock);
     }
 
-    /// Puts the owner in group 7's scene, as `findPlayer` on it sees players.
+    /// Puts the owner in group 7's scene, so a lookup on it finds the player.
     pub fn enter_owner(&mut self) {
         let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         self.world.entity_mut(player).insert(ScenePresence {
@@ -330,9 +322,7 @@ impl Harness {
         let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         let field = OnField { slot: 0, weapon_id };
-        let marker = Avatar {
-            avatar_id: AvatarId(10000007),
-        };
+        let marker = Avatar { avatar_id: AvatarId(10000007) };
         self.world
             .entity_mut(avatar)
             .insert((marker, field, CurrentAvatar));

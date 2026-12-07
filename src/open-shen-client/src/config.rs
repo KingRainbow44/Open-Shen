@@ -22,7 +22,9 @@ pub enum Scheme {
     Https,
 }
 
-/// `scheme://host[:port]`; the port is written only when it is not the scheme's default.
+/// `scheme://host[:port]`.
+///
+/// The port is written only when it is not the scheme's default.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin {
     pub scheme: Scheme,
@@ -83,10 +85,13 @@ impl PatchConfig {
         if config.port == 0 {
             return Err(ConfigError::Toml("port 0 is not a port".into()));
         }
+
         Ok(config)
     }
 
-    /// No file is the defaults; a broken file is the defaults too, with the error to log.
+    /// No file is the defaults.
+    ///
+    /// A broken file is the defaults too, with the error to log.
     pub fn load(text: Option<&str>) -> (Self, Option<ConfigError>) {
         match text.map(Self::parse) {
             None => (Self::default(), None),
@@ -143,6 +148,7 @@ impl Origin {
         } else {
             self.host.clone()
         };
+
         if self.port == default_port {
             format!("{scheme}://{host}")
         } else {
@@ -316,11 +322,7 @@ mod tests {
 
     #[test]
     fn origin_url_omits_a_default_port() {
-        let origin = |scheme, host: &str, port| Origin {
-            scheme,
-            host: host.into(),
-            port,
-        };
+        let origin = |scheme, host: &str, port| Origin { scheme, host: host.into(), port };
         assert_eq!(
             origin(Scheme::Http, "example.org", 80).url(),
             "http://example.org"

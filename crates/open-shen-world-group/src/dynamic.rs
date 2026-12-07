@@ -17,7 +17,7 @@ use crate::scripts::SceneScripts;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 
-/// Runtime only, as official: login hooks (quest rollbacks and starts, daily tasks) register again.
+/// Runtime only: login hooks (quest rollbacks and starts, daily tasks) register again.
 #[derive(Resource, Debug, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
 
@@ -47,13 +47,15 @@ impl DynamicGroups {
 /// How an unregistered group that is still loaded goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unload {
-    /// Official forced unload: it goes at once.
+    /// A forced unload: it goes at once.
     Now,
     /// It stays loaded and valid until out of range, and no save keeps it.
     WhenOutOfRange,
 }
 
-/// Marks a `dynamic_load` group loadable and reloads its scene; anything else is skipped.
+/// Marks a `dynamic_load` group loadable and reloads its scene.
+///
+/// Anything else is skipped.
 pub fn register_dynamic_group(
     world: &mut World,
     uid: Uid,
@@ -65,31 +67,28 @@ pub fn register_dynamic_group(
         debug!("group {group} of scene {scene} is not dynamic_load, not registered");
         return Ok(());
     }
+
     if of_other_world(world, scene) {
         debug!("group {group} of scene {scene} belongs to the other world task, not registered");
         return Ok(());
     }
 
     let mut dynamic = world.resource_mut::<DynamicGroups>();
-    // Official skips a duplicate, so the first revise level stays and nothing reloads.
+    // A duplicate is skipped, so the first revise level stays and nothing reloads.
     if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
         entry.owners.insert(uid);
         return Ok(());
     }
-    let entry = DynamicEntry {
-        owners: BTreeSet::from([uid]),
-        revise_level,
-    };
+
+    let entry = DynamicEntry { owners: BTreeSet::from([uid]), revise_level };
     dynamic.0.insert((scene, group), entry);
     debug!("group {group} of scene {scene} registered by {uid}");
 
     let Some(scene_entity) = scene_entity(world, scene) else {
         return Ok(());
     };
-    let key = GroupKey {
-        scene: scene_entity,
-        group,
-    };
+
+    let key = GroupKey { scene: scene_entity, group };
     let left_for_range = world
         .resource::<GroupIndex>()
         .get(key)
@@ -101,12 +100,13 @@ pub fn register_dynamic_group(
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene_entity) {
         record.requested = true;
     }
+
     reload_scene(world, scene_entity);
 
     Ok(())
 }
 
-/// Once no owner holds it, the group's save goes (official `clearGroupBin`).
+/// Unregisters a dynamic group, whose save goes once no owner holds it.
 pub fn unregister_dynamic_group(
     world: &mut World,
     uid: Uid,
@@ -117,6 +117,7 @@ pub fn unregister_dynamic_group(
     if !is_dynamic_load(world, scene, group) {
         return;
     }
+
     let mut dynamic = world.resource_mut::<DynamicGroups>();
     if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
         entry.owners.remove(&uid);
@@ -125,16 +126,17 @@ pub fn unregister_dynamic_group(
         }
         dynamic.0.remove(&(scene, group));
     }
-    // Official clears an unregistered `dynamic_load` group too: a login reset has no entry.
+
+    // An unregistered `dynamic_load` group is cleared too: a login reset has no entry.
     clear_group_bin(world, scene, group);
 
     let Some(scene_entity) = scene_entity(world, scene) else {
         return;
     };
-    let loaded = world.resource::<GroupIndex>().get(GroupKey {
-        scene: scene_entity,
-        group,
-    });
+
+    let loaded = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene: scene_entity, group });
     if let Some(loaded) = loaded {
         world.entity_mut(loaded).insert(UnregisterCleared);
         if unload == Unload::Now {
@@ -142,21 +144,24 @@ pub fn unregister_dynamic_group(
         }
     }
 
-    // Official reloads only a forced unregister; the other waits for the next reload.
+    // Only a forced unregister reloads; the other waits for the next reload.
     if unload == Unload::Now {
         reload_scene(world, scene_entity);
     }
 }
 
-/// A home world's login replays its owner's big world registrations; official keeps those apart.
+/// A home world's login replays its owner's big world registrations, kept apart.
 fn of_other_world(world: &World, scene: SceneId) -> bool {
     if scene_entity(world, scene).is_some() {
         return false;
     }
+
     let Some(row) = world.resource::<GameData>().0.scene().scenes.get(scene) else {
         return false;
     };
+
     let kind = SceneKind::from_type(scene, row.scene_type);
+
     kind.is_ok_and(|kind| kind.world_kind() != world.resource::<WorldOwner>().kind)
 }
 
@@ -167,14 +172,15 @@ fn is_dynamic_load(world: &World, scene: SceneId, group: GroupId) -> bool {
         .is_some_and(|(_, entry)| entry.dynamic_load)
 }
 
-/// Official `afterPlayerLogin`: a saved `dynamic_load` group nobody registered loses its save.
+/// A saved `dynamic_load` group nobody registered loses its save.
 pub fn clear_unregistered_dynamic_saves(world: &mut World) {
     let Some(scripts) = world.get_resource::<SceneScripts>() else {
         return;
     };
+
     let store = world.resource::<BlockStore>();
     let dynamic = world.resource::<DynamicGroups>();
-    // By group id alone, as official `getSceneIdByGroupId`: a block save names no scene.
+    // By group id alone: a block save names no scene.
     let registered = |group: &GroupId| dynamic.0.keys().any(|(_, held)| held == group);
 
     let mut stale = Vec::new();
@@ -182,6 +188,7 @@ pub fn clear_unregistered_dynamic_saves(world: &mut World) {
         if of_other_world(world, *scene) {
             continue;
         }
+
         for (group, (block, entry)) in &groups.entries {
             let saved = store.group(*block, *group).is_some();
             if entry.dynamic_load && saved && !registered(group) {
@@ -213,6 +220,7 @@ pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
             if !held {
                 dropped.insert(*scene);
             }
+
             held
         });
 
@@ -226,7 +234,7 @@ pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
     }
 }
 
-/// 060's `RegisterDailyTaskGroups`: dynamic groups owned by the uid.
+/// Dynamic groups owned by the uid.
 pub fn register_daily_task_groups(
     world: &mut World,
     uid: Uid,
@@ -237,6 +245,7 @@ pub fn register_daily_task_groups(
     for group in groups {
         register_dynamic_group(world, uid, scene, *group, revise_level)?;
     }
+
     Ok(())
 }
 
@@ -266,7 +275,7 @@ const LAST_PATTERN_GROUP_ID: u32 = 9999;
 
 const PATTERN_PREFIX: &str = "RandTask/pattern_";
 
-/// Official `loadAllPatternGroupScriptConfig`: each `RandTask/pattern_<id>.lua` among `paths`.
+/// Loads each `RandTask/pattern_<id>.lua` among `paths`.
 pub fn load_pattern_scripts<'a>(
     vm: &mut Vm,
     paths: impl IntoIterator<Item = &'a str>,
@@ -276,21 +285,26 @@ pub fn load_pattern_scripts<'a>(
         let Some(pattern_id) = pattern_id(path) else {
             continue;
         };
-        // 019 logs a failed load once per path.
+
+        // A failed load is logged once per path.
         let Ok(script) = vm.load_group_at(GroupId(pattern_id), path) else {
             continue;
         };
+
         if !script.npcs.is_empty() {
             error!("pattern {pattern_id} has npcs, which a pattern group cannot hold; skipped");
             continue;
         }
+
         let pattern = PatternScript {
             entry: pattern_entry(GroupId(pattern_id)),
             script,
             path: path.into(),
         };
+
         patterns.insert(pattern_id, pattern);
     }
+
     // The startup `Vm` runs no trigger: each world's own `Vm` loads a chunk per pattern group.
     for pattern_id in patterns.keys() {
         vm.unload(&ChunkKey::Group(GroupId(*pattern_id)));
@@ -299,7 +313,7 @@ pub fn load_pattern_scripts<'a>(
     PatternScripts(Arc::new(patterns))
 }
 
-/// `RandTask/pattern_<id>.lua`, official's `^pattern_(\d+).lua$` in that folder.
+/// Reads the id of a `RandTask/pattern_<id>.lua`, matching `^pattern_(\d+).lua$` in that folder.
 fn pattern_id(path: &str) -> Option<u32> {
     let digits = path.strip_prefix(PATTERN_PREFIX)?.strip_suffix(".lua")?;
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -309,7 +323,7 @@ fn pattern_id(path: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// Official's pattern group info: block 0 at the origin, never dynamic.
+/// A pattern group sits in block 0 at the origin, never dynamic.
 fn pattern_entry(id: GroupId) -> BlockGroupEntry {
     BlockGroupEntry {
         id,
@@ -342,7 +356,7 @@ pub struct PatternPlace {
     pub revise_level: u32,
 }
 
-/// Official `createPatternGroup`; a parent quest of 0 owns nothing, so it is never refused.
+/// A parent quest of 0 owns nothing, so it is never refused.
 pub fn create_pattern_group(
     world: &mut World,
     scene: Entity,
@@ -356,32 +370,20 @@ pub fn create_pattern_group(
     if !known {
         return Err(GroupError::NoPatternScript(pattern_id));
     }
+
     if find_pattern_group(world, scene, pattern_id, parent_quest).is_some() {
         warn!("parent quest {parent_quest} already has a pattern {pattern_id} group, refused");
-        return Err(GroupError::PatternGroupExists {
-            parent_quest,
-            pattern_id,
-        });
+        return Err(GroupError::PatternGroupExists { parent_quest, pattern_id });
     }
 
     let index = world.resource::<PatternGroupIndex>();
     let last = index.last_id.get(&scene).copied().unwrap_or_default();
-    let live = |id| {
-        index
-            .get(GroupKey {
-                scene,
-                group: GroupId(id),
-            })
-            .is_some()
-    };
+    let live = |id| index.get(GroupKey { scene, group: GroupId(id) }).is_some();
     let id = next_pattern_id(last, live).ok_or(GroupError::PatternIdsExhausted(scene))?;
     let mut index = world.resource_mut::<PatternGroupIndex>();
     index.last_id.insert(scene, id);
 
-    let origin = GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    };
+    let origin = GroupOrigin::Pattern { pattern_id, parent_quest };
     world.insert_resource(place);
     let loaded = load_group(world, scene, GroupId(id), origin);
     world.remove_resource::<PatternPlace>();
@@ -390,7 +392,7 @@ pub fn create_pattern_group(
     Ok(GroupId(id))
 }
 
-/// Official `findPatternGroupByParentQuest`: one live group per parent and pattern, none for 0.
+/// Finds the live group of a parent and pattern, where there is one per pair and none for 0.
 pub fn find_pattern_group(
     world: &World,
     scene: Entity,
@@ -401,10 +403,8 @@ pub fn find_pattern_group(
         return None;
     }
 
-    let owned = GroupOrigin::Pattern {
-        pattern_id,
-        parent_quest,
-    };
+    let owned = GroupOrigin::Pattern { pattern_id, parent_quest };
+
     world
         .resource::<PatternGroupIndex>()
         .of_scene(scene)
@@ -413,17 +413,18 @@ pub fn find_pattern_group(
         .map(|held| held.key.group)
 }
 
-/// Official `removePatternGroup`; the id is free again once the unload finishes.
+/// The id is free again once the unload finishes.
 pub fn remove_pattern_group(world: &mut World, scene: Entity, group: GroupId) {
     let key = GroupKey { scene, group };
     let Some(loaded) = world.resource::<PatternGroupIndex>().get(key) else {
         debug!("no pattern group {group} to remove");
         return;
     };
+
     unload_group(world, loaded, UnloadReason::Unregistered);
 }
 
-/// Official `genPatternGroupId`: one past `last`, 9999 wrapping to 1, skipping live ids.
+/// The next pattern id: one past `last`, 9999 wrapping to 1, skipping live ids.
 fn next_pattern_id(last: u32, live: impl Fn(u32) -> bool) -> Option<u32> {
     let mut id = last;
     for _ in 0..LAST_PATTERN_GROUP_ID {
@@ -449,10 +450,12 @@ mod tests {
 
     use super::*;
     use crate::api::find_active_group;
+    use crate::consts::SANDBOX_TABLES;
     use crate::group::MemberKind;
     use crate::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use crate::records::GroupRecords;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+    use crate::vm::ScriptInputs;
     use crate::vm::ScriptVm;
 
     const MONSTER: &str = r#"
@@ -471,10 +474,12 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             entry_keys,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
+
         (harness, scene)
     }
 
@@ -490,6 +495,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let group = harness.group(scene, 3).unwrap();
         let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
         harness.kill(monster);
+
         (harness, scene, group)
     }
 
@@ -637,20 +643,20 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             world: WorldKind::Home,
             ..Setup::default()
         };
+
         let mut harness = Harness::new(setup);
         let scripts = harness.world.resource::<SceneScripts>().0.clone();
         let block = scripts[&BIG_WORLD].entries[&THREE].0;
         let saved = BTreeMap::from([(THREE, SaveEnvelope::default())]);
         insert_loaded_blocks(&mut harness.world, vec![(block, saved)]);
+
         harness
     }
 
     #[test]
     fn a_home_world_registers_no_big_world_group() {
         let mut harness = home_with_a_big_world_save();
-
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
-
         let dynamic = harness.world.resource::<DynamicGroups>();
         assert!(!dynamic.holds(BIG_WORLD, THREE));
     }
@@ -658,7 +664,6 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     #[test]
     fn a_home_world_login_keeps_the_owners_big_world_dynamic_saves() {
         let mut harness = home_with_a_big_world_save();
-
         clear_unregistered_dynamic_saves(&mut harness.world);
 
         assert!(saved(&harness));
@@ -681,10 +686,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
 
     /// Pattern 40 is block group 9's script, which sits out of range and never loads.
     fn patterned() -> (Harness, Entity) {
-        let setup = Setup {
-            groups: &[(9, FAR, PATTERN)],
-            ..Setup::default()
-        };
+        let setup = Setup { groups: &[(9, FAR, PATTERN)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let groups = harness.world.resource::<SceneScripts>().0[&BIG_WORLD].clone();
@@ -692,23 +694,16 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let path = format!("Scene/{BIG_WORLD}/scene{BIG_WORLD}_group9.lua");
         let script = harness
             .world
-            .resource::<crate::vm::ScriptInputs>()
+            .resource::<ScriptInputs>()
             .cache
             .group(&path)
             .unwrap();
         let path = path.into();
-        let patterns = [(
-            40,
-            PatternScript {
-                entry,
-                script,
-                path,
-            },
-        )]
-        .into();
+        let patterns = [(40, PatternScript { entry, script, path })].into();
         harness
             .world
             .insert_resource(PatternScripts(Arc::new(patterns)));
+
         (harness, scene)
     }
 
@@ -760,6 +755,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         let find = |pattern_id, parent_quest| {
             find_pattern_group(&harness.world, scene, pattern_id, parent_quest)
         };
+
         assert_eq!(find(40, 500), Some(first));
         assert_eq!(find(40, 600), Some(second));
         assert_eq!(find(41, 500), None);
@@ -798,14 +794,12 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
             create_pattern_group(&mut harness.world, scene, 40, 500, PatternPlace::default());
         assert!(matches!(
             second,
-            Err(GroupError::PatternGroupExists {
-                parent_quest: 500,
-                pattern_id: 40
-            })
+            Err(GroupError::PatternGroupExists { parent_quest: 500, pattern_id: 40 })
         ));
         let unowned = [0, 0].map(|_| {
             create_pattern_group(&mut harness.world, scene, 40, 0, PatternPlace::default())
         });
+
         assert!(unowned.iter().all(Result::is_ok));
         let unknown =
             create_pattern_group(&mut harness.world, scene, 41, 600, PatternPlace::default());
@@ -815,10 +809,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     #[test]
     fn a_pattern_group_sits_at_its_place_with_its_revise_level_and_runs_its_own_chunk() {
         let (mut harness, scene) = patterned();
-        let place = PatternPlace {
-            pos: Vec3::new(10.0, 1.0, 20.0),
-            revise_level: 7,
-        };
+        let place = PatternPlace { pos: Vec3::new(10.0, 1.0, 20.0), revise_level: 7 };
         let id = create_pattern_group(&mut harness.world, scene, 40, 0, place).unwrap();
         harness.settle();
 
@@ -859,9 +850,7 @@ suites = { { npcs = { 1 } } }";
         let cache = ScriptCache::preload(
             files.map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec())),
         );
-        let sandbox = SandboxSpec {
-            constants: crate::consts::SANDBOX_TABLES.to_vec(),
-        };
+        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
 
         let scripts = load_pattern_scripts(&mut vm, files.map(|(path, _)| path));

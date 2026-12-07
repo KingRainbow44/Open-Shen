@@ -72,7 +72,7 @@ impl DieFace {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dice {
     faces: Vec<DieFace>,
-    /// Kept across costs, as official `GCGDiceZone` empties a slot and refills the first empty one.
+    /// Kept across costs: a spent slot empties and the first empty one is refilled.
     slots: Vec<u32>,
 }
 
@@ -83,7 +83,7 @@ impl Dice {
         Self { faces, slots }
     }
 
-    /// Each die uniform over the eight sides, as official `randomSide`.
+    /// Each die uniform over the eight sides.
     pub fn roll(count: u8, rng: &mut DuelRng) -> Self {
         let faces = (0..count)
             .map(|_| DieFace::from_wire(rng.below(DieFace::OMNI_SIDE) + 1).expect("sides 1 to 8"))
@@ -134,7 +134,9 @@ impl Dice {
             .collect()
     }
 
-    /// The positions of the dice the client names by `slots`; an empty slot is a bad die.
+    /// The positions of the dice the client names by `slots`.
+    ///
+    /// An empty slot is a bad die.
     pub fn positions(&self, slots: &[u32]) -> Result<Vec<u32>, OpError> {
         slots
             .iter()
@@ -163,7 +165,9 @@ impl Dice {
         self.faces.is_empty()
     }
 
-    /// Drops the dice at `indices`; the others keep their order and slots.
+    /// Drops the dice at `indices`.
+    ///
+    /// The others keep their order and slots.
     pub fn remove(&mut self, indices: &[u32]) {
         let mut index = 0;
         let kept: Vec<bool> = self
@@ -172,9 +176,11 @@ impl Dice {
             .map(|_| {
                 let kept = !indices.contains(&index);
                 index += 1;
+
                 kept
             })
             .collect();
+
         let mut keep = kept.iter();
         self.faces
             .retain(|_| *keep.next().expect("one flag per die"));
@@ -188,7 +194,7 @@ impl Dice {
         self.faces[position] = face;
     }
 
-    /// Adds `face` in the first empty slot, as official `addDice`.
+    /// Adds `face` in the first empty slot.
     pub fn push(&mut self, face: DieFace) {
         let slot = (0..)
             .find(|slot| !self.slots.contains(slot))
@@ -208,7 +214,9 @@ pub enum CostKind {
     Energy,
     /// Once per duel.
     Legend,
-    /// Fighting Spirit its user must hold; the skill's own script spends it, the cost none.
+    /// Fighting Spirit its user must hold.
+    ///
+    /// The skill's own script spends it, not the cost.
     SpecialEnergy,
     /// Serpent's Subtlety, held and spent as `SpecialEnergy` is.
     SkirkSpecialEnergy,
@@ -295,9 +303,11 @@ pub fn pay(dice: &Dice, selected: &[u32], cost: &Cost, energy: u32) -> Result<Pa
     if let Some(&bad) = indices.iter().find(|&&index| index as usize >= dice.len()) {
         return Err(OpError::BadDie(bad));
     }
+
     if indices.windows(2).any(|pair| pair[0] == pair[1]) || indices.len() != cost.dice_count() {
         return Err(OpError::CannotPay);
     }
+
     if energy < cost.energy() {
         return Err(OpError::CannotPay);
     }
@@ -323,6 +333,7 @@ fn covers(mut faces: Vec<DieFace>, cost: &Cost) -> bool {
         let CostKind::Element(element) = item.kind else {
             continue;
         };
+
         for _ in 0..item.count {
             let own = faces.iter().position(|face| *face == DieFace::Of(element));
             let Some(found) = own.or_else(|| faces.iter().position(|face| *face == DieFace::Omni))
@@ -480,6 +491,7 @@ mod tests {
         assert_eq!(first, again);
         assert_eq!(first.len(), 8);
         assert!(many.faces().contains(&Omni));
+
         for element in Element::ALL {
             assert!(many.faces().contains(&Of(element)), "{element:?}");
         }

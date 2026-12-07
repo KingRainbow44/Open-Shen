@@ -1,4 +1,4 @@
-//! Golden vectors; the pads match Starlight's code, the blobs use our domain, not Starlight's.
+//! Golden vectors: the pads match the reference implementation, the blobs use our own domain.
 
 use open_shen_crypto::{Ec2b, Mt19937_64, SessionSeed, session_pad};
 use rsa::sha2::{Digest, Sha256};
@@ -33,7 +33,7 @@ fn session_pad_matches_the_golden_vectors() {
             "d88d9e32f92a4309381f36b62916185c",
             "178eb674152c801822ff41fe7f2b734f4c03050bc62383fe52a3d2e52e5dfb98",
         ),
-        // Grasscutter's `ENCRYPT_SEED`; the pad equals its shipped `secretKey.bin`.
+        // A known server seed; the pad equals the shipped `secretKey.bin`.
         (
             11468049314633205968,
             "a15408f45fbdffdf97418e1dd75830a9",

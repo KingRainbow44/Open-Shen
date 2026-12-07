@@ -1,6 +1,6 @@
-//! Official `GalleryProgress`: one keyed score of a gallery against ascending stage thresholds.
+//! One keyed score of a gallery against ascending stage thresholds.
 
-/// Official `data::GalleryProgressScoreType`; Lua binds both its names to `NoDegrade`'s 1.
+/// Lua binds both its names to `NoDegrade`'s 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScoreType {
     Degrade,
@@ -19,7 +19,9 @@ impl ScoreType {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryProgress {
     pub key: String,
-    /// `GalleryProgressScoreUIType`; 0 has no UI and sends no info notify.
+    /// `GalleryProgressScoreUIType`.
+    ///
+    /// 0 has no UI and sends no info notify.
     pub ui_form: u32,
     pub score_type: ScoreType,
     pub value: u32,
@@ -42,20 +44,14 @@ impl GalleryProgress {
             return None;
         }
 
-        Some(Self {
-            key,
-            ui_form,
-            score_type,
-            value: 0,
-            stages,
-        })
+        Some(Self { key, ui_form, score_type, value: 0, stages })
     }
 
     pub fn stages(&self) -> &[u32] {
         &self.stages
     }
 
-    /// Official `getCurStage`: the last threshold is the end of the last stage.
+    /// The last threshold is the end of the last stage.
     pub fn stage(&self) -> usize {
         stage_of(&self.stages, self.value)
     }
@@ -68,12 +64,14 @@ impl GalleryProgress {
         if self.score_type == ScoreType::NoDegrade {
             value = value.max(self.stages[old_stage]);
         }
+
         let value = value.min(total);
         if value == self.value {
             return None;
         }
 
         self.value = value;
+
         Some(ProgressStep {
             value,
             old_stage,

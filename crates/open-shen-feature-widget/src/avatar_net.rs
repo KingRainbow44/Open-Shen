@@ -15,12 +15,14 @@ pub const CAPTURE_PARAM: &str = "CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM";
 /// The 7.2 client's `RET_SKILL_CAPTURE_OVER_LIMIT`, which base `retcode.proto` lacks.
 pub const SKILL_CAPTURE_OVER_LIMIT: Retcode = Retcode(14780);
 
-/// Slots 0, 1 and 4 of `CAPTURE_PARAM`; what slots 2 (200003) and 3 (1004270000) mean is unknown.
+/// Slots 0, 1 and 4 of `CAPTURE_PARAM`.
+///
+/// What slots 2 (200003) and 3 (1004270000) mean is unknown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NetParam {
     pub avatar: AvatarId,
     pub per_week: u32,
-    /// Quest animals of 76189 to 76191; agent: they cost no net, so those quests always finish.
+    /// Quest animals of 76189 to 76191 cost no net, so those quests always finish.
     pub free: Vec<MonsterId>,
 }
 
@@ -38,11 +40,7 @@ impl NetParam {
             .collect::<Result<_, _>>()
             .ok()?;
 
-        Some(Self {
-            avatar,
-            per_week,
-            free,
-        })
+        Some(Self { avatar, per_week, free })
     }
 }
 
@@ -109,6 +107,7 @@ impl AvatarNets {
         if !shot.in_view {
             return Err(NetRefusal::OutOfView);
         }
+
         let monster = shot.monster.ok_or(NetRefusal::NoMonster)?;
         if shot.avatar != param.avatar {
             return Err(NetRefusal::NotTheAvatar(shot.avatar));
@@ -145,10 +144,11 @@ pub fn spend(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `getWeekTime + 604800`: the next Monday at the reset hour, local time.
+/// The next Monday at the reset hour, local time.
 fn next_week_start(now: UnixMillis, rules: DailyRules) -> UnixMillis {
     let reset = i64::from(rules.reset_hour) * 3_600_000;
     let monday = rules.timezone.monday(now, reset);
+
     rules.timezone.day_start(monday + 7, reset)
 }
 
@@ -206,11 +206,12 @@ mod tests {
         }
     }
 
-    /// Checks then spends as the seam does; true when the shot catches.
+    /// Checks then spends as the seam does, true when the shot catches.
     fn shoot(nets: &mut AvatarNets, monster: MonsterId, now: UnixMillis) -> bool {
         let Ok(catch) = nets.check(&param(), shot(monster), now, rules()) else {
             return false;
         };
+
         if catch.costs_net {
             nets.spend(now, rules());
         }
@@ -221,11 +222,7 @@ mod tests {
     #[test]
     fn the_param_reads_the_avatar_the_week_s_count_and_the_free_animals() {
         let free = [28022205, 28021403, 28010223].map(MonsterId).to_vec();
-        let expected = NetParam {
-            avatar: LINNEA,
-            per_week: 5,
-            free,
-        };
+        let expected = NetParam { avatar: LINNEA, per_week: 5, free };
 
         assert_eq!(param(), expected);
         assert_eq!(
@@ -238,6 +235,7 @@ mod tests {
             NetParam::from_consts(&consts(&["10000130", "5", "", "", "1,x"])),
             None
         );
+
         let empty = ConstValues::from_rows("consts", Vec::new()).unwrap();
         assert_eq!(NetParam::from_consts(&empty), None);
     }
@@ -256,10 +254,7 @@ mod tests {
 
     #[test]
     fn the_nets_refill_at_the_next_monday_reset() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(2)),
-        };
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(2)) };
         let sunday_night = UnixMillis(at(7).0 - 1);
 
         let before = shoot(&mut nets, CRAB, sunday_night);
@@ -273,27 +268,17 @@ mod tests {
 
     #[test]
     fn a_rewound_clock_keeps_the_later_week_s_count() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(8)),
-        };
-
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(8)) };
         assert!(!shoot(&mut nets, CRAB, at(3)));
     }
 
     #[test]
     fn a_listed_quest_animal_costs_no_net_even_with_the_week_spent() {
-        let mut nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(1)),
-        };
+        let mut nets = AvatarNets { used: 5, last_use: Some(at(1)) };
 
         let caught = nets.check(&param(), shot(CHIC_BADGER), at(2), rules());
 
-        let free = Catch {
-            monster: CHIC_BADGER,
-            costs_net: false,
-        };
+        let free = Catch { monster: CHIC_BADGER, costs_net: false };
         assert_eq!(caught, Ok(free));
         assert!(shoot(&mut nets, CHIC_BADGER, at(2)));
         assert_eq!(nets.used, 5);
@@ -303,10 +288,7 @@ mod tests {
     fn only_the_param_s_avatar_nets_anything() {
         let nets = AvatarNets::default();
         let other = AvatarId(10000015);
-        let by_other = Shot {
-            avatar: other,
-            ..shot(CHIC_BADGER)
-        };
+        let by_other = Shot { avatar: other, ..shot(CHIC_BADGER) };
 
         let refused = nets.check(&param(), by_other, at(0), rules());
 
@@ -315,15 +297,13 @@ mod tests {
 
     #[test]
     fn the_view_then_the_monster_are_checked_before_the_avatar_and_the_count() {
-        let nets = AvatarNets {
-            used: 5,
-            last_use: Some(at(0)),
-        };
+        let nets = AvatarNets { used: 5, last_use: Some(at(0)) };
         let unseen = Shot {
             avatar: AvatarId(10000015),
             in_view: false,
             ..shot(CRAB)
         };
+
         let gadget = Shot {
             avatar: AvatarId(10000015),
             monster: None,
@@ -343,9 +323,7 @@ mod tests {
             NetRefusal::NoMonster,
             NetRefusal::NotTheAvatar(AvatarId(10000015)),
         ];
-
         let spent = NetRefusal::Spent.notify().map(|notify| notify.retcode);
-
         assert_eq!(spent, Some(14780));
         assert!(quiet.into_iter().all(|refusal| refusal.notify().is_none()));
     }

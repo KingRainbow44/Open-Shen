@@ -35,10 +35,7 @@ fn player(uid: Uid, version: u32, nickname: &str) -> PlayerWrite {
     PlayerWrite {
         uid,
         data_version: DataVersion(version),
-        summary: PlayerSummary {
-            nickname: nickname.into(),
-            level: 3,
-        },
+        summary: PlayerSummary { nickname: nickname.into(), level: 3 },
         blob: SealedBlob::seal(BlobKind::Player, nickname.as_bytes()).unwrap(),
         finished_res_collections: Vec::new(),
     }
@@ -216,12 +213,7 @@ async fn a_save_below_the_stored_version_is_stale_and_names_the_stored_version()
         .await
         .unwrap();
     let stale = ops::save_player(&store, player(FIRST, 6, "b"), NOW).await;
-    assert_eq!(
-        stale.unwrap(),
-        SaveResult::Stale {
-            stored: DataVersion(7)
-        }
-    );
+    assert_eq!(stale.unwrap(), SaveResult::Stale { stored: DataVersion(7) });
 }
 
 #[tokio::test]
@@ -239,10 +231,7 @@ async fn a_corrupt_blob_is_rejected_and_the_row_is_unchanged() {
     ops::save_player(&store, player(FIRST, 1, "kept"), NOW)
         .await
         .unwrap();
-    let bad = PlayerWrite {
-        blob: corrupt(),
-        ..player(FIRST, 2, "lost")
-    };
+    let bad = PlayerWrite { blob: corrupt(), ..player(FIRST, 2, "lost") };
     assert_eq!(
         ops::save_player(&store, bad, NOW).await.unwrap(),
         SaveResult::Rejected
@@ -257,10 +246,7 @@ async fn a_corrupt_blob_is_rejected_and_the_row_is_unchanged() {
 #[tokio::test]
 async fn one_rejected_block_does_not_stop_the_other_blocks() {
     let store = store().await;
-    let bad = BlockWrite {
-        blob: corrupt(),
-        ..block(2, 1)
-    };
+    let bad = BlockWrite { blob: corrupt(), ..block(2, 1) };
     let results = ops::save_blocks(&store, FIRST, vec![block(1, 1), bad, block(3, 1)], NOW)
         .await
         .unwrap();
@@ -398,10 +384,7 @@ fn import(expected: u32, block_ids: &[u32]) -> ImportRequest {
     ImportRequest {
         uid: FIRST,
         expected: DataVersion(expected),
-        summary: PlayerSummary {
-            nickname: "imported".into(),
-            level: 9,
-        },
+        summary: PlayerSummary { nickname: "imported".into(), level: 9 },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
         block_ids: block_ids.iter().copied().map(BlockId).collect(),
     }
@@ -417,10 +400,7 @@ fn import_page(expected: u32, blocks: Vec<(BlockId, SealedBlob)>) -> ImportBlock
 }
 
 fn check_page(expected: u32, blocks: Vec<(BlockId, SealedBlob)>) -> ImportBlocks {
-    ImportBlocks {
-        check_only: true,
-        ..import_page(expected, blocks)
-    }
+    ImportBlocks { check_only: true, ..import_page(expected, blocks) }
 }
 
 fn imported_block(id: u32) -> (BlockId, SealedBlob) {
@@ -457,10 +437,7 @@ async fn a_refused_import_step_writes_nothing() {
     let store = store().await;
     live_player(&store).await;
     let before = stored_blocks(&store).await;
-    let corrupt_record = ImportRequest {
-        blob: corrupt(),
-        ..import(5, &[2])
-    };
+    let corrupt_record = ImportRequest { blob: corrupt(), ..import(5, &[2]) };
     let corrupt_page = vec![imported_block(2), (BlockId(3), corrupt())];
 
     let begin_stale = ops::begin_import(&store, &import(4, &[2])).await;
@@ -470,9 +447,7 @@ async fn a_refused_import_step_writes_nothing() {
     let commit_stale = ops::commit_import(&store, import(4, &[2]), NOW).await;
     let commit_bad = ops::commit_import(&store, corrupt_record, NOW).await;
 
-    let stale = SaveResult::Stale {
-        stored: DataVersion(5),
-    };
+    let stale = SaveResult::Stale { stored: DataVersion(5) };
     assert_eq!(begin_stale.unwrap(), stale);
     assert_eq!(begin_bad.unwrap(), SaveResult::Rejected);
     assert_eq!(page_stale.unwrap(), stale);
@@ -552,10 +527,7 @@ async fn a_rerun_after_a_partial_import_finishes_it() {
 
     let begun = ops::begin_import(&store, &import(5, &[2, 3])).await;
     for page in pages() {
-        let check = ImportBlocks {
-            check_only: true,
-            ..page.clone()
-        };
+        let check = ImportBlocks { check_only: true, ..page.clone() };
         let checked = ops::import_blocks(&store, check, NOW).await;
         assert_eq!(checked.unwrap(), SaveResult::Written);
     }
@@ -587,12 +559,7 @@ async fn import_with_a_wrong_expected_version_writes_nothing() {
     let wrong = ops::commit_import(&store, import(4, &[]), NOW)
         .await
         .unwrap();
-    assert_eq!(
-        wrong,
-        SaveResult::Stale {
-            stored: DataVersion(5)
-        }
-    );
+    assert_eq!(wrong, SaveResult::Stale { stored: DataVersion(5) });
     assert_eq!(
         store
             .load_player(FIRST)
@@ -616,12 +583,7 @@ async fn import_with_a_wrong_expected_version_writes_nothing() {
     let again = ops::commit_import(&store, import(5, &[]), NOW)
         .await
         .unwrap();
-    assert_eq!(
-        again,
-        SaveResult::Stale {
-            stored: DataVersion(6)
-        }
-    );
+    assert_eq!(again, SaveResult::Stale { stored: DataVersion(6) });
 }
 
 #[tokio::test]
@@ -739,10 +701,7 @@ const PURGE_BEFORE_REACTIVATE: &str = "CREATE TRIGGER purge_first \
 async fn a_reactivate_that_loses_to_the_purge_is_refused() {
     let path = std::env::temp_dir().join(format!("open-shen-dbgate-ops-{}.db", std::process::id()));
     let url = format!("sqlite://{}", path.display());
-    let config = DatabaseConfig {
-        url: url.clone(),
-        ..DatabaseConfig::default()
-    };
+    let config = DatabaseConfig { url: url.clone(), ..DatabaseConfig::default() };
     let store = Store::connect(&config).await.unwrap();
     let uid = uid_for(&store, 1).await;
     ops::delete_player(&store, uid, NOW, Duration::from_secs(60))
@@ -773,10 +732,7 @@ async fn a_corrupt_finished_res_collections_column_answers_none_and_still_import
         std::process::id()
     ));
     let url = format!("sqlite://{}", path.display());
-    let config = DatabaseConfig {
-        url: url.clone(),
-        ..DatabaseConfig::default()
-    };
+    let config = DatabaseConfig { url: url.clone(), ..DatabaseConfig::default() };
     let store = Store::connect(&config).await.unwrap();
     let uid = uid_for(&store, 1).await;
     ops::save_player(&store, player(uid, 1, "Aether"), NOW)
@@ -792,10 +748,7 @@ async fn a_corrupt_finished_res_collections_column_answers_none_and_still_import
     let import = ImportRequest {
         uid,
         expected: DataVersion(1),
-        summary: PlayerSummary {
-            nickname: "imported".into(),
-            level: 9,
-        },
+        summary: PlayerSummary { nickname: "imported".into(), level: 9 },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
         block_ids: Vec::new(),
     };
@@ -829,10 +782,7 @@ async fn an_import_keeps_the_stored_finished_res_collections() {
     let import = ImportRequest {
         uid,
         expected: DataVersion(1),
-        summary: PlayerSummary {
-            nickname: "imported".into(),
-            level: 9,
-        },
+        summary: PlayerSummary { nickname: "imported".into(), level: 9 },
         blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
         block_ids: Vec::new(),
     };

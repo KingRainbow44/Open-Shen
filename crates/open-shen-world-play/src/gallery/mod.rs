@@ -1,4 +1,4 @@
-//! Official `BaseGallery` and `SceneGalleryComp`: a gallery's start, prepare, stop and progress.
+//! A gallery's start, prepare, stop and progress.
 
 pub mod ability;
 pub mod balloon;
@@ -66,12 +66,14 @@ pub struct Gallery {
     pub kind: GalleryKind,
     pub scene: Entity,
     pub owner: Uid,
-    /// The uid set it started for, present or not; only a home gallery drops a guest who leaves.
+    /// The uid set it started for, present or not.
+    ///
+    /// Only a home gallery drops a guest who leaves.
     pub players: Vec<Uid>,
-    /// Official `getPlayerCount`: how many of `players` stood in the scene at the start.
+    /// How many of `players` stood in the scene at the start.
     pub player_count: u32,
     pub stage: GalleryStage,
-    /// Official virtual `getControlGroupId`; a home kind's `init` puts its furniture group here.
+    /// A home kind's `init` puts its furniture group here.
     pub control_group: GroupId,
     pub can_interrupt: bool,
     pub progress: BTreeMap<String, GalleryProgress>,
@@ -96,7 +98,7 @@ impl GalleryStage {
         matches!(self, Self::PreStart { .. } | Self::Started { .. })
     }
 
-    /// Official `end_time_`, 0 until the start; the kinds' info oneofs carry it.
+    /// 0 until the start, and the kinds' info oneofs carry it.
     pub const fn end_s(self) -> u32 {
         match self {
             Self::Started { end_s, .. } => end_s,
@@ -149,7 +151,7 @@ impl StopReason {
         }
     }
 
-    /// Lua `StopGalleryByReason`; a code outside the proto enum is refused, as official.
+    /// Lua `StopGalleryByReason`, and a code outside the proto enum is refused.
     pub const fn from_code(code: u32) -> Option<Self> {
         let reason = match code {
             0 => Self::None,
@@ -178,7 +180,7 @@ impl StopReason {
 #[derive(Component, Clone, Debug, Default)]
 pub struct SceneGalleries(pub BTreeMap<GalleryId, Entity>);
 
-/// On the gallery entity, put there by a kind's `on_start`: official `fillGalleryStartNotify`.
+/// On the gallery entity, put there by a kind's `on_start` for the start notify.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct StartDetail(pub gallery_start_notify::Detail);
 
@@ -186,7 +188,7 @@ pub struct StartDetail(pub gallery_start_notify::Detail);
 pub struct GalleryResult {
     pub reason: StopReason,
     pub success: bool,
-    /// The kind's final score; 0 for a kind without one.
+    /// The kind's final score, or 0 for a kind without one.
     pub score: u32,
     pub duration: Duration,
     pub detail: SettleDetail,
@@ -229,11 +231,11 @@ impl SettleDetail {
     }
 }
 
-/// Official `GalleryBalloonSettleEvent` and `GalleryFallSettleEvent`, for the owner's watchers.
+/// The balloon and fall settle events, for the owner's watchers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerScores {
     pub owner: Uid,
-    /// Official `is_single_`: the world was single player when the gallery launched.
+    /// The world was single player when the gallery launched.
     pub single: bool,
     /// Every gallery player's final score, 0 for one who never scored.
     pub scores: BTreeMap<Uid, u32>,
@@ -252,18 +254,18 @@ impl PlayerScores {
     }
 }
 
-/// Official `BaseGallery::start`'s `is_single_`: the world is not in co-op.
+/// Whether the world is single-player, not in co-op.
 pub(crate) fn is_single(world: &World) -> bool {
     world.resource::<WorldState>().mode == WorldMode::Single
 }
 
-/// Official `StartGallery`: every player of `scene` joins, the scene's owner owns it.
+/// Every player of `scene` joins, the scene's owner owns it.
 pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, PlayError> {
     let players = players_in_scene(world, scene);
     start_for(world, scene, id, players)
 }
 
-/// Official `initGallery` and `startGallery` for `players`, who need not stand in `scene`.
+/// Creates and starts the gallery for `players`, who need not stand in `scene`.
 pub fn start_for(
     world: &mut World,
     scene: Entity,
@@ -282,10 +284,11 @@ pub fn start_for(
     }
 
     let owner = check_world_init(world, scene, row, &players)?;
+
     launch(world, scene, row, owner, players)
 }
 
-/// Official `initGallery` alone: the gallery waits for a `start_for` and holds no player.
+/// Creates the gallery only: it waits for a `start_for` and holds no player.
 pub fn prepare_for(
     world: &mut World,
     scene: Entity,
@@ -300,6 +303,7 @@ pub fn prepare_for(
         .ok_or(PlayError::UnknownGallery(id))?;
 
     let owner = check_world_init(world, scene, row, &players)?;
+
     spawn(world, scene, row, owner, players)
 }
 
@@ -311,7 +315,7 @@ pub fn discard_prepared(world: &mut World, gallery: Entity) {
     }
 }
 
-/// Official `initGallery`'s checks outside a home; the scene's owner owns the gallery.
+/// The checks outside a home, where the scene's owner owns the gallery.
 fn check_world_init(
     world: &World,
     scene: Entity,
@@ -319,22 +323,22 @@ fn check_world_init(
     players: &[Uid],
 ) -> Result<Uid, PlayError> {
     let id = GalleryId(row.id);
-    let refused = PlayError::GalleryRefused {
-        id,
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id, code: Retcode::FAIL };
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return Err(refused);
     };
+
     if is_home(root.kind) || find(world, scene, id).is_some() {
         return Err(refused);
     }
+
     if players
         .iter()
         .any(|uid| in_running_gallery(world, scene, *uid))
     {
         return Err(refused);
     }
+
     if row.scene_id != root.id {
         return Err(refused);
     }
@@ -349,7 +353,7 @@ fn prepared(world: &World, scene: Entity, id: GalleryId) -> Option<Entity> {
     (held.stage == GalleryStage::Init).then_some(gallery)
 }
 
-/// A refused start leaves the gallery prepared, as official `startGallery`.
+/// Starts a prepared gallery, which a refused start leaves prepared.
 fn start_prepared(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
     let held = world
         .get::<Gallery>(gallery)
@@ -359,16 +363,13 @@ fn start_prepared(world: &mut World, gallery: Entity, row: &GalleryRow) -> Resul
         .iter()
         .any(|uid| in_running_gallery(world, scene, *uid))
     {
-        return Err(PlayError::GalleryRefused {
-            id: GalleryId(row.id),
-            code: Retcode::FAIL,
-        });
+        return Err(PlayError::GalleryRefused { id: GalleryId(row.id), code: Retcode::FAIL });
     }
 
     begin(world, gallery, row)
 }
 
-/// Official `StartHomeGallery`: refused while any gallery of the home scene runs.
+/// Refused while any gallery of the home scene runs.
 pub fn start_home(
     world: &mut World,
     scene: Entity,
@@ -382,10 +383,7 @@ pub fn start_home(
         .galleries
         .get(id.0)
         .ok_or(PlayError::UnknownGallery(id))?;
-    let refused = PlayError::GalleryRefused {
-        id,
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id, code: Retcode::FAIL };
     let home = world
         .get::<SceneRoot>(scene)
         .is_some_and(|root| is_home(root.kind));
@@ -393,6 +391,7 @@ pub fn start_home(
     if !home || !home_kind || any_running(world, scene) {
         return Err(refused);
     }
+
     if !players.contains(&owner) || !players_in_scene(world, scene).contains(&owner) {
         return Err(refused);
     }
@@ -400,7 +399,7 @@ pub fn start_home(
     launch(world, scene, row, owner, players)
 }
 
-/// Official `isAnyGalleryStarted`, a prepare included.
+/// Whether any gallery of the scene started, a prepare included.
 pub fn any_running(world: &World, scene: Entity) -> bool {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
         return false;
@@ -412,12 +411,14 @@ pub fn any_running(world: &World, scene: Entity) -> bool {
     })
 }
 
-/// Official `isHomeScene`.
+/// Whether `scene` is a home scene.
 const fn is_home(kind: SceneKind) -> bool {
     matches!(kind, SceneKind::HomeWorld | SceneKind::HomeRoom)
 }
 
-/// `spawn`, then `begin`; a refused start takes the gallery away again.
+/// `spawn`, then `begin`.
+///
+/// A refused start takes the gallery away again.
 fn launch(
     world: &mut World,
     scene: Entity,
@@ -434,7 +435,7 @@ fn launch(
     Ok(gallery)
 }
 
-/// Official `BaseGallery::init`: spawns the gallery, registers its groups, runs the kind's `init`.
+/// Spawns the gallery, registers its groups, runs the kind's `init`.
 fn spawn(
     world: &mut World,
     scene: Entity,
@@ -463,6 +464,7 @@ fn spawn(
         duration_s: row.duration_secs,
         timer: None,
     };
+
     let gallery = world.spawn(held).id();
     let mut scene_entity = world.entity_mut(scene);
     let mut galleries = scene_entity
@@ -486,12 +488,9 @@ fn spawn(
     Ok(gallery)
 }
 
-/// Official `BaseGallery::start`: the kind's `can_start`, then the prepare or the start.
+/// The kind's `can_start`, then the prepare or the start.
 fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
-    let refused = PlayError::GalleryRefused {
-        id: GalleryId(row.id),
-        code: Retcode::FAIL,
-    };
+    let refused = PlayError::GalleryRefused { id: GalleryId(row.id), code: Retcode::FAIL };
     let kind = GalleryKind::from_name(&row.gallery_type);
     let can_start = kinds::def_of(world, kind).and_then(|def| def.can_start);
     if let Some(can_start) = can_start
@@ -507,9 +506,10 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
             .then_some(row.single_prepare_secs),
         false => row.is_enable_mp_prepare.then_some(row.mp_prepare_secs),
     };
+
     match prepare {
-        None => do_start(world, gallery),
-        // Official `preStart` refuses a zero prepare time, so the start fails.
+        None => start_now(world, gallery),
+        // A zero prepare time is refused, so the start fails.
         Some(0) => return Err(refused),
         Some(secs) => pre_start(world, gallery, secs),
     }
@@ -517,14 +517,16 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
     Ok(())
 }
 
-/// Idempotent; `interrupt` is `EVENT_GALLERY_STOP`'s `param2`, picked per caller as official.
+/// Idempotent stop, with `interrupt` as `EVENT_GALLERY_STOP`'s `param2` picked per caller.
 pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: bool) {
     let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
         return;
     };
+
     if matches!(held.stage, GalleryStage::Stopped(_)) {
         return;
     }
+
     let was = held.stage;
     held.stage = GalleryStage::Stopped(reason);
     let timer = held.timer.take();
@@ -537,6 +539,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
     if let Some(on_stop) = def.and_then(|def| def.on_stop) {
         on_stop(world, gallery, reason);
     }
+
     remove_groups(world, gallery, in_scene_or_between(world, gallery));
     let evt = ScriptEvent {
         param1: id.0.into(),
@@ -545,13 +548,15 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
     };
-    // Heard now, as official: `remove` below force-unloads the group.
+
+    // Heard now: `remove` below force-unloads the group.
     raise_on_control_group(world, gallery, EventType::GalleryStop, evt);
     let notify = GalleryStopNotify {
         gallery_id: id.0,
         reason: GalleryStopReason(reason.code() as i32),
         ..GalleryStopNotify::default()
     };
+
     send(
         world,
         Recipient::Players(recipients(world, gallery)),
@@ -563,7 +568,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
     revive::refresh(world, scene);
 }
 
-/// Official `SceneGalleryComp::fillControlGroupSet`: galleries prepared or running.
+/// Galleries prepared or running.
 pub fn control_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
         return BTreeSet::new();
@@ -598,11 +603,13 @@ pub fn init_progress(
     let Some(progress) = progress.filter(|_| !held.progress.contains_key(key)) else {
         return Err(Retcode::FAIL);
     };
+
     held.progress.insert(key.to_owned(), progress);
 
     if init != 0 {
         return set_progress_score(world, gallery, key, init);
     }
+
     if ui_form != 0 {
         mark_info(world, gallery);
     }
@@ -629,7 +636,9 @@ pub fn set_progress_score(
     change_progress(world, gallery, key, |progress| progress.set(value))
 }
 
-/// Lua `SetGalleryRevivePoint`; the point must be in the loaded group's script `points`.
+/// Lua `SetGalleryRevivePoint`.
+///
+/// The point must be in the loaded group's script `points`.
 pub fn set_revive_point(
     world: &mut World,
     gallery: Entity,
@@ -658,13 +667,14 @@ pub fn update_player_score(
     if !matches!(held.stage, GalleryStage::Started { .. }) {
         return Err(Retcode::FAIL);
     }
+
     let def = kinds::def_of(world, held.kind);
     let update_score = def.and_then(|def| def.update_score).ok_or(Retcode::FAIL)?;
 
     update_score(world, gallery, update)
 }
 
-/// Official `toClient`.
+/// The gallery as the client's info message.
 pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
     let held = world.get::<Gallery>(gallery)?;
     let progress_info_list = held
@@ -685,6 +695,7 @@ pub fn scene_info(world: &World, gallery: Entity) -> Option<SceneGalleryInfo> {
         owner_uid: held.owner.0,
         ..SceneGalleryInfo::default()
     };
+
     match held.stage {
         GalleryStage::PreStart { ends_s } => {
             info.stage = GalleryStageType::PRESTART;
@@ -723,10 +734,12 @@ pub(crate) fn send_info_notifies(
         let Some(info) = scene_info(world, gallery) else {
             continue;
         };
+
         let notify = SceneGalleryInfoNotify {
             gallery_info: Some(info),
             ..SceneGalleryInfoNotify::default()
         };
+
         send(
             world,
             Recipient::Players(recipients(world, gallery)),
@@ -740,7 +753,9 @@ pub fn recipients(world: &World, gallery: Entity) -> Vec<Uid> {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return Vec::new();
     };
+
     let index = world.resource::<PlayerIndex>();
+
     held.players
         .iter()
         .copied()
@@ -758,7 +773,9 @@ fn in_scene_or_between(world: &World, gallery: Entity) -> Vec<Uid> {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return Vec::new();
     };
+
     let index = world.resource::<PlayerIndex>();
+
     held.players
         .iter()
         .copied()
@@ -771,7 +788,7 @@ fn in_scene_or_between(world: &World, gallery: Entity) -> Vec<Uid> {
         .collect()
 }
 
-/// Official kinds' `findPlayer` and `player_info_map_` checks on the caller, else `FAIL`.
+/// Checks the caller is one of the gallery's players, else `FAIL`.
 pub(crate) fn scoring_player(
     world: &World,
     gallery: Entity,
@@ -803,7 +820,7 @@ pub(crate) fn running_with(world: &World, scene: Entity, uid: Uid) -> Vec<Entity
 #[derive(Component)]
 pub(crate) struct InfoPending;
 
-/// Official `gallery_uid_set_`: a player plays one gallery of a scene at a time.
+/// A player plays one gallery of a scene at a time.
 pub fn in_running_gallery(world: &World, scene: Entity, uid: Uid) -> bool {
     !running_with(world, scene, uid).is_empty()
 }
@@ -812,7 +829,7 @@ fn revive_point_of(group: GroupId, config: ConfigId) -> Option<(GroupId, ConfigI
     (group.0 != 0).then_some((group, config))
 }
 
-/// A counter per world task stands in for official's process-wide one.
+/// A counter per world task.
 #[derive(Resource, Default)]
 pub(crate) struct TransactionCounter(u32);
 
@@ -820,6 +837,7 @@ fn transaction(world: &mut World, owner: Uid, id: GalleryId) -> String {
     let unix_s = world.resource::<WallClock>().now().0 / 1000;
     let mut counter = world.resource_mut::<TransactionCounter>();
     counter.0 += 1;
+
     format!("{}-{}-{unix_s}-{}", owner.0, id.0, counter.0)
 }
 
@@ -858,12 +876,14 @@ fn pre_start(world: &mut World, gallery: Entity, secs: u32) {
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
     };
+
     raise_on_control_group(world, gallery, EventType::GalleryPreStart, evt);
     let notify = GalleryPreStartNotify {
         pre_start_end_time: ends_s,
         gallery_id: id.0,
         ..GalleryPreStartNotify::default()
     };
+
     send(
         world,
         Recipient::Players(recipients(world, gallery)),
@@ -878,17 +898,15 @@ fn on_prepared(world: &mut World, fired: Fired) {
     let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
         return;
     };
+
     held.timer = None;
     if matches!(held.stage, GalleryStage::PreStart { .. }) {
-        do_start(world, gallery);
+        start_now(world, gallery);
     }
 }
 
-fn do_start(world: &mut World, gallery: Entity) {
-    let held = world.get::<Gallery>(gallery).expect("start spawned it");
-    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
-    let (players, player_count, duration_s) =
-        (held.players.clone(), held.player_count, held.duration_s);
+/// Starts the stage now on the scene clock, with no timer for a 0 duration.
+fn mark_started(world: &mut World, gallery: Entity, scene: Entity, duration_s: u32) -> (u32, u32) {
     let start_s = scene_s(world, scene);
     let end_s = start_s.saturating_add(duration_s);
     let timer = if duration_s == 0 {
@@ -896,17 +914,31 @@ fn do_start(world: &mut World, gallery: Entity) {
     } else {
         schedule_timer(world, gallery, duration_s, on_time_up)
     };
+
     let mut held = world.get_mut::<Gallery>(gallery).expect("start spawned it");
     held.timer = timer;
     held.stage = GalleryStage::Started { start_s, end_s };
+
+    (start_s, end_s)
+}
+
+/// Starts the gallery now: marks the stage, runs the start hooks and sends the start notify.
+fn start_now(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
+    let (players, player_count, duration_s) =
+        (held.players.clone(), held.player_count, held.duration_s);
+    let (start_s, end_s) = mark_started(world, gallery, scene, duration_s);
 
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.dungeon().galleries.get(id.0) {
         ability::add_start_groups(world, gallery, row);
     }
+
     if let Some(on_start) = kinds::def_of(world, kind).and_then(|def| def.on_start) {
         on_start(world, gallery);
     }
+
     let started = GalleryStarted {
         scene,
         gallery,
@@ -914,12 +946,14 @@ fn do_start(world: &mut World, gallery: Entity) {
         owner,
         players: players.clone(),
     };
+
     emit(world, started);
     let evt = ScriptEvent {
         param1: id.0.into(),
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
     };
+
     raise_on_control_group(world, gallery, EventType::GalleryStart, evt);
     let notify = GalleryStartNotify {
         gallery_id: id.0,
@@ -932,6 +966,7 @@ fn do_start(world: &mut World, gallery: Entity) {
             .map(|detail| detail.0.clone()),
         ..GalleryStartNotify::default()
     };
+
     send(
         world,
         Recipient::Players(recipients(world, gallery)),
@@ -950,7 +985,7 @@ fn on_time_up(world: &mut World, fired: Fired) {
     }
 }
 
-/// On the scene clock, as official's `SceneTimer`.
+/// On the scene clock.
 fn schedule_timer(
     world: &mut World,
     gallery: Entity,
@@ -966,6 +1001,7 @@ fn schedule_timer(
         callback,
         payload: gallery.to_bits(),
     };
+
     match schedule(world, spec) {
         Ok(timer) => Some(timer),
         Err(error) => {
@@ -975,7 +1011,7 @@ fn schedule_timer(
     }
 }
 
-/// Official `notifyGroupEvent`: the row's control group, loaded if registered, hears it now.
+/// The row's control group, loaded if registered, hears it now.
 pub fn raise_on_control_group(
     world: &mut World,
     gallery: Entity,
@@ -985,8 +1021,9 @@ pub fn raise_on_control_group(
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let (scene, control_group) = (held.scene, held.control_group);
-    // Official `Scene::findGroup` loads a registered group the players' range has not reached.
+    // Loads a registered group the players' range has not reached.
     let Some(group) = find_or_load_group(world, scene, control_group) else {
         return;
     };
@@ -1011,16 +1048,19 @@ fn change_progress(
     if ui_form != 0 {
         mark_info(world, gallery);
     }
+
     let evt = ScriptEvent {
         uid: Some(owner),
         source_name: key.to_owned(),
         ..ScriptEvent::default()
     };
+
     if step.value == 0 {
         raise_on_control_group(world, gallery, EventType::GalleryProgressEmpty, evt.clone());
     } else if step.full {
         raise_on_control_group(world, gallery, EventType::GalleryProgressFull, evt.clone());
     }
+
     if step.old_stage != step.new_stage {
         let pass = ScriptEvent {
             param1: step.new_stage as i64,
@@ -1034,11 +1074,12 @@ fn change_progress(
     Ok(())
 }
 
-/// Official base settles nothing; this is the crossing to the activity side.
+/// Settles nothing itself, being the crossing to the activity side.
 fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: StopReason) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let (id, scene, players) = (held.id, held.scene, held.players.clone());
     let def = kinds::def_of(world, held.kind);
     let detail = def
@@ -1046,10 +1087,12 @@ fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: S
         .map_or_else(SettleDetail::default, |settle| {
             settle(world, gallery, reason)
         });
+
     let elapsed_s = match was {
         GalleryStage::Started { start_s, .. } => scene_s(world, scene).saturating_sub(start_s),
         _ => 0,
     };
+
     let result = GalleryResult {
         reason,
         success: matches!(reason, StopReason::LuaSuccess | StopReason::Finished),
@@ -1075,15 +1118,17 @@ fn emit_settled(world: &mut World, gallery: Entity, was: GalleryStage, reason: S
     }
 }
 
-/// Official `delAbilityGroupToAllPlayer` and `onPlayerLeaveScene`, for `uids`.
+/// Removes the ability groups of `uids`.
 fn remove_groups(world: &mut World, gallery: Entity, uids: Vec<Uid>) {
     let Some(id) = world.get::<Gallery>(gallery).map(|held| held.id) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.dungeon().galleries.get(id.0) else {
         return;
     };
+
     for uid in uids {
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
             ability::remove_all_groups(world, player, row);
@@ -1095,16 +1140,18 @@ fn remove(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let (id, scene, owner) = (held.id, held.scene, held.owner);
     if let Some(mut galleries) = world.get_mut::<SceneGalleries>(scene) {
         galleries.0.remove(&id);
     }
+
     world.despawn(gallery);
 
     unregister_groups(world, scene, id, owner);
 }
 
-/// Official `BaseGallery::init`'s `registerGroups` of the row's groups, on a world scene only.
+/// Registers the row's groups, on a world scene only.
 fn register_groups(
     world: &mut World,
     scene: Entity,
@@ -1114,6 +1161,7 @@ fn register_groups(
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return Ok(());
     };
+
     if root.kind != SceneKind::BigWorld {
         return Ok(());
     }
@@ -1129,14 +1177,16 @@ fn register_groups(
     Ok(())
 }
 
-/// Official `BaseGallery::clear`'s forced `unregisterGroups`.
+/// Unregisters the groups by force.
 fn unregister_groups(world: &mut World, scene: Entity, id: GalleryId, owner: Uid) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if root.kind != SceneKind::BigWorld {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.dungeon().galleries.get(id.0) else {
         return;
@@ -1147,11 +1197,12 @@ fn unregister_groups(world: &mut World, scene: Entity, id: GalleryId, owner: Uid
     }
 }
 
-/// Official `onPlayerLeaveScene`: the leave event for any gallery player, a stop for the owner.
+/// The leave event for any gallery player, a stop for the owner.
 pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let dest_id = world
         .resource::<PlayerIndex>()
         .get(event.uid)
@@ -1169,6 +1220,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
             uid: Some(event.uid),
             ..ScriptEvent::default()
         };
+
         raise_on_control_group(world, gallery, EventType::GalleryPlayerLeaveScene, evt);
         let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
         if owner == Some(event.uid) && dest_id != event.scene_id.0 && !in_dungeon {
@@ -1177,7 +1229,7 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
     }
 }
 
-/// Official `onQuitMpMode` on the host's scene: every gallery stops with `None`, interrupted.
+/// On the host's scene every gallery stops with `None`, interrupted.
 pub fn on_quit_mp_mode(world: &mut World, host: Uid) {
     let scene = world
         .resource::<PlayerIndex>()
@@ -1193,7 +1245,7 @@ pub fn on_quit_mp_mode(world: &mut World, host: Uid) {
     }
 }
 
-/// Official `onAvatarDie`, a prepare included; the base does nothing with it.
+/// Calls the kind's death hook, a prepare included, and the base does nothing with it.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     for gallery in running_with(world, event.scene, event.uid) {
         let Some(held) = world.get::<Gallery>(gallery) else {
@@ -1207,21 +1259,25 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
-/// Official `onPlayerEnter`: every running gallery of the scene, the player's or not.
+/// Every running gallery of the scene, the player's or not.
 pub(crate) fn on_entered_scene(world: &mut World, event: &EnteredScene) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
     };
+
     for gallery in galleries.0.into_values() {
         let Some(held) = world.get::<Gallery>(gallery) else {
             continue;
         };
+
         if !held.stage.is_running() {
             continue;
         }
+
         if let Some(on_player_enter) =
             kinds::def_of(world, held.kind).and_then(|def| def.on_player_enter)
         {
@@ -1230,11 +1286,12 @@ pub(crate) fn on_entered_scene(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// 039's `despawning` hook: the scene takes its galleries along with no events, as official.
+/// The `despawning` hook: the scene takes its galleries along with no events.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
     };
+
     for gallery in galleries.0.into_values() {
         let timer = world
             .get_mut::<Gallery>(gallery)
@@ -1266,6 +1323,7 @@ mod tests {
         let scene = harness.scene();
         let gallery = start(&mut harness.world, scene, id).unwrap();
         harness.settle();
+
         gallery
     }
 
@@ -1306,6 +1364,7 @@ mod tests {
             let dynamic = harness.world.resource::<DynamicGroups>();
             dynamic.holds(BIG_WORLD, CONTROL_GROUP)
         };
+
         let before = held(&harness);
 
         let gallery = start(&mut harness.world, scene, TIMED).unwrap();
@@ -1448,11 +1507,7 @@ mod tests {
         harness.sequence();
         let scene = harness.scene();
         let gallery = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
-        let evt = ScriptEvent {
-            param1: 1001,
-            param2: 2,
-            ..ScriptEvent::default()
-        };
+        let evt = ScriptEvent { param1: 1001, param2: 2, ..ScriptEvent::default() };
         raise_on_control_group(
             &mut harness.world,
             gallery,
@@ -1551,6 +1606,7 @@ mod tests {
         let GalleryStage::Started { start_s, end_s } = stage else {
             panic!("{stage:?}");
         };
+
         assert_eq!(start_s, pre[0].1.pre_start_end_time);
         assert_eq!(end_s, start_s);
         assert_eq!(harness.sent::<GalleryStartNotify>().len(), 1);
@@ -1864,6 +1920,7 @@ mod tests {
         for refused in [outside, beside, unlisted_owner] {
             assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
         }
+
         assert!(find(&harness.world, scene, HOME).is_none());
         assert!(start(&mut harness.world, scene, PREPARED).is_err());
     }
@@ -1883,6 +1940,7 @@ mod tests {
         for refused in [world_kind, unlisted_owner, absent_owner] {
             assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
         }
+
         assert!(start_home(&mut harness.world, scene, HOME, vec![OWNER], OWNER).is_ok());
     }
 
@@ -1903,6 +1961,7 @@ mod tests {
             can_start: Some(|_, _| false),
             ..base_def(GalleryKind::General)
         };
+
         kinds::register_gallery_kind(&mut harness.world, def);
         let scene = harness.scene();
 
@@ -1923,6 +1982,7 @@ mod tests {
             }),
             ..base_def(GalleryKind::General)
         };
+
         kinds::register_gallery_kind(&mut harness.world, def);
         started(&mut harness, TIMED);
         harness.sequence();

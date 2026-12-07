@@ -25,15 +25,15 @@ pub struct PlayRecord {
     pub closed: bool,
     pub phase: u32,
     pub reward_remaining: Vec<Uid>,
-    /// Official `uid_world_level_map_`: who qualified for the reward, at which world level.
+    /// Who qualified for the reward, at which world level.
     pub reward_world_levels: BTreeMap<Uid, u32>,
-    /// An mp play's battle; never saved.
+    /// An mp play's battle, never saved.
     pub battle: MpPlayBattle,
-    /// Official `ScenePlaySourceInfo.param`: the schedule of the activity that activated it, or 0.
+    /// The schedule of the activity that activated it, or 0.
     pub source_schedule: u32,
 }
 
-/// Official `ScenePlayPhase`, saved in `PlayRecord::phase` in its declared order.
+/// A scene play's phase, saved in `PlayRecord::phase` in its declared order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayPhase {
     None,
@@ -68,7 +68,9 @@ impl PlayRecords {
     }
 }
 
-/// The seam's route of 051's `PlayOpened`; a reopened play starts over.
+/// The seam's route of `PlayOpened`.
+///
+/// A reopened play starts over.
 pub fn on_play_opened(
     world: &mut World,
     player: Entity,
@@ -81,7 +83,9 @@ pub fn on_play_opened(
     records.of_kind(kind).insert(id, record);
 }
 
-/// The seam's route of 051's `PlayClosed`; the record stays for its remaining rewards.
+/// The seam's route of `PlayClosed`.
+///
+/// The record stays for its remaining rewards.
 pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32) {
     let Some(mut records) = world.get_mut::<PlayRecords>(player) else {
         return;
@@ -91,7 +95,7 @@ pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32
     }
 }
 
-/// Why official `openMpPlay` or `closeMpPlay` answers -1.
+/// Why opening or closing an mp play answers -1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MpPlayRefusal {
     /// The open mp play of the same type, which has to close first.
@@ -99,7 +103,7 @@ pub enum MpPlayRefusal {
     NoSuchPlay,
 }
 
-/// Official `PlayerMpPlayComp::openMpPlay`: a closed play of the same type gives way to it.
+/// A closed play of the same type gives way to the one opened.
 pub fn open_mp_play(
     world: &mut World,
     player: Entity,
@@ -121,6 +125,7 @@ pub fn open_mp_play(
     }
 
     records.mp_plays.insert(play_id, record);
+
     Ok(())
 }
 
@@ -128,12 +133,14 @@ pub fn open_mp_play(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClosedMpPlay {
     pub entry_id: u32,
-    /// Official `close` interrupts a play still in its prepare.
+    /// A close interrupts a play still in its prepare.
     pub interrupted: bool,
     pub cleared: Cleared,
 }
 
-/// Official `closeMpPlay` and `BaseMpPlay::close`; `None` if closed already.
+/// Closes the mp play.
+///
+/// `None` if it is closed already.
 pub fn close_mp_play(
     world: &mut World,
     player: Entity,
@@ -149,6 +156,7 @@ pub fn close_mp_play(
     if record.closed {
         return Ok(None);
     }
+
     record.closed = true;
     let interrupted = record.battle.state == MpPlayState::Prepare;
     let closed = ClosedMpPlay {
@@ -168,7 +176,7 @@ pub fn close_mp_play(
     Ok(Some(closed))
 }
 
-/// Official `PlayerScenePlayComp::notifyAllData`, sent even when it lists nothing.
+/// Sends the scene play list, even when it lists nothing.
 pub fn notify_scene_plays(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -177,7 +185,9 @@ pub fn notify_scene_plays(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official lists activated and open plays, `is_open` only in the open phase.
+/// Lists activated and open plays.
+///
+/// `is_open` only in the open phase.
 fn scene_play_list(records: Option<&PlayRecords>) -> ScenePlayInfoListNotify {
     let listed = [PlayPhase::Activated.code(), PlayPhase::Open.code()];
     let live = records
@@ -193,6 +203,7 @@ fn scene_play_list(records: Option<&PlayRecords>) -> ScenePlayInfoListNotify {
             ..ScenePlayInfo::default()
         })
         .collect();
+
     ScenePlayInfoListNotify {
         play_info_list,
         ..ScenePlayInfoListNotify::default()
@@ -207,11 +218,7 @@ mod tests {
     #[test]
     fn a_closed_play_keeps_its_record_marked_closed() {
         let mut harness = Harness::alone();
-        let record = PlayRecord {
-            entry_id: 3,
-            play_type: 1,
-            ..PlayRecord::default()
-        };
+        let record = PlayRecord { entry_id: 3, play_type: 1, ..PlayRecord::default() };
 
         on_play_opened(
             &mut harness.world,
@@ -229,11 +236,7 @@ mod tests {
     }
 
     fn mp_play_of_type(play_type: u32) -> PlayRecord {
-        PlayRecord {
-            entry_id: 4,
-            play_type,
-            ..PlayRecord::default()
-        }
+        PlayRecord { entry_id: 4, play_type, ..PlayRecord::default() }
     }
 
     fn mp_plays(harness: &Harness) -> BTreeMap<u32, PlayRecord> {
@@ -297,6 +300,7 @@ mod tests {
             reward_remaining: vec![HOST],
             ..mp_play_of_type(1)
         };
+
         harness.world.entity_mut(host).insert(PlayRecords {
             mp_plays: BTreeMap::from([(1, owed)]),
             ..PlayRecords::default()
@@ -337,10 +341,7 @@ mod tests {
     fn closing_an_mp_play_drops_the_rewards_it_still_owed() {
         let mut harness = Harness::alone();
         let host = harness.host;
-        let owing = PlayRecord {
-            reward_remaining: vec![HOST],
-            ..mp_play_of_type(1)
-        };
+        let owing = PlayRecord { reward_remaining: vec![HOST], ..mp_play_of_type(1) };
         open_mp_play(&mut harness.world, host, 1, owing).unwrap();
 
         close_mp_play(&mut harness.world, host, 1).unwrap();
@@ -374,10 +375,8 @@ mod tests {
             phase: phase.code(),
             ..PlayRecord::default()
         };
-        let closed = PlayRecord {
-            closed: true,
-            ..in_phase(PlayPhase::Open)
-        };
+
+        let closed = PlayRecord { closed: true, ..in_phase(PlayPhase::Open) };
         let scene_plays = BTreeMap::from([
             (7, in_phase(PlayPhase::Activated)),
             (9, in_phase(PlayPhase::Open)),
@@ -389,6 +388,7 @@ mod tests {
             mp_plays: BTreeMap::from([(5, in_phase(PlayPhase::Open))]),
             scene_plays,
         };
+
         harness.world.entity_mut(harness.host).insert(records);
 
         notify_scene_plays(&mut harness.world, harness.host);
@@ -400,6 +400,7 @@ mod tests {
             is_open,
             ..ScenePlayInfo::default()
         };
+
         let sent = harness.sent_of::<ScenePlayInfoListNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].play_info_list, [listed(7, false), listed(9, true)]);

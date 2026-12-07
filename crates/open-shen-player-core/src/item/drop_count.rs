@@ -10,7 +10,7 @@ use tracing::debug;
 
 use crate::basic::daily::{DailyRules, last_boundary};
 
-/// Official `OutputControlRecord` and its activity records: outputs per key since each refresh.
+/// Outputs per key since each refresh, and the activity records.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct OutputCounts<K: Hash + Eq + Send + Sync + 'static> {
     pub daily_refresh: UnixMillis,
@@ -30,16 +30,16 @@ impl<K: Hash + Eq + Send + Sync + 'static> Default for OutputCounts<K> {
     }
 }
 
-/// Rolls per drop row, official `output_control_record_map_[OUTPUT_CONTROL_DROP]`.
+/// Rolls per drop row.
 pub type DropCounts = OutputCounts<DropId>;
 
-/// Outputs per limit type, official `output_control_record_map_[OUTPUT_CONTROL_NONE]`.
+/// Outputs per limit type.
 pub type LimitTypeCounts = OutputCounts<ItemLimitType>;
 
-/// Grants per reward row, official `output_control_record_map_[OUTPUT_CONTROL_REWARD]`.
+/// Grants per reward row.
 pub type RewardCounts = OutputCounts<RewardId>;
 
-/// Counts since `last_refresh`, cleared at the first count after one of the type's schedules begins.
+/// Counts since `last_refresh`, cleared at the first count after a schedule of the type begins.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActivityCounts<K: Hash + Eq> {
     pub last_refresh: UnixMillis,
@@ -57,11 +57,11 @@ impl<K: Hash + Eq> Default for ActivityCounts<K> {
 
 pub type ActivityDropCounts = ActivityCounts<DropId>;
 
-/// Official `activity_open_time_set_map`: each activity type's schedule begins, from the calendar.
+/// Each activity type's schedule begins, from the calendar.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ActivityBeginTimes(pub HashMap<TypeName<NewActivityType>, BTreeSet<UnixMillis>>);
 
-/// Official `checkAndRecordBeforeDrop`: false, counting nothing, past a cap or off its source type.
+/// False, counting nothing, past a cap or off its source type.
 pub(super) fn check_and_record(
     world: &mut World,
     player: Entity,
@@ -82,7 +82,7 @@ pub(super) fn check_and_record(
     check_and_record_output(world, player, drop, rolls, limit, control)
 }
 
-/// Official `checkAndRecordBeforeReward` for one reward: false, counting nothing, when refused.
+/// Checks and records one reward: false, counting nothing, when refused.
 pub fn check_and_record_reward(
     world: &mut World,
     player: Entity,
@@ -95,6 +95,7 @@ pub fn check_and_record_reward(
         debug!("reward {reward} has no row");
         return !output_control_forbids(&data);
     }
+
     let row = drops
         .reward_controls
         .get(reward)
@@ -109,7 +110,7 @@ pub fn check_and_record_reward(
     check_and_record_output(world, player, reward, 1, limit, control)
 }
 
-/// Official `addExcelMailAndTryAttachRewardWhenAvailable`'s check of a template's row reward.
+/// Checks and records the output of a mail template's row reward.
 pub fn check_and_record_mail_reward(
     world: &mut World,
     player: Entity,
@@ -134,7 +135,7 @@ struct Control {
     caps: DropCountLimits,
 }
 
-/// Official `internalCheckBeforeDrop` or `internalCheckBeforeReward`, then the records.
+/// Checks a drop or a reward, then records.
 fn check_and_record_output<K>(
     world: &mut World,
     player: Entity,
@@ -166,6 +167,7 @@ where
             },
         );
     }
+
     if !control.caps.is_unlimited() {
         with_counts(
             world,
@@ -205,10 +207,12 @@ where
     {
         return Some(format!("limit type {limit} handed out its count"));
     }
+
     if !source_admits(control.source, limit) {
         let source = control.source;
         return Some(format!("given under {limit}, its row's source is {source}"));
     }
+
     let caps = control.caps;
     if checked
         && !caps.is_unlimited()
@@ -225,7 +229,7 @@ where
     None
 }
 
-/// Official `checkAndRecordItemLimitOutputCount`: false, counting nothing, past the type's counts.
+/// False, counting nothing, past the type's counts.
 pub fn check_and_record_output_count(
     world: &mut World,
     player: Entity,
@@ -235,6 +239,7 @@ pub fn check_and_record_output_count(
     let Some(caps) = limit_type_caps(&data, limit) else {
         return true;
     };
+
     let forbids = output_control_forbids(&data);
 
     with_counts(
@@ -246,13 +251,17 @@ pub fn check_and_record_output_count(
                 debug!("an output under {limit} refused: the limit type handed out its count");
                 return false;
             }
+
             add_all(counts, activity, limit, 1);
+
             true
         },
     )
 }
 
-/// The limit type's own output counts; none for `GM`, a type without a row or one capping none.
+/// The limit type's own output counts.
+///
+/// None for `GM`, a type without a row or one capping none.
 fn limit_type_caps(data: &ResourcePack, limit: ItemLimitType) -> Option<DropCountLimits> {
     let caps = data.item().item_limits.get(limit)?.output_counts;
     (limit != ItemLimitType::GM && !caps.is_unlimited()).then_some(caps)
@@ -284,20 +293,18 @@ where
         counts.daily.clear();
         counts.daily_refresh = now;
     }
+
     if let Some(kind) = activity {
         let record = counts.activities.entry(kind.clone()).or_default();
         if began_since(&begins, record.last_refresh, now) {
-            *record = ActivityCounts {
-                last_refresh: now,
-                counts: HashMap::new(),
-            };
+            *record = ActivityCounts { last_refresh: now, counts: HashMap::new() };
         }
     }
 
     f(counts, activity)
 }
 
-/// Official `internalCheckOutputControl`: the daily and activity caps doubled, never the history.
+/// The daily and activity caps doubled, never the history.
 fn refuses<K: Hash + Eq + Send + Sync + 'static>(
     counts: &OutputCounts<K>,
     activity: Option<&TypeName<NewActivityType>>,
@@ -327,13 +334,13 @@ fn add_all<K: Hash + Eq + Copy + Send + Sync + 'static>(
     }
 }
 
-/// Official `internalCheckOutputControl`'s type match, but a roll under none passes (unported).
+/// Whether the source may hand out the limit type, and a roll under none passes.
 fn source_admits(source: ItemLimitType, limit: ItemLimitType) -> bool {
     [ItemLimitType::NONE, ItemLimitType::GM, source].contains(&limit)
         || source == ItemLimitType::NONE
 }
 
-/// Official `isCrossActivityBeginTime`: the first begin after `last` has been reached.
+/// The first begin after `last` has been reached.
 fn began_since(begins: &BTreeSet<UnixMillis>, last: UnixMillis, now: UnixMillis) -> bool {
     let mut later = begins.range((Bound::Excluded(last), Bound::Unbounded));
     later.next().is_some_and(|&begin| now >= begin)
@@ -344,6 +351,7 @@ fn passes<K: Hash + Eq>(held: &HashMap<K, u32>, key: &K, rolls: u32, cap: Option
         return false;
     };
     let held = held.get(key).copied().unwrap_or(0);
+
     held.checked_add(rolls).is_none_or(|total| total > cap)
 }
 
@@ -352,7 +360,7 @@ fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
     *count = count.saturating_add(rolls);
 }
 
-/// Official `getIsOutputControlCanForbid`: off, a refused output is counted and kept; on in 7.2.
+/// Off, a refused output is counted and kept, and 7.2 turns it on.
 fn output_control_forbids(data: &ResourcePack) -> bool {
     data.item()
         .const_values
@@ -405,6 +413,7 @@ mod tests {
     fn switched_off() -> Harness {
         let values = const_values_without(OUTPUT_CONTROL_SWITCH);
         let pack = with_camp(test_pack_with(values));
+
         Harness::restored_on(pack, &Default::default(), NOW, true)
     }
 
@@ -665,6 +674,7 @@ mod tests {
     fn mail_reward(harness: &mut Harness, config_id: u32) -> bool {
         let player = harness.player;
         let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
+
         check_and_record_mail_reward(&mut harness.world, player, config_id, limit)
     }
 

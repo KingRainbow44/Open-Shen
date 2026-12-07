@@ -1,4 +1,4 @@
-//! Roles, permissions, admission and kicking, as official `HomeWorld`.
+//! Roles, permissions, admission and kicking.
 
 use std::collections::BTreeSet;
 
@@ -41,7 +41,7 @@ pub enum HomeAction {
     ClearGroupRecord,
 }
 
-/// Official `HomeWorld::getMaxPlayerCount`.
+/// The most players a home world holds.
 pub const MAX_PLAYERS: usize = 4;
 
 pub fn role(world: &World, uid: Uid) -> HomeRole {
@@ -52,7 +52,7 @@ pub fn role(world: &World, uid: Uid) -> HomeRole {
     }
 }
 
-/// Visitors move, teleport and start home galleries; official `interactCheck` keeps harvest too.
+/// Visitors move, teleport and start home galleries, and interaction keeps harvest too.
 pub const fn allowed(role: HomeRole, action: HomeAction) -> bool {
     match role {
         HomeRole::Owner => true,
@@ -83,7 +83,9 @@ pub fn visitors(world: &World) -> Vec<Uid> {
         .collect()
 }
 
-/// World side of official `canTryEnter` for 033; `allowed` is the uids its `AllowedGuests` holds.
+/// The world side of the entry check.
+///
+/// `allowed` is the uids its `AllowedGuests` holds.
 pub fn admission(world: &World, uid: Uid, allowed: &BTreeSet<Uid>) -> Result<(), Retcode> {
     let owner = world.resource::<WorldOwner>().uid;
     if uid != owner && !allowed.contains(&uid) {
@@ -99,44 +101,52 @@ pub fn admission(world: &World, uid: Uid, allowed: &BTreeSet<Uid>) -> Result<(),
         } else {
             MAX_PLAYERS - 1
         };
+
         if present.len() >= limit {
             return Err(Retcode::HOME_PLAYER_FULL);
         }
     }
+
     if uid == owner {
         return Ok(());
     }
+
     let editing = home_root(world)
         .and_then(|root| world.get::<EditState>(root))
         .is_some_and(|state| state.mode != EditMode::Normal);
     if editing {
         return Err(Retcode::HOME_CANT_ENTER_BY_IN_EDIT_MODE);
     }
+
     if home_gallery_running(world) {
         return Err(Retcode::HOME_ANY_HOME_GALLERY_STARTED);
     }
+
     Ok(())
 }
 
-/// `HomeKickPlayerReq` for one visitor: the quit notify to it, then 033 moves it out.
+/// `HomeKickPlayerReq` for one visitor: the quit notify to it, then the game seam moves it out.
 pub fn kick(world: &mut World, target: Uid) -> Result<(), HomeError> {
     let owner = world.resource::<WorldOwner>().uid;
     if target == owner {
         return Err(HomeError::Refused(Retcode::FAIL));
     }
+
     if world.resource::<PlayerIndex>().get(target).is_none() {
         return Err(HomeError::Refused(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD));
     }
+
     send(
         world,
         Recipient::Player(target),
         quit_notify(QuitReason::KICK_BY_HOST),
     );
     emit(world, HomeVisitorKicked { owner, uid: target });
+
     Ok(())
 }
 
-/// Official `Home::onOwnerPlayerLeave`: edit mode ends, the card refreshes, nobody is sent home.
+/// Edit mode ends, the card refreshes, nobody is sent home.
 pub fn on_owner_leave(world: &mut World, nickname: Option<String>) {
     crate::edit::end_edit_mode(world);
     let card = home_root(world).and_then(|root| world.get_mut::<HomeOwnerCard>(root));
@@ -159,25 +169,23 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     if home_root(world).is_none() || !home_scene || entered.uid == owner {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
     };
+
     if world.get::<Announced>(player).is_some() {
         return;
     }
 
     world.entity_mut(player).insert(Announced);
-    emit(
-        world,
-        HomeVisitorEntered {
-            owner,
-            uid: entered.uid,
-        },
-    );
+    emit(world, HomeVisitorEntered { owner, uid: entered.uid });
     tell_owner(world, player, Reason::ENTER);
 }
 
-/// Official `HomeWorld::playerEnter`'s `notifyAllPlayerInfo`; the owner's guest list reads it.
+/// Sends everyone's info on a world enter.
+///
+/// The owner's guest list reads it.
 pub(crate) fn on_world_enter(world: &mut World, player: Entity) {
     let world_enter = world
         .get::<Entering>(player)
@@ -185,19 +193,20 @@ pub(crate) fn on_world_enter(world: &mut World, player: Entity) {
     if !world_enter {
         return;
     }
-
     notify_world_players(world, Recipient::World { except: None });
 }
 
-/// `PlayerPhase::Leaving`: official `HomeWorld::playerLeave`.
+/// `PlayerPhase::Leaving`: a player leaves the home world.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if home_root(world).is_none() {
         return;
     }
+
     let owner = world.resource::<WorldOwner>().uid;
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if uid == owner {
         let nickname = world
             .get::<PlayerCard>(player)
@@ -205,6 +214,7 @@ pub(crate) fn on_leaving(world: &mut World, player: Entity) {
         on_owner_leave(world, nickname);
         return;
     }
+
     if world.get::<Announced>(player).is_none() {
         return;
     }
@@ -213,12 +223,15 @@ pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     tell_owner(world, player, Reason::LEAVE);
 }
 
-/// Official sends this to the owner wherever they are; from here only an owner present hears it.
+/// Sent to the owner wherever they are.
+///
+/// From here only an owner present hears it.
 fn tell_owner(world: &mut World, player: Entity, reason: Reason) {
     let owner = world.resource::<WorldOwner>().uid;
     if world.resource::<PlayerIndex>().get(owner).is_none() {
         return;
     }
+
     let nickname = world
         .get::<PlayerCard>(player)
         .map(|card| card.0.nickname.clone())
@@ -228,6 +241,7 @@ fn tell_owner(world: &mut World, player: Entity, reason: Reason) {
         reason,
         ..OtherPlayerEnterHomeNotify::default()
     };
+
     send(world, Recipient::Player(owner), notify);
 }
 
@@ -241,10 +255,7 @@ fn home_gallery_running(world: &World) -> bool {
 }
 
 fn quit_notify(reason: QuitReason) -> PlayerQuitFromHomeNotify {
-    PlayerQuitFromHomeNotify {
-        reason,
-        ..PlayerQuitFromHomeNotify::default()
-    }
+    PlayerQuitFromHomeNotify { reason, ..PlayerQuitFromHomeNotify::default() }
 }
 
 #[cfg(test)]
@@ -276,6 +287,7 @@ mod tests {
             ..OnlinePlayerInfo::default()
         };
         world.entity_mut(player).insert(PlayerCard(card));
+
         player
     }
 
@@ -304,11 +316,9 @@ mod tests {
             reason: TransferReason::EnterHome,
             enter_type: EnterType::ENTER_OTHER_HOME,
             origin,
-            vision: VisionContext {
-                kind: VisionType::MEET,
-                param: 0,
-            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
         };
+
         world.entity_mut(player).insert(entering);
     }
 
@@ -352,6 +362,7 @@ mod tests {
         for uid in [2, 3, 4] {
             enter(&mut away, uid);
         }
+
         for uid in [1, 2, 3] {
             enter(&mut home, uid);
         }
@@ -492,13 +503,7 @@ mod tests {
             ("Friend", Reason::ENTER)
         );
         let events = drain_events::<HomeVisitorEntered>(&mut world);
-        assert_eq!(
-            events,
-            [HomeVisitorEntered {
-                owner: OWNER,
-                uid: GUEST
-            }]
-        );
+        assert_eq!(events, [HomeVisitorEntered { owner: OWNER, uid: GUEST }]);
     }
 
     #[test]
@@ -515,13 +520,7 @@ mod tests {
         let notify = OtherPlayerEnterHomeNotify::try_from(sent[0].packet.clone()).unwrap();
         assert_eq!(notify.reason, Reason::LEAVE);
         let events = drain_events::<HomeVisitorLeft>(&mut world);
-        assert_eq!(
-            events,
-            [HomeVisitorLeft {
-                owner: OWNER,
-                uid: GUEST
-            }]
-        );
+        assert_eq!(events, [HomeVisitorLeft { owner: OWNER, uid: GUEST }]);
     }
 
     #[test]

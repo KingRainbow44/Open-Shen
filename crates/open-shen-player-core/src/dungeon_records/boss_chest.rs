@@ -1,4 +1,4 @@
-//! Official weekly boss chest takes, per open-world chest and per dungeon serial.
+//! Weekly boss chest takes, per open-world chest and per dungeon serial.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::DungeonSerialRow;
@@ -9,7 +9,7 @@ use super::DungeonRecords;
 use super::weekly_boss::this_week_or_later;
 use crate::event::{PlayerEventKind, emit_player};
 
-/// Official `refreshAndGetBossChestTakeNum`: 0 once the scene's last take is in an earlier week.
+/// 0 once the scene's last take is in an earlier week.
 pub fn boss_chest_takes(
     world: &World,
     player: Entity,
@@ -20,9 +20,11 @@ pub fn boss_chest_takes(
     let Some(records) = world.get::<DungeonRecords>(player) else {
         return 0;
     };
+
     let Some(chests) = records.boss_chests.scenes.get(&scene) else {
         return 0;
     };
+
     if !this_week_or_later(world, chests.last_take) {
         return 0;
     }
@@ -30,7 +32,7 @@ pub fn boss_chest_takes(
     chests.takes.get(&(group, config)).copied().unwrap_or(0)
 }
 
-/// Official `addBossChestTakeNum`: one more for the chest and the total, then the watcher event.
+/// One more for the chest and the total, then the watcher event.
 pub fn count_boss_chest_take(
     world: &mut World,
     player: Entity,
@@ -50,6 +52,7 @@ pub fn count_boss_chest_take(
     if stale {
         chests.takes.clear();
     }
+
     // Never back: a later week a rewind left the stamp in keeps holding this take.
     chests.last_take = chests.last_take.max(now);
     *chests.takes.entry((group, config)).or_default() += 1;
@@ -58,21 +61,21 @@ pub fn count_boss_chest_take(
     emit_player(world, player, PlayerEventKind::BossChestTaken);
 }
 
-/// Official `isTakeNumValid`'s dungeon half refused: the serial's week takes at its `maxTakeNum`.
+/// Whether the serial's week is already at its `maxTakeNum`.
 pub fn dungeon_boss_chest_full(world: &World, player: Entity, dungeon: DungeonId) -> bool {
     let Some(serial) = serial_of(world, dungeon) else {
         return true;
     };
-
     serial_takes(world, player, serial.id) >= serial.max_take_num
 }
 
-/// Official `PlayerDungeonComp::addBossChestTakeNum`: no event and no total, unlike the open world.
+/// No event and no total, unlike the open world.
 pub fn count_dungeon_boss_chest_take(world: &mut World, player: Entity, dungeon: DungeonId) {
     let Some(serial_id) = serial_of(world, dungeon).map(|serial| serial.id) else {
         warn!("dungeon {dungeon:?} has no boss chest serial, its take is not counted");
         return;
     };
+
     let takes = serial_takes(world, player, serial_id);
     let now = world.resource::<WallClock>().now();
 
@@ -84,7 +87,7 @@ pub fn count_dungeon_boss_chest_take(world: &mut World, player: Entity, dungeon:
     serial.last_take = serial.last_take.max(now);
 }
 
-/// Official `refreshAndGetBossChestTakeNum(dungeon_id)`: 0 once the last take is in an earlier week.
+/// 0 once the last take is in an earlier week.
 fn serial_takes(world: &World, player: Entity, serial_id: u32) -> u32 {
     world
         .get::<DungeonRecords>(player)
@@ -204,23 +207,21 @@ mod tests {
             serial_id,
             ..DungeonRow::default()
         };
+
         let dungeons = vec![
             row(CHILDE, 1003),
             row(CHILDE_HARDER, 1003),
             row(DOMAIN, 0),
             row(STRAY_BOSS, 4040),
         ];
-        let serial = DungeonSerialRow {
-            id: 1003,
-            max_take_num: 1,
-            take_cost: 60,
-        };
+        let serial = DungeonSerialRow { id: 1003, max_take_num: 1, take_cost: 60 };
         let mut pack = test_pack();
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
             serials: Table::from_rows("serials", vec![serial]).unwrap(),
             ..DungeonTables::default()
         });
+
         Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true)
     }
 
