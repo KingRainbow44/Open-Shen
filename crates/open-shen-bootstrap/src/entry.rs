@@ -87,6 +87,7 @@ where
     Fut: Future<Output = Result<(), E>>,
     E: std::error::Error,
 {
+    // Step 1: Read the config.
     let (doc, common, identity) = match configure(kind, args.config.as_deref()) {
         Ok(parts) => parts,
         Err(error) => {
@@ -95,6 +96,7 @@ where
         }
     };
 
+    // Step 2: Start logging and metrics.
     let _logging = match init_logging(&common.logging) {
         Ok(guard) => guard,
         Err(error) => {
@@ -126,6 +128,7 @@ where
         }
     };
 
+    // Step 3: Start shutdown handling and the hub.
     let signal = match ShutdownSignal::install() {
         Ok(signal) => signal,
         Err(error) => {
@@ -143,6 +146,7 @@ where
         }
     };
 
+    // Step 4: Serve until stopped.
     let exit = serve(kind, &common, identity, config, exporter, shutdown, run).await;
 
     if let Some(hub) = hub {
@@ -287,6 +291,8 @@ pub(crate) fn classify<E>(result: Result<(), E>, shutdown_requested: bool) -> Ex
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
 
     fn common(broker: &str) -> CommonConfig {
@@ -329,7 +335,7 @@ mod tests {
             .worker_threads(2)
             .build()
             .unwrap();
-        let started = std::time::Instant::now();
+        let started = Instant::now();
 
         block_on_within(
             runtime,
