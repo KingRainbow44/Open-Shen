@@ -93,15 +93,18 @@ fn pack() -> ResourcePack {
     pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
+
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
@@ -143,6 +146,7 @@ impl Harness {
 
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
+
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: OWNER,
@@ -151,6 +155,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -158,6 +163,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -176,6 +182,7 @@ impl Harness {
                 WorldRole::Owner,
             )
             .unwrap();
+
         let scene = get_or_spawn_scene_of_kind(&mut world, SCENE, kind).unwrap();
         let group = load_group(&mut world, scene, GroupId(GROUP), GroupOrigin::Block).unwrap();
         let mut harness = Self { world, registry, react: parts.react, group };

@@ -15,6 +15,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetCurrentCustomDungeonForbidSkill", forbid_skill)?;
     bind(lua, lib, "GetCurrentCustomDungeonParamVec", param_vec)?;
     bind(lua, lib, "GetCustomDungeonCoinNum", coin_num)?;
+
     bind(lua, lib, "GetCustomDungeonOpenRoomVec", open_room_vec)
 }
 
