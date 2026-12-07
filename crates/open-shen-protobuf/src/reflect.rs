@@ -25,7 +25,7 @@ pub struct DescriptorSet {
 pub struct MessageDescriptor {
     /// Base proto name, `"SceneEntityInfo"`.
     pub name: Cow<'static, str>,
-    /// The base `(open_shen.command)` id, its `MessageKind` value; None for any other message.
+    /// The base `(open_shen.command)` id, its `MessageKind` value, or None for any other message.
     pub command: Option<u16>,
     /// One numbering for base and every version, so its unknown fields pass raw, untagged.
     pub shared: bool,
@@ -38,7 +38,7 @@ pub struct FieldDescriptor {
     pub name: Cow<'static, str>,
     /// Base `(open_shen.alts)`: other version field names that pair with it.
     pub alts: Cow<'static, [Cow<'static, str>]>,
-    /// In this set's numbering; 0 when the field is absent from it.
+    /// In this set's numbering, or 0 when the field is absent from it.
     pub number: u32,
     pub kind: FieldKind,
     pub rule: FieldRule,
@@ -131,11 +131,11 @@ pub struct Numbering<'a> {
     pub set: &'a DescriptorSet,
     /// None for base and internal numberings.
     pub entity_id_shift: Option<u32>,
-    /// Version tag for raw payloads; 0 for base.
+    /// Version tag for raw payloads, which is 0 for base.
     pub origin: u16,
 }
 
-/// What an encoder left out because the receiver could not read it; base crates re-export it.
+/// What an encoder left out because the receiver could not read it, which base crates re-export.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EncodeDrops {
     pub raw_entries: u64, // `Raw` payload entries decoded under another version
@@ -934,7 +934,7 @@ fn merge_field(
     Ok(true)
 }
 
-/// A key projection that hashes; kinds proto forbids as map keys never collapse.
+/// A key projection that hashes, so kinds proto forbids as map keys never collapse.
 #[derive(PartialEq, Eq, Hash)]
 enum MapKey<'v> {
     I32(i32),
@@ -1092,7 +1092,7 @@ fn read_value(
     transform.invert(numbering, number, value)
 }
 
-/// One version's live overrides; generated as a `static` in each version crate.
+/// One version's live overrides, generated as a `static` in each version crate.
 pub struct RemapState {
     /// One per message: true takes the reflective path.
     gates: &'static [AtomicBool],
