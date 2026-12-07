@@ -32,6 +32,7 @@ pub const CODEX: PersistEntry = PersistEntry {
 fn save_achievements(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let state = cx.root().get::<Achievements>().cloned().unwrap_or_default();
     achievements_to_bin(&state).encode(out);
+
     Ok(())
 }
 
@@ -39,12 +40,14 @@ fn load_achievements(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let state = achievements_from_bin(AchievementsCompBin::decode(bytes)?)?;
     cx.world().entity_mut(root).insert(state);
+
     Ok(())
 }
 
 fn save_codex(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let codex = cx.root().get::<Codex>().cloned().unwrap_or_default();
     codex_to_bin(&codex).encode(out);
+
     Ok(())
 }
 
@@ -53,6 +56,7 @@ fn load_codex(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let world = cx.world();
     let codex = codex_from_bin(CodexCompBin::decode(bytes)?, world.resource::<CodexIndex>())?;
     world.entity_mut(root).insert(codex);
+
     Ok(())
 }
 
@@ -82,7 +86,9 @@ fn achievements_from_bin(bin: AchievementsCompBin) -> Result<Achievements, PartE
         let entry = Entry { status, finished_at_secs: saved.finished_at_secs };
         state.entries.insert(AchievementId(saved.id), entry);
     }
+
     state.taken_goals = bin.taken_goals.into_iter().map(GoalId).collect();
+
     Ok(state)
 }
 
@@ -123,8 +129,10 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
             viewed: saved.viewed.into_iter().filter(known).collect(),
             weapon_max_promote: saved.weapon_max_promote,
         };
+
         codex.types.insert(kind, data);
     }
+
     codex.killed = bin.killed;
     codex.captured = bin.captured;
     codex.data_version = bin.data_version;
@@ -132,6 +140,7 @@ fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartEr
     if bin.last_read_codex != 0 {
         codex.last_read_push_tip = Some((bin.last_read_codex, bin.last_read_type));
     }
+
     Ok(codex)
 }
 
@@ -159,11 +168,13 @@ mod tests {
             viewed: BTreeSet::from([BIRD_CODEX]),
             ..TypeData::default()
         };
+
         let weapon = TypeData {
             unlocked: BTreeSet::from([SWORD_CODEX]),
             weapon_max_promote: BTreeMap::from([(SWORD_CODEX, 3)]),
             ..TypeData::default()
         };
+
         Codex {
             types: BTreeMap::from([(CodexType::Animal, animal), (CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(SLIME_CODEX, 4)]),
@@ -194,11 +205,13 @@ mod tests {
             entries: BTreeMap::from([(AchievementId(81_001), entry)]),
             taken_goals: BTreeSet::from([GoalId(1)]),
         };
+
         let weapon = TypeData {
             unlocked: BTreeSet::from([5]),
             viewed: BTreeSet::from([5]),
             weapon_max_promote: BTreeMap::from([(5, 2)]),
         };
+
         let codex = Codex {
             types: BTreeMap::from([(CodexType::Weapon, weapon)]),
             killed: BTreeMap::from([(7, 3)]),

@@ -38,13 +38,16 @@ pub(crate) fn on_take_reward(
         let Some(row) = data.achievement().achievements.get(id.0) else {
             continue;
         };
+
         if !finished {
             debug!("achievement {id:?} is not finished, its reward skipped");
             continue;
         }
+
         let Some(items) = reward_items(&data, row.finish_reward_id) else {
             continue;
         };
+
         result = item::check_grant(world, player, &items, reason);
         if result.is_err() {
             break;
@@ -56,13 +59,16 @@ pub(crate) fn on_take_reward(
         if let Some(entry) = state.entries.get_mut(&id) {
             entry.status = Status::RewardTaken;
         }
+
         if item::check_and_record_reward(world, player, row.finish_reward_id, reason.item_limit) {
             item::grant(world, player, &items, reason);
             granted.extend(items);
         }
+
         report_moved(world, player, id, Status::RewardTaken);
         claimed.push(id);
     }
+
     send_update(world, player, &claimed);
 
     let Err(retcode) = result else {
@@ -72,6 +78,7 @@ pub(crate) fn on_take_reward(
             ..Default::default()
         };
     };
+
     TakeAchievementRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
@@ -97,6 +104,7 @@ pub(crate) fn on_take_goal_reward(
         let Some(row) = tables.goals.get(goal.0) else {
             continue;
         };
+
         let state = world
             .get::<Achievements>(player)
             .cloned()
@@ -105,12 +113,15 @@ pub(crate) fn on_take_goal_reward(
             claimed.push(goal);
             continue;
         }
+
         if !goal_complete(&state, goal, tables) || row.finish_reward_id == RewardId(0) {
             continue;
         }
+
         let Some(items) = reward_items(&data, row.finish_reward_id) else {
             continue;
         };
+
         result = item::check_grant(world, player, &items, reason);
         if result.is_err() {
             break;
@@ -123,6 +134,7 @@ pub(crate) fn on_take_goal_reward(
             item::grant(world, player, &items, reason);
             granted.extend(items);
         }
+
         claimed.push(goal);
     }
 
@@ -133,6 +145,7 @@ pub(crate) fn on_take_goal_reward(
             ..Default::default()
         };
     };
+
     TakeAchievementGoalRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
@@ -169,6 +182,7 @@ fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
             params.push(param(line.item.0, line.count));
         }
     }
+
     for (item, count) in materials {
         params.push(param(item, count));
     }
@@ -195,6 +209,7 @@ mod tests {
             ..Default::default()
         };
         let ctx = harness.ctx();
+
         harness.run(|world, _| on_take_reward(world, &ctx, req))
     }
 
@@ -204,6 +219,7 @@ mod tests {
             ..Default::default()
         };
         let ctx = harness.ctx();
+
         harness.run(|world, _| on_take_goal_reward(world, &ctx, req))
     }
 
@@ -214,6 +230,7 @@ mod tests {
                 crate::achievement::state::Entry { status: Status::Finished, finished_at_secs: 1 };
             state.entries.insert(id, entry);
         }
+
         state
     }
 
@@ -242,7 +259,6 @@ mod tests {
     #[test]
     fn a_goal_is_complete_when_every_active_achievement_of_it_is_finished() {
         let tables = achievement_tables();
-
         assert!(!goal_complete(&finished(&[COLLECT]), GOAL, &tables));
         assert!(goal_complete(&finished(&[COLLECT, ONE_ORE]), GOAL, &tables));
         assert!(!goal_complete(
@@ -255,7 +271,6 @@ mod tests {
     #[test]
     fn disused_achievements_do_not_block_a_goal() {
         let tables = achievement_tables();
-
         assert!(tables.achievements.get(DISUSED.0).unwrap().is_disuse);
         assert!(goal_complete(&finished(&[COLLECT, ONE_ORE]), GOAL, &tables));
     }
@@ -270,14 +285,18 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.id_list, [ONE_ORE.0, COLLECT.0]);
+
         let gems = ItemParam { item_id: GEM.0, count: 10, ..Default::default() };
         assert_eq!(rsp.item_list, [gems]);
         assert_eq!(harness.count(GEM), 10);
+
         let entries = harness.achievements().entries;
         assert_eq!(entries[&COLLECT].status, Status::RewardTaken);
         assert_eq!(entries[&ONE_ORE].status, Status::RewardTaken);
+
         let updates: Vec<AchievementUpdateNotify> = harness.sent_of();
         assert_eq!(updates.len(), 1);
+
         let ids: Vec<u32> = updates[0].achievement_list.iter().map(|a| a.id).collect();
         assert_eq!(ids, [ONE_ORE.0, COLLECT.0]);
     }
@@ -310,10 +329,12 @@ mod tests {
         assert_ne!(rsp.retcode, Retcode::SUCC.0);
         assert!(rsp.id_list.is_empty());
         assert_eq!(harness.count(CAPPED), 10);
+
         let entries = harness.achievements().entries;
         assert_eq!(entries[&CAPPED_A].status, Status::RewardTaken);
         assert_eq!(entries[&CAPPED_B].status, Status::Finished);
         assert_eq!(entries[&COLLECT].status, Status::Finished);
+
         let updates: Vec<AchievementUpdateNotify> = harness.sent_of();
         assert_eq!(updates[0].achievement_list[0].id, CAPPED_A.0);
     }

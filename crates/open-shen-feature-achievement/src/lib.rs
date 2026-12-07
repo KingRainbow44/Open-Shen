@@ -71,7 +71,6 @@ mod tests {
     #[test]
     fn the_burst_ranks_match_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         for (name, rank) in [
             ("RANK_ACHIEVEMENT", RANK_ACHIEVEMENT),
             ("RANK_CODEX", RANK_CODEX),

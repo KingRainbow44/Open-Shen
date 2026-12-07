@@ -78,13 +78,13 @@ mod tests {
             let group: BTreeSet<u32> = group.iter().copied().collect();
             codex.view_push_tip(codex_id, &group, limit);
         }
+
         codex.recent_newest_first()
     }
 
     #[test]
     fn each_viewed_tip_goes_to_the_front_of_the_list() {
         let order: [(u32, &[u32]); 3] = [(1, &[1]), (2, &[2]), (3, &[3])];
-
         assert_eq!(viewed(&order, LIMIT), [3, 2, 1]);
     }
 
@@ -92,7 +92,6 @@ mod tests {
     fn a_tip_replaces_the_entry_of_its_group() {
         let group: &[u32] = &[10, 11, 12];
         let order: [(u32, &[u32]); 3] = [(10, group), (2, &[2]), (11, group)];
-
         assert_eq!(viewed(&order, LIMIT), [11, 2]);
     }
 
@@ -100,14 +99,12 @@ mod tests {
     fn the_tip_already_holding_its_groups_entry_stays_where_it_is() {
         let group: &[u32] = &[10, 11];
         let order: [(u32, &[u32]); 3] = [(10, group), (2, &[2]), (10, group)];
-
         assert_eq!(viewed(&order, LIMIT), [2, 10]);
     }
 
     #[test]
     fn the_oldest_tips_fall_off_past_the_limit() {
         let order: [(u32, &[u32]); 4] = [(1, &[1]), (2, &[2]), (3, &[3]), (4, &[4])];
-
         assert_eq!(viewed(&order, 3), [4, 3, 2]);
     }
 }

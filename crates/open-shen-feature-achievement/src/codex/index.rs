@@ -52,10 +52,12 @@ impl CodexIndex {
                 index.seen_active.insert(row.id);
             }
         }
+
         for row in tables.weapon_codex.iter().filter(|row| !row.is_disuse) {
             let key = row.weapon_id;
             insert_first(&mut index.by_weapon, known, CodexType::Weapon, key, row.id);
         }
+
         for row in tables.material_codex.iter().filter(|row| !row.is_disuse) {
             let key = row.material_id;
             insert_first(
@@ -66,6 +68,7 @@ impl CodexIndex {
                 row.id,
             );
         }
+
         for row in tables.quest_codex.iter().filter(|row| !row.is_disuse) {
             let key = row.parent_quest_id;
             insert_first(
@@ -76,10 +79,12 @@ impl CodexIndex {
                 row.id,
             );
         }
+
         for row in tables.view_codex.iter().filter(|row| !row.is_disuse) {
             let key = (row.scene_id, row.group_id, row.config_id);
             insert_first(&mut index.by_view, known, CodexType::View, key, row.id);
         }
+
         for row in tables.push_tips_codex.iter().filter(|row| !row.is_disuse) {
             let key = row.push_tip_id;
             insert_first(
@@ -91,9 +96,11 @@ impl CodexIndex {
             );
             index.push_tip_of.insert(row.id, row.push_tip_id);
         }
+
         for row in tables.books_codex.iter().filter(|row| !row.is_disuse) {
             known.insert((CodexType::Books, row.id));
         }
+
         index.add_reliquaries(&tables.reliquary_codex, reliquaries);
 
         index
@@ -114,6 +121,7 @@ impl CodexIndex {
                 self.push_tip_groups.insert(codex_id, members.clone());
             }
         }
+
         self
     }
 
@@ -141,6 +149,7 @@ impl CodexIndex {
             let Some(&codex_id) = by_suit.get(&(row.set_id, row.rank_level)) else {
                 continue;
             };
+
             self.by_reliquary.insert(row.id, codex_id);
             let pieces = self.reliquary_pieces.entry(codex_id).or_default();
             pieces.push((row.id, row.equip_type));
@@ -196,6 +205,7 @@ impl CodexIndex {
                 .get(&item)
                 .map(|&id| (CodexType::Reliquary, id))
         };
+
         material.or_else(weapon).or_else(reliquary)
     }
 
@@ -204,6 +214,7 @@ impl CodexIndex {
         let Some(pieces) = self.reliquary_pieces.get(&codex_id) else {
             return false;
         };
+
         let needed: HashSet<EquipType> = pieces.iter().map(|&(_, slot)| slot).collect();
         let held: HashSet<EquipType> = pieces
             .iter()
@@ -392,12 +403,14 @@ pub(crate) mod tests {
             weapon_id: SWORD,
             is_disuse: false,
         };
+
         let material = MaterialCodexRow { id: ORE_CODEX, material_id: ORE, is_disuse: false };
         let quest = QuestCodexRow {
             id: QUEST_CODEX,
             parent_quest_id: MAIN_QUEST,
             is_disuse: false,
         };
+
         let view = ViewCodexRow {
             id: VIEW_CODEX,
             scene_id: VIEW.0,
@@ -405,6 +418,7 @@ pub(crate) mod tests {
             config_id: VIEW.2,
             is_disuse: false,
         };
+
         let tip = |id, push_tip_id| PushTipsCodexRow { id, push_tip_id, is_disuse: false };
         let tips = vec![
             tip(TIP_CODEX, TIP),
@@ -417,6 +431,7 @@ pub(crate) mod tests {
         let books = vec![book(BOOK_CODEX, false), book(DISUSED_BOOK_CODEX, true)];
         let set = |id, suit_id, level| ReliquaryCodexRow { id, suit_id, level, is_disuse: false };
         let sets = vec![set(SET_CODEX, SET, 1), set(CIRCLET_CODEX, CIRCLET_SET, 3)];
+
         AchievementTables {
             animal_codex: Table::from_rows("animal", animals).unwrap(),
             weapon_codex: Table::from_rows("weapon", vec![weapon]).unwrap(),
@@ -461,6 +476,7 @@ pub(crate) mod tests {
             |id: MonsterId, describe_id| MonsterRow { id, describe_id, ..MonsterRow::default() };
         let describe = |id| MonsterDescribeRow { id, ..MonsterDescribeRow::default() };
         let animal = |id: MonsterId| AnimalDescribeRow { id: id.0 };
+
         MonsterTables {
             monsters: Table::from_rows(
                 "monsters",
@@ -499,6 +515,7 @@ pub(crate) mod tests {
             group_id,
             ..PushTipsRow::default()
         };
+
         let tips = vec![tip(TIP, 1), tip(BARE_TIP, 1), tip(PAID_TIP, 0)];
         let tips = Table::from_rows("push tips", tips).unwrap();
 
@@ -528,7 +545,6 @@ pub(crate) mod tests {
     fn a_kill_reads_the_monster_row_s_describe_id_not_its_id_digits() {
         let killed = unlock(CodexInput::MonsterKilled { monster_id: ARCHDEACON });
         let unknown = unlock(CodexInput::MonsterKilled { monster_id: MonsterId(22_100_102) });
-
         assert_eq!(killed, Some((CodexType::Animal, ARCHDEACON_CODEX)));
         assert_eq!(unknown, None);
     }
@@ -537,7 +553,6 @@ pub(crate) mod tests {
     fn a_seen_animal_unlocks_only_a_seen_active_entry() {
         let seen = unlock(CodexInput::AnimalSeen { monster_id: BIRD });
         let fish = unlock(CodexInput::AnimalSeen { monster_id: FISH });
-
         assert_eq!(seen, Some((CodexType::Animal, BIRD_CODEX)));
         assert_eq!(fish, None);
     }
@@ -579,8 +594,10 @@ pub(crate) mod tests {
 
         assert_eq!(found, Some((CodexType::View, VIEW_CODEX)));
         assert_eq!(other_scene, None);
+
         let quest = unlock(CodexInput::MainQuestFinished { main_quest_id: MAIN_QUEST });
         assert_eq!(quest, Some((CodexType::Quest, QUEST_CODEX)));
+
         let tip = unlock(CodexInput::PushTipsAdded { push_tip_id: TIP });
         assert_eq!(tip, Some((CodexType::Pushtips, TIP_CODEX)));
     }
@@ -588,7 +605,6 @@ pub(crate) mod tests {
     #[test]
     fn a_read_book_unlocks_only_a_live_books_entry() {
         let read = |codex_id| unlock(CodexInput::BookRead { codex_id });
-
         assert_eq!(read(BOOK_CODEX), Some((CodexType::Books, BOOK_CODEX)));
         assert_eq!(read(DISUSED_BOOK_CODEX), None);
         assert_eq!(read(4242), None);
@@ -639,9 +655,7 @@ pub(crate) mod tests {
     #[test]
     fn a_set_whose_rows_have_one_slot_completes_with_one_piece() {
         let index = test_index();
-
         let complete = index.suit_complete(CIRCLET_CODEX, |item| item == CIRCLET);
-
         assert!(complete);
         assert!(!index.suit_complete(CIRCLET_CODEX, |_| false));
     }

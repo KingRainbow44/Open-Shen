@@ -60,11 +60,13 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
         let Some((kind, codex_id)) = index.unlock(monsters, &input) else {
             return;
         };
+
         let history = world.get::<ItemHistory>(player);
         let obtained = |item| history.is_some_and(|history| history.contains(item));
         if kind == CodexType::Reliquary && !index.suit_complete(codex_id, obtained) {
             return;
         }
+
         if unlock(world, player, kind, codex_id, Notify::Send) && kind == CodexType::Animal {
             let code = index.count_type(codex_id).code();
             let trigger = WatcherTriggerType::UnlockSpecificAnimalCodex;
@@ -134,6 +136,7 @@ fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level
         weapon_max_promote_level: promote_level,
         ..Default::default()
     };
+
     send_to(world, player, message);
 }
 
@@ -145,6 +148,7 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
         book.and_then(|book| book.parent(main))
             .is_some_and(|parent| parent.total_finish_count > 0)
     };
+
     let mut quests: Vec<u32> = index
         .main_quests()
         .filter(|&(main, _)| finished(main))
@@ -162,6 +166,7 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
     for codex_id in quests {
         unlock(world, player, CodexType::Quest, codex_id, Notify::Send);
     }
+
     for codex_id in materials {
         unlock(world, player, CodexType::Material, codex_id, Notify::Silent);
     }
@@ -193,11 +198,13 @@ fn reopen_unpaid_tutorials(world: &mut World, player: Entity) {
             return false;
         };
         let state = tips.map_or(PushTipsState::None, |tips| tips.state(tip));
+
         data.watcher()
             .push_tips
             .get(tip)
             .is_some_and(|row| row.reward_id != 0 && row.watcher_id != 0 && is_unfinished(state))
     };
+
     let reopened: Vec<u32> = world
         .get::<Codex>(player)
         .and_then(|codex| codex.types.get(&CodexType::Pushtips))
@@ -236,6 +243,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 else {
                     continue;
                 };
+
                 let promoted = CodexInput::WeaponPromoted { item, promote_level };
                 record(world, event.player, promoted);
             }
@@ -271,6 +279,7 @@ fn read_books(world: &mut World, player: Entity, item: ItemId) {
             warn!("item {item} names no books entry: {param:?}");
             continue;
         };
+
         record(world, player, CodexInput::BookRead { codex_id });
     }
 }
@@ -279,6 +288,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     if let Some(player) = player_of(world, event.uid) {
         let main_quest_id = event.main_id;
         record(
@@ -293,6 +303,7 @@ pub(crate) fn on_push_tips(world: &mut World, event: &PushTipsChanged) {
     if event.state != PushTipsState::Start {
         return;
     }
+
     if let Some(player) = player_of(world, event.uid) {
         let push_tip_id = event.push_tips_id;
         record(world, player, CodexInput::PushTipsAdded { push_tip_id });
@@ -307,6 +318,7 @@ fn player_of(world: &World, uid: Uid) -> Option<Entity> {
 fn weapon(world: &World, guid: Guid) -> Option<(ItemId, u32)> {
     let entity = world.resource::<GuidIndex>().get(guid)?;
     let weapon = world.get::<Weapon>(entity)?;
+
     Some((weapon.item_id, weapon.promote_level))
 }
 
@@ -384,6 +396,7 @@ mod tests {
         for item in [SET_RING, SET_NECKLACE, SET_DRESS, SET_BRACER, RANK_2_RING] {
             harness.grant(item, 1);
         }
+
         let early = codex(&harness).is_unlocked(CodexType::Reliquary, SET_CODEX);
         let early_updates = updates(&mut harness);
 
@@ -423,10 +436,12 @@ mod tests {
             monster_id: monster_id.0,
             ..SeeMonsterReq::default()
         };
+
         let registry = harness.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(SeeMonsterReq::KIND) else {
             panic!("no SeeMonsterReq handler");
         };
+
         let ctx = harness.ctx();
 
         for monster_id in [BIRD, BIRD, FISH] {
@@ -484,6 +499,7 @@ mod tests {
         let weapon = &state.types[&CodexType::Weapon];
         assert_eq!(weapon.weapon_max_promote[&SWORD_CODEX], 3);
         assert!(weapon.unlocked.is_empty());
+
         let sent = updates(&mut harness);
         assert_eq!(
             sent,
@@ -518,6 +534,7 @@ mod tests {
             2
         );
         assert!(state.is_unlocked(CodexType::Material, ORE_CODEX));
+
         let sent = updates(&mut harness);
         assert!(sent.contains(&(ProtoCodexType::WEAPON, SWORD_CODEX, 2)));
         assert!(sent.contains(&(ProtoCodexType::MATERIAL, ORE_CODEX, 0)));
@@ -567,6 +584,7 @@ mod tests {
                 },
             );
         });
+
         assert!(!codex(&harness).is_unlocked(CodexType::Pushtips, TIP_CODEX));
         harness.run(|world, _| {
             emit(
@@ -592,11 +610,13 @@ mod tests {
             total_finish_count: 1,
             ..Default::default()
         };
+
         let book = QuestCompBin { parents: vec![parent], ..Default::default() };
         let blob = StoredBlob {
             schema: QUEST_BOOK.schema,
             data: book.encode_to_vec().into(),
         };
+
         SaveEnvelope {
             components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
         }
@@ -659,6 +679,7 @@ mod tests {
             }],
             ..Default::default()
         };
+
         let ctx = harness.ctx();
         let rsp = harness.run(|world, _| on_view(world, &ctx, req));
 
@@ -695,6 +716,7 @@ mod tests {
                 20,
             )
         };
+
         let captured = WatcherId::new(WatcherKind::Activity, 1);
         let killed = WatcherId::new(WatcherKind::Activity, 2);
         harness.run(|world, player| {
@@ -713,6 +735,7 @@ mod tests {
             let progress = open_shen_player_watcher::progress(&harness.world, harness.player, id);
             progress.unwrap().cur
         };
+
         assert_eq!((cur(captured), cur(killed)), (1, 0));
     }
 
