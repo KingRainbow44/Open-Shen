@@ -13,14 +13,14 @@ use crate::ids::{CardId, DeckId};
 use crate::phase::Awaiting;
 use crate::setup::DeckList;
 
-/// Official `MAX_INCLUDE_RECURSIVE_DEPTH`: the parser refuses a node nested this deep.
+/// The parser refuses a node nested this deep.
 pub(super) const MAX_NODE_LEVEL: usize = 99;
 /// Far past any real tree; a diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
 const BUILT_IN: &str = include_str!("default.json");
 
-/// A behaviour tree node in the `Server/Gcg/Ai/` schema, named after the official node classes.
+/// A behaviour tree node in the `Server/Gcg/Ai/` schema.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub enum AiNode {
     Sequence(Vec<AiNode>),
@@ -33,7 +33,7 @@ pub enum AiNode {
     ForceSuccess(Box<AiNode>),
     /// Another tree's file stem, inlined at load.
     Subtree(String),
-    /// Official `ConditionCheckIs*Phase`; succeeds in any of the listed phases.
+    /// Succeeds in any of the listed phases.
     PhaseCheck(Vec<PhaseKind>),
     Assign {
         key: String,
@@ -42,7 +42,7 @@ pub enum AiNode {
     Action(AiAction),
 }
 
-/// Official `BlackboardInnerPhaseType`.
+/// The phases a blackboard check names.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum PhaseKind {
     Reroll,
@@ -52,7 +52,7 @@ pub enum PhaseKind {
 }
 
 impl PhaseKind {
-    /// Official `convertToBlackboardPhase` for the duel's wait.
+    /// The blackboard phase of the duel's wait.
     pub fn of(awaiting: &Awaiting) -> Option<Self> {
         match awaiting {
             Awaiting::Redraw { .. } => Some(Self::Draw),
@@ -86,12 +86,12 @@ impl From<bool> for Status {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AiTree {
     pub(super) root: AiNode,
-    /// Official `getDeckCardProtectedPriority`; a character without one reads 0.
+    /// A deck character's protected priority; one without reads 0.
     pub(super) protected: BTreeMap<CardId, u32>,
 }
 
 impl AiTree {
-    /// The built-in `ai/default.json`, authored over the official node set.
+    /// The built-in `ai/default.json`, authored over the node set.
     pub fn built_in() -> &'static AiTree {
         static TREE: OnceLock<AiTree> = OnceLock::new();
 
@@ -140,6 +140,7 @@ impl AiTrees {
                 };
                 parsed.map_err(|error| errors.push(error)).ok()
             });
+
             let Some(root) = root else {
                 continue;
             };
@@ -149,6 +150,7 @@ impl AiTrees {
                 root: root.clone(),
                 protected: protected_priorities(catalog.deck(deck), &row.protect_priority),
             };
+
             decks.insert(deck, tree);
         }
 
@@ -163,7 +165,7 @@ impl AiTrees {
     }
 }
 
-/// Official `rewriteDeckConfig`: `priorities[i]` belongs to the deck's `characterList[i]`.
+/// `priorities[i]` belongs to the deck's `characterList[i]`.
 fn protected_priorities(deck: Option<&DeckList>, priorities: &[u32]) -> BTreeMap<CardId, u32> {
     let Some(deck) = deck else {
         return BTreeMap::new();
@@ -196,6 +198,7 @@ fn inline(
     if level >= MAX_NODE_LEVEL {
         return Err(AiError::TooDeep(tree.to_owned()));
     }
+
     *budget = budget
         .checked_sub(1)
         .ok_or_else(|| AiError::TooLarge(tree.to_owned()))?;
@@ -227,7 +230,7 @@ fn all(
 }
 
 impl Tick<'_> {
-    /// Official node semantics; no node of this engine ever reports `RUNNING`.
+    /// No node of this engine ever reports `RUNNING`.
     pub(super) fn run(&mut self, node: &AiNode) -> Status {
         match node {
             AiNode::Sequence(children) => Status::from(
@@ -370,8 +373,10 @@ mod tests {
         let doubled = |name: &str, next: &str| {
             let include = format!(r#"{{"Subtree": "{next}"}}"#);
             let json = format!(r#"{{"Sequence": [{include}, {include}]}}"#);
+
             (name.to_owned(), json.into_bytes().into_boxed_slice())
         };
+
         let mut files: BTreeMap<String, Box<[u8]>> = (0..20)
             .map(|level| doubled(&format!("t{level}"), &format!("t{}", level + 1)))
             .collect();
@@ -397,6 +402,7 @@ mod tests {
             card_list: Vec::new(),
             reserve: Vec::new(),
         };
+
         tables.decks = Table::from_rows("decks", vec![deck]).unwrap();
         let rows = rows.iter().map(|(deck, tree, priorities)| GcgDeckAiRow {
             deck_id: *deck,

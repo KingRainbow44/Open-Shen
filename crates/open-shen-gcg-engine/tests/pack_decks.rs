@@ -244,6 +244,7 @@ fn selections(duel: &Duel, who: Controller) -> Vec<Vec<u32>> {
     for count in 1..=4.min(faces.len()) {
         let indices = 0..u32::try_from(faces.len()).unwrap();
         selections.push(indices.clone().take(count).collect());
+
         for face in &faces {
             let matching: Vec<u32> = indices
                 .clone()
@@ -272,6 +273,7 @@ fn target_lists(duel: &Duel, who: Controller) -> Vec<Vec<CardGuid>> {
     {
         lists.push(vec![*card]);
     }
+
     for first in &own.characters {
         for second in &own.characters {
             if first != second {
@@ -313,15 +315,18 @@ fn play_out(catalog: &CardCatalog, setup: DuelSetup, seed: u64, tree: &AiTree) -
         if duel.outcome().is_some() || duel.round() > ROUNDS {
             return duel;
         }
+
         for who in Controller::ALL {
             if !duel.awaiting().waits_for(who) {
                 continue;
             }
+
             let acting = duel.awaiting() == &open_shen_gcg_engine::Awaiting::Action { who };
             let op = acting
                 .then(|| play_any(&duel, catalog, who))
                 .flatten()
                 .unwrap_or_else(|| ai::decide(&duel, catalog, tree, who));
+
             if let Err(error) = duel.apply(catalog, who, op.clone(), T0) {
                 panic!("round {}: {op:?} by {who:?} refused: {error}", duel.round());
             }
@@ -339,6 +344,7 @@ fn the_starter_deck_and_every_scripted_deck_have_every_card_playable() {
     };
 
     assert_eq!(catalog.unplayable(&starter()), []);
+
     for game in scripted_games() {
         let setup = against(&catalog, &tables, game);
         assert_eq!(catalog.unplayable(&setup.seats[1].deck), [], "game {game}");
@@ -383,6 +389,7 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let setup = DuelSetup {
         rule: RuleId(1),
         first: FirstHand::Random,
@@ -416,10 +423,12 @@ fn play_tree(
         if duel.outcome().is_some() || duel.round() > ROUNDS {
             return equipped;
         }
+
         for who in Controller::ALL {
             if !duel.awaiting().waits_for(who) {
                 continue;
             }
+
             let op = match who {
                 Controller::A => player_op(&duel, catalog, who),
                 Controller::B => match ai::tree_choice(&duel, catalog, tree, who) {
@@ -427,9 +436,11 @@ fn play_tree(
                     None => ai::decide(&duel, catalog, tree, who),
                 },
             };
+
             if who == Controller::B && is_equipment(&duel, catalog, &op) {
                 equipped += 1;
             }
+
             if let Err(error) = duel.apply(catalog, who, op.clone(), T0) {
                 let round = duel.round();
                 panic!("game {game} seed {seed} round {round}: {op:?} by {who:?} refused: {error}");
@@ -469,6 +480,7 @@ fn every_deck_ai_row_loads_and_no_tree_choice_against_the_scripted_decks_is_refu
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (trees, errors) = AiTrees::load(&tables, &catalog);
     assert!(errors.is_empty(), "{errors:?}");
 
@@ -486,16 +498,19 @@ fn each_easy_one_deck_holding_equipment_plays_some() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let (trees, _) = AiTrees::load(&tables, &catalog);
     let easy_one = |deck: DeckId| {
         let row = tables.deck_ais.get(deck.0);
         row.is_some_and(|row| row.behavior_tree == "ai_easy_1")
     };
+
     let holds_equipment = |deck: DeckId| {
         let cards = catalog
             .deck(deck)
             .map_or(&[][..], |list| list.cards.as_slice());
         let kind = |id: &CardId| catalog.card(*id).map(|def| def.kind);
+
         cards.iter().any(|id| kind(id) == Some(CardKind::Modify))
     };
 
@@ -505,6 +520,7 @@ fn each_easy_one_deck_holding_equipment_plays_some() {
         if !easy_one(deck) || !holds_equipment(deck) {
             continue;
         }
+
         decks += 1;
         let equipped: u32 = SEEDS
             .into_iter()
@@ -512,6 +528,7 @@ fn each_easy_one_deck_holding_equipment_plays_some() {
             .sum();
         assert!(equipped > 0, "game {game} deck {deck:?}");
     }
+
     assert!(decks > 0, "no scripted ai_easy_1 deck holds equipment");
 }
 
@@ -537,9 +554,11 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
         for card in catalog.unplayable(&lineup) {
             unplayable.push((deck, card.0));
         }
+
         for card in &reserve {
             let def = catalog.character(card.id);
             let def = def.unwrap_or_else(|| panic!("deck {deck}: no character {:?}", card.id));
+
             for skill in &def.skills {
                 assert!(catalog.skill(*skill).is_some(), "deck {deck}: {skill:?}");
             }
@@ -555,10 +574,12 @@ fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_it
             mode: DuelMode::default(),
             last_round: None,
         };
+
         let refused = Duel::new(&catalog, duel, 1).err();
         let unknown = matches!(refused, Some(SetupError::UnknownCard(..)));
         assert!(!unknown, "deck {deck}: {refused:?}");
     }
+
     assert_eq!(
         unplayable, UNSCRIPTED_RESERVE,
         "(deck, reserve card) pairs that cannot run"

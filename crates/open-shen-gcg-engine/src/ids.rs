@@ -84,7 +84,7 @@ impl TokenKey {
     pub const MAX_HP: Self = Self(2);
     pub const ENERGY: Self = Self(4);
     pub const MAX_ENERGY: Self = Self(5);
-    /// Rounds left; official `onRoundChange` takes one from every card on the table.
+    /// Rounds left; the round change takes one from every card on the table.
     pub const ROUND_COUNT: Self = Self(6);
     pub const SHIELD: Self = Self(7);
     pub const LIFE: Self = Self(8);
@@ -222,6 +222,7 @@ mod tests {
         for (name, value) in client {
             assert_eq!(TokenKey::abc_named(name), Some(TokenKey(value)), "{name}");
         }
+
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_LIFE"), None);
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_ABC_CHARGE_UP"), None);
     }

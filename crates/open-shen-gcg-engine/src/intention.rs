@@ -7,12 +7,13 @@ use crate::output::{ActionKind, Msg};
 use crate::state::{Duel, Life};
 
 impl Duel {
-    /// Official `genOperation(true)` from the pack's rows: each planned side's living characters.
+    /// Plans each side's living characters from the pack's rows.
     pub(crate) fn plan_intentions(&mut self) {
         for controller in Controller::ALL {
             let Some(intentions) = self.round_intentions(controller) else {
                 continue;
             };
+
             self.emit(Msg::PveIntentionInfo {
                 intentions: intentions.clone().into_iter().collect(),
             });
@@ -54,12 +55,13 @@ impl Duel {
         Some(intentions)
     }
 
-    /// Official `doAttackOp`: an intended skill the character uses comes off its intention.
+    /// An intended skill the character uses comes off its intention.
     pub(crate) fn use_intended(&mut self, card: CardGuid, skill: SkillId) {
         let owner = self.owner(card).index();
         let Some(skills) = self.fields[owner].intentions.get_mut(&card) else {
             return;
         };
+
         let Some(position) = skills.iter().position(|intended| *intended == skill) else {
             return;
         };
@@ -68,7 +70,7 @@ impl Duel {
         self.emit(Msg::PveIntentionChange { removed: vec![(card, vec![skill])] });
     }
 
-    /// Official `GCGMonsterController`: the seat with a plan plays its intentions, dice free.
+    /// The seat with a plan plays its intentions, dice free.
     pub fn is_monster(&self, who: Controller) -> bool {
         !self.seats[who.index()].intentions.is_empty()
     }
@@ -83,7 +85,7 @@ impl Duel {
                 .is_none_or(|active| starting.contains(&active))
     }
 
-    /// Official `genOperation(false)` as `who`'s turn opens: characters living since the roll.
+    /// Plans characters living since the roll, as `who`'s turn opens.
     pub(crate) fn plan_newcomers(&mut self, who: Controller) {
         if !self.is_monster(who) {
             return;
@@ -103,6 +105,7 @@ impl Duel {
             let skills = self.row_skills(who, card);
             let field = &mut self.fields[who.index()];
             field.round_planned.insert(card);
+
             if let Some(skills) = skills {
                 field.intentions.insert(card, skills);
             }
@@ -127,7 +130,7 @@ impl Duel {
             .map(|row| row.skills.clone())
     }
 
-    /// Official `onCardModifiedBlockAttackCard`: a forbidden-attack card ends its holder's plan.
+    /// A forbidden-attack card ends its holder's plan.
     pub(crate) fn on_attached(&mut self, catalog: &CardCatalog, holder: CardGuid, card: CardGuid) {
         let def = catalog.card(self.cards[&card].id);
         if !def.is_some_and(|def| def.tags.iter().any(|tag| tag.0 == FORBIDDEN_ATTACK)) {
@@ -137,7 +140,7 @@ impl Duel {
         self.drop_intentions(holder);
     }
 
-    /// Official `clearCharacterIntention` on a defeat: whatever the character had left.
+    /// Drops whatever the character had left on a defeat.
     pub(crate) fn drop_intentions(&mut self, card: CardGuid) {
         let owner = self.owner(card).index();
         let Some(skills) = self.fields[owner].intentions.remove(&card) else {

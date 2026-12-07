@@ -81,6 +81,7 @@ impl TestCatalog {
                     0,
                 );
         }
+
         for (id, first, second) in [
             (101, Element::Cryo, Element::Pyro),
             (102, Element::Hydro, Element::Pyro),
@@ -319,6 +320,7 @@ impl TestCatalog {
         for row in self.characters.iter_mut().filter(|row| row.id == id) {
             row.tokens.clone_from(&tokens);
         }
+
         for row in self.cards.iter_mut().filter(|row| row.id == id) {
             row.tokens.clone_from(&tokens);
         }
@@ -389,6 +391,7 @@ impl TestCatalog {
                 (row.start_bonus_time, row.roll_bonus_time, row.round_time) = (start, roll, round);
             }
         }
+
         self
     }
 
@@ -616,11 +619,13 @@ mod duels {
             let op = Operation::Redraw { cards: Vec::new() };
             duel.apply(catalog, controller, op, T0).unwrap();
         }
+
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[actives[controller.index()]];
             let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(catalog, controller, op, T0).unwrap();
         }
+
         for controller in Controller::ALL {
             let op = Operation::Reroll { dice: Vec::new() };
             duel.apply(catalog, controller, op, T0).unwrap();
@@ -650,6 +655,7 @@ mod duels {
     pub(crate) fn set_hp(duel: &mut Duel, character: CardGuid, hp: u32) {
         let state = duel.character_mut(character).unwrap();
         state.hp = hp;
+
         if hp == 0 {
             state.life = Life::Defeated;
         }

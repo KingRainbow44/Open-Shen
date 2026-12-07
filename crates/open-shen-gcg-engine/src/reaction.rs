@@ -23,6 +23,7 @@ impl Aura {
     pub(crate) fn remove(&mut self, element: Element) -> bool {
         let before = self.0.len();
         self.0.retain(|present| *present != element);
+
         self.0.len() < before
     }
 
@@ -49,6 +50,7 @@ impl Aura {
                 break;
             }
         }
+
         if let Some((index, reaction)) = found {
             self.0.remove(index);
             return Some(reaction);

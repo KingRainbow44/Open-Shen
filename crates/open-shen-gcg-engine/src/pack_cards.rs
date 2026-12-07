@@ -74,6 +74,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
         mode: DuelMode::default(),
         last_round: None,
     };
+
     let mut duel = Duel::new(catalog, setup, 1).unwrap();
     duel.start(catalog, T0);
     to_main(catalog, &mut duel, [0, 0]);
@@ -81,6 +82,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
         let foe = character(&duel, B, slot);
         set_hp(&mut duel, foe, FOE_HP);
     }
+
     give_omni(&mut duel, A, DICE);
     give_omni(&mut duel, B, DICE);
 
@@ -354,6 +356,7 @@ fn golden_troupe_gains_two_recompense_up_to_four_on_standby_and_spends_them_on_a
         next_round(&mut duel, catalog);
         seen.push(token(&duel, troupe, COUNTER));
     }
+
     switch_to(&mut duel, catalog, 1);
     b_passes(&mut duel, catalog);
 
@@ -374,6 +377,7 @@ fn amethyst_crown_counts_dendro_hits_to_two_then_arms_a_reaction_for_two_more() 
             &damage("Dendro", 1, "OpponentActive"),
         );
     }
+
     assert_eq!(token(&duel, crown, COUNTER), 2);
 
     next_round(&mut duel, catalog);
@@ -609,6 +613,7 @@ fn gladiators_finale_adds_one_physical_and_cuts_and_adds_to_a_lone_normal_attack
         let standby = character(&duel, A, slot);
         set_hp(&mut duel, standby, 0);
     }
+
     let foe = character(&duel, B, 0);
     let before = duel.character(foe).unwrap().hp;
 
@@ -631,6 +636,7 @@ fn recollection_of_days_past_heals_one_at_round_start_for_two_yearning() {
             r#"{"type": "Heal", "amount": 1, "target": "Active"}"#,
         );
     }
+
     assert_eq!(token(&duel, recollection, COUNTER), 2);
 
     next_round(&mut duel, catalog);
@@ -653,6 +659,7 @@ fn song_of_days_past_heals_three_and_adds_one_damage_at_four_yearning() {
             r#"{"type": "Heal", "amount": 1, "target": "Active"}"#,
         );
     }
+
     assert_eq!(token(&duel, song, COUNTER), 4);
     assert_eq!(
         loss(
@@ -1707,6 +1714,7 @@ fn cleaning_time_gives_a_die_per_kind_of_hand_mark_up_to_two() {
         let card = hand(&mut duel, A, FILLER);
         duel.cards.get_mut(&card).unwrap().marks.insert(mark, 1);
     }
+
     duel.fields[A.index()].dice = Dice::new(Vec::new());
 
     play_new(&mut duel, catalog, A, 332062, &[]);
@@ -1721,6 +1729,7 @@ fn witchs_homework_draws_a_talent_and_reduces_it_with_three_talents_in_the_deck(
     for talent in [212011, 213011, 211011] {
         duel.starting_decks[A.index()].push(CardId(talent));
     }
+
     let talent = duel.add_card(CardId(213011), A, Zone::Deck);
     duel.fields[A.index()].deck.insert(0, talent);
     duel.fields[A.index()].hand.clear();
@@ -1876,6 +1885,7 @@ fn return_of_the_three_moons_discards_three_heals_next_round_and_returns_them_af
     for id in [332004, 332001, 321004, 332055, FREE_EVENT] {
         hand(&mut duel, A, id);
     }
+
     let hurt = character(&duel, A, 0);
     set_hp(&mut duel, hurt, 5);
 
@@ -1895,6 +1905,7 @@ fn return_of_the_three_moons_discards_three_heals_next_round_and_returns_them_af
     for id in [332001, 321004, 332055] {
         assert_eq!(hand_cards(&duel, A, id), 1, "card {id}");
     }
+
     assert_eq!(marks(&duel, A, CardMark::CostReduction).0, 9);
     assert_eq!(in_play(&duel, A, 300012), []);
 }
@@ -1908,6 +1919,7 @@ fn art_of_sleepy_meditation_offers_three_techniques_and_cuts_the_next_card_from_
     let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
         panic!("no Discover waits: {:?}", duel.awaiting());
     };
+
     let ids: Vec<u32> = offered.iter().map(|card| duel.cards[card].id.0).collect();
     pick(&mut duel, catalog, A);
     let technique = *duel.fields[A.index()].hand.last().unwrap();
@@ -2076,6 +2088,7 @@ fn lil_fungis_fiesta_grows_cheaper_on_monster_skills_and_grows_a_monster_when_di
             .map(|slot| duel.character(character(duel, A, slot)).unwrap().max_hp)
             .sum()
     };
+
     let before = max_hp(&duel);
 
     attack(&mut duel, catalog, A, SkillTag::Normal);
@@ -2131,6 +2144,7 @@ fn fresh_wind_of_freedom_keeps_the_turn_once_after_a_defeat_on_its_action() {
         character: character(&duel, B, 2),
         dice: Vec::new(),
     };
+
     duel.apply(catalog, B, pick, T0).unwrap();
 
     assert_eq!(again, Awaiting::Action { who: A });
@@ -2196,6 +2210,7 @@ fn skill_loss(duel: &mut Duel, catalog: &CardCatalog, tag: SkillTag) -> u32 {
     let target = duel.active(B).unwrap();
     let before = duel.character(target).unwrap().hp;
     attack(duel, catalog, A, tag);
+
     before - duel.character(target).unwrap().hp
 }
 
@@ -2460,6 +2475,7 @@ fn chevreuse_makes_an_overcharged_ball_once_a_round_and_her_skill_discards_it_to
         aura(&mut duel, B, Element::Electro);
         effect(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
     }
+
     let balls = hand_cards(&duel, A, 113131);
 
     set_hp(&mut duel, chevreuse, 8);
@@ -2672,6 +2688,7 @@ fn dark_shattering_flame_adds_up_to_three_to_clorindes_next_hit_after_electro_re
             &damage("Electro", 1, "OpponentActive"),
         );
     }
+
     let hits = [
         skill_loss(&mut duel, catalog, SkillTag::Normal),
         skill_loss(&mut duel, catalog, SkillTag::Normal),
@@ -3257,8 +3274,10 @@ fn offered(duel: &Duel) -> Vec<u32> {
     let Awaiting::Discover { offered, .. } = duel.awaiting() else {
         panic!("no Discover waits: {:?}", duel.awaiting());
     };
+
     let mut ids: Vec<u32> = offered.iter().map(|card| duel.cards[card].id.0).collect();
     ids.sort_unstable();
+
     ids
 }
 
@@ -5074,6 +5093,7 @@ fn flins_skill_infuses_first_then_spends_two_energy_to_prepare_thunderous_sympho
         let op = Operation::Attack { skill, dice: (0..count).collect() };
         short.clone().apply(catalog, A, op, T0).is_err()
     });
+
     set_energy(&mut duel, 0, 2);
     let second = skill_loss(&mut duel, catalog, SkillTag::Elemental);
 
@@ -5183,6 +5203,7 @@ fn aino_burst_summons_ducky_and_her_passive_feeds_it_or_her_once_a_round_on_empo
     for _ in 0..2 {
         effect(&mut duel, catalog, A, MARK_OWN_EMPOWERMENT);
     }
+
     effect(&mut alone, catalog, A, MARK_OWN_EMPOWERMENT);
 
     assert_eq!((burst, started), (2, 2));
@@ -5341,6 +5362,7 @@ fn nefer_burst_deals_one_more_for_each_seed_in_hand_up_to_two() {
             for _ in 0..seeds {
                 hand(&mut duel, A, SEEDS_OF_DECEIT);
             }
+
             skill_loss(&mut duel, catalog, SkillTag::Burst)
         })
         .collect();
@@ -5357,6 +5379,7 @@ fn nefers_passive_makes_seeds_twice_a_round_on_lunar_bloom_which_play_phantasm_p
         aura(&mut duel, B, Element::Dendro);
         effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
     }
+
     let made = held(&duel, A, SEEDS_OF_DECEIT);
     let before = hp(&duel, B, 0);
     play(&mut duel, catalog, A, made[0], &[]);
@@ -5593,6 +5616,7 @@ fn caloric_balancing_plan_acts_every_second_switch_three_times_a_round_in_nights
     for _ in 0..6 {
         switch_by_effect(&mut duel, catalog);
     }
+
     for _ in 0..2 {
         switch_by_effect(&mut outside, catalog);
     }
@@ -5701,6 +5725,7 @@ fn tag_team_triple_jump_trades_two_points_for_apex_drive_and_the_talent_charges_
             .tokens
             .insert(TokenKey::NYX_VALUE, 2);
     }
+
     equip(&mut duel, catalog, HERO_OF_JUSTICE, 0);
 
     attack(&mut duel, catalog, A, SkillTag::Normal);
@@ -5794,7 +5819,7 @@ fn bringer_of_blessing_bursts_on_equip_adds_one_to_a_plunge_and_heals_two_on_his
 
     assert!(elsewhere);
     assert_eq!((burst, plunge), (2, 3));
-    // Official order: the card equipped first heals to 5, then 113162 sees 5 HP and pierces 1.
+    // The card equipped first heals to 5, then 113162 sees 5 HP and pierces 1.
     assert_eq!(hp(&duel, A, 0), 4);
 }
 
@@ -5821,6 +5846,7 @@ fn soulwind_leaves_the_attacker_a_normal_attack_two_cheaper_on_any_later_turn() 
     if matches!(duel.awaiting(), Awaiting::Action { who: B }) {
         b_passes(&mut duel, catalog);
     }
+
     let later = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
 
     assert_eq!((skill, made), (2, 1));
@@ -5948,6 +5974,7 @@ fn windbound_execution_selects_four_winds_ascension_which_strikes_six_next_round
             duel.apply(catalog, who, reroll, T0).unwrap();
         }
     }
+
     let rolled = dice(&duel, A);
     let switched = duel.active(A);
     b_passes(&mut duel, catalog);
@@ -6248,6 +6275,7 @@ fn electro_cicin_mage_summons_cicin_and_the_burst_shields_by_its_usages_and_prep
     for _ in 0..3 {
         play_new(&mut duel, catalog, B, FILLER, &[]);
     }
+
     let regained = token(&duel, cicin, TokenKey::LIFE);
     duel.apply(catalog, B, Operation::Pass, T0).unwrap();
     let shield_and_thunder = skill_loss(&mut duel, catalog, SkillTag::Burst);
@@ -6623,6 +6651,7 @@ fn scattershot_vortex_doubles_once_for_every_two_blocks_it_discards() {
     for _ in 0..4 {
         hand(&mut duel, A, BONECRUNCHERS_ENERGY_BLOCK);
     }
+
     let vortex = skill_loss(&mut duel, catalog, SkillTag::Burst);
 
     assert_eq!((spread, squall, drawn), (6, 3, 1));
@@ -7126,6 +7155,7 @@ fn treacherous_torrent_heals_three_times_a_round_and_after_a_water_droplet_hit()
     for _ in 0..4 {
         effect(&mut duel, catalog, A, &hit);
     }
+
     let capped = hp(&duel, A, 1);
     next_round(&mut duel, catalog);
     create(
@@ -7195,6 +7225,7 @@ fn vanguard_momentum_names_the_swirl_of_every_rule() {
     let Condition::All { of } = &script.triggers[0].when else {
         panic!("Vanguard Momentum's Swirl trigger checks its side and the reaction");
     };
+
     let named = of
         .iter()
         .find_map(|condition| match condition {
@@ -7209,6 +7240,7 @@ fn vanguard_momentum_names_the_swirl_of_every_rule() {
         Element::Pyro,
         Element::Electro,
     ];
+
     for rule in 1..=3 {
         let enabled = &catalog.rule(RuleId(rule)).unwrap().reactions;
         for element in swirled {
@@ -7371,6 +7403,7 @@ fn auras(duel: &mut Duel, catalog: &CardCatalog, slot: usize, elements: &[Elemen
     let guid = character(duel, B, slot);
     let aura = &mut duel.character_mut(guid).unwrap().aura;
     aura.clear();
+
     for element in elements {
         aura.apply(*element, catalog.reactions(), &[]);
     }
@@ -7621,6 +7654,7 @@ fn turnfire_counts_a_shield_status_on_either_standby_character() {
         let mut duel = table(catalog, PARTY, FOES);
         support(&mut duel, catalog, TURNFIRE);
         create(&mut duel, catalog, A, SHIELD_STATUS, Place::Status { on });
+
         loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"))
     });
 
@@ -7765,6 +7799,7 @@ fn thunderstrike_pierces_the_new_foe_for_one_more_each_switch_up_to_three() {
         .map(|_| {
             effect(&mut duel, catalog, B, switch);
             let active = duel.active(B).unwrap();
+
             FOE_HP - duel.character(active).unwrap().hp
         })
         .collect();
@@ -7798,6 +7833,7 @@ fn supreme_symphony_adds_one_to_burning_flame_per_costly_card_up_to_three() {
     for _ in 0..3 {
         play_new(&mut duel, catalog, A, FILLER, &[]);
     }
+
     let place = Place::Summon { side: Side::Own };
     let flame = create(&mut duel, catalog, A, BURNING_FLAME, place);
     let before = hp(&duel, B, 0);
@@ -7825,6 +7861,7 @@ fn trails_amidst_the_forest_fog_pierces_once_more_on_the_rounds_first_electro_ch
                 A,
                 &damage("Electro", 1, "OpponentActive"),
             );
+
             before - hp(&duel, B, 1)
         })
         .collect();
@@ -8269,9 +8306,11 @@ fn radiance_in_flux_puts_radiant_hues_third_and_offers_an_enhancement_four_times
         if offered {
             pick(&mut duel, catalog, A);
         }
+
         if round == 0 {
             b_passes(&mut duel, catalog);
         }
+
         uses.push((loss, third, offered));
     }
 
@@ -8293,11 +8332,13 @@ fn radiant_hues_shields_two_and_each_enhancement_adds_once_per_selection() {
     for id in HUES_ENHANCEMENTS {
         enhance(&mut duel, catalog, id, 2);
     }
+
     let cards = hand_size(&duel, A);
 
     let icicle = foe_loss(&mut duel, |duel| {
         play_new(duel, catalog, A, RADIANT_HUES, &[]);
     });
+
     let drawn = hand_size(&duel, A) - cards;
     let shields = shield_points(&duel);
     let reduced = marks(&duel, A, CardMark::CostReduction).0;
@@ -8668,6 +8709,7 @@ fn fetters_of_phenomena_adds_the_rounds_it_consumes_and_reapplies_the_rest() {
         if elemental_first {
             attack(&mut duel, catalog, A, SkillTag::Elemental);
         }
+
         let loss = skill_loss(&mut duel, catalog, SkillTag::Burst);
         bursts.push((loss, mirror(&duel)));
     }
@@ -8684,6 +8726,7 @@ fn structuration_bursts_on_equip_and_a_consumed_mirror_always_returns_at_three_w
     let equipped = foe_loss(&mut duel, |duel| {
         equip(duel, catalog, STRUCTURATION, 0);
     });
+
     let unconsumed = mirror(&duel);
     b_passes(&mut duel, catalog);
     attack(&mut duel, catalog, A, SkillTag::Elemental);
@@ -8937,6 +8980,7 @@ fn pursuing_fire_draws_and_plays_the_costliest_card_free_after_three_opposing_sw
     for _ in 0..3 {
         effect(&mut duel, catalog, A, switch);
     }
+
     attack(&mut duel, catalog, A, SkillTag::Normal);
     let (cards, rolled) = (hand_size(&duel, A), dice(&duel, A));
 
@@ -9036,6 +9080,7 @@ fn reason_beyond_reason_makes_a_void_rift_after_an_own_cryo_reaction_three_times
         aura(&mut duel, B, Element::Hydro);
         effect(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
     }
+
     aura(&mut duel, B, Element::Pyro);
     effect(&mut duel, catalog, A, &damage("Cryo", 1, "OpponentActive"));
 
@@ -9106,6 +9151,7 @@ fn havoc_extinction_turns_two_dice_cryo_and_discards_two_free_cards_for_subtlety
     for _ in 0..3 {
         hand(&mut duel, A, VOID_RIFT);
     }
+
     let costly = hand_cards(&duel, A, FILLER);
     let mut faces = vec![DieFace::Of(Element::Pyro); 4];
     faces.insert(0, DieFace::Of(Element::Cryo));
@@ -9278,6 +9324,7 @@ fn decimating_rockfall_deals_one_more_per_element_absorbed_and_a_repeat_counts_o
         duel.character_mut(azhdaha).unwrap().aura.clear();
         effect(&mut duel, catalog, B, &damage(element, 1, "OpponentActive"));
     }
+
     let form = duel.cards[&azhdaha].id;
     duel.character_mut(foe).unwrap().aura.clear();
     let before = hp(&duel, B, 0);
@@ -9418,6 +9465,7 @@ fn starfall_shower_deals_one_more_per_three_anatomy_stacks_and_discards_the_cost
     for id in [COSTING[0], FILLER, COSTING[1]] {
         hand(&mut duel, A, id);
     }
+
     let anatomy = create(
         &mut duel,
         catalog,

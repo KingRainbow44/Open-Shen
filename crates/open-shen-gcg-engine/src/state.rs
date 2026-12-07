@@ -17,7 +17,6 @@ use crate::setup::{
 };
 use crate::trigger::ScriptCtx;
 
-/// Official `character_zone_max_size`.
 const FIXED_CHARACTERS_MAX: usize = 4;
 
 /// `GCGZoneType`; `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
@@ -92,7 +91,7 @@ pub struct CardState {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundVars {
     pub plays: u32,
-    /// Plays by card id, as official `round_play_card_count_map_`.
+    /// Plays by card id.
     pub played: BTreeMap<CardId, u32>,
     pub switches: u32,
     pub tunes: u32,
@@ -100,7 +99,7 @@ pub struct RoundVars {
     pub discards: u32,
     /// Own characters defeated.
     pub defeats: u32,
-    /// Character skills used that the trees' limit counts, official `getAIDirectUseSkillTotalNum`.
+    /// Character skills used that the trees' limit counts.
     pub skills: u32,
     /// Uses of each skill by each character, effects and talents included.
     pub skill_uses: BTreeMap<(CardGuid, SkillId), u32>,
@@ -117,7 +116,7 @@ pub struct Field {
     pub hand: Vec<CardGuid>,
     pub characters: Vec<CardGuid>,
     pub active: Option<usize>,
-    /// Official `cur_order_index` while a removed active character's replacement is picked.
+    /// While a removed active character's replacement is picked.
     pub vacated: Option<usize>,
     /// `GCG_ZONE_TYPE_ONSTAGE`.
     pub combat_statuses: Vec<CardGuid>,
@@ -205,7 +204,7 @@ pub(crate) struct Seat {
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
     pub(crate) reserve: Vec<ReserveCard>,
-    /// Reserve cards that have entered so far, official `cur_index`.
+    /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
     /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
     pub(crate) starting_characters: Vec<CardGuid>,
@@ -218,7 +217,7 @@ pub(crate) struct Deadline {
     pub(crate) end: DuelTime,
 }
 
-/// One side's official `GCGOperationTimer`; the log holds no times, so a restore refills the pools.
+/// One side's operation timer; the log holds no times, so a restore refills the pools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Clock {
     pub(crate) base_ms: u64,
@@ -283,7 +282,7 @@ pub struct Duel {
     pub(crate) before_action_heard: bool,
     /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
-    /// A preview copy; official `onCardDie` skips waiting characters in one.
+    /// A preview copy; waiting characters are skipped when a card dies in one.
     pub(crate) preview: bool,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
@@ -324,13 +323,16 @@ impl Duel {
         if let Some(last) = setup.last_round {
             rule.round_limit = rule.round_limit.min(last.saturating_add(1));
         }
+
         let unrunnable = catalog.unrunnable_reactions(&rule);
         if !unrunnable.is_empty() {
             return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
         }
+
         for controller in Controller::ALL {
             check_seat(catalog, controller, &setup.seats[controller.index()])?;
         }
+
         check_mode(catalog, &setup.mode)?;
 
         let mut duel = Self {
@@ -391,22 +393,27 @@ impl Duel {
             auto_next: [0; 2],
             sent_mastery: [0; 2],
         };
+
         for field in &mut duel.fields {
             field.discover_refreshes = setup.mode.discover_refreshes;
         }
+
         for controller in Controller::ALL {
             duel.place_characters(catalog, controller, &setup.seats[controller.index()]);
         }
+
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
             if !setup.mode.keep_deck_order {
                 duel.rng.shuffle(&mut deck);
             }
+
             for id in deck {
                 let guid = duel.add_card(id, controller, Zone::Deck);
                 duel.fields[controller.index()].deck.push(guid);
             }
         }
+
         for controller in Controller::ALL {
             for id in &setup.mode.combat_statuses {
                 let guid = duel.add_card(*id, controller, Zone::OnStage);
@@ -414,6 +421,7 @@ impl Duel {
                 duel.mode_cards.push(guid);
             }
         }
+
         for controller in Controller::ALL {
             let characters = duel.fields[controller.index()].characters.clone();
             for character in characters {
@@ -478,6 +486,7 @@ impl Duel {
                 Some(&hp) if hp > 0 => hp,
                 _ => def.hp,
             };
+
             let guid = self.add_character(def, controller, hp);
             self.fields[controller.index()].characters.push(guid);
             self.seats[controller.index()]
@@ -527,6 +536,7 @@ impl Duel {
             invalidated: false,
             marks: BTreeMap::new(),
         };
+
         self.cards.insert(guid, card);
 
         guid
@@ -570,9 +580,11 @@ impl Duel {
             if self.life(guid) != Some(Life::Alive) {
                 continue;
             }
+
             let Some(element) = self.character_element(guid) else {
                 continue;
             };
+
             if !elements.contains(&element) {
                 elements.push(element);
             }
@@ -620,7 +632,7 @@ impl Duel {
         std::mem::take(&mut self.log)
     }
 
-    /// A phase's draw from the deck top in its own `Draw` pack, as official `GCGActionDraw`.
+    /// A phase's draw from the deck top in its own `Draw` pack.
     pub(crate) fn draw(&mut self, controller: Controller, count: usize) {
         let top = self.deck_top(controller, count);
         if top.is_empty() {
@@ -647,6 +659,7 @@ impl Duel {
         if drawn.is_empty() {
             return;
         }
+
         let limit = usize::try_from(self.rule.hand_limit).expect("a hand limit fits usize");
         let field = &mut self.fields[controller.index()];
         let room = limit.saturating_sub(field.hand.len()).min(drawn.len());
@@ -656,15 +669,17 @@ impl Duel {
         for guid in kept {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Hand;
         }
+
         for guid in failed {
             self.cards.get_mut(guid).expect("deck cards exist").zone = Zone::Removed;
         }
 
-        // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
+        // Each card shows as a hand card first, burned ones too.
         for guid in &drawn {
             let card = CardSnapshot { zone: Zone::Hand, ..self.snapshot(*guid) };
             self.emit(Msg::NewCard { card });
         }
+
         self.emit(Msg::MoveCard {
             controller,
             from: Zone::Deck,
@@ -724,6 +739,7 @@ impl Duel {
         }
 
         self.finish(winner, reason);
+
         self.take_log()
     }
 
@@ -740,6 +756,7 @@ impl Duel {
                 .map(|character| character.hp)
                 .sum();
         }
+
         self.outcome = Some(Outcome { winner, reason, rounds: self.round, stats });
         self.awaiting = Awaiting::Nothing;
         for controller in Controller::ALL {
@@ -822,6 +839,7 @@ fn check_seat(
         for id in &deck.cards {
             *copies.entry(*id).or_default() += 1;
         }
+
         if let Some((id, count)) = copies
             .into_iter()
             .find(|(_, count)| *count > limits.copy_limit)
@@ -864,6 +882,7 @@ mod tests {
             winner: Some(Controller::B),
             reason: EndReason::GiveUp,
         };
+
         assert_eq!(last, Some(&over));
         assert_eq!(
             duel.outcome().map(|outcome| outcome.reason),
@@ -964,16 +983,19 @@ mod tests {
         let refuse = |change: &dyn Fn(&mut DuelSetup)| {
             let mut setup = setup();
             change(&mut setup);
+
             Duel::new(&catalog, setup, 1).unwrap_err()
         };
 
         let short = refuse(&|setup| {
             setup.seats[0].deck.cards.pop();
         });
+
         let third_copy = refuse(&|setup| setup.seats[0].deck.cards[2] = TestCatalog::EVENT);
         let two_characters = refuse(&|setup| {
             setup.seats[1].deck.characters.pop();
         });
+
         let unknown = refuse(&|setup| setup.seats[0].deck.cards[0] = CardId(5));
         let rule = refuse(&|setup| setup.rule = crate::ids::RuleId(9));
 
@@ -1026,6 +1048,7 @@ mod tests {
         let ids = |guids: &[CardGuid]| -> Vec<CardId> {
             guids.iter().map(|guid| duel.cards[guid].id).collect()
         };
+
         let field = duel.field(Controller::A);
         let dealt: Vec<CardId> = list.iter().rev().take(field.hand.len()).copied().collect();
         assert_eq!(field.hand.len(), 5);
@@ -1048,6 +1071,7 @@ mod tests {
                 .map(|guid| guid.get())
                 .collect()
         };
+
         assert_eq!(guids(Controller::A), [1, 2, 3]);
         assert_eq!(guids(Controller::B), [4, 5, 6]);
         let mut a_deck: Vec<u32> = duel

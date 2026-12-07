@@ -74,11 +74,13 @@ impl Duel {
             let Some(slot) = self.leftmost_living(controller) else {
                 continue;
             };
+
             let field = &mut self.fields[controller.index()];
             field.active = Some(slot);
             let card = field.characters[slot];
             self.emit(Msg::SelectOnStage { controller, card, reason: Reason::InitOnStage });
         }
+
         self.recalculate(catalog);
         self.auto_next = [0; 2];
         self.auto_actions = 0;
@@ -90,9 +92,11 @@ impl Duel {
         if self.run_triggers(catalog, self.added_characters()) && self.outcome.is_some() {
             return;
         }
+
         if self.run_phase_triggers(catalog, TriggerPoint::RoundStart) && self.outcome.is_some() {
             return;
         }
+
         self.hand_turn(catalog);
     }
 
@@ -102,7 +106,7 @@ impl Duel {
         self.write_masteries(catalog);
     }
 
-    /// Official `GCG_REASON_ABC_RECALCULATE`: each living character's ATK as the client shows it.
+    /// Each living character's ATK as the client shows it.
     fn write_attacks(&mut self, catalog: &CardCatalog) {
         for controller in Controller::ALL {
             for character in self.living_in_order(controller) {
@@ -112,6 +116,7 @@ impl Duel {
                     .insert(TokenKey::ABC_ATK, number(attack))
                     .unwrap_or(0);
                 let before = u32::try_from(before).unwrap_or(0);
+
                 if before != attack {
                     self.emit_token(
                         character,
@@ -144,15 +149,19 @@ impl Duel {
             if self.outcome.is_some() {
                 return;
             }
+
             // A turn handed on by an earlier replacement may have replaced this side already.
             if !self.die_queue.contains(&side) {
                 continue;
             }
+
             let Some(slot) = self.leftmost_living(side) else {
                 self.drop_fallen(catalog, side);
                 continue;
             };
+
             let character = self.fields[side.index()].characters[slot];
+
             if let Err(error) = self.choose_after_defeat(catalog, side, character, &[]) {
                 warn!("automatic replacement of {side:?}'s fallen character refused: {error}");
                 self.drop_fallen(catalog, side);
@@ -180,6 +189,7 @@ impl Duel {
                 self.finish(None, EndReason::RoundLimit);
                 return;
             }
+
             self.auto_actions += 1;
             self.recalculate(catalog);
             self.auto_turn(catalog);
@@ -196,6 +206,7 @@ impl Duel {
         let Some(slot) = self.next_actor(side) else {
             return self.skip_turn(catalog, side);
         };
+
         self.auto_next[side.index()] = slot + 1;
 
         let actor = self.fields[side.index()].characters[slot];
@@ -205,6 +216,7 @@ impl Duel {
                 return;
             }
         }
+
         if self.active(side) != Some(actor) {
             return self.skip_turn(catalog, side);
         }
@@ -214,6 +226,7 @@ impl Duel {
                 return;
             }
         }
+
         self.skip_turn(catalog, side);
     }
 
@@ -222,11 +235,13 @@ impl Duel {
         let Some(def) = catalog.character(self.cards[&actor].id) else {
             return Vec::new();
         };
+
         let is_burst = |skill: &SkillId| {
             catalog
                 .skill(*skill)
                 .is_some_and(|def| def.tag == Some(SkillTag::Burst))
         };
+
         let bursts = def.skills.iter().copied().filter(is_burst);
         let rest = def.skills.iter().copied().filter(|skill| !is_burst(skill));
 
@@ -258,6 +273,7 @@ impl Duel {
             from,
             ..Event::at(TriggerPoint::AfterSwitch, side)
         };
+
         self.resolve(catalog, vec![Action::Fire(switched)]);
     }
 
@@ -306,6 +322,7 @@ impl Duel {
             if self.owner(card) != side {
                 continue;
             }
+
             let held = |key| self.abc_token(catalog, card, key);
             let net = held(TokenKey::ABC_ELEMENT_MASTERY_ADD)
                 .saturating_sub(held(TokenKey::ABC_ELEMENT_MASTERY_DOWN));
@@ -329,6 +346,7 @@ impl Duel {
             AttackReach::OpponentActive => self.active(foe).into_iter().collect(),
             AttackReach::Opponents => self.living_in_order(foe),
         };
+
         let amount = self.attack_of(catalog, source);
 
         targets
@@ -366,6 +384,7 @@ impl Duel {
             Some(_) => catalog.character(state.id).map(|def| &def.starting_tokens),
             None => catalog.card(state.id).map(|def| &def.abc_tokens),
         };
+
         row.and_then(|tokens| tokens.get(&key))
             .copied()
             .unwrap_or(0)
@@ -548,6 +567,7 @@ mod tests {
             let count = Msg::DiscoverRefreshCount { controller: side, count: 1 };
             assert!(msgs(&packs).contains(&&count));
         }
+
         let opened = msgs(&packs)
             .into_iter()
             .any(|msg| matches!(msg, Msg::PhaseChange { after: Phase::AutoBattleStart, .. }));
@@ -573,6 +593,7 @@ mod tests {
             controller: Controller::A,
             characters: order.clone(),
         };
+
         assert!(msgs(&packs).contains(&&sent));
         assert!(duel.awaiting().waits_for(Controller::A));
         for bad in [
@@ -583,6 +604,7 @@ mod tests {
             let refused = duel.apply(&catalog, Controller::A, reorder(bad), T0);
             assert_eq!(refused.unwrap_err(), OpError::BadOrder);
         }
+
         assert_eq!(duel.field(Controller::A).characters, order);
     }
 
@@ -617,6 +639,7 @@ mod tests {
             matches!(msg, Msg::PhaseChange { after: Phase::AutoBattleMain, allowed, .. }
                 if allowed.is_empty())
         });
+
         assert!(battle);
     }
 
@@ -651,6 +674,7 @@ mod tests {
             card: b[1],
             reason: Reason::DieOnStage,
         };
+
         assert!(msgs(&packs).contains(&&replaced));
         assert_eq!(skills_used(&packs)[1].0, b[1]);
         assert!(duel.outcome().is_some());
@@ -663,6 +687,7 @@ mod tests {
         for guid in duel.field(Controller::B).characters.clone() {
             duel.character_mut(guid).unwrap().life = Life::Defeated;
         }
+
         duel.die_queue = vec![Controller::B];
 
         duel.replace_fallen(&catalog);
@@ -678,6 +703,7 @@ mod tests {
         for seat in &mut setup.seats {
             seat.hp_override = vec![5000; 3];
         }
+
         let mut duel = Duel::new(&catalog, setup, 1).unwrap();
         duel.start(&catalog, T0);
 
@@ -704,6 +730,7 @@ mod tests {
             after: 3,
             reason: Reason::AbcRecalculate,
         };
+
         assert!(msgs(&packs).contains(&&written));
     }
 
@@ -728,6 +755,7 @@ mod tests {
             after: 5,
             reason: Reason::AbcRecalculate,
         };
+
         assert!(msgs(&packs).contains(&&rewritten));
     }
 

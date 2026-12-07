@@ -1,4 +1,4 @@
-//! Official `card_ai` XML trees, read as `BehaviorTreeConfig::parseNode` reads them.
+//! `card_ai` XML trees, parsed into the node set.
 
 use std::collections::BTreeMap;
 
@@ -42,7 +42,7 @@ struct Element {
 }
 
 impl Element {
-    /// A missing attribute reads as empty, as official `parseNode` fills `param1` to `param6`.
+    /// A missing attribute reads as empty.
     fn attribute(&self, key: &str) -> &str {
         self.attributes.get(key).map_or("", String::as_str)
     }
@@ -55,6 +55,7 @@ fn bad_xml(tree: &str, message: String) -> AiError {
 fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
     let mut reader = Reader::from_reader(bytes);
     let mut open: Vec<Element> = Vec::new();
+
     loop {
         let event = reader
             .read_event()
@@ -72,9 +73,11 @@ fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
             Event::Eof => return Err(bad_xml(tree, "no root element".to_owned())),
             _ => None,
         };
+
         let Some(closed) = closed else {
             continue;
         };
+
         match open.last_mut() {
             Some(parent) => parent.children.push(closed),
             None => return Ok(closed),
@@ -140,7 +143,7 @@ impl Reading<'_> {
         Ok(AiNode::PhaseCheck(vec![phase]))
     }
 
-    /// Each official `BTAction*Config::parseFrom`, `param1` first.
+    /// Reads each action node's params, `param1` first.
     fn action(&self, element: &Element) -> Result<AiNode, AiError> {
         let name = element.attribute("name");
         let params = Params { reading: self, element, node: name };
@@ -221,7 +224,7 @@ impl Params<'_> {
         }
     }
 
-    /// Official `strToNum` with `allow_empty`: an empty param reads 0.
+    /// An empty param reads 0.
     fn number<T: std::str::FromStr + Default>(&self, index: u8) -> Result<T, AiError> {
         match self.raw(index) {
             "" => Ok(T::default()),
@@ -260,7 +263,7 @@ impl Params<'_> {
         })
     }
 
-    /// `NAME:value` pairs, as official `BTNodeParamActionPlanReviseList`.
+    /// `NAME:value` pairs.
     fn pairs<K: Ord>(
         &self,
         index: u8,
@@ -272,13 +275,14 @@ impl Params<'_> {
                 "" => 0,
                 value => value.parse().ok()?,
             };
+
             Some((key(name.trim())?, value))
         };
 
         Ok(self.list(index, pair)?.into_iter().collect())
     }
 
-    /// Official `BTActionGenCharacterPlanConfig`, shared with the switch-to-attack node.
+    /// Shared with the switch-to-attack node.
     fn skill_plan(&self) -> Result<SkillPlanParams, AiError> {
         Ok(SkillPlanParams {
             skill_tags: self.list(1, skill_tag)?,

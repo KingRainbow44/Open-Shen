@@ -43,6 +43,7 @@ impl Duel {
         if self.life(damage.target) != Some(Life::Alive) {
             return Vec::new();
         }
+
         let source_side = self.owner(damage.source).index();
         let target_side = self.owner(damage.target).index();
         let piercing = damage.element == DamageElement::Piercing;
@@ -51,6 +52,7 @@ impl Duel {
         if !piercing {
             used.extend(self.convert_element(catalog, &mut damage));
         }
+
         let aura = self
             .character(damage.target)
             .expect("checked alive above")
@@ -61,13 +63,16 @@ impl Duel {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
         };
+
         let bonus = reaction.map(|reaction| {
             self.stats[source_side].reactions += 1;
             self.skill_reactions.push(reaction.skill);
 
             let (delta, times) = self.reaction_revise(catalog, &damage, reaction.skill);
+
             (reaction.skill, delta, times)
         });
+
         let mut actions = Vec::new();
         let mut details = Vec::new();
         let mut decreased_by = Vec::new();
@@ -99,7 +104,7 @@ impl Duel {
         let hp_before = character.hp;
         character.hp = hp_before.saturating_sub(amount);
         let hp_after = character.hp;
-        // Official `subToken` notifies even an unchanged HP, ahead of the skill result.
+        // The token change notifies even for an unchanged HP, ahead of the skill result.
         self.emit_token(
             damage.target,
             TokenKey::HP,
@@ -119,6 +124,7 @@ impl Duel {
                 }
             }
         }
+
         let stats = &mut self.stats;
         stats[target_side].damage_taken += hp_before - hp_after;
         stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
@@ -152,6 +158,7 @@ impl Duel {
                 Action::ReactionEnd { skill: reaction.skill },
             ]);
         }
+
         let event = |point, side| Event {
             skill: Some(damage.skill),
             element: Some(damage.element),
@@ -190,7 +197,7 @@ impl Duel {
         }
     }
 
-    /// The reaction skill's `DamageRevise` (official `getSkillDamageRevise`) and `DamageBonus`.
+    /// The reaction skill's `DamageRevise` and `DamageBonus`.
     fn reaction_revise(
         &self,
         catalog: &CardCatalog,
@@ -200,6 +207,7 @@ impl Duel {
         let Some(script) = catalog.script(skill) else {
             return (0, 0);
         };
+
         let ctx = ScriptCtx {
             from_seq: damage.from_seq,
             ..ScriptCtx::new(damage.source, skill)
@@ -232,6 +240,7 @@ impl Duel {
         if let Some(shell) = shell {
             aura.keep(shell);
         }
+
         let after = aura.elements().to_vec();
         let reaction = reaction.map(|reaction| self.converted_reaction(catalog, target, reaction));
         if let Some(attaches) = &mut self.attaches {
@@ -256,6 +265,7 @@ impl Duel {
         for gone in before.iter().filter(|element| !after.contains(element)) {
             self.emit_token(target, attach_token(*gone), 1, 0, Reason::EffectDamage);
         }
+
         for added in after.iter().filter(|element| !before.contains(element)) {
             self.emit_token(target, attach_token(*added), 0, 1, Reason::EffectDamage);
         }
@@ -263,7 +273,7 @@ impl Duel {
         reaction
     }
 
-    /// Each `AddShield` covering `target` on what is left, as official `GCGEffectAddShield`.
+    /// Each `AddShield` covering `target` on what is left.
     fn absorb(&mut self, catalog: &CardCatalog, target: CardGuid, amount: u32) -> Absorbed {
         let owner = self.owner(target);
         let mut left = amount;
@@ -281,6 +291,7 @@ impl Duel {
             else {
                 continue;
             };
+
             let card = shield.card;
             let below = left == 0 || left < min_damage_limit;
             if below || deduction_per_shield == 0 || !self.in_play(card) {
@@ -293,6 +304,7 @@ impl Duel {
                 0 => held,
                 limit => held.min(limit),
             };
+
             if usable == 0 {
                 continue;
             }
@@ -309,6 +321,7 @@ impl Duel {
             let after_token = i32::try_from(after).expect("came from an i32");
             actions.extend(self.set_token(catalog, card, token, after_token, Reason::Effect));
             let spent = after == 0 && points.is_some() && self.in_play(card);
+
             if spent && self.prepared_skill(catalog, card).is_none() {
                 actions.extend(self.leave_play(catalog, card, Reason::EffectDamage));
             }
@@ -446,6 +459,7 @@ mod tests {
             Target::Active => duel.active(from).unwrap(),
             _ => duel.active(from.other()).unwrap(),
         };
+
         let before = duel.character(struck).unwrap().hp;
         let effect = Effect::Damage { element, amount: Value::Const(amount), target };
         let source = duel.active(from).unwrap();
@@ -473,6 +487,7 @@ mod tests {
             .iter()
             .find(|card| duel.cards[*card].id == CardId(id))
             .expect("the status is on the active character");
+
         duel.cards[card].tokens[&TokenKey::LIFE]
     }
 
@@ -548,6 +563,7 @@ mod tests {
                     reason: Reason::EffectDamage,
                 }
         });
+
         let result = all
             .iter()
             .position(|msg| matches!(msg, Msg::SkillResult { .. }));
@@ -663,6 +679,7 @@ mod tests {
                 .position(|msg| wanted(msg))
                 .expect("every ordered message is sent")
         };
+
         let hit = position(
             &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(13012)),
         );
@@ -728,6 +745,7 @@ mod tests {
                     events.push((event.point, event.reaction));
                 }
             }
+
             events
         };
 
@@ -879,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hits_result_lists_the_skills_that_changed_it_in_official_order() {
+    fn a_hits_result_lists_the_skills_that_changed_it_in_damage_order() {
         let catalog = modifiers(reaction_bonus(CardCatalog::for_tests()));
         let mut duel = in_main(&catalog, [0, 0]);
         let target = duel.active(Controller::B).unwrap();

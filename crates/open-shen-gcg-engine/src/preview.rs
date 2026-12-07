@@ -12,7 +12,7 @@ use crate::script::TriggerPoint;
 use crate::state::{Duel, Life, Zone};
 use crate::trigger::Event;
 
-/// Official `doSpecificControllerSkillPreview`: what each skill and switch would do now.
+/// What each skill and switch would do now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillPreview {
     pub controller: Controller,
@@ -37,7 +37,7 @@ pub struct SwitchPreview {
     pub result: PreviewResult,
 }
 
-/// Official `GCGSkillPreviewInfo` for one option.
+/// The preview of one option.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreviewResult {
     pub hp: BTreeMap<CardGuid, HpChange>,
@@ -65,7 +65,7 @@ pub enum HpChangeKind {
 }
 
 impl HpChange {
-    /// Official `GCGSkillPreviewHp::toClient`: a hit counts as damage unless healing outweighs it.
+    /// A hit counts as damage unless healing outweighs it.
     pub fn kind(&self) -> HpChangeKind {
         match self.damaged && self.sum <= 0 || !self.healed {
             true => HpChangeKind::Damage,
@@ -120,6 +120,7 @@ impl Duel {
         if self.phase != Phase::Main || self.awaiting != (Awaiting::Action { who }) {
             return None;
         }
+
         let active = self.active(who)?;
         if !self.can_attack(catalog, active) {
             return None;
@@ -133,6 +134,7 @@ impl Duel {
                 (skill, result)
             })
             .collect();
+
         let switches = self.fields[who.index()]
             .characters
             .iter()
@@ -154,7 +156,7 @@ impl Duel {
         })
     }
 
-    /// Official `isActivelyUse`: the character's own skills a player could pick.
+    /// The character's own skills a player could pick.
     fn previewed_skills(&self, catalog: &CardCatalog, active: CardGuid) -> Vec<SkillId> {
         let Some(character) = catalog.character(self.cards[&active].id) else {
             return Vec::new();
@@ -174,7 +176,7 @@ impl Duel {
             .collect()
     }
 
-    /// Official `doSpecificControllerSkillPreview`'s hand loop over the flagged cards.
+    /// Previews the flagged hand cards.
     fn card_previews(&self, catalog: &CardCatalog, who: Controller) -> Vec<CardPreview> {
         let field = &self.fields[who.index()];
         let mut previews = Vec::new();
@@ -183,7 +185,9 @@ impl Duel {
             if !catalog.needs_preview(id) {
                 continue;
             }
+
             let picks = !catalog.choose_configs(id).is_empty();
+
             for target in &field.characters {
                 let targets = if picks { vec![*target] } else { Vec::new() };
                 if picks && !choose_accepts(self, catalog, who, id, &targets) {
@@ -194,6 +198,7 @@ impl Duel {
                 let result = self.preview(|copy| {
                     played = copy.preview_play(catalog, who, *card, &targets);
                 });
+
                 if played {
                     previews.push(CardPreview { card: *card, target: *target, result });
                 }
@@ -216,7 +221,7 @@ impl Duel {
         PreviewResult::read(self, &copy, &packs, &attaches)
     }
 
-    /// Official `GCGActionPreviewAttack`: no dice, the energy cost as far as it goes, no turn end.
+    /// No dice, the energy cost as far as it goes, no turn end.
     fn preview_skill(
         &mut self,
         catalog: &CardCatalog,
@@ -236,6 +241,7 @@ impl Duel {
                     .map(|item| u32::from(item.count))
                     .sum()
             });
+
         let character = self
             .character_mut(active)
             .expect("the active character exists");
@@ -254,10 +260,11 @@ impl Duel {
             reacted: None,
             targets: Vec::new(),
         };
+
         self.resolve(catalog, vec![used]);
     }
 
-    /// Official `setOnStage` then `ACTION_CHANGE_CHARACTER_POST`: no dice, no turn end.
+    /// No dice, no turn end.
     fn preview_switch(&mut self, catalog: &CardCatalog, who: Controller, to: CardGuid) {
         let from = self.active(who);
         let field = &mut self.fields[who.index()];
@@ -269,6 +276,7 @@ impl Duel {
             from,
             ..Event::at(TriggerPoint::AfterSwitch, who)
         };
+
         self.resolve(catalog, vec![Action::Fire(switched)]);
     }
 }
@@ -367,13 +375,16 @@ impl PreviewResult {
                 change.sum += after - before;
                 change.healed = true;
             }
+
             return;
         }
+
         if (TokenKey::ATTACH_CRYO..=TokenKey::ATTACH_ANEMO).contains(&token) {
             return;
         }
 
         let tokens = self.tokens.entry(card).or_default();
+
         match tokens.iter_mut().find(|seen| seen.token == token) {
             Some(seen) => seen.after = after,
             None => tokens.push(TokenPreview { token, before, after }),
@@ -386,7 +397,7 @@ fn hidden(zone: Zone) -> bool {
     matches!(zone, Zone::Hand | Zone::Deck)
 }
 
-/// Official `genPreviewReaction`, per character an element reached.
+/// Per character an element reached.
 fn reactions(attaches: &[Attach]) -> BTreeMap<CardGuid, ReactionPreview> {
     let mut first_seen: BTreeMap<CardGuid, &[Element]> = BTreeMap::new();
     let mut last_seen: BTreeMap<CardGuid, &[Element]> = BTreeMap::new();
@@ -395,9 +406,11 @@ fn reactions(attaches: &[Attach]) -> BTreeMap<CardGuid, ReactionPreview> {
         if attach.reacted_with.is_none() && attach.before == attach.after {
             continue;
         }
+
         first_seen.entry(attach.target).or_insert(&attach.before);
         last_seen.insert(attach.target, &attach.after);
         let preview = previews.entry(attach.target).or_default();
+
         if let Some(consumed) = attach.reacted_with {
             let pair = (attach_token(consumed), attach_token(attach.incoming));
             preview.reactions.push(pair);
@@ -622,12 +635,14 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         duel.apply(&catalog, Controller::A, play, T0).unwrap();
 
         assert!(!preview.cards.is_empty());
         for option in &preview.cards {
             assert_eq!(option.result.hp[&b].sum, -2, "{:?}", option.result.hp);
         }
+
         assert_eq!(duel.character(b).unwrap().hp, hp - 3);
     }
 
@@ -667,6 +682,7 @@ mod tests {
             fresh: vec![attach_token(Element::Cryo)],
             ..ReactionPreview::default()
         };
+
         assert_eq!(result.reactions, BTreeMap::from([(b, cryo)]));
         let energy = TokenPreview { token: TokenKey::ENERGY, before: 0, after: 1 };
         assert_eq!(result.tokens.get(&a), Some(&vec![energy]));
@@ -693,6 +709,7 @@ mod tests {
             reactions: vec![(attach_token(Element::Hydro), attach_token(Element::Cryo))],
             ..ReactionPreview::default()
         };
+
         assert_eq!(result.reactions, BTreeMap::from([(b, frozen)]));
         let reacted = msgs(&packs)
             .into_iter()
@@ -728,6 +745,7 @@ mod tests {
         let [added] = result.added.as_slice() else {
             panic!("{:?}", result.added);
         };
+
         assert_eq!(
             (added.controller, added.zone, added.id, added.owner),
             (Controller::A, Zone::Modify, CardId(STATUS), Some(a))
@@ -799,6 +817,7 @@ mod tests {
         for viewer in Controller::ALL {
             assert_eq!(duel.view(viewer), twin.view(viewer));
         }
+
         let live = attack(&mut duel, &catalog, ICE_ELEMENTAL);
         let untouched = attack(&mut twin, &catalog, ICE_ELEMENTAL);
         assert_eq!(live, untouched);
