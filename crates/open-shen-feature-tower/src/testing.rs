@@ -132,6 +132,7 @@ pub(crate) fn tower_tables() -> TowerTables {
         reward_group: 1,
         ..schedule_row(PREVIOUS_SCHEDULE)
     };
+
     let floors = vec![
         floor(FLOOR_1, 1, 1),
         floor(FLOOR_2, 2, 2),

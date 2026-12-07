@@ -404,6 +404,7 @@ mod tests {
             close_time: LocalTime::parse("2030-01-01 00:00:00").unwrap(),
             ..TowerScheduleRow::default()
         };
+
         let mut rows: Vec<_> = tables.schedules.iter().cloned().collect();
         rows.push(empty);
         tables.schedules = Table::from_rows("schedules", rows).unwrap();

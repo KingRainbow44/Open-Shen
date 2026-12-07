@@ -629,6 +629,7 @@ mod tests {
                 state,
                 ..chosen()
             };
+
             let mut kept = run.clone();
 
             refresh_schedule(
@@ -1080,6 +1081,7 @@ mod tests {
             normal_skills: counts(&[(XIANGLING, 6), (KEQING, 6)]),
             bursts: counts(&[(BENNETT, 2)]),
         };
+
         let mut combat = FightSummary::default();
 
         fight.summarize(&mut combat);
@@ -1092,6 +1094,7 @@ mod tests {
             most_normal_skills: pair(KEQING, 6),
             most_bursts: pair(BENNETT, 2),
         };
+
         assert_eq!(combat, expected);
     }
 
@@ -1101,6 +1104,7 @@ mod tests {
             kills: counts(&[(KEQING, 1)]),
             ..FightStatistic::default()
         };
+
         let mut combat = FightSummary {
             most_bursts: pair(BENNETT, 3),
             highest_hit: pair(BENNETT, 800),
