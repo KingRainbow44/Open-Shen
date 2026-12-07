@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::drop;
 use open_shen_resources::{
-    ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
+    ItemUse, ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
 use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemLimitType, ItemType};
 use tracing::{debug, error, warn};
@@ -36,16 +36,16 @@ use crate::team::team_product_avatars;
 
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO";
-/// Official `getCurMultiPlayFetterExpRatio` applies to a field share of this many or fewer.
+/// Applies to a field share of this many or fewer.
 const MULTI_PLAY_FETTER_SHARE: usize = 2;
 const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
-/// Official has no cap; one stops a pack drop cycle from overflowing the stack.
+/// No cap in the data; one stops a pack drop cycle from overflowing the stack.
 const MAX_CHEST_DEPTH: u32 = 8;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GrantReport {
     pub obtained: Vec<ObtainedItem>,
-    /// Past a cap, or refused as official refuses it: logged and gone.
+    /// Past a cap, or refused: logged and gone.
     pub lost: Vec<ItemCount>,
     pub unknown: Vec<ItemId>,
     /// On-gain chests rolling inside one another right now.
@@ -66,11 +66,11 @@ pub struct ObtainedItem {
     pub guid: Option<Guid>,
     /// First time the player obtains this id.
     pub new: bool,
-    /// Official `is_by_overflow_transform`: converted from a spill, hinted in its own list too.
+    /// Converted from a spill, hinted in its own list too.
     pub by_overflow_transform: bool,
 }
 
-/// Adds all but lines past an output cap, as official `addItemBatch`; bag checks are the caller's.
+/// Adds all but lines past an output cap, bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -81,6 +81,7 @@ pub fn grant(
         error!("dropped a grant for {player}, which is not a player entity");
         return GrantReport::default();
     }
+
     let mut report = GrantReport::default();
     let (items, forbidden) = limit_output(world, player, items, reason);
     report.lost.extend(forbidden);
@@ -89,7 +90,7 @@ pub fn grant(
         .iter()
         .partition(|line| classify(&data, line.item) == Some(ItemClass::Furniture));
     let (mut lines, past_u32) = merge(&rest);
-    // Official `addItemBatch` merges nothing, so each later furniture line clips at the stack.
+    // A batch merges nothing, so each later furniture line clips at the stack.
     lines.extend(furniture.into_iter().filter(|line| line.count > 0));
     for line in past_u32 {
         warn!(
@@ -98,12 +99,14 @@ pub fn grant(
         );
         report.lost.push(line);
     }
+
     let quest_id = reason.quest_id;
     let reason = reason.reason_type;
     add_lines(world, player, &lines, reason, &mut report);
     if report.obtained.is_empty() {
         return report;
     }
+
     mark_new(world, player, &mut report.obtained);
     queue_hint(world, player, reason, quest_id, &report.obtained);
     let items = report.obtained.clone();
@@ -118,7 +121,7 @@ pub fn grant(
     report
 }
 
-/// Official `addItemBatchWithStackLimit`: each material or furniture line is cut to its stack room.
+/// Each material or furniture line is cut to its stack room.
 pub fn grant_with_stack_limit(
     world: &mut World,
     player: Entity,
@@ -133,6 +136,7 @@ pub fn grant_with_stack_limit(
         grant(world, player, &kept, reason)
     };
     report.lost.extend(dropped);
+
     report
 }
 
@@ -150,6 +154,7 @@ pub fn clip_to_stacks(
             kept.push(line);
             continue;
         };
+
         let held = count(world, player, line.item);
         if held.saturating_add(line.count) <= limit {
             kept.push(line);
@@ -170,17 +175,18 @@ pub fn clip_to_stacks(
     (kept, dropped)
 }
 
-/// Official clips a furniture row at any limit, 0 included, and a material only at a nonzero one.
+/// A furniture row clips at any limit, 0 included, and a material only at a nonzero one.
 fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
     let tables = data.item();
     if let Some(material) = tables.materials.get(item) {
         let clips = material.item_type == ItemType::Material && material.stack_limit > 0;
         return clips.then_some(material.stack_limit);
     }
+
     tables.furniture.get(item).map(|row| row.stack_limit)
 }
 
-/// Past every bag limit, as official `forceAddEquipByAddAvatar`: store change at once, no hint.
+/// Grants equipment past every bag limit: store change at once, no hint.
 pub fn grant_equipment(
     world: &mut World,
     player: Entity,
@@ -208,22 +214,25 @@ pub fn grant_equipment(
         }
         Err(error) => error!("equipment {item_id} not granted: {error}"),
     }
+
     report
 }
 
-/// Official `checkAddVirtualItem` answers -1 for both; `grant` loses them.
+/// Answers -1 for both; `grant` loses them.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 /// Lets the mail feature pick the overflow mail by grant reason.
 const NO_MAIL_CONFIG: u32 = 0;
 
-/// Official `checkAddItemBatch` alone refuses it: "virtual furniture cannot add to bag".
+/// Only the batch check refuses it: "virtual furniture cannot add to bag".
 fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
     let row = data.item().furniture.get(item);
     row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
 }
 
-/// Strict, all or nothing: an exceed code past an output cap, soft limit or cap; bad ids `FAIL`.
+/// Strict, all or nothing: an exceed code past an output cap, soft limit or cap.
+///
+/// Bad ids fail with `FAIL`.
 pub fn check_grant(
     world: &mut World,
     player: Entity,
@@ -279,6 +288,7 @@ pub fn check_grant(
                 if held.saturating_add(count) > stack_limit(&data, item) {
                     exceeded.items.insert(item);
                 }
+
                 if held == 0 {
                     new_kinds.add(class);
                 }
@@ -286,6 +296,26 @@ pub fn check_grant(
             Some(_) => {}
         }
     }
+
+    mark_full_stores(world, player, &data, &new_kinds, &equipment, &mut exceeded);
+    if exceeded.is_empty() {
+        return Ok(());
+    }
+
+    send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
+
+    Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Marks each store the checked grant overflows past its soft limit or room.
+fn mark_full_stores(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    new_kinds: &StackKinds,
+    equipment: &EquipmentSums,
+    exceeded: &mut Exceeded,
+) {
     let limits = *world.resource::<BagLimits>();
     for (class, store, new) in [
         (ItemClass::Material, ItemType::Material, new_kinds.materials),
@@ -296,24 +326,21 @@ pub fn check_grant(
         ),
     ] {
         let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
-        if stack_kinds(world, player, &data, class).saturating_add(new) > soft {
+        if stack_kinds(world, player, data, class).saturating_add(new) > soft {
             exceeded.store(store);
         }
     }
+
     if equipment.weapons_past_u32 || equipment.weapons > weapon_room(world, player) {
         exceeded.store(ItemType::Weapon);
     }
+
     if equipment.relics_past_u32 || equipment.relics > relic_room(world, player) {
         exceeded.store(ItemType::Reliquary);
     }
-    if exceeded.is_empty() {
-        return Ok(());
-    }
-    send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
-    Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official `checkAddVirtualItem`'s item 122 check; feature-activity installs it.
+/// The item 122 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
 
@@ -323,7 +350,7 @@ fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Re
     check.map_or(Ok(()), |check| (check.0)(world, player, count))
 }
 
-/// Official `checkAddVirtualItem`'s items 147 to 150 check; feature-activity installs it.
+/// The items 147 to 150 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct VintageCoinCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
@@ -338,7 +365,7 @@ fn check_vintage_coins(
     check.map_or(Ok(()), |check| (check.0)(world, player, item, count))
 }
 
-/// Official roguelike `getActivityCoin` and `addActivityCoin` for items 132 to 134.
+/// Roguelike activity coins for items 132 to 134.
 #[derive(Resource, Clone, Copy)]
 pub struct RoguelikeCoinGrant {
     /// `None` while no roguelike is open.
@@ -353,7 +380,7 @@ pub(super) fn roguelike_coin(world: &World, player: Entity, coin: RoguelikeCoin)
     (grant.held)(world, player, coin)
 }
 
-/// Official `checkAddVirtualItem` 0x84 to 0x86: the roguelike open, then `checkAddActivityCoin`.
+/// Items 0x84 to 0x86: the roguelike open, then the activity coin check.
 fn check_roguelike_coin(
     world: &World,
     player: Entity,
@@ -369,11 +396,11 @@ fn check_roguelike_coin(
     Ok(())
 }
 
-/// Official `checkAddVirtualItem`'s items 109 and 110 check; feature-activity installs it.
+/// The items 109 and 110 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencyCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
-/// Refuses while no feature installed a check, as official with no Aster opening.
+/// Refuses while no feature installed a check, with no Aster opening.
 fn check_aster_currency(
     world: &World,
     player: Entity,
@@ -386,7 +413,7 @@ fn check_aster_currency(
     (check.0)(world, player, item, count)
 }
 
-/// Pieces asked for per equipment store; official sums them saturating into the store count.
+/// Pieces asked for per equipment store; summed saturating into the store count.
 #[derive(Default)]
 struct EquipmentSums {
     weapons: u32,
@@ -438,7 +465,7 @@ pub fn check_loose(
     Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official `checkFrontLooseGrantDropItems`: `check_loose` on all `drop` could give, unrolled.
+/// `check_loose` on all `drop` could give, unrolled.
 pub fn check_drop_loose(
     world: &mut World,
     player: Entity,
@@ -449,6 +476,7 @@ pub fn check_drop_loose(
     if !data.drops().drops.contains(drop) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let reachable: Vec<ItemCount> = drop::reachable_items(&data, drop)
         .into_iter()
         .map(|item| ItemCount { item, count: 1 })
@@ -457,7 +485,7 @@ pub fn check_drop_loose(
     check_loose(world, player, &reachable, reason)
 }
 
-/// `check_loose`'s sets with no notify, empty when the batch fits; `FAIL` for an unknown id.
+/// `check_loose`'s sets with no notify, empty when the batch fits, `FAIL` for an unknown id.
 pub fn loose_exceeded(
     world: &World,
     player: Entity,
@@ -469,6 +497,7 @@ pub fn loose_exceeded(
         let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
         stack_kinds(world, player, &data, class) >= soft
     };
+
     let materials_full = kinds_full(ItemClass::Material);
     let furniture_full = kinds_full(ItemClass::Furniture);
     let mut exceeded = Exceeded::default();
@@ -500,7 +529,7 @@ pub fn loose_exceeded(
     Ok(exceeded)
 }
 
-/// The whole batch to the bag when `check_grant` passes, else to mail; never the exceed notify.
+/// The whole batch to the bag when `check_grant` passes, else to mail, never the exceed notify.
 pub fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -510,7 +539,7 @@ pub fn grant_or_mail(
     grant_or_send_mail(world, player, items, NO_MAIL_CONFIG, reason)
 }
 
-/// Official `grantRewardsOrSendMail`: `grant_or_mail`, a refused batch mailed as `mail_config_id`.
+/// `grant_or_mail`, a refused batch mailed as `mail_config_id`.
 pub fn grant_or_send_mail(
     world: &mut World,
     player: Entity,
@@ -522,13 +551,16 @@ pub fn grant_or_send_mail(
         is_show_check_add_item_exceed_limit_notify: false,
         ..reason
     };
+
     if check_grant(world, player, items, silent).is_ok() {
         return GrantOrMail::Granted(grant(world, player, items, reason));
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         error!("dropped a reward for {player}, which is not a player entity");
         return GrantOrMail::Granted(GrantReport::default());
     };
+
     let (mut items, past_u32) = merge(items);
     items.extend(past_u32);
     let mail = SendOverflowMail {
@@ -538,11 +570,15 @@ pub fn grant_or_send_mail(
         item_limit: reason.item_limit,
         mail_config_id,
     };
+
     request(world, mail);
+
     GrantOrMail::Mailed
 }
 
-/// How many more of `item` fit under its soft limit or cap; 0 for an id `check_grant` refuses.
+/// How many more of `item` fit under its soft limit or cap.
+///
+/// 0 for an id `check_grant` refuses.
 pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
@@ -571,10 +607,13 @@ fn stack_room(world: &World, player: Entity, item: ItemId, class: ItemClass) -> 
     if held == 0 && stack_kinds(world, player, &data, class) >= soft {
         return 0;
     }
+
     stack_limit(&data, item).saturating_sub(held)
 }
 
-/// Equal ids summed in first-appearance order, zero counts dropped; what passes `u32` is split off.
+/// Equal ids summed in first-appearance order, zero counts dropped.
+///
+/// What passes `u32` is split off.
 pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
     let mut merged: Vec<ItemCount> = Vec::new();
     let mut past_u32 = Vec::new();
@@ -583,12 +622,15 @@ pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
             merged.push(*line);
             continue;
         };
+
         let room = u32::MAX - kept.count;
         if line.count > room {
             past_u32.push(ItemCount { item: line.item, count: line.count - room });
         }
+
         kept.count = kept.count.saturating_add(line.count);
     }
+
     (merged, past_u32)
 }
 
@@ -600,7 +642,9 @@ fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
     cap.saturating_sub(count(world, player, currency.item_id()))
 }
 
-/// The checks' cap; `grant` adds Legendary Key past its limit, as official `addLegendaryKey` does.
+/// The checks' cap.
+///
+/// `grant` adds Legendary Key past its limit.
 fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
     match currency {
         Currency::LegendaryKey => {
@@ -621,7 +665,7 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
-/// Official `addMcoin`, recharge only: debt first, then the balance; props notify, no hint.
+/// Recharge only: debt first, then the balance, with a props notify and no hint.
 pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Genesis, mcoin, &mut report);
@@ -641,10 +685,11 @@ fn add_currency(
             .push(ItemCount { item: currency.item_id(), count: wanted });
         return;
     }
+
     store_currency(world, player, currency, wanted, report);
 }
 
-/// Official `addHcoin`: debt first, then the balance; props notify, no hint.
+/// Debt first, then the balance, with a props notify and no hint.
 pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Primogem, hcoin, &mut report);
@@ -665,19 +710,23 @@ fn store_currency(
         warn!("{count} of currency {item} lost past its cap");
         report.lost.push(ItemCount { item, count });
     }
+
     if added == 0 {
         return;
     }
+
     let old = count(world, player, item);
     let stored = added - repay_debt(world, player, currency, added);
     if stored > 0 && !add_to_stack(world, player, item, stored) {
         report.lost.push(ItemCount { item, count: stored });
         return;
     }
+
     queue_currency_notify(world, player, currency.prop(), i64::from(old));
     if currency == Currency::Resin {
         resin::on_changed(world, player);
     }
+
     report.obtained.push(ObtainedItem {
         item_id: item,
         count: added,
@@ -687,29 +736,36 @@ fn store_currency(
     });
 }
 
-/// Official `addHcoin` and its kin: what is owed is paid first; the part repaid is returned.
+/// What is owed is paid first, the part repaid is returned.
 fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32) -> u32 {
     let Some(debt_prop) = currency.debt_prop() else {
         return 0;
     };
+
     let Some(mut debt) = world.get_mut::<CurrencyDebt>(player) else {
         return 0;
     };
+
     let owed = debt.get(currency);
     let repaid = owed.min(added);
     if repaid == 0 {
         return 0;
     }
+
     if owed == repaid {
         debt.0.remove(&currency);
     } else {
         debt.0.insert(currency, owed - repaid);
     }
+
     queue_currency_notify(world, player, debt_prop, i64::from(owed));
+
     repaid
 }
 
-/// Unchecked and silent; false when the player has no guid left for a new stack.
+/// Unchecked and silent.
+///
+/// False when the player has no guid left for a new stack.
 pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, added: u32) -> bool {
     let existing = world
         .get::<ItemStacks>(player)
@@ -723,9 +779,11 @@ pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, adde
             Stack { guid, count: added }
         }
     };
+
     let mut entity = world.entity_mut(player);
     let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
     stacks.set(item, stack);
+
     true
 }
 
@@ -844,11 +902,11 @@ fn apply(
     }
 }
 
-/// Official `getCurMultiPlayFetterExpRatio`: with others here, a share of two or less gains more.
+/// Fetter exp in co-op: with others here, a share of two or less gains more.
 fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     let facts = WorldFacts::of(world, player);
     let alone_at_home = facts.in_own_world && facts.players == 1;
-    // In co-op: own field avatars, the per-player count official `SceneTeam` keeps.
+    // In co-op: own field avatars, the per-player count the scene team keeps.
     let share = team_product_avatars(world, player).len();
     if !facts.in_mp() || alone_at_home || share == 0 || share > MULTI_PLAY_FETTER_SHARE {
         return count;
@@ -864,7 +922,7 @@ fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     (count as f32 * ratio + f32::EPSILON) as u32
 }
 
-/// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
+/// Items 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
 fn add_roguelike_coin(
     world: &mut World,
     player: Entity,
@@ -893,7 +951,7 @@ fn add_roguelike_coin(
     });
 }
 
-/// Official `autoUseItem`, minus the bag: up to `use_count` is used and the rest is lost.
+/// Minus the bag: up to `use_count` is used and the rest is lost.
 fn use_on_gain(
     world: &mut World,
     player: Entity,
@@ -907,81 +965,7 @@ fn use_on_gain(
     let used = row.map_or(count, |row| use_count(row, count));
     let uses = row.map(|row| &row.item_use);
     for item_use in uses.into_iter().flatten() {
-        let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
-        match item_use.use_op {
-            ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
-            ItemUseOp::UnlockProfilePicture => {
-                let picture = item_use.use_param.first().and_then(|id| id.parse().ok());
-                match picture {
-                    Some(id) => profile::unlock_picture(world, player, ProfilePictureId(id)),
-                    None => warn!("item {item} names no profile picture; nothing unlocked"),
-                }
-            }
-            ItemUseOp::GainAvatar => {
-                avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
-            }
-            ItemUseOp::AddWeaponSkin => {
-                let skins = weapon_skins(item_use.use_param.first());
-                avatar::unlock_weapon_skins(world, player, &skins);
-            }
-            ItemUseOp::UnlockAvatarTrace => match first_param {
-                Some(trace) => {
-                    avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
-                }
-                None => warn!("item {item} names no trace effect; nothing unlocked"),
-            },
-            ItemUseOp::UnlockPhotographPose => match first_param {
-                Some(pose) => {
-                    let pose = avatar::PhotographPoseId(pose);
-                    avatar::fetter::unlock_photograph_pose(world, player, pose);
-                }
-                None => warn!("item {item} names no photograph pose; nothing unlocked"),
-            },
-            ItemUseOp::GainCostume => match first_param {
-                Some(costume) => {
-                    avatar::unlock_costume(world, player, avatar::CostumeId(costume));
-                }
-                None => warn!("item {item} names no costume; nothing unlocked"),
-            },
-            ItemUseOp::GainFlycloak => match first_param {
-                Some(flycloak) => {
-                    avatar::unlock_flycloak(world, player, avatar::FlycloakId(flycloak));
-                }
-                None => warn!("item {item} names no flycloak; nothing unlocked"),
-            },
-            ItemUseOp::GainAvatarTalentMaterial => match first_param {
-                Some(avatar_id) => {
-                    let avatar_id = AvatarId(avatar_id);
-                    avatar::add_talent_material(world, player, avatar_id, used, reason);
-                }
-                None => warn!("item {item} names no avatar; no talent material added"),
-            },
-            ItemUseOp::AddAvatarExtraProperty => {
-                let hero = avatar::choose_avatar(world, player)
-                    .and_then(|guid| avatar::by_guid(world, player, guid));
-                match (first_param, hero) {
-                    (Some(id), Some(hero)) => avatar::add_extra_prop(world, hero, id, used),
-                    _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
-                }
-            }
-            ItemUseOp::OpenRandomChest => match first_param {
-                Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
-                None => warn!("item {item} names no drop; nothing rolled"),
-            },
-            ItemUseOp::AddPhlogiston => match first_param {
-                Some(amount) => add_phlogiston(world, player, amount, used),
-                None => warn!("item {item} names no phlogiston amount; nothing added"),
-            },
-            ItemUseOp::MusicGameBookUnlockTheme
-            | ItemUseOp::UnlockProfileFrame
-            | ItemUseOp::AddAlchemySimItem
-            | ItemUseOp::UnlockIceCreatureGadget => {
-                let mut entity = world.entity_mut(player);
-                let mut unlocks = entity.entry::<UsedUnlocks>().or_default().into_mut();
-                unlocks.0.insert(item);
-            }
-            _ => {}
-        }
+        apply_use_op(world, player, item, item_use, used, reason, report);
     }
 
     if count > used {
@@ -1002,7 +986,94 @@ fn use_on_gain(
     });
 }
 
-/// Official `internalUseItem`: the roll counts as a random chest and joins this grant.
+/// Runs one `use_op` of an item with `useOnGain` set, `used` being its share of the grant.
+fn apply_use_op(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    item_use: &ItemUse,
+    used: u32,
+    reason: ActionReasonType,
+    report: &mut GrantReport,
+) {
+    let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
+    match item_use.use_op {
+        ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
+        ItemUseOp::UnlockProfilePicture => {
+            let picture = item_use.use_param.first().and_then(|id| id.parse().ok());
+            match picture {
+                Some(id) => profile::unlock_picture(world, player, ProfilePictureId(id)),
+                None => warn!("item {item} names no profile picture; nothing unlocked"),
+            }
+        }
+        ItemUseOp::GainAvatar => {
+            avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
+        }
+        ItemUseOp::AddWeaponSkin => {
+            let skins = weapon_skins(item_use.use_param.first());
+            avatar::unlock_weapon_skins(world, player, &skins);
+        }
+        ItemUseOp::UnlockAvatarTrace => match first_param {
+            Some(trace) => {
+                avatar::unlock_trace_effect(world, player, avatar::TraceEffectId(trace));
+            }
+            None => warn!("item {item} names no trace effect; nothing unlocked"),
+        },
+        ItemUseOp::UnlockPhotographPose => match first_param {
+            Some(pose) => {
+                let pose = avatar::PhotographPoseId(pose);
+                avatar::fetter::unlock_photograph_pose(world, player, pose);
+            }
+            None => warn!("item {item} names no photograph pose; nothing unlocked"),
+        },
+        ItemUseOp::GainCostume => match first_param {
+            Some(costume) => {
+                avatar::unlock_costume(world, player, avatar::CostumeId(costume));
+            }
+            None => warn!("item {item} names no costume; nothing unlocked"),
+        },
+        ItemUseOp::GainFlycloak => match first_param {
+            Some(flycloak) => {
+                avatar::unlock_flycloak(world, player, avatar::FlycloakId(flycloak));
+            }
+            None => warn!("item {item} names no flycloak; nothing unlocked"),
+        },
+        ItemUseOp::GainAvatarTalentMaterial => match first_param {
+            Some(avatar_id) => {
+                let avatar_id = AvatarId(avatar_id);
+                avatar::add_talent_material(world, player, avatar_id, used, reason);
+            }
+            None => warn!("item {item} names no avatar; no talent material added"),
+        },
+        ItemUseOp::AddAvatarExtraProperty => {
+            let hero = avatar::choose_avatar(world, player)
+                .and_then(|guid| avatar::by_guid(world, player, guid));
+            match (first_param, hero) {
+                (Some(id), Some(hero)) => avatar::add_extra_prop(world, hero, id, used),
+                _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
+            }
+        }
+        ItemUseOp::OpenRandomChest => match first_param {
+            Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
+            None => warn!("item {item} names no drop; nothing rolled"),
+        },
+        ItemUseOp::AddPhlogiston => match first_param {
+            Some(amount) => add_phlogiston(world, player, amount, used),
+            None => warn!("item {item} names no phlogiston amount; nothing added"),
+        },
+        ItemUseOp::MusicGameBookUnlockTheme
+        | ItemUseOp::UnlockProfileFrame
+        | ItemUseOp::AddAlchemySimItem
+        | ItemUseOp::UnlockIceCreatureGadget => {
+            let mut entity = world.entity_mut(player);
+            let mut unlocks = entity.entry::<UsedUnlocks>().or_default().into_mut();
+            unlocks.0.insert(item);
+        }
+        _ => {}
+    }
+}
+
+/// The roll counts as a random chest and joins this grant.
 fn open_chest(
     world: &mut World,
     player: Entity,
@@ -1034,7 +1105,9 @@ fn open_chest(
     report.open_chests -= 1;
 }
 
-/// 3.4 has no phlogiston, so the 7.2 const caps it; without the row nothing is added.
+/// 3.4 has no phlogiston, so the 7.2 const caps it.
+///
+/// Without the row nothing is added.
 fn add_phlogiston(world: &mut World, player: Entity, amount: u32, count: u32) {
     let data = world.resource::<GameData>().0.clone();
     let limit = data.item().const_values.u32(PHLOGISTON_LIMIT).unwrap_or(0);
@@ -1048,7 +1121,9 @@ fn add_phlogiston(world: &mut World, player: Entity, amount: u32, count: u32) {
     }
 }
 
-/// `"310001,320001"`; an id that does not parse is skipped.
+/// `"310001,320001"`.
+///
+/// An id that does not parse is skipped.
 fn weapon_skins(param: Option<&String>) -> Vec<avatar::WeaponSkinId> {
     param
         .into_iter()
@@ -1058,7 +1133,7 @@ fn weapon_skins(param: Option<&String>) -> Vec<avatar::WeaponSkinId> {
         .collect()
 }
 
-/// Official `autoUseItem`: an avatar card is used once, anything else up to its stack limit.
+/// An avatar card is used once, anything else up to its stack limit.
 fn use_count(row: &MaterialRow, count: u32) -> u32 {
     let count = if row.material_type == MaterialType::Avatar {
         count.min(1)
@@ -1068,7 +1143,7 @@ fn use_count(row: &MaterialRow, count: u32) -> u32 {
     count.min(row.stack_limit)
 }
 
-/// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
+/// The spill's conversion is added first, then item 102 with the exp kept.
 fn add_adventure_exp(
     world: &mut World,
     player: Entity,
@@ -1083,6 +1158,7 @@ fn add_adventure_exp(
     for item in &mut report.obtained[converted_from..] {
         item.by_overflow_transform = true;
     }
+
     if outcome.absorbed > 0 {
         report.obtained.push(ObtainedItem {
             item_id: AppliedVirtual::AdventureExp.item_id(),
@@ -1094,7 +1170,7 @@ fn add_adventure_exp(
     }
 }
 
-/// Official `addCount` clips held furniture at `stackLimit`, not a material; all is obtained.
+/// Held furniture clips at `stackLimit`, anything else is obtained whole.
 fn add_stack(
     world: &mut World,
     player: Entity,
@@ -1114,29 +1190,35 @@ fn add_stack(
         report.lost.push(ItemCount { item, count: added });
         return;
     }
+
     let limit = stack_limit(&data, item);
     let kept = if class == ItemClass::Furniture && held > 0 {
         limit.saturating_sub(held).min(added)
     } else {
         added
     };
+
     if kept < added {
         warn!(
             "{} of furniture {item} lost past its stack limit {limit}",
             added - kept
         );
     }
+
     if kept > 0 && !add_to_stack(world, player, item, kept) {
         report.lost.push(ItemCount { item, count: added });
         return;
     }
+
     if class == ItemClass::Material {
         let stored = count(world, player, item) - held;
         super::expire::record_batch(world, player, item, stored);
     }
+
     if held.saturating_add(kept) > limit {
         debug!("item {item} kept past its stack limit {limit}");
     }
+
     queue_stack_change(world, player, item);
     report.obtained.push(ObtainedItem {
         item_id: item,
@@ -1160,6 +1242,7 @@ fn add_equipment(
         EquipInit::Weapon { .. } => (limits.weapons.hard, weapon_count(world, player)),
         EquipInit::Reliquary { .. } => (limits.relics.hard, relic_count(world, player)),
     };
+
     let fits = hard.saturating_sub(held).min(wanted);
     let mut placed = 0;
     while placed < fits {
@@ -1180,6 +1263,7 @@ fn add_equipment(
             by_overflow_transform: false,
         });
     }
+
     if placed < wanted {
         let count = wanted - placed;
         warn!("{count} of equipment {item} lost past the hard limit {hard}");
@@ -1312,24 +1396,28 @@ mod tests {
     fn give(harness: &mut Harness, list: &[(ItemId, u32)]) -> GrantReport {
         let player = harness.player;
         let reason = ActionReasonType::GADGET_INTERACT.into();
+
         grant(&mut harness.world, player, &items(list), reason)
     }
 
     fn strict(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
         let player = harness.player;
         let reason = ActionReasonType::SHOP.into();
+
         check_grant(&mut harness.world, player, batch, reason)
     }
 
     fn loose(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
         let player = harness.player;
         let reason = ActionReasonType::GADGET_INTERACT.into();
+
         check_loose(&mut harness.world, player, batch, reason)
     }
 
     fn reward(harness: &mut Harness, batch: &[ItemCount]) -> GrantOrMail {
         let player = harness.player;
         let reason = ActionReasonType::QUEST_REWARD.into();
+
         grant_or_mail(&mut harness.world, player, batch, reason)
     }
 
@@ -1356,6 +1444,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.unknown.is_empty());
 
@@ -1431,6 +1520,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         let player = harness.player;
         assert_eq!(count(&harness.world, player, MORA), 150);
@@ -1446,6 +1536,7 @@ mod tests {
             items: vec![obtained],
             reason: ActionReasonType::GADGET_INTERACT,
         };
+
         assert_eq!(events, [expected]);
 
         let again = give(&mut harness, &[(MORA, 1)]);
@@ -1537,7 +1628,7 @@ mod tests {
     }
 
     #[test]
-    fn genesis_crystals_and_home_exp_are_refused_as_official_add_virtual_item_does() {
+    fn genesis_crystals_and_home_exp_are_refused() {
         let mut harness = Harness::spawned();
         let genesis = Currency::Genesis.item_id();
         let report = give(&mut harness, &[(genesis, 60), (ItemId(121), 10)]);
@@ -1557,8 +1648,9 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
-        let stacks = harness.world.get::<crate::item::ItemStacks>(harness.player);
+        let stacks = harness.world.get::<ItemStacks>(harness.player);
         assert!(stacks.is_none_or(|stacks| stacks.count(INVOKATION_EXP) == 0));
     }
 
@@ -1573,6 +1665,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.lost.is_empty());
         let player = harness.player;
@@ -1593,6 +1686,7 @@ mod tests {
             new,
             by_overflow_transform,
         };
+
         let obtained = [mora(5, true, false), mora(1_000, false, true)];
         assert_eq!(report.obtained, obtained);
         assert!(report.lost.is_empty());
@@ -1655,9 +1749,11 @@ mod tests {
             );
             avatars.push(by_id(&harness.world, player, avatar_id).unwrap());
         }
+
         let [first, second, benched] = avatars[..] else {
             unreachable!()
         };
+
         let field = FieldAvatars(vec![first, second]);
         harness.world.insert_resource(field);
 
@@ -1670,6 +1766,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.lost.is_empty());
         let core = |avatar| *harness.world.get::<AvatarCore>(avatar).unwrap();
@@ -1692,6 +1789,7 @@ mod tests {
                 AddNotify::Skip,
             );
         }
+
         let by = |avatar_id| by_id(&harness.world, player, avatar_id).unwrap();
         let party = [by(OTHER_AVATAR), by(CAND_DEPOT_AVATAR), by(AETHER)];
 
@@ -1710,6 +1808,7 @@ mod tests {
             world_mp: true,
             ..WorldFacts::default()
         };
+
         harness.world.insert_resource(data);
         harness.world.insert_resource(FieldAvatars(field.to_vec()));
         harness.world.entity_mut(harness.player).insert(facts);
@@ -1954,11 +2053,13 @@ mod tests {
                 let Some(held) = coins.0.as_mut() else {
                     return false;
                 };
+
                 let Some(added) = held[coin as usize].checked_add(count) else {
                     return false;
                 };
 
                 held[coin as usize] = added;
+
                 true
             },
         });
@@ -2032,6 +2133,7 @@ mod tests {
             assert_eq!(loose(&mut harness, &batch), Ok(()));
             assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         }
+
         assert_eq!(count(&harness.world, player, MORA), 0);
         assert_eq!(harness.mailed().len(), 2);
     }
@@ -2075,6 +2177,7 @@ mod tests {
             item_limit: ItemLimitType::NONE,
             mail_config_id: 0,
         };
+
         assert_eq!(harness.mailed(), [mailed]);
 
         let fits = items(&[(MORA, 100)]);
@@ -2115,6 +2218,7 @@ mod tests {
             item_exceed_msg_type: ItemExceedLimitMsgType::DIALOG,
             ..ActionReasonType::GADGET_INTERACT.into()
         };
+
         let refused = check_loose(&mut harness.world, player, &batch, dialog);
         assert_eq!(refused, Err(Retcode::ITEM_EXCEED_LIMIT));
         assert_eq!(
@@ -2155,6 +2259,7 @@ mod tests {
             is_show_check_add_item_exceed_limit_notify: false,
             ..ActionReasonType::GADGET_INTERACT.into()
         };
+
         let batch = items(&[(DULL_BLADE, 1)]);
         let world = &mut harness.world;
         let refused = Err(Retcode::ITEM_EXCEED_LIMIT);
@@ -2181,6 +2286,7 @@ mod tests {
             stores: BTreeSet::from([ItemType::Weapon.code()]),
             ..Exceeded::default()
         };
+
         assert_eq!(full, Ok(weapons_full));
         assert_eq!(fits, Ok(Exceeded::default()));
         assert_eq!(unknown, Err(Retcode::FAIL));
@@ -2311,6 +2417,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         assert_eq!(changes[0].item_list, [expected]);
     }
 
@@ -2468,6 +2575,7 @@ mod tests {
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {
         let player = harness.player;
         let reason = ActionReasonType::QUEST_ITEM.into();
+
         grant(&mut harness.world, player, &items(&[(card, 1)]), reason)
     }
 
@@ -2810,9 +2918,11 @@ mod tests {
                 let Some(item::Detail::Equip(equip)) = &item.detail else {
                     panic!("not equipment: {item:?}");
                 };
+
                 let Some(equip::Detail::Reliquary(relic)) = &equip.detail else {
                     panic!("not an artifact: {equip:?}");
                 };
+
                 (
                     item.item_id,
                     relic.level,
@@ -2907,6 +3017,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         assert_eq!(changes[0].item_list, [expected]);
     }
 
@@ -2990,6 +3101,7 @@ mod tests {
     fn material_kinds_held(harness: &mut Harness) -> u32 {
         let data = harness.world.resource::<GameData>().0.clone();
         let player = harness.player;
+
         stack_kinds(&harness.world, player, &data, ItemClass::Material)
     }
 

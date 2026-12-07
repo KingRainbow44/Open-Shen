@@ -66,7 +66,7 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
-/// The 7.2 sword official 3.4's rule 1001 keeps its passive to PlayStation logins; Aquila's affix.
+/// The 7.2 sword whose passive is kept to PlayStation logins; Aquila's affix.
 pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
@@ -136,9 +136,9 @@ pub(crate) const SOURCED_REWARD: RewardId = RewardId(9_200_002);
 /// Made-up mail templates carrying `ONCE_REWARD` and `MISSING_REWARD`.
 pub(crate) const ONCE_REWARD_MAIL: u32 = 9_300_001;
 pub(crate) const MISSING_REWARD_MAIL: u32 = 9_300_002;
-/// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
+/// Strongbox recipe 1, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
-/// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
+/// The 3.4 drop of recipe 1, here always one `RELIC_NECKLACE`.
 pub(crate) const STRONGBOX_DROP: DropId = DropId(23_100_000);
 /// Recipe 1 without its drop, as the 7.2-only recipes 15 to 40 read.
 pub(crate) const DROPLESS_RECIPE: u32 = 15;
@@ -152,7 +152,7 @@ pub(crate) const ONE_PIECE_RECIPE: u32 = 9003;
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
 pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
-/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615 with 1.
+/// A made-up chain item: `ITEM_USE_ADD_GADGET_CHAIN_LEVEL` 2 on `ITEM_CHAIN`, as 7.2's 121615.
 pub(crate) const CHAIN_ITEM: ItemId = ItemId(900_005);
 pub(crate) const ITEM_CHAIN: u32 = 100_010;
 /// Made-up unlock items: the first names `KNOWN_FORGE`, the rest no row or no id at all.
@@ -306,11 +306,9 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// The 7.2 Starlit glider and its material, which gains it on gain.
 pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
-/// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
+/// The 7.2 glider kept to PlayStation logins by the 3.4 exclusive rule.
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
-/// Official `PLATFORM_TYPE_PC`.
 pub(crate) const PC_PLATFORM: u32 = 3;
-/// Official `PLATFORM_TYPE_PS5`.
 pub(crate) const PS5_PLATFORM: u32 = 8;
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
@@ -415,18 +413,23 @@ const EVENT_LOG: Plugin = Plugin {
                 .0
                 .push(event.kind.clone());
         });
+
         registrar.on_intent::<SubmitAudit>(|world, intent| {
             world.get_resource_or_init::<Submitted>().0.push(intent);
         });
+
         registrar.on_intent::<SendOverflowMail>(|world, intent| {
             world.get_resource_or_init::<Mailed>().0.push(intent);
         });
+
         registrar.on_intent::<SendMail>(|world, intent| {
             world.get_resource_or_init::<Posted>().0.push(intent);
         });
+
         registrar.on_intent::<SendKeyedMail>(|world, intent| {
             world.get_resource_or_init::<KeyedPosted>().0.push(intent);
         });
+
         registrar.on_intent::<SubmitRenameAudit>(|world, intent| {
             world
                 .get_resource_or_init::<RenamesSubmitted>()
@@ -455,12 +458,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         suites: Table::from_rows("suites", vec![suite]).unwrap(),
         ..HomeTables::default()
     });
+
     let forge = ForgeRow { id: KNOWN_FORGE, ..ForgeRow::default() };
     pack.set_craft(CraftTables {
         forges: Table::from_rows("forges", vec![forge]).unwrap(),
         reliquary_decomposes: Table::from_rows("strongbox", strongbox_rows()).unwrap(),
         ..CraftTables::default()
     });
+
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -474,6 +479,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
         random_type: 0,
@@ -487,6 +493,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let mut drops = vec![loot, strongbox];
     drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
@@ -497,16 +504,19 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
+
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
     };
+
     let virtual_chair = FurnitureRow {
         id: VIRTUAL_CHAIR,
         stack_limit: 0,
         special_furniture_type: SpecialFurnitureType::Virtual,
     };
+
     pack.set_item(ItemTables {
         const_values,
         materials: Table::from_rows("materials", material_rows()).unwrap(),
@@ -526,6 +536,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         miracle_rings: Table::default(),
         miracle_ring_drops: Table::default(),
     });
+
     pack
 }
 
@@ -586,6 +597,7 @@ fn counted_drop_rows() -> Vec<DropRow> {
         ..DropRow::default()
     };
     let limits = |everyday, history, activity| DropCountLimits { everyday, history, activity };
+
     vec![
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
@@ -720,6 +732,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
         ..seeded(DYNAMIC_SEEDED_TRIAL)
     };
+
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
         trial(AETHER_TRIAL, AETHER, 5, true),
@@ -745,6 +758,7 @@ fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
         trial_reliquary_list: vec![1],
         trial_talent_list: vec![1],
     };
+
     vec![low, high]
 }
 
@@ -806,6 +820,7 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             .unwrap_or(0),
         add_props: Vec::new(),
     });
+
     std::iter::once(first).chain(later).collect()
 }
 
@@ -841,6 +856,7 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
     );
     let two_pieces = affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]);
     let four_pieces = affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]);
+
     vec![
         talent(first_refinement, AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
         talent(
@@ -897,6 +913,7 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
     };
     let by_avatar =
         |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+
     vec![
         by_avatar(AETHER_PICTURE, AETHER),
         by_avatar(LUMINE_PICTURE, LUMINE),
@@ -967,6 +984,7 @@ fn material_rows() -> Vec<MaterialRow> {
         cd_time_s,
         ..row
     };
+
     vec![
         usable(GADGET_ITEM, ItemUseOp::MakeGadget, &["70300080", ""], 1),
         dish(
@@ -1235,6 +1253,7 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
     };
     let count_down = ExpireRule::CountDown { secs: 60 };
     let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
+
     vec![
         row(EXPIRING, count_down, &[(ItemId(202), 1.5), (ORE, 0.1)]),
         row(WEEKLY, weekly, &[]),
@@ -1256,6 +1275,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         is_default_unlock: true,
         ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
     };
+
     vec![
         costume(OTHER_DEFAULT_COSTUME, OTHER_AVATAR, ItemId(0), true),
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
@@ -1288,6 +1308,7 @@ fn recommendation() -> GameplayRecommendationRow {
         use_weapon_id,
         weapon_tier,
     };
+
     GameplayRecommendationRow {
         avatar_id: OTHER_AVATAR,
         skills: vec![RecommendedSkills { skill_depot_id: 9901, skill_id_list: vec![3, 1, 2] }],
@@ -1345,6 +1366,7 @@ fn fetter_rows() -> Vec<FetterRow> {
         open_conds,
         finish_conds,
     };
+
     vec![
         fetter(OPEN_FETTER, vec![], vec![]),
         fetter(
@@ -1412,6 +1434,7 @@ fn expedition_rows() -> Vec<ExpeditionRow> {
         open_condition_vec,
         time_reward_vec: vec![reward(4), reward(8)],
     };
+
     vec![
         expedition(EXPEDITION, vec![level, ExpeditionOpenCond::default()]),
         expedition(WAYPOINT_EXPEDITION, vec![level, waypoint]),
@@ -1442,6 +1465,7 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
+
     vec![item_rename, quest_only, unseeded]
 }
 
@@ -1460,7 +1484,9 @@ fn avatar_level_rows() -> Vec<AvatarLevelRow> {
         .collect()
 }
 
-/// Promote 0 caps at 20; promote 1, the top row, costs a gem and 20000 Mora at rank 15.
+/// Promote 0 caps at 20.
+///
+/// Promote 1, the top row, costs a gem and 20000 Mora at rank 15.
 fn promote_rows() -> Vec<AvatarPromoteRow> {
     let first = AvatarPromoteRow {
         avatar_promote_id: 12,
@@ -1476,10 +1502,13 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
         required_player_level: 15,
         ..Default::default()
     };
+
     vec![first, second]
 }
 
-/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
+/// Made up like 7.2's 90 to 95 and 95 to 100.
+///
+/// The 35 row is below the cap of 40, so refused.
 fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
@@ -1549,10 +1578,13 @@ fn avatar_rows() -> Vec<AvatarRow> {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(CAND_DEPOT_AVATAR, 9001)
     };
+
     vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
 }
 
-/// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.
+/// Travelers' depots are shaped like 7.2's 501.
+///
+/// Lumine's names a group the pack lacks, as 702.
 fn depot_rows() -> Vec<AvatarSkillDepotRow> {
     let traveler = |id: u32, skill: u32, group: &str| AvatarSkillDepotRow {
         id: SkillDepotId(id),
@@ -1577,6 +1609,7 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         energy_skill: SkillId(90041),
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
     };
+
     vec![
         traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
         traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
@@ -1606,6 +1639,7 @@ fn ability_groups() -> AbilityGroupTable {
             group(&AETHER_WIND_ABILITIES),
         ),
     ];
+
     AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1621,6 +1655,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         need_store: true,
         ..skill(90033, 9039)
     };
+
     vec![
         skill(90011, 9011),
         skill(90021, 9021),
@@ -1706,6 +1741,7 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         param_list: vec![0.5],
         ..talent(TALENTS[0], 0, TALENT_ABILITY)
     };
+
     vec![
         first,
         talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
@@ -1783,6 +1819,7 @@ fn open_configs() -> OpenConfigTable {
         (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
         (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
     ];
+
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1888,6 +1925,7 @@ fn weapon_tables() -> WeaponTables {
         .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
         .collect();
     let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
+
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
@@ -1914,7 +1952,7 @@ pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
     18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750, 312825, 340125, 0,
 ];
 
-// Not needless: 017 rows gain fields on other branches.
+// Not needless: these rows gain fields on other branches.
 #[allow(clippy::needless_update)]
 fn player_level_rows() -> Vec<PlayerLevelRow> {
     let reward_of = |level| match level {
@@ -1997,7 +2035,9 @@ fn mail_rows() -> Vec<MailRow> {
     ]
 }
 
-/// The 7.2 rows' dates; the 2021 one names a reward the pack lacks, so it must not be picked.
+/// The 7.2 rows' dates.
+///
+/// The 2021 one names a reward the pack lacks, so it must not be picked.
 fn birthday_mail_rows() -> Vec<BirthdayMailRow> {
     let row = |id, mail_id, reward_id, date| BirthdayMailRow {
         id,
@@ -2035,7 +2075,9 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600.
+///
+/// Made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond { cond_type, param, param2: 0 };
     let reputation = OpenStateCond {
@@ -2049,6 +2091,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         allow_client_open,
         cond,
     };
+
     vec![
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
@@ -2131,6 +2174,7 @@ pub(crate) fn const_values_and(name: &str, values: &[&str]) -> ConstValues {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
     });
+
     ConstValues::from_rows("consts", rows).unwrap()
 }
 
@@ -2213,7 +2257,9 @@ impl Harness {
         Self::restored(&SaveEnvelope::default(), NOW, true)
     }
 
-    /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
+    /// Settled, its packets dropped as the login's silent stage drops them.
+    ///
+    /// Its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
         Self::restored_on(test_pack(), envelope, now, first_login)
     }
@@ -2237,8 +2283,10 @@ impl Harness {
                 harness.player,
             );
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -2257,15 +2305,18 @@ impl Harness {
             data: Arc::new(data),
             now,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(ResinRules::default());
             world.insert_resource(NameLimits::default());
             world.insert_resource(StaminaRules::default());
             world.insert_resource(DefaultNameCard::default());
         });
+
         let mut world = parts.world;
         cond::register_cond(&mut world, CondKind::QuestFinished, quest_finished);
         cond::register_cond(&mut world, CondKind::MainQuestFinished, quest_finished);
+
         Self {
             registry,
             world,
@@ -2365,7 +2416,9 @@ impl Harness {
         }
     }
 
-    /// Read as finished by the quest and main quest evaluators; rechecks nothing.
+    /// Read as finished by the quest and main quest evaluators.
+    ///
+    /// Rechecks nothing.
     pub fn finish_quest(&mut self, id: u32) {
         let mut quests = self.world.get_resource_or_init::<FinishedQuests>();
         quests.0.insert(id);

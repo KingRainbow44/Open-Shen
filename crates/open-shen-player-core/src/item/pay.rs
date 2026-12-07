@@ -1,5 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_resources::ResourcePack;
 use open_shen_types::{Guid, ItemCount, ItemId};
 use tracing::error;
 
@@ -30,29 +31,32 @@ impl CostToken {
         self.player
     }
 
-    /// Both costs in one payment; each was checked on its own, so they must not overlap.
+    /// Both costs in one payment.
+    ///
+    /// Each was checked on its own, so they must not overlap.
     pub fn and(mut self, other: CostToken) -> CostToken {
         self.lines.extend(other.lines);
         self.equipment.extend(other.equipment);
+
         self
     }
 }
 
-/// Official `checkSubToken` and `subToken` for item 122; feature-activity installs them.
+/// Checks and pays item 122; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenSpend {
     pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, u32),
 }
 
-/// Official `checkSubVirtualItem` and `subVirtualItem` for items 109 and 110.
+/// Checks and pays items 109 and 110.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencySpend {
     pub check: fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, ItemId, u32),
 }
 
-/// Official roguelike `checkSubActivityCoin` and `subActivityCoin` for items 132 to 134.
+/// Checks and pays the roguelike coins, items 132 to 134.
 #[derive(Resource, Clone, Copy)]
 pub struct RoguelikeCoinSpend {
     pub check: fn(&World, Entity, RoguelikeCoin, u32) -> Result<(), Retcode>,
@@ -72,13 +76,16 @@ pub fn check_equipment_cost(
         if equipment.contains(&entity) {
             return Err(Retcode::ITEM_INVALID_USE_COUNT);
         }
+
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
-        // Official `checkSubItemBatch` turns `Equip::checkConsume`'s 653 into -1.
+
+        // The equip consume check's 653 becomes -1.
         if world.get::<EquippedBy>(entity).is_some() {
             return Err(Retcode::FAIL);
         }
+
         equipment.push(entity);
     }
 
@@ -94,25 +101,30 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     let equipment =
         world.get::<Weapon>(entity).is_some() || world.get::<Reliquary>(entity).is_some();
     let known = world.get::<EquipSummary>(entity).is_some();
+
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids summed first; currencies, materials, activity coins and kinds' installed spends pay.
+/// Equal ids summed first.
+///
+/// Currencies, materials, activity coins and kinds' installed spends pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
     cost: &Cost,
     reason: ActionReasonType,
 ) -> Result<CostToken, Retcode> {
-    // Official `checkSubItemBatch` fails a zero count instead of skipping it.
+    // A zero count fails instead of being skipped.
     if cost.0.iter().any(|line| line.count == 0) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let (lines, past_u32) = merge(&cost.0);
     if !past_u32.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     for line in &lines {
         let held = count(world, player, line.item);
         match classify(&data, line.item) {
@@ -139,7 +151,7 @@ pub fn check_cost(
             }
             Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_))) => {}
             Some(ItemClass::Currency(currency)) => {
-                // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
+                // Any debt is refused, whatever count is held.
                 let debt = world
                     .get::<CurrencyDebt>(player)
                     .map_or(0, |debt| debt.get(currency));
@@ -154,6 +166,7 @@ pub fn check_cost(
             _ => return Err(Retcode::FAIL),
         }
     }
+
     Ok(CostToken { player, lines, equipment: Vec::new(), reason })
 }
 
@@ -161,24 +174,62 @@ pub fn check_cost(
 pub fn pay(world: &mut World, token: CostToken) {
     let CostToken { player, lines, equipment, reason } = token;
     let data = world.resource::<GameData>().0.clone();
-    let mut taken = Vec::new();
-    for line in &lines {
-        if classify(&data, line.item) == Some(ItemClass::Applied(AppliedVirtual::SlabToken)) {
+    let mut taken: Vec<ItemCount> = lines
+        .iter()
+        .filter_map(|line| pay_line(world, player, &data, line))
+        .collect();
+    taken.extend(
+        equipment
+            .into_iter()
+            .filter_map(|entity| pay_equipment(world, player, entity)),
+    );
+
+    if taken.is_empty() {
+        return;
+    }
+
+    emit_player(
+        world,
+        player,
+        PlayerEventKind::ItemsLost { items: taken, reason },
+    );
+}
+
+/// What was taken for one line, `None` when the player holds none of it.
+fn pay_line(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    line: &ItemCount,
+) -> Option<ItemCount> {
+    if pay_applied(world, player, classify(data, line.item), line) {
+        return Some(*line);
+    }
+
+    if ActivityCoins::holds(line.item) {
+        take_activity_coins(world, player, *line);
+        return Some(*line);
+    }
+
+    take_from_stack(world, player, data, line)
+}
+
+/// Pays a line a feature spends through its installed hook, false for any other line.
+fn pay_applied(
+    world: &mut World,
+    player: Entity,
+    class: Option<ItemClass>,
+    line: &ItemCount,
+) -> bool {
+    match class {
+        Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
             let spend = world.get_resource::<SlabTokenSpend>().copied();
             match spend {
                 Some(spend) => (spend.pay)(world, player, line.count),
                 None => error!("paid {} slab tokens with no spend installed", line.count),
             }
-            taken.push(*line);
-            continue;
         }
-        let class = classify(&data, line.item);
-        if matches!(
-            class,
-            Some(ItemClass::Applied(
-                AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken
-            ))
-        ) {
+        Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
             let spend = world.get_resource::<AsterCurrencySpend>().copied();
             match spend {
                 Some(spend) => (spend.pay)(world, player, line.item, line.count),
@@ -187,10 +238,8 @@ pub fn pay(world: &mut World, token: CostToken) {
                     line.count, line.item
                 ),
             }
-            taken.push(*line);
-            continue;
         }
-        if let Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) = class {
+        Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) => {
             let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
             match spend {
                 Some(spend) => (spend.pay)(world, player, coin, line.count),
@@ -199,76 +248,77 @@ pub fn pay(world: &mut World, token: CostToken) {
                     line.count, line.item
                 ),
             }
-            taken.push(*line);
-            continue;
         }
-        if ActivityCoins::holds(line.item) {
-            take_activity_coins(world, player, *line);
-            taken.push(*line);
-            continue;
-        }
-        let Some(stack) = world
-            .get::<ItemStacks>(player)
-            .and_then(|stacks| stacks.stack(line.item))
-        else {
-            error!(
-                "paid {} of item {} the player does not hold",
-                line.count, line.item
-            );
-            continue;
-        };
-        if stack.count < line.count {
-            error!(
-                "paid {} of item {} with only {} held",
-                line.count, line.item, stack.count
-            );
-        }
-        let count = stack.count.min(line.count);
-        let left = Stack { count: stack.count - count, ..stack };
-        let mut entity = world.entity_mut(player);
-        let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
-        stacks.set(line.item, left);
-        match classify(&data, line.item) {
-            Some(ItemClass::Currency(currency)) => {
-                queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
-                if currency == Currency::Resin {
-                    resin::on_changed(world, player);
-                }
-            }
-            Some(ItemClass::Material) if left.count == 0 => {
-                super::expire::take_batches(world, player, line.item, count);
-                queue_stack_deleted(world, player, stack.guid);
-            }
-            Some(ItemClass::Material) => {
-                super::expire::take_batches(world, player, line.item, count);
-                queue_stack_change(world, player, line.item);
-            }
-            _ => {}
-        }
-        taken.push(ItemCount { item: line.item, count });
+        _ => return false,
     }
-    for entity in equipment {
-        let item_id = world
-            .get::<Weapon>(entity)
-            .map(|weapon| weapon.item_id)
-            .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id));
-        let (Some(item), Some(guid)) = (item_id, world.get::<ObjectGuid>(entity).map(|id| id.0))
-        else {
-            error!("paid equipment {entity} that no longer exists");
-            continue;
-        };
-        queue_stack_deleted(world, player, guid);
-        world.despawn(entity);
-        taken.push(ItemCount { item, count: 1 });
+
+    true
+}
+
+fn take_from_stack(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    line: &ItemCount,
+) -> Option<ItemCount> {
+    let Some(stack) = world
+        .get::<ItemStacks>(player)
+        .and_then(|stacks| stacks.stack(line.item))
+    else {
+        error!(
+            "paid {} of item {} the player does not hold",
+            line.count, line.item
+        );
+        return None;
+    };
+
+    if stack.count < line.count {
+        error!(
+            "paid {} of item {} with only {} held",
+            line.count, line.item, stack.count
+        );
     }
-    if taken.is_empty() {
-        return;
+
+    let count = stack.count.min(line.count);
+    let left = Stack { count: stack.count - count, ..stack };
+    let mut entity = world.entity_mut(player);
+    let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
+    stacks.set(line.item, left);
+    match classify(data, line.item) {
+        Some(ItemClass::Currency(currency)) => {
+            queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
+            if currency == Currency::Resin {
+                resin::on_changed(world, player);
+            }
+        }
+        Some(ItemClass::Material) if left.count == 0 => {
+            super::expire::take_batches(world, player, line.item, count);
+            queue_stack_deleted(world, player, stack.guid);
+        }
+        Some(ItemClass::Material) => {
+            super::expire::take_batches(world, player, line.item, count);
+            queue_stack_change(world, player, line.item);
+        }
+        _ => {}
     }
-    emit_player(
-        world,
-        player,
-        PlayerEventKind::ItemsLost { items: taken, reason },
-    );
+
+    Some(ItemCount { item: line.item, count })
+}
+
+fn pay_equipment(world: &mut World, player: Entity, entity: Entity) -> Option<ItemCount> {
+    let item_id = world
+        .get::<Weapon>(entity)
+        .map(|weapon| weapon.item_id)
+        .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id));
+    let (Some(item), Some(guid)) = (item_id, world.get::<ObjectGuid>(entity).map(|id| id.0)) else {
+        error!("paid equipment {entity} that no longer exists");
+        return None;
+    };
+
+    queue_stack_deleted(world, player, guid);
+    world.despawn(entity);
+
+    Some(ItemCount { item, count: 1 })
 }
 
 fn take_activity_coins(world: &mut World, player: Entity, line: ItemCount) {
@@ -278,6 +328,7 @@ fn take_activity_coins(world: &mut World, player: Entity, line: ItemCount) {
     if held < line.count {
         error!("paid {} of item {} with {held} held", line.count, line.item);
     }
+
     coins.0.insert(line.item, held.saturating_sub(line.count));
 }
 
@@ -311,6 +362,7 @@ mod tests {
         grant(&mut harness.world, player, &cost(list).0, reason.into());
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -393,6 +445,7 @@ mod tests {
                 .any(|item| (item.item_id, item.count) == (coin, 5)),
             _ => false,
         });
+
         let lost = PlayerEventKind::ItemsLost {
             items: cost(&[(coin, 2)]).0,
             reason: ActionReasonType::NONE,
@@ -452,6 +505,7 @@ mod tests {
                         RoguelikeCoin::B => Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH,
                         RoguelikeCoin::C => Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH,
                     };
+
                     (held >= count).then_some(()).ok_or(short)
                 },
                 pay: |world, _, coin, count| {
@@ -545,7 +599,7 @@ mod tests {
         let player = harness.player;
         let ore_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(player)
+            .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(ORE))
             .unwrap()
             .guid;
@@ -596,7 +650,7 @@ mod tests {
         let player = harness.player;
         let mora_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(player)
+            .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(MORA))
             .unwrap()
             .guid;
@@ -605,7 +659,7 @@ mod tests {
         let world = &harness.world;
         assert_eq!(count(world, player, MORA), 0);
         assert_eq!(count(world, player, PRIMOGEM), 100);
-        let stacks = world.get::<crate::item::ItemStacks>(player).unwrap();
+        let stacks = world.get::<ItemStacks>(player).unwrap();
         assert_eq!(stacks.item_by_guid(mora_guid), None);
 
         harness.settle();
@@ -618,6 +672,7 @@ mod tests {
             items: cost(&[(MORA, 100), (PRIMOGEM, 60)]).0,
             reason: ActionReasonType::NONE,
         };
+
         assert_eq!(lost, [expected]);
     }
 
@@ -631,6 +686,7 @@ mod tests {
         for token in tokens {
             pay(&mut harness.world, token);
         }
+
         assert_eq!(count(&harness.world, player, MORA), 0);
 
         harness.settle();
@@ -643,6 +699,7 @@ mod tests {
             items: cost(&[(MORA, count)]).0,
             reason: ActionReasonType::NONE,
         };
+
         assert_eq!(lost, [taken(80), taken(20)]);
     }
 
@@ -653,11 +710,13 @@ mod tests {
         } else {
             EquipInit::NEW_WEAPON
         };
+
         let report = grant_equipment(&mut harness.world, player, item_id, init);
         let guid = report.obtained[0].guid.unwrap();
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.settle();
         harness.sent();
+
         (entity, guid)
     }
 
@@ -691,7 +750,7 @@ mod tests {
         let (_, guid) = equipment(&mut harness, DULL_BLADE);
         let ore_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(harness.player)
+            .get::<ItemStacks>(harness.player)
             .and_then(|stacks| stacks.stack(ORE))
             .unwrap()
             .guid;
@@ -735,6 +794,7 @@ mod tests {
             items: cost(&[(MORA, 100), (DULL_BLADE, 1), (RELIC, 1)]).0,
             reason: ActionReasonType::WEAPON_UPGRADE,
         };
+
         assert_eq!(lost, expected);
     }
 }

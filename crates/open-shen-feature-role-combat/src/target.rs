@@ -61,6 +61,7 @@ pub(crate) fn reaction_target(row: &RoleCombatExtraLevelTargetRow) -> Option<Rea
     if row.kind != REACTION_TARGET {
         return None;
     }
+
     let [kinds, count, ..] = row.params.as_slice() else {
         return None;
     };
@@ -102,9 +103,11 @@ pub(crate) fn act_targets(
         if progress.iter().any(|known| known.target.id == id) {
             continue;
         }
+
         let Some(row) = tables.targets.get(id) else {
             continue;
         };
+
         match reaction_target(row) {
             Some(target) => progress.push(TargetProgress { target, reached: 0 }),
             None if row.kind == REACTION_TARGET => {
@@ -155,15 +158,19 @@ pub(crate) fn withheld_coin(progress: &[TargetProgress], act: &RoleCombatActRow)
         .sum()
 }
 
-/// For the game's seam: one reaction by the player's team; nothing while no fight is under way.
+/// For the game's seam: one reaction by the player's team.
+///
+/// Nothing while no fight is under way.
 pub fn count_reaction(world: &mut World, player: Entity, kind: ReactionKind) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return;
     };
+
     // The counts are unsaved, so the save part is not marked for them.
     let Some(run) = role_combat.bypass_change_detection().run.as_mut() else {
         return;
     };
+
     if run.fight != Fight::UnderWay {
         return;
     }
@@ -265,6 +272,7 @@ mod tests {
             second_target_ids: vec![12, 13, 404],
             third_target_ids: vec![50],
         };
+
         let tables = tables_with(level);
 
         let targets = act_targets(&tables, &act_of_level(901));
@@ -320,6 +328,7 @@ mod tests {
     fn won_targets(harness: &mut Harness) -> Vec<(u32, bool)> {
         let player = harness.player;
         let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95).unwrap();
+
         info.target_list
             .iter()
             .map(|target| (target.target_id, target.is_finish))
@@ -329,6 +338,7 @@ mod tests {
     fn won_coin(harness: &mut Harness) -> u32 {
         let player = harness.player;
         let info = on_act_settled(&mut harness.world, player, ActOutcome::Success, 95).unwrap();
+
         info.coin_num
     }
 
@@ -373,6 +383,7 @@ mod tests {
     fn reached(harness: &Harness) -> Vec<u32> {
         let role_combat = harness.world.get::<RoleCombat>(harness.player).unwrap();
         let run = role_combat.run.as_ref().unwrap();
+
         run.targets
             .iter()
             .map(|progress| progress.reached)

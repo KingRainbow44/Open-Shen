@@ -1,4 +1,4 @@
-//! `McoinExchangeHcoinReq`, official `mcoinExchangeHcoin`: Genesis Crystals into Primogems.
+//! `McoinExchangeHcoinReq`: Genesis Crystals into Primogems.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -11,12 +11,14 @@ use super::grant::add_hcoin;
 use super::pay::{Cost, check_cost, pay};
 use super::stacks::{Currency, count};
 
-/// Official `mcoin_exchange_hcoin_ratio_` is slot 2 of this constant.
+/// The exchange ratio is slot 2 of this constant.
 const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
 const RATIO_SLOT: usize = 2;
 const REASON: ActionReasonType = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
 
-/// Official checks in order; Primogems go in as official `addHcoin`, debt first and no hint.
+/// Checks run in order.
+///
+/// Primogems go in, debt first and no hint.
 fn exchange_mcoin(
     world: &mut World,
     player: Entity,
@@ -32,6 +34,7 @@ fn exchange_mcoin(
         warn!("no Genesis Crystal exchange ratio in slot {RATIO_SLOT} of {PRODUCT_PARAM}");
         return Err(Retcode::FAIL);
     };
+
     if mcoin_cost.checked_mul(ratio) != Some(hcoin) {
         return Err(Retcode::FAIL);
     }
@@ -40,6 +43,7 @@ fn exchange_mcoin(
         item: Currency::Genesis.item_id(),
         count: mcoin_cost,
     };
+
     let token = check_cost(world, player, &Cost(vec![crystals]), REASON)?;
     let held = count(world, player, Currency::Primogem.item_id());
     if held.checked_add(hcoin).is_none() {
@@ -52,7 +56,7 @@ fn exchange_mcoin(
     Ok(())
 }
 
-/// The response echoes both counts whatever the outcome, as official.
+/// The response echoes both counts whatever the outcome.
 pub fn on_mcoin_exchange_hcoin(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -81,6 +85,7 @@ mod tests {
         add_mcoin(&mut harness.world, harness.player, genesis);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -91,6 +96,7 @@ mod tests {
             ..McoinExchangeHcoinReq::default()
         };
         let ctx = harness.ctx();
+
         on_mcoin_exchange_hcoin(&mut harness.world, &ctx, req)
     }
 
@@ -110,6 +116,7 @@ mod tests {
             hcoin: 60,
             ..McoinExchangeHcoinRsp::default()
         };
+
         assert_eq!(rsp, expected);
         assert_eq!(held(&harness, Currency::Genesis), 40);
         assert_eq!(held(&harness, Currency::Primogem), primogems + 60);
@@ -158,6 +165,7 @@ mod tests {
             item: Currency::Primogem.item_id(),
             count: u32::MAX - held(&harness, Currency::Primogem) - 5,
         };
+
         let reason = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
         grant(&mut harness.world, player, &[fill], reason.into());
 

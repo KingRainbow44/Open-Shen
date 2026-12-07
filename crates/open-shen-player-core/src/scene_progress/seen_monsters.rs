@@ -1,4 +1,4 @@
-//! Monsters the player has seen, official `PlayerSceneComp::monster_seen_set_`.
+//! Monsters the player has seen.
 
 use std::collections::BTreeSet;
 
@@ -14,7 +14,7 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeenMonsters(pub(crate) BTreeSet<MonsterId>);
 
-/// Official `addSeenMonster`: a monster without a row fails, a repeat succeeds with nothing sent.
+/// A monster without a row fails, a repeat succeeds with nothing sent.
 pub fn add_seen_monster(
     world: &mut World,
     player: Entity,
@@ -24,6 +24,7 @@ pub fn add_seen_monster(
     if data.monster().monsters.get(monster_id).is_none() {
         return Err(Retcode::FAIL);
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Err(Retcode::FAIL);
     };
@@ -35,6 +36,7 @@ pub fn add_seen_monster(
     if !seen.0.insert(monster_id) {
         return Ok(());
     }
+
     world.entity_mut(player).insert(seen);
 
     emit_player(world, player, PlayerEventKind::MonsterSeen { monster_id });
@@ -42,6 +44,7 @@ pub fn add_seen_monster(
         monster_id_list: vec![monster_id.0],
         ..AddSeenMonsterNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     Ok(())
@@ -64,7 +67,7 @@ pub(super) fn on_see_monster(
     SeeMonsterRsp { retcode, ..SeeMonsterRsp::default() }
 }
 
-/// Official `notifySeenMonster`, the login burst's `AllSeenMonsterNotify`, sent even when empty.
+/// The login burst's `AllSeenMonsterNotify`, sent even when empty.
 pub(super) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -113,6 +116,7 @@ mod tests {
         let raised = harness.events().into_iter().filter(|kind| {
             matches!(kind, PlayerEventKind::MonsterSeen { monster_id } if *monster_id == CRANE)
         });
+
         assert_eq!(raised.count(), 1);
     }
 

@@ -13,11 +13,11 @@ use crate::table::{TriggerMode, handler, id_set};
 const STAGES_SLOT: usize = 1;
 const LOGIC_SLOT: usize = 2;
 
-/// Official `LogicType` codes.
+/// Logic type codes.
 const LOGIC_AND: u32 = 1;
 const LOGIC_OR: u32 = 2;
 
-/// Official `CombatMulticondConfigCommonWatcher::tryUpdateProgressImpl`; `None` drops the report.
+/// `None` drops the report.
 pub(crate) fn stage_step(
     config: &WatcherConfig,
     vars: &Vars,
@@ -29,10 +29,12 @@ pub(crate) fn stage_step(
         debug!("stage {stage} is not one of the watcher's {stages:?}");
         return None;
     }
+
     let count = |key: u32| {
         vars.get(&key)
             .map_or(0, |&value| u32::try_from(value).unwrap_or(0))
     };
+
     let value = count(stage).saturating_add(add_progress);
     let key_value = i32::try_from(value).unwrap_or(i32::MAX);
 
@@ -45,6 +47,7 @@ pub(crate) fn stage_step(
             return Some(Step::Var { key: stage, value: key_value, then: None });
         }
     };
+
     let stage_count = |key: u32| if key == stage { value } else { count(key) };
     let progress = stages
         .iter()
@@ -53,7 +56,7 @@ pub(crate) fn stage_step(
     Some(Step::Var { key: stage, value: key_value, then: Some(progress) })
 }
 
-/// Official `onWatcherEventStageNotify`: the watcher of that id, if it is a stage watcher.
+/// The watcher of that id, if it is a stage watcher.
 pub(crate) fn on_event_stage_notify(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -62,6 +65,7 @@ pub(crate) fn on_event_stage_notify(
     let Some(watchers) = world.get::<Watchers>(ctx.player) else {
         return;
     };
+
     let mut steps = Vec::new();
     for (id, state) in &watchers.active {
         let kind = state.config.trigger.known().and_then(handler);
@@ -69,6 +73,7 @@ pub(crate) fn on_event_stage_notify(
         if id.id != notify.watcher_id || !staged {
             continue;
         }
+
         let step = stage_step(
             &state.config,
             &state.vars,
@@ -84,6 +89,7 @@ pub(crate) fn on_event_stage_notify(
             notify.watcher_id, notify.stage
         );
     }
+
     for (id, step) in steps {
         apply(world, ctx.player, id, step);
     }

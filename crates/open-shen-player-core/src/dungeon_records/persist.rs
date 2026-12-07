@@ -47,6 +47,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -133,8 +134,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             ..boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes)
         },
     };
+
     let root = cx.root();
     cx.world().entity_mut(root).insert(records);
+
     Ok(())
 }
 
@@ -195,6 +198,7 @@ mod tests {
             serial_boss_chests: BTreeMap::from([(1003, serial)]),
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
@@ -218,6 +222,7 @@ mod tests {
                 serials: BTreeMap::from([(1003, SerialBossChest { takes: 1, last_take: NOW })]),
             },
         };
+
         harness
             .world
             .entity_mut(harness.player)

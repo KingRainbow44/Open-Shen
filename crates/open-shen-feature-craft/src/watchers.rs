@@ -1,4 +1,4 @@
-//! Crafting reported to player-watcher, as official `PlayerWatcherComp`'s craft triggers.
+//! Crafting reported to player-watcher.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,14 +11,14 @@ use open_shen_types::ItemCount;
 use crate::cook::Cooking;
 use crate::forge;
 
-/// Official `PlayerCookEvent`: the answered quality, 3 for an auto cook.
+/// The answered quality, 3 for an auto cook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CookReport {
     pub quality: u32,
     pub count: u32,
 }
 
-/// Official `PlayerForgeEvent`: the items taken and the rank of each weapon among the output.
+/// The items taken and the rank of each weapon among the output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ForgeReport {
     pub count: u32,
@@ -34,11 +34,12 @@ impl ForgeReport {
             .filter_map(|line| weapons.get(line.item))
             .map(|weapon| weapon.rank_level)
             .collect();
+
         Self { count, weapon_ranks }
     }
 }
 
-/// Official `PlayerCombineEvent`, converts included.
+/// A combine's count and type, converts included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CombineReport {
     pub count: u32,
@@ -65,7 +66,7 @@ pub(crate) fn cooked(world: &mut World, player: Entity, report: &CookReport) {
     report_with(world, player, WatcherTriggerType::DoCook, report, do_cook);
 }
 
-/// Official `triggerSkilledAtRecipe`, once a recipe reaches its max proficiency.
+/// Once a recipe reaches its max proficiency.
 pub(crate) fn skilled(world: &mut World, player: Entity) {
     let maxed = cooking(world, player).maxed(recipes(world));
     report_with(
@@ -109,7 +110,7 @@ pub(crate) fn combined(world: &mut World, player: Entity, report: &CombineReport
     );
 }
 
-/// Official `UnlockRecipeEvent`, after the recipe is stored.
+/// Fires the unlock trigger after the recipe is stored.
 pub(crate) fn recipe_unlocked(world: &mut World, player: Entity) {
     let kind = WatcherTriggerType::UnlockRecipe;
     report_with(world, player, kind, &(), add_one);
@@ -119,7 +120,7 @@ pub(crate) fn recipe_unlocked(world: &mut World, player: Entity) {
     report_with(world, player, kind, &unlocked, listed_unlocked);
 }
 
-/// Official `triggerUnlockForge`, after the forge is stored.
+/// Fires the unlock trigger after the forge is stored.
 pub(crate) fn forge_unlocked(world: &mut World, player: Entity) {
     let unlocked = unlocked_forges(world, player);
     let kind = WatcherTriggerType::UnlockSpecificForgeOr;
@@ -137,7 +138,9 @@ fn recipes(world: &World) -> &Table<CookRecipeRow> {
     &world.resource::<GameData>().0.craft().recipes
 }
 
-/// Official `isForgeUnlocked` over every row; no 3.4 forge row unlocks by quest.
+/// Checked over every row.
+///
+/// No 3.4 forge row unlocks by quest.
 fn unlocked_forges(world: &World, player: Entity) -> BTreeSet<u32> {
     let forges = &world.resource::<GameData>().0.craft().forges;
     forges
@@ -155,12 +158,12 @@ fn add_count(_: &WatcherConfig, &count: &u32) -> Option<Step> {
     Some(Step::Add(count))
 }
 
-/// Official `tryCorrectProgress`, run only when the count is larger.
+/// Raises progress to the count, only when it is larger.
 fn raise_to(_: &WatcherConfig, &count: &u32) -> Option<Step> {
     Some(Step::Max(count))
 }
 
-/// Official `DoCookWatcher`: param 0 the quality, param 1 non-zero to count cooks below it.
+/// Param 0 the quality, param 1 non-zero to count cooks below it.
 fn do_cook(config: &WatcherConfig, cooked: &CookReport) -> Option<Step> {
     let quality = config.param(0).unwrap_or(0);
     let below = config.param(1).unwrap_or(0) != 0;
@@ -169,30 +172,33 @@ fn do_cook(config: &WatcherConfig, cooked: &CookReport) -> Option<Step> {
     } else {
         cooked.quality >= quality
     };
+
     counts.then_some(Step::Add(cooked.count))
 }
 
-/// Official `ForgeWeaponWatcher`: one weapon of param 0's rank counts the whole take.
+/// One weapon of param 0's rank counts the whole take.
 fn forge_weapon(config: &WatcherConfig, forged: &ForgeReport) -> Option<Step> {
     let rank = config.param(0).unwrap_or(0);
     let holds = forged.weapon_ranks.contains(&rank);
+
     holds.then_some(Step::Add(forged.count))
 }
 
-/// Official `CombineItemCountWatcher`: param 0 the combine type.
+/// Param 0 the combine type.
 fn combine_item(config: &WatcherConfig, combined: &CombineReport) -> Option<Step> {
     let matches = config.param(0).unwrap_or(0) == combined.combine_type;
     matches.then_some(Step::Add(combined.count))
 }
 
-/// Official `UnlockSpecificRecipeOrWatcher` and its forge twin: how many listed ids are unlocked.
+/// How many listed recipe or forge ids are unlocked.
 fn listed_unlocked(config: &WatcherConfig, unlocked: &BTreeSet<u32>) -> Option<Step> {
     let listed: BTreeSet<u32> = id_set(config, 0).into_iter().collect();
     let count = listed.intersection(unlocked).count();
+
     Some(Step::Set(count as u32))
 }
 
-/// Official `UnlockRecipeWatcher::refreshProgressImpl`: every recipe known, defaults included.
+/// Every recipe known, defaults included.
 fn unlock_recipe_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     let unlocked = cooking(cx.world, cx.player).unlocked(recipes(cx.world));
     Some(Step::Max(unlocked.len() as u32))
@@ -207,7 +213,6 @@ fn unlock_specific_forge_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     listed_unlocked(config, &unlocked_forges(cx.world, cx.player))
 }
 
-/// Official `SkilledAtRecipeWatcher::refreshProgressImpl`.
 fn skilled_now(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     let maxed = cooking(cx.world, cx.player).maxed(recipes(cx.world));
     Some(Step::Max(maxed))

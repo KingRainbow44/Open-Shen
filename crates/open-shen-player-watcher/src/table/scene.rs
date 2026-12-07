@@ -14,10 +14,11 @@ use crate::api::Step;
 use crate::input::{SceneClass, WatcherEvent};
 use crate::state::WatcherConfig;
 
-/// Official `findMainWorldScene`.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// Official `KillGroupMonsterWatcher`: p0 lists the groups; the killer alone gets the event.
+/// P0 lists the groups.
+///
+/// The killer alone gets the event.
 pub(super) fn kill_group(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::MonsterKilled { group_id, .. } = *event else {
         return None;
@@ -27,7 +28,7 @@ pub(super) fn kill_group(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -
         .then_some(Step::Add(1))
 }
 
-/// Official `KillGroupSpecificMonsterWatcher`: p0 the group, p1 the config id.
+/// P0 the group, p1 the config id.
 pub(super) fn kill_group_specific(
     _: &Cx,
     config: &WatcherConfig,
@@ -37,10 +38,11 @@ pub(super) fn kill_group_specific(
         return None;
     };
     let matches = config.param(0) == Some(group_id.0) && config.param(1) == Some(config_id.0);
+
     matches.then_some(Step::Add(1))
 }
 
-/// Official `KilledByCertainMonsterWatcher`: p0 lists monster describe ids.
+/// P0 lists monster describe ids.
 pub(super) fn killed_by_monster(
     _: &Cx,
     config: &WatcherConfig,
@@ -54,7 +56,9 @@ pub(super) fn killed_by_monster(
         .then_some(Step::Add(1))
 }
 
-/// Official `BattleForMonsterDieOrWatcher`: p0 lists monster ids; each hated kill of one counts.
+/// P0 lists monster ids.
+///
+/// Each hated kill of one counts.
 pub(super) fn battle_for_monster_die_or(
     _: &Cx,
     config: &WatcherConfig,
@@ -68,7 +72,7 @@ pub(super) fn battle_for_monster_die_or(
         .then_some(Step::Add(1))
 }
 
-/// Official `BattleForMonsterDieAndWatcher`: done once every monster p0 lists fell to a hate kill.
+/// Done once every monster p0 lists fell to a hate kill.
 pub(super) fn battle_for_monster_die_and(
     cx: &Cx,
     config: &WatcherConfig,
@@ -77,6 +81,7 @@ pub(super) fn battle_for_monster_die_and(
     let WatcherEvent::BossKilledByHate { monster_id } = *event else {
         return None;
     };
+
     let listed = id_set(config, 0);
     let key = monster_id.0;
     let all_fell = listed
@@ -91,7 +96,7 @@ pub(super) fn battle_for_monster_die_and(
     }
 }
 
-/// Official `UnlockTransPointWatcher`: p0 the city, p1 plain waypoints only, p2 the areas.
+/// P0 the city, p1 plain waypoints only, p2 the areas.
 pub(super) fn unlock_trans_point(
     cx: &Cx,
     config: &WatcherConfig,
@@ -101,10 +106,13 @@ pub(super) fn unlock_trans_point(
         return None;
     };
     let data = &cx.world.resource::<GameData>().0;
+
     trans_point_counts(data, config, scene_id, point_id).then_some(Step::Add(1))
 }
 
-/// Official counts the recorded unlocks of the city scenes only; the live event reads no scene.
+/// Counts the recorded unlocks of the city scenes only.
+///
+/// The live event reads no scene.
 pub(super) fn unlock_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let data = &cx.world.resource::<GameData>().0;
     let mut count = 0;
@@ -116,6 +124,7 @@ pub(super) fn unlock_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Opt
             count += u32::from(trans_point_counts(data, config, scene, point));
         }
     }
+
     (count > cx.cur).then_some(Step::Max(count))
 }
 
@@ -133,31 +142,36 @@ fn trans_point_counts(
     else {
         return false;
     };
+
     if !scene_progress::is_trans_point(found.kind) {
         return false;
     }
+
     let city = config.param(0).unwrap_or(0);
     if city != 0 && city_of_area(data, found.area_id) != Some(city) {
         return false;
     }
+
     let areas = id_set(config, 2);
     if !areas.is_empty() && !areas.contains(&found.area_id) {
         return false;
     }
+
     let normal_only = config.param(1).unwrap_or(0) != 0;
     let normal =
         found.kind == ScenePointKind::SceneTransPoint && found.trans_type == TransPointType::Normal;
+
     !normal_only || normal
 }
 
-/// Official `findAreaCityId`.
 pub(super) fn city_of_area(data: &ResourcePack, area: u32) -> Option<u32> {
     let mut cities = data.scene().cities.iter();
     let city = cities.find(|city| city.area_id_vec.contains(&area))?;
+
     Some(city.city_id)
 }
 
-/// Official `city_related_scene_id_set`: the scenes of every city's level 1 areas.
+/// The scenes of every city's level 1 areas.
 fn city_scenes(data: &ResourcePack) -> BTreeSet<SceneId> {
     let scene = data.scene();
     let areas: BTreeSet<u32> = scene
@@ -169,10 +183,11 @@ fn city_scenes(data: &ResourcePack) -> BTreeSet<SceneId> {
         .world_areas
         .iter()
         .filter(|row| row.area_type == WorldAreaType::Level1 && areas.contains(&row.area_id1));
+
     level1.map(|row| row.scene_id).collect()
 }
 
-/// Official `UnlockSpecificTransPointWatcher`: p0 the scene, p1 the point.
+/// P0 the scene, p1 the point.
 pub(super) fn unlock_specific_trans_point(
     _: &Cx,
     config: &WatcherConfig,
@@ -182,18 +197,22 @@ pub(super) fn unlock_specific_trans_point(
         return None;
     };
     let matches = config.param(0) == Some(scene_id.0) && config.param(1) == Some(point_id.0);
+
     matches.then_some(Step::Add(1))
 }
 
-/// Official reads the saved unlocks only; no live row names a point unlocked from the start.
+/// Reads the saved unlocks only.
+///
+/// No live row names a point unlocked from the start.
 pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let scene = SceneId(config.param(0)?);
     let point = PointId(config.param(1)?);
     let unlocked = scene_progress::is_point_unlocked(cx.world, cx.player, scene, point);
+
     (cx.cur == 0 && unlocked).then_some(Step::Add(1))
 }
 
-/// Official `UnlockScenePointWatcher`: p0 the scene, p1 the points; only domain entries count.
+/// P0 the scene, p1 the points, counting domain entries only.
 pub(super) fn unlock_scene_point(
     cx: &Cx,
     config: &WatcherConfig,
@@ -202,20 +221,23 @@ pub(super) fn unlock_scene_point(
     let WatcherEvent::PointUnlocked { scene_id, point_id } = *event else {
         return None;
     };
+
     if config.param(0) != Some(scene_id.0) || !id_set(config, 1).contains(&point_id.0) {
         return None;
     }
+
     let data = &cx.world.resource::<GameData>().0;
     let kind = scene_point(data, scene_id, point_id)?.kind;
 
     (kind == ScenePointKind::DungeonEntry).then_some(Step::Add(1))
 }
 
-/// Official counts the main world's recorded unlocks, a portal entry left out.
+/// Counts the main world's recorded unlocks, a portal entry left out.
 pub(super) fn unlock_scene_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if config.param(0) != Some(MAIN_WORLD_SCENE.0) {
         return None;
     }
+
     let data = &cx.world.resource::<GameData>().0;
     let recorded = scene_progress::scene_points(cx.world, cx.player, MAIN_WORLD_SCENE)?;
     let listed = id_set(config, 1);
@@ -236,7 +258,7 @@ fn scene_point(data: &ResourcePack, scene: SceneId, point: PointId) -> Option<&S
     data.scene().points.get(&scene)?.get(point)
 }
 
-/// Official `EnterSceneNotDungeonWatcher`; entering a dungeon never takes it back.
+/// Entering a dungeon never takes it back.
 pub(super) fn enter_scene_not_dungeon(
     _: &Cx,
     _: &WatcherConfig,
@@ -256,7 +278,7 @@ pub(super) fn enter_scene_not_dungeon_refresh(cx: &Cx, _: &WatcherConfig) -> Opt
     (!in_dungeon).then_some(Step::Max(1))
 }
 
-/// Official `BounceConjuringFinishCountWatcher`: p0 the gallery whose time ran out.
+/// P0 the gallery whose time ran out.
 pub(super) fn gallery_time_up(
     _: &Cx,
     config: &WatcherConfig,
@@ -268,7 +290,7 @@ pub(super) fn gallery_time_up(
     (config.param(0) == Some(gallery_id)).then_some(Step::Add(1))
 }
 
-/// Official `MpPlayBattleWinWatcher`: p0 the play type code, a won battle of it.
+/// P0 the play type code, a won battle of it.
 pub(super) fn mp_play_battle_win(
     _: &Cx,
     config: &WatcherConfig,
@@ -280,7 +302,7 @@ pub(super) fn mp_play_battle_win(
     (is_win && config.param(0) == Some(play_type)).then_some(Step::Add(1))
 }
 
-/// Official `MpPlayGroupStatisticWatcher`: p0 the uid value, p1 the bound, p2 the `OrderingType`.
+/// P0 the uid value, p1 the bound, p2 the `OrderingType`.
 pub(super) fn mp_play_group_statistic(
     _: &Cx,
     config: &WatcherConfig,
@@ -289,6 +311,7 @@ pub(super) fn mp_play_group_statistic(
     let WatcherEvent::ScenePlayBattleSettled { values, .. } = event else {
         return None;
     };
+
     let bound: i64 = config.params[1].trim().parse().ok()?;
     let value = values.get(config.params[0].trim()).copied().unwrap_or(0);
 
@@ -300,10 +323,11 @@ pub(super) fn mp_play_group_statistic(
         4 => value >= bound,
         _ => return None,
     };
+
     holds.then_some(Step::Add(1))
 }
 
-/// Official `MpPlayReachScoreWatcher`: a win scoring p1 or more in a world at least the player's.
+/// A win scoring p1 or more in a world at least the player's.
 pub(super) fn reach_mp_play_score(
     cx: &Cx,
     config: &WatcherConfig,
@@ -317,10 +341,11 @@ pub(super) fn reach_mp_play_score(
     let own_level = prop(cx.world, cx.player, PlayerProp::WorldLevel);
 
     let reached = is_win && score >= config.param(1)? && own_level <= i64::from(battle_world_level);
+
     reached.then_some(Step::Add(1))
 }
 
-/// Official `MpPlayReachRecordWatcher`: a win while the mp play watcher p1 is finished.
+/// A win while the mp play watcher p1 is finished.
 pub(super) fn reach_mp_play_record(
     _: &Cx,
     config: &WatcherConfig,
@@ -334,10 +359,10 @@ pub(super) fn reach_mp_play_record(
     (*is_win && finished).then_some(Step::Add(1))
 }
 
-/// Official `GadgetCruciblePlay::getPlayType`, the only play the element score counts.
+/// The only play the element score counts.
 const CRUCIBLE_PLAY_TYPE: u32 = 1;
 
-/// Official `CrucibleElementScoreWatcher`: each Crucible battle adds the player's element score.
+/// Each Crucible battle adds the player's element score.
 pub(super) fn crucible_element_score(
     _: &Cx,
     _: &WatcherConfig,
@@ -349,7 +374,7 @@ pub(super) fn crucible_element_score(
     (play_type == CRUCIBLE_PLAY_TYPE).then_some(Step::Add(score))
 }
 
-/// Official `CrucibleWorldLevelScoreWatcher`: a win scoring p0 or more at the own world level.
+/// A win scoring p0 or more at the own world level.
 pub(super) fn crucible_world_level_score(
     cx: &Cx,
     config: &WatcherConfig,
@@ -364,20 +389,19 @@ pub(super) fn crucible_world_level_score(
     let reached = is_win
         && team_score >= config.param(0).unwrap_or(0)
         && own_level == i64::from(battle_world_level);
+
     reached.then_some(Step::Add(1))
 }
 
-/// Official `CrucibleMaxScoreWatcher`.
 pub(super) fn crucible_max_score(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::CrucibleMaxScore).then_some(Step::Add(1))
 }
 
-/// Official `CrucibleMaxBallWatcher`.
 pub(super) fn crucible_max_ball(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::CrucibleMaxBall).then_some(Step::Add(1))
 }
 
-/// Official `CrucibleSubmitBallWatcher`: p0 the element type, 0 for any.
+/// P0 the element type, 0 for any.
 pub(super) fn crucible_submit_ball(
     _: &Cx,
     config: &WatcherConfig,
@@ -387,10 +411,11 @@ pub(super) fn crucible_submit_ball(
         return None;
     };
     let wanted = config.param(0).unwrap_or(0);
+
     (wanted == 0 || wanted == element_type).then_some(Step::Add(num))
 }
 
-/// Official `EnterVehicleWatcher`: p0 the vehicle type.
+/// P0 the vehicle type.
 pub(super) fn enter_vehicle(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::VehicleEntered { vehicle_type } = *event else {
         return None;
@@ -398,7 +423,7 @@ pub(super) fn enter_vehicle(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
     (config.param(0) == Some(vehicle_type)).then_some(Step::Add(1))
 }
 
-/// Official `VehicleDurationWatcher`: p0 the vehicle type, p1 the fewest seconds seated.
+/// P0 the vehicle type, p1 the fewest seconds seated.
 pub(super) fn vehicle_duration(
     _: &Cx,
     config: &WatcherConfig,
@@ -408,10 +433,13 @@ pub(super) fn vehicle_duration(
         return None;
     };
     let long_enough = seated_s >= config.param(1).unwrap_or(0);
+
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
-/// Official `VehicleFriendsWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
+/// P0 the vehicle type.
+///
+/// The 7.2 row's p1 is unread.
 pub(super) fn vehicle_friends(
     _: &Cx,
     config: &WatcherConfig,
@@ -423,16 +451,19 @@ pub(super) fn vehicle_friends(
     (config.param(0) == Some(vehicle_type)).then_some(Step::Add(1))
 }
 
-/// Official `VehicleDashWatcher`: p0 the vehicle type, p1 the fewest seconds of one dash.
+/// P0 the vehicle type, p1 the fewest seconds of one dash.
 pub(super) fn vehicle_dash(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::VehicleDashed { vehicle_type, dash_s } = *event else {
         return None;
     };
     let long_enough = dash_s >= config.param(1).unwrap_or(0);
+
     (config.param(0) == Some(vehicle_type) && long_enough).then_some(Step::Add(1))
 }
 
-/// Official `VehicleKilledByMonsterWatcher`: p0 the vehicle type; the 7.2 row's p1 is unread.
+/// P0 the vehicle type.
+///
+/// The 7.2 row's p1 is unread.
 pub(super) fn vehicle_killed_by_monster(
     _: &Cx,
     config: &WatcherConfig,
@@ -444,11 +475,12 @@ pub(super) fn vehicle_killed_by_monster(
     (config.param(0) == Some(vehicle_type) && by_monster).then_some(Step::Add(1))
 }
 
-/// Official `UnlockAreaWatcher`: done once every area p0 lists is unlocked.
+/// Done once every area p0 lists is unlocked.
 pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AreaUnlocked { area_id, .. } = *event else {
         return None;
     };
+
     let listed = id_set(config, 0);
     let all_unlocked = listed
         .iter()
@@ -462,20 +494,23 @@ pub(super) fn unlock_area(cx: &Cx, config: &WatcherConfig, event: &WatcherEvent)
     }
 }
 
-/// Official marks the listed areas the main world has unlocked, then checks them all.
+/// Marks the listed areas the main world has unlocked, then checks them all.
 pub(super) fn unlock_area_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let listed = id_set(config, 0);
     let all_unlocked = listed.iter().all(|&area| is_area_marked(cx, area));
+
     all_unlocked.then_some(Step::Set(1))
 }
 
-/// A refresh steps once, so the main world's unlocks stand in for the marks official's would add.
+/// A refresh steps once, so the main world's unlocks stand in for the marks it would add.
 fn is_area_marked(cx: &Cx, area: u32) -> bool {
     cx.vars.contains_key(&area)
         || scene_progress::is_area_unlocked(cx.world, cx.player, MAIN_WORLD_SCENE, area)
 }
 
-/// Recovered, assumed: `UNLOCK_AREA` with any listed area; p0 the scene, p1 the areas.
+/// Recovered, assumed: `UNLOCK_AREA` with any listed area.
+///
+/// P0 the scene, p1 the areas.
 pub(super) fn unlock_any_specific_area(
     _: &Cx,
     config: &WatcherConfig,
@@ -484,6 +519,7 @@ pub(super) fn unlock_any_specific_area(
     let WatcherEvent::AreaUnlocked { scene_id, .. } = *event else {
         return None;
     };
+
     if config.param(0) != Some(scene_id.0) {
         return None;
     }
@@ -494,6 +530,7 @@ pub(super) fn unlock_any_specific_area(
 pub(super) fn unlock_any_specific_area_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let scene = SceneId(config.param(0)?);
     let unlocked = |&area: &u32| scene_progress::is_area_unlocked(cx.world, cx.player, scene, area);
+
     id_set(config, 1)
         .iter()
         .any(unlocked)
@@ -538,10 +575,11 @@ fn level1_area_scene(cx: &Cx, area: u32) -> Option<SceneId> {
         .world_areas
         .iter()
         .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area)?;
+
     Some(row.scene_id)
 }
 
-/// Official `OpenWorldChestWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas (none any).
+/// P0 the gadgets, p1 a city (0 any), p2 the areas (none any).
 pub(super) fn open_world_chest(
     cx: &Cx,
     config: &WatcherConfig,
@@ -550,6 +588,7 @@ pub(super) fn open_world_chest(
     let WatcherEvent::ChestOpened { scene_id, gadget_id, area_id, .. } = *event else {
         return None;
     };
+
     let data = &cx.world.resource::<GameData>().0;
     let in_world = data
         .scene()
@@ -565,7 +604,7 @@ pub(super) fn open_world_chest(
     (in_world && in_city && in_areas && listed).then_some(Step::Add(1))
 }
 
-/// Official `TeleportWithCertainPortalWatcher`: p0 the point, in the player's own main scene.
+/// P0 the point, in the player's own main scene.
 pub(super) fn teleport_with_certain_portal(
     _: &Cx,
     config: &WatcherConfig,
@@ -597,6 +636,7 @@ mod tests {
     fn scene_point_watcher(scene: SceneId, points: &[PointId]) -> crate::WatcherConfig {
         let points: Vec<String> = points.iter().map(|point| point.0.to_string()).collect();
         let points = points.join(",");
+
         config(
             WatcherTriggerType::UnlockScenePoint,
             [&scene.0.to_string(), &points, "", "", ""],
@@ -732,6 +772,7 @@ mod tests {
             let mut watchers = world.get_mut::<crate::Watchers>(player).unwrap();
             watchers.dormant.insert(ID, saved);
         });
+
         harness.add(ID, &watcher);
         hate_kill(&mut harness, SECOND_BOSS);
 
@@ -918,6 +959,7 @@ mod tests {
                 5,
             )
         };
+
         let none = config(
             WatcherTriggerType::MpPlayGroupStatistic,
             ["AVATAR_ICESHIELD_KILL_COUNT", "0", "1", "", ""],
@@ -1262,6 +1304,7 @@ mod tests {
                 1,
             )
         };
+
         let island_id = WatcherId::new(WatcherKind::MpPlay, 2);
 
         harness.add(ID, &watcher("3"));

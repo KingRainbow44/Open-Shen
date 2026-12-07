@@ -8,12 +8,12 @@ message WatcherCompBin {
   repeated uint32 finished_global = 2;
   // Push tip id to its `PushTipsState`.
   map<uint32, uint32> push_tips = 3;
-  // Official `PlayerItemComp` level-up counts: level to how many times it was reached.
+  // Level-up counts: level to how many times it was reached.
   map<uint32, uint32> weapon_levels = 4;
   map<uint32, uint32> weapon_promote_levels = 5;
   repeated RelicLevelCountsBin relic_levels = 6;
   RecordValueBin records = 7;
-  // Official `PlayerSceneComp` interact counts: gadget id to its finished interacts.
+  // Interact counts: gadget id to its finished interacts.
   map<uint32, uint32> gadget_interacts = 8;
   // World watchers whose reward was taken.
   repeated uint32 taken_world_watcher = 9;
@@ -24,7 +24,7 @@ message WatcherProgressBin {
   uint32 kind = 1;
   uint32 id = 2;
   uint32 cur = 3;
-  // Official `WatcherBin.var_list`.
+  // The watcher variables.
   map<uint32, int32> vars = 4;
 }
 
@@ -33,7 +33,7 @@ message RelicLevelCountsBin {
   map<uint32, uint32> levels = 2;
 }
 
-// Official `RecordValue`: the best dash and fly so far, times in ms, distance in metres.
+// The best dash and fly so far, times in ms, distance in metres.
 message RecordValueBin {
   float max_dash_time_ms = 1;
   float max_fly_time_ms = 2;

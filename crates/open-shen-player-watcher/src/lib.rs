@@ -67,6 +67,7 @@ fn login_burst(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let watchers = client::all_data(world, player);
     let tips = push_tips::all_data(world, player);
     let catalogs = global::catalog_all_data(world, player);

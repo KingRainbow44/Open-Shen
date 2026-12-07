@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `ObtainMaterialNumWatcher` and `ObtainItemNumWatcher`: p0 lists the ids counted.
+/// P0 lists the ids counted.
 pub(super) fn obtain_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
@@ -15,7 +15,6 @@ pub(super) fn obtain_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent
     listed_count(config, items)
 }
 
-/// Official `CostMaterialWatcher`.
 pub(super) fn cost_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsLost { items } = event else {
         return None;
@@ -23,11 +22,12 @@ pub(super) fn cost_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
     listed_count(config, items)
 }
 
-/// The 7.2 `CONSUME_RESIN`: original resin paid; condensed resin is another item.
+/// The 7.2 `CONSUME_RESIN`: original resin paid, condensed resin is another item.
 pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsLost { items } = event else {
         return None;
     };
+
     let resin = items
         .iter()
         .filter(|line| line.item == Currency::Resin.item_id());
@@ -36,7 +36,6 @@ pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> 
     (spent > 0).then_some(Step::Add(spent))
 }
 
-/// Official `UseItemWatcher`.
 pub(super) fn use_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemUsed { item_id, count } = *event else {
         return None;
@@ -53,10 +52,11 @@ fn listed_count(config: &WatcherConfig, items: &[ItemCount]) -> Option<Step> {
         .filter(|line| ids.contains(&line.item.0))
         .map(|line| line.count)
         .fold(0, u32::saturating_add);
+
     (count > 0).then_some(Step::Add(count))
 }
 
-/// Official `PossessMaterialNumWatcher`: an obtain of p0 raises progress to the held count.
+/// An obtain of p0 raises progress to the held count.
 pub(super) fn possess_material(
     cx: &Cx,
     config: &WatcherConfig,
@@ -65,10 +65,12 @@ pub(super) fn possess_material(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let material = ItemId(config.param(0)?);
     if !items.iter().any(|line| line.item == material) {
         return None;
     }
+
     Some(Step::Max(item::count(cx.world, cx.player, material)))
 }
 
@@ -78,7 +80,7 @@ pub(super) fn possess_material_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     (held > 0).then_some(Step::Set(held))
 }
 
-/// Official `ObtainReliquaryNumWatcher`: p0 a rank, p1 "1" for that rank only, else at least it.
+/// P0 a rank, p1 "1" for that rank only, else at least it.
 pub(super) fn obtain_reliquary(
     cx: &Cx,
     config: &WatcherConfig,
@@ -87,6 +89,7 @@ pub(super) fn obtain_reliquary(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let rank = config.param(0)?;
     let equal = config.param(1) == Some(1);
     let data = &cx.world.resource::<GameData>().0;
@@ -104,10 +107,11 @@ pub(super) fn obtain_reliquary(
             count = count.saturating_add(line.count);
         }
     }
+
     (count > 0).then_some(Step::Add(count))
 }
 
-/// Official `CollectSetOfReadingsWatcher`: an obtained book of set p0 checks the whole set.
+/// An obtained book of set p0 checks the whole set.
 pub(super) fn collect_set_of_readings(
     cx: &Cx,
     config: &WatcherConfig,
@@ -116,6 +120,7 @@ pub(super) fn collect_set_of_readings(
     let WatcherEvent::ItemsObtained { items } = event else {
         return None;
     };
+
     let set_id = config.param(0)?;
     let materials = &cx.world.resource::<GameData>().0.item().materials;
     let in_set = |line: &ItemCount| {
@@ -123,6 +128,7 @@ pub(super) fn collect_set_of_readings(
             .get(line.item)
             .is_some_and(|row| row.set_id == set_id)
     };
+
     if !items.iter().any(in_set) {
         return None;
     }
@@ -130,7 +136,7 @@ pub(super) fn collect_set_of_readings(
     collect_set_of_readings_refresh(cx, config)
 }
 
-/// Official `isOnceGotAllItemsInSet`; a set with no book never holds.
+/// A set with no book never holds.
 pub(super) fn collect_set_of_readings_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let set_id = config.param(0)?;
     let history = cx.world.get::<ItemHistory>(cx.player);
@@ -284,6 +290,7 @@ mod tests {
                 1,
             )
         };
+
         let bookless = WatcherId::new(WatcherKind::Achievement, 2);
 
         harness.add(ID, &set(&READING_SET.to_string()));

@@ -80,7 +80,7 @@ pub use weapon::{
     WeaponSaleRatio, on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
 };
 
-/// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
+/// The fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionReason {
     pub reason_type: ActionReasonType,
@@ -97,7 +97,6 @@ impl ActionReason {
         Self::limited(reason_type, ItemLimitType::NONE)
     }
 
-    /// Official `ActionReason(reason, limit_type)`.
     pub const fn limited(reason_type: ActionReasonType, item_limit: ItemLimitType) -> Self {
         Self {
             reason_type,
@@ -166,25 +165,25 @@ pub enum AppliedVirtual {
     FetterExp,
     HomeExp,
     GcgExp,
-    /// Official `TreasureMapActivity::addToken`; the treasure map kind adds them.
+    /// The treasure map kind adds them.
     TreasureMapToken,
-    /// Official `ChessActivity::addExp`; the chess kind adds it, capped by the day.
+    /// The chess kind adds it, capped by the day.
     ChessExp,
-    /// Official `ChessActivity::addCoin`; the chess kind keeps them.
+    /// The chess kind keeps them.
     ChessCoin,
-    /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
+    /// The slab kind adds them.
     SlabToken,
-    /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
+    /// The fleur fair kind adds them up to its cap.
     FleurFairToken,
-    /// Official `VintageActivity::isCoinTypeValid`'s four coins; the vintage kind adds them.
+    /// The vintage kind adds them.
     VintagePopularity,
     VintageCoinA,
     VintageCoinB,
     VintageCoinC,
-    /// Official `AsterActivity::addAsterCredit` and `addAsterToken`; the Aster kind keeps them.
+    /// The Aster kind keeps them.
     AsterCredit,
     AsterToken,
-    /// Official `RoguelikeDungeonActivity`'s coins; the roguelike kind keeps them.
+    /// The roguelike kind keeps them.
     RoguelikeCoin(RoguelikeCoin),
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
@@ -218,7 +217,7 @@ impl AppliedVirtual {
         Self::RoguelikeCoin(RoguelikeCoin::C),
     ];
 
-    /// The ids of official `PlayerItemComp::addVirtualItem`.
+    /// The item id each virtual currency is granted as.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::AvatarExp => 101,
@@ -245,7 +244,7 @@ impl AppliedVirtual {
     }
 }
 
-/// Official `RoguelikeDungeonActivity::isCoinTypeValid`'s coins, `ITEM_VIRTUAL_ROGUELIKE_COIN_*`.
+/// The roguelike coins, `ITEM_VIRTUAL_ROGUELIKE_COIN_*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoguelikeCoin {
     A,
@@ -268,7 +267,7 @@ impl RoguelikeCoin {
         Self::ALL.into_iter().find(|coin| coin.item_id() == item)
     }
 
-    /// Official `checkAddActivityCoin`'s answer past `u32`.
+    /// The answer past `u32`.
     pub const fn exceed_limit(self) -> Retcode {
         match self {
             Self::A => Retcode::ROGUELIKE_COIN_A_EXCEED_LIMIT,
@@ -283,34 +282,43 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if let Some(currency) = Currency::from_item(id) {
         return Some(ItemClass::Currency(currency));
     }
+
     if let Some(applied) = AppliedVirtual::ALL
         .into_iter()
         .find(|applied| applied.item_id() == id)
     {
         return Some(ItemClass::Applied(applied));
     }
+
     if ActivityCoins::holds(id) {
         return Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(id)));
     }
+
     if is_city_reputation_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::CityReputationExp(id)));
     }
+
     if is_tribe_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::TribeExp(id)));
     }
+
     if pack.weapon().weapons.contains(id) {
         return Some(ItemClass::Weapon);
     }
+
     if let Some(row) = pack.item().reliquaries.get(id) {
         return relic::rollable(pack, row).then_some(ItemClass::Reliquary);
     }
+
     if pack.item().furniture.contains(id) {
         return Some(ItemClass::Furniture);
     }
+
     let material = pack.item().materials.get(id)?;
     if material.item_type != ItemType::Material {
         return None;
     }
+
     if !material.use_on_gain {
         return Some(ItemClass::Material);
     }
@@ -323,6 +331,7 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if runs && uses.iter().any(|item_use| lacks_slab_buff(pack, item_use)) {
         return Some(ItemClass::Material);
     }
+
     if runs && uses.iter().any(|item_use| lacks_chest_drop(pack, item_use)) {
         return None;
     }
@@ -330,7 +339,7 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     runs.then_some(ItemClass::UsedOnGain)
 }
 
-/// Official `checkItemUseConfig` fails on a buff with no row, so the material goes to the bag.
+/// A buff with no row fails the use check, so the material goes to the bag.
 fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     if item_use.use_op != ItemUseOp::AddChannellerSlabBuff {
         return false;
@@ -339,6 +348,7 @@ fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     let param = item_use.use_param.first();
     let buff_id = param.and_then(|param| param.trim().parse::<u32>().ok());
     let buffs = pack.try_activity().map(|tables| &tables.slab.buffs);
+
     !buff_id.is_some_and(|buff_id| buffs.is_some_and(|buffs| buffs.contains(buff_id)))
 }
 
@@ -350,10 +360,11 @@ fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
 
     let param = item_use.use_param.first();
     let drop = param.and_then(|param| param.parse().ok()).map(DropId);
+
     !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
-/// Official `addVirtualItem` hands ids 314 to 317 to the reputation; the city table names them.
+/// Ids 314 to 317 go to the reputation, the city table names them.
 fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
     let cities = pack
         .try_exploration()
@@ -401,7 +412,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// The pack's constants under the preset's `BagOverrides`; a world given `BagLimits` keeps them.
+/// The pack's constants under the preset's `BagOverrides`.
+///
+/// A world given `BagLimits` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<LegendaryKeyLimit>();
     if world.contains_resource::<BagLimits>() {
@@ -413,6 +426,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
         warn!("the pack lacks a bag limit const value; the 7.2 limits fill in");
         BagLimits::default()
     });
+
     let overrides = world.get_resource::<BagOverrides>().copied();
     world.insert_resource(limits.overridden(&overrides.unwrap_or_default()));
 }
@@ -440,6 +454,7 @@ mod tests {
             data: data.0.clone(),
             now: NOW,
         };
+
         let small = Limit { soft: 1, hard: 2 };
         let mut world = World::new();
         world.insert_resource(data);
@@ -585,6 +600,7 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let rows = vec![material(1, "38"), material(2, "1"), material(3, "")];
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());
@@ -592,6 +608,7 @@ mod tests {
             materials: Table::from_rows("materials", rows).unwrap(),
             ..ItemTables::default()
         });
+
         let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
         let buff = SlabBuffRow { id: 38, ..SlabBuffRow::default() };
         pack.set_activity(ActivityTables {
@@ -626,6 +643,7 @@ mod tests {
             item_use: vec![ItemUse { use_op, use_param: vec!["0".to_owned()] }],
             ..MaterialRow::default()
         };
+
         let rows = (1..).zip(ops).map(row).collect();
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());
@@ -656,6 +674,7 @@ mod tests {
             item_use: vec![ItemUse { use_op, use_param: vec!["1".to_owned()] }],
             ..MaterialRow::default()
         };
+
         let rows = (1..).zip(ops).map(row).collect();
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());

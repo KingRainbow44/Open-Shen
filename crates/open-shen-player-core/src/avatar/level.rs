@@ -37,7 +37,7 @@ pub(crate) struct ExpApplied {
     pub exp: u32,
 }
 
-/// Promote levels whose reward was taken; official `taken_promote_reward_level_vec_`.
+/// Promote levels whose reward was taken.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TakenPromoteRewards(pub BTreeSet<u32>);
 
@@ -72,7 +72,7 @@ pub struct ExtraLevelPlan {
     cost: CostToken,
 }
 
-/// Official `FormalAvatar::addExp`: zeroed at the cap, held at the row's exp with no next row.
+/// Zeroed at the cap, held at the row's exp with no next row.
 pub(crate) fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     level: u32,
@@ -85,9 +85,11 @@ pub(crate) fn apply_exp(
         let Some(need) = required(applied.level) else {
             break;
         };
+
         if applied.exp < need {
             break;
         }
+
         if required(applied.level + 1).is_none() {
             applied.exp = need;
             break;
@@ -96,6 +98,7 @@ pub(crate) fn apply_exp(
         applied.exp -= need;
         applied.level += 1;
     }
+
     if applied.level >= max_level {
         applied.exp = 0;
     }
@@ -103,18 +106,19 @@ pub(crate) fn apply_exp(
     applied
 }
 
-/// Official `getTotalExpToLevel`: the exp of every level below `level`.
+/// The exp of every level below `level`.
 fn total_exp_to(tables: &AvatarTables, level: u32) -> u32 {
     (1..level)
         .filter_map(|below| tables.levels.get(below))
         .fold(0, |total, row| total.saturating_add(row.exp))
 }
 
-/// Official `setInitialLevelAndPromoteLevel`'s level half: exp up to `level`, never lowered.
+/// Exp up to `level`, never lowered.
 pub(crate) fn raise_to_level(world: &mut World, avatar: Entity, level: u32) {
     let Some(core) = world.get::<AvatarCore>(avatar).copied() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let held = total_exp_to(data.avatar(), core.level).saturating_add(core.exp);
     let needed = total_exp_to(data.avatar(), level);
@@ -141,7 +145,7 @@ fn promote_row(
         .find(|row| row.promote_level == promote_level)
 }
 
-/// Official `ConstValueExcelConfigMgr::getAvatarUpgradeCostRatio`; `None` for other qualities.
+/// `None` for other qualities.
 fn upgrade_cost_ratio(consts: &ConstValues, quality: QualityType) -> Option<f32> {
     let slot = match quality {
         QualityType::OrangeSp => 0,
@@ -150,6 +154,7 @@ fn upgrade_cost_ratio(consts: &ConstValues, quality: QualityType) -> Option<f32>
         _ => return None,
     };
     let ratio: f32 = consts.get(UPGRADE_COST_RATIO)?.get(slot)?.parse().ok()?;
+
     (ratio.abs() > f32::EPSILON).then_some(ratio)
 }
 
@@ -158,13 +163,15 @@ fn book_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };
+
     if row.material_type != MaterialType::ExpFruit || item_use.use_op != ItemUseOp::AddExp {
         return None;
     }
+
     item_use.use_param.first()?.parse().ok()
 }
 
-/// Walks the level table up to the promote cap; sends the changed props.
+/// Walks the level table up to the promote cap and sends the changed props.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome {
     let (Some(avatar_id), Some(before)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
@@ -172,6 +179,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome 
     ) else {
         return AvatarExpOutcome { old_level: 0, new_level: 0 };
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let max = max_level(tables, avatar_id, before.promote_level).unwrap_or(before.level);
@@ -182,15 +190,18 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome 
     if after != before {
         world.entity_mut(avatar).insert(after);
     }
+
     if after.level != before.level {
         props::rebuild_base(world, avatar);
         info::write_scene_info(world, avatar);
     }
+
     info::send_changed_props(world, avatar, &before);
 
     if after.level != before.level {
         emit_level_up(world, avatar, before.level, after.level);
     }
+
     AvatarExpOutcome { old_level: before.level, new_level: after.level }
 }
 
@@ -205,7 +216,6 @@ fn emit_level_up(world: &mut World, avatar: Entity, old_level: u32, new_level: u
     emit_player(world, player, kind);
 }
 
-/// Official `checkAvatarUpgrade`.
 pub fn check_upgrade(
     world: &World,
     player: Entity,
@@ -216,6 +226,7 @@ pub fn check_upgrade(
     if count == 0 {
         return Err(Retcode::ITEM_COUNT_IS_ZERO);
     }
+
     let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
     let (Some(avatar_id), Some(core)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
@@ -223,6 +234,7 @@ pub fn check_upgrade(
     ) else {
         return Err(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let max = max_level(tables, avatar_id, core.promote_level).ok_or(Retcode::FAIL)?;
@@ -243,7 +255,7 @@ pub fn check_upgrade(
         .quality_type;
     let ratio = upgrade_cost_ratio(&data.item().const_values, quality).ok_or(Retcode::FAIL)?;
     let gain = book.checked_mul(count).ok_or(Retcode::FAIL)?;
-    // Float to int saturates, as official `std::min` against the u32 max does.
+    // Float to int saturates at the u32 max.
     let mora = ((gain as f32 * ratio) as u32).max(1);
     let cost = Cost(vec![
         ItemCount { item, count },
@@ -265,7 +277,9 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome {
     add_exp(world, plan.avatar, plan.exp)
 }
 
-/// `check_upgrade` then `upgrade` per item; the first refusal stops the rest, earlier ones stay.
+/// `check_upgrade` then `upgrade` per item.
+///
+/// The first refusal stops the rest, earlier ones stay.
 pub fn upgrade_in_order(
     world: &mut World,
     player: Entity,
@@ -283,11 +297,11 @@ pub fn upgrade_in_order(
     (new_level, Retcode::SUCC)
 }
 
-/// Official `checkAvatarPromote` and `checkUpgradePromoteLevel`.
 pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode> {
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_PROMOTE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
     let (Some(avatar_id), Some(core)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
@@ -295,6 +309,7 @@ pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<Promot
     ) else {
         return Err(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let promote_id = tables
@@ -317,6 +332,7 @@ pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<Promot
     if core.level < current.unlock_max_level {
         return Err(Retcode::AVATAR_LEVEL_LESS_THAN);
     }
+
     let next = promote_row(tables, avatar_id, core.promote_level + 1).ok_or(Retcode::FAIL)?;
     if crate::basic::level(world, player) < next.required_player_level {
         return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
@@ -327,6 +343,7 @@ pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<Promot
         cost.0
             .push(ItemCount { item: MORA, count: next.scoin_cost });
     }
+
     let reason = ActionReasonType::AVATAR_PROMOTE;
     let cost =
         check_cost(world, player, &cost, reason).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -340,6 +357,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
         return;
     };
+
     pay(world, cost);
     set_promote_level(world, avatar, before, before.promote_level + 1);
 }
@@ -360,6 +378,7 @@ fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, prom
     if inherent_proud(world, avatar) != proud_before {
         send_proud_skill_change(world, avatar);
     }
+
     skill::notify_extra_levels(world, avatar, &extra_before);
     emit_promoted(world, avatar, promote_level);
 }
@@ -437,6 +456,7 @@ pub fn check_extra_level(
     ) else {
         return Err(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let current = promote_row(tables, avatar_id, core.promote_level).ok_or(Retcode::FAIL)?;
@@ -453,13 +473,17 @@ pub fn check_extra_level(
     Ok(ExtraLevelPlan { avatar, to_level: step.to_level, cost })
 }
 
-/// Pays and sets the step's level with no exp; props, scene info and event as `add_exp`'s.
+/// Pays and sets the step's level with no exp.
+///
+/// Props, scene info and event as `add_exp`'s.
 pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome {
     let ExtraLevelPlan { avatar, to_level, cost } = plan;
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
         return AvatarExpOutcome { old_level: 0, new_level: 0 };
     };
+
     pay(world, cost);
+
     set_level(world, avatar, before, to_level)
 }
 
@@ -479,7 +503,7 @@ fn set_level(
     AvatarExpOutcome { old_level: before.level, new_level: level }
 }
 
-/// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
+/// GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
 pub fn set_level_by_gm(
     world: &mut World,
     avatar: Entity,
@@ -491,6 +515,7 @@ pub fn set_level_by_gm(
     ) else {
         return Err(GmLevelError::NotFormal);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let rows = tables
@@ -516,6 +541,7 @@ pub fn set_level_by_gm(
         set_promote_level(world, avatar, core, promote_level);
         core.promote_level = promote_level;
     }
+
     if level == core.level {
         return Ok(AvatarExpOutcome { old_level: level, new_level: level });
     }
@@ -546,7 +572,7 @@ pub(crate) fn on_avatar_extra_level_upgrade(
     }
 }
 
-/// Official `takeAvatarPromoteReward`: every refusal is `FAIL` but the bag check's own.
+/// Every refusal is `FAIL` but the bag check's own.
 pub fn take_promote_reward(
     world: &mut World,
     player: Entity,
@@ -560,9 +586,11 @@ pub fn take_promote_reward(
     ) else {
         return Err(Retcode::FAIL);
     };
+
     if core.promote_level < promote_level {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.avatar().avatars.get(avatar_id).ok_or(Retcode::FAIL)?;
     let reward_id = row
@@ -586,6 +614,7 @@ pub fn take_promote_reward(
     if check_and_record_reward(world, player, reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     let mut entity = world.entity_mut(avatar);
     let mut taken = entity
         .entry::<TakenPromoteRewards>()
@@ -596,7 +625,7 @@ pub fn take_promote_reward(
     Ok(reward_id)
 }
 
-/// Official `FormalAvatar::toClient`: every reward level of the row not taken, reached or not.
+/// Every reward level of the row not taken, reached or not.
 pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32> {
     let Some(avatar_id) = world
         .get::<Avatar>(avatar)
@@ -605,13 +634,17 @@ pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32>
     else {
         return Vec::new();
     };
+
     let Some(data) = world.get_resource::<GameData>() else {
         return Vec::new();
     };
+
     let Some(row) = data.0.avatar().avatars.get(avatar_id) else {
         return Vec::new();
     };
+
     let taken = world.get::<TakenPromoteRewards>(avatar);
+
     row.avatar_promote_reward_level_list
         .iter()
         .copied()
@@ -619,7 +652,7 @@ pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32>
         .collect()
 }
 
-/// Official `onAvatarPromoteGetRewardReq`: the reward id is filled only on success.
+/// The reward id is filled only on success.
 pub(crate) fn on_avatar_promote_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -673,9 +706,11 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.settle();
         harness.sent();
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -736,6 +771,7 @@ mod tests {
             name: UPGRADE_COST_RATIO.to_owned(),
             value: vec!["0.3".to_owned(), "0.2".to_owned(), "0.1".to_owned()],
         }];
+
         let consts = ConstValues::from_rows("consts", rows).unwrap();
         let ratio = |quality| upgrade_cost_ratio(&consts, quality);
         assert_eq!(ratio(QualityType::OrangeSp), Some(0.3));
@@ -862,6 +898,7 @@ mod tests {
                 .unwrap()
                 .1
         };
+
         let hp_before = base_hp(before);
 
         let outcome = add_exp(&mut harness.world, avatar, 1000 + 1325 + 5);
@@ -999,6 +1036,7 @@ mod tests {
             }),
             ..WorldAvatarView::default()
         };
+
         harness.world.insert_resource(view);
         harness.sent();
 
@@ -1032,6 +1070,7 @@ mod tests {
             levels: Table::default(),
             ..AvatarTables::default()
         };
+
         assert_eq!(total_exp_to(&empty, 20), 0);
     }
 
@@ -1082,6 +1121,7 @@ mod tests {
             promote_level: 1,
             ..Default::default()
         };
+
         let refused = on_avatar_promote_get_reward(&mut harness.world, &ctx, req.clone());
         assert_eq!(refused.retcode, Retcode::FAIL.0);
         assert_eq!((refused.avatar_guid, refused.promote_level), (guid.0, 1));
@@ -1096,6 +1136,7 @@ mod tests {
     fn base_hp(harness: &Harness, avatar: Entity) -> f32 {
         let sources = harness.world.get::<PropSources>(avatar).unwrap();
         let base = sources.get(PropSource::Base).unwrap();
+
         let (_, hp) = base
             .0
             .iter()
@@ -1214,6 +1255,7 @@ mod tests {
             unlock_max_level,
             ..Default::default()
         };
+
         tables.promotes =
             MultiTable::from_rows("promotes", vec![row(0, 20), row(1, 40), row(2, 50)]);
         let mut pack = test_pack();
@@ -1261,6 +1303,7 @@ mod tests {
             let outcome = set_level_by_gm(&mut harness.world, avatar, refused);
             assert_eq!(outcome, Err(GmLevelError::OutOfRange(40)), "{refused}");
         }
+
         assert_eq!(core(&harness, avatar), (1, 0, 0));
         assert!(harness.sent().is_empty());
     }

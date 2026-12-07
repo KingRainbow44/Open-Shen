@@ -1,4 +1,4 @@
-//! Expiring materials, official `checkMaterialDelete` and `takeMaterialDeleteReturnItem`.
+//! Expiring materials.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -26,25 +26,25 @@ const REASON: ActionReasonType = ActionReasonType::MATERIAL_DELETE_RETURN;
 const WEEK_SECS: u32 = 604_800;
 const HOUR_MS: i64 = 3_600_000;
 
-/// Official `delete_time_num_map_` per expiring material: delete time in Unix seconds to count.
+/// Per expiring material: delete time in Unix seconds to count.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MaterialDeletes(pub(crate) BTreeMap<ItemId, BTreeMap<u32, u32>>);
 
-/// Official `MaterialDeleteReturnRecord`: what expired and what it returns, until taken.
+/// What expired and what it returns, until taken.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeleteReturns {
     pub(crate) deleted: BTreeMap<ItemId, u32>,
     pub(crate) returns: BTreeMap<ItemId, u32>,
 }
 
-/// Runtime only: the timer set for the earliest delete time, official `next_check_*_time_`.
+/// Runtime only: the timer set for the earliest delete time.
 #[derive(Component, Clone, Copy, Debug)]
 struct DeleteTimer {
     id: TimerId,
     at_s: u32,
 }
 
-/// Official `multiplyFloatToUInt`: the ratio rounded to 1/1000 first, then by `round`.
+/// The ratio rounded to 1/1000 first, then by `round`.
 fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount> {
     let mut returns = Vec::with_capacity(row.returns.len());
     for &(item, ratio) in &row.returns {
@@ -57,7 +57,7 @@ fn returns_for(row: &MaterialDeleteRow, count: u32) -> Vec<ItemCount> {
     returns
 }
 
-/// Float math as official: the per mille product in `f32`, divided as `f64`.
+/// The per mille product in `f32`, divided as `f64`.
 fn multiply(round: RoundType, ratio: f32, count: u32) -> u32 {
     let per_mille = (f64::from(ratio) * 1000.0).round() as i64;
     let total = f64::from(per_mille.saturating_mul(i64::from(count)) as f32) / 1000.0;
@@ -66,15 +66,17 @@ fn multiply(round: RoundType, ratio: f32, count: u32) -> u32 {
         RoundType::Round => total.round(),
         RoundType::Ceil => total.ceil(),
     };
+
     rounded.clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
-/// Official `tryAddDeleteCount`; a date time row records no batch, its whole stack goes at once.
+/// A date time row records no batch, its whole stack goes at once.
 pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, count: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().material_deletes.get(item) else {
         return;
     };
+
     let now = now_s(world);
     let delete_at = match row.rule {
         ExpireRule::CountDown { secs } => now.saturating_add(secs),
@@ -95,16 +97,18 @@ pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, coun
     *batch = batch.saturating_add(count);
 }
 
-/// Official `Material::subCount`: spends the earliest batches first, drops all with the stack.
+/// Spends the earliest batches first, drops all with the stack.
 pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, taken: u32) {
     let emptied = count(world, player, item) == 0;
     let Some(mut deletes) = world.get_mut::<MaterialDeletes>(player) else {
         return;
     };
+
     if emptied {
         deletes.0.remove(&item);
         return;
     }
+
     let Some(batches) = deletes.0.get_mut(&item) else {
         return;
     };
@@ -114,6 +118,7 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
         let Some(mut batch) = batches.first_entry() else {
             break;
         };
+
         let taken = rest.min(*batch.get());
         rest -= taken;
         *batch.get_mut() -= taken;
@@ -121,12 +126,13 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
             batch.remove();
         }
     }
+
     if batches.is_empty() {
         deletes.0.remove(&item);
     }
 }
 
-/// Official `checkMaterialDelete`: removes every due unit of `items`, then moves the timer earlier.
+/// Removes every due unit of `items`, then moves the timer earlier.
 pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[ItemId]) {
     let data = world.resource::<GameData>().0.clone();
     let deletes = &data.item().material_deletes;
@@ -141,6 +147,7 @@ pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[
         let Some(row) = data.item().material_deletes.get(item) else {
             continue;
         };
+
         let count = due_count(world, player, row, now);
         if count > 0 {
             due.push(ItemCount { item, count });
@@ -162,7 +169,7 @@ pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[
     reschedule(world, player, items, now);
 }
 
-/// Official `checkAllMaterialDelete`, over every row of the overlay.
+/// Checks every row of the overlay.
 pub(crate) fn check_all(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let items: Vec<ItemId> = data
@@ -174,7 +181,7 @@ pub(crate) fn check_all(world: &mut World, player: Entity) {
     check_material_delete(world, player, &items);
 }
 
-/// Official `takeMaterialDeleteReturnItem`; seed returns are never granted, as official.
+/// Seed returns are never granted.
 fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnType) {
     check_all(world, player);
     let Some(owed) = world.get::<DeleteReturns>(player).cloned() else {
@@ -191,6 +198,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         MaterialDeleteReturnType::BAG => owed.returns,
         _ => BTreeMap::new(),
     };
+
     if deleted.is_empty() && returns.is_empty() {
         return;
     }
@@ -203,6 +211,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::new(REASON)
     };
+
     if !lines.is_empty()
         && let Err(retcode) = check_grant(world, player, &lines, reason)
     {
@@ -215,6 +224,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         owed.deleted.retain(|item, _| !deleted.contains_key(item));
         owed.returns.retain(|item, _| !returns.contains_key(item));
     }
+
     if !lines.is_empty() {
         grant(world, player, &lines, reason);
     }
@@ -231,12 +241,13 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
             .collect(),
         ..MaterialDeleteReturnNotify::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
 }
 
-/// Official `onTakeMaterialDeleteReturnReq` answers 0 whatever happens.
+/// Answers 0 whatever happens.
 pub fn on_take_material_delete_return(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -246,7 +257,7 @@ pub fn on_take_material_delete_return(
     TakeMaterialDeleteReturnRsp::default()
 }
 
-/// Official `Material::toClient`'s delete part; `None` for a material without a row.
+/// `None` for a material without a row.
 pub(crate) fn delete_info(
     world: &World,
     player: Entity,
@@ -257,8 +268,10 @@ pub(crate) fn delete_info(
     let batches = || {
         let deletes = world.get::<MaterialDeletes>(player);
         let batches = deletes.and_then(|deletes| deletes.0.get(&item));
+
         batches.cloned().unwrap_or_default()
     };
+
     let info = match row.rule {
         ExpireRule::CountDown { secs } => DeleteInfo::CountDownDelete(CountDownDelete {
             delete_time_num_map: batches(),
@@ -286,7 +299,7 @@ pub(crate) fn delete_info(
     })
 }
 
-/// Official `getDeleteReturn`'s count: the due batches, or the whole stack past a date time.
+/// The due batches, or the whole stack past a date time.
 fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -> u32 {
     let held = count(world, player, row.item_id);
     let due = match row.rule {
@@ -298,6 +311,7 @@ fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -
             let due = batches
                 .into_iter()
                 .flat_map(|batches| batches.range(..=now));
+
             due.fold(0u32, |sum, (_, &count)| sum.saturating_add(count))
         }
     };
@@ -305,16 +319,18 @@ fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -
     due.min(held)
 }
 
-/// Official `getNextDeleteTime`: the first batch, or the date time; `None` for no stack.
+/// The next delete time: the first batch, or the date time, `None` for no stack.
 fn next_delete_s(world: &World, player: Entity, row: &MaterialDeleteRow) -> Option<u32> {
     if count(world, player, row.item_id) == 0 {
         return None;
     }
+
     match row.rule {
         ExpireRule::DateTime { at } => Some(date_time_s(world, at)),
         _ => {
             let deletes = world.get::<MaterialDeletes>(player)?;
             let batches = deletes.0.get(&row.item_id)?;
+
             batches.keys().next().copied()
         }
     }
@@ -327,13 +343,16 @@ fn owe(world: &mut World, player: Entity, due: &[ItemCount], returns: &[ItemCoun
         let deleted = owed.deleted.entry(line.item).or_default();
         *deleted = deleted.saturating_add(line.count);
     }
+
     for line in returns {
         let returned = owed.returns.entry(line.item).or_default();
         *returned = returned.saturating_add(line.count);
     }
 }
 
-/// Moves the timer only earlier, as official; a stack already due blocks it until the next check.
+/// Moves the timer only earlier.
+///
+/// A stack already due blocks it until the next check.
 fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
     let data = world.resource::<GameData>().0.clone();
     let rows = items
@@ -345,9 +364,11 @@ fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
     else {
         return;
     };
+
     if next <= now {
         return;
     }
+
     if let Some(timer) = world.get::<DeleteTimer>(player).copied() {
         if timer.at_s <= next {
             return;
@@ -363,6 +384,7 @@ fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world
@@ -373,14 +395,12 @@ fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
     }
 }
 
-/// Official `onCheckMaterialDeleteTimer`.
 fn on_timer(world: &mut World, fired: Fired) {
     let player = fired.owner;
     world.entity_mut(player).remove::<DeleteTimer>();
     check_all(world, player);
 }
 
-/// Official `getMaterialDeleteReturnType`.
 fn return_type(data: &ResourcePack, item: ItemId) -> MaterialDeleteReturnType {
     let material = data.item().materials.get(item);
     if material.is_some_and(|row| row.material_type == MaterialType::HomeSeed) {
@@ -394,7 +414,7 @@ fn now_s(world: &World) -> u32 {
     secs(world.resource::<WallClock>().now())
 }
 
-/// Official `getWeekTime`: Monday at the daily reset, server local time.
+/// Monday at the daily reset, server local time.
 fn week_start_s(world: &World) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let reset_ms = i64::from(rules.reset_hour) * HOUR_MS;
@@ -409,7 +429,9 @@ fn date_time_s(world: &World, at: LocalTime) -> u32 {
     secs(at.in_zone(rules.timezone))
 }
 
-/// Official delete times are `u32` seconds; past 2106 they hold at the top.
+/// Delete times are `u32` seconds.
+///
+/// Past 2106 they hold at the top.
 fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
 }
@@ -519,6 +541,7 @@ mod tests {
             deleted: BTreeMap::from([(EXPIRING, 3)]),
             returns: BTreeMap::from([(MORA, 4)]),
         };
+
         assert_eq!(owed(&harness), expected);
         assert_eq!(count(&harness.world, harness.player, MORA), mora);
     }
@@ -608,6 +631,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::SEED,
             ..TakeMaterialDeleteReturnReq::default()
         };
+
         let rsp = on_take_material_delete_return(&mut harness.world, &ctx, seed);
         harness.settle();
 
@@ -618,6 +642,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::SEED,
             ..MaterialDeleteReturnNotify::default()
         };
+
         assert_eq!(notifies, [expected]);
         assert_eq!(count(&harness.world, harness.player, MORA), mora);
 
@@ -634,6 +659,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::BAG,
             ..MaterialDeleteReturnNotify::default()
         };
+
         assert_eq!(sent_returns(&mut harness), [expected]);
         assert_eq!(count(&harness.world, harness.player, MORA), mora + 4);
         assert_eq!(owed(&harness), DeleteReturns::default());
@@ -695,6 +721,7 @@ mod tests {
             config_count_down_time: 60,
             ..CountDownDelete::default()
         });
+
         assert!(count_down.has_delete_config);
         assert_eq!(count_down.delete_info, Some(expected));
         let rules = *harness.world.resource::<DailyRules>();

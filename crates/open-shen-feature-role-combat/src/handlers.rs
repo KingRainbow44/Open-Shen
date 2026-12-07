@@ -25,7 +25,9 @@ use crate::run::{RoleCombat, Run};
 use crate::schedule::current_schedule;
 use crate::{DifficultyId, OPEN_STATE, ScheduleId, TrialAvatarId};
 
-/// Sent at login and after every run change; an empty run is the client's "no run".
+/// Sent at login and after every run change.
+///
+/// An empty run is the client's "no run".
 pub(crate) fn notify_data(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -44,11 +46,12 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     notify_detail(world, player);
 }
 
-/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender; gated as 28867.
+/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender, gated as 28867.
 pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Ok(row) = page_season(world, player) else {
         return;
     };
@@ -58,10 +61,11 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
         combat_detail: Some(schedule_detail(&row, zone)),
         ..RoleCombatScheduleDetailNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official opens a run with an `INIT` coin whose amount is server data; a run starts at 0.
+/// A run starts at 0: the opening `INIT` coin amount is server data.
 fn notify_init_coin(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -84,7 +88,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// 26752: 28867 opens the enter page for a run in state `NONE`; the request's bool is unread.
+/// 26752: 28867 opens the enter page for a run in state `NONE`, ignoring the request's bool.
 pub(crate) fn on_open_page(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -113,6 +117,7 @@ fn open_page(
 ) -> Result<(RoleCombatData, RoleCombatScheduleDetail), Retcode> {
     let row = page_season(world, player)?;
     let zone = world.resource::<DailyRules>().timezone;
+
     Ok((data(world, player), schedule_detail(&row, zone)))
 }
 
@@ -188,7 +193,9 @@ pub(crate) fn on_trial_avatar_preview(
     }
 }
 
-/// 21938: Supporting Cast's lock holds the page like 29957's; 3785 opens the support page.
+/// 21938: Supporting Cast's lock holds the page like 29957's.
+///
+/// 3785 opens the support page.
 pub(crate) fn on_get_rent_count(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -198,7 +205,6 @@ pub(crate) fn on_get_rent_count(
         Ok(_) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
-
     RoleCombatGetRentCountRsp {
         retcode: retcode.0,
         ..RoleCombatGetRentCountRsp::default()
@@ -230,7 +236,9 @@ pub(crate) fn on_select_avatar(
     }
 }
 
-/// 24372: the act's team, checked against the cast; 1375 releases the client's team page.
+/// 24372: the act's team, checked against the cast.
+///
+/// 1375 releases the client's team page.
 pub(crate) fn on_set_fight_team(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -258,7 +266,6 @@ pub(crate) fn on_start_fight(
         "{} cannot start an act: no dungeon seam is registered",
         ctx.uid
     );
-
     RoleCombatStartFightRsp {
         retcode: Retcode::FAIL.0,
         ..RoleCombatStartFightRsp::default()
@@ -277,7 +284,7 @@ pub(crate) fn on_quit_stage(
     }
 }
 
-/// The console's `rolecombat reset`: drops the run and sends 312; false without one.
+/// The console's `rolecombat reset`: drops the run and sends 312, false when there is no run.
 pub fn reset_run(world: &mut World, player: Entity) -> bool {
     if run(world, player).is_none() {
         return false;
@@ -289,7 +296,7 @@ pub fn reset_run(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// For the game's seam on entering the lounge, where official drops a finished run, then sends 163.
+/// For the game's seam on entering the lounge: drops a finished run, then sends 163.
 pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
     if !run(world, player).is_some_and(Run::is_finished) {
         return false;
@@ -297,6 +304,7 @@ pub fn clear_finished_run(world: &mut World, player: Entity) -> bool {
 
     reset_run(world, player);
     notify_detail(world, player);
+
     true
 }
 
@@ -314,6 +322,7 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
         retcode: Retcode::FAIL.0,
         ..RoleCombatSurrenderRsp::default()
     });
+
     send(world, Recipient::Player(uid), rsp);
 
     if ended {
@@ -336,7 +345,9 @@ fn run_summary(world: &World, run: &Run) -> RoleCombatSurrenderRsp {
     }
 }
 
-/// Moves the run's coin; a real change goes out as 7853 and 312, never as prop 10053 (item 206).
+/// Moves the run's coin.
+///
+/// A real change goes out as 7853 and 312, never as prop 10053 (item 206).
 pub(crate) fn change_coin(
     world: &mut World,
     player: Entity,
@@ -346,13 +357,16 @@ pub(crate) fn change_coin(
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return Err(Retcode::FAIL);
     };
+
     // Marked only once the coin moves, so a no-op skips the save part.
     let Some(run) = role_combat.bypass_change_detection().run.as_mut() else {
         return Err(Retcode::FAIL);
     };
+
     let Some(coin) = run.change_coin(delta)? else {
         return Ok(());
     };
+
     role_combat.set_changed();
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -373,7 +387,6 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
     let Some(run) = run(world, player) else {
         return Err(Retcode::FAIL);
     };
-
     check_fight_team(run, team, &|trial| lent_avatar(world, trial))
 }
 
@@ -388,6 +401,7 @@ fn keep_team(world: &mut World, player: Entity, team: Vec<AvatarId>) {
 pub(crate) fn lent_avatar(world: &World, trial: TrialAvatarId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().trials.get(trial.0)?;
+
     Some(row.avatar_id())
 }
 
@@ -399,6 +413,7 @@ fn start_run(
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if run(world, player).is_some_and(|run| !run.is_finished()) {
         return Err(Retcode::FAIL);
     }
@@ -408,9 +423,11 @@ fn start_run(
     let Some(row) = current_row(world) else {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     };
+
     if !row.difficulty_ids.contains(&req.difficulty_id) {
         return Err(Retcode::FAIL);
     }
+
     let Some(config) = tables.avatar_configs.get(row.avatar_config_id) else {
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
@@ -426,6 +443,7 @@ fn start_run(
     world
         .entity_mut(player)
         .insert(RoleCombat { run: Some(run) });
+
     Ok(())
 }
 
@@ -433,6 +451,7 @@ pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
     let data = &world.resource::<GameData>().0;
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
+
     current_schedule(data.role_combat().schedules.iter(), rules.timezone, now).cloned()
 }
 
@@ -455,8 +474,10 @@ fn data(world: &World, player: Entity) -> RoleCombatData {
             .and_then(|avatar| world.get::<ObjectGuid>(avatar))
             .map(|guid| guid.0)
     };
+
     let acts = &world.resource::<GameData>().0.role_combat().acts;
     let cur_level = cur_level(acts, run);
+
     RoleCombatData {
         level_id: cur_level.as_ref().map_or(0, |cur| cur.level_id),
         coin: run.coin,
@@ -487,6 +508,7 @@ fn cast_avatar(world: &World, player: Entity, source: CastSource) -> RoleCombatA
         CastSource::Trial(trial) => {
             let data = &world.resource::<GameData>().0;
             let row = data.avatar().trials.get(trial.0);
+
             RoleCombatAvatar {
                 avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
                 avatar_level: row.map_or(0, |row| row.level()),
@@ -589,6 +611,7 @@ mod tests {
             avatar_id: GUEST_AVATAR.0,
             ..RoleCombatAvatar::default()
         };
+
         assert_eq!(data.avatar_list[1], guest);
         assert_eq!(data.avatar_list[0].avatar_id, FURINA.0);
         assert_eq!(
@@ -773,6 +796,7 @@ mod tests {
             end_time: u32::try_from(end.as_secs()).unwrap(),
             ..RoleCombatScheduleDetail::default()
         };
+
         assert_eq!(rsp.combat_detail, Some(detail));
     }
 
@@ -907,6 +931,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.select(cast_pick(DIFFICULTY, furina_and_the_guest()));
         harness.sent();
+
         harness
     }
 
@@ -1002,8 +1027,10 @@ mod tests {
             harness.fight_in(dungeon);
             crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -1055,6 +1082,7 @@ mod tests {
             ..RoleCombatSetFightTeamReq::default()
         };
         let rsp: RoleCombatSetFightTeamRsp = harness.request(req);
+
         rsp.retcode
     }
 
@@ -1254,6 +1282,7 @@ mod tests {
             let rsp = RoleCombatSurrenderRsp::try_from(sent[0].clone()).ok();
             assert_eq!(rsp.map(|rsp| rsp.retcode), Some(Retcode::FAIL.0));
         }
+
         assert_eq!(
             run(&finished).map(|run| run.state),
             Some(RunState::AllFinish)

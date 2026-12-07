@@ -1,4 +1,4 @@
-//! Official `MirrorAvatar`s as state on the real avatars: the run's HP and energy, and their own.
+//! Mirror avatars as state on the real avatars: the run's HP and energy, and their own.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use open_shen_types::Guid;
 
 use crate::progress::TowerProgress;
 
-/// Official `resetMirrorAvatarCurProp` revives at or above this HP and kills below it.
+/// Revives at or above this HP and kills below it.
 const HP_LEFT: f32 = 0.01;
 
 /// HP and energy as fractions of their max; a dead avatar holds HP 0.
@@ -18,13 +18,14 @@ pub struct AvatarState {
 }
 
 impl AvatarState {
-    /// Official `MirrorAvatar::initByAvatar`: alive with full HP and energy.
+    /// Alive with full HP and energy.
     pub const FULL: Self = Self { hp: 1.0, energy: 1.0 };
 
     /// `energy` is the current and max energy, `None` for an avatar without any.
     pub fn read(cur_hp: f32, max_hp: f32, alive: bool, energy: Option<(f32, f32)>) -> Self {
         let hp = if alive { ratio(cur_hp, max_hp) } else { 0.0 };
         let energy = energy.map_or(1.0, |(cur, max)| ratio(cur, max));
+
         Self { hp, energy }
     }
 
@@ -42,7 +43,9 @@ impl AvatarState {
 pub struct OverworldAvatars(pub BTreeMap<Guid, AvatarState>);
 
 impl OverworldAvatars {
-    /// An avatar's first values count; a later entry would read the run's values off it.
+    /// An avatar's first values count.
+    ///
+    /// A later entry would read the run's values off it.
     pub fn keep(&mut self, read: BTreeMap<Guid, AvatarState>) {
         for (guid, state) in read {
             self.0.entry(guid).or_insert(state);
@@ -54,7 +57,7 @@ impl OverworldAvatars {
     }
 }
 
-/// Official `resetCurLevelMirrorAvatarBeforeEnterLevel`: each team avatar, full unless carried.
+/// Each team avatar, full unless carried.
 pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)> {
     let team = run.teams.iter().flatten();
     team.map(|guid| {

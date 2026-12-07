@@ -1,4 +1,4 @@
-//! Combine and conversion at the alchemy table, as official `PlayerCombineComp`.
+//! Combine and conversion at the alchemy table.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     ActionReasonType, CombineDataNotify, CombineFormulaDataNotify, CombineReq, CombineRsp,
     MarkNewType, Retcode,
 };
-use open_shen_resources::{CombineRow, CombineUnlockMethod, RecipeType};
+use open_shen_resources::{CombineRow, CombineUnlockMethod, RecipeType, ResourcePack};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, QuestId};
 use tracing::warn;
 
@@ -21,13 +21,13 @@ use crate::{roll, unlock};
 
 pub const OPEN_STATE: OpenStateId = OpenStateId(30);
 const MORA: ItemId = ItemId(202);
-/// Official adds `FLT_EPSILON` before truncating the returned share.
+/// `FLT_EPSILON` is added before truncating the returned share.
 const RETURN_EPSILON: f32 = 1.192_092_9e-7;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnlockedCombines(pub BTreeSet<u32>);
 
-/// Official `isUnlockCombineByQuest`'s step reads; the quest glue installs them, else none open.
+/// The quest glue installs them, else none open.
 #[derive(Resource, Clone, Copy)]
 pub struct CombineQuestReads {
     pub started: fn(&World, Entity, QuestId) -> bool,
@@ -51,11 +51,12 @@ pub fn is_unlocked(world: &World, player: Entity, row: &CombineRow) -> bool {
         || unlocked_by_quest(world, player, row)
 }
 
-/// Official `isUnlockByMethod` for `QUEST`: open from its start step until its end step.
+/// A `QUEST` combine is open from its start step until its end step.
 fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
     let Some((start, end)) = quest_steps(row) else {
         return false;
     };
+
     let Some(reads) = world.get_resource::<CombineQuestReads>() else {
         return false;
     };
@@ -63,11 +64,14 @@ fn unlocked_by_quest(world: &World, player: Entity, row: &CombineRow) -> bool {
     (reads.started)(world, player, start) && !(reads.ended)(world, player, end)
 }
 
-/// A `QUEST` row's start and end steps; official reads exactly these two params.
+/// A `QUEST` row's start and end steps.
+///
+/// Those are the only two params read.
 fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
     if row.unlock_method != Some(CombineUnlockMethod::Quest) {
         return None;
     }
+
     let [start, end] = row.unlock_param.as_slice() else {
         return None;
     };
@@ -78,7 +82,7 @@ fn quest_steps(row: &CombineRow) -> Option<(QuestId, QuestId)> {
     ))
 }
 
-/// Official `unlockCombineByQuest`: rows opened by `quest` are sent unlocked and new.
+/// Rows opened by `quest` are sent unlocked and new.
 pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
     let data = world.resource::<GameData>().0.clone();
     let opened = data
@@ -98,12 +102,12 @@ pub fn on_quest_accepted(world: &mut World, player: Entity, quest: QuestId) {
     }
 }
 
-/// Official `lockCombineByQuest`: rows closed by `quest` are sent locked.
+/// Rows closed by `quest` are sent locked.
 pub fn on_quest_ended(world: &mut World, player: Entity, quest: QuestId) {
     lock_closed_by(world, player, |_, end| end == quest);
 }
 
-/// Official `lockCombineByParentQuest`: rows whose end step `in_parent` holds are sent locked.
+/// Rows whose end step `in_parent` holds are sent locked.
 pub fn on_parent_quest_ended(
     world: &mut World,
     player: Entity,
@@ -132,109 +136,48 @@ fn lock_closed_by(world: &mut World, player: Entity, closes: impl Fn(&World, Que
     }
 }
 
-/// Official `onCombineReq`, check order and retcodes included.
+/// Checks run in a fixed order, each with its own retcode.
 pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Combined, Retcode> {
-    if !basic::is_open(world, player, OPEN_STATE) {
-        return Err(Retcode::OPEN_STATE_NOT_OPEN);
-    }
-    let count = req.combine_count;
-    if count == 0 {
-        return Err(Retcode::FAIL);
-    }
-    let Some(chosen) = avatar::by_guid(world, player, Guid(req.avatar_guid)) else {
-        return Err(Retcode::CAN_NOT_FIND_AVATAR);
-    };
     let data = world.resource::<GameData>().0.clone();
-    let Some(row) = data.craft().combines.get(req.combine_id) else {
-        return Err(Retcode::NOT_FOUND_CONFIG);
-    };
-    if basic::level(world, player) < row.player_level {
-        return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
-    }
-    if !is_unlocked(world, player, row) {
-        return Err(Retcode::COMBINE_IS_LOCKED);
-    }
+    let (chosen, row) = check_request(world, player, req, &data)?;
+    let count = req.combine_count;
 
+    // Step 1: Work out the unit amounts, then the life effects and the drop.
     let mut unit_cost = BTreeMap::new();
     for line in &row.material_items {
         roll::add(&mut unit_cost, line.item, line.count);
     }
+
     let mut unit_result = BTreeMap::new();
     if row.result_item_id.0 != 0 {
         roll::add(&mut unit_result, row.result_item_id, row.result_item_count);
     }
 
-    let mut extra = BTreeMap::new();
-    let mut returned = BTreeMap::new();
-    for (_, effect) in crate::life::effects_of(world, chosen) {
-        let rng = world.resource_mut::<WorldRng>().into_inner();
-        match effect {
-            LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
-                if combine_types.contains(&row.combine_type) =>
-            {
-                let hits = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
-                for (&item, &unit) in &unit_result {
-                    let per_hit = (unit as f32 * ratio).max(1.0);
-                    roll::add(&mut extra, item, (hits as f32 * per_hit) as u32);
-                }
-            }
-            LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
-                if combine_types.contains(&row.combine_type) =>
-            {
-                let batch = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
-                let Some(back) = return_share(&unit_cost, batch, ratio, rng) else {
-                    warn!("combine return ratio {ratio} is outside 0..=1");
-                    return Err(Retcode::FAIL);
-                };
-                for (item, back) in back {
-                    roll::add(&mut returned, item, back);
-                }
-            }
-            _ => {}
-        }
-    }
+    let LifeBonus { extra, returned } =
+        life_bonus(world, chosen, row, count, &unit_cost, &unit_result)?;
+    let random = roll_drop_lines(world, player, row, count)?;
 
-    let mut random = BTreeMap::new();
-    if row.drop_id.0 != 0 {
-        let level = basic::level(world, player);
-        let limit = ItemLimitType::NONE;
-        let dropped =
-            item::roll_drop(world, player, row.drop_id, count, level, limit).map_err(|error| {
-                warn!("combine {} drop not rolled: {error}", row.combine_id);
-                Retcode::FAIL
-            })?;
-        for line in dropped {
-            roll::add(&mut random, line.item, line.count);
-        }
-    }
-
-    let mut cost = Vec::new();
-    for (&item, &unit) in &unit_cost {
-        let total = unit.saturating_mul(count);
-        let back = returned.get(&item).copied().unwrap_or(0);
-        if total > back {
-            cost.push(ItemCount { item, count: total - back });
-        }
-    }
-    let scoin = row.scoin_cost.saturating_mul(count);
-    if scoin > 0 {
-        cost.push(ItemCount { item: MORA, count: scoin });
-    }
+    // Step 2: Price the combine and check it.
+    let cost = price(row, count, &unit_cost, &returned);
     let reason = match row.recipe_type {
         RecipeType::Convert => ActionReasonType::CONVERT,
         _ => ActionReasonType::COMBINE,
     };
+
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
 
+    // Step 3: Pay, grant and report.
     let mut granted = BTreeMap::new();
     for (&item, &unit) in &unit_result {
         roll::add(&mut granted, item, unit.saturating_mul(count));
     }
+
     for map in [&random, &extra] {
         for (&item, &count) in map {
             roll::add(&mut granted, item, count);
         }
     }
+
     let granted = roll::lines(&granted);
     item::check_grant(world, player, &granted, ActionReason::new(reason))?;
     item::pay(world, paid);
@@ -252,7 +195,135 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
     })
 }
 
-/// Official `randomExtraItemsForLifeEffectTalent`; leftover units go by remainder weight.
+fn check_request<'a>(
+    world: &World,
+    player: Entity,
+    req: &CombineReq,
+    data: &'a ResourcePack,
+) -> Result<(Entity, &'a CombineRow), Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    if req.combine_count == 0 {
+        return Err(Retcode::FAIL);
+    }
+
+    let Some(chosen) = avatar::by_guid(world, player, Guid(req.avatar_guid)) else {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    };
+
+    let Some(row) = data.craft().combines.get(req.combine_id) else {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    };
+
+    if basic::level(world, player) < row.player_level {
+        return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
+    }
+
+    if !is_unlocked(world, player, row) {
+        return Err(Retcode::COMBINE_IS_LOCKED);
+    }
+
+    Ok((chosen, row))
+}
+
+fn roll_drop_lines(
+    world: &mut World,
+    player: Entity,
+    row: &CombineRow,
+    count: u32,
+) -> Result<BTreeMap<ItemId, u32>, Retcode> {
+    let mut random = BTreeMap::new();
+    if row.drop_id.0 == 0 {
+        return Ok(random);
+    }
+
+    let level = basic::level(world, player);
+    let limit = ItemLimitType::NONE;
+    let dropped =
+        item::roll_drop(world, player, row.drop_id, count, level, limit).map_err(|error| {
+            warn!("combine {} drop not rolled: {error}", row.combine_id);
+            Retcode::FAIL
+        })?;
+    for line in dropped {
+        roll::add(&mut random, line.item, line.count);
+    }
+
+    Ok(random)
+}
+
+fn price(
+    row: &CombineRow,
+    count: u32,
+    unit_cost: &BTreeMap<ItemId, u32>,
+    returned: &BTreeMap<ItemId, u32>,
+) -> Vec<ItemCount> {
+    let mut cost = Vec::new();
+    for (&item, &unit) in unit_cost {
+        let total = unit.saturating_mul(count);
+        let back = returned.get(&item).copied().unwrap_or(0);
+        if total > back {
+            cost.push(ItemCount { item, count: total - back });
+        }
+    }
+
+    let scoin = row.scoin_cost.saturating_mul(count);
+    if scoin > 0 {
+        cost.push(ItemCount { item: MORA, count: scoin });
+    }
+
+    cost
+}
+
+/// The extra output and returned materials the avatar's life effects add to a combine.
+struct LifeBonus {
+    extra: BTreeMap<ItemId, u32>,
+    returned: BTreeMap<ItemId, u32>,
+}
+
+fn life_bonus(
+    world: &mut World,
+    chosen: Entity,
+    row: &CombineRow,
+    count: u32,
+    unit_cost: &BTreeMap<ItemId, u32>,
+    unit_result: &BTreeMap<ItemId, u32>,
+) -> Result<LifeBonus, Retcode> {
+    let mut extra = BTreeMap::new();
+    let mut returned = BTreeMap::new();
+    for (_, effect) in crate::life::effects_of(world, chosen) {
+        let rng = world.resource_mut::<WorldRng>().into_inner();
+        match effect {
+            LifeEffect::CombineMultiplyOutput { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
+                let hits = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
+                for (&item, &unit) in unit_result {
+                    let per_hit = (unit as f32 * ratio).max(1.0);
+                    roll::add(&mut extra, item, (hits as f32 * per_hit) as u32);
+                }
+            }
+            LifeEffect::CombineReturnMaterial { probability_per_10000, combine_types, ratio }
+                if combine_types.contains(&row.combine_type) =>
+            {
+                let batch = roll::binomial(rng, count, f64::from(probability_per_10000) / 10000.0);
+                let Some(back) = return_share(unit_cost, batch, ratio, rng) else {
+                    warn!("combine return ratio {ratio} is outside 0..=1");
+                    return Err(Retcode::FAIL);
+                };
+                for (item, back) in back {
+                    roll::add(&mut returned, item, back);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Ok(LifeBonus { extra, returned })
+}
+
+/// Leftover units go by remainder weight.
 pub fn return_share(
     cost: &BTreeMap<ItemId, u32>,
     batch: u32,
@@ -262,12 +333,14 @@ pub fn return_share(
     if !(0.0..=1.0).contains(&ratio) {
         return None;
     }
+
     let total: u32 = cost
         .values()
         .fold(0, |sum, count| sum.saturating_add(*count));
     if total == 0 || batch == 0 {
         return Some(BTreeMap::new());
     }
+
     let share = ratio * total as f32 + RETURN_EPSILON;
     let to_return = if share >= 1.0 {
         (share as u32).saturating_mul(batch)
@@ -285,11 +358,13 @@ pub fn return_share(
         weights.push((item, (scaled % u64::from(total)) as u32));
         given += u64::from(whole);
     }
+
     for _ in 0..cost.len() {
         let total_weight: u32 = weights.iter().map(|(_, weight)| weight).sum();
         if given >= u64::from(to_return) || total_weight == 0 {
             break;
         }
+
         let mut pick = rng.range(1..=total_weight);
         for (item, weight) in &mut weights {
             if pick <= *weight {
@@ -298,18 +373,22 @@ pub fn return_share(
                 given += 1;
                 break;
             }
+
             pick -= *weight;
         }
     }
+
     back.retain(|_, count| *count > 0);
+
     Some(back)
 }
 
-/// Official `notifyAllData`: every combine `isUnlocked` passes.
+/// Every combine `isUnlocked` passes.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let combine_id_list = data
         .craft()
@@ -406,6 +485,7 @@ mod tests {
         open_state::set(&mut harness.world, harness.player, OPEN_STATE_COMBINE, 1);
         harness.give(RICE, 100);
         harness.give(MORA, 1000);
+
         harness
     }
 
@@ -424,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_count_and_an_unknown_avatar_are_refused_in_official_order() {
+    fn a_zero_count_and_an_unknown_avatar_are_refused_in_check_order() {
         let mut harness = ready();
         let zero = req(&harness, 42, 0, COOK);
         let stranger = CombineReq { avatar_guid: 1, ..req(&harness, 42, 1, COOK) };
@@ -576,6 +656,7 @@ mod tests {
         let listed = |harness: &mut Harness| {
             notify_all(&mut harness.world, harness.player);
             let [notify] = harness.sent_of::<CombineDataNotify>().try_into().unwrap();
+
             notify.combine_id_list.contains(&QUEST_COMBINE)
         };
 
@@ -609,11 +690,13 @@ mod tests {
             is_locked: false,
             ..CombineFormulaDataNotify::default()
         };
+
         let mark = MarkNewNotify {
             id_list: vec![QUEST_COMBINE],
             mark_new_type: MarkNewType::COMBINE.0 as u32,
             ..MarkNewNotify::default()
         };
+
         assert_eq!(formulas, [formula]);
         assert_eq!(marks, [mark]);
     }
@@ -640,10 +723,12 @@ mod tests {
         on_parent_quest_ended(&mut harness.world, harness.player, |_, step| {
             step == QUEST_START
         });
+
         let start_only = harness.sent_of::<CombineFormulaDataNotify>();
         on_parent_quest_ended(&mut harness.world, harness.player, |_, step| {
             step == QUEST_START || step == QUEST_END
         });
+
         let with_end = harness.sent_of::<CombineFormulaDataNotify>();
 
         let formula = CombineFormulaDataNotify {
@@ -651,6 +736,7 @@ mod tests {
             is_locked: true,
             ..CombineFormulaDataNotify::default()
         };
+
         assert!(start_only.is_empty());
         assert_eq!(with_end, [formula]);
     }

@@ -1,4 +1,4 @@
-//! Official `fillDungeonEntryInfo`: what an entrance panel shows of each dungeon.
+//! What an entrance panel shows of each dungeon.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::DungeonEntryInfo;
@@ -8,7 +8,9 @@ use open_shen_types::DungeonId;
 use super::DungeonRecords;
 use super::weekly_boss::{WeeklyBossRules, discount_info, next_week_start};
 
-/// One entry per dungeon, in order; 7.2 has no `left_times`, start, end or boss chest fields.
+/// One entry per dungeon, in order.
+///
+/// 7.2 has no `left_times`, start, end or boss chest fields.
 pub fn entry_info(
     world: &World,
     player: Entity,
@@ -50,13 +52,14 @@ fn fill(
     entry
 }
 
-/// Official reads the serial of `DUNGEON_BOSS` rows only.
+/// Only the serial of `DUNGEON_BOSS` rows is read.
 fn boss_serial(data: &ResourcePack, dungeon: DungeonId) -> Option<&DungeonSerialRow> {
     let tables = data.dungeon();
     let row = tables.dungeons.get(dungeon)?;
     if row.dungeon_type != DungeonRow::BOSS {
         return None;
     }
+
     tables.serials.get(row.serial_id)
 }
 
@@ -100,6 +103,7 @@ mod tests {
             serials: Table::from_rows("serials", serials).unwrap(),
             ..DungeonTables::default()
         });
+
         Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true)
     }
 
@@ -156,6 +160,7 @@ mod tests {
             original_resin_cost: 60,
             ..WeeklyBossResinDiscountInfo::default()
         };
+
         assert_eq!(entries[0].weekly_boss_resin_discount_info, Some(discount));
         assert_eq!(entries[0].next_refresh_time, MONDAY_RESET_SECS);
     }

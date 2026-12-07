@@ -1,4 +1,4 @@
-//! A tower level's settle, official `onDungeonSettle`: records, first pass reward, the end notify.
+//! A tower level's settle: records, first pass reward, the end notify.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +17,6 @@ use crate::record::{self, FightStatistic, TowerRecords};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward, watchers};
 
-/// Official `TowerLevelEndNotify_ContinueStateType`.
 const CONTINUE_NONE: u32 = 0;
 const CONTINUE_NEXT_LEVEL: u32 = 1;
 const CONTINUE_NEXT_FLOOR: u32 = 2;
@@ -29,7 +28,7 @@ pub enum LevelOutcome {
     Cancel,
 }
 
-/// What 032 hands over from 050's `DungeonSettled` and `tower::outcome`.
+/// What the seam hands over from the dungeon's `DungeonSettled` and `tower::outcome`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TowerSettle {
     pub attempt: u32,
@@ -38,14 +37,14 @@ pub struct TowerSettle {
     pub stars: StarMask,
     /// The team's values at settle; a pass carries them into the next level.
     pub avatars: BTreeMap<Guid, AvatarState>,
-    /// 050's hurt mark: an avatar of the player took a damaging hit in the level.
+    /// The dungeon's hurt mark: an avatar of the player took a damaging hit in the level.
     pub hurt: bool,
     pub hurt_gadgets: BTreeSet<GadgetId>,
     /// The level's own sums, reveals empty.
     pub fight: FightStatistic,
 }
 
-/// Official `onDungeonSettle`; the notify goes in `DungeonSettleNotify.tower_level_end_notify`.
+/// The notify goes in `DungeonSettleNotify.tower_level_end_notify`.
 pub fn on_dungeon_settled(
     world: &mut World,
     player: Entity,
@@ -54,11 +53,13 @@ pub fn on_dungeon_settled(
     let Some(mut run) = world.get::<TowerProgress>(player).cloned() else {
         return TowerLevelEndNotify::default();
     };
+
     if run.attempt != settle.attempt || run.state != RunState::InLevel {
         return TowerLevelEndNotify::default();
     }
+
     run.state = RunState::TeamsChosen;
-    // A fail's notify is the default one; official checks the rollover before the outcome.
+    // A fail's notify is the default one; the rollover is checked before the outcome.
     let passed = settle.outcome == LevelOutcome::Success && !run.reset_pending;
     let notify = if passed {
         pass_level(world, player, run, settle)
@@ -68,6 +69,7 @@ pub fn on_dungeon_settled(
     };
 
     record::refresh_and_notify(world, player);
+
     notify
 }
 
@@ -81,7 +83,7 @@ struct Passed<'a> {
     level_row: &'a TowerLevelRow,
 }
 
-/// Official `updateTowerFloorRecordOnFinishLevel` and `composeSettleInfoOnFinishLevel`.
+/// Updates the floor record, then composes the settle info.
 fn pass_level(
     world: &mut World,
     player: Entity,
@@ -95,8 +97,11 @@ fn pass_level(
     let Some(passed) = Passed::of(data.tower(), sched, entrance, &run) else {
         warn!("tower floor {:?} lost its rows during the level", run.floor);
         world.entity_mut(player).insert(run);
+
         return TowerLevelEndNotify::default();
     };
+
+    // Step 1: Record the level result.
     let level_index = run.level_index;
     let open = basic::is_open(world, player, OPEN_STATE);
 
@@ -116,8 +121,10 @@ fn pass_level(
             .add_level(&team_avatars(world, player, &run.teams));
         records.fight.merge(&settle.fight);
     }
+
     passed.update_summary(&mut records, level_index);
 
+    // Step 2: Advance the run.
     let levels = schedule::level_count(passed.tables, passed.floor_row.level_group_id);
     let finished = level_index >= levels;
     if finished {
@@ -126,6 +133,8 @@ fn pass_level(
         progress::next_level(passed.tables, &mut run);
         run.mirror = settle.avatars.clone();
     }
+
+    // Step 3: Store, notify and report.
     world.entity_mut(player).insert((records, run));
     handlers::notify_cur_level(world, player);
     let floors: Vec<_> = [Some(passed.floor), next].into_iter().flatten().collect();
@@ -133,17 +142,20 @@ fn pass_level(
     watchers::report_stars(world, player, new_stars);
     watchers::report_unhurt(world, player, passed.floor_index(), level_index, settle);
 
+    // Step 4: Grant the first pass reward.
     let reward_item_list = if first_pass {
         grant_first_pass(world, player, &passed)
     } else {
         Vec::new()
     };
+
     watchers::report_finish(world, player, passed.floor_index(), level_index);
     let (continue_state, next_floor_id) = match (finished, next) {
         (false, _) => (CONTINUE_NEXT_LEVEL, 0),
         (true, Some(next)) => (CONTINUE_NEXT_FLOOR, next.0),
         (true, None) => (CONTINUE_NONE, 0),
     };
+
     TowerLevelEndNotify {
         reward_item_list,
         finished_star_cond_list: settle.stars.conds(),
@@ -164,6 +176,7 @@ impl<'a> Passed<'a> {
         let floor = run.floor?;
         let floor_row = tables.floors.get(floor.0)?;
         let level_row = schedule::level_row(tables, floor_row.level_group_id, run.level_index)?;
+
         Some(Self {
             tables,
             sched,
@@ -178,7 +191,7 @@ impl<'a> Passed<'a> {
         schedule::lineup(&self.entrance, self.sched.as_ref())
     }
 
-    /// 1 to 12, entrance floors first, as official events name a floor.
+    /// 1 to 12, entrance floors first.
     fn floor_index(&self) -> u32 {
         schedule::floor_index(&self.lineup(), self.floor).unwrap_or(0)
     }
@@ -187,7 +200,7 @@ impl<'a> Passed<'a> {
         !self.entrance.contains(&self.floor)
     }
 
-    /// The floor after this one gets a record once it may be entered; `Some` while it has one.
+    /// The floor after this one gets a record once it may be entered, `Some` while it has one.
     fn open_next_floor(&self, records: &mut TowerRecords, open: bool) -> Option<TowerFloorId> {
         let lineup = self.lineup();
         let index = schedule::floor_index(&lineup, self.floor)?;
@@ -204,6 +217,7 @@ impl<'a> Passed<'a> {
         if enterable.is_ok() {
             records.floors.entry(next).or_default();
         }
+
         records.floors.contains_key(&next).then_some(next)
     }
 
@@ -211,6 +225,7 @@ impl<'a> Passed<'a> {
         let Some(sched) = &self.sched else {
             return;
         };
+
         let floor_index = self.floor_index();
         let total_stars = records
             .floors
@@ -224,6 +239,7 @@ impl<'a> Passed<'a> {
             summary.best_floor_index = floor_index;
             summary.best_level_index = level_index;
         }
+
         summary.total_stars = total_stars;
         if self.is_past_entrance() {
             records.fight.summarize(&mut summary.combat);
@@ -231,7 +247,7 @@ impl<'a> Passed<'a> {
     }
 }
 
-/// Every chosen team's avatars, as official counts each tower team's mirror avatars.
+/// Every chosen team's avatars, counted as each tower team's mirror avatars.
 fn team_avatars(world: &World, player: Entity, teams: &[Vec<Guid>]) -> Vec<AvatarId> {
     teams
         .iter()
@@ -242,11 +258,12 @@ fn team_avatars(world: &World, player: Entity, teams: &[Vec<Guid>]) -> Vec<Avata
         .collect()
 }
 
-/// Official `grantRewardOrSendMail` with `TOWER_FIRST_PASS_REWARD`: a full bag mails them.
+/// A full bag mails the `TOWER_FIRST_PASS_REWARD` items.
 fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<ItemParam> {
     let Some(sched) = &passed.sched else {
         return Vec::new();
     };
+
     let reward_id =
         reward::chamber_reward(passed.tables, sched.row, passed.floor_row, passed.level_row);
     let Some(reward_id) = reward_id else {
@@ -263,8 +280,9 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
         return Vec::new();
     }
 
-    // Official lists the reward's items even when the item limit refused the grant.
+    // The reward's items are listed even when the item limit refused the grant.
     let data = world.resource::<GameData>().0.clone();
+
     formula::reward::items(&data, reward_id)
         .unwrap_or_default()
         .into_iter()
@@ -306,7 +324,7 @@ mod tests {
             .unwrap()
     }
 
-    /// Teams on `floor`, then into its current level; returns the attempt.
+    /// Teams on `floor`, then into its current level, returning the attempt.
     fn in_level(harness: &mut Harness, floor: u32) -> u32 {
         harness.choose_teams(floor);
         enter(harness)
@@ -316,6 +334,7 @@ mod tests {
         enter_level(&mut harness.world, harness.player, 0).unwrap();
         harness.settle();
         harness.sent();
+
         run(harness).attempt
     }
 
@@ -342,6 +361,7 @@ mod tests {
         let player = harness.player;
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
         harness.settle();
+
         notify
     }
 
@@ -363,11 +383,14 @@ mod tests {
         harness.settle();
     }
 
-    /// Enters the run's level; the attempt and the start values 032 puts on the avatars.
+    /// Enters the run's level.
+    ///
+    /// The attempt and the start values the seam puts on the avatars.
     fn enter_with_values(harness: &mut Harness) -> (u32, Vec<(Guid, AvatarState)>) {
         let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
         harness.settle();
         harness.sent();
+
         (entered.attempt, entered.avatars)
     }
 
@@ -508,6 +531,7 @@ mod tests {
             levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
             star_reward_progress: 0,
         };
+
         let mut records = harness
             .world
             .get_mut::<TowerRecords>(harness.player)
@@ -633,6 +657,7 @@ mod tests {
             .filter_map(|packet| {
                 let run = TowerCurLevelRecordChangeNotify::try_from(packet.clone()).is_ok();
                 let floors = TowerFloorRecordChangeNotify::try_from(packet).is_ok();
+
                 (run || floors).then_some(if run { "run" } else { "floors" })
             })
             .collect();
@@ -755,14 +780,17 @@ mod tests {
                 progress: 5,
             };
             open_shen_player_watcher::add(&mut harness.world, player, id, &config);
+
             id
         });
+
         let cur = |harness: &Harness| {
             watchers.map(|id| {
                 let progress = open_shen_player_watcher::progress(&harness.world, player, id);
                 progress.unwrap().cur
             })
         };
+
         let attempt = in_level(&mut harness, FLOOR_1);
         let unhurt = passed(attempt, LevelOutcome::Success);
         on_dungeon_settled(&mut harness.world, player, &unhurt);
@@ -802,14 +830,17 @@ mod tests {
                 progress: 72,
             };
             open_shen_player_watcher::add(&mut harness.world, player, id, &config);
+
             id
         });
+
         let cur = |harness: &Harness| {
             watchers.map(|id| {
                 let progress = open_shen_player_watcher::progress(&harness.world, player, id);
                 progress.unwrap().cur
             })
         };
+
         let attempt = in_level(&mut harness, FLOOR_1);
         settle(&mut harness, attempt, LevelOutcome::Success, 0b101);
         assert_eq!(cur(&harness), [2, 2, 1]);

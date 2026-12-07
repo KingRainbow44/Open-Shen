@@ -1,4 +1,4 @@
-//! Open-world tree hitting, official `PlayerSceneComp::hitTree`: which hits drop wood.
+//! Open-world tree hitting: which hits drop wood.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use open_shen_types::{UnixMillis, Vec3};
 const DROP_PARAM: &str = "CONST_VALUE_HIT_TREE_DROP_PARAM";
 const DROP_PROB: &str = "CONST_VALUE_HIT_TREE_DROP_PROB";
 
-/// Runtime only, as official keeps `hit_tree_pos_vec_` and `last_hit_tree_drop_ms_` unsaved.
+/// Runtime only: the hit positions and the last drop time stay unsaved.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct HitTrees {
     pub last_drop: UnixMillis,
@@ -24,7 +24,7 @@ pub struct HitTree {
     pub drops: u32,
 }
 
-/// Saved: official `obtained_wood_type_set_`, the tree types that ever dropped wood.
+/// Saved: the tree types that ever dropped wood.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ObtainedWoodTypes(pub BTreeSet<u32>);
 
@@ -39,7 +39,7 @@ pub struct HitTreeRules {
 }
 
 impl HitTreeRules {
-    /// `None` without both const rows, as official logs and stops.
+    /// `None` without both const rows, logged.
     pub fn of(world: &World) -> Option<Self> {
         let data = world.resource::<GameData>().0.clone();
         let consts = &data.item().const_values;
@@ -60,7 +60,7 @@ impl HitTreeRules {
     }
 }
 
-/// `CONST_VALUE_HIT_TREE_DROP_PARAM` slots 0 and 2, what official's quick hit tree reads.
+/// `CONST_VALUE_HIT_TREE_DROP_PARAM` slots 0 and 2, what the quick hit tree reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuickHitLimits {
     pub capacity: usize,
@@ -69,7 +69,7 @@ pub struct QuickHitLimits {
 }
 
 impl QuickHitLimits {
-    /// `None` without the row or with either slot 0, as official answers `FAIL`.
+    /// `None` without the row or with either slot 0, which answers `FAIL`.
     pub fn of(world: &World) -> Option<Self> {
         let data = world.resource::<GameData>().0.clone();
         let consts = &data.item().const_values;
@@ -91,7 +91,7 @@ pub enum HitOutcome {
     Dropped,
 }
 
-/// Official `hitTree` past the scene and type checks; `roll` is official's `rand(1, 100)`.
+/// Hits a tree past the scene and type checks, `roll` is the drop roll.
 pub fn hit(
     trees: &mut HitTrees,
     rules: &HitTreeRules,
@@ -104,6 +104,7 @@ pub fn hit(
     if now < trees.last_drop || now.0 - trees.last_drop.0 < cooldown_ms {
         return HitOutcome::Ignored;
     }
+
     let Some(index) = slot(trees, rules.capacity, tree_type, pos) else {
         return HitOutcome::Ignored;
     };
@@ -118,10 +119,11 @@ pub fn hit(
 
     tree.drops += 1;
     trees.last_drop = now;
+
     HitOutcome::Dropped
 }
 
-/// Official `getWidgetQuickHitTreeOutput` for one tree type: the drops its unspent trees owe.
+/// The quick hit output for one tree type: the drops its unspent trees owe.
 pub fn quick_hit(
     trees: &mut HitTrees,
     limits: &QuickHitLimits,
@@ -134,6 +136,7 @@ pub fn quick_hit(
         let Some(index) = slot(trees, limits.capacity, tree_type, pos) else {
             continue;
         };
+
         let tree = &mut trees.trees[index];
         tree.last_hit = now;
         owed = owed.saturating_add(limits.drops_per_tree.saturating_sub(tree.drops));
@@ -154,6 +157,7 @@ fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Opt
         trees.trees.push(fresh);
         return Some(trees.trees.len() - 1);
     }
+
     let oldest = trees
         .trees
         .iter()
@@ -161,10 +165,11 @@ fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Opt
         .min_by_key(|(_, tree)| tree.last_hit)
         .map(|(index, _)| index)?;
     trees.trees[oldest] = fresh;
+
     Some(oldest)
 }
 
-/// Official `Vector3::operator==`: each axis within `f32::EPSILON`.
+/// Each axis within `f32::EPSILON`.
 fn same_spot(left: Vec3, right: Vec3) -> bool {
     let near = |a: f32, b: f32| (a - b).abs() < f32::EPSILON;
     near(left.x, right.x) && near(left.y, right.y) && near(left.z, right.z)
@@ -208,6 +213,7 @@ mod tests {
             last_hit: NOW,
             drops: 1,
         };
+
         assert_eq!(trees.trees, [tree]);
     }
 
@@ -286,6 +292,7 @@ mod tests {
             last_hit: later(1),
             drops: 3,
         };
+
         assert_eq!(trees.trees[1], tree);
         assert_eq!(trees.last_drop, NOW);
     }

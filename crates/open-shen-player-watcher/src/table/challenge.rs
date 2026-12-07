@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::{ChallengeSuccess, WatcherEvent};
 use crate::state::WatcherConfig;
 
-/// Official `FinishChallengeWatcher`: p0 `dungeon,group,challenge id`, p1 the scene, p2 the index.
+/// P0 `dungeon,group,challenge id`, p1 the scene, p2 the index.
 pub(super) fn finish_challenge(
     _: &Cx,
     config: &WatcherConfig,
@@ -16,21 +16,25 @@ pub(super) fn finish_challenge(
     let WatcherEvent::ChallengeSucceeded(success) = event else {
         return None;
     };
+
     let [dungeon, group, challenge_id] = id_set(config, 0)[..] else {
         return None;
     };
+
     let place = if dungeon == 0 {
         config.param(1) == Some(success.scene_id.0)
     } else {
         success.dungeon_id == Some(DungeonId(dungeon))
     };
+
     let counts = place
         && group == success.group_id.0
         && is_challenge(success, challenge_id, config.param(2).unwrap_or(0));
+
     counts.then_some(Step::Add(1))
 }
 
-/// Official `FinishChallengeInDurationWatcher`: p0 the group, p1 the id, p2 the index, p3 seconds.
+/// P0 the group, p1 the id, p2 the index, p3 seconds.
 pub(super) fn finish_challenge_in_duration(
     _: &Cx,
     config: &WatcherConfig,
@@ -40,10 +44,11 @@ pub(super) fn finish_challenge_in_duration(
         return None;
     };
     let in_time = success.duration_s <= config.param(3).unwrap_or(0);
+
     (in_time && is_group_challenge(success, config)).then_some(Step::Add(1))
 }
 
-/// Official `FinishChallengeLeftTimeWatcher`: as above, p3 the fewest seconds left.
+/// As above, p3 the fewest seconds left.
 pub(super) fn finish_challenge_left_time(
     _: &Cx,
     config: &WatcherConfig,
@@ -53,6 +58,7 @@ pub(super) fn finish_challenge_left_time(
         return None;
     };
     let in_time = success.left_time_s >= config.param(3).unwrap_or(0);
+
     (in_time && is_group_challenge(success, config)).then_some(Step::Add(1))
 }
 
@@ -60,10 +66,11 @@ pub(super) fn finish_challenge_left_time(
 fn is_group_challenge(success: &ChallengeSuccess, config: &WatcherConfig) -> bool {
     let challenge_id = config.param(1).unwrap_or(0);
     let index = config.param(2).unwrap_or(0);
+
     config.param(0) == Some(success.group_id.0) && is_challenge(success, challenge_id, index)
 }
 
-/// Official matches the challenge id when given, else the index.
+/// Matches the challenge id when given, else the index.
 fn is_challenge(success: &ChallengeSuccess, challenge_id: u32, index: u32) -> bool {
     if challenge_id == 0 {
         success.index == index
@@ -101,10 +108,12 @@ mod tests {
             "" => WatcherTriggerType::FinishChallenge,
             _ => WatcherTriggerType::FinishChallengeInDuration,
         };
+
         harness.add(ID, &config(kind, params, 10));
         for success in successes {
             harness.feed(WatcherEvent::ChallengeSucceeded(*success));
         }
+
         harness.progress(ID).unwrap().cur
     }
 

@@ -215,7 +215,9 @@ fn on_briefs(
     }
 }
 
-/// The reply as `T`; another shape is the glue's bug and answers as `SVR_ERROR`.
+/// The reply as `T`.
+///
+/// Another shape is the glue's bug and answers as `SVR_ERROR`.
 pub(crate) fn expect<T>(
     reply: Result<SocialReply, Retcode>,
     pick: impl FnOnce(SocialReply) -> Option<T>,

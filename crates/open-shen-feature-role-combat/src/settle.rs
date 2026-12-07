@@ -18,7 +18,9 @@ pub enum ActOutcome {
     Cancel,
 }
 
-/// Ends the act under way; a won one pays its coin once, moves on and builds 677's info.
+/// Ends the act under way.
+///
+/// A won one pays its coin once, moves on and builds 677's info.
 pub fn on_act_settled(
     world: &mut World,
     player: Entity,
@@ -34,6 +36,7 @@ pub fn on_act_settled(
         difficulty_id: run.difficulty.0,
         ..RoleCombatActResult::default()
     };
+
     Some(RoleCombatSettleInfo {
         act_result: Some(act_result),
         difficulty_id: run.difficulty.0,
@@ -44,7 +47,9 @@ pub fn on_act_settled(
     })
 }
 
-/// The won act's coin and targets once the run moved past it; `None` for no win or a refused coin.
+/// The won act's coin and targets once the run moved past it.
+///
+/// `None` for no win or a refused coin.
 fn end_act(
     world: &mut World,
     player: Entity,

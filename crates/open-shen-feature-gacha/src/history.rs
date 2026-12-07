@@ -14,7 +14,7 @@ const GAME_BIZ: &str = "hk4e_global";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppendGachaRecords {
     pub uid: Uid,
-    /// The banner's own type, as official logs it: a wish-2 pull is 400, not its pity key's 301.
+    /// The banner's own type: a wish-2 pull is 400, not its pity key's 301.
     pub gacha_type: GachaType,
     pub schedule_id: u32,
     pub at: UnixMillis,
@@ -38,7 +38,9 @@ pub(crate) fn on_get_authkey(world: &mut World, ctx: &HandlerCtx, req: GetAuthke
     request(world, issue);
 }
 
-/// The executor's way back in; any sdk failure answers `SVR_ERROR` with an empty authkey.
+/// Answers a wish history authkey request with the issued key.
+///
+/// Any sdk failure answers `SVR_ERROR` with an empty authkey.
 pub fn on_authkey_issued(
     world: &mut World,
     ctx: &HandlerCtx,

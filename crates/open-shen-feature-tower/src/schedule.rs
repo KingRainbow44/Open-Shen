@@ -24,7 +24,7 @@ impl CurrentSchedule<'_> {
         TowerScheduleId(self.row.schedule_id)
     }
 
-    /// Official `findLastFloorIndexByTimestamp`: 0 while no schedule floor is open.
+    /// 0 while no schedule floor is open.
     pub fn last_open_index(&self, entrance: &[TowerFloorId]) -> u32 {
         if self.open_floors == 0 {
             return 0;
@@ -69,7 +69,9 @@ fn opens(row: &TowerScheduleRow, rules: DailyRules) -> Vec<UnixMillis> {
         .collect()
 }
 
-/// The first detail's open and the close; `None` for a row with no detail.
+/// The first detail's open and the close.
+///
+/// `None` for a row with no detail.
 fn window(row: &TowerScheduleRow, rules: DailyRules) -> Option<(UnixMillis, UnixMillis)> {
     let start = *opens(row, rules).first()?;
     Some((start, row.close_time.in_zone(rules.timezone)))
@@ -115,7 +117,9 @@ pub fn next_change(tables: &TowerTables, rules: DailyRules, now: UnixMillis) -> 
     close.into_iter().chain(next_start).min()
 }
 
-/// The permanent corridor floors; every 7.2 schedule names the same eight.
+/// The permanent corridor floors.
+///
+/// Every 7.2 schedule names the same eight.
 pub fn entrance(tables: &TowerTables) -> Vec<TowerFloorId> {
     let Some(first) = tables.schedules.iter().next() else {
         return Vec::new();
@@ -133,6 +137,7 @@ pub fn lineup(entrance: &[TowerFloorId], sched: Option<&CurrentSchedule>) -> Vec
     if let Some(sched) = sched {
         lineup.extend(sched.floors.iter().map(|(floor, _)| *floor));
     }
+
     lineup
 }
 
@@ -158,7 +163,7 @@ pub fn level_row(
     levels.find(|row| row.level_group_id == level_group_id && row.level_index == level_index)
 }
 
-/// Official `checkFloorEnterable`, retcodes and order included; floors go by 1-based index.
+/// Retcodes and order matter, floors go by 1-based index.
 pub fn check_floor_enterable(
     records: &TowerRecords,
     sched: Option<&CurrentSchedule>,
@@ -172,20 +177,25 @@ pub fn check_floor_enterable(
     if at(floor_index).is_some_and(|floor| records.floors.contains_key(&floor)) {
         return Ok(());
     }
+
     if !tower_open {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let Some(sched) = sched else {
         return Err(Retcode::TOWER_NOT_OPEN);
     };
+
     let last = sched.last_open_index(entrance);
     if last == 0 || floor_index > last {
         return Err(Retcode::TOWER_FLOOR_NOT_OPEN);
     }
+
     let floor = at(floor_index).filter(|floor| tables.floors.contains(floor.0));
     if floor.is_none() {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     if floor_index == 1 {
         return Ok(());
     }
@@ -196,12 +206,15 @@ pub fn check_floor_enterable(
     if levels == 0 {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let Some(record) = records.floors.get(&prev) else {
         return Err(Retcode::TOWER_PREV_FLOOR_NOT_FINISH);
     };
+
     if !(1..=levels).all(|index| record.levels.contains_key(&index)) {
         return Err(Retcode::TOWER_PREV_FLOOR_NOT_FINISH);
     }
+
     if record.stars() < prev_row.unlock_star_count {
         return Err(Retcode::TOWER_STAR_NOT_ENOUGH);
     }
@@ -209,7 +222,7 @@ pub fn check_floor_enterable(
     Ok(())
 }
 
-/// Official `isFinishEntranceFloor`: a floor past the corridor has a record.
+/// A floor past the corridor has a record.
 pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloorId]) -> bool {
     records.floors.keys().any(|floor| !entrance.contains(floor))
 }
@@ -256,6 +269,7 @@ mod tests {
         let tables = tower_tables();
         let sched = current(&tables, utc(), NOW);
         let entrance = entrance(&tables);
+
         check_floor_enterable(
             records,
             sched.as_ref(),
@@ -329,6 +343,7 @@ mod tests {
             reset_hour: 4,
             timezone: "Asia/Shanghai".parse().unwrap(),
         };
+
         let eight_hours = 8 * 3_600_000;
 
         let sched = current(&tables, east, NOW).unwrap();
@@ -362,6 +377,7 @@ mod tests {
             start: at("2026-11-17 00:00:00"),
             end: at("2026-11-20 00:00:00"),
         };
+
         tables.overrides = Table::from_rows("overrides", vec![pinned]).unwrap();
 
         let sched = current(&tables, utc(), NOW).unwrap();

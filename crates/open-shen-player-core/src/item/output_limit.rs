@@ -12,18 +12,18 @@ use super::drop_count;
 use super::obtain_total::{Obtain, cut_to_totals};
 use crate::basic::daily::{DailyRules, last_boundary, local_month, local_week};
 
-/// Official `item_limit_record_map_`: per limit type, what it handed out since its last refresh.
+/// Per limit type, what it handed out since its last refresh.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemLimitRecords(pub BTreeMap<ItemLimitType, ItemLimitRecord>);
 
-/// Official `ItemLimitRecord`; only keys the limit type caps are counted.
+/// Only keys the limit type caps are counted.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemLimitRecord {
     pub last_refresh: UnixMillis,
     pub counts: HashMap<ItemLimitKey, u32>,
 }
 
-/// Official `checkOutputLimitBeforeCheckAddItemBatch`: each line alone against the counts.
+/// Each line alone against the counts.
 pub(super) fn check_output_limit(
     world: &mut World,
     player: Entity,
@@ -43,6 +43,7 @@ pub(super) fn check_output_limit(
         };
         items.iter().any(forbidden)
     });
+
     if refused {
         return Err(Retcode::ITEM_EXCEED_OUTPUT_LIMIT);
     }
@@ -50,7 +51,7 @@ pub(super) fn check_output_limit(
     Ok(())
 }
 
-/// Official `checkOutputLimitAndModifyItemParams`: cut to the totals, forbidden lines out, counted.
+/// Cut to the totals, forbidden lines out, counted.
 pub(super) fn limit_output(
     world: &mut World,
     player: Entity,
@@ -64,6 +65,7 @@ pub(super) fn limit_output(
     };
 
     let forbid_all = forbids_all(&data);
+
     with_record(world, player, reason.item_limit, limit.refresh, |record| {
         let mut kept = Vec::new();
         for line in items {
@@ -71,6 +73,7 @@ pub(super) fn limit_output(
                 kept.push(line);
                 continue;
             };
+
             if forbids(limit, record, key, line.count, forbid_all) {
                 debug!(
                     "{} of item {} past twice its output cap",
@@ -79,6 +82,7 @@ pub(super) fn limit_output(
                 lost.push(line);
                 continue;
             }
+
             if alerts(limit, record, key, line.count) {
                 debug!(
                     "output alert: {} of item {} pass its cap under {}",
@@ -112,7 +116,7 @@ pub fn count_output(world: &mut World, player: Entity, items: &[ItemCount], limi
     });
 }
 
-/// Official `dropItems` fails both ways, so a refused roll stays as much a failure as a broken one.
+/// Fails both ways, so a refused roll stays as much a failure as a broken one.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RollError {
     #[error(transparent)]
@@ -121,7 +125,7 @@ pub enum RollError {
     Refused(DropId),
 }
 
-/// Official `DropUtils::dropItems`: the roll at `level`, none past its row's counts, filtered.
+/// The roll at `level`, none past its row's counts, filtered.
 pub fn roll_drop(
     world: &mut World,
     player: Entity,
@@ -135,6 +139,7 @@ pub fn roll_drop(
         let mut rng = world.resource_mut::<WorldRng>();
         drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))?
     };
+
     if !drop_count::check_and_record(world, player, drop, count, limit) {
         return Err(RollError::Refused(drop));
     }
@@ -142,7 +147,7 @@ pub fn roll_drop(
     Ok(limit_drop(world, player, &rolled, limit))
 }
 
-/// Official `checkOutputLimitAndModifyItemParamsOnDrop`: cut to the totals, forbidden lines out.
+/// Cut to the totals, forbidden lines out.
 pub fn limit_drop(
     world: &mut World,
     player: Entity,
@@ -156,6 +161,7 @@ pub fn limit_drop(
     };
 
     let forbid_all = forbids_all(&data);
+
     with_record(world, player, limit, output.refresh, |record| {
         let allowed = |line: &&ItemCount| {
             capped(&data, output, line.item)
@@ -165,7 +171,7 @@ pub fn limit_drop(
     })
 }
 
-/// Official `isNeedCheckItemLimit` then `findOutputLimitConfig`; one capping nothing is skipped.
+/// One capping nothing is skipped.
 fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimit> {
     let unchecked = [
         ItemLimitType::NONE,
@@ -176,10 +182,11 @@ fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimi
         return None;
     }
     let limit = data.item().item_limits.get(limit)?;
+
     (!limit.caps.is_empty()).then_some(limit)
 }
 
-/// Official `getItemIndexKey`, kept only when the limit type caps it.
+/// Kept only when the limit type caps it.
 fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<ItemLimitKey> {
     let tables = data.item();
     let key = |item_type, index| ItemLimitKey { item_type, index };
@@ -194,10 +201,11 @@ fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<Item
     } else {
         return None;
     };
+
     limit.caps.contains_key(&key).then_some(key)
 }
 
-/// Official `checkIsItemLimitValid` then `isCanForbidItemOutput`: past the cap alone only alerts.
+/// Whether going past the cap forbids the grant, where alone it only alerts.
 fn forbids(
     limit: &OutputLimit,
     record: &ItemLimitRecord,
@@ -209,10 +217,11 @@ fn forbids(
     past && (forbid_all || limit.forbiddable.contains(&key))
 }
 
-/// Official `checkIsItemLimitValid`'s grant alarm: past the cap but not twice it, row not quiet.
+/// Alerts past the cap but not twice it, row not quiet.
 fn alerts(limit: &OutputLimit, record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> bool {
     let cap = cap(limit, key);
     let held = held_after(record, key, count);
+
     count > 0 && held > cap && held <= cap.saturating_mul(2) && !limit.alert_free.contains(&key)
 }
 
@@ -229,7 +238,7 @@ fn held_after(record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> u32 {
         .saturating_add(count)
 }
 
-/// Official `getIsOutputLimitCanForbid`: `CONST_VALUE_OUTPUT_LIMIT_SWITCH`, empty (off) in 7.2.
+/// `CONST_VALUE_OUTPUT_LIMIT_SWITCH`, empty (off) in 7.2.
 fn forbids_all(data: &ResourcePack) -> bool {
     data.item()
         .const_values
@@ -239,7 +248,7 @@ fn forbids_all(data: &ResourcePack) -> bool {
 
 const OUTPUT_LIMIT_SWITCH: &str = "CONST_VALUE_OUTPUT_LIMIT_SWITCH";
 
-/// Runs `f` on the player's record for `limit_type`, refreshed first as official does on each use.
+/// Runs `f` on the player's record for `limit_type`, refreshed first on each use.
 fn with_record<R>(
     world: &mut World,
     player: Entity,
@@ -260,7 +269,7 @@ fn with_record<R>(
     f(record)
 }
 
-/// Official `refreshItemLimitRecord`: true when `now` falls in a later period than `last`.
+/// True when `now` falls in a later period than `last`.
 fn refreshes(
     refresh: ItemLimitRefresh,
     last: UnixMillis,
@@ -537,6 +546,7 @@ mod tests {
             );
             assert!(report.lost.is_empty());
         }
+
         let report = grant(
             &mut harness.world,
             player,
@@ -576,6 +586,7 @@ mod tests {
             item_limit: PERSISTENT_LIMIT,
             mail_config_id: 0,
         };
+
         assert_eq!(harness.mailed(), [mailed]);
         assert_eq!(counted(&harness, PERSISTENT_LIMIT, material(ORE)), None);
     }

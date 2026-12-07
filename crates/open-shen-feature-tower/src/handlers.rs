@@ -19,13 +19,17 @@ use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
 use crate::skip::{self, FirstVisit};
 use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId, schedule};
 
-/// Official `requestAllData`: refresh, the first interact, the next floor's record, then the rest.
+/// Answers every tower record.
+///
+/// Refreshes the schedule and runs the first interact before it reads them.
 pub(crate) fn on_all_data(
     world: &mut World,
     ctx: &HandlerCtx,
     req: TowerAllDataReq,
 ) -> TowerAllDataRsp {
     let player = ctx.player;
+
+    // Step 1: Refresh the schedule and run the first interact.
     record::check_and_refresh(world, player);
 
     let is_first_interact = req.is_interact && !first_interact_done(world, player);
@@ -46,6 +50,7 @@ pub(crate) fn on_all_data(
 
     open_next_floor(world, player);
 
+    // Step 2: Read the schedule and the floor open times.
     let view = View::of(world, player);
     let tables = view.data.tower();
     let sched = schedule::current(tables, view.rules, view.now);
@@ -57,6 +62,8 @@ pub(crate) fn on_all_data(
         .flat_map(|sched| sched.floors.iter())
         .map(|(floor, open)| (floor.0, secs(*open)))
         .collect();
+
+    // Step 3: Read the finished months.
     let corridor = schedule::entrance(tables).len() as u32;
     let finished: Vec<_> = finished_summaries(&view.records, corridor).collect();
     let latest_brief = finished
@@ -89,7 +96,7 @@ pub(crate) fn on_all_data(
     }
 }
 
-/// Official `requestRecordHandbook`: finished months past the corridor.
+/// Finished months past the corridor.
 pub(crate) fn on_record_handbook(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -115,11 +122,12 @@ pub(crate) fn on_record_handbook(
     }
 }
 
-/// Official `notifyAllData`, the login burst's `TowerBriefDataNotify`.
+/// The login burst's `TowerBriefDataNotify`.
 pub(crate) fn notify_brief(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let view = View::of(world, player);
     let tables = view.data.tower();
     let sched = schedule::current(tables, view.rules, view.now);
@@ -151,6 +159,7 @@ pub(crate) fn notify_brief(world: &mut World, player: Entity) {
         schedule_start_time: sched.as_ref().map_or(0, |sched| secs(sched.start)),
         ..TowerBriefDataNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -173,6 +182,7 @@ pub(crate) fn notify_floor_records(world: &mut World, player: Entity, floors: &[
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let view = View::of(world, player);
     let tables = view.data.tower();
     let tower_floor_record_list = floors
@@ -190,6 +200,7 @@ pub(crate) fn notify_floor_records(world: &mut World, player: Entity, floors: &[
         is_finished_entrance_floor: finished_entrance(tables, &view.records),
         ..TowerFloorRecordChangeNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -220,7 +231,7 @@ impl View {
     }
 }
 
-/// Official `is_interact_this_schedule`.
+/// Whether the player interacted with this schedule.
 fn first_interact_done(world: &World, player: Entity) -> bool {
     world
         .get::<TowerRecords>(player)
@@ -236,7 +247,7 @@ fn set_first_interact_done(world: &mut World, player: Entity) {
         .first_interact_done = true;
 }
 
-/// Official `requestAllData`: the floor after the highest one recorded gets a record once open.
+/// The floor after the highest one recorded gets a record once open.
 fn open_next_floor(world: &mut World, player: Entity) {
     let view = View::of(world, player);
     let tables = view.data.tower();
@@ -274,7 +285,7 @@ fn finished_entrance(tables: &TowerTables, records: &TowerRecords) -> bool {
     schedule::is_finished_entrance_floor(records, &schedule::entrance(tables))
 }
 
-/// Every summary official keeps but the running schedule's, oldest first.
+/// Every summary but the running schedule's, oldest first.
 fn finished_summaries(
     records: &TowerRecords,
     corridor: u32,
@@ -308,6 +319,7 @@ fn pair_to_client(pair: FightPair) -> TowerFightRecordPair {
 fn combat_to_client(summary: &MonthlySummary) -> TowerMonthlyCombatRecord {
     let combat = &summary.combat;
     let most_revealed = combat.most_revealed.iter().copied();
+
     TowerMonthlyCombatRecord {
         most_reveal_avatar_list: most_revealed.map(pair_to_client).collect(),
         most_kill_avatar_pair: Some(pair_to_client(combat.most_kills)),
@@ -326,7 +338,7 @@ fn floor_records(tables: &TowerTables, records: &TowerRecords) -> Vec<TowerFloor
         .collect()
 }
 
-/// Official `TowerFloorRecord::toClient`: `passed_level_map` is level id to star count.
+/// `passed_level_map` is level id to star count.
 fn floor_to_client(
     tables: &TowerTables,
     floor: TowerFloorId,
@@ -356,7 +368,6 @@ fn floor_to_client(
     }
 }
 
-/// Official `TowerCurLevelRecord::toClient`.
 fn cur_level_to_client(run: &TowerProgress) -> TowerCurLevelRecord {
     let Some(floor) = run.floor else {
         return TowerCurLevelRecord { is_empty: true, ..TowerCurLevelRecord::default() };
@@ -407,6 +418,7 @@ mod tests {
     fn all_data(harness: &mut Harness, is_interact: bool) -> TowerAllDataRsp {
         let ctx = ctx(harness);
         let req = TowerAllDataReq { is_interact, ..TowerAllDataReq::default() };
+
         on_all_data(&mut harness.world, &ctx, req)
     }
 
@@ -494,6 +506,7 @@ mod tests {
             levels: BTreeMap::from([(1, StarMask(0b101)), (2, StarMask(0b001))]),
             star_reward_progress: 3,
         };
+
         set_floor(&mut harness, FLOOR_1, record);
 
         let rsp = all_data(&mut harness, false);
@@ -532,6 +545,7 @@ mod tests {
             },
             ..MonthlySummary::default()
         };
+
         {
             let mut records = harness
                 .world
@@ -545,6 +559,7 @@ mod tests {
                 .summaries
                 .insert(TowerScheduleId(SCHEDULE), month(12, 3));
         }
+
         let ctx = ctx(&harness);
 
         let rsp = on_record_handbook(&mut harness.world, &ctx, TowerRecordHandbookReq::default());
@@ -620,6 +635,7 @@ mod tests {
             best_level_index: 3,
             ..MonthlySummary::default()
         };
+
         harness
             .world
             .get_mut::<TowerRecords>(harness.player)
@@ -641,6 +657,7 @@ mod tests {
             best_level_index: 1,
             ..MonthlySummary::default()
         };
+
         {
             let mut records = harness
                 .world

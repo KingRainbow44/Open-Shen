@@ -170,6 +170,7 @@ fn avatar_tables() -> AvatarTables {
         closed(OPEN_STATE_COMBINE),
         closed(OPEN_STATE_FORGE),
     ];
+
     AvatarTables {
         avatars: Table::from_rows(
             "avatars",
@@ -214,6 +215,7 @@ fn item_tables() -> ItemTables {
         unlock_item(FORGE_FORMULA, ItemUseOp::UnlockForge, LOCKED_FORGE),
         unlock_item(COMBINE_FORMULA, ItemUseOp::UnlockCombine, LOCKED_COMBINE),
     ]);
+
     ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
         materials: Table::from_rows("materials", materials).unwrap(),
@@ -365,6 +367,7 @@ fn craft_tables() -> CraftTables {
             ..combine(QUEST_COMBINE, RecipeType::Combine)
         },
     ];
+
     CraftTables {
         recipes: Table::from_rows("recipes", recipes).unwrap(),
         bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
@@ -389,6 +392,7 @@ fn drop_tables() -> DropTables {
         entries: vec![dish],
         ..DropRow::default()
     };
+
     DropTables {
         drops: Table::from_rows("drops", vec![row]).unwrap(),
         ..DropTables::default()
@@ -403,10 +407,12 @@ fn test_pack() -> ResourcePack {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_item(item_tables());
     pack.set_craft(craft_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());
+
     pack
 }
 
@@ -456,6 +462,7 @@ impl Harness {
             data: Arc::new(test_pack()),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -463,6 +470,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -478,14 +486,17 @@ impl Harness {
         for (avatar, skill) in [(COOK, None), (NO_COOK, Some(1)), (DOUBLER, Some(2))] {
             harness.obtain(avatar, skill);
         }
+
         let no_cook = avatar::by_id(&harness.world, harness.player, NO_COOK).unwrap();
         add_proud_skill(&mut harness.world, no_cook, 6);
         let doubler = avatar::by_id(&harness.world, harness.player, DOUBLER).unwrap();
         for skill in [3, 4, 5] {
             add_proud_skill(&mut harness.world, doubler, skill);
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -526,7 +537,9 @@ impl Harness {
         cooking.recipes.insert(recipe, proficiency);
     }
 
-    /// A live achievement watcher of `kind`, far from its target; `params` fill slots 0 and 1.
+    /// A live achievement watcher of `kind`, far from its target.
+    ///
+    /// `params` fill slots 0 and 1.
     pub fn watch(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) -> WatcherId {
         let id = WatcherId::new(WatcherKind::Achievement, id);
         let config = WatcherConfig {
@@ -534,9 +547,11 @@ impl Harness {
             params: [params[0], params[1], "", "", ""].map(Box::from),
             progress: 1000,
         };
+
         open_shen_player_watcher::add(&mut self.world, self.player, id, &config);
         self.settle();
         self.sent();
+
         id
     }
 

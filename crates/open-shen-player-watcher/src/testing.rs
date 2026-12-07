@@ -221,6 +221,7 @@ fn watcher_tables() -> WatcherTables {
             vec![LOOSE_GLOBAL, GATED_GLOBAL],
         ),
     ];
+
     WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
@@ -236,6 +237,7 @@ fn item_tables() -> ItemTables {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
+
     let book = |id| MaterialRow { set_id: READING_SET, ..material(id) };
     let relic = |id, rank_level| ReliquaryRow { id, rank_level, ..ReliquaryRow::default() };
     let set_relic = |id, set_id, equip_type| ReliquaryRow { set_id, equip_type, ..relic(id, 4) };
@@ -254,6 +256,7 @@ fn item_tables() -> ItemTables {
             .map(|(id, slot)| set_relic(id, 1, slot)),
     );
     relics.push(set_relic(OTHER_SET_CIRCLET, 2, EquipType::Dress));
+
     ItemTables {
         materials: Table::from_rows(
             "MaterialExcelConfigData.json",
@@ -319,6 +322,7 @@ fn scene_tables() -> SceneTables {
         scene(TEYVAT, SceneType::World),
         scene(DUNGEON_SCENE, SceneType::Dungeon),
     ];
+
     SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(TEYVAT, file(points)), (ISLAND, file(island))]
@@ -360,6 +364,7 @@ fn avatar_tables() -> AvatarTables {
         (ABILITY_GROUP.to_owned(), group(LISTENER)),
         (BOW_ABILITY_GROUP.to_owned(), group(BOW_LISTENER)),
     ]);
+
     AvatarTables {
         avatars: Table::from_rows(
             "AvatarExcelConfigData.json",
@@ -437,6 +442,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_drops(drop_tables());
     pack.set_dungeon(dungeon_tables());
     pack.set_exploration(exploration_tables());
+
     pack
 }
 
@@ -530,6 +536,7 @@ impl Harness {
             data: Arc::new(pack),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -537,6 +544,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -548,6 +556,7 @@ impl Harness {
             .unwrap();
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -637,9 +646,11 @@ impl Harness {
         if by_id(&self.world, self.player, avatar_id).is_none() {
             self.obtain_avatar(avatar_id);
         }
+
         let avatar = by_id(&self.world, self.player, avatar_id).unwrap();
         let team = ActiveTeam { avatars: vec![avatar], current: avatar };
         self.world.entity_mut(self.player).insert(team);
+
         self.world.get::<ObjectGuid>(avatar).unwrap().0
     }
 
@@ -715,6 +726,7 @@ impl Harness {
             affixes: Vec::new(),
         };
         self.world.entity_mut(entity).insert(summary);
+
         guid
     }
 
@@ -747,6 +759,7 @@ impl Harness {
         let guid = next_guid(&mut self.world, self.player).unwrap();
         let entity = spawn_object(&mut self.world, self.player, guid).unwrap();
         self.world.entity_mut(entity).insert(equipment);
+
         guid
     }
 
@@ -795,6 +808,7 @@ impl Harness {
             "{:?}",
             sent.iter().map(Packet::kind).collect::<Vec<_>>()
         );
+
         decode(sent[0].clone())
     }
 }

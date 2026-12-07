@@ -15,7 +15,9 @@ use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
 
-/// Checks a 24372 team against the run's cast; a guest counts as the avatar its trial lends.
+/// Checks a 24372 team against the run's cast.
+///
+/// A guest counts as the avatar its trial lends.
 pub(crate) fn check_fight_team(
     run: &Run,
     team: &[u32],
@@ -29,6 +31,7 @@ pub(crate) fn check_fight_team(
         CastSource::Own(avatar) => Some(avatar),
         CastSource::Trial(trial) => trial_avatar(trial),
     };
+
     let mut checked = Vec::with_capacity(team.len());
     for &id in team {
         let avatar = AvatarId(id);
@@ -39,9 +42,11 @@ pub(crate) fn check_fight_team(
         if !in_cast {
             return Err(Retcode::CAN_NOT_FIND_AVATAR);
         }
+
         if checked.contains(&avatar) {
             return Err(Retcode::FAIL);
         }
+
         checked.push(avatar);
     }
 
@@ -62,11 +67,13 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
     if current != Some(run.schedule) {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     }
+
     if !run.state.is_ready() {
         return Err(Retcode::FAIL);
     }
 
     let data = &world.resource::<GameData>().0;
+
     dungeon_of_act(&data.role_combat().acts, run, run.act).ok_or(Retcode::FAIL)
 }
 
@@ -75,7 +82,6 @@ pub fn season_over(world: &World, player: Entity) -> bool {
     let Some(current) = current_row(world) else {
         return true;
     };
-
     world
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.as_ref())
@@ -87,7 +93,9 @@ pub fn begin_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     with_fight(world, player, |run| run.fight = Fight::Entering(dungeon));
 }
 
-/// For the game's seam on joining a Theater act's scene; each arrival, a rejoin too, recounts.
+/// For the game's seam on joining a Theater act's scene.
+///
+/// Each arrival, a rejoin too, recounts.
 pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.role_combat();
@@ -101,6 +109,7 @@ pub fn arrive_in_act(world: &mut World, player: Entity, dungeon: DungeonId) {
                 .unwrap_or_default();
         }
     });
+
     if started {
         mark_run(world, player);
         notify_data(world, player);
@@ -114,6 +123,7 @@ pub fn leave_act(world: &mut World, player: Entity) {
         run.leave();
         finished = run.finish_waiting();
     });
+
     if finished {
         mark_run(world, player);
         notify_data(world, player);
@@ -126,7 +136,9 @@ fn mark_run(world: &mut World, player: Entity) {
     }
 }
 
-/// The fight is unsaved, so the save part is not marked for it; `mark_run` marks a state change.
+/// The fight is unsaved, so the save part is not marked for it.
+///
+/// `mark_run` marks a state change.
 fn with_fight(world: &mut World, player: Entity, change: impl FnOnce(&mut Run)) {
     let Some(mut role_combat) = world.get_mut::<RoleCombat>(player) else {
         return;
@@ -151,7 +163,9 @@ pub fn act_under_way(world: &World, player: Entity) -> bool {
         .is_some_and(|run| run.fight == Fight::UnderWay)
 }
 
-/// The run's act team as cast slots, in team order; empty without a run or a team.
+/// The run's act team as cast slots, in team order.
+///
+/// Empty without a run or a team.
 pub fn act_team(world: &World, player: Entity) -> Vec<CastSource> {
     let Some(run) = world
         .get::<RoleCombat>(player)
@@ -221,6 +235,7 @@ pub(crate) fn roll_levels(
             rows.iter()
                 .any(|act| act.level_id == level_id && act.dungeon_id.is_some())
         };
+
         let weighted: Vec<(u32, u32)> = season_roll(rolls, run, act_index)
             .into_iter()
             .flat_map(|roll| &roll.levels)
@@ -243,6 +258,7 @@ fn season_acts<'a>(
     if own.is_empty() {
         return acts.get((0, run.difficulty.0, act_index));
     }
+
     own
 }
 
@@ -269,7 +285,9 @@ pub(crate) fn act_coin(act: &RoleCombatActRow) -> i64 {
     act.entries.iter().map(|entry| i64::from(entry.coin)).sum()
 }
 
-/// Every act of the run with a row, in order; an act before the current one is finished.
+/// Every act of the run with a row, in order.
+///
+/// An act before the current one is finished.
 pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<RoleCombatLevel> {
     let mut levels = Vec::new();
     for act_index in 1.. {
@@ -286,7 +304,9 @@ pub(crate) fn level_list(acts: &MultiTable<RoleCombatActRow>, run: &Run) -> Vec<
     levels
 }
 
-/// The act the run stands on; none once the run is finished.
+/// The act the run stands on.
+///
+/// None once the run is finished.
 pub(crate) fn cur_level(
     acts: &MultiTable<RoleCombatActRow>,
     run: &Run,
@@ -300,7 +320,9 @@ pub(crate) fn cur_level(
     })
 }
 
-/// The event page's act; a finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
+/// The event page's act.
+///
+/// A finished run keeps its last, a `NONE` one 0 so Performance Prep opens.
 pub(crate) fn cur_round(run: &Run) -> u32 {
     match run.state {
         RunState::None => 0,
@@ -314,7 +336,9 @@ pub(crate) fn won_rounds(run: &Run) -> u32 {
     run.act.saturating_sub(1)
 }
 
-/// The act team page's Principal Cast; guests are left out, the page needs a guid the client holds.
+/// The act team page's Principal Cast.
+///
+/// Guests are left out, the page needs a guid the client holds.
 pub(crate) fn team_avatar_list(
     run: &Run,
     guid_of: &impl Fn(AvatarId) -> Option<Guid>,
@@ -770,6 +794,7 @@ mod tests {
     fn sent_states(harness: &mut Harness) -> Vec<RoleCombatState> {
         let sent = harness.sent_of::<RoleCombatDataNotify>();
         let state = |notify: RoleCombatDataNotify| notify.data.unwrap_or_default().state;
+
         sent.into_iter().map(state).collect()
     }
 
@@ -781,6 +806,7 @@ mod tests {
             harness.fight_in(dungeon);
             crate::on_act_settled(&mut harness.world, player, crate::ActOutcome::Success, 95);
         }
+
         harness.settle();
         harness.sent();
 
@@ -920,6 +946,7 @@ mod tests {
             difficulty_id: testing::DIFFICULTY,
             ..RoleCombatSelectAvatarReq::default()
         });
+
         harness
     }
 

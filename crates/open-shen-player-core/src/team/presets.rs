@@ -1,4 +1,4 @@
-//! Official team requests; the dungeon, transfer and current avatar checks are the caller's.
+//! Team requests; the dungeon, transfer and current avatar checks are the caller's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
@@ -13,11 +13,11 @@ use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
 use crate::basic::profile::{CharError, check_chars};
 
-/// Official `last_change_avatar_time_ms_`, unsaved unlike official: a relog outlasts its cooldown.
+/// Unsaved: a relog outlasts its cooldown.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastAvatarChange(pub UnixMillis);
 
-/// Official `setUpAvatarTeam`, from the formal check on.
+/// From the formal check on.
 pub fn set_up_team(
     world: &mut World,
     player: Entity,
@@ -32,24 +32,29 @@ pub fn set_up_team(
     {
         return Err(Retcode::FAIL);
     }
+
     current_avatar(world, player).ok_or(Retcode::FAIL)?;
     let teams = world.get::<Teams>(player).ok_or(Retcode::FAIL)?;
     if !teams.presets.contains_key(&team) {
         return Err(Retcode::CAN_NOT_FIND_TEAM);
     }
+
     if guids.len() > world.resource::<TeamRules>().team_size {
         return Err(Retcode::FAIL);
     }
+
     check_distinct(guids)?;
     let is_current = teams.current == team;
     if is_current {
         check_can_take_field(world, player, guids, &alive)?;
     }
+
     avatar::by_guid_with_trials(world, player, current).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     let is_trial = avatar::trial::by_guid(world, player, current).is_some();
     if is_current && !is_trial && !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
+
     check_change_current(world, player, current, &alive)?;
 
     let preset = edit_preset(world, player, team, |preset| {
@@ -58,19 +63,24 @@ pub fn set_up_team(
             preset.last_current = Some(current);
         }
     });
+
     let notify = AvatarTeamUpdateNotify {
         avatar_team_map: [(team.0, avatar_team(world, player, &preset))].into(),
         temp_avatar_guid_list: avatar::trial::temp_guid_list(world, player),
         ..Default::default()
     };
+
     send_to_player(world, player, notify);
     if is_current {
         refresh_active(world, player);
     }
+
     Ok(())
 }
 
-/// Official `addAvatar`'s `enter_saved_team`; its lock team is not built.
+/// Enters the saved team.
+///
+/// Its lock team is not built.
 pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
     if WorldFacts::of(world, player).in_mp() || lock::is_locked(world, player) {
         return false;
@@ -84,16 +94,18 @@ pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
                 .filter(|guid| avatar::by_guid(world, player, **guid).is_some())
                 .count()
         });
+
     formal <= 3
 }
 
-/// Official `addAvatar`'s `setUpAvatarTeam`: `guid` goes last on the current team, the lead stays.
+/// `guid` goes last on the current team, the lead stays.
 pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
     let (team, mut guids) = world
         .get::<Teams>(player)
         .map(|teams| {
             let preset = teams.presets.get(&teams.current);
             let avatars = preset.map(|preset| preset.avatars.clone());
+
             (teams.current, avatars.unwrap_or_default())
         })
         .unwrap_or_default();
@@ -106,7 +118,9 @@ pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
     }
 }
 
-/// Official `onChooseCurAvatarTeamReq` over the shown avatars; the first fit to field leads.
+/// Chooses over the shown avatars.
+///
+/// The first fit to field leads.
 pub fn choose_team(
     world: &mut World,
     player: Entity,
@@ -131,15 +145,17 @@ pub fn choose_team(
     edit_preset(world, player, team, |preset| {
         preset.last_current = Some(lead)
     });
+
     world
         .get_mut::<Teams>(player)
         .expect("checked above")
         .current = team;
     refresh_active(world, player);
+
     Ok(())
 }
 
-/// Official `onChangeAvatarReq`, without its `is_move` position.
+/// Changes the avatar without an `is_move` position.
 pub fn change_avatar(
     world: &mut World,
     player: Entity,
@@ -149,6 +165,7 @@ pub fn change_avatar(
     if guid == Guid(0) {
         return Err(Retcode::FAIL);
     }
+
     let target = avatar::by_guid_with_trials(world, player, guid);
     let on_team = world
         .get::<ActiveTeam>(player)
@@ -156,17 +173,20 @@ pub fn change_avatar(
     if !on_team {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
+
     if current_avatar(world, player).map(|(_, current)| current) == Some(guid) {
         return Ok(());
     }
+
     check_change_current(world, player, guid, &alive)?;
 
     set_lead(world, player, guid);
     refresh_active(world, player);
+
     Ok(())
 }
 
-/// Official `replaceWithAliveAvatar`'s switch: no cooldown and no life check, the caller picks.
+/// No cooldown and no life check, the caller picks.
 pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Result<(), Retcode> {
     let on_team = world
         .get::<ActiveTeam>(player)
@@ -178,13 +198,15 @@ pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Res
         .0;
 
     set_lead(world, player, guid);
-    // Official `replaceWithAliveAvatar` swaps without `changeCurAvatar`'s quest accept checks.
+    // Swaps without the switch's quest accept checks.
     place_active(world, player);
 
     Ok(())
 }
 
-/// Official `onChangeTeamNameReq` without the word filter; returns the trimmed name it saved.
+/// Renames the team without the word filter.
+///
+/// Returns the trimmed name it saved.
 pub fn rename(
     world: &mut World,
     player: Entity,
@@ -202,6 +224,7 @@ pub fn rename(
     if name.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     match check_chars(name, max_chars) {
         Err(CharError::Bad) => return Err(Retcode::NICKNAME_UTF8_ERROR),
         Err(CharError::TooMany) => return Err(Retcode::NICKNAME_TOO_LONG),
@@ -213,13 +236,14 @@ pub fn rename(
     Ok(preset.name.clone())
 }
 
-/// Official `addBackupAvatarTeam`: the lowest free id past the formal teams.
+/// The lowest free id past the formal teams.
 pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode> {
     let rules = *world.resource::<TeamRules>();
     let mut teams = world.get_mut::<Teams>(player).ok_or(Retcode::FAIL)?;
     if teams.presets.len() >= rules.max_teams as usize {
         return Err(Retcode::FULL_BACKUP_TEAM);
     }
+
     let id = (rules.default_teams + 1..=rules.max_teams)
         .map(TeamId)
         .find(|id| !teams.presets.contains_key(id))
@@ -227,6 +251,7 @@ pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode> 
     teams.presets.insert(id, TeamPreset::default());
     teams.backup_order.push(id);
     send_all_data(world, player);
+
     Ok(id)
 }
 
@@ -236,16 +261,19 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
     if team.0 <= default_teams || !teams.presets.contains_key(&team) {
         return Err(Retcode::BACKUP_TEAM_ID_NOT_VALID);
     }
+
     if teams.current == team {
         return Err(Retcode::BACKUP_TEAM_IS_CUR_TEAM);
     }
+
     teams.presets.remove(&team);
     teams.backup_order.retain(|id| *id != team);
     send_all_data(world, player);
+
     Ok(())
 }
 
-/// Official `checkChangeCurAvatar`: switching to the current avatar always passes.
+/// Switching to the current avatar always passes.
 pub(super) fn check_change_current(
     world: &World,
     player: Entity,
@@ -261,10 +289,13 @@ pub(super) fn check_change_current(
     if changes && cooling {
         return Err(Retcode::AVATAR_IN_CD);
     }
+
     Ok(())
 }
 
-/// `check_change_current` short of the cooldown; true when `guid` is not the current avatar.
+/// `check_change_current` short of the cooldown.
+///
+/// True when `guid` is not the current avatar.
 pub(super) fn check_new_current(
     world: &World,
     player: Entity,
@@ -275,18 +306,20 @@ pub(super) fn check_new_current(
     if guid == current_guid {
         return Ok(false);
     }
+
     if !alive(current) {
         return Err(Retcode::CUR_AVATAR_NOT_ALIVE);
     }
+
     let target =
         avatar::by_guid_with_trials(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if !alive(target) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     Ok(true)
 }
 
-/// Official `checkAvatarTeamCanJoinSceneTeam`.
 pub(super) fn check_can_take_field(
     world: &World,
     player: Entity,
@@ -298,15 +331,18 @@ pub(super) fn check_can_take_field(
     for guid in guids {
         avatars.push(avatar::by_guid(world, player, *guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?);
     }
+
     if !avatars.iter().any(|avatar| alive(*avatar)) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     let any_lead = guids
         .iter()
         .any(|guid| check_change_current(world, player, *guid, &alive).is_ok());
     if !any_lead {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
@@ -318,6 +354,7 @@ fn check_distinct(guids: &[Guid]) -> Result<(), Retcode> {
     if repeated {
         return Err(Retcode::DUPLICATE_AVATAR);
     }
+
     Ok(())
 }
 
@@ -337,6 +374,7 @@ fn edit_preset(
         .expect("checked by the caller");
     let preset = teams.presets.get_mut(&team).expect("checked by the caller");
     edit(preset);
+
     preset.clone()
 }
 
@@ -350,7 +388,7 @@ pub(super) fn refresh_active(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllAvatarTeamData`; 3.4 has no `cur_avatar_team_id`, the 7.2 client reads it.
+/// 3.4 has no `cur_avatar_team_id`, the 7.2 client reads it.
 fn send_all_data(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
@@ -389,6 +427,7 @@ mod tests {
         let other = gain(&mut harness, OTHER_AVATAR);
         let lumine = gain(&mut harness, LUMINE);
         harness.sent();
+
         (harness, [traveler, other, lumine])
     }
 
@@ -404,6 +443,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         guid
     }
 
@@ -423,6 +463,7 @@ mod tests {
         .unwrap();
         harness.settle();
         harness.sent();
+
         guid
     }
 
@@ -441,6 +482,7 @@ mod tests {
     fn current(harness: &Harness) -> Guid {
         let world = &harness.world;
         let active = world.get::<ActiveTeam>(harness.player).unwrap();
+
         world.get::<ObjectGuid>(active.current).unwrap().0
     }
 
@@ -514,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn a_set_up_is_refused_in_the_official_order() {
+    fn a_set_up_is_refused_in_check_order() {
         let (mut harness, [traveler, other, _]) = party();
         let unknown = Guid(traveler.0 + 999);
         let cases = [
@@ -533,6 +575,7 @@ mod tests {
         for (team, guids, lead, code) in cases {
             assert_eq!(set_up(&mut harness, team, &guids, lead), Err(code));
         }
+
         assert_eq!(teams(&harness).presets[&TeamId(1)].avatars, [traveler]);
         assert!(harness.sent().is_empty());
     }
@@ -704,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn a_team_name_is_refused_in_the_official_order() {
+    fn a_team_name_is_refused_in_check_order() {
         let (mut harness, _) = party();
         let cases = [
             (9, "Name", Retcode::CAN_NOT_FIND_TEAM),

@@ -1,4 +1,4 @@
-//! The cooking pot's compound queues, as official `PlayerCookComp`'s compound half.
+//! The cooking pot's compound queues.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -59,7 +59,7 @@ pub fn ready(queue: &VecDeque<u32>, now: u32) -> u32 {
     queue.iter().take_while(|&&time| now >= time).count() as u32
 }
 
-/// Official `fillCompoundQueueDataProto`: `output_time` is the next unready item's unix time.
+/// `output_time` is the next unready item's unix time.
 pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> CompoundQueueData {
     let output_count = ready(queue, now);
     CompoundQueueData {
@@ -71,7 +71,7 @@ pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> Compound
     }
 }
 
-/// Official `onPlayerCompoundMaterialReq`.
+/// Queues `req.count` compounds of one row.
 pub fn enqueue(
     world: &mut World,
     player: Entity,
@@ -80,14 +80,17 @@ pub fn enqueue(
     if req.count == 0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().compounds.get(req.compound_id) else {
         return Err(Retcode::FAIL);
     };
+
     if !is_unlocked(world, player, row) {
         return Err(Retcode::RECIPE_LOCKED);
     }
 
+    // Step 1: Price the compound and check its output.
     let input = scaled(&row.input_vec, req.count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -99,9 +102,11 @@ pub fn enqueue(
             warn!("compound {} has no output", row.id);
             return Err(Retcode::FAIL);
         }
+
         item::check_grant(world, player, &output, reason())?;
     }
 
+    // Step 2: Check the queue room.
     let max_busy = data
         .item()
         .const_values
@@ -119,11 +124,13 @@ pub fn enqueue(
     if busy as u64 >= u64::from(max_busy) {
         return Err(Retcode::COMPOUND_BUSY_QUEUE);
     }
+
     let held = queues.queues.get(&row.id).map_or(0, VecDeque::len);
     if held as u64 + u64::from(req.count) > u64::from(row.queue_size) {
         return Err(Retcode::COMPOUND_QUEUE_FULL);
     }
 
+    // Step 3: Pay and queue the items.
     item::pay(world, cost);
     let now = now_secs(world);
     let mut entity = world.entity_mut(player);
@@ -134,6 +141,7 @@ pub fn enqueue(
         last = last.saturating_add(row.cost_time_secs);
         queue.push_back(last);
     }
+
     let shown = queue_data(row.id, queue, now);
 
     watchers::compounded(world, player);
@@ -141,13 +149,14 @@ pub fn enqueue(
     Ok(shown)
 }
 
-/// Official `internalTakeCompoundOutput`: every id of the group, or `compound_id` when it is 0.
+/// Every id of the group, or `compound_id` when it is 0.
 pub fn take(
     world: &mut World,
     player: Entity,
     group_id: u32,
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
+    // Step 1: Pick the compounds to take.
     let data = world.resource::<GameData>().0.clone();
     let compounds = &data.craft().compounds;
     let ids: BTreeSet<u32> = if group_id != 0 {
@@ -155,10 +164,12 @@ pub fn take(
         if ids.is_empty() {
             return Err(Retcode::NOT_FOUND_CONFIG);
         }
+
         ids
     } else {
         BTreeSet::from([compound_id])
     };
+
     let random = match ids.iter().next() {
         Some(&only) if ids.len() == 1 => {
             let row = compounds.get(only).ok_or(Retcode::FAIL)?;
@@ -167,6 +178,7 @@ pub fn take(
         _ => false,
     };
 
+    // Step 2: Collect what each queue has finished.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
@@ -180,26 +192,31 @@ pub fn take(
         if count == 0 {
             continue;
         }
+
         finished.insert(id, count);
         let row = compounds.get(id).ok_or(Retcode::FAIL)?;
         if random {
             drop_roll = Some((row.drop_id, count));
             continue;
         }
+
         for line in &row.output_vec {
             let total = line.count.checked_mul(count).ok_or(Retcode::FAIL)?;
             roll::add(&mut output, line.item, total);
         }
     }
+
     if finished.is_empty() {
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
+    // Step 3: Roll or sum the output and check it.
     let granted = match drop_roll {
         Some((drop_id, count)) => {
             item::check_drop_loose(world, player, drop_id, reason())?;
             let level = basic::level(world, player);
             let limit = reason().item_limit;
+
             item::roll_drop(world, player, drop_id, count, level, limit).map_err(|error| {
                 warn!("compound drop not rolled: {error}");
                 Retcode::FAIL
@@ -207,10 +224,12 @@ pub fn take(
         }
         None => roll::lines(&output),
     };
+
     if drop_roll.is_none() {
         item::check_grant(world, player, &granted, reason())?;
     }
 
+    // Step 4: Drain the taken items and grant them.
     let mut queues = world
         .get_mut::<CompoundQueues>(player)
         .ok_or(Retcode::FAIL)?;
@@ -219,12 +238,13 @@ pub fn take(
             queue.drain(..count as usize);
         }
     }
+
     item::grant(world, player, &granted, reason());
 
     Ok(granted)
 }
 
-/// The 7.2 claim all (not in 3.4): `take` on each ready compound in id order; the rest wait.
+/// The 7.2 claim all (not in 3.4), taking each ready compound in id order and leaving the rest.
 pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Retcode> {
     let now = now_secs(world);
     let ready_ids: Vec<u32> = world
@@ -257,7 +277,6 @@ pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Re
     Ok(CompoundTakeAll { taken: roll::lines(&taken), failed })
 }
 
-/// Official `onPlayerCompoundMaterialBoostReq`.
 pub fn boost(
     world: &mut World,
     player: Entity,
@@ -269,6 +288,7 @@ pub fn boost(
     if item::count(world, player, key) == 0 {
         return Err(Retcode::COMPOUND_BOOST_ITEM_NOT_EXIST);
     }
+
     let boost_secs = data
         .craft()
         .compound_boosts
@@ -277,29 +297,21 @@ pub fn boost(
     if boost_secs == 0 || req.consume_material_count == 0 {
         return Err(Retcode::FAIL);
     }
+
     let ids: Vec<u32> = group_ids(&data, req.target_compound_group_id).collect();
     if ids.is_empty() {
         return Err(Retcode::COMPOUND_BOOST_TARGET_NOT_EXIST);
     }
 
+    // Step 1: Find the queues still waiting and their time.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
         .cloned()
         .unwrap_or_default();
-    let mut waiting = Vec::new();
-    let mut need: u32 = 0;
-    for &id in &ids {
-        let Some(&back) = queues.queues.get(&id).and_then(VecDeque::back) else {
-            debug!("compound {id} has nothing queued to boost");
-            continue;
-        };
-        if now < back {
-            need = need.saturating_add(back - now);
-            waiting.push(id);
-        }
-    }
+    let (waiting, need) = waiting_queues(&queues, &ids, now);
 
+    // Step 2: Work out the material the boost uses.
     let can_boost = req.consume_material_count.saturating_mul(boost_secs);
     let tolerance = constants.u32(BOOST_TIME_TOLERANCE).unwrap_or(0);
     let mut fixed_now = now;
@@ -307,14 +319,18 @@ pub fn boost(
     if req.is_boost_all && can_boost < need && can_boost.saturating_add(slack) >= need {
         fixed_now = now.saturating_add(tolerance);
     }
+
     let consumed = req.consume_material_count.min(need.div_ceil(boost_secs));
     if consumed == 0 {
         return Err(Retcode::FAIL);
     }
+
+    // Step 3: Pay and shorten the queues.
     let material = Cost(vec![ItemCount {
         item: ItemId(req.consume_material_id),
         count: consumed,
     }]);
+
     let cost = item::check_cost(world, player, &material, ActionReasonType::COMPOUND_BOOST)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     item::pay(world, cost);
@@ -324,6 +340,7 @@ pub fn boost(
         shorten(&mut queues, &waiting, total, now, fixed_now);
     }
 
+    // Step 4: Show the queues and take what finished.
     let queues = world
         .get::<CompoundQueues>(player)
         .cloned()
@@ -343,7 +360,25 @@ pub fn boost(
     Ok(Boosted { status, taken, queues: shown })
 }
 
-/// Official boost walk: each queue's leftover time carries into the next queue in group order.
+fn waiting_queues(queues: &CompoundQueues, ids: &[u32], now: u32) -> (Vec<u32>, u32) {
+    let mut waiting = Vec::new();
+    let mut need: u32 = 0;
+    for &id in ids {
+        let Some(&back) = queues.queues.get(&id).and_then(VecDeque::back) else {
+            debug!("compound {id} has nothing queued to boost");
+            continue;
+        };
+
+        if now < back {
+            need = need.saturating_add(back - now);
+            waiting.push(id);
+        }
+    }
+
+    (waiting, need)
+}
+
+/// Each queue's leftover time carries into the next queue in group order.
 fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, fixed_now: u32) {
     let mut past = total;
     let mut point = fixed_now.saturating_add(past);
@@ -351,9 +386,11 @@ fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, f
         let Some(queue) = queues.queues.get_mut(id) else {
             continue;
         };
+
         let Some(&back) = queue.back() else {
             continue;
         };
+
         let next_past = point.saturating_sub(back);
         for time in queue.iter_mut().filter(|time| now < **time) {
             if point < *time {
@@ -362,9 +399,11 @@ fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, f
                 *time = now;
             }
         }
+
         if next_past == 0 {
             break;
         }
+
         past = next_past;
         point = fixed_now.saturating_add(next_past);
     }
@@ -394,7 +433,7 @@ fn reason() -> ActionReason {
     ActionReason::limited(ActionReasonType::COMPOUND, ItemLimitType::COMPOUND_DROP)
 }
 
-/// Official `fillCompoundDataProto`: unlocked ids, default ones too, and every non-empty queue.
+/// Unlocked ids, default ones too, and every non-empty queue.
 fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueData>) {
     let data = world.resource::<GameData>().0.clone();
     let queues = world
@@ -415,10 +454,11 @@ fn compound_data(world: &World, player: Entity) -> (Vec<u32>, Vec<CompoundQueueD
         .filter(|(_, queue)| !queue.is_empty())
         .map(|(&id, queue)| queue_data(id, queue, now))
         .collect();
+
     (unlocked, queued)
 }
 
-/// Official `unlockCompoundId`, from a caught fish's `compoundId`; a default compound stays out.
+/// Unlocks a caught fish's `compoundId`, a default compound stays out.
 pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     let held = world
         .get::<CompoundQueues>(player)
@@ -426,10 +466,12 @@ pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     if held {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().compounds.get(compound_id) else {
         return warn!("unlock of unknown compound {compound_id} skipped");
     };
+
     if row.is_default_unlocked {
         return debug!("compound {compound_id} is unlocked by default");
     }
@@ -441,6 +483,7 @@ pub fn unlock_compound(world: &mut World, player: Entity, compound_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let notify = CompoundUnlockNotify { compound_id, ..CompoundUnlockNotify::default() };
     send(world, Recipient::Player(uid), notify);
 }
@@ -454,9 +497,11 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
         if pot.queues.values().all(VecDeque::is_empty) {
             continue;
         }
+
         for time in pot.queues.values_mut().flatten() {
             *time = time.saturating_sub(back);
         }
+
         moved.push(player);
     }
 
@@ -664,6 +709,7 @@ mod tests {
             compound_id: LOCKED_COMPOUND,
             ..CompoundUnlockNotify::default()
         };
+
         assert_eq!(harness.sent_of::<CompoundUnlockNotify>(), [notify]);
     }
 
@@ -856,6 +902,7 @@ mod tests {
             material_kinds: Limit { soft: 1, hard: 10 },
             ..BagLimits::default()
         };
+
         harness.world.insert_resource(limits);
         harness.advance_secs(u64::from(COMPOUND_SECS));
 

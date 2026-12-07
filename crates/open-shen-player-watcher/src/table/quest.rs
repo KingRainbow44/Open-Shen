@@ -7,7 +7,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// Official `FinishQuestAndWatcher`: 1 once every quest in p0 is finished, each counted once.
+/// 1 once every quest in p0 is finished, each counted once.
 pub(super) fn finish_quest_and(
     cx: &Cx,
     config: &WatcherConfig,
@@ -16,9 +16,11 @@ pub(super) fn finish_quest_and(
     let WatcherEvent::QuestFinished { quest_id } = *event else {
         return None;
     };
+
     if !id_set(config, 0).contains(&quest_id.0) {
         return None;
     }
+
     all_finished(cx, config, CondKind::QuestFinished)
 }
 
@@ -26,7 +28,7 @@ pub(super) fn finish_quest_and_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     all_finished(cx, config, CondKind::QuestFinished)
 }
 
-/// Official `FinishQuestOrWatcher`: 1 per listed quest finished.
+/// 1 per listed quest finished.
 pub(super) fn finish_quest_or(
     _: &Cx,
     config: &WatcherConfig,
@@ -40,7 +42,7 @@ pub(super) fn finish_quest_or(
         .then_some(Step::Add(1))
 }
 
-/// Runs only at 0 and adds every listed quest already finished, so it can pass 1, as official.
+/// Runs only at 0 and adds every listed quest already finished, so it can pass 1.
 pub(super) fn finish_quest_or_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     finished_count(cx, config, CondKind::QuestFinished)
 }
@@ -53,9 +55,11 @@ pub(super) fn finish_parent_and(
     let WatcherEvent::ParentQuestFinished { main_id } = *event else {
         return None;
     };
+
     if !id_set(config, 0).contains(&main_id.0) {
         return None;
     }
+
     all_finished(cx, config, CondKind::MainQuestFinished)
 }
 
@@ -80,10 +84,13 @@ pub(super) fn finish_parent_or_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     finished_count(cx, config, CondKind::MainQuestFinished)
 }
 
-/// Official keeps the done ids in `var_map_`; quests stay finished, so state says the same.
+/// The done ids are kept in the watcher vars.
+///
+/// Quests stay finished, so state says the same.
 fn all_finished(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Step> {
     let ids = id_set(config, 0);
     let all = !ids.is_empty() && ids.iter().all(|&id| finished(cx, kind, id));
+
     all.then_some(Step::Max(1))
 }
 
@@ -95,6 +102,7 @@ fn finished_count(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Ste
         .into_iter()
         .filter(|&id| finished(cx, kind, id))
         .count();
+
     (count > 0).then_some(Step::Add(count as u32))
 }
 
@@ -103,12 +111,12 @@ fn finished(cx: &Cx, kind: CondKind, id: u32) -> bool {
     cond::eval(cx.world, cx.player, key)
 }
 
-/// Official `DailyTaskWatcher`: every rewarded or withheld commission, params unread.
+/// Every rewarded or withheld commission, params unread.
 pub(super) fn daily_task(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::DailyTaskFinished).then_some(Step::Add(1))
 }
 
-/// Official `RandTaskWatcher`: every paid random task, params unread.
+/// Every paid random task, params unread.
 pub(super) fn rand_task(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::RandTaskFinished).then_some(Step::Add(1))
 }

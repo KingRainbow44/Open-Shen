@@ -1,4 +1,4 @@
-//! Elemental resonance of the field avatars, every player's in co-op as official's scene team.
+//! Elemental resonance of the field avatars, every player's in co-op.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,17 +11,17 @@ use open_shen_types::{AbilityHash, ElementType};
 use super::facts::FieldAvatars;
 use crate::avatar::{AvatarCore, AvatarDepots, TrialAvatar, write_scene_info};
 
-/// Official counts nothing below four elemental avatars on the field.
+/// Nothing counts below four elemental avatars on the field.
 const MIN_COUNTED_AVATARS: u32 = 4;
 
-/// One field avatar as official `refreshTeamResonances` reads it.
+/// One field avatar as the resonance refresh reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldMember {
     pub element: ElementType,
     pub promote_level: u32,
 }
 
-/// Official `getSatisfiedTeamResonances`, by group id: one row per group that holds.
+/// By group id: one row per group that holds.
 pub fn active_resonances(rows: &Table<TeamResonanceRow>, field: &[FieldMember]) -> Vec<u32> {
     let mut counts: HashMap<ElementType, u32> = HashMap::new();
     for member in field
@@ -30,9 +30,11 @@ pub fn active_resonances(rows: &Table<TeamResonanceRow>, field: &[FieldMember]) 
     {
         *counts.entry(member.element).or_default() += 1;
     }
+
     if counts.values().sum::<u32>() < MIN_COUNTED_AVATARS {
         return Vec::new();
     }
+
     let total_promote: u32 = field.iter().map(|member| member.promote_level).sum();
 
     let mut best: BTreeMap<u32, &TeamResonanceRow> = BTreeMap::new();
@@ -40,6 +42,7 @@ pub fn active_resonances(rows: &Table<TeamResonanceRow>, field: &[FieldMember]) 
         if !holds(row, &counts) || row.min_total_promote_level > total_promote {
             continue;
         }
+
         let group = best.entry(row.team_resonance_group_id).or_insert(row);
         if row.min_total_promote_level > group.min_total_promote_level {
             *group = row;
@@ -77,7 +80,9 @@ pub(crate) fn field_changed(
     })
 }
 
-/// `Phase::Player` and the seam's team hook; official skips trial avatars in count and grant.
+/// `Phase::Player` and the seam's team hook.
+///
+/// Trial avatars are skipped in count and grant.
 pub fn rebuild(world: &mut World) {
     let formal: Vec<Entity> = world
         .get_resource::<FieldAvatars>()
@@ -103,12 +108,13 @@ pub fn rebuild(world: &mut World) {
     for avatar in benched {
         write(world, avatar, Vec::new(), Vec::new(), &[]);
     }
+
     for avatar in formal {
         write(world, avatar, talents.clone(), abilities.clone(), &active);
     }
 }
 
-/// Official `Avatar::getElemType`: the current depot's energy skill element.
+/// The current depot's energy skill element.
 fn member(world: &World, tables: &AvatarTables, avatar: Entity) -> Option<FieldMember> {
     let depot = world.get::<AvatarDepots>(avatar)?.current;
     let promote_level = world.get::<AvatarCore>(avatar)?.promote_level;
@@ -167,11 +173,13 @@ fn write(
     if shown == active {
         return;
     }
+
     if active.is_empty() {
         entity.remove::<TeamResonances>();
     } else {
         entity.insert(TeamResonances(active.to_vec()));
     }
+
     write_scene_info(world, avatar);
     // Under react, world-scene's `Phase::World` resend already ran, so it needs another pass.
     world.resource_mut::<SignalQueue>().rerun_react();
@@ -206,6 +214,7 @@ mod tests {
                 _ => unreachable!("only fire and water rows here"),
             }
         }
+
         row
     }
 
@@ -224,6 +233,7 @@ mod tests {
             row(WATER, 102, &[(ElementType::Water, 2)]),
             all_different,
         ];
+
         Table::from_rows("resonances", rows).unwrap()
     }
 
@@ -295,6 +305,7 @@ mod tests {
             .iter(&harness.world)
             .count();
         let guid = ObjectGuid(Guid::new(UID, 9000 + count as u32));
+
         harness.world.spawn((avatar, core, depots, guid)).id()
     }
 
@@ -305,6 +316,7 @@ mod tests {
             grant: TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
         };
         harness.world.entity_mut(avatar).insert(trial);
+
         avatar
     }
 
@@ -314,6 +326,7 @@ mod tests {
             .get::<AvatarSceneInfo>(avatar)
             .map(|scene| scene.0.team_resonance_list.clone())
             .unwrap_or_default();
+
         (info, scene)
     }
 
@@ -348,6 +361,7 @@ mod tests {
             open_config: WIND_RESONANCE_CONFIG.to_owned(),
             params: vec![-0.15, 0.1],
         };
+
         assert_eq!(granted, [wind]);
         assert!(resonance_talents(&harness.world, field[0]).is_empty());
         assert!(resonance_talents(&harness.world, field[3]).is_empty());

@@ -42,7 +42,9 @@ impl SocialCache {
     }
 }
 
-/// The contact counts; anyone else only once the cache is filled.
+/// The contact counts.
+///
+/// Anyone else only once the cache is filled.
 pub fn is_friend(world: &World, player: Entity, other: Uid) -> bool {
     let cached = world.get::<SocialCache>(player);
     other == SERVER_CONTACT_UID || cached.is_some_and(|cache| cache.friends.contains(&other))
@@ -53,12 +55,14 @@ pub fn is_blocked(world: &World, player: Entity, other: Uid) -> bool {
     cached.is_some_and(|cache| cache.blacklist.contains(&other))
 }
 
-/// Read by the game to hand the match service the blacklist; empty until the cache is `Ready`.
+/// Read by the game to hand the match service the blacklist.
+///
+/// Empty until the cache is `Ready`.
 pub fn blacklist(world: &World, player: Entity) -> Vec<Uid> {
     ready(world, player).map_or_else(Vec::new, |cache| cache.blacklist.iter().copied().collect())
 }
 
-/// The cache when it may refuse a request locally; otherwise multi checks alone.
+/// The cache when it may refuse a request locally, else multi checks alone.
 pub(crate) fn ready(world: &World, player: Entity) -> Option<&SocialCache> {
     let cache = world.get::<SocialCache>(player)?;
     (cache.state == CacheState::Ready).then_some(cache)
@@ -75,6 +79,7 @@ pub(crate) fn fetch(world: &mut World, player: Entity, ctx: Option<HandlerCtx>) 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let mut cache = cache_mut(world, player);
     if cache.state != CacheState::Ready {
         cache.state = CacheState::Loading;
@@ -96,6 +101,7 @@ pub(crate) fn retry(world: &mut World, player: Entity) {
 pub(crate) fn edit(world: &mut World, player: Entity) -> Mut<'_, SocialCache> {
     let mut cache = cache_mut(world, player);
     cache.generation += 1;
+
     cache
 }
 
@@ -126,6 +132,7 @@ mod tests {
             asks: vec![Uid(100_000_003)],
             blacklist: vec![Uid(100_000_004)],
         };
+
         let reply = Ok(SocialReply::Record(record));
         on_social_reply(&mut world, player, None, call.request.clone(), reply);
 

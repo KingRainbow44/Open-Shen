@@ -151,6 +151,7 @@ fn avatar_tables() -> AvatarTables {
         })
     });
     let gacha_state = OpenStateRow { id: OPEN_STATE_GACHA.0, ..OpenStateRow::default() };
+
     AvatarTables {
         avatars: Table::from_rows("avatars", rows.into()).unwrap(),
         skill_depots: Table::from_rows("depots", depots.into()).unwrap(),
@@ -170,6 +171,7 @@ fn item_tables() -> ItemTables {
         name: name.to_owned(),
         value: value.map(str::to_owned).into(),
     };
+
     let constants = vec![
         constant(
             "CONST_VALUE_RARE_GROWTH_PARAM",
@@ -188,6 +190,7 @@ fn item_tables() -> ItemTables {
             ["3", "", "", "", "", ""],
         ),
     ];
+
     ItemTables {
         materials: Table::from_rows("materials", rows).unwrap(),
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
@@ -205,13 +208,16 @@ fn weapon_tables() -> WeaponTables {
         THREE_WEAPON,
     ];
     let rows = weapons.map(|id| WeaponRow { id, ..WeaponRow::default() });
+
     WeaponTables {
         weapons: Table::from_rows("weapons", rows.into()).unwrap(),
         ..WeaponTables::default()
     }
 }
 
-/// Five-stars walk first, then four-stars; both soften, three-stars fill the rest.
+/// Five-stars walk first, then four-stars.
+///
+/// Both soften, three-stars fill the rest.
 fn prob(item_type: GachaItemType, base: u32) -> GachaProbRow {
     let rarity = item_type.rarity();
     GachaProbRow {
@@ -464,6 +470,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_item(item_tables());
     pack.set_gacha(gacha_tables());
+
     pack
 }
 
@@ -484,6 +491,7 @@ pub(crate) fn capped_token_pack() -> ResourcePack {
         item_limits: ItemLimits(HashMap::from([(ItemLimitType::GACHA_TOKEN_DROP, capped)])),
         ..item_tables()
     });
+
     pack
 }
 
@@ -491,6 +499,7 @@ pub(crate) fn capped_token_pack() -> ResourcePack {
 pub(crate) fn pack_with(edit: impl Fn(&mut GachaBannerRow)) -> ResourcePack {
     let mut pack = test_pack();
     pack.set_gacha(tables_with(edit));
+
     pack
 }
 
@@ -515,6 +524,7 @@ pub(crate) fn card_pack() -> ResourcePack {
             item
         }
     };
+
     let as_cards = |items: &mut [ItemId]| {
         for item in items {
             *item = as_card(*item);
@@ -530,28 +540,33 @@ pub(crate) fn card_pack() -> ResourcePack {
     let banners = tables.banners.iter().cloned().map(|mut row| {
         row.up.iter_mut().for_each(|up| as_cards(&mut up.items));
         as_cards(&mut row.display_up4);
+
         row
     });
+
     tables.banners = Table::from_rows("banners", banners.collect()).unwrap();
     let rules = tables.rules.iter().cloned().map(|mut rule| {
         rule.item = rule.item.map(as_card);
         rule
     });
+
     tables.rules = Table::from_rows("rules", rules.collect()).unwrap();
 
     let mut pack = test_pack();
     pack.set_gacha(tables);
+
     pack
 }
 
-/// `test_pack` with official 3.4's card change rows for `PROMO` and `FOUR`, and its avatar
-/// token drops, which are empty.
+/// `test_pack` with the card change rows for `PROMO` and `FOUR`, and empty avatar
+/// token drops.
 pub(crate) fn card_change_pack() -> ResourcePack {
     let repeat = |min, max, transfer_items| AvatarCardRepeat {
         repeat_count_min: min,
         repeat_count_max: max,
         transfer_items,
     };
+
     let row = |avatar: ItemId, glitter: u32| {
         let line = |item, count| ItemCount { item, count };
         let below_six = vec![line(constellation(avatar), 1), line(STARGLITTER, glitter)];
@@ -565,6 +580,7 @@ pub(crate) fn card_change_pack() -> ResourcePack {
             ],
         }
     };
+
     let rows = vec![row(PROMO, 10), row(FOUR, 2)];
 
     let mut tables = gacha_tables();
@@ -579,7 +595,9 @@ pub(crate) fn card_change_pack() -> ResourcePack {
         card_changes: Table::from_rows("card changes", rows).unwrap(),
         ..avatar_tables()
     });
+
     pack.set_gacha(tables);
+
     pack
 }
 
@@ -655,6 +673,7 @@ impl Harness {
             data: Arc::new(data),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -662,6 +681,7 @@ impl Harness {
             react: parts.react,
             player: Entity::PLACEHOLDER,
         };
+
         harness.player = harness
             .registry
             .restore_player(
@@ -681,6 +701,7 @@ impl Harness {
         apply_banner_windows(&mut harness.world, 1, entries.iter().cloned());
         harness.settle();
         harness.sent();
+
         harness
     }
 

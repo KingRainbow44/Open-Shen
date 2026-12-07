@@ -50,7 +50,7 @@ impl EquipSlot {
     }
 }
 
-/// Official `WearOrTakeOffEquipEvent`'s `is_wear`.
+/// Whether the event is a wear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EquipChange {
     Worn,
@@ -80,7 +80,7 @@ pub struct TakeoffPlan {
     slot: EquipSlot,
 }
 
-/// Official `EquipComp::wearEquip`; on-field and switch checks are the world's.
+/// On-field and switch checks are the world's.
 pub fn check_wear(
     world: &World,
     player: Entity,
@@ -95,6 +95,7 @@ pub fn check_wear(
     if previous == Some(item) {
         return Err(Retcode::FAIL);
     }
+
     if slot == EquipSlot::Weapon && !fits_weapon(world, avatar, item) {
         return Err(Retcode::FAIL);
     }
@@ -110,7 +111,9 @@ pub fn check_wear(
     Ok(WearPlan { avatar, item, slot, previous, other_avatar })
 }
 
-/// Swaps with the item's wearer; returns the avatars whose slot changed, the wearer first.
+/// Swaps with the item's wearer.
+///
+/// Returns the avatars whose slot changed, the wearer first.
 pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
     let WearPlan { avatar, item, slot, previous, other_avatar } = plan;
     set_slot(world, avatar, slot, Some(item));
@@ -118,6 +121,7 @@ pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
     if let Some(other) = other_avatar {
         set_slot(world, other, slot, previous);
     }
+
     if let Some(previous) = previous {
         let mut previous = world.entity_mut(previous);
         match other_avatar {
@@ -131,7 +135,7 @@ pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
         refresh(world, *avatar);
     }
 
-    // Official `wearEquip` order: both take-offs, then both wears.
+    // Both take-offs, then both wears.
     let steps = [
         other_avatar.map(|other| (other, item, EquipChange::TakenOff)),
         previous.map(|previous| (avatar, previous, EquipChange::TakenOff)),
@@ -154,6 +158,7 @@ fn owned_item(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
         .is_some_and(|parent| parent.parent() == player);
     let equipment = world.get::<Weapon>(item).is_some() || world.get::<Reliquary>(item).is_some();
     let known = world.get::<EquipSummary>(item).is_some();
+
     (owned && equipment && known).then_some(item)
 }
 
@@ -161,13 +166,15 @@ fn item_slot(world: &World, item: Entity) -> Option<EquipSlot> {
     if world.get::<Weapon>(item).is_some() {
         return Some(EquipSlot::Weapon);
     }
+
     let relic = world.get::<Reliquary>(item)?;
     let data = &world.resource::<GameData>().0;
     let row = data.item().reliquaries.get(relic.item_id)?;
+
     EquipSlot::from_equip_type(row.equip_type)
 }
 
-/// Official `wearEquip` compares the weapon row's type with the avatar row's.
+/// The weapon row's type must match the avatar row's.
 fn fits_weapon(world: &World, avatar: Entity, item: Entity) -> bool {
     let data = &world.resource::<GameData>().0;
     let avatar_type = world
@@ -178,6 +185,7 @@ fn fits_weapon(world: &World, avatar: Entity, item: Entity) -> bool {
         .get::<Weapon>(item)
         .and_then(|weapon| data.weapon().weapons.get(weapon.item_id))
         .map(|row| row.weapon_type);
+
     avatar_type.is_some() && avatar_type == weapon_type
 }
 
@@ -202,7 +210,7 @@ fn refresh(world: &mut World, avatar: Entity) {
     write_scene_info(world, avatar);
 }
 
-/// Official `internalWearEquip` and `internalTakeOffEquip` each raise one.
+/// A wear and a take-off each raise one.
 fn emit_change(
     world: &mut World,
     avatar: Entity,
@@ -221,7 +229,6 @@ fn emit_change(
     emit_player(world, player, kind);
 }
 
-/// Official `EquipComp::takeOffEquip`.
 pub fn check_takeoff(
     world: &World,
     player: Entity,
@@ -233,10 +240,12 @@ pub fn check_takeoff(
     if slot == EquipSlot::Weapon {
         return Err(Retcode::EQUIP_CAN_NOT_WAKE_OFF_WEAPON);
     }
+
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     if slot_item(&equipment, slot).is_none() {
         return Err(Retcode::FAIL);
     }
+
     Ok(TakeoffPlan { avatar, slot })
 }
 
@@ -246,13 +255,14 @@ pub fn takeoff(world: &mut World, plan: TakeoffPlan) {
     let Some(item) = slot_item(&equipment, slot) else {
         return;
     };
+
     world.entity_mut(item).remove::<EquippedBy>();
     set_slot(world, avatar, slot, None);
     refresh(world, avatar);
     emit_change(world, avatar, slot, item, EquipChange::TakenOff);
 }
 
-/// Official `EquipComp::equipChangeNotify`; the world sets the weapon's entity id.
+/// The world sets the weapon's entity id.
 pub fn equip_change_notify(
     world: &World,
     avatar: Entity,
@@ -264,13 +274,16 @@ pub fn equip_change_notify(
         equip_type: slot.code(),
         ..Default::default()
     };
+
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     let Some(item) = slot_item(&equipment, slot) else {
         return Some(notify);
     };
+
     if let Some(summary) = world.get::<EquipSummary>(item) {
         notify.item_id = summary.item_id.0;
     }
+
     notify.equip_guid = world.get::<ObjectGuid>(item).map_or(0, |guid| guid.0.0);
     match slot {
         EquipSlot::Weapon => notify.weapon = scene_weapon(world, avatar),
@@ -315,10 +328,12 @@ mod tests {
                     AddNotify::Skip,
                 );
             }
+
             let first = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
             let second = by_id(&harness.world, player, AETHER).unwrap();
             harness.settle();
             harness.sent();
+
             Self { harness, first, second }
         }
 
@@ -328,6 +343,7 @@ mod tests {
             } else {
                 EquipInit::NEW_WEAPON
             };
+
             let player = self.harness.player;
             let report = grant_equipment(&mut self.harness.world, player, item_id, init);
             let guid = report.obtained[0].guid.unwrap();
@@ -337,6 +353,7 @@ mod tests {
                 .resource::<GuidIndex>()
                 .get(guid)
                 .unwrap();
+
             (entity, guid)
         }
 
@@ -352,6 +369,7 @@ mod tests {
             let player = self.harness.player;
             let avatar_guid = self.guid(avatar);
             let plan = check_wear(&self.harness.world, player, avatar_guid, item)?;
+
             Ok(wear(&mut self.harness.world, plan))
         }
 
@@ -370,6 +388,7 @@ mod tests {
     fn equip_prop(world: &World, avatar: Entity, prop: FightProp) -> f32 {
         let sources = world.get::<PropSources>(avatar).unwrap();
         let equip = sources.get(PropSource::Equip).unwrap();
+
         equip
             .0
             .iter()
@@ -418,6 +437,7 @@ mod tests {
             item,
             change,
         };
+
         assert_eq!(
             party.changes(),
             [
@@ -428,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swap_raises_the_take_offs_then_the_wears_in_official_order() {
+    fn a_swap_raises_the_take_offs_then_the_wears() {
         let mut party = Party::new();
         let (first, second) = (party.first, party.second);
         let (_, aquila) = party.grant(AQUILA_FAVONIA);
@@ -451,6 +471,7 @@ mod tests {
             item,
             change,
         };
+
         let (first, second) = (party.guid(first), party.guid(second));
         assert_eq!(
             party.changes()[before..],
@@ -574,6 +595,7 @@ mod tests {
             item: RELIC,
             change: EquipChange::TakenOff,
         };
+
         assert_eq!(party.changes().last(), Some(&taken_off));
     }
 
@@ -629,8 +651,10 @@ mod tests {
             party.harness.login();
             let world = &party.harness.world;
             let percent = equip_prop(world, first, FightProp::AttackPercent);
+
             (affix_configs(world, first), percent)
         };
+
         let ps5 = login_on(PS5_PLATFORM);
         let pc = login_on(PC_PLATFORM);
 

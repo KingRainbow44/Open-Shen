@@ -16,7 +16,7 @@ use crate::item::{
     Cost, Currency, ItemHistory, add_to_stack, check_cost, check_grant, count, grant, pay,
 };
 
-/// The official resin proxy's open state; the 7.2 row opens by default.
+/// The resin proxy's open state; the 7.2 row opens by default.
 pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
 
 /// The regen state of original resin; the count itself is item 106 in the item map.
@@ -52,13 +52,14 @@ impl Default for ResinRules {
 }
 
 impl ResinRules {
-    /// `None` unless all five slots parse; the prices slot is `"50,100,..."`.
+    /// `None` unless all five slots parse, the prices slot is `"50,100,..."`.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let prices = consts.get(RESIN_PARAM)?.get(4)?;
         let buy_costs = prices
             .split(',')
             .map(|price| price.trim().parse().ok())
             .collect::<Option<Vec<u32>>>()?;
+
         Some(Self {
             hard_max: consts.u32_at(RESIN_PARAM, 0)?,
             regen_cap: consts.u32_at(RESIN_PARAM, 1)?,
@@ -74,7 +75,9 @@ fn unix_secs(at: UnixMillis) -> u32 {
     u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Resin after catching up to `now`, and the next deadline; at or over the cap nothing regens.
+/// Resin after catching up to `now`, and the next deadline.
+///
+/// At or over the cap nothing regens.
 pub fn regen(
     value: u32,
     next_add_at: Option<UnixMillis>,
@@ -84,20 +87,24 @@ pub fn regen(
     if value >= rules.regen_cap {
         return (value, None);
     }
+
     let Some(at) = next_add_at else {
         return (value, Some(now.saturating_add(rules.regen_every)));
     };
+
     let mut at = within_one_regen(at, now, rules);
     let mut value = value;
     while at <= now && value < rules.regen_cap {
         value += 1;
         at = at.saturating_add(rules.regen_every);
     }
+
     let next = (value < rules.regen_cap).then_some(at);
+
     (value, next)
 }
 
-/// A deadline over one regen away was set before the admin clock went back; it waits one regen.
+/// A deadline over one regen away was set before the admin clock went back, so it waits one regen.
 fn within_one_regen(at: UnixMillis, now: UnixMillis, rules: &ResinRules) -> UnixMillis {
     at.min(now.saturating_add(rules.regen_every))
 }
@@ -108,11 +115,12 @@ struct ResinTimer(TimerId);
 
 const RESIN: ItemId = Currency::Resin.item_id();
 
-/// Official `onAddValue`, `onSubValue` and `onResinChange`; 055 calls it on every resin change.
+/// Follows a resin change into the prop, the timer and the notify.
 pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
     }
+
     follow_count(world, player);
     props::flush_prop_notifies(world, player);
     send_change(world, player);
@@ -126,6 +134,7 @@ fn follow_count(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+
     let next_add_at = match record.next_add_at {
         _ if value >= rules.regen_cap => None,
         None if is_open(world, player, OPEN_STATE_RESIN) => {
@@ -133,36 +142,43 @@ fn follow_count(world: &mut World, player: Entity) {
         }
         kept => kept.map(|at| within_one_regen(at, now, &rules)),
     };
+
     if next_add_at != record.next_add_at {
         let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
         record.next_add_at = next_add_at;
     }
+
     reschedule(world, player, next_add_at, now);
 }
 
-/// Also the login burst's, since 031's silent stage drops the one the `Spawned` catch-up sent.
+/// Also the login burst's, since its silent stage drops the one the `Spawned` catch-up sent.
 pub(crate) fn send_change(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+
     let notify = ResinChangeNotify {
         cur_value: count(world, player, RESIN),
         next_add_timestamp: record.next_add_at.map_or(0, unix_secs),
         cur_buy_count: record.bought_today,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onLogin`: the offline regen first, then the timer again, since timers do not persist.
+/// The offline regen first, then the timer again, since timers do not persist.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     recover(world, player);
 }
 
-/// The timer was rewound with the clock but the deadline was not; both follow the new clock now.
+/// The timer was rewound with the clock but the deadline was not.
+///
+/// Both follow the new clock now.
 pub(crate) fn on_clock_rewound(world: &mut World, _: &WallClockRewound) {
     let mut players = world.query_filtered::<Entity, With<ResinRecord>>();
     let players: Vec<Entity> = players.iter(world).collect();
@@ -175,19 +191,23 @@ fn on_timer(world: &mut World, fired: Fired) {
     recover(world, fired.owner);
 }
 
-/// Grants what `regen` gained since the deadline; the grant's `on_changed` sends and reschedules.
+/// Grants what `regen` gained since the deadline.
+///
+/// The grant's `on_changed` sends and reschedules.
 fn recover(world: &mut World, player: Entity) {
     let rules = world.resource::<ResinRules>().clone();
     let now = world.resource::<WallClock>().now();
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
-    // Official `onRefresh` drops the deadline while closed; `onLogin` keeps it, we drop it too.
+
+    // The deadline drops while closed; a login keeps it, we drop it too.
     if !is_open(world, player, OPEN_STATE_RESIN) {
         if record.next_add_at.is_some() {
             let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
             record.next_add_at = None;
         }
+
         on_changed(world, player);
         return;
     }
@@ -198,10 +218,12 @@ fn recover(world: &mut World, player: Entity) {
         let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
         record.next_add_at = next_add_at;
     }
+
     if regened == value {
         on_changed(world, player);
         return;
     }
+
     let gained = [ItemCount { item: RESIN, count: regened - value }];
     let report = grant(
         world,
@@ -215,7 +237,7 @@ fn recover(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `PlayerItemComp::onOpenStateChange`, which reacts to the resin state opening only.
+/// Reacts to the resin open state turning on only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
         && id == OPEN_STATE_RESIN
@@ -225,13 +247,14 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `AutoRecoverItemProxy::onOpenStateChange`: the regen cap as a gift, if it fits.
+/// The regen cap as a gift, if it fits.
 fn on_opened(world: &mut World, player: Entity) {
     let rules = world.resource::<ResinRules>().clone();
     if count(world, player, RESIN).saturating_add(rules.regen_cap) > rules.hard_max {
         return;
     }
-    // Official gives it during `onLogin`, so it rides in the login data; ours is the born burst.
+
+    // Given at login, so it rides in the login data; ours is the born burst.
     if avatar::count(world, player) == 0 {
         if add_to_stack(world, player, RESIN, rules.regen_cap) {
             let mut entity = world.entity_mut(player);
@@ -243,6 +266,7 @@ fn on_opened(world: &mut World, player: Entity) {
                 .insert(RESIN);
             follow_count(world, player);
         }
+
         return;
     }
 
@@ -254,9 +278,11 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     if let Some(ResinTimer(id)) = world.entity_mut(player).take::<ResinTimer>() {
         cancel(world, id);
     }
+
     let Some(at) = at else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: at.saturating_since(now),
@@ -265,6 +291,7 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ResinTimer(id));
@@ -273,7 +300,9 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     }
 }
 
-/// Today's next purchase in primogems; the 7.2 primogem claim pays this in place of buying.
+/// Today's next purchase in primogems.
+///
+/// The 7.2 primogem claim pays this in place of buying.
 pub fn purchase_price(world: &World, player: Entity) -> Result<ItemCount, Retcode> {
     let bought = world
         .get::<ResinRecord>(player)
@@ -297,11 +326,12 @@ pub fn count_purchase(world: &mut World, player: Entity) {
     send_change(world, player);
 }
 
-/// Official `buyOnce`; the resin held after the purchase.
+/// The resin held after the purchase.
 pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     if !is_open(world, player, OPEN_STATE_RESIN) {
         return Err(Retcode::RESIN_OPENSTATE_OFF);
     }
+
     let price = purchase_price(world, player)?;
     let reason = ActionReasonType::BUY_RESIN;
     let token = check_cost(world, player, &Cost(vec![price]), reason)?;
@@ -309,16 +339,19 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
         item: RESIN,
         count: world.resource::<ResinRules>().buy_amount,
     }];
+
     check_grant(world, player, &bought_resin, reason.into())?;
     pay(world, token);
     if let Some(mut record) = world.get_mut::<ResinRecord>(player) {
         record.bought_today += 1;
     }
+
     grant(world, player, &bought_resin, reason.into());
+
     Ok(count(world, player, RESIN))
 }
 
-/// Official `onBuyResinReq`: the resin held goes back on success only.
+/// The resin held goes back on success only.
 pub(crate) fn on_buy_resin(world: &mut World, ctx: &HandlerCtx, _: BuyResinReq) -> BuyResinRsp {
     match buy(world, ctx.player) {
         Ok(cur_value) => BuyResinRsp { cur_value, ..Default::default() },
@@ -455,6 +488,7 @@ mod tests {
         give(&mut harness, RESIN, value);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -480,6 +514,7 @@ mod tests {
             }],
             reason: ActionReasonType::AUTO_RECOVER,
         }));
+
         let sent = harness.sent();
         let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
         let prop = kinds
@@ -542,6 +577,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { items, reason }
                 if reason == ActionReasonType::AUTO_RECOVER && items[0].count == 60)
         });
+
         assert!(recovered);
     }
 
@@ -647,6 +683,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { items, reason }
                 if reason == ActionReasonType::QUEST_REWARD && items[0].count == 200)
         });
+
         assert!(gift);
         assert_eq!(resin_changes(&mut harness), [change(205, None, 0)]);
     }
@@ -694,6 +731,7 @@ mod tests {
         give(&mut harness, PRIMOGEM, primogems);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -721,11 +759,13 @@ mod tests {
         for _ in 1..6 {
             on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
         }
+
         let rsp = on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
         let refused = BuyResinRsp {
             retcode: Retcode::RESIN_BOUGHT_COUNT_EXCEEDED.0,
             ..Default::default()
         };
+
         assert_eq!(rsp, refused);
     }
 
@@ -736,6 +776,7 @@ mod tests {
         for _ in 0..6 {
             buy(&mut harness.world, player).unwrap();
         }
+
         let refused = buy(&mut harness.world, player);
         assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
         assert_eq!(count(&harness.world, player, PRIMOGEM), 200);
@@ -808,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    // Not needless: 017 rows gain fields on another branch.
+    // Not needless: the row type is still growing fields.
     #[allow(clippy::needless_update)]
     fn rules_read_the_7_2_const_values() {
         let row = ConstValueRow {

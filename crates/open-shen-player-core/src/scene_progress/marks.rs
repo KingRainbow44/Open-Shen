@@ -1,4 +1,4 @@
-//! Custom map pins, official `PlayerSceneComp::mark_point_set_map_`.
+//! Custom map pins.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -9,7 +9,7 @@ use open_shen_types::{SceneId, Vec3};
 
 use crate::basic::profile::{CharError, check_chars};
 
-/// The human's limit: server-side in official, and 350 is the most the client takes.
+/// The limit: 350 is the most the client takes.
 pub const MAX_MAP_MARKS: usize = 350;
 const NAME_MAX_LENGTH: &str = "CONST_VALUE_MAP_MARK_MAX_LENGTH";
 /// `CONST_VALUE_MAP_MARK_MAX_LENGTH` in 7.2.
@@ -18,7 +18,7 @@ const DEFAULT_NAME_MAX_CHARS: usize = 100;
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MapMarks(pub(crate) Vec<MapMark>);
 
-/// Official `MapMarkPoint`; two marks are one only when every field matches.
+/// Two marks are one only when every field matches.
 #[derive(Clone, Debug, Default)]
 pub struct MapMark {
     pub scene_id: SceneId,
@@ -31,11 +31,10 @@ pub struct MapMark {
     pub map_layer_id: u32,
 }
 
-/// Positions compare by bits, as official's serialised compare does, so a NaN pin still matches.
+/// Positions compare by bits, so a NaN pin still matches.
 impl PartialEq for MapMark {
     fn eq(&self, other: &Self) -> bool {
         let bits = |pos: Vec3| [pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits()];
-
         self.scene_id == other.scene_id
             && self.name == other.name
             && bits(self.pos) == bits(other.pos)
@@ -59,11 +58,12 @@ pub enum MarkOp {
     Get,
 }
 
-/// Official `onMarkMapReq` without the word filter; answers every mark on success.
+/// Applies a mark op without the word filter, answers every mark on success.
 pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<MapMark>, Retcode> {
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } = &op {
         check_name(world, &mark.name)?;
     }
+
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } | MarkOp::Delete(mark) = &op
         && deletes_marks(world, mark.scene_id)
     {
@@ -77,15 +77,17 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
             if marks.0.len() >= MAX_MAP_MARKS {
                 return Err(Retcode::MARK_OVERFLOW);
             }
+
             if marks.0.contains(&mark) {
                 return Err(Retcode::MARK_ALREADY_EXISTS);
             }
+
             marks.0.push(mark);
         }
         MarkOp::Modify { old, new } => {
             let old = old.ok_or(Retcode::MARK_NOT_EXISTS)?;
             check_scene(world, new.scene_id)?;
-            // Official looks the old mark up in the new mark's scene only.
+            // The old mark is looked up in the new mark's scene only.
             let at = marks
                 .0
                 .iter()
@@ -110,14 +112,16 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
 
     let all = marks.0.clone();
     world.entity_mut(player).insert(marks);
+
     Ok(all)
 }
 
-/// Official `clearDeprecatedSceneMarkPoint`, which skips a relogin; adds there are refused anyway.
+/// Drops the saved marks of scenes that delete their marks, at login.
 pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     let Some(marks) = world.get::<MapMarks>(player) else {
         return;
     };
+
     let kept: Vec<MapMark> = marks
         .0
         .iter()
@@ -131,7 +135,7 @@ pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllMarkPoint`, sent on every scene entry.
+/// Sent on every scene entry.
 pub fn notify_all_marks(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -167,17 +171,19 @@ pub(super) fn on_mark_map(world: &mut World, ctx: &HandlerCtx, req: MarkMapReq) 
     }
 }
 
-/// Official `checkStrUtf8Len` on a named mark; an empty name passes.
+/// Checks a named mark, an empty name passes.
 fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     if name.is_empty() {
         return Ok(());
     }
+
     let data = &world.resource::<GameData>().0;
     let max_chars = data
         .item()
         .const_values
         .u32(NAME_MAX_LENGTH)
         .map_or(DEFAULT_NAME_MAX_CHARS, |chars| chars as usize);
+
     match check_chars(name, max_chars) {
         Err(CharError::Bad) => Err(Retcode::MARK_NAME_ILLEGAL),
         Err(CharError::TooMany) => Err(Retcode::MARK_NAME_TOO_LONG),
@@ -185,7 +191,7 @@ fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     }
 }
 
-/// Official `getMarkPointSet`: only scenes whose row allows marks hold any.
+/// Only scenes whose row allows marks hold any.
 fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     let data = &world.resource::<GameData>().0;
     let allowed = data
@@ -196,10 +202,11 @@ fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     if !allowed {
         return Err(Retcode::MARK_INVALID_SCENE_ID);
     }
+
     Ok(())
 }
 
-/// Official `isSceneDeleteMapMarkPoint`; an unknown scene deletes nothing.
+/// An unknown scene deletes nothing.
 fn deletes_marks(world: &World, scene: SceneId) -> bool {
     let data = &world.resource::<GameData>().0;
     data.scene()
@@ -309,11 +316,13 @@ mod tests {
             old: Some(mark("home", 0.0)),
             new: mark("base", 0.0),
         };
+
         let modified = mark_map(world, player, renamed);
         let stale = MarkOp::Modify {
             old: Some(mark("home", 0.0)),
             new: mark("camp", 0.0),
         };
+
         let missing_old = MarkOp::Modify { old: None, new: mark("camp", 0.0) };
         let stale = mark_map(world, player, stale);
         let missing_old = mark_map(world, player, missing_old);
@@ -402,11 +411,13 @@ mod tests {
             from_type: MapMarkFromType(1),
             ..MapMarkPoint::default()
         };
+
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let unknown = MarkMapReq { op: Operation(7), ..MarkMapReq::default() };
 
         let added = on_mark_map(&mut harness.world, &ctx, add);
@@ -429,12 +440,14 @@ mod tests {
             map_layer_id: 3701,
             ..MapMarkPoint::default()
         };
+
         let renamed = MapMarkPoint { name: "mine".to_owned(), ..pin.clone() };
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let modify = MarkMapReq {
             mark: Some(renamed.clone()),
             old: Some(pin.clone()),
@@ -465,16 +478,19 @@ mod tests {
             map_layer_id: 3701,
             ..MapMarkPoint::default()
         };
+
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let delete = MarkMapReq {
             mark: Some(MapMarkPoint { map_layer_id: 0, ..pin }),
             op: Operation::DEL,
             ..MarkMapReq::default()
         };
+
         on_mark_map(&mut harness.world, &ctx, add);
 
         let missed = on_mark_map(&mut harness.world, &ctx, delete);

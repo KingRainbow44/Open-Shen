@@ -33,7 +33,7 @@ impl WorldFacts {
         world.get::<Self>(player).copied().unwrap_or_default()
     }
 
-    /// The official `isInMpMode`: a multiplayer or home world, another player, or a visit.
+    /// Whether the world is multiplayer or a home world, another player is in it, or it is a visit.
     pub fn in_mp(&self) -> bool {
         self.world_mp || self.players > 1 || !self.in_own_world
     }

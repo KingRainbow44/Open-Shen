@@ -22,6 +22,8 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ClientLockGameTimeNotify;
 use tracing::warn;
 
+use crate::event::{PlayerEvent, PlayerEventKind};
+
 pub use born::{check_born_data, set_born_data};
 pub use notify::notify_all;
 pub use persist::BASIC;
@@ -38,11 +40,11 @@ use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
 
-/// Runtime only: this login's `PlayerLoginReq.platform_type`, official `Player::getPlatformType`.
+/// Runtime only: this login's `PlayerLoginReq.platform_type`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginPlatform(pub u32);
 
-/// Saved: official `chat_block_end_time_`, Unix seconds, which the console's `chatban` sets.
+/// Saved: chat ban end in Unix seconds, which the console's `chatban` sets.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChatBlock {
     pub end_secs: u32,
@@ -55,7 +57,7 @@ impl ChatBlock {
     }
 }
 
-/// The columns 014 promotes onto the player row.
+/// The columns promoted onto the player row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub nickname: String,
@@ -82,6 +84,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
         schedule.add_systems(props::send_prop_notifies.in_set(Phase::Player));
         schedule.add_systems(time::follow_world_facts.in_set(Phase::Player));
     });
+
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     registrar.on_player(PlayerPhase::Login, on_login);
@@ -95,12 +98,14 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(level::on_adjust_world_level);
     registrar.on_request(level::on_take_level_reward);
     registrar.on_request(resin::on_buy_resin);
-    registrar.on_event::<crate::event::PlayerEvent>(resin::on_player_event);
+    registrar.on_event::<PlayerEvent>(resin::on_player_event);
     registrar.on_event::<WallClockRewound>(resin::on_clock_rewound);
     registrar.on_event::<WallClockShifted>(time::on_clock_shifted);
 }
 
-/// The world preset inserts the config-backed rules first; these defaults fill a bare world.
+/// The world preset inserts the config-backed rules first.
+///
+/// These defaults fill a bare world.
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<CondTable>();
     cond::register_cond(world, CondKind::PlayerLevel, props::player_level_at_least);
@@ -129,6 +134,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
         {
             warn!("the pack lacks a player const value; its 7.2 default fills in");
         }
+
         insert_missing(world, resin.unwrap_or_default());
         insert_missing(world, names.unwrap_or_default());
         insert_missing(world, stamina.unwrap_or_default());
@@ -150,14 +156,14 @@ fn on_spawned(world: &mut World, player: Entity) {
     crate::event::emit_player(
         world,
         player,
-        crate::event::PlayerEventKind::StaminaLimitChanged { limit },
+        PlayerEventKind::StaminaLimitChanged { limit },
     );
     fill_missing_stamina(world, player, limit);
     daily::on_spawned(world, player);
     resin::on_spawned(world, player);
 }
 
-/// Official `onFirstLogin` starts current stamina at the limit; world-combat's saved part wins.
+/// First login starts current stamina at the limit, world-combat's saved part winning.
 fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) {
     world
         .entity_mut(player)
@@ -218,6 +224,7 @@ mod tests {
             cur_persist: StaminaValue(4_000),
             cur_temporary: StaminaValue(0),
         };
+
         harness.world.entity_mut(player).insert(loaded);
 
         let registry = harness.registry.clone();

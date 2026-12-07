@@ -26,7 +26,9 @@ const MAX_DAYS_OFFLINE: u32 = 31;
 const CONTACT_LEVEL: u32 = 60;
 const CONTACT_WORLD_LEVEL: u32 = 8;
 
-/// What multi stores and other players see of `player`; the game publishes it on each change.
+/// What multi stores and other players see of `player`.
+///
+/// The game publishes it on each change.
 pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     let uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
     let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
@@ -63,7 +65,7 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     }
 }
 
-/// Display order; an avatar the roster hides (the pack lacks it) is left out.
+/// Display order, leaving out an avatar the roster hides (the pack lacks it).
 fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvatar> {
     let mut shown = Vec::with_capacity(ids.len());
     for &avatar_id in ids {
@@ -92,7 +94,6 @@ pub(crate) fn friend_brief(
     remark: &str,
 ) -> FriendBrief {
     let last_active = UnixMillis(brief.last_active_ms);
-
     FriendBrief {
         uid: brief.uid,
         nickname: brief.nickname.clone(),
@@ -113,7 +114,7 @@ pub(crate) fn friend_brief(
     }
 }
 
-/// Offline, the days since the last publish, as official `getPlayerOnlineStatus` sets `param`.
+/// Offline, the days since the last publish go in `param`.
 fn param(world: &World, brief: &PlayerBrief, online: bool) -> u32 {
     if online {
         return 0;
@@ -122,10 +123,11 @@ fn param(world: &World, brief: &PlayerBrief, online: bool) -> u32 {
     let rules = world.get_resource::<DailyRules>().copied();
     let now = world.resource::<WallClock>().now();
     let last_active = UnixMillis(brief.last_active_ms);
+
     days_offline(last_active, now, rules.unwrap_or_default())
 }
 
-/// Local midnights since `last_active`, capped, as official `getPlayerOnlineStatus` counts them.
+/// Local midnights since `last_active`, capped.
 pub(crate) fn days_offline(last_active: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
     let midnight = DailyRules { reset_hour: 0, ..rules };
     boundaries_crossed(last_active, now, midnight).min(MAX_DAYS_OFFLINE)
@@ -148,6 +150,7 @@ pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
         day: brief.birthday_day,
         ..Birthday::default()
     };
+
     SocialDetail {
         uid: brief.uid,
         nickname: brief.nickname.clone(),
@@ -189,12 +192,15 @@ pub(crate) fn on_get_social_detail(
         let mut own = brief(world, ctx.player);
         own.mp_available = props::prop(world, ctx.player, PlayerProp::IsMpModeAvailable) != 0;
         let own = BriefEntry { brief: own, online: true, ..BriefEntry::default() };
+
         return respond(world, ctx, Ok(social_detail(world, &own)));
     }
+
     if uid == SERVER_CONTACT_UID {
         let profile = world.resource::<ContactProfile>();
         let picture_id = avatar_picture(world, profile.head_avatar_id);
         let detail = contact_detail(profile, picture_id);
+
         return respond(world, ctx, Ok(detail));
     }
 
@@ -236,6 +242,7 @@ fn avatar_picture(world: &World, avatar_id: AvatarId) -> u32 {
     let Some(data) = world.get_resource::<GameData>() else {
         return 0;
     };
+
     let row = data
         .0
         .avatar()
@@ -343,11 +350,13 @@ mod tests {
             birthday: Some(ProfileBirthday::new(2, 29).unwrap()),
             ..Profile::default()
         };
+
         let showcase = Showcase {
             avatars: Vec::new(),
             avatar_details: Visibility::Shown,
             name_cards: vec![ItemId(210_003), ItemId(210_001), ItemId(210_002)],
         };
+
         world
             .entity_mut(player)
             .insert((profile, showcase, PlayerLevel(45), WorldLevel(6)));
@@ -381,6 +390,7 @@ mod tests {
             },
             ..Profile::default()
         };
+
         world.entity_mut(player).insert(profile);
 
         let brief = brief(&world, player);
@@ -392,6 +402,7 @@ mod tests {
             picture_id: 1,
             ..ProfilePicture::default()
         };
+
         assert_eq!(brief.head_picture_id, 1);
         let friend = friend_brief(&world, &brief, true, "");
         assert_eq!(friend.profile_picture, Some(expected.clone()));
@@ -418,6 +429,7 @@ mod tests {
             level: 90,
             ..ShowAvatar::default()
         }];
+
         let reply = Ok(SocialReply::Briefs(vec![found]));
         on_social_reply(&mut world, player, call.ctx, call.request.clone(), reply);
 
@@ -460,6 +472,7 @@ mod tests {
             uid: SERVER_CONTACT_UID.0,
             ..GetPlayerSocialDetailReq::default()
         };
+
         with_pictures(&mut world, Vec::new());
 
         on_get_social_detail(&mut world, &ctx(player), own);
@@ -496,6 +509,7 @@ mod tests {
             profile.nickname = "Server".to_owned();
             profile.head_avatar_id = AvatarId(10_000_005);
         }
+
         let req = GetPlayerSocialDetailReq {
             uid: SERVER_CONTACT_UID.0,
             ..GetPlayerSocialDetailReq::default()
@@ -537,6 +551,7 @@ mod tests {
             timezone: "Asia/Shanghai".parse().unwrap(),
             ..DailyRules::default()
         };
+
         let utc = DailyRules::default();
 
         assert_eq!(days_offline(last_active, two_hours_later, asia), 1);

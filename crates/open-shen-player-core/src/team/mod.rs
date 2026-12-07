@@ -39,7 +39,7 @@ const TEAM_NAME_MAX_LENGTH: &str = "CONST_VALUE_TEAMNAME_MAX_LENGTH";
 pub struct TeamId(pub u32);
 
 impl TeamId {
-    /// The official `INIT_TEAM_ID`, where the born avatar goes.
+    /// The first team id, where the born avatar goes.
     pub const FIRST: Self = Self(1);
 }
 
@@ -57,7 +57,7 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; official 3.4 stops at 10).
+/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; 3.4 stops at 10).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamLimits {
     pub default_teams: u32,
@@ -104,11 +104,12 @@ impl TeamRules {
         let name_max_chars = consts
             .u32(TEAM_NAME_MAX_LENGTH)
             .map_or(defaults.name_max_chars, |chars| chars as usize);
+
         Self { change_avatar_cd, name_max_chars, ..defaults }
     }
 }
 
-/// Presets 1 to `default_teams`, the first holding `main` and selected; never over a team.
+/// Presets 1 to `default_teams`, the first holding `main` and selected, never over a team.
 pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
     let has_team = world.get::<Teams>(player).is_some_and(|teams| {
         teams
@@ -116,10 +117,12 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
             .values()
             .any(|preset| !preset.avatars.is_empty())
     });
+
     if has_team {
         warn!("{player} already has a team; the first team is not written over it");
         return;
     }
+
     let rules = *world.resource::<TeamRules>();
     let mut presets: BTreeMap<_, _> = (1..=rules.default_teams)
         .map(|id| (TeamId(id), TeamPreset::default()))
@@ -137,6 +140,7 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
         current: TeamId::FIRST,
         backup_order: Vec::new(),
     };
+
     world.entity_mut(player).insert(teams);
     active::write_active(world, player);
 }
@@ -154,7 +158,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// The pack's constants under the preset's `TeamLimits`; a world given `TeamRules` keeps them.
+/// The pack's constants under the preset's `TeamLimits`.
+///
+/// A world given `TeamRules` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     if world.contains_resource::<TeamRules>() {
         return;
@@ -190,6 +196,7 @@ pub(crate) mod tests {
         set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
         harness.sent();
         let aether = by_id(&harness.world, player, AETHER).unwrap();
+
         harness.world.get::<ObjectGuid>(aether).unwrap().0
     }
 
@@ -238,6 +245,7 @@ pub(crate) mod tests {
             name: name.to_owned(),
             value: vec![value.to_owned()],
         };
+
         let rows = vec![row(CHANGE_AVATAR_CD, "3"), row(TEAM_NAME_MAX_LENGTH, "12")];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
         let rules = TeamRules::from_consts(&consts);
@@ -257,11 +265,13 @@ pub(crate) mod tests {
             data: data.0.clone(),
             now: NOW,
         };
+
         let expected = TeamRules {
             default_teams: 3,
             max_teams: 10,
             ..TeamRules::from_consts(&data.0.item().const_values)
         };
+
         let mut world = World::new();
         world.insert_resource(data);
         world.insert_resource(TeamLimits { default_teams: 3, max_teams: 10 });

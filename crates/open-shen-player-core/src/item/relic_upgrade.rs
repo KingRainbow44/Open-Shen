@@ -1,4 +1,4 @@
-//! Artifact upgrade, official `PlayerItemComp::reliquaryUpgrade` and `Reliquary::addExp`.
+//! Artifact upgrade.
 
 use std::collections::BTreeSet;
 
@@ -43,7 +43,7 @@ pub struct Upgraded {
     pub cur_append_props: Vec<u32>,
 }
 
-/// Official `Reliquary::addExp`: stops at `max_level`, where the exp is zeroed.
+/// Stops at `max_level`, where the exp is zeroed.
 pub fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     add_prop_levels: &[u32],
@@ -57,10 +57,12 @@ pub fn apply_exp(
         exp: exp.saturating_add(gain),
         append_rolls: 0,
     };
+
     while applied.level < max_level {
         let Some(need) = required(applied.level) else {
             break;
         };
+
         if applied.exp < need || required(applied.level + 1).is_none() {
             break;
         }
@@ -71,6 +73,7 @@ pub fn apply_exp(
             applied.append_rolls += 1;
         }
     }
+
     if applied.level >= max_level {
         applied.exp = 0;
     }
@@ -78,7 +81,7 @@ pub fn apply_exp(
     applied
 }
 
-/// Official `randomPowerUpRate`: a weighted multiple, 1 when no row carries a weight.
+/// A weighted multiple, 1 when no row carries a weight.
 pub fn roll_power_up(rows: &[ReliquaryPowerupRow], below: &mut dyn FnMut(u32) -> u32) -> u32 {
     let rows: Vec<_> = rows.iter().collect();
     pick(&rows, |row| row.weight, below).map_or(1, |row| row.powerup_multiple)
@@ -94,9 +97,11 @@ fn material_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };
+
     if item_use.use_op != ItemUseOp::AddReliquaryExp {
         return None;
     }
+
     item_use.use_param.first()?.parse().ok()
 }
 
@@ -113,7 +118,7 @@ fn owned_relic(world: &World, player: Entity, guid: Guid) -> Option<(Entity, Rel
     Some((entity, world.get::<Reliquary>(entity)?.clone()))
 }
 
-/// Official's food loop: the target, a stranger's or a repeated artifact is `FAIL`.
+/// The food loop: the target, a stranger's or a repeated artifact is `FAIL`.
 fn food_relics(
     world: &World,
     player: Entity,
@@ -127,10 +132,12 @@ fn food_relics(
         if guid == target {
             return Err(Retcode::FAIL);
         }
+
         let (_, food) = owned_relic(world, player, guid).ok_or(Retcode::FAIL)?;
         if !seen.insert(guid) {
             return Err(Retcode::FAIL);
         }
+
         let food_row = data
             .item()
             .reliquaries
@@ -146,7 +153,6 @@ fn food_relics(
     Ok(food_relics)
 }
 
-/// Official `checkReliquaryUpgrade` and `getReliquaryUpgradeExp`.
 pub fn check_upgrade(
     world: &World,
     player: Entity,
@@ -158,6 +164,7 @@ pub fn check_upgrade(
     if !crate::basic::is_open(world, player, OPEN_STATE_RELIQUARY_UPGRADE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -179,6 +186,7 @@ pub fn check_upgrade(
         };
         materials.push((exp, item.count));
     }
+
     let items_cost = check_cost(world, player, &Cost(items.to_vec()), reason)?;
 
     let consts = &data.item().const_values;
@@ -220,6 +228,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let Some(before) = world.get::<Reliquary>(entity).cloned() else {
         return Upgraded::default();
     };
+
     let player = cost.player();
     pay(world, cost);
 
@@ -227,6 +236,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let Some(row) = data.item().reliquaries.get(before.item_id) else {
         return Upgraded::default();
     };
+
     let mut rng = world.resource_mut::<WorldRng>();
     let mut below = |bound| rng.below(bound);
     let power_up_rate = roll_power_up(&data.item().reliquary_powerups, &mut below);
@@ -248,7 +258,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let depot = affix_depot(&data, row.append_prop_depot_id);
     let mut append_props = before.append_props.clone();
     for _ in 0..applied.append_rolls {
-        // An exotic depot with nothing left to roll still levels, as official.
+        // An exotic depot with nothing left to roll still levels.
         if let Some(rolled) = roll_append(&depot, main_prop, &append_props, &mut below) {
             append_props.push(rolled);
         }
@@ -260,21 +270,8 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         append_props,
         ..before.clone()
     };
-    let summary = relic_summary(&after);
-    world.entity_mut(entity).insert((after.clone(), summary));
-    queue_change(world, player, entity);
-    if let Some(avatar) = world.get::<EquippedBy>(entity).map(|by| by.0) {
-        crate::avatar::props::rebuild_equip(world, avatar);
-        crate::avatar::write_scene_info(world, avatar);
-    }
-    if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
-        let kind = PlayerEventKind::RelicUpgraded {
-            guid,
-            old_level: before.level,
-            new_level: after.level,
-        };
-        emit_player(world, player, kind);
-    }
+
+    store_upgraded(world, player, entity, &before, &after);
 
     Upgraded {
         old_level: before.level,
@@ -282,6 +279,31 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         power_up_rate,
         old_append_props: before.append_props,
         cur_append_props: after.append_props,
+    }
+}
+
+fn store_upgraded(
+    world: &mut World,
+    player: Entity,
+    entity: Entity,
+    before: &Reliquary,
+    after: &Reliquary,
+) {
+    let summary = relic_summary(after);
+    world.entity_mut(entity).insert((after.clone(), summary));
+    queue_change(world, player, entity);
+    if let Some(avatar) = world.get::<EquippedBy>(entity).map(|by| by.0) {
+        crate::avatar::props::rebuild_equip(world, avatar);
+        crate::avatar::write_scene_info(world, avatar);
+    }
+
+    if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
+        let kind = PlayerEventKind::RelicUpgraded {
+            guid,
+            old_level: before.level,
+            new_level: after.level,
+        };
+        emit_player(world, player, kind);
     }
 }
 
@@ -306,6 +328,7 @@ pub fn on_reliquary_upgrade(
         target_reliquary_guid: req.target_reliquary_guid,
         ..Default::default()
     };
+
     match check_upgrade(world, ctx.player, target, &foods, &items) {
         Ok(plan) => {
             let upgraded = upgrade(world, plan);
@@ -351,6 +374,7 @@ mod tests {
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.settle();
         harness.sent();
+
         (entity, guid)
     }
 
@@ -369,6 +393,7 @@ mod tests {
         );
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -489,6 +514,7 @@ mod tests {
                 draw
             })
         };
+
         assert_eq!(
             [roll(0), roll(89), roll(90), roll(98), roll(99)],
             [1, 1, 2, 2, 5]

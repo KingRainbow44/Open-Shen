@@ -6,18 +6,18 @@ use open_shen_types::{ItemCount, ItemId, ItemLimitType, ItemType};
 
 use super::{AppliedVirtual, Currency};
 
-/// Official `item_total_obtain_count_map_`: all ever obtained of each `globalItemLimit` item.
+/// All ever obtained of each `globalItemLimit` item.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ObtainTotals(pub HashMap<ItemId, u32>);
 
-/// Official `is_by_drop`: a drop is cut to the total but counts only once granted.
+/// A drop is cut to the total but counts only once granted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Obtain {
     Granted,
     Dropped,
 }
 
-/// Official `checkAndModifyTotalObtainCountAndModifyItemCount` per line: kept, then the cut parts.
+/// Per line: kept, then the cut parts.
 pub(super) fn cut_to_totals(
     world: &mut World,
     player: Entity,
@@ -28,6 +28,7 @@ pub(super) fn cut_to_totals(
     if limit == ItemLimitType::GM {
         return (items.to_vec(), Vec::new());
     }
+
     let data = world.resource::<GameData>().0.clone();
 
     let (mut kept, mut cut) = (Vec::with_capacity(items.len()), Vec::new());
@@ -45,6 +46,7 @@ pub(super) fn cut_to_totals(
         if count < line.count {
             cut.push(ItemCount { item: line.item, count: line.count - count });
         }
+
         if count == 0 {
             continue;
         }
@@ -54,24 +56,27 @@ pub(super) fn cut_to_totals(
             let mut totals = entity.entry::<ObtainTotals>().or_default().into_mut();
             totals.0.insert(line.item, total.saturating_add(count));
         }
+
         kept.push(ItemCount { item: line.item, count });
     }
 
     (kept, cut)
 }
 
-/// Official reads it for materials, weapons and furniture alone; no furniture row sets one.
+/// Read for materials, weapons and furniture alone, no furniture row sets one.
 fn global_limit(data: &ResourcePack, item: ItemId) -> u32 {
     let applied = AppliedVirtual::ALL.map(AppliedVirtual::item_id);
     if Currency::from_item(item).is_some() || applied.contains(&item) {
         return 0;
     }
+
     if let Some(row) = data.item().materials.get(item) {
         return match row.item_type {
             ItemType::Material => row.global_item_limit,
             _ => 0,
         };
     }
+
     data.weapon()
         .weapons
         .get(item)

@@ -1,4 +1,4 @@
-//! Official `Avatar::anim_hash`, sent in `AvatarInfo` and `SceneAvatarInfo`.
+//! Sent in `AvatarInfo` and `SceneAvatarInfo`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarChangeAnimHashReq, AvatarChangeAnimHashRsp, Retcode};
@@ -6,7 +6,7 @@ use open_shen_types::Guid;
 
 use super::{by_guid_with_trials, info};
 
-/// Avatar entity, runtime only: official keeps it out of `AvatarBin`, so a login starts at 0.
+/// Avatar entity, runtime only: kept out of `AvatarBin`, so a login starts at 0.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AnimHash(pub u32);
 
@@ -14,7 +14,7 @@ pub(crate) fn anim_hash(world: &World, avatar: Entity) -> u32 {
     world.get::<AnimHash>(avatar).map_or(0, |hash| hash.0)
 }
 
-/// Official `onAvatarChangeAnimHashReq`: any avatar of the player, the guid echoed either way.
+/// Any avatar of the player, the guid echoed either way.
 pub(crate) fn on_change_anim_hash(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -58,6 +58,7 @@ mod tests {
             anim_hash: hash,
             ..Default::default()
         };
+
         on_change_anim_hash(&mut harness.world, &ctx, req)
     }
 
@@ -76,6 +77,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
 
         let rsp = change(&mut harness, guid, HASH);

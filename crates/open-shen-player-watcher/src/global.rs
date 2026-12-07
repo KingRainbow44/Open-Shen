@@ -18,7 +18,7 @@ use crate::push_tips;
 use crate::state::{WatcherConfig, WatcherId, WatcherKind, Watchers};
 use crate::table::{AVATAR_FILTER_TYPES, avatar_filter_param};
 
-/// Official `onLogin` global pass, first in the burst: drop rows that stopped holding.
+/// The login pass, first in the burst: drops rows that stopped holding.
 pub(crate) fn login_pass(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     // One grant refresh at the end: each combat row would redo every avatar's grants.
@@ -37,7 +37,7 @@ pub(crate) fn login_pass(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `onFinishQuest`: rows naming the quest in a predicate, with no check of the others.
+/// Rows naming the quest in a predicate, with no check of the others.
 pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestId) {
     let data = world.resource::<GameData>().0.clone();
     let mut enabled = Vec::new();
@@ -54,10 +54,11 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
             enabled.push(row.id);
         }
     }
+
     announce(world, player, &enabled);
 }
 
-/// Official `onChangeAvatar`: rows keyed on the old avatar go off, those on the new one come on.
+/// Rows keyed on the old avatar go off, those on the new one come on.
 pub fn on_current_avatar_changed(world: &mut World, player: Entity, from: Guid, to: Guid) {
     let old = keyed_on_avatar(world, player, from);
     let new = keyed_on_avatar(world, player, to);
@@ -67,6 +68,7 @@ pub fn on_current_avatar_changed(world: &mut World, player: Entity, from: Guid, 
             changed.push(*id);
         }
     }
+
     for id in &new {
         if try_enable(world, player, *id) {
             changed.push(*id);
@@ -76,7 +78,7 @@ pub fn on_current_avatar_changed(world: &mut World, player: Entity, from: Guid, 
     announce(world, player, &changed);
 }
 
-/// Official `onGCGLevelUp`: each level's rows, stopping at the first level no row names.
+/// Each level's rows, stopping at the first level no row names.
 pub fn on_gcg_level_up(world: &mut World, player: Entity, before: u32, after: u32) {
     let data = world.resource::<GameData>().0.clone();
     for level in before + 1..=after {
@@ -84,10 +86,12 @@ pub fn on_gcg_level_up(world: &mut World, player: Entity, before: u32, after: u3
             kind: WatcherPredicateType::GcgLevel,
             params: vec![level],
         };
+
         let rows = rows_keyed_on(&data, &key);
         if rows.is_empty() {
             break;
         }
+
         let enabled: Vec<u32> = rows
             .into_iter()
             .filter(|id| try_enable(world, player, *id))
@@ -96,14 +100,16 @@ pub fn on_gcg_level_up(world: &mut World, player: Entity, before: u32, after: u3
     }
 }
 
-/// Official `onChangeAvatar`'s lambda: rows keyed on any of the avatar's three filter values.
+/// Rows keyed on any of the avatar's three filter values.
 fn keyed_on_avatar(world: &World, player: Entity, guid: Guid) -> BTreeSet<u32> {
     let Some(avatar) = avatar::by_guid(world, player, guid) else {
         return BTreeSet::new();
     };
+
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return BTreeSet::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut rows = BTreeSet::new();
     for filter_type in AVATAR_FILTER_TYPES {
@@ -120,7 +126,7 @@ fn keyed_on_avatar(world: &World, player: Entity, guid: Guid) -> BTreeSet<u32> {
     rows
 }
 
-/// Official `predicate_global_watcher_map`: the rows naming exactly this predicate.
+/// The rows naming exactly this predicate.
 fn rows_keyed_on(data: &ResourcePack, key: &WatcherPredicate) -> Vec<u32> {
     data.watcher()
         .globals
@@ -135,12 +141,13 @@ fn rows_keyed_on(data: &ResourcePack, key: &WatcherPredicate) -> Vec<u32> {
         .collect()
 }
 
-/// Official `tryEnableGlobalWatcher`, with no check of the row's other predicates.
+/// Enables with no check of the row's other predicates.
 fn try_enable(world: &mut World, player: Entity, id: u32) -> bool {
     let key = WatcherId::new(WatcherKind::Global, id);
     if is_finished(world, player, id) || is_live(world, player, key) {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.watcher().globals.get(id) else {
         return false;
@@ -149,28 +156,30 @@ fn try_enable(world: &mut World, player: Entity, id: u32) -> bool {
     enable(world, player, row)
 }
 
-/// Official `tryDisableGlobalWatcher`.
 fn try_disable(world: &mut World, player: Entity, id: u32) -> bool {
     let key = WatcherId::new(WatcherKind::Global, id);
     if is_finished(world, player, id) || !is_live(world, player, key) {
         return false;
     }
+
     disable(world, player, key);
 
     true
 }
 
-/// Official `finishGlobalWatcher`: retire it for good, then start the push tips it names.
+/// Retire it for good, then start the push tips it names.
 pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
     if is_finished(world, player, id) {
         return;
     }
+
     let key = WatcherId::new(WatcherKind::Global, id);
     take(world, player, key);
     if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
         watchers.dormant.remove(&key);
         watchers.finished_global.insert(id);
     }
+
     announce(world, player, &[id]);
     notify_catalog_finished(world, player, id);
 
@@ -187,7 +196,7 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
     }
 }
 
-/// Official `notifyAllData`'s catalog half: each catalog type syncing watchers, its finished ones.
+/// Each catalog type syncing watchers, its finished ones.
 pub(crate) fn catalog_all_data(
     world: &World,
     player: Entity,
@@ -208,13 +217,14 @@ pub(crate) fn catalog_all_data(
     }
 }
 
-/// Official `onWatcherProgressUpdate`: a finished global watcher some catalog syncs.
+/// A finished global watcher some catalog syncs.
 fn notify_catalog_finished(world: &mut World, player: Entity, id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let mut catalogs = catalog_watchers(&data).into_iter();
     let Some((catalog_type, _)) = catalogs.find(|(_, watchers)| watchers.contains(&id)) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -223,10 +233,11 @@ fn notify_catalog_finished(world: &mut World, player: Entity, id: u32) {
         new_finished_global_watcher_data_list: vec![finished_data(catalog_type, vec![id])],
         ..CataLogNewFinishedGlobalWatcherNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `getCatalogType2GlobalWatcherSetMap`; a type syncing nothing, or type 0, is left out.
+/// A type syncing nothing, or type 0, is left out.
 fn catalog_watchers(data: &ResourcePack) -> BTreeMap<u32, BTreeSet<u32>> {
     let mut by_type: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
     for row in data.watcher().catalogs.iter() {
@@ -236,6 +247,7 @@ fn catalog_watchers(data: &ResourcePack) -> BTreeMap<u32, BTreeSet<u32>> {
         let watchers = by_type.entry(catalog_type).or_default();
         watchers.extend(&row.sync_watcher_list);
     }
+
     by_type.retain(|_, watchers| !watchers.is_empty());
 
     by_type
@@ -249,7 +261,9 @@ fn finished_data(catalog_type: u32, watchers: Vec<u32>) -> CataLogGlobalWatcherF
     }
 }
 
-/// True when it went live; one retired by its own add was announced removed by `finish`.
+/// True when it went live.
+///
+/// One retired by its own add was announced removed by `finish`.
 fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
     let id = WatcherId::new(WatcherKind::Global, row.id);
     let config = WatcherConfig::new(&row.trigger_config, row.progress);
@@ -257,7 +271,7 @@ fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
     insert(world, player, id, &config, None) && is_live(world, player, id)
 }
 
-/// Official `internalDisableGlobalWatcher` keeps the progress for a later enable.
+/// Keeps the progress for a later enable.
 fn disable(world: &mut World, player: Entity, id: WatcherId) {
     let Some(saved) = take(world, player, id) else {
         return;
@@ -267,7 +281,7 @@ fn disable(world: &mut World, player: Entity, id: WatcherId) {
     }
 }
 
-/// Official `checkGlobalWatcherPredicateConfig`: every predicate holds.
+/// Every predicate holds.
 fn holds(world: &World, player: Entity, row: &GlobalWatcherRow) -> bool {
     row.predicate_configs
         .iter()
@@ -275,7 +289,7 @@ fn holds(world: &World, player: Entity, row: &GlobalWatcherRow) -> bool {
         .all(|predicate| predicate_holds(world, player, predicate))
 }
 
-/// Official `checkGlobalWatcherPredicateConfig`'s cases; a param count it rejects never holds.
+/// A param count it rejects never holds.
 fn predicate_holds(world: &World, player: Entity, predicate: &WatcherPredicate) -> bool {
     match (predicate.kind, trimmed(predicate)) {
         (WatcherPredicateType::QuestFinish, &[quest]) => {
@@ -297,6 +311,7 @@ fn current_avatar_matches(world: &World, player: Entity, filter_type: u32, param
     let Some(current) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
         return false;
     };
+
     let Some(avatar_id) = world.get::<Avatar>(current).map(|avatar| avatar.avatar_id) else {
         return false;
     };
@@ -304,7 +319,7 @@ fn current_avatar_matches(world: &World, player: Entity, filter_type: u32, param
     avatar_filter_param(world, player, avatar_id, filter_type) == param
 }
 
-/// Official load strips trailing zeros: `[35101, 0]` is one param.
+/// Trailing zeros are stripped on load: `[35101, 0]` is one param.
 fn trimmed(predicate: &WatcherPredicate) -> &[u32] {
     let len = predicate
         .params
@@ -430,6 +445,7 @@ mod tests {
             finished_global_watcher_list: vec![LOOSE_GLOBAL],
             ..CataLogGlobalWatcherFinishedData::default()
         };
+
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].finished_global_watcher_data_list, [deshret]);
     }
@@ -533,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn a_level_up_past_a_level_no_row_names_stops_there_as_official() {
+    fn a_level_up_past_a_level_no_row_names_stops_there() {
         let mut harness = Harness::new();
         harness.login();
 

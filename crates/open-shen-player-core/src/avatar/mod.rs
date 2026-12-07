@@ -29,6 +29,8 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
+use crate::event::PlayerEvent;
+
 pub use depot::{
     DepotPlan, change_element, check_change_element, check_change_element_to, element,
 };
@@ -92,7 +94,9 @@ impl AvatarDepots {
         self.depots.get(&self.current)
     }
 
-    /// Official avatar init runs this on every login, so new rows reach old saves.
+    /// Opens the avatar's current rows.
+    ///
+    /// Runs on every login, so new rows reach old saves.
     pub(crate) fn open_current(&mut self, tables: &AvatarTables, promote_level: u32) {
         let state = self.depots.entry(self.current).or_default();
         skill::open_depot(tables, self.current, promote_level, state);
@@ -103,7 +107,7 @@ impl AvatarDepots {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
-/// Player entity: the official `choose_avatar_guid`, set once at born and never moved.
+/// Player entity: set once at born and never moved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseAvatar(pub Guid);
 
@@ -115,6 +119,7 @@ pub fn by_id(world: &World, player: Entity, avatar_id: AvatarId) -> Option<Entit
 pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     let avatar = world.get_resource::<GuidIndex>()?.get(guid)?;
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+
     by_id(world, player, avatar_id).filter(|found| *found == avatar)
 }
 
@@ -125,7 +130,7 @@ pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<
         .or_else(|| mirror::by_guid(world, player, guid))
 }
 
-/// Formal avatars; 0 means the born screen has not been passed yet.
+/// Formal avatars, 0 meaning the born screen has not been passed yet.
 pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
@@ -155,7 +160,7 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |state| state.talents.len() as u32)
 }
 
-/// Neither a trial nor a mirror avatar; true for one `Roster` hides.
+/// Neither a trial nor a mirror avatar, ones `Roster` hides included.
 pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
     world.get::<AvatarCore>(avatar).is_some()
         && world.get::<TrialAvatar>(avatar).is_none()
@@ -174,7 +179,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, props::refresh_weapon_affixes);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
     registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
-    registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
+    registrar.on_event::<PlayerEvent>(fetter::on_player_event);
     registrar.on_event::<WallClockRewound>(expedition::on_clock_rewound);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
@@ -204,7 +209,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
+/// A repeated avatar id keeps its lowest guid.
+///
+/// Ids the pack lacks stay saved but hidden.
 fn on_spawned(world: &mut World, player: Entity) {
     crate::item::write_summaries(world, player);
     let data = world.resource::<GameData>().0.clone();
@@ -216,14 +223,17 @@ fn on_spawned(world: &mut World, player: Entity) {
             warn!("avatar {guid} has id {}, which the pack lacks", avatar_id.0);
             continue;
         }
+
         if roster.0.contains_key(&avatar_id) {
             warn!("avatar {guid} repeats avatar id {}", avatar_id.0);
             continue;
         }
+
         roster.0.insert(avatar_id, avatar);
         if world.get::<AvatarFetter>(avatar).is_none() {
             world.entity_mut(avatar).insert(AvatarFetter::default());
         }
+
         expedition::resume(world, avatar);
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
@@ -233,6 +243,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         extra_prop::rebuild_extra(world, avatar);
         info::write_scene_info(world, avatar);
     }
+
     world.entity_mut(player).insert(roster);
     trial::rebuild_loaded(world, player);
     mirror::rebuild_loaded(world, player);
@@ -245,6 +256,7 @@ pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTabl
     ) else {
         return;
     };
+
     let mut opened = depots.clone();
     opened.open_current(tables, core.promote_level);
     if world.get::<AvatarDepots>(avatar) != Some(&opened) {
@@ -256,6 +268,7 @@ fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
+
     let mut loaded = Vec::new();
     for child in children.iter().copied() {
         let object = world.entity(child);
@@ -270,6 +283,7 @@ fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)
         };
         loaded.push((guid.0, avatar.avatar_id, child));
     }
+
     loaded
 }
 
@@ -301,6 +315,7 @@ mod tests {
                 AddNotify::Skip,
             );
         }
+
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         let repeat = Avatar { avatar_id: OTHER_AVATAR };
         harness.world.entity_mut(aether).insert(repeat);
@@ -333,6 +348,7 @@ mod tests {
             talents: [TalentId(1), TalentId(2)].into(),
             ..DepotState::default()
         };
+
         depots.depots.insert(SkillDepotId(current.0 + 1), other);
         let state = depots.depots.get_mut(&current).unwrap();
         state.talents.insert(TalentId(9));
@@ -350,6 +366,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let aether = by_id(&harness.world, player, AETHER);
         assert_eq!(by_guid(&harness.world, player, guid), aether);
         assert_eq!(by_guid(&harness.world, player, Guid::new(UID, 9)), None);

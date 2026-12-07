@@ -26,10 +26,10 @@ pub use save::GACHA;
 use crate::banner::BannerSet;
 use crate::state::GachaState;
 
-/// Official's gacha feature switches, from the game config; absent means all off.
+/// The gacha feature switches, from the game config; absent means all off.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct GachaRules {
-    /// Official `isGeneralGachaRestrictEnabled`: each type's daily limit in `GachaRestrictConfigData`.
+    /// Each type's daily limit in `GachaRestrictConfigData`.
     pub general_restrict: bool,
 }
 
@@ -72,6 +72,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
+
     let now = world.resource::<WallClock>().now();
     if let Some(mut state) = world.get_mut::<GachaState>(event.player) {
         state.daily.day_start = now;

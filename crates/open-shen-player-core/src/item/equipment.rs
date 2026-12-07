@@ -59,13 +59,15 @@ pub enum EquipInit {
 }
 
 impl EquipInit {
-    /// Official `createItem` for a weapon.
+    /// For a weapon.
     pub const NEW_WEAPON: Self = Self::Weapon { level: 1, promote_level: 0, refinement: 0 };
 
-    /// Official `Reliquary::init` on first create.
+    /// On first create.
     pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
 
-    /// Level and promote level; an artifact has no promote level, so 0.
+    /// Level and promote level.
+    ///
+    /// An artifact has no promote level, so 0.
     pub const fn levels(self) -> (u32, u32) {
         match self {
             Self::Weapon { level, promote_level, .. } => (level, promote_level),
@@ -86,7 +88,7 @@ pub enum ItemError {
     Id(#[from] IdError),
 }
 
-// `initialLockState` values of official `Equip::init`.
+// Initial lock states a new equip is created with.
 const LOCKED_AT_CREATE: u32 = 1;
 const LOCKED_UNLESS_AUTO_UNLOCK: u32 = 2;
 
@@ -121,18 +123,23 @@ fn spawn_weapon(world: &mut World, player: Entity, weapon: Weapon) -> Result<Ent
         }
         _ => false,
     };
+
     let lock = if locked {
         EquipLock::Locked
     } else {
         EquipLock::Unlocked
     };
+
     world
         .entity_mut(entity)
         .insert((weapon, lock, summary(row, &weapon)));
+
     Ok(entity)
 }
 
-/// Rolled before the guid is taken, so a failed roll spawns nothing; 7.2 rows have no lock state.
+/// Rolled before the guid is taken, so a failed roll spawns nothing.
+///
+/// 7.2 rows have no lock state.
 fn spawn_reliquary(
     world: &mut World,
     player: Entity,
@@ -158,15 +165,19 @@ fn spawn_reliquary(
     if guarantee::guarantee_depot(data.item(), row).is_some() {
         world.entity_mut(player).insert(guarantees);
     }
+
     let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
     let summary = relic_summary(&relic);
     world
         .entity_mut(entity)
         .insert((relic, EquipLock::Unlocked, summary));
+
     Ok(entity)
 }
 
-/// Gear the trial avatar `avatar` wears; an id the pack lacks spawns nothing.
+/// Gear the trial avatar `avatar` wears.
+///
+/// An id the pack lacks spawns nothing.
 pub(crate) fn spawn_trial_equip(
     world: &mut World,
     player: Entity,
@@ -209,7 +220,7 @@ pub(crate) enum TrialGear {
     Reliquary(Reliquary),
 }
 
-/// `affixes` maps each non-zero `skillAffix` to the refinement, as official `Weapon::toClient`.
+/// `affixes` maps each non-zero `skillAffix` to the refinement.
 pub(super) fn summary(row: &WeaponRow, weapon: &Weapon) -> EquipSummary {
     EquipSummary {
         item_id: weapon.item_id,
@@ -263,6 +274,7 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
         } else {
             continue;
         };
+
         world.entity_mut(child).insert(summary);
     }
 
@@ -271,7 +283,7 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `setEquipLockState`; locking a locked one again changes and sends nothing.
+/// Locking a locked one again changes and sends nothing.
 pub fn set_lock(
     world: &mut World,
     player: Entity,
@@ -285,10 +297,13 @@ pub fn set_lock(
 
     world.entity_mut(entity).insert(lock);
     queue_change(world, player, entity);
+
     Ok(())
 }
 
-/// The 7.2 batch lock; no 3.4 counterpart, so a missing guid changes none of them.
+/// The 7.2 batch lock.
+///
+/// No 3.4 counterpart, so a missing guid changes none of them.
 pub fn set_locks(
     world: &mut World,
     player: Entity,
@@ -309,7 +324,7 @@ pub fn set_locks(
     Ok(())
 }
 
-/// Official `onSetIsAutoUnlockSpecificEquipReq`: prop 10044 goes out even unchanged, then `SUCC`.
+/// Prop 10044 goes out even unchanged, then `SUCC`.
 pub fn on_set_is_auto_unlock_specific_equip(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -322,6 +337,7 @@ pub fn on_set_is_auto_unlock_specific_equip(
         PlayerProp::IsAutoUnlockSpecificEquip,
         value,
     );
+
     SetIsAutoUnlockSpecificEquipRsp::default()
 }
 
@@ -357,6 +373,7 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
+
         assert_eq!(world.get::<Weapon>(entity), Some(&weapon));
         assert_eq!(world.get::<EquipLock>(entity), Some(&EquipLock::Unlocked));
         let guid = world.get::<ObjectGuid>(entity).unwrap().0;
@@ -428,6 +445,7 @@ mod tests {
                 90002 => FightProp::AttackPercent,
                 other => panic!("main prop {other} is not in the depot"),
             };
+
             let data = world.resource::<GameData>().0.clone();
             let affix = |id| data.item().reliquary_affixes.get(id).unwrap();
             let appends: Vec<_> = relic.append_props.iter().map(|id| affix(*id)).collect();
@@ -476,6 +494,7 @@ mod tests {
             promote_level: 1,
             refinement: 0,
         };
+
         let relic = Reliquary {
             item_id: RELIC,
             level: 5,
@@ -513,6 +532,7 @@ mod tests {
             let guid = world.get::<ObjectGuid>(gear).unwrap().0;
             assert!(owned_equipment(world, player, guid).is_none());
         }
+
         let summary = world.get::<EquipSummary>(worn).unwrap();
         assert_eq!(
             (summary.item_id, summary.level, summary.promote_level),
@@ -628,6 +648,7 @@ mod tests {
             set_lock(&mut harness.world, player, guid, EquipLock::Locked).unwrap();
             guids.push(guid);
         }
+
         let lock_of = |harness: &Harness, guid| {
             let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
             harness.world.get::<EquipLock>(entity).copied()
@@ -654,6 +675,7 @@ mod tests {
             ..SetIsAutoUnlockSpecificEquipReq::default()
         };
         let ctx = harness.ctx();
+
         on_set_is_auto_unlock_specific_equip(&mut harness.world, &ctx, req)
     }
 

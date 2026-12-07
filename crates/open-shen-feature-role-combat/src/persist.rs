@@ -35,6 +35,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..RoleCombatCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -44,6 +45,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
     let loaded = RoleCombat { run: bin.run.map(run_from_bin) };
     cx.world().entity_mut(root).insert(loaded);
+
     Ok(())
 }
 
@@ -69,13 +71,14 @@ fn run_to_bin(run: &Run) -> RunBin {
     }
 }
 
-/// A cast slot saved without a source is dropped; no fight is under way after a load.
+/// A cast slot saved without a source is dropped.
+///
+/// No fight is under way after a load.
 fn run_from_bin(bin: RunBin) -> Run {
     let cast = bin.cast.into_iter().filter_map(|slot| match slot.source? {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
         Source::TrialId(id) => Some(CastSource::Trial(TrialAvatarId(id))),
     });
-
     Run {
         schedule: ScheduleId(bin.schedule_id),
         difficulty: DifficultyId(bin.difficulty_id),
@@ -137,6 +140,7 @@ mod tests {
     fn saved(run: &Run) -> Vec<u8> {
         let mut bytes = Vec::new();
         run_to_bin(run).encode(&mut bytes);
+
         bytes
     }
 

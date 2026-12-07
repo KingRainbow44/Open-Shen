@@ -1,4 +1,4 @@
-//! Recipe, forge and combine unlocks from used items, as official `internalUseItem` runs them.
+//! Recipe, forge and combine unlocks from used items.
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -29,7 +29,7 @@ pub(crate) fn claim_ops(world: &mut World, _: &WorldInit) {
     }
 }
 
-/// The item is already used, so a bad param or a known id only logs, as official.
+/// The item is already used, so a bad param or a known id only logs.
 pub(crate) fn on_item_used(world: &mut World, player: Entity, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -43,21 +43,23 @@ pub(crate) fn on_item_used(world: &mut World, player: Entity, item: ItemId) {
             ItemUseOp::UnlockCombine => unlock_combine,
             _ => continue,
         };
+
         let param = item_use.use_param.first();
         let Some(id) = param.and_then(|param| param.trim().parse().ok()) else {
             warn!("item {item} names no unlock id: {param:?}");
             continue;
         };
+
         unlock(world, player, id);
     }
 }
 
-/// Official `PlayerCookComp::unlockRecipe`.
 pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(recipe) = data.craft().recipes.get(recipe_id) else {
         return warn!("unlock of unknown recipe {recipe_id} skipped");
     };
+
     if cook::is_unlocked(world, player, recipe) {
         return debug!("recipe {recipe_id} already unlocked");
     }
@@ -76,15 +78,17 @@ pub(crate) fn unlock_recipe(world: &mut World, player: Entity, recipe_id: u32) {
         recipe_data: Some(recipe_data),
         ..CookRecipeDataNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
-/// Official `unlockForgeByFormula`: only a stored forge counts as unlocked here.
+/// Only a stored forge counts as unlocked here.
 pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().forges.get(forge_id) else {
         return warn!("unlock of unknown forge {forge_id} skipped");
     };
+
     if row
         .unlock_method
         .is_some_and(|method| method != ForgeUnlockMethod::Formula)
@@ -103,17 +107,19 @@ pub(crate) fn unlock_forge(world: &mut World, player: Entity, forge_id: u32) {
         is_locked: false,
         ..ForgeFormulaDataNotify::default()
     };
+
     send_to(world, player, formula);
     send_to(world, player, mark_new(MarkNewType::FORGE, forge_id));
     watchers::forge_unlocked(world, player);
 }
 
-/// Official `unlockCombineByFormula`: only a stored combine counts as unlocked here.
+/// Only a stored combine counts as unlocked here.
 pub(crate) fn unlock_combine(world: &mut World, player: Entity, combine_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.craft().combines.get(combine_id) else {
         return warn!("unlock of unknown combine {combine_id} skipped");
     };
+
     if row
         .unlock_method
         .is_some_and(|method| method != CombineUnlockMethod::Formula)
@@ -132,6 +138,7 @@ pub(crate) fn unlock_combine(world: &mut World, player: Entity, combine_id: u32)
         is_locked: false,
         ..CombineFormulaDataNotify::default()
     };
+
     send_to(world, player, formula);
     send_to(world, player, mark_new(MarkNewType::COMBINE, combine_id));
 }
@@ -221,6 +228,7 @@ mod tests {
             is_locked: false,
             ..ForgeFormulaDataNotify::default()
         };
+
         assert_eq!(formulas, [formula]);
         assert!(again.is_empty());
     }
@@ -258,6 +266,7 @@ mod tests {
             is_locked: false,
             ..CombineFormulaDataNotify::default()
         };
+
         let formulas: Vec<_> = sent
             .iter()
             .filter_map(|packet| CombineFormulaDataNotify::try_from(packet.clone()).ok())
@@ -271,6 +280,7 @@ mod tests {
             mark_new_type: 1,
             ..MarkNewNotify::default()
         };
+
         assert_eq!(formulas, [formula]);
         assert_eq!(marks, [mark]);
     }

@@ -1,4 +1,4 @@
-//! The artifact main stat guarantee, official `generateReliquaryMainPropId` past the plain roll.
+//! The artifact main stat guarantee, past the plain roll.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -6,11 +6,10 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ItemTables, MainPropGuaranteeRow, ReliquaryRow};
 
-/// Official `reliquary_guarantee_depot_map_`: guarantee depot to main prop to its counts.
+/// Guarantee depot to main prop to its counts.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MainPropGuarantees(pub BTreeMap<u32, BTreeMap<u32, GuaranteeCount>>);
 
-/// Official `ReliquaryMainPropGuaranteeData`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuaranteeCount {
     /// Guaranteed artifacts dropped since this main prop last came up.
@@ -18,13 +17,13 @@ pub struct GuaranteeCount {
     pub guarantee_count: u32,
 }
 
-/// Official guarantee depots are 1 and 2; any other id is a config error and guarantees nothing.
+/// Guarantee depots are 1 and 2; any other id is a config error and guarantees nothing.
 const GUARANTEE_DEPOTS: [u32; 2] = [1, 2];
 
 /// Only artifacts above this rank are guaranteed.
 const UNGUARANTEED_MAX_RANK: u32 = 4;
 
-/// Official `generateReliquaryMainPropId`: `rolled`, unless `row`'s guarantee depot forces another.
+/// `rolled`, unless `row`'s guarantee depot forces another.
 pub(super) fn main_prop(
     items: &ItemTables,
     row: &ReliquaryRow,
@@ -38,6 +37,7 @@ pub(super) fn main_prop(
 
     let rows: Vec<_> = items.main_prop_guarantees.iter().collect();
     let counts = guarantees.0.entry(depot).or_default();
+
     settle_main_prop(counts, &rows, row.main_prop_depot_id, rolled, below)
 }
 
@@ -52,10 +52,13 @@ pub(super) fn guarantee_depot(items: &ItemTables, row: &ReliquaryRow) -> Option<
     }
 
     let depot = items.reliquary_sets.get(row.set_id)?.guarantee_depot_id;
+
     GUARANTEE_DEPOTS.contains(&depot).then_some(depot)
 }
 
-/// Every guarantee row's miss counted; the most overdue main prop of `main_depot` beats `rolled`.
+/// Every guarantee row's miss counted.
+///
+/// The most overdue main prop of `main_depot` beats `rolled`.
 pub(super) fn settle_main_prop(
     counts: &mut BTreeMap<u32, GuaranteeCount>,
     guarantees: &[&MainPropGuaranteeRow],
@@ -79,6 +82,7 @@ pub(super) fn settle_main_prop(
                         id,
                     ));
                 }
+
                 GuaranteeCount {
                     miss_count: held.miss_count.saturating_add(1),
                     ..held
@@ -99,18 +103,20 @@ pub(super) fn settle_main_prop(
     let Some(count) = next.get_mut(&main_prop) else {
         return rolled;
     };
+
     count.miss_count = 0;
     if forced.is_some() {
         let guarantee = guarantees.iter().find(|row| row.main_prop_id == main_prop);
         let guarantee = guarantee.expect("a forced main prop has a guarantee row");
         count.guarantee_count = draw_count(guarantee, below);
     }
+
     *counts = next;
 
     main_prop
 }
 
-/// Official `RandomUtils::rand(min, max)`, both ends included.
+/// Both ends included.
 fn draw_count(guarantee: &MainPropGuaranteeRow, below: &mut dyn FnMut(u32) -> u32) -> u32 {
     let (min, max) = guarantee.guarantee_counts.clone().into_inner();
     min + below(max.saturating_sub(min) + 1)
@@ -165,6 +171,7 @@ mod tests {
             seen.borrow_mut().push(bound);
             draws.next().expect("a scripted draw")
         };
+
         (below, bounds)
     }
 
@@ -176,6 +183,7 @@ mod tests {
     ) -> u32 {
         let rows = guarantees();
         let rows: Vec<_> = rows.iter().collect();
+
         settle_main_prop(counts, &rows, main_depot, rolled, below)
     }
 
@@ -229,6 +237,7 @@ mod tests {
                 (MASTERY, mastery),
             ]);
             let (mut below, _) = scripted([0, 0]);
+
             settle(&mut counts, SANDS, PHYSICAL_BONUS, &mut below)
         };
 
@@ -297,6 +306,7 @@ mod tests {
             guarantee_depot_id,
             ..ReliquarySetRow::default()
         };
+
         let items = ItemTables {
             reliquary_sets: Table::from_rows(
                 "sets",

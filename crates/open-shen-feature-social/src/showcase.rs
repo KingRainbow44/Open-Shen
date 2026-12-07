@@ -19,7 +19,7 @@ use tracing::{debug, warn};
 
 use crate::call::{self, SocialReply, SocialRequest};
 
-/// Official 3.4 reads both limits from the const table; these are the 7.2 client's slots.
+/// The 7.2 client's slot counts.
 pub const MAX_SHOW_AVATARS: usize = 12;
 pub const MAX_SHOW_NAME_CARDS: usize = 16;
 
@@ -45,7 +45,7 @@ impl Visibility {
     }
 }
 
-/// Runtime only: official keeps `last_req_friend_avatar_time_` out of the save too.
+/// Runtime only, like the last friend avatar request time.
 #[derive(Component, Clone, Copy, Debug)]
 struct LastFriendAvatarAsk(UnixMillis);
 
@@ -57,7 +57,7 @@ pub struct ShowcaseChanged {
 
 impl Event for ShowcaseChanged {}
 
-/// Official `onUpdatePlayerShowAvatarList`: the count, then per id ownership before repeats.
+/// The count, then per id ownership before repeats.
 pub(crate) fn check_show_avatars(
     ids: &[AvatarId],
     owned: impl Fn(AvatarId) -> bool,
@@ -79,7 +79,7 @@ pub(crate) fn check_show_avatars(
     Ok(())
 }
 
-/// Official `onUpdatePlayerShowNameCardList`: the count, then per id repeats before unlocks.
+/// The count, then per id repeats before unlocks.
 pub(crate) fn check_show_name_cards(
     ids: &[ItemId],
     unlocked: &BTreeSet<ItemId>,
@@ -163,7 +163,7 @@ pub(crate) fn on_update_show_name_cards(
     }
 }
 
-/// Official `Avatar::toShowAvatarInfo`; `None` for an avatar not owned.
+/// `None` for an avatar not owned.
 pub(crate) fn show_avatar_info(
     world: &World,
     player: Entity,
@@ -214,7 +214,6 @@ pub(crate) fn show_avatar_info(
     })
 }
 
-/// Official `Avatar::fillAvatarExcelInfo`.
 fn excel_info(row: &AvatarRow) -> AvatarExcelInfo {
     AvatarExcelInfo {
         prefab_path_hash: row.prefab_path_hash.0,
@@ -226,7 +225,7 @@ fn excel_info(row: &AvatarRow) -> AvatarExcelInfo {
     }
 }
 
-/// Official `EquipComp` order: the five relic slots, then the weapon.
+/// The five relic slots, then the weapon.
 fn show_equips(world: &World, avatar: Entity) -> Vec<ShowEquip> {
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     equipment
@@ -255,7 +254,7 @@ fn show_equip(world: &World, worn: Entity) -> Option<ShowEquip> {
     })
 }
 
-/// Official `notifyShowAvatarInfo`: unowned avatars left out, unfillable ones kept with the id.
+/// Unowned avatars left out, unfillable ones kept with the id.
 pub fn show_avatar_info_list(world: &World, player: Entity) -> Vec<ShowAvatarInfo> {
     let Some(showcase) = world.get::<Showcase>(player) else {
         return Vec::new();
@@ -286,12 +285,12 @@ pub fn show_avatar_info_list(world: &World, player: Entity) -> Vec<ShowAvatarInf
     shown
 }
 
-/// Official `now < limit + last`, against `getNowMs`, so the limit is in milliseconds.
+/// Compared in milliseconds, so the limit is too.
 pub(crate) fn asked_too_soon(last: UnixMillis, now: UnixMillis, limit_ms: u64) -> bool {
     now.0 < last.0.saturating_add(limit_ms)
 }
 
-/// Official `onGetFriendShowAvatarInfoReq`: the own uid from this world, another through multi.
+/// The own uid from this world, another through multi.
 pub(crate) fn on_get_show_avatar_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -323,7 +322,6 @@ pub(crate) fn on_get_show_avatar_info(
     call::call(world, ctx, SocialRequest::ShowAvatars { of });
 }
 
-/// Official `onServerGetFriendShowAvatarInfoRsp`.
 pub(crate) fn on_show_avatars(
     world: &mut World,
     ctx: Option<HandlerCtx>,
@@ -374,6 +372,7 @@ fn own_show_avatar_info(world: &World, player: Entity, uid: u32) -> GetFriendSho
             rsp.retcode = Retcode::FAIL.0;
             break;
         };
+
         rsp.show_avatar_info_list.push(info);
     }
 
@@ -424,6 +423,7 @@ mod tests {
             const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         GameData(Arc::new(pack))
     }
 
@@ -447,11 +447,13 @@ mod tests {
                 });
             },
         };
+
         let mut registrar = Registrar::new();
         registrar.add(COUNT);
         let registry = registrar.finish().unwrap();
         let limits = SettleLimits::default();
         settle(world, registry.routes(), &mut Schedule::default(), limits);
+
         world.remove_resource::<Seen>().map_or(0, |seen| seen.0)
     }
 
@@ -504,11 +506,13 @@ mod tests {
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),
             ..Profile::default()
         };
+
         world.entity_mut(player).insert(profile);
         let req = UpdatePlayerShowNameCardListReq {
             show_name_card_id_list: vec![210_002, 210_001],
             ..UpdatePlayerShowNameCardListReq::default()
         };
+
         let locked = UpdatePlayerShowNameCardListReq {
             show_name_card_id_list: vec![210_003],
             ..UpdatePlayerShowNameCardListReq::default()
@@ -548,6 +552,7 @@ mod tests {
         let [equip] = info.equip_list.as_slice() else {
             panic!("one worn weapon expected: {:?}", info.equip_list);
         };
+
         assert_eq!(equip.item_id, 11_101);
         assert!(matches!(equip.detail, Some(show_equip::Detail::Weapon(_))));
         let fetter = AvatarFetterInfo { exp_level: 4, ..AvatarFetterInfo::default() };
@@ -634,6 +639,7 @@ mod tests {
             avatars: vec![KAEYA, AvatarId(10_000_099), AMBER],
             ..Showcase::default()
         };
+
         world.entity_mut(player).insert(showcase);
 
         let published = show_avatar_info_list(&world, player);
@@ -699,6 +705,7 @@ mod tests {
         let asked = |calls: Vec<call::SocialCall>| -> Vec<SocialRequest> {
             calls.into_iter().map(|call| call.request).collect()
         };
+
         let ask = SocialRequest::ShowAvatars { of: OTHER };
         assert_eq!(asked(first), std::slice::from_ref(&ask));
         assert!(answered_at_once.is_empty());

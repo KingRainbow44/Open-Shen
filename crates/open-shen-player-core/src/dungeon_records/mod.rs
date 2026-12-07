@@ -38,13 +38,13 @@ const INVOLVE_DYNAMIC_MULTIPLE: &str = "INVOLVE_DYNAMIC_MULTIPLE";
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DungeonRecords {
     pub passed: BTreeSet<DungeonId>,
-    /// Successes since the daily reset, official `DungeonRecordBin.enter_count`.
+    /// Successes since the daily reset.
     pub daily: BTreeMap<DungeonId, u32>,
     pub weekly_boss: WeeklyBoss,
     pub boss_chests: BossChestTakes,
 }
 
-/// Official `PlayerSceneComp`'s open-world boss chest takes and `PlayerDungeonComp`'s per serial.
+/// Open-world boss chest takes, and the per-serial ones of a dungeon.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BossChestTakes {
     pub scenes: BTreeMap<SceneId, SceneBossChests>,
@@ -54,7 +54,6 @@ pub struct BossChestTakes {
     pub serials: BTreeMap<u32, SerialBossChest>,
 }
 
-/// Official `DungeonSerialBossChestBin`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SerialBossChest {
     pub takes: u32,
@@ -72,7 +71,7 @@ pub struct SceneBossChests {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WeeklyBoss {
     pub discounts_used: u32,
-    /// Official `last_weekly_boss_resin_discount_time_`: a claim in a later week starts over.
+    /// A claim in a later week starts over.
     pub last_discount: UnixMillis,
 }
 
@@ -83,7 +82,7 @@ pub enum DungeonOutcome {
     Cancel,
 }
 
-/// Official `is_mp_mode` of the run: a co-op success passes no first pass reward.
+/// A co-op run: a success passes no first pass reward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunMode {
     Single,
@@ -106,7 +105,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(on_player_event);
 }
 
-/// Official `enterDungeon`'s player side: the row and its `limitLevel`.
+/// The row and its `limitLevel`.
 pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode> {
     let data = &world.resource::<GameData>().0;
     let row = data
@@ -118,15 +117,17 @@ pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<
     if level < row.limit_level {
         return Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT);
     }
+
     Ok(())
 }
 
-/// Official `isCanMulEnter`; the caller picks the retcode, official answers `FAIL`.
+/// Whether the dungeon admits a co-op run for this player, the caller picks the retcode.
 pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.dungeon().dungeons.get(dungeon) else {
         return false;
     };
+
     match row.involve_type.as_str() {
         INVOLVE_ONLY_MULTIPLE | INVOLVE_SINGLE_MULTIPLE => true,
         INVOLVE_DYNAMIC_MULTIPLE => world
@@ -136,7 +137,7 @@ pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> boo
     }
 }
 
-/// Official `onDungeonSucceed`; anything but a success records nothing.
+/// Anything but a success records nothing.
 pub fn settle(
     world: &mut World,
     player: Entity,
@@ -161,13 +162,16 @@ pub fn settle(
         FirstPass::Yes => grant_first_pass(world, player, dungeon),
         FirstPass::No => SettleRewards::default(),
     };
+
     let finished = PlayerEventKind::DungeonFinished { dungeon_id: dungeon, first_pass, mode };
     emit_player(world, player, finished);
 
     rewards
 }
 
-/// Official `grantReward` of the first pass reward; a reward with no row grants nothing.
+/// The first pass reward.
+///
+/// A reward with no row grants nothing.
 fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> SettleRewards {
     let data = world.resource::<GameData>().0.clone();
     let Some(reward_id) = data
@@ -179,6 +183,7 @@ fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> Se
     else {
         return SettleRewards::default();
     };
+
     let items = match reward::items(&data, reward_id) {
         Ok(items) => items,
         Err(error) => {
@@ -198,7 +203,7 @@ fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> Se
     SettleRewards { first_pass: items }
 }
 
-/// Official `isSameDay` on the daily record: a reset clears today's clears.
+/// A reset on the daily record clears today's clears.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
@@ -258,6 +263,7 @@ mod tests {
             dungeons: Table::from_rows("dungeons", rows).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -328,6 +334,7 @@ mod tests {
                 RunMode::Single,
             );
         }
+
         harness.settle();
 
         let records = harness.world.get::<DungeonRecords>(player).cloned();

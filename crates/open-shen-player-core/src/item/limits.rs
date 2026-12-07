@@ -46,7 +46,7 @@ pub struct BagOverrides {
     pub furniture_kinds: Option<Limit>,
 }
 
-/// Official `getLegendaryKeyLimit`; the 7.2 client has no such constant, so it is a setting.
+/// The 7.2 client has no such constant, so it is a setting.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LegendaryKeyLimit(pub u32);
 
@@ -90,7 +90,9 @@ impl BagLimits {
         }
     }
 
-    /// The kind limit of a stack class; `None` for currencies, applied items and equipment.
+    /// The kind limit of a stack class.
+    ///
+    /// `None` for currencies, applied items and equipment.
     pub(super) fn kinds(&self, class: ItemClass) -> Option<Limit> {
         match class {
             ItemClass::Material => Some(self.material_kinds),
@@ -118,7 +120,7 @@ fn child_count<C: Component>(world: &World, player: Entity) -> u32 {
     u32::try_from(children).unwrap_or(u32::MAX)
 }
 
-/// Official `getTotalMaterialNum` and its furniture twin: never the currencies kept beside them.
+/// Material and furniture totals: never the currencies kept beside them.
 pub(super) fn stack_kinds(
     world: &World,
     player: Entity,
@@ -132,6 +134,7 @@ pub(super) fn stack_kinds(
         .iter()
         .filter(|(id, _)| classify(pack, *id) == Some(class))
         .count();
+
     u32::try_from(kinds).unwrap_or(u32::MAX)
 }
 
@@ -150,6 +153,7 @@ mod tests {
             furniture_kinds: limit(2600, 3000),
             weight: 30_000,
         };
+
         assert_eq!(BagLimits::default(), expected);
 
         let harness = Harness::spawned();

@@ -25,7 +25,9 @@ pub struct TeamCounterAvatars {
 }
 
 impl TeamCounterAvatars {
-    /// From 7.2's client tables; an avatar's feature tag group id is its avatar id.
+    /// From 7.2's client tables.
+    ///
+    /// An avatar's feature tag group id is its avatar id.
     pub fn from_tables(
         avatars: impl IntoIterator<Item = AvatarId>,
         feature_tags: &FeatureTagGroups,
@@ -60,11 +62,14 @@ pub fn counter_levels(lists: &TeamCounterAvatars, team: &[AvatarId]) -> CounterL
     }
 }
 
-/// The pack's lists; skipped for a test pack without the ability area.
+/// The pack's lists.
+///
+/// Skipped for a test pack without the ability area.
 pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     let Some(data) = world.get_resource::<GameData>().map(|data| data.0.clone()) else {
         return;
     };
+
     let Some(ability) = data.try_ability() else {
         return;
     };
@@ -80,6 +85,7 @@ pub fn notify_counters(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let team: Vec<AvatarId> = active_avatars(world, player)
         .into_iter()
         .filter_map(|avatar| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id))
@@ -95,16 +101,19 @@ pub fn notify_counters(world: &mut World, player: Entity) {
         moon_phase_level: levels.moon_phase,
         ..TeamMoonPhaseChangeNotify::default()
     };
+
     send(world, Recipient::Player(uid), moon_phase);
 
     let info = TeamHexenzirkelInfo {
         hexenzirkel_level: levels.hexenzirkel,
         ..TeamHexenzirkelInfo::default()
     };
+
     let hexenzirkel = TeamHexenzirkelChangeNotify {
         info: Some(info),
         ..TeamHexenzirkelChangeNotify::default()
     };
+
     send(world, Recipient::Player(uid), hexenzirkel);
 }
 
@@ -149,6 +158,7 @@ mod tests {
             moon_phase: BTreeSet::from([AETHER]),
             hexenzirkel: BTreeSet::new(),
         });
+
         notify_counters(&mut harness.world, harness.player);
         let with = moon_phase_notifies(&mut harness);
 
@@ -157,6 +167,7 @@ mod tests {
             moon_phase_level,
             ..TeamMoonPhaseChangeNotify::default()
         };
+
         assert_eq!(without, [notify(0)]);
         assert_eq!(with, [notify(1)]);
     }
@@ -183,10 +194,12 @@ mod tests {
             hexenzirkel_level: 1,
             ..TeamHexenzirkelInfo::default()
         };
+
         let notify = TeamHexenzirkelChangeNotify {
             info: Some(info),
             ..TeamHexenzirkelChangeNotify::default()
         };
+
         assert_eq!(sent, [notify]);
     }
 
@@ -197,6 +210,7 @@ mod tests {
             group_id: AETHER.0,
             tag_ids: vec![MOON_PHASE_FEATURE_TAG],
         };
+
         let feature_tags = FeatureTagGroups::from_rows("groups", vec![row]).unwrap();
         pack.set_ability(AbilityTables { feature_tags, ..AbilityTables::default() });
         let harness = Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true);
@@ -224,6 +238,7 @@ mod tests {
             group_id: group_id.0,
             tag_ids,
         };
+
         let rows = vec![row(MOON, vec![1003, 2001]), row(PLAIN, vec![1003])];
         let tags = FeatureTagGroups::from_rows("groups", rows).unwrap();
         let topic = HexenzirkelTopicRow { avatar_id: WITCH };

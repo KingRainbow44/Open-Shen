@@ -16,7 +16,7 @@ message TowerCompBin {
   repeated AvatarStateBin overworld_avatars = 9;
 }
 
-// Official `TowerFightStatisticBin`; every map is keyed by avatar id.
+// Fight statistics; every map is keyed by avatar id.
 message FightStatisticBin {
   // Levels passed past the entrance.
   map<uint32, uint32> reveals = 1;

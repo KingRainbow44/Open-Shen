@@ -18,12 +18,12 @@ use crate::cache;
 use crate::call::{self, ChatBody, RecentChat, SocialCall, SocialReply, SocialRequest};
 use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
-/// The official multi caps `pull_num` at 100.
+/// Multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
 
-/// Official `SocialHandler`'s own flood check, apart from the world channel's; runtime only.
+/// The social flood check, apart from the world channel's; runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct PrivateChatPace(ChatPace);
 
@@ -52,6 +52,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     let Some(content) = req.content else {
         return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
     };
+
     let now = contact::seconds(world.resource::<WallClock>().now());
     let PrivateChatPace(pace) = world
         .get::<PrivateChatPace>(ctx.player)
@@ -60,6 +61,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     if let Err(retcode) = pace.admits(now) {
         return respond(world, ctx, retcode);
     }
+
     if to == ctx.uid {
         return respond(world, ctx, Retcode::FAIL);
     }
@@ -71,6 +73,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
         },
         Content::Icon(icon) => ChatBody::Icon(icon),
     };
+
     count_line(world, ctx, pace, now);
 
     if cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&to)) {
@@ -80,7 +83,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     call::call(world, ctx, SocialRequest::SendChat { to, body });
 }
 
-/// Official counts a line before multi answers it, so a refused friendship still counts.
+/// A line counts before multi answers it, so a refused friendship still counts.
 fn count_line(world: &mut World, ctx: &HandlerCtx, mut pace: ChatPace, now: u32) {
     let cooldown_end = pace.record(now);
     world.entity_mut(ctx.player).insert(PrivateChatPace(pace));
@@ -95,6 +98,7 @@ fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
     let Some(Content::Text(text)) = content else {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
     };
+
     let text = match trimmed(&text) {
         Ok(text) => text.to_owned(),
         Err(retcode) => return respond(world, ctx, retcode),
@@ -118,14 +122,15 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
+/// Trimmed before the checks, which multi repeats.
 fn trimmed(text: &str) -> Result<&str, Retcode> {
     let text = text.trim_ascii();
     open_shen_common::check_chat_text(text)?;
+
     Ok(text)
 }
 
-/// The stored line reaches the sender before the response, as official `internalSendPrivateChat`.
+/// The stored line reaches the sender before the response.
 pub(crate) fn on_sent(
     world: &mut World,
     player: Entity,
@@ -138,6 +143,7 @@ pub(crate) fn on_sent(
         SocialReply::ChatSent { seq, at } => Some((seq, at)),
         _ => None,
     });
+
     let retcode = match sent {
         Ok((sequence, at)) => {
             let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
@@ -152,6 +158,7 @@ pub(crate) fn on_sent(
                 ..ChatInfo::default()
             };
             notify(world, uid, line);
+
             Retcode::SUCC
         }
         Err(retcode) => retcode,
@@ -182,7 +189,7 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The last `pull_num` lines, oldest first; the official multi ignores `from_sequence`.
+/// The last `pull_num` lines, oldest first, ignoring `from_sequence`.
 pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
     let count = req.pull_num.min(MAX_PULL);
     let peer = Uid(req.target_uid);
@@ -204,13 +211,16 @@ pub(crate) fn on_pulled(
     let Some(ctx) = ctx else {
         return;
     };
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let pulled = call::expect(reply, |reply| match reply {
         SocialReply::Chat(messages) => Some(messages),
         _ => None,
     });
+
     let lines = pulled.map(|messages| {
         let line = |message: &ChatMessageBin| {
             chat_line(message, peer_of(message, uid, peer), Uid(message.from))
@@ -237,7 +247,9 @@ pub(crate) fn on_pull_recent_chat(world: &mut World, ctx: &HandlerCtx, _: PullRe
     call::call(world, ctx, SocialRequest::PullRecent);
 }
 
-/// The contact's last line first; without multi it stands alone, so the console still works.
+/// The contact's last line first.
+///
+/// Without multi it stands alone, so the console still works.
 pub(crate) fn on_recent(
     world: &mut World,
     player: Entity,
@@ -247,10 +259,12 @@ pub(crate) fn on_recent(
     let Some(ctx) = ctx else {
         return;
     };
+
     let recent = call::expect(reply, |reply| match reply {
         SocialReply::Recent(chats) => Some(chats),
         _ => None,
     });
+
     let chats = recent.unwrap_or_else(|retcode| {
         debug!("recent chats failed with retcode {}", retcode.0);
         Vec::new()
@@ -267,6 +281,7 @@ fn recent_line(chat: &RecentChat, viewer: Uid) -> ChatInfo {
     let to = if from == viewer { chat.peer } else { viewer };
     let mut line = chat_line(&chat.last, to, from);
     line.is_read = chat.unread == 0;
+
     line
 }
 
@@ -290,6 +305,7 @@ pub(crate) fn on_read_private_chat(
             request: SocialRequest::ReadChat { peer },
         };
         request(world, call);
+
         Retcode::SUCC
     };
 
@@ -312,13 +328,16 @@ pub(crate) fn on_get_emoji_collection(
         emoji_id_list,
         ..ChatEmojiCollectionData::default()
     };
+
     GetChatEmojiCollectionRsp {
         chat_emoji_collection_data: Some(data),
         ..GetChatEmojiCollectionRsp::default()
     }
 }
 
-/// Official `onSetChatEmojiCollectionReq` checks only the count; ids and repeats stay as sent.
+/// Only the count is checked.
+///
+/// Ids and repeats stay as sent.
 pub(crate) fn on_set_emoji_collection(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -333,6 +352,7 @@ pub(crate) fn on_set_emoji_collection(
     } else {
         let collection = EmojiCollection { emoji_ids };
         world.entity_mut(ctx.player).insert(collection);
+
         Retcode::SUCC
     };
 
@@ -470,9 +490,11 @@ mod tests {
             let [sent] = sent.as_slice() else {
                 panic!("one response to {target:?}, got {sent:?}");
             };
+
             let Packet::PrivateChatRsp(rsp) = &sent.packet else {
                 panic!("a response, got {:?}", sent.packet);
             };
+
             assert_eq!(Retcode(rsp.retcode), Retcode::CHAT_FORBIDDEN);
             assert_eq!(rsp.chat_forbidden_endtime, end);
             let (calls, messages) = calls_and_messages(&mut world);
@@ -660,6 +682,7 @@ mod tests {
             at_secs(&mut world, start + second);
             on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
         }
+
         let cooldown = packets(&mut world);
         at_secs(&mut world, start + 67);
         on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
@@ -670,6 +693,7 @@ mod tests {
         let Packet::PlayerChatCDNotify(notify) = only_of(cooldown) else {
             panic!("a cooldown notify expected");
         };
+
         assert_eq!(notify.over_time, 1_795_003_268);
         assert_eq!(refused, [rsp(Retcode::CHAT_CD)]);
         assert_eq!(calls(&mut world).len(), 10);
@@ -770,6 +794,7 @@ mod tests {
         let [Packet::PrivateChatNotify(echo), Packet::PrivateChatRsp(rsp)] = sent.as_slice() else {
             panic!("echo then response expected, got {sent:?}");
         };
+
         let line = echo.chat_info.as_ref().unwrap();
         assert_eq!((line.uid, line.to_uid, line.sequence), (UID.0, FRIEND.0, 4));
         assert_eq!(line.time, 1_795_003_260);
@@ -821,6 +846,7 @@ mod tests {
         for n in 1..=5 {
             contact::reply(&mut world, player, &n.to_string());
         }
+
         world.resource_mut::<Outbox>().take();
         let pull = |target: Uid, pull_num| PullPrivateChatReq {
             target_uid: target.0,
@@ -845,6 +871,7 @@ mod tests {
         let Packet::PullPrivateChatRsp(rsp) = only_of(contact) else {
             panic!("a pull response expected");
         };
+
         let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
         assert_eq!((rsp.retcode, texts), (Retcode::SUCC.0, vec!["3", "4", "5"]));
         assert_eq!(
@@ -854,6 +881,7 @@ mod tests {
         let Packet::PullPrivateChatRsp(rsp) = only(&mut world) else {
             panic!("a pull response expected");
         };
+
         let pairs: Vec<_> = rsp
             .chat_info
             .iter()
@@ -876,6 +904,7 @@ mod tests {
             last: message(3, UID, "bye"),
             unread: 0,
         };
+
         let reply = Ok(SocialReply::Recent(vec![recent]));
         on_social_reply(&mut world, player, call.ctx, call.request.clone(), reply);
 
@@ -883,6 +912,7 @@ mod tests {
         let Packet::PullRecentChatRsp(rsp) = only(&mut world) else {
             panic!("a recent list expected");
         };
+
         let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
         assert_eq!(texts, ["second", "bye"]);
         let line = &rsp.chat_info[1];
@@ -903,6 +933,7 @@ mod tests {
             const_values: ConstValues::from_rows("constants", vec![row]).unwrap(),
             ..ItemTables::default()
         });
+
         GameData(Arc::new(pack))
     }
 
@@ -921,6 +952,7 @@ mod tests {
         let req = GetChatEmojiCollectionReq::default();
         let rsp = on_get_emoji_collection(world, &ctx(player), req);
         assert_eq!(rsp.retcode, 0);
+
         rsp.chat_emoji_collection_data
             .map(|data| data.emoji_id_list)
     }
@@ -983,6 +1015,7 @@ mod tests {
         let Packet::PullRecentChatRsp(rsp) = only(&mut world) else {
             panic!("a recent list expected");
         };
+
         let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
         assert_eq!((rsp.retcode, texts), (0, vec!["only"]));
     }

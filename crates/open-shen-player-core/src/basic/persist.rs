@@ -29,7 +29,7 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// First login values besides stamina: diving on as Starlight, co-op after apply as official.
+/// First login values besides stamina: diving on as Starlight, co-op after apply.
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 3] = [
     (PlayerProp::PlayerLevel, 1),
     (PlayerProp::IsDiveable, 1),
@@ -76,7 +76,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         props.insert(PlayerProp::CurPersistDiveStamina, i64::from(stamina.dive.0));
         props.extend(FIRST_LOGIN_PROPS);
     }
-    // Official starts it at 1; older saves lack it and the client then refuses every teleport.
+
+    // Starts at 1; older saves lack it and the client then refuses every teleport.
     props.entry(PlayerProp::IsTransferable).or_insert(1);
 
     // Saves from before the TPS props were numbered lack both.
@@ -122,6 +123,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
         world.entity_mut(root).insert(LoginOnBirthday);
     }
+
     Ok(())
 }
 
@@ -129,6 +131,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
     let audits = root.get::<ContentAudits>().cloned().unwrap_or_default();
     let pivot = root.get::<TickPivot>().copied().unwrap_or_default();
     let logins = root.get::<LoginTimes>().copied().unwrap_or_default();
+
     BasicCompBin {
         profile: root.get::<Profile>().map(profile_to_bin),
         props: root
@@ -184,6 +187,7 @@ fn props_from_bin(saved: &BTreeMap<u32, i64>) -> BTreeMap<PlayerProp, i64> {
             _ => warn!("dropped saved prop {id}, which player-core does not store"),
         }
     }
+
     props
 }
 
@@ -330,11 +334,13 @@ mod tests {
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),
             pictures: BTreeSet::from([ProfilePictureId(4)]),
         };
+
         let pivot = TickPivot {
             client_secs: 1_234.5,
             unix_secs: 1_795_046_370.25,
             total_tick_secs: 1_250.0,
         };
+
         let audits = ContentAudits {
             nickname: ContentAudit {
                 content: "Lumine".to_owned(),
@@ -350,14 +356,17 @@ mod tests {
             },
             month: 2026 * 12 + 11,
         };
+
         let resin = ResinRecord {
             next_add_at: Some(NOW.saturating_add(Duration::from_secs(60))),
             bought_today: 3,
         };
+
         let logins = LoginTimes {
             last: NOW,
             cur: NOW.saturating_add(Duration::from_secs(90_000)),
         };
+
         let mut entity = harness.world.entity_mut(player);
         entity.insert((
             profile.clone(),
@@ -476,6 +485,7 @@ mod tests {
             unix_secs: 1_795_046_370.0,
             total_tick_secs: 70.0,
         };
+
         let player = harness.player;
         harness.world.entity_mut(player).insert(pivot);
 

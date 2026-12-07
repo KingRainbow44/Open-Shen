@@ -41,7 +41,7 @@ impl RunState {
             .unwrap_or_default()
     }
 
-    /// 29804 enters from each: nothing is offered to pick yet (079).
+    /// 29804 enters from each: nothing is offered to pick yet.
     pub(crate) const fn is_ready(self) -> bool {
         matches!(
             self,
@@ -52,7 +52,7 @@ impl RunState {
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
-            // Nothing is offered to pick yet (079), so the client sees the one it can leave.
+            // Nothing is offered to pick yet, so the client sees the one it can leave.
             Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight => {
                 RoleCombatState::READY_ENTER_FIGHT
             }
@@ -91,7 +91,7 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    /// The opening coin is server-only (079), so a run starts at 0 until it is recovered.
+    /// The opening coin is server-only data, so a run starts at 0 until it is recovered.
     pub(crate) fn start(
         schedule: ScheduleId,
         difficulty: DifficultyId,
@@ -117,7 +117,9 @@ impl Run {
         self.levels.get(index).copied().filter(|level| *level != 0)
     }
 
-    /// Ends the fight on a win or a quit and returns the act won; a loss keeps it for a retry.
+    /// Ends the fight on a win or a quit and returns the act won.
+    ///
+    /// A loss keeps it for a retry.
     pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32> {
         if self.fight != Fight::UnderWay {
             return None;
@@ -145,7 +147,9 @@ impl Run {
         };
     }
 
-    /// The fight 29804 entered starts on arriving in its dungeon; a die retry's rejoin keeps it.
+    /// The fight 29804 entered starts on arriving in its dungeon.
+    ///
+    /// A die retry's rejoin keeps it.
     pub(crate) fn arrive(&mut self, dungeon: DungeonId) -> bool {
         if self.fight != Fight::Entering(dungeon) {
             return false;
@@ -153,16 +157,17 @@ impl Run {
 
         self.fight = Fight::UnderWay;
         self.state = RunState::ReadyEnterFight;
+
         true
     }
 
-    /// Official follows the last win's `WaitAllFinish` with `AllFinish`; Open Shen does on leaving.
+    /// The last win's `WaitAllFinish` is followed by `AllFinish`, sent on leaving.
     pub(crate) fn finish_waiting(&mut self) -> bool {
         if self.state != RunState::WaitAllFinish {
             return false;
         }
-
         self.state = RunState::AllFinish;
+
         true
     }
 
@@ -185,6 +190,7 @@ impl Run {
         }
 
         self.coin = next;
+
         Ok(Some(next))
     }
 
@@ -250,6 +256,7 @@ mod tests {
         let mut run = run_with_coin(0);
         run.fight = Fight::Entering(ACT_DUNGEON);
         run.arrive(ACT_DUNGEON);
+
         run
     }
 
@@ -401,6 +408,7 @@ mod tests {
         let cast = vec![CastSource::Own(AvatarId(10_000_089))];
         let mut run = Run::start(ScheduleId(31), DifficultyId(127), cast);
         run.coin = coin;
+
         run
     }
 

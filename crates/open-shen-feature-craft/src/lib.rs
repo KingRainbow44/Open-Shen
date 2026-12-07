@@ -33,6 +33,7 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.init_resource::<cook::CookRules>();
     });
+
     r.init_world(|world, _| watchers::install_refreshes(world));
     r.on_player(PlayerPhase::Spawned, forge::on_spawned);
     r.on_event::<PlayerEvent>(on_player_event);
@@ -55,7 +56,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_COMBINE, combine::notify_all);
 }
 
-/// Official `PlayerCookComp::notifyAllData`: cook data, then compound data.
+/// Cook data, then compound data.
 fn notify_cook(world: &mut World, player: Entity) {
     cook::notify_all(world, player);
     compound::notify_all(world, player);

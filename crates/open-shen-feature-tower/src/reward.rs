@@ -17,13 +17,13 @@ use tracing::warn;
 use crate::record::TowerRecords;
 use crate::{TowerFloorId, handlers, schedule};
 
-/// The stars each floor chest needs; a chest's official index is its position plus one.
+/// The stars each floor chest needs; a chest's index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
-/// Official `getTowerOverflowMailId`, the mail a reward the bag refuses goes out as.
+/// The mail a reward the bag refuses goes out as.
 const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
 
-/// Official `grantRewardOrSendMail`, tower overflow mail; the items given, none if refused.
+/// Grants a tower reward or sends the overflow mail, returning the items given, none if refused.
 pub(crate) fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -38,10 +38,11 @@ pub(crate) fn grant_or_mail(
 
     let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
     item::grant_or_send_mail(world, player, &lines, mail, reason);
+
     Ok(lines)
 }
 
-/// Official `isIdEntranceFloor` picks it for both a first pass and a floor's star chests.
+/// Picked for both a first pass and a floor's star chests.
 pub(crate) fn item_limit(tables: &TowerTables, floor: TowerFloorId) -> ItemLimitType {
     if schedule::entrance(tables).contains(&floor) {
         ItemLimitType::TOWER_REWARD
@@ -99,7 +100,7 @@ fn first_set(preferred: Option<RewardId>, fallback: RewardId) -> Option<RewardId
         .find(|reward| reward.0 != 0)
 }
 
-/// Official `getFloorStarReward`: every reached chest whose index is above the progress.
+/// Every reached chest whose index is above the progress.
 pub fn claim_star_rewards(
     world: &mut World,
     player: Entity,
@@ -108,9 +109,11 @@ pub fn claim_star_rewards(
     let Some(records) = world.get::<TowerRecords>(player).cloned() else {
         return Err(Retcode::TOWER_NOT_OPEN);
     };
+
     let Some(schedule_id) = records.schedule else {
         return Err(Retcode::TOWER_NOT_OPEN);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.tower();
     let floor = tables
@@ -120,11 +123,13 @@ pub fn claim_star_rewards(
     let Some(record) = records.floors.get(&floor_id) else {
         return Err(Retcode::TOWER_FLOOR_NOT_OPEN);
     };
+
     let sched = tables
         .schedules
         .get(schedule_id.0)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
+    // Step 1: Collect the chests the stars reach.
     let stars = record.stars();
     let reached = STAR_TIERS
         .into_iter()
@@ -136,13 +141,17 @@ pub fn claim_star_rewards(
         rewards.push(star_reward(tables, sched, floor, tier).ok_or(Retcode::NOT_FOUND_CONFIG)?);
         progress = index;
     }
+
     if rewards.is_empty() {
         return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
     }
+
+    // Step 2: Check, record and grant.
     let items = merged_items(&data, &rewards).map_err(|error| {
         warn!("tower floor {} star chest: {error}", floor_id.0);
         Retcode::NOT_FOUND_CONFIG
     })?;
+
     let limit = item_limit(tables, floor_id);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FLOOR_STAR_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
@@ -152,6 +161,7 @@ pub fn claim_star_rewards(
     if let Some(record) = records.floors.get_mut(&floor_id) {
         record.star_reward_progress = progress;
     }
+
     handlers::notify_floor_records(world, player, &[floor_id]);
     rewards.retain(|&reward_id| item::check_and_record_reward(world, player, reward_id, limit));
     let items = merged_items(&data, &rewards).unwrap_or_default();

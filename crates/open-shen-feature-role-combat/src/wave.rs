@@ -23,7 +23,9 @@ pub enum NextWave {
 }
 
 impl ActWaves {
-    /// `None` without a monster to spawn; a group 0 entry was a summon and never spawns.
+    /// `None` without a monster to spawn.
+    ///
+    /// A group 0 entry was a summon and never spawns.
     pub fn of(act: &RoleCombatActRow) -> Option<Self> {
         let mut waves: Vec<_> = act.waves.iter().collect();
         waves.sort_by_key(|wave| wave.wave);
@@ -44,7 +46,9 @@ impl ActWaves {
         (!waiting.is_empty()).then(|| Self { waiting, alive: BTreeMap::new() })
     }
 
-    /// Spawns the next wave via `spawn`; a wave none of whose monsters spawn counts as cleared.
+    /// Spawns the next wave via `spawn`.
+    ///
+    /// A wave none of whose monsters spawn counts as cleared.
     pub fn next_wave(&mut self, mut spawn: impl FnMut(&RoleCombatActMonster) -> bool) -> NextWave {
         while let Some(wave) = self.waiting.pop() {
             self.alive = wave
@@ -62,7 +66,7 @@ impl ActWaves {
         NextWave::AllCleared
     }
 
-    /// True when it was the current wave's last monster; any other monster changes nothing.
+    /// True when it was the current wave's last monster, any other monster changes nothing.
     pub fn gone(&mut self, group: GroupId, config: ConfigId) -> bool {
         self.alive.remove(&(group, config)).is_some() && self.alive.is_empty()
     }
@@ -85,6 +89,7 @@ pub fn act_waves(world: &World, player: Entity) -> Option<ActWaves> {
     }
 
     let data = &world.resource::<GameData>().0;
+
     act_row(&data.role_combat().acts, run, run.act).and_then(ActWaves::of)
 }
 
@@ -138,9 +143,11 @@ mod tests {
                 wave.push(monster.config_id.0);
                 true
             });
+
             if next == NextWave::AllCleared {
                 return spawned;
             }
+
             spawned.push(wave);
         }
     }

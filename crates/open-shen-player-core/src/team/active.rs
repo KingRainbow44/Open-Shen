@@ -23,25 +23,28 @@ pub enum TeamMode {
     Specified,
 }
 
-/// Official keeps no co-op team, only the scene team share `ChangeMpTeamAvatarReq` writes.
+/// No co-op team is kept, only the scene team share `ChangeMpTeamAvatarReq` writes.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct MpTeam {
     pub(crate) avatars: Vec<Guid>,
     pub(crate) lead: Guid,
 }
 
-/// Official mp `initEnterSceneAvatar` takes a held share before the quest lock.
+/// A held share is taken before the quest lock.
 pub fn mode(world: &World, player: Entity) -> TeamMode {
     if specified::is_specified(world, player) {
         return TeamMode::Specified;
     }
+
     let in_mp = WorldFacts::of(world, player).in_mp();
     if in_mp && world.get::<MpTeam>(player).is_some() {
         return TeamMode::Mp;
     }
+
     if lock::is_locked(world, player) {
         return TeamMode::QuestLock;
     }
+
     if in_mp {
         return TeamMode::Mp;
     }
@@ -49,10 +52,11 @@ pub fn mode(world: &World, player: Entity) -> TeamMode {
     let current = world
         .get::<Teams>(player)
         .map_or(TeamId::FIRST, |teams| teams.current);
+
     TeamMode::Preset(current)
 }
 
-/// Official `onChangeMpTeamAvatarReq` past its scene checks; `allowed` is the player's share.
+/// Sets the co-op team past its scene checks, `allowed` is the player's share.
 pub fn set_mp_team(
     world: &mut World,
     player: Entity,
@@ -63,12 +67,12 @@ pub fn set_mp_team(
 ) -> Result<(), Retcode> {
     check_mp_team(world, player, guids, current, allowed, &alive)?;
     check_change_current(world, player, current, &alive)?;
-
     put_mp_team(world, player, guids, current);
+
     Ok(())
 }
 
-/// `set_mp_team` for a revive: official `changeCurAvatar` there skips the switch cooldown.
+/// `set_mp_team` for a revive: skips the switch cooldown.
 pub fn set_mp_team_after_revive(
     world: &mut World,
     player: Entity,
@@ -79,8 +83,8 @@ pub fn set_mp_team_after_revive(
 ) -> Result<(), Retcode> {
     check_mp_team(world, player, guids, current, allowed, &alive)?;
     check_new_current(world, player, current, &alive)?;
-
     put_mp_team(world, player, guids, current);
+
     Ok(())
 }
 
@@ -95,10 +99,12 @@ fn check_mp_team(
     if !WorldFacts::of(world, player).in_mp() {
         return Err(Retcode::FAIL);
     }
+
     let team_size = world.resource::<TeamRules>().team_size;
     if guids.len() > allowed.min(team_size) {
         return Err(Retcode::FAIL);
     }
+
     if !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
@@ -106,14 +112,14 @@ fn check_mp_team(
     check_can_take_field(world, player, guids, alive)
 }
 
-/// Official `changeCurAvatar` starts the switch cooldown when the lead moves.
+/// Starts the switch cooldown when the lead moves.
 fn put_mp_team(world: &mut World, player: Entity, guids: &[Guid], current: Guid) {
     let team = MpTeam { avatars: guids.to_vec(), lead: current };
     world.entity_mut(player).insert(team);
     refresh_active(world, player);
 }
 
-/// Official `tryAddAvatarToTeamAfterUseReviveItem`'s share and lead; a full one restarts with it.
+/// A full one restarts with it.
 pub fn revived_share(
     share: &[Guid],
     revived: Guid,
@@ -123,6 +129,7 @@ pub fn revived_share(
     if share.len() < allowed {
         let mut guids = share.to_vec();
         guids.push(revived);
+
         return (guids, revived);
     }
 
@@ -136,10 +143,13 @@ pub fn revived_share(
     let lead = current
         .filter(|guid| guids.contains(guid))
         .unwrap_or(revived);
+
     (guids, lead)
 }
 
-/// Puts back a co-op team kept earlier, unchecked; nothing once the player left co-op.
+/// Puts back a co-op team kept earlier, unchecked.
+///
+/// Nothing once the player left co-op.
 pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) {
     if !WorldFacts::of(world, player).in_mp() {
         return;
@@ -150,10 +160,11 @@ pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) 
         Some(team) => entity.insert(team),
         None => entity.remove::<MpTeam>(),
     };
+
     write_active(world, player);
 }
 
-/// Official `getMyAvatarGuidSetForTeamProduct`: own field avatars, the selected preset's too solo.
+/// Own field avatars, the selected preset's too solo.
 pub fn team_product_avatars(world: &World, player: Entity) -> Vec<Entity> {
     let mut avatars: Vec<Entity> = world
         .get_resource::<FieldAvatars>()
@@ -171,15 +182,15 @@ pub fn team_product_avatars(world: &World, player: Entity) -> Vec<Entity> {
             avatars.push(avatar);
         }
     }
+
     avatars
 }
 
-/// The selected preset's own avatars: official tops a co-op share up from these, trials skipped.
+/// The selected preset's own avatars: a co-op share is topped up from these, trials skipped.
 pub fn selected_avatars(world: &World, player: Entity) -> Vec<Entity> {
     let Some(preset) = current_preset(world, player) else {
         return Vec::new();
     };
-
     preset
         .avatars
         .iter()
@@ -187,11 +198,12 @@ pub fn selected_avatars(world: &World, player: Entity) -> Vec<Entity> {
         .collect()
 }
 
-/// Official `setSceneTeamAndAddToScene` after a co-op leave: the grown field is the share now.
+/// After a co-op leave the grown field is the share now.
 pub fn share_grown_field(world: &mut World, player: Entity, field: &[Entity]) {
     if !WorldFacts::of(world, player).in_mp() {
         return;
     }
+
     let guid = |avatar: &Entity| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0);
     let avatars: Vec<Guid> = field.iter().filter_map(guid).collect();
     let current = world
@@ -228,7 +240,7 @@ pub(crate) fn follow_world_facts(
     }
 }
 
-/// Official's scene team already holds a quest lock's avatars when co-op starts.
+/// The scene team already holds a quest lock's avatars when co-op starts.
 fn share_seed(world: &World, player: Entity) -> Option<MpTeam> {
     match world.get::<lock::QuestTeamLock>(player) {
         Some(lock) => Some(MpTeam { avatars: lock.guids.clone(), lead: lock.lead }),
@@ -236,7 +248,7 @@ fn share_seed(world: &World, player: Entity) -> Option<MpTeam> {
     }
 }
 
-/// Official mp mode skips the sync only in `setUpAvatarTeam` and `onChooseCurAvatarTeamReq`.
+/// The sync is skipped in mp mode only when setting up a team or choosing the current team.
 fn preset_snapshot(world: &World, player: Entity) -> Option<MpTeam> {
     let preset = current_preset(world, player)?;
     let avatars: Vec<Guid> = with_trials(world, player, &preset)
@@ -270,11 +282,14 @@ pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity> {
         .unwrap_or_default()
 }
 
-/// The team fields of `AvatarDataNotify`; `AvatarTeamAllDataNotify` is not sent at login.
+/// The team fields of `AvatarDataNotify`.
+///
+/// `AvatarTeamAllDataNotify` is not sent at login.
 pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotify) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
     };
+
     out.avatar_team_map = team_map(world, player, teams);
     out.cur_avatar_team_id = teams.current.0;
     out.backup_avatar_team_order_list = teams.backup_order.iter().map(|id| id.0).collect();
@@ -331,26 +346,31 @@ pub(super) fn place_active(world: &mut World, player: Entity) {
         TeamMode::Specified => {
             let team = world.get::<specified::SpecifiedTeam>(player);
             let guids = team.map_or(&[][..], |team| &team.guids);
+
             (resolve(world, player, guids), team.map(|team| team.lead))
         }
         TeamMode::QuestLock => {
             let lock = world.get::<lock::QuestTeamLock>(player);
             let guids = lock.map_or(&[][..], |lock| &lock.guids);
+
             (resolve(world, player, guids), lock.map(|lock| lock.lead))
         }
         TeamMode::Mp => {
             let shared = world.get::<MpTeam>(player);
             let guids = shared.map_or(&[][..], |team| &team.avatars);
+
             (resolve(world, player, guids), shared.map(|team| team.lead))
         }
         TeamMode::Preset(_) => (with_trials(world, player, &preset), preset.last_current),
     };
-    // Official `delTrialAvatar` falls back to the preset once the lock team's trials are gone.
+
+    // Falls back to the preset once the lock team's trials are gone.
     let avatars = if listed.is_empty() {
         with_trials(world, player, &preset)
     } else {
         listed
     };
+
     let current = [lead, preset.last_current]
         .into_iter()
         .flatten()
@@ -360,6 +380,7 @@ pub(super) fn place_active(world: &mut World, player: Entity) {
     let active = current.map(|current| ActiveTeam { avatars, current });
 
     let mut entity = world.entity_mut(player);
+
     match active {
         Some(active) if entity.get::<ActiveTeam>() != Some(&active) => {
             entity.insert(active);
@@ -378,7 +399,7 @@ fn resolve(world: &World, player: Entity, guids: &[Guid]) -> Vec<Entity> {
         .collect()
 }
 
-/// Official `getAvatarTeamWithTempAvatar`: the preset less stood-in avatars, then the trials.
+/// The preset less stood-in avatars, then the trials.
 pub(super) fn with_trials(world: &World, player: Entity, preset: &TeamPreset) -> Vec<Entity> {
     let trials = avatar::trial::trial_avatars(world, player);
     let avatar_id = |avatar: Entity| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
@@ -386,6 +407,7 @@ pub(super) fn with_trials(world: &World, player: Entity, preset: &TeamPreset) ->
         .iter()
         .filter_map(|(_, trial)| avatar_id(*trial))
         .collect();
+
     preset
         .avatars
         .iter()
@@ -395,13 +417,14 @@ pub(super) fn with_trials(world: &World, player: Entity, preset: &TeamPreset) ->
         .collect()
 }
 
-/// Official `delTrialAvatar`'s replacement: a lead in `gone` hands `last_current` to the new lead.
+/// A lead in `gone` hands `last_current` to the new lead.
 pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Guid]) {
     write_active(world, player);
 
     let Some(teams) = world.get::<Teams>(player) else {
         return;
     };
+
     let current = teams.current;
     let led = teams
         .presets
@@ -423,7 +446,7 @@ pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Gu
     }
 }
 
-/// Official `changeCurAvatar`: the mode's own lead, and the preset's when it lists `guid`.
+/// The mode's own lead, and the preset's when it lists `guid`.
 pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
     match mode(world, player) {
         TeamMode::Specified => {
@@ -440,18 +463,20 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
             if let Some(mut team) = world.get_mut::<MpTeam>(player) {
                 team.lead = guid;
             }
-            // Official re-enters on the current avatar, so a held lock follows the switch.
+
+            // Re-enters on the current avatar, so a held lock follows the switch.
             if let Some(mut lock) = world.get_mut::<lock::QuestTeamLock>(player)
                 && lock.guids.contains(&guid)
             {
                 lock.lead = guid;
             }
+
             return;
         }
         TeamMode::Preset(_) => {}
     }
 
-    // Official's temp set holds quest trials only, so a dungeon's lent trial never leads a preset.
+    // The temp set holds quest trials only, so a dungeon's lent trial never leads a preset.
     let quest_trial = avatar::trial::by_guid(world, player, guid)
         .and_then(|trial| world.get::<avatar::trial::TrialAvatar>(trial))
         .is_some_and(|trial| trial.grant.quest().is_some());
@@ -460,6 +485,7 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
     if !listed {
         return;
     }
+
     if let Some(mut teams) = world.get_mut::<Teams>(player) {
         let current = teams.current;
         if let Some(preset) = teams.presets.get_mut(&current) {
@@ -468,17 +494,18 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
     }
 }
 
-/// Official `syncCurAvatarTeamToSceneTeam` targeting `guid`: it leads the selected team.
+/// Targeting `guid`: it leads the selected team.
 pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
     let Some(mut teams) = world.get_mut::<Teams>(player) else {
         return;
     };
+
     let current = teams.current;
     if let Some(preset) = teams.presets.get_mut(&current) {
         preset.last_current = Some(guid);
     }
 
-    // Official syncs in co-op too, so the selected team and its trials replace the co-op team.
+    // Syncs in co-op too, so the selected team and its trials replace the co-op team.
     if mode(world, player) == TeamMode::Mp
         && let Some(team) = preset_snapshot(world, player)
         && team.avatars.contains(&guid)
@@ -486,27 +513,32 @@ pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
         let led = MpTeam { lead: guid, ..team };
         world.entity_mut(player).insert(led);
     }
+
     write_active(world, player);
 }
 
-/// Official `PlayerAvatarComp::init`, with gone, repeated and surplus guids dropped first.
+/// Initialises the saved teams: gone, repeated and surplus guids are dropped first.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
     };
+
     let rules = *world.resource::<TeamRules>();
     let mut kept = teams.clone();
     for (id, preset) in &mut kept.presets {
         clean_preset(world, player, *id, preset, rules.team_size);
     }
+
     fall_back(world, player, &mut kept, rules.team_size);
-    // Official `onLogin` puts teams 1 to 4 back; after `fall_back`, so the unborn select none.
+    // Teams 1 to 4 are put back at login; after `fall_back`, so the unborn select none.
     for id in 1..=rules.default_teams {
         kept.presets.entry(TeamId(id)).or_default();
     }
+
     if world.get::<Teams>(player) != Some(&kept) {
         world.entity_mut(player).insert(kept);
     }
+
     write_active(world, player);
 }
 
@@ -527,8 +559,10 @@ fn clean_preset(
             );
         }
         seen.push(*guid);
+
         keep
     });
+
     if preset.avatars.len() > team_size {
         warn!(
             "team {} of {player} has more than {team_size} avatars",
@@ -536,6 +570,7 @@ fn clean_preset(
         );
         preset.avatars.truncate(team_size);
     }
+
     if preset
         .last_current
         .is_some_and(|guid| !preset.avatars.contains(&guid))
@@ -551,9 +586,11 @@ fn fall_back(world: &World, player: Entity, teams: &mut Teams, team_size: usize)
     if teams.presets.is_empty() && choose.is_some() {
         teams.presets.insert(TeamId::FIRST, TeamPreset::default());
     }
+
     let Some(first) = teams.presets.keys().next().copied() else {
         return;
     };
+
     if !teams.presets.contains_key(&teams.current) {
         warn!(
             "{player} selects team {}, which does not exist",
@@ -561,6 +598,7 @@ fn fall_back(world: &World, player: Entity, teams: &mut Teams, team_size: usize)
         );
         teams.current = first;
     }
+
     let preset = teams
         .presets
         .get_mut(&teams.current)
@@ -568,6 +606,7 @@ fn fall_back(world: &World, player: Entity, teams: &mut Teams, team_size: usize)
     let Some(choose) = choose else {
         return;
     };
+
     if !preset.avatars.iter().any(shown) && preset.avatars.len() < team_size {
         warn!("team {} of {player} shows no avatar", teams.current.0);
         preset.avatars.push(choose);
@@ -713,11 +752,13 @@ mod tests {
         let avatar::ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
         first.avatars.push(guid);
         first.last_current = Some(guid);
         write_active(&mut harness.world, player);
+
         guid
     }
 
@@ -866,6 +907,7 @@ mod tests {
         let other = obtain_into_first_team(harness, OTHER_AVATAR);
         let lumine = obtain_into_first_team(harness, LUMINE);
         harness.sent();
+
         [traveler, other, lumine]
     }
 

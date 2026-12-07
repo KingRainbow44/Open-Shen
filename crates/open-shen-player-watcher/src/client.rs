@@ -26,7 +26,7 @@ struct CombatGrant {
     feature_tag: Option<u32>,
 }
 
-/// Official `onWatcherEventNotify`: trusted, as 3.4 trusted it; server watchers ignore it.
+/// Trusts the client's watcher event as 3.4 did, server watchers ignoring it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
     let ids = client_watchers(world, ctx.player, |id, _| id.id == notify.watcher_id);
     if ids.is_empty() {
@@ -36,12 +36,13 @@ pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: Watch
         );
         return;
     }
+
     for id in ids {
         apply(world, ctx.player, id, Step::Add(notify.add_progress));
     }
 }
 
-/// Official `onWatcherEventTypeNotify`: each client watcher of the type whose params match.
+/// Each client watcher of the type whose params match.
 pub(crate) fn on_event_type_notify(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -60,6 +61,7 @@ pub(crate) fn on_event_type_notify(
         config.trigger.known() == Some(kind)
             && filled_params(config).as_deref() == Some(notify.param_list.as_slice())
     });
+
     if ids.is_empty() {
         debug!(
             "no client watcher of type {kind:?} has params {:?}",
@@ -67,6 +69,7 @@ pub(crate) fn on_event_type_notify(
         );
         return;
     }
+
     for id in ids {
         apply(world, ctx.player, id, Step::Add(notify.add_progress));
     }
@@ -77,13 +80,16 @@ fn trigger_of(code: u32, codes: &[ClientCode]) -> Option<WatcherTriggerType> {
     if let Some(kind) = WatcherTriggerType::from_code(code) {
         return Some(kind);
     }
+
     let mut recovered = codes.iter();
     let named = recovered.find(|known| known.family == TRIGGER_FAMILY && known.code == code)?;
 
     WatcherTriggerType::from_excel_name(named.name)
 }
 
-/// The non-empty params as numbers in slot order; `None` when one is not a number.
+/// The non-empty params as numbers in slot order.
+///
+/// `None` when one is not a number.
 fn filled_params(config: &WatcherConfig) -> Option<Vec<u32>> {
     let filled = config
         .params
@@ -100,6 +106,7 @@ fn client_watchers(
     let Some(watchers) = world.get::<Watchers>(player) else {
         return Vec::new();
     };
+
     let mut ids = Vec::new();
     for (id, state) in &watchers.active {
         let client = state
@@ -112,6 +119,7 @@ fn client_watchers(
             ids.push(*id);
         }
     }
+
     ids
 }
 
@@ -137,12 +145,13 @@ pub(crate) fn holding_grants(world: &mut World, player: Entity, body: impl FnOnc
     }
 }
 
-/// Official `processAbilityGroupOnAddWatcher` and `OnDelWatcher`, redone from the live watchers.
+/// Redone from the live watchers.
 pub(crate) fn refresh_ability_groups(world: &mut World, player: Entity) {
     if let Some(mut held) = world.get_mut::<GrantsHeld>(player) {
         held.stale = true;
         return;
     }
+
     let grants = combat_grants(world, player);
     let data = world.resource::<GameData>().0.clone();
     let mut avatars: Vec<Entity> = avatar::ids(world, player)
@@ -172,7 +181,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`; no group grants nothing.
+/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`, no group grants nothing.
 fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return Vec::new();
@@ -194,7 +203,9 @@ fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     grants
 }
 
-/// Each group's target abilities once, in grant order; official skips a group the pack lacks.
+/// Each group's target abilities once, in grant order.
+///
+/// A group the pack lacks is skipped.
 fn granted_to(
     data: &ResourcePack,
     avatar_id: Option<AvatarId>,
@@ -207,10 +218,12 @@ fn granted_to(
         {
             continue;
         }
+
         let Some(group) = data.avatar().ability_groups.get(&grant.group) else {
             debug!("watcher ability group {} is not in the pack", grant.group);
             continue;
         };
+
         for ability in &group.target_abilities {
             let hash = AbilityHash::of(&ability.ability_name);
             if !abilities.contains(&hash) {
@@ -240,11 +253,12 @@ pub(crate) fn announce_removed(world: &mut World, player: Entity, id: WatcherId)
     announce(world, player, &[id.id]);
 }
 
-/// Official `notifyWatcherChange`: an id still live under any kind is new, else removed.
+/// An id still live under any kind is new, else removed.
 pub(crate) fn announce(world: &mut World, player: Entity, raw: &[u32]) {
     if raw.is_empty() || !is_announced(world, player) {
         return;
     }
+
     let live = live_ids(world, player);
     let mut notify = WatcherChangeNotify::default();
     for &id in raw {
@@ -254,13 +268,15 @@ pub(crate) fn announce(world: &mut World, player: Entity, raw: &[u32]) {
             notify.removed_watcher_list.push(id);
         }
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyAllData` lists every live watcher, server ones too.
+/// Every live watcher is listed, server ones too.
 pub(crate) fn all_data(world: &World, player: Entity) -> WatcherAllDataNotify {
     WatcherAllDataNotify {
         watcher_list: live_ids(world, player).into_iter().collect(),
@@ -288,7 +304,7 @@ mod tests {
 
     const COMBAT: WatcherId = WatcherId::new(WatcherKind::Achievement, 82003);
 
-    fn combat(group: &str, feature_tag: &str) -> crate::WatcherConfig {
+    fn combat(group: &str, feature_tag: &str) -> WatcherConfig {
         config(
             WatcherTriggerType::CombatConfigCommon,
             ["LevelAbility_Test:Watcher_Test", group, feature_tag, "", ""],
@@ -432,7 +448,7 @@ mod tests {
     const TUTORIAL: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
     const SERVER: WatcherId = WatcherId::new(WatcherKind::Activity, 1);
 
-    fn tutorial() -> crate::WatcherConfig {
+    fn tutorial() -> WatcherConfig {
         config(
             WatcherTriggerType::NewMonster,
             ["21010101", "", "", "", ""],
