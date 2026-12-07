@@ -93,27 +93,9 @@ pub(crate) fn summon(
         return Ok(());
     };
 
-    let has_room = world
-        .get::<SummonSlots>(summoner)
-        .is_some_and(|slots| slots.has_room(params.summon_tag));
-    if !has_room {
-        debug!("{summoner}: no room for summon tag {}", params.summon_tag);
-        return Ok(());
-    }
-
-    let Some(scene) = world.get::<InScene>(ctx.target).map(|at| at.scene) else {
+    let Some((scene, pos, rot)) = checked_place(world, ctx, summoner, params) else {
         return Ok(());
     };
-
-    let Some((pos, rot)) = payload_place(ctx.payload) else {
-        debug!("{}: Summon without its payload", ctx.entity);
-        return Ok(());
-    };
-
-    if !valid_pos(world, scene, pos) || !valid_rot(rot) {
-        debug!("{}: Summon at {pos:?} turned {rot:?} refused", ctx.entity);
-        return Ok(());
-    }
 
     let level = world
         .get::<Monster>(summoner)
@@ -164,6 +146,35 @@ pub(crate) fn summon(
     notify_counts(world, summoner);
 
     Ok(())
+}
+
+/// The scene and place a summon lands at, `None` when the summoner is full or the place refused.
+fn checked_place(
+    world: &World,
+    ctx: &ExecCtx,
+    summoner: Entity,
+    params: &SummonParams,
+) -> Option<(Entity, Vec3, Vec3)> {
+    let has_room = world
+        .get::<SummonSlots>(summoner)
+        .is_some_and(|slots| slots.has_room(params.summon_tag));
+    if !has_room {
+        debug!("{summoner}: no room for summon tag {}", params.summon_tag);
+        return None;
+    }
+
+    let scene = world.get::<InScene>(ctx.target).map(|at| at.scene)?;
+    let Some((pos, rot)) = payload_place(ctx.payload) else {
+        debug!("{}: Summon without its payload", ctx.entity);
+        return None;
+    };
+
+    if !valid_pos(world, scene, pos) || !valid_rot(rot) {
+        debug!("{}: Summon at {pos:?} turned {rot:?} refused", ctx.entity);
+        return None;
+    }
+
+    Some((scene, pos, rot))
 }
 
 /// A monster target, else the ability's own monster for a target gadget with an owner.

@@ -656,6 +656,13 @@ pub(crate) fn build_member(
     };
 
     let gadget = spawn_gadget(world, spawn)?;
+    announce_member(world, spec, gadget);
+
+    Ok(gadget)
+}
+
+/// Starts a spawned member's chest, reward and save refresh, and raises its `GadgetCreate`.
+fn announce_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     start_blossom_chest(world, gadget);
     boss_chest::start(world, gadget);
     crate::reward::start(world, gadget);
@@ -668,8 +675,6 @@ pub(crate) fn build_member(
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
     start_save_refresh(world, spec.group, gadget);
-
-    Ok(gadget)
 }
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.

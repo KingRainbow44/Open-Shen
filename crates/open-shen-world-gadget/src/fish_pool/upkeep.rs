@@ -277,8 +277,36 @@ fn spawn_fish(
         world.entity_mut(fish).insert(vision);
     }
 
-    // Only for the pose: the fish row's `initPose` is set on a scriptless monster.
-    let script = MonsterScript {
+    let script = fish_script(row, pos, rot);
+    let spawn = MonsterSpawn {
+        entity: Some(fish),
+        scene,
+        monster_id: row.monster_id,
+        pos,
+        rot,
+        level: FISH_LEVEL,
+        born: MonsterBornType::DEFAULT,
+        script: Some(&script),
+        affixes: &[],
+        is_elite: false,
+    };
+
+    match spawn_monster(world, spawn) {
+        Ok(_) => {
+            if let Some(mut held) = world.get_mut::<FishPool>(pool) {
+                held.fish.insert(fish);
+            }
+        }
+        Err(error) => {
+            world.despawn(fish);
+            warn!("fish {} of pool {pool} did not spawn: {error}", row.id);
+        }
+    }
+}
+
+/// Only for the pose: the fish row's `initPose` is set on a scriptless monster.
+fn fish_script(row: &FishRow, pos: Vec3, rot: Vec3) -> MonsterScript {
+    MonsterScript {
         config_id: ConfigId(0),
         monster_id: row.monster_id,
         pos,
@@ -305,31 +333,6 @@ fn spawn_fish(
         ban_excel_drop: false,
         climate_area_id: 0,
         mark_flag: 0,
-    };
-
-    let spawn = MonsterSpawn {
-        entity: Some(fish),
-        scene,
-        monster_id: row.monster_id,
-        pos,
-        rot,
-        level: FISH_LEVEL,
-        born: MonsterBornType::DEFAULT,
-        script: Some(&script),
-        affixes: &[],
-        is_elite: false,
-    };
-
-    match spawn_monster(world, spawn) {
-        Ok(_) => {
-            if let Some(mut held) = world.get_mut::<FishPool>(pool) {
-                held.fish.insert(fish);
-            }
-        }
-        Err(error) => {
-            world.despawn(fish);
-            warn!("fish {} of pool {pool} did not spawn: {error}", row.id);
-        }
     }
 }
 

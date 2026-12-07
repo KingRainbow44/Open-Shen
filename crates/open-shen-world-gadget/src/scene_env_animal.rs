@@ -164,13 +164,7 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
         positions.push(pos);
     }
 
-    match world.get_mut::<SceneEnvAnimals>(scene) {
-        Some(mut held) => held.animals = animals,
-        None => {
-            let held = SceneEnvAnimals { animals, ..SceneEnvAnimals::default() };
-            world.entity_mut(scene).insert(held);
-        }
-    }
+    store_tracked(world, scene, animals);
 
     if positions.len() > rules.max_in_scene as usize {
         debug!(
@@ -190,6 +184,17 @@ fn refresh_scene(world: &mut World, rules: &SpawnRules, scene: Entity) {
         let pick = world.resource_mut::<WorldRng>().below(group.len() as u32) as usize;
         let (player, at) = players[group[pick]];
         spawn_near(world, rules, scene, player, at);
+    }
+}
+
+/// Replaces the scene's tracked animals, creating the record on first use.
+fn store_tracked(world: &mut World, scene: Entity, animals: Vec<Tracked>) {
+    match world.get_mut::<SceneEnvAnimals>(scene) {
+        Some(mut held) => held.animals = animals,
+        None => {
+            let held = SceneEnvAnimals { animals, ..SceneEnvAnimals::default() };
+            world.entity_mut(scene).insert(held);
+        }
     }
 }
 
