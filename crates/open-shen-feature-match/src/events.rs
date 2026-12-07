@@ -1146,11 +1146,7 @@ mod tests {
         harness.set_state(queued(DUNGEON));
 
         let lost = Err(open_shen_types::Retcode::MATCH_NOT_IN_MATCH);
-        crate::request::on_match_reply(
-            &mut harness.world,
-            HOST,
-            crate::request::MultiReply::Synced(lost),
-        );
+        crate::request::on_match_reply(&mut harness.world, HOST, MultiReply::Synced(lost));
         harness.settle();
 
         assert_eq!(harness.state(), MatchState::Idle);
