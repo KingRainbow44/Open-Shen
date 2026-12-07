@@ -66,7 +66,9 @@ pub struct SkillPlanParams {
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
     pub tags: Vec<CardTag>,
-    /// Plays this round of any tag the card carries past which it is skipped, where 0 is no limit.
+    /// Plays this round of any tag the card carries past which it is skipped.
+    ///
+    /// 0 is no limit.
     pub max_times_per_round: u32,
     pub base: i32,
     pub revise: BTreeMap<PlanRevise, i32>,

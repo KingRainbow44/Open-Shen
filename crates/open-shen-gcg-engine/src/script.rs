@@ -23,7 +23,9 @@ pub struct SkillScript {
     pub modifiers: Vec<Modifier>,
     #[serde(default)]
     pub usage: Option<Usage>,
-    /// The card's `GCG_TOKEN_ROUND_COUNT` as it enters play, and it leaves when that reaches 0.
+    /// The card's `GCG_TOKEN_ROUND_COUNT` as it enters play.
+    ///
+    /// It leaves when that reaches 0.
     #[serde(default)]
     pub duration: Option<Duration>,
     /// Times its triggers and modifiers may act in one round, all of them together.
@@ -137,7 +139,9 @@ impl SkillScript {
     }
 }
 
-/// The card's `GCG_TOKEN_LIFE` as it enters play, and the card leaves when it reaches 0.
+/// The card's `GCG_TOKEN_LIFE` as it enters play.
+///
+/// The card leaves when it reaches 0.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Usage {
@@ -199,7 +203,9 @@ pub enum TriggerPoint {
     Discard,
     /// An effect gave `side` one die, heard once per die.
     GainDice,
-    /// The holder of this card would be defeated, and the first that holds keeps it alive at 0 HP.
+    /// The holder of this card would be defeated.
+    ///
+    /// The first that holds keeps it alive at 0 HP.
     WouldBeDefeated,
     /// `side` drew a card, heard once per card kept with the cur card being that card.
     Draw,
@@ -256,7 +262,9 @@ pub enum Effect {
         /// A copy already there adds its starting tokens up to this, instead of resetting them.
         #[serde(default)]
         max_stack: Option<Value>,
-        /// Rounds it lasts, over its own script's, for cards that have no script.
+        /// Rounds it lasts, over its own script's.
+        ///
+        /// Used for cards that have no script.
         #[serde(default)]
         duration: Option<Value>,
         /// Starts its `GCG_TOKEN_COUNTER` at this, for a variant its scripts read.
@@ -275,7 +283,9 @@ pub enum Effect {
         #[serde(default)]
         prepare: Option<SkillId>,
     },
-    /// `count` picks of `cards`, where `prefer_absent` first picks ids not in `place` or picked.
+    /// `count` picks of `cards`.
+    ///
+    /// `prefer_absent` first picks ids not in `place` nor picked yet.
     CreateRandomCard {
         cards: Vec<CardId>,
         count: Value,
@@ -379,7 +389,9 @@ pub enum Effect {
         #[serde(default)]
         max: Option<Value>,
     },
-    /// A reaction skill's bonus to the hit that set it off, which the load refuses anywhere else.
+    /// A reaction skill's bonus to the hit that set it off.
+    ///
+    /// The load refuses it anywhere else.
     DamageRevise {
         delta: Value,
     },
@@ -454,7 +466,9 @@ pub enum Effect {
         #[serde(default = "once")]
         count: Value,
     },
-    /// The top card of the owner's deck is discarded, and `then` hears it with its cost as amount.
+    /// The top card of the owner's deck is discarded.
+    ///
+    /// `then` hears it, with its cost as amount.
     /// That many of the highest current cost hand cards to the deck's bottom, then as many drawn.
     CycleHand {
         highest: Value,
@@ -773,7 +787,9 @@ impl Effect {
 pub enum Modifier {
     /// Acts on what the multiplies and halving left.
     AddShield {
-        /// Starting points in `token`, and the card leaves once they are spent.
+        /// Starting points in `token`.
+        ///
+        /// The card leaves once they are spent.
         #[serde(default)]
         points: Option<Value>,
         #[serde(default = "shield_token")]
@@ -819,7 +835,9 @@ pub enum Modifier {
         when: Condition,
         #[serde(default)]
         scope: ReviseScope,
-        /// Takes no usage, a trigger of the card spending it.
+        /// Takes no usage.
+        ///
+        /// A trigger of the card spends it.
         #[serde(default)]
         keep_usage: bool,
     },
@@ -875,7 +893,9 @@ pub enum Modifier {
         #[serde(default)]
         side: Side,
     },
-    /// A card whose dice cost this card's `token` holds is free, with the token paying that cost.
+    /// A card whose dice cost this card's `token` holds is free.
+    ///
+    /// The token pays that cost.
     PlayCardCostFromToken {
         token: TokenKey,
         #[serde(default)]
@@ -1221,13 +1241,17 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
-    /// HP of the first living character `target` names, and never holds when none lives.
+    /// HP of the first living character `target` names.
+    ///
+    /// Never holds when none lives.
     CharacterHp {
         target: Target,
         cmp: Cmp,
         value: Value,
     },
-    /// Energy of the first living character `target` names, and never holds when none lives.
+    /// Energy of the first living character `target` names.
+    ///
+    /// Never holds when none lives.
     CharacterEnergy {
         target: Target,
         cmp: Cmp,
@@ -1483,7 +1507,9 @@ pub enum Target {
     OpponentActive,
     OpponentStandby,
     OpponentCharacters,
-    /// The character the firing event is about, where a reaction skill's is the reacted one.
+    /// The character the firing event is about.
+    ///
+    /// A reaction skill's is the reacted one.
     EventCharacter,
     /// The characters on the event character's side but it.
     EventCharacterOthers,
@@ -1510,7 +1536,9 @@ pub enum Target {
     MostHurt,
     /// The opponent's next living character after its active one.
     OpponentNext,
-    /// `Active`, where a status created on it while defeated or removed goes on the next pick.
+    /// Same as `Active`.
+    ///
+    /// A status created on it while it is defeated or removed goes on the next pick.
     ActiveOrChosen,
     /// The character the card leaving play was attached to.
     EventHolder,
@@ -1534,7 +1562,9 @@ pub enum Target {
     OpponentHighestHp,
     /// The opponent's 2 living characters with the least HP, the first of a tie.
     OpponentTwoLowestHp,
-    /// One of the opponent's living characters at random for a `Damage`, and all of them elsewhere.
+    /// One of the opponent's living characters at random for a `Damage`.
+    ///
+    /// Elsewhere it is all of them.
     OpponentRandom,
     /// The event character's side, it included.
     EventCharacterSide,
@@ -1615,7 +1645,9 @@ pub struct CardFilter {
 pub enum CardMark {
     CostIncrease,
     CostReduction,
-    /// Its element and matching dice are unaligned, and tuned it gives an Omni die.
+    /// Its element and matching dice are unaligned.
+    ///
+    /// Tuned, it gives an Omni die.
     Empowerment,
     Untunable,
     /// Its owner's character with the most HP takes its stacks as Piercing after the End Phase.
@@ -1681,7 +1713,9 @@ pub enum VarOp {
     Set,
     Add,
     Sub,
-    /// Half the token, rounded down, and the value is ignored.
+    /// Half the token, rounded down.
+    ///
+    /// The value is ignored.
     Halve,
 }
 

@@ -66,7 +66,9 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
-    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it, with `None` reading 0.
+    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it.
+    ///
+    /// `None` reads 0.
     pub token_to_show: Option<TokenKey>,
 }
 
@@ -211,7 +213,9 @@ pub struct CardAi {
 /// The skill's AI columns, which only the NPC's skill plans read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillAi {
-    /// Held back while `blocking_count` of these are own cards in play, and empty blocks nothing.
+    /// Held back while `blocking_count` of these are own cards in play.
+    ///
+    /// Empty blocks nothing.
     pub blocking: Vec<CardId>,
     pub blocking_count: u32,
     /// Held back while its side has this many summons, where 0 is no limit.

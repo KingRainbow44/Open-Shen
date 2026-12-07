@@ -138,7 +138,9 @@ pub struct Field {
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
     /// Characters already dealt this round's intention: those living at the roll, or since.
     pub round_planned: BTreeSet<CardGuid>,
-    /// Discover offers this side may still redraw, which only Automatic Artistry grants.
+    /// Discover offers this side may still redraw.
+    ///
+    /// Only Automatic Artistry grants any.
     pub discover_refreshes: u32,
 }
 
@@ -211,7 +213,9 @@ pub(crate) struct Seat {
     pub(crate) reserve: Vec<ReserveCard>,
     /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
-    /// The seat's characters in their starting slots, which plan rows name and a swap leaves alone.
+    /// The seat's characters in their starting slots, which plan rows name.
+    ///
+    /// A swap leaves these alone.
     pub(crate) starting_characters: Vec<CardGuid>,
 }
 
@@ -275,7 +279,9 @@ pub struct Duel {
     pub(crate) skill_hits: Vec<DamageElement>,
     /// Damage the last skill a character used dealt before shields, reactions' hits included.
     pub(crate) skill_damage: u32,
-    /// The side of the last character to use a skill, where only its hits count in `skill_damage`.
+    /// The side of the last character to use a skill.
+    ///
+    /// Only its hits count in `skill_damage`.
     pub(crate) skill_side: Option<Controller>,
     /// The reaction skills the last skill a character used set off.
     pub(crate) skill_reactions: Vec<SkillId>,
@@ -287,9 +293,13 @@ pub struct Duel {
     pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
     /// Picks waiting for their owner, the first offered on the next turn opening.
     pub(crate) discovers: Vec<PendingDiscover>,
-    /// This turn opening's `BeforeAction` fired, and a defeat or Discover it caused won't refire.
+    /// This turn opening's `BeforeAction` fired.
+    ///
+    /// A defeat or Discover it caused won't refire it.
     pub(crate) before_action_heard: bool,
-    /// Every `react` while a skill preview runs on this copy, and `None` on a live duel.
+    /// Every `react` while a skill preview runs on this copy.
+    ///
+    /// `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
     /// A preview copy, in which waiting characters are skipped when a card dies.
     pub(crate) preview: bool,

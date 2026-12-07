@@ -15,7 +15,9 @@ use crate::setup::DeckList;
 
 /// The parser refuses a node nested this deep.
 pub(super) const MAX_NODE_LEVEL: usize = 99;
-/// Far past any real tree, since a diamond of includes would otherwise inline exponentially.
+/// Far past any real tree.
+///
+/// A diamond of includes would otherwise inline exponentially.
 const MAX_INLINED_NODES: usize = 65_536;
 const DEFAULT_TREE: &str = "default";
 const BUILT_IN: &str = include_str!("default.json");

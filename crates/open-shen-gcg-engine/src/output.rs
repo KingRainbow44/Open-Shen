@@ -191,7 +191,9 @@ pub enum Msg {
         controller: Controller,
         count: u32,
     },
-    /// A redrawn Discover offer, of which the opponent keeps the count (7.2 `discover_refresh`).
+    /// A redrawn Discover offer.
+    ///
+    /// The opponent keeps only the count (7.2 `discover_refresh`).
     DiscoverRefresh {
         controller: Controller,
         offered: Vec<CardGuid>,
@@ -207,7 +209,9 @@ pub enum Msg {
         zone: Zone,
         cards: Vec<CardGuid>,
         reason: Reason,
-        /// The first card's index in its zone, though deck adds send 0 to keep the slot hidden.
+        /// The first card's index in its zone.
+        ///
+        /// Deck adds send 0, keeping the slot hidden.
         pos: u32,
     },
     RemoveCards {
@@ -231,7 +235,9 @@ pub enum Msg {
     CardUpdate {
         card: CardSnapshot,
     },
-    /// A card in play under a new id, same guid, whose skills 7.2 rereads from `skills`.
+    /// A card in play under a new id, same guid.
+    ///
+    /// 7.2 rereads its skills from `skills`.
     CardHenshin {
         card: CardSnapshot,
         skills: Vec<SkillId>,
@@ -265,7 +271,9 @@ pub enum Msg {
         selected: Vec<u32>,
         reason: Reason,
     },
-    /// Each die's client slot and face, where the opponent gets a `DiceCount` in its place.
+    /// Each die's client slot and face.
+    ///
+    /// The opponent gets a `DiceCount` in its place.
     AddDice {
         controller: Controller,
         before: Vec<(u32, DieFace)>,
@@ -308,7 +316,9 @@ pub enum Msg {
         /// The skills that changed the hit, in the order they applied.
         details: Vec<DamageDetail>,
     },
-    /// An attach that reacted, with no card named since reaction skills sit on none.
+    /// An attach that reacted.
+    ///
+    /// Reaction skills sit on no card, so none is named.
     NoDamageSkillResult {
         seq: u32,
         /// The result that set this one off, 0 for none.
@@ -393,7 +403,9 @@ pub enum Msg {
 pub struct CostRevise {
     pub can_attack: bool,
     pub skills: Vec<(SkillId, Cost)>,
-    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met", where 3.4 had no list.
+    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met".
+    ///
+    /// 3.4 had no list.
     pub usable_skills: Vec<SkillId>,
     /// Each living standby character and the switch to it.
     pub switches: Vec<(CardGuid, Cost)>,

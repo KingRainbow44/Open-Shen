@@ -482,6 +482,8 @@ impl Duel {
     }
 
     /// True when the duel ended or a wait was set, so the turn is not handed over yet.
+    ///
+    /// Steps run in order, and the first to return true stops the rest.
     fn settle_interrupts(&mut self, catalog: &CardCatalog) -> bool {
         self.enter_pending_reserves(catalog)
             || self.settle_die_queue(catalog)
@@ -490,7 +492,9 @@ impl Duel {
             || self.grant_reroll()
     }
 
-    /// Brings in the reserves a pick left waiting, true when that ended the duel.
+    /// Brings in the reserves a pick left waiting.
+    ///
+    /// True when that ended the duel.
     fn enter_pending_reserves(&mut self, catalog: &CardCatalog) -> bool {
         if self.die_queue.is_empty()
             && let Some(first) = self.reserve_after_pick.take()
@@ -506,7 +510,9 @@ impl Duel {
         false
     }
 
-    /// Replaces the fallen automatically or waits for their sides to, true when any are queued.
+    /// Replaces the fallen automatically or waits for their sides to.
+    ///
+    /// True when any are queued.
     fn settle_die_queue(&mut self, catalog: &CardCatalog) -> bool {
         if self.die_queue.is_empty() {
             return false;
@@ -527,7 +533,9 @@ impl Duel {
         true
     }
 
-    /// Opens the first Discover offer, true when one was waiting.
+    /// Opens the first Discover offer.
+    ///
+    /// True when one was waiting.
     fn offer_discover(&mut self) -> bool {
         let Some(next) = self.discovers.first() else {
             return false;
@@ -555,7 +563,9 @@ impl Duel {
         true
     }
 
-    /// Opens the redraw of the first side owed one, true when there was one.
+    /// Opens the redraw of the first side owed one.
+    ///
+    /// True when there was one.
     fn grant_redraw(&mut self) -> bool {
         let redraw = Controller::ALL
             .into_iter()
@@ -571,7 +581,9 @@ impl Duel {
         true
     }
 
-    /// Opens the reroll of the first side owed some, true when there was one.
+    /// Opens the reroll of the first side owed some.
+    ///
+    /// True when there was one.
     fn grant_reroll(&mut self) -> bool {
         let granted = Controller::ALL
             .into_iter()
