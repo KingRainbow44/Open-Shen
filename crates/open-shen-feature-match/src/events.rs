@@ -74,15 +74,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
 
     match (state, event) {
         (MatchState::Queued { target, begin, estimate, .. }, MatchEvent::Host) => {
-            let hosting = MatchState::Hosting {
-                target,
-                begin,
-                estimate,
-                guests: Default::default(),
-            };
-            world.entity_mut(player).insert(hosting);
-            match_state::broadcast_info(world, player);
-            join::on_host(world, uid, target);
+            start_hosting(world, player, uid, target, begin, estimate);
         }
         (
             MatchState::Queued { target, params, estimate, .. },
@@ -154,7 +146,30 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
     }
 }
 
-/// A push that beat multi's add reply; the reply only fills in the estimate.
+/// Turns a queued unit into a host and tells the world.
+fn start_hosting(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    target: MatchTarget,
+    begin: UnixMillis,
+    estimate: Duration,
+) {
+    let hosting = MatchState::Hosting {
+        target,
+        begin,
+        estimate,
+        guests: Default::default(),
+    };
+    world.entity_mut(player).insert(hosting);
+
+    match_state::broadcast_info(world, player);
+    join::on_host(world, uid, target);
+}
+
+/// A push that beat multi's add reply.
+///
+/// The reply only fills in the estimate.
 fn queue_early(
     world: &mut World,
     player: Entity,
@@ -429,7 +444,9 @@ fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
     match_state::stop(world, player, reason.match_reason());
 }
 
-/// A team that all agreed: a card game team stops; a general team's first member starts play.
+/// A team that all agreed.
+///
+/// A card game team stops; a general team's first member starts play.
 fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, members: Vec<Uid>) {
     let target = confirming.target;
     // A card game team gets no agreed result, which the 7.2 client answers with a join.

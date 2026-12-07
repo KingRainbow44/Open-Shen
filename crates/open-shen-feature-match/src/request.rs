@@ -269,7 +269,9 @@ fn check_unit(
     }
 }
 
-/// Checks the card game through the game's hook; none lets the start through.
+/// Checks the card game through the game's hook.
+///
+/// A missing hook lets the start through.
 fn check_card_game(world: &World, player: Entity, match_id: u32) -> Result<(), MatchRefusal> {
     let hook = world
         .get_resource::<CardGameCheck>()
@@ -319,7 +321,9 @@ fn check_dungeon(world: &World, player: Entity, dungeon: DungeonId) -> Result<()
     }
 }
 
-/// Checks an activity's sub type through the game's hook; none is closed.
+/// Checks an activity's sub type through the game's hook.
+///
+/// A missing hook closes it.
 fn check_general(
     world: &World,
     player: Entity,

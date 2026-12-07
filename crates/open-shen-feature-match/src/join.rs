@@ -99,7 +99,9 @@ fn mp_play_min_players(world: &World, play_id: u32) -> usize {
         .map_or(1, |row| row.min_players as usize)
 }
 
-/// Starts the matched mp play; it repeats per guest.
+/// Starts the matched mp play.
+///
+/// It repeats per guest.
 fn start_play(world: &mut World, host: Uid, target: MatchTarget, members: Vec<Uid>) {
     let play = StartMatchedPlay { host, target, members, players: Vec::new() };
     request(world, play);

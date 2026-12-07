@@ -365,7 +365,9 @@ impl Harness {
         MpSettingType(prop(&self.world, self.host, PlayerProp::MpSettingType) as i32)
     }
 
-    /// Gives the pack a closed `OPEN_STATE_MULTIPLAYER` row; without one it reads open.
+    /// Gives the pack a closed `OPEN_STATE_MULTIPLAYER` row.
+    ///
+    /// Without one it reads open.
     pub fn close_multiplayer(&mut self) {
         let closed = OpenStateRow { id: 49, ..OpenStateRow::default() };
         let avatars = AvatarTables {

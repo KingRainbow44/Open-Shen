@@ -49,7 +49,9 @@ impl InviteFlow {
         Ok(self.outcome())
     }
 
-    /// A guest leaving refuses, whatever it answered before; `None` for no guest.
+    /// A guest leaving refuses, whatever it answered before.
+    ///
+    /// `None` for no guest.
     pub fn leave(&mut self, guest: Uid) -> Option<InviteOutcome> {
         *self.guests.get_mut(&guest)? = Some(MatchReply::Refuse);
         Some(self.outcome())

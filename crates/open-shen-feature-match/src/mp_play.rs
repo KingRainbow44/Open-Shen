@@ -169,7 +169,9 @@ fn check_owner(
     Ok(())
 }
 
-/// The owner's start-invite request; its answer has no `wrong_uid`.
+/// The owner's start-invite request.
+///
+/// Its answer has no `wrong_uid`.
 pub(crate) fn on_owner_start_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -239,7 +241,9 @@ fn start_play(
     Retcode::SUCC
 }
 
-/// A guest's reply to the invite; its answer carries the retcode alone.
+/// A guest's reply to the invite.
+///
+/// Its answer carries the retcode alone.
 pub(crate) fn on_guest_reply(
     world: &mut World,
     ctx: &HandlerCtx,

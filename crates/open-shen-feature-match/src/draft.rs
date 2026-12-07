@@ -226,6 +226,7 @@ pub fn guest_reply(
     stage: Stage,
     reply: MatchReply,
 ) -> Retcode {
+    // Step 1: Find the invite the guest answers.
     let Some(uid) = world.get::<PlayerUid>(guest).map(|uid| uid.0) else {
         return Retcode::FAIL;
     };
@@ -237,6 +238,7 @@ pub fn guest_reply(
         return Retcode::FAIL;
     };
 
+    // Step 2: Check the answer is in time and record it.
     let now = world.resource::<WallClock>().now();
     let mut invite = world
         .get_mut::<ActiveInvite>(owner)
@@ -257,7 +259,8 @@ pub fn guest_reply(
         Err(retcode) => return retcode,
     };
 
-    let to = Recipient::World { except: None };
+    // Step 3: Tell the world and settle the round.
+    let recipient = Recipient::World { except: None };
     let is_agree = reply.is_agree();
     match stage {
         Stage::Invite => {
@@ -267,7 +270,7 @@ pub fn guest_reply(
                 draft_id,
                 ..DraftGuestReplyInviteNotify::default()
             };
-            send(world, to, notify);
+            send(world, recipient, notify);
         }
         Stage::TwiceConfirm => {
             let notify = DraftGuestReplyTwiceConfirmNotify {
@@ -276,7 +279,7 @@ pub fn guest_reply(
                 is_agree,
                 ..DraftGuestReplyTwiceConfirmNotify::default()
             };
-            send(world, to, notify);
+            send(world, recipient, notify);
         }
     }
 
@@ -295,7 +298,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
     let owner_uid = invite.flow.owner;
     let guests: Vec<Uid> = invite.flow.guests.keys().copied().collect();
     let is_all_agree = outcome == InviteOutcome::AllAgreed;
-    let to = Recipient::World { except: None };
+    let recipient = Recipient::World { except: None };
 
     match invite.stage {
         Stage::Invite => {
@@ -305,7 +308,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 ..DraftInviteResultNotify::default()
             };
 
-            send(world, to.clone(), result);
+            send(world, recipient.clone(), result);
             if is_all_agree {
                 move_to_positions(world, draft_id, owner_uid, &guests);
             }
@@ -324,7 +327,7 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 is_all_agree,
                 ..DraftTwiceConfirmResultNotify::default()
             };
-            send(world, to, result);
+            send(world, recipient, result);
 
             if is_all_agree {
                 run_exec(world, draft_id, owner_uid, guests);
@@ -359,7 +362,9 @@ fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFl
     invite::settle(world, owner, outcome);
 }
 
-/// Execs that place their players themselves are skipped; only `Gallery` runs here.
+/// Skips execs that place their players themselves.
+///
+/// Only `Gallery` runs here.
 fn move_to_positions(world: &mut World, draft_id: u32, host: Uid, guests: &[Uid]) {
     let Some(row) = row(world, draft_id) else {
         return;
@@ -393,7 +398,9 @@ fn run_exec(world: &mut World, draft_id: u32, host: Uid, guests: Vec<Uid>) {
     request(world, exec);
 }
 
-/// The host, then the guests still in this world; one who left since its answer is left out.
+/// The host, then the guests still in this world.
+///
+/// One who left since its answer is left out.
 fn present(world: &World, host: Uid, guests: impl IntoIterator<Item = Uid>) -> Vec<Uid> {
     let index = world.resource::<PlayerIndex>();
     let guests = guests

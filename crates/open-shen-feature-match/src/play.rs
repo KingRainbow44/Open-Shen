@@ -68,7 +68,9 @@ impl PlayRecords {
     }
 }
 
-/// The seam's route of `PlayOpened`; a reopened play starts over.
+/// The seam's route of `PlayOpened`.
+///
+/// A reopened play starts over.
 pub fn on_play_opened(
     world: &mut World,
     player: Entity,
@@ -81,7 +83,9 @@ pub fn on_play_opened(
     records.of_kind(kind).insert(id, record);
 }
 
-/// The seam's route of `PlayClosed`; the record stays for its remaining rewards.
+/// The seam's route of `PlayClosed`.
+///
+/// The record stays for its remaining rewards.
 pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32) {
     let Some(mut records) = world.get_mut::<PlayRecords>(player) else {
         return;

@@ -71,7 +71,9 @@ pub fn check_invite(
         .map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
-/// The owner's check request; a reward still owed to the owner refuses last.
+/// The owner's check request.
+///
+/// A reward still owed to the owner refuses last.
 pub(crate) fn on_owner_check(
     world: &mut World,
     ctx: &HandlerCtx,

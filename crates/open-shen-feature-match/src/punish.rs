@@ -43,7 +43,9 @@ pub fn punish(
         .saturating_add(punish_time(rows, entry.times));
 }
 
-/// Punishes `player`; each matched play's force quit calls it.
+/// Punishes `player`.
+///
+/// Each matched play's force quit calls it.
 pub fn force_quit(world: &mut World, player: Entity, match_id: u32) {
     if world.get_entity(player).is_err() {
         return;

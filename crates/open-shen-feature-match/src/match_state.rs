@@ -41,7 +41,7 @@ impl MatchTarget {
         }
     }
 
-    /// The general or card game match id; 0 for the others.
+    /// The general or card game match id, 0 for the others.
     pub const fn match_id(self) -> u32 {
         match self {
             Self::General { match_id, .. } | Self::Gcg { match_id } => match_id,
@@ -99,7 +99,9 @@ pub enum RemoveReason {
 }
 
 impl RemoveReason {
-    /// Maps to the client's reasons; `Transferred` to `MP_UNAVAILABLE` is a guess.
+    /// Maps to the client's reasons.
+    ///
+    /// `Transferred` to `MP_UNAVAILABLE` is a guess.
     pub const fn match_reason(self) -> MatchReason {
         match self {
             Self::Cancelled => MatchReason::PLAYER_CANCEL,
@@ -180,7 +182,9 @@ pub fn on_member_joined(world: &mut World, host: Uid, uid: Uid) {
     join::report_member(world, host, uid, true);
 }
 
-/// The route of `PlayerLeftWorld`; a guest leaving also refuses its open invite.
+/// The route of `PlayerLeftWorld`.
+///
+/// A guest leaving also refuses its open invite.
 pub fn on_member_left(world: &mut World, host: Uid, uid: Uid) {
     join::report_member(world, host, uid, false);
     invite::on_guest_left(world, host, uid);
@@ -237,7 +241,9 @@ fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
     })
 }
 
-/// Back to `Idle`, with the stop sent to the others of the world; enter after apply.
+/// Back to `Idle`.
+///
+/// The others of the world get the stop; enter after apply.
 pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
