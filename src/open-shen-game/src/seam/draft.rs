@@ -88,5 +88,6 @@ fn draft_point(world: &mut World, position: &DraftPosition) -> Option<(Vec3, Vec
         .points
         .iter()
         .find(|point| point.config_id == config)?;
+
     Some((point.pos, point.rot))
 }

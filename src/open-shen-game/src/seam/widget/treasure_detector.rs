@@ -115,7 +115,6 @@ fn end(world: &mut World, placed: Placed) {
     if let Some(timer) = placed.timer {
         cancel(world, timer);
     }
-
     if let Some(scene) = world.get::<InScene>(placed.entity).map(|at| at.scene) {
         delete_play_team_entity(world, scene, placed.entity);
     }
@@ -139,12 +138,14 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (world, host)
     }
 
     fn placed(world: &mut World, player: Entity, material: ItemId) -> Entity {
         place(world, player, material, GADGET, LASTING);
         let held = world.get::<DetectorEntities>(player).unwrap();
+
         held.0[&material].entity
     }
 

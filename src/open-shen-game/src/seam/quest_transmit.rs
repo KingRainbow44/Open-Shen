@@ -76,6 +76,7 @@ fn transmit(
     // Replaces a running transfer: the 7.2 client can leave a same-scene jump unanswered.
     begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit)
         .map_err(Refusal::Transfer)?;
+
     Ok(())
 }
 
@@ -178,6 +179,7 @@ mod tests {
             quest: BTreeMap::from([(FIGHT, fight), (QuestId(35723), QuestScript::default())]),
             ..ParentQuestScript::default()
         };
+
         QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None).0
     }
 

@@ -74,7 +74,6 @@ fn check_arena_challenge_level(
         arena_challenge_id: req.arena_challenge_id,
         arena_challenge_level: req.arena_challenge_level,
     };
-
     let data = world.resource::<GameData>().0.clone();
     let checked = check_start(world, ctx, level)
         .and_then(|start| preview_center(&data, start.schedule))
@@ -191,6 +190,7 @@ fn difficulty_listener(
     }
 
     debug!("arena gallery {gallery_id:?} has no control group, so its selector's group hears it");
+
     Ok(DifficultyListener::SelectorGroup)
 }
 

@@ -27,7 +27,6 @@ fn punish_leaver(world: &mut World, player: Entity) {
     if host_left_first(world, player) {
         return;
     }
-
     if let Some(match_id) = force_quit_match(world, player) {
         force_quit(world, player, match_id);
     }
@@ -208,6 +207,7 @@ mod tests {
                 gallery::start(world, scene, BOUNCE).map(|_| ())
             });
             started.await.unwrap();
+
             coop
         }
 
@@ -236,6 +236,7 @@ mod tests {
                 let punishes = bin.map(|bin| bin.punishes).unwrap_or_default();
                 (uid, punishes.iter().map(|punish| punish.match_id).collect())
             };
+
             blobs.into_iter().map(banned).collect()
         }
 

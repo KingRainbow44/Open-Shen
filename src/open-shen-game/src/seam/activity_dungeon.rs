@@ -100,6 +100,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
         DungeonOutcome::Cancel => DungeonEnd::Cancelled,
         DungeonOutcome::Success | DungeonOutcome::Fail(_) => DungeonEnd::Settled,
     };
+
     dungeon_settle_detail(world, player, context, end)
 }
 
@@ -339,6 +340,7 @@ fn enter_trial_avatar_activity_dungeon(
 fn entry_point(world: &World, player: Entity, point_id: PointId) -> Option<&ScenePoint> {
     let scene_id = world.get::<ScenePresence>(player)?.scene_id;
     let data = &world.resource::<GameData>().0;
+
     data.scene().points.get(&scene_id)?.get(point_id)
 }
 
@@ -349,6 +351,7 @@ fn check_loop_entry(point: Option<&ScenePoint>, dungeon_id: DungeonId) -> Result
     if !point.dungeon_ids.contains(&dungeon_id) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 

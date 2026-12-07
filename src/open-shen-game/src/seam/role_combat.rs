@@ -547,6 +547,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         pack
     }
 
@@ -685,6 +686,7 @@ mod tests {
         let mut fixture = started();
         begin_act(&mut fixture.world, fixture.player, ACT);
         arrive_in_act(&mut fixture.world, fixture.player, ACT);
+
         fixture
     }
 
@@ -800,6 +802,7 @@ mod tests {
         let scene = enter(&mut fixture.world, plan).unwrap();
 
         arrive(fixture);
+
         scene
     }
 
@@ -909,6 +912,7 @@ mod tests {
             level_id: 902,
             ..act(SCHEDULE, Some(SECOND_ACT))
         };
+
         vec![first, second]
     }
 
@@ -995,6 +999,7 @@ mod tests {
         let [target] = info.target_list.as_slice() else {
             panic!("not one target: {:?}", info.target_list);
         };
+
         (target.target_id, target.coin, target.is_finish)
     }
 
@@ -1175,6 +1180,7 @@ mod tests {
         };
         enter(&mut fixture.world, plan).unwrap();
         transfer(&mut fixture);
+
         fixture
     }
 
@@ -1673,6 +1679,7 @@ mod tests {
         transfer(&mut fixture);
 
         let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+
         (fixture, scene)
     }
 
@@ -1716,6 +1723,7 @@ mod tests {
             .world
             .entity_mut(monster)
             .insert((from, WaveMonster(1)));
+
         monster
     }
 

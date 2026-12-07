@@ -418,6 +418,7 @@ fn placed_room_gadgets(world: &World, scene: Entity, uid: Uid) -> Vec<(Entity, R
     };
     let placed = placed.iter(world);
     let ours = placed.filter(|(_, of, held)| of.uid == uid && held.scene == scene);
+
     ours.map(|(entity, of, _)| (entity, *of)).collect()
 }
 
@@ -502,6 +503,7 @@ fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Entity> {
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
     let mut teams = teams.iter(world);
     let team = teams.find(|(_, team, held)| team.owner == uid && held.scene == scene);
+
     team.map(|(team, _, _)| team)
 }
 
@@ -580,6 +582,7 @@ fn in_or_into_level(world: &World, player: Entity) -> bool {
         let context = world.get::<ActivityDungeon>(scene);
         matches!(context, Some(ActivityDungeon::Roguelike(_)))
     };
+
     here.into_iter().chain(heading).any(is_level)
 }
 
@@ -611,6 +614,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
     };
 
     let info = settle_level(world, player, &run, end)?;
+
     Some(Detail::RoguelikeDungeonSettleInfo(info))
 }
 
@@ -654,6 +658,7 @@ fn enter_level(world: &mut World, player: Entity, start: DungeonStart) -> Result
     }
 
     attach_start(world, player, scene, start);
+
     Ok(scene)
 }
 
@@ -724,6 +729,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         pack
     }
 
@@ -796,6 +802,7 @@ mod tests {
         let start = start(LEVEL_ONE, 1, fixture.hero);
         enter_activity_dungeon(&mut fixture.world, fixture.player, start, PointId(0)).unwrap();
         transfer(&mut fixture);
+
         fixture
     }
 

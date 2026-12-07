@@ -812,6 +812,7 @@ pub(crate) mod tests {
 
         let (mut react, limits) = (registry.build_react(), SettleLimits::default());
         settle(world, registry.routes(), &mut react, limits);
+
         avatars
     }
 

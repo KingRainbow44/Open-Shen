@@ -47,7 +47,6 @@ struct LentMaster {
 pub(super) fn register(r: &mut Registrar) {
     r.on_notify(start_master_gallery);
     r.on_notify(master_cg_ended);
-
     r.on_event(on_transfer_finished);
     r.on_event(on_gallery_settled);
 }
@@ -101,6 +100,7 @@ fn start_gallery(
     }
 
     master_gallery_started(world, player, level_id, difficulty, start.gallery_id);
+
     Ok(())
 }
 
@@ -235,6 +235,7 @@ fn raise_on_level_group(
     let evt = level_event(kind, held.id, held.owner, master);
 
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+
     Some(())
 }
 
@@ -425,6 +426,7 @@ suites = { { rand_weight = 100 } }
 
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
+
         load_scene_scripts(&mut startup, &[MAIN_SCENE], &levels, &vision, &config)
     }
 

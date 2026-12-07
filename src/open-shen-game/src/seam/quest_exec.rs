@@ -444,7 +444,6 @@ fn raise_talk_done(
         source_name: intent.talk.0.to_string(),
         ..Default::default()
     };
-
     let target = GroupTarget::Group(from.group);
     raise_now(
         world,

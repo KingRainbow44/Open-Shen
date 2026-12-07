@@ -95,6 +95,7 @@ fn set_up_avatar_team(
             !dead.contains(&avatar)
         })
     });
+
     SetUpAvatarTeamRsp {
         avatar_team_guid_list: req.avatar_team_guid_list,
         cur_avatar_guid: req.cur_avatar_guid,
@@ -155,7 +156,6 @@ fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) 
             ..ChangeAvatarRsp::default()
         };
     }
-
     let result = change_on_field_avatar(world, ctx.player, Guid(req.guid));
 
     ChangeAvatarRsp {
@@ -200,6 +200,7 @@ fn change_team_name(
         Ok(name) => (name, Retcode::SUCC),
         Err(retcode) => (String::new(), retcode),
     };
+
     ChangeTeamNameRsp {
         team_id: req.team_id,
         team_name,
@@ -334,7 +335,6 @@ fn in_specified_scene(world: &World, player: Entity) -> bool {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return false;
     };
-
     let data = world.resource::<GameData>();
 
     data.0

@@ -438,6 +438,7 @@ fn layout_facts(
 fn entered_scenes(world: &World, player: Entity, module: u32) -> BTreeMap<SceneId, BTreeSet<u32>> {
     let scenes = unlocks(world, player).scenes.into_iter();
     let ours = scenes.filter(|((entered, _), _)| entered.0 == module);
+
     ours.map(|((_, scene), blocks)| (scene, blocks)).collect()
 }
 
@@ -617,6 +618,7 @@ fn check_fish(
 ) -> Result<fish::FishPlan, Rejected> {
     let plan = fish::check_update(world, ctx.uid, info).map_err(home_refusal)?;
     require_fish(world, ctx.player, &plan.needed)?;
+
     Ok(plan)
 }
 
@@ -645,6 +647,7 @@ fn check_point_fish(
 ) -> Result<fish::PointFishPlan, Rejected> {
     let plan = fish::check_point_update(world, ctx.player, ctx.uid, info).map_err(home_refusal)?;
     require_fish(world, ctx.player, &plan.needed)?;
+
     Ok(plan)
 }
 
@@ -865,6 +868,7 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -901,6 +905,7 @@ mod tests {
             limit_shop: Table::from_rows("limit shop", vec![goods]).unwrap(),
             ..HomeTables::default()
         });
+
         pack
     }
 
@@ -927,6 +932,7 @@ mod tests {
                 .unwrap()
         });
         let players = restored.collect();
+
         (world, players)
     }
 
@@ -963,6 +969,7 @@ mod tests {
         let count = |is: fn(&Outbound) -> bool| sent.iter().filter(|out| is(out)).count();
         let basic = count(|out| HomeBasicInfoNotify::try_from(out.packet.clone()).is_ok());
         let comfort = count(|out| HomeComfortInfoNotify::try_from(out.packet.clone()).is_ok());
+
         (basic, comfort)
     }
 
@@ -1157,6 +1164,7 @@ mod tests {
             return None;
         };
         let dir = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+
         Some(ResourcePack::load_from(&dir, &Area::ALL).unwrap())
     }
 
@@ -1174,6 +1182,7 @@ mod tests {
         open_shen_world_home::module::choose_first_module(&mut world, 1).unwrap();
         open_shen_world_home::edit::change_edit_mode(&mut world, OWNER, true).unwrap();
         open_shen_world_home::edit::enter_finish(&mut world, OWNER).unwrap();
+
         (world, players[0])
     }
 
@@ -1286,6 +1295,7 @@ mod tests {
             .insert(HomeSnapshot { deployed, ..HomeSnapshot::default() });
 
         let guid = world.get::<ObjectGuid>(hero).unwrap().0;
+
         PlayerEvent {
             uid,
             player,
@@ -1307,6 +1317,7 @@ mod tests {
             furniture_list: vec![mark],
             ..HomeMarkPointSceneData::default()
         };
+
         HomeMarkPointNotify {
             mark_point_data_list: vec![scene],
             ..HomeMarkPointNotify::default()

@@ -282,6 +282,7 @@ mod tests {
             dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 

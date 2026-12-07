@@ -380,6 +380,7 @@ fn tower_settle(
         .iter()
         .filter(|index| (1..=8).contains(*index))
         .fold(0, |bits, index| bits | 1 << (index - 1));
+
     TowerSettle {
         attempt: tower.attempt,
         outcome,
@@ -463,6 +464,7 @@ mod tests {
             floor_level_config_id: 1313,
             ..TowerFloorRow::default()
         };
+
         TowerTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             floors: Table::from_rows("floors", vec![floor]).unwrap(),

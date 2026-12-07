@@ -114,6 +114,7 @@ fn enter(
     }
 
     let start = start_crystal_link(world, ctx.player, req)?;
+
     enter_activity_dungeon(world, ctx.player, start, PointId(0)).map(|_| ())
 }
 

@@ -186,7 +186,6 @@ fn start_fishing(world: &mut World, ctx: &HandlerCtx, req: StartFishingReq) -> S
 
 fn cast_rod(world: &mut World, ctx: &HandlerCtx, req: FishCastRodReq) -> FishCastRodRsp {
     let result = cast(world, ctx.player, &req);
-
     FishCastRodRsp {
         retcode: retcode(result),
         ..FishCastRodRsp::default()
@@ -214,7 +213,6 @@ fn cast(world: &mut World, player: Entity, req: &FishCastRodReq) -> Result<(), R
 
 fn fish_bite(world: &mut World, ctx: &HandlerCtx, _: FishBiteReq) -> FishBiteRsp {
     let result = bite(world, ctx.player);
-
     FishBiteRsp { retcode: retcode(result), ..FishBiteRsp::default() }
 }
 
@@ -232,7 +230,6 @@ fn bite(world: &mut World, player: Entity) -> Result<(), Retcode> {
 
 fn battle_begin(world: &mut World, ctx: &HandlerCtx, _: FishBattleBeginReq) -> FishBattleBeginRsp {
     let result = fish_pool::begin_battle(world, ctx.player);
-
     FishBattleBeginRsp {
         retcode: retcode(result),
         ..FishBattleBeginRsp::default()
@@ -556,7 +553,6 @@ pub(crate) fn console(
 ) -> Result<Vec<String>, String> {
     let (bait, target) = console_arg(args)?;
     let has_bait = item::count(world, player, bait) >= 1;
-
     let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target)
         .map_err(|retcode| format!("refused: {retcode:?}"))?;
 
@@ -656,6 +652,7 @@ mod tests {
             rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

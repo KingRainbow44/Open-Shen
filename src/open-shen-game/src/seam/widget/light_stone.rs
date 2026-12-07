@@ -254,6 +254,7 @@ mod tests {
         });
         pack.set_widget(widgets);
         pack.set_exploration(exploration);
+
         pack
     }
 

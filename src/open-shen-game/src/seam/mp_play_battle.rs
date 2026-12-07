@@ -421,6 +421,7 @@ fn battle_scored(
         let title = BattleTitle { watcher_id, trigger };
         (uid, title)
     };
+
     titles.into_iter().map(title).collect()
 }
 
@@ -558,6 +559,7 @@ fn world_uids(world: &World) -> Vec<Uid> {
         .map(|(uid, _)| uid)
         .collect();
     uids.sort_unstable();
+
     uids
 }
 
@@ -792,6 +794,7 @@ fn point(world: &mut World, group: GroupId, config: ConfigId) -> Option<(Vec3, V
         .points
         .iter()
         .find(|point| point.config_id == config)?;
+
     Some((point.pos, point.rot))
 }
 

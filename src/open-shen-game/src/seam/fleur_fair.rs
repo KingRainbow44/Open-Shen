@@ -42,7 +42,6 @@ fn on_finished(world: &mut World, event: &FleurFairDungeonFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-
     let finish = DungeonFinish {
         success: event.success,
         gallery_cost_s: event.gallery_cost_s,
@@ -52,7 +51,6 @@ fn on_finished(world: &mut World, event: &FleurFairDungeonFinished) {
         uid_values: event.uid_values.clone(),
         buff_num: event.buff_num,
     };
-
     dungeon_finished(world, player, &finish);
 }
 

@@ -56,6 +56,7 @@ fn named(update: &ScoreUpdate) -> Option<(GroupId, ConfigId)> {
 fn capture_for(world: &mut World, owner: Uid, monster_id: MonsterId) -> Result<(), Retcode> {
     let player = world.resource::<PlayerIndex>().get(owner);
     let player = player.ok_or(Retcode::FAIL)?;
+
     capture(world, player, monster_id)
 }
 
@@ -120,6 +121,7 @@ mod tests {
             },
             ..ActivityTables::default()
         });
+
         pack
     }
 
@@ -147,6 +149,7 @@ mod tests {
                 WorldRole::Owner,
             )
             .unwrap();
+
         (world, player)
     }
 
@@ -204,6 +207,7 @@ mod tests {
             Table::default(),
             Table::default(),
         ));
+
         pack
     }
 

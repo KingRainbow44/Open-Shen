@@ -412,6 +412,7 @@ mod tests {
             drops: Table::from_rows("drops", vec![statue_drop]).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -463,6 +464,7 @@ mod tests {
             claims: 2,
             items: vec![ore],
         };
+
         LeyLineTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             difficulties: Table::from_rows("difficulties", vec![hard]).unwrap(),
@@ -604,6 +606,7 @@ mod tests {
             ..LeyLineChallengeTakeReliquaryRewardReq::default()
         };
         let ctx = ctx(fixture);
+
         take_reliquary_reward(&mut fixture.world, &ctx, req)
     }
 
@@ -620,6 +623,7 @@ mod tests {
 
         let hard = LeyLineFight { difficulty: 3, ..fight() };
         fight_won(&mut fixture.world, fixture.owner, &hard, 90);
+
         fixture
     }
 

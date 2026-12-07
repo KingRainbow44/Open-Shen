@@ -582,6 +582,7 @@ mod tests {
                 .with_custom_slots("Shed", &[("Deco1", 51)]),
             ..GadgetTables::default()
         };
+
         (home, gadgets)
     }
 

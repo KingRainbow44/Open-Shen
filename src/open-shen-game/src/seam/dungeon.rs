@@ -69,7 +69,6 @@ fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: Poi
         .get::<ScenePresence>(player)
         .filter(|_| point_id != PointId(0))
         .map(|presence| (presence.scene_id, point_id));
-
     EnterPlan {
         dungeon_id,
         entry_point,
@@ -187,12 +186,14 @@ fn quest_enter_point(
     }
 
     let scripts = world.get_resource::<QuestScripts>()?;
+
     scripts.enter_dungeon_point(main, quest, point_id)
 }
 
 fn place_in_dungeon(world: &World, point: &EnterDungeonPointScript) -> Option<Placement> {
     let data = &world.resource::<GameData>().0;
     let scene_id = data.dungeon().dungeons.get(point.dungeon_id)?.scene_id;
+
     point.place(scene_id, |scene_id, name| {
         let dummy = dummy_point(world, scene_id, name)?;
         Some(Placement { pos: dummy.pos, rot: dummy.rot })
@@ -319,6 +320,7 @@ fn instance_running(world: &World, dungeon_id: DungeonId) -> bool {
     use open_shen_world_scene::scene::scene_entity;
 
     let data = &world.resource::<GameData>().0;
+
     data.dungeon()
         .dungeons
         .get(dungeon_id)
@@ -419,6 +421,7 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
 fn dungeon_kind(world: &World, dungeon_id: DungeonId) -> Option<DungeonKind> {
     let data = &world.resource::<GameData>().0;
     let row = data.dungeon().dungeons.get(dungeon_id)?;
+
     Some(DungeonKind::from_name(&row.dungeon_type))
 }
 
@@ -876,6 +879,7 @@ mod tests {
         for uid in [OWNER, GUEST] {
             spawn_player(&mut world, uid).unwrap();
         }
+
         world
     }
 
@@ -889,6 +893,7 @@ mod tests {
         } else {
             vec![OWNER]
         };
+
         DungeonSettled {
             scene,
             dungeon_id: DUNGEON,
@@ -973,6 +978,7 @@ mod tests {
             map.map(|(point_type, point)| (point_type, point.base_point, point.cur_point))
                 .collect()
         });
+
         advice.collect()
     }
 
@@ -1260,6 +1266,7 @@ mod tests {
                 .entity_mut(owner)
                 .insert(QuestBook::with_parents([parent]));
         }
+
         (world, owner)
     }
 

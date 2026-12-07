@@ -238,6 +238,7 @@ fn max_volume(world: &mut World, scene: SceneId) -> f32 {
         .resource_mut::<SpringMaxVolumes>()
         .0
         .insert(scene, max);
+
     max
 }
 
@@ -257,6 +258,7 @@ fn owner_max_volume(world: &World, scene: SceneId) -> Option<f32> {
     });
     let unlocked = towers.filter(|(id, _)| is_point_unlocked(world, owner, scene, **id));
     let max = unlocked.map(|(_, point)| point.max_spring_volume as f32);
+
     Some(max.sum())
 }
 
@@ -545,7 +547,6 @@ fn near_unlocked_statue(
     let pos = world
         .get::<Transform>(current)
         .map_or(Vec3::ZERO, |at| at.pos);
-
     is_point_unlocked(world, player, scene, point)
         && tower.trans_type == TransPointType::Tower
         && pos.xz().distance(tower.pos.xz()) < NEARBY_TOWER_M

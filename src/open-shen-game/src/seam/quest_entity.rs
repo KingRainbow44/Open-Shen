@@ -218,7 +218,6 @@ fn spawn_quest_monster(
         affixes: &[],
         is_elite: false,
     };
-
     spawn_monster(world, spawn).map_err(|_| "monster spawn failed")
 }
 
@@ -277,6 +276,7 @@ fn spawn_quest_item(
     };
 
     let one = ItemCount { item, count: 1 };
+
     spawn_trifle(world, &origin, one, false, None).ok_or("trifle spawn failed")
 }
 
@@ -313,6 +313,7 @@ fn target_scene(
     if target == at.scene_id {
         return Ok(at.scene);
     }
+
     scene_entity(world, target).ok_or("scene not loaded")
 }
 
@@ -412,6 +413,7 @@ fn destroy(
     }
 
     despawn_entities(world, &[entity], MISS);
+
     Ok(())
 }
 

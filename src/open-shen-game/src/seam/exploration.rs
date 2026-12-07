@@ -645,6 +645,7 @@ fn recheck_polygon(
     let zone = zone_at(world, scene, pos);
     let check = PolygonCheck { pos: Some(moved), zone };
     world.entity_mut(player).insert(check);
+
     zone
 }
 
@@ -1179,6 +1180,7 @@ fn bundle_reward_origin(
     }
 
     let (scene_id, pos) = group_place(world, intent.hint_group)?;
+
     Some(DropOrigin {
         scene: scene_entity(world, scene_id)?,
         pos,
@@ -1687,7 +1689,6 @@ fn group_refresh(
     now_secs: i64,
 ) -> GroupRefresh {
     let next_refresh = group_next_refresh(world, scene_id, group_id, refresh_id);
-
     GroupRefresh {
         is_due: next_refresh.is_some_and(|(next, _)| now_secs > next),
         // 0 without a policy: u32::MAX counts down as ~694000 hours in the 7.2 client.
@@ -1801,6 +1802,7 @@ fn monster(
         monster.group_id = best.group_id.0;
         monster.monster_id = best.monster_id.0;
     }
+
     monster
 }
 
@@ -2371,12 +2373,10 @@ suites = {
                 client_seq: Default::default(),
                 sent_ms: None,
             };
-
             let req = GetInvestigationMonsterReq {
                 city_id_list: vec![1],
                 ..GetInvestigationMonsterReq::default()
             };
-
             let rsp = on_get_investigation_monster(&mut self.world, &ctx, req);
 
             rsp.monster_list.iter().map(|monster| monster.id).collect()

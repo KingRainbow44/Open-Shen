@@ -212,6 +212,7 @@ fn finish_chapter(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let chapter = ChapterId(config.param(0)?);
     let book = cx.world.get::<QuestBook>(cx.player)?;
     let ended = book.chapter(chapter)?.state == ChapterState::End;
+
     ended.then_some(Step::Set(1))
 }
 
@@ -352,6 +353,7 @@ fn killed_by(world: &World, killer: Option<Entity>) -> Option<WatcherEvent> {
     let monster_id = world.get::<Monster>(top)?.monster_id;
     let data = &world.resource::<GameData>().0;
     let describe_id = data.monster().creature_describe_id(monster_id)?;
+
     Some(WatcherEvent::AvatarKilled { describe_id })
 }
 
@@ -558,6 +560,7 @@ fn reached_score(event: &GallerySettled) -> Option<(WatcherTriggerType, GalleryS
 fn reach_score_step(config: &WatcherConfig, reached: &GalleryScore) -> Option<Step> {
     let gallery = config.param(0) == Some(reached.gallery_id);
     let enough = reached.score >= config.param(1).unwrap_or(0);
+
     (gallery && enough).then_some(Step::Add(1))
 }
 
@@ -588,6 +591,7 @@ fn coin_collect_step(config: &WatcherConfig, result: &CoinCollectResult) -> Opti
     let level = config.param(0) == Some(result.level_id);
     let coins = result.coin_num >= config.param(2).unwrap_or(0);
     let time = result.time_ms <= config.param(1).unwrap_or(0);
+
     (level && coins && time).then_some(Step::Add(1))
 }
 
@@ -695,6 +699,7 @@ fn sit_down_in_point(cx: &Cx, config: &WatcherConfig, sat: &AvatarSatDown) -> Op
         return None;
     }
     let point = dummy_point(cx.world, scene_id, config.params[1].trim())?;
+
     (point.pos.distance(sat.pos) < SIT_DOWN_RADIUS_M).then_some(Step::Add(1))
 }
 
@@ -793,7 +798,6 @@ pub(crate) fn challenge_success(
     if event.result != ChallengeResult::Success {
         return None;
     }
-
     let success = ChallengeSuccess {
         dungeon_id,
         scene_id: event.scene_id,
@@ -859,6 +863,7 @@ fn gadget_area(
     let scene = scene_entity(world, scene_id)?;
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
     let mut gadgets = group.script.gadgets.iter();
+
     gadgets
         .find(|gadget| gadget.config_id == config_id)?
         .area_id
@@ -868,6 +873,7 @@ fn gadget_area(
 fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
     let scene = scene_entity(world, scene_id)?;
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
+
     group.entry.area
 }
 
@@ -884,6 +890,7 @@ fn monster_area(
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
     let mut monsters = group.script.monsters.iter();
     let entry = monsters.find(|monster| monster.config_id == config_id)?;
+
     Some(entry.area_id.unwrap_or(0))
 }
 
@@ -1009,6 +1016,7 @@ fn save_point_or(config: &WatcherConfig, event: &MainCoopSaved) -> Option<Step> 
     }
     let listed = id_set(config, 1);
     let hit = listed.iter().any(|id| event.save_points.contains(id));
+
     hit.then_some(Step::Add(1))
 }
 
@@ -1035,6 +1043,7 @@ fn quest_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let key = config.param(0)?;
     let value = signed_param(config, 1)?;
     let equal = quest_global_var(cx.world, cx.player, key) == value;
+
     equal.then_some(Step::Set(1))
 }
 
@@ -1044,6 +1053,7 @@ fn daily_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let index = config.param(1)?;
     let value = signed_param(config, 2)?;
     let equal = daily::var(cx.world, cx.player, task, index) == value;
+
     equal.then_some(Step::Set(1))
 }
 
@@ -1139,7 +1149,6 @@ fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
     if event.change != StateChange::Added {
         return;
     }
-
     if let Some(player) = avatar_owner(world, event.entity) {
         stats::mark_ability_state(world, player, event.state);
     }
@@ -1456,6 +1465,7 @@ mod tests {
                 drop_limit: ItemLimitType::NONE,
             })
             .id();
+
         (world, monster)
     }
 
@@ -1611,6 +1621,7 @@ mod tests {
             duration: Duration::ZERO,
             detail,
         };
+
         GallerySettled {
             scene: Entity::PLACEHOLDER,
             gallery: Entity::PLACEHOLDER,

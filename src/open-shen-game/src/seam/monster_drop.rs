@@ -213,6 +213,7 @@ mod tests {
             monster_drop_tags: ChestDrops::from_rows("MonsterDropTag.json", rows).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 
@@ -279,6 +280,7 @@ mod tests {
             drops: Table::from_rows("drops", drops).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

@@ -183,7 +183,6 @@ fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
     if let Some((_, life)) = saved_view(world, avatar) {
         return Some(life);
     }
-
     world.get::<Life>(avatar).map(|life| life.state)
 }
 
@@ -306,6 +305,7 @@ mod tests {
         };
         let avatar = Avatar { avatar_id: AvatarId(10000007) };
         let entity = world.spawn((avatar, core, ObjectGuid(Guid(7)))).id();
+
         (world, entity)
     }
 
@@ -313,6 +313,7 @@ mod tests {
         let player = world.resource::<PlayerIndex>().get(uid).unwrap();
         let (hero, reason) = (AvatarId(HERO), ActionReasonType::ADD_AVATAR);
         obtain(world, player, hero, reason, AddNotify::Skip);
+
         by_id(world, player, hero).unwrap()
     }
 
@@ -740,6 +741,7 @@ mod tests {
         set_hp_ratio(world, avatar, hp_ratio);
 
         let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+
         (avatar, guid)
     }
 

@@ -260,6 +260,7 @@ fn config_id_of(world: &World, entity: Entity) -> u32 {
     }
 
     let gadget = world.get::<open_shen_world_gadget::Gadget>(entity);
+
     gadget.map_or(0, |gadget| gadget.gadget_id.0)
 }
 

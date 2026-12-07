@@ -38,6 +38,7 @@ mod tests {
     fn world() -> World {
         let mut world = World::new();
         world.init_resource::<Applied>();
+
         world
     }
 

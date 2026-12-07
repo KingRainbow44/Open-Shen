@@ -328,6 +328,7 @@ mod tests {
         world.init_resource::<Outbox>();
         world.insert_resource(GameData(Arc::new(pack)));
         let player = spawn_player(&mut world, Uid(10001)).unwrap();
+
         (world, player)
     }
 

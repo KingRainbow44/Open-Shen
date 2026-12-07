@@ -110,6 +110,7 @@ fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
 
     rsp.corners = vec![req.source_pos.unwrap_or_default(), destination];
     rsp.query_status = query_path_rsp::PathStatusType::SUCC;
+
     rsp
 }
 
@@ -141,6 +142,7 @@ fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQuery
     rsp.corners = vec![req.source_pos.unwrap_or_default(), destination];
     rsp.retcode = Retcode::SUCC.0;
     rsp.query_status = to_the_moon_query_path_rsp::PathStatusType::SUCC;
+
     rsp
 }
 

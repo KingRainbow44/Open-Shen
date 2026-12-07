@@ -29,7 +29,6 @@ pub(crate) fn console(
 ) -> Result<Vec<String>, String> {
     let req = console_arg(args)?;
     let entity_id = req.entity_id;
-
     edit(world, player, &req)
         .map_err(|retcode| format!("snowman {entity_id} refused: {retcode:?}"))?;
 
@@ -52,6 +51,7 @@ fn console_arg(args: &[String]) -> Result<WinterCampEditSnowmanCombinationReq, S
         .iter()
         .map(|word| node_arg(word))
         .collect::<Result<Vec<_>, _>>()?;
+
     Ok(WinterCampEditSnowmanCombinationReq {
         entity_id,
         combination_info: Some(CustomGadgetTreeInfo {

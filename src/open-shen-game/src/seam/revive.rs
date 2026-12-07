@@ -70,6 +70,7 @@ fn avatar_die_animation_end(
         Ok(AfterDie::AllDead) => all_dead(world, player, ctx.uid).0,
         Err(retcode) => retcode.0,
     };
+
     rsp
 }
 
@@ -221,6 +222,7 @@ fn world_player_revive(
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
+
     WorldPlayerReviveRsp {
         retcode: retcode.0,
         ..WorldPlayerReviveRsp::default()

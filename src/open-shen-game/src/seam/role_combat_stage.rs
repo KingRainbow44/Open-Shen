@@ -140,7 +140,6 @@ fn clear_scene_monsters(world: &mut World, scene: Entity) {
         .filter(|(_, group)| group.key.scene == scene)
         .map(|(entity, _)| entity)
         .collect();
-
     for group in loaded {
         clear_monsters(world, group);
     }
@@ -160,7 +159,6 @@ fn clear_monsters(world: &mut World, group: Entity) {
                 .collect()
         })
         .unwrap_or_default();
-
     for monster in monsters {
         remove_member(world, monster, RemoveMode::Silent);
     }

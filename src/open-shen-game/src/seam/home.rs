@@ -332,6 +332,7 @@ fn newest_scene_list(world: &mut World, seq: u64) -> bool {
     }
 
     shown.0 = seq;
+
     true
 }
 
@@ -598,12 +599,14 @@ mod tests {
         registrar.add(open_shen_feature_home::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
     fn env() -> RuntimeEnv {
         let mut env = crate::runtime::testing::env(registry());
         env.data = Arc::new(fixture_pack());
+
         env
     }
 
@@ -631,6 +634,7 @@ mod tests {
             account_updated_at: Default::default(),
         };
         env.login.locator.insert(OWNER, online);
+
         world
     }
 
@@ -667,6 +671,7 @@ mod tests {
         world.resource_mut::<Outbox>().take();
 
         registry.run_login_burst(&mut world, player);
+
         world.resource_mut::<Outbox>().take()
     }
 
@@ -852,6 +857,7 @@ mod tests {
             levels: Table::from_rows("levels", vec![rank(9), rank(10)]).unwrap(),
             ..HomeTables::default()
         });
+
         pack
     }
 
@@ -862,6 +868,7 @@ mod tests {
         let config = RuntimeConfig::default();
         let (mut env, _events) = env_on(registry(), config, broker, LoginSaveConfig::default());
         env.data = Arc::new(ranks_pack());
+
         (env, homes)
     }
 

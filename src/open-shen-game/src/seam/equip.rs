@@ -73,6 +73,7 @@ fn try_wear(
         }
         send_equip_change(world, avatar, slot);
     }
+
     Ok(())
 }
 
@@ -105,6 +106,7 @@ fn try_takeoff(
     if let (Some(avatar), Some(slot)) = (avatar, EquipSlot::from_code(req.slot)) {
         send_equip_change(world, avatar, slot);
     }
+
     Ok(())
 }
 
@@ -358,6 +360,7 @@ mod tests {
                 }
             }
         };
+
         tokio::time::timeout(Duration::from_secs(1), change)
             .await
             .ok()

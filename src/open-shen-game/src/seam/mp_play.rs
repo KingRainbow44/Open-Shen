@@ -262,6 +262,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
         let levels = MemberLevels::default();
         let config = GroupLoadConfig::default();
+
         load_scene_scripts(&mut startup, &[MAIN_SCENE], &levels, &vision, &config)
     }
 
@@ -305,6 +306,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
         let mut pack = pack();
         pack.set_item(ItemTables { const_values, ..ItemTables::default() });
+
         pack
     }
 

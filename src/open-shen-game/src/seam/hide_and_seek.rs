@@ -704,6 +704,7 @@ mod tests {
             },
             ..ActivityTables::default()
         });
+
         pack
     }
 
@@ -740,6 +741,7 @@ mod tests {
             };
             world.entity_mut(player).insert(presence);
         }
+
         (world, owner, guest)
     }
 

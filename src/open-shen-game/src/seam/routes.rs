@@ -79,6 +79,7 @@ mod tests {
         registrar.add(crate::login::plugin());
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         registrar.finish().unwrap()
     }
 
@@ -93,6 +94,7 @@ mod tests {
             .run(|cx| cx.world.resource::<PlayerIndex>().get(UID).is_some())
             .await
             .unwrap();
+
         (reason, held)
     }
 

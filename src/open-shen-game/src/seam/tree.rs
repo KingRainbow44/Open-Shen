@@ -111,6 +111,7 @@ pub(super) fn wood_count(
         let row = data.item().materials.get(item.item);
         row.is_some_and(|row| row.material_type == MaterialType::Wood)
     };
+
     items
         .iter()
         .filter(is_wood)

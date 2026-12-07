@@ -288,6 +288,7 @@ pub(super) async fn post(
 
     counter!("open_shen_game_audit_submit_failures_total", "reason" => failure.label())
         .increment(1);
+
     Err(failure)
 }
 
@@ -418,6 +419,7 @@ mod tests {
                 None => std::future::pending().await,
             }
         });
+
         url
     }
 
@@ -426,6 +428,7 @@ mod tests {
         let socket = TcpSocket::new_v4().unwrap();
         socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let url = format!("http://{}{path}", socket.local_addr().unwrap());
+
         (socket, url)
     }
 
@@ -440,6 +443,7 @@ mod tests {
     async fn posted(url: &str) -> Result<reqwest::Response, PostFailure> {
         let timeout = Duration::from_secs(5);
         let request = request(Queue::Nickname);
+
         post(
             &Client::new(),
             url,

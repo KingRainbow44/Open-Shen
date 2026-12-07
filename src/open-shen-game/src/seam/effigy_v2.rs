@@ -437,6 +437,7 @@ mod tests {
             ..EffigyV2DifficultyRow::default()
         };
         let difficulties = vec![difficulty(0, 2), difficulty(2, 3), difficulty(4, 5)];
+
         EffigyTables {
             v2_levels: Table::from_rows("levels", vec![level]).unwrap(),
             v2_difficulties: Table::from_rows("difficulties", difficulties).unwrap(),

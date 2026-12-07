@@ -259,6 +259,7 @@ fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<(Gui
 
     let mode = GrantMode::Force;
     let guid = trial::grant(world, player, trial_id, TrialGrant::Activity, mode).ok()??;
+
     Some((guid, Made::Now))
 }
 
@@ -331,6 +332,7 @@ mod tests {
             level_list: vec![9, 11],
             ..CharAmusementStageRow::default()
         };
+
         CharAmusementTables {
             levels: Table::from_rows("levels", vec![level(9), level(11)]).unwrap(),
             stages: Table::from_rows("stages", vec![stage]).unwrap(),

@@ -60,7 +60,6 @@ const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(gadget_interact);
-
     r.init_world(|world, _| {
         world
             .resource_mut::<InfoHooks>()
@@ -157,7 +156,6 @@ fn claim_in_reach<T>(
     claim: impl FnOnce(&mut World) -> Result<T, Retcode>,
 ) -> (Retcode, InteractType) {
     interact::record_distance(world, player, id);
-
     match interact::reachable(world, player, id) {
         Ok(_) => (claim(world).err().unwrap_or(Retcode::SUCC), interact_type),
         Err(retcode) => (retcode, InteractType::NONE),
@@ -743,6 +741,7 @@ pub(super) fn check_claim_cost(
         ClaimCost::Primogems => (resin::purchase_price(world, player)?, true),
     };
     let token = check_cost(world, player, &Cost(vec![line]), reason)?;
+
     Ok(ClaimPayment { token, purchase })
 }
 
@@ -909,8 +908,8 @@ fn land(
     if kind == InteractKind::OpenChest {
         return split_drops(data, items, config.max_split_count);
     }
-
     let bag = |item: &ItemCount| Landed { item: *item, landing: Landing::Bag };
+
     items.iter().map(bag).collect()
 }
 
@@ -1030,6 +1029,7 @@ pub(super) fn reward_items(
 
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let limit = reward.item_limit();
+
     roll_drop(world, player, drop, count, level, limit).map_err(|error| {
         warn!("{error}, the interaction is refused");
         Retcode::FAIL
@@ -1042,6 +1042,7 @@ fn lost(data: &ResourcePack, item: ItemId) -> bool {
         return false;
     }
     let dropped = used_on_gain(data, item) || ACTIVITY_COINS.contains(&item);
+
     !dropped || landing(data, item) == Landing::Bag
 }
 
@@ -1418,6 +1419,7 @@ mod tests {
         world.insert_resource(WorldRng::from_seed(7));
         world.insert_resource(BagLimits::default());
         let player = world.spawn(PlayerLevel(level)).id();
+
         (world, player)
     }
 
@@ -1446,6 +1448,7 @@ mod tests {
             op_activity_schedules: Table::from_rows("op schedules", vec![schedule]).unwrap(),
             ..OpActivityTables::default()
         };
+
         ActivityTables {
             op,
             op_activity_bonuses: Table::from_rows("bonuses", vec![bonus]).unwrap(),
@@ -2479,6 +2482,7 @@ mod tests {
         let (mut world, player, _) = statue_world();
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<DailyRules>();
+
         (world, player)
     }
 

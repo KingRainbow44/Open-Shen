@@ -256,6 +256,7 @@ mod tests {
             const_values: ConstValues::from_rows("consts", vec![key, limit]).unwrap(),
             ..ItemTables::default()
         });
+
         pack
     }
 

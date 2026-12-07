@@ -143,6 +143,7 @@ fn talk_gadget(world: &World, player: Entity, entity_id: EntityId) -> Option<(Gr
     world.get::<Gadget>(entity)?;
 
     let from = world.get::<FromGroup>(entity);
+
     Some(from.map_or((GroupId(0), ConfigId(0)), |from| {
         (from.group_id, from.config_id)
     }))
@@ -210,6 +211,7 @@ fn log_in_at_room(world: &mut World, player: Entity, rewind: PendingRewindMove) 
 fn cur_vehicle(world: &World, player: Entity) -> Option<GadgetId> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let (vehicle, _) = riding(world, uid)?;
+
     world.get::<Gadget>(vehicle).map(|gadget| gadget.gadget_id)
 }
 
@@ -229,6 +231,7 @@ pub(super) fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let mut scenes = scripts.0.iter();
     let (&scene_id, _) = scenes.find(|(_, groups)| groups.entries.contains_key(&group_id))?;
+
     Some(scene_id)
 }
 
@@ -236,6 +239,7 @@ fn group_pos(world: &World, group_id: GroupId) -> Option<Vec3> {
     let scripts = world.get_resource::<SceneScripts>()?;
     let mut scenes = scripts.0.values();
     let (_, entry) = scenes.find_map(|groups| groups.entries.get(&group_id))?;
+
     Some(entry.pos)
 }
 
@@ -424,6 +428,7 @@ fn main_world_pattern(world: &World, group: GroupId) -> Option<GroupOrigin> {
     let scene = scene_entity(world, MAIN_WORLD_SCENE)?;
     let key = GroupKey { scene, group };
     let found = world.resource::<PatternGroupIndex>().get(key)?;
+
     Some(world.get::<Group>(found)?.origin)
 }
 
@@ -449,7 +454,6 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
 fn gadget_died(world: &mut World, event: &GadgetDied) {
     let gadget_id = event.gadget_id;
     to_owner(world, QuestTrigger::GadgetDestroyed { gadget_id });
-
     let daily = DailyEvent::Gadget {
         gadget_id,
         config_id: event.config_id,
@@ -597,6 +601,7 @@ fn location(world: &World, player: Entity) -> Option<(SceneId, Vec3)> {
         return None;
     }
     let pos = world.get::<PlayerLocation>(player)?.pos;
+
     Some((presence.scene_id, pos))
 }
 
@@ -616,6 +621,7 @@ fn level_tags(world: &World, player: Entity) -> Vec<u32> {
 
     let data = &world.resource::<GameData>().0;
     let rows = &data.scene().level_tags;
+
     owned
         .level_tags
         .iter()
@@ -632,6 +638,7 @@ fn group_gadget_state(world: &World, group_id: GroupId, config_id: ConfigId) -> 
     let scene = scene_entity(world, group_scene(world, group_id)?)?;
     let group = find_active_group(world, scene, group_id)?;
     let gadget = member(world, group, MemberKind::Gadget, config_id)?;
+
     gadget_state(world, gadget)
 }
 
@@ -921,6 +928,7 @@ mod tests {
         begin_login_enter(&mut world, host, login).unwrap();
 
         let dest = world.get::<Entering>(host).unwrap().dest;
+
         (dest.scene_id, dest.pos)
     }
 

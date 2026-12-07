@@ -232,6 +232,7 @@ fn too_frequent(window: &mut RequestWindow, now: UnixMillis) -> bool {
     }
 
     window.count += 1;
+
     window.count > REQUESTS_PER_WINDOW
 }
 
@@ -356,6 +357,7 @@ fn progress(world: &World, player: Entity) -> Progress<'_> {
     let passed = world
         .get::<DungeonRecords>(player)
         .map_or(&NOTHING_PASSED, |records| &records.passed);
+
     Progress { level, passed }
 }
 

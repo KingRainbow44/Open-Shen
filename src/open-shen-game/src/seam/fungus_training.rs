@@ -400,6 +400,7 @@ fn spawn_fungus(world: &mut World, scene: Entity, spawn: &FungusSpawn) -> Option
     let source = SpawnSource::Monster(&monster);
     let entity = spawn_member_with_values(world, group, level, source, &BTreeMap::new()).ok()?;
     set_hp_ratio(world, entity, spawn.hp_percentage / 100.0);
+
     world.get::<InScene>(entity).map(|held| held.id)
 }
 
@@ -491,6 +492,7 @@ fn control_group(world: &World, scene: Entity, dungeon_id: DungeonId) -> Option<
 fn use_backup(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
     let (scene, _) = training_scene(world, player).ok_or(Retcode::FAIL)?;
     let mut spawn = |world: &mut World, wanted: &FungusSpawn| spawn_fungus(world, scene, wanted);
+
     fungus_training::use_backup(world, player, &[fungus_id], &mut spawn)
 }
 

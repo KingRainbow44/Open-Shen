@@ -59,6 +59,7 @@ fn regions(world: &World, player: Entity) -> BTreeSet<(GroupId, ConfigId)> {
     let holding = regions
         .iter(world)
         .filter(|(members, _)| members.iter().any(|member| member == avatar));
+
     holding
         .map(|(_, from)| (from.group_id, from.config_id))
         .collect()

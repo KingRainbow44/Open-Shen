@@ -391,12 +391,14 @@ fn current_avatar_alive(world: &World, player: Entity) -> bool {
 fn point_pos(world: &World, scene: SceneId, point: PointId) -> Option<Vec3> {
     let data = &world.resource::<GameData>().0;
     let config = data.scene().points.get(&scene)?.get(point)?;
+
     Some(config.pos)
 }
 
 fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePointKind> {
     let data = &world.resource::<GameData>().0;
     let config = data.scene().points.get(&scene)?.get(point)?;
+
     Some(config.kind)
 }
 

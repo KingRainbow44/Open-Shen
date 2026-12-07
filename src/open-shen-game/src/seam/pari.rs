@@ -32,6 +32,7 @@ fn on_search(
     let points = points(world, req.offering_id);
     let from = avatar_pos(world, ctx.player);
     let result = pari::search(world, ctx.player, req.offering_id, &points, from);
+
     OfferingPariSearchRsp {
         offering_id: req.offering_id,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -53,6 +54,7 @@ fn on_take_finish_reward(
         Ok(item_list) => rsp.item_list = item_list,
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 

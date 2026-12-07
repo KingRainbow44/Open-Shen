@@ -165,6 +165,7 @@ pub(crate) fn on_expedition_assist(
         ..ExpeditionAssistRecordBin::default()
     };
     add_assist_record(world, player, record);
+
     Ok(())
 }
 
@@ -236,6 +237,7 @@ pub(crate) fn on_vintage_dividend(
     };
 
     receive_dividend(world, player, Uid(dividend.uid), dividend.schedule_id);
+
     Ok(())
 }
 
@@ -549,6 +551,7 @@ mod tests {
     fn record_with(cond: ActivityCondId, state: CondState) -> ActivityRecord {
         let mut record = ActivityRecord::new(SCHEDULE, BEGIN, END);
         record.conds.insert(cond, state);
+
         record
     }
 

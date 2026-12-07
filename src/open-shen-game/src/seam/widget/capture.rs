@@ -79,6 +79,7 @@ pub(crate) fn capture_by_console(
         client_seq: ClientSeq::default(),
         sent_ms: None,
     };
+
     on_capture_animal(world, &ctx, req).retcode
 }
 

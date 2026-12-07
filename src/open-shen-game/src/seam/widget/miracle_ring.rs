@@ -162,6 +162,7 @@ fn place(
     record_placed(world, ctx.player, PlacedRing { entity_id, pos });
 
     count(world, ctx.player, WatcherTriggerType::PlaceMiracleRing);
+
     Ok(())
 }
 
@@ -284,6 +285,7 @@ fn deliver(
         ctx.player,
         WatcherTriggerType::MiracleRingDeliverItem,
     );
+
     Ok(())
 }
 

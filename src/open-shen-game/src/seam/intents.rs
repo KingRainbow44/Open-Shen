@@ -101,7 +101,6 @@ fn del_server_buff(world: &mut World, intent: DelServerBuff) {
     let Some(avatar) = avatar_of(world, intent.avatar) else {
         return;
     };
-
     del_avatar_buff(world, avatar, BuffId(intent.buff_id));
 }
 
@@ -279,6 +278,7 @@ mod tests {
             ..ContentAudits::default()
         };
         world.entity_mut(player).insert((profile, audits));
+
         world
     }
 

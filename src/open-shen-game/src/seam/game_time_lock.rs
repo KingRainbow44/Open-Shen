@@ -115,6 +115,7 @@ mod tests {
         fn clock(&self) -> (TimeLock, ClockState) {
             let root = self.world.resource::<WorldState>().root;
             let clock = self.world.get::<PausableClock>(root).unwrap().state();
+
             (owned_world(&self.world).unwrap().game_lock, clock)
         }
     }

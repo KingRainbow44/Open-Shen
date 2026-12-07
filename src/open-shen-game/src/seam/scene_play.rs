@@ -926,6 +926,7 @@ mod tests {
             &ctx,
             ScenePlayOutofRegionNotify { play_id, ..Default::default() },
         );
+
         world.resource_mut::<Outbox>().take()
     }
 
