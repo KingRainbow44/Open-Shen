@@ -13,7 +13,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, ResourcePack, SalesmanObtainMethod,
-    SalesmanRewardType, TypeName, WatcherTriggerType, reward,
+    SalesmanRewardType, SalesmanSpecialReward, TypeName, WatcherTriggerType, reward,
 };
 use open_shen_types::{DropId, ItemCount, ItemId, Retcode, RewardId};
 use tracing::{debug, warn};
@@ -361,6 +361,25 @@ pub fn take_special_reward(
 
     // Step 3: Pay the reward.
     let reason = grant_reason(&data, activity);
+    pay_special_reward(world, player, &data, special, reason, &mut detail)?;
+
+    // Step 4: Mark it taken and tell the client.
+    detail.is_has_taken_special_reward = true;
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
+/// Grants the special reward by its type and records its id in the matching obtained list.
+fn pay_special_reward(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    special: &SalesmanSpecialReward,
+    reason: ActionReason,
+    detail: &mut SalesmanMpDetailBin,
+) -> Result<(), Retcode> {
     let obtained = match special.reward_type {
         // The names are swapped: `Material` grants a reward, `Reward` adds an item.
         SalesmanRewardType::Material => {
@@ -400,11 +419,7 @@ pub fn take_special_reward(
         }
     };
 
-    // Step 4: Mark it taken and tell the client.
     obtained.push(special.id);
-    detail.is_has_taken_special_reward = true;
-    write_detail(world, player, activity, &detail);
-    send_info(world, player, activity);
 
     Ok(())
 }
