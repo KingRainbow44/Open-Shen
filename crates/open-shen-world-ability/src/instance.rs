@@ -180,6 +180,7 @@ pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId)
     let Some(mut abilities) = world.get_mut::<Abilities>(entity) else {
         return false;
     };
+
     if abilities.remove(id).is_none() {
         return false;
     }

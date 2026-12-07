@@ -37,6 +37,7 @@ pub(super) fn call_player_snezhnaya_train(
         AbilityData::AbilityActionCallPlayerSnezhnayaTrain(call) => call.train_state.clone(),
         _ => None,
     };
+
     emit(world, PlayerTrainCalled { uid, state });
 
     Ok(())

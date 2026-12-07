@@ -325,6 +325,7 @@ pub(crate) fn add_properties(
     for property in properties {
         piles.add(key, property, rows);
     }
+
     write_source(world, entity, piles, rows);
 
     let refill = properties.iter().any(|it| MAX_HP_PROPS.contains(&it.prop));
@@ -338,6 +339,7 @@ pub(crate) fn remove_properties(world: &mut World, entity: Entity, key: Modifier
     let Some(mut piles) = world.get::<PropPiles>(entity).cloned() else {
         return;
     };
+
     piles.remove(key);
     let data = world.resource::<GameData>().0.clone();
 
@@ -355,9 +357,11 @@ fn write_source(world: &mut World, entity: Entity, piles: PropPiles, rows: &Abil
     if let Some(ratio) = falling {
         held.insert(FallingDamageRatio(ratio));
     }
+
     if !damage.is_empty() {
         held.insert(DamageProps(damage));
     }
+
     held.insert(piles);
     if let Some(mut sources) = held.get_mut::<PropSources>() {
         PropSources::set(&mut sources, PropSource::Ability, map);
@@ -380,12 +384,14 @@ fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
             }
         }
     }
+
     for (prop, value) in &mut props {
         let clamp = CLAMPED.iter().find(|(clamped, _)| clamped == prop);
         if let Some(row) = clamp.and_then(|(_, name)| rows.get(name)) {
             *value = value.clamp(row.overall_min.min(row.overall_max), row.overall_max);
         }
     }
+
     props.retain(|(_, value)| *value != 0.0);
     props.sort_by_key(|(prop, _)| prop.code());
 

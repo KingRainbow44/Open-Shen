@@ -254,6 +254,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         ]),
         sites: Sites::default(),
     });
+
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: "Avatar_Test_Config".to_owned(),
@@ -261,6 +262,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         }],
         ..ConfigEntity::default()
     };
+
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let monster = entity(&[("Monster_Test_Light", true), ("Monster_Test_Config", false)]);
     let mut rolling = entity(&[("Gadget_Test_Rolling", false)]);
@@ -284,11 +286,13 @@ pub(crate) fn ability_tables() -> AbilityTables {
         abilities: scene_abilities.clone(),
         team_abilities: entity(&[("Level_Test_Team", false)]).abilities,
     };
+
     let extra_level = LevelEntity {
         avatar_abilities: entity(&[("Level_Extra_Avatar", false)]).abilities,
         abilities: entity(&[("Level_Extra_Scene", false)]).abilities,
         team_abilities: entity(&[("Level_Extra_Team", false)]).abilities,
     };
+
     let world_level = LevelEntity {
         abilities: scene_abilities,
         ..LevelEntity::default()
@@ -352,12 +356,14 @@ fn skills() -> Vec<AvatarSkillRow> {
         cost_stamina: 20.0,
         ..AvatarSkillRow::default()
     };
+
     let burst = AvatarSkillRow {
         id: BURST_SKILL,
         cost_elem_type: ElementType::Fire,
         cost_elem_val: 60.0,
         ..AvatarSkillRow::default()
     };
+
     let special = AvatarSkillRow {
         id: SPECIAL_BURST_SKILL,
         cost_elem_type: ElementType::Ice,
@@ -366,6 +372,7 @@ fn skills() -> Vec<AvatarSkillRow> {
         special_energy_cost_start: 50.0,
         ..AvatarSkillRow::default()
     };
+
     let cooling = |id, cd_time_s, max_charge_num, cd_slot| AvatarSkillRow {
         id,
         cd_time_s,
@@ -373,14 +380,17 @@ fn skills() -> Vec<AvatarSkillRow> {
         cd_slot,
         ..AvatarSkillRow::default()
     };
+
     let skill = AvatarSkillRow {
         share_cd_id: SHARE_CD,
         ..cooling(CD_SKILL, 6.0, 1, 2)
     };
+
     let sub = AvatarSkillRow {
         ignore_cd_minus_ratio: true,
         ..cooling(SUB_CD_SKILL, 4.0, 1, 2)
     };
+
     let energy = cooling(ENERGY_CD_SKILL, 15.0, 2, 0);
 
     vec![stamina, burst, special, skill, sub, energy]
@@ -466,12 +476,14 @@ pub(crate) fn pack() -> ResourcePack {
         level_entity_config: "Level_World".to_owned(),
         ..SceneRow::default()
     };
+
     let dungeon = SceneRow {
         id: LEVEL_DUNGEON,
         scene_type: SceneType::Dungeon,
         level_entity_config: "Level_Test".to_owned(),
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
@@ -479,35 +491,41 @@ pub(crate) fn pack() -> ResourcePack {
         climate: ClimateConfig { length: 100.0, ..ClimateConfig::default() },
         ..SceneTables::default()
     });
+
     let heal = BuffRow {
         server_buff_id: HEAL_BUFF.0,
         server_buff_type: ServerBuffType::Avatar,
         time_s: 31.0,
         ..BuffRow::default()
     };
+
     let team = BuffRow {
         server_buff_id: TEAM_BUFF.0,
         server_buff_type: ServerBuffType::Team,
         ..BuffRow::default()
     };
+
     let share_cd = ShareCdRow {
         id: SHARE_CD,
         cool_down_list: vec![CoolDown { cool_down_time_s: 4.0 }],
         max_charge_num: 1,
         is_use_real_time: false,
     };
+
     pack.set_item(ItemTables {
         const_values: frigid_consts(),
         buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
         share_cds: Table::from_rows("ShareCDExcelConfigData.json", vec![share_cd]).unwrap(),
         ..ItemTables::default()
     });
+
     let avatar = AvatarRow {
         id: AVATAR,
         combat_config_hash: PathHash(1),
         feature_tag_group_id: FEATURE_GROUP,
         ..AvatarRow::default()
     };
+
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
         skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
@@ -517,6 +535,7 @@ pub(crate) fn pack() -> ResourcePack {
         open_configs: cd_talents(),
         ..AvatarTables::default()
     });
+
     let path = |hash, path: &str| PathHashRow { hash: PathHash(hash), path: path.to_owned() };
     let paths = vec![path(1, AVATAR_CONFIG), path(2, MONSTER_CONFIG)];
     pack.set_path_hashes(PathHashIndex::from_rows(paths).unwrap());
@@ -627,6 +646,7 @@ pub(crate) fn watch_guarded_adds(world: &mut World, ability: AbilityTables) -> A
         on_added: Some(seen_on_add),
         ..MixinHooks::default()
     };
+
     let kind = MixinKind::ServerCreateGadgetOnKill;
     world
         .resource_mut::<Executors>()

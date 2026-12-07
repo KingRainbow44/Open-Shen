@@ -90,6 +90,7 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
             })
             .collect();
     }
+
     if let Some(modifiers) = world.get::<Modifiers>(entity) {
         let now = world.resource::<WallClock>().now();
         info.applied_modifiers = modifiers
@@ -97,12 +98,15 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
             .map(|modifier| applied_modifier(world, entity, modifier, now))
             .collect();
     }
+
     if let Some(values) = world.get::<GlobalValues>(entity) {
         info.dynamic_value_map = scalar_entries(sorted(values.iter()));
     }
+
     if let Some(values) = world.get::<ServerGlobalValues>(entity) {
         info.sgv_dynamic_value_map = scalar_entries(sorted(values.iter()));
     }
+
     info.mixin_recover_infos = recover_infos(world, entity);
 
     info
@@ -213,6 +217,7 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
     if let Some(poses) = world.get::<PoseParameters>(entity) {
         authority.pose_para_list = poses.0.values().cloned().collect();
     }
+
     if let Some(scene_entity_info::Entity::Avatar(avatar)) = info.entity.as_mut()
         && let Some(weapon) = avatar.weapon.as_mut()
     {
@@ -258,6 +263,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
@@ -269,6 +275,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     for change in team_abilities {
         send(world, Recipient::Player(finished.uid), change);
     }
+
     for invokes in state.chunks(MAX_INVOKES) {
         let notify = AbilityInvocationsNotify {
             invokes: invokes.to_vec(),
@@ -321,6 +328,7 @@ fn peer_state(
             });
         }
     }
+
     for (id, holder) in holders {
         let modifiers = world
             .get::<Modifiers>(holder)
@@ -434,6 +442,7 @@ fn modifier_add(
         }
         None => None,
     };
+
     let local_id = i32::try_from(modifier.config_index).unwrap_or(i32::MAX);
     let head = AbilityInvokeEntryHead {
         modifier_config_local_id: local_id,
@@ -442,6 +451,7 @@ fn modifier_add(
         instanced_ability_id: modifier.parent_ability.0,
         ..AbilityInvokeEntryHead::default()
     };
+
     let change = AbilityMetaModifierChange {
         parent_ability_override: foreign.and_then(|_| override_string(modifier.parent_override)),
         parent_ability_name,

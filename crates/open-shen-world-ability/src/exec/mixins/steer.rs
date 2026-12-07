@@ -31,17 +31,21 @@ fn steer_by_camera(
     let MixinParams::Steer(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         return Ok(());
     }
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return Ok(());
     };
+
     let AbilityData::AbilityMixinAvatarSteerByCamera(msg) = ctx.payload else {
         debug!("{avatar}: steer invoke without its payload");
         return Ok(());
     };
+
     let dir = msg.target_dir.clone().unwrap_or_default();
     if ![dir.x, dir.y, dir.z]
         .iter()
@@ -50,6 +54,7 @@ fn steer_by_camera(
         debug!("{avatar}: steer direction out of range, dropped");
         return Ok(());
     }
+
     trace!(
         "{avatar}: steer by camera to ({}, {}, {})",
         dir.x, dir.y, dir.z

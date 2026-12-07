@@ -167,30 +167,38 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     if !recompute_on(world) {
         return None;
     }
+
     if attack.hashed_anim_event_id != 0 {
         return anim_event_attack(world, attack, attacker);
     }
+
     if !attack.anim_event_id.is_empty() {
         return kept(
             &attack.anim_event_id,
             "an anim event attack without its hash",
         );
     }
+
     if attack.use_gadget_damage_action {
         return gadget_damage_attack(world, attack, attacker);
     }
+
     let Some(id) = attack.ability_identifier.as_ref() else {
         return kept("an attack", "it names no ability identifier");
     };
+
     if id.instanced_ability_id == 0 {
         return kept("a modifier attack", "official finds no ability for it");
     }
+
     let Some(&InScene { scene, .. }) = world.get::<InScene>(attacker) else {
         return kept("an attack", "the attacker is not in a scene");
     };
+
     let Some(caster) = resolve(world, scene, id.ability_caster_id) else {
         return kept("an attack", "its caster does not resolve");
     };
+
     let ability = InstancedAbilityId(id.instanced_ability_id);
     let instance = world
         .get::<Abilities>(caster)
@@ -198,14 +206,17 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     let Some(config) = instance.map(|instance| instance.config.clone()) else {
         return kept("an attack", "its caster holds no such ability");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let defaults = &data.ability().defaults;
     if defaults.is_level_element_ability(&config.name) {
         return kept(&config.name, "a level element ability");
     }
+
     let Some(Site::Action(action)) = config.sites.get(id.local_id) else {
         return kept(&config.name, "its hit site is no action");
     };
+
     let info = match &action.params {
         ActionParams::Attack(info) => &**info,
         ActionParams::AttackTargetMap(map) => match map.get(&attack.target_type) {
@@ -239,6 +250,7 @@ fn anim_event_attack(
         let mut events = config.combat.anim_events.iter();
         events.find(|(name, _)| AbilityHash::of(name) == hash)
     });
+
     let Some((name, info)) = event else {
         return kept(
             "an anim event attack",
@@ -284,6 +296,7 @@ fn entity_config<'a>(
                 .combat_config_hash,
         );
     }
+
     if let Some(MonsterConfigId(id)) = world.get::<MonsterConfigId>(entity) {
         return by_path(data.monster().monsters.get(*id)?.combat_config_hash);
     }
@@ -307,10 +320,12 @@ fn fill(
     if info.can_hit_head {
         return kept(name, "a canHitHead attack");
     }
+
     let bullet_wane = match bullet_wane(world, attack, attacker, info) {
         Ok(wane) => wane,
         Err(reason) => return kept(name, reason),
     };
+
     let property = &info.attack_property;
     let floats = [
         &property.damage_percentage,
@@ -363,6 +378,7 @@ fn bullet_wane(
     let Some(wane) = &info.bullet_wane else {
         return Ok(None);
     };
+
     let kind = world.get::<GadgetEntityType>(attacker);
     if kind.is_none_or(|kind| kind.0 != BULLET_TYPE) {
         return Ok(None);
@@ -531,6 +547,7 @@ fn check(
     if attack.ignore_modify_damage {
         return Check::Skip;
     }
+
     let listed = params.ignore_event_info
         || params.anim_event_names.contains(&calc.anim_event_id)
         || params.attack_tags.contains(&attack.attack_tag)
@@ -538,6 +555,7 @@ fn check(
     if !listed {
         return Check::Skip;
     }
+
     if params.unread || holds_unread(&mixin.predicates) {
         return Check::Unread;
     }
@@ -551,6 +569,7 @@ fn check(
         payload: ctx.payload,
         sender: ctx.sender,
     };
+
     let predicate_ctx = PredicateCtx {
         exec: &exec,
         target: Some(target),
@@ -558,6 +577,7 @@ fn check(
         hit: Some(calc),
         heal_tag: None,
     };
+
     if run_predicates(world, &predicate_ctx, &mixin.predicates) {
         Check::Apply
     } else {
@@ -579,10 +599,12 @@ fn modify(
             .as_ref()
             .map(|value| hook_eval(world, ctx, mixin, value))
     };
+
     let hitting = hook == MixinHook::HittingOther;
     if hitting && let Some(value) = float(&params.damage_percentage) {
         attack.damage_percentage = value;
     }
+
     let added = [
         (
             &params.damage_percentage_ratio,
@@ -605,6 +627,7 @@ fn modify(
             *field += value;
         }
     }
+
     if hitting && params.true_damage {
         attack.true_damage = true;
     }
@@ -624,6 +647,7 @@ fn shield_cost(
     } else {
         minus_ratio
     };
+
     let mut ratio = 1.0 / (minus_ratio + 1.0);
     let mut suffer = 1.0;
     let row = table
@@ -644,6 +668,7 @@ fn shield_cost(
     if delta_shield <= shield {
         return (delta_shield, delta_damage);
     }
+
     let ratio = if ratio.abs() <= MIN_SHIELD_RATIO {
         MIN_SHIELD_RATIO
     } else {
@@ -688,6 +713,7 @@ fn shield_hit(
     if calc.force_angle > hook_eval(world, ctx, mixin, &params.shield_angle) {
         return None;
     }
+
     let absorbed = absorb(world, shield, ori_damage, calc)?;
 
     if let Some(ratio) = absorbed.cost_ratio {
@@ -700,6 +726,7 @@ fn shield_hit(
         attacker,
         amount: absorbed.damage,
     };
+
     let heal = absorb_heal(world, shield, calc.defender, absorbed.damage);
 
     Some(PendingAbsorb {
@@ -722,6 +749,7 @@ fn sub_shield_hit(
     let MixinSource::Modifier(key) = slot.source else {
         return None;
     };
+
     let name = modifier_name(world, actor, key)?;
     let team = team_of(world, actor)?;
 
@@ -775,10 +803,12 @@ fn absorb_heal(world: &World, shield: &HeldShield, defender: Entity, absorbed: f
     if caster_limit != 0.0 {
         heal = heal.min(prop(world, caster, FightProp::MaxHp) * caster_limit);
     }
+
     let local_limit = ratio(&params.heal_limited_by_local_creature_max_hp_ratio);
     if mixin.kind == MixinKind::GlobalMainShield && local_limit != 0.0 {
         heal = heal.min(prop(world, defender, FightProp::MaxHp) * local_limit);
     }
+
     let bonus =
         1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, defender, FightProp::HealedAdd);
 
@@ -804,6 +834,7 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
     let Some(real) = land_heal(world, caster, defender, heal, "", false) else {
         return;
     };
+
     if global_main && original_player(world, defender).is_some() {
         notify_being_healed(world, Some(caster), defender, heal, real, "");
     }
@@ -820,6 +851,7 @@ fn absorb(
     let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(holder)?.get(slot) else {
         return None;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let minus_ratio = prop(world, calc.defender, FightProp::ShieldCostMinusRatio);
     let table = &data.ability().elite_shield;
@@ -853,6 +885,7 @@ fn set_cost_ratio(world: &mut World, ctx: &ExecCtx, params: &ShieldParams, ratio
     if params.cost_shield_ratio_name.is_empty() {
         return;
     }
+
     let instance = world
         .get_mut::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));

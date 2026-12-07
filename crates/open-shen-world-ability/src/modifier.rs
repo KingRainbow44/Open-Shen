@@ -159,6 +159,7 @@ pub fn apply_modifier(
     if remove_modifier(world, target, key).is_some() {
         debug!("{target}: modifier {key:?} replaced");
     }
+
     let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
     let apply_entity_id = modifier.apply_entity_id;
     let properties = modifier.ability_properties.clone();
@@ -173,12 +174,15 @@ pub fn apply_modifier(
     if let Some(ratio) = ratio {
         add_threshold(world, target, key, ratio);
     }
+
     if !properties.is_empty() {
         add_properties(world, target, key, &properties);
     }
+
     if let Some(state) = state {
         push_state(world, target, state, apply_entity_id);
     }
+
     attach_modifier(world, target, &mixins);
 
     Ok(())
@@ -195,9 +199,11 @@ pub fn remove_modifier(
     if removed.hp_threshold_ratio.is_some() {
         remove_threshold(world, target, key);
     }
+
     if !removed.ability_properties.is_empty() {
         remove_properties(world, target, key);
     }
+
     if let Some(state) = removed.state {
         pop_state(world, target, state);
     }

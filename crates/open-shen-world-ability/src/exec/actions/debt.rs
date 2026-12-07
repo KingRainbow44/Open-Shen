@@ -57,9 +57,11 @@ fn change_debts(
     let ActionParams::HpDebts(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if world.get::<Avatar>(ctx.target).is_none() {
         return Ok(());
     }
+
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         note_unimplemented(world, &action.type_name);
         return Ok(());

@@ -21,6 +21,7 @@ pub(super) fn change_tag(
     let ActionParams::Tag(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let entity = ctx.target;
     let mut holder = world.entity_mut(entity);
     let tags = &mut holder.entry::<EntityTags>().or_default().into_mut().0;
@@ -34,12 +35,14 @@ pub(super) fn change_tag(
         debug!("{entity}: tag {} changed off any scene", params.tag);
         return Ok(());
     };
+
     let notify = EntityTagChangeNotify {
         tag: params.tag.clone(),
         entity_id,
         is_add: params.is_add,
         ..EntityTagChangeNotify::default()
     };
+
     let everyone = Recipient::Scene { scene, except: None };
     send(world, everyone, notify);
 

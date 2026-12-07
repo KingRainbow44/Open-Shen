@@ -110,6 +110,7 @@ fn check(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool
     if let Some(check) = world.resource::<Executors>().predicate_fn(predicate.kind) {
         return check(world, ctx, predicate);
     }
+
     let count = UNCHECKED.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
         debug!(
@@ -234,11 +235,13 @@ fn by_target_global_value(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     let PredicateParams::GlobalValue(params) = &predicate.params else {
         return false;
     };
+
     let entity = if params.force_by_caster {
         Some(ctx.exec.caster)
     } else {
         ctx.target
     };
+
     let Some(entity) = entity else {
         return false;
     };
@@ -253,6 +256,7 @@ fn by_target_global_value(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     if client.is_none() && server.is_none() {
         return params.compare_type == RelationType::NoneOrEqual;
     }
+
     let server_first = world
         .get_resource::<AbilitySwitches>()
         .is_some_and(|switches| switches.use_server_dynamic_value);
@@ -298,9 +302,11 @@ fn by_target_hp_ratio(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredi
     let (Some(target), PredicateParams::HpRatio(params)) = (ctx.target, &predicate.params) else {
         return false;
     };
+
     if params.logic == RelationalOperator::Equal {
         return false;
     }
+
     let ratio = eval(world, ctx.exec, &predicate.type_name, &params.hp_ratio);
 
     hp_ratio(world, target).is_some_and(|held| relate(params.logic, held, ratio))
@@ -347,9 +353,11 @@ fn by_has_shield(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate)
     let (Some(target), PredicateParams::Shield(kind)) = (ctx.target, &predicate.params) else {
         return false;
     };
+
     let Some(states) = world.get::<MixinStates>(target) else {
         return false;
     };
+
     let elite = states.holds(MixinKind::EliteShield);
     let element = states.holds(MixinKind::ElementShield);
     let global = states.holds(MixinKind::GlobalSubShield);
@@ -367,6 +375,7 @@ fn by_unlock_talent_param(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     let PredicateParams::TalentParam(param) = &predicate.params else {
         return false;
     };
+
     let caster = ctx.exec.caster;
     let Some(ability) = world
         .get::<Abilities>(caster)
@@ -375,6 +384,7 @@ fn by_unlock_talent_param(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     else {
         return false;
     };
+
     let avatar = if world.get::<Avatar>(caster).is_some() {
         Some(caster)
     } else {
@@ -393,6 +403,7 @@ fn by_compare_with_target(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     else {
         return false;
     };
+
     let source = if params.use_owner {
         let owner = world
             .get_resource::<KillHooks>()
@@ -401,17 +412,21 @@ fn by_compare_with_target(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     } else {
         Some(ctx.exec.entity)
     };
+
     let (Some(source), true) = (source, params.property == "HPRatio") else {
         return false;
     };
+
     let ratio = |entity: Entity| {
         world
             .get::<FightProps>(entity)
             .map(|props| props.cur_hp() / (props.max_hp() + 1e-7))
     };
+
     let (Some(own), Some(other)) = (ratio(source), ratio(target)) else {
         return false;
     };
+
     match params.logic {
         RelationalOperator::Equal => own == other,
         logic => relate(logic, own, other),

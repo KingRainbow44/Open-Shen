@@ -62,6 +62,7 @@ pub(crate) fn climate_resist_ratio(world: &World, player: Entity, query: ResistQ
     let Some(resists) = world.get::<ClimateResists>(player) else {
         return 1.0;
     };
+
     if resists.0.is_empty() {
         return 1.0;
     }
@@ -89,13 +90,16 @@ fn add_resist(
     let MixinParams::ResistClimate(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         return Ok(());
     }
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return Ok(());
     };
+
     let Some(climate_types) = climate_codes(params) else {
         debug!(
             "{avatar}: resist of climate types {:?} with no known code",
@@ -113,12 +117,14 @@ fn add_resist(
         ratio: hook_eval(world, ctx, mixin, &params.ratio),
         stage: params.stage,
     };
+
     let mut player = world.entity_mut(player);
     let mut resists = player.entry::<ClimateResists>().or_default().into_mut();
     if resists.0.len() > MAX_RESISTS {
         debug!("{avatar}: climate resist list full");
         return Ok(());
     }
+
     resists.0.push(resist);
 
     Ok(())

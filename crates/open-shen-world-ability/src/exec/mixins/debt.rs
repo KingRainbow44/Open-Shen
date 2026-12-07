@@ -42,10 +42,12 @@ fn limit_added(
     let MixinParams::LimitHpDebts(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     // 7.2 hides both field names; an unnamed ratio means no cap at all.
     let Some(ratio) = &params.max_hp_debt_ratio else {
         return Ok(());
     };
+
     let ratio = hook_eval(world, ctx, mixin, ratio);
 
     set_hp_debt_limit(world, ctx.entity, ratio, params.hp_debt_tags.clone());
@@ -105,6 +107,7 @@ fn switch_invoke(
         debug!("{}: switch heal invoke without a raw payload", ctx.entity);
         return Ok(());
     };
+
     let Some((amount, tag)) = decode_switch(bytes) else {
         debug!("{}: switch heal payload does not decode", ctx.entity);
         return Ok(());
@@ -137,6 +140,7 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
             (_, wire) => rest = skip_field(rest, wire)?,
         }
     }
+
     // A client heal is never negative, and NaN would poison the debt prop.
     let amount = amount.filter(|amount| amount.is_finite() && *amount >= 0.0)?;
 
@@ -148,6 +152,7 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
     let Some(states) = world.get::<MixinStates>(avatar) else {
         return false;
     };
+
     let held: Vec<MixinSlot> = states
         .iter()
         .filter(|(_, kind, _)| *kind == MixinKind::SwitchHealToHpDebts)
@@ -201,13 +206,16 @@ fn switch_one(
     let MixinParams::SwitchHeal(params) = &mixin.params else {
         return false;
     };
+
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         return false;
     };
+
     if holds(&mixin.predicates, PredicateKind::Other) {
         debug!("{avatar}: heal switch left inert on a predicate the server cannot read");
         return false;
     }
+
     let predicate_ctx = PredicateCtx {
         exec: ctx,
         target: Some(avatar),
@@ -215,6 +223,7 @@ fn switch_one(
         hit: None,
         heal_tag: Some(tag),
     };
+
     if !run_predicates(world, &predicate_ctx, &mixin.predicates) {
         return false;
     }

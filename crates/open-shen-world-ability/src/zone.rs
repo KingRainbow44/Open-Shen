@@ -91,6 +91,7 @@ fn zone_names(
     let Some((scene, pos)) = at else {
         return Vec::new();
     };
+
     let area = area.filter(|area| area.scene == scene);
     if area.is_some_and(|area| !area_admits_zones(data, area)) {
         return Vec::new();

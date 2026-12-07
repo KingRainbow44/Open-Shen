@@ -16,6 +16,7 @@ pub(super) fn revive_elem_energy(
     let MixinParams::ReviveElemEnergy(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let base = eval(world, ctx, &mixin.type_name, &params.base_energy);
     let ratio = eval(world, ctx, &mixin.type_name, &params.ratio);
 

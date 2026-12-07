@@ -68,6 +68,7 @@ pub(super) fn count_source(world: &mut World, actor: Entity, ability: AbilityHas
     if world.get::<Avatar>(actor).is_none() {
         return;
     }
+
     let Ok(mut holder) = world.get_entity_mut(actor) else {
         return;
     };
@@ -83,6 +84,7 @@ pub(super) fn count_source(world: &mut World, actor: Entity, ability: AbilityHas
 
         return;
     }
+
     *sources.0.entry(ability).or_default() += 1;
     let source_num = u32::try_from(sources.0.len()).unwrap_or(u32::MAX);
 
@@ -175,6 +177,7 @@ fn shield_added(
     let MixinParams::Shield(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let max = if params.infinite_shield {
         f32::MAX
     } else {
@@ -204,9 +207,11 @@ fn clear_cost_ratio(
     let MixinParams::Shield(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if params.cost_shield_ratio_name.is_empty() {
         return Ok(());
     }
+
     let instance = world
         .get_mut::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));

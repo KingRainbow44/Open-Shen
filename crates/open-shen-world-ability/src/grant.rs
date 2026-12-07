@@ -79,11 +79,13 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     {
         wanted.extend(config_wanted(config, Origin::Config));
     }
+
     if let Some(in_scene) = world.get::<InScene>(avatar) {
         for level in scene_levels(world, &data, in_scene.scene) {
             wanted.extend(entries_wanted(&level.avatar_abilities, Origin::Default));
         }
     }
+
     wanted.extend(default_wanted(
         &data.ability().defaults.default_avatar_abilities,
     ));
@@ -94,6 +96,7 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
             origin: Origin::Granted,
         }));
     }
+
     if let Some((player, _)) = owner_of(world, avatar)
         && let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
     {
@@ -174,6 +177,7 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         let mut abilities = world.get_mut::<Abilities>(entity).expect("inserted above");
         added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
+
     seed_talent_specials(world, entity, &added);
     for id in &added {
         attach_ability(world, entity, *id);
@@ -265,6 +269,7 @@ pub(crate) fn insert_avatar_inputs(world: &mut World, avatar: Entity) {
     if world.get::<FeatureTags>(avatar).is_none() {
         insert_avatar_feature_tags(world, avatar);
     }
+
     if world.get::<TalentParams>(avatar).is_none() {
         let params = talent_params(world, avatar);
         world.entity_mut(avatar).insert(params);
@@ -276,6 +281,7 @@ fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
     let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let group = data
         .avatar()
@@ -325,6 +331,7 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     let Some(non_humanoid) = non_humanoid_list(&data) else {
         return;
     };
+
     let mut affixes = Vec::with_capacity(embryos.affixes.len());
     for id in embryos.affixes {
         let Some(affix) = data.monster().affixes.get(*id) else {
@@ -333,6 +340,7 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
         };
         affixes.push(affix);
     }
+
     let defaults = &data.ability().defaults;
     let affix_names = |pre_add: bool| {
         affixes
@@ -356,9 +364,11 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
             .filter(|ability| !(embryos.is_light_config && ability.light_weight_remove));
         wanted.extend(entries_wanted(kept, Origin::Config));
     }
+
     if embryos.is_elite {
         wanted.extend(default_wanted([&defaults.monster_elite_ability_name]));
     }
+
     wanted.extend(default_wanted(affix_names(false)));
 
     // The 7.2 client builds a repeat once and spends no id on it; 3.4 numbers it.
@@ -374,13 +384,16 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
     };
+
     if !row.gadget_type.is_empty() {
         let kind = GadgetEntityType(row.gadget_type.clone());
         world.entity_mut(gadget).insert(kind);
     }
+
     let Some(config) = data.ability().gadgets.get(&row.json_name) else {
         return;
     };
+
     let mut wanted = Vec::new();
     let kind = config.movement.kind.as_str();
     // 7.2 hides some move class names; a hidden one may be non-humanoid and shift every id.
@@ -388,12 +401,14 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
         debug!("gadget {gadget_id}: move type {kind} is obfuscated, no abilities");
         return;
     }
+
     if row.has_move && NON_HUMANOID_MOVES.contains(&kind) {
         let Some(non_humanoid) = non_humanoid_list(&data) else {
             return;
         };
         wanted.extend(default_wanted(non_humanoid));
     }
+
     wanted.extend(config_wanted(config, Origin::Config));
 
     reconcile(world, gadget, &wanted);
@@ -405,6 +420,7 @@ pub fn init_play_team_abilities(world: &mut World, entity: Entity, gadget_id: Ga
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
     };
+
     let Some(config) = data.ability().gadgets.get(&row.json_name) else {
         return;
     };
@@ -487,6 +503,7 @@ pub(crate) fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[Ins
     let Some(mut abilities) = world.get_mut::<Abilities>(entity) else {
         return;
     };
+
     for id in ids {
         let Some(instance) = abilities.get_mut(*id) else {
             continue;
@@ -540,6 +557,7 @@ fn refresh_talents(world: &mut World, avatar: Entity) -> bool {
             }
         }
     }
+
     seed_talent_specials(world, avatar, &ids);
 
     params_changed || server_overrides(world, avatar) != before

@@ -150,6 +150,7 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     });
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes.into()).unwrap(),
         ..SceneTables::default()

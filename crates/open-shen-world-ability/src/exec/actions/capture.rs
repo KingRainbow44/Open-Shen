@@ -28,11 +28,13 @@ pub(super) fn capture_animal_by_avatar(
     let ActionParams::CaptureTags(params) = &action.params else {
         return Ok(());
     };
+
     // Aimed at `Other`: an invoke naming no target leaves it on the arrow itself.
     if ctx.target == ctx.entity {
         debug!("{}: avatar capture aimed at nothing", ctx.entity);
         return Ok(());
     }
+
     let Some((uid, avatar)) =
         catcher(world, ctx.entity).filter(|(uid, _)| ctx.sender == Some(*uid))
     else {
@@ -46,6 +48,7 @@ pub(super) fn capture_animal_by_avatar(
         target: ctx.target,
         capture_tags: params.capture_tags.clone(),
     };
+
     emit(world, requested);
 
     Ok(())

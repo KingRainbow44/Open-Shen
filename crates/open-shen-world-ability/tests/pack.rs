@@ -19,6 +19,7 @@ fn a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities() {
     let Some(data) = test_pack() else {
         return;
     };
+
     let mut world = new_world(&data);
     let monster = world.spawn_empty().id();
 
@@ -28,6 +29,7 @@ fn a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities() {
         is_elite: false,
         is_light_config: false,
     };
+
     init_monster_abilities(&mut world, monster, &embryos);
 
     let config = data
@@ -57,6 +59,7 @@ fn an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names() {
     let Some(data) = test_pack() else {
         return;
     };
+
     let mut world = new_world(&data);
     let monster = world.spawn_empty().id();
 
@@ -66,6 +69,7 @@ fn an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names() {
         is_elite: false,
         is_light_config: false,
     };
+
     init_monster_abilities(&mut world, monster, &embryos);
 
     let abilities = world.get::<Abilities>(monster).unwrap();
@@ -82,6 +86,7 @@ fn test_pack() -> Option<Arc<ResourcePack>> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let areas = [
         Area::Ability,
@@ -107,6 +112,7 @@ fn new_world(data: &Arc<ResourcePack>) -> World {
         data: Arc::clone(data),
         now: UnixMillis(1_700_000_000_000),
     };
+
     let layout = SceneLayout {
         begin: Vec2::new(-1000.0, -1000.0),
         size: Vec2::new(2000.0, 2000.0),
@@ -114,6 +120,7 @@ fn new_world(data: &Arc<ResourcePack>) -> World {
         born_rot: Vec3::ZERO,
         die_y: -500.0,
     };
+
     let parts = registry.new_world(&init, &|world| {
         world.insert_resource(SceneLayouts(Arc::new([(SceneId(3), layout)].into())));
     });

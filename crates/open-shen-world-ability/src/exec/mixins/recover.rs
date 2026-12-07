@@ -63,6 +63,7 @@ fn field_entity_count(
         );
         return Ok(());
     };
+
     let state = MixinState::FieldEntityCount(msg.field_entity_count);
 
     set_state(
@@ -87,6 +88,7 @@ fn scene_prop_sync(
         debug!("{}: scene prop sync invoke without its payload", ctx.entity);
         return Ok(());
     };
+
     let mut props = match world
         .get::<MixinStates>(ctx.entity)
         .and_then(|held| held.get(slot))
@@ -98,12 +100,15 @@ fn scene_prop_sync(
     if msg.is_clear_all {
         props.clear();
     }
+
     for id in &msg.delete_id_list {
         props.remove(id);
     }
+
     for sync in &msg.massive_prop_list {
         merge(props.entry(sync.id).or_default(), &sync.prop_list);
     }
+
     if props.len() > MAX_MASSIVE_IDS {
         warn!("{}: {} massive prop ids, cleared", ctx.entity, props.len());
         props.clear();

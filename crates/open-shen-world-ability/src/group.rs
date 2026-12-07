@@ -107,6 +107,7 @@ pub fn with_group_source<R>(
         warn!("ability group source {source:?} not marked, {live:?} is still marked");
         return run(world);
     }
+
     groups.source = Some(source);
 
     let result = run(world);
@@ -247,6 +248,7 @@ pub fn detach_avatar_ability_groups<'a>(
     let Some(mut held) = world.get_mut::<AbilityGroups>(player) else {
         return false;
     };
+
     let mut removed = false;
     for (avatar_id, name) in groups {
         let Some(names) = held.by_avatar.get_mut(&avatar_id) else {
@@ -303,6 +305,7 @@ pub(crate) fn avatar_group_wanted(
     let Some(groups) = world.get::<AbilityGroups>(player) else {
         return Vec::new();
     };
+
     let own = groups.held_for(avatar_id);
     let shared = groups.avatars.iter();
     let shared = shared.filter(|name| own.is_none_or(|own| !own.contains(*name)));
@@ -329,6 +332,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, target: GroupTarget) {
         GroupTarget::Avatars => avatars_of(world, player),
         GroupTarget::Team => teams_of(world, player),
     };
+
     for entity in entities {
         let wanted = match target {
             GroupTarget::Avatars => avatar_wanted(world, entity),
@@ -389,6 +393,7 @@ pub fn set_allow_use_skill(world: &mut World, player: Entity, allowed: bool) -> 
     if current.allowed == allowed {
         return false;
     }
+
     world.entity_mut(player).insert(SkillLock { allowed });
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {

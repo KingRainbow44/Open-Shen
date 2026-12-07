@@ -22,11 +22,13 @@ pub(super) fn revive_avatar(
     let ActionParams::HealHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     if world.get::<Avatar>(target).is_none() {
         debug!("{target}: ReviveAvatar on a non-avatar");
         return Ok(());
     }
+
     let hp = heal_amount(world, ctx, &action.type_name, params, target);
     if let Err(error) = mark_revive_after_die(world, target, hp, Some(ctx.entity)) {
         debug!("{target}: ReviveAvatar refused, {error}");
@@ -44,6 +46,7 @@ pub(super) fn revive_dead_avatar(
     let ActionParams::ReviveDead(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some((player, _)) = owner_of(world, ctx.target) else {
         debug!(
             "{}: ReviveDeadAvatar on an entity with no player",
@@ -51,6 +54,7 @@ pub(super) fn revive_dead_avatar(
         );
         return Ok(());
     };
+
     let Some(origin) = location(world, player) else {
         debug!(
             "{}: ReviveDeadAvatar without its player's location",
@@ -65,6 +69,7 @@ pub(super) fn revive_dead_avatar(
     } else {
         on_field(world, player)
     };
+
     for avatar in avatars {
         if is_alive(world, avatar) || !within(world, avatar, origin, params.range) {
             continue;

@@ -34,6 +34,7 @@ pub(crate) fn record(
     {
         return;
     }
+
     let Some(in_scene) = world.get::<InScene>(target).copied() else {
         return;
     };
@@ -42,10 +43,12 @@ pub(crate) fn record(
         0 => in_scene.id,
         raw => EntityId::from_raw(raw),
     };
+
     if shock {
         world.entity_mut(target).insert(ShockSource(applier));
         return;
     }
+
     if conduct {
         let source = entity_by_id(world, in_scene.scene, applier)
             .and_then(|applier| first_source(world, applier, AbilityState::ElementShock))
@@ -60,6 +63,7 @@ pub(crate) fn record(
     let Some(uid) = source.and_then(|source| original_player(world, source)) else {
         return;
     };
+
     let watched = WatchedReaction {
         uid,
         target,
@@ -68,6 +72,7 @@ pub(crate) fn record(
         is_die: false,
         site: ReactionSite::Modifier,
     };
+
     emit(world, watched);
 }
 

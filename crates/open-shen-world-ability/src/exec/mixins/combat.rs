@@ -41,6 +41,7 @@ fn avatar_combat(
         debug!("{}: avatar combat invoke without its payload", ctx.entity);
         return Ok(());
     };
+
     let state = MixinState::InCombat(msg.is_enter_combat);
 
     set_state(world, ctx.entity, slot, MixinKind::AvatarCombat, state);
@@ -68,6 +69,7 @@ fn refresh_in_combat(world: &mut World, actor: Entity) {
             .iter()
             .any(|(_, _, state)| state == MixinState::InCombat(true))
     });
+
     let Ok(mut actor) = world.get_entity_mut(actor) else {
         return;
     };

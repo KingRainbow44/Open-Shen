@@ -19,6 +19,7 @@ pub(super) fn equip_affix_start(
     let ActionParams::AffixStart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     let guid = world
         .get::<ObjectGuid>(avatar)
@@ -27,6 +28,7 @@ pub(super) fn equip_affix_start(
         debug!("{avatar}: equip affix start on an entity that is no player's avatar");
         return Ok(());
     };
+
     let guid = guid.0.0;
 
     let affix = params.equip_affix_data_id;
@@ -46,6 +48,7 @@ pub(super) fn equip_affix_start(
             warn!("{avatar}: equip affix {affix} restarted inside its cooldown ({count} so far)");
         }
     }
+
     let cooling = AffixCooldown { start_ms: now, cd_ms };
     cooldowns.0.insert(affix, cooling);
 
@@ -58,6 +61,7 @@ pub(super) fn equip_affix_start(
         }),
         ..AvatarEquipAffixStartNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     Ok(())
@@ -90,6 +94,7 @@ pub fn notify_affix_cooldowns(world: &mut World, avatar: Entity) {
     else {
         return;
     };
+
     let guid = guid.0.0;
 
     for info in equip_affix_list(world, avatar) {

@@ -63,6 +63,7 @@ fn list_override(
     let MixinParams::AreaLevelOverride(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if !params.listed && !params.sets_world_level {
         return Ok(());
     }

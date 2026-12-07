@@ -190,6 +190,7 @@ pub fn send_global_value_update(
         GlobalValueUpdate::Add(delta) => (UpdateType::ADD, delta, 0.0),
         GlobalValueUpdate::Set(value) => (UpdateType::SET, 0.0, value),
     };
+
     let notify = ServerUpdateGlobalValueNotify {
         key_hash: key.0.0,
         entity_id,
@@ -198,6 +199,7 @@ pub fn send_global_value_update(
         value,
         ..ServerUpdateGlobalValueNotify::default()
     };
+
     send(world, to, notify);
 
     true
@@ -236,6 +238,7 @@ pub(crate) fn set_global_value(
         debug!("{entity}: client write to server global value {text:?} ignored");
         return Ok(false);
     }
+
     let Some(value) = float_of(entry) else {
         debug!("{entity}: global value {key:?} without a finite float, dropped");
         return Ok(false);
@@ -275,6 +278,7 @@ pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, val
     {
         *copy = value;
     }
+
     write_server_global_value(world, entity, key, value);
 
     true
@@ -316,12 +320,14 @@ pub(crate) fn write_server_global_value(
         debug!("{entity}: server global value {key:?} set outside a scene, not sent");
         return;
     };
+
     let notify = ServerGlobalValueChangeNotify {
         entity_id,
         key_hash: key.0.0,
         value,
         ..ServerGlobalValueChangeNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 

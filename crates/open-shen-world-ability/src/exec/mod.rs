@@ -213,6 +213,7 @@ pub(crate) fn run_site(
         payload: &entry.ability_data,
         sender: Some(sender.uid),
     };
+
     let executors = world.resource::<Executors>();
     match site {
         Site::Action(action) => match executors.actions[action.kind as usize] {
@@ -260,6 +261,7 @@ fn invoke_slot(
         let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
         Some((key, applied.config_index))
     });
+
     if let Some((key, index)) = index
         && config.sites.modifier_mixins(index).contains(&local_id)
     {
@@ -287,6 +289,7 @@ pub(crate) fn run_lose_hp(
         0 => entity,
         id => resolve(world, sender.scene, id).ok_or(ExecError::NoTarget(id))?,
     };
+
     let key = modifier_key(&head);
     let applied = world
         .get::<Modifiers>(entity)
@@ -310,6 +313,7 @@ pub(crate) fn run_lose_hp(
             config.ok_or(AbilityError::UnknownAbility(name))?
         }
     };
+
     let index = lose.lose_hp_config_idx as i32;
     let action = match config.sites.get(index) {
         Some(Site::Action(action)) if action.kind == ActionKind::LoseHp => action,
@@ -329,6 +333,7 @@ pub(crate) fn run_lose_hp(
         payload: &entry.ability_data,
         sender: Some(sender.uid),
     };
+
     match world.resource::<Executors>().actions[ActionKind::LoseHp as usize] {
         Some(run) => run(world, &ctx, action),
         None => {
@@ -403,6 +408,7 @@ pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
     if *hits == 0 {
         debug!("ability {kind} not implemented on the server, relayed only");
     }
+
     *hits += 1;
 }
 

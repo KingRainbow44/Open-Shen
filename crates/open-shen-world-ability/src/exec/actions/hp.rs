@@ -31,6 +31,7 @@ pub(super) fn heal_hp(
     let ActionParams::HealHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let (caster, target) = (ctx.caster, ctx.target);
     let amount = heal_amount(world, ctx, &action.type_name, params, target);
 
@@ -44,11 +45,13 @@ pub(super) fn heal_hp(
         debug!("{target}: heal of {amount} skipped, dead {dead}, heal locked {locked}");
         return Ok(());
     }
+
     let avatar = world.get::<Avatar>(target).is_some();
     if avatar && full_without_debt(world, target) {
         debug!("{target}: heal of {amount} skipped at full HP without debt");
         return Ok(());
     }
+
     let tag = &params.heal_tag;
     if let Some(real) = land_heal(world, caster, target, amount, tag, params.mute_heal_effect) {
         notify_healed(world, ctx, target, amount, real, tag);
@@ -81,6 +84,7 @@ pub(crate) fn land_heal(
         source: Some(caster),
         ..HpChange::new(amount, HpReason::AddAbility)
     };
+
     let real = match change_hp(world, target, change) {
         HpOutcome::Changed { real_delta } | HpOutcome::Killed { real_delta } => real_delta,
         HpOutcome::Unchanged(_) => 0.0,
@@ -145,6 +149,7 @@ pub(super) fn lose_hp(
     let ActionParams::LoseHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     let guards = world.get::<HpGuards>(target).copied().unwrap_or_default();
     if (params.enable_invincible && guards.invincible.is_set())
@@ -162,6 +167,7 @@ pub(super) fn lose_hp(
             .and_then(|modifiers| modifiers.get(key))
             .is_some_and(|applied| applied.parent_entity.is_some())
     });
+
     let held = parented
         && world
             .get::<Abilities>(caster)
@@ -173,6 +179,7 @@ pub(super) fn lose_hp(
             fixed(value)
         }
     };
+
     let by_caster = if held {
         max_hp(world, caster) * value(&params.amount_by_caster_max_hp_ratio)
             + prop(world, caster, FightProp::CurAttack)
@@ -180,6 +187,7 @@ pub(super) fn lose_hp(
     } else {
         0.0
     };
+
     let (max, cur) = (max_hp(world, target), cur_hp(world, target));
     let mut amount = value(&params.amount).max(0.0)
         + by_caster
@@ -189,6 +197,7 @@ pub(super) fn lose_hp(
     if limbo > f32::EPSILON {
         amount = amount.min((cur - (limbo * max).max(1.0)).max(0.0));
     }
+
     amount = amount.clamp(0.0, MAX_LOSS);
     if !params.lethal && amount + 0.01 > cur {
         amount = 0.0;
@@ -199,6 +208,7 @@ pub(super) fn lose_hp(
         ability: held.then(|| ability_config(world, ctx)).flatten(),
         ..HpChange::new(-amount, HpReason::SubAbility)
     };
+
     change_hp(world, target, change);
 
     Ok(())
@@ -221,12 +231,14 @@ pub(super) fn attack_by_energy(
     let ActionParams::AttackByEnergy(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     let cost = eval(world, ctx, &action.type_name, &params.energy).max(0.0);
     if cost < f32::EPSILON {
         debug!("{target}: attack by energy costing nothing skipped");
         return Ok(());
     }
+
     let energy = world
         .get::<FightProps>(target)
         .and_then(FightProps::energy)
@@ -252,6 +264,7 @@ pub(super) fn attack_by_energy(
         ability: ability_config(world, ctx),
         ..HpChange::new(-loss, HpReason::AttackByEnergy)
     };
+
     change_hp(world, target, change);
 
     Ok(())

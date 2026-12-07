@@ -58,6 +58,7 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
         );
         return;
     };
+
     if invokes.len() > MAX_INVOKES {
         static TOO_MANY: AtomicU32 = AtomicU32::new(0);
         let count = TOO_MANY.fetch_add(1, Ordering::Relaxed) + 1;
@@ -211,6 +212,7 @@ pub(crate) fn dispatch(
     } else {
         meta::handle(world, sender, entity, entry)
     };
+
     let error = match result {
         Ok(()) => return,
         Err(unseen @ ExecError::Ability(AbilityError::Unseen(..))) => {
@@ -235,6 +237,7 @@ pub(crate) fn dispatch(
         entity_id: entry.entity_id,
         ..AbilityInvocationFailNotify::default()
     };
+
     send(world, Recipient::Player(sender.uid), notify);
 }
 

@@ -107,6 +107,7 @@ fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: Gl
         debug!("{creature} has no authority player, global value update skipped");
         return;
     };
+
     send_global_value_update(cx.world, creature, Recipient::Player(uid), key, update);
 }
 

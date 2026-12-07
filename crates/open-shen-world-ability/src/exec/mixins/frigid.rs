@@ -184,6 +184,7 @@ pub(crate) fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     if let Some(player) = player_of(world, ctx.entity) {
         return Some(player);
     }
+
     if let Some(player) = applier(world, ctx).and_then(|applier| player_of(world, applier)) {
         return Some(player);
     }
@@ -254,9 +255,11 @@ pub(crate) fn seed_team_meter(world: &mut World, team: Entity, kind: ServerEntit
     if kind != ServerEntity::Team {
         return;
     }
+
     let Some(player) = player_of(world, team) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return;
@@ -280,6 +283,7 @@ fn resist_factor(world: &World, player: Entity) -> f32 {
     let counts = |resist: &&FrigidResist| {
         Some(resist.holder) == current || world.get::<TeamEntity>(resist.holder).is_some()
     };
+
     let sum: f32 = resists
         .0
         .iter()
@@ -299,9 +303,11 @@ fn tick(
     let MixinParams::ChangeFrigid(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let Some(player) = meter_owner(world, ctx) else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         debug!(
@@ -321,6 +327,7 @@ fn tick(
         );
         return Ok(());
     };
+
     world.entity_mut(player).insert(window);
 
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
@@ -331,6 +338,7 @@ fn tick(
         let resist = resist_factor(world, player);
         base.tick(params.cost_type, speed, resist, consts.limits)
     };
+
     show(world, player, meter, &consts);
 
     Ok(())
@@ -346,6 +354,7 @@ fn add_resist(
     let MixinParams::ResistFrigid(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let holder = ctx.entity;
     let Some(player) = player_of(world, holder) else {
         return Ok(());
@@ -356,6 +365,7 @@ fn add_resist(
         slot,
         ratio: hook_eval(world, ctx, mixin, &params.ratio),
     };
+
     let mut resists = world
         .get::<FrigidResists>(player)
         .cloned()
@@ -409,6 +419,7 @@ fn show_on_arrival(
     let Some(player) = player_of(world, ctx.entity) else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return Ok(());
@@ -430,9 +441,11 @@ fn empty_on_leaving(
     let Some(player) = player_of(world, ctx.entity) else {
         return Ok(());
     };
+
     let Some(meter) = world.get::<FrigidMeter>(player).copied() else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return Ok(());

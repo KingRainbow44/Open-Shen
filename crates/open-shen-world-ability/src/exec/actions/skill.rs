@@ -31,6 +31,7 @@ pub(super) fn avatar_skill_start(
     let ActionParams::SkillStart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.target;
     if world.get::<Avatar>(avatar).is_none() {
         debug!(
@@ -39,6 +40,7 @@ pub(super) fn avatar_skill_start(
         );
         return Ok(());
     }
+
     let started = AvatarSkillStarted { avatar, skill_id: SkillId(params.skill_id) };
     emit(world, started);
     let data = world.resource::<GameData>().0.clone();
@@ -46,6 +48,7 @@ pub(super) fn avatar_skill_start(
         debug!("{avatar}: skill {} has no row", params.skill_id);
         return Ok(());
     };
+
     let cd_ratio = eval(world, ctx, &action.type_name, &params.cd_ratio);
     start_skill_cd(world, avatar, SkillId(params.skill_id), cd_ratio);
 
@@ -54,6 +57,7 @@ pub(super) fn avatar_skill_start(
     if skill.cost_elem_val > NO_ENERGY_COST {
         clear_energy(world, avatar);
     }
+
     if spends_special_energy(world, ctx, action, params, skill.special_energy_cost_start) {
         clear_special_energy(world, avatar);
     }

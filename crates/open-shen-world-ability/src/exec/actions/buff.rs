@@ -39,6 +39,7 @@ pub(super) fn add_server_buff(
     let ActionParams::ServerBuff(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     let buff = BuffId(params.buff_id);
     let duration_ms = (1000.0 * params.time_s) as i32 as u32;
@@ -51,6 +52,7 @@ pub(super) fn add_server_buff(
             return Ok(());
         }
     };
+
     if let Err(error) = added {
         debug!("{target}: server buff {} not added: {error}", buff.0);
     }
@@ -67,6 +69,7 @@ pub(super) fn remove_server_buff(
     let ActionParams::ServerBuff(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     let buff = BuffId(params.buff_id);
     match buff_holder(world, target) {
@@ -84,6 +87,7 @@ pub(super) fn remove_server_buff(
             return Ok(());
         }
     }
+
     if !params.is_team_buff {
         del_avatar_buff(world, target, buff);
         return Ok(());
@@ -92,6 +96,7 @@ pub(super) fn remove_server_buff(
     let Some((player, _)) = owner_of(world, target) else {
         return Ok(());
     };
+
     let held = world
         .get::<TeamBuffs>(player)
         .is_some_and(|team| team.iter().any(|team_buff| team_buff.id == buff));

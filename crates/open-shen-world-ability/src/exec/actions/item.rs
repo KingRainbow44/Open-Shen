@@ -26,6 +26,7 @@ pub(super) fn use_item(
     let ActionParams::UseItem(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if ctx.entity != ctx.target {
         debug!(
             "{}: item {} used on another entity {}",

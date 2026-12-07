@@ -196,6 +196,7 @@ pub(crate) fn attach_ability(world: &mut World, holder: Entity, id: InstancedAbi
     let Some(config) = instance_config(world, holder, id) else {
         return;
     };
+
     let ctx = hook_ctx(holder, holder, id, None);
     for local_id in config.sites.ability_mixins() {
         let slot = MixinSlot {
@@ -212,6 +213,7 @@ pub(crate) fn detach_ability(world: &mut World, holder: Entity, id: InstancedAbi
     let Some(config) = instance_config(world, holder, id) else {
         return;
     };
+
     let ctx = hook_ctx(holder, holder, id, None);
     for local_id in config.sites.ability_mixins() {
         let slot = MixinSlot {
@@ -243,6 +245,7 @@ fn modifier_hooks(world: &mut World, holder: Entity, modifier: &AppliedModifier,
     let Some(config) = modifier_config(world, modifier) else {
         return;
     };
+
     let caster = modifier.parent_entity.unwrap_or(holder);
     let ctx = hook_ctx(
         holder,
@@ -266,17 +269,21 @@ fn run_hook(world: &mut World, config: &ConfigAbility, ctx: &ExecCtx, slot: Mixi
     let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
         return;
     };
+
     if shield::is_shield_source(mixin.kind) {
         shield::count_source(world, ctx.entity, config.hash, hook);
     }
+
     let hooks = world.resource::<Executors>().hooks(mixin.kind);
     let run = match hook {
         Hook::Added => hooks.on_added,
         Hook::Removed => hooks.on_removed,
     };
+
     let Some(run) = run else {
         return;
     };
+
     if let Err(error) = run(world, ctx, mixin, slot) {
         debug!(
             "{}: mixin {} hook failed: {error}",
@@ -398,6 +405,7 @@ pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
         let ids = instance.config.sites.ability_mixins();
         slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
     }
+
     for modifier in world
         .get::<Modifiers>(actor)
         .into_iter()
@@ -410,6 +418,7 @@ pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
         let ids = config.sites.modifier_mixins(modifier.config_index);
         slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
     }
+
     slots.sort_by_key(|slot| slot.source);
 
     slots
@@ -464,6 +473,7 @@ pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRe
     let Some(states) = world.get::<MixinStates>(entity) else {
         return Vec::new();
     };
+
     let mut infos = Vec::new();
     for (slot, kind, state) in states.iter() {
         let Some(recovered) = recover_data(kind, &state) else {

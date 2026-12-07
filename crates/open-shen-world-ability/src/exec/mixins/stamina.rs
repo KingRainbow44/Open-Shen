@@ -23,14 +23,17 @@ pub(super) fn cost_stamina(
     let MixinParams::CostStamina(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         cost_vehicle_stamina(world, ctx, &mixin.type_name, params);
         return Ok(());
     }
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return Ok(());
     };
+
     let max = world
         .get::<StaminaRecovery>(player)
         .map_or(0.0, |recovery| recovery.limit.0 as f32 / 100.0);
@@ -62,10 +65,12 @@ fn cost_vehicle_stamina(
     let Some(vehicles) = world.resource::<StaminaHooks>().vehicles else {
         return;
     };
+
     let Some(max) = (vehicles.max)(world, vehicle) else {
         debug!("{vehicle}: stamina cost of neither an avatar nor a vehicle");
         return;
     };
+
     let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
     let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
 

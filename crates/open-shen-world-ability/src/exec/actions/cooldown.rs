@@ -31,6 +31,7 @@ pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, 
     let Some(row) = data.avatar().skills.get(skill) else {
         return;
     };
+
     if !depot_slots(world, avatar)
         .iter()
         .any(|(id, _)| *id == skill)
@@ -41,6 +42,7 @@ pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, 
         );
         return;
     }
+
     let Some(now) = player_now(world, avatar) else {
         debug!("{avatar}: skill {} started without a player clock", skill.0);
         return;
@@ -75,6 +77,7 @@ pub(super) fn start_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, 
             );
         }
     }
+
     store(world, avatar, skill, cooling);
 }
 
@@ -93,6 +96,7 @@ fn change_skill_cd(world: &mut World, avatar: Entity, skill: SkillId, delta_s: f
             cooling.full_cd_ms.push_front(changed);
         }
     }
+
     store(world, avatar, skill, cooling);
 }
 
@@ -197,6 +201,7 @@ fn store(world: &mut World, avatar: Entity, skill: SkillId, cooling: SkillCooldo
     let Some(mut cooldowns) = world.get_mut::<SkillCooldowns>(avatar) else {
         return;
     };
+
     if cooldowns.0.contains_key(&skill) {
         cooldowns.0.remove(&skill);
     }
@@ -207,6 +212,7 @@ fn depot_slots(world: &World, avatar: Entity) -> Vec<(SkillId, u32)> {
     let Some(info) = world.get::<AvatarSceneInfo>(avatar) else {
         return Vec::new();
     };
+
     let data = &world.resource::<GameData>().0;
     let depot = SkillDepotId(info.0.skill_depot_id);
     let mut slots = data
@@ -253,6 +259,7 @@ pub(super) fn modify_avatar_skill_cd(
     let ActionParams::ModifySkillCd(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.target;
     if world.get::<Avatar>(avatar).is_none() {
         debug!("{avatar}: ModifyAvatarSkillCD on a non-avatar");
@@ -263,6 +270,7 @@ pub(super) fn modify_avatar_skill_cd(
     if params.skill_id != 0 {
         skills = skills_on_same_slot(world, avatar, SkillId(params.skill_id));
     }
+
     for slot in &params.skill_slot {
         skills.extend(skill_by_slot(world, avatar, *slot));
     }
@@ -286,11 +294,13 @@ pub(crate) fn modify_skill_cd_by_modifier_count(
     let MixinParams::ModifySkillCdByModifierCount(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         debug!("{avatar}: ModifySkillCDByModifierCountMixin on a non-avatar");
         return Ok(());
     }
+
     let skill = SkillId(params.skill_id);
     let in_depot = depot_slots(world, avatar)
         .iter()
@@ -318,12 +328,14 @@ pub(super) fn avatar_share_cd_skill_start(
     let ActionParams::ShareCdSkillStart(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let avatar = ctx.target;
     let owner = owner_of(world, avatar).filter(|_| world.get::<Avatar>(avatar).is_some());
     let Some((player, _)) = owner else {
         debug!("{avatar}: AvatarShareCDSkillStart on an entity that is no player's avatar");
         return Ok(());
     };
+
     let skill_id = SkillId(params.skill_id);
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().skills.get(skill_id) else {
@@ -336,6 +348,7 @@ pub(super) fn avatar_share_cd_skill_start(
         debug!("{avatar}: share cd skill {} refused, {error}", skill_id.0);
         return Ok(());
     }
+
     if let Err(error) = update_share_cd(world, player, id, params.share_cd_type) {
         debug!("{avatar}: share cd {} not started, {error}", id.0);
     }
@@ -354,6 +367,7 @@ pub(super) fn clear_share_cd(
     let ActionParams::ClearShareCd(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let owner = top_owner(world, ctx.entity).unwrap_or(ctx.entity);
     let Some((player, _)) = owner_of(world, owner) else {
         debug!("{}: ClearShareCD on an entity with no player", ctx.entity);

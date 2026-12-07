@@ -41,6 +41,7 @@ pub(super) fn attach_ability_state_resistance(
     let ActionParams::StateResistance(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut states = params.resistance_buff_debuffs.clone();
     if let Some(row) = data
@@ -59,6 +60,7 @@ pub(super) fn attach_ability_state_resistance(
         Some(key) => (ctx.entity, ResistanceContext::Modifier(key)),
         None => (ctx.caster, ResistanceContext::Ability(ctx.ability)),
     };
+
     debug!(
         "{}: resists {states:?} at duration ratio {}",
         ctx.target, params.duration_ratio
@@ -105,6 +107,7 @@ pub(crate) fn detach_resistances(world: &mut World, holder: Entity, context: Res
     let Some(mut targets) = world.get_mut::<ResistanceTargets>(holder) else {
         return;
     };
+
     let (detached, kept): (Vec<_>, Vec<_>) = mem::take(&mut targets.0)
         .into_iter()
         .partition(|(attached, _)| *attached == context);

@@ -42,14 +42,17 @@ fn change_var(
     let ActionParams::RegionalPlayVar(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(hooks) = world.get_resource::<RegionalPlayVarHooks>().copied() else {
         note_unimplemented(world, &action.type_name);
         return Ok(());
     };
+
     let Some((player, _)) = owner_of(world, ctx.target) else {
         debug!("{}: {} reaches no player", ctx.target, action.type_name);
         return Ok(());
     };
+
     let Some(var) = RegionalPlayVarType::from_name(&params.var_type) else {
         debug!("regional play var {} has no known type", params.var_type);
         return Ok(());

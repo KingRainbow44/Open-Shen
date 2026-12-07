@@ -86,6 +86,7 @@ fn build(r: &mut Registrar) {
     r.tick(|schedule| {
         schedule.add_systems(modifier::tick_modifiers.in_set(Phase::World));
     });
+
     r.react(|schedule| {
         schedule.add_systems(
             grant::sync_granted_abilities
@@ -112,6 +113,7 @@ fn build(r: &mut Registrar) {
                 .before(ResonanceResend),
         );
     });
+
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
     r.on_notify::<ClientAbilityInitFinishNotify>(init::on_init_finish);

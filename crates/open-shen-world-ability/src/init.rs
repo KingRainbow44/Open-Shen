@@ -36,6 +36,7 @@ pub(crate) fn on_init_finish(
     let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
         return;
     };
+
     let cap = if world.get::<TeamEntity>(entity).is_some() {
         TEAM_INIT_INVOKES
     } else if is_boss(world, entity) {
@@ -43,6 +44,7 @@ pub(crate) fn on_init_finish(
     } else {
         INIT_INVOKES
     };
+
     if msg.invokes.len() > cap {
         warn!(
             "{} init of {entity} has {} invokes, only {cap} handled",
@@ -50,6 +52,7 @@ pub(crate) fn on_init_finish(
             msg.invokes.len()
         );
     }
+
     for entry in msg.invokes.iter().take(cap) {
         let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
             continue;
@@ -58,6 +61,7 @@ pub(crate) fn on_init_finish(
             dispatch(world, &sender, target, entry);
         }
     }
+
     finish_init(world, entity);
 
     let receivers = others(notify_players(world, &sender, Some(entity), true), ctx.uid);
@@ -79,6 +83,7 @@ pub(crate) fn on_init_finish_combine(
             msg.entity_invoke_list.len()
         );
     }
+
     let mut receivers: Vec<Uid> = Vec::new();
     for combined in msg.entity_invoke_list.iter().take(COMBINED_ENTITIES) {
         let Some((sender, entity)) = handled_entity(world, ctx, combined.entity_id) else {
@@ -98,6 +103,7 @@ pub(crate) fn on_init_finish_combine(
             }
         }
     }
+
     if !receivers.is_empty() {
         send(world, Recipient::Players(receivers), msg);
     }
@@ -112,6 +118,7 @@ pub(crate) fn on_ability_change(
     let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
         return;
     };
+
     if world.get::<Avatar>(entity).is_none() && world.get::<TeamEntity>(entity).is_none() {
         debug!(
             "{} sent an ability change for {entity}, neither avatar nor team",
@@ -119,6 +126,7 @@ pub(crate) fn on_ability_change(
         );
         return;
     }
+
     if msg.invokes.len() > CHANGE_INVOKES {
         warn!(
             "{} ability change of {entity} has {} invokes, only {CHANGE_INVOKES} handled",
@@ -142,6 +150,7 @@ pub(crate) fn on_ability_change(
             dispatch(world, &sender, target, entry);
         }
     }
+
     finish_init(world, entity);
 
     let receivers = others(players_in_scene(world, sender.scene), ctx.uid);
@@ -176,6 +185,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         trace!("ability init from {} outside any scene, dropped", ctx.uid);
         return None;
     };
+
     let Some(entity) = resolve(world, sender.scene, entity_id) else {
         debug!(
             "ability init from {} for unknown entity {entity_id}",
@@ -183,6 +193,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     };
+
     if reloading_own(world, &sender, entity) {
         debug!(
             "ability init from {} for its own {entity} while its entry begins, dropped",
@@ -190,6 +201,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     }
+
     if !can_handle(world, &sender, entity) {
         debug!(
             "ability init from {} for {entity} it has no authority over",
@@ -225,6 +237,7 @@ pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
     for key in held_modifiers(world, avatar) {
         remove_modifier(world, avatar, key);
     }
+
     let held: Vec<InstancedAbilityId> = world
         .get::<Abilities>(avatar)
         .map(|abilities| abilities.iter().map(|instance| instance.id).collect())

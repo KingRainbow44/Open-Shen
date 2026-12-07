@@ -42,12 +42,14 @@ pub(super) fn copy_global_value(
     let ActionParams::CopyGlobalValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let switched = world
         .get_resource::<AbilitySwitches>()
         .is_some_and(|switches| switches.use_server_dynamic_value);
     if !switched || !params.dst_key.ends_with(REACTION_DAMAGE_SUFFIX) {
         return Ok(());
     }
+
     if params.src_target != ActionTarget::Applier {
         debug!(
             "{}: reaction damage copy from a non-applier source",
@@ -55,6 +57,7 @@ pub(super) fn copy_global_value(
         );
         return Ok(());
     }
+
     let Some(applier) = modifier_applier(world, ctx) else {
         debug!("{}: reaction damage copy without an applier", ctx.target);
         return Ok(());
@@ -84,6 +87,7 @@ pub(super) fn set_override_map_value(
     let ActionParams::SetOverrideMapValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let kind = &action.type_name;
     let mut value = eval(world, ctx, kind, &params.value);
     if params.use_limit_range {
@@ -106,15 +110,18 @@ pub(super) fn set_global_value_to_override_map(
     let ActionParams::GlobalValueToOverrideMap(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let holder = if params.is_from_owner {
         top_owner(world, ctx.target)
     } else {
         Some(ctx.target)
     };
+
     let Some(holder) = holder else {
         debug!("{}: no top owner to read a global value from", ctx.target);
         return Ok(());
     };
+
     let Some(value) = dynamic_value(world, holder, key_hash(&params.global_value_key)) else {
         return Ok(());
     };
@@ -123,6 +130,7 @@ pub(super) fn set_global_value_to_override_map(
         AbilityFormula::None => value,
         AbilityFormula::DummyThrowSpeed => dummy_throw_speed(value),
     };
+
     set_server_override(world, ctx, &params.override_map_key, value);
 
     Ok(())
@@ -157,6 +165,7 @@ pub(super) fn set_random_override_map_value(
     let ActionParams::RandomOverrideMapValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let roll = match ctx.payload {
         AbilityData::AbilityActionSetRandomOverrideMapValue(payload) => payload.random_value,
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
@@ -165,6 +174,7 @@ pub(super) fn set_random_override_map_value(
         }
         _ => 0.0,
     };
+
     let range = params.value_range_min..=params.value_range_max;
     if !range.contains(&roll) {
         debug!(
@@ -188,11 +198,13 @@ pub(super) fn set_global_value_by_target_distance(
     let ActionParams::TargetDistance(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let position = |entity| {
         world
             .get::<Transform>(entity)
             .map(|transform| transform.pos)
     };
+
     let (Some(source), Some(target)) = (position(ctx.entity), position(ctx.target)) else {
         return Ok(());
     };
@@ -202,6 +214,7 @@ pub(super) fn set_global_value_by_target_distance(
     } else {
         source.distance(target)
     };
+
     set_dynamic_value(world, ctx.entity, key_hash(&params.key), distance);
 
     Ok(())
@@ -216,6 +229,7 @@ pub(super) fn get_team_total_max_energy(
     let ActionParams::TeamMaxEnergy(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some((player, _)) = owner_of(world, ctx.entity) else {
         debug!(
             "{}: team energy asked by an entity no player owns",
@@ -228,6 +242,7 @@ pub(super) fn get_team_total_max_energy(
         TeamType::CurTeam => on_field(world, player),
         TeamType::BigTeam => big_team(world, player),
     };
+
     let total: f32 = avatars
         .into_iter()
         .filter_map(|avatar| world.get::<FightProps>(avatar)?.energy())
@@ -261,6 +276,7 @@ pub(super) fn set_team_fight_property(
     let ActionParams::TeamFightProperty(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let fight_prop = params.fight_property;
     if matches!(fight_prop, FightProp::None | FightProp::Unknown) {
         warn_unknown_prop(&action.type_name);
@@ -278,6 +294,7 @@ pub(super) fn set_team_fight_property(
         TeamPropPick::Max => values.into_iter().reduce(f32::max),
         TeamPropPick::Min => values.into_iter().reduce(f32::min),
     };
+
     let Some(mut value) = picked else {
         return Ok(());
     };
@@ -288,6 +305,7 @@ pub(super) fn set_team_fight_property(
         let min = eval(world, ctx, kind, &params.min_value);
         value = value.max(min).min(max);
     }
+
     set_server_override(world, ctx, &params.override_map_key, value);
 
     Ok(())
@@ -302,6 +320,7 @@ pub(super) fn reset_ability_special(
     let ActionParams::ResetAbilitySpecial(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let special = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability))
@@ -325,6 +344,7 @@ pub(super) fn set_crash_damage(
     let ActionParams::CrashDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let crash = match ctx.payload {
         AbilityData::AbilityActionSetCrashDamage(payload) => payload.clone(),
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
@@ -354,13 +374,16 @@ pub(super) fn get_fight_property(
     let ActionParams::FightProperty(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if matches!(params.fight_prop, FightProp::None | FightProp::Unknown) {
         warn_unknown_prop(&action.type_name);
         return Ok(());
     }
+
     if params.global_value_key.is_empty() {
         return Ok(());
     }
+
     let source = match params.source {
         FightPropSource::Self_ => Some(ctx.entity),
         FightPropSource::Target => Some(ctx.target),
@@ -368,6 +391,7 @@ pub(super) fn get_fight_property(
         FightPropSource::CasterOriginOwner => top_owner(world, ctx.caster),
         FightPropSource::Other => None,
     };
+
     let Some(props) = source.and_then(|source| world.get::<FightProps>(source)) else {
         debug!(
             "{}: no fight prop source for {}",
@@ -395,6 +419,7 @@ pub(super) fn set_global_value_v2(
     let ActionParams::GlobalValueV2(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     // The client's roll never reaches us.
     if params.key.is_empty() || params.random_in_range {
         return Ok(());
@@ -409,11 +434,13 @@ pub(super) fn set_global_value_v2(
         let max = eval(world, ctx, kind, &params.max_value);
         value = value.max(min).min(max);
     }
+
     set_dynamic_value(world, target, key, value);
 
     let Some((scene, entity_id)) = scene_and_id(world, target) else {
         return Ok(());
     };
+
     let notify = ServerUpdateGlobalValueNotify {
         entity_id,
         key_hash: key.0.0,
@@ -421,6 +448,7 @@ pub(super) fn set_global_value_v2(
         value,
         ..ServerUpdateGlobalValueNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 
     Ok(())

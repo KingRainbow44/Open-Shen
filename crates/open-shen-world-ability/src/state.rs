@@ -105,13 +105,16 @@ pub(crate) fn pop_state(world: &mut World, entity: Entity, state: AbilityState) 
     let Some(mut states) = world.get_mut::<AbilityStates>(entity) else {
         return;
     };
+
     let Some(count) = states.0.get_mut(&state) else {
         return;
     };
+
     *count -= 1;
     if *count > 0 {
         return;
     }
+
     states.0.remove(&state);
     set_guard(world, entity, state, false);
     report_pass_time(world, entity, state);
@@ -125,10 +128,12 @@ fn record_source(world: &mut World, holder: Entity, state: AbilityState, apply_e
     let Some(in_scene) = world.get::<InScene>(holder).copied() else {
         return;
     };
+
     let first = match apply_entity_id {
         0 => in_scene.id,
         raw => EntityId::from_raw(raw),
     };
+
     let timed = world
         .get_resource::<StateTimerHooks>()
         .and_then(|hooks| hooks.timed)
@@ -151,6 +156,7 @@ fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
     let Some((uid, start_ms)) = source.and_then(|source| source.start) else {
         return;
     };
+
     let Some(now_ms) = player_ms(world, uid) else {
         return;
     };
@@ -160,6 +166,7 @@ fn report_pass_time(world: &mut World, holder: Entity, state: AbilityState) {
         state,
         pass_time_ms: now_ms.saturating_sub(start_ms),
     };
+
     emit(world, passed);
 }
 
@@ -218,9 +225,11 @@ pub(crate) fn remove_threshold(world: &mut World, entity: Entity, key: ModifierK
     let Some(mut pile) = world.get_mut::<HpThresholdRatios>(entity) else {
         return;
     };
+
     let Some(index) = pile.index_of.remove(&key) else {
         return;
     };
+
     pile.by_index.remove(&index);
     let top = pile.top();
 

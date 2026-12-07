@@ -78,6 +78,7 @@ fn lua_call(
     let ActionParams::Lua(config) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if config.param_num > 3 {
         debug!(
             "{}: lua call {} takes {} params, past 3",
@@ -85,6 +86,7 @@ fn lua_call(
         );
         return Ok(None);
     }
+
     let Some((scene, source_id)) = scene_and_id(world, ctx.entity) else {
         debug!(
             "{}: lua call {} off any scene",
@@ -98,11 +100,13 @@ fn lua_call(
         let values = [&config.param1, &config.param2, &config.param3];
         params = values.map(|value| eval(world, ctx, &action.type_name, value));
     }
+
     let src = if config.is_target {
         ctx.target
     } else {
         ctx.entity
     };
+
     let ability = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability))

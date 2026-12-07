@@ -402,6 +402,7 @@ fn modifier_change(
             value,
         )
     };
+
     let eval = |what: &str, value: &DynamicFloat| eval_from(None, what, value);
     let hp_threshold_ratio = modifier_config
         .hp_threshold_ratio
@@ -458,6 +459,7 @@ fn modifier_change(
         applied_at: world.resource::<WallClock>().now(),
         added_by: Some(sender.uid),
     };
+
     apply_modifier(world, entity, modifier)?;
 
     // Step 3: Record the reaction source and the server buff.
@@ -565,6 +567,7 @@ fn add_new_ability(
     if let Some(id) = id {
         detach_ability(world, entity, id);
     }
+
     let mut holder = world.entity_mut(entity);
     let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
     let id = abilities.insert(id, config, override_name, Origin::Client);
@@ -572,6 +575,7 @@ fn add_new_ability(
     for (key, value) in overrides {
         instance.overrides.set(key, value);
     }
+
     seed_talent_specials(world, entity, &[id]);
     attach_ability(world, entity, id);
 

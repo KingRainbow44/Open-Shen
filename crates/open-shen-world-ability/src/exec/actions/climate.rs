@@ -23,9 +23,11 @@ pub(super) fn add_climate_meter(
     let ActionParams::ClimateMeter(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some((player, _)) = owner_of(world, ctx.target) else {
         return Ok(());
     };
+
     let Some(climate_type) = json_climate_type_code(&params.climate_type) else {
         debug!("climate type {} has no known code", params.climate_type);
         return Ok(());
@@ -59,6 +61,7 @@ pub(super) fn change_enviro_weather(
     let ActionParams::EnviroWeather(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some((scene, area)) = enviro_area(world, ctx, params.area_id) else {
         debug!(
             "{}: no weather area {} to change",
@@ -71,6 +74,7 @@ pub(super) fn change_enviro_weather(
         climate: ClimateType(params.climate_type),
         trans_duration_s: params.trans_duration_s,
     };
+
     if let Err(error) = set_ability_climate(world, scene, area, ability) {
         debug!("{}: weather area {area:?} not changed: {error}", ctx.entity);
     }
@@ -91,6 +95,7 @@ fn enviro_area(world: &World, ctx: &ExecCtx, area_id: u32) -> Option<(SceneId, W
         let area = world.get::<PlayerWeather>(player)?.area;
         return (area != WeatherAreaId::default()).then_some((scene, area));
     }
+
     let pos = world.get::<Transform>(ctx.entity)?.pos;
 
     weather_area_by_position(world, scene, pos).map(|area| (scene, area))

@@ -17,6 +17,7 @@ pub(super) fn revive_stamina(
     let Some(points) = positive_value(world, ctx, action)? else {
         return Ok(());
     };
+
     if let Some((player, delta)) = player_delta(world, ctx.target, points) {
         change_stamina(world, player, delta, StaminaReason::Ability);
     } else {
@@ -33,6 +34,7 @@ fn revive_vehicle_stamina(world: &mut World, target: Entity, points: f32) {
         debug!("{target}: stamina revive of neither an avatar nor a vehicle");
         return;
     };
+
     (vehicles.change)(world, target, points);
 }
 
@@ -45,6 +47,7 @@ pub(super) fn deduct_stamina(
     let Some(points) = positive_value(world, ctx, action)? else {
         return Ok(());
     };
+
     let is_swim = match ctx.payload {
         AbilityData::AbilityActionDeductStamina(payload) => payload.is_swim,
         AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
