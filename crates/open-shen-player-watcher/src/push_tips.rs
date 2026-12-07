@@ -91,7 +91,6 @@ pub(crate) fn on_get_reward(
     req: GetPushTipsRewardReq,
 ) -> GetPushTipsRewardRsp {
     let taken = take_reward(world, ctx.player, &req.push_tips_id_list);
-
     GetPushTipsRewardRsp {
         retcode: taken.err().unwrap_or(Retcode::SUCC).0,
         push_tips_id_list: req.push_tips_id_list,
@@ -106,7 +105,6 @@ pub(crate) fn on_read_finish(
     req: PushTipsReadFinishReq,
 ) -> PushTipsReadFinishRsp {
     let read = read_finish(world, ctx.player, req.push_tips_id);
-
     PushTipsReadFinishRsp {
         retcode: read.err().unwrap_or(Retcode::SUCC).0,
         push_tips_id: req.push_tips_id,
