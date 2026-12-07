@@ -106,7 +106,9 @@ fn get_team(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<FloatOrZero,
     Ok(FloatOrZero(value))
 }
 
-/// Config id 0 is the controller call's gadget; else group 0 is the own one.
+/// Config id 0 is the controller call's gadget.
+///
+/// Else group 0 is the own one.
 fn get_gadget(
     cx: &mut ScriptCx,
     (group_id, config_id, key): (u32, u32, String),
@@ -118,7 +120,9 @@ fn get_gadget(
     Ok(ability_value(cx, gadget, &key))
 }
 
-/// The client reads a `UINT` typed dynamic value; floats only are kept, so it casts.
+/// The client reads a `UINT` typed dynamic value.
+///
+/// Floats only are kept, so it casts.
 fn get_gadget_uint(cx: &mut ScriptCx, args: (u32, u32, String)) -> Result<OrZero, ScriptError> {
     get_gadget(cx, args).map(as_uint)
 }
@@ -174,7 +178,9 @@ fn not_server_key(key: &str) -> ScriptError {
     }
 }
 
-/// Whether the entity can hold ability values; an NPC or a region cannot.
+/// Whether the entity can hold ability values.
+///
+/// An NPC or a region cannot.
 fn is_creature(world: &World, entity: Entity) -> bool {
     matches!(
         world.get::<EntityKind>(entity).map(|kind| kind.0),

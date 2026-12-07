@@ -77,7 +77,9 @@ fn set_team(
     to_teams(cx, &uids, &key, GlobalValueUpdate::Set(value))
 }
 
-/// The team entity of each uid in the scene; a uid that misses is skipped.
+/// The team entity of each uid in the scene.
+///
+/// A uid that misses is skipped.
 fn to_teams(
     cx: &mut ScriptCx,
     uids: &[u32],
@@ -96,7 +98,9 @@ fn to_teams(
     Ok(0)
 }
 
-/// The creature's authority player; none is skipped with a log.
+/// The creature's authority player.
+///
+/// None is skipped with a log.
 fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: GlobalValueUpdate) {
     let holder = cx
         .world
@@ -111,7 +115,9 @@ fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: Gl
     send_global_value_update(cx.world, creature, Recipient::Player(uid), key, update);
 }
 
-/// Refuses keys the ability string table lacks; without that table, only the empty one.
+/// Refuses keys the ability string table lacks.
+///
+/// Without that table, only the empty one.
 fn named_key(key: &str) -> Result<AbilityKey, ScriptError> {
     let hashed = key_hash(key);
     if hashed.0.0 == 0 {

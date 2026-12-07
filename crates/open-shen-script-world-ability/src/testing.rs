@@ -54,7 +54,9 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// Monster 1, gadget 2 and NPC 3; `EVENT_LUA_NOTIFY` runs `action_call`.
+/// Monster 1, gadget 2 and NPC 3.
+///
+/// `EVENT_LUA_NOTIFY` runs `action_call`.
 const GROUP_7: &str = "\
 monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 gadgets = { { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -184,7 +186,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded, its `action_call` running `call`; the owner is in no scene yet.
+    /// Group 7 loaded, its `action_call` running `call`.
+    ///
+    /// The owner is in no scene yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
