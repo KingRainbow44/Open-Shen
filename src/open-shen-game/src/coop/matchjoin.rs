@@ -131,7 +131,7 @@ pub(super) async fn serve_match_join(env: &RuntimeEnv, req: MpMatchJoinReq) -> M
     MpMatchJoinRsp { reason: reason.0, ..MpMatchJoinRsp::default() }
 }
 
-/// Checks the matched guest; a pass lets it in for `enter_ttl`.
+/// Checks the matched guest, and a pass lets it in for `enter_ttl`.
 fn host_answers(world: &mut World, req: &MpMatchJoinReq) -> Reason {
     let (guest, host) = (Uid(req.guest_uid), Uid(req.host_uid));
     if let Err(refusal) = host_refusal(world, req) {

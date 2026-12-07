@@ -108,7 +108,7 @@ struct Slot {
 #[derive(Resource, Debug, Default)]
 struct PreEntered(BTreeMap<Uid, Slot>);
 
-/// Whether a guest is still pre-entered; a timed-out slot no longer counts.
+/// Whether a guest is still pre-entered, and a timed-out slot no longer counts.
 pub(crate) fn has_pre_entered(world: &World) -> bool {
     world
         .get_resource::<PreEntered>()
@@ -149,7 +149,7 @@ pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
     true
 }
 
-/// The slot times out; a guest still here is sent home.
+/// The slot times out, and a guest still here is sent home.
 fn slot_expired(world: &mut World, fired: Fired) {
     let Ok(guest) = u32::try_from(fired.payload).map(Uid) else {
         return;
@@ -451,7 +451,7 @@ fn char_amusement_dest(_: &World, _: Entity, _: Uid) -> Option<Result<TransferDe
     None
 }
 
-/// The host's destination, else its scene; no other dungeon is joined.
+/// The host's destination, else its scene, and no other dungeon is joined.
 fn join_dest(world: &World, host: Entity) -> Option<TransferDest> {
     let entering = world.get::<Entering>(host).copied();
     if let Some(dest) = entering.map(|entering| entering.dest)
@@ -562,7 +562,7 @@ pub(crate) fn arrived_home(world: &mut World, visitor: Uid) {
     }
 }
 
-/// The guest's world enter at its `SceneInitFinishReq`; the others' enter line waits.
+/// The guest's world enter at its `SceneInitFinishReq`, and the others' enter line waits.
 pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

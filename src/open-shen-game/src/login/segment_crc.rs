@@ -188,7 +188,7 @@ fn module_of(path: &Path) -> Option<u32> {
     path.file_stem()?.to_str()?.parse().ok()
 }
 
-/// Sends every tree's root; nothing without trees.
+/// Sends every tree's root, nothing without trees.
 pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
     let Some(trees) = world.get_resource::<SegmentTrees>() else {
         return;
@@ -210,7 +210,7 @@ pub(crate) fn start(world: &mut World, player: Entity, uid: Uid) {
         .send(Recipient::Player(uid), notify);
 }
 
-/// Answers a request with the halves of each mismatch; a mismatch is only logged.
+/// Answers a request with the halves of each mismatch, and a mismatch is only logged.
 pub(crate) fn on_check_segment_crc(world: &mut World, ctx: &HandlerCtx, req: CheckSegmentCRCReq) {
     static CAPPED: AtomicU32 = AtomicU32::new(0);
 
@@ -291,7 +291,7 @@ fn answer(trees: &SegmentTrees, uid: Uid, infos: &[SegmentCRCInfo]) -> Vec<Segme
     asked
 }
 
-/// Logs only; the session stays open.
+/// Logs only, leaving the session open.
 fn report_mismatch(uid: Uid, info: &SegmentCRCInfo) {
     static MISMATCHES: AtomicU32 = AtomicU32::new(0);
 

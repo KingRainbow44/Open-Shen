@@ -244,7 +244,7 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         return;
     }
 
-    // A leave line follows only a world enter; an unentered slot waits for its timer.
+    // A leave line follows only a world enter, and an unentered slot waits for its timer.
     if left_unentered(world, uid) {
         refresh_facts(world);
         rescale_monsters(world);

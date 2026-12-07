@@ -268,7 +268,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     let platform = LoginPlatform(input.req.platform_type);
     let info = LoginInfo { kind: LoginKind::Relogin, is_new: false };
     let now = cx.world.resource::<WallClock>().now();
-    // Restamped on every login; the old `PingClock` would fail the timescale check.
+    // Restamped on every login, as the old `PingClock` would fail the timescale check.
     cx.world
         .entity_mut(player)
         .insert((

@@ -135,7 +135,7 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Checks entry in order; the transfer awaiter has no fact here.
+/// Checks entry in order, and the transfer awaiter has no fact here.
 pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     scenes_enterable(world, player)?;
     let scene = play_scene(world, player);
@@ -240,7 +240,7 @@ fn single_player(world: &World, scene_id: SceneId) -> bool {
     row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
 }
 
-/// Whether the own world is enterable; the mp block (1226) has no fact here.
+/// Whether the own world is enterable, and the mp block (1226) has no fact here.
 fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     let owner = *world.resource::<WorldOwner>();
     let owns = world

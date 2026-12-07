@@ -105,7 +105,7 @@ fn on_apply(
     rsp(Retcode::SUCC)
 }
 
-/// Ends the applying window; a newer apply's window is its own.
+/// Ends the applying window, and a newer apply's window is its own.
 fn applying_ended(world: &mut World, fired: Fired) {
     let still = world
         .get::<Applying>(fired.owner)
@@ -170,7 +170,7 @@ fn current_avatar_alive(world: &World, player: Entity) -> Result<(), WireRetcode
     Ok(())
 }
 
-/// The owner's answer; an agreed apply that no longer fits keeps its entry.
+/// The owner's answer, and an agreed apply that no longer fits keeps its entry.
 fn on_apply_result(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -417,7 +417,7 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     send(cx.world, Recipient::Player(guest), notify);
 }
 
-/// Only a transfer, mp availability and co-op refuse; a guest in a domain keeps its yes.
+/// Only a transfer, mp availability and co-op refuse, and a guest in a domain keeps its yes.
 fn cannot_enter_mp(world: &World, player: Entity) -> bool {
     is_entering(world, player) || mp_mode_available(world, player).is_err() || in_mp_mode(world)
 }

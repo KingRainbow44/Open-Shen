@@ -456,7 +456,7 @@ fn unsaved_request_id(ordinal: u64, payload: &[u8]) -> u64 {
     hash.max(1)
 }
 
-/// Retcodes no resend can fix; not `PLAYER_NOT_EXIST`, the owner here is just unsaved yet.
+/// Retcodes no resend can fix, not `PLAYER_NOT_EXIST`, as the owner here is just unsaved yet.
 fn refuses(retcode: Retcode) -> bool {
     [
         Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,

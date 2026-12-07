@@ -14,7 +14,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::chat::{self, WORLD_CHANNEL};
 
-/// Per-player flood check; runtime only, never saved.
+/// Per-player flood check, runtime only, never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct WorldChatPace(ChatPace);
 
@@ -121,7 +121,7 @@ fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Trimmed, then length-checked; private chat's too-long code maps to the nickname ones.
+/// Trimmed, then length-checked, and private chat's too-long code maps to the nickname ones.
 fn checked_text(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
     if text.is_empty() {

@@ -30,7 +30,7 @@ fn notify_all(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(Sent);
 }
 
-/// The GM `QUEST BLOCK UNLOCK` flag; in memory only, never saved.
+/// The GM `QUEST BLOCK UNLOCK` flag, in memory only, never saved.
 #[derive(Component)]
 pub(crate) struct QuestBlockUnlocked;
 
@@ -45,7 +45,7 @@ pub(crate) fn normal_quest_block(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<QuestBlockUnlocked>();
 }
 
-/// Recomputes the prop; `set_prop` notifies only a flip.
+/// Recomputes the prop, and `set_prop` notifies only a flip.
 fn refresh(world: &mut World, player: Entity) {
     // Before the burst the saved value is stale, and a flip from it would race the login send.
     if world.get::<Sent>(player).is_none() {

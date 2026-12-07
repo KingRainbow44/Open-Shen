@@ -68,7 +68,7 @@ pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result
     guest_is_free(world, guest, InFlight::Refused)
 }
 
-/// The matched recheck; reads neither the blacklist nor the apply timer.
+/// The matched recheck, reading neither the blacklist nor the apply timer.
 pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     targets_another(world, guest, host)?;
     guest_is_free(world, guest, InFlight::Ignored)
@@ -234,7 +234,7 @@ pub(crate) fn host_judges(
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
         MpSettingType::ENTER_FREELY if full => Judgement::Refuse(Reason::ALLOW_ENTER_PLAYER_FULL),
         MpSettingType::ENTER_FREELY => Judgement::Accept,
-        // A `NO_ENTER` host is asked too; only `ENTER_FREELY` skips the prompt.
+        // A `NO_ENTER` host is asked too, and only `ENTER_FREELY` skips the prompt.
         _ => Judgement::AskHost,
     }
 }

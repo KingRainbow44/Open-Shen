@@ -14,7 +14,7 @@ use crate::runtime::throttle;
 
 /// How far the tick pivot may trail our clock before it is moved up.
 const TICK_MAX_DELAY_SECS: f64 = 30.0;
-/// Largest client timescale a ping may report; at or above it the check fails.
+/// Largest client timescale a ping may report, the check failing at or above it.
 pub const TIMESCALE_LIMIT: f32 = 2.0;
 
 /// `[game.login_save] ping_checks` and `ping_timescale_limit`; absent is off.
@@ -62,7 +62,7 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
     }
 }
 
-/// Runs on every ping; only a moved pivot is written back.
+/// Runs on every ping, writing back only a moved pivot.
 fn track_tick_time(
     world: &mut World,
     player: Entity,
@@ -80,7 +80,7 @@ fn track_tick_time(
     ok
 }
 
-/// Logs and counts only; the session stays open.
+/// Logs and counts only, leaving the session open.
 fn report_tick_time_failure(ctx: &HandlerCtx, total_tick_time: f64) {
     static FAILURES: AtomicU32 = AtomicU32::new(0);
     counter!("open_shen_game_ping_check_failures_total", "check" => "tick_time").increment(1);
@@ -119,7 +119,7 @@ fn tick_time_ok(pivot: &mut TickPivot, total_tick_time: f64, now: UnixMillis) ->
     ok
 }
 
-/// Logs and counts only; the session stays open.
+/// Logs and counts only, leaving the session open.
 fn check_timescale(
     world: &mut World,
     ctx: &HandlerCtx,

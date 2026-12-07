@@ -91,7 +91,7 @@ fn social_call(world: &mut World, call: SocialCall) {
     );
 }
 
-/// An activity assist's briefs; anyone not a friend is left out.
+/// An activity assist's briefs, and anyone not a friend is left out.
 #[cfg(feature = "feature-activity")]
 fn fetch_friend_briefs(world: &mut World, fetch: FetchFriendBriefs) {
     let (uid, player) = (fetch.ctx.uid, fetch.ctx.player);

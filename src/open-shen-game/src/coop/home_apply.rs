@@ -61,7 +61,7 @@ impl HomeApplies {
             .insert(applicant, OwnerPending { reply_game, since: now });
     }
 
-    /// Removes the apply either way; `None` when it ran out.
+    /// Removes the apply either way, `None` when it ran out.
     fn take(&mut self, applicant: Uid, now: UnixMillis) -> Option<ServerId> {
         let pending = self.0.remove(&applicant)?;
         pending.answerable(now).then_some(pending.reply_game)
@@ -167,7 +167,7 @@ enum OwnerVerdict {
     Refuse(Reason),
 }
 
-/// What the owner's side checks on an apply; no PS or audit checks here.
+/// What the owner's side checks on an apply, and no PS or audit checks here.
 #[derive(Clone, Copy, Debug)]
 struct OwnerState {
     home_open: bool,

@@ -590,7 +590,7 @@ fn conclude(cx: &mut WorldCx<'_>, uid: Uid, owner: Uid, verdict: Result<Entry, R
     }
 }
 
-/// Takes only the pending try's verdict, rechecked; `None` drops it.
+/// Takes only the pending try's verdict, rechecked, and `None` drops it.
 fn settle(
     world: &mut World,
     player: Entity,

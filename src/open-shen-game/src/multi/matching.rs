@@ -62,7 +62,7 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
     on_team_started(world, event.host);
 }
 
-/// A card game start runs `check_can_match` first; its seat rides as the unit's deck.
+/// A card game start runs `check_can_match` first, and its seat rides as the unit's deck.
 fn start_match(world: &mut World, intent: StartMatch) {
     let StartMatch { uid, target, mut players, params } = intent;
     let gcg = match target {
@@ -357,7 +357,7 @@ async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
     }
 }
 
-/// The match event first; then a card game refusal punishes and a formed team's duel takes the player.
+/// Applies the match event, then settles the card game side: a refusal or a formed duel.
 #[cfg(feature = "feature-gcg")]
 fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<CreateGcgDuelRsp>) {
     let refused = refused_card_game(world, uid, &event);

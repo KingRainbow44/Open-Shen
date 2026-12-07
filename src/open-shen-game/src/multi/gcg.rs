@@ -290,7 +290,7 @@ fn back_to_duel(world: &mut World, intent: BackToDuel) {
     );
 }
 
-/// Always answered; a lingering finished room says `SUCC`, so check the duel.
+/// Always answered, and a lingering finished room says `SUCC`, so check the duel.
 fn back_replied(world: &mut World, intent: BackToDuel, reply: Result<i32, String>) {
     let BackToDuel { ctx, duel_id, verify_code } = intent;
     let uid = ctx.uid;

@@ -126,7 +126,7 @@ impl Default for WorldSection {
     }
 }
 
-/// World-dungeon's switches; each one on makes the dungeon rules stricter.
+/// World-dungeon's switches, and each one on makes the dungeon rules stricter.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DungeonSection {
@@ -134,7 +134,7 @@ pub struct DungeonSection {
     pub forbid_restart: bool,
 }
 
-/// Player-quest's switch; on makes the quest rules stricter.
+/// Player-quest's switch, and on makes the quest rules stricter.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuestSection {
@@ -148,7 +148,7 @@ pub struct SpeedCheckSection {
     pub kick: bool,
 }
 
-/// How many pieces a drop splits into at most; the default 30 is inferred.
+/// How many pieces a drop splits into at most, and the default 30 is inferred.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DropSection {
@@ -178,7 +178,7 @@ impl Default for GatherSection {
     }
 }
 
-/// The interact log throttle; the defaults are guesses.
+/// The interact log throttle, and the defaults are guesses.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InteractLogSection {
@@ -216,7 +216,7 @@ impl Default for CombatSection {
     }
 }
 
-/// A modifier id above `max_instanced_modifier_id` is an error; 4294967295 lifts the bound.
+/// A modifier id above `max_instanced_modifier_id` is an error, and 4294967295 lifts the bound.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbilitySection {
@@ -303,7 +303,7 @@ pub struct AuditSection {
     pub nickname_monthly_limit: u32,
     pub signature_monthly_limit: u32,
     pub auto_pass_hours: u32,
-    /// The item rename callout's `queue_key`; empty by default.
+    /// The item rename callout's `queue_key`, empty by default.
     pub rename_queue_key: String,
 }
 
@@ -334,7 +334,7 @@ impl Default for DailySection {
     }
 }
 
-/// The segment CRC check reads its trees from `dir`; unset is off.
+/// The segment CRC check reads its trees from `dir`, and unset is off.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SegmentCrcSection {
@@ -351,7 +351,7 @@ pub struct DebugSection {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PlayerSection {
-    /// On: a relog keeps only `needStore` skills' cooldowns; off, every one comes back.
+    /// On keeps only `needStore` skills' cooldowns across a relog, off brings every one back.
     pub official_cooldown_restore: bool,
     pub bag: BagSection,
     pub teams: TeamsSection,
@@ -485,7 +485,7 @@ pub struct HomeSection {
     pub limited_shop_pools: Vec<LimitedShopPool>,
     /// Index is trust level - 1.
     pub furniture_make_slots_fallback: Option<Vec<u32>>,
-    /// Leaving a room lands at the main house, not the exterior's born point; on by default.
+    /// Leaving a room lands at the main house, not the exterior's born point, on by default.
     pub leave_room_at_main_house: bool,
 }
 
@@ -552,7 +552,7 @@ pub struct CoopSection {
     /// Past the 7.2 client's 10 s apply prompt, so the host client's own decline lands first.
     pub apply_ttl_ms: u64,
     pub enter_ttl_ms: u64,
-    /// Refuses a run-out home apply, else the visitor stays on "Pending Approval"; on by default.
+    /// Refuses a run-out home apply, else the visitor stays on "Pending Approval", on by default.
     pub refuse_home_apply_run_out: bool,
     /// Refuses an apply the 7.2 client would drop after the agree, for a `banType` step.
     pub refuse_quest_banned_apply: bool,
@@ -683,7 +683,7 @@ pub struct LoginSaveConfig {
     pub retry_base_ms: u64,
     pub retry_cap_ms: u64,
     pub save_drain_timeout_ms: u64,
-    /// Ping anti-cheat checks; they only log and count.
+    /// Ping anti-cheat checks, which only log and count.
     pub ping_checks: bool,
     /// The largest client timescale a ping may report.
     pub ping_timescale_limit: f32,
