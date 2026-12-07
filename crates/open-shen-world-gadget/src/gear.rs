@@ -21,7 +21,9 @@ pub struct Gear {
     pub stop_last_time: u32,
 }
 
-/// The one-second timer; the script crate runs the controller's `OnTimer` from it.
+/// The one-second timer.
+///
+/// The script crate runs the controller's `OnTimer` from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GearTicked {
     pub gadget: Entity,

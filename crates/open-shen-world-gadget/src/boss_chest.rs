@@ -32,7 +32,9 @@ const DEFAULT_LIFE_S: u32 = 604_800;
 /// A stored death no older than this many scene seconds is taken.
 const DEATH_WINDOW_S: u32 = 300;
 
-/// On a script boss chest; `dead_time` 0 until its boss died.
+/// On a script boss chest.
+///
+/// `dead_time` 0 until its boss died.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BossChest {
     pub qualify: BTreeSet<Uid>,
@@ -633,7 +635,9 @@ mod tests {
         assert_eq!(held.dead_level, level);
     }
 
-    /// Kills the boss and unloads its group; the settle loads it again around the player.
+    /// Kills the boss and unloads its group.
+    ///
+    /// The settle loads it again around the player.
     fn killed_and_unloaded(harness: &mut Harness, group: Entity) -> Entity {
         let boss = harness.monster(group, BOSS.0).unwrap();
         let scene = harness.world.get::<InScene>(boss).unwrap().scene;

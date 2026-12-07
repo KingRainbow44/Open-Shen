@@ -177,7 +177,9 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     Ok(filter(world, pool, uid, Filter::Cast))
 }
 
-/// `target` else the first fish; also mid-cast, as 7.2 bites only then.
+/// `target` else the first fish.
+///
+/// Also mid-cast, as 7.2 bites only then.
 pub fn cast_by_gm(
     world: &mut World,
     player: Entity,
@@ -231,7 +233,9 @@ pub fn cast_by_gm(
     Ok(fish.id)
 }
 
-/// Checks before the bait cost, which the seam pays; returns the bait to pay.
+/// Checks before the bait cost, which the seam pays.
+///
+/// Returns the bait to pay.
 pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -467,7 +471,9 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     }
 }
 
-/// Only the angler's own client gadgets; the ids are the client's.
+/// Only the angler's own client gadgets.
+///
+/// The ids are the client's.
 fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) -> Vec<Entity> {
     ids.into_iter()
         .flatten()

@@ -24,7 +24,9 @@ use crate::gadget::{GadgetSpawn, Interactable, MISS, spawn_gadget};
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct SnezhnayaTrain {
     pub state: SnezhnayaTrainState,
-    /// The player whose call brought it; None for a station train.
+    /// The player whose call brought it.
+    ///
+    /// None for a station train.
     pub caller: Option<Uid>,
 }
 
@@ -115,7 +117,9 @@ fn checked_call(
     Ok((presence, state))
 }
 
-/// One route line per curve of the scene's tracks; 0 where no train runs, as in a domain.
+/// One route line per curve of the scene's tracks.
+///
+/// 0 where no train runs, as in a domain.
 fn line_cap(world: &World, scene_id: SceneId) -> usize {
     let data = &world.resource::<GameData>().0;
     data.gadget()
@@ -215,7 +219,9 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     }
 }
 
-/// The call's place on its curve, else the caller's avatar; a scene route of the id is no curve.
+/// The call's place on its curve, else the caller's avatar.
+///
+/// A scene route of the id is no curve.
 fn call_place(
     world: &World,
     player: Entity,

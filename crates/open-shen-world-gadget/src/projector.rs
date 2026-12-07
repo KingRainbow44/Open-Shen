@@ -14,13 +14,17 @@ use crate::gadget::Gadget;
 use crate::interact::is_guest;
 use crate::state::{gadget_state, set_state};
 
-/// `[game.world] strict_projector_owner`; off by default, a guest's request is only logged.
+/// `[game.world] strict_projector_owner`.
+///
+/// Off by default, a guest's request is only logged.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProjectorRules {
     pub owner_only: bool,
 }
 
-/// On the group entity; only op 1 sets it.
+/// On the group entity.
+///
+/// Only op 1 sets it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupProjector(pub EntityId);
 

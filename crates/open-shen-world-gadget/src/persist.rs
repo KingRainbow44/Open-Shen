@@ -147,7 +147,9 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !records.oneoff_dead.contains_key(&key)
 }
 
-/// A save from before field 104 lost the reward; the group's trigger remakes it.
+/// A save from before field 104 lost the reward.
+///
+/// The group's trigger remakes it.
 fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -> bool {
     let unrewarded = world
         .get::<SavedGadgets>(group)
@@ -294,7 +296,9 @@ fn monsters_changed(cx: &DirtyCx) -> bool {
     changed_on_entities::<DroppedHpPercent>(cx, &members)
 }
 
-/// Keeps each live non-pool monster; one at 100 restores the default.
+/// Keeps each live non-pool monster.
+///
+/// One at 100 restores the default.
 fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let world = cx.world();
     let mut bin = GroupMonstersCompBin::default();

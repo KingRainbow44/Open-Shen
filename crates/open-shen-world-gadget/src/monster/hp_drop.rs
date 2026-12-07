@@ -24,24 +24,32 @@ const FULL: f32 = 100.0;
 /// `SPECIFIC_MONSTER_HP_CHANGE` fires when `percent / BAND` changes.
 const BAND: u32 = 10;
 
-/// The lowest percent dropped so far; absent means 100.
+/// The lowest percent dropped so far.
+///
+/// Absent means 100.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct DroppedHpPercent(pub f32);
 
 /// One HP drop, rolled once for each owner by the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterHpDropped {
-    /// `owner` is the first of `owners`; the route lands a copy for each.
+    /// `owner` is the first of `owners`.
+    ///
+    /// The route lands a copy for each.
     pub origin: DropOrigin,
     pub monster_id: MonsterId,
     pub drop: DropId,
-    /// The engaged players, else the world owner; with the script's ban, the world owner only.
+    /// The engaged players, else the world owner.
+    ///
+    /// With the script's ban, the world owner only.
     pub owners: Vec<Uid>,
 }
 
 impl Event for MonsterHpDropped {}
 
-/// World-combat's `HpRatioChanged`; a script kill raised its killing change's event at the kill.
+/// World-combat's `HpRatioChanged`.
+///
+/// A script kill raised its killing change's event at the kill.
 pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged) {
     let killed = changed.cur_hp <= 0.0;
     if killed && world.get::<ScriptDeath>(changed.entity).is_some() {

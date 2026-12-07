@@ -38,7 +38,9 @@ pub fn wave_layout(
     Some(picked.into_iter().map(place).collect())
 }
 
-/// Cells per axis, each `bounding / size` truncated; `None` for a size or axis that is refused.
+/// Cells per axis, each `bounding / size` truncated.
+///
+/// `None` for a size or axis that is refused.
 fn grid(bounding: Vec3, size: Vec3) -> Option<[u32; 3]> {
     let axes = [
         (bounding.x, size.x),
@@ -76,7 +78,9 @@ fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u
     picked
 }
 
-/// The cell centre; y divides by the z count in float.
+/// The cell centre.
+///
+/// Y divides by the z count in float.
 fn cell_pos(
     cell: u32,
     grid: [u32; 3],

@@ -136,7 +136,9 @@ fn spawn(world: &mut World, wanted: Wanted) {
 /// A creature's level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// For every weapon; props first, so ability modifiers act on them.
+/// For every weapon.
+///
+/// Props first, so ability modifiers act on them.
 pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
     init_weapon_props(world, weapon, gadget_id, owner);
     init_gadget_abilities(world, weapon, gadget_id);
@@ -226,7 +228,9 @@ mod tests {
         pack
     }
 
-    /// Mirrors `reserve_weapon_ids`; the harness's own weapon id shares the avatar's index.
+    /// Mirrors `reserve_weapon_ids`.
+    ///
+    /// The harness's own weapon id shares the avatar's index.
     fn reserve_weapon_id(world: &mut World, scene: Entity) -> EntityId {
         let mut alloc = world.get::<EntityIdAlloc>(scene).unwrap().clone();
         let id = alloc

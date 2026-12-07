@@ -137,7 +137,9 @@ fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// At most once a second; hooked fish stay.
+/// At most once a second.
+///
+/// Hooked fish stay.
 pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
         return;

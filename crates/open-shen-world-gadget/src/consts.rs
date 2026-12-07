@@ -62,7 +62,9 @@ macro_rules! gadget_types {
                 }
             }
 
-            /// `SceneGadgetInfo.gadget_type`; 0 for a name neither enum has.
+            /// `SceneGadgetInfo.gadget_type`.
+            ///
+            /// 0 for a name neither enum has.
             pub const fn code(self) -> u32 {
                 match self {
                     $(Self::$variant => $code,)*
@@ -179,7 +181,9 @@ pub const GADGET_BORN_TYPE: ConstTable = ConstTable {
     members: &[("NONE", 0), ("GROUND", 6)],
 };
 
-/// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
+/// This crate's tables.
+///
+/// World-group's `SANDBOX_TABLES` bring the rest.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     GADGET_STATE,
     GADGET_BORN_TYPE,

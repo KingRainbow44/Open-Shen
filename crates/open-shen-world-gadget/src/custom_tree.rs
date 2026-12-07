@@ -60,7 +60,9 @@ impl Node {
     }
 }
 
-/// `None` where the tree is refused; `max_parts` is `CUSTOM_GADGET_PARTS_MAX_NUM`.
+/// `None` where the tree is refused.
+///
+/// `max_parts` is `CUSTOM_GADGET_PARTS_MAX_NUM`.
 pub fn check_tree(
     home: &HomeTables,
     gadgets: &GadgetTables,
@@ -122,7 +124,9 @@ fn build(root: GadgetId, nodes: &[TreeNode]) -> Option<Vec<Node>> {
     Some(tree)
 }
 
-/// A filled slot; `Some(true)` when the part has slots too.
+/// A filled slot.
+///
+/// `Some(true)` when the part has slots too.
 fn fill_slot(
     home: &HomeTables,
     gadgets: &GadgetTables,

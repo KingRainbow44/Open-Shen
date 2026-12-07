@@ -31,13 +31,19 @@ use crate::monster::{
     BanExcelDrop, ClimateArea, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
 };
 
-/// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
+/// The kill event quests (`KillMonster`) and the watcher read.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterDied {
     pub scene: Entity,
-    /// Gone from the scene by `ANY_MONSTER_DIE`; drops name it as their source.
+    /// Gone from the scene by `ANY_MONSTER_DIE`.
+    ///
+    /// Drops name it as their source.
     pub entity_id: EntityId,
-    /// Where it stood, or its born position after an abyss death; the drops land here.
+    /// Where it stood, or its born position after an abyss death.
+    ///
+    /// The drops land here.
     pub pos: Vec3,
     pub rot: Vec3,
     /// 0 outside a room scene, as `room_of`.
@@ -52,12 +58,16 @@ pub struct MonsterDied {
     pub script_drop_owners: Vec<Uid>,
     /// Who rolls `kill_drop`, as `script_drop_owners`.
     pub kill_drop_owners: Vec<Uid>,
-    /// Who rolls the scene owner's activity drops, as `script_drop_owners`; none on a ban drop.
+    /// Who rolls the scene owner's activity drops, as `script_drop_owners`.
+    ///
+    /// None on a ban drop.
     pub activity_drop_owners: Vec<Uid>,
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
-    /// The script's `drop_tag`, a poly drop type's picked at death; read only without `drop`.
+    /// The script's `drop_tag`, a poly drop type's picked at death.
+    ///
+    /// Read only without `drop`.
     pub drop_tag: Option<String>,
     /// The item limit type `drop` or `drop_tag` counts under, `Monster::drop_limit`.
     pub drop_limit: ItemLimitType,
@@ -72,7 +82,9 @@ pub struct MonsterDied {
 
 impl Event for MonsterDied {}
 
-/// Raised for each of `uids`; never for a `Disappear`.
+/// Raised for each of `uids`.
+///
+/// Never for a `Disappear`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BossKilledByHate {
     pub monster_id: MonsterId,
@@ -167,7 +179,9 @@ pub(crate) fn on_monster_dying(world: &mut World, dying: &MonsterDying) {
     leave(world, dying.monster, from);
 }
 
-/// A death whose queued `MonsterDying` a signal queue clear dropped; the hit element is lost.
+/// A death whose queued `MonsterDying` a signal queue clear dropped.
+///
+/// The hit element is lost.
 pub(crate) fn finish_dying(world: &mut World, monster: Entity) {
     let dying = MonsterDying { monster, hit_element: None };
     on_monster_dying(world, &dying);

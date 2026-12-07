@@ -119,7 +119,9 @@ pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// 7.2's Thunder Sakura seed, on chain `SAKURA_CHAIN`.
 pub(crate) const THUNDER_SEED: GadgetId = GadgetId(70330064);
 pub(crate) const SAKURA_CHAIN: u32 = 100002;
-/// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
+/// Typed `ViewPoint`, 7.2's only viewpoint gadget.
+///
+/// Its config gives it 20 HP.
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `EchoShell`, 7.2's dream conch.
 pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
@@ -164,7 +166,9 @@ pub(crate) const CRATE: GadgetId = GadgetId(70220013);
 pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
 pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
-/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
+/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein.
+///
+/// Gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 /// 7.2's highest monster curve level, where a group monster's level is capped.
@@ -176,11 +180,13 @@ pub(crate) const SHED_PART: u32 = 10092;
 pub(crate) const PLAIN_PART: u32 = 10111;
 pub(crate) const DECO_PART: u32 = 374702;
 const SHED: GadgetId = GadgetId(70800254);
-/// Attaches to `equip01`, by its config's `equipment.attachTo`; its config gives it 10 HP.
+/// Attaches to `equip01`, by its config's `equipment.attachTo`.
+///
+/// Its config gives it 10 HP.
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Attaches to `equip03`, like 7.2's Cryo Hilichurl spear.
 pub(crate) const MONSTER_SPEAR: GadgetId = GadgetId(42101019);
-/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`, no rain.
+/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one wing, no rain.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
 /// Typed `EnvAnimal` without a gather row.
@@ -192,7 +198,9 @@ pub(crate) const FIREFLY: GadgetId = GadgetId(70590008);
 pub(crate) const DEFAULT_DROP: GadgetId = GadgetId(70600065);
 pub(crate) const MORA: ItemId = ItemId(202);
 pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
-/// `isSplitDrop`; its drop gadget is a `GatherObject` that a gather row also names.
+/// `isSplitDrop`.
+///
+/// Its drop gadget is a `GatherObject` that a gather row also names.
 pub(crate) const ORE: ItemId = ItemId(101003);
 pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
 /// `autoEnterBag`, like the Anemo Sigil.
@@ -218,7 +226,9 @@ pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
 /// A material whose `gadgetId` the gadget excel lacks.
 pub(crate) const LOST: ItemId = ItemId(104013);
 
-/// Excel affix 9009, `VISION_LEVEL_REMOTE` and an AI config; the other monsters have none.
+/// Excel affix 9009, `VISION_LEVEL_REMOTE` and an AI config.
+///
+/// The other monsters have none.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 /// An AI config with friendliness 1, as 7.2's wild boar.
 pub(crate) const FRIENDLY: MonsterId = MonsterId(28020301);
@@ -233,7 +243,9 @@ pub(crate) const LIZARD: MonsterId = MonsterId(28010201);
 pub(crate) const LIZARD_TAIL: ItemId = ItemId(100083);
 /// `MONSTER_ENV_ANIMAL` without a gather row.
 pub(crate) const ROWLESS_ANIMAL: MonsterId = MonsterId(28010202);
-/// Curves at level 1 give 100 HP and 10 attack; mp row 1 adds 50 and 10 percent for two players.
+/// Curves at level 1 give 100 HP and 10 attack.
+///
+/// Mp row 1 adds 50 and 10 percent for two players.
 pub(crate) const MP_HILI: MonsterId = MonsterId(21020101);
 pub(crate) const NPC: NpcId = NpcId(1);
 /// A `BlossomChestExcelConfigData` row costing 20 original resin, refresh type 1.
@@ -715,7 +727,9 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
     }
 }
 
-/// The booth's slots and parts; `Deco2` has no start part.
+/// The booth's slots and parts.
+///
+/// `Deco2` has no start part.
 fn custom_home_tables() -> HomeTables {
     let slot = |slot_id, init_parts_id, optional: &[u32]| CustomSlotRow {
         slot_id,
@@ -1258,7 +1272,9 @@ fn tagged_config(tags: &[&str]) -> ConfigEntity {
     ConfigEntity { entity_tags, ..ConfigEntity::default() }
 }
 
-/// The pack every harness world loads; drop tests read it directly too.
+/// The pack every harness world loads.
+///
+/// Drop tests read it directly too.
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(monster_configs());

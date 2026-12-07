@@ -10,7 +10,9 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::monster::alert::MonsterAlert;
 
-/// The owners of the alert set and the players it killed last, while in its scene; never damage.
+/// The owners of the alert set and the players it killed last, while in its scene.
+///
+/// Never damage.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
     let alerted = world
         .get::<MonsterAlert>(monster)

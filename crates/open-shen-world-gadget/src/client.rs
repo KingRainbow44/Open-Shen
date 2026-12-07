@@ -217,7 +217,9 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Forwarded even when gone; only its creator despawns it.
+/// Forwarded even when gone.
+///
+/// Only its creator despawns it.
 pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
@@ -294,7 +296,9 @@ fn removable_by_client(world: &World, entity: Entity) -> bool {
         .is_some_and(|row| data.gadget().configs.can_remove_by_client(&row.json_name))
 }
 
-/// The destroy-on-leave and destroy-on-disconnect lists; a disconnect leaves the scene too.
+/// The destroy-on-leave and destroy-on-disconnect lists.
+///
+/// A disconnect leaves the scene too.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let created = client_gadgets(world, |_, client| client.creator == left.uid);
     despawn_entities(world, &created, MISS);
@@ -451,14 +455,18 @@ fn init_props(
     init_gadget_props(world, gadget, row, level, prop_owner.or(owner));
 }
 
-/// The sender's version mark; the common one when the gate named no version this manifest has.
+/// The sender's version mark.
+///
+/// The common one when the gate named no version this manifest has.
 fn sender_mark(version: Option<&ProtocolVersion>) -> u32 {
     version
         .and_then(|version| client_entity_mark(&version.0))
         .unwrap_or(ENTITY_CLIENT_MARK)
 }
 
-/// An id whose peer is 0 is refused; while no mark is recovered (0) any id passes.
+/// An id whose peer is 0 is refused.
+///
+/// While no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
@@ -497,7 +505,9 @@ fn is_finite(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 
-/// Over the sender's scene; `ONLY_SERVER` reaches nobody.
+/// Over the sender's scene.
+///
+/// `ONLY_SERVER` reaches nobody.
 fn forward<M: Command>(world: &mut World, sender: Uid, forward: ForwardType, msg: M) {
     let receivers = recipients(world, sender, None, forward, &[]);
     if !receivers.is_empty() {
@@ -619,7 +629,9 @@ mod tests {
             avatar
         }
 
-        /// `entity_id`'s arrow from a sender on `version`; the spawned gadget, if any.
+        /// `entity_id`'s arrow from a sender on `version`.
+        ///
+        /// The spawned gadget, if any.
         fn sent_by(&mut self, version: &str, entity_id: u32) -> Option<Entity> {
             let owner = self.harness.player(OWNER);
             let version = ProtocolVersion(version.to_owned());

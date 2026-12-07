@@ -57,7 +57,9 @@ impl Default for InteractDistance {
     }
 }
 
-/// `[game.world.interact_log]`, the log-only branch's throttle; the values are not in 3.4.
+/// `[game.world.interact_log]`, the log-only branch's throttle.
+///
+/// The values are not in 3.4.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct InteractLogLimit {
     pub interval: Duration,
@@ -173,7 +175,9 @@ pub(crate) fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
         .map(|(_, transform)| transform.pos)
 }
 
-/// Current avatar to `gadget`; `None` without a current avatar.
+/// Current avatar to `gadget`.
+///
+/// `None` without a current avatar.
 pub(crate) fn distance_to(world: &World, player: Entity, gadget: Entity) -> Option<f32> {
     let avatar = avatar_pos(world, player)?;
     let pos = world.get::<Transform>(gadget)?.pos;
@@ -193,7 +197,9 @@ pub(crate) fn visible(world: &World, player: Entity, id: EntityId) -> Option<Ent
         .then_some(gadget)
 }
 
-/// Beyond `reject_m` is `DISTANCE_LONG`; the log-only branch is `record_distance`'s.
+/// Beyond `reject_m` is `DISTANCE_LONG`.
+///
+/// The log-only branch is `record_distance`'s.
 pub(crate) fn within_reach(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcode> {
     let reject_m = world.resource::<InteractDistance>().reject_m;
     let distance_m = distance_to(world, player, gadget).ok_or(Retcode::FAIL)?;

@@ -83,7 +83,9 @@ impl Default for GatherConfig {
     }
 }
 
-/// The `Gather` world event; ids are 0 for a gadget outside any group.
+/// The `Gather` world event.
+///
+/// Ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gathered {
     pub uid: Uid,
@@ -389,7 +391,9 @@ const fn save_type_slot(save_type: GatherSaveType) -> Option<usize> {
     }
 }
 
-/// The policy for a save type; none without a save type.
+/// The policy for a save type.
+///
+/// None without a save type.
 fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&RefreshPolicyRow> {
     let slot = save_type_slot(save_type)?;
     let id = pack.item().const_values.u32_at(SAVE_TYPE_REFRESH, slot)?;
@@ -438,7 +442,9 @@ fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) 
         .is_some_and(|point_type| pack.gadget().gathers.get(point_type).is_some())
 }
 
-/// Drops the records of due points; the ones a one-off record keeps dead are not returned.
+/// Drops the records of due points.
+///
+/// The ones a one-off record keeps dead are not returned.
 fn clear_due(
     records: &mut GroupRecords,
     is_due: impl Fn(ConfigId, UnixMillis) -> bool,
@@ -463,7 +469,9 @@ fn clear_due(
     respawn
 }
 
-/// Picked points keep the time they had left to respawn; an unloaded group keeps its stamps.
+/// Picked points keep the time they had left to respawn.
+///
+/// An unloaded group keeps its stamps.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let mut groups = world.query::<&mut GroupRecords>();
     for mut records in groups.iter_mut(world) {

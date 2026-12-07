@@ -98,7 +98,9 @@ pub(crate) fn generate_elem_ball(
     Ok(())
 }
 
-/// Balls worth `energy` of the material's first item use; None when it gives no energy per ball.
+/// Balls worth `energy` of the material's first item use.
+///
+/// None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
     let item_use = row.item_use.first()?;
     // 7.x only: 3.4 has no phlogiston op and refuses it.
@@ -370,7 +372,9 @@ mod tests {
     const TRAVELER: AvatarId = AvatarId(10_000_007);
     const ANEMO_PARTICLE: ItemId = ItemId(2021);
 
-    /// The harness over the real pack's tables; None while `OPEN_SHEN_TEST_PACK` is unset.
+    /// The harness over the real pack's tables.
+    ///
+    /// None while `OPEN_SHEN_TEST_PACK` is unset.
     fn real_harness() -> Option<Harness> {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");

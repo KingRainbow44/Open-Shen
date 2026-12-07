@@ -21,7 +21,9 @@ use crate::gadget::{
 use crate::persist::forget_parts;
 use crate::platform::Platform;
 
-/// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
+/// Quest content `GADGET_STATE_CHANGE`.
+///
+/// Ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateChanged {
     pub gadget: Entity,
@@ -77,7 +79,9 @@ pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<StateBeginTime>(gadget).map(|begin| begin.0)
 }
 
-/// Whether the start time updates; a change restarts the clock either way.
+/// Whether the start time updates.
+///
+/// A change restarts the clock either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SameState {
     KeepsClock,
@@ -201,7 +205,9 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// A suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
+/// A suite refresh revert: script state, parts dropped, opened chests kept.
+///
+/// False rebuilds.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
     if !comps_accept_revert(world, gadget, script) {
         return false;
@@ -263,7 +269,9 @@ fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> 
     }
 }
 
-/// The rest of the type switch; any other type gets no comp of its own.
+/// The rest of the type switch.
+///
+/// Any other type gets no comp of its own.
 fn has_type_comp(kind: GadgetType) -> bool {
     matches!(
         kind,

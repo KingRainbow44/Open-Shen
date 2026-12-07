@@ -15,7 +15,9 @@ use crate::ability::MEET;
 use crate::monster::{Monster, MonsterWeapon};
 use crate::weapon::init_weapon;
 
-/// The part an ability attached a weapon to; a spawned weapon's is its config's attach point.
+/// The part an ability attached a weapon to.
+///
+/// A spawned weapon's is its config's attach point.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct EquipPart(pub String);
 
@@ -153,7 +155,9 @@ fn notify_created(world: &mut World, monster: Entity, weapon: Entity, gadget_id:
     }
 }
 
-/// Takes the part off the monster; the entity is kept.
+/// Takes the part off the monster.
+///
+/// The entity is kept.
 fn take_part(world: &mut World, monster: Entity, part: &str) {
     let Some(index) = part_index(world, monster, part) else {
         debug!("{monster}: no equip part {part} to drop");
@@ -168,7 +172,9 @@ fn take_part(world: &mut World, monster: Entity, part: &str) {
     stop_following(world, dropped);
 }
 
-/// Only weapons still held by the monster move; a dropped one stays put.
+/// Only weapons still held by the monster move.
+///
+/// A dropped one stays put.
 fn stop_following(world: &mut World, weapon: Entity) {
     world.entity_mut(weapon).insert(AuthorityRule::Viewer);
 }
@@ -390,7 +396,9 @@ mod tests {
         );
     }
 
-    /// A guest at the camp, holding the monster; its avatar is a real one, so it can leave.
+    /// A guest at the camp, holding the monster.
+    ///
+    /// Its avatar is a real one, so it can leave.
     fn guest_holds_the_monster(camp: &mut Camp) -> (Entity, PeerId) {
         camp.harness.add_guest();
         let scene = camp.harness.big_world();

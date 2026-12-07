@@ -18,7 +18,9 @@ use crate::death::Dying;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
-/// The kill self type's code in a timer's payload; the bans sit above it.
+/// The kill self type's code in a timer's payload.
+///
+/// The bans sit above it.
 const TYPE_MASK: u64 = 0xFF;
 const BAN_DROP_BIT: u64 = 1 << 8;
 const BAN_HP_PERCENTAGE_DROP_BIT: u64 = 1 << 9;
@@ -93,13 +95,17 @@ fn from_payload(payload: u64) -> KillSelfParams {
     }
 }
 
-/// Queued for a dead target; skips a `Dying` one, which its death pipeline's own leave takes.
+/// Queued for a dead target.
+///
+/// Skips a `Dying` one, which its death pipeline's own leave takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KillSelfLeave(Entity);
 
 impl Event for KillSelfLeave {}
 
-/// A living creature loses its HP; a dead target leaves behind its queued death, others at once.
+/// A living creature loses its HP.
+///
+/// A dead target leaves behind its queued death, others at once.
 fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
     if world.get_entity(target).is_err() {
         return;

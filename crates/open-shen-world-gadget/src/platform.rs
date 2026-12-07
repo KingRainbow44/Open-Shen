@@ -36,7 +36,9 @@ const ROTATION_ARRIVE_RANGE: f32 = 2.0;
 pub enum PlatformKind {
     Config,
     PointArray,
-    /// `CreateMovingPlatform`'s; routed by its config's `move.route`, not read here.
+    /// `CreateMovingPlatform`'s.
+    ///
+    /// Routed by its config's `move.route`, not read here.
     Ability,
 }
 
@@ -93,7 +95,9 @@ impl RouteType {
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Platform {
     pub kind: PlatformKind,
-    /// The scene route a `Config` platform follows; 0 is none.
+    /// The scene route a `Config` platform follows.
+    ///
+    /// 0 is none.
     pub route_id: u32,
     pub start_route: bool,
     pub run: PlatformRun,
@@ -153,20 +157,26 @@ pub struct PointArraySetup {
     pub point_ids: Vec<u32>,
     pub route_type: RouteType,
     pub turn_mode: bool,
-    /// Sent with a monster route only; a platform's route has no field for it.
+    /// Sent with a monster route only.
+    ///
+    /// A platform's route has no field for it.
     pub speed_level: u32,
     pub arrive_range: f32,
     pub record_mode: RecordMode,
 }
 
-/// Offsets of an `Ability` platform; `rot` is None for the identity.
+/// Offsets of an `Ability` platform.
+///
+/// `rot` is None for the identity.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct PlatformOffset {
     pub pos: Vec3,
     pub rot: Option<Vec3>,
 }
 
-/// A saved platform; on the entity only until its spawn.
+/// A saved platform.
+///
+/// On the entity only until its spawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformPart {
     /// 0 keeps the script's route, index and run state.
@@ -270,7 +280,9 @@ fn point_id_to_save(array: &PointArrayRoute, current: u32) -> u32 {
     saved.unwrap_or(current)
 }
 
-/// The point id always, a saved route id its index and run; true for those.
+/// The point id always, a saved route id its index and run.
+///
+/// True for those.
 pub(crate) fn restore(platform: &mut Platform, part: PlatformPart) -> bool {
     platform.point_id = part.point_id;
     if part.route_id == 0 {
@@ -606,7 +618,9 @@ fn check_reach_and_stop(
     }
 }
 
-/// Runs before any stop notify; a point array names array and point.
+/// Runs before any stop notify.
+///
+/// A point array names array and point.
 fn check_reach(
     world: &mut World,
     gadget: Entity,
@@ -826,7 +840,9 @@ pub fn point_array_point(
         .point(point_id)
 }
 
-/// No `has_reach_event` in the client info; `None`: loop under two points.
+/// No `has_reach_event` in the client info.
+///
+/// `None`: loop under two points.
 pub(crate) fn build_route(
     points: &[&PlatformPoint],
     route_type: RouteType,

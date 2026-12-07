@@ -17,7 +17,9 @@ use crate::state::{set_state, write_interactable};
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Chest {
-    /// The script's nonzero `chest_drop_id`; its `drop_id` is the death drop, never the chest's.
+    /// The script's nonzero `chest_drop_id`.
+    ///
+    /// Its `drop_id` is the death drop, never the chest's.
     pub drop: Option<DropId>,
     pub drop_tag: Option<String>,
     /// The script's `level`, which picks the `drop_tag` row.
@@ -29,7 +31,9 @@ pub struct Chest {
     pub item_limit: ItemLimitType,
 }
 
-/// The chest component kinds; the last is `blossom_chest`'s.
+/// The chest component kinds.
+///
+/// The last is `blossom_chest`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestKind {
     Common,
@@ -64,7 +68,9 @@ impl Chest {
     }
 }
 
-/// Quest `OpenChest` and watcher; ids are 0 outside any group.
+/// Quest `OpenChest` and watcher.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChestOpened {
     pub uid: Uid,

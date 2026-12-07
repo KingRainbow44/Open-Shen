@@ -41,7 +41,9 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     adjust(world, world_level, base_level)
 }
 
-/// The group spawn level capped at the top monster curve level; monsters only.
+/// The group spawn level capped at the top monster curve level.
+///
+/// Monsters only.
 pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
     let level = group_spawn_level(world, group, base_level);
     let curves = &world.resource::<GameData>().0.monster().curves;

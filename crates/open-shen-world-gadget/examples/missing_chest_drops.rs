@@ -157,7 +157,9 @@ fn scene_chests(
     Ok(Scan { chests, levelless, failed })
 }
 
-/// Counts a script that would not load; out of memory stops the run, since later loads fail too.
+/// Counts a script that would not load.
+///
+/// Out of memory stops the run, since later loads fail too.
 fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn Error>> {
     if matches!(error, LuaError::Memory { .. }) {
         return Err(format!("{script}: {error}").into());
@@ -169,7 +171,9 @@ fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn
     Ok(())
 }
 
-/// The ids of the pack's `Server/DropSubTable.json` rows; the rest of the drop ids are `DropTable`.
+/// The ids of the pack's `Server/DropSubTable.json` rows.
+///
+/// The rest of the drop ids are `DropTable`.
 fn sub_table_ids(pack: &PackDir) -> Result<BTreeSet<u32>, Box<dyn Error>> {
     let rows: Vec<serde_json::Value> = read_rows(pack, DROP_SUB_TABLE, Presence::Optional)?;
     let ids = rows

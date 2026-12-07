@@ -60,14 +60,20 @@ const MAX_OWNER_HOPS: usize = 10;
 /// On every gadget of excel type `Vehicle`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Vehicle {
-    /// The creating player; a group's vehicle has none, and so no stamina either.
+    /// The creating player.
+    ///
+    /// A group's vehicle has none, and so no stamina either.
     pub owner: Option<Uid>,
     /// The seat slot to its rider.
     pub seats: BTreeMap<u32, Rider>,
     pub cur_stamina: f32,
-    /// `None` without a `Vehicle` target site; whether it ties to the rider's bar is unread.
+    /// `None` without a `Vehicle` target site.
+    ///
+    /// Whether it ties to the rider's bar is unread.
     pub cur_phlogiston: Option<f32>,
-    /// Scene ms of the last cost; recovery waits on it.
+    /// Scene ms of the last cost.
+    ///
+    /// Recovery waits on it.
     pub last_cost_ms: u64,
     /// Kept from the driver's moves of the vehicle.
     pub motion: MotionState,
@@ -105,7 +111,9 @@ pub struct VehicleEntered {
 
 impl Event for VehicleEntered {}
 
-/// Through `VehicleExitHooks`; 0 seconds if the clock went back.
+/// Through `VehicleExitHooks`.
+///
+/// 0 seconds if the clock went back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleExited {
     pub uid: Uid,
@@ -114,7 +122,9 @@ pub struct VehicleExited {
     pub seated_s: u32,
 }
 
-/// To the owner; `attacker` is the killer's top owner or the killer.
+/// To the owner.
+///
+/// `attacker` is the killer's top owner or the killer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleKilled {
     pub owner: Uid,
@@ -158,7 +168,9 @@ impl Vehicle {
             .map(|(slot, _)| *slot)
     }
 
-    /// Frees the rider's seat and returns it; `None` is `NOT_IN_VEHICLE`.
+    /// Frees the rider's seat and returns it.
+    ///
+    /// `None` is `NOT_IN_VEHICLE`.
     pub fn leave(&mut self, uid: Uid) -> Option<(u32, Rider)> {
         let slot = self.slot_of(uid)?;
         let rider = self.seats.remove(&slot)?;
@@ -166,7 +178,9 @@ impl Vehicle {
         Some((slot, rider))
     }
 
-    /// A cost stamps `now_ms` when in a scene; true if it moved.
+    /// A cost stamps `now_ms` when in a scene.
+    ///
+    /// True if it moved.
     pub fn change_stamina(&mut self, delta: f32, limit: f32, now_ms: Option<u64>) -> bool {
         if delta.abs() <= f32::EPSILON {
             return false;
@@ -185,7 +199,9 @@ impl Vehicle {
         (self.cur_stamina - old).abs() > f32::EPSILON
     }
 
-    /// Clamped to 0..`limit`; a non-holder or a change that is not finite moves nothing.
+    /// Clamped to 0..`limit`.
+    ///
+    /// A non-holder or a change that is not finite moves nothing.
     pub fn change_phlogiston(&mut self, change: PhlogistonChange, limit: f32) -> bool {
         let Some(old) = self.cur_phlogiston else {
             return false;
@@ -417,10 +433,14 @@ const CREATE_SLOT: usize = 3;
 const RIDE_SLOT: usize = 4;
 const CREATE_CD_SLOT: usize = 2;
 
-/// Guessed, the slot left over; stricter if the real one is slot 4.
+/// Guessed, the slot left over.
+///
+/// Stricter if the real one is slot 4.
 const TRANSFER_SLOT: usize = 1;
 
-/// The `CONST_VALUE_VEHICLE_CONFIG` getters and the phlogiston limit; a missing one is off.
+/// The `CONST_VALUE_VEHICLE_CONFIG` getters and the phlogiston limit.
+///
+/// A missing one is off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleLimits {
     pub enter_m: Option<f32>,
@@ -450,7 +470,9 @@ impl VehicleLimits {
     }
 }
 
-/// Unix seconds; never saved.
+/// Unix seconds.
+///
+/// Never saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastVehicleCreate(pub u32);
 
@@ -579,7 +601,9 @@ fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
     tell_phlogiston(world, vehicle, uid);
 }
 
-/// Scene ms on the vehicle's scene clock; `None` out of any scene.
+/// Scene ms on the vehicle's scene clock.
+///
+/// `None` out of any scene.
 fn scene_now_ms(world: &World, vehicle: Entity) -> Option<u64> {
     let scene = world.get::<InScene>(vehicle)?.scene;
     world.get::<PausableClock>(scene).map(PausableClock::now_ms)
@@ -697,7 +721,9 @@ fn spends_vehicle_phlogiston(site: &Site) -> bool {
     target == PhlogistonTarget::Vehicle
 }
 
-/// A guess for a holder, the start value being server data; `None` for other vehicles.
+/// A guess for a holder, the start value being server data.
+///
+/// `None` for other vehicles.
 pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32> {
     let holds = world
         .get_resource::<PhlogistonVehicles>()
@@ -976,7 +1002,9 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     emit(world, killed);
 }
 
-/// Up the gadget owners; none for an unowned entity or a long chain.
+/// Up the gadget owners.
+///
+/// None for an unowned entity or a long chain.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let mut top = crate::gadget::owner(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {
@@ -1156,7 +1184,9 @@ fn interact_rsp(
     }
 }
 
-/// The guid of `uid`'s current avatar; 0 for a player gone from the world.
+/// The guid of `uid`'s current avatar.
+///
+/// 0 for a player gone from the world.
 fn avatar_guid(world: &World, uid: Uid) -> u64 {
     world
         .resource::<PlayerIndex>()

@@ -20,7 +20,9 @@ use crate::interact::is_guest;
 pub struct Worktop {
     pub options: BTreeSet<u32>,
     pub guest_can_operate: bool,
-    /// Options saved; needs `persistent` and `worktop_config.is_persistent` both.
+    /// Options saved.
+    ///
+    /// Needs `persistent` and `worktop_config.is_persistent` both.
     pub persistent: bool,
 }
 
@@ -56,7 +58,9 @@ pub struct WorktopSelected {
 
 impl Event for WorktopSelected {}
 
-/// Appends; one notify when the set changed.
+/// Appends.
+///
+/// One notify when the set changed.
 pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result<(), GadgetError> {
     let mut worktop = worktop_mut(world, gadget)?;
     let before = worktop.options.len();

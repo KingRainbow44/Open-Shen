@@ -11,7 +11,9 @@ use crate::gadget::{leave_dead, report_death};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View;
 
-/// To the viewing player; ids are 0 outside any group.
+/// To the viewing player.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneryViewed {
     pub uid: Uid,

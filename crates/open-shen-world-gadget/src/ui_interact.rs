@@ -11,7 +11,9 @@ use open_shen_world_scene::ids::InScene;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiInteract;
 
-/// `EVENT_SELECT_UIINTERACT` with the option as `param1`; -1 off a group.
+/// `EVENT_SELECT_UIINTERACT` with the option as `param1`.
+///
+/// -1 off a group.
 pub fn select(
     world: &mut World,
     player: Entity,

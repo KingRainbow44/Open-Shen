@@ -8,11 +8,15 @@ use open_shen_world_group::group::Group;
 
 use crate::consts::GadgetType;
 
-/// The world owner's reached level in a city; the game installs it over its statue records.
+/// The world owner's reached level in a city.
+///
+/// The game installs it over its statue records.
 #[derive(Resource, Clone, Copy)]
 pub struct CityLevelRead(pub fn(&World, u32) -> Option<u32>);
 
-/// The `AmberWind` branch of the modified gadget id; `None` lets the gather swap run.
+/// The `AmberWind` branch of the modified gadget id.
+///
+/// `None` lets the gather swap run.
 pub(crate) fn created_gadget_id(
     world: &World,
     group: Entity,
@@ -41,7 +45,7 @@ pub(crate) fn created_gadget_id(
     Some(new_gadget_id(data, city_id, level, script.gadget_id))
 }
 
-/// The first `ACTIVATE_ITEM` from level 1 up to `level` whose one old id is `old` names the new one.
+/// The new gadget id: the first `ACTIVATE_ITEM` up to `level` whose one old id is `old`.
 pub fn new_gadget_id(pack: &ResourcePack, city_id: u32, level: u32, old: GadgetId) -> GadgetId {
     let rows =
         (1..=level).filter_map(|level| pack.exploration().city_levelups.get((city_id, level)));

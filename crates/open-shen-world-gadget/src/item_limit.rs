@@ -14,7 +14,9 @@ pub(crate) enum SpawnedBy {
     Script { is_oneoff: bool },
     /// A quest's `QuestCreateEntityReq`.
     Quest,
-    /// A console or client spawn; a console one is just as uncapped.
+    /// A console or client spawn.
+    ///
+    /// A console one is just as uncapped.
     Other,
 }
 
@@ -92,7 +94,9 @@ fn scene_limit(is_oneoff: bool, dungeon: bool) -> ItemLimitType {
     }
 }
 
-/// Reads the scene excel's type; every scene a world runs has one.
+/// Reads the scene excel's type.
+///
+/// Every scene a world runs has one.
 pub(crate) fn in_dungeon(world: &World, scene: Entity) -> bool {
     world.get::<SceneDungeon>(scene).is_some()
 }

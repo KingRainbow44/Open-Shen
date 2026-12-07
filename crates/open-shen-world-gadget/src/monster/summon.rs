@@ -58,7 +58,9 @@ impl SummonSlots {
     }
 }
 
-/// On a monster another summoned; it dies with `summoner`.
+/// On a monster another summoned.
+///
+/// It dies with `summoner`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summoned {
     pub summoner: Entity,

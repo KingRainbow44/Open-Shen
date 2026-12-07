@@ -41,7 +41,9 @@ pub struct EnvAnimal {
     pub(crate) blinks: u32,
 }
 
-/// Both read once from `ConstValueExcelConfigData`; absent only in a test world.
+/// Both read once from `ConstValueExcelConfigData`.
+///
+/// Absent only in a test world.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvAnimalRules {
     pub far_away: FarAway,
@@ -209,7 +211,9 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
     }
 }
 
-/// The row's `gatherItemList` without zero counts; no `Gadget` row answers `FAIL`.
+/// The row's `gatherItemList` without zero counts.
+///
+/// No `Gadget` row answers `FAIL`.
 pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<InteractReward, Retcode> {
     let row = pack
         .monster()

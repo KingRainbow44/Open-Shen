@@ -17,11 +17,15 @@ use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::death::Death as MonsterDeath;
 use crate::monster::{Monster, MonsterWeapon};
 
-/// A gadget killed through its HP; ids are 0 outside any group.
+/// A gadget killed through its HP.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GadgetDied {
     pub scene: Entity,
-    /// Still in the scene while subscribers run, gone by `ANY_GADGET_DIE`; the drop's source.
+    /// Still in the scene while subscribers run, gone by `ANY_GADGET_DIE`.
+    ///
+    /// The drop's source.
     pub entity_id: EntityId,
     pub pos: Vec3,
     pub rot: Vec3,
@@ -31,7 +35,9 @@ pub struct GadgetDied {
     pub gadget_id: GadgetId,
     pub group_id: GroupId,
     pub config_id: ConfigId,
-    /// The killer, else the world owner; the world owner alone when the script bans guests.
+    /// The killer, else the world owner.
+    ///
+    /// The world owner alone when the script bans guests.
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once under its limit type.
     pub drop: Option<DieDrop>,
@@ -59,10 +65,14 @@ pub struct DieDrop {
 #[derive(Component)]
 pub(crate) struct ScriptDeath;
 
-/// On a dead gadget or monster until its queued leave runs; a group removal leaves it to that.
+/// On a dead gadget or monster until its queued leave runs.
+///
+/// A group removal leaves it to that.
 #[derive(Component)]
 pub(crate) struct Dying {
-    /// The signal queue's `clears` at the death; a later clear dropped the queued leave.
+    /// The signal queue's `clears` at the death.
+    ///
+    /// A later clear dropped the queued leave.
     clears: u64,
     /// Set once `finish_stranded` reran the leave, so a leave that panics runs at most twice.
     retried: bool,

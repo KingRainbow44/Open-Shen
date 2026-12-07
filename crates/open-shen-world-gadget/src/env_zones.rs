@@ -28,7 +28,9 @@ pub const ENV_ANIMAL_ZONES: PersistEntry = PersistEntry {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnvAnimalZones(pub(crate) BTreeMap<SceneId, BTreeMap<usize, ZoneCount>>);
 
-/// Runs `change` on `scene`'s counts; `None` without its owner, who is only marked on a change.
+/// Runs `change` on `scene`'s counts.
+///
+/// `None` without its owner, who is only marked on a change.
 pub(crate) fn with_scene_zones<R>(
     world: &mut World,
     scene: Entity,

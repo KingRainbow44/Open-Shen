@@ -11,7 +11,9 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::custom_tree::{CUSTOM_GADGET, TreeNode};
 
-/// On every `CustomGadget` gadget; the client builds the gadget's parts from it.
+/// On every `CustomGadget` gadget.
+///
+/// The client builds the gadget's parts from it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomGadgetTree(pub Vec<TreeNode>);
 
@@ -61,7 +63,9 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
     nodes
 }
 
-/// At spawn: the saved tree, else the default; only an empty one is filled.
+/// At spawn: the saved tree, else the default.
+///
+/// Only an empty one is filled.
 pub(crate) fn attach(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let saved = world.get::<CustomGadgetTree>(entity);
     if saved.is_some_and(|tree| !tree.0.is_empty()) {

@@ -15,12 +15,16 @@ use open_shen_world_scene::ids::InScene;
 use crate::error::SpawnError;
 use crate::gadget::BORN;
 
-/// NPCs never die; a group removes them silently.
+/// NPCs never die.
+///
+/// A group removes them silently.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Npc {
     pub npc_id: NpcId,
     pub block_id: BlockId,
-    /// 0 for a group NPC; a quest's create request names its parent.
+    /// 0 for a group NPC.
+    ///
+    /// A quest's create request names its parent.
     pub parent_quest: MainQuestId,
 }
 

@@ -36,7 +36,9 @@ const ORIGINAL_RESIN: ItemId = ItemId(106);
 /// The rest of a co-op world gets this long once the first claim lands.
 const COOP_LIFE: u32 = 10;
 
-/// On a group chest made by `CreateBlossomChestByGroupId`; others of its kind stay refused.
+/// On a group chest made by `CreateBlossomChestByGroupId`.
+///
+/// Others of its kind stay refused.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BlossomChest {
     pub blossom_chest_id: u32,
@@ -48,7 +50,9 @@ pub struct BlossomChest {
     pub dead_time: u32,
 }
 
-/// Raised once per claim; `refresh_type` is the chest row's code.
+/// Raised once per claim.
+///
+/// `refresh_type` is the chest row's code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlossomChestOpened {
     pub uid: Uid,
@@ -138,7 +142,9 @@ pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool {
     world.get::<BlossomChest>(gadget).is_some()
 }
 
-/// The claim checks in order; resin opens once they pass.
+/// The claim checks in order.
+///
+/// Resin opens once they pass.
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -168,7 +174,9 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// `check`, then the cost, up to the bag check; read-only.
+/// `check`, then the cost, up to the bag check.
+///
+/// Read-only.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -240,7 +248,9 @@ pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     level(Some(guest)) < level(host)
 }
 
-/// Original resin, once per claim; a zero count costs nothing.
+/// Original resin, once per claim.
+///
+/// A zero count costs nothing.
 fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     (row.resin != 0).then_some(ItemCount {
         item: ORIGINAL_RESIN,

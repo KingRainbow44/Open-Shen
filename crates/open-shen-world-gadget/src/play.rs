@@ -45,7 +45,9 @@ struct PlayTimers {
 pub struct GadgetPlay {
     pub duration_s: u32,
     pub start_cd_s: u32,
-    /// Starts at 0; the play wins when its progress reaches the last.
+    /// Starts at 0.
+    ///
+    /// The play wins when its progress reaches the last.
     pub progress_stage: Vec<u32>,
     pub mp_play_id: u32,
     pub progress: u32,
@@ -56,7 +58,9 @@ pub struct GadgetPlay {
     timers: PlayTimers,
 }
 
-/// A play's stage moved; script-world-gadget runs the controller's `OnPlayStageChange`.
+/// A play's stage moved.
+///
+/// Script-world-gadget runs the controller's `OnPlayStageChange`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetPlayStageChanged {
     pub gadget: Entity,
@@ -91,7 +95,9 @@ pub struct MpPlayBattleHooks {
     pub exit: fn(&mut World, Uid, u32),
 }
 
-/// The mp play's battle result; `team_score` is the score.
+/// The mp play's battle result.
+///
+/// `team_score` is the score.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MpPlayBattleEnd {
     pub mp_play_id: u32,
@@ -102,7 +108,9 @@ pub struct MpPlayBattleEnd {
     pub uid_scores: BTreeMap<Uid, u32>,
 }
 
-/// `CONST_VALUE_CRUCIBLE_CONFIG`; a test world without the row scores nothing.
+/// `CONST_VALUE_CRUCIBLE_CONFIG`.
+///
+/// A test world without the row scores nothing.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrucibleScoring {
     /// A battle scores the seconds of this budget it left unused.
@@ -265,7 +273,9 @@ pub fn assign_titles(
 }
 
 impl GadgetPlay {
-    /// A duration, two stages or more, the first 0; else no play.
+    /// A duration, two stages or more, the first 0.
+    ///
+    /// Else no play.
     pub fn from_config(config: &CrucibleConfig) -> Option<Self> {
         let valid = config.duration_s != 0
             && config.progress_stage.len() > 1
@@ -567,7 +577,9 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// On leaving; the owner leaving also loses each play.
+/// On leaving.
+///
+/// The owner leaving also loses each play.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;

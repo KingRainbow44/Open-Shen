@@ -10,7 +10,9 @@ use tracing::debug;
 use crate::monster::Monster;
 use crate::monster::death::hated_by;
 
-/// Adds one step to a watcher; the seam hands it to player-watcher.
+/// Adds one step to a watcher.
+///
+/// The seam hands it to player-watcher.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WatcherProgressAdded {
     pub uid: Uid,

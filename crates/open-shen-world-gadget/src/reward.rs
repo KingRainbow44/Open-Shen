@@ -23,10 +23,14 @@ use crate::state::{set_state, write_interactable};
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
-/// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims; 3.4 rolled two.
+/// Rolls a condensed resin claim pays: 7.2's recipe takes 60 resin, three claims.
+///
+/// 3.4 rolled two.
 pub const CONDENSED_ROLLS: u32 = 3;
 
-/// Claims one 7.2 request pays for at once; the client offers no more than two.
+/// Claims one 7.2 request pays for at once.
+///
+/// The client offers no more than two.
 pub const MAX_CLAIM_TIMES: u32 = 2;
 
 /// The slab camp, Aster mid and treasure map spot creators all pass 10.
@@ -42,12 +46,16 @@ pub struct GeneralReward {
     pub player_drops: BTreeMap<Uid, RewardDrop>,
     pub qualified: BTreeSet<Uid>,
     pub remaining: BTreeSet<Uid>,
-    /// Original resin each take costs; 0 is free.
+    /// Original resin each take costs.
+    ///
+    /// 0 is free.
     pub resin: u32,
     /// Unix time, 0 until a co-op take sets it `destroy_cd_s` ahead.
     pub dead_time_s: u32,
     pub destroy_cd_s: u32,
-    /// Its creator's; the take and its drops count under it.
+    /// Its creator's.
+    ///
+    /// The take and its drops count under it.
     pub item_limit: ItemLimitType,
 }
 
@@ -75,7 +83,9 @@ impl GeneralReward {
         }
     }
 
-    /// The drop form, as treasure map spots pay; no reward id.
+    /// The drop form, as treasure map spots pay.
+    ///
+    /// No reward id.
     pub fn for_drop(drop: RewardDrop, players: BTreeSet<Uid>) -> Self {
         Self {
             drop: Some(drop),
@@ -97,7 +107,9 @@ pub struct GeneralRewardPlan {
     pub item_limit: ItemLimitType,
 }
 
-/// To the taker's activities; `group_id` is 0 outside one.
+/// To the taker's activities.
+///
+/// `group_id` is 0 outside one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeneralRewardTaken {
     pub uid: Uid,
@@ -107,7 +119,9 @@ pub struct GeneralRewardTaken {
 
 impl Event for GeneralRewardTaken {}
 
-/// To the scene owner; `group_id` is 0 outside a group.
+/// To the scene owner.
+///
+/// `group_id` is 0 outside a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeneralRewardDestroyed {
     pub group_id: GroupId,
@@ -163,7 +177,9 @@ pub fn plan(
     })
 }
 
-/// 0 and 1 are one claim; more only with original resin, up to `MAX_CLAIM_TIMES`.
+/// 0 and 1 are one claim.
+///
+/// More only with original resin, up to `MAX_CLAIM_TIMES`.
 pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode> {
     let times = times.max(1);
     let allowed = if cost_type == ResinCostType::NORMAL {
@@ -179,7 +195,9 @@ pub fn claim_times(cost_type: ResinCostType, times: u32) -> Result<u32, Retcode>
     Ok(times)
 }
 
-/// What a resin claim spends; the seam prices `Primogems`, the world crates never see the ladder.
+/// What a resin claim spends.
+///
+/// The seam prices `Primogems`, the world crates never see the ladder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClaimCost {
     Items(ItemCount),
@@ -187,7 +205,9 @@ pub enum ClaimCost {
     Primogems,
 }
 
-/// The Reunion privilege rolls; its double limit never cuts them, a day's uses stay below.
+/// The Reunion privilege rolls.
+///
+/// Its double limit never cuts them, a day's uses stay below.
 pub const PRIVILEGE_ROLLS: u32 = 2;
 
 /// What a Reunion privilege claim doubles, by the privilege row's sub type name.
@@ -224,7 +244,9 @@ const TIMING_PARAM: &str = "CONST_VALUE_TIMING_RESIN_PARAM";
 const RESIN_PARAM: &str = "CONST_VALUE_RESIN_PARAM";
 const RESIN_PARAM_BUY_AMOUNT: usize = 3;
 
-/// The 7.2 stand-ins for `original` resin, each paying `CONDENSED_ROLLS` rolls; `None` for others.
+/// The 7.2 stand-ins for `original` resin, each paying `CONDENSED_ROLLS` rolls.
+///
+/// `None` for others.
 pub fn stand_in_cost(
     world: &World,
     cost_type: ResinCostType,

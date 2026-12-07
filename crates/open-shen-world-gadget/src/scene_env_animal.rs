@@ -50,7 +50,9 @@ pub struct SpawnRules {
 }
 
 impl SpawnRules {
-    /// `REFRESH`: interval, max radius, far-away time, min radius, cap; `GROUP`: distance, cap.
+    /// `REFRESH`: interval, max radius, far-away time, min radius, cap.
+    ///
+    /// `GROUP`: distance, cap.
     pub fn from_const_values(values: &ConstValues) -> Option<Self> {
         let refresh = |slot| values.u32_at(REFRESH, slot);
         let group = |slot| values.u32_at(GROUP, slot);
@@ -73,7 +75,9 @@ impl SpawnRules {
     }
 }
 
-/// Reads the rules and starts the pass; a pack without them spawns no env animals.
+/// Reads the rules and starts the pass.
+///
+/// A pack without them spawns no env animals.
 pub(crate) fn start(world: &mut World) {
     let data = world.resource::<GameData>().0.clone();
     let Some(rules) = SpawnRules::from_const_values(&data.item().const_values) else {
@@ -439,7 +443,9 @@ pub fn on_weather_change(world: &mut World, scene: Entity) {
     });
 }
 
-/// In the scene's Normal cell; off the mesh is no climate.
+/// In the scene's Normal cell.
+///
+/// Off the mesh is no climate.
 fn climate_here(world: &World, scene: SceneId, pos: Vec3) -> ClimateType {
     let cell_of = world
         .get_resource::<WeatherCells>()
@@ -489,7 +495,9 @@ fn escape_excluded(
     }
 }
 
-/// At the scene owner's hour and climate; `None` without a row.
+/// At the scene owner's hour and climate.
+///
+/// `None` without a row.
 fn draw(
     world: &mut World,
     data: &ResourcePack,
@@ -541,7 +549,9 @@ fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
     }
 }
 
-/// Every tracked animal leaves with `VISION_MISS`; zone counts stay.
+/// Every tracked animal leaves with `VISION_MISS`.
+///
+/// Zone counts stay.
 fn clear_scene_env_animals(world: &mut World, scene: Entity) {
     let Some(mut held) = world.get_mut::<SceneEnvAnimals>(scene) else {
         return;
@@ -565,7 +575,9 @@ fn clear_scene_env_animals(world: &mut World, scene: Entity) {
     despawn_entities(world, &leaving, MISS);
 }
 
-/// On the scene root; runtime only, the zone counts are the owner's.
+/// On the scene root.
+///
+/// Runtime only, the zone counts are the owner's.
 #[derive(Component, Default, Debug)]
 pub struct SceneEnvAnimals {
     animals: Vec<Tracked>,
@@ -576,7 +588,9 @@ pub struct SceneEnvAnimals {
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct EnvAnimalZone(usize);
 
-/// A timed-out gadget's slot back to its zone in `scene`; nothing for a group gadget.
+/// A timed-out gadget's slot back to its zone in `scene`.
+///
+/// Nothing for a group gadget.
 pub(crate) fn release_zone(world: &mut World, gadget: Entity, scene: Entity) {
     let Some(EnvAnimalZone(index)) = world.get::<EnvAnimalZone>(gadget).copied() else {
         return;
@@ -598,7 +612,9 @@ pub(crate) struct ZoneCount {
 }
 
 impl ZoneCount {
-    /// The zone check; the caller counts what it then draws.
+    /// The zone check.
+    ///
+    /// The caller counts what it then draws.
     fn admit(&mut self, now_s: u64, refresh_time_s: u32, max: u32) -> bool {
         let due = refresh_time_s != 0 && now_s > self.last_refresh_s + u64::from(refresh_time_s);
         if self.last_refresh_s == 0 || due {
@@ -637,7 +653,9 @@ fn group_avatars(avatars: &[Vec3], distance_m: f32) -> Vec<Vec<usize>> {
     groups
 }
 
-/// Per group, animals strictly within `radius_m` of its avatars; one counts for every such group.
+/// Per group, animals strictly within `radius_m` of its avatars.
+///
+/// One counts for every such group.
 fn count_by_group(
     animals: &[Vec3],
     groups: &[Vec<usize>],
@@ -677,7 +695,9 @@ fn candidates(
         .collect()
 }
 
-/// `angle` in radians, height kept; the spawn passes a degree-ranged angle unconverted.
+/// `angle` in radians, height kept.
+///
+/// The spawn passes a degree-ranged angle unconverted.
 pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {
     let radius = radius_m as f32;
     Vec3::new(
@@ -701,7 +721,9 @@ fn weather_excludes(
         || gather.is_some_and(|row| excludes(&row.exclude_weathers, climate))
 }
 
-/// `excludeWeathers` names `climate`; 7.2 writes them in Chinese.
+/// `excludeWeathers` names `climate`.
+///
+/// 7.2 writes them in Chinese.
 fn excludes(names: &str, climate: ClimateType) -> bool {
     names.split(',').any(|name| {
         let name = match name {
@@ -844,7 +866,7 @@ mod tests {
 
     const ONE_IN_ZONE_3: ZoneCount = ZoneCount { last_refresh_s: 1, animals: 1 };
 
-    /// A big world with the owner at 100 0 100, zone 3 holding one, and the scene tracking `animals`.
+    /// A big world with the owner at 100 0 100, zone 3 holding one, tracking `animals`.
     fn tracking(harness: &mut Harness, animals: &[Entity]) -> Entity {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));

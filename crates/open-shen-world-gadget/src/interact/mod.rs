@@ -45,7 +45,9 @@ impl InteractOp {
     }
 }
 
-/// `GadgetInteractRsp.interact_type`; `Consume` for a gadget only its interact row drives.
+/// `GadgetInteractRsp.interact_type`.
+///
+/// `Consume` for a gadget only its interact row drives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
     Consume,
@@ -136,7 +138,9 @@ impl InteractReward {
         }
     }
 
-    /// The fixed lines; a drop's roll is the seam's.
+    /// The fixed lines.
+    ///
+    /// A drop's roll is the seam's.
     pub fn items(&self) -> &[ItemCount] {
         match self {
             Self::Items { items, .. } => items,
@@ -171,7 +175,9 @@ pub struct InteractPlan {
     pub cost: Option<InteractCost>,
     pub reward: InteractReward,
     pub effect: InteractEffect,
-    /// The gadget's chain on a `SET_GADGET_CHAIN_BUFF` row's Finish; the seam grants its buff.
+    /// The gadget's chain on a `SET_GADGET_CHAIN_BUFF` row's Finish.
+    ///
+    /// The seam grants its buff.
     pub chain_buff: Option<u32>,
 }
 
@@ -181,7 +187,9 @@ pub struct InteractApplied {
     pub scene: Entity,
 }
 
-/// Quest content `INTERACT_GADGET`; ids are 0 outside any group.
+/// Quest content `INTERACT_GADGET`.
+///
+/// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetInteracted {
     pub uid: Uid,
@@ -189,7 +197,9 @@ pub struct GadgetInteracted {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub kind: InteractKind,
-    /// The script entry's interact row; `None` without one.
+    /// The script entry's interact row.
+    ///
+    /// `None` without one.
     pub interact_id: Option<u32>,
 }
 
@@ -221,7 +231,9 @@ pub fn reachable(
     Ok(gadget)
 }
 
-/// Read-only; the first failed check answers.
+/// Read-only.
+///
+/// The first failed check answers.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -305,7 +317,9 @@ pub fn plan(
     Ok(plan)
 }
 
-/// `INTERACT_TYPE_PICK_ITEM` skips the distance check; a fake trifle grants nothing.
+/// `INTERACT_TYPE_PICK_ITEM` skips the distance check.
+///
+/// A fake trifle grants nothing.
 fn pick_up_plan(
     uid: Uid,
     gadget: Entity,
@@ -362,7 +376,7 @@ fn interact_row(
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
 
-    // No interact condition is evaluated yet; refusing beats granting what a real condition may deny.
+    // No interact condition is evaluated yet; refusing beats granting what one may deny.
     if !row.cond_list.is_empty() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -397,7 +411,9 @@ fn interact_row(
     Ok(())
 }
 
-/// Writes the effect and never fails; the seam has already rolled and granted the reward.
+/// Writes the effect and never fails.
+///
+/// The seam has already rolled and granted the reward.
 pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let gadget = plan.gadget;
     let applied = InteractApplied {

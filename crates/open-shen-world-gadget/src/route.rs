@@ -31,7 +31,9 @@ struct SimPoint {
     reach_event: bool,
     reach_stop: bool,
     point_id: u32,
-    /// A point array point's pace and turn; a scene waypoint has neither.
+    /// A point array point's pace and turn.
+    ///
+    /// A scene waypoint has neither.
     array: Option<ArrayMotion>,
     /// The reach dir under a rot type, else the gadget's rotation.
     rot: Vec3,
@@ -66,7 +68,9 @@ enum Turn {
 }
 
 impl ArrayMotion {
-    /// Velocity, else time; a still axis faces or turns to `rotation`.
+    /// Velocity, else time.
+    ///
+    /// A still axis faces or turns to `rotation`.
     fn of(point: &PlatformPoint) -> Self {
         let pace = if point.velocity > 0.0 {
             Pace::Velocity(point.velocity)
@@ -106,7 +110,9 @@ pub(crate) struct SimRoute {
     pub array_id: Option<u32>,
 }
 
-/// What a simulation reports; `from` is the platform transform.
+/// What a simulation reports.
+///
+/// `from` is the platform transform.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Simulated {
     pub index: i32,
@@ -125,7 +131,9 @@ pub(crate) struct Simulated {
 }
 
 impl SimRoute {
-    /// Gadget at `init_rot`; a still waypoint or none half builds.
+    /// Gadget at `init_rot`.
+    ///
+    /// A still waypoint or none half builds.
     pub(crate) fn new(route: &SceneRoute, init_rot: Vec3) -> Self {
         let kept = route
             .points
@@ -224,7 +232,9 @@ impl SimRoute {
         }
     }
 
-    /// From `at`; `None` for a loop or reciprocate under two points.
+    /// From `at`.
+    ///
+    /// `None` for a loop or reciprocate under two points.
     pub(crate) fn from_point_array(
         array_id: u32,
         points: &[&PlatformPoint],
@@ -308,7 +318,9 @@ impl SimRoute {
             .and_then(|index| self.points.get(index))
     }
 
-    /// Wraps on every route type, a one way end included; empty stays.
+    /// Wraps on every route type, a one way end included.
+    ///
+    /// Empty stays.
     pub(crate) fn next(&self, index: i32) -> i32 {
         let count = self.points.len() as i32;
         if count == 0 {

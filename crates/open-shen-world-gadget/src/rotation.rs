@@ -6,7 +6,9 @@ use open_shen_types::Vec3;
 /// A smaller sine is no axis.
 const MIN_SINE: f32 = f32::EPSILON;
 
-/// A turn of `angle` degrees about `axis`; the default turns nothing.
+/// A turn of `angle` degrees about `axis`.
+///
+/// The default turns nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct AxisAngle {
     pub axis: Vec3,

@@ -237,7 +237,9 @@ mod tests {
         }
     }
 
-    /// Group 7 is block 1's scripted group; `rows` are inserted only when given.
+    /// Group 7 is block 1's scripted group.
+    ///
+    /// `rows` are inserted only when given.
     fn entered(rows: Option<Vec<WorldSpawnRow>>) -> (Harness, Entity) {
         let mut harness = Harness::new(&[(7, NEAR, SCRIPTED)]);
         if let Some(rows) = rows {

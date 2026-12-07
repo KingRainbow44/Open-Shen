@@ -55,7 +55,9 @@ pub use summon::{SummonSlots, Summoned};
 
 macro_rules! monster_kinds {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
-        /// The excel `type`, coded as 3.4's `MonsterType`; a newer name reads as `Unknown`.
+        /// The excel `type`, coded as 3.4's `MonsterType`.
+        ///
+        /// A newer name reads as `Unknown`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum MonsterKind {
             $($variant,)*
@@ -95,7 +97,9 @@ pub struct Monster {
     pub monster_id: MonsterId,
     pub kind: MonsterKind,
     pub born: MonsterBornType,
-    /// A group member's script level is lifted by the world level; other spawns keep theirs.
+    /// A group member's script level is lifted by the world level.
+    ///
+    /// Other spawns keep theirs.
     pub level: u32,
     pub pose_id: u32,
     pub init_pose_id: u32,
@@ -137,14 +141,18 @@ pub(crate) struct MarkFlag(pub u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelRoute(pub u32);
 
-/// On each weapon entity of a monster; the weapon rides in its `SceneMonsterInfo`, never alone.
+/// On each weapon entity of a monster.
+///
+/// The weapon rides in its `SceneMonsterInfo`, never alone.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterWeapon {
     pub gadget_id: GadgetId,
     pub monster: Entity,
 }
 
-/// `script` is the group entry for group monsters; `entity` an entity to spawn onto.
+/// `script` is the group entry for group monsters.
+///
+/// `entity` an entity to spawn onto.
 pub struct MonsterSpawn<'a> {
     pub entity: Option<Entity>,
     pub scene: Entity,
@@ -156,11 +164,15 @@ pub struct MonsterSpawn<'a> {
     pub script: Option<&'a MonsterScript>,
     /// GM `-X` or `Summon` affixes, joining the script's.
     pub affixes: &'a [u32],
-    /// A `Summon`'s elite flag; a script's own flag also makes it elite.
+    /// A `Summon`'s elite flag.
+    ///
+    /// A script's own flag also makes it elite.
     pub is_elite: bool,
 }
 
-/// A sorted set of the excel, script and GM affixes; 0 is padding.
+/// A sorted set of the excel, script and GM affixes.
+///
+/// 0 is padding.
 pub fn affix_list(excel: &[u32], extra: &[u32]) -> Vec<u32> {
     let set: BTreeSet<u32> = excel.iter().chain(extra).copied().collect();
     set.into_iter().filter(|affix| *affix != 0).collect()
@@ -172,7 +184,9 @@ pub(crate) struct MonsterNames {
     pub special_name_id: u32,
 }
 
-/// Describe title, random lab name; nonzero script values win.
+/// Describe title, random lab name.
+///
+/// Nonzero script values win.
 pub(crate) fn group_names(
     tables: &MonsterTables,
     monster_id: MonsterId,
@@ -370,7 +384,9 @@ pub(crate) fn spawn_monster_as(
     }
 }
 
-/// Marker components a script row asks for; all stay off when its field is zero or false.
+/// Marker components a script row asks for.
+///
+/// All stay off when its field is zero or false.
 fn insert_script_markers(world: &mut World, monster: Entity, script: Option<&MonsterScript>) {
     let ban = script.map(|script| script.guest_ban_drop);
     if let Some(ban) = ban.filter(|ban| *ban != 0) {
@@ -396,7 +412,9 @@ fn insert_script_markers(world: &mut World, monster: Entity, script: Option<&Mon
     }
 }
 
-/// Rolls a failed spawn back; a monster entity handed in by the caller is kept, stripped.
+/// Rolls a failed spawn back.
+///
+/// A monster entity handed in by the caller is kept, stripped.
 fn undo_spawn(world: &mut World, monster: Entity, weapons: &[Entity], caller_owned: bool) {
     for weapon in weapons {
         world.despawn(*weapon);
@@ -435,7 +453,9 @@ fn insert_init_tags(world: &mut World, monster: Entity, row: &MonsterRow) {
     }
 }
 
-/// `MemberBuilders::spawn` for a monster entry; raises `ANY_MONSTER_LIVE`.
+/// `MemberBuilders::spawn` for a monster entry.
+///
+/// Raises `ANY_MONSTER_LIVE`.
 pub(crate) fn build_member(
     world: &mut World,
     spec: &MemberSpec,

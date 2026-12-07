@@ -23,11 +23,15 @@ pub struct EchoShell {
 pub enum ShellAct {
     /// A plain echo: the gadget dies out of its group.
     Picked,
-    /// `EVENT_ECHO_SHELL_INTERACT` on its group; the gadget stays.
+    /// `EVENT_ECHO_SHELL_INTERACT` on its group.
+    ///
+    /// The gadget stays.
     Played { shell_type: u32, reminder: u32 },
 }
 
-/// Only the scene's owner (else -1); the seam asks the activity.
+/// Only the scene's owner (else -1).
+///
+/// The seam asks the activity.
 pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     if is_guest(world, uid) {
         return Err(Retcode::FAIL);

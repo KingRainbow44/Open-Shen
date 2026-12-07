@@ -143,7 +143,9 @@ impl Interactable {
     }
 }
 
-/// `script` is the group entry for group gadgets; `entity` an entity to spawn onto.
+/// `script` is the group entry for group gadgets.
+///
+/// `entity` an entity to spawn onto.
 pub struct GadgetSpawn<'a> {
     pub entity: Option<Entity>,
     pub scene: Entity,
@@ -169,7 +171,9 @@ pub(crate) const DIE: VisionContext = VisionContext { kind: VisionType::DIE, par
 
 pub(crate) const PICKUP: VisionContext = VisionContext { kind: VisionType::PICKUP, param: 0 };
 
-/// Dead, then `VISION_DIE`; notifies even with no `Life`.
+/// Dead, then `VISION_DIE`.
+///
+/// Notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
     leave_dead_as(world, gadget, DIE);
 }
@@ -357,7 +361,9 @@ pub(crate) fn insert_authority_prefs(world: &mut World, entity: Entity, common: 
     }
 }
 
-/// Adds `init_tags` to the entity's `EntityTags`; none inserts no component.
+/// Adds `init_tags` to the entity's `EntityTags`.
+///
+/// None inserts no component.
 pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &[String]) {
     if init_tags.is_empty() {
         return;
@@ -373,7 +379,9 @@ pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// An empty name is Normal; a name the vision table lacks takes `half_remote_level`.
+/// An empty name is Normal.
+///
+/// A name the vision table lacks takes `half_remote_level`.
 pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     if name.is_empty() {
         return VisionLevel::Normal;
@@ -400,7 +408,9 @@ fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -
     }
 }
 
-/// The platform goes first; returns where a saved or flow platform starts.
+/// The platform goes first.
+///
+/// Returns where a saved or flow platform starts.
 fn insert_platform(
     world: &mut World,
     entity: Entity,
@@ -662,7 +672,9 @@ pub(crate) fn record_left(world: &mut World, entity: Entity) {
     record_deleted(world, from);
 }
 
-/// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
+/// Records the death and raises `ANY_GADGET_DIE` naming `killer`.
+///
+/// The entity may be gone.
 pub(crate) fn report_death(
     world: &mut World,
     entity: Entity,

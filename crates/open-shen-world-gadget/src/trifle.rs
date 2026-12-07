@@ -25,7 +25,9 @@ use crate::gadget::{
 };
 use crate::monster::Monster;
 
-/// `[game.world.drop]`; `max_split_count` is inferred as 30.
+/// `[game.world.drop]`.
+///
+/// `max_split_count` is inferred as 30.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DropConfig {
     pub max_split_count: u32,
@@ -64,7 +66,9 @@ pub struct Landed {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trifle {
     pub item: ItemCount,
-    /// What dropped it; it may be gone already.
+    /// What dropped it.
+    ///
+    /// It may be gone already.
     pub source: EntityId,
     /// The drop's reason, which the pickup grants under.
     pub reason: ActionReasonType,
@@ -73,7 +77,9 @@ pub struct Trifle {
     pub fake: bool,
 }
 
-/// Fake trifles too; only the gacha activity reads it, by item.
+/// Fake trifles too.
+///
+/// Only the gacha activity reads it, by item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriflePicked {
     pub uid: Uid,
@@ -92,7 +98,9 @@ pub struct DropOrigin {
     pub born: GadgetBornType,
     pub owner: Uid,
     pub reason: ActionReasonType,
-    /// The item limit type the drop counts under; `drop_origin` leaves it none.
+    /// The item limit type the drop counts under.
+    ///
+    /// `drop_origin` leaves it none.
     pub item_limit: ItemLimitType,
     /// The source's room.
     pub room: u32,
@@ -151,7 +159,9 @@ pub fn bag_items(drops: &[Landed]) -> Vec<ItemCount> {
         .collect()
 }
 
-/// Picks the born type from the source entity; `None` off the scene.
+/// Picks the born type from the source entity.
+///
+/// `None` off the scene.
 pub fn drop_origin(
     world: &World,
     source: Entity,
@@ -188,7 +198,9 @@ pub fn drop_origin(
     })
 }
 
-/// One owner-only trifle per ground or shown line; a gadget the excel lacks is skipped.
+/// One owner-only trifle per ground or shown line.
+///
+/// A gadget the excel lacks is skipped.
 pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed]) -> Vec<Entity> {
     let mut spawned = Vec::new();
     for (index, drop) in drops.iter().enumerate() {
@@ -205,7 +217,9 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
     spawned
 }
 
-/// At `origin.pos`; None for an unknown gadget, kept without `lifetime`.
+/// At `origin.pos`.
+///
+/// None for an unknown gadget, kept without `lifetime`.
 pub fn spawn_trifle(
     world: &mut World,
     origin: &DropOrigin,

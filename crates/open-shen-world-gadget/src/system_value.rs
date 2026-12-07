@@ -174,7 +174,9 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     Ok(())
 }
 
-/// The prop owner; for Burgeon the modifier's applier.
+/// The prop owner.
+///
+/// For Burgeon the modifier's applier.
 fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Option<Entity> {
     if trigger == OvergrowTrigger::Fire && ctx.modifier.is_some() {
         return modifier_applier(world, ctx);
@@ -278,7 +280,9 @@ fn sender_avatar(world: &World, sender: Option<Uid>) -> Option<Entity> {
     current_avatar(world, player)
 }
 
-/// The 7.2 client reads the layout area its own avatar stands in; unsent, the target's.
+/// The 7.2 client reads the layout area its own avatar stands in.
+///
+/// Unsent, the target's.
 fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option<Vec3> {
     match sender {
         Some(_) => sender_avatar(world, sender).and_then(|avatar| position(world, avatar)),
@@ -286,7 +290,9 @@ fn layout_position(world: &World, sender: Option<Uid>, target: Entity) -> Option
     }
 }
 
-/// Reads the scene of `in_scene`'s entity at `pos`; `subject` is whose level stands in.
+/// Reads the scene of `in_scene`'s entity at `pos`.
+///
+/// `subject` is whose level stands in.
 fn place(world: &World, in_scene: Entity, pos: Option<Vec3>, subject: Entity) -> Place {
     let Some(at) = world.get::<InScene>(in_scene) else {
         return Place::OffScene;
@@ -329,7 +335,9 @@ fn area_level(
     Some(adjust_monster_level(data, world_level, level).max(level))
 }
 
-/// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing; below 0 is 3.4's.
+/// A 7.2 `level` at or above 0 is used as given, an unset one writes nothing.
+///
+/// Below 0 is 3.4's.
 fn system_value_level(
     value_type: SystemValueType,
     configured: Option<f32>,

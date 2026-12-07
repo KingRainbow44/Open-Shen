@@ -12,11 +12,15 @@ use tracing::debug;
 
 use crate::vehicle::{DRIVER_SEAT, Vehicle, tell_phlogiston};
 
-/// The player operating this entity; the 7.2 client operates one entity at a time.
+/// The player operating this entity.
+///
+/// The 7.2 client operates one entity at a time.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Operator {
     pub uid: Uid,
-    /// Only this modifier's removal ends the operating; another player may have taken over.
+    /// Only this modifier's removal ends the operating.
+    ///
+    /// Another player may have taken over.
     pub modifier: (ModifierScope, InstancedModifierId),
 }
 
@@ -62,7 +66,9 @@ fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Resu
     Ok(())
 }
 
-/// The operator works `entity` alone, holding its authority under no driver; hears phlogiston.
+/// The operator works `entity` alone, holding its authority under no driver.
+///
+/// Hears phlogiston.
 pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
     stop_operating(world, operator.uid);
     world.entity_mut(entity).insert(operator);
@@ -151,7 +157,9 @@ mod tests {
             Self { harness, scene }
         }
 
-        /// A skiff nobody rides, holding `HELD` phlogiston; one per owner.
+        /// A skiff nobody rides, holding `HELD` phlogiston.
+        ///
+        /// One per owner.
         fn saurian(&mut self, owner: Uid) -> Entity {
             let spawn = VehicleSpawn {
                 scene: self.scene,
@@ -242,7 +250,9 @@ mod tests {
             self.harness.settle();
         }
 
-        /// Through the real `player_leaving` hooks; the harness avatar needs an `Avatar` first.
+        /// Through the real `player_leaving` hooks.
+        ///
+        /// The harness avatar needs an `Avatar` first.
         fn leave_world(&mut self, uid: Uid) {
             let player = self.harness.player(uid);
             let world = &mut self.harness.world;

@@ -19,7 +19,9 @@ use crate::trifle::{DropOrigin, drop_origin};
 /// One subfield drop, rolled once for each owner by the seam.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SubfieldDropped {
-    /// `owner` is the first of `owners`; the seam lands a copy for each.
+    /// `owner` is the first of `owners`.
+    ///
+    /// The seam lands a copy for each.
     pub origin: DropOrigin,
     pub drop: DropId,
     /// The entity's scene players, less guests the script bans: the surround range is unrecovered.
