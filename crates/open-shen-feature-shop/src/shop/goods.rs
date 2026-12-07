@@ -525,6 +525,7 @@ mod tests {
             limit_cond_param: 50,
             limit_num,
         };
+
         let row = ShopGoodsRow {
             limit_strategy_list: vec![
                 strategy(ShopPrecondition::None, 7),
@@ -720,6 +721,7 @@ mod tests {
             precondition_param_list: vec![list.to_owned(), String::new()],
             ..row()
         };
+
         let table = Table::from_rows("goods", vec![row()]).unwrap();
 
         assert_eq!(pre_goods_ids(&table, &specify("102505")), [102505]);
