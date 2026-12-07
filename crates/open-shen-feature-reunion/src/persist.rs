@@ -190,10 +190,8 @@ mod tests {
                 },
             }),
         };
-
         let mut bytes = Vec::new();
         to_bin(&reunion).encode(&mut bytes);
-
         assert_eq!(from_bin(ReunionCompBin::decode(&bytes).unwrap()), reunion);
     }
 

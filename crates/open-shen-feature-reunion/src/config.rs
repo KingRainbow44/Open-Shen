@@ -231,9 +231,7 @@ mod tests {
             value: ["45", "14", "15", "", "", ""].map(str::to_owned).to_vec(),
         };
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
-
         let rules = Rules::from_consts(&values).unwrap();
-
         assert_eq!(rules, Rules { cd_days: 45, lost_days: 14, last_days: 15 });
     }
 
@@ -326,9 +324,7 @@ mod tests {
             value: ["30", "45", "60", "", "", ""].map(str::to_owned).to_vec(),
         };
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
-
         let rules = GiftRules::from_consts(&values).unwrap();
-
         assert_eq!(rules, GiftRules { level: 30, lost_days: 45, cd_days: 60 });
     }
 
