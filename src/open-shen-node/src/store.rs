@@ -11,7 +11,7 @@ use crate::homes::HomeEntry;
 use crate::online::{PlayerEntry, PlayerState, ReportedState};
 use crate::registry::ServerRegistry;
 
-/// Uids named in one re-announce's refusal warning; the counts cover the rest.
+/// Uids named in one re-announce's refusal warning. The counts cover the rest.
 const MAX_LOGGED_REFUSALS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,9 @@ pub enum Mode {
     Serving,
 }
 
-/// The only holder of node state; every call is synchronous and takes `now` from the caller.
+/// The only holder of node state.
+///
+/// Every call is synchronous and takes `now` from the caller.
 pub struct NodeStore {
     pub(crate) incarnation: Incarnation,
     pub(crate) region: Region,
@@ -87,7 +89,7 @@ impl DownReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnnouncedPlayer {
     pub uid: Uid,
-    /// `Online` or `SaveWait`; `Offline` only moves the epoch clock.
+    /// `Online` or `SaveWait`. `Offline` only moves the epoch clock.
     pub state: ReportedState,
     pub epoch: LoginEpoch,
     pub gate: Option<(ServerId, u32)>,
@@ -111,7 +113,7 @@ pub struct ReannounceOutcome {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OnlineCount {
-    /// `Online` entries in every game; pending and save-wait ones are not players in the world.
+    /// `Online` entries in every game. Pending and save-wait ones are not players in the world.
     pub total: u32,
     /// Lowest game id first.
     pub games: Vec<GameCount>,
@@ -441,7 +443,9 @@ pub(crate) mod testing {
         Identity::new(scope, kind, sid(id)).unwrap()
     }
 
-    /// One incarnation up; two `Incarnation::random()` in one ms order randomly.
+    /// One incarnation up.
+    ///
+    /// Two `Incarnation::random()` in one ms order randomly.
     pub(crate) fn restarted(identity: &Identity) -> Identity {
         let incarnation = Incarnation::new(identity.incarnation.get() + 1).unwrap();
         Identity { incarnation, ..identity.clone() }

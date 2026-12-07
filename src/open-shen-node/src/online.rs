@@ -14,7 +14,7 @@ pub const MAX_HOLD: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerState {
-    /// Node granted a login; the game has not committed it yet.
+    /// Node granted a login. The game has not committed it yet.
     Pending,
     Online,
     /// Logged out, the game still holds unsaved data.

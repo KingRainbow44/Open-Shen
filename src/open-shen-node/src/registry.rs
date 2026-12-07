@@ -15,7 +15,7 @@ use crate::store::{DownReason, NodeStore, StoreChange};
 pub struct ServerRecord {
     pub identity: Identity,
     pub endpoints: Vec<Endpoint>,
-    /// Game servers only; empty for every other kind.
+    /// Game servers only. Empty for every other kind.
     pub commands: Vec<CommandInfo>,
     pub load: Load,
     /// Logins chosen here since its last heartbeat.

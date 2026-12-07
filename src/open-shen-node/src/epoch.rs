@@ -65,7 +65,9 @@ impl EpochClock {
         self.lead_limit
     }
 
-    /// Keeps new epochs above `seen`; false, changing nothing, past `lead_limit`.
+    /// Keeps new epochs above `seen`.
+    ///
+    /// False, changing nothing, past `lead_limit`.
     #[must_use]
     pub fn observe(&mut self, seen: u64) -> bool {
         if seen > self.lead_limit {

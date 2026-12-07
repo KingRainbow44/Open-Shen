@@ -6,7 +6,9 @@ use serde::Deserialize;
 
 use crate::store::StoreConfig;
 
-/// `[node]`; every key may be left out.
+/// `[node]`.
+///
+/// Every key may be left out.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct NodeConfig {
