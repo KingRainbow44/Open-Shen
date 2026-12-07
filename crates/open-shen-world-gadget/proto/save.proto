@@ -8,14 +8,14 @@ import "open_shen/common.proto";
 // Tag `world-gadget/gadgets`, scope Group, on every group root: by config id.
 message GroupGadgetsCompBin {
   map<uint32, GadgetPartBin> gadgets = 1;
-  // Official `GroupBin.boss_die_info_map`, by the boss's config id.
+  // Dead bosses, by the boss's config id.
   map<uint32, BossDeathPartBin> boss_deaths = 2;
 }
 
-// Official `BossDieInfoBin`: a boss dead before its chest was made.
+// A boss dead before its chest was made.
 message BossDeathPartBin {
   repeated uint32 surround_uid_list = 1;
-  // Scene seconds, as official.
+  // Scene seconds.
   fixed32 dead_time = 2;
   uint32 dead_level = 3;
 }
@@ -24,19 +24,19 @@ message GadgetPartBin {
   uint32 state = 1;
   bool interact_disabled = 2;
   uint32 talk_state = 3;
-  // Official `GroupGadgetBin` field numbers are kept from 101.
+  // Numbers from 101 are the kind-specific parts, in the original layout where free.
   WorktopPartBin worktop = 101;
-  // Not official 101, which `worktop` took first.
+  // 101 is taken by `worktop`.
   PlatformPartBin platform = 102;
   BlossomChestPartBin blossom_chest = 103;
   GeneralRewardPartBin general_reward = 104;
   FishPoolPartBin fish_pool = 105;
-  // Not official 102, which `platform` took first, nor 106 and 107, taken there.
+  // 102 is taken by `platform`, 106 and 107 by other kinds.
   BossChestPartBin boss_chest = 108;
   CustomTreePartBin custom_tree = 109;
 }
 
-// Official `GadgetGeneralRewardBin`; `item_param` and `open_state_list` are not kept.
+// A shared reward gadget; `item_param` and `open_state_list` are not saved.
 message GeneralRewardPartBin {
   uint32 resin = 2;
   // Unix seconds, 0 until a co-op take.
@@ -48,7 +48,7 @@ message GeneralRewardPartBin {
   uint32 item_limit_type = 9;
 }
 
-// Official `GeneralRewardBin`.
+// One player's reward.
 message RewardPartBin {
   uint32 drop_id = 1;
   uint32 reward_id = 2;
@@ -56,19 +56,19 @@ message RewardPartBin {
   map<uint32, uint32> drop_map = 4;
 }
 
-// Official `CustomGadgetTreeInfoBin`.
+// The nodes of a custom gadget tree.
 message CustomTreePartBin {
   repeated CustomTreeNodePartBin node_list = 1;
 }
 
-// Official `CustomGadgetNodeInfoBin`; -1 `parent_index` is the gadget itself.
+// A custom gadget node; -1 `parent_index` is the gadget itself.
 message CustomTreeNodePartBin {
   int32 parent_index = 1;
   uint32 config_id = 2;
   string slot_identifier = 3;
 }
 
-// Official `BossChestBin`.
+// A boss chest's remaining claimants.
 message BossChestPartBin {
   repeated uint32 remain_uid_list = 1;
   // Unix seconds, 0 until its boss died.
@@ -77,7 +77,7 @@ message BossChestPartBin {
   repeated uint32 qualify_uid_list = 4;
 }
 
-// Official `GadgetFishPoolBin`.
+// A fish pool's stock and cached fish.
 message FishPoolPartBin {
   repeated FishStockPartBin fish_stock_list = 1;
   uint32 today_fish_num = 2;
@@ -86,14 +86,14 @@ message FishPoolPartBin {
   map<uint32, uint32> cached_fish_map = 4;
 }
 
-// Official `FishStockBin`; `stock_type` holds 3.4's `FishStockType` value.
+// One fish stock; `stock_type` holds the `FishStockType` value.
 message FishStockPartBin {
   uint32 stock_type = 1;
   uint32 gen_fish_num = 2;
   uint32 max_num = 3;
 }
 
-// Official `BlossomChestBin`; 6 `item_limit_type` is not kept.
+// A blossom chest; field 6, `item_limit_type`, is not saved.
 message BlossomChestPartBin {
   uint32 blossom_chest_id = 1;
   uint32 drop_id = 2;
@@ -109,7 +109,7 @@ message WorktopPartBin {
   repeated uint32 options = 1;
 }
 
-// Official `GadgetPlatformBin` 1 to 4; `route_id` 0 restores only `point_id`.
+// A moving platform; `route_id` 0 restores only `point_id`.
 message PlatformPartBin {
   uint32 route_id = 1;
   int32 point_index = 2;
@@ -122,9 +122,9 @@ message GroupMonstersCompBin {
   map<uint32, MonsterPartBin> monsters = 1;
 }
 
-// Official `GroupMonsterBin`.
+// A monster's saved state.
 message MonsterPartBin {
-  // Hundredths of a percent, as official `Monster::toBin`.
+  // Hundredths of a percent.
   uint32 dropped_hp_percent = 1;
 }
 
@@ -133,12 +133,12 @@ message EnvAnimalZonesCompBin {
   map<uint32, SceneEnvAnimalPartBin> scenes = 1;
 }
 
-// Official `SceneEnvAnimalCompBin`: by the zone's index in the scene's environment file.
+// By the zone's index in the scene's environment file.
 message SceneEnvAnimalPartBin {
   map<uint32, EnvZonePartBin> zone_info_map = 1;
 }
 
-// Official `EnvZoneInfoBin`.
+// One environment animal zone.
 message EnvZonePartBin {
   // Unix seconds, 0 for never refreshed.
   uint32 last_refresh_time = 1;
@@ -150,12 +150,12 @@ message OwnerVehiclesCompBin {
   map<uint32, SceneVehiclesPartBin> scenes = 1;
 }
 
-// Official `SceneBin.vehicle_list`, by gadget id.
+// A scene's vehicles, by gadget id.
 message SceneVehiclesPartBin {
   repeated SceneVehiclePartBin vehicle_list = 1;
 }
 
-// Official `SceneVehicleBin`; `config_id` is the gadget id.
+// One vehicle; `config_id` is the gadget id.
 message SceneVehiclePartBin {
   uint32 config_id = 1;
   open_shen.common.VecBin cur_pos = 2;
