@@ -82,7 +82,6 @@ pub fn season_over(world: &World, player: Entity) -> bool {
     let Some(current) = current_row(world) else {
         return true;
     };
-
     world
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.as_ref())

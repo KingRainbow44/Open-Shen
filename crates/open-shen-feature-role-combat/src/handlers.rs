@@ -205,7 +205,6 @@ pub(crate) fn on_get_rent_count(
         Ok(_) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
-
     RoleCombatGetRentCountRsp {
         retcode: retcode.0,
         ..RoleCombatGetRentCountRsp::default()
@@ -267,7 +266,6 @@ pub(crate) fn on_start_fight(
         "{} cannot start an act: no dungeon seam is registered",
         ctx.uid
     );
-
     RoleCombatStartFightRsp {
         retcode: Retcode::FAIL.0,
         ..RoleCombatStartFightRsp::default()
@@ -389,7 +387,6 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
     let Some(run) = run(world, player) else {
         return Err(Retcode::FAIL);
     };
-
     check_fight_team(run, team, &|trial| lent_avatar(world, trial))
 }
 

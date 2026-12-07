@@ -79,7 +79,6 @@ fn run_from_bin(bin: RunBin) -> Run {
         Source::AvatarId(id) => Some(CastSource::Own(AvatarId(id))),
         Source::TrialId(id) => Some(CastSource::Trial(TrialAvatarId(id))),
     });
-
     Run {
         schedule: ScheduleId(bin.schedule_id),
         difficulty: DifficultyId(bin.difficulty_id),

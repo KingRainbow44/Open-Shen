@@ -166,7 +166,6 @@ impl Run {
         if self.state != RunState::WaitAllFinish {
             return false;
         }
-
         self.state = RunState::AllFinish;
 
         true
