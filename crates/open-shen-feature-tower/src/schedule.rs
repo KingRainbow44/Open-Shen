@@ -24,7 +24,7 @@ impl CurrentSchedule<'_> {
         TowerScheduleId(self.row.schedule_id)
     }
 
-    /// Official `findLastFloorIndexByTimestamp`: 0 while no schedule floor is open.
+    /// 0 while no schedule floor is open.
     pub fn last_open_index(&self, entrance: &[TowerFloorId]) -> u32 {
         if self.open_floors == 0 {
             return 0;
@@ -158,7 +158,7 @@ pub fn level_row(
     levels.find(|row| row.level_group_id == level_group_id && row.level_index == level_index)
 }
 
-/// Official `checkFloorEnterable`, retcodes and order included; floors go by 1-based index.
+/// Retcodes and order matter; floors go by 1-based index.
 pub fn check_floor_enterable(
     records: &TowerRecords,
     sched: Option<&CurrentSchedule>,
@@ -209,7 +209,7 @@ pub fn check_floor_enterable(
     Ok(())
 }
 
-/// Official `isFinishEntranceFloor`: a floor past the corridor has a record.
+/// A floor past the corridor has a record.
 pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloorId]) -> bool {
     records.floors.keys().any(|floor| !entrance.contains(floor))
 }

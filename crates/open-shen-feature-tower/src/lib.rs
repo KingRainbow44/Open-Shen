@@ -19,7 +19,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
-/// Official `OPEN_STATE_TOWER`; the 7.2 open state table has no row for it.
+/// The 7.2 open state table has no row for it.
 pub const OPEN_STATE: OpenStateId = OpenStateId(42);
 
 /// The game's burst rank; a test pins it to its table.
@@ -71,7 +71,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
 
-/// Official `onOpenStateChangeEvent` and `onDailyRefresh`: both run `checkAndRefresh`.
+/// Opening the tower and the daily refresh both refresh the schedule.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let refresh = match event.kind {
         PlayerEventKind::OpenStateChanged { id, value } => id == OPEN_STATE && value != 0,

@@ -14,13 +14,13 @@ use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, handlers};
 
-/// Finished summaries kept, as official, beside the running one; the lowest id goes first.
+/// Finished summaries kept, beside the running one; the lowest id goes first.
 pub const MAX_SUMMARIES: usize = 24;
 
 /// Three levels at three stars; the skip needs a floor at it.
 const FULL_STARS: u32 = 9;
 
-/// Official `updateAllData` keeps four avatars in `most_reveal_avatar_list`.
+/// Four avatars are kept in `most_reveal_avatar_list`.
 const MOST_REVEALED: usize = 4;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -28,15 +28,14 @@ pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,
-    /// Official `is_interact_this_schedule`: cleared when the schedule changes.
+    /// Cleared when the schedule changes.
     pub first_interact_done: bool,
-    /// Official `tower_fight_statisic_`: the running schedule's, cleared when it changes.
+    /// The running schedule's, cleared when it changes.
     pub fight: FightStatistic,
     pub daily_offers: DailyOffers,
 }
 
 impl TowerRecords {
-    /// Official `queryTotalStarsOfEntrance`.
     pub fn entrance_stars(&self, entrance: &[TowerFloorId]) -> u32 {
         self.floors
             .iter()
@@ -46,12 +45,12 @@ impl TowerRecords {
     }
 }
 
-/// Official `daily_level_buff_map`: each level's offers rolled today, shown again on re-entry.
+/// Each level's offers rolled today, shown again on re-entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DailyOffers {
     /// Level id to its offers.
     pub levels: BTreeMap<u32, Vec<TowerBuffId>>,
-    /// Official `last_daily_reward_time`: the last clear, 0 before the first.
+    /// The last clear, 0 before the first.
     pub cleared: UnixMillis,
 }
 
@@ -76,7 +75,7 @@ pub struct MonthlySummary {
     pub best_level_index: u32,
     pub total_stars: u32,
     pub combat: FightSummary,
-    /// Official `is_interact`: a later period's first visit already read it.
+    /// A later period's first visit already read it.
     pub interacted: bool,
     /// The highest floor past the corridor at full stars when the period ended; 0 for none.
     pub full_star_floor_index: u32,
@@ -85,13 +84,13 @@ pub struct MonthlySummary {
 }
 
 impl MonthlySummary {
-    /// Official keeps a period's summary only once a level past the corridor was passed.
+    /// A period's summary is kept only once a level past the corridor was passed.
     pub fn passed_corridor(&self, corridor: u32) -> bool {
         self.best_floor_index > corridor && self.best_level_index != 0
     }
 }
 
-/// Official `TowerMonthlyCombatRecord`; settle fills it.
+/// Settle fills it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightSummary {
     pub most_revealed: Vec<FightPair>,
@@ -108,28 +107,28 @@ pub struct FightPair {
     pub value: u32,
 }
 
-/// Official `TowerFightStatistic`; a level's own, from 050 through the seam, has no reveals.
+/// A level's own, from 050 through the seam, has no reveals.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FightStatistic {
-    /// Official `avatar_reveal_count_map`: levels passed past the entrance, per avatar.
+    /// Levels passed past the entrance, per avatar.
     pub reveals: BTreeMap<AvatarId, u32>,
     pub kills: BTreeMap<AvatarId, u32>,
     pub highest_hit: FightPair,
     pub damage_taken: BTreeMap<AvatarId, u32>,
-    /// Elemental skills, official `normal_skill_count_map`.
+    /// Elemental skills.
     pub normal_skills: BTreeMap<AvatarId, u32>,
     pub bursts: BTreeMap<AvatarId, u32>,
 }
 
 impl FightStatistic {
-    /// Official `updateFightStatistic`'s reveals: one per avatar of every chosen team.
+    /// One per avatar of every chosen team.
     pub fn add_level(&mut self, avatars: &[AvatarId]) {
         for avatar in avatars {
             *self.reveals.entry(*avatar).or_default() += 1;
         }
     }
 
-    /// Official `updateAllData`: the four most revealed, most first, a tie by avatar id (agent).
+    /// The four most revealed, most first, a tie by avatar id (agent).
     pub fn most_revealed(&self) -> Vec<FightPair> {
         let mut pairs: Vec<FightPair> = self
             .reveals
@@ -142,7 +141,7 @@ impl FightStatistic {
         pairs
     }
 
-    /// Official `updateFightStatistic`: sums added, the highest hit kept unless beaten.
+    /// Sums added, the highest hit kept unless beaten.
     pub fn merge(&mut self, level: &FightStatistic) {
         let sums = [
             (&mut self.reveals, &level.reveals),
@@ -162,7 +161,7 @@ impl FightStatistic {
         }
     }
 
-    /// Official `TowerMonthlyCombatRecord::updateAllData`; an empty count keeps its pair.
+    /// An empty count keeps its pair.
     pub fn summarize(&self, combat: &mut FightSummary) {
         combat.most_revealed = self.most_revealed();
         combat.highest_hit = self.highest_hit;
@@ -180,7 +179,7 @@ impl FightStatistic {
     }
 }
 
-/// Official `max_element`: the first largest, so the lower avatar id on a tie.
+/// The first largest, so the lower avatar id on a tie.
 fn largest_count(counts: &BTreeMap<AvatarId, u32>) -> Option<FightPair> {
     let mut largest: Option<FightPair> = None;
     for (&avatar, &value) in counts {
@@ -221,7 +220,7 @@ pub fn full_star_floor_index(
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct ScheduleTimer(TimerId);
 
-/// Official `checkAndRefreshTowerSchedule` with `internalFinishSchedule` and `internalStartSchedule`.
+/// Refreshes the schedule, finishing the old one and starting the new one.
 pub fn refresh_schedule(
     records: &mut TowerRecords,
     run: &mut TowerProgress,
@@ -260,7 +259,7 @@ pub fn refresh_schedule(
     ScheduleChange::Started(started)
 }
 
-/// Official `internalFinishSchedule`: a finished period keeps its summary only past the corridor.
+/// A finished period keeps its summary only past the corridor.
 fn trim_summaries(
     summaries: &mut BTreeMap<TowerScheduleId, MonthlySummary>,
     running: Option<TowerScheduleId>,
@@ -277,7 +276,7 @@ fn trim_summaries(
     });
 }
 
-/// Official `checkAndRefreshDailyReward`: due past the reset boundary, never inside a level.
+/// Due past the reset boundary, never inside a level.
 pub fn daily_offers_due(
     offers: &DailyOffers,
     run: &TowerProgress,
@@ -360,7 +359,7 @@ fn save_full_star_floor(
     }
 }
 
-/// Official `checkAndRefresh`: the day's offers, then the schedule.
+/// The day's offers, then the schedule.
 pub(crate) fn check_and_refresh(world: &mut World, player: Entity) {
     clear_daily_offers(world, player);
     refresh_and_notify(world, player);
@@ -458,7 +457,6 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     );
 }
 
-/// Official `onLogin`.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     check_and_refresh(world, player);
 }

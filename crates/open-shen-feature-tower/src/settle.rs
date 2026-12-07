@@ -1,4 +1,4 @@
-//! A tower level's settle, official `onDungeonSettle`: records, first pass reward, the end notify.
+//! A tower level's settle: records, first pass reward, the end notify.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +17,6 @@ use crate::record::{self, FightStatistic, TowerRecords};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward, watchers};
 
-/// Official `TowerLevelEndNotify_ContinueStateType`.
 const CONTINUE_NONE: u32 = 0;
 const CONTINUE_NEXT_LEVEL: u32 = 1;
 const CONTINUE_NEXT_FLOOR: u32 = 2;
@@ -45,7 +44,7 @@ pub struct TowerSettle {
     pub fight: FightStatistic,
 }
 
-/// Official `onDungeonSettle`; the notify goes in `DungeonSettleNotify.tower_level_end_notify`.
+/// The notify goes in `DungeonSettleNotify.tower_level_end_notify`.
 pub fn on_dungeon_settled(
     world: &mut World,
     player: Entity,
@@ -58,7 +57,7 @@ pub fn on_dungeon_settled(
         return TowerLevelEndNotify::default();
     }
     run.state = RunState::TeamsChosen;
-    // A fail's notify is the default one; official checks the rollover before the outcome.
+    // A fail's notify is the default one; the rollover is checked before the outcome.
     let passed = settle.outcome == LevelOutcome::Success && !run.reset_pending;
     let notify = if passed {
         pass_level(world, player, run, settle)
@@ -81,7 +80,7 @@ struct Passed<'a> {
     level_row: &'a TowerLevelRow,
 }
 
-/// Official `updateTowerFloorRecordOnFinishLevel` and `composeSettleInfoOnFinishLevel`.
+/// Updates the floor record, then composes the settle info.
 fn pass_level(
     world: &mut World,
     player: Entity,
@@ -178,7 +177,7 @@ impl<'a> Passed<'a> {
         schedule::lineup(&self.entrance, self.sched.as_ref())
     }
 
-    /// 1 to 12, entrance floors first, as official events name a floor.
+    /// 1 to 12, entrance floors first.
     fn floor_index(&self) -> u32 {
         schedule::floor_index(&self.lineup(), self.floor).unwrap_or(0)
     }
@@ -231,7 +230,7 @@ impl<'a> Passed<'a> {
     }
 }
 
-/// Every chosen team's avatars, as official counts each tower team's mirror avatars.
+/// Every chosen team's avatars, counted as each tower team's mirror avatars.
 fn team_avatars(world: &World, player: Entity, teams: &[Vec<Guid>]) -> Vec<AvatarId> {
     teams
         .iter()
@@ -242,7 +241,7 @@ fn team_avatars(world: &World, player: Entity, teams: &[Vec<Guid>]) -> Vec<Avata
         .collect()
 }
 
-/// Official `grantRewardOrSendMail` with `TOWER_FIRST_PASS_REWARD`: a full bag mails them.
+/// A full bag mails the `TOWER_FIRST_PASS_REWARD` items.
 fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<ItemParam> {
     let Some(sched) = &passed.sched else {
         return Vec::new();
@@ -263,7 +262,7 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
         return Vec::new();
     }
 
-    // Official lists the reward's items even when the item limit refused the grant.
+    // The reward's items are listed even when the item limit refused the grant.
     let data = world.resource::<GameData>().0.clone();
     formula::reward::items(&data, reward_id)
         .unwrap_or_default()

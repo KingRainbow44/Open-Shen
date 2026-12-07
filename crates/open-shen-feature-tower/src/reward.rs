@@ -17,13 +17,13 @@ use tracing::warn;
 use crate::record::TowerRecords;
 use crate::{TowerFloorId, handlers, schedule};
 
-/// The stars each floor chest needs; a chest's official index is its position plus one.
+/// The stars each floor chest needs; a chest's index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
-/// Official `getTowerOverflowMailId`, the mail a reward the bag refuses goes out as.
+/// The mail a reward the bag refuses goes out as.
 const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
 
-/// Official `grantRewardOrSendMail`, tower overflow mail; the items given, none if refused.
+/// Tower overflow mail; the items given, none if refused.
 pub(crate) fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -41,7 +41,7 @@ pub(crate) fn grant_or_mail(
     Ok(lines)
 }
 
-/// Official `isIdEntranceFloor` picks it for both a first pass and a floor's star chests.
+/// Picked for both a first pass and a floor's star chests.
 pub(crate) fn item_limit(tables: &TowerTables, floor: TowerFloorId) -> ItemLimitType {
     if schedule::entrance(tables).contains(&floor) {
         ItemLimitType::TOWER_REWARD
@@ -99,7 +99,7 @@ fn first_set(preferred: Option<RewardId>, fallback: RewardId) -> Option<RewardId
         .find(|reward| reward.0 != 0)
 }
 
-/// Official `getFloorStarReward`: every reached chest whose index is above the progress.
+/// Every reached chest whose index is above the progress.
 pub fn claim_star_rewards(
     world: &mut World,
     player: Entity,

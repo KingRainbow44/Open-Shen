@@ -1,4 +1,4 @@
-//! Official `MirrorAvatar`s as state on the real avatars: the run's HP and energy, and their own.
+//! Mirror avatars as state on the real avatars: the run's HP and energy, and their own.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use open_shen_types::Guid;
 
 use crate::progress::TowerProgress;
 
-/// Official `resetMirrorAvatarCurProp` revives at or above this HP and kills below it.
+/// Revives at or above this HP and kills below it.
 const HP_LEFT: f32 = 0.01;
 
 /// HP and energy as fractions of their max; a dead avatar holds HP 0.
@@ -18,7 +18,7 @@ pub struct AvatarState {
 }
 
 impl AvatarState {
-    /// Official `MirrorAvatar::initByAvatar`: alive with full HP and energy.
+    /// Alive with full HP and energy.
     pub const FULL: Self = Self { hp: 1.0, energy: 1.0 };
 
     /// `energy` is the current and max energy, `None` for an avatar without any.
@@ -54,7 +54,7 @@ impl OverworldAvatars {
     }
 }
 
-/// Official `resetCurLevelMirrorAvatarBeforeEnterLevel`: each team avatar, full unless carried.
+/// Each team avatar, full unless carried.
 pub fn level_start(run: &TowerProgress) -> Vec<(Guid, AvatarState)> {
     let team = run.teams.iter().flatten();
     team.map(|guid| {

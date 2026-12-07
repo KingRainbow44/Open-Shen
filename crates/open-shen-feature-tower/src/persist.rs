@@ -153,7 +153,7 @@ fn statistic_from_bin(bin: FightStatisticBin) -> FightStatistic {
 }
 
 fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
-    // Official resets a finished floor's run at login, so the save holds none.
+    // A finished floor's run is reset at login, so the save holds none.
     let state = match run.state {
         RunState::FloorFinished => return TowerProgressBin::default(),
         RunState::Idle => 0,

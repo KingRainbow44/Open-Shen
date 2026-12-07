@@ -1,4 +1,4 @@
-//! Official `trySkipFloorAndGrantReward`: a period's first visit reads the last period's summary.
+//! A period's first visit reads the last period's summary.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -49,7 +49,7 @@ pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloo
     (state, skip_index)
 }
 
-/// Official `findSkipFloorIndex`: the last floor index this period skips, 0 for none.
+/// The last floor index this period skips, 0 for none.
 pub fn skip_floor_index(tables: &TowerTables, full_star_floor_index: u32) -> u32 {
     let row = tables.skip_floors.get(full_star_floor_index);
     row.map_or(0, |row| row.cur_level_index)
@@ -69,7 +69,7 @@ pub fn skipped_floors(
         .collect()
 }
 
-/// The latest finished period past the corridor; official keeps a summary for no other.
+/// The latest finished period past the corridor; no other keeps a summary.
 pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId> {
     let corridor = entrance.len() as u32;
     let finished = records
@@ -179,7 +179,7 @@ fn fill_stars(
     filled
 }
 
-/// Official sums a period's floors when it ends, so the skipped floors count in its summary.
+/// A period's floors are summed when it ends, so skipped floors count in its summary.
 fn count_skipped(
     records: &mut TowerRecords,
     sched: TowerScheduleId,

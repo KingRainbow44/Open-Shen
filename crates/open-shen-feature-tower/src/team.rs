@@ -1,4 +1,4 @@
-//! `TowerTeamSelectReq`: the teams for a floor, as official `selectTowerTeam`.
+//! `TowerTeamSelectReq`: the teams for a floor.
 
 use std::collections::BTreeSet;
 
@@ -13,12 +13,12 @@ use crate::progress::{RunState, TowerProgress};
 use crate::record::{self, TowerRecords};
 use crate::{OPEN_STATE, TowerFloorId, handlers, schedule};
 
-/// Official handler throttle: a select within this long of the last accepted one is refused.
+/// A select within this long of the last accepted one is refused.
 pub const SELECT_COOLDOWN_MS: u64 = 3000;
 
 const MAX_TEAM_SIZE: usize = 4;
 
-/// Official handler: teams go by `tower_team_id`, which must run 1 to n with no repeat.
+/// Teams go by `tower_team_id`, which must run 1 to n with no repeat.
 pub fn order_teams(teams: &[TowerTeam]) -> Result<Vec<Vec<Guid>>, Retcode> {
     let mut ordered: Vec<_> = teams.iter().collect();
     ordered.sort_by_key(|team| team.tower_team_id);
@@ -67,7 +67,7 @@ pub fn check_teams(
     Ok(())
 }
 
-/// Official `selectTowerTeam`: the run restarts at level 1 of the floor with these teams.
+/// The run restarts at level 1 of the floor with these teams.
 pub fn select_teams(
     world: &mut World,
     player: Entity,
@@ -132,7 +132,7 @@ pub fn select_teams(
     Ok(())
 }
 
-/// Official `internalResetCurLevelRecord`; the throttle survives it.
+/// The throttle survives it.
 pub(crate) fn reset_run(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut run = entity.entry::<TowerProgress>().or_default().into_mut();

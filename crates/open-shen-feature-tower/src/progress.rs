@@ -1,4 +1,4 @@
-//! `TowerProgress`, the official `cur_level_record`: the chosen teams and the level to fight.
+//! `TowerProgress`: the chosen teams and the level to fight.
 
 use std::collections::BTreeMap;
 
@@ -29,20 +29,20 @@ pub struct TowerProgress {
     pub state: RunState,
     /// A rollover found the run inside a level on a schedule floor; it resets once out of it.
     pub reset_pending: bool,
-    /// Official `mirror_avatar_prop_map`: values at the next level's start; missing is full.
+    /// Values at the next level's start; missing is full.
     pub mirror: BTreeMap<Guid, AvatarState>,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
     /// Runtime only: the entry 050 runs, 0 for none; a settle of another one is stale.
     pub attempt: u32,
-    /// Runtime only: official `cur_tower_buff_id`, cleared on every entry, a retry included.
+    /// Runtime only: cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
-    /// Runtime only: official `cur_tower_team_id`, 1 from every accepted entry to the half change.
+    /// Runtime only: 1 from every accepted entry to the half change.
     pub tower_team: u32,
 }
 
 impl TowerProgress {
-    /// Official `is_upper_part`: team 1's half, and the run before any entry.
+    /// Team 1's half, and the run before any entry.
     pub fn is_upper_part(&self) -> bool {
         self.tower_team <= 1
     }
@@ -54,7 +54,7 @@ pub enum RunState {
     Idle,
     TeamsChosen,
     InLevel,
-    /// Official `is_floor_finished`: the last level passed, kept until its level is left.
+    /// The last level passed, kept until its level is left.
     FloorFinished,
 }
 
@@ -95,7 +95,7 @@ pub struct SelectTowerBuff {
 
 impl Intent for SelectTowerBuff {}
 
-/// Official `getRandomLevelBuffs`: one weighted pick from each `id:weight` list.
+/// One weighted pick from each `id:weight` list.
 pub fn roll_offers(rng: &mut WorldRng, lists: &[String]) -> Vec<TowerBuffId> {
     lists
         .iter()
@@ -116,7 +116,7 @@ fn lasting(tables: &TowerTables, buff: TowerBuffId) -> Option<&str> {
     Some(row.lasting_type.as_str())
 }
 
-/// Official `getCurrentTowerBuffs`: the carried buffs and this level's pick unless immediate.
+/// The carried buffs and this level's pick unless immediate.
 pub fn applied_buffs(tables: &TowerTables, run: &TowerProgress) -> Vec<TowerBuffId> {
     let picked = run
         .level_buff
@@ -134,7 +134,7 @@ pub(crate) fn next_level(tables: &TowerTables, run: &mut TowerProgress) {
     run.level_index += 1;
 }
 
-/// Official `getRandomLevelBuffs`: the level's offers rolled today, else a roll kept for the day.
+/// The level's offers rolled today, else a roll kept for the day.
 fn level_offers(world: &mut World, player: Entity, level: &TowerLevelRow) -> Vec<TowerBuffId> {
     let cached = world
         .get::<TowerRecords>(player)
@@ -177,7 +177,7 @@ fn is_offered(
     offers.is_some_and(|offers| offers.contains(&buff))
 }
 
-/// Official `enterTowerLevelDungeon`'s checks; 032 answers the request and runs 050's entry.
+/// 032 answers the request and runs 050's entry.
 pub fn enter_level(
     world: &mut World,
     player: Entity,
@@ -232,7 +232,6 @@ pub fn enter_level(
     Ok((rsp, enter))
 }
 
-/// Official `selectTowerBuff`.
 pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let mut run = world
@@ -263,7 +262,7 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     Ok(())
 }
 
-/// Official `surrenderTowerProgress`: a running level settles as a cancel, the run resets.
+/// A running level settles as a cancel, the run resets.
 pub fn surrender(world: &mut World, player: Entity) {
     let in_level = world
         .get::<TowerProgress>(player)
@@ -276,7 +275,7 @@ pub fn surrender(world: &mut World, player: Entity) {
     handlers::notify_cur_level(world, player);
 }
 
-/// Official `onPostEnterSceneEvent` outside the level: a finished floor's run ends, unnotified.
+/// Outside the level, a finished floor's run ends, unnotified.
 pub fn leave_finished_floor(world: &mut World, player: Entity) {
     let finished = world
         .get::<TowerProgress>(player)
@@ -286,7 +285,7 @@ pub fn leave_finished_floor(world: &mut World, player: Entity) {
     }
 }
 
-/// 050 fielded `tower_team` in `attempt`: team 1 at the entry, then `forceSetUpTowerTeam`'s.
+/// Fields `tower_team` in `attempt`: team 1 at the entry, then the forced team.
 pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: u32) {
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;

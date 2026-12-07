@@ -19,7 +19,7 @@ use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
 use crate::skip::{self, FirstVisit};
 use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId, schedule};
 
-/// Official `requestAllData`: refresh, the first interact, the next floor's record, then the rest.
+/// Refresh, the first interact, the next floor's record, then the rest.
 pub(crate) fn on_all_data(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -89,7 +89,7 @@ pub(crate) fn on_all_data(
     }
 }
 
-/// Official `requestRecordHandbook`: finished months past the corridor.
+/// Finished months past the corridor.
 pub(crate) fn on_record_handbook(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -115,7 +115,7 @@ pub(crate) fn on_record_handbook(
     }
 }
 
-/// Official `notifyAllData`, the login burst's `TowerBriefDataNotify`.
+/// The login burst's `TowerBriefDataNotify`.
 pub(crate) fn notify_brief(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -220,7 +220,7 @@ impl View {
     }
 }
 
-/// Official `is_interact_this_schedule`.
+/// Whether the player interacted with this schedule.
 fn first_interact_done(world: &World, player: Entity) -> bool {
     world
         .get::<TowerRecords>(player)
@@ -236,7 +236,7 @@ fn set_first_interact_done(world: &mut World, player: Entity) {
         .first_interact_done = true;
 }
 
-/// Official `requestAllData`: the floor after the highest one recorded gets a record once open.
+/// The floor after the highest one recorded gets a record once open.
 fn open_next_floor(world: &mut World, player: Entity) {
     let view = View::of(world, player);
     let tables = view.data.tower();
@@ -274,7 +274,7 @@ fn finished_entrance(tables: &TowerTables, records: &TowerRecords) -> bool {
     schedule::is_finished_entrance_floor(records, &schedule::entrance(tables))
 }
 
-/// Every summary official keeps but the running schedule's, oldest first.
+/// Every summary but the running schedule's, oldest first.
 fn finished_summaries(
     records: &TowerRecords,
     corridor: u32,
@@ -326,7 +326,7 @@ fn floor_records(tables: &TowerTables, records: &TowerRecords) -> Vec<TowerFloor
         .collect()
 }
 
-/// Official `TowerFloorRecord::toClient`: `passed_level_map` is level id to star count.
+/// `passed_level_map` is level id to star count.
 fn floor_to_client(
     tables: &TowerTables,
     floor: TowerFloorId,
@@ -356,7 +356,6 @@ fn floor_to_client(
     }
 }
 
-/// Official `TowerCurLevelRecord::toClient`.
 fn cur_level_to_client(run: &TowerProgress) -> TowerCurLevelRecord {
     let Some(floor) = run.floor else {
         return TowerCurLevelRecord { is_empty: true, ..TowerCurLevelRecord::default() };
