@@ -31,11 +31,11 @@ const HELPED_KEPT: usize = 20;
 pub struct FurnitureMaking {
     /// A slot's index is its position, so a take shifts the rest.
     pub slots: Vec<MakeSlot>,
-    /// Furniture item id to times made; only zero against nonzero matters.
+    /// Furniture item id to times made, where only zero against nonzero matters.
     pub make_times: BTreeMap<ItemId, u32>,
     /// Never cleared by the day start, only capped.
     pub helped_by: Vec<HelpRecord>,
-    /// 7.2's slot count the client has played the unlock effect for; 3.4 has none.
+    /// The 7.2 slot count the client has played the unlock effect for, which 3.4 lacks.
     pub unlocked_slots: u32,
     /// Helps this player gave today, by the owner helped.
     pub helps_given: BTreeMap<Uid, u32>,
@@ -79,7 +79,7 @@ struct HelpInFlight {
 /// What `check_help` reads, gathered where the helper stands.
 #[derive(Clone, Copy, Debug)]
 struct HelpFacts<'a> {
-    /// The owner of the home world the helper is in; `None` outside a home.
+    /// The owner of the home world the helper is in, `None` outside a home.
     owner: Option<Uid>,
     helper: Uid,
     copy: &'a [MakeSlot],

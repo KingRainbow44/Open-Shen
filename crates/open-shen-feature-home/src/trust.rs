@@ -1,4 +1,4 @@
-//! Trust rank level rewards and the exp this side produces; the level itself lives in the home.
+//! Trust rank level rewards and the exp this side produces, while the level lives in the home.
 
 use std::collections::BTreeSet;
 

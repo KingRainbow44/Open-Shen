@@ -140,7 +140,7 @@ fn week_record(world: &World, player: Entity, wood: ItemId) -> WoodRecord {
     }
 }
 
-/// Every wood row.
+/// Answers with every wood row.
 ///
 /// Nothing here records which woods were obtained.
 pub(crate) fn on_info(
