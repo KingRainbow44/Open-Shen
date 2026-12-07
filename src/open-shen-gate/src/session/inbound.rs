@@ -59,15 +59,7 @@ fn process(
     now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
-    static TOO_LARGE: Throttle = Throttle::new();
-    static COMPRESSED: Throttle = Throttle::new();
-
-    if message.len() > core.shared.max_inbound_bytes {
-        if let Some(count) = TOO_LARGE.hit() {
-            let len = message.len();
-            warn!("packet is too large: {len} bytes, dropped ({count} so far)");
-        }
-        actions.push(dropped(DropReason::TooLarge));
+    if drop_oversized(core, &message, actions) {
         return Ok(());
     }
 
@@ -88,22 +80,7 @@ fn process(
     core.bad_frames = 0;
     count_hit(core, now, actions)?;
 
-    let packed = if head.decompressed_len > 0 {
-        Some(DropReason::Compressed)
-    } else if head.total_chunks_count > 1 {
-        Some(DropReason::Chunked)
-    } else {
-        None
-    };
-    if let Some(reason) = packed {
-        if let Some(count) = COMPRESSED.hit() {
-            let cmd_id = frame.cmd_id.0;
-            warn!(
-                "{} frame for cmd id {cmd_id} dropped ({count} so far)",
-                reason.label()
-            );
-        }
-        actions.push(dropped(reason));
+    if drop_packed(&head, frame.cmd_id, actions) {
         return Ok(());
     }
 
@@ -129,6 +106,47 @@ fn process(
             Ok(())
         }
     }
+}
+
+/// Drops a message over the size cap, `true` when it did.
+fn drop_oversized(core: &SessionCore, message: &[u8], actions: &mut Vec<InboundAction>) -> bool {
+    static TOO_LARGE: Throttle = Throttle::new();
+
+    if message.len() <= core.shared.max_inbound_bytes {
+        return false;
+    }
+
+    if let Some(count) = TOO_LARGE.hit() {
+        let len = message.len();
+        warn!("packet is too large: {len} bytes, dropped ({count} so far)");
+    }
+    actions.push(dropped(DropReason::TooLarge));
+
+    true
+}
+
+/// Drops a compressed or chunked frame, `true` when it did.
+fn drop_packed(head: &PacketHead, cmd_id: CmdId, actions: &mut Vec<InboundAction>) -> bool {
+    static COMPRESSED: Throttle = Throttle::new();
+
+    let reason = if head.decompressed_len > 0 {
+        DropReason::Compressed
+    } else if head.total_chunks_count > 1 {
+        DropReason::Chunked
+    } else {
+        return false;
+    };
+
+    if let Some(count) = COMPRESSED.hit() {
+        let cmd_id = cmd_id.0;
+        warn!(
+            "{} frame for cmd id {cmd_id} dropped ({count} so far)",
+            reason.label()
+        );
+    }
+    actions.push(dropped(reason));
+
+    true
 }
 
 fn detect_first(
