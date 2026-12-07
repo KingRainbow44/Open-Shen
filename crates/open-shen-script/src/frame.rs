@@ -65,6 +65,7 @@ pub fn current_frame(world: &World) -> Option<CallFrame> {
         return Some(top.clone());
     }
     let call = world.get_resource::<CurrentCall>()?;
+
     Some(CallFrame {
         scene: call.scene,
         group_id: call.group_id,

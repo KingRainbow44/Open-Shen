@@ -130,10 +130,12 @@ mod tests {
             }
             .into()
         };
+
         let lock = SceneForceLockNotify {
             force_id_list: vec![8],
             ..SceneForceLockNotify::default()
         };
+
         assert_eq!(
             sent,
             [

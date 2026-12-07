@@ -44,6 +44,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     scene::install(lua, lib)?;
     vision::install(lua, lib)?;
     crate::exec::install(lua, lib)?;
+
     crate::gadget::install(lua, lib)
 }
 

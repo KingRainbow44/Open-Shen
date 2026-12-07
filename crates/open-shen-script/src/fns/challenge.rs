@@ -45,6 +45,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AttachChildChallenge", attach_child_challenge)?;
     bind(lua, lib, "StartFatherChallenge", start_father_challenge)?;
     bind(lua, lib, "EndFatherChallenge", end_father_challenge)?;
+
     bind(
         lua,
         lib,
@@ -82,6 +83,7 @@ fn active_challenge(
         ChallengeId(id),
         vec![p1, p2, p3, p4],
     );
+
     Ok(status(begun.is_ok()))
 }
 
@@ -99,12 +101,14 @@ fn start_challenge(
         ChallengeId(id),
         params,
     );
+
     Ok(status(begun.is_ok()))
 }
 
 fn stop_challenge(cx: &mut ScriptCx, (index, success): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let stopped = stop(cx.world, group, ChallengeIndex(index), success != 0);
+
     Ok(status(stopped.is_ok()))
 }
 
@@ -121,6 +125,7 @@ fn add_challenge_progress(
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let added = add_progress(cx.world, group, ChallengeIndex(index), count);
+
     Ok(status(added.is_ok()))
 }
 
@@ -130,6 +135,7 @@ fn add_challenge_duration(
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let added = add_duration(cx.world, group, ChallengeIndex(index), delta, can_exceed);
+
     Ok(status(added.is_ok()))
 }
 
@@ -139,6 +145,7 @@ fn set_challenge_duration(
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let set = set_duration(cx.world, group, ChallengeIndex(index), left_s);
+
     Ok(status(set.is_ok()))
 }
 
@@ -148,12 +155,14 @@ fn set_challenge_event_mark(
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let set = set_event_mark(cx.world, group, ChallengeIndex(index), mark);
+
     Ok(status(set.is_ok()))
 }
 
 fn get_challenge_transaction(cx: &mut ScriptCx, index: u32) -> Result<Transaction, ScriptError> {
     let group = cx.group()?;
     let trans_no = transaction(cx.world, group, ChallengeIndex(index)).unwrap_or_default();
+
     Ok(Transaction(trans_no))
 }
 
@@ -187,6 +196,7 @@ fn create_father_challenge(
     if duration_s == 0 || points.success == 0 || points.fail == 0 {
         return Ok(-1);
     }
+
     let created = create_father(
         cx.world,
         group,
@@ -196,6 +206,7 @@ fn create_father_challenge(
         points,
         fail_on_wipe.unwrap_or(false),
     );
+
     Ok(status(created.is_ok()))
 }
 
@@ -216,6 +227,7 @@ fn attach_child_challenge(
         uids.into_iter().map(Uid).collect(),
         points,
     );
+
     Ok(status(attached.is_ok()))
 }
 
@@ -242,6 +254,7 @@ fn modify_father_challenge_property(
     let property = FatherProperty::from_code(property)
         .ok_or(ScriptError::BadArgument { name: "property", message: property.to_string() })?;
     let modified = modify_father(cx.world, group, ChallengeIndex(father), property, value);
+
     Ok(status(modified.is_ok()))
 }
 
@@ -251,6 +264,7 @@ fn points(table: &Table) -> Result<ChildPoints, ScriptError> {
         let value: Option<u32> = table.get(name).map_err(|error| bad(name, &error))?;
         Ok(value.unwrap_or(0))
     };
+
     Ok(ChildPoints { success: field("success")?, fail: field("fail")? })
 }
 
@@ -271,6 +285,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
+
         harness.log()
     }
 

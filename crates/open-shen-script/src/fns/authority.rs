@@ -71,11 +71,13 @@ fn try_reallocate_entity_authority(
         if other == uid {
             continue;
         }
+
         let in_region =
             current_avatar(cx.world, other).is_some_and(|avatar| inside.contains(&avatar));
         let Some(other_peer) = peer_of(cx.world, other).filter(|_| in_region) else {
             continue;
         };
+
         if force_authority(cx.world, creature, other_peer) {
             return Ok(0);
         }
@@ -104,6 +106,7 @@ fn scene_peer(cx: &ScriptCx, uid: Uid) -> Option<PeerId> {
 fn current_avatar(world: &World, uid: Uid) -> Option<Entity> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let mut avatars = world.try_query_filtered::<Entity, With<CurrentAvatar>>()?;
+
     avatars
         .iter(world)
         .find(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))

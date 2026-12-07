@@ -112,9 +112,11 @@ fn run_script(
         if vm.reload_chunk(key.clone(), path).is_err() {
             return Err(ScriptError::NoController(controller.clone()));
         }
+
         if !vm.has_function(key, function) {
             return Ok(None);
         }
+
         match vm.call_with_args(key, function, world, fields, args) {
             Ok(returned) => Ok(Some(returned)),
             Err(error) => {
@@ -134,6 +136,7 @@ pub(crate) fn with_frame<T>(
     if lua_running(world) {
         return Err(GroupError::LuaRunning.into());
     }
+
     let fields = context_fields(&frame);
     let key = frame.chunk.clone();
     let function = frame.function.clone();
@@ -142,6 +145,7 @@ pub(crate) fn with_frame<T>(
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         run_lua_call(world, |vm, world| body(vm, world, &key, &function, &fields))
     }));
+
     world.resource_mut::<CallStack>().pop();
     let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
 
@@ -166,6 +170,7 @@ pub fn call_gadget_in_call(
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         run_in_call(lua, &host, &call, &fields, function, args)
     }));
+
     host.borrow_mut_scoped(|world: &mut World| world.resource_mut::<CallStack>().pop())
         .map_err(nested)?;
 
@@ -181,6 +186,7 @@ fn enter(
     if world.get_resource_or_init::<CallStack>().depth() >= CallStack::MAX_DEPTH {
         return Err(ScriptError::TooDeep(CallStack::MAX_DEPTH));
     }
+
     let call = resolve(world)?;
     let frame = gadget_frame(world, &call, function, CallIds::default());
     let fields = context_fields(&frame);
@@ -204,6 +210,7 @@ fn run_in_call(
     let Ok(env) = run_chunk_in_call(lua, &key, &path) else {
         return Err(ScriptError::NoController(call.controller.clone()));
     };
+
     let Value::Function(body) = env.raw_get::<Value>(function).map_err(nested)? else {
         return Ok(false);
     };
@@ -213,6 +220,7 @@ fn run_in_call(
     if let Err(error) = called {
         log_controller_failure(&call.controller, function, &error.to_string());
     }
+
     Ok(true)
 }
 
@@ -284,6 +292,7 @@ fn gadget_lua_notify_group(
         source_eid: cx.entity_id(gadget),
         ..ScriptEvent::default()
     };
+
     let event = GroupEvent::new(EventType::GadgetLuaNotify, GroupTarget::Group(group), evt);
     raise(cx.world, event);
 
@@ -331,6 +340,7 @@ function Fail(context) error('boom') end
             uid: None,
             controller: "probe".into(),
         };
+
         (harness, group, call)
     }
 

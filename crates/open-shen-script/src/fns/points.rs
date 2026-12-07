@@ -17,6 +17,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "UnhideScenePoint", unhide_scene_point)?;
     bind(lua, lib, "UnlockScenePoint", unlock_scene_point)?;
     bind(lua, lib, "LockCurScenePoint", lock_cur_scene_point)?;
+
     bind(lua, lib, "UnfreezeGroupLimit", unfreeze)
 }
 
@@ -35,6 +36,7 @@ fn set_hidden(
 ) -> Result<i64, ScriptError> {
     let (owner, scene) = owner_scene(cx)?;
     set_point_hidden(cx.world, owner, scene, PointId(point_id), visibility);
+
     Ok(0)
 }
 
@@ -43,6 +45,7 @@ fn unlock_scene_point(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptErr
     if !unlock_point(cx.world, owner, scene, PointId(point_id)) {
         return Err(refused("cannot be unlocked", scene, point_id));
     }
+
     Ok(0)
 }
 
@@ -73,6 +76,7 @@ fn unfreeze(cx: &mut ScriptCx, point_id: u32) -> Result<i64, ScriptError> {
     if !unfreeze_group_limit(cx.world, owner, scene, PointId(point_id)) {
         return Err(refused("has no config", scene, point_id));
     }
+
     Ok(0)
 }
 
@@ -121,6 +125,7 @@ mod tests {
             trans_type,
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (PointId(WAYPOINT), point(TransPointType::Normal)),
             (PointId(PORTAL), point(TransPointType::Portal)),
@@ -130,6 +135,7 @@ mod tests {
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         harness.set_scene_tables(SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
             points: HashMap::from([(TEYVAT, ScenePoints { points })]),
@@ -142,6 +148,7 @@ mod tests {
         let mut rsp = GetScenePointRsp { scene_id: TEYVAT.0, ..GetScenePointRsp::default() };
         fill_scene_point_rsp(&harness.world, owner, &mut rsp);
         let log = harness.log();
+
         (harness, log, rsp)
     }
 

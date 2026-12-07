@@ -89,8 +89,10 @@ where
             return Ok(R::failure());
         };
         let args = arguments(lua, args);
+
         Ok(hosted(name, &context, |world| call(world, name, f, args)))
     })?;
+
     bind_function(lib, name, function)
 }
 
@@ -127,11 +129,13 @@ pub fn bind_function(lib: &Table, name: &'static str, function: Function) -> mlu
         let message = format!("ScriptLib.{name} is not in the catalogue");
         return Err(mlua::Error::runtime(message));
     }
+
     if !lib.raw_get::<Value>(name)?.is_nil() {
         return Err(mlua::Error::runtime(format!(
             "ScriptLib.{name} is bound twice"
         )));
     }
+
     lib.raw_set(name, function)
 }
 
@@ -145,6 +149,7 @@ pub(crate) fn call<A, R: Ret>(
         error!("ScriptLib.{name} called outside a script call");
         return R::failure();
     };
+
     let group = frame.group_id;
     let _span = trace_span!("scriptlib", function = name, group = group.0).entered();
     let mut cx = ScriptCx { world, frame };
@@ -175,6 +180,7 @@ impl BindingFailures {
     fn hit(&mut self, name: &'static str) -> Option<u32> {
         let count = self.0.entry(name).or_default();
         *count += 1;
+
         (*count == 1 || count.is_power_of_two()).then_some(*count)
     }
 }
@@ -230,6 +236,7 @@ mod tests {
             trigger: "x".into(),
         };
         world.insert_resource(call);
+
         world
     }
 
@@ -334,6 +341,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
+
         (harness, group)
     }
 

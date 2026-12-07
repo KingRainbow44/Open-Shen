@@ -28,6 +28,7 @@ fn strip_comments(source: &str) -> String {
                 while at < bytes.len() && bytes[at] != quote && bytes[at] != b'\n' {
                     at += if bytes[at] == b'\\' { 2 } else { 1 };
                 }
+
                 at = (at + 1).min(bytes.len());
                 kept.extend_from_slice(&bytes[start..at]);
             }
@@ -42,6 +43,7 @@ fn strip_comments(source: &str) -> String {
             }
         }
     }
+
     String::from_utf8_lossy(&kept).into_owned()
 }
 
@@ -50,6 +52,7 @@ fn long_bracket_end(bytes: &[u8], at: usize) -> Option<usize> {
     if bytes.get(at) != Some(&b'[') {
         return None;
     }
+
     let level = bytes[at + 1..]
         .iter()
         .take_while(|byte| **byte == b'=')
@@ -57,9 +60,11 @@ fn long_bracket_end(bytes: &[u8], at: usize) -> Option<usize> {
     if bytes.get(at + 1 + level) != Some(&b'[') {
         return None;
     }
+
     let close = format!("]{}]", "=".repeat(level));
     let body = at + 2 + level;
     let found = source_find(&bytes[body..], close.as_bytes());
+
     Some(found.map_or(bytes.len(), |offset| body + offset + close.len()))
 }
 
@@ -78,9 +83,11 @@ fn count_calls(source: &str, calls: &mut BTreeMap<String, usize>) {
         if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
             continue;
         }
+
         let Some(after_dot) = rest.trim_start().strip_prefix('.') else {
             continue;
         };
+
         let after_dot = after_dot.trim_start();
         let name: String = after_dot
             .chars()
@@ -107,6 +114,7 @@ fn every_function_the_pack_calls_is_in_the_catalogue() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let mut calls = BTreeMap::new();
     for (name, source) in pack.read_scripts().unwrap() {
@@ -117,6 +125,7 @@ fn every_function_the_pack_calls_is_in_the_catalogue() {
             );
         }
     }
+
     assert!(
         !calls.is_empty(),
         "the pack has no Scene/, Common/, Gadget/ or Quest/ scripts"
@@ -133,5 +142,6 @@ fn every_function_the_pack_calls_is_in_the_catalogue() {
             Some(_) => {}
         }
     }
+
     assert!(missing.is_empty(), "called but not catalogued: {missing:?}");
 }

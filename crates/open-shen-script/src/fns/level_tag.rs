@@ -31,6 +31,7 @@ impl LevelTagCooldown {
     fn in_cooldown(&self, series: u32, change_cd_s: u32, now: u32) -> bool {
         let bursting = self.in_burst_window(now) && self.record_change_count > BURST_LIMIT;
         let changed = self.series_change.get(&series);
+
         bursting || changed.is_some_and(|&last| now < last.saturating_add(change_cd_s))
     }
 
@@ -40,6 +41,7 @@ impl LevelTagCooldown {
             self.record_change_time = now;
             self.record_change_count = 0;
         }
+
         self.record_change_count += 1;
     }
 
@@ -63,6 +65,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         change_to_target_level_tag_with_param_table,
     )?;
     bind(lua, lib, "GetCurrentLevelTagVec", get_current_level_tag_vec)?;
+
     bind(lua, lib, "IsLevelTagChangeInCD", is_level_tag_change_in_cd)
 }
 
@@ -88,6 +91,7 @@ fn change_to_target_level_tag_with_param_table(
         name: "level_tag_id",
         message: format!("scene {} has no layout", row.scene_id),
     })?;
+
     let pos = vector(&params, "pos")
         .ok_or_else(|| ScriptError::BadArgument { name: "pos", message: "missing".into() })?;
 
@@ -95,6 +99,7 @@ fn change_to_target_level_tag_with_param_table(
         Ok(Some(radius)) if radius != 0 => radius as f32,
         _ => 1.0,
     };
+
     let positions = spots_around(pos, radius).to_vec();
     if !positions.iter().all(|spot| layout.contains(*spot)) {
         return Err(ScriptError::BadArgument {
@@ -102,6 +107,7 @@ fn change_to_target_level_tag_with_param_table(
             message: format!("{pos:?} with radius {radius} leaves scene {}", row.scene_id),
         });
     }
+
     let rot = vector(&params, "rot").unwrap_or_default();
 
     change_level_tag_checked(cx, level_tag_id, Some(&TerrainJump { positions, rot }))
@@ -120,6 +126,7 @@ fn get_current_level_tag_vec(cx: &mut ScriptCx, series_id: u32) -> Result<Vec<u3
             .level_tag_series(tag.0)
             .is_some_and(|series| series.id == series_id)
     };
+
     Ok(current_level_tags(cx.world)
         .into_iter()
         .filter(in_series)
@@ -132,6 +139,7 @@ fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<boo
     if owner_player(cx).is_err() {
         return Ok(true);
     }
+
     let tables = cx.world.resource::<GameData>().0.scene();
     let Some(series) = tables.level_tag_series(level_tag_id) else {
         return Ok(true);
@@ -139,6 +147,7 @@ fn is_level_tag_change_in_cd(cx: &mut ScriptCx, level_tag_id: u32) -> Result<boo
 
     let now = now_s(cx.world);
     let cooldown = cx.world.resource::<LevelTagCooldown>();
+
     Ok(cooldown.in_cooldown(series.id, series.change_cd_s, now))
 }
 
@@ -164,6 +173,7 @@ fn change_level_tag_checked(
     if current_level_tags(cx.world).contains(&tag) {
         return Ok(Retcode::LEVEL_TAG_ALREADY_EXIST.0.into());
     }
+
     let series = tables
         .level_tag_series(level_tag_id)
         .ok_or_else(|| no_row(level_tag_id, "level tag series"))?;
@@ -177,6 +187,7 @@ fn change_level_tag_checked(
     change_level_tag_jumping(cx.world, row.scene_id, tag, jump).map_err(|error| {
         ScriptError::BadArgument { name: "level_tag_id", message: error.to_string() }
     })?;
+
     cx.world
         .resource_mut::<LevelTagCooldown>()
         .record(series.id, now);
@@ -250,11 +261,13 @@ mod tests {
             add_scene_tag_id_list: if id == 11 { vec![TAG_501] } else { Vec::new() },
             ..LevelTagRow::default()
         };
+
         let scene = SceneRow {
             id: SCENE_3,
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         let mut level_tags: Vec<LevelTagRow> =
             [11, 12, 21, 22, 30, 31, 32].into_iter().map(tag).collect();
         level_tags.push(LevelTagRow {
@@ -262,11 +275,13 @@ mod tests {
             scene_id: SceneId(5),
             ..LevelTagRow::default()
         });
+
         let scene_tag = SceneTagRow {
             id: TAG_501,
             scene_id: SCENE_3,
             ..SceneTagRow::default()
         };
+
         let groups = vec![
             series(1, vec![11, 12], 5),
             series(2, vec![21, 22], 3),
@@ -279,6 +294,7 @@ mod tests {
             level_tag_groups: rows("LevelTagGroupsExcelConfigData.json", groups),
             ..SceneTables::default()
         });
+
         (harness, group)
     }
 
@@ -316,6 +332,7 @@ mod tests {
             level_tag_id_list: vec![11, 22, 32],
             ..LevelTagDataNotify::default()
         };
+
         assert!(sent.contains(&tags.into()));
     }
 
@@ -342,6 +359,7 @@ mod tests {
         for (tag, now) in [(31, 2000), (32, 2000), (31, 2001), (32, 2001), (31, 2002)] {
             change(&mut harness, group, tag, now);
         }
+
         change(&mut harness, group, 32, 2010);
         change(&mut harness, group, 32, 2011);
         let burst = ["7 0", "7 0", "7 0", "7 0", "7 0", "7 563", "7 0"];
@@ -369,6 +387,7 @@ mod tests {
         for series in [1, 3, 9] {
             call(&mut harness, group, series, 0, 1000);
         }
+
         call(&mut harness, group, 0, 11, 1000);
         call(&mut harness, group, 1, 0, 1000);
 

@@ -15,6 +15,7 @@ pub(crate) fn new_script_lib(lua: &Lua) -> mlua::Result<Table> {
     let index = lua.create_function(|lua, (lib, key): (Table, Value)| stub(lua, &lib, key))?;
     meta.raw_set("__index", index)?;
     lib.set_metatable(Some(meta))?;
+
     Ok(lib)
 }
 
@@ -23,17 +24,20 @@ fn stub(lua: &Lua, lib: &Table, key: Value) -> mlua::Result<Value> {
     let Value::String(name) = key else {
         return Ok(Value::Nil);
     };
+
     let name = name.to_string_lossy();
     let (fallback, provider) = match catalogue::entry(&name) {
         Some(entry) => (entry.fallback, entry.provider),
         None => (Fallback::Zero, "not in the catalogue"),
     };
+
     let stub = lua.create_function(move |lua, _: MultiValue| fallback.value(lua))?;
     lib.raw_set(name.as_str(), stub.clone())?;
     if first_stub(&name) {
         let value = fallback.label();
         warn!("ScriptLib.{name} is not bound ({provider}); returning {value}");
     }
+
     Ok(Value::Function(stub))
 }
 
@@ -59,6 +63,7 @@ impl Fallback {
                 for axis in ["x", "y", "z"] {
                     vector.raw_set(axis, 0)?;
                 }
+
                 Value::Table(vector)
             }
             Self::Nil => Value::Nil,
@@ -106,6 +111,7 @@ mod tests {
         let Value::Table(pos) = Fallback::ZeroVector.value(&lua).unwrap() else {
             panic!("a zero vector is a table");
         };
+
         let axes: Vec<f64> = ["x", "y", "z"].map(|axis| pos.get(axis).unwrap()).into();
         assert_eq!(axes, [0.0, 0.0, 0.0]);
         assert!(eval::<bool>(

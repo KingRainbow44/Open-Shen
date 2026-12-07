@@ -41,6 +41,7 @@ impl ScriptCx<'_> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         self.group_in_scene(group_id)
     }
 
@@ -65,6 +66,7 @@ impl ScriptCx<'_> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         self.load_group_in_scene(group_id)
     }
 
@@ -79,6 +81,7 @@ impl ScriptCx<'_> {
         if group_id.0 == 0 {
             return self.group();
         }
+
         find_group(self.world, self.frame.scene, group_id)
             .filter(|group| {
                 self.world

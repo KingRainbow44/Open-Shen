@@ -17,6 +17,7 @@ use crate::error::ScriptError;
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetRegionEntityCount", region_entity_count)?;
     bind(lua, lib, "GetRegionConfigId", region_config_id)?;
+
     bind(lua, lib, "IsInRegion", is_in_region)
 }
 
@@ -111,6 +112,7 @@ pub(super) fn avatar_pos(world: &World, scene: Entity, uid: Uid) -> Option<Vec3>
     }
 
     let mut avatars = world.try_query_filtered::<(Entity, &Transform), With<CurrentAvatar>>()?;
+
     avatars
         .iter(world)
         .find(|(avatar, _)| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
@@ -145,6 +147,7 @@ suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
         harness.tick();
         harness.log();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness.log()
     }
 

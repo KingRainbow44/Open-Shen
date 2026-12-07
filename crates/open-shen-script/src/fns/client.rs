@@ -93,6 +93,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         set_environment_effect_state,
     )?;
     bind(lua, lib, "BeginCameraSceneLook", begin_camera_scene_look)?;
+
     bind(
         lua,
         lib,
@@ -115,6 +116,7 @@ fn show_common_tips(
     if let Some(owner) = owner(cx) {
         send(cx.world, Recipient::Player(owner), notify);
     }
+
     Ok(0)
 }
 
@@ -126,12 +128,14 @@ fn close_common_tips(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
             CloseCommonTipsNotify::default(),
         );
     }
+
     Ok(0)
 }
 
 fn show_client_guide(cx: &mut ScriptCx, guide_name: String) -> Result<i64, ScriptError> {
     let notify = ShowClientGuideNotify { guide_name, ..ShowClientGuideNotify::default() };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -144,6 +148,7 @@ fn show_client_tutorial(
     if uids.is_empty() {
         let owner = owner(cx).ok_or(ScriptError::NoPlayer(cx.frame.owner_uid))?;
         send(cx.world, Recipient::Player(owner), notify);
+
         return Ok(0);
     }
 
@@ -156,6 +161,7 @@ fn show_client_tutorial(
     if !uids.is_empty() {
         send(cx.world, Recipient::Players(uids), notify);
     }
+
     Ok(0)
 }
 
@@ -169,6 +175,7 @@ fn show_template_reminder(
         ..ShowTemplateReminderNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -212,6 +219,7 @@ fn assign_player_uid_op_notify(cx: &mut ScriptCx, params: Table) -> Result<i64, 
         duration: required(&params, "duration")?,
         ..NormalUidOpNotify::default()
     };
+
     let targets = listed("target_uid_list")?;
 
     let scene = cx.frame.scene;
@@ -240,11 +248,13 @@ fn revoke_player_show_template_reminder(
         }
         None => Vec::new(),
     };
+
     let notify = ShowTemplateReminderNotify {
         template_reminder_id,
         is_revoke: true,
         ..ShowTemplateReminderNotify::default()
     };
+
     if uids.is_empty() {
         send(cx.world, whole_scene(cx), notify);
         return Ok(0);
@@ -278,6 +288,7 @@ fn send_server_message_by_lua_key(
         );
         return Ok(-1);
     }
+
     let data = &cx.world.resource::<GameData>().0;
     let Some(index) = data.scene().server_messages.by_lua_key(&key_name) else {
         debug!("server message: no lua key {key_name:?} in the server message excel");
@@ -323,6 +334,7 @@ fn show_common_player_tips(
         ..CommonPlayerTipsNotify::default()
     };
     send(cx.world, Recipient::Player(owner), notify);
+
     Ok(0)
 }
 
@@ -335,6 +347,7 @@ fn notify_all_player_perform_operation(
     if operate_type.name().is_none() || operate_type == OperateType::NONE {
         return Err(out_of_range("operate_type", operate_type.0));
     }
+
     let pos = full_vector(&pos).ok_or(missing("pos"))?;
     let rot = full_vector(&rot).ok_or(missing("rot"))?;
 
@@ -346,7 +359,9 @@ fn notify_all_player_perform_operation(
         rot: Some(to_vector(rot)),
         ..PerformOperationNotify::default()
     };
+
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -360,6 +375,7 @@ fn set_player_interact_option(
         ..LuaSetOptionNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -375,6 +391,7 @@ fn set_environment_effect_state(
         ..LuaEnvironmentEffectNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
+
     Ok(0)
 }
 
@@ -390,7 +407,9 @@ fn scene_play_sound(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError
         play_type: PlaySoundType(play_type),
         ..ScenePlayerSoundNotify::default()
     };
+
     deliver(cx.world, NotifyTo::new(cx, broadcast), notify.into());
+
     Ok(0)
 }
 
@@ -401,6 +420,7 @@ fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, Scri
         Some(_) => Vec3::ZERO,
         None => vector(&params, "look_pos").ok_or(missing("look_pos"))?,
     };
+
     let (look_pos, entity_id) = look_at(cx, config_id.unwrap_or(0), look_pos);
     let duration: f32 = required(&params, "duration")?;
     let is_force: bool = required(&params, "is_force")?;
@@ -438,7 +458,9 @@ fn begin_camera_scene_look(cx: &mut ScriptCx, params: Table) -> Result<i64, Scri
         blend_duration: float("blend_duration"),
         ..BeginCameraSceneLookNotify::default()
     };
+
     let delay = uint("delay");
+
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
@@ -455,6 +477,7 @@ fn begin_camera_scene_look_with_template(
     if config_id.is_none() && look_pos.is_none() {
         return Err(missing("look_pos"));
     }
+
     let (look_pos, entity_id) = look_at(cx, config_id.unwrap_or(0), look_pos.unwrap_or(Vec3::ZERO));
     let broadcast: bool = required(&params, "is_broadcast")?;
     let follow_type = FollowType(optional(&params, "follow_type").unwrap_or(0));
@@ -476,7 +499,9 @@ fn begin_camera_scene_look_with_template(
         exit_duration: FROM_TEMPLATE,
         ..BeginCameraSceneLookWithTemplateNotify::default()
     };
+
     let delay = optional(&params, "delay").unwrap_or(0);
+
     look(cx, NotifyTo::new(cx, broadcast), notify.into(), delay)
 }
 
@@ -485,6 +510,7 @@ fn look_at(cx: &ScriptCx, config_id: u32, look_pos: Vec3) -> (Vec3, u32) {
     if config_id == 0 {
         return (look_pos, 0);
     }
+
     let gadget = cx
         .group()
         .ok()
@@ -516,6 +542,7 @@ fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i
             message: "a delayed camera look is already waiting".into(),
         });
     }
+
     let spec = TimerSpec {
         clock: Clock::Game(scene),
         delay: Duration::from_secs(delay.into()),
@@ -524,6 +551,7 @@ fn look(cx: &mut ScriptCx, to: NotifyTo, packet: Packet, delay: u32) -> Result<i
         callback: fire_camera_look,
         payload: 0,
     };
+
     schedule(cx.world, spec).map_err(GroupError::from)?;
     cx.world
         .entity_mut(scene)
@@ -574,6 +602,7 @@ impl NotifyTo {
             return Some(Recipient::Scene { scene: self.scene, except: None });
         }
         let uid = self.uid.unwrap_or(self.host);
+
         in_scene(world, self.scene, uid).then_some(Recipient::Player(uid))
     }
 }
@@ -641,6 +670,7 @@ fn show_reminder(cx: &mut ScriptCx, reminder_id: i64) -> Result<i64, ScriptError
     };
     let to = Recipient::Scene { scene: cx.frame.scene, except: None };
     send(cx.world, to, notify);
+
     Ok(0)
 }
 
@@ -657,6 +687,7 @@ fn show_reminder_by_uid(
     if !away.is_empty() {
         debug!("reminder {reminder_id} skips {away:?}, not in the scene");
     }
+
     if !here.is_empty() {
         let notify = DungeonShowReminderNotify {
             reminder_id,
@@ -664,6 +695,7 @@ fn show_reminder_by_uid(
         };
         send(cx.world, Recipient::Players(here), notify);
     }
+
     Ok(0)
 }
 
@@ -691,6 +723,7 @@ fn enter_curve(
     }
 
     debug!("uid {uid} enters curve {curve_id} at point {point_id}: nothing to send");
+
     Ok(0)
 }
 
@@ -702,6 +735,7 @@ fn show_reminder_radius(
     if radius == 0 {
         return Err(ScriptError::BadArgument { name: "radius", message: "0".into() });
     }
+
     let axis = |name: &'static str| -> Result<f32, ScriptError> {
         let value: Option<f32> = center.get(name).map_err(|error| bad("center", &error))?;
         value.ok_or_else(|| ScriptError::BadArgument {
@@ -709,6 +743,7 @@ fn show_reminder_radius(
             message: format!("no {name}"),
         })
     };
+
     let center = Vec3::new(axis("x")?, axis("y")?, axis("z")?);
     let uids = players_within(cx.world, cx.frame.scene, center, radius as f32);
     if !uids.is_empty() {
@@ -718,6 +753,7 @@ fn show_reminder_radius(
         };
         send(cx.world, Recipient::Players(uids), notify);
     }
+
     Ok(0)
 }
 
@@ -738,6 +774,7 @@ fn players_within(world: &World, scene: Entity, center: Vec3, radius: f32) -> Ve
         .map(|(_, uid)| uid)
         .collect();
     uids.sort();
+
     uids
 }
 
@@ -793,12 +830,14 @@ mod tests {
                 .world
                 .spawn((CurrentAvatar, transform, ChildOf(player)));
         }
+
         harness.world.resource_mut::<Outbox>().take();
         harness.notify(group);
         let reminder = DungeonShowReminderNotify {
             reminder_id,
             ..DungeonShowReminderNotify::default()
         };
+
         let packet = reminder.into();
         let sent = harness.world.resource_mut::<Outbox>().take();
         let to = sent
@@ -806,6 +845,7 @@ mod tests {
             .filter(|outbound| outbound.packet == packet)
             .map(|outbound| outbound.to)
             .collect();
+
         (harness.log(), to)
     }
 
@@ -818,6 +858,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         let mut harness = with_gadget(call);
         let sent = notify(&mut harness);
         let log = harness.log();
+
         (harness, log, sent)
     }
 
@@ -838,7 +879,9 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             scene: harness.world.spawn_empty().id(),
             ..presence
         };
+
         harness.world.spawn((PlayerUid(AWAY), elsewhere));
+
         harness
     }
 
@@ -846,6 +889,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         harness.world.resource_mut::<Outbox>().take();
         let group = harness.group(7);
         harness.notify(group);
+
         taken(harness)
     }
 
@@ -920,6 +964,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             reminder_id: 400046,
             ..DungeonShowReminderNotify::default()
         };
+
         let both = Recipient::Players(vec![OWNER, GUEST]);
         assert_eq!(sent, [outbound(both, reminder)]);
     }
@@ -935,11 +980,13 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             guide_name: "GuideAvatarFlyInWind".into(),
             ..ShowClientGuideNotify::default()
         };
+
         let reminder = ShowTemplateReminderNotify {
             template_reminder_id: 115,
             param_list: vec![4, -5],
             ..ShowTemplateReminderNotify::default()
         };
+
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(
             sent,
@@ -1045,6 +1092,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             is_revoke: true,
             ..ShowTemplateReminderNotify::default()
         };
+
         assert_eq!(log, ["7 0", "7 0", "7 0", "7 -1", "7 -1"]);
         assert_eq!(
             sent,
@@ -1161,6 +1209,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             rot: Some(to_vector(Vec3::new(0.0, 90.0, 0.0))),
             ..PerformOperationNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1"]);
         assert_eq!(sent, [outbound(scene, operation)]);
@@ -1177,6 +1226,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             option_type: LuaOptionType::PLAYER_INPUT,
             ..LuaSetOptionNotify::default()
         };
+
         let effect = LuaEnvironmentEffectNotify {
             r#type: 4,
             effect_alias: "Eff_Rain".into(),
@@ -1184,6 +1234,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             int_param_list: vec![0],
             ..LuaEnvironmentEffectNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(
@@ -1206,6 +1257,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             play_type: PlaySoundType::START,
             ..ScenePlayerSoundNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 -1", "7 0", "7 0"]);
         assert_eq!(sent, [to_owner(sound.clone()), outbound(scene, sound)]);
@@ -1232,6 +1284,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             entity_id: gadget_id.raw(),
             ..BeginCameraSceneLookNotify::default()
         };
+
         let template = BeginCameraSceneLookWithTemplateNotify {
             template_id: 3,
             look_pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
@@ -1242,6 +1295,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             exit_duration: -1.0,
             ..BeginCameraSceneLookWithTemplateNotify::default()
         };
+
         let scene = Recipient::Scene { scene: harness.scene, except: None };
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(look), outbound(scene, template)]);

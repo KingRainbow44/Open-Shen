@@ -60,6 +60,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "PlayCutScene", play_cut_scene)?;
     bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)?;
+
     bind(lua, lib, "SkipTeyvatTime", skip_teyvat_time)
 }
 
@@ -80,6 +81,7 @@ fn skip_teyvat_time(
             message: error.to_string(),
         }
     })?;
+
     Ok(0)
 }
 
@@ -141,6 +143,7 @@ fn modify_climate_polygon_param_table(
     if climate_area_type(cx.world, scene, area) == climate_type {
         return Ok(0);
     }
+
     modify_climate(cx, scene, area, climate_type, meter_inherit_ratio)
 }
 
@@ -204,6 +207,7 @@ fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
 fn get_level_tag_name_by_id(cx: &mut ScriptCx, level_tag_id: u32) -> Result<String, ScriptError> {
     let data = &cx.world.resource::<GameData>().0;
     let row = data.scene().level_tags.get(level_tag_id);
+
     row.map(|row| row.level_tag_name.clone())
         .ok_or_else(|| ScriptError::BadArgument {
             name: "level_tag_id",
@@ -251,6 +255,7 @@ fn play_cut_scene_with_param(
     if params.is_empty() {
         return Err(ScriptError::BadArgument { name: "param_list", message: "empty".to_owned() });
     }
+
     cut_scene(cx, cutscene_id, wait_time, params)
 }
 
@@ -293,10 +298,12 @@ pub(crate) fn on_cut_scene_ended(world: &mut World, ended: &CutSceneEnded) {
         );
         return;
     };
+
     let finished = match ended.outcome {
         CutSceneOutcome::Finished => 1,
         CutSceneOutcome::TimedOut => 0,
     };
+
     let event = ScriptEvent {
         event_type: i64::from(EventType::CutsceneEnd.code()),
         param1: i64::from(ended.cutscene_id),
@@ -354,6 +361,7 @@ fn get_game_time_passed(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
 fn game_time_of_day(world: &World) -> (u32, u32) {
     let minute = game_minutes(world) % u64::from(MINUTES_PER_DAY);
     let minute = u32::try_from(minute).expect("a minute of the day fits u32");
+
     (minute / 60, minute)
 }
 
@@ -367,6 +375,7 @@ fn get_server_time_by_date(
         let instant = zone.day_start(day, 0);
         u32::try_from(instant.as_secs()).unwrap_or(u32::MAX)
     });
+
     Ok(secs.into())
 }
 
@@ -385,6 +394,7 @@ fn get_gmt_offset(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 fn gmt_offset_secs(world: &World) -> i64 {
     let now = world.resource::<WallClock>().now();
     let now_ms = i64::try_from(now.0).unwrap_or(i64::MAX);
+
     (time_zone(world).to_local(now) - now_ms) / 1000
 }
 
@@ -402,6 +412,7 @@ fn civil_day(year: i32, month: i32, day: i32) -> Option<i64> {
     let day = u32::try_from(day)
         .ok()
         .filter(|day| (1..=days_in_month(year, month)).contains(day))?;
+
     Some(days_from_civil(year.into(), month, day))
 }
 
@@ -423,6 +434,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let month_from_march = i64::from((month + 9) % 12);
     let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -470,6 +482,7 @@ mod tests {
         let skip = |minutes: u32| {
             format!("Record(context, ScriptLib.SkipTeyvatTime(context, {minutes}, 1))")
         };
+
         let calls = [skip(0), skip(1441), skip(480)].join("\n");
         let script = group_script(
             &[],
@@ -516,6 +529,7 @@ mod tests {
             .insert_resource(DailyRules { reset_hour: 4, timezone: zone.parse().unwrap() });
         setup(&mut harness.world);
         harness.notify(group);
+
         harness.log()
     }
 
@@ -606,6 +620,7 @@ mod tests {
         let sent = harness.world.resource_mut::<Outbox>().take();
         let sent = sent.into_iter().map(|out| (out.to, out.packet)).collect();
         let log = harness.log();
+
         (harness, log, sent)
     }
 
@@ -617,6 +632,7 @@ mod tests {
             is_default_valid,
             ..SceneTagRow::default()
         };
+
         let tables = SceneTables {
             scenes: rows(
                 "SceneExcelConfigData.json",
@@ -633,9 +649,11 @@ mod tests {
             ),
             ..SceneTables::default()
         };
+
         let call = |name: &str, scene: u32, tag: u32| {
             format!("Record(context, ScriptLib.{name}(context, {scene}, {tag}))")
         };
+
         let calls = [
             call("CheckSceneTag", 0, 1),
             call("CheckSceneTag", 3, 2),
@@ -695,12 +713,14 @@ mod tests {
             is_default_valid: true,
             ..WeatherRow::default()
         };
+
         let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
         let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
         let shape = WeatherAreaShape {
             polygon: AreaPolygon { road_points },
             ..WeatherAreaShape::default()
         };
+
         let areas = [(101, shape)].into();
         let tables = SceneTables {
             scenes: rows("SceneExcelConfigData.json", vec![scene_row(3)]),
@@ -790,6 +810,7 @@ mod tests {
             extra_param_list,
             ..CutSceneBeginNotify::default()
         };
+
         notify.into()
     }
 
@@ -809,6 +830,7 @@ mod tests {
             is_wait_others: true,
             ..CutSceneBeginNotify::default()
         };
+
         let sent: Vec<_> = sent
             .into_iter()
             .filter(|(_, packet)| packet.kind() == CutSceneBeginNotify::KIND)
@@ -853,6 +875,7 @@ mod tests {
             cutscene_id: 9,
             outcome: CutSceneOutcome::Finished,
         };
+
         emit(&mut harness.world, ended);
         harness.settle();
         assert_eq!(harness.log(), ["7 9 1 9"]);

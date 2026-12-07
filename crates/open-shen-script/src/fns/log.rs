@@ -15,8 +15,10 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
             .rev()
             .find_map(|arg| arg.as_string().map(|text| text.to_string_lossy()));
         debug!("ScriptLib.PrintLog: {}", message.unwrap_or_default());
+
         Ok(0)
     })?;
+
     bind_function(lib, "PrintLog", print_log)
 }
 
@@ -24,11 +26,13 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptError> {
     let frame = &cx.frame;
     debug!("group {} {}: {message}", frame.group_id, frame.function);
+
     Ok(0)
 }
 
 fn print_group_warning(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptError> {
     let frame = &cx.frame;
     warn!("group {} {}: {message}", frame.group_id, frame.function);
+
     Ok(0)
 }

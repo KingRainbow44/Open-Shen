@@ -97,11 +97,13 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
             velocity: 3.0,
             ..PlatformPoint::default()
         };
+
         let array = PointArray {
             point_array_id: 7,
             platform_point_list: vec![point(1, 150.0), point(2, 160.0)],
             ..PointArray::default()
         };
+
         let mut point_arrays = ScenePointArrays::default();
         point_arrays
             .insert("scene3_point_array.json", SceneId(3), vec![array])
@@ -111,6 +113,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
             scene_type: SceneType::World,
             ..SceneRow::default()
         };
+
         SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
             point_arrays,
@@ -130,6 +133,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
         harness.log();
         harness.world.resource_mut::<Outbox>().take();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness
     }
 
@@ -166,6 +170,7 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
                 .move_params
                 .clone()
         };
+
         assert_eq!(
             velocity(&sent[0]),
             Some(route_point::MoveParams::Velocity(10.0))

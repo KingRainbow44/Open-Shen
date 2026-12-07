@@ -621,6 +621,7 @@ mod tests {
             );
             bound += 1;
         }
+
         assert!(bound > 0);
     }
 

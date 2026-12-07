@@ -100,6 +100,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateGroupTrigger", create_group_trigger)?;
     bind(lua, lib, "CreateVariable", reference_only)?;
     bind(lua, lib, "GetVariableValue", reference_only)?;
+
     bind(lua, lib, "SetVariableValue", reference_only)
 }
 
@@ -128,6 +129,7 @@ fn get_variable_by_group(
             return Ok(0);
         }
     };
+
     Ok(variable(cx.world, group, &name).unwrap_or_else(|| {
         debug!("GetGroupVariableValueByGroup: group {group_id} has no variable {name}");
         0
@@ -144,6 +146,7 @@ fn set_variable_by_group(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     set_variable(cx.world, group, &name, value)?;
+
     Ok(0)
 }
 
@@ -161,6 +164,7 @@ fn change_variable_by_group(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     change_variable(cx.world, group, &name, delta)?;
+
     Ok(0)
 }
 
@@ -170,6 +174,7 @@ fn add_extra_group_suite(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     add_extra_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
@@ -179,6 +184,7 @@ fn remove_extra_group_suite(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     remove_extra_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
@@ -188,24 +194,28 @@ fn kill_extra_group_suite(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     kill_extra_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
 fn go_to_group_suite(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     go_to_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
 fn go_back_group_suite(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     go_back_suite(cx.world, group)?;
+
     Ok(0)
 }
 
 fn go_to_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     go_to_flow_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
@@ -213,6 +223,7 @@ fn go_to_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, S
 fn set_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     set_flow_suite(cx.world, group, suite)?;
+
     Ok(0)
 }
 
@@ -224,6 +235,7 @@ fn add_extra_flow(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     add_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+
     Ok(0)
 }
 
@@ -233,6 +245,7 @@ fn remove_extra_flow(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     remove_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+
     Ok(0)
 }
 
@@ -242,6 +255,7 @@ fn kill_extra_flow(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     kill_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+
     Ok(0)
 }
 
@@ -268,6 +282,7 @@ fn get_logic_state_by_group(
     if is_logic_state(cx.world, group, &name) != Some(true) {
         return Ok(-1);
     }
+
     Ok(variable(cx.world, group, &name).unwrap_or(0))
 }
 
@@ -287,6 +302,7 @@ fn set_logic_state_by_group(
         });
     }
     set_variable(cx.world, group, &name, value)?;
+
     Ok(0)
 }
 
@@ -296,9 +312,11 @@ pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
         let value: Option<u32> = params.get(name).map_err(|error| bad(name, &error))?;
         Ok(value.unwrap_or_default())
     };
+
     let flag = |name: &'static str| -> Result<bool, ScriptError> {
         params.get(name).map_err(|error| bad(name, &error))
     };
+
     let group = cx.load_group_or_own(GroupId(field("group_id")?))?;
     let revise = field("refresh_level_revise")?;
     if revise != 0
@@ -306,16 +324,19 @@ pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     {
         records.revise_level = revise;
     }
+
     let suite = match (flag("is_force_random_suite")?, field("suite")?) {
         (true, _) => SuiteRef::Random,
         (false, 0) => SuiteRef::Next,
         (false, suite) => SuiteRef::Index(suite),
     };
+
     let request = RefreshRequest {
         suite,
         exclude_current: flag("exclude_prev")?,
         chest_records: ChestRecords::Clear,
     };
+
     let picked = refresh(cx.world, group, request)?;
     let target = cx
         .world
@@ -325,6 +346,7 @@ pub fn refresh_group(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
         "RefreshGroup: group {} to suite {picked}, target {target}",
         cx.frame.group_id
     );
+
     Ok(0)
 }
 
@@ -342,6 +364,7 @@ fn create_group_timer_event(
             message: format!("{delay_s} is not a positive delay"),
         })?;
     create_timer(cx.world, group, &name, delay)?;
+
     Ok(0)
 }
 
@@ -352,6 +375,7 @@ fn cancel_group_timer_event(
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     cancel_timer(cx.world, group, &name);
+
     Ok(0)
 }
 
@@ -377,6 +401,7 @@ fn init_axis(
     } else {
         AxisRepeat::Once
     };
+
     init_time_axis(cx.world, group, &name, &points_ms, repeat)?;
 
     Ok(0)
@@ -400,6 +425,7 @@ fn continue_axis(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
 fn end_all_axes(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     end_all_time_axes(cx.world, group);
+
     Ok(0)
 }
 
@@ -462,6 +488,7 @@ fn cur_trigger_count(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
         .as_deref()
         .and_then(|name| cx.world.get::<TriggerTable>(group)?.slot(name))
         .map_or(0, |slot| slot.count);
+
     Ok(OrZero(count.into()))
 }
 
@@ -477,6 +504,7 @@ fn check_is_in_group(
         MemberKind::Npc,
         MemberKind::Region,
     ];
+
     Ok(kinds
         .into_iter()
         .any(|kind| member(cx.world, group, kind, ConfigId(config_id)).is_some()))
@@ -488,6 +516,7 @@ fn get_group_suite(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError>
         .world
         .get::<SuiteState>(group)
         .ok_or(ScriptError::NoGroup(GroupId(group_id)))?;
+
     Ok(suites.main.into())
 }
 
@@ -514,6 +543,7 @@ fn set_temp(
     if let Some(group) = temp_group(cx, &params)? {
         set_temp_value(cx.world, group, &name, value)?;
     }
+
     Ok(0)
 }
 
@@ -521,6 +551,7 @@ fn get_temp(cx: &mut ScriptCx, (name, params): (String, Value)) -> Result<OrZero
     let Some(group) = temp_group(cx, &params)? else {
         return Ok(OrZero(0));
     };
+
     Ok(OrZero(
         temp_value(cx.world, group, &name).unwrap_or(0).into(),
     ))
@@ -533,6 +564,7 @@ fn change_temp(
     if let Some(group) = temp_group(cx, &params)? {
         change_temp_value(cx.world, group, &name, delta)?;
     }
+
     Ok(0)
 }
 
@@ -542,6 +574,7 @@ fn create_group_variable(
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     create_variable(cx.world, group, &name, value)?;
+
     Ok(0)
 }
 
@@ -549,6 +582,7 @@ fn create_group_variable(
 fn create_group_trigger(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     add_default_trigger(cx.world, group, &name)?;
+
     Ok(0)
 }
 
@@ -576,6 +610,7 @@ mod tests {
         let group = harness.load(7);
         harness.notify(group);
         let log = harness.log();
+
         (harness, log)
     }
 
@@ -631,6 +666,7 @@ suites = {
         let group = harness.load(7);
         harness.notify(group);
         let log = harness.log();
+
         (harness, log)
     }
 
@@ -816,6 +852,7 @@ variables = {
             let records = harness.world.get::<GroupRecords>(harness.group(id));
             records.unwrap().is_replaceable
         };
+
         assert_eq!((replaceable(8), replaceable(7)), (true, false));
     }
 
@@ -891,6 +928,7 @@ variables = {
         for _ in 0..3 {
             harness.notify(group);
         }
+
         assert_eq!(harness.log(), ["7 0", "7 0", "7 1", "7 0", "7 2", "7 0"]);
     }
 
@@ -1024,6 +1062,7 @@ function action_extra(context, evt) Record(context, 'extra') end
     fn call_reference_only(call: &str) -> (Vec<String>, Option<i64>) {
         let (harness, log) = run(&[("x", 6)], call, "");
         let seven = harness.group(7);
+
         (log, variable(&harness.world, seven, "x"))
     }
 
@@ -1031,6 +1070,7 @@ function action_extra(context, evt) Record(context, 'extra') end
     fn bound(name: &str) -> bool {
         let vm = crate::testing::bare_vm();
         let lib = crate::script_lib(vm.lua()).unwrap();
+
         lib.raw_get::<open_shen_lua::mlua::Value>(name)
             .unwrap()
             .is_function()

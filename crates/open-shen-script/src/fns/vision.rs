@@ -79,6 +79,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "RevertPlayerRegionVision",
         revert_player_region_vision,
     )?;
+
     bind(lua, lib, "TrySetPlayerEyePoint", try_set_player_eye_point)
 }
 
@@ -125,6 +126,7 @@ fn eye_point_impl(
         stream,
         fix_lod_level,
     };
+
     let set = hold_eye_point(cx.world, player, spec, big_shape);
     if let Err(error) = &set {
         debug!("eye point of region {small} not set: {error}");
@@ -158,6 +160,7 @@ fn try_set_player_eye_point(
     let shape = |config| {
         dummy_region(cx.world, group, ConfigId(config)).ok_or_else(|| no_region(cx, config))
     };
+
     let (small_shape, big_shape) = (shape(small)?, shape(big)?);
 
     let uid = cx.frame.uid.unwrap_or(Uid(0));
@@ -168,15 +171,18 @@ fn try_set_player_eye_point(
         if let Err(error) = eye_point_impl(cx, small, big, EyeStream::Stream, NO_LOD) {
             debug!("eye point of region {small} not set: {error}");
         }
+
         vision_types
     } else if helper_contains(&big_shape, pos) == Some(false) {
         if let Err(error) = clear_player_eye_point(cx, small) {
             debug!("eye point of region {small} not cleared: {error}");
         }
+
         Some(vec![RESET_VISION_TYPE])
     } else {
         return Ok(0);
     };
+
     if let (Some(SETS_VISION_TYPE), Some(types)) = (opt_type, types) {
         set_player_group_vision_type(cx, (vec![uid.0], types))?;
     }
@@ -223,6 +229,7 @@ fn for_each_player(
     if uids.is_empty() {
         return Err(empty("uid_list"));
     }
+
     if types.is_empty() {
         return Err(empty("type_list"));
     }
@@ -368,6 +375,7 @@ suites = { { regions = { 1, 2, 4 }, triggers = { "enter" }, rand_weight = 100 } 
         harness.tick();
         harness.log();
         harness.walk(avatar, Vec3::new(152.0, 0.0, 150.0));
+
         harness
     }
 

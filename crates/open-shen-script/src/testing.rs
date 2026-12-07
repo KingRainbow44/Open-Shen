@@ -76,6 +76,7 @@ pub(crate) fn group_script(
             "  {{ config_id = {id}, name = \"{name}\", value = {value} }},\n"
         ));
     }
+
     script.push_str("}\ntriggers = {\n");
     let mut names = Vec::new();
     for (index, (event, action)) in triggers.iter().enumerate() {
@@ -86,11 +87,13 @@ pub(crate) fn group_script(
         ));
         names.push(format!("\"{action}\""));
     }
+
     script.push_str(&format!(
         "}}\ninit_config = {{ suite = 1 }}\nsuites = {{ {{ triggers = {{ {} }}, rand_weight = 100 }} }}\n",
         names.join(", ")
     ));
     script.push_str(body);
+
     script
 }
 
@@ -111,6 +114,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
+
         r.on_event(log_marked_action);
     },
 };
@@ -131,6 +135,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos, "npc"),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos, "region"),
     };
+
     let scene_spec = SceneSpawnSpec {
         scene: spec.scene,
         category,
@@ -139,9 +144,11 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
+
     Ok(spawned)
 }
 
@@ -152,11 +159,13 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
     }
+
     let killed =
         from.filter(|_| matches!(mode, RemoveMode::Kill | RemoveMode::KillIfAlive) && alive);
     if let Some(from) = killed {
         open_shen_world_group::challenge::on_monster_died(world, from);
     }
+
     despawn_entities(world, &[entity], MISS);
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
@@ -177,6 +186,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, value): (Table, Value)| {
             let group: u32 = context.get("group_id")?;
             let text = value.to_string()?;
+
             host(&context, |world: &mut World| {
                 world
                     .resource_mut::<Log>()
@@ -185,6 +195,7 @@ fn install_probe(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(crate::install_error)?;
+
     vm.install_global("Record", Value::Function(record))
 }
 
@@ -198,6 +209,7 @@ pub(crate) fn bare_vm() -> Vm {
     )
     .unwrap();
     crate::install(&mut vm).unwrap();
+
     vm
 }
 
@@ -229,6 +241,7 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+
     let rain = WeatherRow {
         area_id: 1,
         weather_area_id: 101,
@@ -236,28 +249,33 @@ fn pack() -> ResourcePack {
         default_climate: "CLIMATE_RAIN".to_owned(),
         ..WeatherRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
         ..SceneTables::default()
     });
+
     let mora = MaterialRow {
         id: ItemId(202),
         item_type: ItemType::Virtual,
         ..MaterialRow::default()
     };
+
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables {
         materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
         ..ItemTables::default()
     });
+
     pack.set_weapon(WeaponTables::default());
     let challenge = |id, kind: &str| DungeonChallengeRow {
         id,
         challenge_type: kind.to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     let challenges = vec![
         challenge(1, "CHALLENGE_KILL_COUNT_IN_TIME"),
         challenge(2, "CHALLENGE_LUA_COUNT"),
@@ -269,6 +287,7 @@ fn pack() -> ResourcePack {
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -282,6 +301,7 @@ fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String,
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -297,9 +317,11 @@ fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String,
             (*source).to_owned(),
         ));
     }
+
     for (name, source) in controllers {
         files.push((format!("Gadget/{name}.lua"), (*source).to_owned()));
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -324,6 +346,7 @@ impl Harness {
                 .gadgets
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
+
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
         let inputs = ScriptInputs { cache, limits: VmLimits::default() };
@@ -337,6 +360,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -344,6 +368,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -352,6 +377,7 @@ impl Harness {
             world.insert_resource(Log::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut world = parts.world;
         registry
             .restore_player(
@@ -362,6 +388,7 @@ impl Harness {
             )
             .unwrap();
         let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+
         Self {
             world,
             registry,
@@ -395,6 +422,7 @@ impl Harness {
         let group = loaded.unwrap();
         self.settle();
         self.log();
+
         group
     }
 
@@ -467,6 +495,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
 
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();

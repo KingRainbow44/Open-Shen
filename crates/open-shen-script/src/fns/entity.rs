@@ -43,6 +43,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "GetGroupIdByEntityId", get_group_id_by_entity_id)?;
     bind(lua, lib, "GetPosByEntityId", get_pos_by_entity_id)?;
+
     bind(lua, lib, "GetRotationByEntityId", get_rotation_by_entity_id)
 }
 
@@ -61,6 +62,7 @@ impl IntoLua for LuaVector {
         vector.raw_set("x", self.0.x)?;
         vector.raw_set("y", self.0.y)?;
         vector.raw_set("z", self.0.z)?;
+
         Ok(Value::Table(vector))
     }
 }
@@ -128,15 +130,18 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
             .get(name)
             .map_err(|error| ScriptError::BadArgument { name, message: error.to_string() })
     };
+
     let config_id = read("config_id")?.unwrap_or_default();
     if config_id == 0 {
         return Err(ScriptError::BadArgument { name: "config_id", message: "missing".into() });
     }
+
     let group = cx.load_group_or_own(GroupId(read("group_id")?.unwrap_or_default()))?;
     let entity_type = read("entity_type")?.unwrap_or(u32::from(EntityCategory::Gadget.code()));
     let Some(kind) = u8::try_from(entity_type).ok().and_then(member_kind) else {
         return Ok(0);
     };
+
     remove_by_config(
         cx.world,
         group,
@@ -144,6 +149,7 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
         ConfigId(config_id),
         RemoveMode::KillIfAlive,
     );
+
     Ok(0)
 }
 
@@ -162,6 +168,7 @@ fn remove_entity_by_config_id(
         },
         config_id,
     };
+
     let kind = member_kind(entity_type)
         .filter(|kind| *kind != MemberKind::Npc)
         .ok_or_else(|| ScriptError::BadArgument {
@@ -171,6 +178,7 @@ fn remove_entity_by_config_id(
     if !remove_by_config(cx.world, group, kind, config_id, RemoveMode::Silent) {
         return Err(no_entity);
     }
+
     Ok(0)
 }
 
@@ -202,12 +210,15 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
                 .collect(),
             None => Vec::new(),
         };
+
         for (kind, config) in members {
             let mode = kill_mode(kind, RemoveMode::KillIfAlive);
             remove_by_config(cx.world, group, kind, config, mode);
         }
+
         return Ok(0);
     }
+
     for (name, kind, mode) in [
         ("monsters", MemberKind::Monster, RemoveMode::KillIfAlive),
         ("gadgets", MemberKind::Gadget, RemoveMode::Kill),
@@ -218,6 +229,7 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
             remove_by_config(cx.world, group, kind, ConfigId(config_id), mode);
         }
     }
+
     Ok(0)
 }
 
@@ -278,6 +290,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
+
         harness.log()
     }
 
@@ -312,11 +325,13 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let born = VisionContext { kind: VisionType::BORN, param: 0 };
         let specs = vec![(None, spec), (None, spec)];
         let [taken, kept] = spawn_entities(&mut harness.world, specs, born).unwrap()[..] else {
             unreachable!()
         };
+
         for (sub, config) in [(taken, 3), (kept, 1)] {
             let origin = OriginOwner { group, config_id: ConfigId(config) };
             harness.world.entity_mut(sub).insert(origin);

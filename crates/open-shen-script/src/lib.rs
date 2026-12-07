@@ -51,6 +51,7 @@ pub fn script_lib(lua: &Lua) -> mlua::Result<Table> {
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lib = unimplemented::new_script_lib(vm.lua()).map_err(install_error)?;
     fns::install(vm.lua(), &lib).map_err(install_error)?;
+
     vm.install_global(SCRIPT_LIB, Value::Table(lib))
 }
 

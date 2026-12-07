@@ -51,6 +51,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetUidByTeamEntityId", get_uid_by_team_entity_id)?;
     bind(lua, lib, "GetTeamUidByEntityId", get_uid_by_team_entity_id)?;
     bind(lua, lib, "CheckIsInMpMode", check_is_in_mp_mode)?;
+
     bind(lua, lib, "GetSurroundUidList", get_surround_uid_list)
 }
 
@@ -71,9 +72,11 @@ fn get_team_entity_id_by_uid(cx: &mut ScriptCx, uid: u32) -> Result<OrZero, Scri
     if scene_player(cx, uid).is_none() {
         return Ok(OrZero(0));
     }
+
     let Some(mut teams) = world.try_query::<(&TeamEntity, &InScene)>() else {
         return Ok(OrZero(0));
     };
+
     let id = teams
         .iter(world)
         .find(|(team, in_scene)| team.owner == Uid(uid) && in_scene.scene == scene)
@@ -143,6 +146,7 @@ fn get_surround_uid_list(
 pub(super) fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
     let player = cx.world.resource::<PlayerIndex>().get(Uid(uid))?;
     let presence = cx.world.get::<ScenePresence>(player)?;
+
     (presence.scene == cx.frame.scene).then_some(player)
 }
 
@@ -151,10 +155,12 @@ fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptE
     let Some(player) = scene_player(cx, uid) else {
         return Ok(true);
     };
+
     let world: &World = cx.world;
     let Some(mut avatars) = world.try_query::<(Entity, &OnField)>() else {
         return Ok(true);
     };
+
     // An avatar before its first react pass has no `Life` yet and counts as alive.
     let alive = avatars.iter(world).any(|(avatar, _)| {
         owner_of(world, avatar).is_some_and(|(owner, _)| owner == player)
@@ -192,6 +198,7 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
         Ok(Some(radius)) if radius != 0 => radius as f32,
         _ => 1.0,
     };
+
     let rot = vector(&params, "rot").unwrap_or_default();
     let skip_ui = params.get::<Option<bool>>("is_skip_ui").ok().flatten();
     let reason = match skip_ui {
@@ -220,6 +227,7 @@ fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
         let Some(player) = scene_player(cx, uid) else {
             continue;
         };
+
         let dest = TransferDest::Pos { scene_id, pos: spot, rot: Some(rot) };
         if let Err(retcode) = begin_transfer(cx.world, player, dest, reason) {
             debug!("player {uid} not moved to {spot:?}: {retcode:?}");
@@ -250,6 +258,7 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
         Some(id) if id == here.0 => return Ok(here),
         Some(id) => SceneId(id),
     };
+
     let big_world = cx
         .world
         .get::<SceneRoot>(cx.frame.scene)
@@ -260,6 +269,7 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
             message: format!("{scene_id} from outside the big world"),
         });
     }
+
     owner_player(cx)?;
     let personal = cx
         .world
@@ -286,6 +296,7 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
 pub(super) fn vector(params: &Table, key: &str) -> Option<Vec3> {
     let xyz: Table = params.get::<Option<Table>>(key).ok().flatten()?;
     let axis = |name: &str| xyz.get::<Option<f32>>(name).ok().flatten();
+
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
 
@@ -296,6 +307,7 @@ fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, Scrip
         let value: Option<f32> = table.get(name).ok().flatten();
         value.ok_or_else(|| missing(name))
     };
+
     let vector = |name| {
         let xyz: Table = table
             .get(name)
@@ -308,12 +320,14 @@ fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, Scrip
             number(&xyz, "z")?,
         ))
     };
+
     let uid: Option<u32> = table.get("uid").ok().flatten();
     let uid = uid.ok_or_else(|| missing("uid"))?;
     let player = scene_player(cx, uid).ok_or(ScriptError::NoPlayer(Uid(uid)))?;
     if is_entering(cx.world, player) {
         return Err(ScriptError::NoPlayer(Uid(uid)));
     }
+
     let (pos, rot) = (vector("pos")?, vector("rot")?);
     if !set_last_valid(cx.world, player, cx.frame.scene, pos, rot) {
         return Err(ScriptError::BadArgument {
@@ -358,6 +372,7 @@ fn get_player_item_num(cx: &mut ScriptCx, (uid, item_id): (u32, u32)) -> Result<
 fn is_item(world: &World, id: ItemId) -> bool {
     let pack = &world.resource::<GameData>().0;
     let item = pack.item();
+
     item.materials.contains(id)
         || pack.weapon().weapons.contains(id)
         || item.reliquaries.contains(id)
@@ -383,6 +398,7 @@ fn mark_player_action(
         area_id,
         params: [param1, param2, param3],
     };
+
     emit(cx.world, marked);
 
     Ok(0)
@@ -435,6 +451,7 @@ mod tests {
         harness.notify(group);
 
         let log = harness.log();
+
         (harness, log)
     }
 
@@ -485,6 +502,7 @@ mod tests {
         let call = |params: &str| {
             format!("Record(context, ScriptLib.TransPlayerToPos(context, {{ {params} }}))")
         };
+
         let pos = "pos = { x = 100, y = 5, z = 100 }";
         let calls = [
             call(&format!("uid_list = {{}}, {pos}")),
@@ -519,6 +537,7 @@ mod tests {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         let layout = harness.world.resource::<SceneLayouts>().0[&SceneId(3)];
         let layouts = [(SceneId(3), layout), (SceneId(5), layout)];
         harness
@@ -529,6 +548,7 @@ mod tests {
         harness.notify(group);
 
         let log = harness.log();
+
         (harness, log)
     }
 
@@ -538,13 +558,16 @@ mod tests {
             get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::BigWorld)
                 .unwrap();
         };
+
         let saved: fn(&mut Harness) = |harness| {
             let mut owned = owned_world_mut(&mut harness.world).unwrap();
             owned.scenes.insert(SceneId(5), OwnedScene::default());
         };
+
         let main: fn(&mut Harness) = |harness| {
             harness.world.resource_mut::<WorldState>().main_scene = Some(SceneId(5));
         };
+
         let dungeon: fn(&mut Harness) = |harness| {
             get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::Dungeon).unwrap();
         };
@@ -558,6 +581,7 @@ mod tests {
             let owner = entering(&harness, OWNER).unwrap();
             assert_eq!(owner.dest.scene_id, SceneId(5));
         }
+
         let (harness, in_dungeon) = trans_to_scene_5(SceneType::Dungeon, dungeon);
         assert_eq!(in_dungeon, ["7 -1"]);
         assert!(entering(&harness, OWNER).is_none());
@@ -791,6 +815,7 @@ mod tests {
                  ScriptLib.GetSurroundUidList(context, {config_id}, {radius}), \",\"))"
             )
         };
+
         let body = [surround(1, 10), surround(1, 11), surround(9, 50)].join("\n");
         let script = group_script(
             &[],
@@ -821,6 +846,7 @@ mod tests {
                  {{ uid = {uid}, pos = {pos}, rot = {rot} }}))"
             )
         };
+
         let inside = "{ x = 5, y = 1, z = 6 }";
         let turned = "{ x = 0, y = 90, z = 0 }";
         let script = calls(

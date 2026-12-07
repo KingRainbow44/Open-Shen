@@ -42,6 +42,7 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
         source: Some(call.source_id),
         target: call.target_id,
     };
+
     for script in scripts {
         let ran = match script {
             Script::Gadget(gadget) => {
@@ -68,6 +69,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
             let Some(src) = &call.src else {
                 return Vec::new();
             };
+
             gadget_script(world, call, src).into_iter().collect()
         }
         LuaCallType::FromGroup | LuaCallType::OwnerFromGroup => {
@@ -75,6 +77,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 return Vec::new();
             };
             let group = source_group(world, call.scene, src);
+
             group_scripts(group.into_iter().collect(), call.uid)
         }
         LuaCallType::SpecificGroup => {
@@ -86,6 +89,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 return Vec::new();
             }
             let groups = loaded_groups(world, call.scene, call.source_group);
+
             group_scripts(groups, call.uid)
         }
         // Logs "[GALLERY] src_ptr is null" and runs nothing.
@@ -94,6 +98,7 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 return Vec::new();
             };
             let groups = cur_play_groups(world, call.scene, call.call_type);
+
             group_scripts(groups, src.owner_uid)
         }
         LuaCallType::CurScenePlay | LuaCallType::CurChallengeGroup => {
@@ -117,6 +122,7 @@ fn gadget_script(world: &World, call: &AbilityLuaCall, src: &LuaCallSrc) -> Opti
         uid: call.uid,
         controller: controller.into(),
     };
+
     Some(Script::Gadget(gadget))
 }
 
@@ -228,10 +234,12 @@ end
             gadget_id: PROBE,
             server_controller: "probe".to_owned(),
         };
+
         let controllers = Table::from_rows("Server/GadgetController.json", vec![row]).unwrap();
         harness.set_gadget_tables(GadgetTables { controllers, ..GadgetTables::default() });
         harness.load(7);
         let gadget = harness.gadget();
+
         (harness, gadget)
     }
 
@@ -243,6 +251,7 @@ end
             gadget_id: Some(PROBE),
             owner_uid: None,
         };
+
         AbilityLuaCall {
             call_type,
             scene: harness.scene,
@@ -278,6 +287,7 @@ end
             function: "Notify".to_owned(),
             ..call(&harness, gadget, LuaCallType::OwnerGadget)
         };
+
         despawn_entities(&mut harness.world, &[gadget], MEET);
 
         execute(&mut harness.world, call);
@@ -324,6 +334,7 @@ end
             source_group: Some(GroupId(8)),
             ..call(&harness, gadget, LuaCallType::AbilityGroupSourceGroup)
         };
+
         let unmarked = call.clone();
 
         execute(&mut harness.world, call);
@@ -351,6 +362,7 @@ end
             gallery_control: Some(|_, _| [GroupId(8), GroupId(7)].into()),
             scene_play: None,
         });
+
         let mut call = call(&harness, gadget, LuaCallType::CurGalleryControlGroup);
         call.src = call
             .src
@@ -368,6 +380,7 @@ end
             gallery_control: None,
             scene_play: Some(|_, _| [GroupId(7)].into()),
         });
+
         let call = AbilityLuaCall {
             uid: Some(Uid(42)),
             ..call(&harness, gadget, LuaCallType::CurScenePlay)
@@ -385,6 +398,7 @@ end
             gallery_control: Some(|_, _| [GroupId(8)].into()),
             scene_play: Some(|_, _| [GroupId(8)].into()),
         });
+
         let without_src =
             |call_type| AbilityLuaCall { src: None, ..call(&harness, gadget, call_type) };
         let calls = [
