@@ -40,7 +40,7 @@ fn keys_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys")
 }
 
-/// The fixture password key under the rsa transport; `sdk` lands in `[sdk]`.
+/// The fixture password key under the rsa transport. `sdk` lands in `[sdk]`.
 async fn harness(sdk: &str) -> Harness {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa\"\n{sdk}\n\
