@@ -265,13 +265,16 @@ pub fn server_damage(
     Some(result)
 }
 
-/// Runs the guards and lookups of a hit, giving `None` when the client number stays.
-fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
+/// The hit's attacker and attack site, or `None` when the client number stays.
+fn attack_site(
+    world: &mut World,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<(Entity, AttackConfig)> {
     let Some(attacker) = hit.attacker else {
         return kept("a hit", "it has no attacker");
     };
-    let defender = hit.defender;
-    let category = world.get::<EntityKind>(defender).map(|kind| kind.0);
+    let category = world.get::<EntityKind>(hit.defender).map(|kind| kind.0);
     if matches!(
         category,
         Some(EntityCategory::Weapon | EntityCategory::MassiveEntity)
@@ -286,6 +289,14 @@ fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> O
 
     // The site hook logs its own reason.
     let config = site(world, attack, attacker)?;
+
+    Some((attacker, config))
+}
+
+/// Runs the guards and lookups of a hit, giving `None` when the client number stays.
+fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
+    let (attacker, config) = attack_site(world, attack, hit)?;
+    let defender = hit.defender;
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
     let tables = data.ability();

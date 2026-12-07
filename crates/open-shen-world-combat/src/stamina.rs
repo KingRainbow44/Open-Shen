@@ -614,6 +614,36 @@ pub(crate) fn on_entity_move(
     keep
 }
 
+/// Reads what the world says about the avatar and prices the motion step.
+fn read_motion_cost(
+    world: &World,
+    player: Entity,
+    avatar: Entity,
+    prev: &StaminaMotion,
+    motion: &MotionInfo,
+) -> Option<MotionCost> {
+    let costs = world
+        .get_resource::<StaminaCosts>()
+        .copied()
+        .unwrap_or_default();
+    let cur_points = world.get::<Stamina>(player).map_or(0.0, |stamina| {
+        (stamina.cur_persist.0 + stamina.cur_temporary.0) as f32 / 100.0
+    });
+    let rot = world
+        .get::<Transform>(avatar)
+        .map_or(Vec3::default(), |transform| transform.rot);
+    let in_alert = in_monster_alert(world, player);
+
+    motion_cost(
+        prev,
+        motion.state,
+        cur_points,
+        slope_angle(rot),
+        &costs,
+        in_alert,
+    )
+}
+
 /// Stores the avatar's new motion state, announces a change and charges its cost.
 fn apply_motion(
     world: &mut World,
@@ -628,25 +658,7 @@ fn apply_motion(
         .unwrap_or_default();
     let mut next = StaminaMotion { in_dash: is_in_dash(prev.in_dash, motion), ..prev };
 
-    let costs = world
-        .get_resource::<StaminaCosts>()
-        .copied()
-        .unwrap_or_default();
-    let cur_points = world.get::<Stamina>(ctx.player).map_or(0.0, |stamina| {
-        (stamina.cur_persist.0 + stamina.cur_temporary.0) as f32 / 100.0
-    });
-    let rot = world
-        .get::<Transform>(avatar)
-        .map_or(Vec3::default(), |transform| transform.rot);
-    let in_alert = in_monster_alert(world, ctx.player);
-    let cost = motion_cost(
-        &prev,
-        motion.state,
-        cur_points,
-        slope_angle(rot),
-        &costs,
-        in_alert,
-    );
+    let cost = read_motion_cost(world, ctx.player, avatar, &prev, motion);
     if let Some(cost) = cost {
         next.state = cost.kept;
         next.last_sub = cost.last_sub;
