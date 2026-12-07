@@ -127,20 +127,63 @@ pub fn is_recipe_unlocked(world: &World, player: Entity, recipe_id: u32) -> bool
 
 /// Checks run in a fixed order, each with its own retcode.
 pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<CookResult, Retcode> {
-    // Step 1: Validate the request.
+    let data = world.resource::<GameData>().0.clone();
+    let craft = data.craft();
+    let (recipe, effects) = check_cook(world, player, req, &craft.recipes)?;
+    let count = req.cook_count.max(1);
+
+    // Step 1: Pick the quality, rolling it for an auto cook.
+    let (qte_quality, qualities) = pick_qualities(world, player, req, recipe, count)?;
+
+    // Step 2: Price the cook and work out the dishes.
+    let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
+    let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
+        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+
+    let bonus = craft.bonuses.get((AvatarId(req.assist_avatar), recipe.id));
+    let outputs = cook_outputs(world, recipe, bonus, &effects, &qualities)?;
+    let reason = ActionReason::new(ActionReasonType::COOK);
+    let mut granted = outputs.items.clone();
+    granted.extend(outputs.extra.iter().copied());
+    item::check_grant(world, player, &granted, reason)?;
+
+    // Step 3: Pay, grant and add the proficiency.
+    item::pay(world, cost);
+    item::grant(world, player, &granted, reason);
+    add_cook_proficiency(world, player, recipe, bonus, &effects, qte_quality);
+
+    let proficiency = world
+        .get::<Cooking>(player)
+        .map_or(0, |cooking| cooking.proficiency(recipe.id));
+
+    let report = CookReport { quality: qte_quality, count };
+    watchers::cooked(world, player, &report);
+    publish_pot_cook(world, player, req, &outputs.items);
+
+    Ok(CookResult {
+        qte_quality,
+        count,
+        proficiency,
+        items: outputs.items,
+        extra: outputs.extra,
+    })
+}
+
+fn check_cook<'a>(
+    world: &World,
+    player: Entity,
+    req: &PlayerCookReq,
+    recipes: &'a Table<CookRecipeRow>,
+) -> Result<(&'a CookRecipeRow, Vec<LifeEffect>), Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
 
-    let count = req.cook_count.max(1);
-    let assist_id = AvatarId(req.assist_avatar);
-    let Some(assist) = avatar::by_id(world, player, assist_id) else {
+    let Some(assist) = avatar::by_id(world, player, AvatarId(req.assist_avatar)) else {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     };
 
-    let data = world.resource::<GameData>().0.clone();
-    let craft = data.craft();
-    let Some(recipe) = craft.recipes.get(req.recipe_id) else {
+    let Some(recipe) = recipes.get(req.recipe_id) else {
         return Err(Retcode::RECIPE_NOT_EXIST);
     };
 
@@ -164,48 +207,47 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
         return Err(Retcode::AVATAR_CAN_NOT_COOK);
     }
 
-    // Step 2: Pick the quality, rolling it for an auto cook.
+    Ok((recipe, effects))
+}
+
+fn pick_qualities(
+    world: &mut World,
+    player: Entity,
+    req: &PlayerCookReq,
+    recipe: &CookRecipeRow,
+    count: u32,
+) -> Result<(u32, BTreeMap<u32, u32>), Retcode> {
+    let auto = req.qte_quality == 0 || count > 1;
+    if !auto {
+        return Ok((req.qte_quality, BTreeMap::from([(req.qte_quality, 1)])));
+    }
+
     let old = world
         .get::<Cooking>(player)
         .map_or(0, |cooking| cooking.proficiency(recipe.id));
-    let auto = req.qte_quality == 0 || count > 1;
-    let mut qte_quality = req.qte_quality;
-    let qualities = if auto {
-        if old < recipe.max_proficiency {
-            return Err(Retcode::RECIPE_NOT_AUTO_QTE);
-        }
+    if old < recipe.max_proficiency {
+        return Err(Retcode::RECIPE_NOT_AUTO_QTE);
+    }
 
-        let rolled = roll_auto_qualities(&recipe.qte_quality_weight_vec, count, rng(world));
-        if rolled.is_empty() {
-            error!("recipe {} rolled no auto quality", recipe.id);
-            return Err(Retcode::FAIL);
-        }
+    let rolled = roll_auto_qualities(&recipe.qte_quality_weight_vec, count, rng(world));
+    if rolled.is_empty() {
+        error!("recipe {} rolled no auto quality", recipe.id);
+        return Err(Retcode::FAIL);
+    }
 
-        qte_quality = PERFECT;
+    Ok((PERFECT, rolled))
+}
 
-        rolled
-    } else {
-        BTreeMap::from([(qte_quality, 1)])
-    };
-
-    // Step 3: Price the cook and work out the dishes.
-    let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
-    let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
-        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
-
-    let bonus = craft.bonuses.get((assist_id, recipe.id));
-    let outputs = cook_outputs(world, recipe, bonus, &effects, &qualities)?;
-    let reason = ActionReason::new(ActionReasonType::COOK);
-    let mut granted = outputs.items.clone();
-    granted.extend(outputs.extra.iter().copied());
-    item::check_grant(world, player, &granted, reason)?;
-
-    // Step 4: Pay, grant and add the proficiency.
-    item::pay(world, cost);
-    item::grant(world, player, &granted, reason);
-
+fn add_cook_proficiency(
+    world: &mut World,
+    player: Entity,
+    recipe: &CookRecipeRow,
+    bonus: Option<&CookBonusRow>,
+    effects: &[LifeEffect],
+    qte_quality: u32,
+) {
     if qte_quality == PERFECT {
-        let extra = extra_proficiency(&effects);
+        let extra = extra_proficiency(effects);
         add_proficiency(world, player, recipe, extra.saturating_add(1));
     }
 
@@ -218,22 +260,6 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
             ),
         }
     }
-
-    let proficiency = world
-        .get::<Cooking>(player)
-        .map_or(0, |cooking| cooking.proficiency(recipe.id));
-
-    let report = CookReport { quality: qte_quality, count };
-    watchers::cooked(world, player, &report);
-    publish_pot_cook(world, player, req, &outputs.items);
-
-    Ok(CookResult {
-        qte_quality,
-        count,
-        proficiency,
-        items: outputs.items,
-        extra: outputs.extra,
-    })
 }
 
 /// One per dish line.

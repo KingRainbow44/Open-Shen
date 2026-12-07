@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     ActionReasonType, CombineDataNotify, CombineFormulaDataNotify, CombineReq, CombineRsp,
     MarkNewType, Retcode,
 };
-use open_shen_resources::{CombineRow, CombineUnlockMethod, RecipeType};
+use open_shen_resources::{CombineRow, CombineUnlockMethod, RecipeType, ResourcePack};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, QuestId};
 use tracing::warn;
 
@@ -138,34 +138,11 @@ fn lock_closed_by(world: &mut World, player: Entity, closes: impl Fn(&World, Que
 
 /// Checks run in a fixed order, each with its own retcode.
 pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Combined, Retcode> {
-    // Step 1: Validate the request.
-    if !basic::is_open(world, player, OPEN_STATE) {
-        return Err(Retcode::OPEN_STATE_NOT_OPEN);
-    }
-
-    let count = req.combine_count;
-    if count == 0 {
-        return Err(Retcode::FAIL);
-    }
-
-    let Some(chosen) = avatar::by_guid(world, player, Guid(req.avatar_guid)) else {
-        return Err(Retcode::CAN_NOT_FIND_AVATAR);
-    };
-
     let data = world.resource::<GameData>().0.clone();
-    let Some(row) = data.craft().combines.get(req.combine_id) else {
-        return Err(Retcode::NOT_FOUND_CONFIG);
-    };
+    let (chosen, row) = check_request(world, player, req, &data)?;
+    let count = req.combine_count;
 
-    if basic::level(world, player) < row.player_level {
-        return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
-    }
-
-    if !is_unlocked(world, player, row) {
-        return Err(Retcode::COMBINE_IS_LOCKED);
-    }
-
-    // Step 2: Work out the unit cost and result, then the life effects and the drop.
+    // Step 1: Work out the unit amounts, then the life effects and the drop.
     let mut unit_cost = BTreeMap::new();
     for line in &row.material_items {
         roll::add(&mut unit_cost, line.item, line.count);
@@ -178,36 +155,10 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
 
     let LifeBonus { extra, returned } =
         life_bonus(world, chosen, row, count, &unit_cost, &unit_result)?;
+    let random = roll_drop_lines(world, player, row, count)?;
 
-    let mut random = BTreeMap::new();
-    if row.drop_id.0 != 0 {
-        let level = basic::level(world, player);
-        let limit = ItemLimitType::NONE;
-        let dropped =
-            item::roll_drop(world, player, row.drop_id, count, level, limit).map_err(|error| {
-                warn!("combine {} drop not rolled: {error}", row.combine_id);
-                Retcode::FAIL
-            })?;
-        for line in dropped {
-            roll::add(&mut random, line.item, line.count);
-        }
-    }
-
-    // Step 3: Price the combine and check it.
-    let mut cost = Vec::new();
-    for (&item, &unit) in &unit_cost {
-        let total = unit.saturating_mul(count);
-        let back = returned.get(&item).copied().unwrap_or(0);
-        if total > back {
-            cost.push(ItemCount { item, count: total - back });
-        }
-    }
-
-    let scoin = row.scoin_cost.saturating_mul(count);
-    if scoin > 0 {
-        cost.push(ItemCount { item: MORA, count: scoin });
-    }
-
+    // Step 2: Price the combine and check it.
+    let cost = price(row, count, &unit_cost, &returned);
     let reason = match row.recipe_type {
         RecipeType::Convert => ActionReasonType::CONVERT,
         _ => ActionReasonType::COMBINE,
@@ -215,7 +166,7 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
 
     let paid = item::check_cost(world, player, &Cost(cost), reason)?;
 
-    // Step 4: Pay, grant and report.
+    // Step 3: Pay, grant and report.
     let mut granted = BTreeMap::new();
     for (&item, &unit) in &unit_result {
         roll::add(&mut granted, item, unit.saturating_mul(count));
@@ -242,6 +193,87 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         returned: roll::lines(&returned),
         extra: roll::lines(&extra),
     })
+}
+
+fn check_request<'a>(
+    world: &World,
+    player: Entity,
+    req: &CombineReq,
+    data: &'a ResourcePack,
+) -> Result<(Entity, &'a CombineRow), Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+
+    if req.combine_count == 0 {
+        return Err(Retcode::FAIL);
+    }
+
+    let Some(chosen) = avatar::by_guid(world, player, Guid(req.avatar_guid)) else {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    };
+
+    let Some(row) = data.craft().combines.get(req.combine_id) else {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    };
+
+    if basic::level(world, player) < row.player_level {
+        return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
+    }
+
+    if !is_unlocked(world, player, row) {
+        return Err(Retcode::COMBINE_IS_LOCKED);
+    }
+
+    Ok((chosen, row))
+}
+
+fn roll_drop_lines(
+    world: &mut World,
+    player: Entity,
+    row: &CombineRow,
+    count: u32,
+) -> Result<BTreeMap<ItemId, u32>, Retcode> {
+    let mut random = BTreeMap::new();
+    if row.drop_id.0 == 0 {
+        return Ok(random);
+    }
+
+    let level = basic::level(world, player);
+    let limit = ItemLimitType::NONE;
+    let dropped =
+        item::roll_drop(world, player, row.drop_id, count, level, limit).map_err(|error| {
+            warn!("combine {} drop not rolled: {error}", row.combine_id);
+            Retcode::FAIL
+        })?;
+    for line in dropped {
+        roll::add(&mut random, line.item, line.count);
+    }
+
+    Ok(random)
+}
+
+fn price(
+    row: &CombineRow,
+    count: u32,
+    unit_cost: &BTreeMap<ItemId, u32>,
+    returned: &BTreeMap<ItemId, u32>,
+) -> Vec<ItemCount> {
+    let mut cost = Vec::new();
+    for (&item, &unit) in unit_cost {
+        let total = unit.saturating_mul(count);
+        let back = returned.get(&item).copied().unwrap_or(0);
+        if total > back {
+            cost.push(ItemCount { item, count: total - back });
+        }
+    }
+
+    let scoin = row.scoin_cost.saturating_mul(count);
+    if scoin > 0 {
+        cost.push(ItemCount { item: MORA, count: scoin });
+    }
+
+    cost
 }
 
 /// The extra output and returned materials the avatar's life effects add to a combine.
