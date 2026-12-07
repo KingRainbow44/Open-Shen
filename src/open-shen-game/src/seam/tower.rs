@@ -85,7 +85,9 @@ fn level_plan(
     }
 }
 
-/// The request's point in the player's scene from the spire; none from a level (it keeps its own).
+/// The request's point in the player's scene from the spire.
+///
+/// From a level it is none, as the level keeps its own.
 fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId, PointId)> {
     if tower::in_level(world, player) || point_id == 0 {
         return None;
@@ -109,7 +111,9 @@ fn tower_enter_level(
     })
 }
 
-/// The first chosen team leads into the level with the run's values; the real ones are kept.
+/// The first chosen team leads into the level with the run's values.
+///
+/// The real ones are kept.
 fn enter_tower_level(
     world: &mut World,
     player: Entity,
@@ -151,7 +155,9 @@ fn enter_tower_level(
     Ok(())
 }
 
-/// The avatars' values now; a guid that is not one of the player's avatars is left out.
+/// The avatars' values now.
+///
+/// A guid that is not one of the player's avatars is left out.
 fn read_avatars(
     world: &World,
     player: Entity,
@@ -222,7 +228,9 @@ fn put_on(world: &mut World, player: Entity, guid: Guid, state: AvatarState) {
     }
 }
 
-/// The real values kept at the entry go back on; nothing while none are kept.
+/// The real values kept at the entry go back on.
+///
+/// Nothing happens while none are kept.
 fn put_back_overworld(world: &mut World, player: Entity) {
     let Some(mut kept) = world.get_mut::<OverworldAvatars>(player) else {
         return;
@@ -238,7 +246,7 @@ fn put_back_overworld(world: &mut World, player: Entity) {
     }
 }
 
-/// A relog or crash leaves a level without `DungeonLeft`; the next arrival outside one restores.
+/// A relog or crash leaves a level without `DungeonLeft`, so the next arrival outside one restores.
 fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
@@ -251,7 +259,9 @@ fn tower_arrived(world: &mut World, finished: &TransferFinished) {
     }
 }
 
-/// A quest lock already held is left alone, as at entry; false when the team was not locked.
+/// A quest lock already held is left alone, as at entry.
+///
+/// False when the team was not locked.
 fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) -> bool {
     let ours = world.get::<TowerTeamLocked>(player).is_some();
     if !ours && lock::is_locked(world, player) {
@@ -270,7 +280,9 @@ fn lock_team(world: &mut World, player: Entity, uid: Uid, team: &[Guid]) -> bool
     }
 }
 
-/// Fields the next tower team that `set_up_team` chose; a team already on the field is kept.
+/// Fields the next tower team that `set_up_team` chose.
+///
+/// A team already on the field is kept.
 fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
     let Some(player) = world.resource::<PlayerIndex>().get(set_up.uid) else {
         return;
@@ -350,7 +362,9 @@ fn unlock_team(world: &mut World, player: Entity) {
     }
 }
 
-/// feature-tower's half of `TowerSettle`; a fail ignores the stars and the avatars.
+/// feature-tower's half of `TowerSettle`.
+///
+/// A fail ignores the stars and the avatars.
 fn tower_settle(
     outcome: DungeonOutcome,
     tower: &TowerOutcome,
@@ -394,7 +408,7 @@ fn level_fight(fight: &DungeonFightStatistic) -> FightStatistic {
     }
 }
 
-/// Fills the settle notify's tower part; `None` off a tower level.
+/// Fills the settle notify's tower part, or `None` off a tower level.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let outcome = tower::settled_outcome(world, settled.scene)?;
     let player = world.resource::<PlayerIndex>().get(outcome.uid)?;

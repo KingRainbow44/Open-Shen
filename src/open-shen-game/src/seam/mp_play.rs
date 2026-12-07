@@ -43,7 +43,9 @@ fn target_pos(world: &World, player: Entity, play_type: u32) -> Option<open_shen
     Some(target.unwrap_or_default())
 }
 
-/// Opens or closes a play for an activity; a refusal only logs.
+/// Opens or closes a play for an activity.
+///
+/// A refusal only logs.
 #[cfg(feature = "feature-activity")]
 fn toggle_by_activity(world: &mut World, intent: ToggleMpPlay) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
@@ -59,7 +61,9 @@ fn toggle_by_activity(world: &mut World, intent: ToggleMpPlay) {
     }
 }
 
-/// Opens the play; its groups load only on the player's own main world.
+/// Opens the play.
+///
+/// Its groups load only on the player's own main world.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let play_type = world
@@ -86,7 +90,9 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     Ok(())
 }
 
-/// Closes the play; closed already or outside the own world, no group unloads.
+/// Closes the play.
+///
+/// Closed already or outside the own world, no group unloads.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let Some(closed) = close_mp_play(world, player, play_id).map_err(refusal_text)? else {

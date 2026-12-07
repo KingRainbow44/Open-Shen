@@ -143,7 +143,9 @@ fn climate_meter_full(world: &mut World, event: &ClimateMeterFull) {
     }
 }
 
-/// The area's trans points in file order; a point with no config is skipped.
+/// The area's trans points in file order.
+///
+/// A point with no config is skipped.
 fn trans_candidates(
     world: &World,
     player: Entity,

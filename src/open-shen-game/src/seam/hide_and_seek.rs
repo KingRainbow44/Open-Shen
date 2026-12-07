@@ -168,7 +168,9 @@ enum UnlockScene {
     Current,
 }
 
-/// Every cond of the map holds, an unknown type never; an unknown map is limited.
+/// Whether every cond of the map holds.
+///
+/// An unknown type never holds, and an unknown map is limited.
 fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScene) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(map) = data.activity().hide_and_seek.maps.get(map_id) else {

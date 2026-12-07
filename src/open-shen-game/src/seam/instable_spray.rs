@@ -245,7 +245,9 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
     world.entity_mut(player).insert(TeamGroups(groups));
 }
 
-/// Takes the groups off; a success or time up ends the round.
+/// Takes the groups off.
+///
+/// A success or time up ends the round.
 fn on_gallery_stop(world: &mut World, gallery: Entity, reason: StopReason) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;

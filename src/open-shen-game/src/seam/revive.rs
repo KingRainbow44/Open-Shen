@@ -113,7 +113,9 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     Retcode::SUCC
 }
 
-/// The murderer's config id, which both die prompts name; any other killer goes unnamed.
+/// The murderer's config id, which both die prompts name.
+///
+/// Any other killer goes unnamed.
 fn killer(world: &World, murderer: Entity) -> Option<Killer> {
     if let Some(monster) = world.get::<Monster>(murderer) {
         return Some(Killer::Monster(monster.monster_id));
@@ -175,7 +177,9 @@ fn mp_revive(world: &mut World, fired: Fired) {
     }
 }
 
-/// A team with HP left slips back; else the dungeon's prompt replaces `WorldPlayerDieNotify`.
+/// A team with HP left slips back.
+///
+/// Otherwise the dungeon's prompt replaces `WorldPlayerDieNotify`.
 fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
     if team_death(world, player).revivable_after_all_dead {
@@ -268,7 +272,9 @@ fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
     }
 }
 
-/// World-combat's `KillHooks::monster_is_boss`; a monster with no excel row counts too.
+/// World-combat's `KillHooks::monster_is_boss`.
+///
+/// A monster with no excel row counts too.
 fn is_boss(world: &World, monster: Entity) -> bool {
     world
         .get::<Monster>(monster)

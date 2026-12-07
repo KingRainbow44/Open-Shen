@@ -269,7 +269,9 @@ fn record_source(world: &mut World, player: Entity, play_id: u32, activity_id: u
     }
 }
 
-/// Creates the scene play and activates it; a play not closed refuses it.
+/// Creates the scene play and activates it.
+///
+/// A play not closed refuses it.
 pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     if live_play(world, player, play_id).is_some() {
@@ -303,7 +305,9 @@ pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Resul
     Ok(())
 }
 
-/// Opens an activated play, telling its activate groups; no other play opens.
+/// Opens an activated play, telling its activate groups.
+///
+/// No other play opens.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let play = activated_play(world, player, play_id)
@@ -423,7 +427,9 @@ fn raise_deferred_opens(world: &mut World, event: &SceneInitFinished) {
     }
 }
 
-/// The owner and play of every enabled battle, for `MatchFacts`; only main world scenes hold any.
+/// The owner and play of every enabled battle, for `MatchFacts`.
+///
+/// Only main world scenes hold any.
 pub(super) fn enabled_battles(world: &World) -> Vec<(Uid, u32)> {
     let Some(mut scenes) = world.try_query::<&ScenePlayBattles>() else {
         return Vec::new();
@@ -461,7 +467,9 @@ pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     enable(world, play, BattleKind::Match);
 }
 
-/// Enables a direct battle for a skipped match; the play has to be open.
+/// Enables a direct battle for a skipped match.
+///
+/// The play has to be open.
 fn enable_direct(world: &mut World, intent: EnableDirectBattle) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.owner) else {
         return;
@@ -501,7 +509,9 @@ fn battle_toggled(world: &mut World, _: &ScenePlayBattleToggled) {
     super::refresh_facts(world);
 }
 
-/// Reloads the groups of live plays on login; a relogin and a disabled play are skipped.
+/// Reloads the groups of live plays on login.
+///
+/// A relogin and a disabled play are skipped.
 fn reload_groups(world: &mut World, player: Entity) {
     let relogin = world
         .get::<LoginInfo>(player)

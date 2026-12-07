@@ -76,7 +76,9 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     gallery_settled(world, player, &chapter_settle(gallery_id, settle));
 }
 
-/// Each player's settle info; the player card and exhibition cards are not filled.
+/// Each player's settle info.
+///
+/// The player card and exhibition cards are not filled.
 fn chapter_settle(gallery_id: u32, settle: &BounceConjuringSettle) -> ChapterSettle {
     let settle_info = |held: &BounceConjuringPlayer| BounceConjuringGallerySettleInfo {
         gadget_count_map: held.gadget_counts.clone().into_iter().collect(),
@@ -209,7 +211,9 @@ mod tests {
             coop
         }
 
-        /// Writes saves until none comes for a while; the matches each last save is banned from.
+        /// Writes saves until none comes for a while.
+        ///
+        /// Returns the matches each last save is banned from.
         async fn bans(coop: &mut Coop) -> BTreeMap<Uid, Vec<u32>> {
             let mut blobs = BTreeMap::new();
             let quiet = Duration::from_secs(4);

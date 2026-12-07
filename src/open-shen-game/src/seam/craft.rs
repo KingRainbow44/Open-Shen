@@ -52,7 +52,9 @@ fn parent_of(world: &World, player: Entity, quest: QuestId) -> Option<MainQuestI
     random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
 }
 
-/// A step's accept and finish count; a fail raises neither.
+/// A step's accept and finish count.
+///
+/// A fail raises neither.
 fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;

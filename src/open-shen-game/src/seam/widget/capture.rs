@@ -28,7 +28,7 @@ use tracing::warn;
 
 use super::{avatar_pos, retcode};
 
-/// A refusal once the skill is checked; only `KeepSkill` leaves it armed.
+/// A refusal once the skill is checked, where only `KeepSkill` leaves it armed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Refusal {
     KeepSkill(Retcode),
@@ -277,7 +277,9 @@ fn check_stock(
     token.map(Some).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)
 }
 
-/// Rolls each drop under its tag's limit type; a broken drop yields nothing.
+/// Rolls each drop under its tag's limit type.
+///
+/// A broken drop yields nothing.
 pub(super) fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCount> {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut items = Vec::new();
@@ -291,7 +293,9 @@ pub(super) fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> 
     items
 }
 
-/// Lays a trifle per tag's type; an unknown or fake absorbate item ends it.
+/// Lays a trifle per tag's type.
+///
+/// An unknown or fake absorbate item ends it.
 pub(super) fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
     let data = world.resource::<GameData>().0.clone();
     let reason = ActionReasonType::CAPTURE_ANIMAL_SUCC;

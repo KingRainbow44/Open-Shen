@@ -14,7 +14,9 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
-/// Entry sets the team without a current avatar change; a switch skips a slot already lent.
+/// Entry sets the team without a current avatar change.
+///
+/// A switch skips a slot already lent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lending {
     Entry,
@@ -97,7 +99,9 @@ pub(super) fn start_by_match(
     Ok(())
 }
 
-/// Only a win is recorded; a loss's settle notify has no 7.2 command id.
+/// Only a win is recorded.
+///
+/// A loss's settle notify has no 7.2 command id.
 #[cfg(feature = "feature-activity")]
 fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded) {
     if !event.success {
@@ -163,7 +167,9 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
     set_scene_team(world, player, &[]);
 }
 
-/// One uid's slot; a trial avatar that cannot be lent takes the slot's others back.
+/// One uid's slot.
+///
+/// A trial avatar that cannot be lent takes the slot's others back.
 fn lend(world: &mut World, player: Entity, scene: Entity, lending: Lending) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

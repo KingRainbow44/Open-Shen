@@ -243,7 +243,9 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
     jump_to_stage(world, player, start)
 }
 
-/// The scene checks, then the jump to the stage group's point; the arrival starts the gallery.
+/// The scene checks, then the jump to the stage group's point.
+///
+/// The arrival starts the gallery.
 fn jump_to_stage(world: &mut World, player: Entity, start: HuntingStart) -> Result<(), Retcode> {
     let stage_id = start.stage_id;
     check_scene(world, player, GalleryId(start.gallery_id))?;
@@ -343,7 +345,9 @@ fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     }
 }
 
-/// Lends the trial, team lock and bundles; any of them failing stops it `INIT_FAILED`.
+/// Lends the trial, team lock and bundles.
+///
+/// Any of them failing stops it `INIT_FAILED`.
 fn on_gallery_started(world: &mut World, event: &GalleryStarted) {
     let Some(stage_id) = world
         .get::<VintageHunting>(event.gallery)

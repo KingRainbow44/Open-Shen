@@ -51,7 +51,9 @@ pub(crate) fn settle(
     Ok(monster)
 }
 
-/// Checks the shot against the net's rules; a refusal sends its notify to the player.
+/// Checks the shot against the net's rules.
+///
+/// A refusal sends its notify to the player.
 fn check_net(
     world: &mut World,
     event: &AvatarCaptureRequested,

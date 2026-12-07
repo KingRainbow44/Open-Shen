@@ -33,7 +33,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
-/// Entry info requests in the current one-second window; not saved.
+/// Entry info requests in the current one-second window, not saved.
 #[derive(Component, Debug, Default)]
 struct RequestWindow {
     start: UnixMillis,
@@ -222,7 +222,9 @@ fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
     }
 }
 
-/// Counts the request; true past the second one within a second of the window's first.
+/// Counts the request.
+///
+/// True past the second one within a second of the window's first.
 fn too_frequent(window: &mut RequestWindow, now: UnixMillis) -> bool {
     if now.0 >= window.start.0 + WINDOW_MS {
         *window = RequestWindow { start: now, count: 1 };
@@ -303,7 +305,9 @@ struct PointInfo {
     recommend: Option<DungeonId>,
 }
 
-/// Scene 0 is the main scene; the owner is the world owner.
+/// Resolves the scene and its owner.
+///
+/// Scene 0 is the main scene, and the owner is the world owner.
 fn scene_and_owner(world: &World, scene_id: SceneId) -> Option<(SceneId, Entity)> {
     let state = world.resource::<WorldState>();
     let scene_id = match scene_id {
@@ -316,7 +320,9 @@ fn scene_and_owner(world: &World, scene_id: SceneId) -> Option<(SceneId, Entity)
     Some((scene_id, owner))
 }
 
-/// Filled from the owner's quests, records and level; None off an entrance (`NOT_FOUND_CONFIG`).
+/// Filled from the owner's quests, records and level.
+///
+/// None off an entrance (`NOT_FOUND_CONFIG`).
 fn point_info(
     world: &World,
     scene_id: SceneId,
@@ -353,7 +359,9 @@ fn progress(world: &World, player: Entity) -> Progress<'_> {
     Progress { level, passed }
 }
 
-/// The start time of an unfinished quest; an entrance lists no other quest's dungeon.
+/// The start time of an unfinished quest.
+///
+/// An entrance lists no other quest's dungeon.
 pub(super) fn live_start(quest: Option<&SubQuest>) -> Option<u32> {
     let quest = quest?;
     (quest.state == QuestState::Unfinished).then_some(quest.start_time_secs)

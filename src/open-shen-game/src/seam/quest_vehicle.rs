@@ -28,7 +28,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(clear_vehicle);
 }
 
-/// Boarding needs the player within the enter distance; the vehicle stands, unsaved, either way.
+/// Boarding needs the player within the enter distance.
+///
+/// The vehicle stands, unsaved, either way.
 fn spawn_vehicle(world: &mut World, intent: SpawnVehicle) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
@@ -108,7 +110,9 @@ fn in_reach(world: &World, player: Entity, vehicle_pos: Vec3) -> bool {
     avatar_pos.is_some_and(|avatar_pos| within_enter_distance(avatar_pos, vehicle_pos, max_m))
 }
 
-/// The enter distance check, in 3D; a pack without the const skips it.
+/// The enter distance check, in 3D.
+///
+/// A pack without the const skips it.
 fn within_enter_distance(avatar_pos: Vec3, vehicle_pos: Vec3, max_m: Option<u32>) -> bool {
     max_m.is_none_or(|max_m| avatar_pos.distance(vehicle_pos) <= max_m as f32)
 }

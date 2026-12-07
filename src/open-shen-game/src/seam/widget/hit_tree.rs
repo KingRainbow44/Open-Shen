@@ -34,7 +34,9 @@ pub(super) fn on_quick_hit_tree(
     }
 }
 
-/// Every refusal before the trees is `FAIL`; the flag clears once the avatar is found.
+/// Every refusal before the trees is `FAIL`.
+///
+/// The flag clears once the avatar is found.
 fn quick_hit_tree(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -61,7 +63,9 @@ fn quick_hit_tree(
     grant_wood(world, ctx.player, ctx.uid, by_type)
 }
 
-/// Grants each tree type's wood; a type whose wood the bag can't take keeps its trees.
+/// Grants each tree type's wood.
+///
+/// A type whose wood the bag can't take keeps its trees.
 fn grant_wood(
     world: &mut World,
     player: Entity,
@@ -119,7 +123,9 @@ fn grant_wood(
     result
 }
 
-/// Rolls the drop once per owed time; a failed roll gives nothing.
+/// Rolls the drop once per owed time.
+///
+/// A failed roll gives nothing.
 fn roll(
     world: &mut World,
     player: Entity,

@@ -17,13 +17,15 @@ use tracing::{debug, warn};
 use crate::multi::{calendar, calls};
 use crate::runtime::{RuntimeEnv, defer};
 
-/// The gacha tables `gacha reload` last read; a world started later swaps them in at init.
+/// The gacha tables `gacha reload` last read.
+///
+/// A world started later swaps them in at init.
 #[derive(Resource, Clone, Default)]
 pub struct GachaReload {
     /// `resources.path`, read again on each reload.
     pack: PathBuf,
     latest: Arc<Mutex<Option<Arc<GachaTables>>>>,
-    /// Held across a whole reload; apart from `latest`, which a world starting mid-reload reads.
+    /// Held across a whole reload, apart from `latest`, which a world starting mid-reload reads.
     running: Arc<Mutex<()>>,
 }
 
@@ -124,7 +126,9 @@ fn append_records(world: &mut World, intent: AppendGachaRecords) {
     });
 }
 
-/// Answered on the world once sdk replies; a player gone by then gets nothing.
+/// Answered on the world once sdk replies.
+///
+/// A player gone by then gets nothing.
 fn issue_authkey(world: &mut World, intent: IssueAuthkey) {
     let calls = calls(world);
     defer(world, move |cx| {

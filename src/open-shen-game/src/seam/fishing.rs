@@ -141,7 +141,9 @@ fn restore_on_leave(world: &mut World, player: Entity) {
     }
 }
 
-/// Restores the old team and revives its current avatar; nothing when that avatar is gone.
+/// Restores the old team and revives its current avatar.
+///
+/// Nothing happens when that avatar is gone.
 fn restore(world: &mut World, player: Entity, before: AnglerTeam) {
     let Some(current) = avatar::by_guid_with_trials(world, player, before.current) else {
         return;
@@ -276,7 +278,9 @@ fn end_battle(
     Ok(())
 }
 
-/// Pays the catch unless the pool is spent, then reports it; whether the catch paid out.
+/// Pays the catch unless the pool is spent, then reports it.
+///
+/// Says whether the catch paid out.
 fn on_fishing_succ(
     world: &mut World,
     player: Entity,
@@ -331,7 +335,9 @@ fn report_catch(world: &mut World, player: Entity, catch: &Catch) {
     }
 }
 
-/// Grants the catch past the daily limit; the Moonfin trial's limit is not built.
+/// Grants the catch past the daily limit.
+///
+/// The Moonfin trial's limit is not built.
 fn grant_catch(
     world: &mut World,
     player: Entity,
@@ -354,7 +360,7 @@ fn grant_catch(
 /// Why a catch paid nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NoPay {
-    /// The pool or the fish has no row; it is logged and the client gets no reason.
+    /// The pool or the fish has no row, which is logged while the client gets no reason.
     NoRow,
     /// The bag refused, or the reward row is broken.
     BagLimit,
@@ -391,7 +397,9 @@ impl Paid {
     }
 }
 
-/// The table half of the grant; drop id 0 is padding and rolls nothing.
+/// The table half of the grant.
+///
+/// Drop id 0 is padding and rolls nothing.
 fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
     let tables = data.gadget();
     let pool = tables.fish_pools.get(catch.pool_id).ok_or(NoPay::NoRow)?;
@@ -465,7 +473,9 @@ fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: Action
     Paid { reward, talent, ..Paid::default() }
 }
 
-/// Rolls the drop at the player's level; a broken drop yields nothing.
+/// Rolls the drop at the player's level.
+///
+/// A broken drop yields nothing.
 fn roll(
     world: &mut World,
     player: Entity,
@@ -536,7 +546,9 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
 
 pub(crate) const FISHING_USAGE: &str = "fishing cast <bait_id> [fish_entity_id]";
 
-/// GM `FISHING CAST`, mid-cast too to skip the wait; the bite onward stays the client's.
+/// GM `FISHING CAST`, mid-cast too to skip the wait.
+///
+/// The bite onward stays the client's.
 pub(crate) fn console(
     world: &mut World,
     player: Entity,
@@ -565,7 +577,9 @@ fn console_arg(args: &[String]) -> Result<(ItemId, Option<EntityId>), String> {
     Ok((ItemId(number(bait)?), target))
 }
 
-/// `scene::retcode` takes the proto `Retcode`; world-gadget's steps answer with the types one.
+/// `scene::retcode` takes the proto `Retcode`.
+///
+/// world-gadget's steps answer with the types one.
 fn retcode(result: Result<(), Retcode>) -> i32 {
     match result {
         Ok(()) => Retcode::SUCC.0,
@@ -618,7 +632,7 @@ mod tests {
         pack_with(fish, Vec::new())
     }
 
-    /// Pool `POOL` with a padding drop before its own; `REWARD` lists item 100 twice.
+    /// Pool `POOL` with a padding drop before its own, and `REWARD` lists item 100 twice.
     fn pack_with(fish: FishRow, fish_drops: Vec<FishDropRow>) -> ResourcePack {
         let pool = FishPoolRow {
             id: POOL,

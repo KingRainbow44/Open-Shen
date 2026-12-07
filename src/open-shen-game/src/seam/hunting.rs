@@ -151,8 +151,6 @@ fn natlan_bounty_monster(world: &mut World, intent: NatlanBountyMonster) {
 }
 
 /// Spawns outside any group, since the 7.2 region groups have no script to place it.
-///
-/// So `level` is final.
 fn spawn_natlan_bounty(
     world: &mut World,
     uid: Uid,

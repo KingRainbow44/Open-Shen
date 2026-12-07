@@ -80,7 +80,9 @@ fn on_owner(world: &mut World, owner: Uid, f: impl FnOnce(&mut World, Entity) + 
     });
 }
 
-/// Delivers a friend's copy apply to the owner; an owner on another game is not reached yet.
+/// Delivers a friend's copy apply to the owner.
+///
+/// An owner on another game is not reached yet.
 fn away_owner_call(world: &mut World, call: AwayOwnerCall) {
     let AwayOwnerCall { owner, requester, ask } = call;
     defer(world, move |cx| {
@@ -182,7 +184,9 @@ fn in_home(
     });
 }
 
-/// Runs what reached the owner's home while it was unloaded; `start_home` calls it last.
+/// Runs what reached the owner's home while it was unloaded.
+///
+/// `start_home` calls it last.
 pub(crate) fn apply_pending(cx: &mut WorldCx<'_>) {
     let owner = cx.world.resource::<WorldOwner>().uid;
     for call in cx.env().home_pending.take(owner) {
@@ -295,7 +299,9 @@ pub(crate) fn set_enter_option(world: &mut World, option: u32) {
     }
 }
 
-/// Stamps each scene list in send order; process-wide, so a restarted big world keeps counting.
+/// Stamps each scene list in send order.
+///
+/// Process-wide, so a restarted big world keeps counting.
 static SCENE_LIST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Resource, Default)]
@@ -364,7 +370,9 @@ fn notify_all_data(world: &mut World, player: Entity) {
     }
 }
 
-/// The merchant info from the owner's copy; a spot it rolls goes back into the copy.
+/// The merchant info from the owner's copy.
+///
+/// A spot it rolls goes back into the copy.
 fn outside_shop_info(world: &mut World, player: Entity, uid: Uid) -> HomeLimitedShopInfo {
     let copy = shop::shop_info(world, player);
     let snapshot = HomeSnapshot::of(world, player);
@@ -489,7 +497,9 @@ fn send_furniture_help(world: &mut World, intent: SendFurnitureHelp) {
     );
 }
 
-/// Whether the help was queued; a failed send is only logged.
+/// Whether the help was queued.
+///
+/// A failed send is only logged.
 fn help_queued(owner: Uid, added: Result<AddOfflineOpRsp, String>) -> bool {
     match added {
         Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => true,

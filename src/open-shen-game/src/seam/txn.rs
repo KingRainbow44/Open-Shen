@@ -12,7 +12,9 @@ impl From<Retcode> for Rejected {
     }
 }
 
-/// `check` writes only its refusal notify; `apply` runs once it passed and cannot fail.
+/// `check` writes only its refusal notify.
+///
+/// `apply` runs once it passed and cannot fail.
 pub(crate) fn transact<P>(
     world: &mut World,
     check: impl FnOnce(&mut World) -> Result<P, Rejected>,

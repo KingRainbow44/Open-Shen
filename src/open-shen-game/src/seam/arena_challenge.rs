@@ -194,7 +194,9 @@ fn difficulty_listener(
     Ok(DifficultyListener::SelectorGroup)
 }
 
-/// The 7.2 selector's spot; without one the check refuses as the gadget lookup would.
+/// The 7.2 selector's spot.
+///
+/// Without one the check refuses as the gadget lookup would.
 fn preview_center(data: &ResourcePack, schedule: ActivityScheduleId) -> Result<Vec3, Retcode> {
     let preview = data.activity().arena_challenge_previews.get(schedule.0);
     preview

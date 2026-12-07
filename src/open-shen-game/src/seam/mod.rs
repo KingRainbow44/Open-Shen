@@ -132,7 +132,7 @@ mod tower;
 mod tree;
 #[cfg(feature = "feature-activity")]
 mod trial_avatar;
-// Only the home glue calls it yet: the equip, item and interact handlers move onto it later.
+// Dead code unless the home glue is built; it is the only caller.
 #[cfg_attr(
     not(any(test, all(feature = "world-home", feature = "feature-home"))),
     expect(dead_code)

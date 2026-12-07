@@ -105,7 +105,9 @@ fn del_server_buff(world: &mut World, intent: DelServerBuff) {
     del_avatar_buff(world, avatar, BuffId(intent.buff_id));
 }
 
-/// Takes at most what the bag holds; a refusal only logs.
+/// Takes at most what the bag holds.
+///
+/// A refusal only logs.
 fn use_item_from_ability(world: &mut World, intent: UseItemFromAbility) {
     let UseItemFromAbility { uid, item, count } = intent;
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -139,7 +141,9 @@ fn avatar_of(world: &World, guid: Guid) -> Option<Entity> {
     avatar
 }
 
-/// Off the world task; the verdict comes back later as the `AuditResult` offline op.
+/// Runs off the world task.
+///
+/// The verdict comes back later as the `AuditResult` offline op.
 fn submit_audit(world: &mut World, intent: SubmitAudit) {
     let callout = world
         .get_resource::<AuditCallout>()
@@ -167,7 +171,9 @@ fn submit_audit(world: &mut World, intent: SubmitAudit) {
     });
 }
 
-/// Off the world task like `submit_audit`; the verdict is the `AvatarRenameAuditResult` op.
+/// Runs off the world task like `submit_audit`.
+///
+/// The verdict is the `AvatarRenameAuditResult` op.
 fn submit_rename_audit(world: &mut World, intent: SubmitRenameAudit) {
     let callout = world
         .get_resource::<AuditCallout>()
@@ -200,7 +206,9 @@ fn submit_rename_audit(world: &mut World, intent: SubmitRenameAudit) {
     });
 }
 
-/// Everything the request needs from the world; the account and region come from the process.
+/// Everything the request needs from the world.
+///
+/// The account and region come from the process.
 fn audit_request(
     world: &World,
     intent: SubmitAudit,

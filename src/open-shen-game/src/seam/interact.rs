@@ -457,7 +457,6 @@ fn pay_general_reward(
         }
     }
 
-    // A failed map drop is logged and the rest carry on.
     for (&drop_id, &count) in drop.drop_map.iter().filter(|(_, count)| **count != 0) {
         let dropped = roll_reward_drop(world, player, plan, DropId(drop_id), count)
             .and_then(|items| drop_at(world, player, plan, &items, reason));
@@ -472,7 +471,9 @@ fn pay_general_reward(
     Ok(())
 }
 
-/// Checks, then grants the reward; id 0 means the gadget has neither a drop nor a reward.
+/// Checks, then grants the reward.
+///
+/// Id 0 means the gadget has neither a drop nor a reward.
 fn grant_reward(
     world: &mut World,
     player: Entity,
@@ -653,7 +654,9 @@ fn op_activity_rolls(world: &mut World, player: Entity, of: BonusOf) -> Result<R
     })
 }
 
-/// Without feature-activity no op activity opens; a source no bonus covers still fails.
+/// Without feature-activity no op activity opens.
+///
+/// A source no bonus covers still fails.
 #[cfg(not(feature = "feature-activity"))]
 fn op_activity_rolls(world: &mut World, _: Entity, of: BonusOf) -> Result<Rolls, Retcode> {
     let data = &world.resource::<GameData>().0;
@@ -720,7 +723,9 @@ fn spend_reunion_privilege(_: &mut World, _: Entity, cost_type: ResinCostType) {
     debug_assert_ne!(cost_type, ResinCostType::REUNION_PRIVILEGE);
 }
 
-/// A checked claim cost; a primogem claim also spends today's resin purchase.
+/// A checked claim cost.
+///
+/// A primogem claim also spends today's resin purchase.
 pub(super) struct ClaimPayment {
     token: CostToken,
     purchase: bool,
@@ -754,7 +759,6 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         return interact_echo_shell(world, player, plan);
     }
 
-    // Step 1: Check the cost, then that the reward fits.
     let token = match &plan.cost {
         Some(cost) => Some(check_cost(
             world,
@@ -790,7 +794,6 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         return Err(Retcode::FAIL);
     }
 
-    // Step 2: Pay and apply the chain buff.
     if let Some(token) = token {
         pay(world, token);
     }
@@ -799,7 +802,6 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         grant_chain_buff(world, player, chain_id);
     }
 
-    // Step 3: Grant the items and show the drops.
     if plan.kind == InteractKind::OpenChest
         && auto_picked(world, player, plan.gadget, &items, reason)
     {
@@ -897,7 +899,7 @@ fn auto_picked(
     auto_pick && check_grant(world, player, items, reason).is_ok()
 }
 
-/// A chest roll splits into ground and bag drops; any other reward goes to the bag.
+/// Splits a chest roll into ground and bag drops, and sends any other reward to the bag.
 fn land(
     data: &ResourcePack,
     kind: InteractKind,
@@ -931,12 +933,14 @@ fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed
     kept
 }
 
-/// `grant` uses the `useOnGain` materials `classify` takes; the seam uses the rest.
+/// Whether the seam uses the material, `grant` using the `useOnGain` ones `classify` takes.
 fn used_by_seam(data: &ResourcePack, item: ItemId) -> bool {
     classify(data, item).is_none() && used_on_gain(data, item)
 }
 
-/// Uses a picked `useOnGain` material at once; only the energy ones do anything yet.
+/// Uses a picked `useOnGain` material at once.
+///
+/// Only the energy ones do anything yet.
 fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
     for drop in drops {
         let item = drop.item.item;
@@ -969,7 +973,7 @@ fn send_drop_hints(world: &mut World, uid: Uid, at: Vec3, items: &[ItemCount]) {
     }
 }
 
-/// Gather, env animals and trifles check strictly; chests take the loose check.
+/// Checks gather, env animals and trifles strictly, and chests loosely.
 fn check_reward(
     world: &mut World,
     player: Entity,
@@ -1005,7 +1009,9 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     }
 }
 
-/// Rolled at the player's level; loot nobody could pick refuses first, so a retry can't dodge it.
+/// Rolled at the player's level.
+///
+/// Loot nobody could pick refuses first, so a retry can't dodge it.
 pub(super) fn reward_items(
     world: &mut World,
     player: Entity,
@@ -1095,7 +1101,7 @@ mod tests {
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
     const RARELY_AN_UNROLLABLE_RELIC: DropId = DropId(9_000_003);
-    /// Used on gain, so `classify` refuses it; it drops on the ground.
+    /// Used on gain, so `classify` refuses it and it drops on the ground.
     const PARTICLE: ItemId = ItemId(2024);
     /// `autoEnterBag`, so it skips the ground.
     const SIGIL: ItemId = ItemId(305);
@@ -1103,7 +1109,7 @@ mod tests {
     const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
     const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
     const RARELY_AN_UNKNOWN_BAG_ITEM: DropId = DropId(9_000_005);
-    /// Virtual, so `classify` refuses it; it drops on the ground.
+    /// Virtual, so `classify` refuses it and it drops on the ground.
     const COIN: ItemId = ItemId(131);
     const RARELY_A_COIN: DropId = DropId(9_000_006);
     /// The light stone energy: `classify` takes it, so `grant` uses it on gain.

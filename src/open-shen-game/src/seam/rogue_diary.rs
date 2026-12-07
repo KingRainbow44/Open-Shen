@@ -61,7 +61,9 @@ fn on_entered_dungeon(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// Drops the loaded run on leaving; a player with none has nothing to drop.
+/// Drops the loaded run on leaving.
+///
+/// A player with none has nothing to drop.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         on_dungeon_left(world, player);

@@ -52,7 +52,9 @@ pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bo
 
 /// Spends the stone's energy, then searches for a sky crystal.
 ///
-/// Runs after the cooldown; an error is the response's retcode.
+/// Runs after the cooldown.
+///
+/// An error is the response's retcode.
 pub(super) fn use_light_stone(
     world: &mut World,
     player: Entity,
@@ -196,7 +198,7 @@ mod tests {
     const LIGHT_STONE: ItemId = ItemId(220006);
     const CHAIN: u32 = 100003;
 
-    /// Groups 25, 25, 27 and caps 1, 3, 4 for levels 0 to 2; the search opens at 2.
+    /// Groups 25, 25, 27 and caps 1, 3, 4 for levels 0 to 2, and the search opens at 2.
     fn light_stone_pack() -> ResourcePack {
         let row = WidgetRow {
             material: LIGHT_STONE,

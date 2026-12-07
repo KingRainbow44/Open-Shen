@@ -287,7 +287,9 @@ fn deliver(
     Ok(())
 }
 
-/// Checks and pays the food weapons and items; nothing is paid unless every check passes.
+/// Checks and pays the food weapons and items.
+///
+/// Nothing is paid unless every check passes.
 fn pay_delivery(
     world: &mut World,
     player: Entity,
@@ -557,7 +559,9 @@ fn start_leash(world: &mut World, gadget: Entity) {
     }
 }
 
-/// An avatar past the leash takes the ring; no avatar spares it.
+/// An avatar past the leash takes the ring.
+///
+/// No avatar spares it.
 fn leash_checked(world: &mut World, fired: Fired) {
     let Some(RingGadget { owner }) = world.get::<RingGadget>(fired.owner).copied() else {
         return;

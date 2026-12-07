@@ -19,7 +19,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(to_the_moon_add_obstacle);
 }
 
-/// Only the success reply is kept; no nav mesh is loaded.
+/// Only the success reply is kept, as no nav mesh is loaded.
 fn pathfinding_enter_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -31,7 +31,7 @@ fn pathfinding_enter_scene(
     }
 }
 
-/// As above: only the success reply is kept; no voxel nav data is loaded.
+/// As above, only the success reply is kept, as no voxel nav data is loaded.
 fn to_the_moon_enter_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -55,7 +55,9 @@ fn pathfinding_leave_scene(
     }
 }
 
-/// As above for the flyer service; its next path query enters the scene again first.
+/// As above for the flyer service.
+///
+/// Its next path query enters the scene again first.
 fn to_the_moon_leave_scene(
     _: &mut World,
     _: &HandlerCtx,

@@ -366,7 +366,9 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     Ok(())
 }
 
-/// What a crystal link score update names; a monster wins over a buff.
+/// What a crystal link score update names.
+///
+/// A monster wins over a buff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scored {
     Kill(u32),
@@ -374,7 +376,9 @@ enum Scored {
     Nothing,
 }
 
-/// The event's player, else the table's `uid`; `FAIL` without one or a buff without its flag.
+/// The event's player, else the table's `uid`.
+///
+/// `FAIL` without one, or for a buff without its flag.
 fn read_update(update: &ScoreUpdate) -> Result<(Uid, Scored), Retcode> {
     let number = |key: &str| {
         let value = update.numbers.get(key)?;

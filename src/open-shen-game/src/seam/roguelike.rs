@@ -328,7 +328,9 @@ impl RoomGadgetOf {
     }
 }
 
-/// Spawns the rooms' doors and operators; a re-entry keeps the ones already there.
+/// Spawns the rooms' doors and operators.
+///
+/// A re-entry keeps the ones already there.
 fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity) {
     if !placed_room_gadgets(world, scene, uid).is_empty() {
         return;
@@ -461,7 +463,9 @@ fn on_monster_died(world: &mut World, event: &MonsterDied) {
     }
 }
 
-/// An onstage copy's death counts; the level's team holds only the run's copies.
+/// An onstage copy's death counts.
+///
+/// The level's team holds only the run's copies.
 fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(event.scene) else {
         return;
@@ -531,7 +535,9 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Mirrors the onstage then the backstage avatars; only the onstage ones take the field.
+/// Mirrors the onstage then the backstage avatars.
+///
+/// Only the onstage ones take the field.
 fn lend(world: &mut World, player: Entity, run: &RoguelikeRun) {
     let mut onstage = Vec::with_capacity(run.onstage.len());
     for &source in run.onstage.iter().chain(&run.backstage) {
@@ -638,7 +644,9 @@ fn enter_next_level(world: &mut World, intent: EnterRoguelikeNextLevel) {
     }
 }
 
-/// Off the settled level and into the next; its quits lead out, not back to the level left.
+/// Moves off the settled level and into the next.
+///
+/// Its quits lead out, not back to the level left.
 fn enter_level(world: &mut World, player: Entity, start: DungeonStart) -> Result<Entity, Retcode> {
     let scene = enter_from(world, player, start.dungeon_id).map_err(|error| error.retcode())?;
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {

@@ -58,7 +58,9 @@ const COUNT_PERIOD: Duration = Duration::from_secs(5);
 /// A player this close to the battle centre stays in place on a jump.
 const STAY_RADIUS: f32 = 80.0;
 
-/// Slot 0 is the reward gadget id; the 7.2 value is a `MpPlayRewardPoint` gadget.
+/// Slot 0 is the reward gadget id.
+///
+/// The 7.2 value is a `MpPlayRewardPoint` gadget.
 const MP_PLAY_CONFIG: &str = "CONST_VALUE_MP_PLAY_CONFIG";
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
@@ -88,7 +90,9 @@ fn jump_by_intent(world: &mut World, intent: JumpMpPlay) {
     }
 }
 
-/// Jumps the host's play once its match succeeds; no record, nothing to run.
+/// Jumps the host's play once its match succeeds.
+///
+/// No record means nothing to run.
 pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     let held = world
         .resource::<PlayerIndex>()
@@ -104,7 +108,9 @@ pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     }
 }
 
-/// Starts the play's jump; a play already under way changes nothing.
+/// Starts the play's jump.
+///
+/// A play already under way changes nothing.
 pub(crate) fn jump(world: &mut World, uid: Uid, play_id: u32) -> Result<(), String> {
     let player = world
         .resource::<PlayerIndex>()
@@ -170,7 +176,9 @@ fn transfer_to_born(world: &mut World, row: &MpPlayGroupRow, forced: bool) -> Re
     Ok(())
 }
 
-/// Counts the battle area's players and steps the play; a cleared record stops its timer.
+/// Counts the battle area's players and steps the play.
+///
+/// A cleared record stops its timer.
 fn on_count_timer(world: &mut World, fired: Fired) {
     let player = fired.owner;
     let Ok(play_id) = u32::try_from(fired.payload) else {
@@ -211,7 +219,9 @@ fn on_count_timer(world: &mut World, fired: Fired) {
     }
 }
 
-/// Only the jump state asks for players; `None` when its match row is missing.
+/// Only the jump state asks for players.
+///
+/// `None` when its match row is missing.
 fn min_players(world: &World, play_id: u32, state: MpPlayState) -> Option<u32> {
     if state != MpPlayState::Jump {
         return Some(0);

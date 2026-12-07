@@ -92,7 +92,9 @@ fn write_scene_unlocks(world: &mut World, player: Entity) {
     }
 }
 
-/// Unlocked world scenes and each scene's forces; empty force sets are left out.
+/// Unlocked world scenes and each scene's forces.
+///
+/// Empty force sets are left out.
 fn scene_unlock_facts<'a>(
     scenes: impl IntoIterator<Item = (SceneId, &'a ScenePoints)>,
 ) -> SceneUnlockFacts {

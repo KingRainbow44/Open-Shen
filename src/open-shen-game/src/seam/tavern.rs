@@ -141,7 +141,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Tells the tavern group to refresh its suite; only a loaded group hears it.
+/// Tells the tavern group to refresh its suite.
+///
+/// Only a loaded group hears it.
 fn refresh_cats(world: &mut World, intent: RefreshTavernCats) {
     let Some(ids) = tavern_ids(world) else {
         return;

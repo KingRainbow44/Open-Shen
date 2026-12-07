@@ -1,4 +1,4 @@
-//! The achievement glue: kills, catches and viewpoints reach the codex, achievement moves the quests.
+//! The achievement glue: kills, catches and viewpoints reach the codex and move the quests.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
 use open_shen_feature_achievement::achievement::state::AchievementId;
@@ -56,7 +56,9 @@ fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
     }
 }
 
-/// A catch's codex input; a world without the codex skips it.
+/// A catch's codex input.
+///
+/// A world without the codex skips it.
 pub(super) fn record_catch(world: &mut World, player: Entity, input: CodexInput) {
     if world.contains_resource::<CodexIndex>() {
         record(world, player, input);

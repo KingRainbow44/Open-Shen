@@ -195,7 +195,9 @@ fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> 
     }
 }
 
-/// Checks and runs a quick use; a detector or collector fills `param`.
+/// Checks and runs a quick use.
+///
+/// A detector or collector fills `param`.
 fn quick_use(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -235,7 +237,9 @@ fn quick_use(
     Ok(())
 }
 
-/// Runs the plan's effect for a quick use; detectors answer through `param`.
+/// Runs the plan's effect for a quick use.
+///
+/// Detectors answer through `param`.
 fn use_quick_effect(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -343,7 +347,9 @@ fn on_anchor_point_op(
     }
 }
 
-/// Removes or teleports to an anchor point; a removed anchor takes its gadget.
+/// Removes or teleports to an anchor point.
+///
+/// A removed anchor takes its gadget.
 fn anchor_point_op(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -374,7 +380,9 @@ enum Holder {
     WorldOwner,
 }
 
-/// A remove needs the player's own big world; a teleport reads the host's anchors, or a home's own.
+/// A remove needs the player's own big world.
+///
+/// A teleport reads the host's anchors, or a home's own.
 fn anchor_holder(op: AnchorOp, own_world: bool, in_home: bool) -> Result<Holder, Retcode> {
     match op {
         AnchorOp::Remove if own_world && !in_home => Ok(Holder::Requester),
@@ -384,7 +392,9 @@ fn anchor_holder(op: AnchorOp, own_world: bool, in_home: bool) -> Result<Holder,
     }
 }
 
-/// A side-local request's effect; an intent has no reply, so a refusal only logs.
+/// A side-local request's effect.
+///
+/// An intent has no reply, so a refusal only logs.
 fn apply_widget_effect(world: &mut World, intent: ApplyWidgetEffect) {
     let uid = intent.uid;
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -508,7 +518,9 @@ fn in_home(world: &World, player: Entity) -> bool {
     matches!(kind, Some(SceneKind::HomeWorld | SceneKind::HomeRoom))
 }
 
-/// The world checks, `apply_use` and the effect; a creator creates before its cooldown starts.
+/// The world checks, `apply_use` and the effect.
+///
+/// A creator creates before its cooldown starts.
 fn use_widget(
     world: &mut World,
     player: Entity,
@@ -716,7 +728,9 @@ fn check_spawn(
     refuse_spawn(kind, &building, pos, caps)
 }
 
-/// Avatar, then home for every placed gadget; a builder adds its distance and caps (no retract).
+/// Avatar, then home for every placed gadget.
+///
+/// A builder adds its distance and caps (no retract).
 fn refuse_spawn(kind: WidgetKind, at: &Building, pos: Vec3, caps: Caps) -> Result<(), Retcode> {
     let avatar = at.avatar.ok_or(Retcode::AVATAR_NOT_ON_SCENE)?;
     if at.home {
@@ -740,7 +754,9 @@ fn refuse_spawn(kind: WidgetKind, at: &Building, pos: Vec3, caps: Caps) -> Resul
     Ok(())
 }
 
-/// Runs one effect for the player; gather finds, scans and treasure detection are `quick_use`'s.
+/// Runs one effect for the player.
+///
+/// Gather finds, scans and treasure detection are `quick_use`'s.
 fn execute(
     world: &mut World,
     player: Entity,
@@ -935,7 +951,7 @@ fn near_combat(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bo
     row.is_combat_destroy && placed.scene == at.scene && within
 }
 
-/// A bonfire leaves with `MISS`; every other placed gadget dies.
+/// A bonfire leaves with `MISS`, and every other placed gadget dies.
 fn end_vision(source: Source) -> VisionContext {
     if source == Source::Bonfire { MISS } else { DIE }
 }
@@ -1079,7 +1095,9 @@ fn anchors_with_gadget(placed: &[(Entity, WidgetGadget)], scene: SceneId) -> Vec
         .collect()
 }
 
-/// The anchors that still lack a gadget; one whose gadget stands is skipped.
+/// The anchors that still lack a gadget.
+///
+/// One whose gadget stands is skipped.
 fn missing_anchors(
     anchors: &[AnchorPoint],
     scene: SceneId,
@@ -1255,7 +1273,7 @@ fn creator_gadget(world: &mut World, uid: Uid, entity_id: u32) -> Option<Entity>
     found.map(|(entity, _)| entity)
 }
 
-/// The first placed; spawn order breaks a tie.
+/// The first placed, spawn order breaking a tie.
 fn oldest(placed: &[(Entity, WidgetGadget)]) -> Option<Entity> {
     placed
         .iter()

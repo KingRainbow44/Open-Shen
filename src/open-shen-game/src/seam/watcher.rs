@@ -205,7 +205,9 @@ fn chapter_state_changed(world: &mut World, event: &ChapterStateChanged) {
     }
 }
 
-/// p0 a chapter, done once it ends, even before the add; this rule is assumed.
+/// p0 a chapter, done once it ends, even before the add.
+///
+/// This rule is assumed.
 fn finish_chapter(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let chapter = ChapterId(config.param(0)?);
     let book = cx.world.get::<QuestBook>(cx.player)?;
@@ -262,7 +264,9 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     }
 }
 
-/// The events each hater gets; the mp kill count only when more than one player fought.
+/// The events each hater gets.
+///
+/// The mp kill count goes only when more than one player fought.
 pub(crate) fn hater_events(event: &BossKilledByHate, describe_id: u32) -> Vec<WatcherEvent> {
     let monster_id = event.monster_id;
     let mut events = vec![WatcherEvent::BossKilledByHate { monster_id }];
@@ -351,7 +355,7 @@ fn killed_by(world: &World, killer: Option<Entity>) -> Option<WatcherEvent> {
     Some(WatcherEvent::AvatarKilled { describe_id })
 }
 
-/// Follows gadget owners, the only ones kept, to the top; past ten hops, self.
+/// Follows gadget owners, the only ones kept, to the top, or gives self past ten hops.
 fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
     let owner = |of| world.get::<Gadget>(of).and_then(|gadget| gadget.owner);
     let mut top = entity;
@@ -505,7 +509,7 @@ fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
     minigame_settled(world, owner, &settle);
 }
 
-/// The owner's balloon or fall settle as the fleur fair reads it; `None` for any other.
+/// The owner's balloon or fall settle as the fleur fair reads it, `None` for any other.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn fleur_fair_settle(
     event: &GallerySettled,
@@ -529,7 +533,7 @@ fn fleur_fair_settle(
     })
 }
 
-/// The owner's report of a single player balloon or fall gallery; `None` for any other.
+/// The owner's report of a single player balloon or fall gallery, `None` for any other.
 #[cfg(feature = "world-play")]
 fn reached_score(event: &GallerySettled) -> Option<(WatcherTriggerType, GalleryScore)> {
     let (kind, settle) = match &event.result.detail {
@@ -867,7 +871,9 @@ fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32
     group.entry.area
 }
 
-/// The monster's script entry area, 0 when unset; `None` without the entry.
+/// The monster's script entry area, 0 when unset.
+///
+/// `None` without the entry.
 fn monster_area(
     world: &World,
     scene_id: SceneId,
@@ -981,7 +987,9 @@ fn main_coop_var_set(world: &mut World, event: &MainCoopVarSet) {
 
 /// p0 the coop, p1 the save points.
 ///
-/// Each is marked once seen; the one that completes the set adds 1.
+/// Each is marked once seen.
+///
+/// The one that completes the set adds 1.
 fn save_point_and(cx: &Cx, config: &WatcherConfig, &(coop, point): &(u32, u32)) -> Option<Step> {
     let listed = id_set(config, 1);
     if config.param(0)? != coop || !listed.contains(&point) {

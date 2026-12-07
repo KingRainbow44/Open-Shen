@@ -91,7 +91,9 @@ fn has_social(_: &Registrar) -> bool {
     false
 }
 
-/// A refused lock is only logged; the bartender gets no reply.
+/// A refused lock is only logged.
+///
+/// The bartender gets no reply.
 fn lock_room_scene(world: &mut World, intent: LockRoomScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
@@ -284,7 +286,9 @@ fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     }
 }
 
-/// Only sprint boat races listen; the flight marks have no listener built.
+/// Only sprint boat races listen.
+///
+/// The flight marks have no listener built.
 fn challenge_marked(world: &mut World, event: &ChallengeMarked) {
     let kind = match event.mark {
         EventMark::SprintBoatTime => SprintBoatMarkKind::Time,

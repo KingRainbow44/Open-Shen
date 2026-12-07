@@ -39,7 +39,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_TRIAL_AVATAR, notify_index);
 }
 
-/// Claims the reward; the reply echoes the index and the activity only on success.
+/// Claims the reward.
+///
+/// The reply echoes the index and the activity only on success.
 fn received_trial_avatar_activity_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -64,7 +66,9 @@ fn received_trial_avatar_activity_reward(
     }
 }
 
-/// Sends the dungeon index from the login burst; only a relogin has a scene yet.
+/// Sends the dungeon index from the login burst.
+///
+/// Only a relogin has a scene yet.
 fn notify_index(world: &mut World, player: Entity) {
     let Some(notify) = index_notify(world, player) else {
         return;
@@ -96,7 +100,9 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Lends the team on entry; a failed lending marks no first pass.
+/// Lends the team on entry.
+///
+/// A failed lending marks no first pass.
 fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
     let context = world.get::<ActivityDungeon>(scene).cloned();
     let Some(ActivityDungeon::TrialAvatar { index }) = context else {
@@ -124,7 +130,9 @@ pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(),
     Err(Retcode::FAIL)
 }
 
-/// Lends each trial of the index; one that cannot be lent takes the others back.
+/// Lends each trial of the index.
+///
+/// One that cannot be lent takes the others back.
 fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(trials) = lent_trials(&data, index) else {

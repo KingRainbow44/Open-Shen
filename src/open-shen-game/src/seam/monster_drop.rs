@@ -134,9 +134,7 @@ pub(super) fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Rolls one owner's drop and returns the items.
-///
-/// Checks no bag space.
+/// Rolls one owner's drop and returns the items, without checking bag space.
 pub(super) fn drop_for(
     world: &mut World,
     origin: &DropOrigin,

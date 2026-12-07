@@ -102,7 +102,9 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     gallery_settled(world, player, settle, world_check);
 }
 
-/// Stops every gallery of the settled activity; an activity with none lists no gallery.
+/// Stops every gallery of the settled activity.
+///
+/// An activity with none lists no gallery.
 fn activity_settled(world: &mut World, event: &ActivitySettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;

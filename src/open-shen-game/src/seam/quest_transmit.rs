@@ -92,7 +92,9 @@ fn running_parent(
     Ok(main)
 }
 
-/// A dungeon scene is reused only when it is the current one; none is created here.
+/// A dungeon scene is reused only when it is the current one.
+///
+/// None is created here.
 fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'static str> {
     if dest.kind == SceneKind::Dungeon && current != Some(dest.scene_id) {
         return Err("dungeon scene not entered");
@@ -101,7 +103,9 @@ fn entered_scene(dest: &Destination, current: Option<SceneId>) -> Result<(), &'s
     Ok(())
 }
 
-/// The pose resolved at load; a `[3_340100040:x,y,z,...]` name is no dummy point to look up.
+/// The pose resolved at load.
+///
+/// A `[3_340100040:x,y,z,...]` name is no dummy point to look up.
 fn destination(point: &ScriptPoint) -> Option<TransferDest> {
     let placed = point.placed?;
     Some(TransferDest::Pos {

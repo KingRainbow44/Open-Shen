@@ -17,7 +17,9 @@ use tracing::{debug, warn};
 use crate::config::AuditSection;
 use crate::save::offline::OfflineOpRejected;
 
-/// `[game.audit]`'s callout half; player-core's `AuditRules` is the other.
+/// `[game.audit]`'s callout half.
+///
+/// player-core's `AuditRules` is the other.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct AuditCallout {
     /// `None` is the audit off.
@@ -104,7 +106,7 @@ struct Segment<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     content: &'a str,
-    /// Unix seconds; 0 on every field but the audited one.
+    /// Unix seconds, 0 on every field but the audited one.
     auto_pass_time: u32,
 }
 

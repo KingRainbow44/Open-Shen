@@ -174,7 +174,9 @@ fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) ->
     rsp
 }
 
-/// The 3.4 pair when its count is set, then the 7.2 list; an empty request keeps the 0 pair.
+/// The 3.4 pair when its count is set, then the 7.2 list.
+///
+/// An empty request keeps the 0 pair.
 fn upgrade_items(req: &AvatarUpgradeReq) -> Vec<(ItemId, u32)> {
     let mut items: Vec<_> = req
         .item_param_list
@@ -216,7 +218,7 @@ mod tests {
     use crate::login::born::tests::HERO;
     use crate::runtime::testing::{LEVEL, Sent};
 
-    /// The fixture pack's sword skin; the fixture hero holds a sword.
+    /// The fixture pack's sword skin, as the fixture hero holds a sword.
     const SWORD_SKIN: WeaponSkinId = WeaponSkinId(990_001);
     const SESSION: u32 = 7;
 
@@ -313,7 +315,9 @@ mod tests {
         assert_eq!(max_hp, Some(HERO_LEVEL_2_HP));
     }
 
-    /// Sends the skin request; the equip change after its response, if one comes within a second.
+    /// Sends the skin request.
+    ///
+    /// The equip change follows its response, if one comes within a second.
     async fn equip_change_after_skin(
         coop: &mut Coop,
         guid: Guid,

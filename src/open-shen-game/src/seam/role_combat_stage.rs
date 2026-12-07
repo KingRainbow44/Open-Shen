@@ -64,7 +64,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_settled);
 }
 
-/// On arriving with the fight under way; a rejoin keeps the act's stage until a reset.
+/// On arriving with the fight under way.
+///
+/// A rejoin keeps the act's stage until a reset.
 pub(super) fn stage_act(world: &mut World, player: Entity, scene: Entity) {
     let rejoin = !reset_unarrived(world, scene)
         && world
@@ -144,7 +146,9 @@ fn clear_scene_monsters(world: &mut World, scene: Entity) {
     }
 }
 
-/// The group's own monsters; those a wave spawned stay.
+/// The group's own monsters.
+///
+/// Those a wave spawned stay.
 fn clear_monsters(world: &mut World, group: Entity) {
     let monsters: Vec<Entity> = world
         .get::<GroupMembers>(group)
@@ -264,7 +268,9 @@ fn on_wave_monster_left(world: &mut World, event: &WaveMonsterLeft) {
     }
 }
 
-/// Only a death can win the act; a last wave that left without one leaves it unsettled.
+/// Only a death can win the act.
+///
+/// A last wave that left without one leaves it unsettled.
 fn after_wave(world: &mut World, scene: Entity, last: Gone) {
     let Some(mut stage) = world.entity_mut(scene).take::<ActStage>() else {
         return;

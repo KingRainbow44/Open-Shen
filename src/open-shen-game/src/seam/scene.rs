@@ -88,7 +88,7 @@ fn unlock_trans_point(
     }
 }
 
-/// Unlocks a point the client reports; only in one's own world.
+/// Unlocks a point the client reports, in one's own world only.
 fn try_unlock(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -400,7 +400,9 @@ fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePoin
     Some(config.kind)
 }
 
-/// The intent's destinations are player-core's own; a dungeon is never one of them.
+/// The intent's destinations are player-core's own.
+///
+/// A dungeon is never one of them.
 pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
     match dest {
         intent::TransferDest::Point { scene_id, point_id } => {
@@ -434,7 +436,7 @@ fn reach_retcode(code: SharedRetcode) -> Retcode {
     proto_retcode(code)
 }
 
-/// World-scene answers with the shared `Retcode` of `open-shen-types`; same numbers.
+/// World-scene answers with the shared `Retcode` of `open-shen-types`, with the same numbers.
 fn proto_retcode(code: SharedRetcode) -> Retcode {
     Retcode(code.0)
 }

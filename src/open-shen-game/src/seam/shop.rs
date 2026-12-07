@@ -56,7 +56,7 @@ mod activity {
 
     pub(super) const READS: ScheduleReads = ScheduleReads { window };
 
-    /// The entry's times only; its open conditions are not read.
+    /// The entry's times only, as its open conditions are not read.
     fn window(world: &World, schedule: u32) -> Option<ScheduleWindow> {
         let calendar = world.get_resource::<ActivityCalendar>()?;
         let entry = calendar.schedule(ActivityScheduleId(schedule))?;

@@ -626,7 +626,9 @@ fn set_game_time(world: &mut World, intent: SetGameTime) {
     force_set_game_time(world, intent.minute_of_day, 0);
 }
 
-/// Fills the current avatar's energy; with none on the field nothing changes.
+/// Fills the current avatar's energy.
+///
+/// With none on the field nothing changes.
 fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;

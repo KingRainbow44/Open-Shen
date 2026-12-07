@@ -36,7 +36,9 @@ use tracing::{debug, warn};
 const STATE_PERIOD: Duration = Duration::from_secs(1);
 /// Plane distance to a statue that counts as nearby.
 const NEARBY_TOWER_M: f32 = 30.0;
-/// Slot 0 is the distance in metres; the slot order is a guess.
+/// Slot 0 is the distance in metres.
+///
+/// The slot order is a guess.
 const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";
 /// Used when the row is unreadable.
 const CHECK_DISTANCE_FALLBACK_M: f32 = 50.0;
@@ -51,7 +53,9 @@ struct StatueRegion {
 #[derive(Resource, Clone, Copy, Debug)]
 struct SpringCheckDistance(f32);
 
-/// Cached max per scene; dropped on the owner's statue unlock and on each entry.
+/// Cached max per scene.
+///
+/// Dropped on the owner's statue unlock and on each entry.
 #[derive(Resource, Clone, Debug, Default)]
 struct SpringMaxVolumes(BTreeMap<SceneId, f32>);
 
@@ -237,7 +241,9 @@ fn max_volume(world: &mut World, scene: SceneId) -> f32 {
     max
 }
 
-/// The owner's unlocked `TOWER` points; `None` while the owner is away.
+/// The owner's unlocked `TOWER` points.
+///
+/// `None` while the owner is away.
 fn owner_max_volume(world: &World, scene: SceneId) -> Option<f32> {
     let owner = world.resource::<WorldState>().owner;
     let owner = world.resource::<PlayerIndex>().get(owner)?;

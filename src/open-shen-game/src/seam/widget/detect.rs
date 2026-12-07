@@ -174,7 +174,9 @@ enum Nearest<'a> {
     None,
 }
 
-/// On the plane; a point closer than `nearby_radius` ends the search.
+/// On the plane.
+///
+/// A point closer than `nearby_radius` ends the search.
 fn nearest<'a>(
     from: Vec3,
     nearby_radius: u32,

@@ -56,7 +56,9 @@ fn on_take_finish_reward(
     rsp
 }
 
-/// The row's hint gadgets in its groups' scripts; a group without a script adds none.
+/// The row's hint gadgets in its groups' scripts.
+///
+/// A group without a script adds none.
 fn points(world: &mut World, offering_id: u32) -> Vec<PariPoint> {
     let Some(row) = pari::row(world, offering_id) else {
         return Vec::new();

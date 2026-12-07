@@ -59,7 +59,9 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     }
 }
 
-/// The prop and what it owes after `change`, clamped to 0..`limit`; `None` if nothing moves.
+/// The prop and what it owes after `change`, clamped to 0..`limit`.
+///
+/// `None` if nothing moves.
 fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> Option<(i64, f32)> {
     let exact = match change {
         PhlogistonChange::By(0.0) => return None,

@@ -193,7 +193,9 @@ fn dress_companions(world: &mut World, player: Entity) {
     open_shen_world_home::module::dress_companions(world, &worn);
 }
 
-/// Each avatar's worn costume, 0 for none; avatars `player` lacks are left out.
+/// Each avatar's worn costume, 0 for none.
+///
+/// Avatars `player` lacks are left out.
 fn worn_costumes(
     world: &World,
     player: Entity,
@@ -1266,7 +1268,9 @@ mod tests {
     /// The fixture hero's `isDefaultUnlock` costume.
     const HERO_COSTUME: u32 = 290_101;
 
-    /// `player`'s hero wearing `HERO_COSTUME`, placed in its realm when `placed`; its change event.
+    /// `player`'s hero wearing `HERO_COSTUME`, placed in its realm when `placed`.
+    ///
+    /// Returns its change event.
     fn dressed_hero(world: &mut World, uid: Uid, player: Entity, placed: bool) -> PlayerEvent {
         let reason = ActionReasonType::ADD_AVATAR;
         obtain(world, player, AvatarId(HERO), reason, AddNotify::Skip);

@@ -40,7 +40,9 @@ const CHECK_EVERY: Duration = Duration::from_secs(5);
 /// Wait before the next try after a refused spot.
 const REFUSED_SPOT_S: u32 = 30;
 
-/// Read from three const rows; which slot feeds which field is an assumption.
+/// Read from three const rows.
+///
+/// Which slot feeds which field is an assumption.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RandTaskRules {
     pub task_num: u32,
@@ -81,7 +83,9 @@ impl RandTaskRules {
     }
 }
 
-/// Read from the `QUEST` const row; the slot order is an assumption, like `REFRESH`'s.
+/// Read from the `QUEST` const row.
+///
+/// The slot order is an assumption, like `REFRESH`'s.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RandQuestRules {
     pub quest_num: u32,
@@ -127,7 +131,7 @@ struct RandTaskInfo {
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct RandTaskEncounter {
     tasks: Vec<RandTaskInfo>,
-    /// The owner's random parents; a relog drops them.
+    /// The owner's random parents, dropped by a relog.
     quests: Vec<RandQuestInfo>,
     last_pos: Option<Vec3>,
     /// Groups of finished or cleared tasks, removed once every avatar is far from them.
@@ -163,7 +167,9 @@ fn task_pos(zone: &EnvironmentZone, avatar: Vec3, rules: &RandTaskRules) -> Opti
     })
 }
 
-/// The zone's possible point nearest the avatar; a zone without points has none.
+/// The zone's possible point nearest the avatar.
+///
+/// A zone without points has none.
 fn nearest_pos(zone: &EnvironmentZone, avatar: Vec3) -> Option<Vec3> {
     if !zone.choose_possible_point {
         return None;

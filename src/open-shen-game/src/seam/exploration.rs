@@ -268,7 +268,9 @@ fn blossom_reads() -> BlossomReads {
     }
 }
 
-/// Whether the tag is active in its row's scene; a tag with no row is off.
+/// Whether the tag is active in its row's scene.
+///
+/// A tag with no row is off.
 fn scene_tag(world: &World, _: Entity, tag: u32) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.scene().scene_tags.get(tag) else {
@@ -695,7 +697,9 @@ fn set_erosion_level(world: &mut World, player: Entity, scene: SceneId, level: O
 #[derive(Component)]
 struct OwnerDataNotified;
 
-/// Tells the owner on the first scene entry; later scene changes send nothing until a relogin.
+/// Tells the owner on the first scene entry.
+///
+/// Later scene changes send nothing until a relogin.
 fn owner_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let owner = *world.resource::<WorldOwner>();
     if event.uid != owner.uid || owner.kind != WorldKind::Big {
@@ -867,7 +871,9 @@ fn clue_gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     report_clue(world, player, event.group_id, ClueAct::Interacted);
 }
 
-/// The schedule of an opening activity; a record past its end but not yet settled is shut.
+/// The schedule of an opening activity.
+///
+/// A record past its end but not yet settled is shut.
 #[cfg(feature = "feature-activity")]
 fn activity_schedule(world: &World, player: Entity, activity_id: u32) -> Option<u32> {
     use open_shen_feature_activity::{ActivityId, record::Activities};
@@ -959,7 +965,9 @@ fn bundle_hint_pos(world: &World, bundle_id: u32) -> Option<Vec3> {
     group_place(world, row.hint_group).map(|(_, pos)| pos)
 }
 
-/// Reads a variable of the hint group in the owner's main world scene; a guest has none.
+/// Reads a variable of the hint group in the owner's main world scene.
+///
+/// A guest has none.
 #[cfg(feature = "feature-activity")]
 fn bundle_hint_var(world: &mut World, player: Entity, bundle_id: u32, name: &str) -> Option<i64> {
     let state = world.resource::<WorldState>();
@@ -1002,7 +1010,9 @@ fn show_group_bundle_mark(world: &mut World, intent: ShowGroupBundleMark) {
     group_link::set_mark_shown(world, player, intent.bundle_id, intent.shown);
 }
 
-/// A refused registration only logs; a taken one is told to the player.
+/// Tells the player about a taken registration.
+///
+/// A refused one only logs.
 #[cfg(feature = "feature-activity")]
 fn register_group_bundle(world: &mut World, intent: RegisterGroupBundle) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
@@ -1050,7 +1060,9 @@ fn unregister_activity_bundles(world: &mut World, intent: UnregisterActivityBund
     group_link::unregister_by_activity(world, player, activity_id, schedule_id, intent.force);
 }
 
-/// Opens the play on the activity's player; a guest's waits for its own world.
+/// Opens the play on the activity's player.
+///
+/// A guest's waits for its own world.
 #[cfg(feature = "feature-activity")]
 fn open_region_search(world: &mut World, intent: OpenRegionSearch) {
     let change = region_search::PlayChange::Open {
@@ -1189,7 +1201,9 @@ fn group_place(world: &World, group_id: GroupId) -> Option<(SceneId, Vec3)> {
     Some((scene_id, entry.pos))
 }
 
-/// Asks each scene holding the groups; a scene that is not up passes.
+/// Asks each scene holding the groups.
+///
+/// A scene that is not up passes.
 fn can_register(world: &World, _: Uid, groups: &[GroupId]) -> bool {
     let mut by_scene: BTreeMap<SceneId, Vec<GroupId>> = BTreeMap::new();
     for group in groups {
@@ -1263,7 +1277,9 @@ fn gathered(world: &mut World, event: &Gathered) {
     add_explore_points(world, event.uid, event.group_id, event.config_id, source);
 }
 
-/// Temple explore points; chests and gathers pay in their own handlers.
+/// Pays temple explore points.
+///
+/// Chests and gathers pay in their own handlers.
 fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     if event.kind != InteractKind::Consume || event.group_id.0 == 0 {
         return;
@@ -1275,7 +1291,7 @@ fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ExploreSource {
-    /// Chests and temple interacts skip pattern groups; gathers do not.
+    /// Chests and temple interacts skip pattern groups, gathers do not.
     Chest,
     Gather,
     /// A gadget its interact row drives, paid once per area.
@@ -1788,7 +1804,9 @@ fn monster(
     monster
 }
 
-/// The enemy's listing: hidden, locked or open with its candidates; `None` leaves it out.
+/// The enemy's listing: hidden, locked or open with its candidates.
+///
+/// `None` leaves it out.
 fn status(
     world: &mut World,
     player: Entity,

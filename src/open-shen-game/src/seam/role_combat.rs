@@ -32,7 +32,9 @@ use super::role_combat_stage::stage_act;
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
 const GRANT: TrialGrant = TrialGrant::RoleCombat;
-/// Open Shen's own tag; a Theater mirror's real snapshot type is unknown and never sent.
+/// Open Shen's own tag.
+///
+/// A Theater mirror's real snapshot type is unknown and never sent.
 const MIRROR_KIND: SnapshotKind = SnapshotKind(u32::MAX);
 
 pub(super) fn register(r: &mut Registrar) {
@@ -76,7 +78,9 @@ fn start_fight(
 
 /// Enters the act's dungeon.
 ///
-/// From the lounge every quit of the act re-enters it; elsewhere it returns where the player stood.
+/// From the lounge every quit of the act re-enters it.
+///
+/// Elsewhere it returns where the player stood.
 fn enter_act(world: &mut World, player: Entity, dungeon_id: DungeonId) -> Result<(), Retcode> {
     let entered = if stands_in(world, player, LOUNGE_DUNGEON) {
         enter_from(world, player, dungeon_id)
@@ -107,9 +111,7 @@ fn quit_stage(
     }
 }
 
-/// Leaves an act, or the lounge to its entrance once the season is over.
-///
-/// Never answered.
+/// Leaves an act, or the lounge to its entrance once the season is over, and is never answered.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
     if !stands_in(world, ctx.player, LOUNGE_DUNGEON) {
         leave_dungeon(world, ctx, ROLE_COMBAT_DUNGEON);
@@ -140,9 +142,7 @@ fn end_run(world: &mut World, ctx: &HandlerCtx) {
     }
 }
 
-/// Restarts the run's current act, or heads into the lounge from anywhere else.
-///
-/// Never answered.
+/// Restarts the run's current act, or heads into the lounge from anywhere else, never answered.
 fn continue_fight(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatContinueFightReq) {
     if !has_run(world, ctx.player) {
         debug!("{} has no Theater run to continue", ctx.uid);
@@ -169,7 +169,9 @@ fn restart_act(world: &mut World, ctx: &HandlerCtx, dungeon_id: DungeonId) {
     }
 }
 
-/// The lounge restarts in place; from another dungeon its way out stays the first entrance's.
+/// The lounge restarts in place.
+///
+/// From another dungeon its way out stays the first entrance's.
 fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
     let Some(lounge) = lounge_dungeon(world) else {
         warn!(
@@ -198,7 +200,9 @@ fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
     }
 }
 
-/// `enter_from` sends the lounge's quits back to the dungeon left; the lounge's own way out wins.
+/// `enter_from` sends the lounge's quits back to the dungeon left.
+///
+/// The lounge's own way out wins.
 fn keep_way_out(world: &mut World, scene: Entity) -> Entity {
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.quit_to = None;
@@ -255,7 +259,9 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// The act team as mirrors and lent guests; one that cannot be fielded keeps the player's team.
+/// The act team as mirrors and lent guests.
+///
+/// One that cannot be fielded keeps the player's team.
 fn field_team(world: &mut World, player: Entity) {
     let team = act_team(world, player);
     if team.is_empty() {
@@ -318,9 +324,7 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// Counts the client's own reaction report for the act's challenges.
-///
-/// A no-op outside an act.
+/// Counts the client's own reaction report for the act's challenges, outside an act not at all.
 fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
     let Some(uid) = event.source_uid.filter(|_| event.by_avatar) else {
         return;
@@ -335,7 +339,9 @@ fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
     }
 }
 
-/// The 7.2 text map's names for the target codes; the Moon and Star reactions count for none.
+/// The 7.2 text map's names for the target codes.
+///
+/// The Moon and Star reactions count for none.
 fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
     Some(match reaction {
         ReactionType::SWIRL_FIRE
@@ -562,7 +568,7 @@ mod tests {
         }
     }
 
-    /// The owner with the hero in scene 3, before any cast pick; `acts` is the act table.
+    /// The owner with the hero in scene 3, before any cast pick, with `acts` as the act table.
     fn fixture_with(acts: Vec<RoleCombatActRow>) -> Fixture {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
@@ -1294,7 +1300,7 @@ mod tests {
 
     const POSE_COINS: u32 = 3;
 
-    /// Item 206 is prop 10053; the run's own coin must never move it.
+    /// Item 206 is prop 10053, which the run's own coin must never move.
     fn grant_pose_coins(fixture: &mut Fixture) {
         let poses = [ItemCount { item: ItemId(206), count: POSE_COINS }];
         item::grant(

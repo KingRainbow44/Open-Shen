@@ -30,7 +30,9 @@ use super::dungeon::enter_activity_dungeon;
 use super::interact::{check_claim_cost, pay_claim, reward_items};
 
 const CLAIM_REASON: ActionReasonType = ActionReasonType::LEY_LINE_CHALLENGE;
-/// The domain statue's limit type; the claim's own is not known.
+/// The domain statue's limit type.
+///
+/// The claim's own is not known.
 const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -433,7 +435,7 @@ mod tests {
         }
     }
 
-    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore; `NOW` in the outbreak.
+    /// Domain `RELIQUARY`, whose original resin claims always gave 12 ore, `NOW` in the outbreak.
     fn ley_line_tables() -> LeyLineTables {
         let schedule = LeyLineScheduleRow {
             schedule_id: SEASON,

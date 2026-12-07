@@ -109,7 +109,9 @@ fn target_id(requested: SceneId, at: SceneId, at_kind: SceneKind) -> Option<Scen
     (at_kind == SceneKind::Dungeon).then_some(at)
 }
 
-/// A dungeon only while in it; a world or room scene only in the player's own world.
+/// A dungeon only while in it.
+///
+/// A world or room scene only in the player's own world.
 fn reachable(target: SceneId, target_type: SceneType, at: SceneId, own_world: bool) -> bool {
     match target_type {
         SceneType::Dungeon => target == at,
@@ -118,7 +120,9 @@ fn reachable(target: SceneId, target_type: SceneType, at: SceneId, own_world: bo
     }
 }
 
-/// `rewind_data` then `quest_data` under the quest; a gadget matches its chest drop too.
+/// `rewind_data` then `quest_data` under the quest.
+///
+/// A gadget matches its chest drop too.
 fn listed(scripts: &QuestScripts, main: MainQuestId, quest: QuestId, wanted: Wanted) -> bool {
     let Some(parent) = scripts.parents().get(&main) else {
         return false;

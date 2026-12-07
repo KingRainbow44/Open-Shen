@@ -61,7 +61,9 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_intent(set_dungeon_exit_point);
 }
 
-/// A lone entry from where the player stands; point 0 means no entrance to return to.
+/// A lone entry from where the player stands.
+///
+/// Point 0 means no entrance to return to.
 fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: PointId) -> EnterPlan {
     let entry_point = world
         .get::<ScenePresence>(player)
@@ -146,7 +148,9 @@ fn check_exists(
     exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
 }
 
-/// The quest's arrival placement; no quest keeps the born point, any miss is `FAIL`.
+/// The quest's arrival placement.
+///
+/// No quest keeps the born point, and any miss is `FAIL`.
 fn quest_arrival(
     world: &World,
     player: Entity,
@@ -369,7 +373,9 @@ fn add_pick_level_configs(world: &mut World, scene: Entity, context: &ActivityDu
     }
 }
 
-/// GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
+/// GM `DUNGEON <id>`: point 0, so no entrance check.
+///
+/// Leaving returns where they stood.
 pub(crate) fn enter_by_gm(
     world: &mut World,
     player: Entity,
@@ -617,7 +623,9 @@ fn item_used(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// `["1", "20"]`: the play type (0 any), then the seconds each use adds; unreadable lines skipped.
+/// `["1", "20"]`: the play type (0 any), then the seconds each use adds.
+///
+/// Unreadable lines are skipped.
 fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
     let mut relaxes = Vec::new();
     for item_use in item_uses {
@@ -648,7 +656,9 @@ fn settle_strengthen_points(
     team_strengthen_points(world, settled.scene, lone.uid, settled.dungeon_id)
 }
 
-/// The hook behind the all-dead prompt and a failed challenge; empty outside a dungeon.
+/// The hook behind the all-dead prompt and a failed challenge.
+///
+/// Empty outside a dungeon.
 fn scene_strengthen_points(
     world: &World,
     scene: Entity,
@@ -687,7 +697,9 @@ fn team_strengthen_points(
     avatar::strengthen_point_data(world, dungeon_id, &avatars)
 }
 
-/// Feature hooks add play details; every player's shows match, the stats being instance-wide.
+/// Feature hooks add play details.
+///
+/// Every player's show matches, the stats being instance-wide.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
     let shows = settled

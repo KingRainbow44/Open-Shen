@@ -165,7 +165,9 @@ pub(super) fn group_point_dest(
     Some(TransferDest::Pos { scene_id, pos: point.pos, rot: Some(point.rot) })
 }
 
-/// The jump's arrival lends the level; any later transfer of the owner stops the gallery.
+/// The jump's arrival lends the level.
+///
+/// Any later transfer of the owner stops the gallery.
 fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -236,7 +238,9 @@ fn raise_on_level_group(
     Some(())
 }
 
-/// The difficulty and ready events; only the difficulty one carries the cutscene flag.
+/// The difficulty and ready events.
+///
+/// Only the difficulty one carries the cutscene flag.
 fn level_event(kind: EventType, id: GalleryId, owner: Uid, master: &IrodoriMaster) -> ScriptEvent {
     let is_cg_viewed = kind == EventType::SelectDifficulty && master.is_cg_viewed;
     ScriptEvent {

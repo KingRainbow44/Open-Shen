@@ -149,7 +149,9 @@ fn skill_info_after_costume(world: &mut World, event: &PlayerEvent) {
     });
 }
 
-/// A team change or same-scene entry sends it at once; a full entry's init rows carry it.
+/// A team change or same-scene entry sends it at once.
+///
+/// A full entry's init rows carry it.
 fn skill_info_on_join(world: &mut World, avatar: Entity) {
     let full_entry = owner_of(world, avatar)
         .and_then(|(player, _)| world.get::<Entering>(player))
@@ -217,7 +219,9 @@ fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     }
 }
 
-/// Fills the level pair; world-combat's hook fills the fight props.
+/// Fills the level pair.
+///
+/// world-combat's hook fills the fight props.
 fn avatar_entity_props(world: &World, avatar: Entity, info: &mut SceneEntityInfo) {
     let Some(core) = world.get::<AvatarCore>(avatar) else {
         return;

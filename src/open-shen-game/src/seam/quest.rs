@@ -1,4 +1,4 @@
-//! World events into quest triggers and daily progress; the quest's world reads and range intents.
+//! World events into quest triggers and daily progress, and the quest's world reads and intents.
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-gcg")]
@@ -134,7 +134,9 @@ fn world_reads() -> WorldReads {
     }
 }
 
-/// A gadget of the player's scene; one off any group reads 0 and 0.
+/// A gadget of the player's scene.
+///
+/// One off any group reads 0 and 0.
 fn talk_gadget(world: &World, player: Entity, entity_id: EntityId) -> Option<(GroupId, ConfigId)> {
     let presence = world.get::<ScenePresence>(player)?;
     let entity = entity_by_id(world, presence.scene, entity_id)?;
@@ -237,7 +239,9 @@ fn group_pos(world: &World, group_id: GroupId) -> Option<Vec3> {
     Some(entry.pos)
 }
 
-/// For seam code outside this file; a world without the quest plugin has no `WorldReads`.
+/// For seam code outside this file.
+///
+/// A world without the quest plugin has no `WorldReads`.
 pub(super) fn raise(world: &mut World, player: Entity, quest_trigger: QuestTrigger) {
     if world.contains_resource::<WorldReads>() {
         trigger(world, player, quest_trigger);
@@ -390,7 +394,9 @@ fn group_trigger_fired(world: &mut World, event: &GroupTriggerFired) {
     to_player(world, uid, fired);
 }
 
-/// The trigger's contents name the excel id; a trigger without one raises nothing.
+/// The trigger's contents name the excel id.
+///
+/// A trigger without one raises nothing.
 fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<QuestTrigger> {
     let trigger_id = scene.trigger_id(event.scene_id, event.group_id, &event.trigger_name)?;
     Some(QuestTrigger::GroupTrigger { trigger_id })
@@ -471,7 +477,9 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     to_player(world, event.uid, QuestTrigger::EnterVehicle { gadget_id });
 }
 
-/// World-gadget's exit hook; it runs inside `exit`, before a leaving rider's save.
+/// World-gadget's exit hook.
+///
+/// It runs inside `exit`, before a leaving rider's save.
 fn vehicle_left(world: &mut World, event: &VehicleExited) {
     let gadget_id = event.gadget_id;
     to_player(world, event.uid, QuestTrigger::LeaveVehicle { gadget_id });
@@ -486,7 +494,9 @@ fn daily_to_owner(world: &mut World, event: DailyEvent) {
     daily::on_event(world, player, event);
 }
 
-/// The owner's commissions and quests count the chest; the opener earns its encounter points.
+/// The owner's commissions and quests count the chest.
+///
+/// The opener earns its encounter points.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let daily = DailyEvent::Chest {
         config_id: event.config_id,
@@ -811,7 +821,7 @@ mod tests {
         }
     }
 
-    /// Logs the owner in, saved in Mondstadt with every step live; where the login entry heads.
+    /// Logs the owner in, saved in Mondstadt with every step live, as the login entry heads.
     fn login_entry_with(rewinds: &[Rewind]) -> (SceneId, Vec3) {
         use open_shen_ecs::prelude::{Registrar, Registry, SaveEnvelope, WorldRole};
         use open_shen_player_quest::scripts::{
