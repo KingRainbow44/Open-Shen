@@ -8,7 +8,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetHideAndSeekHunter", hunter)?;
     bind(lua, lib, "GetHideAndSeekMap", map)?;
     bind(lua, lib, "GetHideAndSeekPlayGalleryId", gallery_id)?;
-
     bind(lua, lib, "GetHideAndSeekPreyUidList", prey_uids)
 }
 

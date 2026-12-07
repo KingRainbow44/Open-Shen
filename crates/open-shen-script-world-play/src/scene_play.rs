@@ -35,7 +35,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetScenePlayBattleUidValue", get_uid_value)?;
     bind(lua, lib, "SetScenePlayBattleUidValue", set_uid_value)?;
     bind(lua, lib, "ScenePlayBattleUidOp", uid_op)?;
-
     bind(
         lua,
         lib,

@@ -25,7 +25,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "CharAmusementUpdateScore", update_score)?;
     bind(lua, lib, "GetCharAmusementGalleryTarget", gallery_target)?;
-
     bind(
         lua,
         lib,

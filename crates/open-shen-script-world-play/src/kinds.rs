@@ -24,7 +24,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         coin_collect_skill_info,
     )?;
     bind(lua, lib, "InstableSprayRandomBuffs", instable_spray_buffs)?;
-
     bind(lua, lib, "InstableSprayGetSGVByBuffId", instable_spray_sgv)
 }
 

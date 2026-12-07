@@ -29,7 +29,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetGalleryRevivePoint", set_revive_point)?;
     bind(lua, lib, "UpdatePlayerGalleryScore", update_player_score)?;
     bind(lua, lib, "GetGalleryUidList", get_uid_list)?;
-
     bind(lua, lib, "GetGalleryTransaction", get_transaction)
 }
 
