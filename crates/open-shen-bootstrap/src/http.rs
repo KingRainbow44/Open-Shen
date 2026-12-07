@@ -71,18 +71,22 @@ async fn serve_listener<E: std::error::Error + 'static>(
             }
         }
     };
+
     if let Err(error) = served {
         first_error.get_or_insert(HttpServeError::Serve(error));
     }
+
     // Dropping `background` aborts its tasks, none of which was told to stop.
     if !shutdown.is_cancelled() {
         return first_error.map_or(Ok(()), Err);
     }
+
     while let Some(joined) = background.join_next().await {
         if let Some(error) = failure(joined) {
             first_error.get_or_insert(error);
         }
     }
+
     first_error.map_or(Ok(()), Err)
 }
 
@@ -128,6 +132,7 @@ mod tests {
         let mut background = JoinSet::new();
         background.spawn(async { Err(StoreLost) });
         background.spawn(pending());
+
         let shutdown = CancellationToken::new();
 
         let served = timeout(
@@ -150,6 +155,7 @@ mod tests {
             stopping.cancelled().await;
             Err(StoreLost)
         });
+
         shutdown.cancel();
 
         let served = timeout(
@@ -186,9 +192,12 @@ mod tests {
             .write_all(b"GET / HTTP/1.1\r\nhost: test\r\nconnection: close\r\n\r\n")
             .await
             .unwrap();
+
         let mut reply = String::new();
         client.read_to_string(&mut reply).await.unwrap();
+
         shutdown.cancel();
+
         serving.await.unwrap().unwrap();
 
         assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
@@ -219,13 +228,16 @@ mod tests {
             failing.cancelled().await;
             Err(StoreLost)
         });
+
         let (stopping, cleaned_up) = (shutdown.clone(), finished.clone());
         background.spawn(async move {
             stopping.cancelled().await;
             sleep(Duration::from_millis(1500)).await;
             cleaned_up.store(true, Ordering::SeqCst);
+
             Ok(())
         });
+
         let serving = tokio::spawn(serve_listener(
             listener,
             router,
@@ -237,7 +249,9 @@ mod tests {
             .write_all(b"GET / HTTP/1.1\r\nhost: test\r\n\r\n")
             .await
             .unwrap();
+
         entered.notified().await;
+
         shutdown.cancel();
 
         let served = timeout(Duration::from_secs(60), serving)

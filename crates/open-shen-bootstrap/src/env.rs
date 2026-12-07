@@ -28,19 +28,24 @@ pub(crate) fn apply_env(
     if let Some(pair) = overrides.windows(2).find(|pair| pair[0].0 == pair[1].0) {
         return Err(EnvError::DuplicateKey { var: pair[0].1.clone(), other: pair[1].1.clone() });
     }
+
     let mut keys = Vec::with_capacity(overrides.len());
     for (segments, var, raw) in overrides {
         if segments.iter().any(String::is_empty) {
             return Err(EnvError::EmptySegment { var });
         }
+
         if segments.iter().any(|segment| segment.contains('.')) {
             return Err(EnvError::DotInSegment { var });
         }
+
         if let Err(at) = set(root, &segments, parse_value(raw)) {
             return Err(EnvError::NotATable { var, at });
         }
+
         keys.push(segments.join("."));
     }
+
     Ok(keys)
 }
 
@@ -64,7 +69,9 @@ fn set(root: &mut Table, segments: &[String], value: Value) -> Result<(), String
         };
         table = child;
     }
+
     table.insert(last.clone(), value);
+
     Ok(())
 }
 
@@ -90,6 +97,7 @@ mod tests {
     fn overlay(file: &str, pairs: &[(&str, &str)]) -> Result<(Table, Vec<String>), EnvError> {
         let mut root: Table = toml::from_str(file).unwrap();
         let keys = apply_env(&mut root, vars(pairs))?;
+
         Ok((root, keys))
     }
 

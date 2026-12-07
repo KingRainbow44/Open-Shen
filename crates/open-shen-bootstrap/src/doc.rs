@@ -110,6 +110,7 @@ impl ConfigDoc {
         let mut root: Table = toml::from_str(text)
             .map_err(|source| ConfigError::Parse { path: path.into(), source })?;
         let overridden = apply_env(&mut root, env)?;
+
         Ok(Self { root, source, overridden })
     }
 
@@ -189,6 +190,7 @@ impl ConfigDoc {
             };
             table = child;
         }
+
         Ok(table.insert((*last).to_owned(), value.into()))
     }
 
@@ -208,6 +210,7 @@ impl ConfigDoc {
                 Some(_) => return Err(through_value(path, &segments[..=depth])),
             }
         }
+
         Ok(table.remove(*last))
     }
 
@@ -225,6 +228,7 @@ impl ConfigDoc {
                 Some(_) => return Err(through_value(path, &segments[..=depth])),
             }
         }
+
         Ok(table.get(*last))
     }
 }
@@ -292,6 +296,7 @@ mod tests {
             Location::Explicit(flag)
         );
         assert_eq!(location(None, Some(from_env)), Location::Explicit(from_env));
+
         let default = Location::Default(Path::new(DEFAULT_PATH));
         assert_eq!(location(None, None), default);
     }
@@ -338,6 +343,7 @@ mod tests {
         for (var, value) in overrides {
             let doc = ConfigDoc::from_parts("", [(var.to_string(), value.to_string())]).unwrap();
             assert_eq!(doc.overridden().len(), 1);
+
             let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
             assert!(
                 matches!(&error, ConfigError::SectionFromEnv { path } if path == "game.world.drop"),
@@ -361,6 +367,7 @@ mod tests {
         let doc = ConfigDoc::from_parts("[game]\n", no_env()).unwrap();
         let drop: DropSection = doc.section_or_default("game.world.drop").unwrap();
         assert_eq!(drop.max_split_count, 10);
+
         let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
         assert!(
             matches!(&error, ConfigError::MissingSection(path) if path == "game.world.drop"),
@@ -389,6 +396,7 @@ mod tests {
             None
         );
         assert!(doc.has("dbgate.database.url"));
+
         let tunnel: Table = doc.section("game.tunnel").unwrap();
         assert_eq!(tunnel.get("listen"), Some(&Value::from("mem")));
     }

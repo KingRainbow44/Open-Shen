@@ -24,12 +24,18 @@ impl ShutdownSignal {
         let cancel = token.clone();
         let listener = tokio::spawn(async move {
             signals.next().await;
+
             info!("shutdown requested");
+
             cancel.cancel();
+
             signals.next().await;
+
             error!("second shutdown signal, exiting without waiting for servers");
+
             std::process::exit(Exit::Forced as i32);
         });
+
         Ok(Self { token, listener })
     }
 

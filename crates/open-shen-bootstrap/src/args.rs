@@ -39,6 +39,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<ServerArgs
             _ => return Err(ArgsError::Unknown(arg.to_string_lossy().into_owned())),
         }
     }
+
     Ok(parsed)
 }
 

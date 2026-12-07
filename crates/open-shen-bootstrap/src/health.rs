@@ -18,6 +18,7 @@ pub async fn ping(
 ) -> Result<(), BrokerError> {
     let route = server::PING.to(&target.scope, target.kind, target.id)?;
     let request = PingReq::default();
+
     broker
         .request_with_timeout(&route, &request, &Context::default(), timeout)
         .await
@@ -33,6 +34,7 @@ pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
     let probed = tokio::time::timeout(PROBE_TIMEOUT, async {
         let broker = Broker::connect(&common.broker, identity).await?;
         let pinged = ping(&broker, &target, PROBE_TIMEOUT).await;
+
         Ok::<_, BrokerError>((broker, pinged))
     })
     .await;
@@ -48,6 +50,7 @@ pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
             return Exit::Failed;
         }
     };
+
     match pinged {
         Ok(()) => {
             eprintln!("{label} {id} answered its ping");
@@ -91,9 +94,13 @@ mod tests {
 
         let shutdown = CancellationToken::new();
         let answering = game.serve_ping(shutdown.clone()).await.unwrap();
+
         assert!(ping(&prober, &target, timeout).await.is_ok());
+
         shutdown.cancel();
+
         answering.await.unwrap();
+
         assert!(ping(&prober, &target, timeout).await.is_err());
     }
 

@@ -65,6 +65,7 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
             .with(fmt::layer().json().with_span_list(true).with_writer(writer))
             .try_init(),
     };
+
     installed.map_err(|_| LoggingError::AlreadySet)?;
 
     Ok(LogGuard { _worker: worker, dropped })
@@ -138,11 +139,14 @@ mod tests {
             }
             done.send(()).unwrap();
         });
+
         let finished = finished.recv_timeout(Duration::from_secs(10));
+
         drop(release);
 
         assert!(finished.is_ok(), "the caller blocked on the stuck output");
         assert!(writer.error_counter().dropped_lines() > 0);
+
         drop(worker);
     }
 

@@ -61,6 +61,7 @@ impl CommonConfig {
             }
         };
         let id = ServerId::new(self.server.id.get()).expect("`NonZeroU32` is never 0");
+
         Ok(Identity::new(scope, kind, id).expect("the scope was picked for the kind"))
     }
 }
@@ -169,6 +170,7 @@ mod tests {
             matches!(&error, ConfigError::Invalid { path, key: "region", .. } if path == "server"),
             "{error}"
         );
+
         let config = common("[server]\nregion = \"dev\"\nid = 3\n").unwrap();
         let game = config.identity(ServiceKind::Game).unwrap();
         let dev = Scope::Region(Region::new("dev").unwrap());
