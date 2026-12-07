@@ -128,6 +128,25 @@ pub fn get_or_spawn_scene_of_kind(
         return Ok(scene);
     }
 
+    check_spawnable(world, scene_id, kind)?;
+
+    let scene = spawn_scene_root(world, scene_id, kind);
+    world.resource_mut::<SceneIndex>().0.insert(scene_id, scene);
+    let known = owned_world(world).is_none_or(|owned| owned.scenes.contains_key(&scene_id));
+    if !known && let Some(mut owned) = owned_world_mut(world) {
+        owned.scenes.insert(scene_id, OwnedScene::default());
+    }
+
+    init_scene_weather(world, scene_id);
+    time::sync_clocks(world);
+    init_level_configs(world, scene);
+    run_spawned_hooks(world, scene, ServerEntity::Scene);
+
+    Ok(scene)
+}
+
+/// The scene must have a row and belong to this world's kind.
+fn check_spawnable(world: &World, scene_id: SceneId, kind: SceneKind) -> Result<(), SceneError> {
     if !world
         .resource::<GameData>()
         .0
@@ -142,6 +161,11 @@ pub fn get_or_spawn_scene_of_kind(
         return Err(SceneError::OtherWorld(scene_id, kind.world_kind()));
     }
 
+    Ok(())
+}
+
+/// Spawns the scene root with its clock, id allocator, sight index and stamp.
+fn spawn_scene_root(world: &mut World, scene_id: SceneId, kind: SceneKind) -> Entity {
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
 
@@ -173,19 +197,7 @@ pub fn get_or_spawn_scene_of_kind(
         SceneKind::HomeWorld | SceneKind::HomeRoom => spawned.insert(SceneHome),
     };
 
-    let scene = spawned.id();
-    world.resource_mut::<SceneIndex>().0.insert(scene_id, scene);
-    let known = owned_world(world).is_none_or(|owned| owned.scenes.contains_key(&scene_id));
-    if !known && let Some(mut owned) = owned_world_mut(world) {
-        owned.scenes.insert(scene_id, OwnedScene::default());
-    }
-
-    init_scene_weather(world, scene_id);
-    time::sync_clocks(world);
-    init_level_configs(world, scene);
-    run_spawned_hooks(world, scene, ServerEntity::Scene);
-
-    Ok(scene)
+    spawned.id()
 }
 
 /// A new scene per dungeon entry: the next spawn of this id is a fresh instance.
