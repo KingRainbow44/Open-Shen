@@ -8,7 +8,7 @@ use crate::api::Step;
 use crate::input::WatcherEvent;
 use crate::state::WatcherConfig;
 
-/// The only `MONSTER_DIE` p1 the 7.2 data fills; it lets a co-op kill count.
+/// The only `MONSTER_DIE` p1 the 7.2 data fills, which lets a co-op kill count.
 const ALLOW_MP: &str = "可联机";
 
 /// P0 `a,b,c;...` actions, p1 a city (0 any), p2 the areas.

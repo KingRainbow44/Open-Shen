@@ -123,7 +123,7 @@ const fn recovered_leaf(kind: WatcherTriggerType) -> TriggerHandler {
 use EventKind as On;
 use WatcherTriggerType as T;
 
-/// Sorted by kind, which is the 3.4 code order; a test keeps it so.
+/// Sorted by kind, which is the 3.4 code order, and a test keeps it so.
 pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::CombatConfigCommon),
     client(T::ElementView),

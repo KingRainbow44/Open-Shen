@@ -97,7 +97,7 @@ pub enum WatcherEvent {
     GalleryTimeUp {
         gallery_id: u32,
     },
-    /// To each world player; `values` its battle uid values.
+    /// To each world player, with `values` being its battle uid values.
     ScenePlayBattleSettled {
         play_id: u32,
         play_type: u32,
@@ -111,7 +111,7 @@ pub enum WatcherEvent {
         battle_world_level: u32,
         finished_watchers: BTreeSet<u32>,
     },
-    /// To each world player; `score` the player's own.
+    /// To each world player, with `score` being the player's own.
     MpPlayBattleSettled {
         play_type: u32,
         is_win: bool,
@@ -147,7 +147,7 @@ pub enum WatcherEvent {
         weapon_id: ItemId,
         refinement: u32,
     },
-    /// A formal avatar's artifact; `relics` are worn after.
+    /// A formal avatar's artifact, with `relics` being those worn after.
     RelicChanged {
         item_id: ItemId,
         change: EquipChange,
@@ -236,7 +236,7 @@ pub enum WatcherEvent {
         vehicle_type: u32,
         dash_s: u32,
     },
-    /// To the vehicle's owner; `by_monster` is its attacker type 2.
+    /// To the vehicle's owner, with `by_monster` being its attacker type 2.
     VehicleKilled {
         vehicle_type: u32,
         by_monster: bool,

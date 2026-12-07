@@ -75,7 +75,7 @@ pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     /// `paramList`, empty strings for unused slots.
     pub params: [Box<str>; TRIGGER_PARAM_COUNT],
-    /// The target; 0 is finished the moment it is added.
+    /// The target, where 0 is finished the moment it is added.
     pub progress: u32,
 }
 
@@ -109,7 +109,7 @@ pub struct WatcherProgress {
     pub status: WatcherStatus,
 }
 
-/// Saved with the progress; the AND boss watcher keeps its kills here.
+/// Saved with the progress, where the AND boss watcher keeps its kills.
 pub type Vars = BTreeMap<u32, i32>;
 
 /// No stored flag: a watcher is done while `cur` reaches its target.
@@ -140,7 +140,7 @@ impl WatcherState {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Watchers {
     pub(crate) active: BTreeMap<WatcherId, WatcherState>,
-    /// Saved progress no owner has re-added yet; saved again as it is.
+    /// Saved progress no owner has re-added yet, saved again as it is.
     pub(crate) dormant: BTreeMap<WatcherId, Saved>,
     pub(crate) finished_global: BTreeSet<u32>,
     pub(crate) taken_world: BTreeSet<u32>,
@@ -164,7 +164,7 @@ pub(crate) enum Announced {
     Yes,
 }
 
-/// Active watchers by trigger type; a kind outside `WatcherTriggerType` is never indexed.
+/// Active watchers by trigger type, never indexing a kind outside `WatcherTriggerType`.
 #[derive(Component, Clone, Debug, Default)]
 pub(crate) struct WatcherIndex(pub BTreeMap<WatcherTriggerType, BTreeSet<WatcherId>>);
 
