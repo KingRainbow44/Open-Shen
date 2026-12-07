@@ -20,9 +20,7 @@ pub(crate) const PAGE_FILE: &str = "gacha_details.html";
 const NO_PACK: &str = "Wish details are unavailable on this server.";
 const NO_BANNER: &str = "This wish is not available.";
 
-/// The client appends the history page's query too.
-///
-/// Only these are read.
+/// The client appends the history page's query too, and only these fields are read.
 #[derive(Deserialize)]
 pub struct DetailsQuery {
     #[serde(default)]

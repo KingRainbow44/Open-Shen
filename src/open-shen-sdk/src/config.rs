@@ -305,7 +305,7 @@ mod defaults {
         365
     }
 
-    /// The six months the client history page shows.
+    /// The six months the history page shows.
     pub(super) fn gacha_history_days() -> u32 {
         180
     }

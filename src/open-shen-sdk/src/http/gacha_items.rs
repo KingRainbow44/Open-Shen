@@ -3,7 +3,7 @@
 use open_shen_resources::{Lang, MaterialType, NameKind, QualityType, ResourcePack};
 use open_shen_types::{AvatarId, ItemId};
 
-/// The client's history page item type column.
+/// The history page's item type column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ItemKind {
     Character,
@@ -73,9 +73,7 @@ pub(crate) fn item_label(pack: Option<&ResourcePack>, id: ItemId, lang: Lang) ->
     }
 }
 
-/// The client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...).
-///
-/// Anything else is `En`.
+/// Parses the client's `lang` query (`en`, `en-us`, `zh-cn`, `ja-jp`, ...), `En` otherwise.
 pub(crate) fn page_lang(lang: &str) -> Lang {
     let lang = lang.to_ascii_lowercase();
     let (language, region) = lang.split_once('-').unwrap_or((&lang, ""));

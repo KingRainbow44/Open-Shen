@@ -32,7 +32,7 @@ const MAX_LANG_LEN: usize = 16;
 const EXPIRED: &str = "Your session expired, reopen the history from the wish menu.";
 const UNAVAILABLE: &str = "The history is unavailable, try again later.";
 
-/// The history page's tabs, in the client's order.
+/// The history page's tabs, in page order.
 pub(crate) const TABS: [GachaType; 4] = [
     GachaType::ActivityAvatar,
     GachaType::ActivityWeapon,
@@ -57,7 +57,7 @@ pub(crate) fn tab_of(gacha_type: u32) -> GachaType {
     }
 }
 
-/// Character Event Wish lists both character event banners, as the client page does.
+/// Character Event Wish lists both character event banners, as the page does.
 pub(crate) fn listed_types(tab: GachaType) -> Vec<u32> {
     match tab {
         GachaType::ActivityAvatar => vec![
@@ -68,9 +68,7 @@ pub(crate) fn listed_types(tab: GachaType) -> Vec<u32> {
     }
 }
 
-/// The client's tab and wish type names.
-///
-/// "" for a type no 3.4 banner used.
+/// The tab and wish type names, empty for a type no 3.4 banner used.
 pub(crate) fn wish_type_name(gacha_type: GachaType) -> &'static str {
     match gacha_type {
         GachaType::Newbie => "Beginners' Wish",
@@ -102,14 +100,12 @@ pub fn page_override(static_dir: Option<&Path>, file: &str) -> Result<Option<Str
     }
 }
 
-/// The client appends `authkey_ver` and `sign_type` too.
-///
-/// The page ignores them.
+/// The client appends `authkey_ver` and `sign_type` too, and the page ignores them.
 #[derive(Deserialize)]
 pub struct RecordQuery {
     #[serde(default)]
     pub authkey: String,
-    /// Gacha log links from the client name it `init_type`.
+    /// Gacha log links name it `init_type`.
     #[serde(default, alias = "init_type")]
     pub gacha_type: u32,
     /// 1 is the newest page.
@@ -177,7 +173,7 @@ fn render(page: &str, message: &str, tabs: &str, rows: &str, links: &str) -> Str
         .replace("{{links}}", links)
 }
 
-/// Item type, item name, wish type and time, as the client page's columns.
+/// Item type, item name, wish type and time, as the page's columns.
 fn rows(records: &[GachaRecordData], pack: Option<&ResourcePack>, lang: Lang) -> String {
     let row = |record: &GachaRecordData| {
         let label = item_label(pack, ItemId(record.item_id), lang);
