@@ -411,6 +411,7 @@ mod tests {
         let (mut scene, _) = stage(true);
         let gadget = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
         add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
+
         assert_eq!(ids(&scene, gadget), []);
     }
 

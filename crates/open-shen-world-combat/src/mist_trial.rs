@@ -798,6 +798,7 @@ mod tests {
         let (mut scene, _, monster) = dungeon();
         let other = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
         on_reaction(&mut scene.world, &reported(monster, other, false));
+
         assert_eq!(held(&scene), stats());
     }
 

@@ -195,6 +195,7 @@ mod tests {
                 .to_vec(),
         }];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
+
         assert_eq!(FallHurt::from_consts(&consts), Some(SEVEN_TWO));
     }
 
@@ -210,6 +211,7 @@ mod tests {
     fn landing_hard_takes_the_rate_of_max_hp() {
         let (mut scene, avatar) = setup();
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
         assert!((hp(&scene, avatar) - 598.0).abs() < 0.01);
     }
 
@@ -241,6 +243,7 @@ mod tests {
         let (mut scene, avatar) = setup();
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
         assert!((hp(&scene, avatar) - 196.0).abs() < 0.01);
     }
 
@@ -249,6 +252,7 @@ mod tests {
         let (mut scene, avatar) = setup();
         land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -40.0);
         land(&mut scene, avatar, MotionState::RUN, -40.0);
+
         assert_eq!(hp(&scene, avatar), 1000.0);
     }
 
@@ -262,6 +266,7 @@ mod tests {
             .invincible
             .set(PileSlot::Base, true);
         land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
+
         assert_eq!(hp(&scene, avatar), 1000.0);
     }
 
@@ -273,6 +278,7 @@ mod tests {
             .entity_mut(avatar)
             .insert(FallingDamageRatio(-0.5));
         land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
         assert!((hp(&scene, avatar) - 799.0).abs() < 0.01);
     }
 

@@ -610,6 +610,7 @@ mod tests {
             PropChangeReason::ABILITY,
             &[],
         );
+
         assert_eq!((added, energy(&scene, avatar)), (60.0, 60.0));
     }
 

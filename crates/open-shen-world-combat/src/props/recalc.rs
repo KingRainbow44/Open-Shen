@@ -201,6 +201,7 @@ mod tests {
             &mut props,
             &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 800.0)])]),
         );
+
         assert_eq!(props.cur_hp(), 800.0);
     }
 

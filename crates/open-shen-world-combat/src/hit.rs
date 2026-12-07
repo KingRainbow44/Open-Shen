@@ -800,6 +800,7 @@ mod tests {
         let hit = Hit::new();
         let attack = hit.attack(hit.avatar, hit.monster, -1.0);
         let verdict = hit.validate(&attack, CombatLimits::default());
+
         assert_eq!(verdict, HitVerdict::Drop(DropHit::NegativeDamage));
     }
 
@@ -823,6 +824,7 @@ mod tests {
         let hit = Hit::new();
         let attack = hit.attack(hit.avatar, hit.monster, 1.0e9);
         let found = accepted(hit.validate(&attack, CombatLimits::default()));
+
         assert_eq!(found.damage, 1.0e9);
     }
 

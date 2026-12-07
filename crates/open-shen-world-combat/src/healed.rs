@@ -130,6 +130,7 @@ mod tests {
     fn a_caster_with_no_id_is_source_zero() {
         let target = id(EntityCategory::Monster, 1);
         let entry = being_healed_entry(None, target, 10.0, 10.0, "");
+
         assert_eq!(healed(&entry).source_id, 0);
     }
 
@@ -137,6 +138,7 @@ mod tests {
     fn the_heal_tag_fills_the_entrys_tag() {
         let target = id(EntityCategory::Avatar, 1);
         let entry = being_healed_entry(None, target, 10.0, 10.0, "Clorinde_ElementalArt_Heal");
+
         assert_eq!(healed(&entry).heal_tag, "Clorinde_ElementalArt_Heal");
     }
 

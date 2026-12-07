@@ -149,6 +149,7 @@ mod tests {
             (FightProp::CurAttack, 5.0),
         ]);
         let diff = diff(&before, &after);
+
         assert_eq!(
             diff.0,
             map(&[(FightProp::CurHp, 80.0), (FightProp::CurAttack, 5.0)])

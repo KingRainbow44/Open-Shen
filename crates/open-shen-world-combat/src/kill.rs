@@ -781,6 +781,7 @@ mod tests {
         }];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
         let window = DieInvincibleWindow::from_consts(&consts);
+
         assert_eq!(window, Some(DieInvincibleWindow::default()));
     }
 
@@ -950,6 +951,7 @@ mod tests {
         let mut scene = Scene::new();
         let monster = out_of_bounds_monster(&mut scene);
         on_monster_out_of_bounds(&mut scene.world, &MonsterOutOfBounds { monster });
+
         assert_eq!(scene.events::<CreatureDied>().len(), 1);
     }
 
@@ -1053,6 +1055,7 @@ mod tests {
         let mut scene = Scene::new();
         let other = scene.avatar_with(Guid::new(OWNER, 8), props());
         let last = killed_by(&mut scene, 1, HpReason::SubAvatar, other);
+
         assert_eq!(last.murderer, None);
     }
 }

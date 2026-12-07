@@ -881,6 +881,7 @@ mod tests {
             -1_200,
             StaminaReason::Ability,
         );
+
         assert_eq!(current(&scene), stamina(0, 300));
     }
 
@@ -889,6 +890,7 @@ mod tests {
         let mut scene = Scene::new();
         player(&mut scene, stamina(9_900, 0), 10_000);
         let after = change_stamina(&mut scene.world, scene.player, 500, StaminaReason::ItemUse);
+
         assert_eq!(after, StaminaValue(10_000));
     }
 
@@ -902,6 +904,7 @@ mod tests {
             -5_000,
             StaminaReason::Motion,
         );
+
         assert_eq!(current(&scene), stamina(0, 0));
     }
 
@@ -938,6 +941,7 @@ mod tests {
     fn a_limit_for_a_player_without_stamina_starts_it_full() {
         let mut scene = Scene::new();
         set_limit(&mut scene.world, scene.player, StaminaValue(10_000));
+
         assert_eq!(current(&scene), stamina(10_000, 0));
     }
 
@@ -1390,6 +1394,7 @@ mod tests {
         let mut scene = Scene::new();
         let [fielded, _] = team_in(&mut scene, MotionState::FLY, stamina(0, 0));
         move_to(&mut scene, fielded, MotionState::SWIM_IDLE);
+
         assert_eq!(life(&scene, fielded), LifeState::Dead);
     }
 

@@ -797,6 +797,7 @@ mod tests {
         let mut scene = Scene::new();
         let rock = scene.world.spawn_empty().id();
         let outcome = damage(&mut scene, rock, 1.0, HpReason::SubAvatar);
+
         assert_eq!(outcome, HpOutcome::Unchanged(Blocked::NotACreature));
     }
 
