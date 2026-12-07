@@ -36,7 +36,7 @@ pub struct QueuedMatch {
 pub struct MatchSeat {
     pub deck: GcgDeck,
     pub player: DuelProfile,
-    /// The game the match plays; 0 is the default PvP game.
+    /// The game the match plays, where 0 is the default PvP game.
     pub game_id: GameId,
 }
 

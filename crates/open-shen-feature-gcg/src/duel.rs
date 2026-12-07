@@ -46,11 +46,11 @@ use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::week::{self, WeekFinish};
 use crate::{arena, guide, pick, scene, tavern, unlock, watchers};
 
-/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry; 2163 and 2164 are replay and watch.
+/// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry, where 2163 and 2164 are replay and watch.
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
-/// `QUEST_CONTENT_GCG_LEVEL_WIN`'s second param on a win step; a loss step holds 2.
+/// `QUEST_CONTENT_GCG_LEVEL_WIN`'s second param on a win step, against 2 on a loss step.
 const LEVEL_WON: i64 = 1;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -197,7 +197,7 @@ pub struct StartView<'a> {
     pub progress: &'a GcgProgress,
     pub challenges: &'a GcgChallenges,
     pub is_open: &'a dyn Fn(OpenStateId) -> bool,
-    /// A duel still being created; an active one is given up instead.
+    /// A duel still being created, since an active one is given up instead.
     pub creating_duel: bool,
     pub invite: Option<GcgTavernInvite>,
     pub quest_running: &'a dyn Fn(QuestId) -> bool,
@@ -246,7 +246,7 @@ pub fn plan_start(
     })
 }
 
-/// The start params a week or const challenge carries; other kinds have none.
+/// The start params a week or const challenge carries, none for other kinds.
 fn custom_start_params(
     view: &StartView<'_>,
     business: BusinessType,

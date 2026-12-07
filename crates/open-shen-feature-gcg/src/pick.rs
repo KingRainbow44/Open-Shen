@@ -58,7 +58,7 @@ pub struct PickStart {
     pub match_id: u32,
     pub game_id: u32,
     pub playable: BTreeSet<u32>,
-    /// A two-player draft multi hosts; 0 for the lone player's draft here.
+    /// A two-player draft multi hosts, or 0 for the lone player's draft here.
     pub draft_id: u32,
 }
 
@@ -69,7 +69,7 @@ pub enum PickCall {
     Confirm(Vec<u32>),
     Detail,
     GiveUp,
-    /// At login: moves the seat to this server and delivers nothing; a gone draft is no game.
+    /// At login: moves the seat to this server and delivers nothing, since a gone draft is no game.
     Rejoin,
 }
 
@@ -131,7 +131,7 @@ struct PickRoom {
     business: BusinessType,
     game_id: GameId,
     match_id: u32,
-    /// The human seats' cards; the 7.2 client tells its own from the other's by uid.
+    /// The human seats' cards, from which the 7.2 client tells its own by uid.
     players: Vec<OnlinePlayerInfo>,
     timer: Option<TimerId>,
 }

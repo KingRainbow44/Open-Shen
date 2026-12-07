@@ -51,7 +51,7 @@ pub(crate) const INVITE_SIT: u32 = 104;
 pub(crate) const INVITE_STAND: u32 = 105;
 /// The stand point 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs with its sit point 8.
 pub(crate) const V72_STAND: u32 = 9;
-/// The arena schedule `NOW` falls in; schedule 1 ended before it.
+/// The arena schedule `NOW` falls in, as schedule 1 ended before it.
 pub(crate) const ARENA_SCHEDULE: u32 = 2;
 /// PvE challenge 1001 of this schedule plays game 1.
 pub(crate) const PVE_SCHEDULE: u32 = 5_143_001;

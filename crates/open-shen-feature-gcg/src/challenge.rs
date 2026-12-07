@@ -30,7 +30,7 @@ pub struct Settle {
     pub character_cards: Vec<GcgCardId>,
     /// The other seat's defeated characters in order, a card per defeat, reserve cards included.
     pub defeated_opponent_cards: Vec<GcgCardId>,
-    /// `GCGControllerValue`; 0 when nobody won, the player's own for any Endless Swarm end.
+    /// `GCGControllerValue`: 0 when nobody won, the player's own for any Endless Swarm end.
     pub winner_controller: u32,
     /// Set at the start, carried back by multi.
     pub forbid_finish_challenges: Vec<ChallengeId>,
