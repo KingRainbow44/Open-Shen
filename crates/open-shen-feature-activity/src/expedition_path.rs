@@ -384,20 +384,7 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
 
     // Step 2: Check the assist.
     let mut levels = team_levels(world, player, &detail, &avatars)?;
-    // Only a checked friend's assist stays, so strangers are never told.
-    let mut assist = (0, 0, 0);
-    if start.assist_uid != 0 && start.assist_avatar_id != 0 {
-        let brief = start.assist_brief.as_ref();
-        let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
-        let shown = brief.and_then(|brief| brief.shown(start.assist_avatar_id));
-        let shown = shown.ok_or(Retcode::FAIL)?;
-        if assist_on_path(&detail, start.assist_uid, start.assist_avatar_id) {
-            return Err(Retcode::FAIL);
-        }
-
-        levels.push((AvatarId(start.assist_avatar_id), shown.level));
-        assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
-    }
+    let assist = add_assist(&mut levels, start, &detail)?;
 
     // Step 3: Mark the path started, then save and tell the client.
     let bonus = difficulty.coef * bonus_sum(&data, row, &levels);
@@ -416,6 +403,30 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// Adds a checked friend's assist to the team levels, returning its uid, avatar and costume.
+fn add_assist(
+    levels: &mut Vec<(AvatarId, u32)>,
+    start: &PathStart,
+    detail: &ExpeditionDetailBin,
+) -> Result<(u32, u32, u32), Retcode> {
+    // Only a checked friend's assist stays, so strangers are never told.
+    let mut assist = (0, 0, 0);
+    if start.assist_uid != 0 && start.assist_avatar_id != 0 {
+        let brief = start.assist_brief.as_ref();
+        let brief = brief.filter(|brief| brief.uid.0 == start.assist_uid);
+        let shown = brief.and_then(|brief| brief.shown(start.assist_avatar_id));
+        let shown = shown.ok_or(Retcode::FAIL)?;
+        if assist_on_path(detail, start.assist_uid, start.assist_avatar_id) {
+            return Err(Retcode::FAIL);
+        }
+
+        levels.push((AvatarId(start.assist_avatar_id), shown.level));
+        assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
+    }
+
+    Ok(assist)
 }
 
 pub(crate) fn on_recall_req(

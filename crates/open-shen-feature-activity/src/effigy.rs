@@ -100,36 +100,15 @@ pub(crate) fn settle_challenge(
     }
 
     // Step 2: Score the run and raise the best score.
-    let score = |time_limit| {
-        challenge_score(
-            tables,
-            run.challenge_id,
-            run.difficulty,
-            run.conditions,
-            time_limit,
-        )
-    };
-
-    let mut cur = score(TimeLimit::Counted);
+    let scored = ScoredRun { tables, run, end };
     let mut saved = read_detail::<EffigyDetailBin>(world, player, activity).unwrap_or_default();
-    let best = saved.max_scores.entry(challenge.day_index).or_default();
-    let mut raised = false;
-    if end.success {
-        if end.in_limit_time == 0 {
-            cur = score(TimeLimit::Dropped);
-        }
-
-        if cur > *best {
-            *best = cur;
-            raised = true;
-        }
-    }
+    let Raised { cur, best, raised } = scored.raise_best(&mut saved, challenge.day_index);
 
     let result = EffigyChallengeDungeonResultInfo {
         challenge_id: run.challenge_id,
         is_success: end.success,
         challenge_score: cur,
-        challenge_max_score: *best,
+        challenge_max_score: best,
         ..EffigyChallengeDungeonResultInfo::default()
     };
 
@@ -143,6 +122,54 @@ pub(crate) fn settle_challenge(
     send_info(world, player, activity);
 
     Some(result)
+}
+
+/// A run's tables, picks and end, which its score and best score are read against.
+struct ScoredRun<'a> {
+    tables: &'a EffigyTables,
+    run: EffigyRun<'a>,
+    end: ChallengeEnd,
+}
+
+/// The run's score, the saved best after it and whether it raised the best.
+struct Raised {
+    cur: u32,
+    best: u32,
+    raised: bool,
+}
+
+impl ScoredRun<'_> {
+    fn score(&self, time_limit: TimeLimit) -> u32 {
+        let Self { tables, run, .. } = self;
+
+        challenge_score(
+            tables,
+            run.challenge_id,
+            run.difficulty,
+            run.conditions,
+            time_limit,
+        )
+    }
+
+    /// Raises the day's saved best when a won run beats it.
+    fn raise_best(&self, saved: &mut EffigyDetailBin, day_index: u32) -> Raised {
+        let end = self.end;
+        let mut cur = self.score(TimeLimit::Counted);
+        let best = saved.max_scores.entry(day_index).or_default();
+        let mut raised = false;
+        if end.success {
+            if end.in_limit_time == 0 {
+                cur = self.score(TimeLimit::Dropped);
+            }
+
+            if cur > *best {
+                *best = cur;
+                raised = true;
+            }
+        }
+
+        Raised { cur, best: *best, raised }
+    }
 }
 
 /// The effigy challenge score watcher reads no params, only the summed bests.

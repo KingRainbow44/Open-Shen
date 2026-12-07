@@ -388,36 +388,8 @@ pub fn settle_level(
     }
 
     // Step 2: Settle the end of the level.
-    let mut coins = (0, 0);
-    let mut settled_picks = BTreeMap::new();
-    let mut run_end = None;
-    match end {
-        LevelEnd::Left => {
-            stage.has_temp_leaved = true;
-            clear_when_temp_leave(stage);
-        }
-        LevelEnd::Won if run.level < stage_row.max_level => {
-            stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
-            stage.is_entering_next_level = true;
-            stage.cur_level = run.level + 1;
-        }
-        LevelEnd::Won | LevelEnd::Lost => {
-            if end == LevelEnd::Won {
-                stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
-                stage.is_passed = true;
-                info.is_final_level = true;
-            }
-
-            run_end = Some(RunEnd::of(stage, end == LevelEnd::Won));
-            if end == LevelEnd::Lost {
-                settled_picks = std::mem::take(&mut stage.chosen_card_types);
-            }
-
-            fill_settle_info(stage, stage_row, &mut info);
-            coins = flush_coins(stage, stage_row);
-            clear_runtime(stage);
-        }
-    }
+    let ending = LevelEndCx { stage_row, run, end }.settle(stage, &mut info);
+    let LevelEnding { coins, settled_picks, run_end } = ending;
 
     // Step 3: Book the coins.
     let ended = info.is_final_level || end == LevelEnd::Lost;
@@ -449,6 +421,63 @@ pub fn settle_level(
     }
 
     Some(info)
+}
+
+/// What a level's end hands the settle that books and reports it.
+struct LevelEnding {
+    coins: (u32, u32),
+    settled_picks: BTreeMap<u32, u32>,
+    run_end: Option<RunEnd>,
+}
+
+/// The run, stage row and end a level settles against.
+struct LevelEndCx<'a> {
+    stage_row: &'a RogueStageRow,
+    run: &'a RoguelikeRun,
+    end: LevelEnd,
+}
+
+impl LevelEndCx<'_> {
+    /// Moves the stage to the next level or ends it, filling the settle info.
+    fn settle(
+        &self,
+        stage: &mut RoguelikeStageBin,
+        info: &mut RoguelikeDungeonSettleInfo,
+    ) -> LevelEnding {
+        let (stage_row, run, end) = (self.stage_row, self.run, self.end);
+        let mut coins = (0, 0);
+        let mut settled_picks = BTreeMap::new();
+        let mut run_end = None;
+        match end {
+            LevelEnd::Left => {
+                stage.has_temp_leaved = true;
+                clear_when_temp_leave(stage);
+            }
+            LevelEnd::Won if run.level < stage_row.max_level => {
+                stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
+                stage.is_entering_next_level = true;
+                stage.cur_level = run.level + 1;
+            }
+            LevelEnd::Won | LevelEnd::Lost => {
+                if end == LevelEnd::Won {
+                    stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
+                    stage.is_passed = true;
+                    info.is_final_level = true;
+                }
+
+                run_end = Some(RunEnd::of(stage, end == LevelEnd::Won));
+                if end == LevelEnd::Lost {
+                    settled_picks = std::mem::take(&mut stage.chosen_card_types);
+                }
+
+                fill_settle_info(stage, stage_row, info);
+                coins = flush_coins(stage, stage_row);
+                clear_runtime(stage);
+            }
+        }
+
+        LevelEnding { coins, settled_picks, run_end }
+    }
 }
 
 /// The dungeon settle event of a run's last settle, read before its runtime clears.

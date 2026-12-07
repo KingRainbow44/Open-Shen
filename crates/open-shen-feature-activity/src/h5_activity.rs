@@ -138,15 +138,7 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
         }
     }
 
-    let wanted: Vec<&H5ActivityScheduleRow> = tables
-        .schedules
-        .iter()
-        .filter(|schedule| is_open(schedule.begin_time, schedule.end_time, now))
-        .filter(|schedule| {
-            let activity = tables.activities.get(schedule.activity_id);
-            activity.is_some_and(|row| inputs.hold(row.cond_comb, &row.cond_list, None, now))
-        })
-        .collect();
+    let wanted = wanted_schedules(tables, &inputs, now);
     records
         .0
         .retain(|id, _| wanted.iter().any(|schedule| schedule.schedule_id == *id));
@@ -175,6 +167,23 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
     if added && notify == Notify::OnAdd {
         notify_ids(world, player);
     }
+}
+
+/// The schedules open now whose activity's conds hold.
+fn wanted_schedules<'a>(
+    tables: &'a H5ActivityTables,
+    inputs: &CondInputs,
+    now: UnixMillis,
+) -> Vec<&'a H5ActivityScheduleRow> {
+    tables
+        .schedules
+        .iter()
+        .filter(|schedule| is_open(schedule.begin_time, schedule.end_time, now))
+        .filter(|schedule| {
+            let activity = tables.activities.get(schedule.activity_id);
+            activity.is_some_and(|row| inputs.hold(row.cond_comb, &row.cond_list, None, now))
+        })
+        .collect()
 }
 
 /// Deletes go first, so a watcher a closed schedule drops can come back for an open one.

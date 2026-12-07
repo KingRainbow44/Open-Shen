@@ -665,16 +665,7 @@ fn settle_store(
     let row = tables.stores.get(op.store_id).ok_or(Retcode::FAIL)?;
     let round = tables.round_store(market.round, op.store_id);
     let round = round.ok_or(Retcode::FAIL)?;
-    let count = op.add_attr_list.len();
-    let lengths = [
-        store.attrs.len(),
-        store.aims.len(),
-        row.attr_list.len(),
-        round.attr_low_limit_factors.len(),
-    ];
-    if lengths.iter().any(|&len| len != count) {
-        return Err(Retcode::FAIL);
-    }
+    check_attr_counts(store, row, round, op.add_attr_list.len())?;
 
     let (mut attrs, costs) = raised_attrs(tables, store, op)?;
 
@@ -701,16 +692,7 @@ fn settle_store(
     effect::on_return_coin_b(&effects, &finished, &costs, roll, returned)?;
     let mut income = Income::default();
     effect::on_income(&effects, &finished, coin_a, &market.env_events, &mut income)?;
-    let base_factor = if finished.len() == ATTR_COUNT {
-        round.reward_factor
-    } else {
-        1.0
-    };
-
-    let reward_factor = income.factor + base_factor;
-    if reward_factor < 0.0 {
-        return Err(Retcode::FAIL);
-    }
+    let reward_factor = reward_factor(round, finished.len(), income.factor)?;
 
     Ok(Some(StoreSettle {
         store_id: op.store_id,
@@ -722,6 +704,42 @@ fn settle_store(
         reward_factor,
         fixed_income: income.fixed,
     }))
+}
+
+/// Every per-attr list of the store, its row and the round holds one entry per raised attr.
+fn check_attr_counts(
+    store: &VintageStoreBin,
+    row: &VintageStoreRow,
+    round: &VintageRoundStore,
+    count: usize,
+) -> Result<(), Retcode> {
+    let lengths = [
+        store.attrs.len(),
+        store.aims.len(),
+        row.attr_list.len(),
+        round.attr_low_limit_factors.len(),
+    ];
+    if lengths.iter().any(|&len| len != count) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// The round's reward factor, full only when every attr finished, plus the income bonus.
+fn reward_factor(round: &VintageRoundStore, finished: usize, bonus: f32) -> Result<f32, Retcode> {
+    let base_factor = if finished == ATTR_COUNT {
+        round.reward_factor
+    } else {
+        1.0
+    };
+
+    let reward_factor = bonus + base_factor;
+    if reward_factor < 0.0 {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(reward_factor)
 }
 
 /// Each attr raised by the op, with the cost of its raise.
