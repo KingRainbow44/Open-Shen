@@ -1,4 +1,4 @@
-//! Channeller slab loop dungeons, buffs and tokens; wearing is `slab_buff`.
+//! Channeller slab loop dungeons, buffs and tokens, with wearing left to `slab_buff`.
 
 use std::collections::BTreeMap;
 

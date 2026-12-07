@@ -1,4 +1,4 @@
-//! Water spirit region search and scene plays; coins and phase not built.
+//! Water spirit region search and scene plays, with coins and phase not built.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::NewActivityType;
