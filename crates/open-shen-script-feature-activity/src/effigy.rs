@@ -106,9 +106,7 @@ fn effigy_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<boo
     Ok(selected)
 }
 
-/// `(group_id, {pool_id, ...})`.
-///
-/// 0 even when no pool spawns a monster.
+/// `(group_id, {pool_id, ...})`, 0 even when no pool spawns a monster.
 fn create_effigy_monsters(
     cx: &mut ScriptCx,
     (group_id, pools): (u32, Value),

@@ -33,9 +33,7 @@ fn battle_bundle_id(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(battle_bundle(cx.world, owner, activity).into())
 }
 
-/// 1 when the drift drops nothing, so its script makes a monster instead.
-///
-/// 0 when it drops.
+/// 1 when the drift drops nothing, so its script makes a monster instead, 0 when it drops.
 fn snow_drift_interact(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let (owner, activity) = opening(cx)?;
