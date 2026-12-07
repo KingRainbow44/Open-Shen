@@ -48,28 +48,36 @@ impl Maintenance {
         self.windows.get(region).or(config.stop_server.as_ref())
     }
 
-    /// One setting as sdk stores it; an empty value removes the region's runtime window.
+    /// Applies one setting as sdk stores it.
+    ///
+    /// An empty value removes the region's runtime window.
     pub fn apply(&mut self, key: &str, value_json: &str) -> Result<(), MaintenanceError> {
         let Some(name) = key.strip_prefix(MAINTENANCE_PREFIX) else {
             return Ok(());
         };
         let region = Region::new(name)
             .map_err(|source| MaintenanceError::Region { key: key.to_owned(), source })?;
+
         // Removed before parsing, so a bad value leaves the config's window in force.
         self.windows.remove(&region);
         if value_json.is_empty() {
             return Ok(());
         }
+
         let window: StopServerWindow = serde_json::from_str(value_json)
             .map_err(|source| MaintenanceError::Value { key: key.to_owned(), source })?;
         if window.begin_unix_secs >= window.end_unix_secs {
             return Err(MaintenanceError::Inverted { key: key.to_owned() });
         }
+
         self.windows.insert(region, window);
+
         Ok(())
     }
 
-    /// A notify older than the key's last applied one is dropped; an unstamped (0) one applies.
+    /// Applies a changed setting unless a newer one for the key was already applied.
+    ///
+    /// An unstamped (0) notify always applies.
     pub fn change(&mut self, setting: &Setting) -> Result<(), MaintenanceError> {
         if !setting.key.starts_with(MAINTENANCE_PREFIX) {
             return Ok(());
@@ -87,12 +95,15 @@ impl Maintenance {
         self.apply(&setting.key, &setting.value_json)
     }
 
-    /// Replaces every entry from a full `G.sdk.setting.list` answer; bad values are skipped.
+    /// Replaces every entry from a full `G.sdk.setting.list` answer.
+    ///
+    /// Bad values are skipped and returned.
     pub fn reload<'s>(
         &mut self,
         settings: impl IntoIterator<Item = &'s Setting>,
     ) -> Vec<MaintenanceError> {
         self.windows.clear();
+
         let mut errors = Vec::new();
         for setting in settings {
             // Applied whatever its stamp: the list heals a lost or misordered notify.
@@ -119,14 +130,17 @@ pub(crate) async fn follow(
         prefix: MAINTENANCE_PREFIX.to_owned(),
         ..ListSettingsReq::default()
     };
+
     let context = Context::default();
     let mut reload = tokio::time::interval(RELOAD_INTERVAL);
     reload.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
     let mut follower = Follower {
         shared,
         sdk: Failures::new("maintenance"),
         values: Failures::new("maintenance"),
     };
+
     let mut feed = true;
     loop {
         tokio::select! {
@@ -169,12 +183,14 @@ impl Follower {
             Err(error) => return self.sdk.fail(format_args!("sdk did not list: {error}")),
         };
         self.sdk.recover("sdk lists the windows again");
+
         let errors = self.shared.maintenance().reload(&reply.settings);
         if errors.is_empty() {
             self.values
                 .recover("every window sdk lists is usable again");
             return;
         }
+
         // One count per list, so each warning printed names every bad key.
         let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
         self.values.fail(errors.join("; "));

@@ -36,7 +36,9 @@ pub struct GateTable {
 }
 
 impl GateTable {
-    /// Takes node's list for the region, forgetting pending picks; returns the entries skipped.
+    /// Takes node's list for the region, forgetting pending picks.
+    ///
+    /// Returns the entries skipped, with the reason.
     pub fn replace(&mut self, region: &Region, servers: &[ServerInfo]) -> Vec<(u32, &'static str)> {
         let mut gates = BTreeMap::new();
         let mut skipped = Vec::new();
@@ -48,7 +50,9 @@ impl GateTable {
                 Err(reason) => skipped.push((server.server_id, reason)),
             }
         }
+
         self.regions.insert(region.clone(), gates);
+
         skipped
     }
 
@@ -57,17 +61,22 @@ impl GateTable {
         self.regions.remove(region);
     }
 
-    /// `pick(n)` returns an index below n; tests pass a fixed one, the server a random one.
+    /// Picks one of the least loaded open gates, leaving the tie to `pick`.
+    ///
+    /// `pick(n)` returns an index below n.
+    /// Tests pass a fixed one, the server a random one.
     pub fn choose(&mut self, region: &Region, pick: impl FnOnce(usize) -> usize) -> Option<Chosen> {
         let gates = self.regions.get_mut(region)?;
         let open = |entry: &GateEntry| {
             entry.state == ServerState::Live && (entry.max == 0 || entry.online < entry.max)
         };
+
         let least = gates
             .values()
             .filter(|entry| open(entry))
             .map(GateEntry::load)
             .min()?;
+
         let mut candidates: Vec<_> = gates
             .iter_mut()
             .filter(|(_, entry)| open(entry) && entry.load() == least)
@@ -75,6 +84,7 @@ impl GateTable {
         let index = pick(candidates.len()).min(candidates.len() - 1);
         let (&server, entry) = candidates.swap_remove(index);
         entry.pending += 1;
+
         Some(Chosen { server, address: entry.address.clone() })
     }
 }
@@ -99,6 +109,7 @@ fn entry(server: &ServerInfo) -> Result<(ServerId, GateEntry), &'static str> {
         state: ServerState::from_status(server.status),
         pending: 0,
     };
+
     Ok((id, entry))
 }
 
@@ -109,6 +120,7 @@ fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
     if port == 0 {
         return Err("port 0");
     }
+
     if let Some(bracketed) = host
         .strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
@@ -117,15 +129,18 @@ fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
         let host = ip.to_string();
         return Ok(GateAddress::Ip { host, port });
     }
+
     // Bare IPv6 splits on the last ':', so `2001:db8::1:8080` is port 8080, never an address.
     if let Ok(ip) = host.parse::<IpAddr>() {
         let host = ip.to_string();
         return Ok(GateAddress::Ip { host, port });
     }
+
     let usable = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_');
     if host.is_empty() || !host.bytes().all(usable) {
         return Err("bad host");
     }
+
     Ok(GateAddress::Domain { name: host.to_owned(), port })
 }
 

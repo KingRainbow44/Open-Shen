@@ -53,11 +53,14 @@ pub struct RegionConfig {
     pub stop_server: Option<StopServerWindow>,
 }
 
-/// Reads `[dispatch]`, `[crypto]` and `[broker]`; the keys are loaded so a bad one fails startup.
+/// Reads `[dispatch]`, `[crypto]` and `[broker]`.
+///
+/// The keys are loaded, so a bad one fails startup.
 pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
     let mut config: DispatchConfig = doc.section("dispatch")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
+
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {
@@ -66,8 +69,10 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
             detail: "must be above 0".into(),
         });
     }
+
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     validate(&config).map_err(|(path, key, detail)| ConfigError::Invalid { path, key, detail })?;
+
     Ok(config)
 }
 
@@ -77,10 +82,12 @@ fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
     let top = |key, detail| ("dispatch".to_owned(), key, detail);
     check_json(&config.client_custom_config)
         .map_err(|detail| top("client_custom_config", detail))?;
+
     for (name, region) in &config.regions {
         validate_region(name, region)
             .map_err(|(key, detail)| (format!("dispatch.regions.{name}"), key, detail))?;
     }
+
     for entry in &config.hotfix {
         if ClientVersion::parse(&entry.version).is_none() {
             return Err(top(
@@ -89,7 +96,9 @@ fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
             ));
         }
     }
+
     check_hotfix(&config.hotfix).map_err(|detail| top("hotfix", detail))?;
+
     RsaKeys::load(&config.keys_dir)
         .map(drop)
         .map_err(|error| ("crypto".to_owned(), "keys_dir", error.to_string()))
@@ -97,6 +106,7 @@ fn validate(config: &DispatchConfig) -> Result<(), Invalid> {
 
 fn validate_region(name: &str, region: &RegionConfig) -> Result<(), (&'static str, String)> {
     Region::new(name).map_err(|error| ("regions", format!("`{name}`: {error}")))?;
+
     if let Some(bad) = region
         .accept_versions
         .iter()
@@ -104,7 +114,9 @@ fn validate_region(name: &str, region: &RegionConfig) -> Result<(), (&'static st
     {
         return Err(("accept_versions", format!("`{bad}` is not major.minor")));
     }
+
     check_json(&region.region_custom_config).map_err(|detail| ("region_custom_config", detail))?;
+
     match &region.stop_server {
         Some(window) if window.begin_unix_secs >= window.end_unix_secs => {
             Err(("stop_server", "`begin` must be before `end`".into()))
@@ -133,7 +145,7 @@ mod defaults {
         "DEV_PUBLIC".into()
     }
 
-    // AstaPS's and Starlight's shared switches, AstaPS's for the cur-region copy.
+    // The cur-region copy of the custom config keeps fewer cover switches than the region's.
     pub(super) fn client_custom_config() -> String {
         r#"{"sdkenv":"2","checkdevice":"false","loadPatch":"false","showexception":"false","regionConfig":"pm|fk|add","downloadMode":"0","codeSwitch":[4334],"coverSwitch":[40]}"#.into()
     }

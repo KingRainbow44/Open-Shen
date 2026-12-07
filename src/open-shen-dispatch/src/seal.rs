@@ -11,7 +11,9 @@ pub struct Sealed {
     pub sign: String,
 }
 
-/// Sealed to the request's `key_id`; a key id not loaded sends plain base64 and no signature.
+/// Seals the body to the request's `key_id`.
+///
+/// A key id that is not loaded gets plain base64 and no signature.
 pub fn seal_response(
     plain: &[u8],
     key_id: Option<&str>,
@@ -28,11 +30,13 @@ pub fn seal_response(
             sign: String::new(),
         });
     };
+
     let sealed = keys.seal_region(key, plain)?;
+
     Ok(Sealed { content: sealed.content, sign: sealed.sign })
 }
 
-/// The 7.2 `region_custom_config_encrypted`, RSA to the server key, as AstaPS sends it.
+/// The 7.2 `region_custom_config_encrypted`, RSA to the server key.
 pub fn seal_region_config(json: &str, keys: &RsaKeys) -> Result<Vec<u8>, CryptoError> {
     keys.encrypt_to_server(json.as_bytes())
 }
@@ -41,6 +45,7 @@ pub fn seal_region_config(json: &str, keys: &RsaKeys) -> Result<Vec<u8>, CryptoE
 pub fn xor_client_config(json: &str, ec2b: &Ec2b) -> Vec<u8> {
     let mut sealed = json.as_bytes().to_vec();
     ec2b.derive_pad().apply(&mut sealed);
+
     sealed
 }
 

@@ -24,12 +24,14 @@ pub(crate) async fn register_with_node(
         load,
         interval,
     );
+
     let name = region.as_str();
     loop {
         let event = tokio::select! {
             () = shutdown.cancelled() => break,
             event = events.recv() => event,
         };
+
         match event {
             Some(PresenceEvent::Registered { node }) => {
                 info!("listed by node {} in region {name}", node.get());
@@ -48,6 +50,8 @@ pub(crate) async fn register_with_node(
             }
         }
     }
+
     presence.stop().await;
+
     Ok(())
 }

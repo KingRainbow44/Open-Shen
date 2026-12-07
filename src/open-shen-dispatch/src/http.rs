@@ -45,6 +45,7 @@ async fn log_request(request: Request, next: Next) -> Response {
     let response = next.run(request).await;
     let status = response.status();
     debug!("{method} {path} -> {status} in {:?}", started.elapsed());
+
     response
 }
 
@@ -58,6 +59,7 @@ async fn region_list(
     let base = base_url(&shared.state.config, peer.ip(), &headers);
     let rsp = build_region_list(&shared.state, query.version.as_deref(), &base);
     let body = STANDARD.encode(rsp.encode_to_vec());
+
     ([(header::CONTENT_TYPE, "text/plain")], body).into_response()
 }
 
@@ -70,12 +72,14 @@ async fn cur_region(
 ) -> Response {
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let client_ip = shared.state.config.http.client_ip(peer.ip(), &headers);
+
     if let Some(limiter) = &shared.cur_region_limiter
         && !limiter.admit(client_ip, shared.uptime_ms())
     {
         debug!("query_cur_region from {client_ip} over the limit");
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
+
     let permit = match shared.sealing.clone().map(Semaphore::try_acquire_owned) {
         Some(Err(_)) => {
             debug!("query_cur_region from {client_ip} refused, sealing is at its cap");
@@ -84,6 +88,7 @@ async fn cur_region(
         Some(Ok(permit)) => Some(permit),
         None => None,
     };
+
     // Two RSA private key operations per answer, too slow for an async worker.
     let answer = tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -91,6 +96,7 @@ async fn cur_region(
             .inspect_err(|failure| error!("query_cur_region/{region}: {failure}"))
     })
     .await;
+
     match answer {
         Ok(Ok(sealed)) => Json(sealed).into_response(),
         Ok(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -109,14 +115,17 @@ fn answer_cur_region(
 ) -> Result<Sealed, DispatchError> {
     let ask = Ask { region, query, client_ip };
     let now = shared.now();
+
     let decision = {
         let maintenance = shared.maintenance();
         let mut gates = shared.gates();
         let pick = |count| rand::random_range(0..count);
         decide(&shared.state, &mut gates, &maintenance, &ask, now, pick)
     };
+
     let plain = build_cur_region(decision, &shared.state)?;
     let key_id = query.key_id.as_deref();
+
     Ok(seal_response(&plain, key_id, &shared.state.keys)?)
 }
 
