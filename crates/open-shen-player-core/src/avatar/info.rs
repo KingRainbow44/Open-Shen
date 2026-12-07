@@ -140,11 +140,12 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         ..Default::default()
     };
 
-    fill_world_fields(world, avatar, &mut info);
+    apply_world_fill(world, avatar, &mut info);
 
     Some(info)
 }
 
+/// The level, exp, break level and satiation props of the avatar.
 fn prop_map(core: &AvatarCore) -> BTreeMap<u32, PropValue> {
     let props = [
         (AvatarProp::Level, core.level),
@@ -160,6 +161,7 @@ fn prop_map(core: &AvatarCore) -> BTreeMap<u32, PropValue> {
         .collect()
 }
 
+/// The guids of the worn gear that has an `EquipSummary`.
 fn equip_guids(world: &World, avatar: Entity) -> Vec<u64> {
     worn(world, avatar)
         .filter(|item| world.get::<EquipSummary>(*item).is_some())
@@ -168,7 +170,8 @@ fn equip_guids(world: &World, avatar: Entity) -> Vec<u64> {
         .collect()
 }
 
-fn fill_world_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
+/// Lets the registered view add the fields only the world knows.
+fn apply_world_fill(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     if let Some(fill) = world
         .get_resource::<WorldAvatarView>()
         .and_then(|view| view.fill_info)

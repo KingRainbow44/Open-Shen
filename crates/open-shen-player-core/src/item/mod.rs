@@ -129,9 +129,9 @@ pub enum ItemClass {
     UsedOnGain,
 }
 
-/// The `useOnGain` ops.
+/// The ops a `useOnGain` material may carry.
 ///
-/// Features run some on `ItemUsed`, and the 7.2-only unlocks are only kept.
+/// Features run some on `ItemUsed`, and the 7.2-only unlocks are only recorded in `UsedUnlocks`.
 const ON_GAIN_OPS: [ItemUseOp; 24] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,

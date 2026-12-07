@@ -54,9 +54,9 @@ pub enum ResetOutcome {
     UnknownAvatar,
 }
 
-/// `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`.
+/// The rename cooldown rule read from `CONST_VALUE_AVATAR_RENAME_COOL_DOWM`.
 ///
-/// The slot order is an agent pick.
+/// The order of the four values (interval, window, limit, punish) is a guess.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CooldownRule {
     interval: Duration,

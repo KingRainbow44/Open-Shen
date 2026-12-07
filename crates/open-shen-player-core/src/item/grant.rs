@@ -218,8 +218,9 @@ pub fn grant_equipment(
     report
 }
 
-/// Answers -1 for both, and `grant` loses them.
+/// Genesis cannot be granted: the check fails and `grant` loses it.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
+/// Home exp cannot be granted: the check fails and `grant` loses it.
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 /// Lets the mail feature pick the overflow mail by grant reason.
 const NO_MAIL_CONFIG: u32 = 0;

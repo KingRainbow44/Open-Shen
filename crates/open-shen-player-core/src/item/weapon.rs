@@ -162,7 +162,7 @@ pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
     returned
 }
 
-/// Installed by feature-activity, and 1 without it.
+/// The sale ratio of a weapon, installed by feature-activity and 1 without it.
 #[derive(Resource, Clone, Copy)]
 pub struct WeaponSaleRatio(pub fn(&World, Entity, ItemId) -> f32);
 

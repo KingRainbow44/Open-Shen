@@ -196,6 +196,7 @@ pub fn check_use(
     Ok(UsePlan { item, count, option_idx, cost, targets })
 }
 
+/// The item of the guid's stack, or why an equipment guid cannot be used.
 fn stack_item(world: &World, player: Entity, guid: Guid) -> Result<ItemId, Retcode> {
     let Some(item) = world
         .get::<ItemStacks>(player)
@@ -210,6 +211,7 @@ fn stack_item(world: &World, player: Entity, guid: Guid) -> Result<ItemId, Retco
     Ok(item)
 }
 
+/// The player level and cooldown checks of a material.
 fn check_player_gates(world: &World, player: Entity, row: &MaterialRow) -> Result<(), Retcode> {
     if row.use_level > crate::basic::level(world, player) {
         return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);

@@ -139,11 +139,12 @@ pub fn snapshot(
 
     dress(world, player, copy, gear);
 
-    send_added(world, player, copy);
+    notify_added(world, player, copy);
 
     Ok(guid)
 }
 
+/// The depots cut down to the current one.
 fn current_depot_only(depots: &AvatarDepots) -> AvatarDepots {
     AvatarDepots {
         current: depots.current,
@@ -154,7 +155,8 @@ fn current_depot_only(depots: &AvatarDepots) -> AvatarDepots {
     }
 }
 
-fn send_added(world: &mut World, player: Entity, copy: Entity) {
+/// Tells the online owner about the copy as a new avatar.
+fn notify_added(world: &mut World, player: Entity, copy: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let add = AvatarAddNotify {
             avatar: avatar_info(world, copy),

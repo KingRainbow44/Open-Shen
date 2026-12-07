@@ -622,6 +622,7 @@ fn open_depot(
     Some(depots)
 }
 
+/// The costume the row names, else the avatar's replace costume, else none.
 fn trial_costume(
     tables: &AvatarTables,
     row: &TrialAvatarRow,

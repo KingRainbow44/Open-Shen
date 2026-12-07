@@ -60,7 +60,7 @@ pub struct ScenePoints {
     pub hidden: BTreeSet<PointId>,
     pub unhidden: BTreeSet<PointId>,
     pub group_unlimit: BTreeSet<PointId>,
-    /// A world scene's `PlayerWorldScene::is_locked_`, negated, which the main one ignores.
+    /// Whether a world scene is unlocked, which the main one ignores.
     pub unlocked: bool,
     pub forces: BTreeSet<u32>,
     /// Refused a plain unlock, rebuilt each login and never saved.

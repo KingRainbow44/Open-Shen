@@ -15,7 +15,7 @@ use super::active_avatars;
 /// `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`: an avatar's feature tag group holds it.
 const MOON_PHASE_FEATURE_TAG: u32 = 2001;
 
-/// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (AstaPS): the party's own moonsign.
+/// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID`: the party's own moonsign.
 const MOON_PHASE_TEAM_TYPE: u32 = 10000;
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]

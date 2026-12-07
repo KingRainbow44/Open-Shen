@@ -66,7 +66,7 @@ pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightPr
     Some((max_energy_prop(skill.cost_elem_type)?, skill.cost_elem_val))
 }
 
-/// Gauge size and burst cost of a special energy skill (Mavuika, Skirk), as Starlight sets them.
+/// Gauge size and burst cost of a special energy skill (Mavuika, Skirk).
 pub fn special_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<[(FightProp, f32); 2]> {
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;

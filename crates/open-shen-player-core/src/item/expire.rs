@@ -235,6 +235,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
     }
 }
 
+/// The notify listing the deleted materials and what they returned.
 fn return_notify(
     kind: MaterialDeleteReturnType,
     deleted: &BTreeMap<ItemId, u32>,

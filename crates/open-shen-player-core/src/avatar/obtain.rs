@@ -113,6 +113,7 @@ fn obtain_by_card(
     ObtainOutcome::Created { guid }
 }
 
+/// Spawns the avatar object, logging the failure.
 fn spawn_avatar(
     world: &mut World,
     player: Entity,
