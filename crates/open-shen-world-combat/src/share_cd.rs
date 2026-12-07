@@ -235,7 +235,6 @@ mod tests {
     #[test]
     fn a_share_cd_never_used_passes() {
         let scene = setup();
-
         assert_eq!(check(&scene, ONE), Ok(()));
         assert_eq!(check(&scene, TWO), Ok(()));
     }

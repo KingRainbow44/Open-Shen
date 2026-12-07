@@ -571,7 +571,6 @@ mod tests {
             ],
             None,
         );
-
         assert_eq!(saved(&world, 1), None);
         assert_eq!(saved(&world, 2).map(|saved| saved.cur_hp), Some(412.5));
     }
@@ -609,9 +608,7 @@ mod tests {
             cur_persist: StaminaValue(8_150),
             cur_temporary: StaminaValue(1_200),
         };
-
         let world = round_trip(&[], Some(stamina));
-
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
         assert_eq!(world.get::<Stamina>(player), Some(&stamina));
     }

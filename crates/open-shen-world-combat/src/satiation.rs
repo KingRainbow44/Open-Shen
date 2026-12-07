@@ -396,7 +396,6 @@ mod tests {
             value: ["100", "0.3", "30", "", "", ""].map(str::to_owned).to_vec(),
         }];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
-
         assert_eq!(SatiationParams::from_consts(&consts), Some(PARAMS));
         assert_eq!(SatiationParams::default(), PARAMS);
     }

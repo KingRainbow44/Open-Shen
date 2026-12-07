@@ -434,7 +434,6 @@ mod tests {
             1.0,
             &RATIOS,
         );
-
         assert_eq!(energy, 3.0);
     }
 
@@ -450,7 +449,6 @@ mod tests {
             1.0,
             &RATIOS,
         );
-
         assert!((energy - 0.6).abs() < 1e-6, "{energy}");
     }
 
@@ -466,7 +464,6 @@ mod tests {
             1.0,
             &RATIOS,
         );
-
         assert_eq!(energy, 3.0);
     }
 
@@ -482,7 +479,6 @@ mod tests {
             1.5,
             &RATIOS,
         );
-
         assert_eq!(energy, 4.5);
     }
 
@@ -607,7 +603,6 @@ mod tests {
     fn energy_never_exceeds_max() {
         let mut scene = Scene::new();
         let avatar = scene.avatar(charged(60.0, 1.0));
-
         let added = add_energy(
             &mut scene.world,
             avatar,
@@ -615,7 +610,6 @@ mod tests {
             PropChangeReason::ABILITY,
             &[],
         );
-
         assert_eq!((added, energy(&scene, avatar)), (60.0, 60.0));
     }
 

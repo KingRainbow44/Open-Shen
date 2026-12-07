@@ -393,7 +393,6 @@ mod tests {
     fn a_monster_ignores_debt_changes() {
         let mut scene = Scene::new();
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, MAX)]));
-
         assert_eq!(change_hp_debts(&mut scene.world, monster, 10.0, ""), None);
         assert_eq!(
             heal_paying_debts(&mut scene.world, monster, 10.0, false),

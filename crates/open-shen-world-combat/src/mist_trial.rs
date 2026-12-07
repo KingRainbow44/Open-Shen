@@ -797,9 +797,7 @@ mod tests {
     fn a_reaction_a_monster_triggered_counts_nothing() {
         let (mut scene, _, monster) = dungeon();
         let other = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
-
         on_reaction(&mut scene.world, &reported(monster, other, false));
-
         assert_eq!(held(&scene), stats());
     }
 

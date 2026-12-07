@@ -442,7 +442,6 @@ mod tests {
         };
         let rows = vec![row(NO_HURT_DIE_SUB_HP, "10"), row(HURT_REVIVE_HP, "35")];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
-
         assert_eq!(
             ReviveRules::from_consts(&consts),
             Some(ReviveRules::default())
@@ -480,7 +479,6 @@ mod tests {
         let mut scene = Scene::new();
         let (first, second) = team(&mut scene);
         drown(&mut scene, &[first, second], 100.0);
-
         assert!(!team_death(&scene.world, scene.player).revivable_after_all_dead);
     }
 
@@ -501,9 +499,7 @@ mod tests {
     #[test]
     fn an_entry_with_no_field_avatars_marks_no_all_died_entry() {
         let mut scene = Scene::new();
-
         revive_on_entry(&mut scene.world, scene.player);
-
         assert!(!take_all_died_entry(&mut scene.world, scene.player));
     }
 

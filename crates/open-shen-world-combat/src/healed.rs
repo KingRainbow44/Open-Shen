@@ -108,7 +108,6 @@ mod tests {
     #[test]
     fn a_heal_without_debt_reports_what_it_asked_and_what_hp_took() {
         let healed = entry_for(100.0, 0.0, 500.0);
-
         assert_eq!(
             (healed.heal_amount, healed.real_heal_amount),
             (100.0, 100.0)
@@ -118,32 +117,26 @@ mod tests {
     #[test]
     fn a_heal_paying_a_debt_counts_the_repayment_as_real() {
         let healed = entry_for(100.0, 30.0, 950.0);
-
         assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 80.0));
     }
 
     #[test]
     fn an_overheal_reports_only_the_missing_hp_as_real() {
         let healed = entry_for(100.0, 0.0, 960.0);
-
         assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 40.0));
     }
 
     #[test]
     fn a_caster_with_no_id_is_source_zero() {
         let target = id(EntityCategory::Monster, 1);
-
         let entry = being_healed_entry(None, target, 10.0, 10.0, "");
-
         assert_eq!(healed(&entry).source_id, 0);
     }
 
     #[test]
     fn the_heal_tag_fills_the_entrys_tag() {
         let target = id(EntityCategory::Avatar, 1);
-
         let entry = being_healed_entry(None, target, 10.0, 10.0, "Clorinde_ElementalArt_Heal");
-
         assert_eq!(healed(&entry).heal_tag, "Clorinde_ElementalArt_Heal");
     }
 

@@ -658,7 +658,6 @@ mod tests {
     #[test]
     fn debt_props_are_never_taken_from_a_source() {
         let props = with_base(&[(FightProp::BaseHp, MAX), (FightProp::CurHpDebts, 300.0)]);
-
         assert_eq!(
             props.get(FightProp::CurHpDebts, crate::props::Layer::Base),
             0.0
@@ -797,9 +796,7 @@ mod tests {
     fn an_entity_without_props_is_not_a_creature() {
         let mut scene = Scene::new();
         let rock = scene.world.spawn_empty().id();
-
         let outcome = damage(&mut scene, rock, 1.0, HpReason::SubAvatar);
-
         assert_eq!(outcome, HpOutcome::Unchanged(Blocked::NotACreature));
     }
 
