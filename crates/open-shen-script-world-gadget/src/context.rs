@@ -43,7 +43,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "DropSubfield", drop_subfield)
 }
 
-/// 0 for a gadget outside any group.
+/// Answers 0 for a gadget outside any group.
 fn get_context_gadget_config_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let gadget = cx.context_gadget()?;
     let config_id = cx
@@ -86,7 +86,9 @@ fn get_gadget_state_begin_time(cx: &mut ScriptCx, (): ()) -> Result<OrZero, Scri
     ))
 }
 
-/// The script's `arguments`; none outside a group.
+/// The script's `arguments`.
+///
+/// None outside a group.
 fn get_gadget_arguments(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let gadget = cx.context_gadget()?;
     let Some(from) = cx.world.get::<FromGroup>(gadget) else {
@@ -129,7 +131,9 @@ fn get_gear(cx: &mut ScriptCx, which: GearValue) -> Result<i64, ScriptError> {
     Ok(gear_value(cx.world, gadget, which).map_or(0, i64::from))
 }
 
-/// Stored as unsigned; no `Gear` is 0, unchanged is 1.
+/// Sets a gear value, stored as unsigned.
+///
+/// No `Gear` answers 0, unchanged answers 1.
 fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     let stored = value as u32;

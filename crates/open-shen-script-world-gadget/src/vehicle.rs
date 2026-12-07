@@ -11,7 +11,9 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateVehicle", create_vehicle)
 }
 
-/// Creates a vehicle for a player in the frame's scene; the gadget id, or 0.
+/// Creates a vehicle for a player in the frame's scene.
+///
+/// The gadget id, or 0.
 fn create_vehicle(
     cx: &mut ScriptCx,
     (uid, vehicle_id, pos, rot): (u32, u32, Option<Table>, Option<Table>),

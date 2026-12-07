@@ -103,7 +103,9 @@ fn unlock_monster_hp(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptErr
     set_invincible(cx, config_id, false)
 }
 
-/// A `ByLua` change to `percent` of max HP; refusals are only logged.
+/// A `ByLua` change to `percent` of max HP.
+///
+/// Refusals are only logged.
 fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     let Some(props) = world.get::<FightProps>(entity) else {
         return;
@@ -117,7 +119,7 @@ fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     }
 }
 
-/// 0 without max HP.
+/// Answers 0 without max HP.
 fn hp_percent(world: &World, entity: Entity) -> f32 {
     let Some(props) = world.get::<FightProps>(entity) else {
         return 0.0;
@@ -177,7 +179,9 @@ mod tests {
         )
     }
 
-    /// Group 7 with monster 10 at 1000 HP and gadget 1 at 200; gadget 2 has no HP.
+    /// Group 7 with monster 10 at 1000 HP and gadget 1 at 200.
+    ///
+    /// Gadget 2 has no HP.
     fn harness(body: &str) -> (Harness, Entity, Entity) {
         let own = group(body);
         let mut harness = Harness::new(&[(7, own.as_str())]);

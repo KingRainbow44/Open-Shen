@@ -27,7 +27,9 @@ const ON_TIMER: &str = "OnTimer";
 /// The strike type of a death when no hit's hurt context is held.
 const NO_HURT_STRIKE_TYPE: i64 = 5;
 
-/// The call from the gadget's controller row; `None` when it has no script.
+/// The call from the gadget's controller row.
+///
+/// `None` when it has no script.
 pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     let gadget_id = match world.get::<Gadget>(gadget) {
         Some(gadget) => gadget.gadget_id,
@@ -51,7 +53,9 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     })
 }
 
-/// `SUCC` once the controller ran, `FAIL` without one or its function.
+/// Runs the gadget's controller.
+///
+/// Answers `SUCC` once it ran, `FAIL` without one or its function.
 pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64; 3]) -> Retcode {
     let Some(call) = gadget_call(world, gadget) else {
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
@@ -97,6 +101,8 @@ pub(crate) fn on_execute_gadget_lua_req(
     }
 }
 
+/// Finds the requested gadget.
+///
 /// No current scene is -1, an id that is no gadget there `ENTITY_NOT_EXIST`.
 fn requested_gadget(world: &World, player: Entity, entity_id: u32) -> Result<Entity, Retcode> {
     let scene = world
@@ -206,7 +212,9 @@ pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
     }
 }
 
-/// `(group_id, config_id, param1, param2, param3)`; config id 0 is the context gadget.
+/// Takes `(group_id, config_id, param1, param2, param3)`.
+///
+/// Config id 0 is the context gadget.
 type ExecuteArgs = (u32, u32, i32, i32, i32);
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -229,7 +237,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind_function(lib, "ExecuteGadgetLua", function)
 }
 
-/// 0 once the controller ran, else -1.
+/// Answers 0 once the controller ran, else -1.
 fn execute_in_call(lua: &Lua, context: &Table, args: ExecuteArgs) -> i64 {
     let (group_id, config_id, param1, param2, param3) = args;
     let resolve = |world: &mut World| -> Result<GadgetCall, ScriptError> {

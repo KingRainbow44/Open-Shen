@@ -117,7 +117,9 @@ fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Optio
         .map_err(|error| bad(name, &error))
 }
 
-/// `(retcode, pos, rot)`; the vectors are `{ x, y, z }` tables, zero on failure.
+/// Answers `(retcode, pos, rot)`.
+///
+/// The vectors are `{ x, y, z }` tables, zero on failure.
 struct PointInfo(i64, Vec3, Vec3);
 
 impl Ret for PointInfo {
@@ -154,7 +156,7 @@ fn get_platform_array_info_by_point_id(
     Ok(PointInfo(0, point.position, point.rotation))
 }
 
-/// `{ point_array_id, point_id }`, empty for any platform not on a point array.
+/// Answers `{ point_array_id, point_id }`, empty for any platform not on a point array.
 fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32>, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     let at = platform_point_array(cx.world, gadget).map_err(refused)?;

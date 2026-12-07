@@ -46,7 +46,9 @@ pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 /// Its row carries affix 9009.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
-/// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below; it drops `MoraDrop_Die` once.
+/// Its row names controller `MonsterProbe`, `MONSTER_PROBE` below.
+///
+/// It drops `MoraDrop_Die` once.
 pub(crate) const MOLE: MonsterId = MonsterId(28050201);
 /// Holds a `PLAIN` weapon.
 pub(crate) const ARMED: MonsterId = MonsterId(21020101);
@@ -560,7 +562,9 @@ impl Harness {
     }
 }
 
-/// One controller for `PLAIN` and `GEAR`; `param1` picks what `OnClientExecuteReq` does.
+/// One controller for `PLAIN` and `GEAR`.
+///
+/// `param1` picks what `OnClientExecuteReq` does.
 pub(crate) const PROBE: &str = "\
 count = 0
 function OnClientExecuteReq(context, a, b, c)
@@ -607,7 +611,9 @@ function OnTimer(context, now)
 end
 ";
 
-/// `MOLE`'s controller; its drop needs the monster still in its scene.
+/// `MOLE`'s controller.
+///
+/// Its drop needs the monster still in its scene.
 const MONSTER_PROBE: &str = "\
 function OnDie(context, element_type, strike_type)
     Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' ' .. context.group_id .. ' '

@@ -8,7 +8,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
 }
 
-/// -1 off the big world or past 2.
+/// Answers -1 off the big world or past 2.
 fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptError> {
     let scene = cx.frame.scene;
     let big_world = cx

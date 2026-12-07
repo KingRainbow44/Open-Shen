@@ -135,12 +135,14 @@ pub(crate) struct DelayedMonsters {
 #[derive(Debug)]
 struct Delayed {
     group: Entity,
-    /// `GroupRecords::last_refresh` when scheduled; a refresh drops pending delays.
+    /// `GroupRecords::last_refresh` when scheduled.
+    ///
+    /// A refresh drops pending delays.
     refreshed: UnixMillis,
     param: MonsterParam,
 }
 
-/// `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`.
+/// Takes `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`.
 fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = required::<u32>(&params, "config_id")?;
@@ -180,7 +182,9 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
     Ok(0)
 }
 
-/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read.
+/// Takes `(config_id, {key = value})`.
+///
+/// A dead one-off is 0 before the values are read.
 fn create_monster_with_global_value(
     cx: &mut ScriptCx,
     (config_id, values): (u32, Value),
@@ -206,7 +210,9 @@ fn create_monster_with_global_value(
     Ok(0)
 }
 
-/// The default born type; -2 reads -1.
+/// The default born type.
+///
+/// -2 reads -1.
 fn create_monster_by_config_id_by_pos(
     cx: &mut ScriptCx,
     (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
@@ -393,12 +399,12 @@ fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
-/// 0 without a group.
+/// Answers 0 without a group.
 fn get_group_monster_count(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(cx.group().map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// 0 for a group that is not registered.
+/// Answers 0 for a group that is not registered.
 fn get_group_monster_count_by_group_id(
     cx: &mut ScriptCx,
     group_id: u32,
@@ -407,7 +413,7 @@ fn get_group_monster_count_by_group_id(
     Ok(group.map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// Config ids in entity id order.
+/// Lists the alive config ids in entity id order.
 fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
@@ -439,7 +445,7 @@ fn get_monster_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Script
     Ok(own_config_id(cx, &params, "monster_eid"))
 }
 
-/// 0 for an entity that is not a monster.
+/// Answers 0 for an entity that is not a monster.
 fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
     let monster = cx.scene_entity(EntityId::from_raw(entity_id));
     Ok(monster
@@ -447,12 +453,12 @@ fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64,
         .map_or(0, |state| state.monster_id.0.into()))
 }
 
-/// 3.4 binds no `GetMonsterID`; this one answers 0 for any id.
+/// Stands in for `GetMonsterID`, which 3.4 does not bind: answers 0 for any id.
 fn get_monster_id(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
 
-/// `(config_id, group_id)`; group id 0 finds nothing.
+/// Sets a monster's battle from `(config_id, group_id)`: group id 0 finds nothing.
 fn set_monster_battle_by_group(
     cx: &mut ScriptCx,
     (config_id, group_id): (u32, u32),
@@ -639,7 +645,9 @@ fn optional_vector(params: &Table, name: &'static str) -> Result<Option<Vec3>, S
     table.map(|table| vector(name, Some(&table))).transpose()
 }
 
-/// `(tide_index, group_id, config_ids, total, min_alive, max_alive)`; group id 0 finds nothing.
+/// Takes `(tide_index, group_id, config_ids, total, min_alive, max_alive)`.
+///
+/// Group id 0 finds nothing.
 fn auto_monster_tide(
     cx: &mut ScriptCx,
     (index, group_id, config_ids, total, min_alive, max_alive): (u32, u32, Vec<u32>, u32, u32, u32),
@@ -666,7 +674,9 @@ fn auto_monster_tide(
     Ok(0)
 }
 
-/// `(group_id, tide_index)`; group id 0 finds nothing.
+/// Takes `(group_id, tide_index)`.
+///
+/// Group id 0 finds nothing.
 fn pause_auto_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -675,7 +685,9 @@ fn pause_auto_monster_tide(
     tide_status(pause_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; refills at once.
+/// Takes `(group_id, tide_index)`.
+///
+/// Refills at once.
 fn continue_auto_monster(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -684,7 +696,9 @@ fn continue_auto_monster(
     tide_status(resume_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index, end_type)`; `end_type` is `MONSTER_TIDE_OVER`'s `param1`.
+/// Takes `(group_id, tide_index, end_type)`.
+///
+/// `end_type` is `MONSTER_TIDE_OVER`'s `param1`.
 fn end_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index, end_type): (u32, u32, u32),
@@ -696,13 +710,17 @@ fn end_monster_tide(
     tide_status(finish_tide(cx.world, group, index, end_type), index)
 }
 
-/// `(group_id, tide_index)`; group id 0 is the own group here, unlike the other tide calls.
+/// Takes `(group_id, tide_index)`.
+///
+/// Group id 0 is the own group here, unlike the other tide calls.
 fn kill_monster_tide(cx: &mut ScriptCx, (group_id, index): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     tide_status(kill_tide(cx.world, group, index), index)
 }
 
-/// `(tide_index, group_id, pool_list, point_array_id, point_id_list, affix_list, param_table)`.
+/// Takes `(tide_index, group_id, pool_list, point_array_id, point_id_list, ...)`.
+///
+/// The rest are `affix_list` and `param_table`.
 fn auto_pool_monster_tide(
     cx: &mut ScriptCx,
     (index, group_id, pools, point_array, _, affix, params): PoolTideArgs,
@@ -791,7 +809,9 @@ fn auto_pool_monster_tide(
 
 type PoolTideArgs = (u32, u32, Vec<u32>, u32, Value, Vec<u32>, Table);
 
-/// `(group_id, tide_index)`; group id 0 finds nothing.
+/// Takes `(group_id, tide_index)`.
+///
+/// Group id 0 finds nothing.
 fn pause_auto_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -800,7 +820,9 @@ fn pause_auto_pool_monster_tide(
     tide_status(pause_pool_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; refills at once, a timer tide only once due.
+/// Takes `(group_id, tide_index)`.
+///
+/// Refills at once, a timer tide only once due.
 fn resume_auto_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -809,7 +831,9 @@ fn resume_auto_pool_monster_tide(
     tide_status(resume_pool_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; 0 for a missing or finished tide.
+/// Takes `(group_id, tide_index)`.
+///
+/// Answers 0 for a missing or finished tide.
 fn end_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -820,7 +844,9 @@ fn end_pool_monster_tide(
     Ok(0)
 }
 
-/// `(group_id, tide_index)`; 0 for a missing tide.
+/// Takes `(group_id, tide_index)`.
+///
+/// Answers 0 for a missing tide.
 fn clear_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -1304,7 +1330,9 @@ mod tests {
         assert_eq!(born(13), MonsterBornType::DEFAULT);
     }
 
-    /// Owner in level-1 area `area` with `avatar` current; a `call` may name `g`, gadget 1's id.
+    /// Owner in level-1 area `area` with `avatar` current.
+    ///
+    /// A `call` may name `g`, gadget 1's id.
     fn face_avatar(area: u32, avatar: Option<Transform>, calls: &[&str]) -> (Harness, Entity) {
         let body: Vec<String> = calls
             .iter()
@@ -1496,7 +1524,9 @@ mod tests {
         assert_eq!(harness.log(), ["0"]);
     }
 
-    /// Monsters 10 and 11; the call runs `script_kill` on 10, then starts a one-kill challenge.
+    /// Monsters 10 and 11.
+    ///
+    /// The call runs `script_kill` on 10, then starts a one-kill challenge.
     fn kill_count_group(script_kill: &str) -> String {
         format!(
             "monsters = {{\n\

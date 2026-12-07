@@ -83,7 +83,7 @@ fn add_gadget_play_progress(
     Ok(0)
 }
 
-/// 0 without a play, -1 for a value past the int32 range.
+/// Answers 0 without a play, -1 for a value past the int32 range.
 fn get_gadget_play_uid_value(
     cx: &mut ScriptCx,
     (group_id, config_id, uid, key): (u32, u32, u32, String),
@@ -122,6 +122,8 @@ fn gadget_play_uid_op(
     Ok(0)
 }
 
+/// Finds a gadget play by group and config id.
+///
 /// Config id 0 is the calling gadget, whatever the group id says.
 fn play_gadget(cx: &mut ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
     let gadget = match config_id {
@@ -200,7 +202,9 @@ function OnPlayStageChange(context, old_stage, cur_stage, final_stage)
 end
 ";
 
-    /// Group 7: plain gadget 1, crucible gadget 2 when `crucible`; `LUA_NOTIFY` runs `body`.
+    /// Group 7: plain gadget 1, crucible gadget 2 when `crucible`.
+    ///
+    /// `LUA_NOTIFY` runs `body`.
     fn harness(body: &str, crucible: bool) -> Harness {
         let config = if crucible {
             "crucible_config = { duration = 300, start_cd = 3, progress_stage = { 0, 300, 3300 }, \
