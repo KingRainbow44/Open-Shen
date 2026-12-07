@@ -147,7 +147,9 @@ pub(crate) fn on_update_bundle_mark(
     }
 }
 
-/// Marked right after the registers; the queue runs ours, so this follows them.
+/// Marked right after the registers.
+///
+/// The queue runs ours, so this follows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkOpenedStage {
     uid: Uid,
@@ -267,7 +269,9 @@ fn on_exec(
     true
 }
 
-/// Closes the content, once; the vehicle recycle is not built.
+/// Closes the content, once.
+///
+/// The vehicle recycle is not built.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return;
@@ -364,7 +368,9 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     true
 }
 
-/// The cond row evaluated as the base evaluates one; 7.2's cond group never lists it.
+/// The cond row evaluated as the base evaluates one.
+///
+/// 7.2's cond group never lists it.
 fn unlock_holds(
     world: &World,
     player: Entity,
@@ -501,7 +507,9 @@ fn challenges<'a>(data: &'a ResourcePack, stage: &SalvageStageRow) -> Vec<&'a Sa
     rows
 }
 
-/// The salvage half of the info; projection and fireworks go empty.
+/// The salvage half of the info.
+///
+/// Projection and fireworks go empty.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let detail = read_detail::<LanternRiteDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();
@@ -642,7 +650,9 @@ mod tests {
     const NEAR: Vec3 = Vec3::new(10.0, 0.0, 5.0);
     const FAR: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 
-    /// The player stands high above the origin; the marks measure on the plane only.
+    /// The player stands high above the origin.
+    ///
+    /// The marks measure on the plane only.
     fn place(harness: &mut Harness, hints: &[(u32, Vec3)]) {
         let mut caught = harness.world.resource_mut::<Caught>();
         caught.hint_places.extend(hints.iter().copied());

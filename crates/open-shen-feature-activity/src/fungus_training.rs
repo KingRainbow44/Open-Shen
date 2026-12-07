@@ -86,7 +86,9 @@ pub struct RoundSettled {
     pub removed: Vec<EntityId>,
 }
 
-/// Entering the scene in a training dungeon; `Some` when a run starts.
+/// Entering the scene in a training dungeon.
+///
+/// `Some` when a run starts.
 pub fn training_entered(
     world: &mut World,
     player: Entity,

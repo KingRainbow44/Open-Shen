@@ -30,7 +30,9 @@ use crate::vintage::{self, opening_vintage};
 use crate::vintage_market::{self, COIN_A, COIN_B, COIN_C};
 use crate::vintage_store_effect::{self as effect, Buffed, Income, ReturnCoinB};
 
-/// A store settles three attrs; all three at their aim earn the round's reward factor.
+/// A store settles three attrs.
+///
+/// All three at their aim earn the round's reward factor.
 const ATTR_COUNT: usize = 3;
 
 /// The market execs of the vintage's cond `meetExec`s.
@@ -72,7 +74,9 @@ struct AimDraw {
     rest: Vec<u32>,
 }
 
-/// The market cases of the exec; each sends the info.
+/// The market cases of the exec.
+///
+/// Each sends the info.
 pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, exec: VintageExec) {
     if exec == VintageExec::CloseContent {
         vintage::close_content(world, player, activity);
@@ -343,7 +347,9 @@ pub(crate) fn on_start_store_play(
     }
 }
 
-/// The current round marks its tips viewed; the previous B and C.
+/// The current round marks its tips viewed.
+///
+/// The previous B and C.
 fn start_store_play(world: &mut World, player: Entity, round: u32) -> Result<(u32, u32), Retcode> {
     let (activity, mut detail) = open_market(world, player, check_store)?;
     let max = world
@@ -489,7 +495,9 @@ fn finish_store_play(
     Ok(())
 }
 
-/// Coin C of the auto-grant watchers this settle finished; their grant lands after the reply.
+/// Coin C of the auto-grant watchers this settle finished.
+///
+/// Their grant lands after the reply.
 fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let data = &world.resource::<GameData>().0;
     let tables = data.activity();
@@ -568,7 +576,9 @@ fn check_help(
     Ok(helper)
 }
 
-/// One store's settle; `None` when an attr ends under its round's low limit.
+/// One store's settle.
+///
+/// `None` when an attr ends under its round's low limit.
 fn settle_store(
     tables: &VintageMarketTables,
     market: &VintageMarketBin,
@@ -958,7 +968,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Stores 1 and 2 at 100 a attr; rounds 1 to 3; an attr level's cumulative cost is itself.
+    /// Stores 1 and 2 at 100 a attr.
+    ///
+    /// Rounds 1 to 3; an attr level's cumulative cost is itself.
     fn market_tables() -> VintageMarketTables {
         let attr = VintageStoreAttr { default_value: 100, max_value: 150 };
         let store = |store_id| VintageStoreRow {

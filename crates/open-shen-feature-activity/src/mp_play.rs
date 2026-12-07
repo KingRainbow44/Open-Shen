@@ -33,7 +33,9 @@ pub struct ToggleScenePlay {
 
 impl Intent for ToggleScenePlay {}
 
-/// The seam's answer to a `ToggleScenePlay` open that went through; a refused one gets none.
+/// The seam's answer to a `ToggleScenePlay` open that went through.
+///
+/// A refused one gets none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScenePlayOpened {
     pub uid: Uid,
@@ -90,7 +92,9 @@ pub enum ScenePlayChange {
     Close,
 }
 
-/// The scene mp play execs; the water spirit swaps its held play on the answer.
+/// The scene mp play execs.
+///
+/// The water spirit swaps its held play on the answer.
 pub(crate) fn toggle_scene_play(
     world: &mut World,
     player: Entity,

@@ -77,7 +77,9 @@ fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// 3.4's photo kind; a later activity whose conds open no position (5350) runs as the base.
+/// 3.4's photo kind.
+///
+/// A later activity whose conds open no position (5350) runs as the base.
 fn opens_positions(world: &World, activity: ActivityId) -> bool {
     cond_exec::any_meet(world, activity, opens)
 }
@@ -117,7 +119,9 @@ fn open_positions(world: &mut World, player: Entity, activity: ActivityId, posit
     send_info(world, player, activity);
 }
 
-/// Unregisters the bundle by position for each, its failures skipped; the positions stay open.
+/// Unregisters the bundle by position for each, its failures skipped.
+///
+/// The positions stay open.
 fn close_positions(world: &mut World, player: Entity, activity: ActivityId, positions: &[u32]) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;

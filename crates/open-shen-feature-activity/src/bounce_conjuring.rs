@@ -140,7 +140,9 @@ fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, ga
         .unwrap_or(0)
 }
 
-/// The stage execs add each chapter's watchers on its day; its `openDay` stands in.
+/// The stage execs add each chapter's watchers on its day.
+///
+/// Its `openDay` stands in.
 fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
@@ -167,7 +169,9 @@ fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: Activi
     }
 }
 
-/// The exec resends the info with a chapter's watchers; the close shows on the day after.
+/// The exec resends the info with a chapter's watchers.
+///
+/// The close shows on the day after.
 fn open_due_chapters(world: &mut World, player: Entity, activity: ActivityId) {
     add_open_chapter_watchers(world, player, activity);
     send_info(world, player, activity);
@@ -205,7 +209,9 @@ fn is_chapter_open(world: &World, player: Entity, activity: ActivityId, open_day
         && open_day <= day_index(world, player, activity)
 }
 
-/// The close comes by a server exec the day after the stay; that day stands in for it.
+/// The close comes by a server exec the day after the stay.
+///
+/// That day stands in for it.
 fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let record = world
         .get::<Activities>(player)

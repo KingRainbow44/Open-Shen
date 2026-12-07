@@ -16,7 +16,9 @@ use crate::kind::{CLIENT_VERSION, client_code, kind_of};
 use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
 use crate::watcher::{record_watchers, watcher_info};
 
-/// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
+/// `None` for an activity the player holds no record of.
+///
+/// `is_starting` is the start notify's.
 pub(crate) fn activity_info(
     world: &World,
     player: Entity,

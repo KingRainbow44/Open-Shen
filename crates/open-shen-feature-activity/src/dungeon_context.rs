@@ -99,7 +99,9 @@ pub enum DungeonEnd {
     Settled,
 }
 
-/// The effigy and slab loop challenge settle callbacks; `None` in any other dungeon.
+/// The effigy and slab loop challenge settle callbacks.
+///
+/// `None` in any other dungeon.
 pub fn challenge_settle_detail(
     world: &mut World,
     player: Entity,
@@ -129,7 +131,9 @@ pub fn challenge_settle_detail(
     }
 }
 
-/// The effigy and slab loop dungeon settle callbacks; `None` in any other dungeon.
+/// The effigy and slab loop dungeon settle callbacks.
+///
+/// `None` in any other dungeon.
 pub fn dungeon_settle_detail(
     world: &World,
     player: Entity,
@@ -333,7 +337,9 @@ pub fn start_effigy_v2(
     })
 }
 
-/// The checks of entering a channeller slab loop dungeon; `openDay` is never read.
+/// The checks of entering a channeller slab loop dungeon.
+///
+/// `openDay` is never read.
 pub fn start_slab_loop(
     world: &World,
     player: Entity,
@@ -414,7 +420,9 @@ fn opening_day(
     Ok(schedule_day_index(world, schedule).unwrap_or(0))
 }
 
-/// Each pick with its exclusive id, `None` when not offered; no repeat, no shared nonzero id.
+/// Each pick with its exclusive id, `None` when not offered.
+///
+/// No repeat, no shared nonzero id.
 fn check_conditions(picks: impl Iterator<Item = (u32, Option<u32>)>) -> Result<(), Retcode> {
     let mut ids = BTreeSet::new();
     let mut exclusive_ids = BTreeSet::new();

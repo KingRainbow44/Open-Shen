@@ -295,7 +295,9 @@ fn take_first_pass_reward(
     Ok(())
 }
 
-/// A daily record is keyed by day; a later row of the same day wins.
+/// A daily record is keyed by day.
+///
+/// A later row of the same day wins.
 fn day_challenges(tables: &EffigyTables) -> BTreeMap<u32, u32> {
     let mut days = BTreeMap::new();
     for challenge in tables.challenges.iter() {

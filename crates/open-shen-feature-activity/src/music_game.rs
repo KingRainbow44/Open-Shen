@@ -168,10 +168,14 @@ mod tests {
     use crate::testing::*;
 
     const MUSIC_GAME: u32 = 5050;
-    /// Song 1's watchers, easy to hard; easy is its cond watcher.
+    /// Song 1's watchers, easy to hard.
+    ///
+    /// Easy is its cond watcher.
     const SONG_ONE: [u32; 3] = [15_050_001, 15_050_002, 15_050_003];
     const SONG_TWO: [u32; 3] = [15_050_004, 15_050_005, 15_050_006];
-    /// Another activity's song; its first watcher is no cond watcher of this one.
+    /// Another activity's song.
+    ///
+    /// Its first watcher is no cond watcher of this one.
     const OTHER_SONG: u32 = 12_020_101;
     const ALL_LEVELS_COND: u32 = 5_050_011;
     /// Its watcher is in no song's list, as 5050's are in 7.2.

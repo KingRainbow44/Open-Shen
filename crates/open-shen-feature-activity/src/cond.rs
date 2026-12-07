@@ -39,7 +39,9 @@ const DAYS_GREAT_EQUAL_GLOBAL_UNITY: &str = "NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL_
 const SCORE_REACH: &str = "NEW_ACTIVITY_COND_SCORE_REACH";
 const REGISTER_DAYS_LESS_EQUAL: &str = "NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL";
 
-/// What one player's conds read; quest and watcher reads come in as closures over the world.
+/// What one player's conds read.
+///
+/// Quest and watcher reads come in as closures over the world.
 pub struct CondCtx<'a> {
     pub now: UnixMillis,
     pub rules: DailyRules,
@@ -73,7 +75,9 @@ impl CondCtx<'_> {
     }
 }
 
-/// `None` when the base does not know the cond type; the kind's hook is asked next.
+/// `None` when the base does not know the cond type.
+///
+/// The kind's hook is asked next.
 pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
     use NewActivityCondType as Cond;
 
@@ -193,7 +197,9 @@ pub(crate) fn next_state(state: CondState, holds: bool, only_meet_once: bool) ->
     }
 }
 
-/// Re-evaluates every cond of every open record; each changed record sends its cond lists.
+/// Re-evaluates every cond of every open record.
+///
+/// Each changed record sends its cond lists.
 pub fn update_conds(world: &mut World, player: Entity) {
     let Some(activities) = world.get::<Activities>(player) else {
         return;
@@ -237,7 +243,9 @@ pub(crate) fn expire_record_conds(
     apply_changes(world, player, activity, &changes, notify);
 }
 
-/// Stores each change, emits it, runs its execs, then notifies; false when there is none.
+/// Stores each change, emits it, runs its execs, then notifies.
+///
+/// False when there is none.
 fn apply_changes(
     world: &mut World,
     player: Entity,
@@ -408,7 +416,9 @@ pub(crate) fn with_ctx<R>(
     read(&ctx)
 }
 
-/// Quest execs `ACTIVE/INACTIVE_ACTIVITY_COND_STATE`; every open record listing the cond takes it.
+/// Quest execs `ACTIVE/INACTIVE_ACTIVITY_COND_STATE`.
+///
+/// Every open record listing the cond takes it.
 pub fn set_cond_state(world: &mut World, player: Entity, cond: ActivityCondId, state: CondActive) {
     let listed = world.resource::<ActivityIndex>().cond(cond).to_vec();
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
@@ -463,7 +473,9 @@ mod tests {
     /// The world a guest visits.
     const HOST: Uid = Uid(UID.0 + 1);
 
-    /// 2026-11-18 12:00 UTC; the schedule began at the 04:00 reset of that day.
+    /// 2026-11-18 12:00 UTC.
+    ///
+    /// The schedule began at the 04:00 reset of that day.
     const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
     const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
     const DAY_MS: u64 = 86_400_000;

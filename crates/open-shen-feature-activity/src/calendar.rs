@@ -110,7 +110,9 @@ impl ActivityCalendar {
             .find(|entry| entry.schedule_id == schedule)
     }
 
-    /// Past its end; a schedule the calendar lacks has ended too, once a calendar has arrived.
+    /// Past its end.
+    ///
+    /// A schedule the calendar lacks has ended too, once a calendar has arrived.
     pub fn schedule_ended(&self, schedule: ActivityScheduleId, now: UnixMillis) -> bool {
         match self.schedule(schedule) {
             Some(entry) => now >= entry.end,
@@ -183,7 +185,9 @@ fn begin_times(entries: &[ActivityEntry], tables: &ActivityTables) -> ActivityBe
     begins
 }
 
-/// Sorted by activity and begin; of two overlapping entries of one activity, the later begin wins.
+/// Sorted by activity and begin.
+///
+/// Of two overlapping entries of one activity, the later begin wins.
 pub(crate) fn normalise(
     raw: Vec<RawActivityEntry>,
     tables: &ActivityTables,
@@ -251,7 +255,9 @@ fn read_entry(
     })
 }
 
-/// A 3.4 code first, then one recovered from the 7.2 client; `None` for code 0 or an unknown one.
+/// A 3.4 code first, then one recovered from the 7.2 client.
+///
+/// `None` for code 0 or an unknown one.
 pub(crate) fn cond_item(
     kind: u32,
     params: &[u32],

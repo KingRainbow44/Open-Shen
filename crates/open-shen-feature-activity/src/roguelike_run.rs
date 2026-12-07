@@ -62,14 +62,18 @@ impl Intent for EnterRoguelikeNextLevel {}
 /// The crystal link's snapshot type here is `AVATAR_SNAPSHOT_TYPE_NONE`, so runs take this.
 pub const SNAPSHOT: SnapshotKind = SnapshotKind::ROGUE_ACTIVITY;
 
-/// Runtime only, on the player while it stands in a run's level; the game seam keeps it.
+/// Runtime only, on the player while it stands in a run's level.
+///
+/// The game seam keeps it.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct InRoguelikeLevel;
 
 /// Four each at most.
 const MAX_TEAM_SIDE: usize = 4;
 
-/// Selects avatars and enters the init dungeon at level 1; a left run resumes instead.
+/// Selects avatars and enters the init dungeon at level 1.
+///
+/// A left run resumes instead.
 pub fn start_stage(
     world: &mut World,
     player: Entity,
@@ -112,7 +116,9 @@ pub fn start_stage(
     })
 }
 
-/// Resumes the dungeon past the world checks; 7.2 has no `RogueResumeDungeonReq`.
+/// Resumes the dungeon past the world checks.
+///
+/// 7.2 has no `RogueResumeDungeonReq`.
 pub fn resume_stage(
     world: &mut World,
     player: Entity,
@@ -231,7 +237,9 @@ fn check_team(
     Ok(())
 }
 
-/// The dungeon id by stage and level; no weight row is the construction's refusal.
+/// The dungeon id by stage and level.
+///
+/// No weight row is the construction's refusal.
 fn pick_dungeon(
     world: &mut World,
     data: &ResourcePack,
@@ -253,7 +261,9 @@ fn pick_dungeon(
     Ok((row.id, DungeonId(row.dungeon_id)))
 }
 
-/// The world level's grade, else the last; `None` keeps the dungeon's.
+/// The world level's grade, else the last.
+///
+/// `None` keeps the dungeon's.
 pub(crate) fn revise_level(
     data: &ResourcePack,
     revise_level_id: u32,
@@ -508,7 +518,9 @@ struct Kills {
     at_run_end: bool,
 }
 
-/// Stage p0 (0 any); p1 adds each kill, else run count.
+/// Stage p0 (0 any).
+///
+/// P1 adds each kill, else run count.
 fn kill_step(config: &WatcherConfig, kills: &Kills) -> Option<Step> {
     let stage = config.param(0).unwrap_or(0);
     if stage != 0 && stage != kills.stage_id {

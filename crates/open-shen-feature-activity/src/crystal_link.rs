@@ -95,7 +95,9 @@ impl CrystalLinkRun {
         sum(&self.scores)
     }
 
-    /// A monster kill past its lookups: the fighting team scores; the new total back.
+    /// A monster kill past its lookups: the fighting team scores.
+    ///
+    /// The new total back.
     pub fn add_kill(&mut self, score: u32, elite: bool) -> u32 {
         let index = self.team_index();
         self.scores[index] = self.scores[index].saturating_add(score);
@@ -108,7 +110,9 @@ impl CrystalLinkRun {
         self.total_score()
     }
 
-    /// The context change of a forced team setup, `team_id` from 1; `None` past the teams.
+    /// The context change of a forced team setup, `team_id` from 1.
+    ///
+    /// `None` past the teams.
     pub fn switch_team(&mut self, team_id: u32, init_gallery_progress: u32) -> Option<usize> {
         let index = team_id.checked_sub(1)?;
         let index = usize::try_from(index).ok()?;
@@ -178,7 +182,9 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Opens a level by the day execs; true when a level opened.
+/// Opens a level by the day execs.
+///
+/// True when a level opened.
 fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<CrystalLinkDetailBin>(world, player, activity) else {
         return false;
@@ -206,7 +212,9 @@ fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> b
     opened
 }
 
-/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`; without one its `openDay`.
+/// The day an `OPEN_CRYSTAL_LINK_LEVEL` exec opens `level`.
+///
+/// Without one its `openDay`.
 fn open_day(execs: &[ActivityDayExec], level: &CrystalLinkLevelRow) -> u32 {
     let opens_level = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());

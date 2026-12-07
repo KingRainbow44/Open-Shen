@@ -34,7 +34,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Spice)
 };
 
-/// Opens each id of an `OPEN_SPICE_STAGE` exec; a rowless id stops the rest.
+/// Opens each id of an `OPEN_SPICE_STAGE` exec.
+///
+/// A rowless id stops the rest.
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]) {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().spice.stages;
@@ -197,7 +199,9 @@ pub(crate) fn on_finish_make_spice(
     }
 }
 
-/// Every stage row, closed until opened; food giving is not built.
+/// Every stage row, closed until opened.
+///
+/// Food giving is not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let stored = read_detail::<SpiceDetailBin>(world, player, activity).unwrap_or_default();
     let data = &world.resource::<GameData>().0;

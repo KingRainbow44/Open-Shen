@@ -293,7 +293,9 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
-/// The exp loop; false for a level with no row, which keeps the exp all the same.
+/// The exp loop.
+///
+/// False for a level with no row, which keeps the exp all the same.
 fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bool {
     detail.exp = detail.exp.saturating_add(added);
     let Some(mut row) = tables.levels.get(detail.level) else {

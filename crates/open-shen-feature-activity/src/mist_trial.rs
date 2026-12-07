@@ -178,7 +178,9 @@ pub fn level(
         .find(|row| row.schedule_id == schedule.0 && row.dungeon_id == dungeon)
 }
 
-/// The checks of selecting avatars and entering the dungeon; `owner` is the world's.
+/// The checks of selecting avatars and entering the dungeon.
+///
+/// `owner` is the world's.
 pub fn start_mist_trial(
     world: &World,
     player: Entity,
@@ -208,7 +210,9 @@ pub fn start_mist_trial(
     })
 }
 
-/// Whether the trial level is open; `None` (no level execs) lets the row's `openDay` stand in.
+/// Whether the trial level is open.
+///
+/// `None` (no level execs) lets the row's `openDay` stand in.
 fn is_open(level: &ActivityMistTrialLevelRow, day: u32, opened: Option<&[u32]>) -> bool {
     match opened {
         Some(opened) => opened.contains(&level.id),
@@ -244,7 +248,9 @@ fn carries_level_exec<'a>(rows: impl IntoIterator<Item = &'a ActivityCondRow>) -
     execs.any(|exec| exec.exec_type == level_exec)
 }
 
-/// `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE`: each level opens, then the info; a foreign one stops.
+/// `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE`: each level opens, then the info.
+///
+/// A foreign one stops.
 pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]) {
     let Some(schedule) = world
         .get::<Activities>(player)
@@ -311,7 +317,9 @@ fn open_in_detail(
     Ok(())
 }
 
-/// The trial list when it has any, else the index list; an index without a detail is `FAIL`.
+/// The trial list when it has any, else the index list.
+///
+/// An index without a detail is `FAIL`.
 fn picks_of(req: &MistTrialSelectAvatarAndEnterDungeonReq) -> Result<Vec<MistTrialPick>, Retcode> {
     if !req.select_trial_avatar_id_list.is_empty() {
         let trials = req.select_trial_avatar_id_list.iter().copied();
@@ -347,7 +355,9 @@ fn held(world: &World, player: Entity) -> Held {
     }
 }
 
-/// The picks' checks after the level's; the lends in pick order.
+/// The picks' checks after the level's.
+///
+/// The lends in pick order.
 pub(crate) fn check_picks(
     data: &ResourcePack,
     level: &ActivityMistTrialLevelRow,
@@ -470,7 +480,9 @@ fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialL
     }
 }
 
-/// The exhibition writes; a key naming no id tests against the record instead.
+/// The exhibition writes.
+///
+/// A key naming no id tests against the record instead.
 fn settle_exhibitions(
     world: &mut World,
     player: Entity,

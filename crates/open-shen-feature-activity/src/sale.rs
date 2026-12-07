@@ -51,7 +51,9 @@ pub(crate) fn change(
     send_to(world, player, notify);
 }
 
-/// The union of the listed records' sales; callers pick which records count.
+/// The union of the listed records' sales.
+///
+/// Callers pick which records count.
 pub(crate) fn activated_in(
     world: &World,
     player: Entity,

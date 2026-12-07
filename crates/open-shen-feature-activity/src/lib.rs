@@ -147,7 +147,9 @@ pub use vintage_market::{SendVintageDividend, receive_dividend};
 
 use crate::index::ActivityIndex;
 
-/// `[game.activity]`, inserted by the game; a world without it runs the default.
+/// `[game.activity]`, inserted by the game.
+///
+/// A world without it runs the default.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityRules {
     /// 7.2 compatibility, looser than the data: the server reports plots behind retired pages.
@@ -171,7 +173,9 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-activity", api: 1, build };
 /// The default world main scene id, the big world.
 pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank.
+///
+/// A test pins it to its table.
 const RANK_ACTIVITY: LoginRank = LoginRank(2300);
 
 fn build(r: &mut Registrar) {

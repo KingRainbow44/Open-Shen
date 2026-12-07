@@ -52,7 +52,9 @@ pub(crate) fn on_exhibition_added(world: &mut World, player: Entity, change: &Ex
     }
 }
 
-/// Progress of a watcher of an open activity goes to the client; a finished auto-grant one pays.
+/// Progress of a watcher of an open activity goes to the client.
+///
+/// A finished auto-grant one pays.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;

@@ -389,7 +389,9 @@ fn listed(params: &[String]) -> Result<Vec<u32>, ExecError> {
     Ok(ids)
 }
 
-/// A param that does not read is skipped; no param at all is refused.
+/// A param that does not read is skipped.
+///
+/// No param at all is refused.
 fn readable(params: &[String]) -> Result<Vec<u32>, ExecError> {
     if params.is_empty() {
         return Err(ExecError::BadParams);
@@ -432,7 +434,9 @@ fn weather_area(params: &[String], state: AreaState) -> Result<CondAction, ExecE
     Ok(CondAction::WeatherArea { area, state })
 }
 
-/// `[group, suite]` or `[group, suite, scene]`; fewer than two is refused.
+/// `[group, suite]` or `[group, suite, scene]`.
+///
+/// Fewer than two is refused.
 fn refresh_suite(params: &[String]) -> Result<CondAction, ExecError> {
     let group = GroupId(nth(params, 0)?);
     let suite = nth(params, 1)?;
@@ -489,7 +493,9 @@ fn cond_default(params: &[String]) -> Result<CondAction, ExecError> {
     Ok(CondAction::CondDefault { cond, state })
 }
 
-/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting; any other op is skipped.
+/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting.
+///
+/// Any other op is skipped.
 fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
     let mut ops = Vec::new();
     for param in params {
@@ -515,7 +521,9 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
     Ok(ops)
 }
 
-/// Per scene, adds then deletes; one rowless tag refuses all.
+/// Per scene, adds then deletes.
+///
+/// One rowless tag refuses all.
 pub(crate) fn scene_tag_changes(
     ops: &[(TagOp, u32)],
     scene_of: impl Fn(u32) -> Option<SceneId>,
@@ -985,7 +993,9 @@ fn set_point(world: &mut World, player: Entity, scene: SceneId, point: PointId, 
     }
 }
 
-/// `SEND_MAIL`: once per record unless its reward is refused; the end time parsed from its string.
+/// `SEND_MAIL`: once per record unless its reward is refused.
+///
+/// The end time parsed from its string.
 fn send_notify_mail(
     world: &mut World,
     uid: Uid,
@@ -2045,7 +2055,9 @@ mod tests {
 
     /// Meets on day one and sends the banner.
     const BANNER_MEET: u32 = 5_073_021;
-    /// Meets on day one; its expire list sends the banner.
+    /// Meets on day one.
+    ///
+    /// Its expire list sends the banner.
     const BANNER_EXPIRE: u32 = 5_073_022;
 
     fn banner_pack() -> ResourcePack {

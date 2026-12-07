@@ -54,7 +54,9 @@ struct BartenderLevel {
     timer: TimerId,
 }
 
-/// The bartender unlock execs; its content close is the kind's own `on_exec`.
+/// The bartender unlock execs.
+///
+/// Its content close is the kind's own `on_exec`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BartenderExec {
     Materials(Vec<u32>),
@@ -109,7 +111,9 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     true
 }
 
-/// A login drops the running level; skipped unlock execs are caught up.
+/// A login drops the running level.
+///
+/// Skipped unlock execs are caught up.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     clear_level(world, player);
     let Some(mut detail) = read_detail::<BartenderDetailBin>(world, player, activity) else {
@@ -129,7 +133,9 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_default_formulas(world, player, activity);
 }
 
-/// Locks or unlocks the bar's room scene; the seam runs it.
+/// Locks or unlocks the bar's room scene.
+///
+/// The seam runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockRoomScene {
     pub uid: Uid,
@@ -187,7 +193,9 @@ pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChange
     send_info(world, player, activity);
 }
 
-/// Unlocks the formulas not yet unlocked; each but the default fail one moves the watcher.
+/// Unlocks the formulas not yet unlocked.
+///
+/// Each but the default fail one moves the watcher.
 fn unlock_formulas(
     world: &mut World,
     player: Entity,
@@ -442,7 +450,9 @@ fn level_order(
     Ok(tables.meet_order(&offered, formula, req.cup_type))
 }
 
-/// An order's first delivery scores; the last one settles.
+/// An order's first delivery scores.
+///
+/// The last one settles.
 fn complete_level_order(world: &mut World, player: Entity, order_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bartender;
@@ -511,7 +521,9 @@ pub fn start_level(
     Ok((row.level_duration, orders))
 }
 
-/// The running level ends unsettled; no handler calls it yet.
+/// The running level ends unsettled.
+///
+/// No handler calls it yet.
 pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
@@ -519,7 +531,9 @@ pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<
     Ok(())
 }
 
-/// The running level settles early; no handler calls it yet.
+/// The running level settles early.
+///
+/// No handler calls it yet.
 pub fn finish_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
     open_record(world, player)?;
     running(world, player, level_id)?;
@@ -722,7 +736,9 @@ mod tests {
     const LOCKED: u32 = 410_009;
     /// Three coffees.
     const PLAIN: u32 = 1001;
-    /// A coffee, a milk and a sugar; milk and sugar each add an affix past it.
+    /// A coffee, a milk and a sugar.
+    ///
+    /// Milk and sugar each add an affix past it.
     const HEAVY: u32 = 1004;
     const FAIL_FORMULA: u32 = 1022;
     /// Two milks and a sugar, unlocked from the start.

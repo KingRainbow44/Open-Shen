@@ -102,7 +102,9 @@ pub(crate) fn lists_talk(world: &World, player: Entity, talk: TalkId) -> bool {
     })
 }
 
-/// Today's running `startQuestId` steps while the stand-in is on; today's row stands in.
+/// Today's running `startQuestId` steps while the stand-in is on.
+///
+/// Today's row stands in.
 fn start_steps(
     world: &World,
     player: Entity,

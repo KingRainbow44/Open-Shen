@@ -43,7 +43,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 
 const MAX_EQUIPPED_RUNES: usize = 3;
 
-/// `ITEM_VIRTUAL_ROGUELIKE_COIN_A` to `_C`; B pays the shikigami, C is capped per stage.
+/// `ITEM_VIRTUAL_ROGUELIKE_COIN_A` to `_C`.
+///
+/// B pays the shikigami, C is capped per stage.
 pub(crate) const COIN_A: u32 = 132;
 const COIN_B: u32 = 133;
 const COIN_C: u32 = 134;
@@ -195,7 +197,9 @@ pub(crate) fn on_equip_rune(
     }
 }
 
-/// Upgrades the shikigami by one level; the reply carries the new level.
+/// Upgrades the shikigami by one level.
+///
+/// The reply carries the new level.
 pub fn upgrade_shikigami(
     world: &mut World,
     player: Entity,
@@ -243,7 +247,9 @@ fn shikigami_step(config: &WatcherConfig, &(group_id, level): &(u32, u32)) -> Op
     (config.param(0) == Some(group_id)).then_some(Step::Set(level))
 }
 
-/// Group and level only on success; 7.2 has no id.
+/// Group and level only on success.
+///
+/// 7.2 has no id.
 pub(crate) fn on_upgrade_shikigami(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -269,7 +275,9 @@ pub(crate) fn on_upgrade_shikigami(
     }
 }
 
-/// The shikigami unlock cond check for one cond; a padding entry always holds.
+/// The shikigami unlock cond check for one cond.
+///
+/// A padding entry always holds.
 fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlockCond) -> bool {
     let number = |param: &str| param.trim().parse::<u32>().ok();
     match cond.cond_type {
@@ -306,7 +314,9 @@ fn pay_shikigami(
     Ok(())
 }
 
-/// An open, passed stage's reward, once; 7.2 has no id.
+/// An open, passed stage's reward, once.
+///
+/// 7.2 has no id.
 pub fn take_first_pass_reward(
     world: &mut World,
     player: Entity,
@@ -349,7 +359,9 @@ pub fn take_first_pass_reward(
     Ok(())
 }
 
-/// Checks the activity coin spend; `ACTIVITY_CLOSE` with none open.
+/// Checks the activity coin spend.
+///
+/// `ACTIVITY_CLOSE` with none open.
 pub(crate) fn check_coin(
     world: &World,
     player: Entity,
@@ -376,7 +388,9 @@ pub(crate) fn held_coin(world: &World, player: Entity, coin: RoguelikeCoin) -> O
     Some(*coin_field(&mut saved, coin))
 }
 
-/// Adds an activity coin, as player-core's `grant` runs it; false when none was added.
+/// Adds an activity coin, as player-core's `grant` runs it.
+///
+/// False when none was added.
 pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {

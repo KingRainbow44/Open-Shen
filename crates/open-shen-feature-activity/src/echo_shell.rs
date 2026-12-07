@@ -114,7 +114,9 @@ pub fn interact_shell(
     })
 }
 
-/// Adds the voice, for the shell gadget; `dungeon` is the player's current one.
+/// Adds the voice, for the shell gadget.
+///
+/// `dungeon` is the player's current one.
 pub fn take_shell(
     world: &mut World,
     player: Entity,
@@ -234,7 +236,9 @@ mod tests {
     const SHELL_DUNGEON: DungeonId = DungeonId(1144);
     const CHEST_DUNGEON: DungeonId = DungeonId(1146);
 
-    /// Shell 2 names `SHELL_DUNGEON`; the dungeon rows are `SHELL_DUNGEON` and `CHEST_DUNGEON`.
+    /// Shell 2 names `SHELL_DUNGEON`.
+    ///
+    /// The dungeon rows are `SHELL_DUNGEON` and `CHEST_DUNGEON`.
     fn pack() -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();

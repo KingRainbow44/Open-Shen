@@ -21,7 +21,9 @@ pub struct ShownAvatar {
 }
 
 impl FriendBrief {
-    /// Assists read the showcase; a level of 0 counts as not shown.
+    /// Assists read the showcase.
+    ///
+    /// A level of 0 counts as not shown.
     pub fn shown(&self, avatar_id: u32) -> Option<ShownAvatar> {
         let mut shown = self.avatars.iter().copied();
 
@@ -36,7 +38,9 @@ pub enum AssistAsk {
     ExpeditionStart(ExpeditionStartReq),
 }
 
-/// Asks the game for `uids`' briefs; it answers through `on_friend_briefs` with friends only.
+/// Asks the game for `uids`' briefs.
+///
+/// It answers through `on_friend_briefs` with friends only.
 #[derive(Clone, Debug)]
 pub struct FetchFriendBriefs {
     pub ctx: HandlerCtx,
@@ -46,7 +50,9 @@ pub struct FetchFriendBriefs {
 
 impl Intent for FetchFriendBriefs {}
 
-/// The game's answer to `fetch`; a failed fetch fails the waiting request with its retcode.
+/// The game's answer to `fetch`.
+///
+/// A failed fetch fails the waiting request with its retcode.
 pub fn on_friend_briefs(
     world: &mut World,
     fetch: FetchFriendBriefs,

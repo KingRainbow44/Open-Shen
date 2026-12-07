@@ -46,7 +46,9 @@ pub fn play_level_finished(world: &mut World, player: Entity, finish: &PlayLevel
     }
 }
 
-/// A settled gallery a ranked match level names reports that level; any other gallery is skipped.
+/// A settled gallery a ranked match level names reports that level.
+///
+/// Any other gallery is skipped.
 pub fn ranked_match_settled(
     world: &mut World,
     player: Entity,
@@ -130,7 +132,9 @@ enum Comparison {
     AtLeast,
 }
 
-/// The data holds only `==` and `>=`; any other term, or an unknown field, never holds.
+/// The data holds only `==` and `>=`.
+///
+/// Any other term, or an unknown field, never holds.
 fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> bool {
     let split = match term.split_once(">=") {
         Some(sides) => Some((sides, Comparison::AtLeast)),

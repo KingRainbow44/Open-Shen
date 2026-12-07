@@ -84,7 +84,9 @@ fn layout(tables: &RoguelikeTables, stage: &RoguelikeStageBin, banned: bool) -> 
     gadgets
 }
 
-/// A side with no room gets a door turned around and shut; a side whose room is not built, none.
+/// A side with no room gets a door turned around and shut.
+///
+/// A side whose room is not built, none.
 fn doors(
     tables: &RoguelikeTables,
     stage: &RoguelikeStageBin,
@@ -215,7 +217,9 @@ fn operators(
     kinds.iter().filter_map(gadget).collect()
 }
 
-/// The gadget state of a cell state; an unlisted pair reads `DOOR_OPEN`.
+/// The gadget state of a cell state.
+///
+/// An unlisted pair reads `DOOR_OPEN`.
 fn cell_gadget_state(kind: RogueCellType, state: u32) -> RogueGadgetState {
     match kind {
         RogueCellType::Spring | RogueCellType::Store => match state {

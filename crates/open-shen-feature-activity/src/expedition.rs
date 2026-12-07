@@ -326,7 +326,9 @@ fn challenge_row(data: &ResourcePack, group: GroupId) -> Option<&ExpeditionChall
     rows.find(|row| row.group_id == group)
 }
 
-/// The close comes through a server-only schedule action; the client's close time stands in.
+/// The close comes through a server-only schedule action.
+///
+/// The client's close time stands in.
 fn close_when_due(world: &mut World, player: Entity, activity: ActivityId) {
     let now = world.resource::<WallClock>().now();
     if content_close_time(world, player, activity).is_some_and(|close| now >= close) {

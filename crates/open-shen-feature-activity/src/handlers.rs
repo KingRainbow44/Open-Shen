@@ -49,7 +49,9 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// The schedule request's list, as in the login notify; neither drops a far begin yet.
+/// The schedule request's list, as in the login notify.
+///
+/// Neither drops a far begin yet.
 pub(crate) fn on_get_activity_schedule(
     world: &mut World,
     _: &HandlerCtx,
@@ -63,7 +65,9 @@ pub(crate) fn on_get_activity_schedule(
     }
 }
 
-/// Opening records only; the client drops the ids left out.
+/// Opening records only.
+///
+/// The client drops the ids left out.
 pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: GetActivityInfoReq) {
     let now = world.resource::<WallClock>().now();
     let opening = |activity: &ActivityId| {
@@ -117,7 +121,9 @@ pub(crate) fn on_take_watcher_reward(
     }
 }
 
-/// Claims what it can; an empty list fails.
+/// Claims what it can.
+///
+/// An empty list fails.
 pub(crate) fn on_take_watcher_reward_batch(
     world: &mut World,
     ctx: &HandlerCtx,

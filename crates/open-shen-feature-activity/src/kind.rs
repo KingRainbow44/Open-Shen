@@ -17,7 +17,9 @@ use crate::play::PlaySettle;
 pub(crate) const CLIENT_VERSION: &str = "v72";
 const TYPE_FAMILY: &str = "activity_type";
 
-/// A plain value of hooks, like `Plugin`; part of the plugin interface and versioned with it.
+/// A plain value of hooks, like `Plugin`.
+///
+/// Part of the plugin interface and versioned with it.
 #[derive(Clone, Copy, Debug)]
 pub struct ActivityKind {
     pub activity_type: NewActivityType,
@@ -85,7 +87,9 @@ impl ActivityKind {
     }
 }
 
-/// Designed kinds of this crate; a kind with its own module adds its module and its entry here.
+/// Designed kinds of this crate.
+///
+/// A kind with its own module adds its module and its entry here.
 pub(crate) const KINDS: &[ActivityKind] = &[
     crate::arena_challenge::KIND,
     crate::aster::KIND,
@@ -164,7 +168,9 @@ impl ActivityKinds {
     }
 }
 
-/// A registered kind first, then `KINDS`, else the base; a type with no 3.4 code runs as the base.
+/// A registered kind first, then `KINDS`, else the base.
+///
+/// A type with no 3.4 code runs as the base.
 pub(crate) fn kind_of(world: &World, activity_type: &TypeName<NewActivityType>) -> ActivityKind {
     let Some(activity_type) = activity_type.known() else {
         return ActivityKind::base(NewActivityType::General);

@@ -144,7 +144,9 @@ fn stage_camps(data: &ResourcePack, stage: u32) -> impl Iterator<Item = &Vintage
     camps.filter(move |camp| camp.open_stage_id == stage)
 }
 
-/// Every 7.2 stage's camps share one `openDay`; 1 for a stage without rows.
+/// Every 7.2 stage's camps share one `openDay`.
+///
+/// 1 for a stage without rows.
 fn stage_open_day(data: &ResourcePack, stage: u32) -> u32 {
     let days = stage_camps(data, stage).map(|camp| camp.open_day);
     days.min().unwrap_or(1)

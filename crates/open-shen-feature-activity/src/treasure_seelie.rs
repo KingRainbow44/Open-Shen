@@ -61,7 +61,9 @@ fn region_groups(tables: &ActivityTables, schedule: ActivityScheduleId, day: u32
     groups
 }
 
-/// The active region's listed chests; all opened finish it.
+/// The active region's listed chests.
+///
+/// All opened finish it.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureSeelie);
     let Some((activity, schedule)) = opening else {

@@ -77,7 +77,9 @@ pub(crate) fn current_schedule<'a>(
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
 }
 
-/// The first begin, outbreak end or second after a listed end past `now`; a handover fires once.
+/// The first begin, outbreak end or second after a listed end past `now`.
+///
+/// A handover fires once.
 pub(crate) fn next_season_edge<'a>(
     rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
     zone: TimeZone,
@@ -149,7 +151,9 @@ pub(crate) struct TeamRules {
     pub(crate) exclusive_avatars: bool,
 }
 
-/// One team per battlefield, each one to four owned avatars; no team keeps the current one.
+/// One team per battlefield, each one to four owned avatars.
+///
+/// No team keeps the current one.
 pub(crate) fn validate_teams(
     teams: &[Vec<AvatarId>],
     rules: TeamRules,
@@ -185,7 +189,9 @@ pub(crate) fn validate_teams(
     Ok(())
 }
 
-/// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
+/// Keeps the faster clear of its season and difficulty.
+///
+/// True when `clear` is a new record.
 pub(crate) fn record_clear(clears: &mut Vec<LeyLineClearBin>, clear: LeyLineClearBin) -> bool {
     let same = |kept: &&mut LeyLineClearBin| {
         kept.schedule_id == clear.schedule_id && kept.difficulty == clear.difficulty
@@ -289,7 +295,9 @@ pub struct LeyLineProfile {
     pub best_time_s: u32,
 }
 
-/// The latest season's hardest clear; the 7.2 client shows it only while that season is current.
+/// The latest season's hardest clear.
+///
+/// The 7.2 client shows it only while that season is current.
 pub(crate) fn profile_record<'a>(
     clears: impl IntoIterator<Item = &'a LeyLineClearBin>,
 ) -> Option<LeyLineProfile> {
@@ -441,7 +449,9 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
     send_to(world, player, notify);
 }
 
-/// Kept even once the fight's activity closed; true on a new record.
+/// Kept even once the fight's activity closed.
+///
+/// True on a new record.
 fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) -> bool {
     let team_bin = |team: &Vec<AvatarId>| LeyLineTeamBin {
         avatar_ids: team.iter().map(|avatar_id| avatar_id.0).collect(),
@@ -475,7 +485,9 @@ fn cleared(config: &WatcherConfig, &(difficulty, cost_time_s): &(u32, u32)) -> O
     (difficulty >= at_least && in_time).then_some(Step::Add(1))
 }
 
-/// A paid claim takes its clear's blossom; its resin, original resin's worth, moves the watcher.
+/// A paid claim takes its clear's blossom.
+///
+/// Its resin, original resin's worth, moves the watcher.
 pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
     if let Some(mut blossom) = world.get_mut::<ReliquaryBlossom>(player) {
         blossom.taken = true;
@@ -597,7 +609,9 @@ fn claimable(world: &World, player: Entity, activity: ActivityId) -> Result<(), 
     Ok(())
 }
 
-/// Each item lands with `weight` in `claims` odds; `below(n)` is uniform in `0..n`.
+/// Each item lands with `weight` in `claims` odds.
+///
+/// `below(n)` is uniform in `0..n`.
 pub fn roll_reliquary_items(
     drops: &LeyLineReliquaryDropRow,
     mut below: impl FnMut(u32) -> u32,
@@ -652,7 +666,9 @@ pub(crate) fn notify_reliquaries_after_info(
     }
 }
 
-/// Every `LeyLineReliquary` row, the set 7624 accepts; the 7.2 client sorts the list itself.
+/// Every `LeyLineReliquary` row, the set 7624 accepts.
+///
+/// The 7.2 client sorts the list itself.
 fn send_available_reliquaries(world: &mut World, player: Entity) {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     let notify = LeyLineChallengeAvailableReliquaryNotify {
@@ -662,7 +678,9 @@ fn send_available_reliquaries(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// The current season's list from the pack; empty without one, as this server pools no clears.
+/// The current season's list from the pack.
+///
+/// Empty without one, as this server pools no clears.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     let popular = current_season(world).map(|schedule| season_popular(tables, schedule));

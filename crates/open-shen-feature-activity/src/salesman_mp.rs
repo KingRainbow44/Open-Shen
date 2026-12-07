@@ -163,7 +163,9 @@ fn opening_by_schedule(
     }
 }
 
-/// The world's owner when the player is a guest; `FAIL` when the owner is not in the world.
+/// The world's owner when the player is a guest.
+///
+/// `FAIL` when the owner is not in the world.
 fn guest_of(world: &World, player: Entity) -> Result<Option<Entity>, Retcode> {
     let owner_uid = world.resource::<WorldOwner>().uid;
     if world

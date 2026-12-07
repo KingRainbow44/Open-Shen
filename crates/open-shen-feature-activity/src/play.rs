@@ -34,7 +34,9 @@ pub enum PlayOutcome {
     Abort,
 }
 
-/// Starts a world-side gallery for a kind; the seam executes it.
+/// Starts a world-side gallery for a kind.
+///
+/// The seam executes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartGallery {
     pub uid: Uid,

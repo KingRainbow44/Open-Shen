@@ -24,10 +24,14 @@ use crate::op::{is_open, same_day};
 use crate::proto::{SignInRecordBin, SignInsCompBin};
 use crate::{ActivityRules, bonus, send_to};
 
-/// The op activity type of a sign-in; 2 is a bonus activity.
+/// The op activity type of a sign-in.
+///
+/// 2 is a bonus activity.
 const SIGN_IN_TAG: u32 = 1;
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank.
+///
+/// A test pins it to its table.
 pub(crate) const RANK_SIGN_IN: LoginRank = LoginRank(2700);
 
 /// A new one has signed no day.
@@ -104,7 +108,9 @@ fn check_can_open_and_notify(world: &mut World, player: Entity) {
     }
 }
 
-/// Checks the schedule refresh (timer, claim); bonuses only with their windows on.
+/// Checks the schedule refresh (timer, claim).
+///
+/// Bonuses only with their windows on.
 pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
     let rules = world.get_resource::<ActivityRules>().copied();
     let windows = rules.unwrap_or_default().bonus_activity_windows;
@@ -416,7 +422,9 @@ fn day_row(tables: &OpActivityTables, config_id: u32, day: u32) -> Option<&SignI
     days.iter().find(|row| row.day_count == day)
 }
 
-/// The open cond for the player level; no params or a 3.4 type 7.2 lacks fails.
+/// The open cond for the player level.
+///
+/// No params or a 3.4 type 7.2 lacks fails.
 fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
     let Some(row) = tables.sign_in_conds.get(config_id) else {
         return false;

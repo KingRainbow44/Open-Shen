@@ -124,7 +124,9 @@ pub(crate) const BANNER_SECOND_GROUP: &str = "ActivityAbility_Test_Second";
 pub(crate) const ZERO_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
 pub(crate) const SUMMER: u32 = 2014;
-/// A `MISTTRIAL` with nothing else; schedule 1's level row is `MIST_TRIAL_LEVEL`.
+/// A `MISTTRIAL` with nothing else.
+///
+/// Schedule 1's level row is `MIST_TRIAL_LEVEL`.
 pub(crate) const MIST_TRIAL: u32 = 5022;
 /// Schedule 1's mist trial dungeon.
 pub(crate) const MIST_TRIAL_DUNGEON: DungeonId = DungeonId(7100);
@@ -180,7 +182,9 @@ pub(crate) const NURSERY_LEVEL: u32 = 11_601_101;
 pub(crate) const NURSERY_LEVEL_KEY: &str = "Permanent_SumeruNurseryPlay_LevelCount";
 pub(crate) const NURSERY_FARM: u32 = 11_601_102;
 pub(crate) const NURSERY_FARM_KEY: &str = "Permanent_SumeruNurseryPlay_FarmCount";
-/// A permanent id whose number names no series; its row puts it in 11601.
+/// A permanent id whose number names no series.
+///
+/// Its row puts it in 11601.
 pub(crate) const NURSERY_ODD: u32 = 10_201_041;
 pub(crate) const NURSERY_SERIES: u32 = 11601;
 /// A permanent series no exhibition row names.
@@ -189,7 +193,9 @@ pub(crate) const EMPTY_SERIES: u32 = 11602;
 pub(crate) const SUMMER_GUIDE: u32 = 11_401_108;
 /// `SUMMER`'s series without `refreshEachTime`.
 pub(crate) const SUMMER_BOAT_GUIDE: u32 = 11_405_108;
-/// Names `NURSERY_SHARED` and `SUMMER_SHARED`; tag 3 groups write it.
+/// Names `NURSERY_SHARED` and `SUMMER_SHARED`.
+///
+/// Tag 3 groups write it.
 pub(crate) const SHARED_KEY: &str = "is_hunter";
 pub(crate) const NURSERY_SHARED: u32 = 11_601_136;
 pub(crate) const SUMMER_SHARED: u32 = 11_401_136;
@@ -206,9 +212,13 @@ pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 pub(crate) const COND_WATCHER: u32 = 5_072_002;
 /// Before day 3.
 pub(crate) const COND_EARLY: u32 = 5_072_003;
-/// Day 1 onward; outside `SUMMER`'s cond group, only blossom refresh 17 pairs it with `SUMMER`.
+/// Day 1 onward.
+///
+/// Outside `SUMMER`'s cond group, only blossom refresh 17 pairs it with `SUMMER`.
 pub(crate) const COND_ISLAND: u32 = 2_014_041;
-/// `OTHER`'s: quest global var `VAR_KEY` equals 2; meeting loads `VAR_GROUP` and adds `VAR_TAG`.
+/// `OTHER`'s: quest global var `VAR_KEY` equals 2.
+///
+/// Meeting loads `VAR_GROUP` and adds `VAR_TAG`.
 pub(crate) const COND_VAR: u32 = 5_073_001;
 pub(crate) const VAR_KEY: u32 = 9;
 pub(crate) const VAR_GROUP: GroupId = GroupId(133_209_077);
@@ -233,7 +243,9 @@ pub(crate) const PUSH_TIP: u32 = 5_072_001;
 pub(crate) const OTHER_PUSH_TIP: u32 = 5_073_001;
 /// An `EXPEDITION` with three daily challenges, one per `CHALLENGE_GROUPS` entry.
 pub(crate) const EXPEDITION: u32 = 5017;
-/// Days 1 to 3; day 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+/// Days 1 to 3.
+///
+/// Day 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
 pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
     GroupId(133_209_058),
     GroupId(133_209_052),
@@ -242,9 +254,13 @@ pub(crate) const CHALLENGE_GROUPS: [GroupId; 3] = [
 
 /// Days the expedition's content stays open, as the 7.2 client's const has it.
 pub(crate) const EXPEDITION_DAYS: u64 = 7;
-/// Difficulty 1's two paths, `PYRO` their super element; one is drawn a day, never twice.
+/// Difficulty 1's two paths, `PYRO` their super element.
+///
+/// One is drawn a day, never twice.
 pub(crate) const EASY_PATHS: [u32; 2] = [1, 2];
-/// Difficulty 2's three paths, `ELECTRO` their super element; two are drawn a day.
+/// Difficulty 2's three paths, `ELECTRO` their super element.
+///
+/// Two are drawn a day.
 pub(crate) const HARD_PATHS: [u32; 3] = [11, 12, 13];
 /// The three map marks, one per path drawn a day.
 pub(crate) const EXPEDITION_MARKS: [u32; 3] = [1, 2, 3];
@@ -276,13 +292,17 @@ pub(crate) const LANTERN: u32 = 2010;
 pub(crate) const BLESSING: u32 = 5016;
 /// The Lantern Rite's salvage stage 1 land bundles, then stage 2's only one.
 pub(crate) const SALVAGE_LAND: [u32; 3] = [20_104_101, 20_104_102, 20_104_104];
-/// Stage 1's only sea bundle; stages 2 and 3 have none.
+/// Stage 1's only sea bundle.
+///
+/// Stages 2 and 3 have none.
 pub(crate) const SALVAGE_SEA: u32 = 20_104_201;
 /// Stage 1's carriage, stage 2's escort and stage 3's boss challenge bundles.
 pub(crate) const SALVAGE_CHALLENGES: [u32; 3] = [20_104_301, 20_104_401, 20_104_501];
 /// Stage 1 on quest global var `VAR_KEY` at 1, stage 2 from day 3 after stage 1, 3 from day 1.
 const SALVAGE_UNLOCK_CONDS: [u32; 3] = [2_010_402, 2_010_403, 2_010_404];
-/// 7.2's hide and seek activity; its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
+/// 7.2's hide and seek activity.
+///
+/// Its defaults are hunter 11, 3, 5 and prey 7, 9, 10.
 pub(crate) const HIDE_AND_SEEK: u32 = 5111;
 /// 7.2's coin collect: level 1 offers skills 3 and 1, level 2 none.
 pub(crate) const COIN_COLLECT: u32 = 5112;
@@ -291,7 +311,9 @@ pub(crate) const FLEUR_FAIR: u32 = 2003;
 pub(crate) const FLEUR_SECTION_WATCHER: u32 = 1_200_351;
 /// Section 2's, on the same kind.
 pub(crate) const FLEUR_LATE_SECTION_WATCHER: u32 = 1_200_355;
-/// The 7.2 `successRewardId`, 200 of token 119; a section caps them at 300 times its number.
+/// The 7.2 `successRewardId`, 200 of token 119.
+///
+/// A section caps them at 300 times its number.
 pub(crate) const FLEUR_FAIR_TOKENS: RewardId = RewardId(3_011_401);
 pub(crate) const GRAVEN: u32 = 2015;
 /// Camp levels 1, 2 (stage 1) and 3 (stage 2), each bundle on its own group.
@@ -313,7 +335,9 @@ pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
 pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
 /// A `VINTAGE`: presents 1 and 2 in stage 1 from day 1, present 3 in stage 2 from day 3.
 pub(crate) const VINTAGE: u32 = 2016;
-/// One group per present; present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
+/// One group per present.
+///
+/// Present 2's reward holds `NOT_MATERIAL`, so no grant check passes it.
 pub(crate) const PRESENT_GROUPS: [GroupId; 3] = [
     GroupId(133_002_168),
     GroupId(133_002_167),
@@ -346,7 +370,9 @@ pub(crate) const HUNTING_BUNDLES: [u32; 2] = [20_160_101, 20_160_106];
 pub(crate) const HUNTING_TRIGGER: u32 = 101;
 /// The boss hunting stage, from day 5.
 pub(crate) const HUNTING_BOSS_STAGE: u32 = 3;
-/// The first stage's score watcher, 500 points; its row lists one more watcher, unknown.
+/// The first stage's score watcher, 500 points.
+///
+/// Its row lists one more watcher, unknown.
 pub(crate) const HUNTING_SCORE_WATCHER: u32 = 12_016_006;
 /// The boss stage's watchers: a won boss, and three weak times over every boss run.
 pub(crate) const HUNTING_BOSS_WATCHER: u32 = 12_016_012;
@@ -355,7 +381,9 @@ pub(crate) const HUNTING_WEAK_WATCHER: u32 = 12_016_013;
 pub(crate) const BOOTH_GROUP: GroupId = GroupId(133_002_149);
 /// Schedule 1's booth furniture.
 pub(crate) const BOOTH_FURNITURE: [ItemId; 2] = [ItemId(374_702), ItemId(374_703)];
-/// The vintage market's bargain, paid by `MARKET_QUEST`; a loss pays `MARKET_FAIL_COIN`.
+/// The vintage market's bargain, paid by `MARKET_QUEST`.
+///
+/// A loss pays `MARKET_FAIL_COIN`.
 pub(crate) const MARKET_BARGAIN: u32 = 7;
 pub(crate) const MARKET_QUEST: MainQuestId = MainQuestId(70_518);
 pub(crate) const MARKET_QUEST_ITEM: ItemId = ItemId(120_049);
@@ -395,7 +423,9 @@ pub(crate) const EFFIGY_SCORE_WATCHER: u32 = 7_520_901;
 pub(crate) const SLAB_LOOP_SCORE_WATCHER: u32 = 7_550_501;
 /// The slab's loop total score watcher on schedule 2.
 pub(crate) const SLAB_OTHER_LOOP_SCORE_WATCHER: u32 = 7_550_502;
-/// Day 1, in `EFFIGY_DUNGEON`; picks `TIME_300`, `TIME_240`, `MONSTER_A` and `MONSTER_B`.
+/// Day 1, in `EFFIGY_DUNGEON`.
+///
+/// Picks `TIME_300`, `TIME_240`, `MONSTER_A` and `MONSTER_B`.
 pub(crate) const CHALLENGE: u32 = 1;
 /// Day 3.
 pub(crate) const LATE_CHALLENGE: u32 = 2;
@@ -409,7 +439,9 @@ pub(crate) const MONSTER_A: u32 = 58;
 pub(crate) const MONSTER_B: u32 = 59;
 /// `LATE_CHALLENGE`'s only.
 pub(crate) const OTHER_CHALLENGE_CONDITION: u32 = 60;
-/// A `LEVEL_CONFIG` pick scoring -100, as 7.2's id 7; no challenge lists it.
+/// A `LEVEL_CONFIG` pick scoring -100, as 7.2's id 7.
+///
+/// No challenge lists it.
 pub(crate) const LEVEL_EASED: u32 = 7;
 pub(crate) const POOL_A: u32 = 15_007;
 pub(crate) const POOL_B: u32 = 15_008;
@@ -462,7 +494,9 @@ pub(crate) const V2_ROOM_GALLERY: u32 = 29_015;
 /// `EFFIGY_V2`'s finish room watchers on `V2_ROOM_GALLERY`, from difficulty 0 and from `HARD`.
 pub(crate) const V2_ROOM_WATCHER: u32 = 1_510_701;
 pub(crate) const V2_HARD_ROOM_WATCHER: u32 = 1_510_705;
-/// Day 1, primer in `LOOP_DUNGEON`; picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
+/// Day 1, primer in `LOOP_DUNGEON`.
+///
+/// Picks `SLAB_LIMIT`, `SLAB_CONFIG_A` and `SLAB_CONFIG_B`.
 pub(crate) const LOOP_INDEX: u32 = 5;
 /// Day 3.
 pub(crate) const LATE_LOOP_INDEX: u32 = 6;
@@ -489,7 +523,9 @@ pub(crate) const SLAB_LIMIT: u32 = 1;
 /// Exclusive with `SLAB_CONFIG_B`.
 pub(crate) const SLAB_CONFIG_A: u32 = 11;
 pub(crate) const SLAB_CONFIG_B: u32 = 12;
-/// A `CONFIG` pick scoring -100; no loop dungeon lists it.
+/// A `CONFIG` pick scoring -100.
+///
+/// No loop dungeon lists it.
 pub(crate) const SLAB_EASED: u32 = 13;
 pub(crate) const AMUSEMENT: u32 = 5099;
 /// Day 1, its first level on gallery 28009 of scene 51008.
@@ -528,7 +564,9 @@ pub(crate) const SPRAY_STAGE: u32 = 1;
 /// Day 3.
 pub(crate) const SPRAY_LATE_STAGE: u32 = 2;
 pub(crate) const SPRAY_DUNGEON: DungeonId = DungeonId(9102);
-/// The first lends `MIST_TRIAL_TRIALS` with buffs 1 and 2; the second's buff 9 has no row.
+/// The first lends `MIST_TRIAL_TRIALS` with buffs 1 and 2.
+///
+/// The second's buff 9 has no row.
 pub(crate) const SPRAY_LEVELS: [u32; 3] = [107, 108, 109];
 pub(crate) const SPRAY_GALLERY: u32 = 46007;
 pub(crate) const SPRAY_DIFFICULTY: u32 = 2;
@@ -536,7 +574,9 @@ pub(crate) const SPRAY_DUNGEON_LEVEL: u32 = 69;
 pub(crate) const SPRAY_GROUPS: [&str; 2] = ["InstableSpray_ElecUp", "InstableSpray_FireUp"];
 /// `SPRAY_STAGE` at 1000.
 pub(crate) const SPRAY_WATCHER: u32 = 1_512_901;
-/// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
+/// A `BOUNCE_CONJURING` listing no watcher of its own.
+///
+/// Its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
 /// Chapter 1's, open from day 1.
 pub(crate) const BOUNCE_GALLERY: u32 = 7006;
@@ -578,10 +618,14 @@ pub(crate) const INFINITE_LAST_WATCHER: u32 = 15_148_181;
 pub(crate) const PUZZLE_STAGE_WATCHER: u32 = 1_515_201;
 pub(crate) const PUZZLE_LAST_WATCHER: u32 = 15_152_071;
 pub(crate) const LEY_LINE: u32 = 5269;
-/// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
+/// Its window holds `NOW`.
+///
+/// Levels for difficulties 1, 4 and 6 only, 4 opening at 3.
 pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
 pub(crate) const LEY_LINE_DUNGEON: DungeonId = DungeonId(20_000);
-/// Difficulty 1's own dungeon; difficulty 6 names none.
+/// Difficulty 1's own dungeon.
+///
+/// Difficulty 6 names none.
 pub(crate) const LEY_LINE_DIFFICULTY_DUNGEON: DungeonId = DungeonId(20_003);
 /// The artifact claim's player level.
 pub(crate) const LEY_LINE_CLAIM_LEVEL: u32 = 45;
@@ -633,7 +677,9 @@ pub(crate) const ARENA_INDEXES: [u32; 2] = [111, 112];
 pub(crate) const ARENA_OTHER_SCHEDULE_INDEX: u32 = 113;
 /// An `IRODORI`, with flower themes 1 to 4 and `poetry_themes`.
 pub(crate) const IRODORI: u32 = 2012;
-/// Poetry theme 1's parent quest; theme 2's is the next one.
+/// Poetry theme 1's parent quest.
+///
+/// Theme 2's is the next one.
 pub(crate) const POETRY_MAIN: MainQuestId = MainQuestId(72_691);
 /// The Irodori's finish flower theme watcher on theme 3, two steps long.
 pub(crate) const IRODORI_THEME_WATCHER: u32 = 12_012_303;
@@ -658,7 +704,9 @@ pub(crate) const MASTER_TRY_WATCHER: u32 = 12_012_202;
 pub(crate) const CHESS_SCORE_WATCHER: u32 = 12_012_218;
 /// Level 1's hard map reaching 100.
 pub(crate) const CHESS_HARD_SCORE_WATCHER: u32 = 12_012_220;
-/// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
+/// Flower theme 1's shelf.
+///
+/// Theme `n`'s is `n` past the one before it.
 pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
 /// A `TRIAL_AVATAR`; schedule 1 lists `TRIAL_INDEXES` paying `FIVE_GEMS` and `WATCHER_REWARD`.
@@ -704,9 +752,13 @@ pub(crate) const TRIAL_OTHER_INDEX: u32 = 3;
 pub(crate) const TRIAL_OTHER_DUNGEON: DungeonId = DungeonId(6145);
 /// Index 1's lent team: its row lists `MIST_TRIAL_TRIALS`, and its `trialAvatarId` 1002 leads.
 pub(crate) const TRIAL_TEAM: [u32; 2] = [1002, 1001];
-/// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held; camp 3 has none.
+/// Camp 1's `taskId`, counted once fungus 1, 5, 9 and 11 are all held.
+///
+/// Camp 3 has none.
 pub(crate) const FUNGUS_CAMP_TASK: u32 = 4_008_106;
-/// Cultivate row 1's `taskId`, of fungus 1; the other rows have none.
+/// Cultivate row 1's `taskId`, of fungus 1.
+///
+/// The other rows have none.
 pub(crate) const FUNGUS_CULTIVATE_TASK: u32 = 4_008_120;
 /// The fungus fighter's capture watcher on fungus 1, two steps long.
 pub(crate) const FUNGUS_CAPTURE_WATCHER: u32 = 1_201_701;
@@ -722,7 +774,9 @@ pub(crate) const TREASURE_SPOT_GROUP: GroupId = GroupId(133_220_219);
 pub(crate) const TREASURE_SPOT_TOKENS: u32 = 20;
 pub(crate) const TREASURE_BONUS_GROUP: GroupId = GroupId(133_220_387);
 pub(crate) const TREASURE_SOLUTION: [u32; 3] = [1, 0, 1];
-/// Region 2's one spot; region 2 unlocks on day 2.
+/// Region 2's one spot.
+///
+/// Region 2 unlocks on day 2.
 pub(crate) const TREASURE_NEXT_GROUP: GroupId = GroupId(133_220_220);
 pub(crate) const TREASURE_WORKTOP: GadgetId = GadgetId(70_220_042);
 pub(crate) const TREASURE_BONUS_INDEX: u32 = 233;
@@ -767,7 +821,9 @@ pub(crate) const HILICHURL_ASSIGNMENT_QUESTS: [u32; 4] = [70_006, 70_020, 70_017
 pub(crate) const HILICHURL_DAY_WATCHER: u32 = 1_502_402;
 /// The find hilichurl's finish level watcher on any day (param 0), three steps long.
 pub(crate) const HILICHURL_ANY_WATCHER: u32 = 1_502_400;
-/// Fungus 1, camp 1, open on day 1; locked in both plot dungeons.
+/// Fungus 1, camp 1, open on day 1.
+///
+/// Locked in both plot dungeons.
 pub(crate) const FUNGUS_ONE_MONSTER: MonsterId = MonsterId(26_090_191);
 /// Fungus 2, camp 3, open on day 2.
 pub(crate) const FUNGUS_TWO_MONSTER: MonsterId = MonsterId(26_090_291);
@@ -1067,7 +1123,9 @@ fn day(config_id: u32, day_count: u32, item: u32) -> SignInDayRow {
     }
 }
 
-/// 1001 needs level 10, 1002 level 40; 1003 has a 3.4 type 7.2 never uses, 1004 no params.
+/// 1001 needs level 10, 1002 level 40.
+///
+/// 1003 has a 3.4 type 7.2 never uses, 1004 no params.
 pub(crate) fn op_tables(
     sign_ins: Vec<SignInScheduleRow>,
     ops: Vec<ActivityScheduleRow>,
@@ -2089,7 +2147,9 @@ fn ability_groups() -> Vec<ActivityAbilityGroupRow> {
     ]
 }
 
-/// Hard map 5 opens at score 100, level 2 a day late; maps pool cards 7-9 (2, 3, 1) up to 5.
+/// Hard map 5 opens at score 100, level 2 a day late.
+///
+/// Maps pool cards 7-9 (2, 3, 1) up to 5.
 fn irodori_chess_tables() -> IrodoriChessTables {
     let map = |map_id, dungeon_id: DungeonId| IrodoriChessMapRow {
         map_id,
@@ -2126,7 +2186,9 @@ fn irodori_chess_tables() -> IrodoriChessTables {
     }
 }
 
-/// Group 1 takes two slots; groups 2 to 4 are stripped.
+/// Group 1 takes two slots.
+///
+/// Groups 2 to 4 are stripped.
 fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
     let slot = |slot_identifier: &str, config_id| IrodoriFlowerSlot {
         slot_identifier: slot_identifier.to_owned(),
@@ -2180,7 +2242,9 @@ fn expedition_paths() -> Vec<ExpeditionPathRow> {
     easy.into_iter().chain(hard).collect()
 }
 
-/// Easy: 12 hours, coef 0.3, one a day; hard: 10 hours, coef 0.5, two a day; both 2 to 3 avatars.
+/// Easy: 12 hours, coef 0.3, one a day.
+///
+/// Hard: 10 hours, coef 0.5, two a day; both 2 to 3 avatars.
 fn expedition_difficulties() -> Vec<ExpeditionDifficultyRow> {
     let difficulty = |id, need_hours, coef, refresh_count| ExpeditionDifficultyRow {
         id,
@@ -2306,7 +2370,9 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
     ]
 }
 
-/// Theme 4 unlocks on day 9, the rest on day 1; theme 5 has no group row.
+/// Theme 4 unlocks on day 9, the rest on day 1.
+///
+/// Theme 5 has no group row.
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     let theme = |theme_id| IrodoriFlowerThemeRow {
         theme_id,
@@ -2482,7 +2548,9 @@ fn delivery_tables() -> DeliveryTables {
     }
 }
 
-/// Stage 1: two land bundles, a sea one and a carriage; 2: a land one and an escort; 3: a boss.
+/// Stage 1: two land bundles, a sea one and a carriage.
+///
+/// 2: a land one and an escort; 3: a boss.
 fn salvage_tables() -> SalvageTables {
     let [first_land, second_land, late_land] = SALVAGE_LAND;
     let stage = |stage_id: u32, land: &[u32], sea: &[u32]| SalvageStageRow {
@@ -3108,7 +3176,9 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
     }
 }
 
-/// Schedule 1's overall row; levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
+/// Schedule 1's overall row.
+///
+/// Levels 9 and 1 on scene 51008, level 2 elsewhere; 1 lends nothing.
 fn char_amusement_tables() -> CharAmusementTables {
     let level = |level_id, gallery_id, trials: &[u32]| CharAmusementLevelRow {
         level_id,
@@ -3184,7 +3254,9 @@ fn chess_tables() -> ChessTables {
     }
 }
 
-/// Dungeon 5311 on 51008 among a fight dungeon on the same scene; gallery 1001 on scene 3.
+/// Dungeon 5311 on 51008 among a fight dungeon on the same scene.
+///
+/// Gallery 1001 on scene 3.
 fn dungeon_tables() -> DungeonTables {
     let gallery = |id, scene_id| GalleryRow {
         id,
@@ -4214,7 +4286,9 @@ impl Harness {
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
-    /// A fresh world with no calendar; the player restored from `envelope`, level 30, logged in.
+    /// A fresh world with no calendar.
+    ///
+    /// The player restored from `envelope`, level 30, logged in.
     pub(crate) fn restored(envelope: &SaveEnvelope) -> Self {
         Self::restored_in(envelope, test_pack())
     }
@@ -4286,7 +4360,9 @@ impl Harness {
         self.settle();
     }
 
-    /// Keep in sync with `build`'s rank 2300 hooks; the whole burst adds other crates' packets.
+    /// Keep in sync with `build`'s rank 2300 hooks.
+    ///
+    /// The whole burst adds other crates' packets.
     pub(crate) fn burst(&mut self) -> Vec<Packet> {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
@@ -4385,7 +4461,9 @@ impl Harness {
         self.settle();
     }
 
-    /// The reply an `on_notify` handler placed for `ctx`; the rest stays in the outbox, in order.
+    /// The reply an `on_notify` handler placed for `ctx`.
+    ///
+    /// The rest stays in the outbox, in order.
     fn take_response(&mut self, ctx: &HandlerCtx) -> Packet {
         let mut outbox = self.world.resource_mut::<Outbox>();
         let mut response = None;

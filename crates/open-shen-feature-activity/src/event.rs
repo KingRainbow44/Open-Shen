@@ -65,7 +65,9 @@ pub struct IrodoriPoetryFilled {
     pub theme_id: u32,
 }
 
-/// An accumulable exhibition write landed; `accumulable` is the value after it.
+/// An accumulable exhibition write landed.
+///
+/// `accumulable` is the value after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExhibitionAccumulated {
     pub uid: Uid,

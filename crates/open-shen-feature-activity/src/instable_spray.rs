@@ -75,7 +75,9 @@ impl InstableSprayRun {
     }
 }
 
-/// The buff info, in scene ms; 0 until a roll sets it.
+/// The buff info, in scene ms.
+///
+/// 0 until a roll sets it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffTime {
     pub buff_id: u32,
@@ -157,7 +159,9 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     open_due_stages(world, player, activity);
 }
 
-/// The login recall; a record saved before its stages gets them.
+/// The login recall.
+///
+/// A record saved before its stages gets them.
 fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let recalled = mirror::remove_kind(world, player, SnapshotKind::INSTABLE_SPRAY);
     if recalled > 0 {
@@ -197,7 +201,9 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// The stages due by their exec day or `openDay`; true when one opened.
+/// The stages due by their exec day or `openDay`.
+///
+/// True when one opened.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return false;
@@ -229,7 +235,9 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     opened
 }
 
-/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`; without one its `openDay`.
+/// The day an `OPEN_INSTABLE_SPRAY_STAGE` exec opens `stage`.
+///
+/// Without one its `openDay`.
 fn open_day(execs: &[ActivityDayExec], stage: &InstableSprayStageRow) -> u32 {
     let opens_stage = |exec: &&ActivityDayExec| {
         let param = exec.param.first().map(|param| param.trim().parse());

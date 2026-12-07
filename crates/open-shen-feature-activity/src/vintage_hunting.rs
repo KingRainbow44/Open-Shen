@@ -53,7 +53,9 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     send_info(world, player, activity);
 }
 
-/// The activity checks of starting a hunting gallery; the scene ones are the caller's.
+/// The activity checks of starting a hunting gallery.
+///
+/// The scene ones are the caller's.
 pub fn start_hunting(
     world: &World,
     player: Entity,

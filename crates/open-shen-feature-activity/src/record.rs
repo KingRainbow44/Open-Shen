@@ -111,7 +111,9 @@ impl ActivityRecord {
     }
 }
 
-/// A kind's `detail` bytes as `M`; unreadable bytes read as a fresh `M`.
+/// A kind's `detail` bytes as `M`.
+///
+/// Unreadable bytes read as a fresh `M`.
 pub(crate) fn read_detail<M: Message>(
     world: &World,
     player: Entity,

@@ -20,13 +20,17 @@ use crate::info::secs;
 use crate::proto::{OpActivitiesCompBin, OpActivityRecordBin};
 use crate::{send_to, sign_in};
 
-/// The game's burst rank; a test pins it to its table.
+/// The game's burst rank.
+///
+/// A test pins it to its table.
 pub(crate) const RANK_OP_ACTIVITY: LoginRank = LoginRank(4900);
 
 /// The refresh and op activity timers, both started at 60 s.
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
-/// The 3.4 `LIMIT_CONST_VALUE_DAY_BONUS_COUNT`; the pack has no `ItemLimitConstValueData`.
+/// The 3.4 `LIMIT_CONST_VALUE_DAY_BONUS_COUNT`.
+///
+/// The pack has no `ItemLimitConstValueData`.
 const DAY_BONUS_COUNT: u32 = 3;
 
 /// The count is spent today, reset on the first check of a day.
@@ -380,7 +384,9 @@ pub(crate) fn is_open(begin: UnixMillis, end: UnixMillis, now: UnixMillis) -> bo
     begin <= now && now < end
 }
 
-/// No reset crossed from `last` to `now`; a clock moved back counts as the same day.
+/// No reset crossed from `last` to `now`.
+///
+/// A clock moved back counts as the same day.
 pub(crate) fn same_day(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> bool {
     boundaries_crossed(last, now, rules) == 0
 }

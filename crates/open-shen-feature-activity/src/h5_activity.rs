@@ -26,7 +26,9 @@ use crate::op::{is_open, same_day};
 use crate::proto::{H5ActivitiesCompBin, H5ActivityBin};
 use crate::send_to;
 
-/// The H5 activity component is the 55th built; a test pins it to the game's table.
+/// The H5 activity component is the 55th built.
+///
+/// A test pins it to the game's table.
 pub(crate) const RANK_H5_ACTIVITY: LoginRank = LoginRank(5500);
 
 /// No timer is armed for a change a day or more away.
@@ -53,7 +55,9 @@ pub(crate) struct H5Activities(pub BTreeMap<u32, H5Activity>);
 #[derive(Component)]
 struct RefreshTimer(TimerId);
 
-/// The refresh `daily` ran while this login spawned; the burst sends the ids for it.
+/// The refresh `daily` ran while this login spawned.
+///
+/// The burst sends the ids for it.
 #[derive(Component)]
 struct LoginRefreshQueued;
 

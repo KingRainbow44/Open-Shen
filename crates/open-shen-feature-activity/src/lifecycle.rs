@@ -188,7 +188,9 @@ fn hold_finished(world: &mut World, player: Entity, refreshed: &Refreshed) {
     }
 }
 
-/// An operator may edit the window of a live schedule; the record follows it.
+/// An operator may edit the window of a live schedule.
+///
+/// The record follows it.
 fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
@@ -198,7 +200,9 @@ fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
     }
 }
 
-/// Every player of the world, after a calendar change; `first` runs the login hooks held back.
+/// Every player of the world, after a calendar change.
+///
+/// `first` runs the login hooks held back.
 pub fn refresh_all(world: &mut World, first: bool) {
     let now = world.resource::<WallClock>().now();
     let players: Vec<Entity> = world
@@ -217,7 +221,9 @@ pub fn refresh_all(world: &mut World, first: bool) {
     }
 }
 
-/// An entry's open conds hold for the player; an item the base cannot read is false.
+/// An entry's open conds hold for the player.
+///
+/// An item the base cannot read is false.
 fn open_conds_hold(world: &World, player: Entity, entry: &ActivityEntry) -> bool {
     let record = ActivityRecord::new(entry.schedule_id, entry.begin, entry.end);
     with_ctx(world, player, entry.activity_id, &record, |ctx| {
@@ -300,7 +306,9 @@ pub(crate) fn settle_activity(
     }
 }
 
-/// Drops an earlier schedule's record; an open one settles.
+/// Drops an earlier schedule's record.
+///
+/// An open one settles.
 fn drop_record(
     world: &mut World,
     player: Entity,
@@ -401,7 +409,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// On the player while its login hook runs; `send_to` drops what is sent meanwhile.
+/// On the player while its login hook runs.
+///
+/// `send_to` drops what is sent meanwhile.
 #[derive(Component, Debug)]
 pub(crate) struct LoggingIn;
 
@@ -409,7 +419,9 @@ pub(crate) struct LoggingIn;
 #[derive(Component, Debug)]
 pub(crate) struct BannersAtBurst;
 
-/// A world's calendar lands after its first login; `refresh_all` runs the hooks then.
+/// A world's calendar lands after its first login.
+///
+/// `refresh_all` runs the hooks then.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if world.resource::<ActivityCalendar>().revision().is_none() {
         world.entity_mut(player).insert(BannersAtBurst);
@@ -547,7 +559,9 @@ pub fn on_general_reward_taken(
     recheck(world, uid);
 }
 
-/// Marks the player; a login's rollback round raises hundreds, and every recheck reads the same.
+/// Marks the player.
+///
+/// A login's rollback round raises hundreds, and every recheck reads the same.
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         world.entity_mut(player).insert(QuestRecheck);

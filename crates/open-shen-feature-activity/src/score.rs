@@ -38,7 +38,9 @@ pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount
     added
 }
 
-/// The limit row's value; an unknown row changes nothing.
+/// The limit row's value.
+///
+/// An unknown row changes nothing.
 pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(limit) = data.activity().score_limits.get(row) else {
@@ -124,7 +126,9 @@ pub(crate) fn take_score_reward(
     grant(world, player, activity, &[reward_id])
 }
 
-/// Every claimable row, id order, one bag check; answers their ids. No score rows `FAIL`.
+/// Every claimable row, id order, one bag check.
+///
+/// Answers their ids. No score rows `FAIL`.
 pub fn take_all_score_rewards(
     world: &mut World,
     player: Entity,

@@ -113,7 +113,9 @@ pub fn bonus_solution(
     Some(row.solution.clone())
 }
 
-/// `None` for a group the start gave no tokens; the misc drop is rolled on each call.
+/// `None` for a group the start gave no tokens.
+///
+/// The misc drop is rolled on each call.
 pub fn spot_reward(
     world: &mut World,
     player: Entity,
@@ -225,7 +227,9 @@ pub fn detect(
     })
 }
 
-/// The bonus branch of the challenge finish event; the mp branch has no 7.2 group.
+/// The bonus branch of the challenge finish event.
+///
+/// The mp branch has no 7.2 group.
 pub fn on_challenge_finished(
     world: &mut World,
     player: Entity,
@@ -521,7 +525,9 @@ fn take_tokens(region: &mut TreasureMapRegionBin, token_num: u32, count: u32) ->
     added
 }
 
-/// The gate of unlocking bonus regions; the region-done count includes the active region.
+/// The gate of unlocking bonus regions.
+///
+/// The region-done count includes the active region.
 fn bonus_unlockable(
     row: &TreasureMapBonusRegionRow,
     detail: &TreasureMapDetailBin,
@@ -537,7 +543,9 @@ fn bonus_unlockable(
     index.is_some_and(|index| detail.active_region_index as usize >= index)
 }
 
-/// Whether an unlock resends the detail; the bonus challenge notify has none.
+/// Whether an unlock resends the detail.
+///
+/// The bonus challenge notify has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notify {
     Send,
@@ -638,7 +646,9 @@ fn unlock_bonuses(world: &mut World, player: Entity, activity: ActivityId, notif
     }
 }
 
-/// A bonus group's reward take opens its challenge; it pays no tokens.
+/// A bonus group's reward take opens its challenge.
+///
+/// It pays no tokens.
 fn open_bonus(
     world: &mut World,
     player: Entity,
@@ -915,7 +925,9 @@ fn bonus_info(
     }
 }
 
-/// The schedule's `PLAYER_LEVEL_GREATER` is not read; the entry's open conds stand in.
+/// The schedule's `PLAYER_LEVEL_GREATER` is not read.
+///
+/// The entry's open conds stand in.
 fn min_open_level(world: &World, player: Entity, activity: ActivityId) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -971,7 +983,9 @@ pub(crate) fn draw_spot_tokens(
     tokens
 }
 
-/// One distinct solution per bonus spot, by bonus id; spots past the solutions get none.
+/// One distinct solution per bonus spot, by bonus id.
+///
+/// Spots past the solutions get none.
 pub(crate) fn draw_bonus_solutions(
     tables: &TreasureMapTables,
     below: &mut dyn FnMut(u32) -> u32,

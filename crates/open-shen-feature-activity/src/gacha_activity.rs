@@ -169,7 +169,9 @@ pub fn update_target(
     }
 }
 
-/// Calculates the weight and product; `GachaActivityCreateRobotReq` (no 7.2 command id).
+/// Calculates the weight and product.
+///
+/// `GachaActivityCreateRobotReq` (no 7.2 command id).
 pub fn create_robot(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let data = world.resource::<GameData>().0.clone();
@@ -289,7 +291,9 @@ pub(crate) fn on_take_reward(
     }
 }
 
-/// Resets a stage; `GachaActivityResetReq` (no 7.2 command id).
+/// Resets a stage.
+///
+/// `GachaActivityResetReq` (no 7.2 command id).
 pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let (activity, mut detail) = opening(world, player)?;
     let tables = tables(world);
@@ -313,7 +317,9 @@ pub fn reset_stage(world: &mut World, player: Entity, stage_id: u32) -> Result<(
     Ok(())
 }
 
-/// Changes the item stage; `GachaActivityNextStageReq` (no 7.2 command id).
+/// Changes the item stage.
+///
+/// `GachaActivityNextStageReq` (no 7.2 command id).
 pub fn next_stage(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     change_stage(world, player, Made::Nothing)?;
     let (_, detail) = opening(world, player)?;

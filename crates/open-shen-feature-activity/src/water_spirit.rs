@@ -93,7 +93,9 @@ fn scene_play(detail: &mut WaterSpiritDetailBin) -> &mut u32 {
     &mut detail.scene_play_id
 }
 
-/// Records `play_id` in the slot; the play held before, unless the same.
+/// Records `play_id` in the slot.
+///
+/// The play held before, unless the same.
 fn hold(
     world: &mut World,
     player: Entity,

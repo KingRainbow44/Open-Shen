@@ -169,7 +169,9 @@ fn seeded(level_id: u32, row: Option<&CoinCollectLevelRow>) -> CoinCollectLevelB
     }
 }
 
-/// Every level row with its open state and choice; the bests are not kept.
+/// Every level row with its open state and choice.
+///
+/// The bests are not kept.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<CoinCollectDetailBin>(world, player, activity)?;
     let data = world.resource::<GameData>().0.clone();

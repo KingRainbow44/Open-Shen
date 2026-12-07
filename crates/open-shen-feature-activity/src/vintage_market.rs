@@ -131,7 +131,9 @@ pub(crate) fn check_coins(
     Ok(())
 }
 
-/// Adds the coins; a grant nobody checked drops what `check_coins` refuses.
+/// Adds the coins.
+///
+/// A grant nobody checked drops what `check_coins` refuses.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;

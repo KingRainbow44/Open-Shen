@@ -26,7 +26,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::TrialAvatar)
 };
 
-/// The checks of entering a trial avatar activity dungeon; `owner` is the world's.
+/// The checks of entering a trial avatar activity dungeon.
+///
+/// `owner` is the world's.
 pub fn start_trial_avatar(
     world: &World,
     player: Entity,
@@ -89,7 +91,9 @@ pub fn first_pass(
     Some(notify)
 }
 
-/// The request's activity is found by id alone; a schedule of another type has no rewards.
+/// The request's activity is found by id alone.
+///
+/// A schedule of another type has no rewards.
 fn is_trial_avatar_activity(data: &ResourcePack, activity: ActivityId) -> bool {
     let row = data.activity().activities.get(activity.0);
     row.is_some_and(|row| row.activity_type == TypeName::Known(NewActivityType::TrialAvatar))

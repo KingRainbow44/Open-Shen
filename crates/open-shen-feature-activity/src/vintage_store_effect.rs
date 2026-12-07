@@ -28,7 +28,9 @@ pub(crate) struct Income {
     pub factor: f32,
 }
 
-/// `envs` the open env events; an attr param of 0 or past the list fails the settle.
+/// `envs` the open env events.
+///
+/// An attr param of 0 or past the list fails the settle.
 pub(crate) fn on_attrs(
     effects: &[&VintageMarketEffect],
     envs: &BTreeMap<u32, u32>,
@@ -88,7 +90,9 @@ pub(crate) fn on_aims(
     Ok(())
 }
 
-/// `finished` the attr indexes at their aim; `roll(percent)` is the probability test.
+/// `finished` the attr indexes at their aim.
+///
+/// `roll(percent)` is the probability test.
 pub(crate) fn on_return_coin_b(
     effects: &[&VintageMarketEffect],
     finished: &[usize],

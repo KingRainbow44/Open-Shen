@@ -162,7 +162,9 @@ fn next_change(
     edges.chain(dailies).filter(|&at| at > now).min()
 }
 
-/// The next local reading of `second` past midnight; a DST fold's second pass counts.
+/// The next local reading of `second` past midnight.
+///
+/// A DST fold's second pass counts.
 fn next_daily(now: UnixMillis, second: u32, zone: TimeZone) -> UnixMillis {
     let start_ms = i64::from(second) * 1000;
     let next = zone.day_start(daily_day(now, second, zone) + 1, start_ms);

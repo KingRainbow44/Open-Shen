@@ -102,7 +102,9 @@ impl Totals {
         totals
     }
 
-    /// The effect sums; a percent that would pass 99 is skipped.
+    /// The effect sums.
+    ///
+    /// A percent that would pass 99 is skipped.
     fn add(&mut self, effect: &RoguelikeEffect) {
         let number = effect.number().unwrap_or(0);
         match effect.effect_type {

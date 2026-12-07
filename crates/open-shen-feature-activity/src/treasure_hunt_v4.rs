@@ -47,7 +47,9 @@ fn region_groups(tables: &ActivityTables, day: u32) -> Vec<GroupId> {
     open.map(|region| region.chest_group_id).collect()
 }
 
-/// The twin's `onChestOpenEvent`: the active region's listed chests; all opened finish it.
+/// The twin's `onChestOpenEvent`: the active region's listed chests.
+///
+/// All opened finish it.
 pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId) {
     let opening = opening_of_type(world, player, NewActivityType::TreasureHuntV4);
     let Some((activity, schedule)) = opening else {

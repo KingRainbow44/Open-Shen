@@ -9,7 +9,9 @@ use tracing::debug;
 use crate::ActivityRules;
 use crate::delivery;
 
-/// The page delivery's take-order talks open; the delivery daily table lists those talks.
+/// The page delivery's take-order talks open.
+///
+/// The delivery daily table lists those talks.
 const DELIVERY_PAGE: &str = "ActivityFoodDeliveryDialog";
 
 /// UI contexts the 7.2 client's dispatcher has no case for, with the talks whose plot step waits.

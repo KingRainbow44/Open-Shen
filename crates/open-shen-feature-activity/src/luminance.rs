@@ -175,7 +175,9 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     register_stage_bundle(world, player, activity);
 }
 
-/// Each stage's bundle is registered by server-only execs; here from its `dayIndex`.
+/// Each stage's bundle is registered by server-only execs.
+///
+/// Here from its `dayIndex`.
 fn register_stage_bundle(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(detail) = read_detail::<LuminanceDetailBin>(world, player, activity) else {
         return;

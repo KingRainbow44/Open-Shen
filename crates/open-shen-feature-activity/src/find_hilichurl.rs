@@ -155,7 +155,9 @@ fn assignment_quests(tables: &ActivityTables, activity: ActivityId) -> Vec<MainQ
         .collect()
 }
 
-/// The two level conds; a cond with no param is false.
+/// The two level conds.
+///
+/// A cond with no param is false.
 fn cond(
     world: &World,
     player: Entity,

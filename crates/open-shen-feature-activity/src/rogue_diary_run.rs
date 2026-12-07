@@ -66,7 +66,9 @@ pub struct ChangeRogueDiaryBuffs {
 
 impl Intent for ChangeRogueDiaryBuffs {}
 
-/// The main world scene's monster pools by pool id, in config id order; the seam fills it.
+/// The main world scene's monster pools by pool id, in config id order.
+///
+/// The seam fills it.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct PoolMonsters(pub Arc<BTreeMap<u32, Vec<PoolMonster>>>);
 
@@ -149,7 +151,9 @@ pub(crate) fn send_repair_info(
     crate::send_to(world, player, notify);
 }
 
-/// Enters the dungeon from `scene_id`; its caller refuses co-op (1202) first.
+/// Enters the dungeon from `scene_id`.
+///
+/// Its caller refuses co-op (1202) first.
 pub fn enter_dungeon(
     world: &mut World,
     player: Entity,
@@ -1452,7 +1456,9 @@ fn raise_event(
     request(world, intent);
 }
 
-/// The group event's params; none where no room is found to read them from.
+/// The group event's params.
+///
+/// None where no room is found to read them from.
 fn event_params(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,
@@ -1616,12 +1622,16 @@ mod tests {
     const STAGE_WATCHER: u32 = 1_201_301;
     /// Reaching stage 1's round 1 on normal.
     const ROUND_WATCHER: u32 = 1_201_302;
-    /// The preview's world scene; its room scene is 20130.
+    /// The preview's world scene.
+    ///
+    /// Its room scene is 20130.
     const WORLD_SCENE: SceneId = SceneId(6);
     /// Room 33001's hard tide and challenge.
     const HARD_TIDE: i64 = 33101;
     const HARD_CHALLENGE: i64 = 111_198;
-    /// Room 33003's challenge; it has no hard tide.
+    /// Room 33003's challenge.
+    ///
+    /// It has no hard tide.
     const NO_HARD_TIDE_CHALLENGE: i64 = 111_203;
     /// A stage whose depot holds one SR and two R cards, so its draw is always cards 2, 7 and 9.
     const FIXED_DRAW_STAGE: u32 = 6;
@@ -1659,7 +1669,9 @@ mod tests {
         }
     }
 
-    /// Two rounds of two rooms; room 1 of each round is the hard-capable one.
+    /// Two rounds of two rooms.
+    ///
+    /// Room 1 of each round is the hard-capable one.
     fn pack() -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
@@ -1808,7 +1820,9 @@ mod tests {
         ]
     }
 
-    /// 21010501 and 21010502 share describe 7; 21010301 and 21020101 have none.
+    /// 21010501 and 21010502 share describe 7.
+    ///
+    /// 21010301 and 21020101 have none.
     fn monsters() -> Vec<MonsterRow> {
         let monster = |id, describe_id| MonsterRow {
             id: MonsterId(id),
@@ -1823,7 +1837,9 @@ mod tests {
         ]
     }
 
-    /// Room 33001's pool, in config id order; 21099999 has no monster row.
+    /// Room 33001's pool, in config id order.
+    ///
+    /// 21099999 has no monster row.
     fn pool_monsters() -> PoolMonsters {
         let monster = |id, level| PoolMonster { monster_id: MonsterId(id), level };
         let pool = vec![

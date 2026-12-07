@@ -150,7 +150,9 @@ pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_i
     opening_irodori(world, player).is_ok() && current == Some(&running)
 }
 
-/// The cutscene end flag; no info goes out.
+/// The cutscene end flag.
+///
+/// No info goes out.
 pub fn mark_master_cg_viewed(world: &mut World, player: Entity, level_id: u32) {
     let Ok(activity) = opening_irodori(world, player) else {
         return;

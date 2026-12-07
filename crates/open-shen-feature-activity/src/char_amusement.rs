@@ -22,7 +22,9 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::CharAmusement)
 };
 
-/// A multistage play end on a win; a loss only sends the notify 7.2 cannot carry.
+/// A multistage play end on a win.
+///
+/// A loss only sends the notify 7.2 cannot carry.
 pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_time_s: u32) {
     let opening = opening_of_type(world, player, NewActivityType::CharAmusement);
     let Some((activity, _)) = opening else {

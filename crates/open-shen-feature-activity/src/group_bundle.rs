@@ -57,7 +57,9 @@ pub struct ShowGroupBundleMark {
 
 impl Intent for ShowGroupBundleMark {}
 
-/// Activates or deactivates a group bundle; the seam runs the plays'.
+/// Activates or deactivates a group bundle.
+///
+/// The seam runs the plays'.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivateGroupBundle {
     pub uid: Uid,
@@ -175,7 +177,9 @@ mod tests {
     use crate::record::CondState;
     use crate::testing::*;
 
-    /// No row needs it; `register` asks only the reads.
+    /// No row needs it.
+    ///
+    /// `register` asks only the reads.
     const BUNDLE: u32 = 50_490_401;
 
     fn register_banner(harness: &mut Harness) {

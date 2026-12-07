@@ -43,7 +43,9 @@ pub(crate) enum GravenExec {
     CarveStage(u32),
 }
 
-/// A stage opens once; a camp stage or race level also registers its bundle.
+/// A stage opens once.
+///
+/// A camp stage or race level also registers its bundle.
 pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, exec: GravenExec) {
     let Some(mut saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
         return debug!("graven innocence {activity:?}: no record for {exec:?}");
@@ -102,7 +104,9 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     }
 }
 
-/// A photo stage is marked right after opening; this follows the cond's queued registers.
+/// A photo stage is marked right after opening.
+///
+/// This follows the cond's queued registers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MarkPhotoStage {
     uid: Uid,
@@ -226,7 +230,9 @@ fn update_photo_marks(
     }
 }
 
-/// Finishes a photo, big world only; `scene` is the player's current one, `None` if none.
+/// Finishes a photo, big world only.
+///
+/// `scene` is the player's current one, `None` if none.
 pub fn finish_photo(
     world: &mut World,
     player: Entity,

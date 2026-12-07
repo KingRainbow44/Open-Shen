@@ -69,7 +69,9 @@ pub(crate) struct AsterMidBattle {
     difficulty_id: u32,
 }
 
-/// The mid camps changed; the seam sends their positions to the owner's world.
+/// The mid camps changed.
+///
+/// The seam sends their positions to the owner's world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AsterMidCampsChanged {
     pub uid: Uid,
@@ -105,7 +107,9 @@ fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
     remove_phase_watchers(world, player);
 }
 
-/// The little phase takes its first stage; the phase's watchers last.
+/// The little phase takes its first stage.
+///
+/// The phase's watchers last.
 fn open_phase(
     world: &mut World,
     player: Entity,
@@ -383,7 +387,9 @@ fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     detail.is_some_and(|detail| detail.is_content_closed)
 }
 
-/// An unstarted stage starts or waits again; a little phase a catch-up opened takes its first.
+/// An unstarted stage starts or waits again.
+///
+/// A little phase a catch-up opened takes its first.
 fn start_little_stage_on_login(
     world: &mut World,
     player: Entity,
@@ -405,7 +411,9 @@ fn start_little_stage_on_login(
     }
 }
 
-/// A met cond's exec skipped before it was known; the login sends no notify for it.
+/// A met cond's exec skipped before it was known.
+///
+/// The login sends no notify for it.
 fn catch_up(detail: &mut AsterDetailBin, exec: AsterExec) -> bool {
     if detail.is_content_closed {
         return false;
@@ -638,7 +646,9 @@ pub fn take_special_reward(
     Ok(())
 }
 
-/// The credit and token add check; the token's check reads the credit too.
+/// The credit and token add check.
+///
+/// The token's check reads the credit too.
 pub(crate) fn check_currency(
     world: &World,
     player: Entity,
@@ -697,7 +707,9 @@ pub(crate) fn spend(world: &mut World, player: Entity, item: ItemId, count: u32)
     write_detail(world, player, activity, &detail);
 }
 
-/// Adds the credit and token; `AsterMiscInfoNotify` has no command id to send.
+/// Adds the credit and token.
+///
+/// `AsterMiscInfoNotify` has no command id to send.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -851,7 +863,9 @@ fn phase_begin(world: &World, player: Entity, activity: ActivityId, phase: u32) 
     begin_secs_by_open_day(open_day, record.begin, *world.resource::<DailyRules>())
 }
 
-/// The begin time of the stage's open day; 0 without its row.
+/// The begin time of the stage's open day.
+///
+/// 0 without its row.
 fn stage_begin(world: &World, player: Entity, activity: ActivityId, stage_id: u32) -> u32 {
     let record = world
         .get::<Activities>(player)
@@ -968,7 +982,9 @@ mod tests {
     const BATTLE_GROUP: u32 = 302_001_058;
     const OTHER_CAMP_GROUP: u32 = 302_001_021;
     const DIFFICULTY: u32 = 2;
-    /// Stage 1's watchers; `STAGE_TWO_WATCHER` is stage 2's, all three of the little phase.
+    /// Stage 1's watchers.
+    ///
+    /// `STAGE_TWO_WATCHER` is stage 2's, all three of the little phase.
     const STAGE_ONE_WATCHERS: [u32; 2] = [12_001_101, 12_001_102];
     const STAGE_TWO_WATCHER: u32 = 12_001_103;
     /// The mid phase's one watcher, which the special reward needs.

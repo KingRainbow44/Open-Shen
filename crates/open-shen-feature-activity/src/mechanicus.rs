@@ -5,10 +5,14 @@ use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_resources::{ActivityTables, WatcherTriggerType};
 use open_shen_types::DungeonId;
 
-/// A teach level below this is refused; the rule without a row.
+/// A teach level below this is refused.
+///
+/// The rule without a row.
 const TEACH_DIFFICULT_LEVEL_MIN: u32 = 1000;
 
-/// The mechanicus play's settle for one of its players; a teach level moves neither watcher.
+/// The mechanicus play's settle for one of its players.
+///
+/// A teach level moves neither watcher.
 pub fn dungeon_settled(
     world: &mut World,
     player: Entity,

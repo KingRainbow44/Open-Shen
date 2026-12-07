@@ -53,7 +53,9 @@ const BALLOON: &str = "FLEUR_FAIR_MINI_GAME_BALLOON";
 const FALL: &str = "FLEUR_FAIR_MINI_GAME_FALL";
 const MUSIC: &str = "FLEUR_FAIR_MINI_GAME_MUSIC";
 
-/// A fleur fair exec the kind's own exec runs; the content close is the base's.
+/// A fleur fair exec the kind's own exec runs.
+///
+/// The content close is the base's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FleurFairExec {
     UnlockDungeon,
@@ -220,7 +222,9 @@ fn add_tokens(world: &mut World, player: Entity, count: u32) {
     send_info(world, player, activity);
 }
 
-/// The token of the coin info; the credit, item 118, is not built.
+/// The token of the coin info.
+///
+/// The credit, item 118, is not built.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<FleurFairDetailBin>(world, player, activity);
     let tokens = saved.map_or(0, |saved| saved.token);
@@ -555,7 +559,9 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
     send_info(world, player, activity);
 }
 
-/// The owner's score kept when it beats the minigame's best; true when it did.
+/// The owner's score kept when it beats the minigame's best.
+///
+/// True when it did.
 fn keep_best(
     world: &mut World,
     player: Entity,
@@ -660,7 +666,9 @@ fn open_missing_music_records(world: &mut World, player: Entity, activity: Activ
     write_detail(world, player, activity, &saved);
 }
 
-/// Kept across logins; this crate's watchers load dormant, so login adds them back.
+/// Kept across logins.
+///
+/// This crate's watchers load dormant, so login adds them back.
 fn add_open_section_watchers(world: &mut World, player: Entity, activity: ActivityId) {
     for id in open_section_watchers(world, player, activity) {
         add_section_watcher(world, player, activity, id);
@@ -1198,7 +1206,9 @@ mod tests {
         assert_eq!((falls, infos), (1, 1));
     }
 
-    /// A section watcher of `kind` with `params`, each a pack row's shape; the ids are its index.
+    /// A section watcher of `kind` with `params`, each a pack row's shape.
+    ///
+    /// The ids are its index.
     fn section_watchers(harness: &mut Harness, rows: &[(WatcherTriggerType, [&str; 3])]) {
         let player = harness.player;
         for (index, (kind, params)) in rows.iter().enumerate() {

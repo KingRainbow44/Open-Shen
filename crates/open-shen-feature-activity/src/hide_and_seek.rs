@@ -42,7 +42,9 @@ pub fn state(world: &World, player: Entity, activity: ActivityId) -> HideAndSeek
         .unwrap_or_default()
 }
 
-/// Runs `f` on the activity's state, made on first use; none without the player.
+/// Runs `f` on the activity's state, made on first use.
+///
+/// None without the player.
 fn update<R>(
     world: &mut World,
     player: Entity,
@@ -116,7 +118,9 @@ pub fn skill_gallery_indexes(
         .collect()
 }
 
-/// A v4 pick's index is the 3.4 row's of the same camp and `skillID`; v4 rows carry none.
+/// A v4 pick's index is the 3.4 row's of the same camp and `skillID`.
+///
+/// V4 rows carry none.
 fn picked_index(tables: &HideAndSeekTables, camp: HideAndSeekCamp, v4_id: u32) -> Option<u32> {
     let skill_id = tables.v4_skills.get(v4_id)?.skill_id;
     let named = tables
@@ -159,7 +163,9 @@ pub struct DisappearRule {
     pub repeat_s: u32,
 }
 
-/// The 3.4 rows that set `is_punish_disappear`; the 7.2 rows lack the columns.
+/// The 3.4 rows that set `is_punish_disappear`.
+///
+/// The 7.2 rows lack the columns.
 const DISAPPEAR_RULES: [(u32, DisappearRule); 1] =
     [(5111, DisappearRule { first_s: 180, repeat_s: 120 })];
 

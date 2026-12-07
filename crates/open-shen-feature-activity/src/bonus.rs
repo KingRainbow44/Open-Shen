@@ -25,7 +25,9 @@ use crate::{ActivityRules, send_to};
 /// The op activity type of a bonus activity.
 const BONUS_TAG: u32 = 2;
 
-/// The state of a bonus activity; a row without a record is `NONE`.
+/// The state of a bonus activity.
+///
+/// A row without a record is `NONE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BonusState {
     Unstarted = 1,

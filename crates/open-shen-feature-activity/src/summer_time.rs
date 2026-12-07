@@ -40,7 +40,9 @@ pub enum SprintBoatMarkKind {
     GatherPoint,
 }
 
-/// The marked challenge event of a sprint boat mark; `value` is seconds left or gathered.
+/// The marked challenge event of a sprint boat mark.
+///
+/// `value` is seconds left or gathered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SprintBoatMark {
     pub group_id: GroupId,
@@ -115,7 +117,9 @@ fn race_open_day(tables: &ActivityTables, race: &SummerTimeRaceRow) -> u32 {
     day.and_then(|day| u32::try_from(day).ok()).unwrap_or(0)
 }
 
-/// The sprint boat records and content close; stages, signals and coins are not built.
+/// The sprint boat records and content close.
+///
+/// Stages, signals and coins are not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<SummerTimeDetailBin>(world, player, activity)?;
@@ -296,7 +300,9 @@ impl MistZones {
             .flat_map(|order| order.values().copied())
     }
 
-    /// The signals disabled before this one; the zone's first stays open beside its second.
+    /// The signals disabled before this one.
+    ///
+    /// The zone's first stays open beside its second.
     fn earlier(&self, zone: u32, relative_order: u32) -> Option<Vec<u32>> {
         let order = self.order.get(&zone)?;
         order.get(&relative_order)?;
@@ -329,7 +335,9 @@ fn unregister_signal_groups(world: &mut World, player: Entity, _: ActivityId) {
     unregister(world, player, groups, GroupUnload::Now);
 }
 
-/// Several signals share a group; each group once, ascending.
+/// Several signals share a group.
+///
+/// Each group once, ascending.
 fn signal_groups(tables: &ActivityTables) -> Vec<GroupId> {
     let signals = tables.summer_time_float_signals.iter();
     let groups: BTreeSet<GroupId> = signals.map(|signal| signal.group_id).collect();

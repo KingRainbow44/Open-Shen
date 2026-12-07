@@ -12,7 +12,9 @@ use crate::ids::ActivityId;
 use crate::info::send_coin_info;
 use crate::record::Activities;
 
-/// Coins routed to an activity class; the rest go by the row's list.
+/// Coins routed to an activity class.
+///
+/// The rest go by the row's list.
 const TYPED_OWNERS: [(ItemId, NewActivityType); 6] = [
     (ItemId(115), NewActivityType::SeaLampNew),
     (ItemId(127), NewActivityType::BlitzRush),

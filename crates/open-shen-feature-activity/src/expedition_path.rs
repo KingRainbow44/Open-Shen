@@ -162,7 +162,9 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// The offline op of a finished path; the online id is a console's, so empty.
+/// The offline op of a finished path.
+///
+/// The online id is a console's, so empty.
 fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start_ms: u64) {
     let Some(target_uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -178,7 +180,9 @@ fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start
     request(world, SendExpeditionAssist { to, record });
 }
 
-/// An assist on the opening expedition; the oldest past 100 drops.
+/// An assist on the opening expedition.
+///
+/// The oldest past 100 drops.
 pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAssistRecordBin) {
     let Some(activity) = opening_expedition(world, player) else {
         debug!(
@@ -279,7 +283,9 @@ pub(crate) fn path_infos(detail: &ExpeditionDetailBin) -> Vec<ExpeditionPathInfo
     infos.collect()
 }
 
-/// An assist waits on the friend's brief from multi; any other start answers at once.
+/// An assist waits on the friend's brief from multi.
+///
+/// Any other start answers at once.
 pub(crate) fn on_start_req(world: &mut World, ctx: &HandlerCtx, req: ExpeditionStartReq) {
     if req.assist_uid != 0 && req.assist_avatar_id != 0 {
         let fetch = FetchFriendBriefs {
@@ -607,7 +613,9 @@ fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
     detail.candidates = kept;
 }
 
-/// Each avatar's level; refused when not owned, away on an avatar expedition or on a path.
+/// Each avatar's level.
+///
+/// Refused when not owned, away on an avatar expedition or on a path.
 fn team_levels(
     world: &World,
     player: Entity,
@@ -661,7 +669,9 @@ fn init_element(data: &ResourcePack, avatar_id: AvatarId) -> ElementType {
     skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
-/// The expedition's needed time in hours; 0 without the rows.
+/// The expedition's needed time in hours.
+///
+/// 0 without the rows.
 fn need_hours(data: &ResourcePack, path_id: u32) -> u32 {
     let tables = data.activity();
     let row = tables.expedition_paths.get(path_id);

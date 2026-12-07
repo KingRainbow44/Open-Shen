@@ -94,7 +94,9 @@ pub fn battle_bundle(world: &World, player: Entity, activity: ActivityId) -> u32
     row.map_or(0, |row| row.group_link_id)
 }
 
-/// The drop granted, if any; `drift_count` is the group's gadgets.
+/// The drop granted, if any.
+///
+/// `drift_count` is the group's gadgets.
 pub fn snow_drift(
     world: &mut World,
     player: Entity,
@@ -310,7 +312,9 @@ fn snowmen_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     snowman_step(config, &detail)
 }
 
-/// The `roll`th drop id of the group not yet given, ascending; none past their end.
+/// The `roll`th drop id of the group not yet given, ascending.
+///
+/// None past their end.
 fn pick_drop(drop_ids: &[u32], explore: &WinterCampExploreBin, roll: u32) -> Option<u32> {
     let mut unused: Vec<u32> = drop_ids
         .iter()
@@ -479,7 +483,9 @@ fn open_races(world: &mut World, player: Entity, activity: ActivityId, bundles: 
     send_info(world, player, activity);
 }
 
-/// Registers the group bundle after each started stage; a stage with no bundle registers none.
+/// Registers the group bundle after each started stage.
+///
+/// A stage with no bundle registers none.
 fn register_bundles(
     world: &mut World,
     player: Entity,
@@ -491,7 +497,9 @@ fn register_bundles(
     }
 }
 
-/// Starts the next explore, answering its bundle; a stage with no drop group never starts.
+/// Starts the next explore, answering its bundle.
+///
+/// A stage with no drop group never starts.
 fn start_next_explore(
     world: &mut World,
     player: Entity,

@@ -148,7 +148,9 @@ fn has_table_group(tables: &ActivityTables, activity: ActivityId) -> bool {
         .any(|&id| tables.cond_groups.contains(id))
 }
 
-/// Blossom refreshes' `(activity, cond)` pairs; a stand-in while the group table lacks the group.
+/// Blossom refreshes' `(activity, cond)` pairs.
+///
+/// A stand-in while the group table lacks the group.
 fn blossom_activity_conds(tables: &ExplorationTables) -> Vec<(ActivityId, ActivityCondId)> {
     let mut pairs = Vec::new();
     for row in tables.blossom_refreshes.iter() {
@@ -179,7 +181,9 @@ mod tests {
     const CONDS: [u32; 2] = [50_490_401, 50_490_402];
     /// Listed by `GROUP` but with no cond row.
     const ROWLESS_COND: u32 = 50_490_499;
-    /// No group of that id; a cond row of its own.
+    /// No group of that id.
+    ///
+    /// A cond row of its own.
     const BARE_COND: u32 = 2_003_001;
     /// Paired with `ACTIVITY` by a blossom refresh row only.
     const BLOSSOM_COND: u32 = 50_490_601;

@@ -319,7 +319,9 @@ pub fn loop_scheme(world: &World, player: Entity, multi_player: bool) -> SlabLoo
     }
 }
 
-/// Entering the scene in a loop dungeon; the groups to add, the first time only.
+/// Entering the scene in a loop dungeon.
+///
+/// The groups to add, the first time only.
 pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -> Vec<String> {
     if opening_of_type(world, player, NewActivityType::ChannelerSlab).is_none() {
         return Vec::new();
@@ -428,7 +430,9 @@ fn save_assist_rsp(
     }
 }
 
-/// The save once the briefs are in; the reply echoes the request's list.
+/// The save once the briefs are in.
+///
+/// The reply echoes the request's list.
 pub(crate) fn save_assist_briefed(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -444,7 +448,9 @@ pub(crate) fn save_assist_briefed(
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// Each a friend's shown avatar, named once; the schemes then refit.
+/// Each a friend's shown avatar, named once.
+///
+/// The schemes then refit.
 fn save_assists(
     world: &mut World,
     player: Entity,

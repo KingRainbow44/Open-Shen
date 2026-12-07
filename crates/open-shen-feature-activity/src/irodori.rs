@@ -225,7 +225,9 @@ pub fn unequip_card(
     Ok(())
 }
 
-/// The enter checks with the equipped cards; the seam checks the world.
+/// The enter checks with the equipped cards.
+///
+/// The seam checks the world.
 pub fn enter_irodori_chess(
     world: &World,
     player: Entity,
@@ -525,7 +527,9 @@ fn opening_irodori(world: &World, player: Entity) -> Result<ActivityId, Retcode>
         .ok_or(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Enters the chess dungeon for the console; the level open check and card points cap are not made.
+/// Enters the chess dungeon for the console.
+///
+/// The level open check and card points cap are not made.
 pub fn start_irodori_chess(
     world: &World,
     player: Entity,
@@ -607,7 +611,9 @@ fn chess_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     chess_score_step(config, &(level_id, is_hard_map, best))
 }
 
-/// GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row.
+/// GM `IRODORI FLOWER_FINISH`.
+///
+/// `FAIL` for a theme with no row.
 pub fn finish_flower_theme_by_gm(
     world: &mut World,
     player: Entity,

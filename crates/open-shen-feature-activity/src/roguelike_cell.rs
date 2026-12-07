@@ -202,7 +202,9 @@ pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32> {
     Some(cell.state)
 }
 
-/// The state change script checks into its event; `None` when the state is the same.
+/// The state change script checks into its event.
+///
+/// `None` when the state is the same.
 pub fn script_state_event(
     world: &World,
     player: Entity,
@@ -253,7 +255,9 @@ pub fn challenge_event(
     state_event(cell, row.group_id, BATTLE, elite_hard).ok_or(Retcode::FAIL)
 }
 
-/// The cell state change's event; the elite overload's pool is the started one.
+/// The cell state change's event.
+///
+/// The elite overload's pool is the started one.
 pub(crate) fn state_event(
     cell: &RoguelikeCellBin,
     group_id: u32,
@@ -273,7 +277,9 @@ pub(crate) fn state_event(
     Some(CellStateEvent { group_id, state, pool })
 }
 
-/// After the cell state change event ran; an elite start keeps its difficulty.
+/// After the cell state change event ran.
+///
+/// An elite start keeps its difficulty.
 pub fn change_cell_state(
     world: &mut World,
     player: Entity,
@@ -647,7 +653,9 @@ pub struct SpringHeal {
     pub state: CellStateEvent,
 }
 
-/// The heal request up to the heal; marks the spring used.
+/// The heal request up to the heal.
+///
+/// Marks the spring used.
 pub fn heal_spring(
     world: &mut World,
     player: Entity,
