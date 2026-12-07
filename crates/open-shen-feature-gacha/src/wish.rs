@@ -51,6 +51,7 @@ pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) 
         }
     });
     rsp.is_under_general_restrict = general_restrict(world);
+
     rsp
 }
 
@@ -60,6 +61,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     if req.gacha_random != next_random(world, player) {
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
+
     let times = match req.gacha_times {
         SINGLE_PULL | TEN_PULL => req.gacha_times,
         _ => return Err(Retcode::GACHA_INVALID_TIMES),
@@ -81,6 +83,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     if cost.item.0 == 0 || cost.count == 0 {
         return Err(Retcode::FAIL);
     }
+
     let cost = Cost(vec![cost]);
     let token =
         check_cost(world, player, &cost, GACHA).map_err(|_| Retcode::GACHA_COST_ITEM_NOT_ENOUGH)?;
@@ -88,6 +91,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     if times > left {
         return Err(Retcode::GACHA_TIMES_LIMIT);
     }
+
     check_restrict(world, &banner, counted, times)?;
     check_weapon_room(world, player, &banner, times)?;
 
@@ -101,6 +105,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
             Err(roll) => {
                 let (row, schedule) = (banner.row.id, banner.schedule_id);
                 error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
+
                 return Err(Retcode::GACHA_INAVAILABLE);
             }
         }
@@ -129,6 +134,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         None if !newbie => record.schedule_daily += times,
         None => {}
     }
+
     let counted = own.as_ref().unwrap_or(&record);
     let mut rsp = DoGachaRsp {
         gacha_item_list: items,
@@ -139,11 +145,13 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         make_win_50_50: pulls.iter().any(|pulled| pulled.up == UpResult::Radiance),
         ..DoGachaRsp::default()
     };
+
     fill_record_fields(&mut rsp, &banner, &record, counted);
     store_record(world, player, &banner, record);
     if let Some(own) = own {
         store_own_record(world, player, &banner, own);
     }
+
     let counted = if newbie { 0 } else { times };
     (rsp.daily_gacha_times, rsp.new_gacha_random) = count_daily(world, player, counted);
 
@@ -157,6 +165,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
             .map(|pulled| client_item(&data, pulled.item))
             .collect(),
     };
+
     request(world, append);
     report_with(
         world,
@@ -176,6 +185,7 @@ fn next_random(world: &mut World, player: Entity) -> u32 {
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     let old = state.random;
     state.random = old.wrapping_add(1);
+
     old
 }
 
@@ -204,6 +214,7 @@ fn fill_record_fields(
     let Some(config) = banner.wish else {
         return;
     };
+
     let wish = record.pity.wish;
     rsp.wish_item_id = wish.map_or(0, |wish| wish.item.0);
     rsp.wish_progress = wish.map_or(0, |wish| wish.progress);
@@ -239,6 +250,7 @@ fn count_daily(world: &mut World, player: Entity, times: u32) -> (u32, u32) {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
     state.daily.times += times;
+
     (state.daily.times, state.random)
 }
 
@@ -267,6 +279,7 @@ impl PullGrant {
     fn lines(&self) -> impl Iterator<Item = ItemCount> + '_ {
         let tokens = self.tokens.iter().copied();
         let transfer = self.transfer.iter().copied();
+
         self.item.into_iter().chain(transfer).chain(tokens)
     }
 }
@@ -312,6 +325,7 @@ fn plan_avatar(
         error!("gacha avatar item {item} paid for but gains no avatar");
         return PullGrant::new(TokenOutcome::New);
     };
+
     let first_copy = !constellations.contains_key(&avatar_id);
     let count = constellations
         .entry(avatar_id)
@@ -332,6 +346,7 @@ fn plan_avatar(
     } else {
         TokenOutcome::Maxed
     };
+
     PullGrant { transfer, ..PullGrant::new(outcome) }
 }
 
@@ -343,6 +358,7 @@ fn room_needed(data: &ResourcePack, grants: &[PullGrant]) -> Vec<ItemCount> {
             lines.push(ItemCount { item: row.initial_weapon, count: 1 });
         }
     }
+
     lines
 }
 
@@ -363,6 +379,7 @@ fn apply_grant(
             );
         }
     }
+
     let tokens = item::limit_drop(
         world,
         player,
@@ -380,10 +397,12 @@ fn apply_grant(
     } else {
         item::grant(world, player, &lines, ActionReason::new(GACHA))
     };
+
     if !granted.lost.is_empty() || !granted.unknown.is_empty() {
         let (lost, unknown) = (&granted.lost, &granted.unknown);
         error!("gacha grant paid for but lost {lost:?}, unknown {unknown:?}");
     }
+
     let is_new = |item: ItemId| {
         let mut obtained = granted.obtained.iter();
         obtained.any(|obtained| obtained.item_id == item && obtained.new)
@@ -394,6 +413,7 @@ fn apply_grant(
         is_transfer_item_new: is_new(line.item),
         ..GachaTransferItem::default()
     });
+
     let gacha_item = ItemCount { item: client_item(data, pulled.item), count: 1 };
     GachaItem {
         gacha_item: Some(param(gacha_item)),
@@ -459,6 +479,7 @@ mod tests {
         let ctx = harness.ctx();
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -509,6 +530,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..DoGachaRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert_eq!(harness.count(FATE), 10);
         assert_eq!(harness.random(), before);
@@ -528,6 +550,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..DoGachaReq::default()
         };
+
         let next = send(&mut harness, req);
 
         assert_eq!(refused.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
@@ -617,6 +640,7 @@ mod tests {
             let totals = (record.pity.total, record.schedule_total, record.total_ten);
             (totals, record.schedule_daily, record.schedule_id)
         };
+
         assert_eq!(counts(own), ((11, 11, 1), 11, 11));
         assert_eq!(counts(shared), ((11, 11, 1), 0, SCHEDULE));
     }
@@ -912,6 +936,7 @@ mod tests {
             params: ["200", "", "", "", ""].map(Box::from),
             progress: 50,
         };
+
         let id = WatcherId::new(WatcherKind::Activity, 40111);
         open_shen_player_watcher::add(&mut harness.world, harness.player, id, &config);
 

@@ -24,6 +24,7 @@ pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCar
     if !avatars.contains(avatar) {
         return None;
     }
+
     // 7.2's 3004 also gains Ayaka, at level 15; the gacha card is the one without a level.
     let card = materials
         .iter()
@@ -47,6 +48,7 @@ fn gain_params(row: &MaterialRow) -> Option<&[String]> {
 
     let mut uses = row.item_use.iter();
     let gain = uses.find(|item_use| item_use.use_op == ItemUseOp::GainAvatar)?;
+
     Some(gain.use_param.as_slice())
 }
 
@@ -78,6 +80,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..DoGachaReq::default()
         };
+
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
 
@@ -91,6 +94,7 @@ mod tests {
     fn added_avatar(harness: &mut Harness) -> Option<u32> {
         let added = harness.sent_of::<AvatarAddNotify>();
         let info = added.first()?.avatar.as_ref()?;
+
         Some(info.avatar_id)
     }
 

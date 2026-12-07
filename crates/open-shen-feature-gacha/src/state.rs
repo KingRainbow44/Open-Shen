@@ -57,6 +57,7 @@ impl GachaRecord {
                 self.pity.triggered.remove(&rule.id);
             }
         }
+
         if !changed {
             return;
         }
@@ -104,6 +105,7 @@ mod tests {
         record.pity.guarantees = BTreeMap::from([(0, 7), (1, 7)]);
         record.pity.triggered = BTreeSet::from([0, 1]);
         record.pity.wish = Some(Wish { item: ItemId(11501), progress: 1 });
+
         record
     }
 
@@ -160,6 +162,7 @@ mod tests {
             wish_parent_type: Rarity::S5,
             wish_max_progress: 2,
         };
+
         let mut record = record();
 
         record.switch_schedule(2, &[], Some(&path));

@@ -44,6 +44,7 @@ pub(crate) fn open_for<'a>(
         BannerCond::PlayerLevelAtLeast(at_least) => level >= at_least,
         BannerCond::QuestFinished(quest) => is_quest_finished(world, player, quest),
     };
+
     set.open_at(windows, now, &holds)
 }
 
@@ -94,12 +95,14 @@ pub(crate) fn record_for(
             .find(|open| open.gacha_type() == GachaType::ActivityAvatar),
         _ => Some(banner),
     };
+
     // No 301 open: rolls on the record as it stands.
     if let Some(owner) = owner {
         record.switch_schedule(owner.schedule_id, &owner.rules, owner.wish);
     }
 
     let rules = set.rules_of(record.pity.guarantees.keys().copied());
+
     (record, rules)
 }
 
@@ -127,6 +130,7 @@ pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Opti
         .cloned()
         .unwrap_or_default();
     record.switch_schedule(banner.schedule_id, &banner.rules, banner.wish);
+
     Some(record)
 }
 
@@ -160,9 +164,11 @@ pub(crate) fn check_restrict(
     let Some(row) = tables.restricts.get(banner.gacha_type().code()) else {
         return Ok(());
     };
+
     if counted.schedule_daily.saturating_add(times) > row.general_limit_count {
         return Err(Retcode::GACHA_GENERAL_TIMES_LIMIT);
     }
+
     Ok(())
 }
 
@@ -178,6 +184,7 @@ pub(crate) fn times_limit(banner: &Banner, record: &GachaRecord) -> (u32, u32) {
         return (u32::MAX, u32::MAX);
     };
     let limit = newbie.gacha_times_limit;
+
     (limit, limit.saturating_sub(record.pity.total))
 }
 
@@ -199,6 +206,7 @@ pub(crate) fn cost_of(banner: &Banner, record: &GachaRecord, times: u32) -> Item
         TEN_PULL => (newbie.ten_cost_item_id, newbie.ten_cost_item_num),
         _ => (newbie.single_cost_item_id, newbie.single_cost_item_num),
     };
+
     ItemCount { item, count }
 }
 
@@ -257,6 +265,7 @@ fn gacha_info(
         item_parent_type: config.rarity.code(),
         ..GachaUpInfo::default()
     });
+
     let record_url = url(&row.record_url, banner);
     let prob_url = prob_url(&row.prob_url, banner);
     let (limit, left) = times_limit(banner, counted);
@@ -288,6 +297,7 @@ fn gacha_info(
         cur_schedule_daily_gacha_times: counted.schedule_daily,
         ..GachaInfo::default()
     };
+
     if let Some(config) = banner.wish {
         let wish = record.pity.wish;
         info.wish_item_id = wish.map_or(0, |wish| wish.item.0);
@@ -306,6 +316,7 @@ fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaIn
     let counted = own.as_ref().unwrap_or(&record);
     let (_, left) = times_limit(banner, counted);
     let data = &world.resource::<GameData>().0;
+
     (left > 0).then(|| gacha_info(data, banner, &record, counted))
 }
 
@@ -433,6 +444,7 @@ fn set_wish(
         if !banner.pool.iter().any(|row| row.item_id == item) {
             return Err(Retcode::FAIL);
         }
+
         let up = banner
             .up
             .iter()
@@ -441,6 +453,7 @@ fn set_wish(
             return Err(Retcode::GACHA_WISH_INVALID_ITEM);
         }
     }
+
     let (mut record, _) = record_for(world, player, &banner);
     let current = record.pity.wish.map_or(ItemId(0), |wish| wish.item);
     if current == item {
@@ -491,6 +504,7 @@ mod tests {
             gacha_type,
             ..GachaWishReq::default()
         };
+
         on_gacha_wish(&mut harness.world, &ctx, req)
     }
 
@@ -555,6 +569,7 @@ mod tests {
             up5_items: vec![STANDARD_FIVE.0],
             ..BannerOverridesBin::default()
         };
+
         overrides.encode(&mut payload);
         let rerun = RawBannerEntry { payload, ..entry(SCHEDULE, CHARACTER) };
         apply_banner_windows(&mut harness.world, 2, [rerun]);
@@ -619,6 +634,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..GetGachaInfoRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert_eq!(harness.random(), before);
     }
@@ -634,6 +650,7 @@ mod tests {
         };
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -723,6 +740,7 @@ mod tests {
             gacha_schedule_id: SCHEDULE,
             ..GachaOpenWishNotify::default()
         };
+
         on_gacha_open_wish(&mut harness.world, &ctx, opened);
         let after = info(&mut harness).gacha_info_list[0].is_new_wish;
 
@@ -741,6 +759,7 @@ mod tests {
             retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
             ..GachaWishRsp::default()
         };
+
         assert_eq!(rsp, bare);
         assert!(harness.state().records.is_empty());
     }

@@ -121,6 +121,7 @@ impl BannerSet {
                 if prefab {
                     unshipped.insert(row.id);
                 }
+
                 if !prefab || first_report(row.id) {
                     warn!("gacha banner {} dropped: {error}", row.id);
                 }
@@ -160,6 +161,7 @@ impl BannerSet {
             .filter_map(|id| table.get(id).cloned())
             .collect();
         rules.sort_by_key(|rule| rule.priority);
+
         rules
     }
 
@@ -188,6 +190,7 @@ impl BannerSet {
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
             .collect();
         open.sort_by_key(|banner| (banner.sort_id, banner.schedule_id));
+
         open
     }
 
@@ -205,6 +208,7 @@ impl BannerSet {
         if !self.valid.contains(&entry.banner) {
             return None;
         }
+
         let tables = self.tables();
         let row = tables.banners.get(entry.banner)?;
         let rule = tables.prob_rules.get(row.prob_rule_id)?;
@@ -217,6 +221,7 @@ impl BannerSet {
         } else {
             overrides.display_up5.clone()
         };
+
         let display_up4 = if !overrides.display_up4.is_empty() {
             &overrides.display_up4
         } else if !overrides.up4.is_empty() {
@@ -290,6 +295,7 @@ impl BannerOverrides {
     fn decode(payload: &[u8]) -> Result<Self, DecodeError> {
         let bin = BannerOverridesBin::decode(payload)?;
         let items = |ids: Vec<u32>| ids.into_iter().map(ItemId).collect();
+
         Ok(Self {
             up5: items(bin.up5_items),
             up4: items(bin.up4_items),
@@ -397,6 +403,7 @@ pub fn apply_banner_windows(
             windows.closed.insert(id);
             continue;
         }
+
         match read_entry(set, raw) {
             Ok(entry) => {
                 windows.by_schedule.insert(id, entry);
@@ -422,6 +429,7 @@ pub fn reload_banners(world: &mut World, tables: Arc<GachaTables>) -> bool {
     let Some(set) = world.get_resource::<BannerSet>() else {
         return false;
     };
+
     let held = set.reloaded.as_ref();
     if held.is_some_and(|held| Arc::ptr_eq(held, &tables)) {
         return false;
@@ -467,6 +475,7 @@ pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, 
             refused.push((row.id, error));
         }
     }
+
     if !refused.is_empty() {
         return Err(ReloadError::BadRows(refused));
     }
@@ -526,6 +535,7 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
         let Some(schedule_id) = schedule_id.filter(|_| valid.contains(&row.id)) else {
             continue;
         };
+
         if let Some(taken) = permanent.get(&schedule_id) {
             let first = taken.banner;
             warn!(
@@ -542,6 +552,7 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
             conditions: Vec::new(),
             overrides: BannerOverrides::default(),
         };
+
         permanent.insert(schedule_id, entry);
     }
 
@@ -557,6 +568,7 @@ fn with_overrides(
         if items.is_empty() {
             continue;
         }
+
         let config = up.iter_mut().find(|config| config.rarity == rarity);
         let config = config.ok_or(BannerError::NoUpToOverride(rarity))?;
         config.items.clone_from(items);
@@ -580,12 +592,15 @@ fn check_draws(
         let (count, weight) = rest.fold((0, 0), |(count, weight), row| {
             (count + 1, weight + u64::from(row.weight))
         });
+
         if count == 0 {
             return Err(BannerError::NothingBesideUp(item_type));
         }
+
         if weight == 0 {
             return Err(BannerError::ZeroWeight(item_type));
         }
+
         if weight > u64::from(u32::MAX) {
             return Err(BannerError::WeightsPastLimit(item_type));
         }
@@ -599,6 +614,7 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
         if config.items.is_empty() {
             return Err(BannerError::EmptyUp(config.rarity));
         }
+
         for &item in &config.items {
             let pooled = pool
                 .iter()
@@ -608,6 +624,7 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
             }
         }
     }
+
     Ok(())
 }
 
@@ -619,9 +636,11 @@ fn check_row(
     if row.gacha_type == GachaType::Unknown {
         return Err(BannerError::UnknownType);
     }
+
     if (row.gacha_type == GachaType::Newbie) != row.newbie.is_some() {
         return Err(BannerError::NewbieCost);
     }
+
     if GachaConsts::from_consts(&data.item().const_values).is_none() {
         return Err(BannerError::NoConsts);
     }
@@ -631,6 +650,7 @@ fn check_row(
     if rule.item_types.is_empty() {
         return Err(BannerError::NoRarity(rule.id));
     }
+
     let pool = tables.pools.get(row.pool_id);
     if let Some(unknown) = pool.iter().find(|pooled| !item_exists(data, pooled)) {
         return Err(BannerError::UnknownPoolItem(unknown.item_id));
@@ -641,12 +661,14 @@ fn check_row(
         if !ids.insert(id) {
             return Err(BannerError::DuplicateGuarantee(id));
         }
+
         let guarantee = tables.rules.get(id);
         let guarantee = guarantee.ok_or(BannerError::MissingGuarantee(id))?;
         if !rule_drawable(guarantee, rule, pool) {
             return Err(BannerError::BadGuarantee(id));
         }
     }
+
     check_draws(rule, pool, &row.up)
 }
 
@@ -670,6 +692,7 @@ fn client_ships(path: &str) -> bool {
     let panel = path.strip_prefix("UI_Tab_").unwrap_or(path);
     let number = panel.strip_prefix("GachaShowPanel_A");
     let number = number.and_then(|number| number.parse::<u32>().ok());
+
     number.is_none_or(|number| number < FIRST_PREFAB_NOT_IN_CLIENT)
 }
 
@@ -708,6 +731,7 @@ fn rule_drawable(
             let shaped = weights.iter().all(|entry| {
                 with_childs != entry.item_types.is_empty() && drawn(entry.rarity, &entry.item_types)
             });
+
             shaped && weights.iter().any(|entry| entry.weight > 0)
         }
     }
@@ -761,6 +785,7 @@ mod tests {
         world.insert_resource(BannerWindows::default());
         world.insert_resource(WallClock::new(NOW));
         world.init_resource::<PlayerIndex>();
+
         world
     }
 
@@ -771,6 +796,7 @@ mod tests {
         };
         let set = world.resource::<BannerSet>();
         let windows = world.resource::<BannerWindows>();
+
         set.open_at(windows, now, &holds)
             .iter()
             .map(|banner| (banner.schedule_id, banner.row.id))
@@ -780,6 +806,7 @@ mod tests {
     fn overrides(bin: BannerOverridesBin) -> Vec<u8> {
         let mut payload = Vec::new();
         bin.encode(&mut payload);
+
         payload
     }
 
@@ -816,6 +843,7 @@ mod tests {
                 row.preview_prefab_path = "UI_Tab_GachaShowPanel_A318".to_owned();
             }
         });
+
         let mut world = world_over(data);
 
         let entries = [
@@ -835,6 +863,7 @@ mod tests {
                 row.prefab_path = "GachaShowPanel_A316".to_owned();
             }
         });
+
         let world = world_over(data);
         let set = world.resource::<BannerSet>();
 
@@ -1149,6 +1178,7 @@ mod tests {
             }),
             ..entry(SCHEDULE, CHARACTER)
         };
+
         apply_banner_windows(&mut world, 3, [rerun, entry(12, STANDARD)]);
 
         let reloaded = reload_banners(&mut world, Arc::new(tables_with(retitled)));
@@ -1390,6 +1420,7 @@ mod tests {
             rarity: Some(Rarity::S5),
             ..guarantee(GuaranteeKind::NCountWithChilds)
         };
+
         let looped = guarantee(GuaranteeKind::LoopCount);
 
         let unset = [&specified, &n_count, &n_childs, &looped];
@@ -1406,14 +1437,17 @@ mod tests {
             rarity: Some(Rarity::S4),
             ..guarantee(GuaranteeKind::NCount)
         };
+
         let weapon = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::WeaponS5])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)
         };
+
         let avatar = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[GachaItemType::AvatarS5])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)
         };
+
         let childless = GuaranteeRule {
             parent_type_weights: vec![weight(Rarity::S5, &[])],
             ..guarantee(GuaranteeKind::LoopCountWithChilds)

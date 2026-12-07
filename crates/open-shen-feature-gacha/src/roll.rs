@@ -88,11 +88,14 @@ pub fn parent_rows(item_types: &[ProbRow], consts: &GachaConsts) -> Vec<ParentRo
         if parent.base == 0 {
             continue;
         }
+
         let base = parent.base as f32;
         parent.start = (PROB_TOTAL as f32 * consts.start_coef / base + 1.0) as u32;
         parent.inc = (base * consts.inc_coef) as u32;
     }
+
     parents.sort_by_key(|parent| parent.priority);
+
     parents
 }
 
@@ -185,6 +188,7 @@ fn times_of<T: Ord>(since: &BTreeMap<T, u32>, key: T) -> u32 {
 pub(crate) fn up_chance(prob: u32, lost: u32, dynamic_up_base: f32) -> u32 {
     let exponent = lost.min(MAX_UP_EXPONENT) as i32;
     let scaled = dynamic_up_base.powi(exponent) * prob as f32;
+
     scaled.min(UP_TOTAL as f32).round() as u32
 }
 
@@ -207,6 +211,7 @@ pub fn roll_one(
 
     pulled.flash = flash(tables, pulled.item, below);
     record_pull(tables, pity, &pulled);
+
     Ok(pulled)
 }
 
@@ -248,6 +253,7 @@ fn drop_by_rarity(
     let Some(up) = up.filter(|config| !config.items.is_empty()) else {
         return pick_rest(tables, pity, rarity, children, UpResult::NoUp, below);
     };
+
     let lost = pity.up_lost.get(&rarity).copied().unwrap_or(0);
     if below(UP_TOTAL) < up_chance(up.prob, lost, tables.dynamic_up_base) {
         return pick_up(tables, up, UpResult::Won, below);
@@ -273,6 +279,7 @@ fn pick_rarity<'a>(
     let Some(rule) = rule else {
         let weights = rarity_weights(tables.parents, pity);
         let rarity = pick_weighted(&weights, below).ok_or(RollError::NoRarity)?;
+
         return Ok((rarity, &[]));
     };
 
@@ -290,6 +297,7 @@ fn pick_rarity<'a>(
                 .collect();
             let index = pick_weighted(&weights, below).ok_or(RollError::BadRule(rule.id))?;
             let entry = &rule.parent_type_weights[index];
+
             Ok((entry.rarity, &entry.item_types))
         }
     }
@@ -306,6 +314,7 @@ fn rarity_weights(parents: &[ParentRow], pity: &PityState) -> Vec<(Rarity, u32)>
             parent.inc,
             times,
         );
+
         (parent.rarity, weight)
     });
     capped(weights)
@@ -325,10 +334,12 @@ fn item_type_weights(
         .map(|row| {
             let times = times_of(&pity.since_item_type, row.item_type);
             let weight = chance(row.base, row.guaranteed, row.start, row.inc, times);
+
             (row.item_type, weight)
         })
         .collect();
     weights.sort_by_key(|&(_, weight)| Reverse(weight));
+
     capped(weights)
 }
 
@@ -366,6 +377,7 @@ fn pick_weighted<T: Copy>(weights: &[(T, u32)], below: &mut dyn FnMut(u32) -> u3
         }
         draw -= weight;
     }
+
     None
 }
 
@@ -381,6 +393,7 @@ fn wished_item(tables: &RollTables, pity: &PityState, rarity: Rarity) -> Option<
     let pooled = tables.pool.iter().any(|row| row.item_id == wish.item);
     let wished =
         config.wish_parent_type == rarity && full && pooled && up.items.contains(&wish.item);
+
     wished.then_some(wish.item)
 }
 
@@ -403,12 +416,14 @@ fn pick_up(
         return Err(RollError::EmptyRarity(config.rarity));
     }
     let item = config.items[below(config.items.len() as u32) as usize];
+
     in_pool(tables, item, result)
 }
 
 fn in_pool(tables: &RollTables, item: ItemId, up: UpResult) -> Result<Pulled, RollError> {
     let row = tables.pool.iter().find(|row| row.item_id == item);
     let row = row.ok_or(RollError::OutsidePool(item))?;
+
     Ok(Pulled { item, item_type: row.item_type, up, flash: false })
 }
 
@@ -440,6 +455,7 @@ fn pick_rest(
 fn flash(tables: &RollTables, item: ItemId, below: &mut dyn FnMut(u32) -> u32) -> bool {
     let row = tables.pool.iter().find(|row| row.item_id == item);
     let prob = row.map_or(0, |row| row.flash_card_prob);
+
     prob > 0 && below(FLASH_TOTAL) < prob
 }
 
@@ -458,6 +474,7 @@ fn record_pull(tables: &RollTables, pity: &mut PityState, pulled: &Pulled) {
             _ => *pity.up_lost.entry(rarity).or_default() += 1,
         }
     }
+
     if rarity == Rarity::S5 {
         match pulled.up {
             UpResult::Lost => pity.radiance_streak += 1,
@@ -480,6 +497,7 @@ fn record_pull(tables: &RollTables, pity: &mut PityState, pulled: &Pulled) {
         if met {
             pity.guarantees.insert(rule.id, 0);
         }
+
         if met && once {
             pity.triggered.insert(rule.id);
         }
@@ -492,9 +510,11 @@ fn advance(pity: &mut PityState, tables: &RollTables) {
     for parent in tables.parents {
         pity.since_rarity.entry(parent.rarity).or_default();
     }
+
     for row in tables.item_types {
         pity.since_item_type.entry(row.item_type).or_default();
     }
+
     for rule in tables.rules {
         pity.guarantees.entry(rule.id).or_default();
     }
@@ -644,6 +664,7 @@ pub(crate) mod tests {
         pool.push(pool_row(OTHER_FOUR, GachaItemType::AvatarS4));
         pool.push(pool_row(FOUR_WEAPON, GachaItemType::WeaponS4));
         pool.extend(THREE_WEAPONS.map(|item| pool_row(item, GachaItemType::WeaponS3)));
+
         Fixture {
             parents: parent_rows(&item_types, &CONSTS),
             item_types,
@@ -673,6 +694,7 @@ pub(crate) mod tests {
             .pool
             .push(pool_row(OTHER_FIVE_WEAPON, GachaItemType::WeaponS5));
         fixture.parents = parent_rows(&fixture.item_types, &CONSTS);
+
         fixture
     }
 
@@ -689,6 +711,7 @@ pub(crate) mod tests {
             .collect();
         pool.push(pool_row(FOUR_WEAPON, GachaItemType::WeaponS4));
         pool.extend(THREE_WEAPONS.map(|item| pool_row(item, GachaItemType::WeaponS3)));
+
         Fixture {
             parents: parent_rows(&item_types, &CONSTS),
             item_types,
@@ -721,6 +744,7 @@ pub(crate) mod tests {
             |bound| {
                 let value = self.0.pop_front().expect("the script ran out of draws");
                 assert!(value < bound, "scripted {value} is not below {bound}");
+
                 value
             }
         }
@@ -1060,6 +1084,7 @@ pub(crate) mod tests {
             rarity: Some(Rarity::S5),
             ..rule(7, GuaranteeKind::NCount, 90)
         };
+
         fixture.rules = vec![five_star];
         let mut pity = PityState::default();
 
@@ -1075,6 +1100,7 @@ pub(crate) mod tests {
             item: Some(OTHER_FOUR),
             ..rule(1, GuaranteeKind::SpecifiedCount, 10)
         };
+
         fixture.rules = vec![noelle];
         let mut pity = PityState::default();
 
@@ -1100,6 +1126,7 @@ pub(crate) mod tests {
             }],
             ..rule(1, GuaranteeKind::LoopCount, 10)
         };
+
         fixture.rules = vec![ten];
 
         let rarities = rarities_of(&fixture, &mut PityState::default(), 20);
@@ -1115,6 +1142,7 @@ pub(crate) mod tests {
             rarity: Some(Rarity::S4),
             ..rule(1, GuaranteeKind::NCount, 5)
         };
+
         fixture.rules = vec![five];
 
         let rarities = rarities_of(&fixture, &mut PityState::default(), 20);
@@ -1151,6 +1179,7 @@ pub(crate) mod tests {
             item_types: vec![GachaItemType::WeaponS4],
             ..rule(1, GuaranteeKind::NCountWithChilds, 1)
         };
+
         fixture.rules = vec![weapon_four];
         let mut pity = PityState::default();
 
@@ -1289,6 +1318,7 @@ pub(crate) mod tests {
         for row in &mut fixture.pool {
             row.weight = 0;
         }
+
         let mut pity = PityState::default();
 
         let result = roll_one(&fixture.tables(), &mut pity, &mut high);
@@ -1304,6 +1334,7 @@ pub(crate) mod tests {
         let mut rng = WorldRng::from_seed(72);
         let mut pity = PityState::default();
         let mut below = |n| rng.below(n);
+
         (0..pulls)
             .map(|_| roll_one(&fixture.tables(), &mut pity, &mut below).unwrap())
             .collect()
@@ -1327,6 +1358,7 @@ pub(crate) mod tests {
         let (fives, promos) = fives.fold((0, 0), |(fives, promos), pulled| {
             (fives + 1, promos + u32::from(pulled.item == PROMO))
         });
+
         f64::from(promos) / f64::from(fives)
     }
 

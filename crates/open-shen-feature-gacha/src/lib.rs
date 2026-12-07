@@ -72,6 +72,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
     }
+
     let now = world.resource::<WallClock>().now();
     if let Some(mut state) = world.get_mut::<GachaState>(event.player) {
         state.daily.day_start = now;

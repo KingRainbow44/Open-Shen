@@ -26,6 +26,7 @@ pub const GACHA: PersistEntry = PersistEntry {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let state = cx.root().get::<GachaState>().cloned().unwrap_or_default();
     to_bin(&state).encode(out);
+
     Ok(())
 }
 
@@ -33,6 +34,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let state = from_bin(GachaCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(state);
+
     Ok(())
 }
 
@@ -151,6 +153,7 @@ mod tests {
             schedule_total: 3,
             ..GachaRecord::default()
         };
+
         GachaState {
             random: 7,
             records: BTreeMap::from([(PityKey(GachaType::ActivityAvatar), record)]),
@@ -181,6 +184,7 @@ mod tests {
         state
             .records
             .insert(PityKey(GachaType::ActivityWeapon), weapon);
+
         state
     }
 
