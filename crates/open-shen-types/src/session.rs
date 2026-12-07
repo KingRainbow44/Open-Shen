@@ -75,7 +75,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn close_reason_codes_match_the_official_numbers() {
+    fn close_reason_codes_match_the_client_numbers() {
         use CloseReason::*;
 
         let expected = [
