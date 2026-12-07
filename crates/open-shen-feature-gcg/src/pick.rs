@@ -204,7 +204,6 @@ pub fn on_match_formed(world: &mut World, uid: Uid, start: &PickStart) {
     }
 
     let key = DraftKey::Match { match_id: start.match_id, game_id: start.game_id };
-
     if let Err(error) = open(world, player, uid, key, &start.playable) {
         refused(uid, "open", &error);
     }

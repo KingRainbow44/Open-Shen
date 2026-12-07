@@ -359,7 +359,6 @@ pub(crate) fn on_history_deck(
     let found = edit(world, ctx.player, |arena| {
         deck_detail(arena, req.schedule_id, req.deck_index)
     });
-
     let retcode = if found.is_some() {
         Retcode::SUCC
     } else {

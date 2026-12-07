@@ -812,6 +812,7 @@ mod tests {
             game_rewards: Table::from_rows("rewards", rewards.to_vec()).unwrap(),
             ..character_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -941,6 +942,7 @@ mod tests {
             game_rewards: Table::from_rows("rewards", vec![open(1), open(41), gated_hard]).unwrap(),
             ..character_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));

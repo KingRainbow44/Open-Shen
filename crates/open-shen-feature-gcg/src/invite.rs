@@ -316,10 +316,12 @@ mod tests {
             open_states: Table::from_rows("open states", vec![closed]).unwrap(),
             ..AvatarTables::default()
         });
+
         pack.set_item(ItemTables {
             const_values: ConstValues::from_rows("const", vec![expire, pvp_game]).unwrap(),
             ..ItemTables::default()
         });
+
         harness.world.insert_resource(GameData(Arc::new(pack)));
         harness.settle();
         harness.sent();

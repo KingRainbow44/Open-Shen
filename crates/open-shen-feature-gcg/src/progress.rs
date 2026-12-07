@@ -575,6 +575,7 @@ mod tests {
             accept,
             ..SubQuestRow::default()
         };
+
         let first = step(7066604, 1, first_step_accepts.then(|| accept.clone()));
         let second = step(7066601, 2, Some(accept));
         let subs = Table::from_rows("subs", vec![first, second]).unwrap();
@@ -604,6 +605,7 @@ mod tests {
             level_locks: Table::from_rows("locks", vec![lock]).unwrap(),
             ..crate::testing::gcg_tables()
         });
+
         pack.set_quest(lock_quest(true));
         harness
             .world
@@ -793,10 +795,12 @@ mod tests {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
             ..open_shen_resources::DropTables::default()
         });
+
         pack.set_gcg(open_shen_resources::GcgTables {
             levels: reward_levels(),
             ..crate::testing::gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));

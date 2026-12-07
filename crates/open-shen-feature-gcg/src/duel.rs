@@ -512,7 +512,6 @@ fn check_unlocked(
             }
 
             let levels = view.challenges.boss_unlocked.get(&config_id);
-
             if !levels.is_some_and(|levels| levels.contains(&level_id)) {
                 return Err(StartError::BossLocked(level_id));
             }
@@ -1476,7 +1475,6 @@ fn forbidden_challenges(
         };
 
         let fits = loose_exceeded(world, player, &items).is_ok_and(|exceeded| exceeded.is_empty());
-
         if !fits {
             forbidden.push(challenge);
         }
@@ -1647,7 +1645,6 @@ fn continue_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
     };
 
     let next = GcgPreLevel { level_id: GameId(0), ..level };
-
     match create_level(world, ctx, next, None) {
         Ok(()) => Retcode::SUCC,
         Err(error) => {
@@ -1687,6 +1684,7 @@ pub(crate) mod tests {
             items: items.iter().map(|&id| ItemId(id)).collect(),
             stores: stores.iter().copied().collect(),
         };
+
         let mut refusal = RewardRefusal::default();
 
         refusal.add(Retcode::ITEM_EXCEED_LIMIT, exceeded(&[101], &[2]));
@@ -2101,7 +2099,6 @@ pub(crate) mod tests {
             } else {
                 BOSS
             };
-
             let plan = plan_start(&view, kind, GameId(1), config, &tables, &limits()).unwrap();
             assert_eq!((plan.dungeon_id, plan.point_id), (DUEL_DUNGEON, PointId(0)));
         }
@@ -3722,6 +3719,7 @@ pub(crate) mod tests {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
             ..open_shen_resources::DropTables::default()
         });
+
         let level = GcgGameRewardRow {
             level_id: 1,
             challenge_reward_list: vec![open_shen_resources::GcgChallengeReward {
@@ -3743,6 +3741,7 @@ pub(crate) mod tests {
             challenges: Table::from_rows("challenges", vec![win]).unwrap(),
             ..crate::testing::gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -3763,6 +3762,7 @@ pub(crate) mod tests {
             rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
             ..open_shen_resources::DropTables::default()
         });
+
         let level = GcgGameRewardRow {
             level_id,
             challenge_reward_list: vec![open_shen_resources::GcgChallengeReward {
@@ -3776,6 +3776,7 @@ pub(crate) mod tests {
             game_rewards: Table::from_rows("game rewards", vec![level]).unwrap(),
             ..crate::testing::gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));

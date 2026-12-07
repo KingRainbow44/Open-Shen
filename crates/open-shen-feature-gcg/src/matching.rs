@@ -181,6 +181,7 @@ mod tests {
             matches: Table::from_rows("matches", matches).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -263,6 +264,7 @@ mod tests {
             games: Table::from_rows("games", vec![game]).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -295,6 +297,7 @@ mod tests {
             arena_values: Table::from_rows("arena values", vec![value]).unwrap(),
             ..gcg_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));

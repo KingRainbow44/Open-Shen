@@ -284,7 +284,6 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     }
 
     let mut boss_rows = tables.boss_levels.iter();
-
     if boss_rows.any(|row| unlocks_on(&row.unlock_cond, row.unlock_param)) {
         let bosses = try_unlock_bosses(world, player);
         notify_bosses(world, player, event.uid, &bosses);
@@ -295,7 +294,6 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
 pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.gcg();
-
     if named_by_finish_cond(tables, &world_level_ids(tables), level) {
         let worlds = try_unlock_world(world, player);
         notify_worlds(world, uid, worlds);
@@ -337,6 +335,7 @@ mod tests {
             unlock_param,
             ..GcgWorldLevelRow::default()
         };
+
         let boss = GcgBossLevelRow {
             id: 1,
             normal_level_id: NORMAL,

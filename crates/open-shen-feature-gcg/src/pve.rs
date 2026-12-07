@@ -800,6 +800,7 @@ mod tests {
             game_id: GameId(game),
             affixes: affixes.to_vec(),
         };
+
         let pve = GcgPve {
             bests: [
                 (CHALLENGE, best(2300, 60112, [0, 100_121])),

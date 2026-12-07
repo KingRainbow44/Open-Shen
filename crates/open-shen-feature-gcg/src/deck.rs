@@ -264,7 +264,6 @@ pub fn duel_deck(
     }
 
     let current = sys.current.and_then(|slot| sys.decks.get(&slot));
-
     match current {
         Some(deck) if is_valid(deck, tables, limits) => Ok(DuelDeck {
             deck: dressed(sys, deck, deck.characters.clone(), deck.cards.clone()),

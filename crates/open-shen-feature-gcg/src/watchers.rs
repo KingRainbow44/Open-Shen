@@ -647,6 +647,7 @@ mod tests {
             games: Table::from_rows("games", artistry_and_festival_games()).unwrap(),
             ..gcg_tables()
         });
+
         harness.world.insert_resource(GameData(Arc::new(pack)));
         let id = |raw| WatcherId::new(WatcherKind::Activity, raw);
         let watchers = [

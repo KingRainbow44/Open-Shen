@@ -133,7 +133,6 @@ pub fn reward_limit(tables: &GcgTables, level: GameId) -> ItemLimitType {
             .iter()
             .any(|cond| cond.level_id == level.0)
     };
-
     if tables.week_levels.iter().any(names) {
         return ItemLimitType::GCG_REPEATABLE_CHALLENGE_REWARD;
     }

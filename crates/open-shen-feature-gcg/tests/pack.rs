@@ -194,7 +194,6 @@ fn every_7_2_pve_affix_is_a_skill_or_names_a_challenge_row() {
     };
 
     let gcg = data.gcg();
-
     for row in gcg.pve_affixes.iter() {
         match row.affix_type.as_str() {
             "GCG_AFFIX_CHALLENGE" => assert!(gcg.challenges.get(row.param).is_some(), "{row:?}"),

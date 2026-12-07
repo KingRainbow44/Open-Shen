@@ -151,7 +151,6 @@ fn check_named(
         }
 
         let character = talent_character(tables, id);
-
         if character != 0 && !characters.contains(&GcgCardId(character)) {
             return Err(GmDeckError::TalentWithoutCharacter(id.0, character));
         }
@@ -167,7 +166,6 @@ fn fillers(sys: &GcgDeckSystem, named: &[GcgCardId], tables: &GcgTables) -> Vec<
         let id = GcgCardId(row.id);
         let kind = tables.cards.get(row.id).map(|card| card.card_type);
         let equipment_or_support = matches!(kind, Some(GcgCardType::Modify | GcgCardType::Assist));
-
         if equipment_or_support && row.related_character_id == 0 && !named.contains(&id) {
             fillers.push(id);
         }
@@ -206,7 +204,6 @@ pub fn write(
     for (card, used) in deck::uses(&all) {
         let used = u32::try_from(used).unwrap_or(u32::MAX);
         let owned = sys.cards.entry(card).or_default();
-
         if owned.count < used {
             owned.count = used;
             given.push((card, used));

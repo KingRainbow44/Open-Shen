@@ -118,6 +118,7 @@ pub(crate) fn gcg_tables() -> GcgTables {
         unlock_cond: unlock_cond.to_owned(),
         unlock_param,
     };
+
     let slots = vec![
         slot(1, "", 0),
         slot(2, "", 0),
@@ -290,6 +291,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
+
     let init_deck = ConstValueRow {
         name: "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK".into(),
         value: vec!["1; 2".into(), "101; 101; 102; 103".into()],
@@ -328,6 +330,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         item_use: vec![ItemUse { use_op, use_param: vec![param.to_owned()] }],
         ..MaterialRow::default()
     };
+
     let materials = vec![
         unlock_item,
         gain(CARD_ITEM, ItemUseOp::GainGcgCard, "101", 2),
@@ -344,6 +347,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });
+
     let duel_scene = SceneRow {
         id: DUEL_SCENE,
         scene_type: SceneType::Dungeon,
@@ -354,6 +358,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         scenes: Table::from_rows("scenes", vec![duel_scene]).unwrap(),
         ..SceneTables::default()
     });
+
     pack.set_gcg(gcg_tables());
     pack.set_quest(QuestTables::default());
     pack.set_watcher(WatcherTables::default());

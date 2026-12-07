@@ -269,7 +269,6 @@ fn challenges(bin: GcgChallengeCompBin) -> GcgChallenges {
         let done = level.finished_challenges.into_iter().map(ChallengeId);
         (GameId(level.level_id), done.collect())
     });
-
     let bosses = bin
         .bosses
         .into_iter()
