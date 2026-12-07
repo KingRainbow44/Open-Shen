@@ -49,9 +49,7 @@ pub(super) fn take_dungeon_first_pass_reward_refresh(
     all_passed.then_some(Step::Max(1))
 }
 
-/// P0 the dungeon, 0 for any.
-///
-/// Co-op runs only.
+/// P0 the dungeon (0 for any), counting co-op runs only.
 pub(super) fn mp_dungeon_times(
     _: &Cx,
     config: &WatcherConfig,

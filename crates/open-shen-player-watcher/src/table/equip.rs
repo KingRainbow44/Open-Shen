@@ -135,7 +135,7 @@ pub(super) fn any_weapon_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent
     matches!(event, WatcherEvent::WeaponUpgraded { .. }).then_some(Step::Add(1))
 }
 
-/// Likewise.
+/// Adds one per relic upgrade.
 pub(super) fn any_relic_upgrade(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     matches!(event, WatcherEvent::RelicUpgraded { .. }).then_some(Step::Add(1))
 }
@@ -286,9 +286,7 @@ pub(super) fn raise_to(cx: &Cx, reached: u32) -> Option<Step> {
     (reached > cx.cur).then_some(Step::Max(reached))
 }
 
-/// Only `1` reads as true.
-///
-/// Six 7.2 rows carry `2`.
+/// Only `1` reads as true, six 7.2 rows carry `2`.
 fn traces_back(config: &WatcherConfig) -> bool {
     config.param(2) == Some(1)
 }

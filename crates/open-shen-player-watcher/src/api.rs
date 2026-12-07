@@ -27,12 +27,12 @@ pub enum Step {
     Sub(u32),
     Set(u32),
     Max(u32),
-    /// Then `cur` set to `then` when given.
+    /// Registers `key` at 0 if new, then sets `cur` to `then` when given.
     Mark {
         key: u32,
         then: Option<u32>,
     },
-    /// Then `cur` set to `then` when given.
+    /// Stores `value` under `key`, then sets `cur` to `then` when given.
     Var {
         key: u32,
         value: i32,
@@ -62,9 +62,7 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
     refreshes.0.insert(kind, refresh);
 }
 
-/// Idempotent: a second add with the same config keeps progress.
-///
-/// Another config is ignored.
+/// Idempotent: a second add with the same config keeps progress, another config is ignored.
 pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig) {
     if insert(world, player, id, config, None) {
         client::announce_added(world, player, id);
@@ -320,9 +318,7 @@ fn report_matched(
     }
 }
 
-/// A live watcher jumps to its target.
-///
-/// Unknown ids are ignored.
+/// A live watcher jumps to its target, unknown ids are ignored.
 pub fn finish(world: &mut World, player: Entity, id: WatcherId) {
     let Some(total) = live(world, player, id).map(|state| state.config.progress) else {
         debug!("finish of watcher {id:?}, which is not live, ignored");

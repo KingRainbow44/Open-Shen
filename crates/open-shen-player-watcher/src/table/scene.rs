@@ -212,9 +212,7 @@ pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfi
     (cx.cur == 0 && unlocked).then_some(Step::Add(1))
 }
 
-/// P0 the scene, p1 the points.
-///
-/// Only domain entries count.
+/// P0 the scene, p1 the points, counting domain entries only.
 pub(super) fn unlock_scene_point(
     cx: &Cx,
     config: &WatcherConfig,

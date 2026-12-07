@@ -246,9 +246,7 @@ pub(super) fn group_variable_set_value_to(
     (listed && named && *value == wanted).then_some(Step::Add(1))
 }
 
-/// P0 the groups, p1 the point types.
-///
-/// Both filled never counts.
+/// P0 the groups, p1 the point types, a row with both filled never counting.
 pub(super) fn world_gather(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::WorldGathered { group_id, point_type } = *event else {
         return None;

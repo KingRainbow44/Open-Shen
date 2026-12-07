@@ -46,9 +46,7 @@ pub(crate) struct SkillStats {
 }
 
 impl SkillStats {
-    /// Drops casts more than 15 s older than this one.
-    ///
-    /// The energy count.
+    /// Drops casts more than 15 s older than this one, returning the energy count.
     fn add(&mut self, at_ms: u64, is_energy: bool) -> u32 {
         self.casts.push_back((at_ms, is_energy));
         let oldest = at_ms.saturating_sub(SKILL_WINDOW_MS);

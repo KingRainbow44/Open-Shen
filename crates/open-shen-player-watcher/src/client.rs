@@ -26,9 +26,7 @@ struct CombatGrant {
     feature_tag: Option<u32>,
 }
 
-/// Trusted, as 3.4 trusted it.
-///
-/// Server watchers ignore it.
+/// Trusts the client's watcher event as 3.4 did, server watchers ignoring it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
     let ids = client_watchers(world, ctx.player, |id, _| id.id == notify.watcher_id);
     if ids.is_empty() {
@@ -183,9 +181,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`.
-///
-/// No group grants nothing.
+/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`, no group grants nothing.
 fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
     let Some(watchers) = world.get::<Watchers>(player) else {
         return Vec::new();

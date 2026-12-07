@@ -55,7 +55,7 @@ pub enum WatcherEvent {
         new: u32,
         element: Option<u32>,
     },
-    /// With what `getAvatarFilterParam` reads off the new avatar.
+    /// Carries the weapon type and element the filter reads off the new avatar.
     AvatarObtained {
         avatar_id: AvatarId,
         weapon_type: u32,
@@ -246,7 +246,7 @@ pub enum WatcherEvent {
         area_id: u32,
         params: [u32; 3],
     },
-    /// A `Multi` run is also.
+    /// A finished dungeon run, co-op (`Multi`) runs included.
     DungeonFinished {
         dungeon_id: DungeonId,
         first_pass: FirstPass,
@@ -302,7 +302,7 @@ pub enum WatcherEvent {
         old: u32,
         new: u32,
     },
-    /// Also its dash, climb and hurt siblings.
+    /// A timed activity (fly, dash, climb or hurt) ticking over.
     Interval(Activity),
     /// The 3.4 state bits added to an avatar.
     IntervalAbilityStates {
@@ -319,7 +319,7 @@ pub enum WatcherEvent {
     KilledByAbility {
         ability: String,
     },
-    /// Also its fly siblings.
+    /// A record raised: max dash time, fly time, fly distance or critical damage.
     RecordRaised(Record),
     /// The shield abilities one avatar holds after an add.
     ShieldSourceNumUpdated {
@@ -574,9 +574,7 @@ fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
     state.added_at.is_some_and(|added_at| added_at >= now)
 }
 
-/// Forge returns and costs and furniture make are skipped.
-///
-/// So is it here.
+/// Translates a player event into a watcher input, skipping forge returns and costs and furniture make.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;

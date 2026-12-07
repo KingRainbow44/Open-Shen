@@ -22,9 +22,7 @@ pub(super) fn cost_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
     listed_count(config, items)
 }
 
-/// The 7.2 `CONSUME_RESIN`: original resin paid.
-///
-/// Condensed resin is another item.
+/// The 7.2 `CONSUME_RESIN`: original resin paid, condensed resin is another item.
 pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::ItemsLost { items } = event else {
         return None;

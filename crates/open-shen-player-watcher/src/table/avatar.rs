@@ -94,9 +94,7 @@ pub(super) fn avatar_promote_excluding_player_refresh(
     Some(Step::Set(count))
 }
 
-/// The energy skill's element.
-///
-/// `None` for the main character.
+/// The energy skill's element, `None` for the main character.
 pub(crate) fn non_main_element(world: &World, avatar: Entity) -> Option<u32> {
     let tables = world.resource::<GameData>().0.clone();
     let tables = tables.avatar();
@@ -152,9 +150,7 @@ pub(crate) fn avatar_filter_param(
     }
 }
 
-/// P0 the filter type, p1 the value.
-///
-/// P0 first is an assumption.
+/// P0 the filter type, p1 the value, assuming p0 comes first.
 pub(super) fn obtain_avatar(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::AvatarObtained { avatar_id, weapon_type, element } = *event else {
         return None;

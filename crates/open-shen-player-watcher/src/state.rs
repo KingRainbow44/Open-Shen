@@ -75,7 +75,7 @@ pub struct WatcherConfig {
     pub trigger: TypeName<WatcherTriggerType>,
     /// `paramList`, empty strings for unused slots.
     pub params: [Box<str>; TRIGGER_PARAM_COUNT],
-    /// The target; 0, is finished the moment it is added.
+    /// The target; 0 is finished the moment it is added.
     pub progress: u32,
 }
 

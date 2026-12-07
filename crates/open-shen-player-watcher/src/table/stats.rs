@@ -109,7 +109,6 @@ pub(super) fn max_fly_map_distance_refresh(cx: &Cx, _: &WatcherConfig) -> Option
     follow(cx, Record::FlyDistance)
 }
 
-/// As the fly distance, once the record is above 0.
 /// P0 the 3.4 state bit, p1 the least hold in ms.
 pub(super) fn ability_state_pass_time(
     _: &Cx,
