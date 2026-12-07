@@ -29,7 +29,7 @@ pub enum ShellAct {
     Played { shell_type: u32, reminder: u32 },
 }
 
-/// Only the scene's owner (else -1).
+/// Checks the actor: only the scene's owner passes, else -1.
 ///
 /// The seam asks the activity.
 pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
@@ -40,7 +40,7 @@ pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Past the activity checks, which the seam has already run.
+/// Acts on the shell, past the activity checks the seam has already run.
 pub(crate) fn act(world: &mut World, gadget: Entity, uid: Uid, act: ShellAct) {
     let Some(from) = world.get::<FromGroup>(gadget).copied() else {
         return;

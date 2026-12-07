@@ -164,7 +164,7 @@ pub(super) fn plan_refresh(
     plan
 }
 
-/// Per stock type, within that type's stock.
+/// Selects the fish per stock type, within that type's stock.
 fn select_fish(
     row: &FishPoolRow,
     stocks: &Table<FishStockRow>,
@@ -229,7 +229,7 @@ fn select_fish(
     picked
 }
 
-/// `count` draws by weight with replacement.
+/// Draws `count` fish by weight, with replacement.
 fn draw(weights: &BTreeMap<u32, u32>, count: u32, below: &mut impl FnMut(u32) -> u32) -> Vec<u32> {
     let total: u32 = weights.values().sum();
     if total == 0 {

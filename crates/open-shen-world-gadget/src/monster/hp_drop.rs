@@ -60,7 +60,7 @@ pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged)
     raise_hp_change(world, changed.entity, hp);
 }
 
-/// On `(old, cur, max)` HP: `SPECIFIC_MONSTER_HP_CHANGE` per ten.
+/// Raises `SPECIFIC_MONSTER_HP_CHANGE` per ten, on `(old, cur, max)` HP.
 pub(crate) fn raise_hp_change(
     world: &mut World,
     monster: Entity,
@@ -101,7 +101,7 @@ pub(crate) fn raise_hp_change(
     );
 }
 
-/// `hp * 100 / max` in f32, which the HP change truncates and the drops keep.
+/// The HP percent, `hp * 100 / max` in f32, which the HP change truncates and the drops keep.
 fn percent(hp: f32, max_hp: f32) -> f32 {
     hp * FULL / max_hp
 }

@@ -252,7 +252,7 @@ impl BattleInfo {
     }
 }
 
-/// Each watcher, in priority order, goes to the first untitled finisher.
+/// Hands out titles: each watcher, in priority order, goes to the first untitled finisher.
 pub fn assign_titles(
     watchers: &[u32],
     players: &[Uid],
@@ -457,7 +457,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     Ok(())
 }
 
-/// 0 for a value never set.
+/// Reads a uid value, 0 for a value never set.
 pub fn uid_value(world: &World, gadget: Entity, uid: Uid, key: &str) -> Result<u32, PlayError> {
     let value = play(world, gadget)?
         .uid_values
@@ -468,7 +468,7 @@ pub fn uid_value(world: &World, gadget: Entity, uid: Uid, key: &str) -> Result<u
     in_int32(value)
 }
 
-/// On a stopped play too.
+/// Sets a uid value, also on a stopped play.
 pub fn set_uid_value(
     world: &mut World,
     gadget: Entity,
@@ -506,7 +506,7 @@ pub struct UidOp {
     pub params: Vec<u32>,
 }
 
-/// `GadgetPlayUidOpNotify` to the viewers, on a stopped play too.
+/// Sends `GadgetPlayUidOpNotify` to the viewers, on a stopped play too.
 pub fn notify_uid_op(world: &mut World, gadget: Entity, op: UidOp) -> Result<(), PlayError> {
     play(world, gadget)?;
     if op.uids.is_empty() {
@@ -562,7 +562,7 @@ fn lose_if_started(world: &mut World, gadget: Entity) {
     }
 }
 
-/// On entering: the player joins each started play halfway.
+/// Joins the entering player to each started play halfway.
 pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -577,7 +577,7 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// On leaving.
+/// Handles a player leaving.
 ///
 /// The owner leaving also loses each play.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
@@ -711,7 +711,7 @@ fn world_players(world: &World) -> Vec<Uid> {
         .collect()
 }
 
-/// No nickname or picture.
+/// Builds the uid infos, with no nickname or picture.
 fn uid_infos(
     players: &[Uid],
     info: &BattleInfo,

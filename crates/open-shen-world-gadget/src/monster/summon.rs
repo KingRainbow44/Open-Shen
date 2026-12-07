@@ -76,6 +76,8 @@ pub struct Summoned {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanAllDrop;
 
+/// Summons a monster.
+///
 /// 7.2 hides `hasDrop` and `isElite`, so both read false there.
 pub(crate) fn summon(
     world: &mut World,
@@ -207,7 +209,7 @@ pub(crate) fn on_summon_died(world: &mut World, summon: Entity) {
     notify_counts(world, link.summoner);
 }
 
-/// `MonsterSummonTagNotify` to the summoner's viewers.
+/// Sends `MonsterSummonTagNotify` to the summoner's viewers.
 fn notify_counts(world: &mut World, summoner: Entity) {
     let (Some(in_scene), Some(slots)) = (
         world.get::<InScene>(summoner),

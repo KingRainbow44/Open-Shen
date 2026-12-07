@@ -12,7 +12,7 @@ use crate::interact::{
 };
 use crate::monster::{Monster, MonsterKind, leaving_with};
 
-/// Any monster but an env animal answers `FAIL`.
+/// Plans a capture, answering `FAIL` for any monster but an env animal.
 pub(crate) fn plan(
     world: &World,
     player: Entity,
@@ -63,7 +63,7 @@ pub(crate) fn plan(
     Ok(plan)
 }
 
-/// Dead until a refresh, but no kill event.
+/// Captures the monster: dead until a refresh, but no kill event.
 pub(crate) fn capture(world: &mut World, monster: Entity) {
     record_left(world, monster);
     notify_dead(world, monster);

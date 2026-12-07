@@ -174,7 +174,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// `check`, then the cost, up to the bag check.
+/// Plans a claim: `check`, then the cost, up to the bag check.
 ///
 /// Read-only.
 pub fn plan(
@@ -248,7 +248,7 @@ pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     level(Some(guest)) < level(host)
 }
 
-/// Original resin, once per claim.
+/// The original resin cost, once per claim.
 ///
 /// A zero count costs nothing.
 fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
@@ -258,7 +258,7 @@ fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     })
 }
 
-/// After the items: the claim, state 102, then the chest goes or waits.
+/// Applies a claim after the items: the claim, state 102, then the chest goes or waits.
 pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) else {
         return;
@@ -378,7 +378,7 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
+/// Destroys the chest: interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
@@ -413,7 +413,7 @@ fn destroy(world: &mut World, gadget: Entity) {
     );
 }
 
-/// To the chest's viewers.
+/// Sends the chest's info to its viewers.
 fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
@@ -440,7 +440,7 @@ fn notify_info(world: &mut World, gadget: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// `None` without its chest row.
+/// Builds the chest's info, `None` without its chest row.
 fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data

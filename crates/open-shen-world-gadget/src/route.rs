@@ -68,7 +68,7 @@ enum Turn {
 }
 
 impl ArrayMotion {
-    /// Velocity, else time.
+    /// Picks the axis motion: velocity, else time.
     ///
     /// A still axis faces or turns to `rotation`.
     fn of(point: &PlatformPoint) -> Self {
@@ -131,7 +131,7 @@ pub(crate) struct Simulated {
 }
 
 impl SimRoute {
-    /// Gadget at `init_rot`.
+    /// Builds the route with the gadget at `init_rot`.
     ///
     /// A still waypoint or none half builds.
     pub(crate) fn new(route: &SceneRoute, init_rot: Vec3) -> Self {
@@ -224,7 +224,7 @@ impl SimRoute {
         }
     }
 
-    /// `(int)time * speed / 1000` degrees.
+    /// The turn in degrees, `(int)time * speed / 1000`.
     fn angle_turn(&self, time_ms: u32, degrees_per_s: f32) -> AxisAngle {
         AxisAngle {
             axis: self.angle_axis,
@@ -232,7 +232,7 @@ impl SimRoute {
         }
     }
 
-    /// From `at`.
+    /// Builds the route from the point array at `at`.
     ///
     /// `None` for a loop or reciprocate under two points.
     pub(crate) fn from_point_array(
@@ -330,7 +330,7 @@ impl SimRoute {
         (index + 1) % count
     }
 
-    /// 0 on a half built route, which never set one.
+    /// The next route index, 0 on a half built route, which never set one.
     pub(crate) fn next_route_index(&self, index: i32) -> Option<i32> {
         let next = self.next(index);
         self.point(next)?;
@@ -338,7 +338,7 @@ impl SimRoute {
         Some(if self.half_built { 0 } else { next })
     }
 
-    /// Turned only on a `ROT_ROUND` route.
+    /// The pose at an index, turned only on a `ROT_ROUND` route.
     pub(crate) fn pose(&self, index: i32, rot: Vec3) -> Option<Pose> {
         let point = self.point(index)?;
         let rot = match self.rot_type {
@@ -400,7 +400,7 @@ impl SimRoute {
         self.reach(index, out);
     }
 
-    /// Moving to `target`: the target's own next leg is read, not the leg travelled.
+    /// The rotation moving to `target`: the target's own next leg is read, not the leg travelled.
     fn moving_rot(&self, target: &SimPoint, prev: Vec3, progress: f32) -> Vec3 {
         match self.rot_type {
             RotType::None => prev,
@@ -420,7 +420,7 @@ impl SimRoute {
         }
     }
 
-    /// At `target`: the wait progress counts the whole `time_ms`, travel included.
+    /// The rotation at `target`: the wait progress counts the whole `time_ms`, travel included.
     fn arrived_rot(&self, target: &SimPoint, prev: Vec3, time_ms: u32) -> Vec3 {
         if target.wait_ms == 0 {
             return target.rot;
@@ -438,7 +438,7 @@ impl SimRoute {
         turned(target.rot, turn)
     }
 
-    /// From `out.route_time_ms`.
+    /// Moves towards the array from `out.route_time_ms`.
     fn towards_array(
         &self,
         index: i32,
@@ -565,7 +565,7 @@ impl SimRoute {
     }
 }
 
-/// One init point, before the route reverses or mirrors it.
+/// Builds one init point, before the route reverses or mirrors it.
 fn scene_point(point: &RouteWaypoint, rot_type: RotType, init_rot: Vec3) -> SimPoint {
     let (rot, leave_rot) = match rot_type {
         RotType::None => (init_rot, init_rot),
@@ -588,7 +588,7 @@ fn scene_point(point: &RouteWaypoint, rot_type: RotType, init_rot: Vec3) -> SimP
     }
 }
 
-/// From `prev`.
+/// Arrives at a point from `prev`.
 fn arrive(point: &SimPoint, motion: ArrayMotion, prev: Pose, time_ms: &mut u32) -> Pose {
     match motion.pace {
         Pace::Velocity(velocity) => *time_ms = ms(prev.pos.distance(point.pos) * 1000.0 / velocity),
@@ -617,7 +617,7 @@ fn ms(value: f32) -> u32 {
     value as u32
 }
 
-/// `(int)(distance * 1000 / velocity)`, 0 for a point that does not move.
+/// The travel time, `(int)(distance * 1000 / velocity)`, 0 for a point that does not move.
 fn travel_ms(from: Vec3, to: &SimPoint) -> u32 {
     if to.velocity == 0.0 {
         return 0;
@@ -626,7 +626,7 @@ fn travel_ms(from: Vec3, to: &SimPoint) -> u32 {
     (from.distance(to.pos) * 1000.0 / to.velocity) as u32
 }
 
-/// From the platform's state, the gadget at `at`.
+/// Simulates the route from the platform's state, with the gadget at `at`.
 pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32) -> Simulated {
     let mut out = Simulated {
         index: platform.start_index,

@@ -30,7 +30,7 @@ impl RewardPoints {
         self.0.get(&(group_id, config_id))
     }
 
-    /// Every qualified player is still to take it.
+    /// Creates the reward point, with every qualified player still to take it.
     pub fn create(&mut self, key: (GroupId, ConfigId), qualify: &BTreeSet<Uid>, now: u32) {
         let point = RewardPoint {
             create_time: now,
@@ -53,7 +53,7 @@ impl RewardPoints {
         self.0.remove(&key);
     }
 
-    /// 0 once nothing holds `uid`.
+    /// The latest reserved time of `uid`, 0 once nothing holds it.
     pub fn latest_reserved_time(&self, uid: Uid, reserved: u32, now: u32) -> u32 {
         let held = self.0.values().filter(|point| point.remain.contains(&uid));
         let ends = held.map(|point| point.create_time.saturating_add(reserved));

@@ -21,7 +21,7 @@ pub struct WatcherProgressAdded {
 
 impl Event for WatcherProgressAdded {}
 
-/// Despite the name it adds one step.
+/// Finishes the watcher on a kill, though despite the name it adds one step.
 pub(crate) fn finish_watcher_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -51,7 +51,9 @@ pub(crate) fn finish_watcher_on_kill(
     Ok(())
 }
 
-/// Only the attack tag of the `AttackResult` is filled for the predicates.
+/// Whether the killer passes the predicates.
+///
+/// Only the attack tag of the `AttackResult` is filled.
 fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &CreatureDied) -> bool {
     let attack = AttackConfig {
         attack_tag: died.attack_tag.clone().unwrap_or_default(),

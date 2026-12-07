@@ -171,14 +171,14 @@ pub(crate) const DIE: VisionContext = VisionContext { kind: VisionType::DIE, par
 
 pub(crate) const PICKUP: VisionContext = VisionContext { kind: VisionType::PICKUP, param: 0 };
 
-/// Dead, then `VISION_DIE`.
+/// Marks the gadget dead, then sends `VISION_DIE`.
 ///
 /// Notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
     leave_dead_as(world, gadget, DIE);
 }
 
-/// `leave_dead` with another disappear, as env animals leave with `VISION_PICKUP`.
+/// Like `leave_dead` with another disappear, as env animals leave with `VISION_PICKUP`.
 pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     if world.get::<InScene>(gadget).is_none() {
         return;
@@ -374,7 +374,7 @@ pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &
     tags.extend(init_tags.iter().cloned());
 }
 
-/// Unix seconds.
+/// The current time in unix seconds.
 pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
@@ -435,7 +435,7 @@ fn insert_platform(
     saved_at
 }
 
-/// After the platform: gather config, then the excel type.
+/// Inserts the kind components: after the platform, the gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,

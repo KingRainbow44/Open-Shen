@@ -101,7 +101,7 @@ pub(crate) fn start(world: &mut World) {
     }
 }
 
-/// Over every big world scene with someone in it.
+/// Refreshes every big world scene with someone in it.
 fn refresh(world: &mut World, _: Fired) {
     let Some(rules) = world.get_resource::<SpawnRules>().copied() else {
         return;
@@ -339,7 +339,7 @@ fn record_spawn(
     }
 }
 
-/// Level 1 with no script, appearing with `VISION_MEET`.
+/// Spawns an animal at level 1 with no script, appearing with `VISION_MEET`.
 fn spawn_animal(
     world: &mut World,
     scene: Entity,
@@ -433,7 +433,7 @@ pub(crate) fn on_weather_changed(world: &mut World, event: &WeatherChanged) {
     on_weather_change(world, event.scene);
 }
 
-/// Each tracked gadget the climate at its spot now excludes escapes.
+/// Lets each tracked gadget escape when the climate at its spot now excludes it.
 pub fn on_weather_change(world: &mut World, scene: Entity) {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return;
@@ -443,7 +443,7 @@ pub fn on_weather_change(world: &mut World, scene: Entity) {
     });
 }
 
-/// In the scene's Normal cell.
+/// Reads the climate in the scene's Normal cell.
 ///
 /// Off the mesh is no climate.
 fn climate_here(world: &World, scene: SceneId, pos: Vec3) -> ClimateType {
@@ -495,7 +495,7 @@ fn escape_excluded(
     }
 }
 
-/// At the scene owner's hour and climate.
+/// Draws an animal at the scene owner's hour and climate.
 ///
 /// `None` without a row.
 fn draw(
@@ -530,7 +530,7 @@ fn draw(
     )
 }
 
-/// 2 enables the spawner, 1 stops it, 0 also clears it.
+/// Switches the spawner: 2 enables it, 1 stops it, 0 also clears it.
 pub fn switch_scene_env_animals(world: &mut World, scene: Entity, kind: u32) {
     enable_scene_env_animals(world, scene, kind == 2);
     if kind == 0 {
@@ -549,7 +549,7 @@ fn enable_scene_env_animals(world: &mut World, scene: Entity, enabled: bool) {
     }
 }
 
-/// Every tracked animal leaves with `VISION_MISS`.
+/// Clears the scene: every tracked animal leaves with `VISION_MISS`.
 ///
 /// Zone counts stay.
 fn clear_scene_env_animals(world: &mut World, scene: Entity) {
@@ -695,7 +695,7 @@ fn candidates(
         .collect()
 }
 
-/// `angle` in radians, height kept.
+/// Puts a point on a ring around `center`, at `angle` in radians with height kept.
 ///
 /// The spawn passes a degree-ranged angle unconverted.
 pub(crate) fn ring_point(center: Vec3, radius_m: u32, angle: f32) -> Vec3 {

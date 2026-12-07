@@ -57,7 +57,7 @@ pub(crate) fn with_scene_zones<R>(
     Some(result)
 }
 
-/// Only a login on a later day clears every count.
+/// Clears every zone count, only on a login on a later day.
 pub fn reset_env_animal_zones(
     world: &mut World,
     player: Entity,

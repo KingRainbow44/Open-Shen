@@ -145,7 +145,7 @@ impl Event for MonsterDying {
     }
 }
 
-/// HP to zero when it has some, else the pipeline at once.
+/// Kills the monster: HP to zero when it has some, else the pipeline at once.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
     let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
@@ -158,7 +158,7 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     }
 }
 
-/// For a script kill from `old_hp` to zero: the HP change, then the death.
+/// Kills the monster for a script, from `old_hp` to zero: the HP change, then the death.
 pub(crate) fn die_by_script(world: &mut World, monster: Entity, death: Death, old_hp: f32) {
     let max_hp = world
         .get::<FightProps>(monster)
@@ -399,14 +399,14 @@ pub(crate) fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> V
     uids.into_iter().collect()
 }
 
-/// Each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
+/// Kills each living summon of its owner with `CHANGE_HP_SUB_SUMMON`.
 fn kill_summons(world: &mut World, summoner: Entity) {
     for summon in summons_alive_by(world, summoner) {
         open_shen_world_combat::kill(world, summon, HpReason::SubSummon, None);
     }
 }
 
-/// Stand-in for the drop surround players, whose range is unrecovered.
+/// Lists the drop owners, standing in for the drop surround players whose range is unrecovered.
 pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let engaged = hated_by(world, monster, killer);
     if !engaged.is_empty() {

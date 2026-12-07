@@ -72,7 +72,7 @@ macro_rules! monster_kinds {
                 }
             }
 
-            /// 0 is `MONSTER_NONE`.
+            /// The wire code, where 0 is `MONSTER_NONE`.
             pub const fn code(self) -> u32 {
                 match self {
                     $(Self::$variant => $code,)*
@@ -184,7 +184,7 @@ pub(crate) struct MonsterNames {
     pub special_name_id: u32,
 }
 
-/// Describe title, random lab name.
+/// Picks the group names: describe title, random lab name.
 ///
 /// Nonzero script values win.
 pub(crate) fn group_names(
@@ -205,7 +205,9 @@ pub(crate) fn group_names(
     })
 }
 
-/// By digit rule, else the 7.2 `describeId` column for the few group monsters it misses.
+/// Names a monster by digit rule.
+///
+/// The 7.2 `describeId` column covers the few group monsters the rule misses.
 fn name_describe(tables: &MonsterTables, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
     let by_type = tables.type_describe(monster_id);
     by_type.or_else(|| {
@@ -384,7 +386,7 @@ pub(crate) fn spawn_monster_as(
     }
 }
 
-/// Marker components a script row asks for.
+/// Inserts the marker components a script row asks for.
 ///
 /// All stay off when its field is zero or false.
 fn insert_script_markers(world: &mut World, monster: Entity, script: Option<&MonsterScript>) {
@@ -534,7 +536,7 @@ pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode
     }
 }
 
-/// `MonsterForceAlertNotify` to its group's viewers.
+/// Sends `MonsterForceAlertNotify` to its group's viewers.
 pub fn force_alert(world: &mut World, monster: Entity) {
     let (Some(in_scene), Some(from)) = (
         world.get::<InScene>(monster),

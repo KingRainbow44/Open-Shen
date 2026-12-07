@@ -53,7 +53,7 @@ impl Gather {
         }
     }
 
-    /// One of each extra item, then one of the item.
+    /// Lists one of each extra item, then one of the item.
     pub fn items(&self) -> Vec<ItemCount> {
         let one = |item| ItemCount { item, count: 1 };
         self.extra
@@ -102,7 +102,7 @@ pub struct Gathered {
 
 impl Event for Gathered {}
 
-/// By the script's `point_type`, else the first row naming a gadget not typed `Chest`.
+/// Finds the gather row by `point_type`, else the first naming a gadget not typed `Chest`.
 pub fn gather_row_for(
     pack: &ResourcePack,
     gadget: GadgetId,
@@ -125,7 +125,7 @@ pub fn gather_row_for(
     gathers.iter().find(|row| row.gadget_id == gadget)
 }
 
-/// 7.2 places points as model-less 70500000.
+/// The gadget id a point spawns as: 7.2 places points as model-less 70500000.
 pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId {
     script
         .point_type
@@ -145,7 +145,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// Order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
+/// Gathers in order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let (Some((item, area_id, point_type)), Some(gadget_id)) = (
         world
@@ -193,7 +193,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
     emit(world, gathered);
 }
 
-/// To the gatherer alone, not every viewer.
+/// Sends the drop hint to the gatherer alone, not every viewer.
 pub(crate) fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
@@ -268,7 +268,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     }
 }
 
-/// `GroupLoadHooks::restored`: due points spawn with the load.
+/// Spawns the due points with the load, as the `GroupLoadHooks::restored` hook.
 pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
@@ -401,7 +401,7 @@ fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&R
     pack.scene().refresh_policies.get(id)
 }
 
-/// Due from `since` under a policy, else the flat period since it.
+/// Whether a point is due: from `since` under a policy, else the flat period since it.
 fn is_due(
     policy: Option<&RefreshPolicyRow>,
     since: UnixMillis,
@@ -432,7 +432,7 @@ fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &Re
     });
 }
 
-/// By `point_type` alone.
+/// Whether the config is a gather point, by `point_type` alone.
 fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) -> bool {
     script
         .gadgets
@@ -502,7 +502,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-/// Main suite only: a load recreates no extra suite's points.
+/// Whether the config is in the main suite, since a load recreates no extra suite's points.
 fn in_main_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
     suite_script(script, state.main).is_some_and(|main| main.gadgets.contains(&config))
 }

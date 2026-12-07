@@ -45,7 +45,7 @@ pub(crate) fn gadget_limit(
     scene_limit(is_oneoff, dungeon)
 }
 
-/// `script_oneoff` is `None` without a script.
+/// Picks a monster's item limit, with `script_oneoff` `None` without a script.
 pub(crate) fn monster_limit(
     script_oneoff: Option<bool>,
     drop: Option<DropId>,
@@ -61,7 +61,7 @@ pub(crate) fn monster_limit(
     }
 }
 
-/// At the death: a tagged poly drop type takes its overload's.
+/// Picks the item limit at the death, where a tagged poly drop type takes its overload's.
 pub(crate) fn death_drop(
     tables: &MonsterTables,
     monster: &Monster,

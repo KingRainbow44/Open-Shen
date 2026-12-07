@@ -34,7 +34,7 @@ impl Event for SubfieldDropped {}
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SubfieldDropCount(pub u32);
 
-/// Without the per-player daily count.
+/// Drops a subfield, without the per-player daily count.
 pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<(), SubfieldError> {
     let (kind, id) = subfield_entity(world, entity).ok_or(SubfieldError::NotACreature(entity))?;
     let data = world.resource::<GameData>().0.clone();

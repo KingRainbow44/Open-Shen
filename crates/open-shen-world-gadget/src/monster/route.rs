@@ -81,7 +81,7 @@ pub fn set_monster_route(
     Ok(())
 }
 
-/// Only a route point with a reach event counts.
+/// Finds the arrival point, where only a route point with a reach event counts.
 pub(crate) fn arrival_point(world: &World, monster: Entity, index: i64) -> Option<(u32, u32)> {
     let route = world.get::<MonsterRoute>(monster)?;
     let index = usize::try_from(index).ok()?;

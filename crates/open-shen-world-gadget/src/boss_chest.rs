@@ -114,12 +114,12 @@ pub(crate) fn prepare(
     Some(chest)
 }
 
-/// On a load and a suite refresh, the clean drops them too.
+/// Drops the group's pending boss deaths, which a load and a suite refresh clean too.
 pub(crate) fn forget_deaths(world: &mut World, group: Entity) {
     world.entity_mut(group).remove::<BossDeaths>();
 }
 
-/// After the spawn: a timed chest counts down.
+/// Starts a timed chest's countdown, after the spawn.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let dead_time = world
         .get::<BossChest>(gadget)
@@ -247,7 +247,7 @@ fn activate(
     chest.dead_time = now.saturating_add(life);
 }
 
-/// Up to the take count, which the game seam checks.
+/// Checks a claim up to the take count, which the game seam checks.
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestClaim, Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BossChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -323,7 +323,7 @@ fn dead_level_drop(world: &World, gadget: Entity, dead_level: u32) -> Option<(Dr
     }
 }
 
-/// After the items: the claim, state 102, and the last one out destroys it.
+/// Applies a claim after the items: the claim, state 102, and the last one out destroys it.
 pub fn apply(world: &mut World, claim: &BossChestClaim) {
     let Some(mut chest) = world.get_mut::<BossChest>(claim.gadget) else {
         return;
@@ -365,7 +365,7 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Interact off, then dead and gone with `VISION_DIE`.
+/// Destroys the chest: interact off, then dead and gone with `VISION_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;

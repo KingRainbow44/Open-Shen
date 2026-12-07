@@ -82,7 +82,7 @@ impl ClientGadgetEcho {
         }
     }
 
-    /// `guid` is never sent back.
+    /// Builds the viewers' info, with `guid` never sent back.
     pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo {
         ClientGadgetInfo {
             camp_id: self.camp_id,
@@ -98,7 +98,7 @@ impl ClientGadgetEcho {
     }
 }
 
-/// On removal, despawn included, the scene hears it left.
+/// On removal, despawn included, tells the scene the owner left.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(on_remove = owner_left_scene)]
 pub(crate) struct LocalGadgetOwner {
@@ -243,7 +243,7 @@ pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroy
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Neither creator nor authority is checked.
+/// Destroys a client gadget on a server request, with neither creator nor authority checked.
 pub(crate) fn on_destroy_server(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -376,7 +376,7 @@ fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionL
     ))
 }
 
-/// `creator_level` is set only when there is an owner.
+/// Picks the gadget's level, where `creator_level` exists only with an owner.
 fn client_gadget_level(
     property: Option<&GadgetCombatProperty>,
     creator_level: Option<u32>,

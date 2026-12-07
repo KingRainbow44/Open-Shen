@@ -115,7 +115,7 @@ pub(crate) fn scene_npc_info(world: &World, entity: Entity, info: &mut SceneEnti
     info.entity = Some(scene_entity_info::Entity::Npc(npc_info));
 }
 
-/// 0 outside a room scene.
+/// The room of an entity, 0 outside a room scene.
 fn room_of(world: &World, entity: Entity) -> u32 {
     let placement = world
         .get::<InScene>(entity)

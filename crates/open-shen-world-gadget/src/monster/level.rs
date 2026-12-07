@@ -53,7 +53,7 @@ pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32)
     top.map_or(level, |top| level.min(top))
 }
 
-/// None outside a dungeon scene.
+/// Finds a dungeon scene's revise level, `None` outside one.
 pub(crate) fn dungeon_revise_level(world: &World, scene: Entity) -> Option<u32> {
     if world.get::<SceneRoot>(scene)?.kind != SceneKind::Dungeon {
         return None;
@@ -74,14 +74,14 @@ fn adjust(world: &World, world_level: u32, base_level: u32) -> u32 {
     adjust_monster_level(data, world_level, base_level)
 }
 
-/// Without the activity growth rows, which nothing loads yet.
+/// Finds the group's revise level, without the activity growth rows nothing loads yet.
 fn group_revise_level(world: &World, group: Entity) -> u32 {
     world
         .get::<GroupRecords>(group)
         .map_or(0, |records| records.revise_level)
 }
 
-/// 0, so the script level, while the owner has none.
+/// Finds the owner's world level: 0, so the script level, while the owner has none.
 pub(crate) fn owner_world_level(world: &World) -> u32 {
     let owner = world.resource::<WorldOwner>().uid;
     world
@@ -97,7 +97,7 @@ pub(crate) fn mp_scale(world: &World) -> MpScale {
     MpScale { players: players as u8 }
 }
 
-/// Only group monsters in big world scenes rescale.
+/// Rescales the monsters, only group monsters in big world scenes.
 pub fn rescale_monsters(world: &mut World) {
     let mp = mp_scale(world);
     let mut members = world.query_filtered::<(Entity, &FromGroup, &Life), With<Monster>>();

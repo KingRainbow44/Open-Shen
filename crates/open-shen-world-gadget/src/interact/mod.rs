@@ -317,7 +317,7 @@ pub fn plan(
     Ok(plan)
 }
 
-/// `INTERACT_TYPE_PICK_ITEM` skips the distance check.
+/// Plans a pick-up, where `INTERACT_TYPE_PICK_ITEM` skips the distance check.
 ///
 /// A fake trifle grants nothing.
 fn pick_up_plan(
@@ -354,7 +354,7 @@ fn pick_up_plan(
     }
 }
 
-/// Past the cost, which the seam checks.
+/// Checks an interact row past the cost, which the seam checks.
 fn interact_row(
     world: &World,
     uid: Uid,

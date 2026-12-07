@@ -30,7 +30,7 @@ pub struct MonsterAlert(pub BTreeSet<Entity>);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>);
 
-/// Only the monster's authority may change its set.
+/// Changes a monster's alert set, which only its authority may do.
 pub(crate) fn on_alert_change(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -85,7 +85,7 @@ pub(crate) fn on_alert_change(
     }
 }
 
-/// No authority check, keyed by the player as the uid.
+/// Syncs alerts from an AI sync with no authority check, keyed by the player as the uid.
 pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
     let at = world.get::<ScenePresence>(sync.player).map(|at| at.scene);
     if at != Some(sync.scene) {
@@ -197,7 +197,7 @@ fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool)
     }
 }
 
-/// Any avatar's end drops the monster.
+/// Sets a player's alert on a monster, where any avatar's end drops the monster.
 fn set_player_alert(world: &mut World, player: Entity, monster: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(player);
     let mut alert = entry.entry::<AlertMonsters>().or_default().into_mut();

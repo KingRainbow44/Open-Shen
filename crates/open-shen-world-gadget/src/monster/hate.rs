@@ -28,7 +28,7 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
         .collect()
 }
 
-/// `LastDeath.murderer` is one owner hop, not the top owner.
+/// Lists who killed the monster: `LastDeath.murderer` is one owner hop, not the top owner.
 fn killed_by(world: &World, monster: Entity) -> Vec<Uid> {
     let index = world.resource::<PlayerIndex>();
     let mut killed = Vec::new();

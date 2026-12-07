@@ -111,7 +111,7 @@ pub struct VehicleEntered {
 
 impl Event for VehicleEntered {}
 
-/// Through `VehicleExitHooks`.
+/// Raised through `VehicleExitHooks` when a rider exits.
 ///
 /// 0 seconds if the clock went back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,7 +222,7 @@ impl Vehicle {
         next != old
     }
 
-    /// Over `interval`: a dash costs, else recovery after the wait.
+    /// Processes stamina over `interval`: a dash costs, else recovery after the wait.
     pub fn proc_stamina(
         &mut self,
         stamina: &VehicleStamina,
@@ -365,7 +365,7 @@ pub fn create_player_vehicle(
     Ok(entity)
 }
 
-/// One vehicle per owner and gadget in a scene.
+/// Replaces the older vehicle, keeping one per owner and gadget in a scene.
 fn replace_older(world: &mut World, vehicle: Entity, owner: Uid, gadget_id: GadgetId) {
     let Some(scene) = world.get::<InScene>(vehicle).map(|in_scene| in_scene.scene) else {
         return;
@@ -507,7 +507,7 @@ pub fn start_create_cooldown(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(LastVehicleCreate(now));
 }
 
-/// With the enter distance from the avatar in 3D.
+/// Seats the player, with the enter distance from the avatar in 3D.
 pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let in_scene = world
@@ -575,7 +575,9 @@ fn within_enter_distance(world: &World, avatar: Entity, vehicle: Entity) -> bool
         .is_some_and(|(avatar, vehicle)| avatar.distance(vehicle) <= max)
 }
 
-/// Slot 0: the driver takes the authority, locked while seated, and hears the stamina.
+/// Seats the driver in slot 0.
+///
+/// The driver takes the authority, locked while seated, and hears the stamina.
 fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
     settle_authority(world, vehicle);
 
@@ -651,7 +653,7 @@ fn proc_stamina(
     }
 }
 
-/// To the driver only, nothing while the seat is free.
+/// Notifies the stamina to the driver only, nothing while the seat is free.
 fn notify_stamina(world: &mut World, vehicle: Entity) {
     let (Some(held), Some(in_scene)) =
         (world.get::<Vehicle>(vehicle), world.get::<InScene>(vehicle))
@@ -759,7 +761,7 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
     }
 }
 
-/// For the driver, and for its operator too.
+/// Notifies the phlogiston to the driver, and to its operator too.
 fn notify_phlogiston(world: &mut World, vehicle: Entity) {
     let driver = world
         .get::<Vehicle>(vehicle)
@@ -818,7 +820,7 @@ pub(crate) fn change_vehicle_stamina(world: &mut World, entity: Entity, points: 
     change_stamina(world, entity, points, true);
 }
 
-/// `ENTITY_MOVE` after world-scene's: a dash's sprint cost.
+/// Handles `ENTITY_MOVE` after world-scene's: a dash's sprint cost.
 pub(crate) fn on_vehicle_move(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -858,7 +860,7 @@ pub(crate) fn on_vehicle_move(
     keep
 }
 
-/// `ENTITY_MOVE` after world-scene's: the distance check on a rider's avatar move.
+/// Handles `ENTITY_MOVE` after world-scene's: the distance check on a rider's avatar move.
 pub(crate) fn check_ride_distance(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -928,7 +930,9 @@ pub(crate) fn check_ride_distance(
     keep
 }
 
-/// These moves skip the speed check, and so the ride check.
+/// Whether a move state gets the ride check.
+///
+/// The other moves skip the speed check, and so the ride check.
 fn checks_ride(state: MotionState) -> bool {
     !matches!(
         state,
@@ -1002,7 +1006,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     emit(world, killed);
 }
 
-/// Up the gadget owners.
+/// Walks up the gadget owners to the top one.
 ///
 /// None for an unowned entity or a long chain.
 pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
@@ -1068,7 +1072,7 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
     exit_for(world, vehicle, uid, VehicleInteractReason::NONE)
 }
 
-/// `exit` naming why in the reply, as 7.2 tags a forced exit.
+/// Exits, naming why in the reply as 7.2 tags a forced exit.
 fn exit_for(
     world: &mut World,
     vehicle: Entity,
@@ -1227,7 +1231,7 @@ pub fn rider_vehicle_type(world: &World, uid: Uid) -> Option<VehicleType> {
     vehicle_config(world, vehicle).map(|(_, config)| config.vehicle_type)
 }
 
-/// Every rider gets off, from the leaving hook, so any despawn.
+/// Gets every rider off, from the leaving hook, so on any despawn.
 pub(crate) fn exit_all(world: &mut World, vehicle: Entity) {
     let riders: Vec<Uid> = world
         .get::<Vehicle>(vehicle)
@@ -1325,7 +1329,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     }
 }
 
-/// Each seat's slot and avatar, without the rider's uid.
+/// Builds the info: each seat's slot and avatar, without the rider's uid.
 pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
     let index = world.resource::<PlayerIndex>();
     let member_list = vehicle

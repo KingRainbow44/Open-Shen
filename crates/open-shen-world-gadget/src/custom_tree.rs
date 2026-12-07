@@ -102,7 +102,7 @@ pub fn check_tree(
     (checked_children + 1 == tree.len()).then_some(parts)
 }
 
-/// Each node's parent is the root or an earlier node.
+/// Whether each node's parent is the root or an earlier node.
 pub fn converts(nodes: &[TreeNode]) -> bool {
     build(GadgetId(0), nodes).is_some()
 }

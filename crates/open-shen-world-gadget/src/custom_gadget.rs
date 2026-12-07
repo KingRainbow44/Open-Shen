@@ -17,7 +17,7 @@ use crate::custom_tree::{CUSTOM_GADGET, TreeNode};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomGadgetTree(pub Vec<TreeNode>);
 
-/// Each slot's `initPartsId`, breadth first from `root`.
+/// The default tree: each slot's `initPartsId`, breadth first from `root`.
 pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -> Vec<TreeNode> {
     let mut nodes = Vec::new();
     let mut walked = BTreeSet::new();

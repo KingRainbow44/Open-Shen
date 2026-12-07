@@ -171,7 +171,7 @@ pub fn set_interactable(
     Ok(())
 }
 
-/// `GadgetTalkChangeNotify` to the viewers on a change only.
+/// Sends `GadgetTalkChangeNotify` to the viewers on a change only.
 pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError> {
     let Some(mut held) = world.get_mut::<TalkState>(gadget) else {
         return Err(GadgetError::NotAGadget(gadget));
@@ -269,7 +269,7 @@ fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> 
     }
 }
 
-/// The rest of the type switch.
+/// Whether a gadget type has a component of its own.
 ///
 /// Any other type gets no comp of its own.
 fn has_type_comp(kind: GadgetType) -> bool {

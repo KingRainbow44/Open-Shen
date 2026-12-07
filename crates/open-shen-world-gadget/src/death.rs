@@ -113,7 +113,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     die(world, died.entity, event);
 }
 
-/// For what a script took from `old_hp` to zero, ahead of its next step.
+/// Kills the gadget for what a script took from `old_hp` to zero, ahead of its next step.
 pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp: f32) {
     if world.get::<Monster>(gadget).is_some() {
         let death = MonsterDeath::by_script(None, reason);
@@ -134,7 +134,7 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
     die(world, gadget, event);
 }
 
-/// Order: the drop and the quest event, `OnDie`, then the group event.
+/// Runs the death in order: the drop and the quest event, `OnDie`, then the group event.
 fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
     let (source_eid, killer) = (event.entity_id, event.killer);
     let from = world.get::<FromGroup>(gadget).copied();

@@ -21,7 +21,7 @@ impl GuestBanDrop {
     pub(crate) const GADGET_SUBFIELD: u32 = 2;
 }
 
-/// With `bit` set: the world owner alone, else nobody.
+/// Picks the drop's players: with `bit` set the world owner alone, else nobody.
 pub(crate) fn drop_players(world: &World, entity: Entity, bit: u32, players: Vec<Uid>) -> Vec<Uid> {
     let banned = world
         .get::<GuestBanDrop>(entity)

@@ -120,7 +120,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     }
 }
 
-/// Then one item per equipment piece, in order.
+/// Splits the drops into items, then one item per equipment piece, in order.
 pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u32) -> Vec<Landed> {
     let mut lines = Vec::with_capacity(items.len());
     for line in items {
@@ -217,7 +217,7 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
     spawned
 }
 
-/// At `origin.pos`.
+/// Spawns a trifle at `origin.pos`.
 ///
 /// None for an unknown gadget, kept without `lifetime`.
 pub fn spawn_trifle(

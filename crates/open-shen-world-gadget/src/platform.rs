@@ -187,7 +187,7 @@ pub struct PlatformPart {
 }
 
 impl Platform {
-    /// `is_use_point_array` first, then the excel type.
+    /// Picks the platform for a script: `is_use_point_array` first, then the excel type.
     pub(crate) fn for_script(kind: GadgetType, script: &GadgetScript) -> Option<Self> {
         let kind = if script.is_use_point_array {
             PlatformKind::PointArray
@@ -221,7 +221,7 @@ impl Platform {
         })
     }
 
-    /// Stopped, no route.
+    /// A platform that is stopped, with no route.
     pub(crate) fn ability(at: Vec3, rot: Vec3) -> Self {
         Self {
             kind: PlatformKind::Ability,
@@ -316,7 +316,7 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     Some(at)
 }
 
-/// From a script: a platform first travels to its current point.
+/// Starts the platform from a script: it first travels to its current point.
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let route = route(world, gadget)?;
     let Some(platform) = world.get::<Platform>(gadget) else {
@@ -335,7 +335,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     Ok(())
 }
 
-/// Also restarts a running platform on a new route.
+/// Begins the route, also restarting a running platform on a new route.
 fn begin(world: &mut World, gadget: Entity, route: &SimRoute, notify_start: bool) {
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
@@ -501,7 +501,9 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
     scene_route(data, scene, platform.route_id, pose(world, gadget).rot).ok_or(unknown)
 }
 
-/// Rebuilt on each use, so `rot` is the gadget's current rotation, not its init rotation.
+/// Builds the scene route, fresh on each use.
+///
+/// So `rot` is the gadget's current rotation, not its init rotation.
 fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32, rot: Vec3) -> Option<SimRoute> {
     let route = data.scene().routes.get(scene, route_id)?;
     Some(SimRoute::new(route, rot))
@@ -548,6 +550,8 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     simulated
 }
 
+/// Updates the route and checks arrivals.
+///
 /// Only arrivals are raised, as on a view change or route change.
 fn update_and_check(world: &mut World, gadget: Entity, route: &SimRoute) {
     let running = world
@@ -823,7 +827,7 @@ pub(crate) fn array_points<'a>(
         .collect()
 }
 
-/// One point of an array, in the scene `scene` roots.
+/// Finds one point of an array, in the scene `scene` roots.
 pub fn point_array_point(
     world: &World,
     scene: Entity,
@@ -840,7 +844,7 @@ pub fn point_array_point(
         .point(point_id)
 }
 
-/// No `has_reach_event` in the client info.
+/// Builds the route for the client info.
 ///
 /// `None`: loop under two points.
 pub(crate) fn build_route(

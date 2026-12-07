@@ -247,7 +247,7 @@ pub struct AnglerExited {
 
 impl Event for AnglerExited {}
 
-/// `insert_kind` for type `FishPool`: needs the script's `fishing_id`.
+/// Attaches the pool for `insert_kind` on type `FishPool`, which needs the script's `fishing_id`.
 pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScript>) {
     let Some((pool_id, areas)) =
         script.and_then(|script| Some((script.fishing_id?, script.fishing_areas.clone())))
@@ -307,7 +307,7 @@ pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
     data.ability().feature_tags.tags(group).to_vec()
 }
 
-/// Hitting a fish scatters its pool.
+/// Scatters a fish's pool when the fish is hit.
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(pool) = world.get::<Fish>(hurt.target).map(|fish| fish.pool) else {
         return;

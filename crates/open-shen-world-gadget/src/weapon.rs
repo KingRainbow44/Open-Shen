@@ -98,7 +98,7 @@ fn matches_wanted(world: &World, entity: Entity, weapon: WeaponGadget) -> bool {
         && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
 }
 
-/// Hidden, so no viewer hears of it.
+/// Removes the weapon, hidden so no viewer hears of it.
 fn remove(world: &mut World, weapon: Entity) {
     if world.get::<InScene>(weapon).is_some() {
         despawn_entities(world, &[weapon], DIE);
@@ -107,7 +107,7 @@ fn remove(world: &mut World, weapon: Entity) {
     }
 }
 
-/// Hidden, under the id reserved with the avatar.
+/// Spawns the weapon hidden, under the id reserved with the avatar.
 fn spawn(world: &mut World, wanted: Wanted) {
     static REFUSED: AtomicU32 = AtomicU32::new(0);
 
@@ -136,7 +136,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
 /// A creature's level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// For every weapon.
+/// Initialises every weapon.
 ///
 /// Props first, so ability modifiers act on them.
 pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {

@@ -55,7 +55,7 @@ enum CasterSide {
     Other,
 }
 
-/// With 7.2's configured `level`.
+/// Sets the system value override, with 7.2's configured `level`.
 pub(crate) fn set_system_value_to_override_map(
     world: &mut World,
     ctx: &ExecCtx,
@@ -88,7 +88,7 @@ pub(crate) fn set_system_value_to_override_map(
     Ok(())
 }
 
-/// At the target's own level.
+/// Sets the crystal shield HP override, at the target's own level.
 pub(crate) fn set_crystal_shield_hp_to_override_map(
     world: &mut World,
     ctx: &ExecCtx,

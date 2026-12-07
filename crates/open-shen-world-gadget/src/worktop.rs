@@ -109,7 +109,7 @@ pub(crate) fn notify_options(world: &mut World, gadget: Entity) {
     }
 }
 
-/// 3.4's order: found, distance, worktop, guest, option.
+/// Selects an option in 3.4's order: found, distance, worktop, guest, option.
 pub(crate) fn select_option(
     world: &mut World,
     ctx: &HandlerCtx,

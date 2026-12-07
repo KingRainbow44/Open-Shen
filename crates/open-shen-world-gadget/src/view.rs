@@ -11,7 +11,7 @@ use crate::gadget::{leave_dead, report_death};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View;
 
-/// To the viewing player.
+/// Raised to the viewing player when scenery is viewed.
 ///
 /// Ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +24,9 @@ pub struct SceneryViewed {
 
 impl Event for SceneryViewed {}
 
-/// Order: the event, the group death (`ANY_GADGET_DIE`), then dead and `VISION_DIE`.
+/// Views the gadget in order: the event, the group death (`ANY_GADGET_DIE`), then dead.
+///
+/// Dead means `VISION_DIE`.
 pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
     let in_scene = world.get::<InScene>(gadget).copied();
     let scene_id = in_scene

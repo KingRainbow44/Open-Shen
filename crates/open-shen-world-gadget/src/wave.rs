@@ -6,7 +6,7 @@ use open_shen_types::Vec3;
 /// A suite with more gadgets than this is refused.
 pub const MAX_WAVE_GADGETS: usize = 80;
 
-/// `count` cell centres in creation order, or `None` where the call answers -1.
+/// Lays out `count` cell centres in creation order, or `None` where the call answers -1.
 pub fn wave_layout(
     bounding: Vec3,
     size: Vec3,
@@ -60,7 +60,7 @@ fn grid(bounding: Vec3, size: Vec3) -> Option<[u32; 3]> {
     counts.iter().all(|count| *count != 0).then_some(counts)
 }
 
-/// Selection sampling: exactly `count` distinct cells below `total`, ascending.
+/// Picks exactly `count` distinct cells below `total`, ascending, by selection sampling.
 fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u32> {
     let mut picked = Vec::with_capacity(count as usize);
     let mut left = count;

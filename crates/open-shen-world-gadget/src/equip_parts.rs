@@ -172,7 +172,7 @@ fn take_part(world: &mut World, monster: Entity, part: &str) {
     stop_following(world, dropped);
 }
 
-/// Only weapons still held by the monster move.
+/// Stops a held weapon following its monster.
 ///
 /// A dropped one stays put.
 fn stop_following(world: &mut World, weapon: Entity) {

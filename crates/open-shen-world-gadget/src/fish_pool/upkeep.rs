@@ -34,7 +34,7 @@ const FISH_LEVEL: u32 = 1;
 const STATE_DISPERSED: u32 = 201;
 const STATE_FURNITURE_FISH: u32 = 203;
 
-/// One timer pass.
+/// Runs one timer pass.
 pub(super) fn tick(world: &mut World, fired: Fired) {
     let pool = fired.owner;
     if world.get::<FishPool>(pool).is_none() || world.get::<InScene>(pool).is_none() {
@@ -48,7 +48,7 @@ pub(super) fn tick(world: &mut World, fired: Fired) {
     refresh_daily(world, pool, now, Notify::Send);
 }
 
-/// Gone players, the auto-exit distance, the waits and their timeouts.
+/// Refreshes the anglers: gone players, the auto-exit distance, the waits and their timeouts.
 fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
     let uids: Vec<Uid> = world
         .get::<FishPool>(pool)
@@ -137,7 +137,7 @@ fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// At most once a second.
+/// Disperses the pool at most once a second.
 ///
 /// Hooked fish stay.
 pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
@@ -164,7 +164,7 @@ pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// Every 5 s outside the disperse time.
+/// Refreshes the fish every 5 s outside the disperse time.
 fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     let disperse_s = world.resource::<FishingRules>().disperse_s;
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {

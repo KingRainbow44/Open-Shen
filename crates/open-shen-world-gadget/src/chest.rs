@@ -132,7 +132,7 @@ pub fn set_by_quest(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Any state but `Default` is locked, guests never open.
+/// Checks the open: any state but `Default` is locked, and guests never open.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
     let state = world
         .get::<GadgetStateComp>(gadget)
@@ -183,7 +183,7 @@ fn city_locked(world: &World, gadget: Entity) -> bool {
     (read.0)(world, LIYUE).is_none_or(|level| level < CITY_UNLOCK_LEVEL)
 }
 
-/// No drop fails the open.
+/// Rolls the chest's reward, where no drop fails the open.
 pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
         (Some(drop), _) => (drop, 1),
@@ -208,7 +208,7 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Order: die event, `ChestOpened`, state 102, then dead and gone.
+/// Opens the chest in order: die event, `ChestOpened`, state 102, then dead and gone.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     let gadget_id = world
         .get::<Gadget>(gadget)

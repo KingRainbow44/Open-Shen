@@ -75,7 +75,7 @@ pub struct GadgetPart {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct SavedMonsters(pub BTreeMap<ConfigId, f32>);
 
-/// Script `persistent` gadgets and chests.
+/// Keeps the part of a script `persistent` gadget or chest.
 pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, GadgetPart)> {
     let from = world.get::<FromGroup>(gadget)?;
     let script = &world.get::<Group>(from.group)?.script;
@@ -109,7 +109,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     Some((from.config_id, part))
 }
 
-/// `GroupLoadHooks::created`: a part no suite took spawns, the rest go.
+/// Spawns the saved parts no suite took, as the `GroupLoadHooks::created` hook, and the rest go.
 pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     let configs: Vec<ConfigId> = world
         .get::<SavedGadgets>(group)
@@ -130,7 +130,7 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     forget_parts(world, group);
 }
 
-/// Not live, not in the main suite and not a dead one-off.
+/// Whether the config is not live, not in the main suite and not a dead one-off.
 fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
     let (Some(held), Some(state), Some(records)) = (
         world.get::<Group>(group),
@@ -172,7 +172,7 @@ fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -
         })
 }
 
-/// Also `GroupLoadHooks::cleaned`, a load onto another suite.
+/// Forgets the parts, also as the `GroupLoadHooks::cleaned` hook on a load onto another suite.
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
         && !saved.0.is_empty()
@@ -236,7 +236,7 @@ fn moving_config_platform(world: &World, gadget: Entity) -> bool {
     })
 }
 
-/// Live members only, and the group's pending boss deaths.
+/// Saves the live members only, and the group's pending boss deaths.
 fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let deaths = cx.root().get::<BossDeaths>().map(|deaths| &deaths.0);
     let bin = GroupGadgetsCompBin {
@@ -370,7 +370,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
     }
 }
 
-/// Each qualified player's reward and drop, `drop` already folded in.
+/// Builds each qualified player's reward and drop, with `drop` already folded in.
 fn general_reward_bin(reward: GeneralReward) -> GeneralRewardPartBin {
     let reward_bin = |uid: &Uid| {
         let drop = reward.player_drops.get(uid).or(reward.drop.as_ref());

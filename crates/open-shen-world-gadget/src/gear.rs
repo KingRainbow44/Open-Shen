@@ -35,7 +35,7 @@ impl Event for GearTicked {}
 
 const TICK_EVERY: Duration = Duration::from_secs(1);
 
-/// At spawn: the timer lives as long as the gadget.
+/// Starts the gear timer at spawn, living as long as the gadget.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -72,7 +72,7 @@ pub enum GearSet {
 }
 
 impl GearValue {
-    /// `PROP_GEAR_START_VAL` and `PROP_GEAR_STOP_VAL`.
+    /// The prop type: `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL`.
     const fn prop_type(self) -> u32 {
         match self {
             Self::Start => 2001,
@@ -89,7 +89,7 @@ pub fn gear_value(world: &World, gadget: Entity, which: GearValue) -> Option<u32
     })
 }
 
-/// Clamped to its maximum, `EntityPropNotify` to viewers on a change.
+/// Sets a gear value, clamped to its maximum, with `EntityPropNotify` to viewers on a change.
 pub fn set_gear_value(
     world: &mut World,
     gadget: Entity,
@@ -118,7 +118,7 @@ pub fn set_gear_value(
     Ok(GearSet::Changed)
 }
 
-/// Both gear props go to every viewer, not only the owner.
+/// Notifies both gear props to every viewer, not only the owner.
 fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;

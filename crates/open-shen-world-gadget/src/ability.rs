@@ -48,7 +48,7 @@ pub struct SubCreature {
     pub alive_by_owner: bool,
 }
 
-/// Run only when the config says `byServer`.
+/// Creates the gadget an ability action names, only when the config says `byServer`.
 pub(crate) fn create_gadget(
     world: &mut World,
     ctx: &ExecCtx,
@@ -112,7 +112,7 @@ pub(crate) fn create_gadget(
     Ok(())
 }
 
-/// At the source, an `Ability` platform with camp info.
+/// Creates a moving platform at the source: an `Ability` platform with camp info.
 pub(crate) fn create_moving_platform(
     world: &mut World,
     ctx: &ExecCtx,
@@ -189,7 +189,7 @@ pub(crate) fn kill_server_gadget(
     Ok(())
 }
 
-/// 7.2 drops its `lifeByOwnerIsAlive`.
+/// Creates the on-kill gadget, without 7.2's `lifeByOwnerIsAlive`.
 pub(crate) fn create_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -385,7 +385,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     Ok(entity)
 }
 
-/// Copied before the created entity enters.
+/// Reads the owner's group vision, to copy before the created entity enters.
 pub(crate) fn owner_group_vision(world: &World, owner: Entity) -> Option<GroupVisionType> {
     world.get::<GroupVisionType>(owner).copied()
 }
@@ -438,7 +438,7 @@ fn camp_code(camp: CampTargetType) -> u32 {
     camp as u32
 }
 
-/// Unity's `y * x * z` order.
+/// Turns a rotation into a forward vector in Unity's `y * x * z` order.
 fn forward(rot: Vec3) -> Vec3 {
     let (sin_x, cos_x) = rot.x.to_radians().sin_cos();
     let (sin_y, cos_y) = rot.y.to_radians().sin_cos();

@@ -112,7 +112,7 @@ pub(crate) fn delta_degrees(from: Vec3, to: Vec3) -> f32 {
     if angle > 180.0 { 360.0 - angle } else { angle }
 }
 
-/// `progress` of the short turn from `from` to `to`.
+/// Turns `from` towards `to` by `progress` of the short turn.
 pub(crate) fn turn_towards(from: Vec3, to: Vec3, progress: f32) -> Vec3 {
     let (axis, angle) = short_turn(from, to);
     let step = Quat::from_axis_angle(axis, progress.clamp(0.0, 1.0) * angle);

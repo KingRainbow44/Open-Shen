@@ -230,7 +230,7 @@ pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<Interac
     Ok(InteractReward::Items { items, limit: ItemLimit::EnvAnimal })
 }
 
-/// After the grant: dead, then `VISION_PICKUP`.
+/// Captures the animal after the grant: dead, then `VISION_PICKUP`.
 pub(crate) fn capture(world: &mut World, gadget: Entity) {
     record_left(world, gadget);
     leave_dead_as(world, gadget, PICKUP);
@@ -317,7 +317,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     }
 }
 
-/// Only a big world's fireworm blinks, then leaves.
+/// Blinks a big world's fireworm, then lets it leave.
 fn blink(
     world: &mut World,
     gadget: Entity,
@@ -341,7 +341,7 @@ fn blink(
     despawn_entities(world, &[gadget], ESCAPE);
 }
 
-/// Current avatars only.
+/// Lists the positions of the scene's current avatars.
 fn avatars_in(world: &mut World, scene: Entity) -> Vec<Vec3> {
     let mut avatars = world.query_filtered::<(&Transform, &InScene), With<CurrentAvatar>>();
     avatars

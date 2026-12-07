@@ -107,7 +107,7 @@ pub struct GeneralRewardPlan {
     pub item_limit: ItemLimitType,
 }
 
-/// To the taker's activities.
+/// Raised to the taker's activities when a reward is taken.
 ///
 /// `group_id` is 0 outside one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +133,7 @@ pub fn is_general_reward(world: &World, gadget: Entity) -> bool {
     world.get::<GeneralReward>(gadget).is_some()
 }
 
-/// Read-only.
+/// Plans a claim without changing anything.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -223,6 +223,8 @@ pub enum PrivilegeClaim<'a> {
 #[derive(Resource, Clone, Copy)]
 pub struct ReunionPrivilegeRead(pub fn(&World, Entity, PrivilegeClaim<'_>) -> bool);
 
+/// Whether the reunion privilege holds.
+///
 /// False while nothing is installed, with no reunion running, or unnamed.
 pub fn reunion_privilege_valid(world: &World, player: Entity, claim: PrivilegeClaim<'_>) -> bool {
     let (PrivilegeClaim::Dungeon(name) | PrivilegeClaim::Blossom(name)) = claim;
@@ -303,7 +305,7 @@ fn auto_pick(world: &World, gadget: Entity) -> bool {
     gadgets.any(|script| script.config_id == from.config_id && script.autopick)
 }
 
-/// After the items: the take, state 102, the events, then it goes or waits.
+/// Applies a claim after the items: the take, state 102, the events, then it goes or waits.
 pub fn apply(world: &mut World, plan: &GeneralRewardPlan) {
     let Some(mut reward) = world.get_mut::<GeneralReward>(plan.gadget) else {
         return;
@@ -441,7 +443,7 @@ fn destroy(world: &mut World, gadget: Entity) {
     );
 }
 
-/// To the gadget's viewers.
+/// Sends the gadget's info to its viewers.
 fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
@@ -465,7 +467,7 @@ fn notify_info(world: &mut World, gadget: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// No creator gives an `item_param`.
+/// Builds the reward's info, where no creator gives an `item_param`.
 pub(crate) fn info(reward: &GeneralReward) -> GadgetGeneralRewardInfo {
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
     GadgetGeneralRewardInfo {
