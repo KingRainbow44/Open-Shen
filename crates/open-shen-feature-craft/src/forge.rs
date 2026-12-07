@@ -199,14 +199,12 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     let data = world.resource::<GameData>().0.clone();
     let (chosen, row) = check_request(world, player, req, &data)?;
 
-    // Step 1: Check the queue room and the output stack.
     let queues = world
         .get::<ForgeQueues>(player)
         .cloned()
         .unwrap_or_default();
     check_queue_room(world, player, &data, row, req.forge_count, &queues)?;
 
-    // Step 2: Price the forge and check it.
     let point_cost = row.forge_point.saturating_mul(req.forge_count);
     if point_cost > points(world, player) {
         return Err(Retcode::FORGE_POINT_NOT_ENOUGH);
@@ -215,7 +213,6 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     let cost = check_materials(world, player, row, req.forge_count)?;
     let queue_id = new_queue_id(&queues).ok_or(Retcode::FAIL)?;
 
-    // Step 3: Pay and queue the forge.
     item::pay(world, cost);
     if point_cost > 0 {
         let left = points(world, player) - point_cost;

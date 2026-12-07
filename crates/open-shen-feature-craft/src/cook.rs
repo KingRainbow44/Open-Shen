@@ -50,7 +50,7 @@ pub(crate) struct EscoffierCooks {
 /// Recipes unlocked or cooked, with proficiency, where a default recipe needs no entry.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cooking {
-    /// The client shows it, and nothing in 3.4 raises it.
+    /// The cooking grade the client shows, which nothing in 3.4 raises.
     pub grade: u32,
     pub recipes: BTreeMap<u32, u32>,
 }
@@ -132,10 +132,8 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     let (recipe, effects) = check_cook(world, player, req, &craft.recipes)?;
     let count = req.cook_count.max(1);
 
-    // Step 1: Pick the quality, rolling it for an auto cook.
     let (qte_quality, qualities) = pick_qualities(world, player, req, recipe, count)?;
 
-    // Step 2: Price the cook and work out the dishes.
     let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -147,7 +145,6 @@ pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<Co
     granted.extend(outputs.extra.iter().copied());
     item::check_grant(world, player, &granted, reason)?;
 
-    // Step 3: Pay, grant and add the proficiency.
     item::pay(world, cost);
     item::grant(world, player, &granted, reason);
     add_cook_proficiency(world, player, recipe, bonus, &effects, qte_quality);
@@ -750,7 +747,7 @@ fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Opti
     None
 }
 
-/// AstaPS's 7.x handling: the dish in `item_list`, or only a retcode when none is granted.
+/// The 7.x answer is the dish in `item_list`, or only a retcode when none is granted.
 pub(crate) fn on_escoffier_cook(
     world: &mut World,
     ctx: &HandlerCtx,

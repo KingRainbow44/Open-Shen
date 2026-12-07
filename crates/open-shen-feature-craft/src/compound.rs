@@ -90,13 +90,9 @@ pub fn enqueue(
         return Err(Retcode::RECIPE_LOCKED);
     }
 
-    // Step 1: Price the compound and check its output.
-    let cost = check_compound_io(world, player, row, req.count)?;
-
-    // Step 2: Check the queue room.
+    let cost = price_and_check_output(world, player, row, req.count)?;
     check_queue_room(world, player, row, req.count)?;
 
-    // Step 3: Pay and queue the items.
     item::pay(world, cost);
     let now = now_secs(world);
     let mut entity = world.entity_mut(player);
@@ -115,7 +111,8 @@ pub fn enqueue(
     Ok(shown)
 }
 
-fn check_compound_io(
+/// Prices the input, then checks the output (or the random cook's drop) can be granted.
+fn price_and_check_output(
     world: &mut World,
     player: Entity,
     row: &CompoundRow,
@@ -139,6 +136,7 @@ fn check_compound_io(
     Ok(cost)
 }
 
+/// Fails when every queue slot is busy or this row's queue cannot hold `count` more.
 fn check_queue_room(
     world: &World,
     player: Entity,
@@ -173,19 +171,18 @@ fn check_queue_room(
     Ok(())
 }
 
-/// Every id of the group, or `compound_id` when it is 0.
+/// Takes what finished in every compound of the group, or in `compound_id` when the group is 0.
 pub fn take(
     world: &mut World,
     player: Entity,
     group_id: u32,
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    // Step 1: Pick the compounds to take.
     let data = world.resource::<GameData>().0.clone();
     let compounds = &data.craft().compounds;
-    let (ids, random) = pick_ids(&data, group_id, compound_id)?;
+    let (ids, random) = compounds_to_take(&data, group_id, compound_id)?;
 
-    // Step 2: Collect what each queue has finished.
+    // Collect what each queue has finished.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
@@ -217,17 +214,15 @@ pub fn take(
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
-    // Step 3: Roll or sum the output and check it.
     let granted = roll_output(world, player, drop_roll, &output)?;
-
-    // Step 4: Drain the taken items and grant them.
     drain_finished(world, player, finished)?;
     item::grant(world, player, &granted, reason());
 
     Ok(granted)
 }
 
-fn pick_ids(
+/// The compound ids to take, and whether they are a random cook.
+fn compounds_to_take(
     data: &ResourcePack,
     group_id: u32,
     compound_id: u32,
@@ -283,6 +278,7 @@ fn roll_output(
     Ok(granted)
 }
 
+/// Removes the finished items from the front of each queue.
 fn drain_finished(
     world: &mut World,
     player: Entity,
@@ -400,6 +396,7 @@ pub fn boost(
     Ok(Boosted { status, taken, queues: shown })
 }
 
+/// Takes the boost material from the bag.
 fn pay_boost_material(
     world: &mut World,
     player: Entity,
@@ -414,6 +411,7 @@ fn pay_boost_material(
     Ok(())
 }
 
+/// The non-empty queues of `ids`, as the client lists them.
 fn shown_queues(world: &World, player: Entity, ids: &[u32], now: u32) -> Vec<CompoundQueueData> {
     let queues = world
         .get::<CompoundQueues>(player)
