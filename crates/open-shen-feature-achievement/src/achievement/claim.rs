@@ -1,4 +1,4 @@
-//! Official `takeAchievementReward` and `takeAchievementGoalReward`: each id granted on its own.
+//! Each id granted on its own.
 
 use std::collections::BTreeMap;
 
@@ -134,7 +134,7 @@ pub(crate) fn on_take_goal_reward(
     TakeAchievementGoalRewardRsp { retcode: retcode.0, ..Default::default() }
 }
 
-/// Official `getGoalProgress` at its total: every non-disused achievement of the goal has an entry.
+/// Every non-disused achievement of the goal has an entry at the goal's total.
 pub(crate) fn goal_complete(
     state: &Achievements,
     goal: GoalId,
@@ -147,14 +147,14 @@ pub(crate) fn goal_complete(
         .all(|row| state.entries.contains_key(&AchievementId(row.id)))
 }
 
-/// A reward the pack cannot resolve is logged and skipped, as official.
+/// A reward the pack cannot resolve is logged and skipped.
 fn reward_items(data: &ResourcePack, reward_id: RewardId) -> Option<Vec<ItemCount>> {
     reward::items(data, reward_id)
         .inspect_err(|error| warn!("achievement reward {reward_id:?} skipped: {error}"))
         .ok()
 }
 
-/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+/// Other items as given, then materials summed by ascending id.
 fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
     let param = |item_id, count| ItemParam { item_id, count, ..Default::default() };
     let mut params = Vec::new();

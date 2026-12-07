@@ -112,7 +112,7 @@ fn codex_to_bin(codex: &Codex) -> CodexCompBin {
     }
 }
 
-/// Official `init`: ids the index no longer knows are dropped.
+/// Ids the index no longer knows are dropped.
 fn codex_from_bin(bin: CodexCompBin, index: &CodexIndex) -> Result<Codex, PartError> {
     let mut codex = Codex::default();
     for saved in bin.types {

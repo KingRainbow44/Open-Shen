@@ -1,4 +1,4 @@
-//! Official `addWatcher`, `onWatcherProgressUpdate`, `finishAchievement` and the notifies.
+//! Achievement watchers: adding, progress updates, finishing and the notifies.
 
 use std::collections::HashMap;
 
@@ -19,7 +19,7 @@ pub(crate) const fn watcher_id(id: AchievementId) -> WatcherId {
     WatcherId::new(WatcherKind::Achievement, id.0)
 }
 
-/// Official `achievement_to_watcher_map_`: a stage on its root's trigger shares the root's watcher.
+/// A stage on its root's trigger shares the root's watcher.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct StageWatchers {
     watcher_of: HashMap<AchievementId, AchievementId>,
@@ -28,7 +28,7 @@ pub(crate) struct StageWatchers {
 }
 
 impl StageWatchers {
-    /// A stage whose trigger differs from its root's gets its own, also where official refuses it.
+    /// A stage whose trigger differs from its root's gets its own watcher.
     pub(crate) fn build(rows: &Table<AchievementRow>) -> Self {
         let mut stages = Self::default();
         for row in rows.iter() {
@@ -167,7 +167,7 @@ pub(crate) fn report_moved(world: &mut World, player: Entity, id: AchievementId,
     }
 }
 
-/// Official `finishAchievement` minus the notify, which its caller sends.
+/// Finishes the achievement without the notify, which the caller sends.
 fn finish(world: &mut World, player: Entity, row: &AchievementRow) {
     let now = world.resource::<WallClock>().now();
     let entry = Entry {
@@ -241,7 +241,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
-/// Official `fillAchievementProto`; a finished one reports its target, its watcher may be gone.
+/// A finished one reports its target, its watcher may be gone.
 fn to_proto(
     world: &World,
     player: Entity,
@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn progress_of_a_non_achievement_watcher_is_ignored() {
         let mut harness = Harness::new();
-        let config = open_shen_player_watcher::WatcherConfig::new(
+        let config = WatcherConfig::new(
             &TriggerConfig {
                 trigger: TypeName::Known(WatcherTriggerType::ObtainMaterialNum),
                 params: [&*ORE.0.to_string(), "", "", "", ""].map(Box::from),

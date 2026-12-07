@@ -7,15 +7,15 @@ use super::types::CodexType;
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Codex {
     pub types: BTreeMap<CodexType, TypeData>,
-    /// Animal codex id to kills, official `monster_killed_num_map_` summed per entry.
+    /// Animal codex id to kills, summed per entry.
     pub killed: BTreeMap<u32, u32>,
-    /// Animal codex id to capture widget catches, official `monster_captured_num_map_`.
+    /// Animal codex id to capture widget catches.
     pub captured: BTreeMap<u32, u32>,
-    /// Official `last_read_pushtips_pair_`: codex id, then the client's type id.
+    /// Codex id, then the client's type id.
     pub last_read_push_tip: Option<(u32, u32)>,
-    /// Tutorial codex ids, oldest first, one per push tip group; official's recent deque.
+    /// Tutorial codex ids, oldest first, one per push tip group.
     pub recent_push_tips: VecDeque<u32>,
-    /// The last official one-off data fix run, so each runs once.
+    /// The last one-off data fix run, so each runs once.
     pub data_version: u32,
 }
 
@@ -26,7 +26,7 @@ impl Codex {
             .is_some_and(|data| data.unlocked.contains(&codex_id))
     }
 
-    /// Official `updateRecentViewedPushtips`: the tip replaces its group's entry at the back.
+    /// The tip replaces its group's entry at the back.
     pub(crate) fn view_push_tip(&mut self, codex_id: u32, group: &BTreeSet<u32>, limit: usize) {
         let recent = &mut self.recent_push_tips;
         let held = recent.iter().position(|id| group.contains(id));

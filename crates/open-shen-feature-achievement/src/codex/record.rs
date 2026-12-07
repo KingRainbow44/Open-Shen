@@ -1,4 +1,4 @@
-//! Official `recordCodex` and its callers: unlocks, kill counts, weapon promote levels, backfill.
+//! Codex records and their callers: unlocks, kill counts, weapon promote levels, backfill.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -17,7 +17,7 @@ use super::state::Codex;
 use super::types::{CodexInput, CodexType};
 use crate::send_to;
 
-/// Official data fix `checkAndModifyPushTipsCodex`, as `Codex::data_version`.
+/// The push tips codex data fix, tracked by `Codex::data_version`.
 const FIX_PUSH_TIPS_CODEX: u32 = 208_001;
 
 /// Whether a new unlock sends `CodexDataUpdateNotify`; the material backfill stays silent.
@@ -69,7 +69,7 @@ pub fn record(world: &mut World, player: Entity, input: CodexInput) {
     });
 }
 
-/// Official `recordCodex` past its validity check; true when the entry is new.
+/// Records past the validity check; true when the entry is new.
 fn unlock(
     world: &mut World,
     player: Entity,
@@ -111,7 +111,7 @@ fn count_capture(world: &mut World, player: Entity, codex_id: u32) {
     *captured = captured.saturating_add(1);
 }
 
-/// Official `tryUpdateWeaponMaxPromoteLevelAndNotify`: level 0 and a lower level change nothing.
+/// Level 0 and a lower level change nothing.
 fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level: u32) {
     let max = world
         .get::<Codex>(player)
@@ -133,7 +133,7 @@ fn raise_promote(world: &mut World, player: Entity, codex_id: u32, promote_level
     send_to(world, player, message);
 }
 
-/// Official `recordQuestCodexOnLogin` (finished at least once) and `recordMaterialCodexOnLogin`.
+/// Backfills the quests finished at least once and the materials on login.
 pub(crate) fn backfill(world: &mut World, player: Entity) {
     let index = world.resource::<CodexIndex>();
     let book = world.get::<QuestBook>(player);
@@ -163,7 +163,7 @@ pub(crate) fn backfill(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkVersionAndModifyPlayerData` with its one codex fix; each fix runs once.
+/// Each data fix runs once; the codex has one so far.
 pub(crate) fn fix_data(world: &mut World, player: Entity) {
     let version = world
         .get::<Codex>(player)
@@ -177,7 +177,7 @@ pub(crate) fn fix_data(world: &mut World, player: Entity) {
     entity.entry::<Codex>().or_default().into_mut().data_version = FIX_PUSH_TIPS_CODEX;
 }
 
-/// Official `checkAndModifyPushTipsCodex`: a viewed tutorial still owed its reward shows as new.
+/// A viewed tutorial still owed its reward shows as new.
 fn reopen_unpaid_tutorials(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let index = world.resource::<CodexIndex>();
@@ -219,7 +219,7 @@ pub(crate) fn claim_book_op(world: &mut World, _: &WorldInit) {
     claim_use_op(world, ItemUseOp::UnlockCodex);
 }
 
-/// Official `onObtainItem` (a weapon then records its promote level), the promote, book reads.
+/// Obtaining an item (a weapon then records its promote level), the promote, book reads.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match &event.kind {
         PlayerEventKind::ItemsObtained { items, .. } => {
@@ -248,7 +248,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `ITEM_USE_UNLOCK_CODEX`: the item is already used, so a bad id only logs.
+/// The item is already used, so a bad id only logs.
 fn read_books(world: &mut World, player: Entity, item: ItemId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -304,7 +304,7 @@ fn weapon(world: &World, guid: Guid) -> Option<(ItemId, u32)> {
     Some((weapon.item_id, weapon.promote_level))
 }
 
-/// Official `UnlockSpecificAnimalCodexWatcher`: param 0 names the entry's count type code.
+/// Param 0 names the entry's count type code.
 fn same_count_type(config: &WatcherConfig, code: &u32) -> Option<Step> {
     (config.param(0) == Some(*code)).then_some(Step::Add(1))
 }
@@ -312,7 +312,7 @@ fn same_count_type(config: &WatcherConfig, code: &u32) -> Option<Step> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::event::emit_player;
-    use open_shen_player_core::item::Weapon;
+    use open_shen_player_core::item::{self, ActionReason, Weapon};
     use open_shen_player_quest::QUEST_BOOK;
     use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
     use open_shen_player_quest::state::ParentQuestState;
@@ -320,12 +320,12 @@ mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::Command;
     use open_shen_proto::game::{
-        CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData, SeeMonsterReq,
-        SeeMonsterRsp, ViewCodexReq,
+        ActionReasonType, CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData,
+        SeeMonsterReq, SeeMonsterRsp, ViewCodexReq,
     };
     use open_shen_protobuf::Message;
     use open_shen_resources::{AnimalCodexCountType, TriggerConfig, TypeName, WatcherTriggerType};
-    use open_shen_types::MonsterId;
+    use open_shen_types::{ItemCount, MonsterId};
 
     use super::*;
     use crate::codex::handlers::on_view;
@@ -491,13 +491,10 @@ mod tests {
     #[test]
     fn an_obtained_weapon_records_its_promote_level() {
         let mut harness = Harness::new();
-        let reason = open_shen_player_core::item::ActionReason::new(
-            open_shen_proto::game::ActionReasonType::GM,
-        );
-        let line = [open_shen_types::ItemCount { item: SWORD, count: 1 }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let line = [ItemCount { item: SWORD, count: 1 }];
 
-        let report =
-            open_shen_player_core::item::grant(&mut harness.world, harness.player, &line, reason);
+        let report = item::grant(&mut harness.world, harness.player, &line, reason);
         let guid: Guid = report.obtained[0].guid.unwrap();
         let weapon = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness

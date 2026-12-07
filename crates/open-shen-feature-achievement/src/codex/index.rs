@@ -13,7 +13,7 @@ use tracing::warn;
 
 use super::types::{CodexInput, CodexType};
 
-/// Official `CodexExcelConfigMgr` key maps: disused rows dropped, a repeated key keeps the first.
+/// Codex key maps: disused rows dropped, a repeated key keeps the first.
 #[derive(Resource, Debug, Default)]
 pub struct CodexIndex {
     by_describe: HashMap<u32, u32>,
@@ -99,7 +99,7 @@ impl CodexIndex {
         index
     }
 
-    /// Official `getPushtipsGroupIdByCodexId` and `findCodexIdSetByPushtipsGroupId` in one map.
+    /// Both push tip group lookups (codex id to group, group to codex ids) in one map.
     pub fn with_push_tip_groups(mut self, tips: &Table<PushTipsRow>) -> Self {
         let mut groups: HashMap<u32, BTreeSet<u32>> = HashMap::new();
         for (&codex_id, &tip) in &self.push_tip_of {
@@ -123,7 +123,7 @@ impl CodexIndex {
         group.unwrap_or_else(|| BTreeSet::from([codex_id]))
     }
 
-    /// Official `rewriteReliquaryConfig` keys, then every artifact row of each set and rank.
+    /// Reliquary keys, then every artifact row of each set and rank.
     fn add_reliquaries(&mut self, sets: &Table<ReliquaryCodexRow>, rows: &Table<ReliquaryRow>) {
         let mut by_suit = HashMap::new();
         for set in sets.iter().filter(|set| !set.is_disuse) {
@@ -182,7 +182,7 @@ impl CodexIndex {
         Some(found)
     }
 
-    /// Official `getCodexTypeAndIdByMaterialId` minus its books step, which an obtain ignores.
+    /// Codex type and id of a material, minus the books step, which an obtain ignores.
     fn obtained(&self, item: ItemId) -> Option<(CodexType, u32)> {
         let material = self
             .by_material
@@ -197,7 +197,7 @@ impl CodexIndex {
         material.or_else(weapon).or_else(reliquary)
     }
 
-    /// Official `isReliquarySuitActive`: every slot the entry's set has at its rank was obtained.
+    /// Every slot the entry's set has at its rank was obtained.
     pub fn suit_complete(&self, codex_id: u32, obtained: impl Fn(ItemId) -> bool) -> bool {
         let Some(pieces) = self.reliquary_pieces.get(&codex_id) else {
             return false;
@@ -212,13 +212,13 @@ impl CodexIndex {
         held.len() >= needed.len()
     }
 
-    /// Official `recordAnimalCodex` reads the monster row's `describeId`, not its id's digits.
+    /// An animal's codex entry is read from the monster row's `describeId`, not its id's digits.
     pub fn animal(&self, monsters: &MonsterTables, monster_id: MonsterId) -> Option<u32> {
         let describe_id = monsters.monsters.get(monster_id)?.describe_id;
         self.by_describe.get(&describe_id).copied()
     }
 
-    /// Official `onSeeEnvAnimal` gates on the creature describe id's entry, then records by row.
+    /// Seeing an env animal gates on the creature describe id's entry, then records by row.
     fn seen_active(&self, monsters: &MonsterTables, monster_id: MonsterId) -> bool {
         monsters
             .creature_describe_id(monster_id)
@@ -234,12 +234,12 @@ impl CodexIndex {
         self.count_type.get(&codex_id).copied().unwrap_or_default()
     }
 
-    /// Official `isCodexIdValid` minus the disused rows, which official `init` drops too.
+    /// Whether the codex id is valid, with the disused rows already dropped.
     pub fn knows(&self, kind: CodexType, codex_id: u32) -> bool {
         self.known.contains(&(kind, codex_id))
     }
 
-    /// Official `findPushTipsCodexExcelConfig`: the push tip behind a tutorial entry.
+    /// The push tip behind a tutorial entry.
     pub fn push_tip(&self, codex_id: u32) -> Option<u32> {
         self.push_tip_of.get(&codex_id).copied()
     }
@@ -274,7 +274,7 @@ fn insert_first<K: Copy + Eq + Hash + Debug>(
     }
 }
 
-/// Official `recordReliquarySuit` records no other slot, so a set needing one never completes.
+/// A reliquary suit records no other slot, so a set needing one never completes.
 fn is_artifact_slot(slot: EquipType) -> bool {
     matches!(
         slot,

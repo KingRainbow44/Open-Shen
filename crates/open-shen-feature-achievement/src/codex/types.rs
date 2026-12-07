@@ -38,23 +38,22 @@ impl CodexType {
 /// What can unlock or move a codex entry; world events reach it through the seam.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodexInput {
-    /// Official `MonsterBeKilledByHateListEvent`, once per engaged player.
+    /// A monster killed by the hate list, once per engaged player.
     MonsterKilled {
         monster_id: MonsterId,
     },
-    /// Official `recordAnimalCodex` without a kill: an env animal, a caught fish or a capture.
+    /// An animal recorded without a kill: an env animal, a caught fish or a capture.
     AnimalCaptured {
         monster_id: MonsterId,
     },
-    /// Official `onFishingSucc`: a fish catch unlocks and counts as a kill of the fish.
+    /// A fish catch unlocks and counts as a kill of the fish.
     FishCaught {
         monster_id: MonsterId,
     },
-    /// Official `PlayerSceneComp::onCaptureSuccEvent`: counted whether or not it enters the codex.
+    /// Counted whether or not it enters the codex.
     AnimalNetted {
         monster_id: MonsterId,
     },
-    /// Official `SeeAnimalEvent`.
     AnimalSeen {
         monster_id: MonsterId,
     },
@@ -68,17 +67,16 @@ pub enum CodexInput {
     MainQuestFinished {
         main_quest_id: MainQuestId,
     },
-    /// Official `ViewSceneryEvent`.
     ViewpointUnlocked {
         scene_id: SceneId,
         group_id: GroupId,
         config_id: ConfigId,
     },
-    /// A push tip entering `Start`, official `PushTipAddEvent`.
+    /// A push tip entering `Start`.
     PushTipsAdded {
         push_tip_id: u32,
     },
-    /// Official `ITEM_USE_UNLOCK_CODEX`, whose param names the books entry, not the item.
+    /// Item use that unlocks a codex entry, whose param names the books entry, not the item.
     BookRead {
         codex_id: u32,
     },

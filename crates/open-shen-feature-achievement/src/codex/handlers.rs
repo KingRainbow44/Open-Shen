@@ -1,5 +1,3 @@
-//! Official `CodexHandler` and `PlayerCodexComp::notifyAllData`.
-
 use std::collections::HashSet;
 
 use open_shen_ecs::prelude::*;
@@ -57,7 +55,7 @@ fn entry_counts(codex: &Codex, index: &CodexIndex, codex_id: u32) -> (u32, u32) 
     }
 }
 
-/// The recent tutorial list's length, in the second slot; official's config refuses a 0.
+/// The recent tutorial list's length, in the second slot; a 0 is refused.
 const CODEX_GUIDE: &str = "CONST_VALUE_CODEX_GUIDE_PAPAM";
 
 /// Echoes each id it newly marks viewed, then reads and pays the tutorials among them.
@@ -95,7 +93,7 @@ fn remember_recent(world: &mut World, player: Entity, codex_ids: &[u32]) {
     }
 }
 
-/// Official `tryReadPushTipsAndTakeReward`: one tip already finished refuses every reward.
+/// One tip already finished refuses every reward.
 fn read_and_reward(world: &mut World, player: Entity, codex_ids: &[u32], rsp: &mut ViewCodexRsp) {
     if codex_ids.is_empty() {
         return;
@@ -167,7 +165,7 @@ pub(crate) fn on_set_read(
     }
 }
 
-/// Rank 3500: per type the unviewed ids, then the viewed ones, as official.
+/// Rank 3500: per type the unviewed ids, then the viewed ones.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let codex = world.get::<Codex>(player).cloned().unwrap_or_default();
     let index = world.resource::<CodexIndex>();
