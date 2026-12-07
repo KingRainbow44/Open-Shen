@@ -115,9 +115,7 @@ pub(crate) fn store_record(
     store(world, player, PityKey::of(banner.gacha_type()), record);
 }
 
-/// The record of a wish-2 banner, which counts its own pulls.
-///
-/// `None` for the rest.
+/// The record of a wish-2 banner, which counts its own pulls, `None` for any other banner.
 pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Option<GachaRecord> {
     if banner.gacha_type() != GachaType::SpecialActivityAvatar {
         return None;

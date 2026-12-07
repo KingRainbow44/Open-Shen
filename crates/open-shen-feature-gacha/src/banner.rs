@@ -24,7 +24,7 @@ use crate::types::{GachaItemType, GachaType, Rarity};
 const COND_QUEST_FINISH: u32 = 4;
 /// 3.4 `NEW_ACTIVITY_COND_PLAYER_LEVEL_GREAT_EQUAL`.
 const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
-/// Grasscutter's end time for its permanent banners, 2031-01-01 UTC.
+/// Permanent banners end 2031-01-01 UTC.
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
 /// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
 const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
@@ -461,9 +461,7 @@ pub enum ReloadError {
     BadRows(Vec<(u32, BannerError)>),
 }
 
-/// The startup row check against the running pack, all rows or nothing.
-///
-/// The row count.
+/// The startup row check against the running pack, all rows or nothing, giving the row count.
 pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, ReloadError> {
     if tables.banners.is_empty() {
         return Err(ReloadError::NoBanners);

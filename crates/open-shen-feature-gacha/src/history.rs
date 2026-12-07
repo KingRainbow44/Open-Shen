@@ -38,7 +38,7 @@ pub(crate) fn on_get_authkey(world: &mut World, ctx: &HandlerCtx, req: GetAuthke
     request(world, issue);
 }
 
-/// The executor's way back in.
+/// Answers a wish history authkey request with the issued key.
 ///
 /// Any sdk failure answers `SVR_ERROR` with an empty authkey.
 pub fn on_authkey_issued(
