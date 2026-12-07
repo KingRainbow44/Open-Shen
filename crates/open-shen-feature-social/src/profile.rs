@@ -94,7 +94,6 @@ pub(crate) fn friend_brief(
     remark: &str,
 ) -> FriendBrief {
     let last_active = UnixMillis(brief.last_active_ms);
-
     FriendBrief {
         uid: brief.uid,
         nickname: brief.nickname.clone(),
