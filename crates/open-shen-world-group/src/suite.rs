@@ -238,18 +238,7 @@ fn set_handling(world: &mut World, group: Entity, handling: Handling) {
 
 /// Gadgets of the new suite revert in place, the rest leaves on `REFRESH`.
 fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, chest: ChestRecords) {
-    let kept: BTreeSet<ConfigId> = if script.init_config.is_flow() {
-        script
-            .suite_disk
-            .get(&suite)
-            .map(|disk| disk.gadgets.iter().map(|gadget| gadget.config_id).collect())
-            .unwrap_or_default()
-    } else {
-        suite_script(script, suite)
-            .map(|suite| suite.gadgets.iter().copied().collect())
-            .unwrap_or_default()
-    };
-
+    let kept = kept_gadgets(script, suite);
     let members: Vec<((MemberKind, ConfigId), Entity)> = world
         .get::<GroupMembers>(group)
         .map(|members| {
@@ -266,6 +255,32 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
         records.clean_for_refresh(chest);
     }
 
+    revert_members(world, script, &kept, members);
+    clear_group_runtime(world, group);
+}
+
+/// The gadgets a suite keeps through a clean.
+fn kept_gadgets(script: &GroupScript, suite: u32) -> BTreeSet<ConfigId> {
+    if script.init_config.is_flow() {
+        script
+            .suite_disk
+            .get(&suite)
+            .map(|disk| disk.gadgets.iter().map(|gadget| gadget.config_id).collect())
+            .unwrap_or_default()
+    } else {
+        suite_script(script, suite)
+            .map(|suite| suite.gadgets.iter().copied().collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Reverts the kept gadgets to their script state and removes every other member.
+fn revert_members(
+    world: &mut World,
+    script: &GroupScript,
+    kept: &BTreeSet<ConfigId>,
+    members: Vec<((MemberKind, ConfigId), Entity)>,
+) {
     let builders = world.get_resource::<MemberBuilders>().copied();
     for ((kind, config), entity) in members {
         let gadget = script
@@ -287,7 +302,10 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
             _ => remove_member(world, entity, RemoveMode::Refresh),
         }
     }
+}
 
+/// Empties the triggers, extra suites, challenges and tides, then runs the clean hooks.
+fn clear_group_runtime(world: &mut World, group: Entity) {
     if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
         table.clear();
     }

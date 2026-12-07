@@ -446,17 +446,13 @@ fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity>
         .find(|avatar| owner_of(world, *avatar).map(|(owner, _)| owner) == Some(player))
 }
 
-fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement: RegionMove) {
-    let (Some(from), Some(region_id), Some(entity_id)) = (
-        world.get::<FromGroup>(region).copied(),
-        world.get::<InScene>(region).map(|in_scene| in_scene.id),
-        world
-            .get::<InScene>(candidate.entity)
-            .map(|in_scene| in_scene.id),
-    ) else {
-        return;
-    };
-
+/// Adds or removes the candidate in the region, moving an avatar's vision types and reloads.
+fn update_membership(
+    world: &mut World,
+    region: Entity,
+    candidate: &Candidate,
+    movement: RegionMove,
+) {
     if let Some(mut members) = world.get_mut::<RegionMembers>(region) {
         match movement {
             RegionMove::Enter => members.0.insert(candidate.entity),
@@ -475,7 +471,22 @@ fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement
     if avatar && reloads && movement == RegionMove::Enter {
         request_reload(world, candidate.scene);
     }
+}
 
+fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement: RegionMove) {
+    let (Some(from), Some(region_id), Some(entity_id)) = (
+        world.get::<FromGroup>(region).copied(),
+        world.get::<InScene>(region).map(|in_scene| in_scene.id),
+        world
+            .get::<InScene>(candidate.entity)
+            .map(|in_scene| in_scene.id),
+    ) else {
+        return;
+    };
+
+    update_membership(world, region, candidate, movement);
+
+    let avatar = candidate.kind == EntityCategory::Avatar;
     let uid = candidate.controller.or_else(|| {
         avatar
             .then(|| avatar_uid(world, candidate.entity))
