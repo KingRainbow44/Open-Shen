@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AvatarAddNotify, AvatarDelNotify, AvatarInfo, AvatarTeamUpdateNotify, Retcode,
     TrialAvatarGrantRecord, TrialAvatarInfo,
 };
-use open_shen_resources::{ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
+use open_shen_resources::{AvatarTables, ResourcePack, TrialAvatarRow, TrialAvatarTemplateRow};
 use open_shen_types::{AvatarId, Guid, ItemId, MainQuestId, QuestId, SkillDepotId};
 use tracing::{debug, warn};
 
@@ -559,6 +559,39 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         id => SkillDepotId(id),
     };
 
+    let depots = open_depot(tables, depot, promote_level, &spec)?;
+
+    let (weapon_id, weapon_level) = match spec.weapon {
+        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
+        None => (avatar_row.initial_weapon, level),
+    };
+    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
+
+    let mut relics = Vec::new();
+    for id in spec.relics {
+        relics.push(trial_relic(&data, *id)?);
+    }
+
+    let costume = trial_costume(tables, row, avatar_id);
+
+    Some(Loadout {
+        avatar_id,
+        level,
+        promote_level,
+        depots,
+        weapon,
+        relics,
+        costume,
+    })
+}
+
+/// The depot opened at the promote level, with the trial's skill levels, talents and proud skills.
+fn open_depot(
+    tables: &AvatarTables,
+    depot: SkillDepotId,
+    promote_level: u32,
+    spec: &TrialSpec,
+) -> Option<AvatarDepots> {
     let depot_row = tables.skill_depots.get(depot)?;
     let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
     depots.open_current(tables, promote_level);
@@ -586,33 +619,21 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         }
     }
 
-    let (weapon_id, weapon_level) = match spec.weapon {
-        Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
-        None => (avatar_row.initial_weapon, level),
-    };
-    let weapon = trial_weapon(&data, weapon_id, weapon_level)?;
+    Some(depots)
+}
 
-    let mut relics = Vec::new();
-    for id in spec.relics {
-        relics.push(trial_relic(&data, *id)?);
-    }
-
+fn trial_costume(
+    tables: &AvatarTables,
+    row: &TrialAvatarRow,
+    avatar_id: AvatarId,
+) -> Option<CostumeId> {
     let replace = tables.replace_costumes.get(avatar_id);
-    let costume = match (row.specified_costume_id, replace) {
+
+    match (row.specified_costume_id, replace) {
         (0, Some(replace)) => Some(CostumeId(replace.replace_costume_id)),
         (0, None) => None,
         (specified, _) => Some(CostumeId(specified)),
-    };
-
-    Some(Loadout {
-        avatar_id,
-        level,
-        promote_level,
-        depots,
-        weapon,
-        relics,
-        costume,
-    })
+    }
 }
 
 fn trial_weapon(data: &ResourcePack, weapon_id: ItemId, level: u32) -> Option<Weapon> {

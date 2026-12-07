@@ -153,6 +153,30 @@ fn food_relics(
     Ok(food_relics)
 }
 
+/// Each material's exp and count, refused when an item gives no exp or its count is 0.
+fn material_lines(data: &ResourcePack, items: &[ItemCount]) -> Result<Vec<(u32, u32)>, Retcode> {
+    let mut materials = Vec::with_capacity(items.len());
+    for item in items {
+        let exp = data.item().materials.get(item.item).and_then(material_exp);
+        let Some(exp) = exp.filter(|_| item.count > 0) else {
+            return Err(Retcode::FAIL);
+        };
+        materials.push((exp, item.count));
+    }
+
+    Ok(materials)
+}
+
+/// The exp of the single biggest food or material fed in.
+fn largest_feed(foods: &[FoodWeapon], materials: &[(u32, u32)], discount: f32) -> u32 {
+    foods
+        .iter()
+        .map(|food| food_exp(*food, discount))
+        .chain(materials.iter().map(|(exp, _)| *exp))
+        .max()
+        .unwrap_or(0)
+}
+
 pub fn check_upgrade(
     world: &World,
     player: Entity,
@@ -178,15 +202,7 @@ pub fn check_upgrade(
     let reason = ActionReasonType::RELIC_UPGRADE;
     let food_relics = food_relics(world, player, target, foods, &data)?;
     let food_cost = check_equipment_cost(world, player, foods, reason)?;
-    let mut materials = Vec::with_capacity(items.len());
-    for item in items {
-        let exp = data.item().materials.get(item.item).and_then(material_exp);
-        let Some(exp) = exp.filter(|_| item.count > 0) else {
-            return Err(Retcode::FAIL);
-        };
-        materials.push((exp, item.count));
-    }
-
+    let materials = material_lines(&data, items)?;
     let items_cost = check_cost(world, player, &Cost(items.to_vec()), reason)?;
 
     let consts = &data.item().const_values;
@@ -199,12 +215,7 @@ pub fn check_upgrade(
     .ok_or(Retcode::FAIL)?;
     let required = level_exp(&data, row.rank_level);
     let gain = upgrade_exp(&food_relics, &materials, discount);
-    let largest = food_relics
-        .iter()
-        .map(|food| food_exp(*food, discount))
-        .chain(materials.iter().map(|(exp, _)| *exp))
-        .max()
-        .unwrap_or(0);
+    let largest = largest_feed(&food_relics, &materials, discount);
     let held = total_exp(&required, relic.level, relic.exp);
     let cap = total_exp(&required, row.max_level, 0);
     if wastes_a_food(held, cap, gain, largest) {

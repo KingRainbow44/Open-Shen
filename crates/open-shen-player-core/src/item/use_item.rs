@@ -156,16 +156,7 @@ pub fn check_use(
         return Err(Retcode::FAIL);
     }
 
-    let Some(item) = world
-        .get::<ItemStacks>(player)
-        .and_then(|stacks| stacks.item_by_guid(guid))
-    else {
-        return Err(match owned_equipment(world, player, guid) {
-            Some(_) => Retcode::ITEM_NOT_USABLE,
-            None => Retcode::ITEM_NOT_EXIST,
-        });
-    };
-
+    let item = stack_item(world, player, guid)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -173,6 +164,7 @@ pub fn check_use(
         .get(item)
         .filter(|row| row.item_type == ItemType::Material)
         .ok_or(Retcode::ITEM_NOT_USABLE)?;
+
     let max_use_count = if row.use_on_gain {
         stack_limit(&data, item)
     } else {
@@ -183,14 +175,7 @@ pub fn check_use(
         return Err(Retcode::ITEM_INVALID_USE_COUNT);
     }
 
-    if row.use_level > crate::basic::level(world, player) {
-        return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);
-    }
-
-    if in_cooldown(world, player, row.cd_group) {
-        return Err(Retcode::ITEM_IN_COOLDOWN);
-    }
-
+    check_player_gates(world, player, row)?;
     allowed?;
 
     let cost = Cost(vec![ItemCount { item, count }]);
@@ -209,6 +194,32 @@ pub fn check_use(
     let targets = chosen.iter().map(|target| target.guid).collect();
 
     Ok(UsePlan { item, count, option_idx, cost, targets })
+}
+
+fn stack_item(world: &World, player: Entity, guid: Guid) -> Result<ItemId, Retcode> {
+    let Some(item) = world
+        .get::<ItemStacks>(player)
+        .and_then(|stacks| stacks.item_by_guid(guid))
+    else {
+        return Err(match owned_equipment(world, player, guid) {
+            Some(_) => Retcode::ITEM_NOT_USABLE,
+            None => Retcode::ITEM_NOT_EXIST,
+        });
+    };
+
+    Ok(item)
+}
+
+fn check_player_gates(world: &World, player: Entity, row: &MaterialRow) -> Result<(), Retcode> {
+    if row.use_level > crate::basic::level(world, player) {
+        return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);
+    }
+
+    if in_cooldown(world, player, row.cd_group) {
+        return Err(Retcode::ITEM_IN_COOLDOWN);
+    }
+
+    Ok(())
 }
 
 fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarget>, Retcode> {

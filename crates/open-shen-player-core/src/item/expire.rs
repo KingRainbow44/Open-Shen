@@ -229,7 +229,18 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         grant(world, player, &lines, reason);
     }
 
-    let notify = MaterialDeleteReturnNotify {
+    let notify = return_notify(kind, &deleted, &returns);
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
+fn return_notify(
+    kind: MaterialDeleteReturnType,
+    deleted: &BTreeMap<ItemId, u32>,
+    returns: &BTreeMap<ItemId, u32>,
+) -> MaterialDeleteReturnNotify {
+    MaterialDeleteReturnNotify {
         r#type: kind,
         delete_material_map: deleted
             .iter()
@@ -240,10 +251,6 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
             .map(|(item, &count)| (item.0, count))
             .collect(),
         ..MaterialDeleteReturnNotify::default()
-    };
-
-    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
-        send(world, Recipient::Player(uid), notify);
     }
 }
 

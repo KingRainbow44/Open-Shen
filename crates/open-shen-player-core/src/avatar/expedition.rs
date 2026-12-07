@@ -828,10 +828,7 @@ pub(crate) fn on_get_reward(
     req: AvatarExpeditionGetRewardReq,
 ) -> AvatarExpeditionGetRewardRsp {
     let player = ctx.player;
-    let away: Vec<_> = away(world, player)
-        .filter(|(avatar, _)| is_formal(world, *avatar))
-        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
-        .collect();
+    let away = away_formal(world, player);
     let states = away
         .iter()
         .map(|(guid, expedition)| (*guid, expedition.state));
@@ -862,18 +859,7 @@ pub(crate) fn on_get_reward(
         let extra = item_params(&taken.extra);
         item_list.extend(items.iter().cloned());
         extra_item_list.extend(extra.iter().cloned());
-        item_data_list.push(AvatarExpeditionItemData {
-            item_list: items,
-            extra_item_list: extra,
-            basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
-                avatar_guid: guid.0,
-                exp_id: expedition.id,
-                hour_time: expedition.hours,
-                shorten_ratio: expedition.shorten_ratio,
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        item_data_list.push(reward_entry(guid, expedition, items, extra));
     }
 
     if item_data_list.is_empty() {
@@ -889,6 +875,33 @@ pub(crate) fn on_get_reward(
         item_data_list,
         retcode_list,
         expedition_info_map: busy_map(world, player),
+        ..Default::default()
+    }
+}
+
+fn away_formal(world: &World, player: Entity) -> Vec<(Guid, AvatarExpedition)> {
+    away(world, player)
+        .filter(|(avatar, _)| is_formal(world, *avatar))
+        .filter_map(|(avatar, expedition)| Some((world.get::<ObjectGuid>(avatar)?.0, expedition)))
+        .collect()
+}
+
+fn reward_entry(
+    guid: Guid,
+    expedition: Option<AvatarExpedition>,
+    items: Vec<ItemParam>,
+    extra: Vec<ItemParam>,
+) -> AvatarExpeditionItemData {
+    AvatarExpeditionItemData {
+        item_list: items,
+        extra_item_list: extra,
+        basic_info: expedition.map(|expedition| AvatarExpeditionBasicInfo {
+            avatar_guid: guid.0,
+            exp_id: expedition.id,
+            hour_time: expedition.hours,
+            shorten_ratio: expedition.shorten_ratio,
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }

@@ -107,14 +107,7 @@ pub fn snapshot(
         return Err(Retcode::FAIL);
     };
 
-    let depots = AvatarDepots {
-        current: depots.current,
-        depots: depots
-            .current_state()
-            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
-            .unwrap_or_default(),
-    };
-
+    let depots = current_depot_only(depots);
     let fashion = world.get::<AvatarFashion>(from).copied();
     let fetter = world.get::<AvatarFetter>(from).cloned();
     let extra = world.get::<AvatarExtraProps>(from).cloned();
@@ -146,6 +139,22 @@ pub fn snapshot(
 
     dress(world, player, copy, gear);
 
+    send_added(world, player, copy);
+
+    Ok(guid)
+}
+
+fn current_depot_only(depots: &AvatarDepots) -> AvatarDepots {
+    AvatarDepots {
+        current: depots.current,
+        depots: depots
+            .current_state()
+            .map(|state| BTreeMap::from([(depots.current, state.clone())]))
+            .unwrap_or_default(),
+    }
+}
+
+fn send_added(world: &mut World, player: Entity, copy: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let add = AvatarAddNotify {
             avatar: avatar_info(world, copy),
@@ -154,8 +163,6 @@ pub fn snapshot(
         };
         send(world, Recipient::Player(uid), add);
     }
-
-    Ok(guid)
 }
 
 fn gear_of(world: &World, item: Entity) -> Option<TrialGear> {

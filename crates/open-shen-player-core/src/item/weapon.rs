@@ -258,15 +258,7 @@ pub fn check_upgrade(
     let reason = ActionReasonType::WEAPON_UPGRADE;
     let food_weapons = food_weapons(world, player, target, foods, &data)?;
     let food_cost = check_equipment_cost(world, player, foods, reason)?;
-    let mut ores = Vec::with_capacity(items.len());
-    for item in items {
-        let exp = data.item().materials.get(item.item).and_then(ore_exp);
-        let Some(exp) = exp.filter(|_| item.count > 0) else {
-            return Err(Retcode::FAIL);
-        };
-        ores.push((exp, item.count));
-    }
-
+    let ores = ore_lines(&data, items)?;
     let items_cost = check_cost(world, player, &Cost(items.to_vec()), reason)?;
 
     let consts = &data.item().const_values;
@@ -281,13 +273,7 @@ pub fn check_upgrade(
     let ratio = sale_ratio(world, player, weapon.item_id);
     let total = feed_exp(&food_weapons, &ores, discount, ratio);
     let gain = (total + f32::EPSILON) as u32;
-    let largest = food_weapons
-        .iter()
-        .map(|food| food_exp(*food, discount) as f32 * ratio)
-        .chain(ores.iter().map(|(exp, _)| *exp as f32 * ratio))
-        .map(|exp| exp as u32)
-        .max()
-        .unwrap_or(0);
+    let largest = largest_feed(&food_weapons, &ores, discount, ratio);
     let held = total_exp(&required, weapon.level, weapon.exp);
     let cap = total_exp(&required, max, 0);
     if wastes_a_food(held, cap, gain, largest) {
@@ -309,6 +295,31 @@ pub fn check_upgrade(
         returns,
         returns_fit,
     })
+}
+
+/// Each ore's exp and count, refused when an item is no ore or its count is 0.
+fn ore_lines(data: &ResourcePack, items: &[ItemCount]) -> Result<Vec<(u32, u32)>, Retcode> {
+    let mut ores = Vec::with_capacity(items.len());
+    for item in items {
+        let exp = data.item().materials.get(item.item).and_then(ore_exp);
+        let Some(exp) = exp.filter(|_| item.count > 0) else {
+            return Err(Retcode::FAIL);
+        };
+        ores.push((exp, item.count));
+    }
+
+    Ok(ores)
+}
+
+/// The exp of the single biggest food or ore fed in.
+fn largest_feed(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32, ratio: f32) -> u32 {
+    foods
+        .iter()
+        .map(|food| food_exp(*food, discount) as f32 * ratio)
+        .chain(ores.iter().map(|(exp, _)| *exp as f32 * ratio))
+        .map(|exp| exp as u32)
+        .max()
+        .unwrap_or(0)
 }
 
 /// A full bag is no refusal and shows nothing.
