@@ -419,6 +419,7 @@ impl MpDirectory {
                     listings: joinable.into_iter().map(MpListing::to_bin).collect(),
                     ..GetMpStatusListRsp::default()
                 };
+
                 if reply.send(rsp).is_err() {
                     debug!("an mp list caller gave up before its reply");
                 }
