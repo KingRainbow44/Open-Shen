@@ -36,6 +36,8 @@ use open_shen_world_scene::scene::{
 };
 use open_shen_world_scene::team::entities::TeamEntity;
 
+use crate::PLUGIN;
+
 pub(crate) const OWNER: Uid = Uid(1);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
@@ -78,7 +80,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     name: "test-script-world-ability",
     api: 1,
     build: |r| {
-        r.add(crate::PLUGIN);
+        r.add(PLUGIN);
         r.init_world(|world, _| {
             world.insert_resource(MemberBuilders {
                 spawn: test_spawn,
