@@ -88,6 +88,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if world.get::<ScriptDeath>(died.entity).is_some() {
         return;
     }
+
     let ability = died.ability.as_ref().map(|ability| ability.name.clone());
     let Some(event) = gadget_died(world, died.entity, died.killer, died.ban_drop, ability) else {
         return;
@@ -96,6 +97,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if let Some(from) = world.get::<FromGroup>(died.entity).copied() {
         record_oneoff_death(world, from);
     }
+
     die(world, died.entity, event);
 }
 
@@ -106,6 +108,7 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
         crate::monster::death::die_by_script(world, gadget, death, old_hp);
         return;
     }
+
     let Some(event) = gadget_died(world, gadget, None, false, None) else {
         return;
     };
@@ -113,6 +116,7 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         record_oneoff_death(world, from);
     }
+
     world.entity_mut(gadget).insert(ScriptDeath);
 
     die(world, gadget, event);
@@ -150,11 +154,13 @@ pub(crate) fn finish_stranded(world: &mut World, dying: &mut QueryState<(Entity,
         let Some(mut dying) = world.get_mut::<Dying>(entity) else {
             continue;
         };
+
         if dying.retried {
             warn!("the leave of dead {entity} failed twice; left in place");
             world.entity_mut(entity).remove::<Dying>();
             continue;
         }
+
         *dying = Dying { clears, retried: true };
 
         if world.get::<Monster>(entity).is_some() {
@@ -176,6 +182,7 @@ fn gadget_died(
         Some(gadget) => gadget.gadget_id,
         None => world.get::<MonsterWeapon>(gadget)?.gadget_id,
     };
+
     let in_scene = world.get::<InScene>(gadget).copied()?;
     let at = world.get::<Transform>(gadget).copied().unwrap_or_default();
     let from = world.get::<FromGroup>(gadget).copied();
@@ -205,6 +212,7 @@ fn leave(world: &mut World, gadget: Entity) {
     for hook in hooks {
         hook(world, gadget);
     }
+
     // A broken gather point respawns like a picked one.
     if let Some(from) = from
         && world.get::<Gather>(gadget).is_some()
@@ -214,12 +222,14 @@ fn leave(world: &mut World, gadget: Entity) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
+
     // The weapon gadget goes with its monster, flagged as dying.
     if let Some(weapon) = world.get::<MonsterWeapon>(gadget).copied()
         && let Some(mut owner) = world.get_mut::<Monster>(weapon.monster)
     {
         owner.weapons.retain(|held| *held != gadget);
     }
+
     despawn_entities(world, &[gadget], DIE);
     if let Some(from) = from {
         record_death(world, gadget, from);
@@ -276,6 +286,7 @@ mod tests {
         let gadget = harness.gadget(group, 1).expect("spawned by the builder");
         harness.log();
         harness.sent::<SceneEntityDisappearNotify>();
+
         (harness, group, gadget)
     }
 
@@ -376,6 +387,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let change = HpChange {
             ability: Some(Arc::new(ability)),
             ..HpChange::new(-100.0, HpReason::SubGear)
@@ -443,6 +455,7 @@ mod tests {
                 remove_by_config(&mut harness.world, group, MemberKind::Gadget, config, mode);
                 harness.settle();
             }
+
             let scene = harness.world.get::<Group>(group).unwrap().key.scene;
             unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
             harness.settle();
@@ -465,6 +478,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.settle();
@@ -492,6 +506,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         harness.world.resource_mut::<SignalQueue>().clear();
         harness.settle();
@@ -520,6 +535,7 @@ mod tests {
         else {
             panic!("a crate with HP dies to a kill");
         };
+
         die_by_script(&mut harness.world, gadget, HpReason::ByLua, -real_delta);
         harness.world.resource_mut::<SignalQueue>().clear();
 
@@ -615,6 +631,7 @@ mod tests {
                 149 + config
             )
         });
+
         let source = format!(
             "gadgets = {{ {} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \

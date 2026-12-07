@@ -42,6 +42,7 @@ impl Screen {
             .get::<FromGroup>(entity)
             .and_then(|from| world.get::<GroupProjector>(from.group))
             .map(|projector| projector.0);
+
         Self { live_id, projector }
     }
 
@@ -99,6 +100,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if world.resource::<WorldOwner>().kind == WorldKind::Home {
         return Err(Retcode::FAIL);
     }
+
     if is_guest(world, ctx.uid) {
         if world.resource::<ProjectorRules>().owner_only {
             return Err(Retcode::MP_NOT_IN_MY_WORLD);
@@ -113,6 +115,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if kind != GadgetType::Projector {
         return Err(Retcode::FAIL);
     }
+
     let group = world
         .get::<FromGroup>(gadget)
         .map(|from| from.group)
@@ -130,6 +133,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if state == GadgetState::GEAR_START {
         world.entity_mut(group).insert(GroupProjector(id));
     }
+
     set_state(world, gadget, state).map_err(|_| Retcode::FAIL)
 }
 
@@ -160,6 +164,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let projector = harness.gadget(group, 1).unwrap();
+
         (harness, projector)
     }
 
@@ -171,6 +176,7 @@ mod tests {
                    pos = {{ x = 150, y = 0, z = 150 }}, level = 1{arguments} }}"
             )
         };
+
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PROJECTOR}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, {}, {}, {} }}\n\
@@ -185,6 +191,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let projector = harness.gadget(group, 1).unwrap();
+
         (harness, group, projector)
     }
 
@@ -207,10 +214,12 @@ mod tests {
             client_seq: Default::default(),
             sent_ms: None,
         };
+
         let req = ProjectorOptionReq { op_type, entity_id, ..Default::default() };
         let rsp = on_projector_option(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!((rsp.op_type, rsp.entity_id), (op_type, entity_id));
+
         Retcode(rsp.retcode)
     }
 
@@ -269,6 +278,7 @@ mod tests {
             projector_entity_id: id,
             ..ScreenInfo::default()
         };
+
         assert_eq!(screen_info(&harness, created), after);
         assert_eq!(screen_info(&harness, standing), before);
     }

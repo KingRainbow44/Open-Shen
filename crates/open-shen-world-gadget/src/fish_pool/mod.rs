@@ -101,6 +101,7 @@ impl FishStock {
         if self.max_num == 0 {
             return wanted;
         }
+
         wanted.min(self.max_num.saturating_sub(self.gen_num))
     }
 
@@ -253,6 +254,7 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
     else {
         return;
     };
+
     let saved = world
         .entity_mut(pool)
         .take::<SavedFishPool>()
@@ -266,6 +268,7 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
         fish: BTreeSet::new(),
         anglers: BTreeMap::new(),
     };
+
     world.entity_mut(pool).insert((held, saved));
 
     let now = now_s(world);
@@ -279,6 +282,7 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
         callback: tick,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("fish pool {pool_id} at {pool} never refreshes: {error}");
     }
@@ -325,12 +329,14 @@ pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
         }
         return;
     }
+
     let Some(uids) = world
         .get::<FishPool>(entity)
         .map(|held| held.anglers.keys().copied().collect::<Vec<Uid>>())
     else {
         return;
     };
+
     for uid in uids {
         exit_pool(world, entity, uid, Notify::Send);
     }
@@ -347,9 +353,11 @@ pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEnti
     let Some(held) = world.get::<FishPool>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let pool = FishPoolInfo {
         pool_id: held.pool_id,
         fish_area_list: held.areas.clone(),
@@ -358,6 +366,7 @@ pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEnti
             .map_or(0, |save| save.today),
         ..FishPoolInfo::default()
     };
+
     gadget.content = Some(scene_gadget_info::Content::FishPoolInfo(pool));
 }
 
@@ -366,9 +375,11 @@ pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInf
     let Some(fish) = world.get::<Fish>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Monster(monster)) = &mut info.entity else {
         return;
     };
+
     let fish_info = SceneFishInfo {
         fish_id: fish.fish_id,
         fish_pool_entity_id: world.get::<InScene>(fish.pool).map_or(0, |at| at.id.raw()),
@@ -379,6 +390,7 @@ pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInf
         last_shock_time: fish.last_shock_s,
         ..SceneFishInfo::default()
     };
+
     monster.content = Some(scene_monster_info::Content::FishInfo(fish_info));
 }
 
@@ -405,6 +417,7 @@ fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return BTreeSet::new();
     };
+
     held.anglers
         .values()
         .filter(|angler| matches!(angler.state, FishState::Bite | FishState::Qte))
@@ -455,6 +468,7 @@ fn fishing_zone(world: &World, pool: Entity) -> Option<FishingZone> {
     let gadget_id = world.get::<Gadget>(pool)?.gadget_id;
     let data = &world.resource::<GameData>().0;
     let json_name = &data.gadget().gadgets.get(gadget_id)?.json_name;
+
     data.gadget().configs.fishing_zone(json_name).copied()
 }
 
@@ -511,6 +525,7 @@ mod tests {
             stocks: BTreeMap::from([(FishStockType::Day, spent)]),
             ..FishPoolSave::default()
         };
+
         assert!(save.is_empty());
 
         save.cached.insert(1, 1);

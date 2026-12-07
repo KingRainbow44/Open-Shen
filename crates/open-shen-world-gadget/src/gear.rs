@@ -97,18 +97,22 @@ pub fn set_gear_value(
     let Some(mut held) = world.get_mut::<Gear>(gadget) else {
         return Err(GadgetError::NotAGear(gadget));
     };
+
     let gear: &mut Gear = &mut held;
     let (held, max) = match which {
         GearValue::Start => (&mut gear.start_value, gear.max_start_value),
         GearValue::Stop => (&mut gear.stop_value, gear.max_stop_value),
     };
+
     if *held == value {
         return Ok(GearSet::Unchanged);
     }
+
     *held = value.min(max);
     let stored = *held;
 
     notify_value(world, gadget, which, stored);
+
     Ok(GearSet::Changed)
 }
 
@@ -117,6 +121,7 @@ fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -128,11 +133,13 @@ fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
         value: Some(prop_value::Value::Ival(value.into())),
         ..PropValue::default()
     };
+
     let notify = EntityPropNotify {
         entity_id: in_scene.id.raw(),
         prop_map: [(which.prop_type(), prop)].into(),
         ..EntityPropNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -165,6 +172,7 @@ mod tests {
         let gear = harness.gadget(group, 1).unwrap();
         let plain = harness.gadget(group, 2).unwrap();
         harness.sent::<EntityPropNotify>();
+
         (harness, gear, plain)
     }
 

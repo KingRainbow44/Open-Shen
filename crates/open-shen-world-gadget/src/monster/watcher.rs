@@ -30,6 +30,7 @@ pub(crate) fn finish_watcher_on_kill(
     let MixinParams::FinishWatcher(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let monster = ctx.entity;
     if world.get::<Monster>(monster).is_none() || died.kill_self_type == KillSelfType::Disappear {
         return Ok(());
@@ -74,6 +75,7 @@ fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &Creat
         hit: Some(&hit),
         heal_tag: None,
     };
+
     run_predicates(world, &predicate_ctx, &mixin.predicates)
 }
 
@@ -125,6 +127,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: [(site, mixin)].into_iter().collect(),
         };
+
         AbilityTables {
             configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
             ..AbilityTables::default()
@@ -175,6 +178,7 @@ mod tests {
     fn added(harness: &mut Harness, died: &CreatureDied) -> Vec<WatcherProgressAdded> {
         on_creature_died(&mut harness.world, died);
         harness.settle();
+
         harness.events::<WatcherProgressAdded>()
     }
 
@@ -207,6 +211,7 @@ mod tests {
             target: ActionTarget::Target,
             params: PredicateParams::Names(vec![SELF_DAMAGE.to_owned()]),
         };
+
         let (mut harness, scene, monster) = fixture(vec![tags.clone()]);
         let missed = died(scene, monster, "Normal", KillSelfType::None);
         assert!(added(&mut harness, &missed).is_empty());

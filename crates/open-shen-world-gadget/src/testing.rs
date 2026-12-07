@@ -263,6 +263,7 @@ fn record<E: Clone + Send + Sync + 'static>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
+
     world.resource_mut::<Recorded<E>>().0.push(event.clone());
 
     let name = std::any::type_name::<E>()
@@ -349,6 +350,7 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
+
     vm.install_global("Refresh", Value::Function(refresh))
 }
 
@@ -515,6 +517,7 @@ fn gadget_tables() -> GadgetTables {
             ..GatherRow::default()
         });
     }
+
     gathers.push(GatherRow {
         point_type: IN_AIR_POINT,
         gadget_id: FLOWER,
@@ -522,6 +525,7 @@ fn gadget_tables() -> GadgetTables {
         point_location: "POINT_AIR".into(),
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: EXTRA_POINT,
         gadget_id: FLOWER,
@@ -529,24 +533,28 @@ fn gadget_tables() -> GadgetTables {
         extra_item_ids: vec![EXTRA_ITEM],
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: NEARBY_POINT,
         gadget_id: NEARBY_PLANT,
         item_id: FLOWER_ITEM,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 7001,
         gadget_id: ORE_DROP,
         item_id: ORE,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: ORE_VEIN_POINT,
         gadget_id: ORE_VEIN,
         item_id: ORE,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 1008,
         gadget_id: SHY_PLANT,
@@ -554,20 +562,24 @@ fn gadget_tables() -> GadgetTables {
         init_disable_interact: true,
         ..GatherRow::default()
     });
+
     gathers.push(GatherRow {
         point_type: 9111,
         gadget_id: SEARCH_POINT,
         item_id: ItemId(100467),
         ..GatherRow::default()
     });
+
     let state = InteractAction {
         action_type: "INTERACT_ACTION_STATE".into(),
         param: vec![201, 0],
     };
+
     let widget = InteractCond {
         cond_type: "INTERACT_COND_WIDGET_ON".into(),
         param: vec!["1".into(), String::new()],
     };
+
     let interacts = vec![
         GadgetInteractRow {
             interact_id: 1,
@@ -608,6 +620,7 @@ fn gadget_tables() -> GadgetTables {
             ..GadgetInteractRow::default()
         },
     ];
+
     GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
@@ -670,6 +683,7 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             Vec3::new(170.0, 0.0, 170.0),
         ],
     };
+
     SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
@@ -776,6 +790,7 @@ fn const_values() -> ConstValues {
         ),
         row("CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT", &["50", ""]),
     ];
+
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
@@ -812,6 +827,7 @@ fn exploration_tables() -> ExplorationTables {
             ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP,
         ),
     ];
+
     ExplorationTables {
         blossom_chests: ResourceTable::from_rows("BlossomChestExcelConfigData.json", chests)
             .unwrap(),
@@ -832,16 +848,19 @@ fn monster_tables() -> MonsterTables {
         equips: vec![GadgetId(0), GadgetId(0)],
         ..MonsterRow::default()
     };
+
     let hili = MonsterRow {
         affix: vec![9009],
         kill_drop_id: HILI_KILL_DROP,
         combat_config_hash: HILI_CONFIG.0,
         ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
     };
+
     let weapon_hili = MonsterRow {
         equips: vec![MONSTER_WEAPON, GadgetId(0)],
         ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
     };
+
     let slime = MonsterRow {
         hp_drops: SLIME_HP_DROPS
             .iter()
@@ -850,10 +869,12 @@ fn monster_tables() -> MonsterTables {
             .collect(),
         ..monster(SLIME, "MONSTER_ORDINARY", "")
     };
+
     let grow = |prop_type, grow_curve: &str| PropGrowCurve {
         prop_type,
         grow_curve: grow_curve.to_owned(),
     };
+
     let mp_hili = MonsterRow {
         hp_base: 100.0,
         attack_base: 10.0,
@@ -866,10 +887,12 @@ fn monster_tables() -> MonsterTables {
         mp_prop_id: 1,
         ..monster(MP_HILI, "MONSTER_ORDINARY", "")
     };
+
     let friendly = MonsterRow {
         combat_config_hash: FRIENDLY_CONFIG.0,
         ..monster(FRIENDLY, "MONSTER_ORDINARY", "")
     };
+
     let rows = vec![
         hili,
         friendly,
@@ -886,6 +909,7 @@ fn monster_tables() -> MonsterTables {
             .map(info)
             .into(),
     };
+
     let mp_prop = |prop_type, prop_value| MultiPlayerProp { prop_type, prop_value };
     let mp = EntityMultiPlayerRow {
         id: 1,
@@ -894,6 +918,7 @@ fn monster_tables() -> MonsterTables {
             mp_prop(FightProp::AttackMpPercent, vec![0.1, 0.25, 0.4]),
         ],
     };
+
     let tail = ItemCount { item: LIZARD_TAIL, count: 1 };
     let unset = ItemCount { item: ItemId(100084), count: 0 };
     let lizard = EnvAnimalGatherRow {
@@ -902,12 +927,14 @@ fn monster_tables() -> MonsterTables {
         gather_items: vec![tail, unset],
         ..EnvAnimalGatherRow::default()
     };
+
     let same_id_gadget = EnvAnimalGatherRow {
         animal_id: ROWLESS_ANIMAL.0,
         entity_type: AnimalEntity::Gadget,
         gather_items: vec![tail],
         ..EnvAnimalGatherRow::default()
     };
+
     let wing = ItemCount { item: BUTTERFLY_WING, count: 1 };
     let butterfly = EnvAnimalGatherRow {
         animal_id: BUTTERFLY.0,
@@ -918,6 +945,7 @@ fn monster_tables() -> MonsterTables {
         escape_time_s: 1,
         exclude_weathers: "雨,雷雨".to_owned(),
     };
+
     let firefly = EnvAnimalGatherRow {
         animal_id: FIREFLY.0,
         entity_type: AnimalEntity::Gadget,
@@ -927,11 +955,13 @@ fn monster_tables() -> MonsterTables {
         escape_time_s: 3,
         ..EnvAnimalGatherRow::default()
     };
+
     let hilichurl_relationship = MonsterRelationshipRow {
         tag_str: "丘丘人".to_owned(),
         monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".to_owned(),
         ..MonsterRelationshipRow::default()
     };
+
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
         curves: ResourceTable::from_rows(
@@ -1039,6 +1069,7 @@ fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
         policy(990020, RefreshType::DayBeginInterval, 2),
         policy(990030, RefreshType::DayBeginInterval, 3),
     ];
+
     ResourceTable::from_rows("RefreshPolicyExcelConfigData.json", rows).unwrap()
 }
 
@@ -1058,6 +1089,7 @@ pub(crate) fn monster_configs() -> AbilityTables {
         (HILI_CONFIG.1.to_owned(), ConfigEntity::default()),
         (FRIENDLY_CONFIG.1.to_owned(), friendly),
     ];
+
     AbilityTables {
         entities: entities.into(),
         ..AbilityTables::default()
@@ -1090,6 +1122,7 @@ pub(crate) fn tagged_pack(json_name: &str, tags: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1102,6 +1135,7 @@ pub(crate) fn tagged_monster_pack(tags: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1117,6 +1151,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
         specials: BTreeMap::new(),
         sites: Sites::default(),
     };
+
     let gadget = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: WEAPON_ABILITY.to_owned(),
@@ -1124,6 +1159,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
         }],
         ..ConfigEntity::default()
     };
+
     let mut ability = monster_configs();
     ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
     for name in json_names {
@@ -1132,6 +1168,7 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1152,6 +1189,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         cost_type: FrigidCostType::Cost,
         target_type: PhlogistonTarget::Vehicle,
     };
+
     let spend = Site::Action(ConfigAction {
         kind: ActionKind::ChangePhlogiston,
         type_name: ConfigTypeName("ChangePhlogiston".into()),
@@ -1159,6 +1197,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         predicates: Vec::new(),
         params: ActionParams::ChangePhlogiston(params),
     });
+
     let site = LocalId::AbilityAction { config: 0, action: 0 };
     let config = ConfigAbility {
         name: PHLOGISTON_ABILITY.to_owned(),
@@ -1168,6 +1207,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         specials: BTreeMap::new(),
         sites: [(site, spend)].into_iter().collect(),
     };
+
     let gadget = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: PHLOGISTON_ABILITY.to_owned(),
@@ -1175,6 +1215,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         }],
         ..ConfigEntity::default()
     };
+
     let mut ability = monster_configs();
     ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
     for name in json_names {
@@ -1183,6 +1224,7 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
 
     let mut data = pack();
     data.set_ability(ability);
+
     data
 }
 
@@ -1204,6 +1246,7 @@ pub(crate) fn pack() -> ResourcePack {
         gadget_id: RELIC_DROP,
         ..ReliquaryRow::default()
     };
+
     let skiff_buff = BuffRow {
         server_buff_id: SKIFF_BUFF.0,
         server_buff_type: ServerBuffType::Team,
@@ -1211,6 +1254,7 @@ pub(crate) fn pack() -> ResourcePack {
         is_del_when_leave_scene: true,
         ..BuffRow::default()
     };
+
     pack.set_item(ItemTables {
         const_values: const_values(),
         buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", vec![skiff_buff])
@@ -1221,15 +1265,18 @@ pub(crate) fn pack() -> ResourcePack {
             .unwrap(),
         ..ItemTables::default()
     });
+
     let sword = WeaponRow {
         id: SWORD,
         gadget_id: SWORD_DROP,
         ..WeaponRow::default()
     };
+
     pack.set_weapon(WeaponTables {
         weapons: ResourceTable::from_rows("WeaponExcelConfigData.json", vec![sword]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_gadget(gadget_tables());
     pack.set_home(custom_home_tables());
     pack.set_monster(monster_tables());
@@ -1239,6 +1286,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });
+
     let fix = ChestDropFixRow {
         scene_id: BIG_WORLD,
         group_id: GroupId(FIXED_GROUP),
@@ -1246,21 +1294,25 @@ pub(crate) fn pack() -> ResourcePack {
         chest_drop_id: None,
         drop_tag: Some("low chest".to_owned()),
     };
+
     pack.set_drops(DropTables {
         chest_drops: chest_drops(),
         chest_drop_fixes: ChestDropFixes::from_rows("Server/ChestDropFix.json", vec![fix]).unwrap(),
         ..DropTables::default()
     });
+
     let kills = DungeonChallengeRow {
         id: 1,
         challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
         ..DungeonChallengeRow::default()
     };
+
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
             .unwrap(),
         ..DungeonTables::default()
     });
+
     pack
 }
 
@@ -1268,6 +1320,7 @@ pub(crate) fn pack() -> ResourcePack {
 fn world_levels() -> ResourceTable<WorldLevelRow> {
     let row = |level, monster_level| WorldLevelRow { level, monster_level };
     let rows = vec![row(1, 26), row(8, 90)];
+
     ResourceTable::from_rows("WorldLevelExcelConfigData.json", rows).unwrap()
 }
 
@@ -1289,6 +1342,7 @@ fn point_arrays() -> ScenePointArrays {
     arrays
         .insert("scene3_point_array.json", BIG_WORLD, vec![array])
         .unwrap();
+
     arrays
 }
 
@@ -1298,6 +1352,7 @@ fn routes() -> SceneRoutes {
         target_velocity: velocity,
         ..RouteWaypoint::default()
     };
+
     let route = |local_id, points| SceneRoute { local_id, points, ..SceneRoute::default() };
     let mut seelie: Vec<RouteWaypoint> = [150.0, 160.0, 170.0, 180.0, 190.0]
         .into_iter()
@@ -1336,6 +1391,7 @@ fn routes() -> SceneRoutes {
             },
         ],
     };
+
     SceneRoutes::from_files(
         "BinOutput/LevelDesign/Routes",
         vec![("scene3_routes.json".to_owned(), file)],
@@ -1367,6 +1423,7 @@ fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
             pos.x, pos.y, pos.z
         ));
     }
+
     block.push('}');
     let mut files = vec![
         ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
@@ -1382,6 +1439,7 @@ fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
             (*source).to_owned(),
         ));
     }
+
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -1411,6 +1469,7 @@ fn levels() -> MemberLevels {
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
     }
+
     for monster in [
         HILI,
         FRIENDLY,
@@ -1424,6 +1483,7 @@ fn levels() -> MemberLevels {
             .monsters
             .insert(monster, RowLevel::Level(VisionLevel::Normal));
     }
+
     levels
 }
 
@@ -1451,6 +1511,7 @@ impl Harness {
             ]
             .concat(),
         };
+
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels(), &table(), &config);
@@ -1465,6 +1526,7 @@ impl Harness {
             data: Arc::new(data),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -1472,6 +1534,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -1482,6 +1545,7 @@ impl Harness {
             world.insert_resource(Sequence::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
@@ -1489,7 +1553,9 @@ impl Harness {
             react: parts.react,
             unread: Vec::new(),
         };
+
         harness.restore(OWNER, WorldRole::Owner);
+
         harness
     }
 
@@ -1545,6 +1611,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let avatar = spawn_object(&mut self.world, player, Guid::new(uid, 1)).unwrap();
         let spec = SpawnSpec {
             scene,
@@ -1554,6 +1621,7 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(uid.0 as u16)).unwrap();
@@ -1567,6 +1635,7 @@ impl Harness {
         activate_view(&mut self.world, player, None);
         set_anchor(&mut self.world, player, scene, pos);
         self.tick();
+
         avatar
     }
 
@@ -1578,10 +1647,12 @@ impl Harness {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         let registry = self.registry.clone();
         let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
             panic!("no notify handler for {:?}", M::KIND);
         };
+
         handler(&mut self.world, &ctx, msg.into());
         self.settle();
     }
@@ -1603,6 +1674,7 @@ impl Harness {
             PropSources::set(&mut sources, PropSource::Base, base);
             refresh(&mut props, &sources);
         }
+
         entry.insert((props, Life::ALIVE, HpGuards::default()));
     }
 
@@ -1618,6 +1690,7 @@ impl Harness {
         let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
         let group = loaded.unwrap();
         self.settle();
+
         group
     }
 
@@ -1659,6 +1732,7 @@ impl Harness {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);
         let unread = std::mem::take(&mut self.unread);
+
         unread.iter().map(|entry| entry.packet.kind()).collect()
     }
 
@@ -1722,6 +1796,7 @@ impl Harness {
             life_state: LifeState::Dead.code(),
             ..LifeStateChangeNotify::default()
         };
+
         assert_eq!(
             self.sent::<LifeStateChangeNotify>(),
             [(Recipient::Players(vec![OWNER]), died)]
@@ -1741,6 +1816,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {

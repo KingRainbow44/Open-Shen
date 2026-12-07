@@ -35,6 +35,7 @@ pub(crate) fn gadget_limit(
                     .find(tag, level)
                     .map_or(ItemLimitType::NONE, |row| ItemLimitType(row.source_type));
             }
+
             is_oneoff
         }
     };
@@ -68,6 +69,7 @@ pub(crate) fn death_drop(
     if monster.drop_tag.as_deref().is_none_or(str::is_empty) {
         return held;
     }
+
     let Some(tag) = tables.poly_drop_tag(monster.monster_id, value) else {
         return held;
     };
@@ -76,6 +78,7 @@ pub(crate) fn death_drop(
         Some(_) => monster.drop_limit,
         None => tables.drop_tag_limits.get(tag),
     };
+
     (Some(tag.to_owned()), limit)
 }
 

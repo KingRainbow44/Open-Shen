@@ -24,6 +24,7 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     let Some(held) = world.get::<Group>(group) else {
         return adjust(world, owner_world_level(world), base_level);
     };
+
     let scene_revise = world.get::<SceneReviseLevel>(held.key.scene);
     let base_level = base_level.saturating_add(scene_revise.map_or(0, |revise| revise.0));
     // The group init world level is 0 unless the dungeon is dynamic level.
@@ -36,6 +37,7 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
     }
 
     let world_level = dungeon_level.unwrap_or_else(|| owner_world_level(world));
+
     adjust(world, world_level, base_level)
 }
 
@@ -45,6 +47,7 @@ pub(crate) fn monster_spawn_level(world: &World, group: Entity, base_level: u32)
     let curves = &world.resource::<GameData>().0.monster().curves;
     // Caps at 0 without curves; a pack lacking them keeps the level instead.
     let top = curves.iter().map(|curve| curve.level).max();
+
     top.map_or(level, |top| level.min(top))
 }
 
@@ -53,6 +56,7 @@ pub(crate) fn dungeon_revise_level(world: &World, scene: Entity) -> Option<u32> 
     if world.get::<SceneRoot>(scene)?.kind != SceneKind::Dungeon {
         return None;
     }
+
     let revise = world
         .get::<SceneReviseLevel>(scene)
         .map_or(0, |revise| revise.0);
@@ -140,6 +144,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert(WorldLevel(world_level));
+
         harness
     }
 
@@ -331,6 +336,7 @@ mod tests {
         let (mut harness, monster) = damaged_mp_hili(kind, 50.0);
         harness.add_guest();
         rescale_monsters(&mut harness.world);
+
         hp(&harness, monster)
     }
 

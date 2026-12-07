@@ -30,10 +30,12 @@ impl Worktop {
         let Some(script) = script else {
             return Self::default();
         };
+
         let guest_can_operate = script.is_guest_can_operate;
         let Some(config) = &script.worktop_config else {
             return Self { guest_can_operate, ..Self::default() };
         };
+
         Self {
             options: config.init_options.clone(),
             guest_can_operate,
@@ -62,6 +64,7 @@ pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result
     if worktop.options.len() != before {
         notify_options(world, gadget);
     }
+
     Ok(())
 }
 
@@ -69,6 +72,7 @@ pub fn del_option(world: &mut World, gadget: Entity, option: u32) -> Result<(), 
     if worktop_mut(world, gadget)?.options.remove(&option) {
         notify_options(world, gadget);
     }
+
     Ok(())
 }
 
@@ -76,6 +80,7 @@ fn worktop_mut(world: &mut World, gadget: Entity) -> Result<Mut<'_, Worktop>, Ga
     if world.get::<Gadget>(gadget).is_none() {
         return Err(GadgetError::NotAGadget(gadget));
     }
+
     world
         .get_mut::<Worktop>(gadget)
         .ok_or(GadgetError::NotAWorktop(gadget))
@@ -87,11 +92,13 @@ pub(crate) fn notify_options(world: &mut World, gadget: Entity) {
     else {
         return;
     };
+
     let notify = WorktopOptionNotify {
         gadget_entity_id: in_scene.id.raw(),
         option_list: worktop.options.iter().copied().collect(),
         ..WorktopOptionNotify::default()
     };
+
     let viewers = viewers_of(world, gadget);
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
@@ -154,9 +161,11 @@ fn select(
     if !worktop.guest_can_operate && is_guest(world, ctx.uid) {
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
+
     if !worktop.options.contains(&req.option_id) {
         return Err(Retcode::WORKTOP_OPTION_NOT_EXIST);
     }
+
     let gadget_id = world
         .get::<Gadget>(gadget)
         .map_or(GadgetId(0), |held| held.gadget_id);
@@ -172,6 +181,7 @@ fn select(
         let target = GroupTarget::Group(from.group);
         raise(world, GroupEvent::new(EventType::SelectOption, target, evt));
     }
+
     let selected = WorktopSelected {
         uid: ctx.uid,
         gadget_id,
@@ -179,7 +189,9 @@ fn select(
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         option: req.option_id,
     };
+
     emit(world, selected);
+
     Ok(selected)
 }
 
@@ -214,6 +226,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let worktop = harness.gadget(group, 1).unwrap();
         harness.sent::<WorktopOptionNotify>();
+
         (harness, worktop, avatar)
     }
 
@@ -224,14 +237,17 @@ mod tests {
             client_seq: Default::default(),
             sent_ms: None,
         };
+
         let req = SelectWorktopOptionReq {
             gadget_entity_id: harness.entity_id(worktop).raw(),
             option_id: option,
             ..SelectWorktopOptionReq::default()
         };
+
         let rsp = select_option(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!(rsp.option_id, option);
+
         Retcode(rsp.retcode)
     }
 
@@ -326,6 +342,7 @@ mod tests {
             config_id: ConfigId(1),
             option: 4,
         };
+
         assert_eq!(harness.events::<WorktopSelected>(), [selected]);
     }
 
@@ -349,6 +366,7 @@ mod tests {
             config_id: ConfigId(1),
             option: 4,
         };
+
         assert_eq!(selected, Ok(expected));
         assert_eq!(harness.log(), ["7 selected 1 4"]);
         assert_eq!(harness.events::<WorktopSelected>(), [expected]);

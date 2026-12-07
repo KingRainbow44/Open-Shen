@@ -45,10 +45,12 @@ impl Quat {
         let euler = if pitch_sine.abs() >= 0.499_999 {
             let (a, b) = (w * z + x * y, w * x - y * z);
             let (c, e) = (x * y - w * z, w * x + y * z);
+
             Vec3::new(pitch, (b * c + a * e).atan2(b * e - a * c), 0.0)
         } else {
             let yaw = (2.0 * (w * y + x * z)).atan2(w * w + z * z - x * x - y * y);
             let roll = (2.0 * (w * z + x * y)).atan2(w * w + y * y - z * z - x * x);
+
             Vec3::new(pitch, yaw, roll)
         };
 
@@ -112,6 +114,7 @@ pub(crate) fn delta_degrees(from: Vec3, to: Vec3) -> f32 {
 pub(crate) fn turn_towards(from: Vec3, to: Vec3, progress: f32) -> Vec3 {
     let (axis, angle) = short_turn(from, to);
     let step = Quat::from_axis_angle(axis, progress.clamp(0.0, 1.0) * angle);
+
     (Quat::from_euler(from) * step).to_euler()
 }
 
@@ -174,6 +177,7 @@ pub(crate) fn spin(from: Vec3, axis: Vec3, angle: f32) -> Vec3 {
         axis = -axis;
         angle = -angle;
     }
+
     if angle > 180.0 {
         angle = 360.0 - angle;
         axis = -axis;
@@ -257,6 +261,7 @@ mod tests {
                 angle(rounds)
             );
         }
+
         close(
             round_turn(Vec3::ZERO, quarter, 0).axis,
             Vec3::new(0.0, 1.0, 0.0),

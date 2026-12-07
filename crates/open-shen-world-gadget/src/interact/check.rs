@@ -110,7 +110,9 @@ impl InteractLogRecord {
         if !due {
             return None;
         }
+
         self.last_reject_flush = Some(now);
+
         self.beyond_reject.take()
     }
 
@@ -127,10 +129,13 @@ impl InteractLogRecord {
             self.window_start = now;
             self.window_count = 0;
         }
+
         if self.window_count >= limit.limit || held < limit.min_count {
             return None;
         }
+
         self.window_count += 1;
+
         self.beyond_log.take()
     }
 
@@ -149,10 +154,12 @@ fn fold(log: &mut Option<DistanceLog>, distance_m: f32, check_m: f32, now: UnixM
         count: 0,
         first_at: now,
     });
+
     log.min_m = log.min_m.min(distance_m);
     log.max_m = log.max_m.max(distance_m);
     log.check_m = check_m;
     log.count += 1;
+
     log.count
 }
 
@@ -170,6 +177,7 @@ pub(crate) fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
 pub(crate) fn distance_to(world: &World, player: Entity, gadget: Entity) -> Option<f32> {
     let avatar = avatar_pos(world, player)?;
     let pos = world.get::<Transform>(gadget)?.pos;
+
     Some(avatar.distance(pos))
 }
 
@@ -177,6 +185,7 @@ pub(crate) fn distance_to(world: &World, player: Entity, gadget: Entity) -> Opti
 pub(crate) fn visible(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
     let gadget = entity_by_id(world, scene, id)?;
+
     world
         .get::<PlayerView>(player)?
         .visible
@@ -191,8 +200,10 @@ pub(crate) fn within_reach(world: &World, player: Entity, gadget: Entity) -> Res
     if distance_m > reject_m {
         let avatar = avatar_pos(world, player).unwrap_or_default();
         debug!("{player} at {avatar:?}: {gadget} is {distance_m} m away, past {reject_m} m");
+
         return Err(Retcode::DISTANCE_LONG);
     }
+
     Ok(())
 }
 
@@ -204,24 +215,29 @@ pub fn record_distance(world: &mut World, player: Entity, gadget_entity_id: Enti
     else {
         return;
     };
+
     // `INTERACT_TYPE_PICK_ITEM` checks no distance, so it logs nothing.
     if world.get::<Trifle>(gadget).is_some() {
         return;
     }
+
     let Some(distance_m) = distance_to(world, player, gadget) else {
         return;
     };
+
     let limits = *world.resource::<InteractDistance>();
     let log_limit = *world.resource::<InteractLogLimit>();
     let now = world.resource::<WallClock>().now();
     if distance_m <= limits.log_m {
         return;
     }
+
     if world.get::<InteractLogRecord>(player).is_none() {
         world
             .entity_mut(player)
             .insert(InteractLogRecord::default());
     }
+
     let mut record = world
         .get_mut::<InteractLogRecord>(player)
         .expect("inserted above");
@@ -240,10 +256,12 @@ pub fn flush_logs(world: &mut World, player: Entity) {
     let Some(mut record) = world.get_mut::<InteractLogRecord>(player) else {
         return;
     };
+
     let [reject, beyond] = record.take_all();
     if let Some(log) = reject {
         warn!("{player}: gadget interactions beyond the reject distance: {log:?}");
     }
+
     if let Some(log) = beyond {
         warn!("{player}: gadget interactions beyond the check distance: {log:?}");
     }
@@ -324,6 +342,7 @@ mod tests {
             limit: 1,
             min_count: 2,
         };
+
         let mut record = InteractLogRecord::default();
         assert!(record.record_beyond_log(6.0, 5.0, AT, limit).is_none());
         let flushed = record.record_beyond_log(7.0, 5.0, later(1), limit).unwrap();

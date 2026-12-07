@@ -44,6 +44,7 @@ pub(crate) fn in_monster_scene(world: &World, monster: Entity, uid: Uid) -> bool
     let Some(in_scene) = world.get::<InScene>(monster) else {
         return false;
     };
+
     world
         .resource::<PlayerIndex>()
         .get(uid)
@@ -73,6 +74,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
+
         (harness, scene, monster)
     }
 
@@ -91,6 +93,7 @@ mod tests {
             critical: false,
             ability: None,
         };
+
         emit(&mut harness.world, damaged);
         harness.settle();
 

@@ -58,6 +58,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         SubfieldEntityType::Monster => GuestBanDrop::MONSTER_SUBFIELD,
         SubfieldEntityType::Gadget => GuestBanDrop::GADGET_SUBFIELD,
     };
+
     let owners = drop_players(world, entity, ban, players);
     if owners.is_empty() {
         return Ok(());
@@ -81,6 +82,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         }
         None => debug!("subfield {name} of {kind:?} {id} has no drop at level {level}"),
     }
+
     world
         .entity_mut(entity)
         .insert(SubfieldDropCount(dropped + 1));
@@ -93,6 +95,7 @@ fn subfield_entity(world: &World, entity: Entity) -> Option<(SubfieldEntityType,
         return Some((SubfieldEntityType::Monster, monster.monster_id.0));
     }
     let gadget = world.get::<Gadget>(entity)?;
+
     Some((SubfieldEntityType::Gadget, gadget.gadget_id.0))
 }
 
@@ -108,6 +111,7 @@ pub(crate) fn drop_subfield_action(
     if let Err(error) = drop_subfield(world, ctx.target, &params.subfield_name) {
         debug!("DropSubfield on {}: {error}", ctx.target);
     }
+
     Ok(())
 }
 
@@ -148,12 +152,14 @@ mod tests {
                   "subfields": [{{"name": "MoraDrop", "dropSubfieldId": 140}}]}}]"#
         ))
         .unwrap();
+
         SubfieldDrops::from_rows("Server/EntityDropSubfield.json", drops, entities).unwrap()
     }
 
     fn with_subfields() -> ResourcePack {
         let mut pack = pack();
         pack.set_drops(DropTables { subfields: subfields(), ..DropTables::default() });
+
         pack
     }
 
@@ -188,6 +194,7 @@ mod tests {
         let ore = harness.gadget(group, 1).expect("spawned by the builder");
         let plain = harness.gadget(group, 2).expect("spawned by the builder");
         let hilichurl = harness.monster(group, 3).expect("spawned by the builder");
+
         Camp { harness, ore, plain, hilichurl }
     }
 

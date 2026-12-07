@@ -18,6 +18,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let data = ResourcePack::load_from(&pack, &[Area::Gadget]).unwrap();
     let sandbox = SandboxSpec {
@@ -27,6 +28,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
         ]
         .concat(),
     };
+
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     let cache = ScriptCache::preload(pack.read_scripts().unwrap());
     let mut vm = Vm::new(Arc::clone(&cache), &sandbox, limits).unwrap();
@@ -38,10 +40,12 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
         let Ok(block) = vm.load_block(BIG_WORLD, block) else {
             continue;
         };
+
         for entry in block.groups {
             let Ok(group) = vm.load_group(BIG_WORLD, entry.id) else {
                 continue;
             };
+
             for gadget in group
                 .gadgets
                 .iter()
@@ -52,6 +56,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
                 if dx.hypot(dz) < STARFELL_RADIUS_M {
                     starfell += 1;
                 }
+
                 let created = created_gadget_id(&data, gadget);
                 let kind = data
                     .gadget()
@@ -64,6 +69,7 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
             }
         }
     }
+
     eprintln!("{points} gather points in scene 3, {starfell} around Starfell Valley");
     assert!(starfell > 0, "no gather point around Starfell Valley");
     assert!(
@@ -80,6 +86,7 @@ fn the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
 
@@ -88,5 +95,6 @@ fn the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not
     for drillhead in [45003012, 45003013, 45003015] {
         assert!(holders.holds(GadgetId(drillhead)), "{drillhead}");
     }
+
     assert!(!holders.holds(GadgetId(45001001)));
 }

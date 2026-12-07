@@ -39,6 +39,7 @@ pub(crate) fn on_alert_change(
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
+
     let avatar_id = EntityId::from_raw(notify.avatar_entity_id);
     let avatar = entity_by_id(world, scene, avatar_id)
         .filter(|_| avatar_id.category() == Some(EntityCategory::Avatar));
@@ -49,12 +50,15 @@ pub(crate) fn on_alert_change(
         );
         return;
     };
+
     let Some((owner, _)) = owner_of(world, avatar) else {
         return;
     };
+
     let Some(peer) = world.get::<Peer>(ctx.player).map(|peer| Authority(peer.0)) else {
         return;
     };
+
     let is_alert = notify.is_alert != 0;
 
     for raw in notify.monster_entity_list {
@@ -63,6 +67,7 @@ pub(crate) fn on_alert_change(
         let Some(monster) = monster else {
             continue;
         };
+
         if world.get::<Authority>(monster) != Some(&peer) {
             debug!(
                 "alert change from {} for monster {raw} it has no authority over",
@@ -70,9 +75,11 @@ pub(crate) fn on_alert_change(
             );
             continue;
         }
+
         if alerts_ignored(world, monster) {
             continue;
         }
+
         set_alert(world, monster, avatar, is_alert);
         set_player_alert(world, owner, monster, is_alert);
     }
@@ -93,9 +100,11 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
             debug!("ai sync names no monster {id:?}");
             continue;
         };
+
         if alerts_ignored(world, monster) {
             continue;
         }
+
         set_alert(world, monster, sync.player, true);
         set_player_alert(world, sync.player, monster, true);
         listed.insert(monster);
@@ -181,6 +190,7 @@ fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool)
         alert.0.remove(&avatar);
         return;
     }
+
     let was_calm = alert.0.is_empty();
     if alert.0.insert(avatar) && was_calm {
         raise_battle(world, monster);
@@ -205,12 +215,14 @@ fn raise_battle(world: &mut World, monster: Entity) {
     ) else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         param4: state.kind.code().into(),
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -257,6 +269,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
+
         (harness, avatar, monster)
     }
 
@@ -273,6 +286,7 @@ mod tests {
             id: SpawnId::Allocate,
         };
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
+
         spawn_entities(&mut harness.world, vec![(Some(object), spec)], meet).unwrap()[0]
     }
 

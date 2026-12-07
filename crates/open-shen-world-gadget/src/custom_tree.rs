@@ -87,10 +87,12 @@ pub fn check_tree(
                 }
                 continue;
             };
+
             let filled = fill_slot(home, gadgets, slot_row, &mut tree[child], &mut parts)?;
             if filled {
                 queue.push_back(child);
             }
+
             checked_children += 1;
         }
     }
@@ -111,6 +113,7 @@ fn build(root: GadgetId, nodes: &[TreeNode]) -> Option<Vec<Node>> {
         if parent >= tree.len() {
             return None;
         }
+
         let index = tree.len();
         tree[parent].children.insert(node.slot.clone(), index);
         tree.push(Node::new(GadgetId(0), node.config_id));
@@ -130,6 +133,7 @@ fn fill_slot(
     if child.checked || !slot.optional_parts.contains(&child.config_id) {
         return None;
     }
+
     let config = home.custom_configs.get(child.config_id)?;
     if !slot.default_parts.contains(&child.config_id) {
         let counts = if slot.pass_parts.contains(&child.config_id) {
@@ -190,6 +194,7 @@ mod tests {
             },
             slot(2, &[FLOWER]),
         ];
+
         Table::from_rows("custom slots", rows).unwrap()
     }
 
@@ -205,6 +210,7 @@ mod tests {
             config(FLOWER, 77215030),
             config(KEY_PART, 77215031),
         ];
+
         Table::from_rows("custom configs", rows).unwrap()
     }
 

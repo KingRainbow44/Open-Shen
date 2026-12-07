@@ -36,6 +36,7 @@ fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Res
 
         Some(Operator { uid, modifier })
     });
+
     let Some(operator) = operator else {
         debug!(
             "{}: operated through a modifier no player added",
@@ -45,6 +46,7 @@ fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Res
     };
 
     set_operator(world, ctx.entity, operator);
+
     Ok(())
 }
 
@@ -158,6 +160,7 @@ mod tests {
                 pos: AT,
                 rot: Vec3::ZERO,
             };
+
             let saurian = create_player_vehicle(&mut self.harness.world, spawn).unwrap();
             let world = &mut self.harness.world;
             world.get_mut::<Vehicle>(saurian).unwrap().cur_phlogiston = Some(HELD);
@@ -212,6 +215,7 @@ mod tests {
                 payload: &NO_PAYLOAD,
                 sender: None,
             };
+
             let kind = MixinKind::OperateEntity;
             let mixin = ConfigMixin {
                 kind,
@@ -219,6 +223,7 @@ mod tests {
                 predicates: Vec::new(),
                 params: MixinParams::None,
             };
+
             let slot = MixinSlot { source: MixinSource::Modifier(key), local_id: 1 };
 
             hook(&mut self.harness.world, &ctx, &mixin, slot).unwrap();

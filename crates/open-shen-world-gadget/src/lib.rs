@@ -132,6 +132,7 @@ fn build(r: &mut Registrar) {
         );
         schedule.add_systems(death::finish_stranded.in_set(Phase::World));
     });
+
     r.on_request(projector::on_projector_option);
     r.on_request(worktop::select_option);
     r.on_notify(client::on_create);
@@ -182,6 +183,7 @@ fn init(world: &mut World, _: &WorldInit) {
         set_state: set_member_state,
         arrival_point: monster::route::arrival_point,
     });
+
     world
         .resource_mut::<VmInstallers>()
         .0
@@ -241,6 +243,7 @@ fn init(world: &mut World, _: &WorldInit) {
         max: vehicle::max_stamina,
         change: vehicle::change_vehicle_stamina,
     });
+
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, vehicle::on_vehicle_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, riders::carry_riders);
@@ -268,6 +271,7 @@ fn init(world: &mut World, _: &WorldInit) {
         }
         Err(error) => debug!("{error}; a test world, since the game refuses such a pack at load"),
     }
+
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<blossom_chest::PendingBlossomChests>();
     world.init_resource::<reward_point::RewardPoints>();
@@ -348,6 +352,7 @@ fn init(world: &mut World, _: &WorldInit) {
         on_owner_killed: Some(ability::create_on_kill),
         ..MixinHooks::default()
     };
+
     executors
         .mixin(MixinKind::ServerCreateGadgetOnKill, on_kill)
         .expect("one executor per ability mixin kind");
@@ -355,6 +360,7 @@ fn init(world: &mut World, _: &WorldInit) {
         on_owner_killed: Some(monster::watcher::finish_watcher_on_kill),
         ..MixinHooks::default()
     };
+
     executors
         .mixin(MixinKind::ServerFinishWatcher, finish_watcher)
         .expect("one executor per ability mixin kind");
@@ -362,6 +368,7 @@ fn init(world: &mut World, _: &WorldInit) {
         on_invoke: Some(phlogiston_ball::pick_ball),
         ..MixinHooks::default()
     };
+
     executors
         .mixin(MixinKind::HumanDragonCollabPickPhlogistonBall, ball_pick)
         .expect("one executor per ability mixin kind");
@@ -393,6 +400,7 @@ fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     if world.get::<death::Dying>(entity).is_some() {
         return;
     }
+
     if world.get::<Monster>(entity).is_some() {
         monster::remove_member(world, entity, mode);
     } else {

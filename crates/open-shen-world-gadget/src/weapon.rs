@@ -93,6 +93,7 @@ fn matches_wanted(world: &World, entity: Entity, weapon: WeaponGadget) -> bool {
         return false;
     };
     let in_scene = world.get::<InScene>(entity);
+
     wanted.weapon == weapon
         && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
 }
@@ -122,6 +123,7 @@ fn spawn(world: &mut World, wanted: Wanted) {
         authority: AuthorityRule::Owner(wanted.uid),
         id: SpawnId::Reserved(wanted.id),
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(weapon), spec)], MEET) {
         world.despawn(weapon);
         let count = REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
@@ -186,6 +188,7 @@ mod tests {
             weapons: Table::from_rows("WeaponExcelConfigData.json", rows.into()).unwrap(),
             ..WeaponTables::default()
         });
+
         pack
     }
 
@@ -201,6 +204,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: Sites::default(),
         };
+
         let gadget = ConfigEntity {
             abilities: vec![EntityAbility {
                 ability_name: SWORD_ABILITY.to_owned(),
@@ -208,6 +212,7 @@ mod tests {
             }],
             ..ConfigEntity::default()
         };
+
         let tables = AbilityTables {
             configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
             gadgets: [("Weapon_Sword_Metal".to_owned(), gadget)].into(),
@@ -216,6 +221,7 @@ mod tests {
 
         let mut pack = two_weapon_pack();
         pack.set_ability(tables);
+
         pack
     }
 
@@ -230,6 +236,7 @@ mod tests {
             )
             .unwrap();
         world.entity_mut(scene).insert(alloc);
+
         id
     }
 
@@ -273,6 +280,7 @@ mod tests {
                 .entity_mut(self.avatar)
                 .insert(Equipment { weapon: Some(item), ..Equipment::default() });
             self.harness.settle();
+
             item
         }
 
@@ -431,10 +439,12 @@ mod tests {
             authority: AuthorityRule::Viewer,
             id: SpawnId::Reserved(fixture.weapon_id()),
         };
+
         let meet = VisionContext {
             kind: open_shen_proto::game::VisionType::MEET,
             param: 0,
         };
+
         spawn_entities(&mut fixture.harness.world, vec![(None, spec)], meet).unwrap();
 
         fixture.equip(SWORD);

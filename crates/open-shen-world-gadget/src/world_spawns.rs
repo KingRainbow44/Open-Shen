@@ -30,6 +30,7 @@ pub fn overlay_groups(
         let Some(groups) = scripts.0.get(&scene_id) else {
             continue;
         };
+
         let scripted: HashSet<BlockId> = groups.entries.values().map(|(block, _)| *block).collect();
         let kept: Vec<(BlockId, BlockGroupEntry, Arc<GroupScript>)> = rows
             .into_iter()
@@ -52,6 +53,7 @@ pub fn overlay_groups(
             .collect();
         scenes.insert(scene_id, OverlayScene { groups, load_mesh });
     }
+
     OverlayGroups(Arc::new(scenes))
 }
 
@@ -255,6 +257,7 @@ mod tests {
 
         let scene = harness.big_world();
         harness.enter(OWNER, scene, NEAR);
+
         (harness, scene)
     }
 
@@ -298,6 +301,7 @@ mod tests {
         for spawn in &mut distant.spawns {
             spawn.pos = far;
         }
+
         let (mut harness, scene) = entered(Some(vec![distant]));
         assert!(harness.group(scene, 900).is_none());
 

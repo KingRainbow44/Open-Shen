@@ -58,13 +58,16 @@ pub(crate) fn create_gadget(
     if !params.by_server {
         return Ok(());
     }
+
     let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
         return Ok(());
     };
+
     let Some((pos, rot, room)) = payload_place(ctx.payload) else {
         debug!("{}: CreateGadget without its payload", ctx.entity);
         return Ok(());
     };
+
     if !valid_pos(world, scene, pos) || !valid_rot(rot) {
         debug!(
             "{}: CreateGadget at {pos:?} turned {rot:?} refused",
@@ -78,6 +81,7 @@ pub(crate) fn create_gadget(
     } else {
         ctx.entity
     };
+
     let created = Created {
         scene,
         gadget_id: params.gadget_id,
@@ -90,14 +94,17 @@ pub(crate) fn create_gadget(
         sight_owner: params.sight_group_with_owner.then_some(owner),
         group_vision: owner_group_vision(world, owner),
     };
+
     let ability = AbilityGadget {
         camp_id: params.camp_id,
         camp_target_type: camp_code(params.camp_target_type),
         target_entity_id: entity_id(world, ctx.target),
     };
+
     let sub = SubCreature {
         alive_by_owner: params.life_by_owner_is_alive || params.life_by_owner_v2,
     };
+
     if let Err(error) = create(world, created, (ability, sub)) {
         debug!("{}: CreateGadget failed: {error}", ctx.entity);
     }
@@ -124,6 +131,7 @@ pub(crate) fn create_moving_platform(
     } else {
         ctx.entity
     };
+
     let created = Created {
         scene,
         gadget_id: params.gadget_id,
@@ -136,18 +144,22 @@ pub(crate) fn create_moving_platform(
         sight_owner: params.sight_group_with_owner.then_some(owner),
         group_vision: owner_group_vision(world, owner),
     };
+
     let ability = AbilityGadget {
         camp_id: params.camp_id,
         camp_target_type: camp_code(params.camp_target_type),
         target_entity_id: entity_id(world, ctx.target),
     };
+
     let offset = PlatformOffset {
         pos: at.pos,
         rot: params.enable_rotation_offset.then_some(at.rot),
     };
+
     let sub = SubCreature {
         alive_by_owner: params.life_by_owner_is_alive || params.life_by_owner_v2,
     };
+
     let platform = Platform::ability(at.pos, at.rot);
     if let Err(error) = create(world, created, (ability, platform, offset, sub)) {
         debug!("{}: CreateMovingPlatform failed: {error}", ctx.entity);
@@ -169,6 +181,7 @@ pub(crate) fn kill_server_gadget(
     let doomed = sub_creatures(world, ctx.target, |gadget, _| {
         gadget.gadget_id == params.gadget_id
     });
+
     for gadget in doomed {
         kill_or_leave(world, gadget, HpReason::SubAbility);
     }
@@ -187,6 +200,7 @@ pub(crate) fn create_on_kill(
     let MixinParams::CreateGadgetOnKill(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let actor = ctx.entity;
     let (Some(scene), Some(at)) = (
         world.get::<InScene>(actor).map(|at| at.scene),
@@ -201,11 +215,13 @@ pub(crate) fn create_on_kill(
     } else {
         params.gadget_ids.clone()
     };
+
     let ability = AbilityGadget {
         camp_id: params.camp_id,
         camp_target_type: camp_code(params.camp_target_type),
         target_entity_id: entity_id(world, actor),
     };
+
     let room = room_of(world, actor);
     for gadget_id in ids {
         let created = Created {
@@ -243,12 +259,14 @@ pub(crate) fn leaving_with_owner(world: &World, owner: Entity) -> Vec<Entity> {
     let Some(mut query) = world.try_query::<(Entity, &Gadget, &SubCreature)>() else {
         return Vec::new();
     };
+
     // A dying one leaves through its own death, which runs before the owner's leave.
     let dying = |gadget: Entity| {
         world
             .get::<Life>(gadget)
             .is_some_and(|life| life.state != LifeState::Alive)
     };
+
     let mut leaving: Vec<Entity> = query
         .iter(world)
         .filter(|(_, gadget, sub)| gadget.owner == Some(owner) && sub.alive_by_owner)
@@ -287,6 +305,7 @@ pub fn spawn_at_avatar(
         sight_owner: None,
         group_vision: None,
     };
+
     create(world, created, ())
 }
 
@@ -325,6 +344,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
         mark_flag: 0,
         interact_id: None,
     };
+
     let begin = StateBeginTime(now_s(world));
     let room = SpawnRoom(created.room);
     let entity = world
@@ -333,9 +353,11 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
     if let Some(vision) = created.group_vision {
         world.entity_mut(entity).insert(vision);
     }
+
     if let Some(peer) = created.seed {
         world.entity_mut(entity).insert(AuthoritySeed(peer));
     }
+
     init_gadget_props(world, entity, row, 1, created.owner);
     init_gadget_abilities(world, entity, created.gadget_id);
     if let Some(config) = data.ability().gadgets.get(&row.json_name) {
@@ -354,6 +376,7 @@ fn create(world: &mut World, created: Created, extra: impl Bundle) -> Result<Ent
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
         world.despawn(entity);
         return Err(error.into());
@@ -394,6 +417,7 @@ fn kill_or_leave(world: &mut World, gadget: Entity, reason: HpReason) {
         despawn_entities(world, &[gadget], DIE);
         return;
     };
+
     if life.state != LifeState::Alive {
         return;
     }
@@ -418,6 +442,7 @@ fn camp_code(camp: CampTargetType) -> u32 {
 fn forward(rot: Vec3) -> Vec3 {
     let (sin_x, cos_x) = rot.x.to_radians().sin_cos();
     let (sin_y, cos_y) = rot.y.to_radians().sin_cos();
+
     Vec3::new(cos_x * sin_y, -sin_x, cos_x * cos_y)
 }
 
@@ -426,15 +451,18 @@ pub(crate) fn ability_gadget_info(world: &World, entity: Entity, info: &mut Scen
     let Some(ability) = world.get::<AbilityGadget>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let content = AbilityGadgetInfo {
         camp_id: ability.camp_id,
         camp_target_type: ability.camp_target_type,
         target_entity_id: ability.target_entity_id.raw(),
         ..AbilityGadgetInfo::default()
     };
+
     gadget.content = Some(scene_gadget_info::Content::AbilityGadget(content));
 }
 
@@ -455,6 +483,7 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3, u32)> {
         return None;
     };
     let (pos, rot) = (vec3(created.pos.as_ref()), vec3(created.rot.as_ref()));
+
     Some((pos, rot, created.room_id))
 }
 
@@ -512,6 +541,7 @@ mod tests {
     fn fixture() -> Fixture {
         let mut data = pack();
         data.set_ability(on_kill_tables(vec![PLAIN], false));
+
         fixture_with(data)
     }
 
@@ -524,6 +554,7 @@ mod tests {
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.give_hp(monster, 100.0);
         harness.sent::<SceneEntityAppearNotify>();
+
         Fixture { harness, avatar, monster }
     }
 
@@ -549,6 +580,7 @@ mod tests {
             specials: BTreeMap::new(),
             sites: [(site, mixin)].into_iter().collect(),
         };
+
         AbilityTables {
             configs: AbilityConfigs::from_configs("test", [config]).unwrap(),
             ..AbilityTables::default()
@@ -564,6 +596,7 @@ mod tests {
             ..CreateGadgetParams::default()
         };
         edit(&mut params);
+
         ConfigAction {
             kind: ActionKind::CreateGadget,
             type_name: ConfigTypeName("CreateGadget".into()),
@@ -614,6 +647,7 @@ mod tests {
         fn created(&mut self) -> Vec<(Entity, Gadget)> {
             let world = &mut self.harness.world;
             let mut query = world.query::<(Entity, &Gadget, &InScene)>();
+
             query
                 .iter(world)
                 .map(|(entity, gadget, _)| (entity, gadget.clone()))
@@ -665,6 +699,7 @@ mod tests {
             target_entity_id: fixture.id(monster).raw(),
             ..AbilityGadgetInfo::default()
         };
+
         assert_eq!(
             info.content,
             Some(scene_gadget_info::Content::AbilityGadget(ability))
@@ -711,6 +746,7 @@ mod tests {
             is_refresh_auth_when_auth_out_sight: true,
             ..ConfigCommon::default()
         };
+
         let config = ConfigEntity { common, ..ConfigEntity::default() };
         ability.gadgets.insert("Crate".to_owned(), config);
         let mut data = pack();
@@ -932,6 +968,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::KillSelf(KillSelfParams::default()),
         };
+
         let none = AbilityData::default();
         fixture.run(kill_self, (monster, gadget), &action, &none);
 
@@ -966,12 +1003,14 @@ mod tests {
             target_entity_id: fixture.id(monster).raw(),
             ..AbilityGadgetInfo::default()
         };
+
         for appear in &appeared {
             let info = gadget_info(appear);
             let content = Some(scene_gadget_info::Content::AbilityGadget(ability.clone()));
             assert_eq!(info.content, content);
             assert!(info.platform.is_some());
         }
+
         let world = &fixture.harness.world;
         let rot = Vec3::new(0.0, 90.0, 0.0);
         let identity = MathQuaternion { w: 1.0, ..MathQuaternion::default() };
@@ -1093,6 +1132,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::KillServerGadget(KillServerGadgetParams { gadget_id: PLAIN }),
         };
+
         let none = AbilityData::default();
         fixture.run(kill_server_gadget, (avatar, monster), &kill_plain, &none);
 
@@ -1128,6 +1168,7 @@ mod tests {
             camp_target_type: 2,
             target_entity_id: monster_id,
         };
+
         assert_eq!(world.get::<AbilityGadget>(entity), Some(&ability));
         assert!(world.get::<SubCreature>(entity).is_none());
         let appeared = fixture.appeared();

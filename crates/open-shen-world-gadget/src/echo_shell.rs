@@ -32,6 +32,7 @@ pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     if is_guest(world, uid) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
@@ -40,6 +41,7 @@ pub(crate) fn act(world: &mut World, gadget: Entity, uid: Uid, act: ShellAct) {
     let Some(from) = world.get::<FromGroup>(gadget).copied() else {
         return;
     };
+
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
 
     match act {
@@ -146,6 +148,7 @@ mod tests {
         let Some(Content::ShellInfo(shell_info)) = gadget.content else {
             panic!("an echo shell's info");
         };
+
         assert_eq!(shell_info.shell_id, VOICE);
     }
 

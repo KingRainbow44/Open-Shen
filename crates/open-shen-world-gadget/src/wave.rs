@@ -18,6 +18,7 @@ pub fn wave_layout(
     if count > MAX_WAVE_GADGETS {
         return None;
     }
+
     let grid = grid(bounding, size)?;
     let cells = grid[1].wrapping_mul(grid[0]).wrapping_mul(grid[2]);
     let count = u32::try_from(count).ok()?;
@@ -33,6 +34,7 @@ pub fn wave_layout(
     }
 
     let place = |cell| cell_pos(cell, grid, bounding, size, center, offset_y);
+
     Some(picked.into_iter().map(place).collect())
 }
 
@@ -52,6 +54,7 @@ fn grid(bounding: Vec3, size: Vec3) -> Option<[u32; 3]> {
 
     // Cast through `int`; the sizes are positive, so the cast is a truncation.
     let counts = axes.map(|(whole, cell)| (whole / cell) as i32 as u32);
+
     counts.iter().all(|count| *count != 0).then_some(counts)
 }
 
@@ -63,6 +66,7 @@ fn pick_cells(total: u32, count: u32, mut roll: impl FnMut(u32) -> u32) -> Vec<u
         if left == 0 {
             break;
         }
+
         if roll(total - cell - 1) < left {
             picked.push(cell);
             left -= 1;

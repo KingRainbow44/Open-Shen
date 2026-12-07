@@ -63,10 +63,12 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
             }
             continue;
         };
+
         // No current avatar freezes the angler for the tick.
         let Some(avatar) = current_avatar(world, player) else {
             continue;
         };
+
         if plane_distance(world, avatar, pool) > check_max {
             exit_pool(world, pool, uid, Notify::Silent);
             continue;
@@ -75,6 +77,7 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
         let Some(mut angler) = angler_of(world, pool, uid) else {
             continue;
         };
+
         let live = angler.fish.filter(|fish| is_live_fish(world, *fish));
         let timeout = match angler.state {
             FishState::Bite => live
@@ -92,9 +95,11 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
             }
             _ => None,
         };
+
         let Some(timeout) = timeout.filter(|timeout| *timeout != 0) else {
             continue;
         };
+
         if now > angler.changed_s.saturating_add(timeout) {
             fail(
                 world,
@@ -114,9 +119,11 @@ fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
     let Some(radius) = fishing_zone(world, pool).map(|zone| zone.flee_radius) else {
         return;
     };
+
     let Some(scene) = world.get::<InScene>(pool).map(|at| at.scene) else {
         return;
     };
+
     let near = players_in_scene(world, scene).into_iter().any(|uid| {
         world
             .resource::<PlayerIndex>()
@@ -124,6 +131,7 @@ fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
             .and_then(|player| current_avatar(world, player))
             .is_some_and(|avatar| plane_distance(world, avatar, pool) < radius)
     });
+
     if near {
         disperse(world, pool, now);
     }
@@ -134,9 +142,11 @@ pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
         return;
     };
+
     if now <= held.last_disperse_s {
         return;
     }
+
     held.last_disperse_s = now;
 
     let occupied = occupied_fish(world, pool);
@@ -146,6 +156,7 @@ pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
             kill_fish(world, pool, live.entity, VisionType::FISH_BIG_SHOCK);
         }
     }
+
     if !fish.is_empty() {
         set_pool_state(world, pool, STATE_DISPERSED);
     }
@@ -157,11 +168,13 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
         return;
     };
+
     let due = now > held.last_refresh_s.saturating_add(REFRESH_EVERY_S)
         && now > held.last_disperse_s.saturating_add(disperse_s);
     if !due {
         return;
     }
+
     held.last_refresh_s = now;
     let pool_id = held.pool_id;
 
@@ -169,6 +182,7 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     let Some(row) = data.gadget().fish_pools.get(pool_id) else {
         return;
     };
+
     let minute = game_minutes(world) % u64::from(MINUTES_PER_DAY);
     let hour = u32::try_from(minute / 60).expect("an hour of the day fits u32");
     let occupied = occupied_fish(world, pool);
@@ -193,6 +207,7 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
             &mut below,
         )
     };
+
     if world.get::<FishPoolSave>(pool) != Some(&save) {
         world.entity_mut(pool).insert(save);
     }
@@ -200,6 +215,7 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     for fish in plan.leave {
         kill_fish(world, pool, fish, VisionType::FISH_REFRESH);
     }
+
     gen_fish(world, pool, &plan.add, row.max_num);
     refresh_pool_state(world, pool);
 }
@@ -209,12 +225,14 @@ fn gen_fish(world: &mut World, pool: Entity, add: &BTreeMap<u32, u32>, max: u32)
     let Some(zone) = fishing_zone(world, pool) else {
         return;
     };
+
     let (Some(scene), Some(center)) = (
         world.get::<InScene>(pool).map(|at| at.scene),
         position(world, pool),
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     for (&fish_id, &count) in add {
         let held = world
@@ -223,10 +241,12 @@ fn gen_fish(world: &mut World, pool: Entity, add: &BTreeMap<u32, u32>, max: u32)
         if u32::try_from(held).unwrap_or(u32::MAX) >= max {
             break;
         }
+
         let Some(row) = data.gadget().fish.get(fish_id) else {
             warn!("fish pool {pool} owes fish {fish_id}, which has no fish row");
             continue;
         };
+
         for _ in 0..count {
             spawn_fish(world, pool, scene, center, row, zone.born_radius);
         }
@@ -248,6 +268,7 @@ fn spawn_fish(
         let yaw = rng.range(0..=360) as f32;
         (Vec3::new(x, center.y, z), Vec3::new(0.0, yaw, 0.0))
     };
+
     let held = Fish { fish_id: row.id, pool, last_shock_s: 0 };
     let fish = world.spawn(held).id();
     if let Some(vision) = world.get::<GroupVisionType>(pool).copied() {
@@ -283,6 +304,7 @@ fn spawn_fish(
         climate_area_id: 0,
         mark_flag: 0,
     };
+
     let spawn = MonsterSpawn {
         entity: Some(fish),
         scene,
@@ -295,6 +317,7 @@ fn spawn_fish(
         affixes: &[],
         is_elite: false,
     };
+
     match spawn_monster(world, spawn) {
         Ok(_) => {
             if let Some(mut held) = world.get_mut::<FishPool>(pool) {
@@ -326,6 +349,7 @@ fn refresh_pool_state(world: &mut World, pool: Entity) {
             .get(live.fish.fish_id)
             .is_some_and(FishRow::is_furniture)
     });
+
     let state = if empty {
         STATE_EMPTY
     } else if furniture {
@@ -345,9 +369,11 @@ pub(super) fn refresh_daily(world: &mut World, pool: Entity, now: u32, notify: N
     let Some(save) = world.get::<FishPoolSave>(pool) else {
         return;
     };
+
     if refreshed_today(zone, save.today_refreshed_s, now) {
         return;
     }
+
     let reset = save.today != 0;
     if let Some(mut save) = world.get_mut::<FishPoolSave>(pool) {
         save.today = 0;
@@ -370,12 +396,14 @@ pub(super) fn notify_pool_data(world: &mut World, pool: Entity) {
     let Some(id) = world.get::<InScene>(pool).map(|at| at.id) else {
         return;
     };
+
     let today = world.get::<FishPoolSave>(pool).map_or(0, |save| save.today);
     let notify = FishPoolDataNotify {
         entity_id: id.raw(),
         today_fish_num: today,
         ..FishPoolDataNotify::default()
     };
+
     send_scene(world, pool, notify);
 }
 

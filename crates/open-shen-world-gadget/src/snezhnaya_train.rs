@@ -51,6 +51,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
     {
         return;
     }
+
     let Some(scene_id) = scene_id_of(world, scene) else {
         return;
     };
@@ -60,6 +61,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
     let Some(track) = trains.track_of(scene_id, gadget_id) else {
         return;
     };
+
     let Some(lines) = trains.route_lines(track) else {
         debug!("train track {} names a curve the pack lacks", track.id);
         return;
@@ -134,6 +136,7 @@ fn called_state(
     if !requested.speed.is_finite() || !requested.route_progress.is_finite() {
         return Err(CallRefused::NotFinite);
     }
+
     if requested.speed < 0.0 || requested.route_progress < 0.0 {
         return Err(CallRefused::Negative);
     }
@@ -173,6 +176,7 @@ pub(crate) fn on_call(world: &mut World, ctx: &HandlerCtx, req: SnezhnayaTrainCa
         debug!("{}: a train call with no state", ctx.uid);
         return;
     };
+
     if let Err(refused) = checked_call(world, ctx.player, &state) {
         debug!("{}: train call refused: {refused:?}", ctx.uid);
         return;
@@ -187,9 +191,11 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     let Some(requested) = &event.state else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let (presence, state) = match checked_call(world, player, requested) {
         Ok(checked) => checked,
         Err(refused) => {
@@ -197,6 +203,7 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
             return;
         }
     };
+
     let Some(pos) = call_place(world, player, presence.scene_id, &state) else {
         debug!("{}: no place to bring the train to", event.uid);
         return;
@@ -226,6 +233,7 @@ fn call_place(
     }
 
     let avatar = current_avatar(world, player)?;
+
     world.get::<Transform>(avatar).map(|at| at.pos)
 }
 
@@ -242,9 +250,11 @@ fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrain
     let Some(at) = world.get::<InScene>(train).copied() else {
         return;
     };
+
     if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
         held.state = state.clone();
     }
+
     if let Some(mut transform) = world.get_mut::<Transform>(train) {
         transform.pos = pos;
     }
@@ -253,11 +263,13 @@ fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrain
     if viewers.is_empty() {
         return;
     }
+
     let notify = SnezhnayaTrainStateNotify {
         train_state: Some(state),
         entity_id: at.id.raw(),
         ..SnezhnayaTrainStateNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -290,6 +302,7 @@ fn spawn_train(
         script: None,
         level: 1,
     };
+
     if let Err(error) = spawn_gadget(world, spawn) {
         debug!(
             "{caller}: player train {} not spawned: {error}",
@@ -390,6 +403,7 @@ mod tests {
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         harness.sent::<SceneEntityAppearNotify>();
+
         harness
     }
 
@@ -538,6 +552,7 @@ mod tests {
         let [(train, _)] = trains.as_slice() else {
             panic!("one train for the one call");
         };
+
         let at = harness.world.get::<Transform>(*train).unwrap().pos;
         assert_eq!(at, Vec3::new(160.0, 0.0, 170.0));
     }
@@ -552,6 +567,7 @@ mod tests {
         let [(train, held)] = trains.as_slice() else {
             panic!("one train for the one call");
         };
+
         let (train, held) = (*train, held.clone());
         let gadget = harness.world.get::<crate::Gadget>(train).unwrap();
         assert_eq!(gadget.gadget_id, PLAYER_TRAIN);
@@ -572,6 +588,7 @@ mod tests {
         let [(train, _)] = trains.as_slice() else {
             panic!("one train for the one call");
         };
+
         assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, AT);
     }
 
@@ -589,6 +606,7 @@ mod tests {
         let [(_, held)] = trains.as_slice() else {
             panic!("one train for the one call");
         };
+
         assert_eq!(held.state.start_time, 42_000);
     }
 
@@ -607,6 +625,7 @@ mod tests {
         let [(train, held)] = trains.as_slice() else {
             panic!("the second call moves the first train");
         };
+
         assert_eq!(held.state.route_progress, 0.75);
         let at = harness.world.get::<Transform>(*train).unwrap().pos;
         assert_eq!(at, Vec3::new(150.0, 0.0, 165.0));
@@ -614,6 +633,7 @@ mod tests {
         let [(Recipient::Players(viewers), notify)] = &sent[..] else {
             panic!("one notify to the train's viewers: {sent:?}");
         };
+
         assert_eq!(viewers, &[OWNER]);
         assert_eq!(notify.entity_id, harness.entity_id(*train).raw());
         assert_eq!(notify.train_state.as_ref(), Some(&held.state));
@@ -635,6 +655,7 @@ mod tests {
         let [(train, held)] = trains.as_slice() else {
             panic!("the second call moves the first train");
         };
+
         assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, FAR);
         assert_eq!(
             appeared_state(&mut harness, *train),
@@ -710,6 +731,7 @@ mod tests {
             train_state: Some(state),
             ..SnezhnayaTrainCallReq::default()
         };
+
         let mut stray = requested(ALONG_X, 0, 0.0);
         stray.route_id = 5;
 
@@ -720,6 +742,7 @@ mod tests {
         let [only] = called.as_slice() else {
             panic!("only the call that brings a train counts: {called:?}");
         };
+
         assert_eq!(only.state, Some(requested(ALONG_X, 0, 0.5)));
     }
 
@@ -773,6 +796,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
             panic!("a gadget's info");
         };
+
         assert_eq!(gadget.snezhnaya_train_state, Some(held.state));
     }
 }

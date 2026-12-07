@@ -42,12 +42,15 @@ pub(crate) fn restore_on_spawned(world: &mut World, scene: Entity, kind: ServerE
     if kind != ServerEntity::Scene {
         return;
     }
+
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     let Some(owner) = world.resource::<PlayerIndex>().get(root.owner) else {
         return;
     };
+
     let Some(vehicles) = take_saved(world, owner, root.id) else {
         return;
     };
@@ -75,6 +78,7 @@ fn take_saved(world: &mut World, owner: Entity, scene_id: SceneId) -> Option<Vec
     if !saved.0.contains_key(&scene_id) {
         return None;
     }
+
     saved.0.remove(&scene_id)
 }
 
@@ -83,6 +87,7 @@ pub(crate) fn forget_saved(world: &mut World, owner: Uid, scene_id: SceneId, gad
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let held = world
         .get::<SavedVehicles>(player)
         .and_then(|saved| saved.0.get(&scene_id))
@@ -94,6 +99,7 @@ pub(crate) fn forget_saved(world: &mut World, owner: Uid, scene_id: SceneId, gad
     let Some(mut saved) = world.get_mut::<SavedVehicles>(player) else {
         return;
     };
+
     let vehicles = saved.0.entry(scene_id).or_default();
     vehicles.retain(|saved| saved.gadget_id != gadget_id);
     if vehicles.is_empty() {
@@ -106,6 +112,7 @@ fn live_vehicles(world: &World, owner: Uid) -> Vec<(SceneId, Entity)> {
     let Some(mut vehicles) = world.try_query::<(Entity, &Vehicle, &InScene)>() else {
         return Vec::new();
     };
+
     let mut live: Vec<(SceneId, Entity)> = vehicles
         .iter(world)
         .filter(|(_, vehicle, _)| vehicle.owner == Some(owner))
@@ -117,6 +124,7 @@ fn live_vehicles(world: &World, owner: Uid) -> Vec<(SceneId, Entity)> {
         .collect();
 
     live.sort();
+
     live
 }
 
@@ -152,17 +160,20 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             scenes.entry(scene_id).or_default().push(saved);
         }
     }
+
     for vehicles in scenes.values_mut() {
         vehicles.sort_by_key(|saved| saved.gadget_id);
     }
 
     to_bin(&scenes).encode(out);
+
     Ok(())
 }
 
 fn saved_vehicle(world: &World, vehicle: Entity) -> Option<SavedVehicle> {
     let gadget_id = world.get::<Gadget>(vehicle)?.gadget_id;
     let at = world.get::<Transform>(vehicle)?;
+
     Some(SavedVehicle { gadget_id, pos: at.pos, rot: at.rot })
 }
 
@@ -170,6 +181,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let saved = from_bin(OwnerVehiclesCompBin::decode(bytes)?);
     let root = cx.root();
     cx.world().entity_mut(root).insert(saved);
+
     Ok(())
 }
 
@@ -184,6 +196,7 @@ fn to_bin(scenes: &BTreeMap<SceneId, Vec<SavedVehicle>>) -> OwnerVehiclesCompBin
         vehicle_list: vehicles.iter().map(vehicle_bin).collect(),
         ..SceneVehiclesPartBin::default()
     };
+
     OwnerVehiclesCompBin {
         scenes: scenes
             .iter()
@@ -208,6 +221,7 @@ fn from_bin(bin: OwnerVehiclesCompBin) -> SavedVehicles {
             (SceneId(scene_id), vehicles)
         })
         .collect();
+
     SavedVehicles(scenes)
 }
 

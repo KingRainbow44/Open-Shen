@@ -217,6 +217,7 @@ pub fn reachable(
     let gadget =
         visible_gadget(world, player, gadget_entity_id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
     within_reach(world, player, gadget)?;
+
     Ok(gadget)
 }
 
@@ -233,6 +234,7 @@ pub fn plan(
     if world.get::<Monster>(gadget).is_some() {
         return env_animal::plan(world, player, uid, gadget, op);
     }
+
     let held = world
         .get::<Gadget>(gadget)
         .ok_or(Retcode::ENTITY_NOT_EXIST)?;
@@ -242,9 +244,11 @@ pub fn plan(
     {
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
+
     if let Some(trifle) = world.get::<Trifle>(gadget) {
         return Ok(pick_up_plan(uid, gadget, held.gadget_id, op, trifle));
     }
+
     within_reach(world, player, gadget)?;
     let mut plan = InteractPlan {
         uid,
@@ -257,6 +261,7 @@ pub fn plan(
         effect: InteractEffect::None,
         chain_buff: None,
     };
+
     if let Some(chest) = world.get::<Chest>(gadget) {
         chest::check(world, uid, gadget, chest)?;
         // Start runs only the check; the drop is looked up on Finish.
@@ -264,6 +269,7 @@ pub fn plan(
             let data = world.resource::<GameData>().0.clone();
             plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
         }
+
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
@@ -284,15 +290,18 @@ pub fn plan(
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+
     if let Some(interact_id) = held.interact_id {
         interact_row(world, uid, interact_id, &mut plan)?;
     }
+
     // Start checks the row's cost too; the seam pays it only on Finish.
     if op == InteractOp::Start {
         plan.reward = InteractReward::None;
         plan.effect = InteractEffect::None;
         plan.chain_buff = None;
     }
+
     Ok(plan)
 }
 
@@ -313,6 +322,7 @@ fn pick_up_plan(
     } else {
         InteractReward::None
     };
+
     InteractPlan {
         uid,
         gadget,
@@ -347,17 +357,21 @@ fn interact_row(
     if !row.is_mp_mode_interact && in_coop {
         return Err(Retcode::MP_IN_MP_MODE);
     }
+
     if !row.is_guest_interact && is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     // No interact condition is evaluated yet; refusing beats granting what the game may not.
     if !row.cond_list.is_empty() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+
     if !row.cost_items.is_empty() {
         let items = row.cost_items.clone();
         plan.cost = Some(InteractCost { items });
     }
+
     let state = row
         .action_list
         .iter()
@@ -366,6 +380,7 @@ fn interact_row(
     if let (Some(state), InteractEffect::None) = (state, &plan.effect) {
         plan.effect = InteractEffect::SetState(state);
     }
+
     let chain_buff = row
         .action_list
         .iter()
@@ -378,6 +393,7 @@ fn interact_row(
     if chain_buff && chain_id != 0 {
         plan.chain_buff = Some(chain_id);
     }
+
     Ok(())
 }
 
@@ -392,6 +408,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             .get::<InScene>(gadget)
             .map_or(Entity::PLACEHOLDER, |in_scene| in_scene.scene),
     };
+
     let from = world.get::<FromGroup>(gadget).copied();
     let interact_id = world
         .get::<Gadget>(gadget)
@@ -401,6 +418,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     if caught.is_some() {
         gather::hint_drop(world, gadget, plan.uid, plan.reward.items());
     }
+
     match plan.effect {
         InteractEffect::None => {}
         InteractEffect::SetState(state) => {
@@ -425,9 +443,11 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         InteractEffect::View => crate::view::view(world, gadget, plan.uid),
         InteractEffect::EchoShell(shell_act) => echo_shell::act(world, gadget, plan.uid, shell_act),
     }
+
     if let Some(caught) = caught {
         emit(world, caught);
     }
+
     let env_animal = matches!(
         plan.kind,
         InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
@@ -443,6 +463,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         };
         emit(world, interacted);
     }
+
     applied
 }
 
@@ -456,6 +477,7 @@ fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
         InteractKind::EnvAnimal => world.get::<Monster>(plan.gadget)?.monster_id.0,
         _ => return None,
     };
+
     Some(EnvAnimalCaught { uid: plan.uid, animal_id })
 }
 
@@ -532,6 +554,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
+
         Fixture { harness, group, avatar }
     }
 
@@ -539,6 +562,7 @@ mod tests {
         fn plan(&self, config: u32, op: InteractOp) -> Result<InteractPlan, Retcode> {
             let gadget = self.harness.gadget(self.group, config).unwrap();
             let player = self.harness.player(OWNER);
+
             plan(
                 &self.harness.world,
                 player,

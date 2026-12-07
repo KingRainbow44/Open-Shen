@@ -36,6 +36,7 @@ pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
+
     emit(world, viewed);
 
     if let Some(from) = from {
@@ -47,6 +48,7 @@ pub(crate) fn view(world: &mut World, gadget: Entity, uid: Uid) {
             None,
         );
     }
+
     leave_dead(world, gadget);
 }
 

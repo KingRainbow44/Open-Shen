@@ -29,6 +29,7 @@ pub fn select(
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,

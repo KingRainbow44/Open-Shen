@@ -34,9 +34,11 @@ pub fn set_monster_route(
     ) else {
         return Err(GadgetError::NotAMonster(monster));
     };
+
     let Some(scene) = world.get::<SceneRoot>(in_scene.scene).map(|root| root.id) else {
         return Err(GadgetError::NotAMonster(monster));
     };
+
     let (at, entity_id) = (transform.pos, in_scene.id.raw());
 
     let data = world.resource::<GameData>().0.clone();
@@ -50,6 +52,7 @@ pub fn set_monster_route(
     {
         point.has_reach_event = has_reach_event;
     }
+
     let route = game::MonsterRoute {
         route_points,
         speed_level: setup.speed_level,
@@ -70,6 +73,7 @@ pub fn set_monster_route(
         monster_route: Some(route),
         ..MonsterPointArrayRouteUpdateNotify::default()
     };
+
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
     }
@@ -143,6 +147,7 @@ mod tests {
         let monster = harness.monster(group, 1).unwrap();
         let gadget = harness.gadget(group, 2).unwrap();
         harness.sent_kinds();
+
         (harness, monster, gadget)
     }
 
@@ -186,6 +191,7 @@ mod tests {
             arrive_range: 1.5,
             ..setup(&[3, 1, 2], RouteType::OneWay)
         };
+
         set_monster_route(&mut harness.world, monster, set).unwrap();
 
         let sent = harness.sent::<MonsterPointArrayRouteUpdateNotify>();
@@ -268,6 +274,7 @@ mod tests {
             turn_mode: true,
             ..setup(&[1, 3], RouteType::OneWay)
         };
+
         set_monster_route(&mut harness.world, monster, set).unwrap();
         let route = held(&harness, monster).unwrap().route;
         assert_eq!(xs(&route), [155.0, 155.0]);
@@ -295,6 +302,7 @@ mod tests {
             point_array_id: 901,
             ..setup(&[1], RouteType::OneWay)
         };
+
         let error = set_monster_route(world, monster, unknown_array);
         assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         for refused in [
@@ -307,6 +315,7 @@ mod tests {
             let error = set_monster_route(world, monster, refused);
             assert!(matches!(error, Err(GadgetError::UnknownRoute(POINT_ARRAY))));
         }
+
         assert!(
             harness
                 .sent::<MonsterPointArrayRouteUpdateNotify>()
@@ -336,13 +345,17 @@ mod tests {
                 entity_authority_info: Some(EntityAuthorityInfo::default()),
                 ..SceneEntityInfo::default()
             };
+
             scene_monster_info(&harness.world, monster, &mut info);
             let Some(scene_entity_info::Entity::Monster(monster_info)) = info.entity else {
                 panic!("no monster member");
             };
+
             let ai = info.entity_authority_info.unwrap().ai_info.unwrap();
+
             (monster_info.monster_route, ai.monster_route)
         };
+
         assert_eq!(info(&harness), (None, None));
 
         let set = setup(&[1, 2], RouteType::OneWay);

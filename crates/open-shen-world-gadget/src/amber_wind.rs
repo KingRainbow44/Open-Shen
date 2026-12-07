@@ -91,6 +91,7 @@ mod tests {
             city_levelups: Table::from_rows("CityLevelupConfigData.json", rows).unwrap(),
             ..ExplorationTables::default()
         });
+
         pack
     }
 
@@ -125,6 +126,7 @@ mod tests {
             kind: WorldAreaAction::NotifyGroup,
             ..activate(&[INACTIVE.0], &[ACTIVE.0])
         };
+
         let pack = pack(vec![(2, vec![two_old, two_new, notify])]);
 
         assert_eq!(new_gadget_id(&pack, CITY, 2, INACTIVE), INACTIVE);

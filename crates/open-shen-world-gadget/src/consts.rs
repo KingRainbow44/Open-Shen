@@ -196,6 +196,7 @@ pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
         })?;
         vm.install_global(constants.name, Value::Table(table))?;
     }
+
     Ok(())
 }
 
@@ -207,9 +208,11 @@ fn const_table(vm: &Vm, constants: &ConstTable) -> mlua::Result<Table> {
         warn!("unknown constant {name}.{member:?} reads as {UNKNOWN_CONSTANT}");
         Ok(UNKNOWN_CONSTANT)
     })?;
+
     let meta = lua.create_table()?;
     meta.raw_set("__index", unknown)?;
     table.set_metatable(Some(meta))?;
+
     Ok(table)
 }
 
@@ -351,6 +354,7 @@ mod tests {
         for (name, code) in official {
             assert_eq!(GadgetType::from_name(name).code(), code, "{name}");
         }
+
         assert_eq!(GadgetType::from_name("NoSuchType"), GadgetType::Unknown);
         assert_eq!(GadgetType::Unknown.code(), 0);
     }

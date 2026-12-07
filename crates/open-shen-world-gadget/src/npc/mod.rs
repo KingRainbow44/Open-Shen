@@ -39,15 +39,18 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
     if !data.npc().npcs.contains(spawn.npc_id) {
         return Err(SpawnError::UnknownNpc(spawn.npc_id));
     }
+
     let npc = Npc {
         npc_id: spawn.npc_id,
         block_id: spawn.block_id,
         parent_quest: spawn.parent_quest,
     };
+
     let entity = match spawn.entity {
         Some(entity) => world.entity_mut(entity).insert(npc).id(),
         None => world.spawn(npc).id(),
     };
+
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Npc,
@@ -56,6 +59,7 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     match spawn_entities(world, vec![(Some(entity), spec)], BORN) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
@@ -64,6 +68,7 @@ pub fn spawn_npc(world: &mut World, spawn: NpcSpawn) -> Result<Entity, SpawnErro
             } else {
                 world.entity_mut(entity).remove::<Npc>();
             }
+
             Err(error.into())
         }
     }
@@ -87,6 +92,7 @@ pub(crate) fn build_member(
         block_id,
         parent_quest: MainQuestId(0),
     };
+
     Ok(spawn_npc(world, spawn)?)
 }
 
@@ -137,6 +143,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let npc = harness.npc(group, 1).expect("spawned by the builder");
+
         (harness, group, npc)
     }
 
@@ -161,6 +168,7 @@ mod tests {
             block_id: 1,
             ..SceneNpcInfo::default()
         };
+
         assert_eq!(info.entity, Some(scene_entity_info::Entity::Npc(expected)));
     }
 
@@ -178,6 +186,7 @@ mod tests {
             block_id: BlockId(1),
             parent_quest: MainQuestId(0),
         };
+
         let error = spawn_npc(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownNpc(NpcId(9))));
         assert_eq!(harness.world.entities().len(), before);
@@ -196,6 +205,7 @@ mod tests {
             block_id: BlockId(0),
             parent_quest: MainQuestId(355),
         };
+
         let npc = spawn_npc(&mut harness.world, spawn).unwrap();
         move_room(&mut harness.world, npc, 2);
 
@@ -207,6 +217,7 @@ mod tests {
             parent_quest_id: 355,
             ..SceneNpcInfo::default()
         };
+
         assert_eq!(info.entity, Some(scene_entity_info::Entity::Npc(expected)));
     }
 

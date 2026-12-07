@@ -25,17 +25,21 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
         if !walked.insert(gadget_id) {
             break;
         }
+
         let Some(row) = gadgets.gadgets.get(gadget_id) else {
             break;
         };
+
         let slots = gadgets.configs.custom_slots(&row.json_name);
         for (slot, slot_id) in slots.into_iter().flatten() {
             let Some(slot_row) = home.custom_slots.get(*slot_id) else {
                 return nodes;
             };
+
             if slot_row.init_parts_id == 0 {
                 continue;
             }
+
             let part = home.custom_configs.get(slot_row.init_parts_id);
             let Some(child) = part.and_then(|part| gadgets.gadgets.get(part.gadget_id)) else {
                 return nodes;
@@ -45,6 +49,7 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
                 let child_index = i32::try_from(nodes.len()).unwrap_or(i32::MAX);
                 queue.push_back((child.id, child_index));
             }
+
             nodes.push(TreeNode {
                 parent_index: index,
                 config_id: slot_row.init_parts_id,
@@ -77,11 +82,13 @@ pub fn update_tree(world: &mut World, gadget: Entity, nodes: Vec<TreeNode>) {
     let Some(in_scene) = world.get::<InScene>(gadget) else {
         return;
     };
+
     let notify = GadgetCustomTreeInfoNotify {
         gadget_entity_id: in_scene.id.raw(),
         custom_gadget_tree_info: Some(info),
         ..GadgetCustomTreeInfoNotify::default()
     };
+
     let viewers = viewers_of(world, gadget);
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
@@ -126,6 +133,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let group = harness.load(scene, 7);
         let booth = harness.gadget(group, 1).expect("spawned by the builder");
+
         (harness, booth)
     }
 
@@ -155,9 +163,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
             panic!("no gadget member");
         };
+
         let Some(Content::CustomGadgetTreeInfo(shown)) = &gadget.content else {
             panic!("no tree shown: {:?}", gadget.content);
         };
+
         assert_eq!(shown.node_list.len(), 2);
         assert_eq!(shown.node_list[1].slot_identifier, "Deco1");
     }
@@ -179,6 +189,7 @@ mod tests {
         let [(recipient, notify)] = sent.as_slice() else {
             panic!("one notify expected, got {sent:?}");
         };
+
         assert_eq!(*recipient, Recipient::Players(vec![OWNER]));
         assert_eq!(notify.gadget_entity_id, id);
         let info = notify.custom_gadget_tree_info.as_ref().unwrap();

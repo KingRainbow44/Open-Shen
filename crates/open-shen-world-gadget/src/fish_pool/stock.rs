@@ -82,15 +82,18 @@ pub(super) fn plan_refresh(
                 continue;
             }
         }
+
         *kept.entry(fish.fish_id).or_default() += 1;
         staying.push(*fish);
     }
+
     let mut cur: u32 = kept.values().sum();
 
     for (&stock_id, &wanted) in &row.stock_guarantee {
         let Some(stock) = stocks.get(stock_id).filter(|_| valid.contains(&stock_id)) else {
             continue;
         };
+
         let mut have: u32 = stock
             .fish_weight
             .keys()
@@ -99,10 +102,12 @@ pub(super) fn plan_refresh(
         if have >= wanted {
             continue;
         }
+
         for fish_id in stock.fish_weight.keys() {
             let Some(count) = owed.get_mut(fish_id) else {
                 continue;
             };
+
             // Subtracts the wrong way round, so this wraps and takes every owed fish.
             let taken = have.wrapping_sub(wanted).min(*count);
             *count -= taken;
@@ -113,6 +118,7 @@ pub(super) fn plan_refresh(
                 break;
             }
         }
+
         if have < wanted {
             for fish_id in draw(&stock.fish_weight, wanted - have, below) {
                 *plan.add.entry(fish_id).or_default() += 1;
@@ -126,19 +132,23 @@ pub(super) fn plan_refresh(
         if cur <= row.max_num {
             break;
         }
+
         if fish.fish_id == 0 || !fish.hooked {
             plan.leave.push(fish.entity);
             cur -= 1;
         }
     }
+
     for (&fish_id, &count) in &owed {
         if cur >= row.max_num {
             break;
         }
+
         let taken = (row.max_num - cur).min(count);
         *plan.add.entry(fish_id).or_default() += taken;
         cur += taken;
     }
+
     if row.max_num > cur {
         for fish_id in select_fish(row, stocks, &valid, row.max_num - cur, save, below) {
             *plan.add.entry(fish_id).or_default() += 1;
@@ -146,6 +156,7 @@ pub(super) fn plan_refresh(
     }
 
     plan.add.retain(|_, count| *count != 0);
+
     plan
 }
 
@@ -161,6 +172,7 @@ fn select_fish(
     if wanted == 0 {
         return Vec::new();
     }
+
     let mut by_type: BTreeMap<FishStockType, BTreeMap<u32, u32>> = BTreeMap::new();
     for stock in row
         .stock_list
@@ -172,6 +184,7 @@ fn select_fish(
         for (&fish_id, &weight) in &stock.fish_weight {
             *weights.entry(fish_id).or_default() += weight;
         }
+
         save.stocks.entry(stock.stock_type).or_insert_with(|| {
             let limit = row
                 .stock_limit_list
@@ -192,10 +205,12 @@ fn select_fish(
         let Some(stock) = save.stocks.get_mut(stock_type) else {
             continue;
         };
+
         let take = stock.left(left);
         if take == 0 {
             continue;
         }
+
         let drawn = draw(weights, take, below);
         let count = u32::try_from(drawn.len()).unwrap_or(u32::MAX);
         left = left.saturating_sub(count);
@@ -216,6 +231,7 @@ fn draw(weights: &BTreeMap<u32, u32>, count: u32, below: &mut impl FnMut(u32) ->
     if total == 0 {
         return Vec::new();
     }
+
     let mut drawn = Vec::new();
     for _ in 0..count {
         let mut roll = below(total);
@@ -296,6 +312,7 @@ mod tests {
             min_num: 2,
             max_num: 2,
         }];
+
         let valid = BTreeSet::from([1, 3]);
         let mut save = FishPoolSave::default();
 
@@ -320,6 +337,7 @@ mod tests {
             cached: BTreeMap::from([(11, 1), (99, 4)]),
             ..FishPoolSave::default()
         };
+
         let fish = live(
             &mut world,
             &[(11, false), (11, false), (12, true), (12, false)],
@@ -344,6 +362,7 @@ mod tests {
             cached: BTreeMap::from([(91, 2)]),
             ..FishPoolSave::default()
         };
+
         let fish = live(&mut world, &[(91, false)]);
 
         let plan = plan_refresh(&row, &table, 12, &mut save, &fish, &mut lowest);
@@ -376,6 +395,7 @@ mod tests {
             cached: BTreeMap::from([(11, 3)]),
             ..FishPoolSave::default()
         };
+
         let fish = live(&mut world, &[(11, true), (11, false), (11, false)]);
 
         let plan = plan_refresh(&row, &table, 12, &mut save, &fish, &mut lowest);

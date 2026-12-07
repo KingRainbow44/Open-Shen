@@ -104,6 +104,7 @@ fn scene_chests(
         ]
         .concat(),
     };
+
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
     let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
 
@@ -119,6 +120,7 @@ fn scene_chests(
                 continue;
             }
         };
+
         for block in meta.blocks {
             let listed = match vm.load_block(scene, block) {
                 Ok(listed) => listed,
@@ -127,10 +129,12 @@ fn scene_chests(
                     continue;
                 }
             };
+
             for entry in listed.groups {
                 if !seen.insert((scene, entry.id)) {
                     continue;
                 }
+
                 let group = match vm.load_group(scene, entry.id) {
                     Ok(group) => group,
                     Err(error) => {
@@ -142,6 +146,7 @@ fn scene_chests(
                         continue;
                     }
                 };
+
                 vm.unload(&ChunkKey::Group(entry.id));
                 push_chests(&mut chests, data, (scene, block, entry.id), &group.gadgets);
                 push_levelless(&mut levelless, data, (scene, block), &entry, &group.gadgets);
@@ -210,6 +215,7 @@ fn push_chests(
                 script.drop_tag = Some(tag.clone());
             }
         }
+
         chests.push(SceneChest {
             scene,
             block,
@@ -238,6 +244,7 @@ fn push_levelless(
         let Some(row) = data.gadget().gadgets.get(created) else {
             continue;
         };
+
         if gadget_combat(data.gadget(), row, 0).is_some() {
             continue;
         }
@@ -375,6 +382,7 @@ fn empty_rows(data: &ResourcePack, scan: &Scan, sub_rows: &BTreeSet<u32>) -> Str
             *named.entry(id).or_default() += 1;
         }
     }
+
     let mut empty: Vec<u32> = data
         .drops()
         .drops
@@ -484,6 +492,7 @@ fn chest_table(chests: &[&SceneChest], drop_column: bool) -> String {
     } else {
         ("", "")
     };
+
     let mut text = format!(
         "| Scene | Block | Group | Config | Gadget | Name | Position |{head}\n\
          |-------|-------|-------|--------|--------|------|----------|{rule}\n"
@@ -508,6 +517,7 @@ fn chest_table(chests: &[&SceneChest], drop_column: bool) -> String {
         if drop_column {
             let _ = write!(text, " {} |", chest_drop_id(script).unwrap_or(0));
         }
+
         text.push('\n');
     }
 

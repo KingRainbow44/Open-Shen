@@ -68,6 +68,7 @@ pub fn reset_env_animal_zones(
     if zone.local_day(last, DAY_START_MS) >= zone.local_day(now, DAY_START_MS) {
         return;
     }
+
     if world
         .get::<EnvAnimalZones>(player)
         .is_some_and(|zones| !zones.0.is_empty())
@@ -83,6 +84,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .cloned()
         .unwrap_or_default();
     to_bin(&zones).encode(out);
+
     Ok(())
 }
 
@@ -90,6 +92,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let zones = from_bin(EnvAnimalZonesCompBin::decode(bytes)?);
     let root = cx.root();
     cx.world().entity_mut(root).insert(zones);
+
     Ok(())
 }
 
@@ -132,6 +135,7 @@ fn from_bin(bin: EnvAnimalZonesCompBin) -> EnvAnimalZones {
             })
             .collect()
     };
+
     EnvAnimalZones(
         bin.scenes
             .into_iter()
@@ -152,6 +156,7 @@ mod tests {
         let big_world =
             BTreeMap::from([(0, zone(1_700_000_000, 3)), (165, zone(1_700_000_600, 0))]);
         let other = BTreeMap::from([(7, zone(0, 1))]);
+
         EnvAnimalZones(BTreeMap::from([
             (SceneId(3), big_world),
             (SceneId(9), other),
@@ -179,6 +184,7 @@ mod tests {
         let mut world = World::new();
         let player = world.spawn(counts()).id();
         reset_env_animal_zones(&mut world, player, UnixMillis(last), UnixMillis(now));
+
         world.get::<EnvAnimalZones>(player).cloned().unwrap()
     }
 

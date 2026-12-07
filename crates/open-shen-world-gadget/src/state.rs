@@ -59,6 +59,7 @@ pub(crate) fn change_gadget_state(
     if let Err(error) = set_state(world, ctx.target, params.state) {
         debug!("ability gadget state: {error}");
     }
+
     Ok(())
 }
 
@@ -95,16 +96,20 @@ fn change_state(
     ) else {
         return Err(GadgetError::NotAGadget(gadget));
     };
+
     let begin = StateBeginTime(now_s(world));
     if old == state {
         if same == SameState::RestartsClock {
             world.entity_mut(gadget).insert(begin);
         }
+
         return Ok(());
     }
+
     if let Some(mut held) = world.get_mut::<GadgetStateComp>(gadget) {
         held.0 = state;
     }
+
     world.entity_mut(gadget).insert(begin);
     notify_state(world, gadget);
     let from = world.get::<FromGroup>(gadget).copied();
@@ -122,6 +127,7 @@ fn change_state(
             GroupEvent::new(EventType::GadgetStateChange, target, evt),
         );
     }
+
     let changed = GadgetStateChanged {
         gadget,
         gadget_id,
@@ -130,7 +136,9 @@ fn change_state(
         old,
         new: state,
     };
+
     emit(world, changed);
+
     Ok(())
 }
 
@@ -143,6 +151,7 @@ pub fn set_interactable(
     let Some(held) = world.get::<Interactable>(gadget).copied() else {
         return Err(GadgetError::NotAGadget(gadget));
     };
+
     if held == value {
         return Ok(());
     }
@@ -163,6 +172,7 @@ pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<()
     let Some(mut held) = world.get_mut::<TalkState>(gadget) else {
         return Err(GadgetError::NotAGadget(gadget));
     };
+
     if !held.set_if_neq(TalkState(talk)) {
         return Ok(());
     }
@@ -170,6 +180,7 @@ pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<()
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return Ok(());
     };
+
     let viewers = viewers_of(world, gadget);
     if !viewers.is_empty() {
         let notify = GadgetTalkChangeNotify {
@@ -195,6 +206,7 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
     if !comps_accept_revert(world, gadget, script) {
         return false;
     }
+
     // A killed gadget was removed at once, so the clean never sees it and it is rebuilt.
     if world.get::<Dying>(gadget).is_some() {
         return false;
@@ -209,6 +221,7 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
         forget_parts(world, from.group);
         start = opened_start(world, from.group, from.config_id, start);
     }
+
     let (state, interact) = start;
     let interact_changed = world
         .get::<Interactable>(gadget)
@@ -231,6 +244,7 @@ fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> 
     let Some(held) = world.get::<Gadget>(gadget) else {
         return false;
     };
+
     // These are added beside, or in place of, the type's own comp.
     let extra = held.interact_id.is_some_and(|id| id != 0)
         || script.crucible_config.is_some()
@@ -287,16 +301,19 @@ pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
     ) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
     }
+
     let notify = GadgetStateNotify {
         gadget_entity_id: in_scene.id.raw(),
         gadget_state: state.0,
         is_enable_interact: interact.is_enabled(),
         ..GadgetStateNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -358,6 +375,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.sent::<GadgetStateNotify>();
         harness.log();
+
         (harness, group)
     }
 
@@ -392,6 +410,7 @@ mod tests {
             old: GadgetState::GEAR_STOP,
             new: GadgetState::GEAR_START,
         };
+
         assert_eq!(harness.events::<GadgetStateChanged>(), [changed]);
     }
 
@@ -467,6 +486,7 @@ mod tests {
             predicates: Vec::new(),
             params: ActionParams::GadgetState(GadgetStateParams { state: GadgetState::GEAR_START }),
         };
+
         let payload = AbilityData::default();
         let ctx = |target| ExecCtx {
             entity: gear,
@@ -477,6 +497,7 @@ mod tests {
             payload: &payload,
             sender: None,
         };
+
         let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
 
         change_gadget_state(&mut harness.world, &ctx(player), &action).unwrap();
@@ -529,6 +550,7 @@ mod tests {
             cur_gadget_talk_state: 6800101,
             ..GadgetTalkChangeNotify::default()
         };
+
         assert_eq!(
             harness.sent::<GadgetTalkChangeNotify>(),
             [(Recipient::Players(vec![OWNER]), notify)]
@@ -561,8 +583,10 @@ mod tests {
                 .iter()
                 .find(|g| g.config_id.0 == config)
                 .unwrap();
+
             revert_to_script(&mut harness.world, gadget, entry)
         });
+
         assert_eq!(reverted, [true, false]);
         assert_eq!(
             gadget_state(&harness.world, gear),
@@ -676,6 +700,7 @@ mod tests {
             .map(|config| {
                 let gadget = harness.gadget(group, config).unwrap();
                 let entry = script.gadgets.iter().find(|g| g.config_id.0 == config);
+
                 revert_to_script(&mut harness.world, gadget, entry.unwrap())
             })
             .collect();

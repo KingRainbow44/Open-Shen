@@ -87,6 +87,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     if !persistent && world.get::<Chest>(gadget).is_none() && blossom_chest.is_none() {
         return None;
     }
+
     let part = GadgetPart {
         state: world.get::<GadgetStateComp>(gadget)?.0,
         interact: *world.get::<Interactable>(gadget)?,
@@ -104,6 +105,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|tree| tree.0.clone()),
         general_reward: world.get::<GeneralReward>(gadget).cloned(),
     };
+
     Some((from.config_id, part))
 }
 
@@ -210,6 +212,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let moving = members
         .iter()
         .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
+
     state
         | interact
         | worktop
@@ -248,6 +251,7 @@ fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..GroupGadgetsCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -298,18 +302,22 @@ fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         if world.get::<FromMonsterPool>(monster).is_some() {
             continue;
         }
+
         let (Some(from), Some(dropped)) = (
             world.get::<FromGroup>(monster),
             world.get::<DroppedHpPercent>(monster),
         ) else {
             continue;
         };
+
         let part = MonsterPartBin {
             dropped_hp_percent: (dropped.0 * HUNDREDTHS) as u32,
             ..MonsterPartBin::default()
         };
+
         bin.monsters.insert(from.config_id.0, part);
     }
+
     bin.encode(out);
 
     Ok(())
@@ -363,6 +371,7 @@ fn general_reward_bin(reward: GeneralReward) -> GeneralRewardPartBin {
     let reward_bin = |uid: &Uid| {
         let drop = reward.player_drops.get(uid).or(reward.drop.as_ref());
         let drop = drop.cloned().unwrap_or_default();
+
         RewardPartBin {
             drop_id: drop.drop_id,
             reward_id: reward.reward_id.0,
@@ -631,6 +640,7 @@ mod tests {
     fn reload(harness: &mut Harness, scene: Entity, group: Entity) -> Entity {
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+
         harness.load(scene, 7)
     }
 
@@ -796,6 +806,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let platform = harness.gadget(group, 1).unwrap();
+
         (harness, scene, group, platform)
     }
 
@@ -803,6 +814,7 @@ mod tests {
         let group = reload(harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let pos = harness.world.get::<Transform>(platform).unwrap().pos;
+
         (
             harness.world.get::<Platform>(platform).unwrap().clone(),
             pos,
@@ -815,6 +827,7 @@ mod tests {
         for _ in 0..2 {
             crate::platform::set_route_index_to_next(&mut harness.world, platform).unwrap();
         }
+
         crate::platform::start(&mut harness.world, platform).unwrap();
         harness.advance(Duration::from_secs(1));
 
@@ -856,6 +869,7 @@ mod tests {
             arrive_range: 0.0,
             record_mode: RecordMode::None,
         };
+
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(6));
         crate::platform::stop(&mut harness.world, platform).unwrap();
@@ -886,6 +900,7 @@ mod tests {
             arrive_range: 0.0,
             record_mode,
         };
+
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(1));
 
@@ -945,6 +960,7 @@ mod tests {
         harness.settle();
         let gear = harness.gadget(group, 1).unwrap();
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
         (harness, scene, group)
     }
 
@@ -984,6 +1000,7 @@ mod tests {
         let (kind, config) = (MemberKind::Gadget, ConfigId(1));
         spawn_by_config_with(&mut harness.world, group, kind, config, reward).unwrap();
         harness.settle();
+
         (harness, scene, group)
     }
 
@@ -991,6 +1008,7 @@ mod tests {
         let (mut harness, scene, group) = rewarded_outside_suites(reward);
         let group = reload(&mut harness, scene, group);
         let gadget = harness.gadget(group, 1)?;
+
         harness.world.get::<GeneralReward>(gadget).cloned()
     }
 
@@ -1011,6 +1029,7 @@ mod tests {
             drop_num: 2,
             drop_map: BTreeMap::from([(8, 3)]),
         };
+
         let reward = GeneralReward::for_drop(drop.clone(), BTreeSet::from([OWNER]));
 
         let restored = reward_after_reload(reward).unwrap();
@@ -1069,6 +1088,7 @@ mod tests {
 
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+
         (harness, scene)
     }
 
@@ -1286,6 +1306,7 @@ mod tests {
             custom_tree: None,
             general_reward: None,
         };
+
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);
         set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
@@ -1325,6 +1346,7 @@ mod tests {
             let gadget = harness.gadget(group, config).unwrap();
             interact(&mut harness, gadget);
         }
+
         let saved = collect_dirty_blocks(&mut harness.world).unwrap();
         let rows = saved
             .into_iter()
@@ -1386,6 +1408,7 @@ mod tests {
             climate_area_id: 0,
             mark_flag: 0,
         };
+
         let pool = MonsterPoolScript { pool_id: 5, monsters: vec![slime] };
         let pools = MonsterPools(Arc::new(BTreeMap::from([(5, pool)])));
         harness.world.insert_resource(pools);
@@ -1402,6 +1425,7 @@ mod tests {
             values: BTreeMap::new(),
             fill: PoolFill::OnDeath,
         };
+
         start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
         harness.settle();
         let monster = harness.monster(group, 21).unwrap();
@@ -1472,6 +1496,7 @@ mod tests {
             config_id,
             slot: slot.to_owned(),
         };
+
         let tree = vec![node(-1, 10092, "Shed"), node(0, 374702, "Deco2")];
 
         let bin = custom_tree_bin(tree.clone());

@@ -27,6 +27,7 @@ pub(crate) fn plan(
     if held.kind != MonsterKind::EnvAnimal {
         return Err(Retcode::FAIL);
     }
+
     let mut plan = InteractPlan {
         uid,
         gadget: monster,
@@ -38,9 +39,11 @@ pub(crate) fn plan(
         effect: InteractEffect::None,
         chain_buff: None,
     };
+
     if op == InteractOp::Start {
         return Ok(plan);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let key = (AnimalEntity::Monster, held.monster_id.0);
     let row = data
@@ -56,6 +59,7 @@ pub(crate) fn plan(
         .collect();
     plan.reward = InteractReward::Items { items, limit: ItemLimit::EnvAnimal };
     plan.effect = InteractEffect::Capture;
+
     Ok(plan)
 }
 
@@ -111,6 +115,7 @@ mod tests {
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
         harness.sent::<SceneEntityDisappearNotify>();
+
         (harness, group, monster)
     }
 
@@ -121,6 +126,7 @@ mod tests {
     ) -> Result<InteractPlan, Retcode> {
         let player = harness.player(OWNER);
         let id = harness.entity_id(monster);
+
         interact::plan(&harness.world, player, id, op)
     }
 
@@ -189,6 +195,7 @@ mod tests {
         let [(to, hint)] = &hints[..] else {
             panic!("one drop hint: {hints:?}");
         };
+
         assert_eq!(*to, Recipient::Player(OWNER));
         assert_eq!(hint.item_id_list, [LIZARD_TAIL.0]);
         assert_eq!(hint.position, Some(to_vector(at)));
@@ -207,6 +214,7 @@ mod tests {
             Some(group) => group,
             None => harness.load(scene, 7),
         };
+
         assert!(harness.monster(group, 1).is_none());
         set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         harness.tick();

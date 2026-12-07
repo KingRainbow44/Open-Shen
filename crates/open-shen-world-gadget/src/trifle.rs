@@ -195,6 +195,7 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
         if drop.landing == Landing::Bag {
             continue;
         }
+
         let at = DropOrigin { pos: scatter(world, origin.pos, index), ..*origin };
         let fake = drop.landing == Landing::ShownInBag;
         let lifetime = Some(TRIFLE_LIFETIME);
@@ -231,6 +232,7 @@ pub fn spawn_trifle(
         mark_flag: 0,
         interact_id: None,
     };
+
     let trifle = Trifle {
         item,
         source: origin.source,
@@ -238,6 +240,7 @@ pub fn spawn_trifle(
         item_limit: origin.item_limit,
         fake,
     };
+
     let begin = StateBeginTime(now_s(world));
     let entity = world
         .spawn((
@@ -258,9 +261,11 @@ pub fn spawn_trifle(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
         warn!("item {} not dropped: {error}", item.item);
         world.despawn(entity);
+
         return None;
     }
 
@@ -286,6 +291,7 @@ fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
     if own.0 != 0 {
         return own;
     }
+
     GadgetId(pack.item().const_values.u32(DEFAULT_GADGET).unwrap_or(0))
 }
 
@@ -358,6 +364,7 @@ pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info
     } else {
         item::Detail::Material(Material { count, ..Material::default() })
     };
+
     scene_gadget_info::Content::TrifleGadget(TrifleGadget {
         item: Some(Item {
             item_id: item.0,
@@ -419,6 +426,7 @@ mod tests {
             auto_enter_bag: Some(false),
             ..MaterialRow::default()
         };
+
         let materials = ResourceTable::from_rows("MaterialExcelConfigData.json", vec![row]);
         let mut pack = pack();
         pack.set_item(ItemTables {
@@ -528,12 +536,14 @@ mod tests {
             let origin = self.origin();
             let spawned = spawn_world_drops(&mut self.harness.world, &origin, drops);
             self.harness.settle();
+
             spawned
         }
 
         fn sees(&self, uid: Uid, entity: Entity) -> bool {
             let player = self.harness.player(uid);
             let view = self.harness.world.get::<PlayerView>(player).unwrap();
+
             view.visible.contains_key(&entity)
         }
     }
@@ -558,6 +568,7 @@ mod tests {
             drop_limit: ItemLimitType::NONE,
             weapons: Vec::new(),
         };
+
         let in_scene = InScene { scene: fixture.scene, id: SOURCE };
         let world = &mut fixture.harness.world;
         let source = world.spawn((monster, in_scene)).id();
@@ -595,6 +606,7 @@ mod tests {
                 Some(&Interactable::Enabled)
             );
         }
+
         let trifle = fixture.harness.world.get::<Trifle>(spawned[0]).unwrap();
         assert_eq!(
             *trifle,
@@ -673,11 +685,14 @@ mod tests {
             let [info] = notify.entity_list.as_slice() else {
                 panic!("one entity per notify: {notify:?}");
             };
+
             let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
                 panic!("not a gadget: {info:?}");
             };
+
             gadgets.push(gadget.clone());
         }
+
         assert_eq!(gadgets[0].gadget_id, ORE_DROP.0);
         assert_eq!(gadgets[0].owner_entity_id, SOURCE.raw());
         assert_eq!(gadgets[0].born_type, GadgetBornType::GADGET);
@@ -692,6 +707,7 @@ mod tests {
         let Some(item::Detail::Material(material)) = &ore.detail else {
             panic!("not a material: {ore:?}");
         };
+
         assert_eq!(material.count, 1);
         let Some(scene_gadget_info::Content::TrifleGadget(TrifleGadget {
             item: Some(sword), ..
@@ -702,9 +718,11 @@ mod tests {
         let Some(item::Detail::Equip(equip)) = &sword.detail else {
             panic!("not equipment: {sword:?}");
         };
+
         let Some(equip::Detail::Weapon(weapon)) = &equip.detail else {
             panic!("not a weapon: {equip:?}");
         };
+
         assert_eq!(weapon.level, 1);
     }
 
@@ -752,6 +770,7 @@ mod tests {
     fn pick(fixture: &Fixture, trifle: Entity, op: InteractOp) -> InteractPlan {
         let player = fixture.harness.player(OWNER);
         let id = fixture.harness.entity_id(trifle);
+
         plan(&fixture.harness.world, player, id, op).unwrap()
     }
 
@@ -821,6 +840,7 @@ mod tests {
             let planned = pick(&fixture, trifle, InteractOp::Finish);
             apply(&mut fixture.harness.world, planned);
         }
+
         fixture.harness.settle();
 
         let picked = [
@@ -894,6 +914,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let source = spawn_gadget(&mut harness.world, spawn).unwrap();
         move_room(&mut harness.world, source, 2);
 

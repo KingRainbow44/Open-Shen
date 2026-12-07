@@ -215,6 +215,7 @@ impl CrucibleScoring {
             if element == ElementType::Unknown {
                 continue;
             }
+
             let key = format!("{name}{BALL_SUFFIX}");
             let num = values
                 .and_then(|values| values.get(&key))
@@ -351,6 +352,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     if held.is_started() {
         return Err(PlayError::Started(gadget));
     }
+
     let (start_cd_s, duration_s, mp_play_id) = (held.start_cd_s, held.duration_s, held.mp_play_id);
     if open_mp_play(world, gadget, mp_play_id).is_none() {
         return Err(PlayError::MpPlayClosed(mp_play_id));
@@ -360,6 +362,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
         0 => None,
         delay => schedule_play_timer(world, gadget, delay, on_start_cd_over),
     };
+
     let stop_delay_s = duration_s.saturating_add(start_cd_s);
     let stop = schedule_play_timer(world, gadget, stop_delay_s, on_time_up);
     let start_time = now_s(world);
@@ -376,6 +379,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
         play_type: CRUCIBLE_PLAY_TYPE,
         ..GadgetPlayStartNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
     raise_play_event(world, gadget, EventType::GadgetPlayStart, 0);
 
@@ -393,6 +397,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     }
 
     finish(world, gadget, Outcome::Lost);
+
     Ok(())
 }
 
@@ -401,6 +406,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     if !play(world, gadget)?.is_started() {
         return Err(PlayError::NotStarted(gadget));
     }
+
     if amount == 0 {
         return Ok(());
     }
@@ -416,6 +422,7 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
     } else {
         held.progress.saturating_add(change).min(last)
     };
+
     let won = amount > 0 && held.progress == last;
     let (cur_stage, final_stage, progress) = (held.stage(), held.final_stage(), held.progress);
 
@@ -424,12 +431,14 @@ pub fn add_progress(world: &mut World, gadget: Entity, amount: i32) -> Result<()
         let changed = GadgetPlayStageChanged { gadget, old_stage, cur_stage, final_stage };
         emit(world, changed);
     }
+
     let notify = |entity_id| GadgetPlayDataNotify {
         progress,
         play_type: CRUCIBLE_PLAY_TYPE,
         entity_id,
         ..GadgetPlayDataNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
     if won {
         finish(world, gadget, Outcome::Won);
@@ -466,6 +475,7 @@ pub fn set_uid_value(
         .entry(uid)
         .or_default()
         .insert(key.to_owned(), value);
+
     Ok(())
 }
 
@@ -502,7 +512,9 @@ pub fn notify_uid_op(world: &mut World, gadget: Entity, op: UidOp) -> Result<(),
         play_type: CRUCIBLE_PLAY_TYPE,
         ..GadgetPlayUidOpNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
+
     Ok(())
 }
 
@@ -517,6 +529,7 @@ pub(crate) fn play_info(world: &World, entity: Entity, info: &mut SceneEntityInf
     let Some(held) = world.get::<GadgetPlay>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
@@ -544,6 +557,7 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let Some(hooks) = world.get_resource::<MpPlayBattleHooks>().copied() else {
         return;
     };
@@ -558,6 +572,7 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let hooks = world.get_resource::<MpPlayBattleHooks>().copied();
 
     for (gadget, mp_play_id) in started_plays(world) {
@@ -612,6 +627,7 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     let Some(held) = world.get::<GadgetPlay>(gadget) else {
         return;
     };
+
     let now = now_s(world);
     let began = held.start_time.saturating_add(held.start_cd_s);
     // The whole duration is kept when the play stops inside its countdown.
@@ -620,6 +636,7 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     } else {
         held.duration_s
     };
+
     let timers = held.timers;
     let mp_play_id = held.mp_play_id;
     let is_win = outcome == Outcome::Won;
@@ -645,6 +662,7 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         score: team_score,
         ..GadgetPlayStopNotify::default()
     };
+
     notify_viewers(world, gadget, notify);
 
     if let Some((hooks, scene)) = hooks {
@@ -664,9 +682,11 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         held.uid_values.clear();
         held.timers = PlayTimers::default();
     }
+
     for timer in [timers.cd, timers.stop].into_iter().flatten() {
         cancel(world, timer);
     }
+
     raise_play_event(world, gadget, EventType::GadgetPlayStop, is_win.into());
 }
 
@@ -701,12 +721,14 @@ fn uid_infos(
 fn battle_hooks(world: &World, gadget: Entity) -> Option<(MpPlayBattleHooks, Entity)> {
     let scene = world.get::<InScene>(gadget)?.scene;
     let hooks = world.get_resource::<MpPlayBattleHooks>()?;
+
     Some((*hooks, scene))
 }
 
 fn open_mp_play(world: &World, gadget: Entity, mp_play_id: u32) -> Option<u32> {
     let scene = world.get::<InScene>(gadget)?.scene;
     let read = world.get_resource::<MpPlayRead>()?;
+
     (read.0)(world, scene, mp_play_id)
 }
 
@@ -763,6 +785,7 @@ fn notify_viewers<M: Command>(world: &mut World, gadget: Entity, notify: impl Fn
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -822,12 +845,14 @@ mod tests {
         if let Some(read) = mp_play {
             harness.world.insert_resource(read);
         }
+
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let gadget = harness.gadget(group, 1).expect("in suite 1");
         harness.log();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -837,6 +862,7 @@ mod tests {
         harness.settle();
         harness.log();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -908,6 +934,7 @@ mod tests {
             prepare_end_time: PREPARE_END,
             ..GadgetCrucibleInfo::default()
         };
+
         let expected = GadgetPlayInfo {
             play_type: 1,
             duration: 900,
@@ -916,6 +943,7 @@ mod tests {
             play_info: Some(gadget_play_info::PlayInfo::CrucibleInfo(crucible)),
             ..GadgetPlayInfo::default()
         };
+
         assert_eq!(info, expected);
     }
 
@@ -1014,6 +1042,7 @@ mod tests {
                     watcher_id: TOP_SCORER_WATCHER,
                     trigger: TitleTrigger::MaxScore,
                 };
+
                 BTreeMap::from([(OWNER, title)])
             },
             stop: |world, _, end| log(world, format!("{end:?}")),
@@ -1096,6 +1125,7 @@ mod tests {
             team_score: 890,
             uid_scores: BTreeMap::from([(OWNER, 40)]),
         };
+
         let scored = format!("scored 33 {:?}", Some((OWNER, 40)));
         let battles = &harness.world.resource::<Battles>().0;
         assert_eq!(
@@ -1110,6 +1140,7 @@ mod tests {
             battle_watcher_id: TOP_SCORER_WATCHER,
             ..GadgetPlayUidInfo::default()
         };
+
         assert_eq!(
             (notify.score, notify.uid_info_list.clone()),
             (890, vec![owner])
@@ -1122,6 +1153,7 @@ mod tests {
             name: CRUCIBLE_CONFIG.to_owned(),
             value: value.iter().map(|slot| (*slot).to_owned()).collect(),
         };
+
         let values = |rows| ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap();
 
         let read = CrucibleScoring::from_const_values(&values(vec![row(&[
@@ -1149,6 +1181,7 @@ mod tests {
         for &(uid, key, value) in entries {
             values.entry(uid).or_default().insert(key.to_owned(), value);
         }
+
         values
     }
 
@@ -1212,6 +1245,7 @@ mod tests {
             max_ball: Some((GUEST, 4)),
             ..BattleInfo::default()
         };
+
         let title = |trigger| BattleTitle { watcher_id: 1, trigger };
 
         assert_eq!(

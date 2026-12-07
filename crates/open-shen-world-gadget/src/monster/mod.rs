@@ -184,6 +184,7 @@ pub(crate) fn group_names(
         None => (0, 0),
     };
     let scripted = |id: Option<u32>| id.filter(|id| *id != 0);
+
     Ok(MonsterNames {
         title_id: scripted(script.title_id).unwrap_or(title_id),
         special_name_id: scripted(script.special_name_id).unwrap_or(special_name_id),
@@ -212,6 +213,7 @@ fn lab_name(
             lab: describe.special_name_lab_id,
         });
     }
+
     Ok(lab[pick(lab.len() as u32) as usize].special_name_id)
 }
 
@@ -241,6 +243,7 @@ pub(crate) fn spawn_monster_as(
     {
         return Err(SpawnError::UnknownGadget(*missing));
     }
+
     let script = spawn.script;
     let level = script
         .and_then(|script| script.vision_level)
@@ -257,10 +260,12 @@ pub(crate) fn spawn_monster_as(
         }
         None => MonsterNames::default(),
     };
+
     let monster = match spawn.entity {
         Some(entity) => entity,
         None => world.spawn_empty().id(),
     };
+
     let weapons: Vec<Entity> = equips
         .iter()
         .map(|gadget_id| {
@@ -297,6 +302,7 @@ pub(crate) fn spawn_monster_as(
         drop_limit,
         weapons: weapons.clone(),
     };
+
     let slots = summon_slots(&data, row);
     let kill_score = KillScore(script.map_or(0, |script| script.kill_score));
     world
@@ -306,34 +312,42 @@ pub(crate) fn spawn_monster_as(
     if let Some(ban) = ban.filter(|ban| *ban != 0) {
         world.entity_mut(monster).insert(GuestBanDrop(ban));
     }
+
     if script.is_some_and(|script| script.ban_excel_drop) {
         world.entity_mut(monster).insert(BanExcelDrop);
     }
+
     let climate_area = script.map_or(0, |script| script.climate_area_id);
     if climate_area != 0 {
         world.entity_mut(monster).insert(ClimateArea(climate_area));
     }
+
     if script.is_some_and(|script| script.is_light_config) {
         world.entity_mut(monster).insert(LightConfig);
     }
+
     let mark_flag = script.map_or(0, |script| script.mark_flag);
     if mark_flag != 0 {
         world.entity_mut(monster).insert(MarkFlag(mark_flag));
     }
+
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
     }
+
     let embryos = MonsterEmbryos {
         monster_id: spawn.monster_id,
         affixes: &affixes,
         is_elite,
         is_light_config: script.is_some_and(|script| script.is_light_config),
     };
+
     init_monster_abilities(world, monster, &embryos);
     for (weapon, gadget_id) in weapons.iter().zip(&equips) {
         init_weapon(world, *weapon, *gadget_id, monster);
     }
+
     insert_init_tags(world, monster, row);
     let transform = Transform { pos: spawn.pos, rot: spawn.rot };
     let spec = |category, visibility| SpawnSpec {
@@ -344,6 +358,7 @@ pub(crate) fn spawn_monster_as(
         authority: AuthorityRule::Viewer,
         id: SpawnId::Allocate,
     };
+
     let mut specs = vec![(
         Some(monster),
         spec(
@@ -355,15 +370,18 @@ pub(crate) fn spawn_monster_as(
         authority: AuthorityRule::Follow(monster),
         ..spec(EntityCategory::Weapon, Visibility::Hidden)
     };
+
     for weapon in &weapons {
         specs.push((Some(*weapon), weapon_spec));
     }
+
     match spawn_entities(world, specs, vision) {
         Ok(spawned) => Ok(spawned[0]),
         Err(error) => {
             for weapon in weapons {
                 world.despawn(weapon);
             }
+
             if spawn.entity.is_none() {
                 world.despawn(monster);
             } else {
@@ -371,6 +389,7 @@ pub(crate) fn spawn_monster_as(
                     .entity_mut(monster)
                     .remove::<(Monster, BornPos, Abilities, SummonSlots)>();
             }
+
             Err(error.into())
         }
     }
@@ -412,11 +431,13 @@ pub(crate) fn build_member(
         SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE, 0),
         _ => (false, MonsterBornType::NONE, 0),
     };
+
     let born = if born == MonsterBornType::NONE {
         MonsterBornType::DEFAULT
     } else {
         born
     };
+
     let spawn = MonsterSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
@@ -429,6 +450,7 @@ pub(crate) fn build_member(
         affixes: &[],
         is_elite: false,
     };
+
     let monster = spawn_monster(world, spawn)?;
     let saved = world
         .get_mut::<SavedMonsters>(spec.group)
@@ -436,9 +458,11 @@ pub(crate) fn build_member(
     if let Some(dropped) = saved {
         world.entity_mut(monster).insert(DroppedHpPercent(dropped));
     }
+
     if level_route_id != 0 {
         world.entity_mut(monster).insert(LevelRoute(level_route_id));
     }
+
     let kind = world
         .get::<Monster>(monster)
         .map_or(0, |state| state.kind.code());
@@ -449,11 +473,13 @@ pub(crate) fn build_member(
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(spec.group);
     raise(
         world,
         GroupEvent::new(EventType::AnyMonsterLive, target, evt),
     );
+
     Ok(monster)
 }
 
@@ -489,6 +515,7 @@ pub fn force_alert(world: &mut World, monster: Entity) {
         monster_entity_id: in_scene.id.raw(),
         ..MonsterForceAlertNotify::default()
     };
+
     if !viewers.is_empty() {
         send(world, Recipient::Players(viewers), notify);
     }
@@ -507,9 +534,11 @@ pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
         };
         entities.extend(state.weapons.iter().filter(alive));
     }
+
     for summon in summons_alive_by(world, monster) {
         entities.extend(leaving_with(world, summon));
     }
+
     entities
 }
 
@@ -518,11 +547,13 @@ pub(crate) fn summons_alive_by(world: &World, summoner: Entity) -> Vec<Entity> {
     let Some(mut summons) = world.try_query::<(Entity, &Summoned)>() else {
         return Vec::new();
     };
+
     let living = |summon: Entity| {
         world
             .get::<Life>(summon)
             .is_none_or(|life| life.state == LifeState::Alive)
     };
+
     let mut alive: Vec<Entity> = summons
         .iter(world)
         .filter(|(summon, link)| {
@@ -540,6 +571,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
     let Some(monster) = world.get::<Monster>(entity) else {
         return;
     };
+
     let from = world.get::<FromGroup>(entity);
     let block_id = from
         .and_then(|from| world.get::<Group>(from.group))
@@ -550,6 +582,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         .filter_map(|weapon| {
             let in_scene = world.get::<InScene>(*weapon)?;
             let gadget = world.get::<MonsterWeapon>(*weapon)?;
+
             Some(SceneWeaponInfo {
                 entity_id: in_scene.id.raw(),
                 gadget_id: gadget.gadget_id.0,
@@ -585,6 +618,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             .map_or(0, |target| target.0.raw()),
         ..SceneMonsterInfo::default()
     };
+
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
     // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
     if let Some(authority) = info.entity_authority_info.as_mut() {
@@ -632,6 +666,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Monster(monster)) = info.entity else {
             panic!("no monster member");
         };
+
         monster
     }
 
@@ -641,6 +676,7 @@ mod tests {
             title_id,
             special_name_lab_id,
         };
+
         let name =
             |special_name_id| MonsterSpecialNameRow { special_name_id, special_name_lab_id: 1201 };
         let monster = |id, describe_id| MonsterRow {
@@ -648,12 +684,14 @@ mod tests {
             describe_id,
             ..MonsterRow::default()
         };
+
         let describes = vec![
             describe(201, 1201, 1201),
             describe(10101, 3001, 4040),
             describe(60501, 8003, 1201),
         ];
         let monsters = vec![monster(20020101, 60501), monster(26050501, 60501)];
+
         MonsterTables {
             monsters: ResourceTable::from_rows("monsters", monsters).unwrap(),
             describes: ResourceTable::from_rows("describes", describes).unwrap(),
@@ -932,6 +970,7 @@ mod tests {
                    pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
             )
         };
+
         let source = format!(
             "monsters = {{ {}, {}, {} }}\n\
              triggers = {{ {{ config_id = 11, name = \"live\", \
@@ -994,6 +1033,7 @@ mod tests {
             affixes: &[],
             is_elite: false,
         };
+
         let error = spawn_monster(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownMonster(MonsterId(1))));
         assert_eq!(harness.world.entities().len(), before);
@@ -1157,6 +1197,7 @@ mod tests {
         let [(_, notify)] = &gone[..] else {
             panic!("one disappear: {gone:?}");
         };
+
         assert_eq!(notify.entity_list, [monster_id.raw()]);
         assert_eq!(notify.disappear_type, VisionType::REFRESH);
     }
@@ -1186,6 +1227,7 @@ mod tests {
                 master: EntityId::from_raw(0),
                 born_slot_index: 0,
             };
+
             harness.world.entity_mut(summon).insert(link);
 
             open_shen_world_group::spawn::remove_member(

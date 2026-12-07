@@ -77,6 +77,7 @@ impl EnvAnimalRules {
         let (Some(radius_m), Some(after_s)) = (refresh(1), refresh(2)) else {
             return Err(NoEnvAnimalRefresh);
         };
+
         let fireworm = |slot| values.u32_at(FIREWORM_ESCAPE, slot).unwrap_or(0);
         let fireworm = FirewormEscape {
             radius_m: fireworm(0),
@@ -121,6 +122,7 @@ impl EnvAnimal {
             if self.far_away_since_s == 0 && far {
                 self.far_away_since_s = now_s;
             }
+
             if self.far_away_since_s != 0 {
                 // Resets, then still compares with the 0: a returning avatar kills it.
                 if !far {
@@ -144,8 +146,10 @@ impl EnvAnimal {
         if self.escape_since_s == 0 && near {
             self.escape_since_s = now_s;
         }
+
         let escaped =
             self.escape_since_s != 0 && past(now_s, self.escape_since_s, pass.escape_after_s);
+
         escaped.then_some(Leave::Escape)
     }
 }
@@ -163,6 +167,7 @@ pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u3
     };
     let due = animal.step(&pass) == Some(Leave::Die);
     *since_s = animal.far_away_since_s;
+
     due
 }
 
@@ -187,6 +192,7 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
         },
         ..EnvAnimal::default()
     };
+
     world.entity_mut(gadget).insert(animal);
 
     let spec = TimerSpec {
@@ -197,6 +203,7 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
         callback: run_pass,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("env animal {gadget_id} never leaves on its own: {error}");
     }
@@ -215,6 +222,7 @@ pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<Interac
         .filter(|item| item.count > 0)
         .copied()
         .collect();
+
     Ok(InteractReward::Items { items, limit: ItemLimit::EnvAnimal })
 }
 
@@ -234,6 +242,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     ) else {
         return;
     };
+
     let rules = world.get_resource::<EnvAnimalRules>().copied();
     let data = world.resource::<GameData>().0.clone();
     let row = data
@@ -248,6 +257,7 @@ fn run_pass(world: &mut World, fired: Fired) {
         let radius_m = far_away.radius_m as f32;
         !avatars.iter().any(|avatar| avatar.distance(at) < radius_m)
     });
+
     let fireworm = rules
         .map(|rules| rules.fireworm)
         .filter(|fireworm| gadget_id == FIREWORM && fireworm.blinks_after(animal.blinks));
@@ -256,6 +266,7 @@ fn run_pass(world: &mut World, fired: Fired) {
             .iter()
             .any(|avatar| avatar.xz().distance(at.xz()) < radius_m as f32)
     };
+
     let near_escape = row
         .filter(|_| fireworm.is_none())
         .map(|row| near_on_plane(row.escape_radius_m));
@@ -272,6 +283,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     if let Some(mut stored) = world.get_mut::<EnvAnimal>(gadget) {
         *stored = animal;
     }
+
     match leave {
         Some(Leave::Die) => {
             record_left(world, gadget);
@@ -432,9 +444,11 @@ mod tests {
             near_escape: None,
             ..seen(now_s, true, true)
         };
+
         for now_s in T..=T + 10 {
             assert_eq!(animal.step(&bare(now_s)), None, "{now_s}");
         }
+
         assert_eq!(animal.step(&bare(T + 11)), Some(Leave::Timeout));
     }
 
@@ -485,6 +499,7 @@ mod tests {
             blink_near: Some(near),
             ..seen(now_s, false, false)
         };
+
         let mut animal = EnvAnimal::default();
 
         assert_eq!(animal.step(&blinking(T, false)), None);
@@ -499,6 +514,7 @@ mod tests {
             blink_near: Some(true),
             ..seen(now_s, far, false)
         };
+
         let mut dying = EnvAnimal { far_away_since_s: T, ..EnvAnimal::default() };
         assert_eq!(dying.step(&blinking(T + 6, true)), Some(Leave::Die));
         let mut old = EnvAnimal { disappear_at_s: T, ..EnvAnimal::default() };
@@ -544,6 +560,7 @@ mod tests {
         let animal = harness.gadget(group, 1).expect("spawned by the builder");
         harness.sent::<SceneEntityDisappearNotify>();
         harness.sent::<LifeStateChangeNotify>();
+
         Fixture { harness, group, avatar, animal }
     }
 
@@ -551,6 +568,7 @@ mod tests {
         fn try_catch(&self, op: InteractOp) -> Result<InteractPlan, Retcode> {
             let player = self.harness.player(OWNER);
             let id = self.harness.entity_id(self.animal);
+
             interact::plan(&self.harness.world, player, id, op)
         }
 
@@ -564,6 +582,7 @@ mod tests {
             assert!(self.harness.log().is_empty(), "no ANY_GADGET_DIE");
             let gone = self.harness.sent::<SceneEntityDisappearNotify>();
             assert_eq!(gone.len(), 1);
+
             gone[0].1.disappear_type
         }
 
@@ -624,6 +643,7 @@ mod tests {
         let [(to, hint)] = &hints[..] else {
             panic!("one drop hint: {hints:?}");
         };
+
         assert_eq!(*to, Recipient::Player(OWNER));
         assert_eq!(hint.item_id_list, [BUTTERFLY_WING.0]);
         assert_eq!(hint.position, Some(to_vector(at)));
@@ -712,6 +732,7 @@ mod tests {
         let [(blinked, pos, blinks)] = fireworms(&mut fixture.harness)[..] else {
             panic!("one new fireworm");
         };
+
         assert_eq!(blinks, 1);
         assert_eq!(pos.y, AT.y);
         assert!((pos.xz().distance(AT.xz()) - 5.0).abs() < 1e-3, "{pos:?}");
@@ -721,6 +742,7 @@ mod tests {
             notify.appear_type == VisionType::MEET
                 && notify.entity_list.iter().any(|info| info.entity_id == id)
         });
+
         assert!(meet, "{appeared:?}");
     }
 
@@ -763,6 +785,7 @@ mod tests {
             script: None,
             level: 1,
         };
+
         let fireworm = spawn_gadget(&mut harness.world, spawn).unwrap();
         harness.sent::<SceneEntityDisappearNotify>();
 

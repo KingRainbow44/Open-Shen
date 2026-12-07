@@ -64,6 +64,7 @@ pub(crate) fn set_system_value_to_override_map(
     let ActionParams::SystemValue(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let configured = try_eval(world, ctx, &action.type_name, &params.level);
     let own = creature_level(world, ctx.target);
     let at = layout_position(world, ctx.sender, ctx.target);
@@ -72,6 +73,7 @@ pub(crate) fn set_system_value_to_override_map(
         debug!("{}: no level for {}", ctx.target, params.key);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.target);
@@ -82,6 +84,7 @@ pub(crate) fn set_system_value_to_override_map(
     let value = row.system_value(params.value_type, add_hurt);
     debug!("{}: {} at level {level}", ctx.target, params.key);
     set_server_override(world, ctx, &params.key, value);
+
     Ok(())
 }
 
@@ -94,10 +97,12 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
     let ActionParams::CrystalShieldHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(level) = creature_level(world, ctx.target) else {
         debug!("{}: a crystal shield on a target with no level", ctx.target);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.target);
@@ -107,6 +112,7 @@ pub(crate) fn set_crystal_shield_hp_to_override_map(
     let delta = mastery_or_zero(world, ctx.target, MasteryCurve::CrystalShieldHp);
     let value = (delta + 1.0) * row.player_shield_level_co;
     set_server_override(world, ctx, &params.override_map_key, value);
+
     Ok(())
 }
 
@@ -119,17 +125,21 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let ActionParams::OvergrowDamage(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(sender_avatar) = sender_avatar(world, ctx.sender) else {
         return Ok(());
     };
+
     if world.get::<Gadget>(ctx.entity).is_none() {
         return Ok(());
     }
+
     let trigger = params.reaction_trigger_type;
     let Some(caster) = overgrow_caster(world, ctx, trigger) else {
         debug!("{}: an overgrow core with no caster", ctx.entity);
         return Ok(());
     };
+
     let (caster, is_avatar) = avatar_side(world, caster);
     let own = creature_level(world, caster);
     let place = place(world, ctx.entity, position(world, sender_avatar), caster);
@@ -138,10 +148,12 @@ pub(crate) fn set_overgrow_damage_to_global_value(
         false if world.get::<MpLevelEntity>(caster).is_some() => CasterSide::MpLevel,
         false => CasterSide::Other,
     };
+
     let Some(level) = overgrow_level(side, place, own) else {
         debug!("{}: no element level for the overgrow core", ctx.entity);
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.ability().element_coeffs.get(level) else {
         debug!("{}: no element coeff row at level {level}", ctx.entity);
@@ -158,6 +170,7 @@ pub(crate) fn set_overgrow_damage_to_global_value(
     let key = format!("{name}{REACTION_DAMAGE_SUFFIX}");
     let value = overgrow_damage(row, is_avatar, bonus);
     set_server_dynamic_value(world, ctx.entity, key_hash(&key), value);
+
     Ok(())
 }
 
@@ -166,6 +179,7 @@ fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Op
     if trigger == OvergrowTrigger::Fire && ctx.modifier.is_some() {
         return modifier_applier(world, ctx);
     }
+
     world
         .get::<ClientGadget>(ctx.entity)
         .and_then(|client| client.prop_owner)
@@ -326,6 +340,7 @@ fn system_value_level(
     if configured >= 0.0 {
         return Some(configured as u32);
     }
+
     if value_type != SystemValueType::ElementLevelCo {
         return own;
     }
@@ -369,6 +384,7 @@ mod tests {
             level_layouts: [(BIG_WORLD, layout)].into(),
             ..scene_tables()
         });
+
         data
     }
 
@@ -391,6 +407,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let slime = harness.monster(group, 1).unwrap();
+
         (harness, slime)
     }
 

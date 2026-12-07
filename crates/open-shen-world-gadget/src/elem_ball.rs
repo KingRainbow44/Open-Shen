@@ -28,13 +28,16 @@ pub(crate) fn generate_elem_ball(
     let ActionParams::ElemBall(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
         return Ok(());
     };
+
     let AbilityData::AbilityActionGenerateElemBall(payload) = ctx.payload else {
         debug!("{}: element balls without their payload", ctx.entity);
         return Ok(());
     };
+
     let (pos, rot) = (vec3(payload.pos.as_ref()), vec3(payload.rot.as_ref()));
     if !valid_pos(world, scene, pos) || !valid_rot(rot) {
         debug!(
@@ -43,6 +46,7 @@ pub(crate) fn generate_elem_ball(
         );
         return Ok(());
     }
+
     if params.drop_type == DropElemBallType::BigWorldOnly
         && world.get::<SceneBigWorld>(scene).is_none()
     {
@@ -53,6 +57,7 @@ pub(crate) fn generate_elem_ball(
     if energy <= 0.0 {
         return Ok(());
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(count) = data
         .item()
@@ -63,6 +68,7 @@ pub(crate) fn generate_elem_ball(
         debug!("material {} gives no energy per ball", params.config_id);
         return Ok(());
     };
+
     if count > MAX_BALLS {
         warn!(
             "{}: {count} balls of {} refused, over {MAX_BALLS}",
@@ -104,6 +110,7 @@ fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
             EnergyGain::All(amount) | EnergyGain::Flat(amount) => amount,
         }
     };
+
     if per_ball <= 0.0 {
         return None;
     }
@@ -200,6 +207,7 @@ mod tests {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
+
         Fixture { harness, scene, avatar }
     }
 
@@ -257,10 +265,12 @@ mod tests {
                     let Visibility::OwnerOnly { uid, .. } = visibility else {
                         panic!("{visibility:?}");
                     };
+
                     (*uid, *at)
                 })
                 .collect();
             found.sort_by_key(|(uid, _)| uid.0);
+
             found
         }
     }
@@ -412,6 +422,7 @@ mod tests {
             ..AbilityMetaAddAbility::default()
         };
         let head = AbilityInvokeEntryHead::default();
+
         entry(
             entity_id,
             head,
@@ -457,6 +468,7 @@ mod tests {
             instanced_ability_id: 21,
             ..AbilityInvokeEntryHead::default()
         };
+
         let logged = AbilityInvokeEntryHead { local_id: 131_603, ..cooldown.clone() };
         let none = AbilityData::Raw {
             argument: AbilityInvokeArgument::ABILITY_NONE,
@@ -494,6 +506,7 @@ mod tests {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext { kind: VisionType::MEET, param: 0 };
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0];
         let (avatar_id, monster_id) = (
@@ -508,6 +521,7 @@ mod tests {
             modifier_config_local_id: 0,
             ..AbilityInvokeEntryHead::default()
         };
+
         let generate = AbilityInvokeEntryHead {
             instanced_modifier_id: 5,
             local_id: LocalId::ModifierAction { modifier: 0, config: 0, action: 1 }.encode(),
@@ -541,6 +555,7 @@ mod tests {
     fn anemo_particles(harness: &mut Harness) -> usize {
         let world = &mut harness.world;
         let mut query = world.query::<&Trifle>();
+
         query
             .iter(world)
             .filter(|trifle| trifle.item.item == ANEMO_PARTICLE)
@@ -566,6 +581,7 @@ mod tests {
             forward_type: ForwardType::ONLY_SERVER,
             ..entry
         };
+
         let drop_ball = |modifier_local: i32, instanced: u32, action: i32| {
             let head = AbilityInvokeEntryHead {
                 modifier_config_local_id: modifier_local,
@@ -574,6 +590,7 @@ mod tests {
                 ..AbilityInvokeEntryHead::default()
             };
             let generate = AbilityInvokeEntryHead { local_id: action, ..head.clone() };
+
             vec![
                 only_server(add_modifier(id, head)),
                 only_server(entry(id, generate, payload(Vec3::ZERO))),

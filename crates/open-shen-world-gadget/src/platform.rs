@@ -186,6 +186,7 @@ impl Platform {
         } else {
             return None;
         };
+
         Some(Self {
             kind,
             route_id: script.route_id.unwrap_or(0),
@@ -309,6 +310,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let Some(platform) = world.get::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     if platform.run == PlatformRun::Running {
         return Ok(());
     }
@@ -317,6 +319,7 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     if let Some(gadget_id) = world.get::<Gadget>(gadget).map(|held| held.gadget_id) {
         emit(world, PlatformStarted { gadget, gadget_id });
     }
+
     Ok(())
 }
 
@@ -327,6 +330,7 @@ fn begin(world: &mut World, gadget: Entity, route: &SimRoute, notify_start: bool
     if let Some(mut platform) = world.get_mut::<Platform>(gadget) {
         start_temp_route(&mut platform, route, at, now);
     }
+
     if notify_start {
         notify(world, gadget, Notify::Start, now);
     }
@@ -343,6 +347,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let Some(platform) = world.get::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     if platform.run == PlatformRun::Stopped {
         return Ok(());
     }
@@ -358,16 +363,20 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
         platform.route_time_ms = simulated.route_time_ms;
         platform.point_id = simulated.point_id;
     }
+
     let timer = platform.reach_timer.take();
     if !simulated.failed {
         move_to(world, gadget, &simulated);
     }
+
     if let Some(timer) = timer {
         cancel(world, timer);
     }
+
     check_reach(world, gadget, &route, &simulated, true);
 
     notify(world, gadget, Notify::Stop, now);
+
     Ok(())
 }
 
@@ -379,9 +388,11 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if platform.route_id == route_id {
         return Ok(());
     }
+
     if platform.kind != PlatformKind::Config {
         return Err(GadgetError::FixedRoute(gadget));
     }
+
     if route_id == 0 {
         return Err(GadgetError::UnknownRoute(route_id));
     }
@@ -389,6 +400,7 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if let Ok(old) = route(world, gadget) {
         update_and_check(world, gadget, &old);
     }
+
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.route_id = route_id;
     // The new id is kept, even a half built route, when the route init fails.
@@ -396,6 +408,7 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     if new.half_built {
         return Err(GadgetError::UnknownRoute(route_id));
     }
+
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
@@ -410,6 +423,7 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     }
 
     notify(world, gadget, Notify::Change, now);
+
     Ok(())
 }
 
@@ -426,6 +440,7 @@ pub fn set_route_index_to_next(world: &mut World, gadget: Entity) -> Result<(), 
     platform.start_index = route
         .next_route_index(platform.start_index)
         .ok_or(GadgetError::UnknownRoute(platform.route_id))?;
+
     Ok(())
 }
 
@@ -444,6 +459,7 @@ pub fn platform_point_array(
     if let Ok(route) = route(world, gadget) {
         update_and_check(world, gadget, &route);
     }
+
     let platform = world.get::<Platform>(gadget).unwrap();
     let array_id = platform
         .point_array
@@ -469,6 +485,7 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
 
     let scene = scene_id(world, gadget).ok_or(GadgetError::NotAPlatform(gadget))?;
     let data = &world.resource::<GameData>().0;
+
     scene_route(data, scene, platform.route_id, pose(world, gadget).rot).ok_or(unknown)
 }
 
@@ -507,6 +524,7 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     } else {
         (simulated.from, simulated.from_rot)
     };
+
     platform.point_id = simulated.point_id;
     let arm = platform.run == PlatformRun::Running && platform.reach_timer.is_none();
     move_to(world, gadget, &simulated);
@@ -514,6 +532,7 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     if arm && let Some(delay) = next_check_ms(route, &simulated) {
         arm_reach_timer(world, gadget, delay);
     }
+
     simulated
 }
 
@@ -532,6 +551,7 @@ fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
     let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Game(scene),
         delay: Duration::from_millis(delay_ms.into()),
@@ -540,6 +560,7 @@ fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
         callback: on_reach_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(timer) => {
             if let Some(mut platform) = world.get_mut::<Platform>(gadget) {
@@ -556,9 +577,11 @@ fn on_reach_timer(world: &mut World, fired: Fired) {
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return;
     };
+
     if platform.reach_timer != Some(fired.id) {
         return;
     }
+
     platform.reach_timer = None;
 
     if let Ok(route) = route(world, gadget) {
@@ -594,6 +617,7 @@ fn check_reach(
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return;
     };
+
     platform.first_trigger_remains &= simulated.reached.is_empty() && !simulated.stop;
     let route_id = platform.route_id;
     let (Some(from), Some(in_scene)) = (
@@ -608,6 +632,7 @@ fn check_reach(
             Some(array_id) => (array_id, route.point_id(*index).unwrap_or(0).into()),
             None => (route_id, i64::from(*index)),
         };
+
         let evt = ScriptEvent {
             param1: from.config_id.0.into(),
             param2: param2.into(),
@@ -616,11 +641,13 @@ fn check_reach(
             source_name: from.config_id.0.to_string(),
             ..ScriptEvent::default()
         };
+
         let target = GroupTarget::Group(from.group);
         if !only_arrival {
             let reach = GroupEvent::new(EventType::PlatformReachPoint, target, evt.clone());
             raise_now(world, reach);
         }
+
         raise_now(
             world,
             GroupEvent::new(EventType::PlatformArrival, target, evt),
@@ -642,9 +669,11 @@ fn move_to(world: &mut World, gadget: Entity, simulated: &Simulated) {
     let Some(mut transform) = world.get_mut::<Transform>(gadget) else {
         return;
     };
+
     if transform.pos != simulated.pos {
         transform.pos = simulated.pos;
     }
+
     if transform.rot != simulated.rot {
         transform.rot = simulated.rot;
     }
@@ -703,17 +732,20 @@ fn setup_route_and_start(
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
+
     platform.point_array = Some(PointArrayRoute {
         point_array_id: setup.point_array_id,
         route,
         record_mode: setup.record_mode,
         sim: sim.clone(),
     });
+
     platform.start_index = 0;
     platform.route_time_ms = 0;
     platform.first_trigger_remains = true;
 
     begin(world, gadget, &sim, true);
+
     Ok(())
 }
 
@@ -739,6 +771,7 @@ pub fn rotate_by_speed_and_angle(
         arrive_range: ROTATION_ARRIVE_RANGE,
         ..PlatformPoint::default()
     };
+
     let setup = PointArraySetup {
         point_array_id: 0,
         point_ids: vec![ROTATION_POINT_ID],
@@ -768,6 +801,7 @@ pub(crate) fn array_points<'a>(
         .point_arrays
         .get(scene, setup.point_array_id)
         .ok_or_else(unknown)?;
+
     setup
         .point_ids
         .iter()
@@ -814,6 +848,7 @@ pub(crate) fn build_route(
             .collect::<Vec<_>>();
         route_points.extend(inner);
     }
+
     if turn_mode {
         for point in &mut route_points {
             point.position = Some(to_vector(at));
@@ -925,6 +960,7 @@ pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
         let Some(mut platform) = world.get_mut::<Platform>(*entity) else {
             continue;
         };
+
         let first_sight = !platform.entered_sight;
         platform.entered_sight = true;
         if first_sight
@@ -975,6 +1011,7 @@ fn notify(world: &mut World, gadget: Entity, kind: Notify, scene_time: u32) {
     ) else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -1061,6 +1098,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+
         (harness, gadget)
     }
 
@@ -1073,6 +1111,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1120,6 +1159,7 @@ mod tests {
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1204,6 +1244,7 @@ mod tests {
             let gadget = harness.gadget(group, 1).unwrap();
             (harness, gadget)
         };
+
         let kinds = harness.sent_kinds();
         let starts: Vec<usize> = kinds
             .iter()
@@ -1521,6 +1562,7 @@ mod tests {
             start(&mut harness.world, gadget).unwrap();
             harness.advance(Duration::from_secs(5));
         }
+
         harness.log();
         harness.sent_kinds();
 
@@ -1546,6 +1588,7 @@ mod tests {
             run: PlatformRun::Running,
             point_id: 0,
         };
+
         let mut held = platform(&harness, gadget);
         assert!(restore(&mut held, part));
         let saved_at = last_point(&harness.world, scene, &mut held).map(|at| at.pos);
@@ -1602,6 +1645,7 @@ mod tests {
             point_array_id: 901,
             ..setup(&[1], RouteType::OneWay)
         };
+
         let error = set_point_array(world, gadget, unknown_array);
         assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         let error = set_point_array(world, gadget, setup(&[1, 9], RouteType::OneWay));
@@ -1616,6 +1660,7 @@ mod tests {
             point_array_id: 901,
             ..setup(&[], RouteType::OneWay)
         };
+
         let error = set_point_array(world, gadget, unknown_empty);
         assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
@@ -1632,6 +1677,7 @@ mod tests {
             rotation: Vec3::new(0.0, 1.0, 0.0),
             ..point(Vec3::ZERO)
         };
+
         let still = PlatformPoint {
             velocity: 0.0,
             rot_axis: Vec3::new(1.0, 0.0, 0.0),
@@ -1639,6 +1685,7 @@ mod tests {
             arrive_range: 0.5,
             ..point(Vec3::ZERO)
         };
+
         let route = build_route(
             &[&by_velocity, &by_time, &still],
             RouteType::Loop,
@@ -1650,6 +1697,7 @@ mod tests {
         let [velocity, time, axis] = route.route_points.as_slice() else {
             panic!("three points");
         };
+
         assert_eq!(
             velocity.move_params,
             Some(route_point::MoveParams::Velocity(2.0))
@@ -1664,6 +1712,7 @@ mod tests {
             w: std::f32::consts::FRAC_PI_2,
             ..MathQuaternion::default()
         };
+
         assert_eq!(
             time.rotate_params,
             Some(route_point::RotateParams::RotationSpeed(half_turn))
@@ -1674,6 +1723,7 @@ mod tests {
             w: std::f32::consts::PI,
             ..MathQuaternion::default()
         };
+
         assert_eq!(
             axis.rotate_params,
             Some(route_point::RotateParams::AxisSpeed(turn))
@@ -1741,6 +1791,7 @@ mod tests {
                 assert!((got - want).abs() < 1e-5, "{rot:?}: {got} vs {want}");
             }
         };
+
         let half = std::f32::consts::FRAC_1_SQRT_2;
         close(Vec3::ZERO, [0.0, 0.0, 0.0, 1.0]);
         close(Vec3::new(0.0, 90.0, 0.0), [0.0, half, 0.0, half]);
@@ -1818,6 +1869,7 @@ mod tests {
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
         harness.sent_kinds();
+
         (harness, gadget)
     }
 
@@ -1880,12 +1932,14 @@ mod tests {
         let [point] = route.route_points.as_slice() else {
             panic!("one point: {route:?}");
         };
+
         assert_eq!(point.position, Some(to_vector(AT)));
         let turned = MathQuaternion {
             y: 30.0,
             w: 180f32.to_radians(),
             ..MathQuaternion::default()
         };
+
         let rotate = Some(route_point::RotateParams::RotationSpeed(turned));
         assert_eq!(point.rotate_params, rotate);
         let held = platform(&harness, gadget);
@@ -1985,6 +2039,7 @@ mod tests {
             kind: open_shen_proto::game::VisionType::REMOVE,
             param: 0,
         };
+
         open_shen_world_scene::entity::despawn_entities(&mut harness.world, &[gadget], removed);
         harness.settle();
         assert!(
@@ -2039,6 +2094,7 @@ mod tests {
             let times = (info.start_route_time, info.start_scene_time);
             (info.is_started, info.start_index, times)
         };
+
         assert_eq!(timing(&appeared), (true, 2, (0, 0)));
         let seen = platform_info(&harness.world, gadget).unwrap();
         assert_eq!(seen.start_scene_time, now(&harness, gadget));
@@ -2054,6 +2110,7 @@ mod tests {
             let gadget = harness.gadget(group, 1).unwrap();
             (harness, gadget)
         };
+
         let held = platform(&harness, gadget);
         assert_eq!(
             (held.route_id, held.start_index, held.run, held.start_route),

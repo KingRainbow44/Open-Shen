@@ -109,6 +109,7 @@ pub fn create(
 fn point_key(world: &World, gadget: Entity) -> Option<(GroupId, ConfigId)> {
     let from = world.get::<FromGroup>(gadget)?;
     let group_id = world.get::<Group>(from.group)?.key.group;
+
     Some((group_id, from.config_id))
 }
 
@@ -129,6 +130,7 @@ pub(crate) fn chest_gadget(world: &World, chest: &BlossomChest) -> Option<Gadget
         .exploration()
         .blossom_chests
         .get(chest.blossom_chest_id)?;
+
     (row.chest_gadget_id != GadgetId(0)).then_some(row.chest_gadget_id)
 }
 
@@ -146,15 +148,19 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     if state != GadgetState::DEFAULT && state != GadgetState::CHEST_OPENED {
         return Err(Retcode::CHEST_IS_LOCKED);
     }
+
     if chest.dead_time != 0 && now_s(world) >= chest.dead_time {
         return Err(Retcode::BLOSSOM_CHEST_LIFE_TIME_OVER);
     }
+
     if !chest.qualify.contains(&uid) {
         return Err(Retcode::BLOSSOM_CHEST_NO_QUALIFICATION);
     }
+
     if !chest.remain.contains(&uid) {
         return Err(Retcode::BLOSSOM_CHEST_HAS_TAKEN);
     }
+
     if is_guest(world, uid) && guest_below_host(world, player) {
         return Err(Retcode::BLOSSOM_CHEST_GUEST_WORLD_LEVEL);
     }
@@ -247,14 +253,17 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) else {
         return;
     };
+
     chest.remain.remove(&plan.uid);
     let (everyone_claimed, dead_time) = (chest.remain.is_empty(), chest.dead_time);
     if let Some(key) = point_key(world, plan.gadget) {
         world.resource_mut::<RewardPoints>().interact(key, plan.uid);
     }
+
     if let Err(error) = set_state(world, plan.gadget, GadgetState::CHEST_OPENED) {
         warn!("blossom chest {} not set opened: {error}", plan.gadget);
     }
+
     report_opened(world, plan);
 
     let coop = world
@@ -264,11 +273,13 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
         destroy(world, plan.gadget);
         return;
     }
+
     if dead_time == 0 {
         let dead_time = now_s(world).saturating_add(COOP_LIFE);
         if let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) {
             chest.dead_time = dead_time;
         }
+
         start_life_timer(world, plan.gadget, dead_time);
         notify_info(world, plan.gadget);
     }
@@ -293,6 +304,7 @@ fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
         gadget_id,
         refresh_type: row.refresh_type.code().unwrap_or(0),
     };
+
     emit(world, opened);
 }
 
@@ -321,6 +333,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
             timed.push((gadget, chest.dead_time));
         }
     }
+
     // Equal deadlines fire in timer id order, which these schedules hand out.
     timed.sort_unstable_by_key(|&(gadget, _)| entity_id_order(world, gadget));
 
@@ -360,24 +373,29 @@ fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(key) = point_key(world, gadget) {
         world.resource_mut::<RewardPoints>().destroy(key);
     }
+
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = from {
         report_death(world, gadget, from, Some(source_eid), None);
     }
+
     leave_dead(world, gadget);
 
     let Some(from) = from else {
         return;
     };
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid: Some(source_eid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -390,12 +408,14 @@ fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let Some(info) = world
         .get::<BlossomChest>(gadget)
         .and_then(|chest| chest_info(world, chest))
     else {
         return;
     };
+
     let viewers = viewers_of(world, gadget);
     if viewers.is_empty() {
         return;
@@ -406,6 +426,7 @@ fn notify_info(world: &mut World, gadget: Entity) {
         blossom_chest_info: Some(info),
         ..BlossomChestInfoNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -420,6 +441,7 @@ fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
         debug!("blossom chest {} has no row", chest.blossom_chest_id);
         return None;
     };
+
     let uids = |set: &BTreeSet<Uid>| set.iter().map(|uid| uid.0).collect();
 
     Some(BlossomChestInfo {
@@ -438,9 +460,11 @@ pub(crate) fn blossom_chest_info(world: &World, entity: Entity, info: &mut Scene
     let Some(chest) = world.get::<BlossomChest>(entity) else {
         return;
     };
+
     let Some(scene_entity_info::Entity::Gadget(gadget)) = &mut info.entity else {
         return;
     };
+
     let content = chest_info(world, chest).map(scene_gadget_info::Content::BlossomChest);
     gadget.content = content;
 }
@@ -511,6 +535,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         harness.log();
         harness.sent_kinds();
+
         (harness, group)
     }
 
@@ -519,6 +544,7 @@ mod tests {
         let chest = chest_for(uids, blossom_chest_id);
         let gadget = create(&mut harness.world, group, ConfigId(1), chest).unwrap();
         harness.settle();
+
         (harness, gadget)
     }
 
@@ -565,6 +591,7 @@ mod tests {
             refresh_id: 1,
             ..BlossomChestInfo::default()
         };
+
         assert_eq!(
             info,
             Some(scene_gadget_info::Content::BlossomChest(expected))
@@ -602,10 +629,12 @@ mod tests {
             chest.dead_time = 0;
             chest.qualify.insert(OWNER);
         });
+
         assert_eq!(refused(&harness), Retcode::BLOSSOM_CHEST_HAS_TAKEN);
         edit(&mut harness, gadget, |chest| {
             chest.remain.insert(OWNER);
         });
+
         assert!(try_plan(&harness, OWNER, gadget, normal).is_ok());
     }
 
@@ -655,6 +684,7 @@ mod tests {
         edit(&mut harness, gadget, |chest| {
             chest.refresh_id = DRAGON_SPINE_REFRESH
         });
+
         assert_eq!(limit(&harness), ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP);
     }
 
@@ -784,6 +814,7 @@ mod tests {
             gadget_id: BLOSSOM_CHEST_GADGET,
             refresh_type: 1,
         };
+
         assert_eq!(harness.events::<BlossomChestOpened>(), [opened]);
     }
 
@@ -795,6 +826,7 @@ mod tests {
             chest.remain.remove(&OWNER);
             chest.dead_time = dead_time;
         });
+
         let expected = harness.world.get::<BlossomChest>(gadget).unwrap().clone();
         let scene = harness.world.get::<InScene>(gadget).unwrap().scene;
         let group = harness.group(scene, 7).unwrap();
@@ -885,6 +917,7 @@ mod tests {
             let points = harness.world.resource::<RewardPoints>();
             points.get(key.0, key.1).cloned()
         };
+
         let created = point(&harness).unwrap();
         assert_eq!(created.create_time, now_s(&harness));
         assert_eq!(created.remain, BTreeSet::from([OWNER, GUEST]));
