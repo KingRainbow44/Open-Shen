@@ -511,6 +511,7 @@ fn cast_avatar(world: &World, player: Entity, source: CastSource) -> RoleCombatA
         CastSource::Trial(trial) => {
             let data = &world.resource::<GameData>().0;
             let row = data.avatar().trials.get(trial.0);
+
             RoleCombatAvatar {
                 avatar_type: RoleCombatAvatarType::TRIAL_MIRROR,
                 avatar_level: row.map_or(0, |row| row.level()),
