@@ -212,6 +212,7 @@ pub(crate) struct Inputs {
 struct HitSetup {
     ability: String,
     calc: HitCalc,
+    element: ElementType,
     consts: DamageConsts,
     add_prop: FightProp,
     sub_prop: FightProp,
@@ -332,6 +333,7 @@ fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> O
     Some(HitSetup {
         ability,
         calc,
+        element,
         consts,
         add_prop,
         sub_prop,
@@ -374,7 +376,7 @@ fn damage_inputs(
             .get::<DamageProps>(entity)
             .map_or(0.0, |props| props.get(name))
     };
-    let not_rock = calc.element != ElementType::Rock;
+    let not_rock = setup.element != ElementType::Rock;
     let level_factor = level_factor(
         &tables.level_suppress,
         (setup.attacker_level, is_avatar_side(world, attacker)),

@@ -204,16 +204,16 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
     let attack_tag = info.attack_tag.clone().unwrap_or_default();
     let server_buff_list = server_buff_list(world, entity);
 
-    let viewers_notify = LifeStateChangeNotify {
+    notify_viewers(world, entity, |entity_id| LifeStateChangeNotify {
         attack_tag: attack_tag.clone(),
         life_state: shown.code(),
         source_entity_id,
         move_reliable_seq: info.move_reliable_seq,
         die_type,
+        entity_id,
         server_buff_list: server_buff_list.clone(),
         ..LifeStateChangeNotify::default()
-    };
-    notify_viewers(world, entity, viewers_notify);
+    });
 
     let Some((guid, uid)) = avatar_owner(world, entity) else {
         return;
@@ -239,7 +239,11 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
 }
 
 /// Sends the notify to whoever sees the creature, once it is in a scene.
-fn notify_viewers(world: &mut World, entity: Entity, notify: LifeStateChangeNotify) {
+fn notify_viewers(
+    world: &mut World,
+    entity: Entity,
+    build: impl FnOnce(u32) -> LifeStateChangeNotify,
+) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
@@ -249,9 +253,7 @@ fn notify_viewers(world: &mut World, entity: Entity, notify: LifeStateChangeNoti
         return;
     }
 
-    let notify = LifeStateChangeNotify { entity_id: in_scene.id.raw(), ..notify };
-
-    send(world, Recipient::Players(viewers), notify);
+    send(world, Recipient::Players(viewers), build(in_scene.id.raw()));
 }
 
 /// The avatar's scene, or its player's while it is off the field.
