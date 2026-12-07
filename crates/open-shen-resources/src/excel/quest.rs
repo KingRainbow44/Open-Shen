@@ -367,6 +367,7 @@ mod tests {
         for &(comb, holds, expected) in cases {
             assert_eq!(comb.eval(holds), expected, "{comb:?} over {holds:?}");
         }
+
         for comb in [
             LogicType::Or,
             LogicType::AOrEtcAnd,

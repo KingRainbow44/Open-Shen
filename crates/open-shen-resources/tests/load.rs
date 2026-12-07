@@ -2886,6 +2886,7 @@ fn the_real_pack_heal_tags_and_revive_switch_match_the_7_2_data() {
                         }
                         _ => {}
                     }
+
                     &action.predicates
                 }
                 Site::Mixin(mixin) => &mixin.predicates,

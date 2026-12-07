@@ -145,6 +145,7 @@ mod tests {
             schedule_id: 5006001,
             daily_config_id_list: vec![1, 2],
         };
+
         let days = vec![
             DeliveryDayRow {
                 daily_config_id: 1,

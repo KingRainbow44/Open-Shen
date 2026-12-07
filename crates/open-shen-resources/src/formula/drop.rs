@@ -517,6 +517,7 @@ mod tests {
             max_level: 10,
             ..row(1, RANDOM_EACH, vec![fixed(ORE, 1, EACH_WEIGHT_TOTAL)])
         };
+
         let pack = pack(vec![capped]);
         assert_eq!(Script::new(&[]).roll(&pack, 1, 1, 11), items(&[]));
         assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 10), items(&[(ORE, 1)]));
