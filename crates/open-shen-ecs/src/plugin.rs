@@ -322,7 +322,7 @@ fn insert_handler(
     }
 }
 
-/// Immutable once built.
+/// The registered hooks, immutable once built.
 ///
 /// Every world task shares it through an `Arc`.
 pub struct Registry {
@@ -412,7 +412,7 @@ impl Registry {
         &self.persist
     }
 
-    /// Then `PlayerPhase::Spawned` hooks.
+    /// Restores a player, then runs the `PlayerPhase::Spawned` hooks.
     pub fn restore_player(
         &self,
         world: &mut World,
@@ -434,7 +434,7 @@ impl Registry {
         persist::snapshot(world, &self.persist, player)
     }
 
-    /// `PlayerPhase::Leaving` hooks first.
+    /// Extracts a player after running the `PlayerPhase::Leaving` hooks.
     ///
     /// A failure is `LeaveAborted` if the player still exists.
     pub fn extract_player(
