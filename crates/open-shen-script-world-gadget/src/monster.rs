@@ -447,7 +447,7 @@ fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64,
         .map_or(0, |state| state.monster_id.0.into()))
 }
 
-/// 3.4 binds no `GetMonsterID`; it answers 0 for any id.
+/// 3.4 binds no `GetMonsterID`; this one answers 0 for any id.
 fn get_monster_id(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
