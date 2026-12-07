@@ -1017,85 +1017,38 @@ impl Duel {
         target: Target,
     ) -> Vec<CardGuid> {
         let owner = self.owner(ctx.this);
-        let standby = |side: Controller| -> Vec<CardGuid> {
-            let active = self.active(side);
-            self.fields[side.index()]
-                .characters
-                .iter()
-                .copied()
-                .filter(|guid| Some(*guid) != active)
-                .collect()
-        };
 
         match target {
             Target::This => vec![ctx.this],
             Target::Character => self.cur_character(ctx.this).into_iter().collect(),
             Target::Active => self.active(owner).into_iter().collect(),
-            Target::Standby => standby(owner),
+            Target::Standby => self.standby_characters(owner),
             Target::AllCharacters => self.fields[owner.index()].characters.clone(),
             Target::OpponentActive => self.active(owner.other()).into_iter().collect(),
-            Target::OpponentStandby => standby(owner.other()),
+            Target::OpponentStandby => self.standby_characters(owner.other()),
             Target::OpponentCharacters => self.fields[owner.other().index()].characters.clone(),
-            Target::EventCharacter => ctx
-                .event
-                .as_ref()
-                .and_then(|event| event.character)
-                .into_iter()
-                .collect(),
-            Target::EventCharacterOthers => {
-                let Some(character) = ctx.event.as_ref().and_then(|event| event.character) else {
-                    return Vec::new();
-                };
-
-                let mut others = self.fields[self.owner(character).index()]
-                    .characters
-                    .clone();
-                others.retain(|guid| *guid != character);
-
-                others
-            }
+            Target::EventCharacter => event_card(ctx, |event| event.character),
+            Target::EventCharacterOthers => self.event_character_others(ctx),
             Target::Selected => ctx.targets.first().copied().into_iter().collect(),
             Target::SelectedSecond => ctx.targets.get(1).copied().into_iter().collect(),
             Target::Summons => self.fields[owner.index()].summons.clone(),
-            Target::StandbyMostHurt => self.most_hurt(standby(owner)).into_iter().collect(),
+            Target::StandbyMostHurt => self
+                .most_hurt(self.standby_characters(owner))
+                .into_iter()
+                .collect(),
             Target::MostHurt => {
                 let own = self.fields[owner.index()].characters.clone();
                 self.most_hurt(own).into_iter().collect()
             }
             Target::OpponentSummons => self.fields[owner.other().index()].summons.clone(),
             Target::CombatStatuses => self.fields[owner.index()].combat_statuses.clone(),
-            Target::OwnCharacter(id) => self.fields[owner.index()]
-                .characters
-                .iter()
-                .copied()
-                .filter(|guid| self.cards[guid].id == id)
-                .collect(),
-            Target::EventHolder => ctx
-                .event
-                .as_ref()
-                .and_then(|event| event.holder)
-                .into_iter()
-                .collect(),
-            Target::OpponentCharacter(id) => self.fields[owner.other().index()]
-                .characters
-                .iter()
-                .copied()
-                .filter(|guid| self.cards[guid].id == id)
-                .collect(),
-            Target::DamageTarget => ctx
-                .event
-                .as_ref()
-                .and_then(|event| event.target)
-                .into_iter()
-                .collect(),
+            Target::OwnCharacter(id) => self.characters_with_id(owner, id),
+            Target::EventHolder => event_card(ctx, |event| event.holder),
+            Target::OpponentCharacter(id) => self.characters_with_id(owner.other(), id),
+            Target::DamageTarget => event_card(ctx, |event| event.target),
             Target::OpponentNext => self.next_character(owner.other()).into_iter().collect(),
             Target::ActiveOrChosen => self.active(owner).into_iter().collect(),
-            Target::EventCard => ctx
-                .event
-                .as_ref()
-                .and_then(|event| event.card)
-                .into_iter()
-                .collect(),
+            Target::EventCard => event_card(ctx, |event| event.card),
             Target::OpponentNearest => self.nearest_foe(ctx.this).into_iter().collect(),
             Target::Next => self.next_character(owner).into_iter().collect(),
             Target::FieldHighestHp => self.field_highest_hp(owner).into_iter().collect(),
@@ -1103,16 +1056,7 @@ impl Duel {
             Target::OpponentHighestHp => self.highest_hp(owner.other()).into_iter().collect(),
             Target::OpponentTwoLowestHp => self.lowest_hp_two(owner.other()),
             Target::OpponentRandom => self.fields[owner.other().index()].characters.clone(),
-            Target::EventCharacterSide => ctx
-                .event
-                .as_ref()
-                .and_then(|event| event.character)
-                .map(|character| {
-                    self.fields[self.owner(character).index()]
-                        .characters
-                        .clone()
-                })
-                .unwrap_or_default(),
+            Target::EventCharacterSide => self.event_character_side(ctx),
             Target::EventCharacterPrevious => ctx
                 .event
                 .as_ref()
@@ -1122,16 +1066,9 @@ impl Duel {
                 .collect(),
             Target::LowestHp => self.lowest_hp(owner).into_iter().collect(),
             Target::Previous => self.previous_character(owner).into_iter().collect(),
-            Target::OwnCharacterWithSkill(skill) => self.fields[owner.index()]
-                .characters
-                .iter()
-                .copied()
-                .filter(|guid| {
-                    catalog
-                        .character(self.cards[guid].id)
-                        .is_some_and(|def| def.skills.contains(&skill))
-                })
-                .collect(),
+            Target::OwnCharacterWithSkill(skill) => {
+                self.characters_with_skill(catalog, owner, skill)
+            }
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -1146,21 +1083,87 @@ impl Duel {
                 .find(|card| self.holds_shield(catalog, *card))
                 .into_iter()
                 .collect(),
-            Target::MissingEnergy | Target::StandbyMissingEnergy => {
-                let mut characters = self.switch_order_from_active(owner);
-                if target == Target::StandbyMissingEnergy {
-                    characters.retain(|guid| Some(*guid) != self.active(owner));
-                }
-
-                characters.retain(|guid| {
-                    self.character(*guid).is_some_and(|state| {
-                        state.life == Life::Alive && state.energy < state.max_energy
-                    })
-                });
-
-                characters
-            }
+            Target::MissingEnergy => self.missing_energy(owner, false),
+            Target::StandbyMissingEnergy => self.missing_energy(owner, true),
         }
+    }
+
+    fn standby_characters(&self, side: Controller) -> Vec<CardGuid> {
+        let active = self.active(side);
+        self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .filter(|guid| Some(*guid) != active)
+            .collect()
+    }
+
+    fn characters_with_id(&self, side: Controller, id: CardId) -> Vec<CardGuid> {
+        self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .filter(|guid| self.cards[guid].id == id)
+            .collect()
+    }
+
+    fn characters_with_skill(
+        &self,
+        catalog: &CardCatalog,
+        side: Controller,
+        skill: SkillId,
+    ) -> Vec<CardGuid> {
+        self.fields[side.index()]
+            .characters
+            .iter()
+            .copied()
+            .filter(|guid| {
+                catalog
+                    .character(self.cards[guid].id)
+                    .is_some_and(|def| def.skills.contains(&skill))
+            })
+            .collect()
+    }
+
+    /// The event character's side, without the character itself.
+    fn event_character_others(&self, ctx: &ScriptCtx) -> Vec<CardGuid> {
+        let Some(character) = ctx.event.as_ref().and_then(|event| event.character) else {
+            return Vec::new();
+        };
+
+        let mut others = self.fields[self.owner(character).index()]
+            .characters
+            .clone();
+        others.retain(|guid| *guid != character);
+
+        others
+    }
+
+    fn event_character_side(&self, ctx: &ScriptCtx) -> Vec<CardGuid> {
+        ctx.event
+            .as_ref()
+            .and_then(|event| event.character)
+            .map(|character| {
+                self.fields[self.owner(character).index()]
+                    .characters
+                    .clone()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Living characters short of energy in switch order, the active one skipped for `standby`.
+    fn missing_energy(&self, owner: Controller, standby: bool) -> Vec<CardGuid> {
+        let mut characters = self.switch_order_from_active(owner);
+        if standby {
+            characters.retain(|guid| Some(*guid) != self.active(owner));
+        }
+
+        characters.retain(|guid| {
+            self.character(*guid)
+                .is_some_and(|state| state.life == Life::Alive && state.energy < state.max_energy)
+        });
+
+        characters
     }
 
     /// The skill of `character`'s row tagged Normal Attack.
@@ -2864,6 +2867,11 @@ impl Duel {
 
         actions
     }
+}
+
+/// The card an event field names, if the script has an event.
+fn event_card(ctx: &ScriptCtx, field: fn(&Event) -> Option<CardGuid>) -> Vec<CardGuid> {
+    ctx.event.as_ref().and_then(field).into_iter().collect()
 }
 
 /// Where a `ChangeOnstage` goes from the active character.

@@ -467,27 +467,49 @@ impl Duel {
         };
 
         let marked = self.marked_cost(card, cost);
-        let mut revised = self.revise_cost(catalog, who, &marked, |duel, held, so_far| match &held
-            .modifier
-        {
-            Modifier::PlayCardCostRevise { delta, when, on, spend } => {
-                let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
-                let event = Event { amount: Some(dice), ..event.clone() };
-                let ctx = duel.ctx(held, event);
-                let spend = spend.map_or(Spend::Usage(1), |token| Spend::Token(token, 1));
+        let mut revised = self.revise_play_cost(catalog, who, &marked, &event);
+        self.pay_cost_from_token(catalog, who, &event, &mut revised);
 
-                duel.holds(catalog, &ctx, when).then_some(CostChange {
-                    delta: *delta,
-                    on: *on,
-                    spend,
-                })
+        revised
+    }
+
+    fn revise_play_cost(
+        &self,
+        catalog: &CardCatalog,
+        who: Controller,
+        marked: &Cost,
+        event: &Event,
+    ) -> Revised {
+        self.revise_cost(catalog, who, marked, |duel, held, so_far| {
+            match &held.modifier {
+                Modifier::PlayCardCostRevise { delta, when, on, spend } => {
+                    let dice = u32::try_from(so_far.dice_count()).unwrap_or(u32::MAX);
+                    let event = Event { amount: Some(dice), ..event.clone() };
+                    let ctx = duel.ctx(held, event);
+                    let spend = spend.map_or(Spend::Usage(1), |token| Spend::Token(token, 1));
+
+                    duel.holds(catalog, &ctx, when).then_some(CostChange {
+                        delta: *delta,
+                        on: *on,
+                        spend,
+                    })
+                }
+                _ => None,
             }
-            _ => None,
-        });
+        })
+    }
 
+    /// Lets the first `PlayCardCostFromToken` holder pay the dice with its tokens.
+    fn pay_cost_from_token(
+        &self,
+        catalog: &CardCatalog,
+        who: Controller,
+        event: &Event,
+        revised: &mut Revised,
+    ) {
         let dice = i32::try_from(revised.cost.dice_count()).unwrap_or(i32::MAX);
         if dice == 0 {
-            return revised;
+            return;
         }
 
         for held in self.held(catalog, who) {
@@ -512,8 +534,6 @@ impl Duel {
 
             break;
         }
-
-        revised
     }
 
     /// `cost` after the marks `card` holds: increases, then reductions, then Empowerment.

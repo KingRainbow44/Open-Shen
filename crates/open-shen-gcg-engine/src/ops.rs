@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::ai::free_play_targets;
-use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
+use crate::catalog::{CardCatalog, CardDef, CardKind, SkillDef, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, Dice, DieFace, Payment, pay};
 use crate::effect::{Created, SUPPORTS_MAX};
 use crate::error::OpError;
@@ -509,25 +509,8 @@ impl Duel {
     ) -> Result<(), OpError> {
         let active = self.active(who).ok_or(OpError::SkillUnavailable(skill))?;
         let character = self.character(active).ok_or(OpError::Defeated)?;
-        let def = catalog
-            .character(self.cards[&active].id)
-            .ok_or(OpError::SkillUnavailable(skill))?;
-        let technique = self.technique_card(catalog, active, skill);
-        let skill_def = catalog
-            .skill(skill)
-            .filter(|_| def.skills.contains(&skill) || technique.is_some())
-            .ok_or(OpError::SkillUnavailable(skill))?;
-        let runnable = skill_def.run != SkillRun::Unwritten;
-        let (Some(cost), true) = (&skill_def.cost, runnable) else {
-            return Err(OpError::SkillUnavailable(skill));
-        };
-
-        let direct = skill_def.tag != Some(SkillTag::Passive) && !skill_def.not_active;
+        let (skill_def, cost, technique) = self.attackable_skill(catalog, active, skill)?;
         let source = technique.unwrap_or(active);
-        if !direct || !self.can_attack(catalog, active) || !self.may_use(catalog, source, skill) {
-            return Err(OpError::SkillUnavailable(skill));
-        }
-
         let revised = self.skill_cost(catalog, who, active, skill, cost);
         let payment = self.check_action_payment(who, dice, &revised.cost, character.energy)?;
 
@@ -564,6 +547,35 @@ impl Duel {
         self.after_combat_action(catalog, who);
 
         Ok(())
+    }
+
+    /// The skill row, its cost and its Technique card, when `active` may use `skill` directly.
+    fn attackable_skill<'a>(
+        &self,
+        catalog: &'a CardCatalog,
+        active: CardGuid,
+        skill: SkillId,
+    ) -> Result<(&'a SkillDef, &'a Cost, Option<CardGuid>), OpError> {
+        let def = catalog
+            .character(self.cards[&active].id)
+            .ok_or(OpError::SkillUnavailable(skill))?;
+        let technique = self.technique_card(catalog, active, skill);
+        let skill_def = catalog
+            .skill(skill)
+            .filter(|_| def.skills.contains(&skill) || technique.is_some())
+            .ok_or(OpError::SkillUnavailable(skill))?;
+        let runnable = skill_def.run != SkillRun::Unwritten;
+        let (Some(cost), true) = (&skill_def.cost, runnable) else {
+            return Err(OpError::SkillUnavailable(skill));
+        };
+
+        let direct = skill_def.tag != Some(SkillTag::Passive) && !skill_def.not_active;
+        let source = technique.unwrap_or(active);
+        if !direct || !self.can_attack(catalog, active) || !self.may_use(catalog, source, skill) {
+            return Err(OpError::SkillUnavailable(skill));
+        }
+
+        Ok((skill_def, cost, technique))
     }
 
     /// The card attached to `character` whose Technique `skill` is.
@@ -1077,6 +1089,29 @@ impl Duel {
         card: CardGuid,
         die: u32,
     ) -> Result<(), OpError> {
+        let face = self.check_tune(who, card, die)?;
+
+        self.open_pack(ActionKind::Reboot, Some(who));
+        self.discard_tuned_card(who, card);
+        self.retune_die(who, die, face);
+
+        let discarded = Event {
+            card: Some(card),
+            left: Some(Zone::Hand),
+            ..Event::at(TriggerPoint::Discard, who)
+        };
+        self.resolve(catalog, vec![Action::Fire(discarded)]);
+        if self.outcome.is_some() {
+            return Ok(());
+        }
+
+        self.after_fast_action(catalog);
+
+        Ok(())
+    }
+
+    /// The face `die` turns into when `card` is tuned into it.
+    fn check_tune(&self, who: Controller, card: CardGuid, die: u32) -> Result<DieFace, OpError> {
         self.check_hand_cards(who, &[card])?;
         // Only the index is checked: an Omni or own-element die is taken too.
         if self.fields[who.index()]
@@ -1092,9 +1127,10 @@ impl Duel {
             return Err(OpError::BadCard(card));
         }
 
-        let face = self.tune_face(who, card).ok_or(OpError::BadTarget)?;
+        self.tune_face(who, card).ok_or(OpError::BadTarget)
+    }
 
-        self.open_pack(ActionKind::Reboot, Some(who));
+    fn discard_tuned_card(&mut self, who: Controller, card: CardGuid) {
         self.fields[who.index()].round_vars.tunes += 1;
         self.fields[who.index()].round_vars.discards += 1;
         self.fields[who.index()].hand.retain(|guid| *guid != card);
@@ -1105,13 +1141,9 @@ impl Duel {
             cards: vec![card],
             reason: Reason::Reboot,
         });
+    }
 
-        let discarded = Event {
-            card: Some(card),
-            left: Some(Zone::Hand),
-            ..Event::at(TriggerPoint::Discard, who)
-        };
-
+    fn retune_die(&mut self, who: Controller, die: u32, face: DieFace) {
         let priority = self.dice_priority(who);
         let dice = &mut self.fields[who.index()].dice;
         let before = dice.slot_faces();
@@ -1124,15 +1156,6 @@ impl Duel {
             after,
             reason: Reason::Reboot,
         });
-
-        self.resolve(catalog, vec![Action::Fire(discarded)]);
-        if self.outcome.is_some() {
-            return Ok(());
-        }
-
-        self.after_fast_action(catalog);
-
-        Ok(())
     }
 
     fn switch(

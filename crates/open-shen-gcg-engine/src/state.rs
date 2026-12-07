@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::catalog::{CardCatalog, CharacterDef, RuleConfig};
+use crate::catalog::{CardCatalog, CharacterDef, DeckLimits, RuleConfig};
 use crate::damage::DamageElement;
 use crate::dice::{Dice, DieFace, Element};
 use crate::effect::Created;
@@ -13,7 +13,8 @@ use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind, SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
+    SeatSetup,
 };
 use crate::trigger::ScriptCtx;
 
@@ -811,6 +812,25 @@ fn check_seat(
     seat: &SeatSetup,
 ) -> Result<(), SetupError> {
     let limits = catalog.limits();
+    check_seat_size(limits, controller, seat)?;
+    check_known_cards(catalog, controller, seat)?;
+    if seat.kind == SeatKind::Built {
+        check_copies(limits, controller, &seat.deck)?;
+    }
+
+    let unplayable = catalog.unplayable(&seat.deck);
+    if !unplayable.is_empty() {
+        return Err(SetupError::Unplayable(controller, unplayable));
+    }
+
+    Ok(())
+}
+
+fn check_seat_size(
+    limits: DeckLimits,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
     let deck = &seat.deck;
     match seat.kind {
         SeatKind::Built => {
@@ -821,6 +841,7 @@ fn check_seat(
                     limits.character_count,
                 ));
             }
+
             if deck.cards.len() != limits.deck_size {
                 return Err(SetupError::DeckSize(
                     controller,
@@ -841,6 +862,15 @@ fn check_seat(
         SeatKind::Fixed => {}
     }
 
+    Ok(())
+}
+
+fn check_known_cards(
+    catalog: &CardCatalog,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
+    let deck = &seat.deck;
     let reserve = seat.reserve.iter().map(|card| &card.id);
     let unknown_character = deck
         .characters
@@ -852,28 +882,29 @@ fn check_seat(
         return Err(SetupError::UnknownCard(controller, *id));
     }
 
-    if seat.kind == SeatKind::Built {
-        let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
-        for id in &deck.cards {
-            *copies.entry(*id).or_default() += 1;
-        }
+    Ok(())
+}
 
-        if let Some((id, count)) = copies
-            .into_iter()
-            .find(|(_, count)| *count > limits.copy_limit)
-        {
-            return Err(SetupError::TooManyCopies(
-                controller,
-                id,
-                count,
-                limits.copy_limit,
-            ));
-        }
+fn check_copies(
+    limits: DeckLimits,
+    controller: Controller,
+    deck: &DeckList,
+) -> Result<(), SetupError> {
+    let mut copies: BTreeMap<CardId, usize> = BTreeMap::new();
+    for id in &deck.cards {
+        *copies.entry(*id).or_default() += 1;
     }
 
-    let unplayable = catalog.unplayable(deck);
-    if !unplayable.is_empty() {
-        return Err(SetupError::Unplayable(controller, unplayable));
+    if let Some((id, count)) = copies
+        .into_iter()
+        .find(|(_, count)| *count > limits.copy_limit)
+    {
+        return Err(SetupError::TooManyCopies(
+            controller,
+            id,
+            count,
+            limits.copy_limit,
+        ));
     }
 
     Ok(())

@@ -558,65 +558,80 @@ impl CardCatalog {
     fn fingerprint_at(&self, revision: u32) -> u64 {
         let mut out = Vec::new();
         put(&mut out, revision);
-        put_len(&mut out, self.characters.len());
+        self.write_characters(&mut out);
+        self.write_cards(&mut out);
+        self.write_skills(&mut out);
+        self.write_reactions(&mut out);
+        self.write_rules(&mut out);
+        self.write_decks(&mut out);
+        self.write_scripts(&mut out);
+        self.write_declared(&mut out);
+
+        xxhash_rust::xxh3::xxh3_64(&out)
+    }
+
+    fn write_characters(&self, out: &mut Vec<u8>) {
+        put_len(out, self.characters.len());
         for def in self.characters.values() {
-            put_all(&mut out, &[def.id.0, def.hp, def.max_energy]);
-            put(&mut out, def.element.map_or(0, Element::die_side));
-            put_ids(&mut out, def.skills.iter().map(|id| id.0));
-            put_len(&mut out, def.tags.len());
+            put_all(out, &[def.id.0, def.hp, def.max_energy]);
+            put(out, def.element.map_or(0, Element::die_side));
+            put_ids(out, def.skills.iter().map(|id| id.0));
+            put_len(out, def.tags.len());
             for tag in &def.tags {
-                put_bytes(&mut out, tag.0.as_bytes());
+                put_bytes(out, tag.0.as_bytes());
             }
 
-            put_tokens(&mut out, &def.starting_tokens);
-            put(&mut out, u32::from(def.remove_after_die));
+            put_tokens(out, &def.starting_tokens);
+            put(out, u32::from(def.remove_after_die));
         }
+    }
 
-        put_len(&mut out, self.cards.len());
+    fn write_cards(&self, out: &mut Vec<u8>) {
+        put_len(out, self.cards.len());
         for def in self.cards.values() {
-            put_all(&mut out, &[def.id.0, def.kind as u32]);
-            put_cost(&mut out, def.cost.as_ref());
-            put_ids(&mut out, def.skills.iter().map(|id| id.0));
-            put_len(&mut out, def.tags.len());
+            put_all(out, &[def.id.0, def.kind as u32]);
+            put_cost(out, def.cost.as_ref());
+            put_ids(out, def.skills.iter().map(|id| id.0));
+            put_len(out, def.tags.len());
             for tag in &def.tags {
-                put_bytes(&mut out, tag.0.as_bytes());
+                put_bytes(out, tag.0.as_bytes());
             }
 
-            put(&mut out, u32::from(def.targets_defeated));
-            put_tokens(&mut out, &def.abc_tokens);
+            put(out, u32::from(def.targets_defeated));
+            put_tokens(out, &def.abc_tokens);
         }
+    }
 
-        put_len(&mut out, self.skills.len());
+    fn write_skills(&self, out: &mut Vec<u8>) {
+        put_len(out, self.skills.len());
         for def in self.skills.values() {
-            put(&mut out, def.id.0);
-            put_cost(&mut out, def.cost.as_ref());
-            put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
-            put(&mut out, def.energy_recharge);
-            put(&mut out, u32::from(def.not_active));
-            put_bytes(&mut out, def.script.as_bytes());
+            put(out, def.id.0);
+            put_cost(out, def.cost.as_ref());
+            put(out, def.tag.map_or(0, |tag| tag as u32 + 1));
+            put(out, def.energy_recharge);
+            put(out, u32::from(def.not_active));
+            put_bytes(out, def.script.as_bytes());
         }
+    }
 
-        put_len(&mut out, self.reactions.pairs.len());
+    fn write_reactions(&self, out: &mut Vec<u8>) {
+        put_len(out, self.reactions.pairs.len());
         for ((first, second), reactions) in &self.reactions.pairs {
-            put_all(&mut out, &[first.die_side(), second.die_side()]);
-            put_len(&mut out, reactions.len());
+            put_all(out, &[first.die_side(), second.die_side()]);
+            put_len(out, reactions.len());
 
             for reaction in reactions {
-                put_all(&mut out, &[reaction.id, reaction.skill.0]);
+                put_all(out, &[reaction.id, reaction.skill.0]);
             }
         }
+    }
 
-        put_len(&mut out, self.rules.len());
+    fn write_rules(&self, out: &mut Vec<u8>) {
+        put_len(out, self.rules.len());
         for rule in self.rules.values() {
-            put_all(
-                &mut out,
-                &[rule.id.0, rule.draw_per_round, rule.round_limit],
-            );
-            put_all(
-                &mut out,
-                &[rule.first_hand, rule.second_hand, rule.hand_limit],
-            );
-            put_ids(&mut out, rule.reactions.iter().copied());
+            put_all(out, &[rule.id.0, rule.draw_per_round, rule.round_limit]);
+            put_all(out, &[rule.first_hand, rule.second_hand, rule.hand_limit]);
+            put_ids(out, rule.reactions.iter().copied());
             let timers = rule.timers.unwrap_or_default();
             for ms in [
                 timers.turn_ms,
@@ -627,35 +642,40 @@ impl CardCatalog {
                 out.extend_from_slice(&ms.to_le_bytes());
             }
         }
+    }
 
-        put_len(&mut out, self.decks.len());
+    fn write_decks(&self, out: &mut Vec<u8>) {
+        put_len(out, self.decks.len());
         for (id, deck) in &self.decks {
-            put(&mut out, id.0);
-            put_ids(&mut out, deck.characters.iter().map(|id| id.0));
-            put_ids(&mut out, deck.cards.iter().map(|id| id.0));
+            put(out, id.0);
+            put_ids(out, deck.characters.iter().map(|id| id.0));
+            put_ids(out, deck.cards.iter().map(|id| id.0));
         }
 
         let limits = self.limits;
-        put_len(&mut out, limits.deck_size);
-        put_len(&mut out, limits.character_count);
-        put_len(&mut out, limits.copy_limit);
-        put_len(&mut out, self.script_bytes.len());
-        for (name, script) in &self.script_bytes {
-            put_bytes(&mut out, name.as_bytes());
-            put_bytes(&mut out, script);
-        }
+        put_len(out, limits.deck_size);
+        put_len(out, limits.character_count);
+        put_len(out, limits.copy_limit);
+    }
 
-        put_len(&mut out, self.declared.len());
+    fn write_scripts(&self, out: &mut Vec<u8>) {
+        put_len(out, self.script_bytes.len());
+        for (name, script) in &self.script_bytes {
+            put_bytes(out, name.as_bytes());
+            put_bytes(out, script);
+        }
+    }
+
+    fn write_declared(&self, out: &mut Vec<u8>) {
+        put_len(out, self.declared.len());
         for (name, values) in &self.declared {
-            put_bytes(&mut out, name.as_bytes());
-            put_len(&mut out, values.0.len());
+            put_bytes(out, name.as_bytes());
+            put_len(out, values.0.len());
 
             for (key, value) in &values.0 {
-                put_all(&mut out, &[key.cast_unsigned(), value.cast_unsigned()]);
+                put_all(out, &[key.cast_unsigned(), value.cast_unsigned()]);
             }
         }
-
-        xxhash_rust::xxh3::xxh3_64(&out)
     }
 }
 
