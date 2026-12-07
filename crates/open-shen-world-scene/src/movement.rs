@@ -11,7 +11,7 @@ use open_shen_types::{EntityCategory, EntityId, Uid, Vec3};
 use tracing::{debug, trace, warn};
 
 use crate::aoi::{SightMode, move_room};
-use crate::config::WorldSceneConfig;
+use crate::config::{SpeedCheckConfig, WorldSceneConfig};
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
 use crate::entity::{EntityKind, Motion, Transform};
 use crate::events::{AvatarOutOfBounds, MonsterOutOfBounds, SpeedKick};
@@ -796,14 +796,7 @@ fn check_speed(
     let kept = world
         .get::<Transform>(avatar)
         .map_or(pos, |transform| transform.pos);
-    let mut samples = world
-        .get::<SpeedSamples>(ctx.player)
-        .copied()
-        .filter(|samples| samples.taken_in == Some(ctx.scene))
-        .unwrap_or(SpeedSamples {
-            taken_in: Some(ctx.scene),
-            ..SpeedSamples::default()
-        });
+    let mut samples = scene_samples(world, ctx);
 
     let move_type = match speed_step(state) {
         SpeedStep::Reset => {
@@ -849,6 +842,35 @@ fn check_speed(
     };
 
     // Step 4: Log, kick and reject an overspeed.
+    punish_overspeed(world, ctx, speed, (limit, move_type, state), config);
+
+    if rejected {
+        return Err(MoveRejection::TooFast);
+    }
+
+    Ok(())
+}
+
+/// The player's samples from this scene, or fresh ones.
+fn scene_samples(world: &World, ctx: &InvokeCtx) -> SpeedSamples {
+    world
+        .get::<SpeedSamples>(ctx.player)
+        .copied()
+        .filter(|samples| samples.taken_in == Some(ctx.scene))
+        .unwrap_or(SpeedSamples {
+            taken_in: Some(ctx.scene),
+            ..SpeedSamples::default()
+        })
+}
+
+/// Logs an overspeed with a thinning rate and kicks the player once when configured.
+fn punish_overspeed(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    speed: f32,
+    (limit, move_type, state): (f32, MoveType, MotionState),
+    config: SpeedCheckConfig,
+) {
     static OVER: AtomicU32 = AtomicU32::new(0);
     let count = OVER.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
@@ -862,12 +884,6 @@ fn check_speed(
         world.entity_mut(ctx.player).insert(SpeedKicked);
         emit(world, SpeedKick { uid: ctx.uid });
     }
-
-    if rejected {
-        return Err(MoveRejection::TooFast);
-    }
-
-    Ok(())
 }
 
 /// Half a second in a ground state makes the last valid position.
@@ -927,7 +943,6 @@ mod tests {
 
     use super::*;
     use crate::aoi::viewers_of;
-    use crate::config::SpeedCheckConfig;
     use crate::enter::Entering;
     use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds};
     use crate::invoke::CombatInvokeRoutes;
