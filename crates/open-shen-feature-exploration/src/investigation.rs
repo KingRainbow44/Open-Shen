@@ -945,6 +945,7 @@ mod tests {
             1,
         );
         harness.settle();
+
         assert!(records(&harness).chapters.contains_key(&CHAPTER_HOME));
     }
 

@@ -1764,6 +1764,7 @@ mod tests {
             ..OpenBlossomCircleCampGuideNotify::default()
         };
         harness.call(on_open_guide, notify);
+
         assert!(first_camp(&harness).guide_opened);
     }
 }

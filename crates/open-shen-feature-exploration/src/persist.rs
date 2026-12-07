@@ -1168,6 +1168,7 @@ mod tests {
             (CityId(2), CityRecord::default()),
         ]));
         let loaded = cities_from_bin(decode(cities_to_bin(&cities)));
+
         assert_eq!(loaded, cities);
     }
 
@@ -1184,6 +1185,7 @@ mod tests {
         };
         let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
         let loaded = offerings_from_bin(decode(offerings_to_bin(&offerings)));
+
         assert_eq!(loaded, offerings);
     }
 
@@ -1236,6 +1238,7 @@ mod tests {
             ),
         ]));
         let loaded = explore_from_bin(decode(explore_to_bin(&explore)));
+
         assert_eq!(loaded, explore);
     }
 
@@ -1273,6 +1276,7 @@ mod tests {
             daily_notify_read: true,
         };
         let loaded = investigation_from_bin(decode(investigation_to_bin(&records)));
+
         assert_eq!(loaded, records);
     }
 
@@ -1354,6 +1358,7 @@ mod tests {
     fn aranara_states_round_trip() {
         let record = AranaraCollections(BTreeMap::from([(1, BTreeMap::from([(1, 1), (15, 3)]))]));
         let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
+
         assert_eq!(loaded, record);
     }
 
@@ -1409,6 +1414,7 @@ mod tests {
     fn death_zones_round_trip() {
         let zones = DeathZones(BTreeMap::from([(330101, true), (330111, false)]));
         let loaded = death_zones_from_bin(decode(death_zones_to_bin(&zones)));
+
         assert_eq!(loaded, zones);
     }
 
@@ -1450,6 +1456,7 @@ mod tests {
     fn a_saved_var_this_build_does_not_know_is_written_back() {
         let saved = saved_vars(&[(2500, 40.0), (9999, 7.0)]);
         let loaded = regional_plays_from_bin(saved.clone()).unwrap();
+
         assert_eq!(regional_plays_to_bin(&loaded), saved);
     }
 

@@ -560,6 +560,7 @@ mod tests {
             difficulty_level: difficulty,
             ..HuntingV2SelectDifficultyReq::default()
         };
+
         harness.call(on_select_difficulty, req)
     }
 

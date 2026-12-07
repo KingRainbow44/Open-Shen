@@ -707,6 +707,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         assert!(!open(&mut harness.world, player, 7));
+
         assert!(open_types(&harness.world, player).is_empty());
     }
 

@@ -1344,6 +1344,7 @@ mod tests {
         let mut harness = opened();
         progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
         assert_eq!(progress(&mut harness, RS_FIRST_REGION, 3), 0);
+
         assert_eq!(play(&harness).searches[&RS_FIRST].progress, RS_TOTAL);
     }
 
@@ -1760,6 +1761,7 @@ mod tests {
         let mut harness = opened();
         harness.hold_water_sprite(None);
         tick(&mut harness);
+
         assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Detach)]);
     }
 

@@ -395,6 +395,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.unlock_city_area();
         let rsp = harness.levelup_city(0);
+
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
     }
 

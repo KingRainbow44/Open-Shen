@@ -863,6 +863,7 @@ mod tests {
     fn a_closed_city_refuses_its_level_reward() {
         let mut harness = Harness::new();
         let rsp = harness.take_level(1);
+
         assert_eq!(rsp.retcode, Retcode::CITY_REPUTATION_NOT_OPEN.0);
     }
 
@@ -1061,6 +1062,7 @@ mod tests {
                 )
             })
             .collect();
+
         assert_eq!(
             entries,
             [
@@ -1091,6 +1093,7 @@ mod tests {
                 )
             })
             .collect();
+
         assert_eq!(
             entries,
             [

@@ -361,6 +361,7 @@ mod tests {
         let mut harness = Harness::new();
         let player = harness.player;
         notify_all(&mut harness.world, player);
+
         assert_eq!(
             harness.sent_of::<PlayerFishingDataNotify>(),
             [notify(ItemId(0))]

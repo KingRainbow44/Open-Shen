@@ -290,6 +290,7 @@ mod tests {
         let mut harness = Harness::new();
         let guest = harness.add_guest(Uid(2));
         on_login(&mut harness.world, guest);
+
         assert!(harness.world.get::<DeathZones>(guest).is_none());
     }
 
