@@ -62,6 +62,7 @@ pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_t
     else {
         return false;
     };
+
     let now = world.resource::<WallClock>().now();
     let pack = world.resource::<GameData>().0.clone();
     let tables = &pack.activity().reunion;
@@ -83,7 +84,6 @@ mod tests {
     #[test]
     fn the_burst_rank_matches_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         let line = format!(
             "pub const RANK_REUNION: LoginRank = LoginRank({});",
             RANK_REUNION.0

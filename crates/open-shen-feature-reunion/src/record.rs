@@ -114,9 +114,11 @@ pub(crate) fn eligible(
     if absence.last_login == UnixMillis(0) || absence.level < schedule.activate_level {
         return false;
     }
+
     if absence.last_login > absence.now {
         return false;
     }
+
     if boundaries_crossed(absence.last_login, absence.now, daily) < rules.lost_days {
         return false;
     }
@@ -140,9 +142,11 @@ pub(crate) fn gifts_eligible(
     if absence.last_login == UnixMillis(0) || absence.level < rules.level {
         return false;
     }
+
     if absence.last_login > absence.now {
         return false;
     }
+
     if boundaries_crossed(absence.last_login, absence.now, daily) < rules.lost_days {
         return false;
     }
@@ -213,6 +217,7 @@ impl Active {
         if boundaries_crossed(self.sign_in.last, now, daily) == 0 {
             return false;
         }
+
         let next = self.sign_in.count + 1;
         if tables
             .sign_ins
@@ -224,6 +229,7 @@ impl Active {
 
         self.sign_in.last = now;
         self.sign_in.count = next;
+
         true
     }
 
@@ -232,7 +238,6 @@ impl Active {
         if boundaries_crossed(self.privilege.last_refresh, now, daily) == 0 {
             return;
         }
-
         self.privilege.cur_day_count = 0;
         self.privilege.last_refresh = now;
     }
@@ -246,6 +251,7 @@ impl Active {
             );
             return 0;
         };
+
         let total = row.total_num.saturating_sub(self.privilege.total_count);
         let today = row.daily_num.saturating_sub(self.privilege.cur_day_count);
 
@@ -287,9 +293,11 @@ impl Active {
         let Some(row) = tables.sign_ins.get((self.sign_in.config_id, day)) else {
             return Err(Retcode::FAIL);
         };
+
         if self.sign_in.count < day {
             return Err(Retcode::FAIL);
         }
+
         if self.sign_in.reward_days.contains(&day) {
             return Err(Retcode::REUNION_SIGN_IN_REWARDED);
         }
@@ -332,12 +340,15 @@ impl Active {
         if !mission.watchers.contains(&watcher_id) {
             return Err(Retcode::NOT_FOUND_CONFIG);
         }
+
         if mission.taken.contains(&watcher_id) {
             return Err(Retcode::REUNION_WATCHER_REWARDED);
         }
+
         if !mission.finished.contains(&watcher_id) {
             return Err(Retcode::REUNION_WATCHER_NOT_FINISH);
         }
+
         let row = tables
             .watchers
             .get(watcher_id)
@@ -364,6 +375,7 @@ impl Active {
         let Some(row) = tables.missions.get(self.mission.mission_id) else {
             return Err(Retcode::FAIL);
         };
+
         let slot = index as usize;
         let (Some(&need), Some(&reward)) = (
             row.target_score_list.get(slot),
@@ -371,9 +383,11 @@ impl Active {
         ) else {
             return Err(Retcode::FAIL);
         };
+
         if self.mission.score < need {
             return Err(Retcode::REUNION_MISSION_NOT_FINISH);
         }
+
         if self
             .mission
             .taken_rewards
@@ -393,6 +407,7 @@ impl Active {
         if taken.len() <= slot {
             taken.resize(slot + 1, false);
         }
+
         taken[slot] = true;
     }
 
@@ -406,6 +421,7 @@ impl Active {
         if !self.gifts {
             return Err(Retcode::REUNION_NOT_ACTIVATED);
         }
+
         let row = gift_task(tables, task_id)
             .filter(|row| row.progress > 0)
             .ok_or(Retcode::NOT_FOUND_CONFIG)?;
@@ -418,6 +434,7 @@ impl Active {
         if claimed >= row.max_count {
             return Err(Retcode::REUNION_WATCHER_REWARDED);
         }
+
         let reached = gift_completions(row, cur);
         if reached <= claimed {
             return Err(Retcode::REUNION_WATCHER_NOT_FINISH);
@@ -440,6 +457,7 @@ impl Active {
         if !self.gifts {
             return Err(Retcode::REUNION_NOT_ACTIVATED);
         }
+
         if ids.is_empty() {
             return Err(Retcode::FAIL);
         }
@@ -456,9 +474,11 @@ impl Active {
             if self.gift_claims.taken_rewards.contains(&id) || !seen.insert(id) {
                 return Err(Retcode::REUNION_MISSION_REWARDED);
             }
+
             if self.gift_claims.score < row.score {
                 return Err(Retcode::REUNION_MISSION_NOT_FINISH);
             }
+
             rewards.push(row.reward_id);
         }
 
@@ -491,6 +511,7 @@ impl Active {
         let Some(row) = tables.missions.get(mission.mission_id) else {
             return false;
         };
+
         let taken = |slot: usize| mission.taken_rewards.get(slot).copied().unwrap_or(false);
 
         row.target_score_list
@@ -514,6 +535,7 @@ impl Active {
 
         let id = event.watcher_id.id;
         let code = gift_finish_code(tables, id)?;
+
         self.v2_finished.insert(id).then_some(code)
     }
 
@@ -584,6 +606,7 @@ mod tests {
             day_index: day,
             reward_id: vec![RewardId(3_006_400 + day)],
         });
+
         let watcher = |id, score, unlock_day, disused| ReunionWatcherRow {
             id,
             watcher_group_id: 1003,
@@ -594,6 +617,7 @@ mod tests {
             is_disuse: disused,
             ..ReunionWatcherRow::default()
         };
+
         let privilege = ReunionPrivilegeRow {
             id: 1,
             privilege_type: vec![
@@ -609,6 +633,7 @@ mod tests {
             total_num: 21,
             daily_num: 3,
         };
+
         let mission = ReunionMissionRow {
             id: 3,
             watcher_group_id: 1003,
@@ -637,13 +662,13 @@ mod tests {
     fn started() -> Active {
         let mut active = Active::start(&schedule(), NOW, rules());
         active.mission.watchers = BTreeSet::from([52001, 52002]);
+
         active
     }
 
     #[test]
     fn a_player_away_long_enough_at_level_is_eligible() {
         let daily = DailyRules::default();
-
         assert!(eligible(
             &Reunion::default(),
             away(14),
@@ -689,6 +714,7 @@ mod tests {
             last_activate: days_before(NOW, days),
             ..Reunion::default()
         };
+
         let later = Reunion {
             last_activate: NOW.saturating_add(DAY),
             ..Reunion::default()
@@ -730,6 +756,7 @@ mod tests {
             last_gift_activate: days_before(NOW, days),
             ..Reunion::default()
         };
+
         let later = Reunion {
             last_gift_activate: NOW.saturating_add(DAY),
             ..Reunion::default()
@@ -747,6 +774,7 @@ mod tests {
             watcher_type: kind.to_owned(),
             ..ReunionV2WatcherRow::default()
         };
+
         let watchers = vec![
             watcher(53047, "REUNION_V2_WATCHER_TYPE_AREA"),
             watcher(53048, "REUNION_V2_WATCHER_TYPE_AREA"),
@@ -759,6 +787,7 @@ mod tests {
             area_ids: vec![15],
             ..ReunionV2ScheduleRow::default()
         };
+
         let area = ReunionV2PageRow { id: 15, watcher_list: vec![53047] };
 
         ReunionTables {
@@ -778,18 +807,21 @@ mod tests {
             progress,
             ..ReunionV2GiftWatcherRow::default()
         };
+
         let breakpoint = |id, group, score| ReunionV2GiftRewardRow {
             id,
             reward_group_id: group,
             score,
             reward_id: RewardId(3_100_000 + id),
         };
+
         let schedule = ReunionV2ScheduleRow {
             id: 1,
             gift_watcher_group_id: 1,
             gift_reward_group_id: 1,
             ..ReunionV2ScheduleRow::default()
         };
+
         let tasks = vec![
             task(53101, 1, 40, 14, 100),
             task(53103, 1, 30, 18, 1),
@@ -841,6 +873,7 @@ mod tests {
                 Err(Retcode::NOT_FOUND_CONFIG)
             );
         }
+
         assert_eq!(active.claim_gift_task(&tables, 53103, 3), Ok(()));
         assert_eq!(active.gift_claims.score, 650);
     }
@@ -870,6 +903,7 @@ mod tests {
             active.gift_rewards(&tables, &[1, 1]),
             Err(Retcode::REUNION_MISSION_REWARDED)
         );
+
         for foreign in [9, 7] {
             assert_eq!(
                 active.gift_rewards(&tables, &[foreign]),
@@ -933,6 +967,7 @@ mod tests {
             let report = active.v2_finish_report(&tables, NOW, &event);
             assert_eq!(report, None, "{event:?}");
         }
+
         assert_eq!(
             active.v2_finish_report(&tables, later, &finished(53047)),
             None
@@ -1044,6 +1079,7 @@ mod tests {
             active.watcher_claim(&tables, 52002, shut).err(),
             Some(Retcode::REUNION_WATCHER_REWARD_NOT_UNLOCKED)
         );
+
         let row = active.watcher_claim(&tables, 52001, open).unwrap().clone();
         active.take_watcher(&row);
         assert_eq!(active.mission.score, 10);
@@ -1144,7 +1180,6 @@ mod tests {
     fn day_zero_opens_at_the_activation_days_reset_and_day_three_three_resets_later() {
         let daily = DailyRules::default();
         let reset = last_boundary(NOW, daily);
-
         assert_eq!(open_day_start(NOW, 0, daily), reset);
         assert_eq!(open_day_start(NOW, 3, daily), reset.saturating_add(DAY * 3));
     }

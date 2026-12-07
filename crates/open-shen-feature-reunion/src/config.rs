@@ -65,6 +65,7 @@ pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionSchedul
     if rows.next().is_some() {
         return None;
     }
+
     Some(only)
 }
 
@@ -98,10 +99,12 @@ pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
         else {
             continue;
         };
+
         if (lower..upper).contains(&level) {
             return true;
         }
     }
+
     !any
 }
 
@@ -136,6 +139,7 @@ pub(crate) fn v2_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
         .v2_watchers
         .iter()
         .filter(|row| row.watcher_group_id == group);
+
     rows.map(|row| row.id).collect()
 }
 
@@ -150,6 +154,7 @@ pub(crate) fn gift_watcher_set(tables: &ReunionTables) -> BTreeSet<u32> {
         .v2_gift_watchers
         .iter()
         .filter(|row| row.watcher_group_id == group);
+
     rows.map(|row| row.id).collect()
 }
 
@@ -190,6 +195,7 @@ pub(crate) fn gift_finish_code(tables: &ReunionTables, id: u32) -> Option<u32> {
         .area_ids
         .iter()
         .filter_map(|area| tables.v2_areas.get(*area));
+
     areas
         .any(|area| area.watcher_list.contains(&id))
         .then_some(code)
@@ -224,6 +230,7 @@ mod tests {
             name: REUNION_PARAM.to_owned(),
             value: ["45", "14", "15", "", "", ""].map(str::to_owned).to_vec(),
         };
+
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
 
         let rules = Rules::from_consts(&values).unwrap();
@@ -257,7 +264,6 @@ mod tests {
             .unwrap(),
             ..ReunionTables::default()
         };
-
         assert_eq!(watcher_set(&tables, 1001, 30), BTreeSet::from([1]));
         assert_eq!(watcher_set(&tables, 1001, 55), BTreeSet::from([1, 2]));
     }
@@ -269,6 +275,7 @@ mod tests {
             schedules: Table::from_rows("schedules", vec![row(1005)]).unwrap(),
             ..ReunionTables::default()
         };
+
         let two = ReunionTables {
             schedules: Table::from_rows("schedules", vec![row(1005), row(1006)]).unwrap(),
             ..ReunionTables::default()
@@ -289,17 +296,20 @@ mod tests {
                 gift_watcher_group_id: *group,
                 ..ReunionV2ScheduleRow::default()
             });
+
         let watcher = |id, group| ReunionV2WatcherRow {
             id,
             watcher_group_id: group,
             ..ReunionV2WatcherRow::default()
         };
+
         let watchers = vec![watcher(1, 10001), watcher(2, 10002), watcher(3, 10002)];
         let gift = |id, group| ReunionV2GiftWatcherRow {
             id,
             watcher_group_id: group,
             ..ReunionV2GiftWatcherRow::default()
         };
+
         let gifts = vec![gift(11, 10001), gift(12, 10002), gift(13, 10002)];
 
         ReunionTables {
@@ -316,6 +326,7 @@ mod tests {
             name: GIFT_PARAM.to_owned(),
             value: ["30", "45", "60", "", "", ""].map(str::to_owned).to_vec(),
         };
+
         let values = ConstValues::from_rows("consts", vec![row]).unwrap();
 
         let rules = GiftRules::from_consts(&values).unwrap();
@@ -340,7 +351,6 @@ mod tests {
             max_count: 14,
             ..ReunionV2GiftWatcherRow::default()
         };
-
         assert_eq!(gift_target(&resin), 1400);
     }
 
@@ -363,6 +373,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -381,6 +392,7 @@ mod tests {
             let codes = held.iter().filter_map(|id| gift_finish_code(tables, *id));
             codes.filter(|&counted| counted == code).count()
         };
+
         let finish_tasks = tasks
             .iter()
             .filter_map(|id| tables.v2_gift_watchers.get(*id))
@@ -401,6 +413,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -429,12 +442,14 @@ mod tests {
             area_ids: vec![16],
             ..ReunionV2ScheduleRow::default()
         };
+
         let watcher = |id, kind: &str| ReunionV2WatcherRow {
             id,
             watcher_group_id: 10002,
             watcher_type: kind.to_owned(),
             ..ReunionV2WatcherRow::default()
         };
+
         let watchers = vec![
             watcher(4, "REUNION_V2_WATCHER_TYPE_AREA"),
             watcher(5, "REUNION_V2_WATCHER_TYPE_AREA"),
@@ -483,6 +498,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
 
@@ -501,6 +517,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let tables = &pack.activity().reunion;
@@ -511,8 +528,10 @@ mod tests {
         let reachable = |level| {
             let watchers = watcher_set(tables, mission.watcher_group_id, level);
             let rows = watchers.iter().filter_map(|id| tables.watchers.get(*id));
+
             rows.map(|row| row.score).sum::<u32>()
         };
+
         let best = (1..=MAX_LEVEL).map(reachable).max().unwrap_or(0);
 
         assert!(best >= last, "mission {}: {best} of {last}", mission.id);
