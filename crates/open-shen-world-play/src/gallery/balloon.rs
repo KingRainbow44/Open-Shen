@@ -69,6 +69,7 @@ impl BalloonParam {
     }
 }
 
+/// One player's score and combo in the balloon gallery.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BalloonPlayer {
     pub score: u32,

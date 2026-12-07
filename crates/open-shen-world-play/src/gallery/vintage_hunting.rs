@@ -48,6 +48,7 @@ pub struct SecondStage {
     pub total_num: u32,
 }
 
+/// The boss stage: how often its weak point was hit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ThirdStage {
     pub boss_weak_times: u32,

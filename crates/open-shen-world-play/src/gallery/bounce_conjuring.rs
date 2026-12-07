@@ -27,6 +27,7 @@ pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
+/// One player's score and destroyed machine count.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BounceConjuringPlayer {
     pub score: u32,
@@ -77,6 +78,7 @@ fn count(update: &ScoreUpdate, key: &str) -> u32 {
 pub struct BounceConjuring(pub BTreeMap<Uid, BounceConjuringPlayer>);
 
 impl BounceConjuring {
+    /// Sum of every player's score.
     pub fn total_score(&self) -> u32 {
         self.0.values().map(|player| player.score).sum()
     }

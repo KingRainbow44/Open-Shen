@@ -492,6 +492,7 @@ pub fn sub_progress(
     Ok(())
 }
 
+/// Fails the running battle of `play_id`.
 pub fn fail(world: &mut World, scene: Entity, play_id: u32) -> Result<(), PlayError> {
     let running = battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
     if !running {

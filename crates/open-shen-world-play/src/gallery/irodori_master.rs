@@ -33,6 +33,7 @@ pub struct IrodoriMaster {
     finish_time_s: u32,
 }
 
+/// Why the master gallery settled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MasterSettleReason {
     Finish = 1,
@@ -63,6 +64,7 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
+/// Stores the level, difficulty and cutscene-viewed flag on the gallery.
 pub fn init_detail(
     world: &mut World,
     gallery: Entity,

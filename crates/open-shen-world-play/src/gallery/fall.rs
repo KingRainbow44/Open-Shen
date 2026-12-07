@@ -57,6 +57,7 @@ impl FallParam {
     }
 }
 
+/// One player's score and catch counts per gadget.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FallPlayer {
     pub score: u32,
