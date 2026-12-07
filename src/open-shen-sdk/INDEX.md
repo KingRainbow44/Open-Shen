@@ -106,8 +106,8 @@ and the registration page.
   and `{{links}}` placeholders.
 - `static/login_platform.html`: The client's register link target; a `#...register` hash moves on
   to `/account/register`, anything else says only registration is offered.
-- `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
-  placeholders; Turnstile's widget is its only script.
+- `static/register.html`: The registration form in the site's dark theme over its hero scene, with
+  `{{message}}` and `{{turnstile_site_key}}` placeholders; Turnstile's widget is its only script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.

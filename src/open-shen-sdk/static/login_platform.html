@@ -8,10 +8,34 @@
 if (location.hash.indexOf("register") !== -1) location.replace("/account/register");
 </script>
 <style>
-body { font-family: sans-serif; max-width: 24rem; margin: 3rem auto; padding: 0 1rem; }
+:root {
+  color-scheme: dark;
+  --canvas: #102a3d; --surface: rgba(23, 56, 79, 0.94); --sunk: #0c2233; --text: #eaf2f1;
+  --text-muted: #a9bdc6; --border: #1f4a66; --border-strong: #6a8da3; --focus: #8fc4e4;
+  --accent: #e5a823; --accent-hover: #f2bc45; --on-accent: #0f2230;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: #0a1c2c; }
+body {
+  margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  padding: 2rem 1rem; color: var(--text); font: 400 1rem/1.65 Inter, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.scene { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: #0a1c2c; }
+.scene svg { display: block; width: 100%; height: 100%; }
+main {
+  width: 100%; max-width: 24rem; padding: 2rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.4);
+}
+h1 { margin: 0 0 1rem; font: 600 1.75rem/1.15 Rubik, Inter, "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+p { margin: 0; }
+.scene { background: linear-gradient(#0a1c2c, #143449 45%, #2c5a72 78%); }
 </style>
 </head>
 <body>
+<div class="scene" aria-hidden="true"></div>
+<main>
 <p>This server only offers account registration here. Close this window to return to the game.</p>
+</main>
 </body>
 </html>
