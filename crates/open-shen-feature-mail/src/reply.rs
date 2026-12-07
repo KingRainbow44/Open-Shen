@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::intent::MailAttachment;
+use open_shen_proto::Command;
 use open_shen_proto::game::{
     ClientNewMailNotify, DelMailRsp, EquipParam, GetAllMailResultNotify, GetAllMailRsp,
     GetMailItemRsp, MailChangeNotify, MailData,
@@ -12,7 +13,6 @@ use tracing::debug;
 use crate::cache::{CacheState, CachedMail, Collected, MailboxCache, Waiting, pages};
 use crate::intent::{FetchMailbox, MailOp};
 
-/// Official pages by multiserver's `max_batch_mail_count` and a byte budget; this stands in.
 const PAGE_SIZE: usize = 100;
 
 /// Multi's answer to an update: the ids it changed or deleted, and the changed mails as stored.
@@ -34,7 +34,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     fetch(world, player);
 }
 
-/// Replaces the cache, sends what it added or dropped (global mail sends and revokes), answers.
+/// Replaces the cache, sends what it added or dropped, and answers the waiting requests.
+///
+/// Global mail sends and revokes arrive as added or dropped mails.
 pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
@@ -49,6 +51,7 @@ pub fn on_mailbox_fetched(
             cache.fetch_gen
         );
     }
+
     let waiting = std::mem::take(&mut cache.waiting);
     let (ready, (added, dropped)) = match result {
         Ok(mails) => {
@@ -76,7 +79,8 @@ pub fn on_mailbox_fetched(
     for request in waiting {
         answer(world, player, request, ready);
     }
-    // Official sends none at zero or on a revoke; the 7.2 red dot clears only on a zero badge.
+
+    // A zero badge goes out only when the count changed: the 7.2 red dot clears on it.
     let badge = badge(world, player);
     let counts = (badge.not_got_attachment_num, badge.not_read_num);
     if ready && (counts != (0, 0) || counts != before) {
@@ -118,10 +122,13 @@ pub fn on_mails_updated(
             ..MailChangeNotify::default()
         }
     };
+
     refetch_if_loading(world, player);
+
     if !updated.ids.is_empty() {
         send_to(world, player, change);
     }
+
     if counts(world, player) != before {
         let badge = badge(world, player);
         send_to(world, player, badge);
@@ -145,6 +152,7 @@ pub fn on_mails_claimed(
     for id in ids {
         cache.claiming.remove(id);
     }
+
     // Multi answers an empty claim when another claim or an expiry got there first.
     let claimed = match result {
         Ok(claimed) if !claimed.mails.is_empty() => claimed,
@@ -155,10 +163,12 @@ pub fn on_mails_claimed(
     let mail_id_list = claimed.mails.iter().map(|mail| mail.data.mail_id).collect();
     cache.merge(claimed.mails.iter().cloned());
     refetch_if_loading(world, player);
+
     let change = MailChangeNotify {
         mail_list: client_mails(claimed.mails),
         ..MailChangeNotify::default()
     };
+
     send_to(world, player, change);
     let badge = badge(world, player);
     send_to(world, player, badge);
@@ -168,6 +178,7 @@ pub fn on_mails_claimed(
         item_list: claimed.items.iter().map(equip_param).collect(),
         ..GetMailItemRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
@@ -183,6 +194,7 @@ pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<CachedMail>, dr
         del_mail_id_list: dropped,
         ..MailChangeNotify::default()
     };
+
     send_to(world, player, change);
     let badge = badge(world, player);
     send_to(world, player, badge);
@@ -203,6 +215,7 @@ pub fn refetch(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let mut cache = cache_mut(world, player);
     cache.state = CacheState::Loading;
     cache.fetch_gen = cache.fetch_gen.wrapping_add(1);
@@ -232,6 +245,7 @@ pub(crate) fn answer(world: &mut World, player: Entity, request: Waiting, ready:
     } else {
         Retcode::SVR_ERROR
     };
+
     match request {
         Waiting::AllMailReq(ctx, collected) => {
             let mail_list = if ready {
@@ -239,12 +253,14 @@ pub(crate) fn answer(world: &mut World, player: Entity, request: Waiting, ready:
             } else {
                 Vec::new()
             };
+
             let rsp = GetAllMailRsp {
                 mail_list,
                 is_collected: collected.flag(),
                 retcode: retcode.0,
                 ..GetAllMailRsp::default()
             };
+
             world.resource_mut::<Outbox>().respond(&ctx, rsp);
         }
         Waiting::AllMailNotify(collected) => {
@@ -253,6 +269,7 @@ pub(crate) fn answer(world: &mut World, player: Entity, request: Waiting, ready:
             } else {
                 Vec::new()
             };
+
             let mut cache = cache_mut(world, player);
             let transaction = cache.next_transaction.to_string();
             cache.next_transaction = cache.next_transaction.wrapping_add(1);
@@ -270,6 +287,7 @@ pub(crate) fn answer(world: &mut World, player: Entity, request: Waiting, ready:
                     ..GetAllMailResultNotify::default()
                 })
                 .collect();
+
             for notify in notifies {
                 send_to(world, player, notify);
             }
@@ -295,6 +313,7 @@ fn listed(world: &World, player: Entity, collected: Collected) -> Vec<MailData> 
     let Some(cache) = world.get::<MailboxCache>(player) else {
         return Vec::new();
     };
+
     cache.list(collected, now).into_iter().cloned().collect()
 }
 
@@ -322,7 +341,7 @@ pub(crate) fn refuse(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-fn send_to<M: open_shen_proto::Command>(world: &mut World, player: Entity, message: M) {
+fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };

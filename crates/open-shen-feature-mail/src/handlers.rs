@@ -64,10 +64,12 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     let Some(cache) = world.entity_mut(ctx.player).take::<MailboxCache>() else {
         return refuse(world, ctx, Retcode::MAIL_ITEM_NOT_GET);
     };
+
     let mut fits = |items: &[ItemCount], limit: ItemLimitType| {
         let reason = ActionReason::limited(ActionReasonType::MAIL_ATTACHMENT, limit);
         check_grant(world, ctx.player, items, reason).map_err(|code| Retcode(code.0))
     };
+
     let checked = check_claim(&cache, &req.mail_id_list, now, &mut fits);
     world.entity_mut(ctx.player).insert(cache);
 
@@ -75,6 +77,7 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
         Ok(ids) => ids,
         Err(retcode) => return refuse(world, ctx, retcode),
     };
+
     cache_mut(world, ctx.player)
         .claiming
         .extend(ids.iter().copied());
@@ -82,10 +85,10 @@ pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMail
     request(world, claim);
 }
 
-/// Item id to count, as official's `map<item_id, count>`.
+/// Item id to its summed count.
 type Counts = BTreeMap<ItemId, u32>;
 
-/// Ids that may be claimed now, or the first refusal of official `takeMailAttachment`'s checks.
+/// Ids that may be claimed now, or the retcode of the first refused check.
 pub(crate) fn check_claim(
     cache: &MailboxCache,
     ids: &[u32],
@@ -104,9 +107,11 @@ pub(crate) fn check_claim(
         let Some(mail) = cache.get(*id) else {
             continue;
         };
+
         if !has_unclaimed_items(mail) || cache.claiming.contains(id) {
             continue;
         }
+
         if is_expired(mail, now) {
             expired += 1;
             continue;
@@ -125,16 +130,18 @@ pub(crate) fn check_claim(
     }
 
     add_in_flight(cache, &mut by_limit, &mut total);
-    // Official `checkTakeAttachment` refuses the whole claim rather than mail the spill.
+
+    // A claim over the cap is refused whole, never partly mailed.
     for (limit, counts) in &by_limit {
         fits(&lines(counts), *limit)?;
     }
+
     fits(&lines(&total), ItemLimitType::UNLIMITED)?;
 
     Ok(kept)
 }
 
-/// Official checks and grants in one step; here a claim in flight is counted as granted.
+/// Counts every claim still in flight as already granted.
 fn add_in_flight(
     cache: &MailboxCache,
     by_limit: &mut BTreeMap<ItemLimitType, Counts>,
@@ -172,6 +179,7 @@ fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
     if cache.state == CacheState::Ready {
         return answer(world, player, request, true);
     }
+
     if cache.waiting.len() >= MAX_WAITING {
         return answer(world, player, request, false);
     }
@@ -180,7 +188,7 @@ fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
     fetch(world, player);
 }
 
-/// Ids the cache lacks are dropped, as official drops ids it has no mail for.
+/// Updates the mails the cache holds; ids it lacks are dropped.
 fn update_known(world: &mut World, ctx: &HandlerCtx, op: MailOp, ids: &[u32]) {
     let cache = cache_mut(world, ctx.player);
     let known: Vec<u32> = ids
@@ -216,7 +224,7 @@ mod tests {
         sent.iter().map(|outbound| outbound.packet.kind()).collect()
     }
 
-    fn unread_with_items(id: u32) -> open_shen_proto::game::MailData {
+    fn unread_with_items(id: u32) -> MailData {
         with_items(mail(id), &[(ORE.0, 2)])
     }
 

@@ -89,6 +89,7 @@ pub fn overflow_mails(settings: &MailSettings, overflow: &SendOverflowMail) -> V
             (template, None)
         }
     };
+
     let mail = |items| OutgoingMail {
         content: content.clone(),
         items,
