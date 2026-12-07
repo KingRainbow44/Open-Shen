@@ -77,6 +77,7 @@ mod tests {
     #[test]
     fn close_reason_codes_match_the_official_numbers() {
         use CloseReason::*;
+
         let expected = [
             (Timeout, 0),
             (ClientClose, 1),

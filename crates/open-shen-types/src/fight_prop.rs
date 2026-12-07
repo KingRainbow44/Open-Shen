@@ -172,9 +172,11 @@ mod tests {
             serde_json::to_string(&FightProp::Unknown).unwrap(),
             r#""UNKNOWN""#
         );
+
         let parsed: Vec<WeaponType> =
             serde_json::from_str(r#"["WEAPON_POLE", "WEAPON_SOMETHING_NEW"]"#).unwrap();
         assert_eq!(parsed, [WeaponType::Pole, WeaponType::Unknown]);
+
         assert!(serde_json::from_str::<FightProp>("1").is_err());
     }
 

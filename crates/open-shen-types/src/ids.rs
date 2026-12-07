@@ -187,6 +187,7 @@ impl AbilityHash {
             hash = hash.wrapping_mul(131).wrapping_add(bytes[i] as u32);
             i += 1;
         }
+
         Self(hash)
     }
 }
@@ -231,6 +232,7 @@ mod tests {
 
         assert_eq!(serde_json::to_string(&Uid(10001)).unwrap(), "10001");
         assert_eq!(serde_json::from_str::<Uid>("10001").unwrap(), Uid(10001));
+
         let guid = Guid::new(Uid(1), 2);
         assert_eq!(serde_json::to_string(&guid).unwrap(), "4294967298");
         assert_eq!(

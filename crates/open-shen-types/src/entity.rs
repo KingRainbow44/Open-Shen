@@ -63,9 +63,11 @@ impl EntityId {
         if index == 0 {
             return Err(EntityIdError::ZeroIndex);
         }
+
         if index > Self::MAX_INDEX {
             return Err(EntityIdError::IndexTooLarge(index));
         }
+
         Ok(Self(
             (category.code() as u32) << Self::NEUTRAL_SHIFT | index,
         ))
@@ -102,10 +104,12 @@ impl EntityId {
         if shift >= u32::BITS || self.index() as u64 >= 1 << shift {
             return None;
         }
+
         let wire = (self.category_code() as u64) << shift | self.index() as u64;
         if wire > u32::MAX as u64 {
             return None;
         }
+
         Some(wire as u32)
     }
 
@@ -117,12 +121,14 @@ impl EntityId {
         if shift >= u32::BITS {
             return None;
         }
+
         let wire = wire as u64;
         let category = wire >> shift;
         let index = wire & ((1 << shift) - 1);
         if category > 31 || index > Self::MAX_INDEX as u64 {
             return None;
         }
+
         Some(Self(
             (category as u32) << Self::NEUTRAL_SHIFT | index as u32,
         ))
@@ -218,6 +224,7 @@ mod tests {
     #[test]
     fn category_codes_match_prot_entity_type() {
         use EntityCategory::*;
+
         let expected = [
             (Avatar, 1),
             (Monster, 2),
@@ -237,6 +244,7 @@ mod tests {
             assert_eq!(category.code(), code);
             assert_eq!(EntityCategory::from_code(code), Some(category));
         }
+
         assert_eq!(EntityCategory::from_code(0), None);
         assert_eq!(EntityCategory::from_code(14), None);
     }
@@ -255,6 +263,7 @@ mod tests {
             avatar((1 << 21) - 1).to_wire(21),
             Some(1 << 21 | ((1 << 21) - 1))
         );
+
         let eye_point = EntityId::new(EntityCategory::EyePoint, 1).unwrap();
         assert_eq!(eye_point.to_wire(29), None);
         assert_eq!(EntityId::from_raw(1).to_wire(32), None);
