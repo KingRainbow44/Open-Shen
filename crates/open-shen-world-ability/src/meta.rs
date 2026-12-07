@@ -355,7 +355,9 @@ fn modifier_mut<'w>(
         .get_mut(modifier_key(head))
 }
 
-/// Stored on the entry entity, parent on `target_id`.
+/// Adds, changes or removes a modifier on the entry entity.
+///
+/// The parent ability is held by the entity on `target_id`.
 fn modifier_change(
     world: &mut World,
     sender: &InvokeCtx,

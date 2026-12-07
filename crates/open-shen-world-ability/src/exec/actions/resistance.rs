@@ -102,7 +102,7 @@ pub(crate) fn attach_resistance(
     targets.0.push((context, target));
 }
 
-/// Run when a modifier or ability leaves its holder.
+/// Removes the resistances a modifier or ability gave `holder`, when it leaves.
 pub(crate) fn detach_resistances(world: &mut World, holder: Entity, context: ResistanceContext) {
     let Some(mut targets) = world.get_mut::<ResistanceTargets>(holder) else {
         return;

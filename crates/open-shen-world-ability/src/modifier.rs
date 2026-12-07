@@ -212,7 +212,7 @@ pub fn remove_modifier(
     Some(removed)
 }
 
-/// Tick schedule: under `expire_modifiers`, removes each modifier past its duration and grace.
+/// Removes each modifier past its duration and grace, when `expire_modifiers` is on.
 pub(crate) fn tick_modifiers(world: &mut World, held: &mut QueryState<(Entity, &Modifiers)>) {
     if !world.resource::<AbilitySwitches>().expire_modifiers {
         return;

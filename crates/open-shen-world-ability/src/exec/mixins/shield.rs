@@ -34,7 +34,9 @@ pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// Held only, for `ByHasShield`; its hits go to the team's main shield.
+/// The global sub shield mixin, held only for `ByHasShield`.
+///
+/// Its hits go to the team's main shield.
 pub(super) const GLOBAL_SUB: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(held),

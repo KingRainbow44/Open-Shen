@@ -51,7 +51,7 @@ pub(crate) type AreaFilter = (
     Or<(Changed<CurrentArea>, (With<HeldArea>, Without<CurrentArea>))>,
 );
 
-/// React schedule: swaps the groups of the level 1 area a player left for the one it entered.
+/// Swaps the groups of the level 1 area a player left for the one it entered.
 pub(crate) fn sync_area_groups(world: &mut World, players: &mut QueryState<AreaQuery, AreaFilter>) {
     let moved: Vec<(Entity, Option<AreaKey>)> = players
         .iter(world)

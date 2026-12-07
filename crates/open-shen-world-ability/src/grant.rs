@@ -186,7 +186,7 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
     changed || !added.is_empty()
 }
 
-/// React schedule: rebuilds an avatar's embryos on a new avatar or a grant change.
+/// Rebuilds an avatar's embryos on a new avatar or a grant change.
 pub(crate) fn sync_granted_abilities(
     world: &mut World,
     avatars: &mut QueryState<GrantQuery, GrantFilter>,

@@ -37,7 +37,9 @@ pub(crate) type ZoneFilter = (
     )>,
 );
 
-/// React schedule, before the area sync: holds the zone names a moved player now stands in.
+/// Holds the zone names a moved player now stands in.
+///
+/// Runs before the area sync.
 pub(crate) fn sync_zone_abilities(
     world: &mut World,
     players: &mut QueryState<ZoneQuery, ZoneFilter>,
@@ -70,7 +72,9 @@ pub(crate) fn sync_zone_abilities(
     }
 }
 
-/// React schedule, after the area sync: one rebuild sees both, so a hand-off keeps its instance.
+/// Rebuilds the zone abilities of players whose zones or areas moved.
+///
+/// Runs after the area sync, so one rebuild sees both and a hand-off keeps its instance.
 pub(crate) fn refresh_zone_abilities(
     world: &mut World,
     players: &mut QueryState<Entity, With<ZonesMoved>>,

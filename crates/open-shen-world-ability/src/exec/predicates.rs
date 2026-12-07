@@ -322,6 +322,8 @@ fn by_has_ability_state(world: &World, ctx: &PredicateCtx, predicate: &ConfigPre
         .is_some_and(|states| states.has(*state))
 }
 
+/// Whether the target holds a modifier of the predicate's element.
+///
 /// Reads only the durability-zero flag.
 fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::Element(element)) = (ctx.target, &predicate.params) else {

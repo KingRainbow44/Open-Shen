@@ -112,7 +112,9 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
     info
 }
 
-/// Only the owner hears it; a team entity has no viewers.
+/// Sends the entity's ability control block to its owner.
+///
+/// A team entity has no viewers, so only the owner hears it.
 pub fn send_ability_change(world: &mut World, entity: Entity) {
     let Some(owner) = owner_uid(world, entity) else {
         return;

@@ -17,7 +17,9 @@ pub struct UseItemFromAbility {
 
 impl Intent for UseItemFromAbility {}
 
-/// Only an avatar using it on itself; a refusal only logs.
+/// Uses an item on the avatar itself.
+///
+/// Any other target is ignored, and a refused use only logs.
 pub(super) fn use_item(
     world: &mut World,
     ctx: &ExecCtx,
