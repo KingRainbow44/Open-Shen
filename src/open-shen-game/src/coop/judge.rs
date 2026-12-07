@@ -20,7 +20,9 @@ use super::apply::{Applying, times};
 use super::availability::QuestBlockUnlocked;
 use crate::multi::mp::{blacklist, scenes_enterable};
 
+/// The open state that gates multiplayer.
 pub(crate) const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
+/// Players a world holds, the host included.
 pub(crate) const MAX_WORLD_PLAYERS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
