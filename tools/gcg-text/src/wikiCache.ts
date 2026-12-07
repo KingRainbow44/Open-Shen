@@ -44,7 +44,6 @@ interface CategoryReply {
 
 const API = "https://genshin-impact.fandom.com/api.php";
 const USER_AGENT = "gcg-text/1.0";
-const MS_PER_SECOND = 1000;
 const REQUEST_GAP_MS = 1000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const SERVER_ERROR = 500;
@@ -86,7 +85,7 @@ export async function page(
         prop: "wikitext|categories",
         redirects: "1"
     })) as ParseReply;
-    const fetched = Math.floor(Date.now() / MS_PER_SECOND);
+    const fetched = Math.floor(Date.now() / 1000);
     if (reply.error?.code === "missingtitle") {
         const error = reply.error.info;
         await writeCached(path, { title, missing: true, error, fetched });
@@ -191,7 +190,7 @@ async function spacedFetch(rate: FileHandle, url: string): Promise<Response> {
     const stamp = Buffer.alloc(STAMP_BYTES);
     const { bytesRead } = await rate.read(stamp, 0, stamp.length, 0);
     const last = Number(stamp.toString("utf8", 0, bytesRead));
-    const wait = last * MS_PER_SECOND + REQUEST_GAP_MS - Date.now();
+    const wait = last * 1000 + REQUEST_GAP_MS - Date.now();
     if (wait > 0) {
         await Bun.sleep(wait);
     }
@@ -203,7 +202,7 @@ async function spacedFetch(rate: FileHandle, url: string): Promise<Response> {
         });
     } finally {
         await rate.truncate(0);
-        await rate.write(String(Date.now() / MS_PER_SECOND), 0);
+        await rate.write(String(Date.now() / 1000), 0);
     }
 }
 
