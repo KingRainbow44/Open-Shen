@@ -67,6 +67,7 @@ pub fn check_hotfix(config: &[HotfixConfig]) -> Result<(), String> {
             return Err(format!("`{}` is listed twice", entry.version));
         }
     }
+
     Ok(())
 }
 
@@ -87,11 +88,13 @@ mod tests {
             data_url: "https://cdn.example.org/data".into(),
             ..HotfixConfig::default()
         };
+
         let other = HotfixConfig {
             version: "OSRELWin7.1.0".into(),
             client_data_version: 7,
             ..HotfixConfig::default()
         };
+
         let hotfix = hotfix_for("OSRELWin7.2.0", &[other.clone(), entry]).unwrap();
         assert_eq!(hotfix.data_url, "https://cdn.example.org/data");
         assert_eq!(hotfix.client_data_version, 0);

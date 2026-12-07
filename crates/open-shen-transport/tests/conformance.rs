@@ -1,4 +1,4 @@
-//! Delivery rules S1 to S11, run against every backend.
+//! Delivery rules, run against every backend.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -19,7 +19,7 @@ const OTHER: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.other");
 const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
 const UNSERVED: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.unserved");
 
-/// S8's per-subscription buffer.
+/// The per-subscription buffer.
 const CAPACITY: usize = 4;
 /// How long a subscription must stay silent to count as having nothing more.
 const QUIET: Duration = Duration::from_millis(50);
@@ -62,6 +62,7 @@ impl Harness {
         );
         let config: BrokerConfig = toml::from_str(&backend).unwrap();
         let handle = Mutex::new(Some(Self::serve(&config).await));
+
         Self::Hub { config, path, handle }
     }
 
@@ -72,6 +73,7 @@ impl Harness {
             eprintln!("skipped: {NATS_URL} is not set");
             return None;
         };
+
         let text =
             format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]");
         let config = toml::from_str(&text).unwrap();
@@ -81,6 +83,7 @@ impl Harness {
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
         let region = Region::new(&region).unwrap();
+
         Some(Self::Nats { config, region })
     }
 
@@ -96,6 +99,7 @@ impl Harness {
         let Self::Hub { config, handle, .. } = self else {
             unreachable!("only the hub reconnects");
         };
+
         let old = handle.lock().unwrap().take().unwrap();
         old.stop().await;
         let new = Self::serve(config).await;
@@ -123,6 +127,7 @@ impl Harness {
             Self::Nats { region, .. } => region.clone(),
             _ => Region::new("dev").unwrap(),
         };
+
         let identity = Identity::new(Scope::Region(region), ServiceKind::Game, id).unwrap();
         match self {
             Self::InProcess(bus) => {
@@ -157,6 +162,7 @@ async fn publish(broker: &Broker, topic: &Topic<Envelope>, uid: u32) {
 async fn subscribe(broker: &Broker, delivery: Delivery) -> Subscription<Envelope> {
     let subscription = broker.subscribe(&broker.topic(&NEWS), delivery).await;
     settle(broker).await;
+
     subscription.unwrap()
 }
 
@@ -180,6 +186,7 @@ async fn drain_uids(subscription: &mut Subscription<Envelope>) -> Vec<u32> {
     while let Ok(Some(incoming)) = tokio::time::timeout(QUIET, subscription.next()).await {
         uids.push(incoming.message.uid);
     }
+
     uids
 }
 

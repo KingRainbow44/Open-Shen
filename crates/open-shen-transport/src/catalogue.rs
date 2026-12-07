@@ -450,6 +450,7 @@ mod tests {
         subjects.extend(multi_subjects(&dev));
         subjects.extend(node_subjects(&dev));
         subjects.extend(sdk_subjects());
+
         subjects
     }
 
@@ -579,6 +580,7 @@ mod tests {
     fn sdk_subjects() -> Vec<Subject> {
         use sdk::*;
         let dev = Scope::Region(Region::new("dev").unwrap());
+
         vec![
             TOKEN_VERIFY.to(&dev).unwrap().subject,
             ACCOUNT_GET.to(&dev).unwrap().subject,

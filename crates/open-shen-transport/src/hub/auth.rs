@@ -26,6 +26,7 @@ impl HubSecret {
         if bytes.len() < MIN_SECRET_LEN {
             return Err(HubError::WeakSecret(bytes.len()));
         }
+
         Ok(Self(bytes.into()))
     }
 }
@@ -68,6 +69,7 @@ fn mac(secret: &HubSecret, message: &[&[u8]]) -> Hmac<Sha256> {
     for part in message {
         mac.update(part);
     }
+
     mac
 }
 
@@ -144,6 +146,7 @@ mod tests {
             assert_eq!(&*loaded.0, plain);
             assert_eq!(client_proof(&loaded, &HUB_NONCE, &CLIENT_NONCE), proof);
         }
+
         let mut short = vec![b'a'; 31];
         short.push(b'\n');
         assert!(matches!(

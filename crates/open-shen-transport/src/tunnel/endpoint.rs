@@ -98,6 +98,7 @@ fn host_endpoint(text: &str) -> Option<TunnelEndpoint> {
     if !host.split('.').all(label_ok) || last.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     Some(TunnelEndpoint::TcpHost { host: host.to_owned(), port })
 }
 
@@ -180,6 +181,7 @@ async fn tls_dial(tcp: TcpStream, pin: [u8; 32]) -> Result<Box<dyn Stream>, Tunn
     let name = ServerName::try_from(CERT_NAME).expect("CERT_NAME is a DNS name");
     let connector = TlsConnector::from(tls::client_config(pin));
     let stream = connector.connect(name, tcp).await.map_err(tls_error)?;
+
     Ok(Box::new(stream))
 }
 
@@ -227,15 +229,19 @@ impl UnixSocket {
                 }
                 Err(_) => {}
             }
+
             if !std::fs::symlink_metadata(path)?.file_type().is_socket() {
                 return Err(io::ErrorKind::AlreadyExists.into());
             }
+
             debug!("removing the stale tunnel socket {}", path.display());
             std::fs::remove_file(path)?;
         }
+
         let listener = UnixListener::bind(path)?;
         let socket = Self { listener, path: path.to_owned() };
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(SOCKET_MODE))?;
+
         Ok(socket)
     }
 }
@@ -318,10 +324,12 @@ mod tests {
             let endpoint: TunnelEndpoint = text.parse().unwrap();
             assert_eq!(endpoint.to_string(), text);
         }
+
         let memory = TunnelEndpoint::Memory {
             region: Region::new("dev").unwrap(),
             game: ServerId::new(3).unwrap(),
         };
+
         assert_eq!("mem:dev/3".parse::<TunnelEndpoint>().unwrap(), memory);
     }
 
@@ -374,6 +382,7 @@ mod tests {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let unique = NEXT.fetch_add(1, Ordering::Relaxed);
         let process = std::process::id();
+
         std::env::temp_dir().join(format!("open-shen-tunnel-{process}-{name}-{unique}.sock"))
     }
 

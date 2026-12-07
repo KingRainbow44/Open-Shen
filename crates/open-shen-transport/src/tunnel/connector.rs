@@ -91,6 +91,7 @@ impl TunnelConnector {
     ) -> (Self, mpsc::Receiver<(ServerId, TunnelEvent)>) {
         let (events, receiver) = mpsc::channel(EVENT_CAPACITY);
         let inner = Arc::new(ConnectorInner { broker, config, pool: Mutex::default(), events });
+
         (Self { inner }, receiver)
     }
 
@@ -106,6 +107,7 @@ impl TunnelConnector {
             }
             State::Absent | State::Open(_) | State::Backoff(_) => {}
         }
+
         let inner = &self.inner;
         let negotiated = negotiate(&inner.broker, game, &inner.config).await;
         let mut slot = entry.slot();
@@ -136,7 +138,9 @@ impl TunnelConnector {
                 open.push(*game);
             }
         }
+
         open.sort();
+
         open
     }
 }
@@ -231,6 +235,7 @@ async fn negotiate(
     })
     .await;
     let handshake = greeted.map_err(|_| TunnelError::HandshakeTimeout)??;
+
     Ok(handshake.into_tunnel(peer, config.max_queued_bytes))
 }
 
@@ -290,6 +295,7 @@ mod tests {
         let scope = Scope::Region(Region::new("dev").unwrap());
         let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -301,6 +307,7 @@ mod tests {
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
+
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap()
@@ -396,6 +403,7 @@ mod tests {
                 unanswered.push(request);
             }
         });
+
         old.close();
         let quick = Duration::from_secs(1);
         let (renegotiated, lost) =
@@ -439,6 +447,7 @@ mod tests {
                 break assert_eq!(game, GAME);
             }
         }
+
         assert!(matches!(
             connector.get(GAME).await,
             Err(TunnelError::Draining)
@@ -463,6 +472,7 @@ mod tests {
                 request.reply(&reply).await.unwrap();
             }
         });
+
         let (connector, _events) = connector(&bus);
         assert!(matches!(
             connector.get(GAME).await,

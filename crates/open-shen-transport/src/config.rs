@@ -99,10 +99,12 @@ impl FromStr for HubAddress {
                 .map_err(|_| HubAddressError::BadSocketAddr(text.to_owned()))?;
             return Ok(Self::Tcp(address));
         }
+
         #[cfg(unix)]
         if let Some(path) = text.strip_prefix("unix:").filter(|path| !path.is_empty()) {
             return Ok(Self::Unix(path.into()));
         }
+
         Err(HubAddressError::UnknownScheme(text.to_owned()))
     }
 }
@@ -136,6 +138,7 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.token.is_some() && toml.credentials_file.is_some() {
             return Err("broker.nats takes `token` or `credentials_file`, not both");
         }
+
         Ok(Self {
             urls: toml.urls,
             credentials_file: toml.credentials_file,
@@ -178,6 +181,7 @@ pub(crate) fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usiz
     if value == 0 {
         return Err(serde::de::Error::custom("must be at least 1"));
     }
+
     Ok(value)
 }
 
@@ -237,6 +241,7 @@ mod tests {
         let BackendConfig::Hub { hub } = hub.backend else {
             panic!("expected the hub backend");
         };
+
         assert_eq!(
             hub.address,
             HubAddress::Tcp("127.0.0.1:4223".parse().unwrap())
@@ -423,6 +428,7 @@ mod tests {
         let BackendConfig::Hub { hub } = config.backend else {
             panic!("expected the hub backend");
         };
+
         assert!(!hub.serve);
         assert_eq!(hub.secret_file, None);
         assert_eq!(hub.max_payload_bytes, 10_485_760);

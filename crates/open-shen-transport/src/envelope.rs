@@ -110,6 +110,7 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
     out.extend_from_slice(&prefix.to_be_bytes());
     envelope.encode(&mut out);
     body.encode(&mut out);
+
     Bytes::from(out)
 }
 
@@ -146,6 +147,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         status: envelope.status,
         error: envelope.error,
     };
+
     Ok((header, payload.slice(body_start..)))
 }
 
@@ -226,6 +228,7 @@ mod tests {
     fn payload_with_header(envelope: &Envelope) -> Bytes {
         let mut bytes = (envelope.encoded_len() as u16).to_be_bytes().to_vec();
         envelope.encode(&mut bytes);
+
         Bytes::from(bytes)
     }
 
@@ -237,6 +240,7 @@ mod tests {
             assert_same(&decoded, &header);
             assert_eq!(Envelope::decode(&rest).unwrap().uid, 42);
         }
+
         let payload = encode_payload(&empty_header(), &body(0));
         let incarnation = [0x19, 0x01, 0, 0, 0, 0, 0, 0, 0];
         assert_eq!(payload[..6], [0x00, 0x0d, 0x08, 0x01, 0x10, 0x01]);
@@ -283,6 +287,7 @@ mod tests {
             sender_region: region.into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(9, 1, "dev")),
@@ -312,6 +317,7 @@ mod tests {
             sender_region: "dev".into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(0)),
@@ -344,6 +350,7 @@ mod tests {
             sender_region: region.into(),
             ..Envelope::default()
         };
+
         let decode = |envelope| decode_header(&payload_with_header(&envelope));
         assert!(matches!(
             decode(sender(5, "")),

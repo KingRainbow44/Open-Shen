@@ -69,6 +69,7 @@ impl NatsBackend {
                 BrokerError::Connect(format!("nats credentials {}: {error}", path.display()))
             })?;
         }
+
         if let Some(token) = &config.token {
             options = options.token(token.clone());
         }
@@ -98,6 +99,7 @@ impl NatsBackend {
     ) -> Result<(), BackendError> {
         let size = payload.len();
         let published = self.client.publish(subject.to_string(), payload).await;
+
         published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
@@ -128,12 +130,14 @@ impl NatsBackend {
                 self.client.queue_subscribe(subject, group).await?
             }
         };
+
         Ok(subscriber)
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
         let size = payload.len();
         let published = self.client.publish(to.as_str().to_owned(), payload).await;
+
         published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
@@ -150,6 +154,7 @@ impl NatsBackend {
                 Err(error) => debug!("nats drain failed: {error}"),
             }
         };
+
         let finished = tokio::time::timeout(self.close_limit, drained).await;
         if finished.is_err() {
             warn!("nats did not close within {:?}", self.close_limit);
@@ -199,6 +204,7 @@ pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessa
                 continue;
             }
         };
+
         let reply = message.reply.map(|reply| ReplyTo::new(reply.as_str()));
 
         return Some(RawMessage { subject, reply, payload: message.payload });
@@ -284,6 +290,7 @@ mod tests {
         let BackendConfig::Nats { nats } = &config.backend else {
             unreachable!("built as a nats config");
         };
+
         let identity = Identity::new(scope.clone(), ServiceKind::Game, ServerId::new(1).unwrap());
 
         NatsBackend::connect(nats, &config, &identity.unwrap())
@@ -305,6 +312,7 @@ mod tests {
             eprintln!("skipped: {TEST_URL} is not set");
             return;
         };
+
         let scope = test_scope("s11");
         let backend = connect(&url, &scope).await;
         let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
@@ -320,6 +328,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
+
         tokio::time::timeout(Duration::from_secs(5), reconnected)
             .await
             .expect("the client never reconnected");
@@ -343,6 +352,7 @@ mod tests {
             eprintln!("skipped: {TEST_URL} is not set");
             return;
         };
+
         let scope = test_scope("close");
         let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
         let unserved = Subject::any(&scope, ServiceKind::Game, "test.unserved").unwrap();
@@ -370,6 +380,7 @@ mod tests {
                 "close sat out its limit: {took:?}"
             );
         });
+
         drop(sender);
 
         receiver.block_on(async {

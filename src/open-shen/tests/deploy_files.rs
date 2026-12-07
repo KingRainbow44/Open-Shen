@@ -90,6 +90,7 @@ fn listen_port(config: &str, section: &[&str]) -> u16 {
             .unwrap_or_else(|| panic!("no `{key}` in {section:?}"));
     }
     let listen = value["listen"].as_str().unwrap();
+
     listen.parse::<SocketAddr>().unwrap().port()
 }
 
@@ -135,6 +136,7 @@ fn named_services(compose: &str) -> Vec<(&str, String)> {
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             continue;
         }
+
         if indent == 0 {
             in_services = line == "services:";
         } else if in_services && *service_indent.get_or_insert(indent) == indent {
@@ -145,6 +147,7 @@ fn named_services(compose: &str) -> Vec<(&str, String)> {
             block.push('\n');
         }
     }
+
     blocks
 }
 
@@ -162,6 +165,7 @@ fn shutdown_bounds(config: &str) -> [Duration; 2] {
     let tunnel = Table::from_iter([("listen".to_owned(), Value::from("mem"))]);
     game.entry("tunnel").or_insert(Value::Table(tunnel));
     let game: GameSections = Value::Table(game).try_into().unwrap();
+
     [
         Duration::from_millis(server.shutdown_timeout_ms),
         Duration::from_millis(game.login_save.save_drain_timeout_ms),
@@ -184,6 +188,7 @@ fn dispatch_paths() -> Vec<String> {
         .collect();
     let calls = DISPATCH_ROUTER.matches(".route(").count();
     assert_eq!(routes.len(), calls, "a `.route(` call is not on one line");
+
     routes
         .into_iter()
         .filter(|path| *path != "/healthz")
@@ -221,6 +226,7 @@ fn broker_max_payload() -> usize {
     let BackendConfig::Hub { hub } = config.backend else {
         unreachable!("the config names the hub");
     };
+
     hub.max_payload_bytes
 }
 
@@ -336,6 +342,7 @@ fn each_keys_override_mounts_the_keys_in_every_key_reader_of_its_stack() {
                 .iter()
                 .any(|binary| block.lines().any(|line| line.trim() == command(binary)))
         };
+
         let readers: Vec<&str> = named_services(compose)
             .into_iter()
             .filter(|(_, block)| runs_a_reader(block))

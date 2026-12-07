@@ -111,6 +111,7 @@ impl HubClient {
             secret: secret.map_err(BackendError::from)?,
             max_payload: config.max_payload_bytes,
         };
+
         let capacity = common.subscription_capacity;
         let client = match config.address.clone() {
             #[cfg(unix)]
@@ -121,6 +122,7 @@ impl HubClient {
                 Self::start(move || TcpStream::connect(address), link, capacity)
             }
         };
+
         let wait = Duration::from_millis(common.connect_timeout_ms);
         if !client.wait_connected(wait).await {
             client.close().await;
@@ -129,6 +131,7 @@ impl HubClient {
                 "no hub on {address} after {wait:?}"
             )));
         }
+
         Ok(client)
     }
 
@@ -158,6 +161,7 @@ impl HubClient {
             subs: BTreeMap::new(),
         };
         tokio::spawn(task.run(dial));
+
         Self {
             core,
             commands,
@@ -170,6 +174,7 @@ impl HubClient {
     async fn wait_connected(&self, wait: Duration) -> bool {
         let mut state = self.state.clone();
         let connected = state.wait_for(|state| matches!(state, LinkState::Connected { .. }));
+
         matches!(timeout(wait, connected).await, Ok(Ok(_)))
     }
 
@@ -204,16 +209,19 @@ impl HubClient {
         if self.core.is_closed() {
             return Err(BackendError::Closed);
         }
+
         let group = match delivery {
             subject::Delivery::Fanout => None,
             subject::Delivery::Queue(group) => Some(group.as_str().to_owned()),
         };
+
         let (sid, receiver) = self.core.add_sub();
         let sub = Frame::Sub { sid, subject: subject.to_string(), group };
         if let Err(error) = self.send(sub).await {
             self.core.remove_sub(sid);
             return Err(error);
         }
+
         Ok((sid, receiver))
     }
 
@@ -223,10 +231,12 @@ impl HubClient {
         let Err(TrySendError::Full(unsub)) = self.commands.try_send(Frame::Unsub { sid }) else {
             return;
         };
+
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             debug!("no runtime left to queue the unsubscribe of sid {sid}");
             return;
         };
+
         let commands = self.commands.clone();
         runtime.spawn(async move {
             let _ = commands.send(unsub).await;
@@ -277,6 +287,7 @@ impl Task {
                 () = self.cancel.cancelled() => break,
                 attempt = self.connect(&mut dial) => attempt,
             };
+
             match attempt {
                 Err(error) => {
                     failures += 1;
@@ -290,6 +301,7 @@ impl Task {
                     if connected_before {
                         metrics::reconnected(BackendKind::Hub);
                     }
+
                     connected_before = true;
                     self.state
                         .send_replace(LinkState::Connected { hub_incarnation });
@@ -298,17 +310,21 @@ impl Task {
                     if started.elapsed() >= BACKOFF_RESET {
                         backoff = BACKOFF_MIN;
                     }
+
                     match end {
                         SessionEnd::Closed => break,
                         SessionEnd::Lost(error) => warn!("lost the hub connection: {error}"),
                     }
+
                     self.state.send_replace(LinkState::Connecting);
                 }
             }
+
             tokio::select! {
                 () = self.cancel.cancelled() => break,
                 () = tokio::time::sleep(backoff) => {}
             }
+
             backoff = (backoff * 2).min(BACKOFF_MAX);
         }
         self.state.send_replace(LinkState::Closed);
@@ -328,10 +344,12 @@ impl Task {
             let Some(Frame::Challenge { nonce: hub_nonce }) = reader.next().await? else {
                 return Err(io::Error::from(io::ErrorKind::InvalidData).into());
             };
+
             let client_nonce: [u8; 32] = rand::random();
             let proof = self.link.secret.as_ref().map_or_else(Bytes::new, |secret| {
                 Bytes::copy_from_slice(&client_proof(secret, &hub_nonce, &client_nonce))
             });
+
             let hello = Frame::Hello {
                 version: PROTOCOL_VERSION,
                 name: self.link.name.clone(),
@@ -339,6 +357,7 @@ impl Task {
                 client_nonce,
                 proof,
             };
+
             write_frame(&mut writer, &hello).await?;
             writer.flush().await?;
             let (hub_incarnation, max_payload, proof) = match reader.next().await? {
@@ -348,14 +367,17 @@ impl Task {
                 Some(Frame::Err { code, text }) => return Err(HubError::Refused { code, text }),
                 _ => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
             };
+
             if hub_incarnation == 0 {
                 return Err(HubError::ZeroIncarnation);
             }
+
             if let Some(secret) = &self.link.secret
                 && !verify(secret, &[HELLO_OK_LABEL, &client_nonce, &hub_nonce], &proof)
             {
                 return Err(HubError::HubUnauthenticated);
             }
+
             self.max_payload
                 .store(max_payload as usize, Ordering::Relaxed);
             reader.set_max_frame(max_frame(max_payload as usize));
@@ -389,6 +411,7 @@ impl Task {
             }
             writer.flush().await
         };
+
         bounded(last_seen, resubscribe).await?;
         let mut ping = tokio::time::interval_at(Instant::now() + PING_INTERVAL, PING_INTERVAL);
         let mut ping_nonce = 0;
@@ -403,6 +426,7 @@ impl Task {
                         writer.flush().await?;
                         writer.shutdown().await
                     };
+
                     bounded(last_seen, drain).await?;
                     return Ok(SessionEnd::Closed);
                 }
@@ -411,9 +435,11 @@ impl Task {
                         let silent = io::Error::new(io::ErrorKind::TimedOut, "hub went silent");
                         return Err(silent.into());
                     };
+
                     let Some(frame) = read? else {
                         return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
                     };
+
                     last_seen = Instant::now();
                     if let Some(pong) = self.deliver(frame)? {
                         bounded(last_seen, send(writer, &pong)).await?;
@@ -423,6 +449,7 @@ impl Task {
                     let Some(frame) = command else {
                         return Ok(SessionEnd::Closed);
                     };
+
                     match &frame {
                         Frame::Sub { sid, .. } => {
                             self.subs.insert(*sid, frame.clone());
@@ -432,6 +459,7 @@ impl Task {
                         }
                         _ => {}
                     }
+
                     let idle = self.commands.is_empty();
                     let write = async {
                         write_frame(writer, &frame).await?;
@@ -440,6 +468,7 @@ impl Task {
                         }
                         Ok(())
                     };
+
                     bounded(last_seen, write).await?;
                 }
                 _ = ping.tick() => {
@@ -477,6 +506,7 @@ impl Task {
             }
         };
         self.core.handle(delivery);
+
         Ok(None)
     }
 }
@@ -526,6 +556,7 @@ mod tests {
         fn up(hub: Arc<Hub>) -> Self {
             let test_hub = Self::default();
             test_hub.replace(Some(hub));
+
             test_hub
         }
 
@@ -543,6 +574,7 @@ mod tests {
                 let Some(hub) = lock(&test_hub.current).clone() else {
                     return ready(Err(io::ErrorKind::ConnectionRefused.into()));
                 };
+
                 let (client, server) = tokio::io::duplex(64 * 1024);
                 let connection =
                     serve_connection(server, "test".into(), hub, CancellationToken::new());
@@ -565,6 +597,7 @@ mod tests {
         std::fs::write(&path, SECRET).unwrap();
         let secret = HubSecret::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
+
         secret
     }
 
@@ -588,6 +621,7 @@ mod tests {
             .attach(sink, "_INBOX.ffffffffffffffff".into())
             .unwrap();
         router.subscribe(conn, 1, subject(operation), None).unwrap();
+
         receiver
     }
 
@@ -603,6 +637,7 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+
         panic!("nothing ever subscribed to {target}");
     }
 
@@ -631,7 +666,9 @@ mod tests {
             max_payload: 1024,
             proof,
         };
+
         write_frame(&mut writer, &hello_ok).await.unwrap();
+
         (reader, writer)
     }
 
@@ -649,6 +686,7 @@ mod tests {
                 let (mut reader, _writer) = answer_hello(server, proof, hub_incarnation).await;
                 while let Ok(Some(_)) = reader.next().await {}
             });
+
             ready(Ok(client))
         }
     }
@@ -664,6 +702,7 @@ mod tests {
                 let _held = answer_hello(server, Bytes::new(), 7).await;
                 std::future::pending::<()>().await;
             });
+
             ready(Ok(client))
         }
     }
@@ -714,6 +753,7 @@ mod tests {
         let Some(Delivery::Message { payload, .. }) = listener.recv().await else {
             panic!("expected the queued publish");
         };
+
         assert_eq!(&payload[..], b"queued");
     }
 
@@ -730,6 +770,7 @@ mod tests {
                 .request(&subject("a"), Bytes::new(), Duration::from_secs(60))
                 .await
         });
+
         let Some(Delivery::Message { reply: Some(to), .. }) = listener.recv().await else {
             panic!("expected the request");
         };
@@ -802,11 +843,13 @@ mod tests {
                 .await
                 .unwrap();
         }
+
         let redialled = async {
             while lock(&dials).len() < 2 {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         };
+
         timeout(Duration::from_secs(60), redialled)
             .await
             .expect("the client never noticed the hub stopped reading");
@@ -815,6 +858,7 @@ mod tests {
             let dials = lock(&dials);
             dials[1] - dials[0]
         };
+
         assert!(gap < Duration::from_secs(21), "{gap:?}");
         timeout(Duration::from_secs(21), client.close())
             .await
@@ -874,6 +918,7 @@ mod tests {
         for _ in 0..COMMAND_CAPACITY {
             queued.recv().await.unwrap();
         }
+
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         let outcome = restarted
@@ -896,6 +941,7 @@ mod tests {
                 io::ErrorKind::ConnectionRefused,
             )))
         };
+
         let _client = HubClient::start(dial, link(None), 16);
 
         tokio::time::sleep(Duration::from_secs(10)).await;

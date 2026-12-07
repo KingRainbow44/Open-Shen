@@ -124,6 +124,7 @@ mod tests {
             if !servers.join(&name).join("src/lib.rs").exists() {
                 continue;
             }
+
             found += 1;
             let feature = kind.label();
             assert!(
@@ -135,6 +136,7 @@ mod tests {
                 "all-servers: {feature}"
             );
         }
+
         assert!(found > 0, "no server library found beside the facade");
     }
 
@@ -156,6 +158,7 @@ mod tests {
             let Some(provider) = name.strip_prefix(SCRIPT_CRATE_PREFIX) else {
                 continue;
             };
+
             let feature = format!("script-{provider}");
             let needs = listed(&features, &feature);
             for wanted in ["world-group", provider, &format!("dep:{name}")] {
@@ -164,6 +167,7 @@ mod tests {
                     "{feature}: {wanted}"
                 );
             }
+
             assert!(all_scripts.contains(&feature), "all-scripts: {feature}");
         }
     }

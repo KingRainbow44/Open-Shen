@@ -133,12 +133,14 @@ impl Router {
         if self.inboxes.contains_key(&inbox) {
             return Err(RouterError::DuplicateInbox);
         }
+
         let conn = self.next_conn;
         self.next_conn += 1;
         self.inboxes.insert(inbox.clone(), conn);
         let subs = HashMap::new();
         self.conns
             .insert(conn, Conn { sink, inbox, subs, dropped: 0 });
+
         Ok(conn)
     }
 
@@ -147,6 +149,7 @@ impl Router {
         let Some(removed) = self.conns.remove(&conn) else {
             return;
         };
+
         self.inboxes.remove(&removed.inbox);
         for (sid, (subject, group)) in removed.subs {
             self.remove_route(&subject, group.as_ref(), SubKey { conn, sid });
@@ -164,6 +167,7 @@ impl Router {
         if entry.subs.contains_key(&sid) {
             return Err(RouterError::DuplicateSid(sid));
         }
+
         entry.subs.insert(sid, (subject.clone(), group.clone()));
         let key = SubKey { conn, sid };
         let routes = self.subjects.entry(subject).or_default();
@@ -171,12 +175,14 @@ impl Router {
             routes.fanout.push(key);
             return Ok(());
         };
+
         match routes.groups.iter_mut().find(|routes| routes.name == name) {
             Some(routes) => routes.members.push(key),
             None => routes
                 .groups
                 .push(GroupRoutes { name, members: vec![key], next: 0 }),
         }
+
         Ok(())
     }
 
@@ -201,10 +207,12 @@ impl Router {
             let (size, limit) = (payload.len(), self.max_payload);
             return Err(RouterError::PayloadTooLarge { size, limit });
         }
+
         if target.starts_with(INBOX_PREFIX) {
             let to = ReplyTo::new(target);
             return Ok(self.deliver_to_inbox(target, Delivery::Reply { to, payload }));
         }
+
         let subject = Subject::parse(target)?;
         let keys = self.pick_keys(&subject);
         let mut outcome = PublishOutcome::default();
@@ -226,15 +234,18 @@ impl Router {
                 SendResult::Unknown => {}
             }
         }
+
         if keys.is_empty()
             && let Some(to) = reply
         {
             let owner = to.clone();
             self.deliver_to_inbox(owner.as_str(), Delivery::NoResponders { to });
         }
+
         for conn in closed {
             self.detach(conn);
         }
+
         Ok(outcome)
     }
 
@@ -243,11 +254,13 @@ impl Router {
         let Some(routes) = self.subjects.get_mut(subject) else {
             return Vec::new();
         };
+
         let mut keys = routes.fanout.clone();
         for group in &mut routes.groups {
             keys.push(group.members[group.next]);
             group.next = (group.next + 1) % group.members.len();
         }
+
         keys
     }
 
@@ -259,6 +272,7 @@ impl Router {
         let Some(&conn) = owner else {
             return PublishOutcome::default();
         };
+
         match self.send(conn, delivery) {
             SendResult::Sent => PublishOutcome { delivered: 1, dropped: 0 },
             SendResult::Full => PublishOutcome { delivered: 0, dropped: 1 },
@@ -288,6 +302,7 @@ impl Router {
         let Some(routes) = self.subjects.get_mut(subject) else {
             return;
         };
+
         match group {
             None => routes.fanout.retain(|member| *member != key),
             Some(name) => {
@@ -299,6 +314,7 @@ impl Router {
                 }
             }
         }
+
         if routes.fanout.is_empty() && routes.groups.is_empty() {
             self.subjects.remove(subject);
         }
@@ -311,10 +327,12 @@ impl GroupRoutes {
         let Some(index) = self.members.iter().position(|member| *member == key) else {
             return;
         };
+
         self.members.remove(index);
         if index < self.next {
             self.next -= 1;
         }
+
         if self.next >= self.members.len() {
             self.next = 0;
         }
@@ -345,6 +363,7 @@ mod tests {
     ) -> (ConnId, mpsc::Receiver<Delivery>) {
         let (sink, receiver) = mpsc::channel(capacity);
         let conn = router.attach(sink, inbox(index)).unwrap();
+
         (conn, receiver)
     }
 
@@ -364,6 +383,7 @@ mod tests {
                 other => panic!("expected a message, got {other:?}"),
             }
         }
+
         out
     }
 
@@ -447,6 +467,7 @@ mod tests {
                 .subscribe(conn, sid, subject("a"), group(ServiceKind::Game))
                 .unwrap();
         }
+
         publish(&mut router, "a", b"x");
         publish(&mut router, "a", b"x");
         // The cursor now points at sid 3; removing sid 1 must not skip it.
@@ -537,6 +558,7 @@ mod tests {
         let Ok(Delivery::Reply { to, payload }) = owner_rx.try_recv() else {
             panic!("expected a reply");
         };
+
         assert_eq!((to.as_str(), &payload[..]), (target.as_str(), &b"ok"[..]));
         assert!(other_rx.try_recv().is_err());
     }

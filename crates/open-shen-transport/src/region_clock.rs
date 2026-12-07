@@ -108,6 +108,7 @@ fn listed_setting(key: &str, listed: Result<ListSettingsRsp, BrokerError>) -> Op
         .settings
         .into_iter()
         .find(|setting| setting.key == key);
+
     Some(stored.unwrap_or_default())
 }
 

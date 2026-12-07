@@ -64,6 +64,7 @@ impl ClientCore {
                 let Some(sender) = subs.get(&sid) else {
                     return;
                 };
+
                 if let Err(TrySendError::Full(message)) =
                     sender.try_send(RawMessage { subject, reply, payload })
                 {
@@ -99,6 +100,7 @@ impl ClientCore {
         };
         let result = tokio::time::timeout(timeout, exchange).await;
         self.pending().remove(&token);
+
         result.unwrap_or(Err(BackendError::Timeout))
     }
 
@@ -106,6 +108,7 @@ impl ClientCore {
         let sid = self.next_sid.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(self.capacity);
         self.subs().insert(sid, sender);
+
         (sid, receiver)
     }
 

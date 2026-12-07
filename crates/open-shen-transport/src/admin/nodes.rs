@@ -196,6 +196,7 @@ fn single(node: &PermissionNode) -> PermissionSet {
     let mut set = PermissionSet::empty();
     set.insert(node.clone())
         .expect("an empty set takes one node");
+
     set
 }
 
@@ -307,6 +308,7 @@ mod tests {
         for (op, node) in ops.chain(offline_ops()) {
             assert_eq!(op_node(&op), Some(node), "{op:?}");
         }
+
         let custom = admin_op::Op::Custom(CustomOp::default());
         assert_eq!(op_node(&custom), None);
     }
@@ -377,6 +379,7 @@ mod tests {
         for (op, _) in ops.chain(offline_ops()) {
             assert!(holds_all(&all, &required_nodes(&token, &op, Some(OTHER))));
         }
+
         assert!(AdminNode::ALL.iter().all(|node| all.allows(&node.node())));
     }
 
@@ -429,6 +432,7 @@ mod tests {
             assert_eq!(AdminNode::account_standing(change).as_str(), account);
             assert_eq!(AdminNode::uid_standing(change).as_str(), uid);
         }
+
         assert_eq!(AdminNode::AccountBan.as_str(), "admin.account.ban");
         assert_eq!(AdminNode::PlayerBan.as_str(), "admin.player.ban");
     }
@@ -467,10 +471,12 @@ mod tests {
         for node in AdminNode::ALL {
             assert!(!held.allows(&node.node()), "{node:?}");
         }
+
         let token = Caller::Token("ops".to_owned());
         for (op, _) in offline_ops() {
             assert!(!holds_all(&held, &required_nodes(&token, &op, Some(OWN))));
         }
+
         let give = admin_op::Op::GrantItems(GrantItemsOp::default());
         let token = Caller::Token("ops".to_owned());
         assert!(holds_all(&held, &required_nodes(&token, &give, Some(OWN))));

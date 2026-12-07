@@ -37,7 +37,7 @@ message SpawnOp {
   uint32 id = 2;
   uint32 count = 3;
   uint32 level = 4;
-  repeated uint32 affixes = 5;   // monster only, official GM -X
+  repeated uint32 affixes = 5;   // monster only
   uint32 ahead_m = 6;            // along the avatar's facing; 0 at its feet
 }
 
@@ -84,7 +84,7 @@ message SendMailOp {
   string sender = 3;
   repeated open_shen.common.ItemCount items = 4;
   uint32 expire_days = 5;     // 0: multi's default
-  uint32 item_limit_type = 6; // 0: none, as official muip mails
+  uint32 item_limit_type = 6; // 0: none
 }
 
 message CustomOp {

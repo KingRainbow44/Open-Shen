@@ -83,6 +83,7 @@ impl StageRunner {
             () = shutdown.cancelled() => None,
             failed = self.first_failure() => Some(failed),
         };
+
         let deadline = Instant::now() + budget.total;
         let world = self.slots.contains_key(&Stage::World);
         let mut overran = Vec::new();
@@ -91,6 +92,7 @@ impl StageRunner {
             if world && stage > Stage::World {
                 timeout = timeout.saturating_sub(budget.world_reserve);
             }
+
             info!("stopping the {stage:?} stage");
             slot.token.cancel();
             if tokio::time::timeout(timeout, slot.drain(&mut failure))
@@ -102,6 +104,7 @@ impl StageRunner {
                 overran.extend(late);
             }
         }
+
         match failure {
             Some((kind, error)) => RunOutcome::Failed { kind, error },
             None if overran.is_empty() => RunOutcome::Clean,
@@ -151,6 +154,7 @@ impl Slot {
             .kinds
             .remove(&id)
             .expect("every task is spawned with its kind");
+
         (kind, joined)
     }
 }
@@ -167,6 +171,7 @@ fn failure_text(
         Err(_) => return None,
     };
     error!("{} failed: {error}", kind.label());
+
     Some(error)
 }
 
@@ -289,6 +294,7 @@ mod tests {
             sleep(Duration::from_secs(1)).await;
             Err::<(), BoxError>("world task died".into())
         });
+
         runner.spawn(
             Stage::Edge,
             ServiceKind::Gate,
@@ -301,6 +307,7 @@ mod tests {
             kind: ServiceKind::Game,
             error: "world task died".into(),
         };
+
         assert_eq!(outcome, failed);
         let order = [ServiceKind::Gate, ServiceKind::Dbgate, ServiceKind::Node];
         assert_eq!(stopped(&stops), order);
@@ -324,6 +331,7 @@ mod tests {
             sleep(Duration::from_secs(3600)).await;
             Ok(())
         });
+
         let shutdown = CancellationToken::new();
         shutdown.cancel();
 
@@ -372,6 +380,7 @@ mod tests {
             sleep(Duration::from_secs(3600)).await;
             Ok(())
         });
+
         let shutdown = CancellationToken::new();
         shutdown.cancel();
         let from = Instant::now();

@@ -163,6 +163,7 @@ pub fn main() -> ExitCode {
             },
         },
     };
+
     ExitCode::from(exit as u8)
 }
 
@@ -200,6 +201,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
         let Some(folder) = database_url(&server.config).and_then(sqlite_folder) else {
             continue;
         };
+
         if let Err(error) = std::fs::create_dir_all(&folder) {
             error!("creating {}: {error}", folder.display());
             return Exit::Failed;
@@ -294,6 +296,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
             ),
         });
     }
+
     Ok((common, servers))
 }
 
@@ -328,6 +331,7 @@ pub fn plan_servers(doc: &ConfigDoc) -> Vec<PlannedServer> {
     if !missing.is_empty() {
         warn!("no {} running: a client cannot log in", missing.join(", "));
     }
+
     planned
 }
 
@@ -376,6 +380,7 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
         if !doc.has("dispatch.http.listen") {
             doc.set("dispatch.http.listen", sdk.clone())?;
         }
+
         let dispatch: toml::Value = doc.section("dispatch.http.listen")?;
         if dispatch != sdk {
             warn!(
@@ -392,6 +397,7 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
             );
         }
     }
+
     Ok(())
 }
 
@@ -407,6 +413,7 @@ fn default_databases(doc: &mut ConfigDoc, region: &Region) -> Result<(), ConfigE
             format!("sqlite://{DATA_DIR}/accounts.db"),
         )?;
     }
+
     Ok(())
 }
 
@@ -418,6 +425,7 @@ fn default_sdk_pack(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
 
     let path: toml::Value = doc.section("resources.path")?;
     doc.set("sdk.pack_path", path)?;
+
     Ok(())
 }
 
@@ -440,6 +448,7 @@ fn sqlite_folder(url: &str) -> Option<PathBuf> {
     // sqlx percent-decodes the file name, so `%20` is a space on disk.
     let file = percent_decode_str(file).decode_utf8().ok()?;
     let folder = Path::new(&*file).parent()?;
+
     (!folder.as_os_str().is_empty()).then(|| folder.to_path_buf())
 }
 
@@ -502,6 +511,7 @@ async fn start_stages(
         while let Some(next) = servers.next_if(|server| server.stage == stage) {
             group.push(next);
         }
+
         let identities: Vec<Identity> =
             group.iter().map(|server| server.identity.clone()).collect();
         for server in group {
@@ -509,6 +519,7 @@ async fn start_stages(
             info!("{} {id} starting", kind.label());
             runner.spawn(stage, kind, server.run);
         }
+
         for identity in identities {
             let answered = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
@@ -517,6 +528,7 @@ async fn start_stages(
                 }
                 answered = answers_ping(bus, broker, &identity, READY_TIMEOUT) => answered,
             };
+
             if answered {
                 continue;
             }
@@ -534,6 +546,7 @@ async fn start_stages(
             }
         }
     }
+
     Ok(())
 }
 
@@ -566,6 +579,7 @@ fn starting(server: LoadedServer, bus: &InProcessBus, config: &BrokerConfig) -> 
         };
         Box::pin(run.instrument(span))
     };
+
     Starting { stage, identity, run: Box::new(run) }
 }
 
@@ -627,6 +641,7 @@ async fn answers_ping(
     if let Err(error) = prober.close().await {
         warn!("broker close: {error}");
     }
+
     answered
 }
 
@@ -739,9 +754,11 @@ mod tests {
                     Fake::Silent => token.cancelled().await,
                     Fake::Fails => return Err("store unreachable".into()),
                 }
+
                 Ok(())
             })
         };
+
         Starting { stage, identity, run: Box::new(run) }
     }
 
@@ -950,6 +967,7 @@ mod tests {
             kind: ServiceKind::Dbgate,
             error: "store unreachable".into(),
         };
+
         assert_eq!(ready, Err(ended));
         assert!(from.elapsed() < READY_TIMEOUT);
         assert_eq!(
@@ -1147,6 +1165,7 @@ mod tests {
         let ServerConfig::Admin(admin) = &servers[0].config else {
             panic!("admin planned alone");
         };
+
         assert!(admin.listen.ip().is_loopback() && admin.tls.is_none());
         assert_eq!(admin.tokens.len(), 1);
     }
@@ -1244,6 +1263,7 @@ mod tests {
         for (url, folder) in folders {
             assert_eq!(sqlite_folder(url), Some(PathBuf::from(folder)), "{url}");
         }
+
         let none = [
             "sqlite::memory:",
             "sqlite://:memory:",
@@ -1323,6 +1343,7 @@ mod tests {
             total: Duration::from_secs(90),
             world_reserve: Duration::from_secs(55),
         };
+
         assert_eq!(shutdown_budget(&common, &servers), budget);
 
         let mut gameless = doc("[server]\nregion = \"dev\"\n[node]\n");
@@ -1351,6 +1372,7 @@ mod tests {
             let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
             configure(&mut example).map(|_| ())
         };
+
         let error = budget("55000").expect_err("no room above the save drain");
         assert!(
             matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),

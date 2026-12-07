@@ -167,6 +167,7 @@ impl<Q: Message, R: Message> Service<Q, R> {
                         BodyError::Envelope(_) => Context::default(),
                         BodyError::Body { context, .. } => context.clone(),
                     };
+
                     let responder = self.responder(raw.reply, &context);
                     let answered = responder
                         .fail(FailStatus::BadRequest, &error.to_string())
@@ -213,15 +214,18 @@ impl<R: Message> Responder<R> {
             );
             return Ok(());
         };
+
         let payload = encode_payload(&self.header, response);
         self.backend.check_size(&self.subject, &payload)?;
         let sent = self.backend.reply(&to, payload).await;
+
         sent.map_err(|error| error.on(&self.subject, Duration::ZERO))
     }
 
     pub async fn fail(mut self, status: FailStatus, error: &str) -> Result<(), BrokerError> {
         self.header.status = status.reply_status();
         self.header.error = error.to_owned();
+
         self.reply(&R::default()).await
     }
 }

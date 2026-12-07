@@ -63,6 +63,7 @@ impl InProcessBus {
             return None;
         }
         tunnels.insert(key.clone(), streams);
+
         Some(TunnelSlot { bus: self.clone(), key })
     }
 
@@ -110,6 +111,7 @@ impl InProcessClient {
                 demux.handle(delivery);
             }
         });
+
         Self {
             bus: bus.clone(),
             conn,
@@ -144,10 +146,12 @@ impl InProcessClient {
         if self.core.is_closed() {
             return Err(BackendError::Closed);
         }
+
         let group = match delivery {
             subject::Delivery::Fanout => None,
             subject::Delivery::Queue(group) => Some(group.clone()),
         };
+
         let (sid, receiver) = self.core.add_sub();
         let subscribed = self
             .bus
@@ -157,6 +161,7 @@ impl InProcessClient {
             self.core.remove_sub(sid);
             return Err(router_error(error));
         }
+
         Ok((sid, receiver))
     }
 
@@ -194,6 +199,7 @@ impl InProcessClient {
             .publish(target, reply, payload)
             .map_err(router_error)?;
         metrics::dropped(BackendKind::InProcess, u64::from(outcome.dropped));
+
         Ok(())
     }
 }

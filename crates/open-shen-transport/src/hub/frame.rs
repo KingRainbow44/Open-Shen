@@ -218,6 +218,7 @@ pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>
     if body.has_remaining() {
         return Err(FrameError::Trailing(body.remaining()));
     }
+
     Ok(Some(frame))
 }
 
@@ -263,6 +264,7 @@ pub(crate) async fn write_frame<W: AsyncWrite + Unpin>(
 ) -> io::Result<()> {
     let mut out = BytesMut::new();
     encode(frame, &mut out);
+
     writer.write_all(&out).await
 }
 
@@ -310,6 +312,7 @@ fn parse(body: &mut Bytes) -> Result<Frame, FrameError> {
         }
         unknown => return Err(FrameError::UnknownOp(unknown)),
     };
+
     Ok(frame)
 }
 
@@ -355,12 +358,14 @@ fn take_u64(body: &mut Bytes) -> Result<u64, FrameError> {
 fn take_bytes(body: &mut Bytes) -> Result<Bytes, FrameError> {
     let len = take_u32(body)? as usize;
     need(body, len)?;
+
     Ok(body.split_to(len))
 }
 
 fn take_string(body: &mut Bytes) -> Result<String, FrameError> {
     let len = usize::from(take_u16(body)?);
     need(body, len)?;
+
     String::from_utf8(body.split_to(len).to_vec()).map_err(|_| FrameError::Utf8)
 }
 
@@ -481,6 +486,7 @@ mod tests {
             assert_eq!(decode(&mut buf, LIMIT), Ok(None));
             buf.put_u8(*byte);
         }
+
         assert_eq!(decode(&mut buf, LIMIT), Ok(Some(Frame::Ping { nonce: 5 })));
         assert_eq!(decode(&mut buf, LIMIT), Ok(None));
         buf.extend_from_slice(&whole[13..]);
@@ -528,6 +534,7 @@ mod tests {
             reply: None,
             payload: Bytes::from_static(b"body"),
         };
+
         encode(&frame, &mut buf);
         let start = buf.as_ptr() as usize;
         let end = start + buf.len();

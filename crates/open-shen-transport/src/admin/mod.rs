@@ -54,7 +54,7 @@ pub enum StandingChange {
     Reactivate,
 }
 
-/// One of 026's protocol requests, sent to every gate of a region.
+/// One protocol request, sent to every gate of a region.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProtoOp {
     Remap(ProtoRemapReq),
@@ -204,6 +204,7 @@ impl AdminError {
             AdminErrorCode::TIMEOUT => Self::Timeout(rsp.message),
             _ => Self::Internal(rsp.message),
         };
+
         Err(error)
     }
 

@@ -20,6 +20,7 @@ impl Region {
         if name.len() > MAX_REGION_LEN || !is_word(name) {
             return Err(SubjectError::BadToken(name.to_owned()));
         }
+
         Ok(Self(name.into()))
     }
 
@@ -121,12 +122,14 @@ impl Incarnation {
     pub fn random() -> Self {
         let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH);
         let start_ms = since_epoch.map_or(0, |since| since.as_millis() as u64);
+
         Self::from_parts(start_ms, rand::random())
     }
 
     fn from_parts(start_ms: u64, random: u32) -> Self {
         let random = u64::from(random) & ((1 << INCARNATION_RANDOM_BITS) - 1);
         let value = start_ms << INCARNATION_RANDOM_BITS | random;
+
         Self(NonZeroU64::new(value).unwrap_or(NonZeroU64::MIN))
     }
 
@@ -205,6 +208,7 @@ mod tests {
             assert_eq!(ServiceKind::from_u8(kind as u8), Some(kind));
             assert_eq!(ServiceKind::from_label(kind.label()), Some(kind));
         }
+
         assert_eq!(ServiceKind::from_u8(0), None);
         assert_eq!(ServiceKind::from_u8(9), None);
         assert_eq!(ServiceKind::from_label("Game"), None);

@@ -20,6 +20,7 @@ impl GamePayload {
     pub fn from_packet(packet: &Packet) -> Self {
         let mut body = Vec::new();
         packet.encode_base(&mut body);
+
         Self {
             kind: u32::from(packet.kind().to_u16()),
             body,

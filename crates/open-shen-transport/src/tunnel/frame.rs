@@ -247,6 +247,7 @@ impl WireFrame {
     pub(crate) fn len(&self) -> usize {
         let stamp_len = self.stamp().map_or(0, |_| STAMP_LEN);
         let rtt_len = self.rtt_ms.map_or(0, |_| RTT_LEN);
+
         HEADER_LEN + self.fanout_list_len() + stamp_len + rtt_len + self.body.len()
     }
 
@@ -255,15 +256,18 @@ impl WireFrame {
             Target::One(session) => session.get(),
             Target::None | Target::Fanout(_) => 0,
         };
+
         let frame_len = u32::try_from(self.len() - LEN_PREFIX).unwrap_or(u32::MAX);
         let stamp = self.stamp();
         let mut flags = match stamp {
             Some((stamp_flag, _)) => self.flags.0 | stamp_flag.0,
             None => self.flags.0,
         };
+
         if self.rtt_ms.is_some() {
             flags |= FrameFlags::RTT.0;
         }
+
         out.reserve(self.len());
         out.put_u32(frame_len);
         out.put_u8(self.frame_type as u8);
@@ -274,9 +278,11 @@ impl WireFrame {
         if let Some((_, value)) = stamp {
             out.put_u64(value);
         }
+
         if let Some(rtt_ms) = self.rtt_ms {
             out.put_u32(rtt_ms);
         }
+
         if let Target::Fanout(sessions) = &self.target {
             let count = u16::try_from(sessions.len()).expect("OutboundBatch splits fan-outs");
             out.put_u16(count);
@@ -284,6 +290,7 @@ impl WireFrame {
                 out.put_u32(session.get());
             }
         }
+
         out.extend_from_slice(&self.body);
     }
 }
@@ -372,6 +379,7 @@ pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>
         return Ok(None);
     }
     let frame = buf.split_to(total).freeze();
+
     parse(frame_len, frame).map(Some)
 }
 
@@ -401,6 +409,7 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
             .ok_or(ProtocolError::Length(frame_len))?;
         Ok::<_, ProtocolError>(u64::from_be_bytes(*bytes))
     };
+
     Ok(match frame_type {
         FrameType::Hello => Frame::Hello(TunnelHello::decode(&body)?),
         FrameType::HelloOk => Frame::HelloOk(TunnelHelloOk::decode(&body)?),
@@ -496,6 +505,7 @@ fn parse_fanout(
         let id = u32::from_be_bytes(*id);
         sessions.push(SessionId::new(id).ok_or(ProtocolError::ZeroSession)?);
     }
+
     Ok(Frame::DataFanout {
         sessions: sessions.into(),
         kind,
@@ -516,6 +526,7 @@ mod tests {
     fn encoded(frame: &Frame) -> BytesMut {
         let mut out = Vec::new();
         frame.to_wire().encode(&mut out);
+
         BytesMut::from(&out[..])
     }
 
@@ -531,6 +542,7 @@ mod tests {
         out.put_u16(0);
         out.put_u32(session);
         out.put_u32(0);
+
         out
     }
 
@@ -619,12 +631,14 @@ mod tests {
             assert_eq!(bytes.len(), frame.to_wire().len());
             stream.extend_from_slice(&bytes);
         }
+
         for frame in &frames {
             assert_eq!(
                 decode(&mut stream, MAX_FRAME).unwrap().as_ref(),
                 Some(frame)
             );
         }
+
         assert!(stream.is_empty());
         assert_eq!(decode(&mut stream, MAX_FRAME).unwrap(), None);
     }
@@ -662,6 +676,7 @@ mod tests {
             sent_ms: Some(UnixMillis(0x0000_0192_3456_789A)),
             rtt_ms: None,
         };
+
         let golden = [
             0x00, 0x00, 0x00,
             0x17, // frame_len: 12 header bytes, 8 sent_ms bytes, 3 body bytes
@@ -688,6 +703,7 @@ mod tests {
             sent_ms: Some(UnixMillis(0x0000_0192_3456_789A)),
             rtt_ms: Some(0x0000_01F4),
         };
+
         let golden = [
             0x00, 0x00, 0x00, 0x19, // frame_len: 12 header, 8 sent_ms, 4 rtt and 1 body bytes
             0x05, 0x0A, 0x01, 0x02, // Data, SENT_MS | RTT, message_kind
@@ -746,6 +762,7 @@ mod tests {
             open: TunnelSessionOpen { uid: 1, ..TunnelSessionOpen::default() },
             trace: TraceId::new(0x0102_0304_0506_0708),
         };
+
         let golden = [
             0x00, 0x00, 0x00, 0x16, // frame_len: 12 header bytes, 8 trace bytes, 2 body bytes
             0x07, 0x04, 0x00, 0x00, // SessionOpen, TRACE_ID, no message_kind
@@ -831,6 +848,7 @@ mod tests {
             flags: FrameFlags::default(),
             body: Bytes::from_static(b"msg"),
         };
+
         let bytes = encoded(&frame);
         assert_eq!(&bytes[4..6], &[6, 0]);
         assert_eq!(&bytes[8..12], &[0, 0, 0, 0]);
@@ -898,6 +916,7 @@ mod tests {
                 "{frame_type:?}"
             );
         }
+
         let mut fanout = header(18, FrameType::DataFanout as u8, 0, 0);
         fanout.extend_from_slice(&[0, 1, 0, 0, 0, 0]);
         assert!(matches!(

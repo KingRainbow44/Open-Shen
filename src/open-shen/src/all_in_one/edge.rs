@@ -44,6 +44,7 @@ pub(super) async fn serve_sdk_with_dispatch(
     if let Err(error) = dispatch_broker.close().await {
         warn!("broker close: {error}");
     }
+
     served
 }
 
@@ -55,6 +56,7 @@ fn merge(
     let mut background = JoinSet::new();
     background.spawn(join_into(sdk.background, shutdown.clone()));
     background.spawn(join_into(dispatch.background, shutdown.clone()));
+
     HttpService {
         listen: sdk.listen,
         // Only reaches routes already in the router, so dispatch's get it here.
@@ -82,13 +84,16 @@ where
             Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
             Err(_) => continue,
         };
+
         let Err(error) = ended else { continue };
         // Returning drops `tasks`, which aborts the rest, as `serve_http` does to its own.
         if !shutdown.is_cancelled() {
             return Err(error.into());
         }
+
         first = first.and(Err(error.into()));
     }
+
     first
 }
 
@@ -134,6 +139,7 @@ mod tests {
             late.store(true, Ordering::Relaxed);
             Err(lost("second"))
         });
+
         tasks.spawn(async { Err(lost("first")) });
         let shutdown = CancellationToken::new();
         shutdown.cancel();
@@ -154,6 +160,7 @@ mod tests {
         async fn get(&self, path: &str) -> (u16, String) {
             let reply = self.client.get(format!("{}{path}", self.base)).send().await;
             let reply = reply.unwrap();
+
             (reply.status().as_u16(), reply.text().await.unwrap())
         }
 
@@ -165,6 +172,7 @@ mod tests {
                 .header("x-rpc-device_id", "e2e-device");
             let reply = request.body(body.to_string()).send().await.unwrap();
             assert_eq!(reply.status().as_u16(), 200, "{path}");
+
             serde_json::from_str(&reply.text().await.unwrap()).unwrap()
         }
     }
@@ -177,6 +185,7 @@ mod tests {
     fn broker(bus: &InProcessBus, kind: ServiceKind) -> Broker {
         let identity = Identity::new(Scope::Global, kind, ServerId::new(1).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -187,6 +196,7 @@ mod tests {
             }
             sleep(Duration::from_millis(25)).await;
         }
+
         panic!("the merged listener never bound {address}");
     }
 
@@ -234,6 +244,7 @@ mod tests {
         let compare = serde_json::json!({
             "app_id": 4, "channel_id": 1, "language": "en", "major": 7, "minimum": 0,
         });
+
         let compare = edge
             .post(
                 "/hk4e_global/combo/granter/api/compareProtocolVersion",
@@ -245,6 +256,7 @@ mod tests {
         let login = serde_json::json!({
             "account": "traveler", "password": "hunter2 hunter2", "is_crypto": false,
         });
+
         let login = edge.post("/hk4e_global/mdk/shield/api/login", login).await;
         assert_eq!(login["retcode"], 0, "{login}");
         let uid = login["data"]["account"]["uid"].as_str().unwrap();
@@ -254,6 +266,7 @@ mod tests {
         let combo = serde_json::json!({
             "app_id": 4, "channel_id": 1, "data": data, "device": "e2e-device", "sign": "",
         });
+
         let combo = edge
             .post("/hk4e_global/combo/granter/login/v2/login", combo)
             .await;

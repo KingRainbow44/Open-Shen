@@ -71,6 +71,7 @@ impl SettingStamp {
             return false;
         }
         self.0 = self.0.max(updated_at_ms);
+
         true
     }
 }

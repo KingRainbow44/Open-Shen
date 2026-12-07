@@ -29,6 +29,7 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let scope = Scope::Region(Region::new("dev").unwrap());
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
     Broker::in_process(bus, identity, &config)
 }
 
@@ -63,6 +64,7 @@ async fn try_start_listener(
         max_handshakes: DEFAULT_MAX_HANDSHAKES,
     };
     let identity = TunnelIdentity::generate().unwrap();
+
     TunnelListener::start(&game, &config, identity, CancellationToken::new()).await
 }
 
