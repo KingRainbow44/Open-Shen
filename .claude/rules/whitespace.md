@@ -11,9 +11,10 @@ paths:
 
 # Blank lines and statement order
 
-`comments.md` bans most comments, so a function body explains itself through its paragraphs: a
-blank line marks where one step ends and the next begins. The goal is a reader who sees what each
-stretch of code is for at a glance, before reading any single line.
+A function body explains itself through its paragraphs: a blank line marks where one step ends
+and the next begins, and where the logic is hard to follow a one-line step comment (`comments.md`)
+opens the paragraph. The goal is a reader who sees what each stretch of code is for at a glance,
+before reading any single line.
 
 `rustfmt` and Prettier keep single blank lines between statements, collapse runs to one, and
 strip them at the start and end of a block. `rustfmt` does not format inside brace macros like
@@ -82,6 +83,7 @@ pub(crate) fn assemble(self) -> Result<Built, BuildError> {
             registrar.add(*plugin);
         }
     }
+
     registrar.add(crate::login::plugin());
     registrar.add(crate::seam::PLUGIN);
 
@@ -110,8 +112,8 @@ pub(crate) fn assemble(self) -> Result<Built, BuildError> {
 }
 ```
 
-- Build: `let mut registrar` keeps its `for` and the `add` calls that finish it, with no blank
-  lines around the block. Subject wins.
+- Build: `let mut registrar` keeps its `for`. The block closes the paragraph, so the `add` calls
+  that finish the registrar start the next one.
 - Check: `omitted` and `registry` each touch the guard that validates them, even a multi-line
   one. Guards sit where their inputs exist; they are not hoisted to the top.
 - Gather: `commands` and `offline_ops` join the loop that fills the last of them.
@@ -143,12 +145,14 @@ pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
         let _finished = finished;
         task.await;
     };
+
     self.tasks.spawn(task.instrument(span));
 
     let listed = Listed {
         handle: handle.clone(),
         handed_out: Instant::now(),
     };
+
     worlds.insert(key, listed);
 
     handle
@@ -158,9 +162,9 @@ pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
 - `stopping` and the `WorldHandle` literal share a paragraph: same kind of statement building
   the same subject, so both lenses agree, unlike the run before `self.pending` in `open_tunnel`.
 - `let span` stands alone though only `spawn` reads it. Tracing is its own subject.
-- The task paragraph keeps an `async move` block and a `spawn` call with its `let`s, because it
-  is all one task. Subject wins; shadowing (`let task` twice) is a hint that lines are one step.
-- `listed` touches the `insert` that consumes it.
+- The task paragraph keeps the `let`s that build the `async move` block; shadowing (`let task`
+  twice) is a hint that lines are one step. The block closes it, so `spawn` stands apart.
+- `listed` is a multi-line literal, so it closes its paragraph and the `insert` stands apart.
 
 ## Other cases
 
@@ -174,18 +178,23 @@ pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
 ## Hard rules
 
 - **Short blocks get none.** A block of four statements or fewer, counting nested statements and
-  including function bodies, gets no blank lines. Count statements, not lines: `rustfmt` wrapping
-  changes the line count.
-- **The result stands alone.** Above that floor, the tail expression or final `return` has a
-  blank line above it.
+  including function bodies, gets no blank lines except the one above its result. Count
+  statements, not lines: `rustfmt` wrapping changes the line count.
+- **A block closes its paragraph.** After a statement that ends in a multi-line block (a loop, an
+  `if`, a `match`, a `let ... else`, a multi-line struct literal, a call taking a braced closure
+  or `async` body), the next statement starts a new paragraph, even when it finishes the same
+  subject. Above the floor only.
+- **The result stands alone.** The tail expression or final `return` has a blank line above it
+  whenever two or more statements come before it, short blocks included.
 - **Comments stay attached.** A `//` comment belongs to the statement below it, never split from
   it by a blank line.
-- **Blank lines never replace a section-header comment.** If a paragraph seems to want one, pull
-  it into a function named for what it does (see the table in `comments.md`).
+- **A step comment opens its paragraph.** The blank line goes above the comment, never between it
+  and the code it describes.
 
 ## Ordering
 
-Independent declarations may be reordered when nothing can observe their order: they share no
+A binding is declared just above the paragraph that first uses it, not hoisted to the top with
+unrelated setup. Independent declarations may be reordered when nothing can observe their order: they share no
 state, neither holds an `.await`, no `?` or panic whose order matters, no guard with `Drop`, and
 no shadowed name. `get_or_start` swaps `mpsc::channel` and `fetch_add` on these grounds. When in
 doubt, don't.

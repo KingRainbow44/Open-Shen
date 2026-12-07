@@ -55,17 +55,21 @@ call it directly; every interpreter layer is another place quoting breaks.
 ### 4. Name every magic value
 No bare integer standing in for meaning: command ids, ports, retcodes, thresholds, durations,
 list slots. A set of related values is an enum with `const` accessors (`rust.md`), a unit lives in
-the type or the name (`Duration`, `DAY_SECS`). If a number came from the official server and you
-can't name it, see `docs/agents/079_SERVER_DATA.md` before shipping it.
+the type or the name (`Duration`, `DAY_SECS`). A universal unit conversion (milliseconds per second)
+may stay a bare literal, or use one shared constant; never a local constant that only renames it.
+If a number came from the official server and you can't name it, see
+`docs/agents/079_SERVER_DATA.md` before shipping it.
 
 ### 5. Match the codebase, not your habits
 Before writing, read two or three neighbouring files and copy their idioms. If a construct appears
 nowhere else in the repo, it doesn't belong in your diff; a `grep` settles it.
 
 ### 6. Small functions, one job
-Aim for 40 lines, stop at 100, keep nesting to at most six levels. A function that fills five maps
-in one pass is five functions, and the top one reads like a table of contents. Files past about
-800 lines outside their tests are usually two modules sharing a name.
+Aim for 40 lines, stop at 100, keep nesting to at most six levels. Past 40, a function that runs
+several steps in a row (validate, build, register, respond) becomes helpers named for the steps;
+blank lines between the steps are not enough. A function that fills five maps in one pass is five
+functions, and the top one reads like a table of contents. Files past about 800 lines outside their
+tests are usually two modules sharing a name.
 
 ### 7. Keep test scaffolding out of production
 A probe or helper written so a test can assert something lives under `#[cfg(test)]`, in a

@@ -32,7 +32,8 @@ it suggests `# Errors` and `# Examples` doc sections, which `comments.md` restri
 - Every folder under `crates/` and `src/` must hold a `Cargo.toml` and a `src/lib.rs` or
   `src/main.rs`. The workspace globs both folders, so one empty crate folder fails every `cargo`
   command for everyone. Never create a crate folder without them.
-- **rustfmt**: `max_width = 100`, `tab_spaces = 4`, `newline_style = "Unix"`. `rustfmt.toml` is
+- **rustfmt**: `max_width = 100`, `tab_spaces = 4`, `newline_style = "Unix"`,
+  `struct_lit_width = 50` (short struct literals and patterns stay on one line). `rustfmt.toml` is
   the authority; never hand-format around it. `.editorconfig` carries the same 100 for `*.rs`.
 - The toolchain is pinned in `rust-toolchain.toml`. Don't use features newer than the pin, and
   don't move the pin as part of another change.
@@ -58,20 +59,23 @@ crate root.
 
 ## Comment forms
 
-The general rules (one line, few and far between, examples and formats welcome) come from
-`comments.md`. Rust adds these forms:
+The general rules (short, few and far between, step comments where the logic earns them,
+examples and formats welcome) come from `comments.md`. Rust adds these forms:
 
 ### `///` doc comments
 
-One line stating the contract, and the consequence of getting it wrong if that fits:
+A summary line saying what the function does; a detail the caller needs goes below a blank
+`///`, one short sentence per line (`comments.md`):
 
 ```rust
-/// Binds and probes the socket; `bind` returns Ok on a port another process still holds.
+/// Binds and probes the socket.
+///
+/// `bind` returns Ok on a port another process still holds.
 ```
 
 Never restate the signature. `/// Returns the port.` on `fn port() -> u16` is noise, and so is
 `/// Creates a new Foo.` on `Foo::new`. No `# Arguments`, `# Returns` or `# Errors` sections that
-restate names; fold a non-obvious error case into the summary line.
+restate names; a non-obvious error case is one plain detail line.
 
 A rustdoc example block is allowed on public API of a crate meant for outside consumers, since
 `cargo test` compiles it. Keep the summary above it to one line.
@@ -130,7 +134,7 @@ The only comment tag used systematically, and it's mandatory. Every `unsafe` blo
 
 Every `unsafe fn` gets a rustdoc `# Safety` section naming what the caller must uphold: the
 summary line, a blank `///`, the heading, then one line. Clippy's `missing_safety_doc` accepts
-nothing else, and this is the only doc comment allowed to run past one line.
+nothing else.
 
 ```rust
 /// Borrows the receive buffer without copying.
@@ -229,6 +233,10 @@ grouping is on the author. One shape, always: std, then external crates, then `c
 three groups with a blank line between them.
 
 Don't glob-import (`use foo::*`) outside of `prelude` modules and test modules (`use super::*`).
+
+Import the types and constants a file uses instead of spelling out their path at each use:
+`KeyPair::generate_for(...)`, not `some_crate::KeyPair::generate_for(...)` three times over.
+Module-qualified free functions (`fs::create_dir_all`) are fine.
 
 ## Readable structure
 

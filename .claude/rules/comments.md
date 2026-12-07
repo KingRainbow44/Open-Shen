@@ -22,7 +22,8 @@ types and structure; a comment is the exception, written only when the code can'
 on its own. Most functions get no comment. Plenty of files get none at all, and that's correct.
 
 The bar for every comment is one question: **what would a competent stranger get wrong here?**
-If the answer is "nothing", the comment doesn't get written.
+If the answer is "nothing", the comment doesn't get written. Step comments in complex logic are
+the one exception (see below): they exist so a reader sees the outline first.
 
 ## Fix the code before writing the comment
 
@@ -73,12 +74,29 @@ Only when none of these fit does the fact go in a comment.
 
 4. **`SAFETY:` on every `unsafe`** in Rust. This one isn't optional; see `rust.md`.
 
+5. **The steps of complex logic.** When following a function means tracking several steps that
+   each take some decoding, one line above each step says what it does in plain words, so the
+   reader gets the outline before the details. Number them when the order matters. It is a
+   judgment call, not a quota: steps a reader takes in at a glance get none.
+
+   ```rust
+   // Step 1: Validate the request.
+   // Step 2: Reserve a slot for each member.
+   ```
+
+   A step comment names the step in a few words, not its details; fold small steps into the one
+   they serve. One line per step, never one per statement. A short function with one job, or a
+   run of plain guards and lookups, gets none. The same goes for a single line a newcomer to the
+   codebase couldn't decode (a borrow that turns owned, a slice into a version table): one short
+   comment says what it does.
+
 Everything else is already said by the code.
 
 ## The shape of a comment
 
-**One line. Always.** About 80 characters of text, hard cap 100 including indent. Doc comments
-too: `/// Summary.` in Rust, `/** Summary. */` in TypeScript. If the trap won't fit in one line,
+**One line.** About 80 characters of text, hard cap 100 including indent. A doc comment opens the
+same way, `/// Summary.` in Rust, `/** Summary. */` in TypeScript, and may add detail lines below
+it (see "Doc comments"). If the trap won't fit in one line,
 keep the single fact a stranger would get wrong and drop the rest. Two short warnings can share a
 line: `fetched live (keys rotate), no region (any node answers)`.
 
@@ -104,14 +122,25 @@ Each one is a single fact the reader couldn't recover from the code beside it.
 
 ### Doc comments
 
-- One line stating the contract, and the consequence of breaking it if that fits. The only longer
-  form is the `# Safety` section on a Rust `unsafe fn` (see `rust.md`).
+- The summary line says what the function does, in plain words. A list of what it reads or
+  sends is not a summary.
+- A detail the caller needs (what it consumes, how it fails) goes below a blank `///` line, one
+  short sentence per line. Never join facts onto the summary with `;`.
+
+  ```rust
+  /// Spawns the saved entries the current layout lacks.
+  ///
+  /// Consumes the saved list.
+  ```
+
+- Nothing the code already makes clear. A filter or branch worth pointing out gets a short line
+  comment where it happens, not a clause in the doc.
 - Never restate the signature. `/// Returns the port.` on `fn port() -> u16` is noise.
 - No `@param`, `@returns`, `# Arguments` or `# Returns` sections restating names. A parameter worth
   documenting goes into the summary line.
 - A file or module prologue is one line naming what the module is for, or nothing.
 - Public API of a crate meant for outside consumers may carry a rustdoc example block, since
-  `cargo test` compiles and runs it. That's a test, not prose; the summary above it stays one line.
+  `cargo test` compiles and runs it. That's a test, not prose; the summary above it stays short.
 
 ## Density follows trickiness
 
@@ -122,12 +151,14 @@ machine or a routing table gets comments at the exact points where the ordering 
 not a running commentary. Being the hardest file in the crate earns a few comments at the sharp
 edges, not one above every branch.
 
-Judge density against the neighbouring files, not an absolute number. If the files next to yours
-carry 3 comments and yours carries 30, yours is wrong.
+Step comments count apart, where the logic earns them. Judge the rest against
+the neighbouring files, not an absolute number. If the files next to yours carry 3 comments and
+yours carries 30, yours is wrong.
 
 ## Never write
 
 - **Narration.** A comment restating the line below it: `// increment the counter` above `n += 1`.
+  A step comment sums up a paragraph, not a line.
 - **Control-flow walkthroughs.** "If the config has keys, use X. Otherwise, if a URL is present,
   build Y. Otherwise, fall back to Z." The `if` chain already says this. Comment the *reason* a
   branch exists, if it's surprising, and delete the rest.
@@ -142,11 +173,14 @@ carry 3 comments and yours carries 30, yours is wrong.
   tell, and the first thing deleted in review.
 - **Ticket and spec anchors.** Issue IDs, work-package labels, spec section markers, links to
   planning documents. The document moves or dies, and the comment stays and lies.
+- **References to the official server's code.** Its function or table names, or "as official
+  does", given as the reason. They tell a reader who can't see that source nothing. State the
+  behaviour the client depends on, or write nothing. Existing ones are not a pattern to copy.
 - **TODOs and FIXMEs.** A note to nobody. Open an issue, or fix it.
 - **Tool tags.** `ponytail:`, `NOTE:`, `HACK:` and the like. `SAFETY:` is the only tag; a
   shortcut worth flagging is a trap, written as a plain one-line comment.
-- **Section headers inside a function.** `// ---- validation ----`. A function that needs
-  signposts needs splitting.
+- **Decorative dividers.** `// ---- validation ----` banners. A step says what it does in a
+  sentence (see "What earns a comment").
 - **Commented-out code.** Git remembers it. Delete it.
 - **Comments that only make sense after decoding the code beside them.** Rewrite them in plain
   words, or delete them.
