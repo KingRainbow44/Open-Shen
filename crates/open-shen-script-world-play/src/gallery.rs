@@ -39,9 +39,7 @@ fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError>
     Ok(0)
 }
 
-/// Starts the gallery for a set of at most `MAX_START_UIDS` uids.
-///
-/// A home scene is refused by `start_for`.
+/// Starts the gallery for at most `MAX_START_UIDS` uids, and `start_for` refuses a home scene.
 fn set_player_start_gallery(
     cx: &mut ScriptCx,
     (gallery_id, uids): (u32, Vec<u32>),
