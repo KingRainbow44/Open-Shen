@@ -1154,6 +1154,7 @@ suites = { { } }
 "#,
         )
         .unwrap();
+
         assert_eq!(group.monsters[0].level, 0);
         assert_eq!(group.gadgets[0].level, 0);
         assert!(group.gadgets[0].start_route);
