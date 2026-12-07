@@ -33,6 +33,7 @@ fn turn() -> Turn {
     let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     Version::V98.clear_remaps();
     Version::V99.clear_remaps();
+
     Turn { _turn: turn }
 }
 
@@ -49,6 +50,7 @@ fn edited_copy(version: &str, name: &str, edit: impl FnOnce(String) -> String) -
     fs::create_dir_all(&dir).expect("temp dir is writable");
     let text = fs::read_to_string(proto_dir(version).join("cmd.proto")).expect("fixture exists");
     fs::write(dir.join("cmd.proto"), edit(text)).expect("temp dir is writable");
+
     dir
 }
 
@@ -65,6 +67,7 @@ fn compiled(version: Version) -> (&'static DescriptorSet, Vec<(u16, u16)>) {
         ),
     };
     let first = first.iter().map(|&(kind, id)| (kind.to_u16(), id.0));
+
     (set, first.collect())
 }
 
@@ -75,11 +78,13 @@ fn zeroed(set: &DescriptorSet) -> DescriptorSet {
         for field in message.fields.to_mut() {
             field.number = 0;
             field.mask = None;
+
             if let Some(payload) = &mut field.payload {
                 payload.messages = Cow::Borrowed(&[]);
             }
         }
     }
+
     set
 }
 
@@ -95,6 +100,7 @@ fn message_index(kind: MessageKind) -> u32 {
 fn encode(version: Version, packet: impl Into<Packet>) -> (CmdId, Vec<u8>) {
     let mut out = Vec::new();
     let cmd_id = version.encode(&packet.into(), &mut out).expect("encodes");
+
     (cmd_id, out)
 }
 
@@ -116,6 +122,7 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
         cmd_ids.sort_unstable();
         assert_eq!(outcome.schema.cmd_ids, cmd_ids, "{name}");
     }
+
     let (set, first_packets) = compiled(Version::V98);
     let v98 = CompiledVersion { name: "v98", set, first_packets: &first_packets };
     let v98 = load_version_schema(&DESCRIPTORS, SHARED_FILES, &v98, &proto_dir("v98")).unwrap();
@@ -138,9 +145,11 @@ fn runtime_loader_refuses_a_schema_with_a_correlation_error() {
     let dir = edited_copy("v99", "refused", |text| {
         text.replace("uint32 seq = 4;", "string seq = 4;")
     });
+
     let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
         panic!("a shape mismatch loads");
     };
+
     let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [DiagnosticKind::FieldShapeMismatch], "{errors:?}");
     let ping = PingReq { seq: 150, ..PingReq::default() };
@@ -163,6 +172,7 @@ fn runtime_loader_refuses_a_directory_with_no_proto_files() {
     let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
         panic!("an empty directory loads");
     };
+
     assert!(!errors.is_empty());
     assert_eq!(
         encode(Version::V99, ping()),
@@ -178,9 +188,11 @@ fn runtime_loader_refuses_a_schema_that_leaves_a_first_packet_without_a_cmd_id()
             .replace("(open_shen.cmd_id) = 102;", "(open_shen.cmd_id) = 101;")
             .replace("uint32 seq = 4;", "uint32 seq = 20;")
     });
+
     let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
         panic!("a schema giving PingReq's cmd id to PingRsp loads");
     };
+
     let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [DiagnosticKind::Manifest], "{errors:?}");
     assert_eq!(
@@ -198,8 +210,10 @@ fn installed_partial_directory_leaves_omitted_first_packets_on_their_compiled_cm
             .find("message EnterSceneDoneRsp")
             .expect("fixture has it");
         let end = start + text[start..].find("}\n").expect("message closes") + 2;
+
         format!("{}{}", &text[..header_end], &text[start..end])
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     assert_eq!(
         encode(Version::V99, ping()),
@@ -220,8 +234,10 @@ fn installed_schema_keeps_compiled_numbers_for_a_command_it_omits() {
             .find("message EnterSceneDoneRsp")
             .expect("fixture has it");
         let end = start + text[start..].find("}\n").expect("message closes") + 2;
+
         format!("{}{}", &text[..start], &text[end..])
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     let done = EnterSceneDoneRsp { retcode: 1, ..EnterSceneDoneRsp::default() };
     assert_eq!(
@@ -242,6 +258,7 @@ fn installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared() {
     let dir = edited_copy("v99", "moved", |text| {
         text.replace("(open_shen.cmd_id) = 101;", "(open_shen.cmd_id) = 150;")
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     assert_eq!(Version::V99.cmd_id(MessageKind::PingReq), Some(CmdId(150)));
     assert_eq!(Version::V99.kind(CmdId(150)), Some(MessageKind::PingReq));
@@ -265,6 +282,7 @@ fn first_packet_candidates_follow_an_installed_cmd_table_until_cleared() {
     let dir = edited_copy("v99", "moved-first", |text| {
         text.replace("(open_shen.cmd_id) = 101;", "(open_shen.cmd_id) = 150;")
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     assert_eq!(Version::first_packet_candidates(CmdId(150)), [Version::V99]);
     assert_eq!(Version::first_packet_candidates(CmdId(101)), [Version::V98]);
@@ -280,6 +298,7 @@ fn installed_schema_keeps_the_compiled_cmd_id_of_a_command_it_strips() {
     let dir = edited_copy("v99", "stripped", |text| {
         text.replace("  option (open_shen.cmd_id) = 102;\n", "")
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     assert_eq!(Version::V99.kind(CmdId(102)), Some(MessageKind::PingRsp));
     assert_eq!(Version::V99.cmd_id(MessageKind::PingRsp), Some(CmdId(102)));
@@ -293,6 +312,7 @@ fn installed_cmd_table_hides_compiled_ids_it_moved_or_reassigned() {
         text.replace("  option (open_shen.cmd_id) = 102;\n", "")
             .replace("(open_shen.cmd_id) = 104;", "(open_shen.cmd_id) = 102;")
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     assert_eq!(
         Version::V99.kind(CmdId(102)),
@@ -326,6 +346,7 @@ fn installed_schema_gives_a_missing_command_a_cmd_id() {
         text + "message OnlyInV99Req { option (open_shen.cmd_id) = 206; uint32 a = 3; }\n\
                 message V98OnlyNotify { option (open_shen.cmd_id) = 209; uint32 b = 1; }\n"
     });
+
     let report = Version::V98.load_schema(&dir).expect("loads");
     assert!(
         report
@@ -373,6 +394,7 @@ fn installed_schema_renumbers_a_compiled_commands_field_until_cleared() {
     let dir = edited_copy("v99", "renumbered", |text| {
         text.replace("uint32 seq = 4;", "uint32 seq = 20;")
     });
+
     Version::V99.load_schema(&dir).expect("loads");
     let ping = PingReq { seq: 150, ..PingReq::default() };
     assert_eq!(

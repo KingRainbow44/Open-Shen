@@ -34,6 +34,7 @@ fn reflective(numbering: &Numbering<'_>, message: &impl Message) -> Vec<u8> {
     let mut out = Vec::new();
     let index = descriptor_index(message);
     encode_dynamic(numbering, index, &message.to_dynamic(), &mut out);
+
     out
 }
 
@@ -58,11 +59,13 @@ fn assert_base_agrees<T: Message + PartialEq + std::fmt::Debug>(message: &T) {
 fn assert_paths_agree<T: Command + Clone + PartialEq + std::fmt::Debug>(message: T) {
     assert_base_agrees(&message);
     let packet: Packet = message.clone().into();
+
     for version in Version::ALL {
         let mut compiled = Vec::new();
         if version.encode(&packet, &mut compiled).is_err() {
             continue;
         }
+
         let dynamic = reflective(&numbering(*version), &message);
         assert_eq!(dynamic, compiled, "{version:?} {message:?}");
     }
@@ -95,10 +98,12 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         motion: Some(Motion { speed: 2.0, ..Motion::default() }),
         ..SceneEntityInfo::default()
     };
+
     let monster = SceneEntityInfo {
         entity: Some(Entity::MonsterId(0)),
         ..SceneEntityInfo::default()
     };
+
     assert_paths_agree(SceneEntityAppearNotify {
         entity_list: vec![entity, monster, SceneEntityInfo::default()],
         appear_type: 3,
@@ -140,6 +145,7 @@ fn reflective_encode_matches_the_compiled_codec_for_every_fixture_message() {
         owners: BTreeMap::from([(1 << 21, 2), (AVATAR_ONE, 3)]),
         ..SceneEntityInfo::default()
     };
+
     assert_paths_agree(SceneEntityAppearNotify {
         entity_list: vec![too_wide],
         ..SceneEntityAppearNotify::default()
@@ -202,6 +208,7 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
         region: "r".to_owned(),
         ..QueryRegionRsp::default()
     };
+
     assert_base_agrees(&region);
     for version in Version::ALL {
         let mut compiled = Vec::new();
@@ -214,6 +221,7 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
             "{version:?}"
         );
     }
+
     let vector = Vector { x: 1.0, z: -2.0, ..Vector::default() };
     let motion = Motion { speed: 4.0, ..Motion::default() };
     let owner = EntityOwner { owner_id: AVATAR_ONE, ..EntityOwner::default() };
@@ -229,6 +237,7 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
     let mut compiled = Vec::new();
     open_shen_protobuf_fixtures_v98::__codec::encode_entity_owner(&owner, &mut compiled);
     assert_eq!(reflective(&numbering(Version::V98), &owner), compiled);
+
     for version in Version::ALL {
         assert_eq!(
             reflective(&numbering(*version), &vector),
@@ -259,6 +268,7 @@ fn shared_message_unknown_fields_cross_the_reflective_base_path_raw() {
         entity_id_shift: None,
         origin: 0,
     };
+
     let mut tunnel = Vec::new();
     encode_dynamic(&base_numbering, index, &dynamic, &mut tunnel);
     assert_eq!(tunnel, base);
