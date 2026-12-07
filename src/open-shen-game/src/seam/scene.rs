@@ -334,7 +334,7 @@ fn get_scene_point(world: &mut World, _: &HandlerCtx, req: GetScenePointReq) -> 
 }
 
 fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> GetSceneAreaRsp {
-    // Belong uid 0 means the sender here, unlike in `GetScenePointReq`.
+    // A `belong_uid` of 0 means the sender here, unlike in `GetScenePointReq`.
     let belong = match req.belong_uid {
         0 => ctx.uid,
         uid => Uid(uid),
