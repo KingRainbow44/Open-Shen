@@ -77,6 +77,7 @@ impl RsaKeys {
             (_, der) if der.is_file() => der,
             _ => return Err(CryptoError::MissingServerKey(dir.to_owned())),
         };
+
         let server = read_private(&server_path)?;
         let bits = server.n().bit_width() as usize;
         if bits != SERVER_KEY_BITS || *server.e_bytes() != SERVER_KEY_EXPONENT {
@@ -84,6 +85,7 @@ impl RsaKeys {
         }
 
         let clients = load_clients(&dir.join("client"))?;
+
         Ok(Self { server, clients })
     }
 
@@ -124,9 +126,11 @@ impl RsaKeys {
         if ciphertext.len() > MAX_RAND_KEY_LEN {
             return Err(CryptoError::RandKeyTooLong(ciphertext.len()));
         }
+
         let client = decrypt_client_seed(&self.server, &ciphertext, rules)?;
 
         let wire = server.0.to_be_bytes();
+
         Ok(SeedExchange {
             session: SessionSeed::combine(client, server),
             server_rand_key: STANDARD.encode(public.pkcs1v15_encrypt(&wire)?),
@@ -193,9 +197,11 @@ fn decrypt_client_seed(
         }
         SeedRules::Strict => ciphertext.len() == key.size(),
     };
+
     if !whole_blocks {
         return Err(rsa::Error::Decryption.into());
     }
+
     let mut blocks = ciphertext.chunks_exact(key.size());
     let first = decrypt_explicit(key, blocks.next().expect("ciphertext is not empty"))?;
     for block in blocks {
@@ -206,8 +212,10 @@ fn decrypt_client_seed(
     if rules == SeedRules::Strict && first.len() < seed.len() {
         return Err(CryptoError::SeedTooShort(first.len()));
     }
+
     let len = first.len().min(seed.len());
     seed[..len].copy_from_slice(&first[..len]);
+
     Ok(ClientSeed(u64::from_be_bytes(seed)))
 }
 
@@ -219,6 +227,7 @@ fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa:
     if ciphertext.len() != len {
         return Err(rsa::Error::Decryption);
     }
+
     let c = BoxedUint::from_be_slice(ciphertext, key.n_bits_precision())
         .map_err(|_| rsa::Error::Decryption)?;
     let m = rsa_decrypt_and_check(key, Some(&mut rand::rng()), &c)?.to_be_bytes();
@@ -227,6 +236,7 @@ fn decrypt_explicit(key: &PrivateKey, ciphertext: &[u8]) -> Result<Vec<u8>, rsa:
 
     // EM = 0x00 || 0x02 || PS (8+ nonzero bytes) || 0x00 || M
     let separator = em.iter().skip(2).position(|&byte| byte == 0).map(|i| i + 2);
+
     match separator {
         Some(separator) if em[..2] == [0, 2] && separator >= MIN_PADDING_END => {
             Ok(em[separator + 1..].to_vec())
@@ -240,6 +250,7 @@ fn encrypt_chunked(public: &PublicKey, content: &[u8]) -> Result<Vec<u8>, Crypto
     for chunk in content.chunks(public.size() - PKCS1_OVERHEAD) {
         ciphertext.extend(public.pkcs1v15_encrypt(chunk)?);
     }
+
     Ok(ciphertext)
 }
 
@@ -254,6 +265,7 @@ fn load_clients(dir: &Path) -> Result<BTreeMap<KeyId, PublicKey>, CryptoError> {
             return Err(CryptoError::DuplicateKeyId(key));
         }
     }
+
     Ok(clients)
 }
 
@@ -261,10 +273,12 @@ fn client_key_id(path: &Path) -> Option<KeyId> {
     if !path.is_file() || !matches!(path.extension()?.to_str()?, "pem" | "der") {
         return None;
     }
+
     let stem = path.file_stem()?.to_str()?;
     if !stem.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     stem.parse().ok().map(KeyId)
 }
 
@@ -291,6 +305,7 @@ fn read_key(path: &Path) -> Result<KeyFile, CryptoError> {
     } else {
         parse_der(&bytes)
     };
+
     key.ok_or_else(|| CryptoError::KeyFormat { path: path.to_owned() })
 }
 
@@ -352,6 +367,7 @@ mod tests {
         for chunk in ciphertext.chunks(key.size()) {
             plain.extend(key.pkcs1v15_decrypt(chunk).expect("chunk decrypts"));
         }
+
         plain
     }
 
@@ -370,7 +386,9 @@ mod tests {
                     .expect("scratch dir is writable");
                 fs::copy(test_key(from), to).expect("test key copies");
             }
+
             fs::create_dir_all(&dir).expect("scratch dir is writable");
+
             Self(dir)
         }
     }
@@ -605,6 +623,7 @@ mod tests {
     fn raw_rand_key(public: &PublicKey, em: &[u8]) -> String {
         let m = BoxedUint::from_be_slice(em, public.n_bits_precision()).expect("em fits the key");
         let c = rsa_encrypt(public, &m).expect("raw encrypt").to_be_bytes();
+
         STANDARD.encode(&c[c.len() - public.size()..])
     }
 
@@ -614,6 +633,7 @@ mod tests {
         em.push(0);
         em.extend(message);
         em.resize(SERVER_LEN, 0x55);
+
         em
     }
 
@@ -702,6 +722,7 @@ mod tests {
             let path = test_key(&format!("formats/{name}"));
             assert!(read_private(&path).expect(name) == server, "{name}");
         }
+
         for name in [
             "spki.pem",
             "spki.der",

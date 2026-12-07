@@ -418,13 +418,18 @@ pub(super) const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
         if b & 1 == 1 {
             product ^= a;
         }
+
         let carry = a & 0x80 != 0;
+
         a <<= 1;
+
         if carry {
             a ^= 0x1B;
         }
+
         b >>= 1;
     }
+
     product
 }
 
@@ -440,11 +445,13 @@ mod tests {
                 product ^= u16::from(a) << bit;
             }
         }
+
         for bit in (8..16).rev() {
             if product >> bit & 1 == 1 {
                 product ^= 0x11B << (bit - 8);
             }
         }
+
         product as u8
     }
 
@@ -454,6 +461,7 @@ mod tests {
         for shift in 0..5 {
             out ^= inverse.rotate_left(shift);
         }
+
         out
     }
 
@@ -466,6 +474,7 @@ mod tests {
                 assert_eq!(gf_mul(a, b), field_product(a, b), "{a:#04x} * {b:#04x}");
             }
         }
+
         for x in 0..=255 {
             assert_eq!(INV_SBOX[usize::from(forward_sbox(x))], x, "{x:#04x}");
         }

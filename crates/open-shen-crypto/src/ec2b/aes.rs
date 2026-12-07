@@ -13,9 +13,11 @@ pub(super) fn inverted_aes(block: [u8; 16], round_keys: &[u8; ROUND_KEYS_LEN]) -
         inv_mix_columns(&mut state);
         add_round_key(&mut state, round_keys, round);
     }
+
     inv_sub_bytes(&mut state);
     inv_shift_rows(&mut state);
     add_round_key(&mut state, round_keys, ROUNDS);
+
     state
 }
 

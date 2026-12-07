@@ -52,14 +52,17 @@ impl Ec2b {
         if blob[..4] != MAGIC {
             return Err(Ec2bError::Magic);
         }
+
         let key_len = read_u32(&blob, KEY_LEN_AT);
         if key_len != KEY_LEN {
             return Err(Ec2bError::KeyLength(key_len));
         }
+
         let data_len = read_u32(&blob, DATA_LEN_AT);
         if data_len != DATA_LEN {
             return Err(Ec2bError::DataLength(data_len));
         }
+
         Ok(Self(Box::new(blob)))
     }
 
@@ -79,9 +82,11 @@ impl Ec2b {
         blob[..4].copy_from_slice(&MAGIC);
         blob[KEY_LEN_AT..KEY_LEN_AT + 4].copy_from_slice(&KEY_LEN.to_le_bytes());
         blob[DATA_LEN_AT..DATA_LEN_AT + 4].copy_from_slice(&DATA_LEN.to_le_bytes());
+
         let (key, data) = material.split_at(KEY.len());
         blob[KEY].copy_from_slice(key);
         blob[DATA].copy_from_slice(data);
+
         Self(Box::new(blob))
     }
 
@@ -98,6 +103,7 @@ impl Ec2b {
     pub fn random() -> Self {
         let mut seed = [0u8; 32];
         rand::fill(&mut seed);
+
         Self::generate(&seed)
     }
 
@@ -112,6 +118,7 @@ impl Ec2b {
         for (byte, mask) in key.iter_mut().zip(KEY_XORPAD) {
             *byte ^= mask;
         }
+
         let key = u128::from_le_bytes(key);
         let (k0, k1) = (key as u64, (key >> 64) as u64);
 
@@ -119,6 +126,7 @@ impl Ec2b {
         for word in self.0[DATA].as_chunks::<8>().0 {
             data_fold ^= u64::from_le_bytes(*word);
         }
+
         let seed = k1 ^ SEED_MASK ^ data_fold ^ k0;
 
         let mut mt = Mt19937_64::new(seed);
@@ -127,6 +135,7 @@ impl Ec2b {
         for word in pad.as_chunks_mut::<8>().0 {
             *word = mt.next_u64().to_le_bytes();
         }
+
         XorPad::from_bytes(pad)
     }
 }
@@ -134,6 +143,7 @@ impl Ec2b {
 fn read_u32(blob: &[u8; EC2B_LEN], offset: usize) -> u32 {
     let mut field = [0u8; 4];
     field.copy_from_slice(&blob[offset..offset + 4]);
+
     u32::from_le_bytes(field)
 }
 
@@ -147,6 +157,7 @@ fn round_keys() -> [u8; ROUND_KEYS_LEN] {
             *key ^= low[index] ^ high[index];
         }
     }
+
     keys
 }
 
