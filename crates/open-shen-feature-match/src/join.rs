@@ -48,7 +48,7 @@ pub struct StartMatchedPlay {
     pub host: Uid,
     pub target: MatchTarget,
     pub members: Vec<Uid>,
-    /// A general team's profiles from its confirm, host first; empty for the other targets.
+    /// A general team's profiles from its confirm, host first, empty for the other targets.
     pub players: Vec<MatchPlayer>,
 }
 

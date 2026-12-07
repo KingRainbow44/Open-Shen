@@ -27,7 +27,7 @@ pub struct PlayRecord {
     pub reward_remaining: Vec<Uid>,
     /// Who qualified for the reward, at which world level.
     pub reward_world_levels: BTreeMap<Uid, u32>,
-    /// An mp play's battle; never saved.
+    /// An mp play's battle, never saved.
     pub battle: MpPlayBattle,
     /// The schedule of the activity that activated it, or 0.
     pub source_schedule: u32,

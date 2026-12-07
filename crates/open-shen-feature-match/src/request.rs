@@ -84,7 +84,7 @@ pub struct CardGameCheck {
     pub check: Option<CardGameCheckFn>,
 }
 
-/// The player and the match id; `Err` refuses the start.
+/// The player and the match id, where `Err` refuses the start.
 pub type CardGameCheckFn = fn(&World, Entity, u32) -> Result<(), MatchRefusal>;
 
 /// Set by the game to check a chess dungeon start, none being closed.
@@ -93,7 +93,7 @@ pub struct ChessMatchCheck {
     pub check: Option<ChessMatchCheckFn>,
 }
 
-/// The player and the dungeon; `Err` refuses the start.
+/// The player and the dungeon, where `Err` refuses the start.
 pub type ChessMatchCheckFn = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
 /// Set by the game to check a general match of an activity's sub type, none being closed.
@@ -107,7 +107,7 @@ pub type ActivityMatchCheckFn = fn(&World, Entity, &str, &[u32]) -> ActivityMatc
 
 pub type ActivityMatchResult = Result<ActivityMatch, Retcode>;
 
-/// An activity's answer: the unit's params; `limited` refuses a start that met none of them.
+/// An activity's answer: the unit's params, where `limited` refuses a start that met none of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActivityMatch {
     pub params: Vec<u32>,
@@ -125,9 +125,9 @@ pub struct MatchPlayer {
     pub signature: String,
     pub head_avatar_id: u32,
     pub head_costume_id: u32,
-    /// Filled by the game's executor from the social blacklist; empty here.
+    /// Filled by the game's executor from the social blacklist, so empty here.
     pub blacklist: Vec<Uid>,
-    /// Filled by the game's executor from the hide and seek count; 0 here.
+    /// Filled by the game's executor from the hide and seek count, so 0 here.
     pub hide_and_seek_hider_count: u32,
 }
 
@@ -190,7 +190,7 @@ pub enum MultiReply {
     Started {
         estimate: Duration,
     },
-    /// The start, already answered: the match stops; a broker timeout arrives as `FAIL`.
+    /// The start, already answered: the match stops, and a broker timeout arrives as `FAIL`.
     Failed(Retcode),
     /// `MATCH_NOT_IN_MATCH` when multi held no unit, so no removal push follows.
     Cancelled(Result<(), Retcode>),
