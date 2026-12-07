@@ -66,7 +66,7 @@ const DAILY_ATTENDANCE: ActionReasonType = ActionReasonType(116);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DailyTasks {
     pub(crate) tasks: BTreeMap<u32, DailyTask>,
-    /// Task id to its vars; kept across refreshes.
+    /// Task id to its vars, kept across refreshes.
     pub(crate) vars: BTreeMap<u32, Vec<i32>>,
     /// Set only by a refresh that issued a task, so an empty one retries.
     pub(crate) last_refresh: UnixMillis,
@@ -1675,7 +1675,7 @@ pub(crate) fn talk_dec_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecE
 enum VarStep {
     /// Task, index, value.
     Set,
-    /// Task and index; a third param is ignored.
+    /// Task and index, ignoring a third param.
     Inc,
     Dec,
 }

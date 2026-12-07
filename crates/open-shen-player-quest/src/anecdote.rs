@@ -19,7 +19,7 @@ use crate::tables;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub(crate) enum AnecdoteState {
-    /// Its opening talks begin here; the 7.2 client lists an anecdote at 2 as new.
+    /// Its opening talks begin here, and the 7.2 client lists an anecdote at 2 as new.
     Open = 2,
     /// `FINISH_ANECDOTE` leaves it here, where its closing talks begin.
     Finished = 3,

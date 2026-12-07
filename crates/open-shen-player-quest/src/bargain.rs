@@ -1,4 +1,4 @@
-//! Quest bargains; runtime only.
+//! Quest bargains, kept at runtime only.
 
 use std::collections::BTreeMap;
 

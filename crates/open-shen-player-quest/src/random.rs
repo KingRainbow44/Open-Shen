@@ -1,4 +1,4 @@
-//! Random parent quests; only scene encounters roll one.
+//! Random parent quests, which only scene encounters roll.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -441,7 +441,7 @@ fn value_valid(filter: &RandomQuestFilter, value: &str, facts: &FilterFacts) -> 
     }
 }
 
-/// The ring filter.
+/// Whether the point lies in the ring the params give.
 ///
 /// Without both bounds its max is -1, so nothing passes.
 fn in_ring(params: &[u32], point: &str, facts: &FilterFacts) -> bool {

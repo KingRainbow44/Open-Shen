@@ -50,11 +50,11 @@ pub enum Era {
 pub enum Class {
     /// Read from the server's own state by the real handler.
     Server,
-    /// Another main's quest or var; assumed, that main is walked on its own.
+    /// Another main's quest or var, assumed because that main is walked on its own.
     External,
-    /// A player action the client reports; assumed to happen once.
+    /// A player action the client reports, assumed to happen once.
     Client,
-    /// A global var only server group Lua writes; assumed once, it needs the group's script.
+    /// A global var only server group Lua writes, assumed once and needing the group's script.
     Group,
 }
 
@@ -178,7 +178,7 @@ pub struct ChainReport {
     pub outcome: Outcome,
     pub touchpoints: Vec<Touchpoint>,
     pub external: Vec<Touchpoint>,
-    /// Global vars group Lua writes, assumed set; each needs its groups' scripts.
+    /// Global vars group Lua writes, assumed set, each needing its groups' scripts.
     pub server_data: Vec<Touchpoint>,
     /// Times eight days were let pass for a time var.
     pub waits: u32,
@@ -430,7 +430,7 @@ struct Writers {
     progress: BTreeMap<u32, BTreeSet<MainQuestId>>,
     /// Each item's granters, by the main of the step whose gain items hold it.
     granted: BTreeMap<u32, BTreeSet<MainQuestId>>,
-    /// Every giving a quest exec opens; no 7.2 step hands in to one only an activity opens.
+    /// Every giving a quest exec opens, as no 7.2 step hands in to one only an activity opens.
     givings: BTreeSet<u32>,
 }
 
@@ -554,7 +554,7 @@ struct Walk<'a> {
     ended_once: BTreeSet<QuestId>,
     /// Steps whose finish exec only rolls a quest back, the branch a player declines.
     declines: BTreeSet<QuestId>,
-    /// Client accept conds counted true once; a state, so they hold for every later accept.
+    /// Client accept conds counted true once, and as a state they hold for every later accept.
     held_conds: BTreeSet<CondKey>,
     /// Quest var indexes a played talk's begin conds read, which the client may no longer pick.
     vars_read: BTreeSet<u32>,

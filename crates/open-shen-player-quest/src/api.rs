@@ -55,7 +55,7 @@ pub fn force_accept(
     Ok(())
 }
 
-/// The GM finish.
+/// Finishes a quest the way the GM command does.
 ///
 /// One that ends its main also sets the glider flag of the steps it skipped.
 pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {

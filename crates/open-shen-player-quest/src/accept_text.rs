@@ -59,7 +59,7 @@ pub struct StepRequirement {
 pub enum Method {
     /// The client's tables and text only.
     TextOnly,
-    /// A complete wiki requirement over the client's; an incomplete one settles nothing.
+    /// A complete wiki requirement over the client's, since an incomplete one settles nothing.
     TextAndWiki,
 }
 

@@ -92,7 +92,7 @@ pub struct ParentQuest {
     /// Each child's last state, recorded when the parent finished.
     pub children: BTreeMap<QuestId, QuestState>,
     pub quest_vars: [i32; QUEST_VAR_COUNT],
-    /// Bumped on every server var write; the client sends it back with its own writes.
+    /// Bumped on every server var write, and the client sends it back with its own writes.
     pub quest_var_seq: u32,
     pub reward_index: u32,
     pub total_finish_count: u32,
@@ -128,7 +128,7 @@ pub struct WordState {
     pub unlocked_by: Option<u32>,
     pub interpreted: Done,
     pub associated: Done,
-    /// The partner the client linked; 7.2 lets a word list several.
+    /// The partner the client linked, as 7.2 lets a word list several.
     pub associated_with: Option<u32>,
     pub submitted: Done,
 }

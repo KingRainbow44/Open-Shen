@@ -39,7 +39,7 @@ pub(crate) enum Tell {
     Nobody,
 }
 
-/// Remove log types.
+/// How a quest is removed, as the log records it.
 ///
 /// Only a rollback's removal skips the post quests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

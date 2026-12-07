@@ -82,7 +82,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// Made up, as is every quest id below: two steps, a chapter from the first to the last.
 pub(crate) const MAIN: MainQuestId = MainQuestId(901);
 pub(crate) const QUEST: QuestId = QuestId(90101);
-/// Accepted once `QUEST` is finished; finishes the parent.
+/// Accepted once `QUEST` is finished, and finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
 /// Made up: the profile picture `MAIN` unlocks.
@@ -98,7 +98,7 @@ pub(crate) const REWARD_MORA: u32 = 10;
 pub(crate) const COOP_REWARD_ITEMS: RewardId = RewardId(90002);
 pub(crate) const WORD_BASE: u32 = 901101;
 pub(crate) const WORD_LINK: u32 = 901102;
-/// Unlocked by associating `WORD_BASE` with `WORD_LINK`; submitting it gives `WORD_CONCLUSION`.
+/// Unlocked by associating `WORD_BASE` with `WORD_LINK`, and submitting it gives `WORD_CONCLUSION`.
 pub(crate) const WORD_HIDDEN: u32 = 901103;
 pub(crate) const WORD_CONCLUSION: u32 = 901101;
 const PAGE: u32 = 9011;
@@ -127,11 +127,11 @@ pub(crate) const IN_ACTIVITY_LEVEL: u32 = 20;
 /// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
 pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
 pub(crate) const TRIBAL_ROW: u32 = 1;
-/// Repeatable; `STEP` finishes it, `PARALLEL` waits on `STEP` being unfinished.
+/// Repeatable, with `STEP` finishing it and `PARALLEL` waiting on `STEP` being unfinished.
 pub(crate) const REPEAT_MAIN: MainQuestId = MainQuestId(907);
 pub(crate) const STEP: QuestId = QuestId(90701);
 pub(crate) const PARALLEL: QuestId = QuestId(90702);
-/// `ENTRANCE` waits on another main; `MIDDLE` holds on a fresh account but is no entrance.
+/// `ENTRANCE` waits on another main, and `MIDDLE` holds on a fresh account but is no entrance.
 const ENTRANCE_MAIN: MainQuestId = MainQuestId(908);
 pub(crate) const ENTRANCE: QuestId = QuestId(90801);
 pub(crate) const MIDDLE: QuestId = QuestId(90802);
@@ -142,10 +142,10 @@ pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
 /// Accepted only by a GM: finishes on global var 9001 reaching 3, fails on quest var 0 reaching 2.
 pub(crate) const VAR_QUEST: QuestId = QuestId(91001);
 const VAR_MAIN: MainQuestId = MainQuestId(910);
-/// Accepted on level tag 7, finished by level tag 8; only the built conds accept it.
+/// Accepted on level tag 7 and finished by level tag 8, though only the built conds accept it.
 pub(crate) const TAG_QUEST: QuestId = QuestId(91101);
 const TAG_MAIN: MainQuestId = MainQuestId(911);
-/// Accepted once `MATERIAL` was ever obtained; only the built conds accept it.
+/// Accepted once `MATERIAL` was ever obtained, though only the built conds accept it.
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
@@ -153,7 +153,7 @@ pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
 /// Accepted only by a GM: finishes on dungeon 1001 finished, fails on dungeon 1002 failed.
 pub(crate) const DUNGEON_QUEST: QuestId = QuestId(91401);
 const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
-/// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
+/// Accepted once `DUNGEON_QUEST` finished and the level cond holds, and finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
 pub(crate) const DAILY_DUNGEON: DungeonId = DungeonId(5001);
@@ -161,7 +161,7 @@ pub(crate) const WEEKLY_DUNGEON: DungeonId = DungeonId(5002);
 /// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
 pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
-/// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
+/// Accepted once `BEGIN_TRIAL` finished, and its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
 /// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
 pub(crate) const MIRROR_QUEST: QuestId = QuestId(92301);
@@ -169,7 +169,7 @@ pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
 /// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
 pub(crate) const GAIN_QUEST: QuestId = QuestId(91801);
 const GAIN_MAIN: MainQuestId = MainQuestId(918);
-/// Accepted while standing in scene 20299; only the built conds accept it.
+/// Accepted while standing in scene 20299, though only the built conds accept it.
 pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
 const PRESENT_MAIN: MainQuestId = MainQuestId(919);
 /// Accepted while a group script raises the key `42`.
@@ -198,7 +198,7 @@ pub(crate) const ACTIVITY_END_QUEST: QuestId = QuestId(94901);
 const ACTIVITY_END_MAIN: MainQuestId = MainQuestId(949);
 /// 7.2 accept 200001 waits on this schedule of activity 2005.
 pub(crate) const ENDED_SCHEDULE: u32 = 2005001;
-/// Accepted once Invokation exp overflows at `GCG_LOCK_LEVEL`; finished by winning level 20001.
+/// Accepted once Invokation exp overflows at `GCG_LOCK_LEVEL`, and finished by winning level 20001.
 pub(crate) const GCG_QUEST: QuestId = QuestId(95101);
 const GCG_MAIN: MainQuestId = MainQuestId(951);
 pub(crate) const GCG_LOCK_LEVEL: u32 = 2;
@@ -208,16 +208,16 @@ const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
 /// Accepted once the world level limit reaches 1.
 pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
 const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
-/// Accepted while exactly one `MATERIAL` is held; only the built conds accept it.
+/// Accepted while exactly one `MATERIAL` is held, though only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
-/// Accepted once global var 9001 leaves its default 0; only the built conds accept it.
+/// Accepted once global var 9001 leaves its default 0, though only the built conds accept it.
 pub(crate) const GLOBAL_NOT_QUEST: QuestId = QuestId(97201);
 const GLOBAL_NOT_MAIN: MainQuestId = MainQuestId(972);
-/// Accepted between `QUEST`'s start and `NEXT`'s end; only the built conds accept it.
+/// Accepted between `QUEST`'s start and `NEXT`'s end, though only the built conds accept it.
 pub(crate) const INTERVAL_QUEST: QuestId = QuestId(97301);
 const INTERVAL_MAIN: MainQuestId = MainQuestId(973);
-/// Accepted once `MAIN`'s quest var 0 leaves 0, though its own main is 974; only the built conds.
+/// Accepted by the built conds only, once `MAIN`'s quest var 0 leaves 0 though its main is 974.
 pub(crate) const VAR_READER_QUEST: QuestId = QuestId(97401);
 const VAR_READER_MAIN: MainQuestId = MainQuestId(974);
 /// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
@@ -256,13 +256,13 @@ const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 pub(crate) const ANECDOTE: u32 = 100001;
 pub(crate) const OTHER_ANECDOTE: u32 = 100002;
 pub(crate) const ANECDOTE_AREA: u32 = 1;
-/// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`; no test main finishes it.
+/// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`, which no test main finishes.
 pub(crate) const ANECDOTE_GUIDE: MainQuestId = MainQuestId(72738);
 
-/// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
+/// Accepted only by a GM, as are the waiters below, and holds `HELD_NPC` and `HELD_PLACE`.
 pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
 const HOLDER_MAIN: MainQuestId = MainQuestId(987);
-/// Lists `HELD_NPC` as shared; accepted while `SHARE_VAR` is 1.
+/// Lists `HELD_NPC` as shared, and is accepted while `SHARE_VAR` is 1.
 pub(crate) const SHARER_QUEST: QuestId = QuestId(98801);
 const SHARER_MAIN: MainQuestId = MainQuestId(988);
 /// Lists `HELD_NPC` as exclusive, as does `SECOND_WAITER`.
@@ -277,17 +277,17 @@ pub(crate) const HELD_NPC: NpcId = NpcId(9870);
 /// `SHARER_QUEST` is accepted while this global var is 1.
 pub(crate) const SHARE_VAR: u32 = 9870;
 pub(crate) const HELD_PLACE: u32 = 987;
-/// Lists `LOOP_NPC` as both exclusive and shared; accepted while `SHARE_VAR` is 1.
+/// Lists `LOOP_NPC` as both exclusive and shared, and is accepted while `SHARE_VAR` is 1.
 pub(crate) const SELF_SHARER: QuestId = QuestId(99201);
 const SELF_SHARER_MAIN: MainQuestId = MainQuestId(992);
 const LOOP_NPC: NpcId = NpcId(9920);
-/// Each holds the NPC the other shares; both accepted while `SHARE_VAR` is 1.
+/// Each holds the NPC the other shares, and both are accepted while `SHARE_VAR` is 1.
 pub(crate) const MUTUAL_FIRST: QuestId = QuestId(99301);
 pub(crate) const MUTUAL_SECOND: QuestId = QuestId(99302);
 const MUTUAL_MAIN: MainQuestId = MainQuestId(993);
 const MUTUAL_FIRST_NPC: NpcId = NpcId(9930);
 const MUTUAL_SECOND_NPC: NpcId = NpcId(9931);
-/// The GM-only root holds the NPC both middles share; the tail shares each middle's own NPC.
+/// The GM-only root holds the NPC both middles share, and the tail shares each middle's own NPC.
 pub(crate) const CONVERGE_ROOT: QuestId = QuestId(99401);
 pub(crate) const CONVERGE_LEFT: QuestId = QuestId(99402);
 pub(crate) const CONVERGE_RIGHT: QuestId = QuestId(99403);
@@ -297,20 +297,20 @@ const CONVERGE_ROOT_NPC: NpcId = NpcId(9940);
 const CONVERGE_LEFT_NPC: NpcId = NpcId(9941);
 const CONVERGE_RIGHT_NPC: NpcId = NpcId(9942);
 
-/// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
+/// Accepted only by a GM, and its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
 const FAN_GATE_MAIN: MainQuestId = MainQuestId(945);
 /// Main 303's shape: parallel steps, all entrances waiting on the same finished quest.
 const FAN_MAIN: MainQuestId = MainQuestId(946);
 pub(crate) const FAN_STEPS: u32 = 70;
-/// In another main; `FAN_FOLLOW` is accepted once it is unfinished.
+/// In another main, with `FAN_FOLLOW` accepted once it is unfinished.
 pub(crate) const FAN_AFTER: QuestId = QuestId(94701);
 const FAN_AFTER_MAIN: MainQuestId = MainQuestId(947);
 pub(crate) const FAN_FOLLOW: QuestId = QuestId(94702);
 
 /// Quest 398's shape: three steps in turn, each adding 1 to `COUNTED` as it finishes.
 const COUNTER_MAIN: MainQuestId = MainQuestId(948);
-/// GM-only; its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
+/// GM-only, and its finish accepts the first producer, `COUNTER` and `COUNTER_NEXT` together.
 pub(crate) const COUNTER_GATE: QuestId = QuestId(94801);
 pub(crate) const COUNTER_PRODUCERS: [QuestId; 3] = [QuestId(94802), QuestId(94803), QuestId(94804)];
 /// Accepted with the first producer, finished at 3, then adds 1 to `COUNTED_NEXT`.
@@ -336,7 +336,7 @@ pub(crate) const MISC_RENAME: u32 = 2;
 /// 19182's shape: GM-only, finished once `CHECK` succeeds.
 pub(crate) const CHECK_QUEST: QuestId = QuestId(99601);
 pub(crate) const CHECK_MAIN: MainQuestId = MainQuestId(996);
-/// Target 15 on a 20 face die; `HELD_BONUS` adds 5, `UNHELD_BONUS` would add 3.
+/// Target 15 on a 20 face die, where `HELD_BONUS` adds 5 and `UNHELD_BONUS` would add 3.
 pub(crate) const CHECK: u32 = 9601;
 /// A check of another parent quest.
 pub(crate) const OTHER_CHECK: u32 = 9602;
@@ -350,7 +350,7 @@ pub(crate) const GLIDER_FIRST: QuestId = QuestId(95301);
 pub(crate) const GLIDER_STEP: QuestId = QuestId(95302);
 pub(crate) const GLIDER_LAST: QuestId = QuestId(95303);
 
-/// Repeatable, GM-only steps; the middle one's finish exec rolls back to the first.
+/// Repeatable, GM-only steps, where the middle one's finish exec rolls back to the first.
 pub(crate) const LOOP_MAIN: MainQuestId = MainQuestId(997);
 pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
 pub(crate) const LOOP_BACK: QuestId = QuestId(99702);
@@ -428,7 +428,7 @@ pub(crate) const OTHER_CRICKET: ItemId = ItemId(100122);
 const TALK_MAIN: MainQuestId = MainQuestId(931);
 pub(crate) const TALK_STEP: QuestId = QuestId(93101);
 pub(crate) const TALK_NEXT: QuestId = QuestId(93102);
-/// Offered on `TALK_WAITED`; `TALK_UNOFFERED` also waits on a cond that never holds.
+/// Offered on `TALK_WAITED`, while `TALK_UNOFFERED` also waits on a cond that never holds.
 const TALKED_MAIN: MainQuestId = MainQuestId(932);
 pub(crate) const TALKED_INTO: QuestId = QuestId(93201);
 pub(crate) const TALK_UNOFFERED: QuestId = QuestId(93202);
@@ -459,7 +459,7 @@ pub(crate) const TALK_GADGET: TalkId = TalkId(93118);
 pub(crate) const TALK_LOOSE_GADGET: TalkId = TalkId(93119);
 /// Two `MATERIAL`, taken.
 pub(crate) const GIVE_EXACT: u32 = 9301;
-/// One `MATERIAL`, taken; repeatable and restarted once given.
+/// One `MATERIAL`, taken, repeatable and restarted once given.
 pub(crate) const GIVE_RESET: u32 = 9302;
 /// One `MATERIAL`, kept, yet repeatable: refused.
 pub(crate) const GIVE_KEEP: u32 = 9303;
@@ -467,7 +467,7 @@ pub(crate) const GIVE_KEEP: u32 = 9303;
 pub(crate) const GIVE_GADGET: u32 = 9304;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
-/// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
+/// City 1 opens on `DAILY_CITY_QUEST`, and the first refresh issues both daily tasks.
 pub(crate) const DAILY_SCENE: u32 = 9101;
 pub(crate) const DAILY_QUEST: u32 = 9102;
 /// The common pool's one weighted task, drawn by every refresh past the first.
@@ -478,7 +478,7 @@ pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
 pub(crate) const DAILY_MAIN: MainQuestId = MainQuestId(936);
 pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
 const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
-/// In `CHAPTER`, waits on `QUEST`; unlocking it accepts `LINE_QUEST`.
+/// In `CHAPTER`, waits on `QUEST`, and unlocking it accepts `LINE_QUEST`.
 pub(crate) const LINE: u32 = 1;
 pub(crate) const LINE_QUEST: QuestId = QuestId(93801);
 const LINE_MAIN: MainQuestId = MainQuestId(938);
@@ -491,15 +491,15 @@ const HIGH_LINE_MAIN: MainQuestId = MainQuestId(924);
 pub(crate) const LINE_LATER: u32 = 3;
 /// In `CHAPTER`, waits on `DAILY_CITY_QUEST`, whose main has no chapter, so it never holds.
 pub(crate) const LINE_LOOSE: u32 = 4;
-/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
+/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL` and has one ending.
 pub(crate) const COOP_CHAPTER: u32 = 9401;
-/// Start -> `COOP_MIDDLE` -> `COOP_END`; accepts `COOP_QUEST`.
+/// Start -> `COOP_MIDDLE` -> `COOP_END`, accepting `COOP_QUEST`.
 pub(crate) const COOP_POINT: u32 = 940101;
 /// Accepts and ends with `COOP_MIDDLE_QUEST`.
 pub(crate) const COOP_MIDDLE: u32 = 940102;
 /// Finishes with `COOP_ENDING`.
 pub(crate) const COOP_END: u32 = 940191;
-/// End save points of `COOP_CHAPTER`'s config; only the first names an end point.
+/// End save points of `COOP_CHAPTER`'s config, of which only the first names an end point.
 pub(crate) const COOP_ENDING: u32 = 101;
 pub(crate) const COOP_LOOSE_ENDING: u32 = 102;
 /// A plain save point of `COOP_CHAPTER`'s config.
@@ -527,7 +527,7 @@ pub(crate) const COOP_CG: u32 = 9401001;
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
 pub(crate) const DAILY_REVISE_LEVEL: u32 = 7;
-/// The score talk; the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
+/// The score talk, where the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
 pub(crate) const DAILY_SCORE_TALK: TalkId = TalkId(93118);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1188,7 +1188,7 @@ fn test_holy_soil() -> Vec<HolySoilRegionRow> {
 
 pub(crate) const RANDOM_ENTRANCE: u32 = 1;
 pub(crate) const RANDOM_TEMPLATE: MainQuestId = MainQuestId(30000);
-/// Accepted at once; its begin exec sets the global var its sample row names.
+/// Accepted at once, and its begin exec sets the global var its sample row names.
 pub(crate) const RANDOM_FIRST: QuestId = QuestId(3000001);
 /// The exclusive NPC of `RANDOM_FIRST`, through the elem's `{QuestNpcID}`.
 pub(crate) const RANDOM_NPC: NpcId = NpcId(1001);
@@ -1778,7 +1778,7 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
 /// `GCGGameGroupExcelConfigData`'s one 7.2 row: the card game tutorial, levels in play order.
 pub(crate) const GCG_GUIDE_GROUP: i64 = 1;
 
-/// An NPC whose first meeting is `MET_NPC_FIRST_MET`; `UNMET_NPC` names none.
+/// An NPC whose first meeting is `MET_NPC_FIRST_MET`, while `UNMET_NPC` names none.
 pub(crate) const MET_NPC: NpcId = NpcId(501);
 pub(crate) const MET_NPC_FIRST_MET: u32 = 14;
 pub(crate) const UNMET_NPC: NpcId = NpcId(502);

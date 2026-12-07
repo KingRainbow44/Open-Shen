@@ -46,11 +46,9 @@ pub(crate) fn check(
     Ok(avatar)
 }
 
-/// Echoes the untrimmed name.
+/// Answers a quest avatar rename, echoing the untrimmed name.
 ///
-/// `is_check` only checks.
-///
-/// The quest moves before the notify.
+/// `is_check` only checks, and the quest moves before the notify.
 pub(crate) fn on_rename_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
