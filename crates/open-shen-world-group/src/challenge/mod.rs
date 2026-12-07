@@ -773,37 +773,14 @@ pub(crate) fn finish(
 
     let now = scene_ms(world, group);
     let success = result == ChallengeResult::Success;
-    let mut notify = DungeonChallengeFinishNotify {
-        challenge_index: index.0,
-        is_success: success,
-        finish_type: match result {
-            ChallengeResult::Success => ChallengeFinishType::SUCC,
-            ChallengeResult::Fail => ChallengeFinishType::FAIL,
-            ChallengeResult::Pause => ChallengeFinishType::PAUSE,
-        },
-        time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
-        ..DungeonChallengeFinishNotify::default()
-    };
-
+    let mut notify = finish_notify(index, result, start_ms, now);
     if success && reason != FinishReason::Script && challenge.record_type != 0 {
         record::record_finish(world, group, &challenge, now, &mut notify);
     }
 
     let left_s = left_time_s(world, group, &challenge, now);
-    let scene = world
-        .get::<Group>(group)
-        .map_or(group, |held| held.key.scene);
-    if !success {
-        let owner = world.resource::<WorldOwner>().uid;
-        notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
-    }
 
-    let viewers = group_viewers(world, group);
-    team_ability::change(world, group, &challenge, &viewers, Change::Take);
-    if !viewers.is_empty() {
-        let settle = ChallengeSettle { scene, group, index, success };
-        send_finish(world, &settle, &viewers, &notify);
-    }
+    notify_finish(world, group, index, &challenge, &mut notify);
 
     if stat != FinishStat::Stop {
         raise_finish_event(world, group, &challenge, result, left_s);
@@ -832,8 +809,65 @@ pub(crate) fn finish(
         mark::raise(world, group, &challenge, by);
     }
 
+    settle_family(world, group, index, &challenge, success);
+
+    Ok(())
+}
+
+/// The finish notify, before a record or the strengthen advice is added.
+fn finish_notify(
+    index: ChallengeIndex,
+    result: ChallengeResult,
+    start_ms: u64,
+    now: u64,
+) -> DungeonChallengeFinishNotify {
+    DungeonChallengeFinishNotify {
+        challenge_index: index.0,
+        is_success: result == ChallengeResult::Success,
+        finish_type: match result {
+            ChallengeResult::Success => ChallengeFinishType::SUCC,
+            ChallengeResult::Fail => ChallengeFinishType::FAIL,
+            ChallengeResult::Pause => ChallengeFinishType::PAUSE,
+        },
+        time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
+        ..DungeonChallengeFinishNotify::default()
+    }
+}
+
+/// Adds the strengthen advice to a fail, takes the team abilities and tells the viewers.
+fn notify_finish(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    challenge: &Challenge,
+    notify: &mut DungeonChallengeFinishNotify,
+) {
+    let scene = world
+        .get::<Group>(group)
+        .map_or(group, |held| held.key.scene);
+    if !notify.is_success {
+        let owner = world.resource::<WorldOwner>().uid;
+        notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
+    }
+
+    let viewers = group_viewers(world, group);
+    team_ability::change(world, group, challenge, &viewers, Change::Take);
+    if !viewers.is_empty() {
+        let settle = ChallengeSettle { scene, group, index, success: notify.is_success };
+        send_finish(world, &settle, &viewers, notify);
+    }
+}
+
+/// Settles the children of a father, tells a father of its child and stops an idle timer.
+fn settle_family(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    challenge: &Challenge,
+    success: bool,
+) {
     if challenge.is_child() {
-        father::on_child_settle(world, group, &challenge, success);
+        father::on_child_settle(world, group, challenge, success);
     }
 
     if challenge.is_father() {
@@ -845,8 +879,6 @@ pub(crate) fn finish(
     if all_indices(world, group).is_empty() {
         stop_timer(world, group);
     }
-
-    Ok(())
 }
 
 /// Sends the finish notify to the viewers.
