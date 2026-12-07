@@ -265,7 +265,6 @@ impl CardCatalog {
     pub fn load(tables: &GcgTables) -> Result<Self, Vec<CatalogError>> {
         let mut errors = Vec::new();
 
-        // Step 1: Parse the scripts and build the skill table.
         let files = with_builtins(tables);
         let scripts = parse_scripts(&files, &mut errors);
         let skills: BTreeMap<SkillId, SkillDef> = tables
@@ -274,78 +273,28 @@ impl CardCatalog {
             .map(|row| (SkillId(row.id), skill_def(row, &scripts)))
             .collect();
 
-        // Step 2: Check the listed skills exist.
-        let mut check = |owner: CardId, list: &[u32]| {
-            let missing = list
-                .iter()
-                .filter(|id| !skills.contains_key(&SkillId(**id)));
-            errors.extend(missing.map(|id| CatalogError::MissingSkill(owner, SkillId(*id))));
-        };
-
-        for row in tables.characters.iter() {
-            check(CardId(row.id), &row.skill_list);
-        }
-
-        for row in tables.cards.iter() {
-            check(CardId(row.id), &row.skill_list);
-        }
-
-        // Step 3: Build the reaction table.
-        let mut reactions = ReactionTable::default();
-        for row in tables.reactions.iter() {
-            let skill = SkillId(row.skill_id);
-            if !skills.contains_key(&skill) {
-                errors.push(CatalogError::MissingReactionSkill(row.id, skill));
-            }
-
-            let (Some(first), Some(second)) =
-                (element(row.element_type1), element(row.element_type2))
-            else {
-                continue;
-            };
-
-            reactions.insert(first, second, Reaction { id: row.id, skill });
-        }
-
-        // Step 4: Check each script against the tables.
-        let reaction_scripts: BTreeSet<&str> = tables
-            .reactions
-            .iter()
-            .filter_map(|row| skills.get(&SkillId(row.skill_id)))
-            .map(|def| def.script.as_str())
-            .collect();
+        check_listed_skills(tables, &skills, &mut errors);
+        let reactions = reaction_table(tables, &skills, &mut errors);
         let declared = declared_values(tables);
-        for (name, script) in &scripts {
-            if script.misplaces_damage_revise(reaction_scripts.contains(name.as_str())) {
-                errors.push(CatalogError::MisplacedDamageRevise(name.clone()));
-            }
-
-            let unknown = script
-                .created_cards()
-                .into_iter()
-                .filter(|card| tables.cards.get(card.0).is_none());
-            errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
-            let unknown = script.henshin_cards().into_iter().filter(|card| {
-                tables.cards.get(card.0).is_none() && tables.characters.get(card.0).is_none()
-            });
-
-            errors.extend(unknown.map(|card| CatalogError::UnknownHenshinCard(name.clone(), card)));
-            let values = declared.get(name);
-            let undeclared = script
-                .declared_keys()
-                .into_iter()
-                .filter(|key| values.and_then(|values| values.get(*key)).is_none());
-            errors.extend(
-                undeclared.map(|key| CatalogError::UnknownDeclaredValue(name.clone(), key)),
-            );
-        }
-
+        check_scripts(tables, &scripts, &skills, &declared, &mut errors);
         if !errors.is_empty() {
             return Err(errors);
         }
 
-        // Step 5: Build the catalog once nothing failed.
-        let catalog = Self {
+        Ok(Self::build(
+            tables, scripts, files, skills, reactions, declared,
+        ))
+    }
+
+    fn build(
+        tables: &GcgTables,
+        scripts: BTreeMap<String, SkillScript>,
+        files: BTreeMap<String, Box<[u8]>>,
+        skills: BTreeMap<SkillId, SkillDef>,
+        reactions: ReactionTable,
+        declared: BTreeMap<String, DeclaredValues>,
+    ) -> Self {
+        Self {
             characters: tables.characters.iter().map(character_def).collect(),
             cards: tables.cards.iter().map(card_def).collect(),
             skills,
@@ -378,9 +327,7 @@ impl CardCatalog {
                 .filter(|row| !row.choose_target_list.is_empty())
                 .map(|row| (CardId(row.id), choose_configs(row, &tables.chooses)))
                 .collect(),
-        };
-
-        Ok(catalog)
+        }
     }
 
     /// True when the card is known, every skill of it can run and every card it creates is too.
@@ -807,6 +754,90 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
     };
 
     (def.id, def)
+}
+
+/// Every character and card must list skills that exist.
+fn check_listed_skills(
+    tables: &GcgTables,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    errors: &mut Vec<CatalogError>,
+) {
+    let mut check = |owner: CardId, list: &[u32]| {
+        let missing = list
+            .iter()
+            .filter(|id| !skills.contains_key(&SkillId(**id)));
+        errors.extend(missing.map(|id| CatalogError::MissingSkill(owner, SkillId(*id))));
+    };
+
+    for row in tables.characters.iter() {
+        check(CardId(row.id), &row.skill_list);
+    }
+
+    for row in tables.cards.iter() {
+        check(CardId(row.id), &row.skill_list);
+    }
+}
+
+fn reaction_table(
+    tables: &GcgTables,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    errors: &mut Vec<CatalogError>,
+) -> ReactionTable {
+    let mut reactions = ReactionTable::default();
+    for row in tables.reactions.iter() {
+        let skill = SkillId(row.skill_id);
+        if !skills.contains_key(&skill) {
+            errors.push(CatalogError::MissingReactionSkill(row.id, skill));
+        }
+
+        let (Some(first), Some(second)) = (element(row.element_type1), element(row.element_type2))
+        else {
+            continue;
+        };
+
+        reactions.insert(first, second, Reaction { id: row.id, skill });
+    }
+
+    reactions
+}
+
+/// Checks each script against the tables: placement, created and henshin cards, declared values.
+fn check_scripts(
+    tables: &GcgTables,
+    scripts: &BTreeMap<String, SkillScript>,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    declared: &BTreeMap<String, DeclaredValues>,
+    errors: &mut Vec<CatalogError>,
+) {
+    let reaction_scripts: BTreeSet<&str> = tables
+        .reactions
+        .iter()
+        .filter_map(|row| skills.get(&SkillId(row.skill_id)))
+        .map(|def| def.script.as_str())
+        .collect();
+    for (name, script) in scripts {
+        if script.misplaces_damage_revise(reaction_scripts.contains(name.as_str())) {
+            errors.push(CatalogError::MisplacedDamageRevise(name.clone()));
+        }
+
+        let unknown = script
+            .created_cards()
+            .into_iter()
+            .filter(|card| tables.cards.get(card.0).is_none());
+        errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
+
+        let unknown = script.henshin_cards().into_iter().filter(|card| {
+            tables.cards.get(card.0).is_none() && tables.characters.get(card.0).is_none()
+        });
+        errors.extend(unknown.map(|card| CatalogError::UnknownHenshinCard(name.clone(), card)));
+
+        let values = declared.get(name);
+        let undeclared = script
+            .declared_keys()
+            .into_iter()
+            .filter(|key| values.and_then(|values| values.get(*key)).is_none());
+        errors.extend(undeclared.map(|key| CatalogError::UnknownDeclaredValue(name.clone(), key)));
+    }
 }
 
 fn parse_scripts(
