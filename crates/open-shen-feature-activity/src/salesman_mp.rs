@@ -384,7 +384,7 @@ fn pay_special_reward(
         // The names are swapped: `Material` grants a reward, `Reward` adds an item.
         SalesmanRewardType::Material => {
             let reward_id = RewardId(special.id);
-            let items = reward::items(&data, reward_id).map_err(|error| {
+            let items = reward::items(data, reward_id).map_err(|error| {
                 warn!("salesman special reward {reward_id:?} does not resolve: {error}");
                 Retcode::FAIL
             })?;
