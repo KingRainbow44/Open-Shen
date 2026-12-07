@@ -143,7 +143,6 @@ fn mark_login_on_birthday(world: &mut World, player: Entity) {
     if world.get::<LoginOnBirthday>(player).is_some() {
         return;
     }
-
     world.entity_mut(player).insert(LoginOnBirthday);
     fetter::refresh_related(world, player, FetterFact::PlayerBirthday);
 }

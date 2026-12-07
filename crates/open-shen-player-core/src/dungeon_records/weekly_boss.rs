@@ -90,7 +90,6 @@ pub fn weekly_boss_cost(
     if discounts_used(world, player) >= rules.discount_claims {
         return WeeklyBossCost { resin: original_resin, discounted: false };
     }
-
     WeeklyBossCost {
         resin: discounted(rules, original_resin),
         discounted: true,

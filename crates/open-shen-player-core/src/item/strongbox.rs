@@ -29,7 +29,6 @@ pub(crate) fn on_reliquary_decompose(
         Ok(made) => (Retcode::SUCC, made),
         Err(retcode) => (retcode, Vec::new()),
     };
-
     ReliquaryDecomposeRsp {
         retcode: retcode.0,
         guid_list,

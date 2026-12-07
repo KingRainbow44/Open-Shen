@@ -315,7 +315,6 @@ fn on_expedition_path(world: &World, player: Entity, avatar: Entity) -> bool {
     let Some(check) = world.get_resource::<ExpeditionPathAvatars>() else {
         return false;
     };
-
     let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
 
     avatar_id.is_some_and(|avatar_id| (check.0)(world, player, avatar_id))

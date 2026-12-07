@@ -67,7 +67,6 @@ pub fn set_mp_team(
 ) -> Result<(), Retcode> {
     check_mp_team(world, player, guids, current, allowed, &alive)?;
     check_change_current(world, player, current, &alive)?;
-
     put_mp_team(world, player, guids, current);
 
     Ok(())
@@ -84,7 +83,6 @@ pub fn set_mp_team_after_revive(
 ) -> Result<(), Retcode> {
     check_mp_team(world, player, guids, current, allowed, &alive)?;
     check_new_current(world, player, current, &alive)?;
-
     put_mp_team(world, player, guids, current);
 
     Ok(())
@@ -193,7 +191,6 @@ pub fn selected_avatars(world: &World, player: Entity) -> Vec<Entity> {
     let Some(preset) = current_preset(world, player) else {
         return Vec::new();
     };
-
     preset
         .avatars
         .iter()

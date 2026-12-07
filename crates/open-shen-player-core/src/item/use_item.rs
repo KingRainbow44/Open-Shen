@@ -330,7 +330,6 @@ fn check_added(
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::limited(ActionReasonType::NONE, use_limit(op))
     };
-
     check_grant(world, player, &[line], reason)
 }
 

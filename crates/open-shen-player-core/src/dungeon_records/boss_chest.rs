@@ -66,7 +66,6 @@ pub fn dungeon_boss_chest_full(world: &World, player: Entity, dungeon: DungeonId
     let Some(serial) = serial_of(world, dungeon) else {
         return true;
     };
-
     serial_takes(world, player, serial.id) >= serial.max_take_num
 }
 

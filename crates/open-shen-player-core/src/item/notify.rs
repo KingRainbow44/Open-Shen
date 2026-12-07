@@ -339,7 +339,6 @@ fn silently_used(data: &ResourcePack, item_id: ItemId) -> bool {
         .materials
         .get(item_id)
         .is_some_and(|row| row.is_force_get_hint);
-
     classify(data, item_id) == Some(ItemClass::UsedOnGain) && !forced
 }
 

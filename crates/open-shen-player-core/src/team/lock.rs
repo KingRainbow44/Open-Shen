@@ -106,7 +106,6 @@ pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
 /// The first preset or trial avatar the locked lead may switch to, no life check, no revive.
 fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
     let preset = current_preset(world, player)?;
-
     with_trials(world, player, &preset)
         .into_iter()
         .filter_map(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0))

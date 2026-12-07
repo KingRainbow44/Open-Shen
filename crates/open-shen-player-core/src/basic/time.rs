@@ -237,7 +237,6 @@ pub fn is_game_time_locked(world: &World, player: Entity) -> bool {
 pub fn set_game_time_locked(world: &mut World, player: Entity, lock: GameTimeLock) {
     let before = is_game_time_locked(world, player);
     let value = i64::from(lock == GameTimeLock::Locked);
-
     write_prop(
         world,
         player,

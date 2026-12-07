@@ -523,7 +523,6 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
 /// Keeping only the affixes still cooling.
 fn affix_cds_to_bin(cx: &SaveCx, cooldowns: &AffixCooldowns) -> Vec<EquipAffixCdBin> {
     let now = player_now(cx);
-
     cooldowns
         .0
         .iter()
@@ -542,7 +541,6 @@ fn affix_cds_from_bin(bins: Vec<EquipAffixCdBin>) -> AffixCooldowns {
         let cooling = AffixCooldown { start_ms: bin.cd_start_ms, cd_ms: bin.cd_ms };
         (bin.id, cooling)
     });
-
     AffixCooldowns(cooldowns.collect())
 }
 

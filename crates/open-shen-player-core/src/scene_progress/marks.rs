@@ -35,7 +35,6 @@ pub struct MapMark {
 impl PartialEq for MapMark {
     fn eq(&self, other: &Self) -> bool {
         let bits = |pos: Vec3| [pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits()];
-
         self.scene_id == other.scene_id
             && self.name == other.name
             && bits(self.pos) == bits(other.pos)

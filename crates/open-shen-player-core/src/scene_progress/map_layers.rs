@@ -83,7 +83,6 @@ pub(super) fn on_unlock_map_layer_group(
         Ok(_) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
-
     UnlockMapLayerGroupRsp {
         retcode: retcode.0,
         ..UnlockMapLayerGroupRsp::default()
