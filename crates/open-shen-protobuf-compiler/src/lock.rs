@@ -132,16 +132,16 @@ pub fn check(lock_path: &Path, generated: &str) {
 pub fn compare(old: &str, new: &str) -> Vec<LockViolation> {
     let new = Lock::parse(new);
     let old = Lock::parse(old).renamed_towards(&new);
-    let mut violations = Vec::new();
-    message_violations(&old, &new, &mut violations);
-    enum_violations(&old, &new, &mut violations);
-    command_violations(&old, &new, &mut violations);
+    let mut violations = message_violations(&old, &new);
+    violations.extend(enum_violations(&old, &new));
+    violations.extend(command_violations(&old, &new));
 
     violations
 }
 
-/// Fields removed, retyped or moved, and reserved numbers taken again.
-fn message_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation>) {
+/// Reports fields removed, retyped, relabelled or moved, and reserved numbers reused.
+fn message_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
+    let mut violations = Vec::new();
     for (name, old_message) in &old.messages {
         let Some(new_message) = new.messages.get(name) else {
             continue;
@@ -183,10 +183,13 @@ fn message_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation
             }
         }
     }
+
+    violations
 }
 
-/// Enum values removed.
-fn enum_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation>) {
+/// Reports enum values removed since the old lock.
+fn enum_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
+    let mut violations = Vec::new();
     for (name, old_values) in &old.enums {
         let Some(new_values) = new.enums.get(name) else {
             continue;
@@ -201,10 +204,13 @@ fn enum_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation>) 
             }
         }
     }
+
+    violations
 }
 
-/// Command ids reused for another message, and messages moved to another id.
-fn command_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation>) {
+/// Reports command ids reused for another message, and messages moved to another id.
+fn command_violations(old: &Lock, new: &Lock) -> Vec<LockViolation> {
+    let mut violations = Vec::new();
     for (id, new_command) in &new.commands {
         let old_command = match old.commands.get(id) {
             Some(old_command) if old_command == new_command => continue,
@@ -231,6 +237,8 @@ fn command_violations(old: &Lock, new: &Lock, violations: &mut Vec<LockViolation
             });
         }
     }
+
+    violations
 }
 
 /// True when field `number` entered or left a oneof, or no longer shares one with the same fields.
