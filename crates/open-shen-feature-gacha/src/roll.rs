@@ -259,6 +259,7 @@ fn drop_by_rarity(
 
     let radiance = tables.radiance.filter(|_| rarity == Rarity::S5);
     let radiance = radiance.and_then(|rule| radiance_chance(rule, pity.radiance_streak));
+
     match radiance {
         Some(chance) if below(PROB_TOTAL) < chance => {
             pick_up(tables, up, UpResult::Radiance, below)
