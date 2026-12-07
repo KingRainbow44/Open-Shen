@@ -27,7 +27,9 @@ pub(crate) async fn follow_load(
         let current = *sessions.borrow_and_update();
         let current = u32::try_from(current).unwrap_or(u32::MAX);
         report.send_replace(LoadReport { load: Load { current, max }, state });
+
         tokio::select! {
+
             () = stop.cancelled() => return,
             () = shutdown.cancelled(), if state == ServerState::Live => {
                 state = ServerState::Draining;
@@ -89,11 +91,14 @@ fn read_encode_drops(seen: &mut HashMap<Version, u64>) {
     }
 }
 
-/// Sets the drop counters; `seen` keeps each version's entity id total for the rise warning.
+/// Sets the drop counters.
+///
+/// `seen` keeps each version's entity id total for the rise warning.
 fn set_encode_drops(version: Version, drops: EncodeDrops, seen: &mut HashMap<Version, u64>) {
     let name = version.name();
     counter!(ENCODE_DROPS, "version" => name, "kind" => "raw_entry").absolute(drops.raw_entries);
     counter!(ENCODE_DROPS, "version" => name, "kind" => "entity_id").absolute(drops.entity_ids);
+
     let before = seen.insert(version, drops.entity_ids).unwrap_or(0);
     if drops.entity_ids > before {
         // Server ids fit `ENTITY_MAX_INDEX`: an allocation bug, or a forwarded client id.

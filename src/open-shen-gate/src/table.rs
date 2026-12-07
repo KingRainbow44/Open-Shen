@@ -35,17 +35,23 @@ pub struct SessionHandle {
     pub(crate) inbox: mpsc::Sender<SessionInput>,
     /// Set once by detection.
     pub version: OnceLock<Version>,
-    /// Set once by detection from a verified ticket; the game gets it with the session open.
+    /// Set once by detection from a verified ticket.
+    ///
+    /// The game gets it with the session open.
     pub client_version: OnceLock<String>,
     /// Set once by routing after the token check.
     pub uid: OnceLock<Uid>,
     /// Set once by routing to the claimed account, before sdk verifies the token.
     pub account: OnceLock<AccountId>,
-    /// sdk's `AccountInfo.updated_at_ms` at the token check; an older ban or delete kicks nothing.
+    /// sdk's `AccountInfo.updated_at_ms` at the token check.
+    ///
+    /// An older ban or delete kicks nothing.
     pub account_updated_at: AtomicU64,
-    /// Set once by the udp task at connect; the game gets it as the login's `client_token`.
+    /// Set once by the udp task at connect.
+    ///
+    /// The game gets it as the login's `client_token`.
     pub kcp_token: OnceLock<Token>,
-    /// 0 is none; `ServerId` is never 0.
+    /// 0 is none, since `ServerId` is never 0.
     game: AtomicU32,
     /// KCP's smoothed round trip in ms, written by the udp task on each delivered message.
     rtt_ms: AtomicU32,
@@ -82,7 +88,9 @@ impl SessionHandle {
     }
 }
 
-/// A session's place in the table; dropping it, a panicking task included, removes the entry.
+/// A session's place in the table.
+///
+/// Dropping it, a panicking task included, removes the entry.
 pub(crate) struct SessionLease {
     table: Arc<SessionTable>,
     handle: Arc<SessionHandle>,
@@ -117,7 +125,9 @@ impl SessionTable {
         }
     }
 
-    /// `peer` is only the value before the first message; the udp task keeps it current.
+    /// `peer` is only the value before the first message.
+    ///
+    /// The udp task keeps it current.
     pub(crate) fn insert(
         self: &Arc<Self>,
         conv: Conv,
@@ -141,10 +151,12 @@ impl SessionTable {
             game: AtomicU32::new(0),
             gone: CancellationToken::new(),
         });
+
         sessions.by_id.insert(id, handle.clone());
         self.load.send_replace(sessions.by_id.len());
         drop(sessions);
         gate_metrics::session_opened();
+
         SessionLease { table: self.clone(), handle }
     }
 
@@ -189,7 +201,9 @@ impl SessionTable {
 }
 
 impl Sessions {
-    /// Counts from 1, skipping 0 and ids still live after a wrap; the table caps far below 2^32.
+    /// Counts from 1, skipping 0 and ids still live after a wrap.
+    ///
+    /// The table caps far below 2^32.
     fn allocate(&mut self) -> SessionId {
         loop {
             let candidate = self.next;

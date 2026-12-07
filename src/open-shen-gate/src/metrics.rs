@@ -135,7 +135,9 @@ impl Peaks {
         if len <= *largest {
             return;
         }
+
         *largest = len;
+
         drop(bodies);
         debug!("largest {kind:?} body now {len} bytes");
         if self.largest_body.fetch_max(len, Ordering::Relaxed) < len {

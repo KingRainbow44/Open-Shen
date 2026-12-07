@@ -18,10 +18,14 @@ pub(crate) const USAGE: &str = "proto remap <version> <Message>.<field>=<number>
                                 proto clear <version>\n\
                                 proto load <version> <dir>";
 
-/// Protobuf's largest field number; 0 would drop the field and anything above breaks its tag.
+/// Protobuf's largest field number.
+///
+/// 0 would drop the field and anything above breaks its tag.
 const MAX_FIELD_NUMBER: u32 = (1 << 29) - 1;
 
-/// An operator's live protocol change; it lasts until the process restarts.
+/// An operator's live protocol change.
+///
+/// It lasts until the process restarts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProtoCommand {
     Remap {
@@ -60,7 +64,9 @@ pub(crate) enum ProtoOpError {
     Usage,
 }
 
-/// Applies the command; `Ok` carries the load report's warnings, empty for the other two.
+/// Applies the command.
+///
+/// `Ok` carries the load report's warnings, empty for the other two.
 pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, ProtoOpError> {
     match command {
         ProtoCommand::Remap { version, entries } => {
@@ -70,6 +76,7 @@ pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, P
             {
                 return Err(ProtoOpError::FieldNumber(entry.number));
             }
+
             let remaps: Vec<FieldRemap<'_>> = entries
                 .iter()
                 .map(|entry| FieldRemap {
@@ -79,6 +86,7 @@ pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, P
                 })
                 .collect();
             version.remap(&remaps)?;
+
             Ok(Vec::new())
         }
         ProtoCommand::ClearRemaps { version } => {
@@ -113,6 +121,7 @@ impl ProtoService {
         let remap = broker.route_to(&gate::PROTO_REMAP, id);
         let clear = broker.route_to(&gate::PROTO_CLEAR_REMAPS, id);
         let load = broker.route_to(&gate::PROTO_LOAD_SCHEMA, id);
+
         Ok(Self {
             remap: broker.serve(&remap, Delivery::Fanout).await?,
             clear: broker.serve(&clear, Delivery::Fanout).await?,
@@ -120,23 +129,28 @@ impl ProtoService {
         })
     }
 
-    /// Answers until `stop`; a load parses files, so each command runs on a blocking thread.
+    /// Answers until `stop`.
+    ///
+    /// A load parses files, so each command runs on a blocking thread.
     pub(crate) async fn run(mut self, stop: CancellationToken) {
         loop {
             let replied = tokio::select! {
                 () = stop.cancelled() => return,
                 request = self.remap.next() => {
                     let Some(request) = request else { return };
+
                     let outcome = run_requested(remap_command(&request.message)).await;
                     let reply = ProtoRemapRsp {
                         retcode: outcome.retcode,
                         error: outcome.error,
                         ..ProtoRemapRsp::default()
                     };
+
                     request.reply(&reply).await
                 }
                 request = self.clear.next() => {
                     let Some(request) = request else { return };
+
                     let command = version_named(&request.message.version)
                         .map(|version| ProtoCommand::ClearRemaps { version });
                     let outcome = run_requested(command).await;
@@ -145,10 +159,12 @@ impl ProtoService {
                         error: outcome.error,
                         ..ProtoClearRemapsRsp::default()
                     };
+
                     request.reply(&reply).await
                 }
                 request = self.load.next() => {
                     let Some(request) = request else { return };
+
                     let message = &request.message;
                     let command = version_named(&message.version).map(|version| {
                         ProtoCommand::LoadSchema { version, dir: PathBuf::from(&message.dir) }
@@ -160,9 +176,11 @@ impl ProtoService {
                         warnings: outcome.warnings,
                         ..ProtoLoadSchemaRsp::default()
                     };
+
                     request.reply(&reply).await
                 }
             };
+
             if let Err(error) = replied {
                 debug!("proto operation reply failed: {error}");
             }
@@ -182,6 +200,7 @@ async fn run_requested(command: Result<ProtoCommand, ProtoOpError>) -> Outcome {
         let command = command.inspect_err(|error| {
             info!("proto operation refused from the broker: {error}");
         })?;
+
         let result = run_proto_command(&command);
         match &result {
             Ok(warnings) => info!(
@@ -190,13 +209,16 @@ async fn run_requested(command: Result<ProtoCommand, ProtoOpError>) -> Outcome {
             ),
             Err(error) => info!("{command:?} refused from the broker: {error}"),
         }
+
         result
     })
     .await;
+
     let result = match ran {
         Ok(result) => result.map_err(|error| error.to_string()),
         Err(error) => Err(format!("the command task failed: {error}")),
     };
+
     match result {
         Ok(warnings) => Outcome {
             retcode: Retcode::SUCC.0,
@@ -234,7 +256,9 @@ pub(crate) fn parse_line(line: &str) -> Result<ProtoCommand, ProtoOpError> {
     let ["proto", action, name, ref rest @ ..] = words[..] else {
         return Err(ProtoOpError::Usage);
     };
+
     let version = || Version::from_name(name).ok_or(ProtoOpError::UnknownVersion(name.into()));
+
     match (action, rest) {
         ("remap", [_, ..]) => {
             let entries = rest
@@ -253,6 +277,7 @@ pub(crate) fn parse_line(line: &str) -> Result<ProtoCommand, ProtoOpError> {
 fn parse_entry(text: &str) -> Option<RemapEntry> {
     let (path, number) = text.split_once('=')?;
     let (message, field) = path.split_once('.')?;
+
     Some(RemapEntry {
         message: message.into(),
         field: field.into(),
@@ -260,19 +285,24 @@ fn parse_entry(text: &str) -> Option<RemapEntry> {
     })
 }
 
-/// Reads operator commands until end of input; Compose gives no stdin, so that ends at once.
+/// Reads operator commands until end of input.
+///
+/// Compose gives no stdin, so that ends at once.
 pub(crate) fn read_commands(input: impl BufRead) {
     for line in input.lines() {
         let Ok(line) = line else {
             break;
         };
+
         if line.trim().is_empty() {
             continue;
         }
+
         let outcome = parse_line(&line).and_then(|command| {
             let warnings = run_proto_command(&command)?;
             Ok((command, warnings))
         });
+
         match outcome {
             Ok((command, warnings)) => info!("{command:?} applied, warnings: {warnings:?}"),
             Err(ProtoOpError::Usage) => println!("usage:\n{USAGE}"),

@@ -111,6 +111,7 @@ impl Router {
                 return;
             }
         };
+
         for (version, handles) in fanout_groups(&self.table, game, sessions) {
             count_left_out(&packet, version);
             let mut encoded = Vec::new();
@@ -121,6 +122,7 @@ impl Router {
                     continue;
                 }
             };
+
             let body = Bytes::from(encoded);
             for handle in handles {
                 let input = TunnelInput::Encoded { cmd_id, body: body.clone(), flags };
@@ -137,12 +139,15 @@ impl Router {
                 self.deliver(&handle, TunnelInput::Lost);
             }
         }
+
         let Some(tunnel) = self.deps.forget_lost(game) else {
             return;
         };
+
         if matches!(reason, LostReason::PeerClosed | LostReason::LocalClose) {
             return;
         }
+
         let incarnation = tunnel.peer().incarnation.get();
         let broker = self.deps.broker.clone();
         self.reports.spawn(async move {
@@ -160,6 +165,7 @@ impl Router {
                     let id = handle.id.get();
                     warn!("session {id} cannot keep up with its game, closing ({count} so far)");
                 }
+
                 let close = DriverCmd::Close { conv: handle.conv, reason: CloseReason::WaitSndMax };
                 if self.driver.try_send(close).is_err() {
                     debug!(
@@ -183,17 +189,21 @@ pub(crate) fn fanout_groups(
         let Some(handle) = table.get(*session) else {
             continue;
         };
+
         let Some(version) = handle.version.get().copied() else {
             continue;
         };
+
         if handle.game() != Some(game) {
             continue;
         }
+
         match groups.iter_mut().find(|(grouped, _)| *grouped == version) {
             Some((_, handles)) => handles.push(handle),
             None => groups.push((version, vec![handle])),
         }
     }
+
     groups
 }
 
@@ -211,6 +221,7 @@ pub(crate) async fn report_unreachable(
         incarnation,
         ..ServerUnreachableNotify::default()
     };
+
     let route = broker.topic(&node::SERVER_UNREACHABLE);
     if let Err(error) = broker.publish(&route, &report, context).await {
         broker_failed(&FAILED, &error);

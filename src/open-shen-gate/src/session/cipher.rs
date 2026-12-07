@@ -32,7 +32,9 @@ impl Cipher {
         self.inbound
     }
 
-    /// Decrypts in place and parses; while staged, only a frame the region pad fails moves keys.
+    /// Decrypts in place and parses.
+    ///
+    /// While staged, only a frame the region pad fails moves keys.
     pub fn open<'a>(
         &mut self,
         message: &'a mut [u8],
@@ -49,7 +51,9 @@ impl Cipher {
             (InboundKey::Session, Some(session)) => session,
             _ => &self.region,
         };
+
         pad.apply(message);
+
         Frame::parse(message, limits)
     }
 
@@ -65,6 +69,7 @@ impl Cipher {
         if self.session.is_some() {
             return;
         }
+
         self.session = Some(pad);
         self.inbound = InboundKey::Staged;
     }
@@ -75,6 +80,7 @@ fn parses_under(pad: &XorPad, message: &mut [u8], limits: &LimitsConfig) -> bool
     pad.apply(message);
     let parses = Frame::parse(message, limits).is_ok();
     pad.apply(message);
+
     parses
 }
 

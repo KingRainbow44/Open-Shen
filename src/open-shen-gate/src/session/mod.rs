@@ -73,7 +73,9 @@ pub(crate) enum Flush {
 }
 
 impl Flush {
-    /// The last frame of a tunnel batch goes out at once; the 10 ms update sends the rest.
+    /// The last frame of a tunnel batch goes out at once.
+    ///
+    /// The 10 ms update sends the rest.
     pub fn after(flags: FrameFlags) -> Self {
         if flags.is_batch_end() {
             Self::Now
@@ -116,7 +118,9 @@ pub(crate) struct SessionCore {
     queued: Vec<DriverCmd>,
     /// The reason of the first `close_after_flush`.
     closing: Option<CloseReason>,
-    /// Head seq of the last frame with no request to echo; 0 before the first.
+    /// Head seq of the last frame with no request to echo.
+    ///
+    /// 0 before the first.
     pushed_seq: u32,
 }
 
@@ -126,6 +130,7 @@ impl SessionCore {
         let window = Duration::from_millis(shared.limits.window_ms);
         let rate = RateWindow::new(window, shared.limits.packets_per_window);
         let cmd_rate = CmdWindows::new(&shared.limits);
+
         Self {
             shared,
             handle,
@@ -139,7 +144,9 @@ impl SessionCore {
         }
     }
 
-    /// Sends what `Outbound` queued, in order; a full driver channel blocks only this session.
+    /// Sends what `Outbound` queued, in order.
+    ///
+    /// A full driver channel blocks only this session.
     pub async fn flush_queued(&mut self) -> Result<(), SessionError> {
         for command in std::mem::take(&mut self.queued) {
             self.shared
@@ -164,7 +171,9 @@ impl SessionTask {
         Self { core, inbox, routing }
     }
 
-    /// Ends on a close from either side or `shutdown`; dropping the lease leaves the table.
+    /// Ends on a close from either side or `shutdown`.
+    ///
+    /// Dropping the lease leaves the table.
     pub async fn run(mut self, shutdown: CancellationToken) {
         let handle = self.core.handle.clone();
         let span = info_span!(
@@ -175,6 +184,7 @@ impl SessionTask {
             version = field::Empty,
             uid = field::Empty
         );
+
         async move {
             let ending = self.serve(&shutdown).await;
             match ending {
@@ -232,9 +242,11 @@ impl SessionTask {
                 }
                 () = self.core.handle.gone.cancelled() => Some(Ending::Gone),
             };
+
             if self.core.flush_queued().await.is_err() {
                 return Ending::DriverGone;
             }
+
             if let Some(ending) = ending {
                 return ending;
             }
@@ -247,6 +259,7 @@ impl SessionTask {
             debug!("already closing with {first:?}, {reason:?} dropped");
             return;
         }
+
         debug!("closing: {reason:?}");
         let close = DriverCmd::Close { conv: self.core.handle.conv, reason };
         if self.core.shared.driver.send(close).await.is_err() {
@@ -262,6 +275,7 @@ impl SessionTask {
             Ending::Gone => CloseReason::WaitSndMax,
             Ending::DriverGone => CloseReason::ServerShutdown,
         };
+
         let reason = self.core.closing.unwrap_or(reason);
         self.routing.on_closed(&self.core.handle, reason).await;
     }
@@ -279,9 +293,11 @@ impl SessionTask {
                 InboundAction::Drop(reason) => trace!("frame dropped: {}", reason.label()),
             }
         }
+
         if undetected && let Some(version) = self.core.handle.version.get() {
             Span::current().record("version", field::debug(version));
         }
+
         None
     }
 
@@ -298,7 +314,9 @@ impl SessionTask {
     }
 }
 
-/// Why a session task stopped; only a `Close` still needs KCP told.
+/// Why a session task stopped.
+///
+/// Only a `Close` still needs KCP told.
 enum Ending {
     Close(CloseReason),
     Transport(CloseCause),

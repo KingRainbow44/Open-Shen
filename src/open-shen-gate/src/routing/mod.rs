@@ -45,7 +45,9 @@ pub(crate) struct RoutingDeps {
     pub sdk_retry_window: Duration,
     pub login_deadline: Duration,
     pub zero_fresh_transfer_fields: bool,
-    /// Closed sessions' waits for a grant node may still return; the drain waits for them last.
+    /// Closed sessions' waits for a grant node may still return.
+    ///
+    /// The drain waits for them last.
     pub late_aborts: TaskTracker,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
@@ -105,6 +107,7 @@ impl RoutingDeps {
         let current = tunnels
             .values()
             .filter_map(|reached| reached.tunnels.last());
+
         current
             .filter(|tunnel| !tunnel.is_closed())
             .cloned()
@@ -118,12 +121,16 @@ impl RoutingDeps {
         if !reached.tunnels.first()?.is_closed() {
             return None;
         }
+
         let lost = reached.tunnels.remove(0);
         reached.lost = Some(lost.peer().incarnation.get());
+
         Some(lost)
     }
 
-    /// The tunnels to close for node's DOWN, kept until their `Lost`; None when it is stale.
+    /// The tunnels to close for node's DOWN, kept until their `Lost`.
+    ///
+    /// None when it is stale.
     pub fn down_tunnels(&self, game: ServerId, incarnation: u64) -> Option<Vec<TunnelTx>> {
         let mut tunnels = self.tunnels();
         let reached = tunnels.entry(game).or_default();
@@ -131,15 +138,18 @@ impl RoutingDeps {
             Some(tunnel) => Some((tunnel.peer().incarnation.get(), tunnel.is_closed())),
             None => reached.lost.map(|lost| (lost, true)),
         };
+
         // Sessions on `game` still head to an open tunnel's incarnation, or past a closed one's.
         let stale = match newest {
             Some((newest, false)) => newest != incarnation,
             Some((newest, true)) => newest == incarnation,
             None => false,
         };
+
         if incarnation != 0 && stale {
             return None;
         }
+
         Some(reached.tunnels.clone())
     }
 
@@ -155,7 +165,9 @@ pub(crate) enum Step {
     Verified(Result<Verified, Refusal>),
     UidFound(Result<FoundUid, Refusal>),
     LoginAnswered(Result<LoginBeginRsp, BrokerError>),
-    /// `None`: refused for good or the broker failed; only the session deadline ends retries.
+    /// `None`: refused for good or the broker failed.
+    ///
+    /// Only the session deadline ends retries.
     TransferAnswered(Option<Grant>),
     TunnelReady(Result<TunnelTx, TunnelError>),
 }
@@ -191,12 +203,16 @@ enum Phase {
         request: Box<GetPlayerTokenReq>,
         client_seq: ClientSeq,
     },
-    /// A refusal is out; closing now would hide the 7.2 client's prompt behind a disconnect.
+    /// A refusal is out.
+    ///
+    /// Closing now would hide the 7.2 client's prompt behind a disconnect.
     Rejected,
     AwaitLogin,
     /// Node is being asked for a fresh login.
     LoggingIn,
-    /// Node granted; the tunnel is being opened.
+    /// Node granted.
+    ///
+    /// The tunnel is being opened.
     Opening {
         grant: Grant,
         transfer: Option<TransferTarget>,
@@ -229,7 +245,9 @@ pub(crate) struct Routing {
     issued: Option<Issued>,
     login: Option<CachedLogin>,
     parked: Vec<(Packet, ClientHead)>,
-    /// One trace for every broker message this session's login sends; the uid joins once found.
+    /// One trace for every broker message this session's login sends.
+    ///
+    /// The uid joins once found.
     context: Context,
     /// Cancelled by `on_closed`, so a transfer stops asking node between retries.
     closing: CancellationToken,
@@ -272,6 +290,7 @@ impl Routing {
             debug!("tunnel input outside a routed session dropped: {input:?}");
             return None;
         }
+
         match input {
             TunnelInput::Frame { kind, client_seq, body, flags } => {
                 forward::to_client(out, kind, client_seq, &body, flags)
@@ -291,10 +310,12 @@ impl Routing {
                     debug!("Lost for a tunnel this session no longer uses, ignored");
                     return None;
                 }
+
                 self.phase = Phase::Closed;
                 return Some(CloseReason::ServerShutdown);
             }
         }
+
         None
     }
 
@@ -322,10 +343,13 @@ impl Routing {
         }
     }
 
-    /// The client side is gone; tells the game or node, then the session's lease drops.
+    /// The client side is gone.
+    ///
+    /// Tells the game or node, then the session's lease drops.
     pub async fn on_closed(&mut self, handle: &SessionHandle, reason: CloseReason) {
         let pending = self.pending.take();
         self.closing.cancel();
+
         match std::mem::replace(&mut self.phase, Phase::Closed) {
             Phase::Routed { tunnel } => {
                 let mut batch = OutboundBatch::default();
@@ -379,7 +403,9 @@ impl Routing {
         self.deadline
     }
 
-    /// Never resolves while nothing is in flight; dropping it keeps the step's progress.
+    /// Never resolves while nothing is in flight.
+    ///
+    /// Dropping it keeps the step's progress.
     pub async fn next_step(&mut self) -> Step {
         match &mut self.pending {
             Some(pending) => {
@@ -392,7 +418,9 @@ impl Routing {
     }
 }
 
-/// The grant of a `login.begin` still in flight when the session closed; node holds it pending.
+/// The grant of a `login.begin` still in flight when the session closed.
+///
+/// Node holds it pending.
 async fn late_grant(pending: Option<StepFuture>) -> Option<Grant> {
     match pending?.await {
         Step::LoginAnswered(Ok(answer)) => login::grant(&answer),
@@ -605,7 +633,9 @@ pub(crate) mod testing {
             &self.core.handle
         }
 
-        /// Runs the session task over this session; its inbox, the driver's end and the task.
+        /// Runs the session task over this session.
+        ///
+        /// Its inbox, the driver's end and the task.
         pub fn spawn(
             self,
         ) -> (
