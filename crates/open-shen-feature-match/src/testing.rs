@@ -142,6 +142,7 @@ fn dungeon_tables() -> DungeonTables {
         confirm_secs: 10,
         match_sub_type: "MATCH_SUB_TYPE_NONE".to_owned(),
     };
+
     let activity = MatchRow {
         id: ACTIVITY_MATCH,
         min_player_num: 4,
@@ -149,20 +150,24 @@ fn dungeon_tables() -> DungeonTables {
         match_sub_type: "MATCH_SUB_TYPE_HIDE".to_owned(),
         ..MatchRow::default()
     };
+
     let punishes = [(1, 60), (2, 180), (3, 1800)]
         .map(|(times, punish_secs)| MatchPunishRow { times, punish_secs });
     let one_round = DraftRow {
         need_twice_confirm: false,
         ..draft(ONE_ROUND_DRAFT, "DRAFT_EXEC_GALLERY")
     };
+
     let island_party = DraftRow {
         exec_sub_type: "DRAFT_EXEC_SUB_ISLAND_PARTY".to_owned(),
         ..draft(ISLAND_PARTY_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY")
     };
+
     let three_players = DraftRow {
         min_player_count: 3,
         ..draft(THREE_PLAYER_DRAFT, "DRAFT_EXEC_GALLERY")
     };
+
     let drafts = vec![
         draft(GALLERY_DRAFT, "DRAFT_EXEC_GALLERY"),
         three_players,
@@ -177,11 +182,13 @@ fn dungeon_tables() -> DungeonTables {
         max_players: 4,
         ..MpPlayMatchRow::default()
     };
+
     let necessary_mp_play = MpPlayMatchRow {
         id: NECESSARY_MP_PLAY,
         is_match_necessary: true,
         ..mp_play
     };
+
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
         matches: Table::from_rows("matches", vec![general, activity]).unwrap(),
@@ -198,6 +205,7 @@ fn test_pack(avatars: AvatarTables) -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
     pack.set_dungeon(dungeon_tables());
+
     pack
 }
 
@@ -264,6 +272,7 @@ impl Harness {
             data: Arc::new(test_pack(AvatarTables::default())),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -272,9 +281,11 @@ impl Harness {
             host: Entity::PLACEHOLDER,
             guest: Entity::PLACEHOLDER,
         };
+
         harness.host = harness.spawn(HOST, "host");
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -287,6 +298,7 @@ impl Harness {
         harness.facts_mut(harness.guest).world_members = members;
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -296,6 +308,7 @@ impl Harness {
         } else {
             WorldRole::Guest
         };
+
         let player = self
             .registry
             .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
@@ -306,9 +319,11 @@ impl Harness {
             in_dungeon: false,
             scene_play_battles: Vec::new(),
         };
+
         self.world.entity_mut(player).insert(facts);
         self.world.get_mut::<Profile>(player).unwrap().nickname = nickname.to_owned();
         set_prop(&mut self.world, player, PlayerProp::PlayerLevel, 30);
+
         player
     }
 

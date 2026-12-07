@@ -16,11 +16,11 @@ use crate::mp_play::{MpPlayInvite, check_skip_match};
 use crate::play::{PlayPhase, PlayRecord, PlayRecords};
 use crate::request;
 
-/// Official `PlayerScenePlayComp::InviteInfo`, counted as the mp play's; no start opens one yet.
+/// The scene play's invite, counted as the mp play's; no start opens one yet.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayInvite(pub MpPlayInvite);
 
-/// Official `enableScenePlayBattle(Direct)` of a skipped match; world-play runs it.
+/// A skipped match enables the scene play battle directly; world-play runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnableDirectBattle {
     pub owner: Uid,
@@ -29,7 +29,7 @@ pub struct EnableDirectBattle {
 
 impl Intent for EnableDirectBattle {}
 
-/// Official `checkInviteFlowCond`.
+/// The invite flow's checks.
 pub fn check_invite(
     world: &World,
     player: Entity,
@@ -38,7 +38,7 @@ pub fn check_invite(
 ) -> Result<(), StartRefusal> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
-    // Not `world_host`: a home has none, yet official `getCurWorld` finds it.
+    // Not `world_host`: a home has none, yet its world still counts.
     if facts.world_members.is_empty() {
         return Err(Retcode::FAIL.into());
     }
@@ -51,12 +51,14 @@ pub fn check_invite(
             .and_then(|member| open_record(world, member, play_id))
             .is_none()
     });
+
     if let Some(wrong) = not_open {
         return Err(StartRefusal {
             retcode: Retcode::MP_PLAY_NOT_ACTIVE,
             wrong_uid: Some(wrong),
         });
     }
+
     if facts.scene_play_battles.contains(&(uid, play_id)) {
         return Err(StartRefusal { retcode: Retcode::FAIL, wrong_uid: Some(uid) });
     }
@@ -64,11 +66,12 @@ pub fn check_invite(
     if is_skip_match {
         return check_skip_match(world, player, play_id).map_err(StartRefusal::from);
     }
+
     request::check_availability(world, player)
         .map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
-/// Official `onScenePlayOwnerCheckReq`; a reward still owed to the owner refuses last.
+/// The owner's check request; a reward still owed to the owner refuses last.
 pub(crate) fn on_owner_check(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -107,7 +110,7 @@ fn check_owner(
     Ok(())
 }
 
-/// Official `onScenePlayOwnerStartInviteReq`.
+/// The owner's start-invite request.
 pub(crate) fn on_owner_start_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -125,22 +128,24 @@ pub(crate) fn on_owner_start_invite(
     }
 }
 
-/// Official `startInviteFlow`; an invite needs the countdown only the official server holds.
+/// Starts the invite flow, which needs a countdown whose data is missing.
 fn start_invite(world: &mut World, ctx: &HandlerCtx, play_id: u32, is_skip_match: bool) -> Retcode {
     let members = world_members(world, ctx.player);
     if members.is_empty() {
         return Retcode::FAIL;
     }
+
     if members.len() > 1 {
         warn!("scene play {play_id}: inviting the world needs the server-only invite countdown");
         return Retcode::FAIL;
     }
 
     end_invite_flow(world, ctx.player, ctx.uid, play_id, is_skip_match);
+
     Retcode::SUCC
 }
 
-/// Official `onInviteFlowEnd`: a skip's direct battle or a match, a refused match only logged.
+/// Ends the invite flow: a skip's direct battle or a match, a refused match only logged.
 fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_skip_match: bool) {
     world.entity_mut(owner).remove::<ScenePlayInvite>();
     if is_skip_match {
@@ -152,10 +157,11 @@ fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_
         debug!("scene play {play_id}: {uid}'s match refused ({retcode:?})");
         return;
     }
+
     request::begin(world, owner, uid, MatchTarget::MpPlay(play_id), Vec::new());
 }
 
-/// Official `onScenePlayGuestReplyInviteReq` and `onGuestReplyInvite`.
+/// A guest's reply to the invite.
 pub(crate) fn on_guest_reply(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -166,6 +172,7 @@ pub(crate) fn on_guest_reply(
         Ok((owner, host)) => guest_reply(world, ctx.uid, owner, host, req.play_id, reply),
         Err(retcode) => retcode,
     };
+
     ScenePlayGuestReplyInviteRsp {
         retcode: retcode.0,
         is_agree: req.is_agree,
@@ -174,7 +181,7 @@ pub(crate) fn on_guest_reply(
     }
 }
 
-/// The host whose invite for `play_id` a guest may still answer, in official's order.
+/// The host whose invite for `play_id` a guest may still answer.
 fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity, Uid), Retcode> {
     let host = world
         .get::<MatchFacts>(ctx.player)
@@ -202,7 +209,7 @@ fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity,
     Ok((owner, host))
 }
 
-/// Official `onGuestReplyInvite` past its checks: the others told, the result, then the start.
+/// Tells the others, then the result, then the start.
 fn guest_reply(
     world: &mut World,
     uid: Uid,
@@ -217,6 +224,7 @@ fn guest_reply(
         play_id,
         ..ScenePlayGuestReplyNotify::default()
     };
+
     send(world, Recipient::World { except: Some(uid) }, told);
 
     let members = world_members(world, owner).len();
@@ -233,6 +241,7 @@ fn guest_reply(
         };
         send(world, Recipient::World { except: None }, result);
     }
+
     if effect.start {
         end_invite_flow(world, owner, host, play_id, is_skip_match);
     }
@@ -240,7 +249,7 @@ fn guest_reply(
     Retcode::SUCC
 }
 
-/// Official `isScenePlayOpen`: the record's phase is open.
+/// The record whose phase is open.
 fn open_record(world: &World, player: Entity, play_id: u32) -> Option<&PlayRecord> {
     let records = world.get::<PlayRecords>(player)?;
     records
@@ -301,6 +310,7 @@ mod tests {
             is_skip_match: skip,
             ..ScenePlayOwnerCheckReq::default()
         };
+
         on_owner_check(&mut harness.world, &ctx, req)
     }
 
@@ -315,8 +325,10 @@ mod tests {
             is_skip_match: skip,
             ..ScenePlayOwnerStartInviteReq::default()
         };
+
         let rsp = on_owner_start_invite(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -337,9 +349,11 @@ mod tests {
             is_agree: agree,
             ..ScenePlayGuestReplyInviteReq::default()
         };
+
         let rsp = on_guest_reply(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!((rsp.play_id, rsp.is_agree), (play_id, agree));
+
         Retcode(rsp.retcode)
     }
 
@@ -417,6 +431,7 @@ mod tests {
             play_id: MP_PLAY,
             ..ScenePlayOwnerCheckRsp::default()
         };
+
         assert_eq!(rsp, passed);
     }
 
@@ -497,11 +512,13 @@ mod tests {
             play_id: MP_PLAY,
             ..ScenePlayGuestReplyNotify::default()
         };
+
         let result = ScenePlayInviteResultNotify {
             is_all_agree: true,
             play_id: MP_PLAY,
             ..ScenePlayInviteResultNotify::default()
         };
+
         let sent = sent_to(&mut harness);
         let world = |except| Recipient::World { except };
         assert!(sent.contains(&(world(Some(GUEST)), told.into())));

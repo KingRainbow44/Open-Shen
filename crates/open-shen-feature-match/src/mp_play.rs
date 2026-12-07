@@ -15,7 +15,7 @@ use crate::match_state::{MatchReply, MatchState, MatchTarget};
 use crate::play::{PlayRecord, PlayRecords};
 use crate::request;
 
-/// Official `PlayerMpPlayComp::InviteInfo` on the owner; no start opens one until 079's countdown.
+/// The owner's open invite; no start opens one until the countdown data exists.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct MpPlayInvite {
     pub play_id: u32,
@@ -26,7 +26,7 @@ pub struct MpPlayInvite {
     pub is_skip_match: bool,
 }
 
-/// Official `jumpMpPlay`, which runs the mp play itself, never a scene play's match battle.
+/// Runs the mp play itself, never a scene play's match battle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JumpMpPlay {
     pub host: Uid,
@@ -45,12 +45,15 @@ pub struct ReplyEffect {
 }
 
 impl MpPlayInvite {
-    /// Official `onGuestReply`'s counting; a repeated answer is not counted twice.
+    /// Counts a guest's answer.
+    ///
+    /// A repeated answer is not counted twice.
     pub fn reply(&mut self, guest: Uid, reply: MatchReply, players: usize) -> ReplyEffect {
         let answers = match reply {
             MatchReply::Agree => &mut self.agreed,
             MatchReply::Refuse => &mut self.refused,
         };
+
         if !answers.contains(&guest) {
             answers.push(guest);
         }
@@ -65,7 +68,7 @@ impl MpPlayInvite {
     }
 }
 
-/// Official `checkSkipMatchAvailability`, as far as the facts here reach.
+/// Checks a skip may match, as far as the facts here reach.
 pub fn check_skip_match(world: &World, player: Entity, play_id: u32) -> Result<(), Retcode> {
     let idle = world
         .get::<MatchState>(player)
@@ -92,7 +95,7 @@ pub fn check_skip_match(world: &World, player: Entity, play_id: u32) -> Result<(
     Ok(())
 }
 
-/// Official `checkInviteFlowCond`: every player holds the play open, then the match checks.
+/// Every player holds the play open, then the match checks.
 pub fn check_invite(
     world: &World,
     player: Entity,
@@ -113,6 +116,7 @@ pub fn check_invite(
             .and_then(|member| open_record(world, member, play_id))
             .is_none()
     });
+
     if let Some(wrong) = not_open {
         return Err(StartRefusal {
             retcode: Retcode::MP_PLAY_NOT_ACTIVE,
@@ -129,7 +133,7 @@ pub fn check_invite(
     checked.map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
-/// Official `onMpPlayOwnerCheckReq`.
+/// The owner's check request.
 pub(crate) fn on_owner_check(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -165,7 +169,7 @@ fn check_owner(
     Ok(())
 }
 
-/// Official `onMpPlayOwnerStartInviteReq`; its answer has no `wrong_uid`.
+/// The owner's start-invite request; its answer has no `wrong_uid`.
 pub(crate) fn on_owner_start_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -189,7 +193,7 @@ pub(crate) fn on_owner_start_invite(
     }
 }
 
-/// Official `startInviteFlow`; an invite needs the countdown only the official server holds.
+/// Starts the invite flow, which needs a countdown whose data is missing.
 pub(crate) fn start_invite(
     world: &mut World,
     player: Entity,
@@ -210,7 +214,7 @@ pub(crate) fn start_invite(
     start_play(world, player, uid, play_id, is_skip_match, members)
 }
 
-/// Official `jumpMpPlay` for a skip, else `startMpPlayMatch` without the start answer.
+/// A skip jumps into the mp play, else the match starts without the start answer.
 fn start_play(
     world: &mut World,
     owner: Entity,
@@ -222,18 +226,20 @@ fn start_play(
     if is_skip_match {
         let jump = JumpMpPlay { host: uid, play_id, members };
         request(world, jump);
+
         return Retcode::SUCC;
     }
 
     if let Err(retcode) = request::check_availability(world, owner) {
         return retcode;
     }
+
     request::begin(world, owner, uid, MatchTarget::MpPlay(play_id), Vec::new());
 
     Retcode::SUCC
 }
 
-/// Official `onMpPlayGuestReplyInviteReq`; its answer carries the retcode alone.
+/// A guest's reply to the invite; its answer carries the retcode alone.
 pub(crate) fn on_guest_reply(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -244,13 +250,14 @@ pub(crate) fn on_guest_reply(
         Ok((owner, host)) => guest_reply(world, ctx.uid, owner, host, req.mp_play_id, reply),
         Err(retcode) => retcode,
     };
+
     MpPlayGuestReplyInviteRsp {
         retcode: retcode.0,
         ..MpPlayGuestReplyInviteRsp::default()
     }
 }
 
-/// The host whose invite for `play_id` a guest may still answer, in official's order.
+/// The host whose invite for `play_id` a guest may still answer.
 fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity, Uid), Retcode> {
     let host = world
         .get::<MatchFacts>(ctx.player)
@@ -278,7 +285,7 @@ fn open_invite(world: &World, ctx: &HandlerCtx, play_id: u32) -> Result<(Entity,
     Ok((owner, host))
 }
 
-/// Official `onGuestReply` past its checks: the others told, then the start and the result.
+/// Tells the others, then runs the start and the result.
 fn guest_reply(
     world: &mut World,
     uid: Uid,
@@ -293,6 +300,7 @@ fn guest_reply(
         mp_play_id: play_id,
         ..MpPlayGuestReplyNotify::default()
     };
+
     send(world, Recipient::World { except: Some(uid) }, told);
 
     let members = world_members(world, owner);
@@ -379,6 +387,7 @@ mod tests {
             is_skip_match: skip,
             ..MpPlayOwnerCheckReq::default()
         };
+
         on_owner_check(&mut harness.world, &ctx, req)
     }
 
@@ -393,8 +402,10 @@ mod tests {
             is_skip_match: skip,
             ..MpPlayOwnerStartInviteReq::default()
         };
+
         let rsp = on_owner_start_invite(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -415,9 +426,11 @@ mod tests {
             mp_play_id: play_id,
             ..MpPlayGuestReplyInviteReq::default()
         };
+
         let rsp = on_guest_reply(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!(rsp.mp_play_id, 0);
+
         Retcode(rsp.retcode)
     }
 
@@ -487,6 +500,7 @@ mod tests {
             mp_play_id: MP_PLAY,
             ..MpPlayOwnerCheckRsp::default()
         };
+
         assert_eq!(rsp, passed);
     }
 
@@ -645,11 +659,13 @@ mod tests {
             mp_play_id: MP_PLAY,
             ..MpPlayGuestReplyNotify::default()
         };
+
         let result = MpPlayInviteResultNotify {
             all_agree: true,
             mp_play_id: MP_PLAY,
             ..MpPlayInviteResultNotify::default()
         };
+
         let sent = sent_to(&mut harness);
         let world = |except| Recipient::World { except };
         assert!(sent.contains(&(world(Some(GUEST)), told.into())));
@@ -670,6 +686,7 @@ mod tests {
             play_id: MP_PLAY,
             members: vec![HOST, GUEST],
         };
+
         assert_eq!(captured.jumps, [jump]);
         assert!(captured.plays.is_empty());
         assert!(captured.starts.is_empty());

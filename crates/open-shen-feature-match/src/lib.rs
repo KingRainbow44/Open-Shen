@@ -20,10 +20,9 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::PlayerStartMatchReq;
 
-/// Official `World::isWorldFull`.
 pub const MAX_WORLD_PLAYERS: usize = 4;
 
-/// The game's burst rank of official `PlayerScenePlayComp`; a test pins it to the table.
+/// Login rank of the scene play burst; a test pins it to the table.
 const RANK_SCENE_PLAY: LoginRank = LoginRank(4200);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-match", api: 1, build };
@@ -34,6 +33,7 @@ fn build(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.init_resource::<punish::HideAndSeekMatch>();
     });
+
     r.on_player(PlayerPhase::Leaving, on_leaving);
     r.on_notify::<PlayerStartMatchReq>(request::on_start);
     r.on_request(request::on_cancel);

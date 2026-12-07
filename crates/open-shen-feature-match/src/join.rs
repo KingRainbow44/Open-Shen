@@ -11,22 +11,22 @@ use crate::facts::MatchFacts;
 use crate::match_state::{MatchState, MatchTarget};
 use crate::request::{MatchPlayer, ReportMatchMember, SyncMatchUnit, match_players};
 
-/// The slot multi holds for an agreed guest (037, official `removeExpiredSlotUid`).
+/// How long multi holds the slot of an agreed guest.
 pub const SLOT: Duration = Duration::from_secs(360);
 
-/// Inside multi's 20 s sync timeout; official sets its period where hk4e-sources does not show.
+/// Inside multi's 20 s sync timeout.
 pub const SYNC_PERIOD: Duration = Duration::from_secs(10);
 
-/// Official `getMatchMinPlayers` of a dungeon: a lone host's world stays single.
+/// A lone host's world stays single, so a dungeon match needs two players.
 const DUNGEON_MIN_PLAYERS: usize = 2;
 
-/// 033 switches the host's single world to multiplayer, as official `onHostUnitMatchSucc`.
+/// Switches the host's single world to multiplayer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetWorldMpMode {
     pub host: Uid,
 }
 
-/// 033's `coop::pre_approve` on the host's world, for a formed team's other members.
+/// Pre-approves a formed team's other members on the host's world (`coop::pre_approve`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreApproveGuests {
     pub host: Uid,
@@ -34,7 +34,7 @@ pub struct PreApproveGuests {
     pub until: UnixMillis,
 }
 
-/// 033 checks the guest, asks the host's world, answers with `agreed_result`, then moves it.
+/// Checks the guest, asks the host's world, answers with `agreed_result`, then moves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JoinHostWorld {
     pub uid: Uid,
@@ -42,7 +42,7 @@ pub struct JoinHostWorld {
     pub match_type: MatchType,
 }
 
-/// The seam starts the matched play in 051; until 051 has plays it only logs, as official.
+/// The seam starts the matched play, and only logs while no play exists to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartMatchedPlay {
     pub host: Uid,
@@ -57,7 +57,7 @@ impl Intent for PreApproveGuests {}
 impl Intent for JoinHostWorld {}
 impl Intent for StartMatchedPlay {}
 
-/// Official `notifyPlayerMatchAgreedResult`: `SELF_MP_UNAVAILABLE` when the guest may not leave.
+/// Tells the guest the join result: `SELF_MP_UNAVAILABLE` when it may not leave.
 pub fn agreed_result(world: &mut World, join: JoinHostWorld, reason: Reason) {
     let result = PlayerMatchAgreedResultNotify {
         target_uid: join.host.0,
@@ -72,7 +72,7 @@ pub fn agreed_result(world: &mut World, join: JoinHostWorld, reason: Reason) {
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct SyncTimer(TimerId);
 
-/// Official `onMatchIdentityNotify`: a dungeon or mp play host waits for its minimum players.
+/// A dungeon or mp play host waits for its minimum players.
 pub(crate) fn on_host(world: &mut World, host: Uid, target: MatchTarget) {
     match target {
         MatchTarget::Dungeon(_) => {
@@ -90,7 +90,7 @@ pub(crate) fn on_host(world: &mut World, host: Uid, target: MatchTarget) {
     }
 }
 
-/// Official `getMatchMinPlayers` of an mp play: its row's `minPlayers`, one without a row.
+/// The row's `minPlayers`, or one without a row.
 fn mp_play_min_players(world: &World, play_id: u32) -> usize {
     let data = &world.resource::<GameData>().0;
     data.dungeon()
@@ -99,7 +99,7 @@ fn mp_play_min_players(world: &World, play_id: u32) -> usize {
         .map_or(1, |row| row.min_players as usize)
 }
 
-/// Official `onHostUnitMatchSucc` of an mp play; it repeats per guest, as official's does.
+/// Starts the matched mp play; it repeats per guest.
 fn start_play(world: &mut World, host: Uid, target: MatchTarget, members: Vec<Uid>) {
     let play = StartMatchedPlay { host, target, members, players: Vec::new() };
     request(world, play);
@@ -119,17 +119,20 @@ pub(crate) fn pre_approve(world: &mut World, host: Uid, guests: Vec<Uid>) {
     request(world, approval);
 }
 
-/// Official `sendMatchPlayerJoinNotify` and `sendMatchPlayerQuitNotify`, while the host matches.
+/// Tells the matching host's world that a member joined or quit.
 pub(crate) fn report_member(world: &mut World, host: Uid, uid: Uid, joined: bool) {
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return;
     };
+
     let Some(mut state) = world.get_mut::<MatchState>(player) else {
         return;
     };
+
     if matches!(*state, MatchState::Idle | MatchState::Starting { .. }) {
         return;
     }
+
     let mut play = None;
     if let MatchState::Hosting { guests, target, .. } = &mut *state
         && joined
@@ -139,7 +142,8 @@ pub(crate) fn report_member(world: &mut World, host: Uid, uid: Uid, joined: bool
     }
 
     request(world, ReportMatchMember { host, uid, joined });
-    // Official `onPlayerApplyEnterMpAfterMatchAgreedNotify`, which only matched guests send.
+
+    // Only matched guests send the enter apply that follows an agreed result.
     if let Some(target) = play {
         let mut members = world_members(world, host);
         if !members.contains(&uid) {
@@ -149,7 +153,7 @@ pub(crate) fn report_member(world: &mut World, host: Uid, uid: Uid, joined: bool
     }
 }
 
-/// Official `onMatchSyncTimer`, every `SYNC_PERIOD` while queued, hosting or confirming.
+/// Syncs the unit with multi every `SYNC_PERIOD` while queued, hosting or confirming.
 pub(crate) fn start_sync(world: &mut World, player: Entity) {
     stop_sync(world, player);
 
@@ -176,6 +180,7 @@ fn on_sync(world: &mut World, fired: Fired) {
     let Some(uid) = world.get::<PlayerUid>(fired.owner).map(|uid| uid.0) else {
         return;
     };
+
     let target = world
         .get::<MatchState>(fired.owner)
         .and_then(MatchState::target);
@@ -237,6 +242,7 @@ mod tests {
             members: vec![HOST, GUEST],
             players: Vec::new(),
         };
+
         assert_eq!(harness.captured().plays, [play]);
     }
 
@@ -247,6 +253,7 @@ mod tests {
         if let MatchState::Hosting { guests, .. } = &mut state {
             guests.insert(GUEST);
         }
+
         harness.set_state(state);
 
         on_member_joined(&mut harness.world, HOST, GUEST);
@@ -258,6 +265,7 @@ mod tests {
             members: vec![HOST, GUEST],
             players: Vec::new(),
         };
+
         assert_eq!(harness.captured().plays, [play]);
     }
 
