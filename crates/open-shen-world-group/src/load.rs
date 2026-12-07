@@ -726,6 +726,7 @@ fn load_raising(
     origin: GroupOrigin,
     raise_load: fn(&mut World, GroupEvent),
 ) -> Result<Entity, GroupError> {
+    // Step 1: Find the group's source in its scene.
     let key = GroupKey { scene, group: group_id };
     let loaded = match origin {
         GroupOrigin::Pattern { .. } => world.resource::<PatternGroupIndex>().get(key),
@@ -755,32 +756,22 @@ fn load_raising(
         None => script,
     };
 
+    // Step 2: Spawn the group and restore its save.
     let entry_replaceable = entry.replaceable;
     warn_without_builders(world);
-    let group = world
-        .spawn((
-            Group {
-                key,
-                scene_id,
-                scene_kind,
-                block,
-                script: script.clone(),
-                entry,
-                life: GroupLife::Active,
-                handling: Handling::Running,
-                origin,
-            },
-            SuiteState::default(),
-            TriggerTable::default(),
-            Variables::default(),
-            GroupRecords::default(),
-            GroupMembers::default(),
-            GroupViewers::default(),
-            MonsterTides::default(),
-            PoolMonsterTides::default(),
-            TempValues::default(),
-        ))
-        .id();
+    let group_state = Group {
+        key,
+        scene_id,
+        scene_kind,
+        block,
+        script: script.clone(),
+        entry,
+        life: GroupLife::Active,
+        handling: Handling::Running,
+        origin,
+    };
+
+    let group = spawn_group(world, group_state);
     if deferred {
         emit(world, LoadChunk(group));
     }
@@ -831,6 +822,7 @@ fn load_raising(
         hook(world, group);
     }
 
+    // Step 3: Run the load hooks and create its suites.
     let expired = pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         variables.fill_defaults(&script);
@@ -848,6 +840,7 @@ fn load_raising(
         hook(world, group);
     }
 
+    // Step 4: Raise `GroupLoad` for the scripts.
     let loaded = ScriptEvent {
         param1: i64::from(expired),
         ..ScriptEvent::default()
@@ -860,6 +853,24 @@ fn load_raising(
     notify_suite(world, group);
 
     Ok(group)
+}
+
+/// The group entity with every component the load hooks and handlers expect.
+fn spawn_group(world: &mut World, group: Group) -> Entity {
+    world
+        .spawn((
+            group,
+            SuiteState::default(),
+            TriggerTable::default(),
+            Variables::default(),
+            GroupRecords::default(),
+            GroupMembers::default(),
+            GroupViewers::default(),
+            MonsterTides::default(),
+            PoolMonsterTides::default(),
+            TempValues::default(),
+        ))
+        .id()
 }
 
 /// A block or overlay group's entry and script; true when the `Vm` adopts the chunk after a call.

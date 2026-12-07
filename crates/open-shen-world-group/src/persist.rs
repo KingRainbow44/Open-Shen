@@ -204,6 +204,26 @@ fn group_state_changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<GroupMembers>(cx)
 }
 
+/// The variables whose value differs from what the group script declares.
+fn changed_variables(root: &EntityRef) -> BTreeMap<String, i64> {
+    let mut variables = BTreeMap::new();
+    if let (Some(held), Some(group)) = (root.get::<Variables>(), root.get::<Group>()) {
+        for (name, value) in &held.0 {
+            let declared = group
+                .script
+                .variables
+                .iter()
+                .find(|variable| &variable.name == name)
+                .map(|variable| variable.value);
+            if declared != Some(*value) {
+                variables.insert(name.clone(), *value);
+            }
+        }
+    }
+
+    variables
+}
+
 fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let state = root.get::<SuiteState>().cloned().unwrap_or_default();
@@ -226,26 +246,15 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         return Ok(());
     }
 
+    // Step 1: Merge the live trigger counts and the changed variables.
     let mut trigger_counts = records.trigger_counts.clone();
     if let Some(table) = root.get::<TriggerTable>() {
         trigger_counts.extend(table.counts());
     }
 
-    let mut variables = BTreeMap::new();
-    if let (Some(held), Some(group)) = (root.get::<Variables>(), root.get::<Group>()) {
-        for (name, value) in &held.0 {
-            let declared = group
-                .script
-                .variables
-                .iter()
-                .find(|variable| &variable.name == name)
-                .map(|variable| variable.value);
-            if declared != Some(*value) {
-                variables.insert(name.clone(), *value);
-            }
-        }
-    }
+    let variables = changed_variables(&root);
 
+    // Step 2: Encode the records into the save.
     let bin = GroupStateCompBin {
         suite: state.main,
         target_suite: state.target,
