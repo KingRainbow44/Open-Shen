@@ -10,6 +10,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AttachGalleryAbilityGroup", attach)?;
     bind(lua, lib, "DelGalleryAbilityGroup", detach)?;
     bind(lua, lib, "AttachGalleryTeamAbilityGroup", attach_team)?;
+
     bind(lua, lib, "DelGalleryTeamAbilityGroup", detach_team)
 }
 

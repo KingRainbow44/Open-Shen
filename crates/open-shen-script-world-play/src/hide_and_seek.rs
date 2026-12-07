@@ -1,4 +1,4 @@
-//! Official 3.4 `ScriptLib`'s hide and seek play reads, over world-play's hide and seek kind.
+//! The `ScriptLib` hide and seek play reads, over world-play's hide and seek kind.
 
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
@@ -8,13 +8,15 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetHideAndSeekHunter", hunter)?;
     bind(lua, lib, "GetHideAndSeekMap", map)?;
     bind(lua, lib, "GetHideAndSeekPlayGalleryId", gallery_id)?;
+
     bind(lua, lib, "GetHideAndSeekPreyUidList", prey_uids)
 }
 
-/// Official `findPlay<HideAndSeekMultistagePlay>(frame group, play_index)`.
+/// The hide and seek play at `play_index` of the frame's group.
 fn frame_play<'w>(cx: &'w ScriptCx, play_index: u32) -> Result<&'w HideAndSeekPlay, ScriptError> {
     cx.group()?;
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
+
     hide_and_seek::find(cx.world, scene, group_id, play_index)
         .and_then(|play| cx.world.get::<HideAndSeekPlay>(play))
         .ok_or_else(|| ScriptError::BadArgument {

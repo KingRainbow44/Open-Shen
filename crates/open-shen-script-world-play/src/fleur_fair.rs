@@ -23,6 +23,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "FinishFleurFairGalleryStageByUid",
         finish_gallery_stage,
     )?;
+
     bind(
         lua,
         lib,
@@ -31,10 +32,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `findPlay<FleurFairMultistagePlay>` keyed `(group_id, play_index)`.
+/// The fleur fair play at `play_index` of `group_id`; another kind of play is refused.
 fn fleur_fair_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+
     play.filter(|play| cx.world.get::<FleurFairPlay>(*play).is_some())
         .ok_or_else(|| no_play(group_id, play_index))
 }
@@ -74,7 +76,7 @@ fn get_energy(
     Ok(OrZero(energy.into()))
 }
 
-/// `is_last_player` only picks official's notify, which has no command to send.
+/// `is_last_player` is unused: it only picks a notify there is no command for.
 fn finish_gallery_stage(
     cx: &mut ScriptCx,
     (group_id, play_index, uid, _is_last_player): (u32, u32, u32, bool),
@@ -98,7 +100,7 @@ mod tests {
     use crate::testing::*;
 
     #[test]
-    fn the_fleur_fair_play_calls_answer_officials_failure_without_the_play() {
+    fn the_fleur_fair_play_calls_fail_without_the_play() {
         let mut harness = Harness::new(
             r#"
             ScriptLib.InitSceneMultistagePlay(context, 1, 1, { rounds = 3, init_building_points = 400 }, { 1 })

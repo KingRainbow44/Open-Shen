@@ -7,7 +7,7 @@ use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_play::gallery::{self, GalleryId, StopReason};
 use open_shen_world_play::{Gallery, ScoreType, ScoreUpdate};
 
-/// Official `SetPlayerStartGallery`'s cap on its uid set.
+/// Most uids `SetPlayerStartGallery` takes.
 const MAX_START_UIDS: usize = 4;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -29,6 +29,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "SetGalleryRevivePoint", set_revive_point)?;
     bind(lua, lib, "UpdatePlayerGalleryScore", update_player_score)?;
     bind(lua, lib, "GetGalleryUidList", get_uid_list)?;
+
     bind(lua, lib, "GetGalleryTransaction", get_transaction)
 }
 
@@ -39,7 +40,9 @@ fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError>
     Ok(0)
 }
 
-/// Official reads the uids as a set and caps it; a home scene is refused by `start_for`.
+/// Starts the gallery for a set of at most `MAX_START_UIDS` uids.
+///
+/// A home scene is refused by `start_for`.
 fn set_player_start_gallery(
     cx: &mut ScriptCx,
     (gallery_id, uids): (u32, Vec<u32>),
@@ -67,7 +70,9 @@ fn stop_gallery(cx: &mut ScriptCx, (gallery_id, is_fail): (u32, bool)) -> Result
     } else {
         StopReason::LuaSuccess
     };
+
     gallery::stop(cx.world, gallery, reason, is_fail);
+
     Ok(0)
 }
 
@@ -84,7 +89,7 @@ fn stop_gallery_by_reason(
     Ok(0)
 }
 
-/// Official `isStart` counts a prepare too.
+/// A gallery still preparing counts as started.
 fn is_gallery_start(cx: &mut ScriptCx, gallery_id: u32) -> Result<bool, ScriptError> {
     Ok(held(cx, gallery_id)?.stage.is_running())
 }
@@ -144,7 +149,7 @@ fn set_progress_score(
     Ok(0)
 }
 
-/// Official answers 0 for a missing gallery or key.
+/// A missing gallery or key answers 0.
 fn get_progress_score(
     cx: &mut ScriptCx,
     (key, gallery_id): (String, u32),
@@ -185,6 +190,7 @@ fn read_score_table(update: &mut ScoreUpdate, params: &Table) {
         let Ok((Value::String(key), value)) = pair else {
             continue;
         };
+
         let key = key.to_string_lossy();
         match value {
             Value::Integer(value) => {
@@ -213,7 +219,7 @@ fn read_score_table(update: &mut ScoreUpdate, params: &Table) {
     }
 }
 
-/// Official `getTableValue<std::vector<uint32_t>>`: `None` once an entry is not a whole number.
+/// `None` once an entry is not a whole number.
 fn whole_numbers(list: &Table) -> Option<Vec<i64>> {
     let mut numbers = Vec::new();
     for value in list.sequence_values::<Value>() {
@@ -237,7 +243,7 @@ fn get_transaction(cx: &mut ScriptCx, gallery_id: u32) -> Result<String, ScriptE
     Ok(held(cx, gallery_id)?.transaction.clone())
 }
 
-/// Official `SceneGalleryComp::findGallery` on the context's scene.
+/// The gallery with `gallery_id` in the context's scene.
 pub(crate) fn find(cx: &ScriptCx, gallery_id: u32) -> Result<Entity, ScriptError> {
     gallery::find(cx.world, cx.frame.scene, GalleryId(gallery_id)).ok_or_else(|| {
         ScriptError::BadArgument {

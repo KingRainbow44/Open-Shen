@@ -25,6 +25,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "CharAmusementUpdateScore", update_score)?;
     bind(lua, lib, "GetCharAmusementGalleryTarget", gallery_target)?;
+
     bind(
         lua,
         lib,
@@ -33,7 +34,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official `CharAmusementUpdateScore` is `void`.
+/// `CharAmusementUpdateScore` returns nothing to the script.
 struct Nil;
 
 impl Ret for Nil {
@@ -59,26 +60,29 @@ pub(crate) fn no_play(group_id: GroupId, play_index: u32) -> ScriptError {
     }
 }
 
-/// Official `getGroupPtr`: the frame's group, then its play by index.
+/// The frame's group, then its play by index.
 fn frame_play(cx: &ScriptCx, play_index: u32) -> Result<Entity, ScriptError> {
     cx.group()?;
     let group_id = cx.frame.group_id;
+
     multistage::find(cx.world, cx.frame.scene, group_id, play_index)
         .ok_or_else(|| no_play(group_id, play_index))
 }
 
-/// Official `Scene::findGroup`, which loads a registered group, then its play by index.
+/// Loads the registered group, then finds its play by index.
 fn group_play(cx: &mut ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     cx.load_group_in_scene(group_id)?;
+
     multistage::find(cx.world, cx.frame.scene, group_id, play_index)
         .ok_or_else(|| no_play(group_id, play_index))
 }
 
-/// Official `findPlay<CharAmusementMultistagePlay>`: the key alone, no group lookup.
+/// The char amusement play at the key; no group is loaded.
 fn amusement_play(cx: &ScriptCx, group_id: u32, play_index: u32) -> Result<Entity, ScriptError> {
     let group_id = GroupId(group_id);
     let play = multistage::find(cx.world, cx.frame.scene, group_id, play_index);
+
     play.filter(|play| {
         cx.world
             .get::<char_amusement::CharAmusementPlay>(*play)
@@ -101,6 +105,7 @@ fn whole_numbers(table: &Table) -> (BTreeMap<String, u32>, bool) {
             }
             _ => None,
         };
+
         match (key, number) {
             (Value::String(key), Some(number)) => {
                 numbers.insert(key.to_string_lossy(), number);
@@ -108,6 +113,7 @@ fn whole_numbers(table: &Table) -> (BTreeMap<String, u32>, bool) {
             _ => all = false,
         }
     }
+
     (numbers, all)
 }
 
@@ -118,14 +124,16 @@ fn number_lists(table: &Table) -> BTreeMap<String, Vec<u32>> {
         let (Value::String(key), Value::Table(list)) = (key, value) else {
             continue;
         };
+
         let entries = list.pairs::<Value, u32>().flatten();
         let numbers = entries.map(|(_, number)| number).collect();
         lists.insert(key.to_string_lossy(), numbers);
     }
+
     lists
 }
 
-/// Official `initByParamTable` reads the table for mechanicus and chess, not char amusement.
+/// Mechanicus and chess read the param table; char amusement does not.
 fn init_play(
     cx: &mut ScriptCx,
     (play_index, play_type, params, uids): (u32, u32, Value, Vec<u32>),
@@ -157,7 +165,7 @@ fn start_stage(
     Ok(0)
 }
 
-/// Official ignores `stage_name` and answers 0 for a stage already ended.
+/// `stage_name` is ignored, and a stage already ended answers 0.
 fn end_stage(
     cx: &mut ScriptCx,
     (play_index, _name, success): (u32, Value, bool),
@@ -170,6 +178,7 @@ fn end_stage(
 fn end_play(cx: &mut ScriptCx, (play_index, success): (u32, bool)) -> Result<i64, ScriptError> {
     let play = frame_play(cx, play_index)?;
     multistage::end(cx.world, play, success);
+
     Ok(0)
 }
 
@@ -279,6 +288,7 @@ mod tests {
     fn amusement_play_of(harness: &Harness) -> &CharAmusementPlay {
         let scene = harness.scene();
         let play = multistage::find(&harness.world, scene, CONTROL_GROUP, 1).unwrap();
+
         harness.world.get::<CharAmusementPlay>(play).unwrap()
     }
 
