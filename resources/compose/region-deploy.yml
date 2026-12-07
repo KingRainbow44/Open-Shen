@@ -4,13 +4,26 @@ networks:
     open-shen: { external: true, name: open-shen }
     region: {}
 
+configs:
+    open-shen:
+        content: |
+            [resources]
+            path = "/pack"
+
+            [gate]
+            listen = "0.0.0.0:22102"
+
+            [multi]
+            services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
+
+            [node]
+
 x-server: &server
     image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
     restart: unless-stopped
     stop_grace_period: 100s
     networks: [open-shen, region]
-    volumes:
-        - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
+    configs: [{ source: open-shen, target: /etc/open-shen/open-shen.toml }]
     environment: &env
         OPEN_SHEN__BROKER__KIND: nats
         OPEN_SHEN__BROKER__NATS__URLS: '["${NATS_URL:-nats://nats:4222}"]'
@@ -66,7 +79,6 @@ services:
         <<: *server
         command: ["open-shen-game"]
         volumes:
-            - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
             - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
         environment:
             <<: *env
@@ -105,7 +117,6 @@ services:
         command: ["open-shen-multi"]
         # Multi reads its mail and social caps from the pack's const table.
         volumes:
-            - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
             - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
         depends_on:
             <<: *after-node
@@ -119,7 +130,6 @@ services:
         command: ["open-shen-admin"]
         ports: ["127.0.0.1:${ADMIN_PORT:-22400}:22400"]
         volumes:
-            - ./open-shen.compose.toml:/etc/open-shen/open-shen.toml:ro
             - admin-tls:/admin-tls
         environment:
             <<: *env

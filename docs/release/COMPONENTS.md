@@ -3207,17 +3207,17 @@ Exceptions:
 | PLT-216 | A named region routes every call to that region's servers. | SMALL | Operations and tooling |
 | PLT-314 | `open-shen-replay` replays a recorded real-client session (cut from the gate's packet ... | SMALL | Operations and tooling |
 | PLT-228 | One container image holds every `open-shen*` binary with the committed keys as its ... | SMALL | Operations and tooling |
-| PLT-229 | The dev stack (`resources/dev-compose.yml`): node hosting the hub on a Unix socket, sdk ... | SMALL | Operations and tooling |
-| PLT-230 | Caddy is the HTTP origin: dispatch's paths to dispatch, the rest to sdk ... | SMALL | Operations and tooling |
-| PLT-231 | `dev-hub-override.yml` binds the hub folder so a server run with `cargo run` on the host ... | SMALL | Operations and tooling |
-| PLT-232 | The deployment: a global stack (`deploy-compose.yml`: NATS with token auth and the 10 MiB ... | SMALL | Operations and tooling |
+| PLT-229 | The dev stack (`src/docker-compose.yml`): node hosting the hub on a Unix socket, sdk ... | SMALL | Operations and tooling |
+| PLT-230 | Caddy, its Caddyfile inlined in the dev and infra composes, is the HTTP origin ... | SMALL | Operations and tooling |
+| PLT-231 | DEV_SETUP's hub override snippet binds the hub folder so a server run with `cargo run` ... | SMALL | Operations and tooling |
+| PLT-232 | The deployment: a global stack (`resources/compose/infra-deploy.yml`: NATS with token ... | SMALL | Operations and tooling |
 | PLT-307 | With `PUBLIC_DOMAIN` set, Caddy serves the origin over TLS on that domain. | SMALL | Operations and tooling |
 | PLT-308 | A second region is one more region project added to `REGIONS` and `DISPATCH_REGIONS`; the ... | SMALL | Operations and tooling |
 | PLT-233 | Containers stop within their 100 s grace period after the game saves every player. | SMALL | Operations and tooling |
-| PLT-234 | A private key set mounted through the keys overrides (dev, deploy, region) replaces the ... | SMALL | Operations and tooling |
+| PLT-234 | A private key set mounted through the wiki's keys snippets (DEV_SETUP for the dev stack ... | SMALL | Operations and tooling |
 | PLT-235 | The CLI runs inside each stack (`tools` profile) against admin over TLS with the ... | SMALL | Operations and tooling |
 | PLT-236 | CI runs `cargo fmt`, `clippy` and `test` (also with the `runtime-schema` and compiler ... | SMALL | Operations and tooling |
-| PLT-237 | The wiki guides (`DEV_SETUP.md`, `USER_RUNNING.md`, `CONFIGURATION.md`) describe cloning ... | SMALL | Operations and tooling |
+| PLT-237 | The wiki guides (`README.md`, `QUICK_START.md`, `ADMIN_QUICK_START.md`, `CLIENT.md`, ... | SMALL | Operations and tooling |
 
 ### Roadmap and shelved designs
 
