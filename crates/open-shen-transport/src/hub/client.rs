@@ -164,6 +164,7 @@ impl HubClient {
             cancel: cancel.clone(),
             subs: BTreeMap::new(),
         };
+
         tokio::spawn(task.run(dial));
 
         Self {
@@ -307,11 +308,8 @@ impl Task {
                     }
 
                     connected_before = true;
-                    self.state
-                        .send_replace(LinkState::Connected { hub_incarnation });
-                    let started = Instant::now();
-                    let end = self.session(reader, writer).await;
-                    if started.elapsed() >= BACKOFF_RESET {
+                    let (end, lasted) = self.serve_connected(reader, writer, hub_incarnation).await;
+                    if lasted >= BACKOFF_RESET {
                         backoff = BACKOFF_MIN;
                     }
 
@@ -331,7 +329,23 @@ impl Task {
 
             backoff = (backoff * 2).min(BACKOFF_MAX);
         }
+
         self.state.send_replace(LinkState::Closed);
+    }
+
+    /// Publishes `Connected`, serves the session and returns how long it lasted.
+    async fn serve_connected<S: AsyncRead + AsyncWrite + Unpin>(
+        &mut self,
+        reader: Reader<S>,
+        writer: Writer<S>,
+        hub_incarnation: u64,
+    ) -> (SessionEnd, Duration) {
+        self.state
+            .send_replace(LinkState::Connected { hub_incarnation });
+        let started = Instant::now();
+        let end = self.session(reader, writer).await;
+
+        (end, started.elapsed())
     }
 
     /// Dial, then CHALLENGE, HELLO and a HELLO_OK whose proof checks out.
@@ -341,55 +355,67 @@ impl Task {
         F: Future<Output = io::Result<S>>,
         S: AsyncRead + AsyncWrite + Unpin,
     {
-        let handshake = async {
-            let (reader, writer) = tokio::io::split(dial().await?);
-            let mut reader = FrameReader::new(reader, HANDSHAKE_FRAME);
-            let mut writer = BufWriter::with_capacity(WRITE_BUFFER, writer);
-            let Some(Frame::Challenge { nonce: hub_nonce }) = reader.next().await? else {
-                return Err(io::Error::from(io::ErrorKind::InvalidData).into());
-            };
-
-            let client_nonce: [u8; 32] = rand::random();
-            let proof = self.link.secret.as_ref().map_or_else(Bytes::new, |secret| {
-                Bytes::copy_from_slice(&client_proof(secret, &hub_nonce, &client_nonce))
-            });
-
-            let hello = Frame::Hello {
-                version: PROTOCOL_VERSION,
-                name: self.link.name.clone(),
-                inbox: self.core.inbox().to_string(),
-                client_nonce,
-                proof,
-            };
-
-            write_frame(&mut writer, &hello).await?;
-            writer.flush().await?;
-            let (hub_incarnation, max_payload, proof) = match reader.next().await? {
-                Some(Frame::HelloOk { hub_incarnation, max_payload, proof, .. }) => {
-                    (hub_incarnation, max_payload, proof)
-                }
-                Some(Frame::Err { code, text }) => return Err(HubError::Refused { code, text }),
-                _ => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
-            };
-
-            if hub_incarnation == 0 {
-                return Err(HubError::ZeroIncarnation);
-            }
-
-            if let Some(secret) = &self.link.secret
-                && !verify(secret, &[HELLO_OK_LABEL, &client_nonce, &hub_nonce], &proof)
-            {
-                return Err(HubError::HubUnauthenticated);
-            }
-
-            self.max_payload
-                .store(max_payload as usize, Ordering::Relaxed);
-            reader.set_max_frame(max_frame(max_payload as usize));
-            Ok((reader, writer, hub_incarnation))
-        };
-        timeout(LIVENESS_TIMEOUT, handshake)
+        timeout(LIVENESS_TIMEOUT, self.handshake(dial))
             .await
             .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::TimedOut).into()))
+    }
+
+    async fn handshake<D, F, S>(
+        &self,
+        dial: &mut D,
+    ) -> Result<(Reader<S>, Writer<S>, u64), HubError>
+    where
+        D: FnMut() -> F,
+        F: Future<Output = io::Result<S>>,
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        let (reader, writer) = tokio::io::split(dial().await?);
+        let mut reader = FrameReader::new(reader, HANDSHAKE_FRAME);
+        let mut writer = BufWriter::with_capacity(WRITE_BUFFER, writer);
+        let Some(Frame::Challenge { nonce: hub_nonce }) = reader.next().await? else {
+            return Err(io::Error::from(io::ErrorKind::InvalidData).into());
+        };
+
+        let client_nonce: [u8; 32] = rand::random();
+        write_frame(&mut writer, &self.hello(&hub_nonce, client_nonce)).await?;
+        writer.flush().await?;
+        let (hub_incarnation, max_payload, proof) = match reader.next().await? {
+            Some(Frame::HelloOk { hub_incarnation, max_payload, proof, .. }) => {
+                (hub_incarnation, max_payload, proof)
+            }
+            Some(Frame::Err { code, text }) => return Err(HubError::Refused { code, text }),
+            _ => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
+        };
+
+        if hub_incarnation == 0 {
+            return Err(HubError::ZeroIncarnation);
+        }
+
+        if let Some(secret) = &self.link.secret
+            && !verify(secret, &[HELLO_OK_LABEL, &client_nonce, &hub_nonce], &proof)
+        {
+            return Err(HubError::HubUnauthenticated);
+        }
+
+        self.max_payload
+            .store(max_payload as usize, Ordering::Relaxed);
+        reader.set_max_frame(max_frame(max_payload as usize));
+
+        Ok((reader, writer, hub_incarnation))
+    }
+
+    fn hello(&self, hub_nonce: &[u8; 32], client_nonce: [u8; 32]) -> Frame {
+        let proof = self.link.secret.as_ref().map_or_else(Bytes::new, |secret| {
+            Bytes::copy_from_slice(&client_proof(secret, hub_nonce, &client_nonce))
+        });
+
+        Frame::Hello {
+            version: PROTOCOL_VERSION,
+            name: self.link.name.clone(),
+            inbox: self.core.inbox().to_string(),
+            client_nonce,
+            proof,
+        }
     }
 
     async fn session<S: AsyncRead + AsyncWrite + Unpin>(
@@ -423,15 +449,7 @@ impl Task {
             tokio::select! {
                 biased;
                 () = self.cancel.cancelled() => {
-                    let drain = async {
-                        while let Ok(frame) = self.commands.try_recv() {
-                            write_frame(writer, &frame).await?;
-                        }
-                        writer.flush().await?;
-                        writer.shutdown().await
-                    };
-
-                    bounded(last_seen, drain).await?;
+                    self.drain_commands(writer, last_seen).await?;
                     return Ok(SessionEnd::Closed);
                 }
                 read = timeout_at(last_seen + LIVENESS_TIMEOUT, reader.next()) => {
@@ -454,26 +472,7 @@ impl Task {
                         return Ok(SessionEnd::Closed);
                     };
 
-                    match &frame {
-                        Frame::Sub { sid, .. } => {
-                            self.subs.insert(*sid, frame.clone());
-                        }
-                        Frame::Unsub { sid } => {
-                            self.subs.remove(sid);
-                        }
-                        _ => {}
-                    }
-
-                    let idle = self.commands.is_empty();
-                    let write = async {
-                        write_frame(writer, &frame).await?;
-                        if idle {
-                            writer.flush().await?;
-                        }
-                        Ok(())
-                    };
-
-                    bounded(last_seen, write).await?;
+                    self.forward_command(writer, last_seen, frame).await?;
                 }
                 _ = ping.tick() => {
                     ping_nonce += 1;
@@ -481,6 +480,52 @@ impl Task {
                 }
             }
         }
+    }
+
+    /// Writes every queued command, then shuts the writer down.
+    async fn drain_commands<S: AsyncRead + AsyncWrite + Unpin>(
+        &mut self,
+        writer: &mut Writer<S>,
+        last_seen: Instant,
+    ) -> Result<(), HubError> {
+        let drain = async {
+            while let Ok(frame) = self.commands.try_recv() {
+                write_frame(writer, &frame).await?;
+            }
+            writer.flush().await?;
+            writer.shutdown().await
+        };
+
+        bounded(last_seen, drain).await
+    }
+
+    /// Writes one command, flushing only when none is queued behind it.
+    async fn forward_command<S: AsyncRead + AsyncWrite + Unpin>(
+        &mut self,
+        writer: &mut Writer<S>,
+        last_seen: Instant,
+        frame: Frame,
+    ) -> Result<(), HubError> {
+        match &frame {
+            Frame::Sub { sid, .. } => {
+                self.subs.insert(*sid, frame.clone());
+            }
+            Frame::Unsub { sid } => {
+                self.subs.remove(sid);
+            }
+            _ => {}
+        }
+
+        let idle = self.commands.is_empty();
+        let write = async {
+            write_frame(writer, &frame).await?;
+            if idle {
+                writer.flush().await?;
+            }
+            Ok(())
+        };
+
+        bounded(last_seen, write).await
     }
 
     /// Hands a hub frame to the core.
