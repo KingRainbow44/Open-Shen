@@ -49,7 +49,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         battle_pass_plan: notify_plan(world, player),
         ..BattlePassAllDataNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -89,12 +88,10 @@ pub(crate) fn send_mission_del(world: &mut World, player: Entity, ids: &[u32]) {
     if ids.is_empty() {
         return;
     }
-
     let notify = BattlePassMissionDelNotify {
         del_mission_id_list: ids.to_vec(),
         ..BattlePassMissionDelNotify::default()
     };
-
     send_to(world, player, notify);
 }
 
@@ -159,7 +156,6 @@ fn product_info(tables: &ShopTables) -> BattlePassProduct {
         let found = tables.play_product(play_type);
         found.map_or_else(String::new, |(product_id, _)| product_id.to_owned())
     };
-
     BattlePassProduct {
         normal_product_id: product(ProductPlayType::BattlePassNormal),
         extra_product_id: product(ProductPlayType::BattlePassExtra),

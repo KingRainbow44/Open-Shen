@@ -616,7 +616,6 @@ fn drop_tables() -> DropTables {
         reward_id,
         reward_item_list: vec![ItemCount { item, count }],
     };
-
     let rows = vec![
         row(FREE_REWARD, GEM, 10),
         row(PAID_REWARD, LIMITED_ITEM, 1),

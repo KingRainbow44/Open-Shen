@@ -110,7 +110,6 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
         reward_id: tag.reward_id.0,
         ..RewardTakenBin::default()
     });
-
     let missions = state
         .missions
         .iter()
@@ -119,7 +118,6 @@ fn pass_to_bin(state: &BattlePass) -> BattlePassCompBin {
             status: status.code(),
             ..MissionBin::default()
         });
-
     let reward_plans = state
         .reward_plans
         .iter()
@@ -201,7 +199,6 @@ fn recharge_to_bin(state: &Recharge) -> RechargeCompBin {
         last_reward_ms: card.last_reward.0,
         ..CardBin::default()
     });
-
     let mcoins = state.mcoin_bought.iter();
     let mcoins =
         mcoins.map(|(&config_id, &bought)| McoinBin { config_id, bought, ..McoinBin::default() });
