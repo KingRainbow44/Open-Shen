@@ -3,9 +3,9 @@ use open_shen_ecs::prelude::*;
 /// The `[game.combat]` switches this crate reads.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CombatConfig {
-    /// The official `is_abyss_kill_limbo_monster`: abyss damage ignores a monster's limbo.
+    /// Abyss damage ignores a monster's limbo.
     pub abyss_kill_limbo_monster: bool,
-    /// Monster and gadget server buffs, off as official 3.4 never enables `CreatureBuffComp`.
+    /// Monster and gadget server buffs. Off by default, as in 3.4.
     pub creature_buffs: bool,
 }
 

@@ -1,4 +1,4 @@
-//! Official `notifyClientBeingHealed`: the heal numbers the target's viewers draw.
+//! The heal numbers the target's viewers draw.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
@@ -32,7 +32,9 @@ pub fn being_healed_entry(
     }
 }
 
-/// Sent `TO_ALL` about `target`; official logs a caster with no id and sends `source_id` 0.
+/// Tells the viewers of `target` about a heal.
+///
+/// A caster with no entity id goes out as `source_id` 0.
 pub fn notify_being_healed(
     world: &mut World,
     source: Option<Entity>,
@@ -44,6 +46,7 @@ pub fn notify_being_healed(
     let Some(target_id) = world.get::<InScene>(target).map(|in_scene| in_scene.id) else {
         return;
     };
+
     let viewers = viewers_of(world, target);
     if viewers.is_empty() {
         return;
@@ -58,6 +61,7 @@ pub fn notify_being_healed(
         )],
         ..CombatInvocationsNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -97,6 +101,7 @@ mod tests {
             (healed.source_id, healed.target_id),
             (source.raw(), target.raw())
         );
+
         healed
     }
 

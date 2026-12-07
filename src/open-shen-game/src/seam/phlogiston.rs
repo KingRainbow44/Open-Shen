@@ -1,4 +1,4 @@
-//! 055's `CUR_PHLOGISTON` prop on the owner's team entity, where the 7.2 phlogiston bar reads.
+//! The `CUR_PHLOGISTON` prop on the owner's team entity, where the 7.2 phlogiston bar reads.
 
 use std::collections::BTreeMap;
 
@@ -34,10 +34,12 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     let Some(limit) = data.item().const_values.u32(LIMIT) else {
         return;
     };
+
     let held = prop(world, player, PlayerProp::CurPhlogiston);
     let Some((next, owed)) = changed(held, owed(world, player), event.change, limit as f32) else {
         return;
     };
+
     let Ok(mut holder) = world.get_entity_mut(player) else {
         return;
     };
@@ -51,12 +53,15 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     let Some(key) = team_key(world) else {
         return;
     };
+
     for team in teams_of(world, player) {
         set_server_global_value(world, team, &key, shown(next, owed));
     }
 }
 
-/// The prop and what it owes after `change`, clamped to 0..`limit`; `None` if nothing moves.
+/// The prop and what it owes after `change`, clamped to 0..`limit`.
+///
+/// `None` if nothing moves.
 fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> Option<(i64, f32)> {
     let exact = match change {
         PhlogistonChange::By(0.0) => return None,
@@ -108,9 +113,11 @@ fn seed_team(world: &mut World, team: Entity, kind: ServerEntity) {
     let Some(owner) = world.get::<TeamEntity>(team).map(|team| team.owner) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let Some(key) = team_key(world) else {
         return;
     };
@@ -249,6 +256,7 @@ mod tests {
             const_values: ConstValues::from_rows("consts", vec![key, limit]).unwrap(),
             ..ItemTables::default()
         });
+
         pack
     }
 

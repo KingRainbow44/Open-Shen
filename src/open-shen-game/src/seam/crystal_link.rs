@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the crystal link entry, its two teams, buffs and gallery.
+//! The crystal link dungeon: entry, its two teams, their buffs and the gallery score.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -7,9 +7,9 @@ use open_shen_feature_activity::crystal_link::{
     start_crystal_link, team_buffs,
 };
 use open_shen_feature_activity::dungeon_context::opening_of_type;
-use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGrant};
+use open_shen_player_core::avatar::{TrialId, by_guid_with_trials};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team, set_scene_team_led};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
@@ -57,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
         register_gallery_kind(world, DEF);
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
+
     r.on_request(crystal_link_enter_dungeon);
     r.on_intent(set_up_team);
     r.on_event(on_scene_init_finished);
@@ -71,7 +72,7 @@ struct TeamGroups {
     copies: Vec<Guid>,
 }
 
-/// Official `onCrystalLinkEnterDungeonReq`: the opening activity first, then world and dungeon.
+/// Checks the opening activity first, then the world and dungeon, before entering.
 fn crystal_link_enter_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -113,6 +114,7 @@ fn enter(
     }
 
     let start = start_crystal_link(world, ctx.player, req)?;
+
     enter_activity_dungeon(world, ctx.player, start, PointId(0)).map(|_| ())
 }
 
@@ -129,14 +131,16 @@ fn put_run(world: &mut World, scene: Entity, run: CrystalLinkRun) {
         .insert(ActivityDungeon::CrystalLink(run));
 }
 
-/// Official `initCrystalLinkEnterSceneAvatar`: both teams made once, the fighting one fielded.
+/// Makes both teams' copies once, then fields the fighting team.
 fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     let Some(scene) = scene_entity(world, scene_id) else {
         return;
     };
+
     let Some(mut run) = run_of(world, scene) else {
         return;
     };
+
     if run.in_dungeon_guids().is_empty() && !make_copies(world, player, &mut run) {
         warn!("the crystal link keeps the player's team: its copies were not made");
         recall(world, player);
@@ -153,33 +157,37 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
         recall(world, player);
         return;
     }
+
     set_entry_team(world, player, &fielded);
 }
 
-/// Official `createLevelDungeonAvatar`: a trial of reason 7, or a snapshot of the formal avatar.
+/// Makes each member's copy: a forced trial grant, or a snapshot of the formal avatar.
 fn make_copies(world: &mut World, player: Entity, run: &mut CrystalLinkRun) -> bool {
     for member in run.teams.iter_mut().flat_map(|team| &mut team.avatars) {
         let made = match member.is_trial {
             true => u32::try_from(member.avatar_id).ok().and_then(|trial_id| {
-                let trial_id = open_shen_player_core::avatar::TrialId(trial_id);
+                let trial_id = TrialId(trial_id);
                 trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
             }),
             false => mirror::snapshot(world, player, Guid(member.avatar_id), KIND).ok(),
         };
+
         let Some(guid) = made else {
             return false;
         };
+
         member.in_dungeon_guid = guid;
     }
 
     true
 }
 
-/// Official `onPostEnterSceneEvent`: the fighting team's notify.
+/// Sends the fighting team's dungeon info.
 fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let Some(run) = run_of(world, scene) else {
         return;
     };
@@ -187,7 +195,7 @@ fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     send(world, Recipient::Player(event.uid), dungeon_info(&run));
 }
 
-/// Official `onLeaveSceneEvent` of the crystal link dungeon.
+/// Cleans up when the player leaves the dungeon scene.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         leave(world, player);
@@ -200,7 +208,7 @@ fn leave(world: &mut World, player: Entity) {
     recall(world, player);
 }
 
-/// Official `recallLevelDungeonAvatars`: the copies go and the player's own team comes back.
+/// Removes the copies and brings the player's own team back.
 fn recall(world: &mut World, player: Entity) {
     let trials = trial::remove_by_grant(world, player, GRANT, DelNotify::Send);
     let mirrors = mirror::remove_kind(world, player, KIND);
@@ -230,20 +238,23 @@ fn grant_buff_abilities(
         let Some(copy) = by_guid_with_trials(world, player, guid) else {
             continue;
         };
+
         let mut entity = world.entity_mut(copy);
         let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
         GrantedAbilities::set(&mut granted, AbilitySource::ActivityBuff, names.clone());
     }
 }
 
-/// Official `forceSetUpDungeonTeam` once Lua's checks passed: the team's live copies fielded.
+/// Fields the team's live copies once the Lua checks have passed.
 fn set_up_team(world: &mut World, intent: SetUpCrystalLinkTeam) {
     let Some(mut run) = run_of(world, intent.scene) else {
         return;
     };
+
     let Some(index) = run.switch_team(intent.team_id, intent.init_gallery_progress) else {
         return;
     };
+
     let guids = alive_guids(world, intent.player, &run.teams[index]);
     let Some(&lead) = guids.first() else {
         return debug!(
@@ -261,6 +272,7 @@ fn set_up_team(world: &mut World, intent: SetUpCrystalLinkTeam) {
             intent.team_id
         );
     }
+
     put_run(world, intent.scene, run);
 }
 
@@ -270,17 +282,20 @@ fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
     }
 }
 
-/// Official `onGalleryStartEvent`: the fighting team's buff groups, once per team.
+/// Attaches the fighting team's buff groups, once per team.
 fn on_gallery_start(world: &mut World, gallery: Entity) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;
     };
+
     let Some(mut run) = run_of(world, scene) else {
         return;
     };
+
     let Some(player) = creator(world, scene) else {
         return;
     };
+
     let index = run.team_index();
     if run.buffs_added.get(index).is_none_or(|added| *added) {
         return;
@@ -297,6 +312,7 @@ fn on_gallery_start(world: &mut World, gallery: Entity) {
         true => Vec::new(),
         false => run.in_dungeon_guids(),
     };
+
     let abilities = buffs.abilities.iter().map(|name| AbilityHash::of(name));
     grant_buff_abilities(world, player, &copies, abilities.collect());
 
@@ -312,7 +328,7 @@ fn creator(world: &World, scene: Entity) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(uid)
 }
 
-/// Official `CrystalLinkGallery::updatePlayerScore`: a kill's score, or a buff's state.
+/// Sends a kill's score or a buff's state to the scoring player.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
     let (gallery_id, scene) = (held.id, held.scene);
@@ -351,7 +367,9 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
     Ok(())
 }
 
-/// What a crystal link score update names; a monster wins over a buff.
+/// What a crystal link score update names.
+///
+/// A monster wins over a buff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scored {
     Kill(u32),
@@ -359,17 +377,21 @@ enum Scored {
     Nothing,
 }
 
-/// The event's player, else the table's `uid`; `FAIL` without one or a buff without its flag.
+/// The event's player, else the table's `uid`.
+///
+/// `FAIL` without one, or for a buff without its flag.
 fn read_update(update: &ScoreUpdate) -> Result<(Uid, Scored), Retcode> {
     let number = |key: &str| {
         let value = update.numbers.get(key)?;
         u32::try_from(*value).ok()
     };
+
     let uid = update.uid.or_else(|| number("uid").map(Uid));
     let uid = uid.ok_or(Retcode::FAIL)?;
     if let Some(monster_id) = number("monster_id").filter(|&id| id != 0) {
         return Ok((uid, Scored::Kill(monster_id)));
     }
+
     let Some(buff_id) = number("buff_id").filter(|&id| id != 0) else {
         return Ok((uid, Scored::Nothing));
     };
@@ -381,11 +403,12 @@ fn read_update(update: &ScoreUpdate) -> Result<(Uid, Scored), Retcode> {
     Ok((uid, Scored::Buff { buff_id, is_buff_valid }))
 }
 
-/// Official `toClient`: both teams' score.
+/// Fills in the total score of both teams.
 fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some(scene) = world.get::<Gallery>(gallery).map(|held| held.scene) else {
         return;
     };
+
     let Some(run) = run_of(world, scene) else {
         return;
     };
@@ -394,6 +417,7 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
         score: run.total_score(),
         ..SceneGalleryCrystalLinkInfo::default()
     };
+
     info.info = Some(scene_gallery_info::Info::CrystalLinkInfo(crystal_link));
 }
 

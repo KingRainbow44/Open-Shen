@@ -18,7 +18,7 @@ use crate::life::is_alive;
 use crate::props::notify::{PropDiff, send_diff};
 use crate::props::{FightProps, Layer};
 
-/// `Ball` and `All` carry the use param already multiplied by the item count, as official.
+/// `Ball` and `All` carry the use param already multiplied by the item count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EnergyGain {
     /// The ability `ReviveElemEnergy`, on one avatar.
@@ -53,7 +53,7 @@ impl Default for EnergyRatios {
 }
 
 impl EnergyRatios {
-    /// Four `"on,off"` slots; `None` unless all four parse.
+    /// Four `"on,off"` slots, `None` unless all four parse.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let slots = consts.get(ENERGY_RATIO)?;
         let mut ratios = [(0.0, 0.0); 4];
@@ -61,6 +61,7 @@ impl EnergyRatios {
             let (on, off) = slot.split_once(',')?;
             *ratio = (on.trim().parse().ok()?, off.trim().parse().ok()?);
         }
+
         Some(Self(ratios))
     }
 
@@ -77,7 +78,7 @@ pub fn energy_element(props: &FightProps) -> Option<ElementType> {
     props.energy().map(|(element, _, _)| element)
 }
 
-#[allow(clippy::too_many_arguments)] // Mirrors the official item formula's inputs one for one.
+#[allow(clippy::too_many_arguments)]
 pub fn ball_energy(
     gain_element: ElementType,
     avatar_element: ElementType,
@@ -93,10 +94,13 @@ pub fn ball_energy(
     } else {
         other
     };
+
     base * charge_efficiency.max(0.0) * ratios.get(team_size, field)
 }
 
-/// Energy actually added after the clamps; `params` go into each reason notify.
+/// Energy actually added after the clamps.
+///
+/// `params` go into each reason notify.
 pub fn add_energy(
     world: &mut World,
     avatar: Entity,
@@ -118,7 +122,9 @@ pub fn add_energy(
     )
 }
 
-/// A special gauge's change clamped into `0..=max`; an avatar without a gauge gets nothing.
+/// A special gauge's change clamped into `0..=max`.
+///
+/// An avatar without a gauge gets nothing.
 pub fn add_special_energy(
     world: &mut World,
     avatar: Entity,
@@ -149,7 +155,7 @@ pub fn clear_special_energy(world: &mut World, avatar: Entity) {
     );
 }
 
-/// Official `PlayerItemComp::internalUseItem`: the player's own avatars in the scene team.
+/// Adds to the player's own avatars in the scene team.
 fn add_team_energy(
     world: &mut World,
     avatar: Entity,
@@ -160,50 +166,30 @@ fn add_team_energy(
     let Some((player, _)) = owner_of(world, avatar) else {
         return 0.0;
     };
+
     emit(world, ElementEnergyItemUsed { player });
     let team = scene_team(world, player);
     let ratios = world
         .get_resource::<EnergyRatios>()
         .copied()
         .unwrap_or_default();
+
     let mut added = 0.0;
     for (member, field) in &team {
         if !is_alive(world, *member) {
             continue;
         }
+
         let Some(props) = world.get::<FightProps>(*member) else {
             continue;
         };
+
         let Some(element) = energy_element(props) else {
             continue;
         };
-        let charge = props.get(
-            open_shen_types::FightProp::ChargeEfficiency,
-            Layer::WithAbility,
-        );
-        let amount = match gain {
-            EnergyGain::Ball { element: ball, same, other } => ball_energy(
-                ball,
-                element,
-                same,
-                other,
-                team.len(),
-                *field,
-                charge,
-                &ratios,
-            ),
-            EnergyGain::All(value) => ball_energy(
-                element,
-                element,
-                value,
-                value,
-                team.len(),
-                *field,
-                charge,
-                &ratios,
-            ),
-            EnergyGain::Flat(_) => unreachable!("flat gains go to one avatar"),
-        };
+
+        let charge = props.get(FightProp::ChargeEfficiency, Layer::WithAbility);
+        let amount = team_member_gain(gain, element, team.len(), *field, charge, &ratios);
         added += change_energy(
             world,
             *member,
@@ -214,10 +200,33 @@ fn add_team_energy(
             params,
         );
     }
+
     added
 }
 
-/// Official `internalUseItem`'s energy ops times `count`; None for another op or a bad param.
+/// What one team member of `element` gets from a `Ball` or `All` gain.
+fn team_member_gain(
+    gain: EnergyGain,
+    element: ElementType,
+    team_size: usize,
+    field: FieldPosition,
+    charge: f32,
+    ratios: &EnergyRatios,
+) -> f32 {
+    match gain {
+        EnergyGain::Ball { element: ball, same, other } => {
+            ball_energy(ball, element, same, other, team_size, field, charge, ratios)
+        }
+        EnergyGain::All(value) => ball_energy(
+            element, element, value, value, team_size, field, charge, ratios,
+        ),
+        EnergyGain::Flat(_) => unreachable!("flat gains go to one avatar"),
+    }
+}
+
+/// The energy an item use gives, times `count`.
+///
+/// None for another op or a bad param.
 pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
     let params = &item_use.use_param;
     let count = count as f32;
@@ -233,7 +242,9 @@ pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
     }
 }
 
-/// Official `strVecToNum`: an empty param reads as 0, only a missing or non-numeric one fails.
+/// An empty param reads as 0.
+///
+/// Only a missing or non-numeric one fails.
 fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T> {
     let param = params.get(index)?.trim();
     if param.is_empty() {
@@ -243,13 +254,16 @@ fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T>
     param.parse().ok()
 }
 
-/// A used or picked energy item on the player's scene team; false when `row` adds no energy.
+/// A used or picked energy item on the player's scene team.
+///
+/// False when `row` adds no energy.
 pub fn use_energy_item(world: &mut World, player: Entity, row: &MaterialRow, count: u32) -> bool {
     let gains: Vec<EnergyGain> = row
         .item_use
         .iter()
         .filter_map(|item_use| item_energy(item_use, count))
         .collect();
+
     let Some(avatar) = current_avatar(world, player) else {
         return !gains.is_empty();
     };
@@ -280,7 +294,7 @@ pub fn clear_energy(world: &mut World, avatar: Entity) {
     );
 }
 
-/// Official `setCurEnergy(0, notify)`, no reason named: `Avatar::onDie`, `changeSkillDepotId`.
+/// Zeroes the gauge and notifies, naming no reason: on death and on a depot change.
 pub fn zero_energy(world: &mut World, avatar: Entity) {
     change_energy(
         world,
@@ -306,7 +320,7 @@ enum Pool {
     Special,
 }
 
-/// The reason notify goes out even for a zero change, as the official item path sends it.
+/// The reason notify goes out even for a zero change.
 fn change_energy(
     world: &mut World,
     avatar: Entity,
@@ -316,31 +330,15 @@ fn change_energy(
     energy_reason: ChangeEnergyReason,
     params: &[u32],
 ) -> f32 {
-    let Some(mut props) = world.get_mut::<FightProps>(avatar) else {
+    let Some((cur_prop, new, delta)) = write_energy(world, avatar, pool, change) else {
         return 0.0;
     };
-    let pool_props = match pool {
-        Pool::Element => props.energy_props().map(|(_, max, cur)| (max, cur)),
-        Pool::Special => props
-            .special_energy()
-            .map(|_| (FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy)),
-    };
-    let Some((max_prop, cur_prop)) = pool_props else {
-        return 0.0;
-    };
-    let max = props.get(max_prop, Layer::WithAbility);
-    let old = props.get(cur_prop, Layer::Base);
-    let new = match change {
-        Change::Add(amount) => (old + amount).clamp(0.0, max),
-        Change::Clear => 0.0,
-    };
-    props.set_cur(cur_prop, new);
-    let delta = new - old;
 
     if delta.abs() > f32::EPSILON {
         let changed = BTreeMap::from([(cur_prop.code(), new)]);
         send_diff(world, avatar, PropDiff(changed));
     }
+
     if let Some(in_scene) = world.get::<InScene>(avatar).copied() {
         let viewers = viewers_of(world, avatar);
         if !viewers.is_empty() {
@@ -356,7 +354,36 @@ fn change_energy(
             send(world, Recipient::Players(viewers), notify);
         }
     }
+
     delta
+}
+
+/// Sets the gauge and returns its prop, new value and change.
+///
+/// None without such a gauge.
+fn write_energy(
+    world: &mut World,
+    avatar: Entity,
+    pool: Pool,
+    change: Change,
+) -> Option<(FightProp, f32, f32)> {
+    let mut props = world.get_mut::<FightProps>(avatar)?;
+    let (max_prop, cur_prop) = match pool {
+        Pool::Element => props.energy_props().map(|(_, max, cur)| (max, cur))?,
+        Pool::Special => props
+            .special_energy()
+            .map(|_| (FightProp::MaxSpecialEnergy, FightProp::CurSpecialEnergy))?,
+    };
+
+    let max = props.get(max_prop, Layer::WithAbility);
+    let old = props.get(cur_prop, Layer::Base);
+    let new = match change {
+        Change::Add(amount) => (old + amount).clamp(0.0, max),
+        Change::Clear => 0.0,
+    };
+    props.set_cur(cur_prop, new);
+
+    Some((cur_prop, new, new - old))
 }
 
 /// The player's avatars on the scene team in slot order, with whether each is the current one.
@@ -375,6 +402,7 @@ fn scene_team(world: &mut World, player: Entity) -> Vec<(Entity, FieldPosition)>
         })
         .collect();
     team.sort_by_key(|(slot, _, _)| *slot);
+
     team.into_iter()
         .map(|(_, avatar, position)| (avatar, position))
         .collect()
@@ -490,6 +518,7 @@ mod tests {
             .insert((field(0), CurrentAvatar));
         scene.world.entity_mut(second).insert(field(1));
         scene.show(first);
+
         [first, second]
     }
 

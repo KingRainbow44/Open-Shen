@@ -9,13 +9,14 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddRegionSearchProgress", add_search_progress)
 }
 
-/// Official `addSearchProgress` on the scene owner, then `notifyToAllPlayer`.
+/// Adds search progress for the scene owner, then tells every player in the world.
 fn add_search_progress(
     cx: &mut ScriptCx,
     (region_id, add): (u32, u32),
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_search_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 
@@ -25,6 +26,7 @@ fn add_recycle_progress(
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_recycle_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 

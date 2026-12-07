@@ -19,16 +19,21 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetDeathZoneStatus", death_zone_status)?;
     bind(lua, lib, "GetRegionalPlayVarValue", var_value)?;
     bind(lua, lib, "SetDarkPressureLevel", set_dark_pressure_level)?;
+
     bind(lua, lib, "SetRegionalPlayVarValue", set_var)
 }
 
 fn death_zone_status(cx: &mut ScriptCx, death_zone_id: u32) -> Result<i64, ScriptError> {
     let (zone_id, owner) = zone_and_owner(cx, death_zone_id)?;
     let is_open = death_zone::is_open(cx.world, owner, zone_id).ok_or_else(|| unheld(zone_id))?;
+
     Ok(is_open.into())
 }
 
-/// Official skips a nil or non-table param, or no `is_open`, with 0; a non-boolean one throws.
+/// Switches a death zone open or closed.
+///
+/// A nil or non-table param, or one without `is_open`, does nothing and returns 0.
+/// A non-boolean `is_open` is an error.
 fn change_death_zone(
     cx: &mut ScriptCx,
     (death_zone_id, param): (u32, Value),
@@ -59,7 +64,9 @@ fn change_death_zone(
     Ok(0)
 }
 
-/// Id 0 is the frame's group's zone, official `findDeathZoneIdByGroupId`; both need the owner.
+/// The zone and the scene owner.
+///
+/// Id 0 means the zone of the frame's group.
 fn zone_and_owner(cx: &ScriptCx, death_zone_id: u32) -> Result<(u32, Entity), ScriptError> {
     let zone_id = match death_zone_id {
         0 => group_zone(cx)?,
@@ -87,7 +94,7 @@ fn unheld(zone_id: u32) -> ScriptError {
     }
 }
 
-/// Official `EVENT_DEATH_ZONE_STATUS_CHANGE` to each active group the zone lists, from the owner.
+/// Raises the status change event in each active group the zone lists, from the owner.
 fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
     let groups = death_zone::with_configs(cx.world, |configs| {
         let zone = configs.get(zone_id);
@@ -116,7 +123,9 @@ fn raise_status_change(cx: &mut ScriptCx, zone_id: u32, is_open: bool) {
     }
 }
 
-/// Official `findOnlinePlayer`, then `getVarValue`; an offline uid or an unknown var reads 0.0.
+/// Reads an online player's var.
+///
+/// An offline uid or an unknown var reads 0.0.
 fn var_value(cx: &mut ScriptCx, (uid, var_type): (u32, u32)) -> Result<f32, ScriptError> {
     let player = cx.world.resource::<PlayerIndex>().get(Uid(uid));
     let var = RegionalPlayVarType::from_id(var_type);
@@ -135,7 +144,9 @@ fn set_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result
     Ok(0)
 }
 
-/// Official adds a positive value and subtracts a negative one; 0 is refused.
+/// Adds to the var, so a negative value subtracts.
+///
+/// 0 is refused.
 fn add_var(cx: &mut ScriptCx, (uid, var_type, value): (u32, u32, f32)) -> Result<i64, ScriptError> {
     let (player, var) = player_and_var(cx, uid, var_type)?;
     let added = regional_play::add_var(cx.world, player, var, value);
@@ -166,7 +177,7 @@ fn refused_var(var_type: u32, refused: VarRefused) -> ScriptError {
     }
 }
 
-/// Official `Scene::findPlayer(context.uid)`, whose last play must be Michiae Matsuri's.
+/// Sets the level for the frame's player, whose last play must be Michiae Matsuri's.
 fn set_dark_pressure_level(cx: &mut ScriptCx, level: u32) -> Result<i64, ScriptError> {
     let uid = cx.frame.uid.ok_or(ScriptError::NoPlayer(Uid(0)))?;
     let player = scene_player(cx, uid)?;
@@ -180,7 +191,7 @@ fn set_dark_pressure_level(cx: &mut ScriptCx, level: u32) -> Result<i64, ScriptE
     Ok(0)
 }
 
-/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+/// Finds a player only while standing in the frame's scene.
 fn scene_player(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
     let player = cx.world.resource::<PlayerIndex>().get(uid);
     let in_scene = |&player: &Entity| {

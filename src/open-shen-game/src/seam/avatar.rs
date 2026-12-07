@@ -34,7 +34,7 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
-        // Official `notifySkillInfo`; the 7.2 client ignored the login `AvatarDataNotify` map.
+        // The 7.2 client ignores the skill map in the login `AvatarDataNotify`.
         hooks.avatar_entered.push(skill_info_on_join);
         hooks.entry_avatar_rows.push(skill_info_row);
         world.insert_resource(WorldAvatarView {
@@ -45,8 +45,10 @@ pub(super) fn register(r: &mut Registrar) {
             satiation_data: Some(avatar_satiation_data),
             in_combat: Some(avatar_in_combat),
         });
+
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
+
     r.on_event(skill_info_after_costume);
     r.on_event(skill_info_after_entry);
     r.on_event(affix_cooldowns_after_entry);
@@ -56,7 +58,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(change_element_type);
 }
 
-/// Official `onAvatarChangeElementTypeReq`; the 7.2 statue waits for no reply, so none is sent.
+/// Changes the avatar's element at a statue.
+///
+/// The 7.2 statue waits for no reply, so none is sent.
 fn change_element_type(world: &mut World, ctx: &HandlerCtx, req: AvatarChangeElementTypeReq) {
     let scene = SceneId(req.scene_id);
     match check_change_element(world, ctx.player, scene, req.area_id) {
@@ -71,7 +75,7 @@ fn change_element_type(world: &mut World, ctx: &HandlerCtx, req: AvatarChangeEle
     }
 }
 
-/// Official `PlayerAvatarComp::onFinishQuestEvent`.
+/// Refreshes the fetters tied to a quest once it finishes.
 fn fetters_after_quest(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
@@ -81,7 +85,7 @@ fn fetters_after_quest(world: &mut World, event: &QuestStateChanged) {
     }
 }
 
-/// Official `PlayerAvatarComp::onFinishParentQuestEvent`.
+/// Refreshes the fetters tied to a parent quest once it finishes.
 fn fetters_after_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
@@ -91,19 +95,21 @@ fn fetters_after_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     }
 }
 
-/// Official `upgradeLevel` and `internalUpgradePromoteLevel`: a living avatar's HP goes full.
+/// Fills a living avatar's HP on a level up or promotion.
 fn hp_full_after_level_up(world: &mut World, event: &PlayerEvent) {
     let (PlayerEventKind::AvatarLevelUp { guid, .. }
     | PlayerEventKind::AvatarPromoted { guid, .. }) = event.kind
     else {
         return;
     };
+
     // Not yet summed: no max HP to fill, and its first recalc sets the HP.
     let summed = by_guid(world, event.player, guid).filter(|avatar| {
         world
             .get::<FightProps>(*avatar)
             .is_some_and(|props| props.max_hp() > 0.0)
     });
+
     if let Some(avatar) = summed {
         set_hp_ratio(world, avatar, 1.0);
     }
@@ -119,7 +125,7 @@ fn skill_info_after_entry(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// Not official: the 7.2 client arms an affix cooldown only from a start notify after the appear.
+/// The 7.2 client arms an affix cooldown only from a start notify after the appear.
 fn affix_cooldowns_after_entry(world: &mut World, event: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -129,11 +135,12 @@ fn affix_cooldowns_after_entry(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// Official `onAvatarChangeCostumeReq` order; sent first, the 7.2 client lost the cooldown.
+/// Resends the skill info after a costume change, or the 7.2 client loses the cooldown.
 fn skill_info_after_costume(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::CostumeChanged { guid } = event.kind else {
         return;
     };
+
     let player = event.player;
     defer(world, move |cx| {
         if let Some(avatar) = by_guid(cx.world, player, guid) {
@@ -142,7 +149,9 @@ fn skill_info_after_costume(world: &mut World, event: &PlayerEvent) {
     });
 }
 
-/// A team change or same-scene entry sends it at once; a full entry's init rows carry it.
+/// A team change or same-scene entry sends it at once.
+///
+/// A full entry's init rows carry it.
 fn skill_info_on_join(world: &mut World, avatar: Entity) {
     let full_entry = owner_of(world, avatar)
         .and_then(|(player, _)| world.get::<Entering>(player))
@@ -152,7 +161,7 @@ fn skill_info_on_join(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `notifySceneAndHostData` sends it after the game time, ahead of the team rows.
+/// The skill info row, which goes after the game time and ahead of the team rows.
 fn skill_info_row(world: &World, avatar: Entity) -> Option<Packet> {
     skill_info_notify(world, avatar).map(Packet::from)
 }
@@ -177,17 +186,20 @@ fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
     world.get::<Life>(avatar).map(|life| life.state)
 }
 
-/// Official counts the player's monster alerts; the current avatar's combat mixin stands in.
+/// Stands the avatar's combat mixin in for the player's monster alerts.
 fn avatar_in_combat(world: &World, avatar: Entity) -> bool {
     world.get::<InCombat>(avatar).is_some()
 }
 
-/// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.
+/// Fills the avatar's info with the saved state until world-combat sums props, then live.
+///
+/// The live props are unbuffed.
 fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     info.equip_affix_list = equip_affix_list(world, avatar);
     if let Some(satiation) = world.get::<Satiation>(avatar) {
         fill_info_props(satiation, &mut info.prop_map);
     }
+
     if let Some((props, life)) = saved_view(world, avatar) {
         info.fight_prop_map = props.appear_map();
         info.life_state = life.code();
@@ -200,12 +212,15 @@ fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     if let Some(props) = summed {
         info.fight_prop_map = props.appear_map();
     }
+
     if let Some(life) = world.get::<Life>(avatar) {
         info.life_state = life.state.code();
     }
 }
 
-/// Official `Creature::toClient`'s level pair; world-combat's hook fills the fight props.
+/// Fills the level pair.
+///
+/// world-combat's hook fills the fight props.
 fn avatar_entity_props(world: &World, avatar: Entity, info: &mut SceneEntityInfo) {
     let Some(core) = world.get::<AvatarCore>(avatar) else {
         return;
@@ -213,7 +228,7 @@ fn avatar_entity_props(world: &World, avatar: Entity, info: &mut SceneEntityInfo
     info.prop_list = vec![level_prop_pair(core)];
 }
 
-/// Official `SceneTeamAvatar::toClient` fills `avatar_info` only in multiplayer.
+/// Fills `avatar_info` in multiplayer only.
 fn team_avatar_info(world: &World, avatar: Entity, entry: &mut SceneTeamAvatar) {
     if world.resource::<WorldState>().mode == WorldMode::Multi {
         entry.avatar_info = avatar_info(world, avatar);
@@ -290,6 +305,7 @@ mod tests {
         };
         let avatar = Avatar { avatar_id: AvatarId(10000007) };
         let entity = world.spawn((avatar, core, ObjectGuid(Guid(7)))).id();
+
         (world, entity)
     }
 
@@ -297,6 +313,7 @@ mod tests {
         let player = world.resource::<PlayerIndex>().get(uid).unwrap();
         let (hero, reason) = (AvatarId(HERO), ActionReasonType::ADD_AVATAR);
         obtain(world, player, hero, reason, AddNotify::Skip);
+
         by_id(world, player, hero).unwrap()
     }
 
@@ -724,6 +741,7 @@ mod tests {
         set_hp_ratio(world, avatar, hp_ratio);
 
         let guid = world.get::<ObjectGuid>(avatar).unwrap().0;
+
         (avatar, guid)
     }
 

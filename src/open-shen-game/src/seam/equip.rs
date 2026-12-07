@@ -1,5 +1,6 @@
-//! `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq`: player-core's rules behind the
-//! world's on-scene check.
+//! Equip wear and takeoff and avatar upgrade requests, behind the on-scene check.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::props::fight_prop_map;
@@ -26,14 +27,16 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(weapon_after_skin);
 }
 
-/// Official `PlayerAvatarComp::isCurAvatarOnScene`.
+/// Whether the player's current avatar is on the scene.
 pub(super) fn cur_avatar_on_scene(world: &World, player: Entity) -> bool {
     if world.get::<ScenePresence>(player).is_none() || past_enter_ready(world, player) {
         return false;
     }
+
     let Some(mut current) = world.try_query_filtered::<Entity, With<CurrentAvatar>>() else {
         return false;
     };
+
     current
         .iter(world)
         .any(|avatar| owner_of(world, avatar).is_some_and(|(owner, _)| owner == player))
@@ -45,10 +48,11 @@ fn wear_equip(world: &mut World, ctx: &HandlerCtx, req: WearEquipReq) -> WearEqu
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => retcode.0,
     };
+
     rsp
 }
 
-/// The `isEquipSwitchClosed` config of official is never set here.
+/// Equip switching is never closed here, so there is no check for it.
 fn try_wear(
     world: &mut World,
     player: Entity,
@@ -69,6 +73,7 @@ fn try_wear(
         }
         send_equip_change(world, avatar, slot);
     }
+
     Ok(())
 }
 
@@ -78,6 +83,7 @@ fn takeoff_equip(world: &mut World, ctx: &HandlerCtx, req: TakeoffEquipReq) -> T
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => retcode.0,
     };
+
     rsp
 }
 
@@ -100,29 +106,32 @@ fn try_takeoff(
     if let (Some(avatar), Some(slot)) = (avatar, EquipSlot::from_code(req.slot)) {
         send_equip_change(world, avatar, slot);
     }
+
     Ok(())
 }
 
-/// Official `createAndSetWeaponGadget`: a new weapon id, which the notify sent next names.
+/// Gives the avatar a new weapon entity id, which the notify sent next names.
 fn renew_weapon(world: &mut World, avatar: Entity) {
     if let Err(error) = renew_weapon_id(world, avatar) {
         warn!("{avatar}'s new weapon keeps its old entity id: {error}");
     }
 }
 
-/// Official `Avatar::notifySceneTeam`: the scene team is the world's, so every player in it.
+/// Sends the change to every player in the world, since the scene team is shared.
 fn send_equip_change(world: &mut World, avatar: Entity, slot: EquipSlot) {
     let Some(mut notify) = equip_change_notify(world, avatar, slot) else {
         return;
     };
+
     let weapon_id = world.get::<OnField>(avatar).map(|field| field.weapon_id);
     if let (Some(weapon), Some(weapon_id)) = (notify.weapon.as_mut(), weapon_id) {
         weapon.entity_id = weapon_id.raw();
     }
+
     send(world, Recipient::World { except: None }, notify);
 }
 
-/// Not official, skins are post-3.4: a guessed redraw through a weapon change's new entity.
+/// Skins postdate 3.4, so this redraw is a guess: a weapon change's new entity.
 fn weapon_after_skin(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::WeaponSkinChanged { guid } = event.kind else {
         return;
@@ -139,17 +148,21 @@ fn weapon_after_skin(world: &mut World, event: &PlayerEvent) {
     });
 }
 
-/// Official `onAvatarUpgradeReq` per item, maps read around them all; a refusal stops the rest.
+/// Upgrades with each item in order, stopping at the first refusal.
+///
+/// The fight prop maps are read before the first item and after the last.
 fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) -> AvatarUpgradeRsp {
     let mut rsp = AvatarUpgradeRsp {
         avatar_guid: req.avatar_guid,
         ..AvatarUpgradeRsp::default()
     };
+
     let guid = Guid(req.avatar_guid);
     let Some(avatar) = by_guid(world, ctx.player, guid) else {
         rsp.retcode = Retcode::CAN_NOT_FIND_AVATAR.0;
         return rsp;
     };
+
     rsp.old_fight_prop_map = fight_props(world, avatar);
     rsp.old_level = world.get::<AvatarCore>(avatar).map_or(0, |core| core.level);
 
@@ -163,7 +176,9 @@ fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) ->
     rsp
 }
 
-/// The 3.4 pair when its count is set, then the 7.2 list; an empty request keeps the 0 pair.
+/// The 3.4 pair when its count is set, then the 7.2 list.
+///
+/// An empty request keeps the 0 pair.
 fn upgrade_items(req: &AvatarUpgradeReq) -> Vec<(ItemId, u32)> {
     let mut items: Vec<_> = req
         .item_param_list
@@ -173,11 +188,12 @@ fn upgrade_items(req: &AvatarUpgradeReq) -> Vec<(ItemId, u32)> {
     if req.count > 0 || items.is_empty() {
         items.insert(0, (ItemId(req.item_id), req.count));
     }
+
     items
 }
 
 /// The prop sources' totals until world-combat's fight props can be read here.
-fn fight_props(world: &World, avatar: Entity) -> std::collections::BTreeMap<u32, f32> {
+fn fight_props(world: &World, avatar: Entity) -> BTreeMap<u32, f32> {
     world
         .get::<PropSources>(avatar)
         .map(fight_prop_map)
@@ -204,7 +220,7 @@ mod tests {
     use crate::login::born::tests::HERO;
     use crate::runtime::testing::{LEVEL, Sent};
 
-    /// The fixture pack's sword skin; the fixture hero holds a sword.
+    /// The fixture pack's sword skin, as the fixture hero holds a sword.
     const SWORD_SKIN: WeaponSkinId = WeaponSkinId(990_001);
     const SESSION: u32 = 7;
 
@@ -219,6 +235,7 @@ mod tests {
         registrar.add(open_shen_world_combat::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
+
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -296,10 +313,13 @@ mod tests {
                 }
                 _ => None,
             });
+
         assert_eq!(max_hp, Some(HERO_LEVEL_2_HP));
     }
 
-    /// Sends the skin request; the equip change after its response, if one comes within a second.
+    /// Sends the skin request.
+    ///
+    /// The equip change follows its response, if one comes within a second.
     async fn equip_change_after_skin(
         coop: &mut Coop,
         guid: Guid,
@@ -318,6 +338,7 @@ mod tests {
                 let Sent::Packet(_, packet, _) = gate.next_sent().await else {
                     continue;
                 };
+
                 match packet {
                     Packet::AvatarChangeWeaponSkinRsp(rsp) => break rsp.retcode,
                     Packet::AvatarEquipChangeNotify(_) => {
@@ -339,6 +360,7 @@ mod tests {
                 }
             }
         };
+
         tokio::time::timeout(Duration::from_secs(1), change)
             .await
             .ok()

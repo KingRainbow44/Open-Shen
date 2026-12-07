@@ -32,7 +32,7 @@ fn step_started(world: &World, player: Entity, quest: QuestId) -> bool {
     )
 }
 
-/// Official `isUnlockCombineByQuest`: an ended parent ends every step.
+/// A step ends once it finished or failed, and an ended parent ends every step.
 fn step_ended(world: &World, player: Entity, quest: QuestId) -> bool {
     let ended = matches!(
         state(world, player, quest),
@@ -52,7 +52,9 @@ fn parent_of(world: &World, player: Entity, quest: QuestId) -> Option<MainQuestI
     random::sub_row(world, player, data.quest(), quest).map(|row| row.main)
 }
 
-/// Official `PlayerCombineComp::onQuestStart` and `onQuestFinish`; a fail raises neither.
+/// A step's accept and finish count.
+///
+/// A fail raises neither.
 fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -64,7 +66,7 @@ fn combine_steps(world: &mut World, event: &QuestStateChanged) {
     }
 }
 
-/// Official `onFinishParentQuestEvent`, `onFailParentQuestEvent` and `onCancelParentQuestEvent`.
+/// A parent that finishes, fails or cancels ends its steps.
 fn combine_parent_ended(world: &mut World, event: &ParentQuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;

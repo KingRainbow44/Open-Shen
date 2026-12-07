@@ -1,4 +1,4 @@
-//! The trial avatar activity's reward; with world-dungeon too, its lent team and settle.
+//! The trial avatar activity: its reward, and the lent team and settle in its dungeon.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -39,7 +39,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_TRIAL_AVATAR, notify_index);
 }
 
-/// The reply echoes the index and the activity only on success, as official's does.
+/// Claims the reward.
+///
+/// The reply echoes the index and the activity only on success.
 fn received_trial_avatar_activity_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -47,6 +49,7 @@ fn received_trial_avatar_activity_reward(
 ) -> ReceivedTrialAvatarActivityRewardRsp {
     let owner = world.resource::<WorldState>().owner;
     let index = req.trial_avatar_index_id;
+
     match receive_reward(world, ctx.player, owner, index) {
         Ok(activity) => ReceivedTrialAvatarActivityRewardRsp {
             trial_avatar_index_id: index,
@@ -63,11 +66,14 @@ fn received_trial_avatar_activity_reward(
     }
 }
 
-/// Official `PlayerTrialAvatarComp::onLogin`, from the burst; only a relogin has a scene yet.
+/// Sends the dungeon index from the login burst.
+///
+/// Only a relogin has a scene yet.
 fn notify_index(world: &mut World, player: Entity) {
     let Some(notify) = index_notify(world, player) else {
         return;
     };
+
     let Some(PlayerUid(uid)) = world.get::<PlayerUid>(player).copied() else {
         return;
     };
@@ -94,18 +100,21 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Official `resetDungeonAndRecallTrialAvatars` on a failed lending: no first pass is marked.
+/// Lends the team on entry.
+///
+/// A failed lending marks no first pass.
 fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
     let context = world.get::<ActivityDungeon>(scene).cloned();
     let Some(ActivityDungeon::TrialAvatar { index }) = context else {
         return;
     };
+
     if !lend(world, player, index) {
         world.entity_mut(scene).remove::<ActivityDungeon>();
     }
 }
 
-/// Official's check after the entry: a dungeon that is no trial dungeon keeps no trial context.
+/// A dungeon that is no trial dungeon keeps no trial context after the entry.
 pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(), Retcode> {
     let dungeon = world
         .get::<DungeonScene>(scene)
@@ -117,10 +126,13 @@ pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(),
 
     warn!("a trial avatar start entered {dungeon:?}, no trial dungeon; it lends no team");
     world.entity_mut(scene).remove::<ActivityDungeon>();
+
     Err(Retcode::FAIL)
 }
 
-/// Official `initEnterSceneAvatar`: one trial that cannot be lent takes the others back.
+/// Lends each trial of the index.
+///
+/// One that cannot be lent takes the others back.
 fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(trials) = lent_trials(&data, index) else {
@@ -138,14 +150,16 @@ fn lend(world: &mut World, player: Entity, index: u32) -> bool {
             recall(world, player);
             return false;
         };
+
         guids.push(guid);
     }
 
     set_entry_team(world, player, &guids);
+
     true
 }
 
-/// Official `getOrCreateTrialAvatar`: this activity's own trial of the id is reused.
+/// Reuses this activity's own lent trial of the id, else grants one.
 fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
     let lent = TrialAvatar { trial_id, grant: GRANT };
     let held = trial::trial_avatars(world, player)
@@ -158,7 +172,7 @@ fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid
     trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
 }
 
-/// Official `onLeaveScene`'s `recallTrialAvatars`: the player's own team comes back.
+/// Brings the player's own team back once the player leaves the scene.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         recall(world, player);
@@ -171,20 +185,23 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// Official's settle callback: a won trial dungeon's first pass, for its creator.
+/// The first pass of a won trial dungeon, for its creator.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let context = world.get::<ActivityDungeon>(settled.scene);
     if !matches!(context, Some(ActivityDungeon::TrialAvatar { .. })) {
         return None;
     }
+
     if settled.result.outcome != DungeonOutcome::Success {
         return None;
     }
+
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
 
     let notify = first_pass(world, player, settled.dungeon_id)?;
+
     Some(Detail::TrialAvatarFirstPassDungeonNotify(notify))
 }
 
@@ -265,6 +282,7 @@ mod tests {
             dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 

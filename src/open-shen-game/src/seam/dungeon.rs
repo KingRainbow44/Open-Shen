@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::DungeonStart;
+use open_shen_feature_activity::{ActivityDungeon, DungeonStart};
 use open_shen_player_core::avatar::{self, avatar_info};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, RunMode, roster_dungeons};
@@ -61,7 +61,9 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_intent(set_dungeon_exit_point);
 }
 
-/// A lone entry from where the player stands; point 0 means no entrance to return to.
+/// A lone entry from where the player stands.
+///
+/// Point 0 means no entrance to return to.
 fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: PointId) -> EnterPlan {
     let entry_point = world
         .get::<ScenePresence>(player)
@@ -75,7 +77,7 @@ fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: Poi
     }
 }
 
-/// Official `enterDungeon`: the player's level first, then the world's checks.
+/// Enters the dungeon: the player's level first, then the world's checks.
 fn player_enter_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -84,12 +86,14 @@ fn player_enter_dungeon(
     let dungeon_id = DungeonId(req.dungeon_id);
     let point_id = PointId(req.point_id);
     let mut plan = plan_from(world, ctx.player, dungeon_id, point_id);
+
     let entered = check_exists(world, ctx.player, dungeon_id, point_id)
         .and_then(|()| quest_arrival(world, ctx.player, dungeon_id, req.enter_pos_info.as_ref()))
         .and_then(|arrival| {
             plan.arrival = arrival;
             enter_checked(world, ctx.player, plan, EntryLead::Owner)
         });
+
     let retcode = match entered {
         Ok(_) => Retcode::SUCC,
         Err(retcode) => {
@@ -100,6 +104,7 @@ fn player_enter_dungeon(
             retcode
         }
     };
+
     PlayerEnterDungeonRsp {
         dungeon_id: req.dungeon_id,
         retcode: retcode.0,
@@ -108,7 +113,7 @@ fn player_enter_dungeon(
     }
 }
 
-/// Official `onPlayerEnterDungeonReq`'s scene and row checks, then `checkDungeonExists`.
+/// The player must be in a scene, and the dungeon row and its entrance must exist.
 fn check_exists(
     world: &World,
     player: Entity,
@@ -142,7 +147,9 @@ fn check_exists(
     exists.then_some(()).ok_or(Retcode::NOT_FOUND_CONFIG)
 }
 
-/// Official `getEnterPosFromQuestConfig`: no quest keeps the born point, any miss is `FAIL`.
+/// The quest's arrival placement.
+///
+/// No quest keeps the born point, and any miss is `FAIL`.
 fn quest_arrival(
     world: &World,
     player: Entity,
@@ -179,19 +186,21 @@ fn quest_enter_point(
     }
 
     let scripts = world.get_resource::<QuestScripts>()?;
+
     scripts.enter_dungeon_point(main, quest, point_id)
 }
 
 fn place_in_dungeon(world: &World, point: &EnterDungeonPointScript) -> Option<Placement> {
     let data = &world.resource::<GameData>().0;
     let scene_id = data.dungeon().dungeons.get(point.dungeon_id)?.scene_id;
+
     point.place(scene_id, |scene_id, name| {
         let dummy = dummy_point(world, scene_id, name)?;
         Some(Placement { pos: dummy.pos, rot: dummy.rot })
     })
 }
 
-/// A candidate team enters whole, then disbands without a notify, as official; gives the scene.
+/// Enters the player, or the whole candidate team, which then disbands without a notify.
 fn enter_checked(
     world: &mut World,
     player: Entity,
@@ -199,7 +208,7 @@ fn enter_checked(
     lead: EntryLead,
 ) -> Result<Entity, Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
-    // The lone requester first, so a guest gets official's plot-in-MP before `MP_IN_MP_MODE`.
+    // Checks the lone requester first: a guest gets plot-in-MP before `MP_IN_MP_MODE`.
     check_enter_led(world, &plan, lead).map_err(|error| error.retcode())?;
 
     let team =
@@ -215,6 +224,7 @@ fn enter_checked(
         candidate::disband_entered(world);
         lock_chosen(world, dungeon_id, chosen);
     }
+
     Ok(scene)
 }
 
@@ -222,15 +232,17 @@ fn enter_checked(
 #[derive(Component)]
 struct CandidateTeamLocked;
 
-/// Stand-in for official's candidate scene team: each member on its way in fields its picks.
+/// Fields each entering member's picks through the quest lock, as a scene team would.
 fn lock_chosen(world: &mut World, dungeon_id: DungeonId, chosen: BTreeMap<Uid, Vec<Guid>>) {
     for (uid, guids) in chosen {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let entering = world
             .get::<Entering>(player)
             .is_some_and(|entering| entering.dest.dungeon == Some(dungeon_id));
+
         // A quest's own lock is left alone, as the tower does.
         if !entering || lock::is_locked(world, player) {
             continue;
@@ -252,7 +264,7 @@ fn dungeon_left(world: &mut World, left: &DungeonLeft) {
         return;
     };
 
-    // Official's dungeon has its own scene team, so the world's co-op team stays as it was.
+    // The dungeon fielded its own team, so the world's co-op team stays as it was.
     let locked = world.entity_mut(player).take::<CandidateTeamLocked>();
     if locked.is_some() {
         lock::unlock_without_sync(world, player);
@@ -273,11 +285,13 @@ pub(crate) fn enter_activity_dungeon(
     if !joined {
         add_pick_level_configs(world, scene, &start.context);
     }
+
     attach_start(world, player, scene, start);
+
     Ok(scene)
 }
 
-/// Official `onGeneralMatchSucc`'s entry: a new instance takes the matched team as its own.
+/// Enters a matched team: a new instance takes the matched team as its own.
 #[cfg(feature = "feature-activity")]
 pub(crate) fn enter_matched_dungeon(
     world: &mut World,
@@ -296,6 +310,7 @@ pub(crate) fn enter_matched_dungeon(
     }
 
     attach_start(world, player, scene, start);
+
     Ok(scene)
 }
 
@@ -305,6 +320,7 @@ fn instance_running(world: &World, dungeon_id: DungeonId) -> bool {
     use open_shen_world_scene::scene::scene_entity;
 
     let data = &world.resource::<GameData>().0;
+
     data.dungeon()
         .dungeons
         .get(dungeon_id)
@@ -316,19 +332,15 @@ fn instance_running(world: &World, dungeon_id: DungeonId) -> bool {
 #[cfg(feature = "feature-activity")]
 pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, start: DungeonStart) {
     #[cfg(feature = "world-play")]
-    if let open_shen_feature_activity::ActivityDungeon::CharAmusement { stage_id } = start.context {
+    if let ActivityDungeon::CharAmusement { stage_id } = start.context {
         use open_shen_world_play::multistage::char_amusement::insert_context;
         if !insert_context(world, scene, stage_id) {
             tracing::warn!("char amusement stage {stage_id} has no context, its play starts empty");
         }
     }
+
     #[cfg(feature = "world-play")]
-    if let open_shen_feature_activity::ActivityDungeon::IrodoriChess {
-        level_id,
-        is_hard_map,
-        card_ids,
-    } = &start.context
-    {
+    if let ActivityDungeon::IrodoriChess { level_id, is_hard_map, card_ids } = &start.context {
         use open_shen_world_play::multistage::irodori_chess::IrodoriChessContext;
         let context = IrodoriChessContext {
             card_ids: card_ids.clone(),
@@ -337,7 +349,9 @@ pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, sta
         };
         world.entity_mut(scene).insert(context);
     }
+
     open_shen_feature_activity::dungeon_context::entered(world, player, &start.context);
+
     let mut held = world.entity_mut(scene);
     held.insert(start.context);
     if let Some(level) = start.revise_level {
@@ -345,13 +359,9 @@ pub(crate) fn attach_start(world: &mut World, player: Entity, scene: Entity, sta
     }
 }
 
-/// Official effigy `initLevel` and slab `enterLoopDungeon` add each level config pick's configs.
+/// Adds the level configs of each pick the effigy and slab loop contexts name.
 #[cfg(feature = "feature-activity")]
-fn add_pick_level_configs(
-    world: &mut World,
-    scene: Entity,
-    context: &open_shen_feature_activity::ActivityDungeon,
-) {
+fn add_pick_level_configs(world: &mut World, scene: Entity, context: &ActivityDungeon) {
     use open_shen_feature_activity::dungeon_context::level_config_ids;
     use open_shen_world_dungeon::level_config::add_level_configs;
 
@@ -359,12 +369,15 @@ fn add_pick_level_configs(
     let Some(tables) = data.try_activity() else {
         return;
     };
+
     for id in level_config_ids(tables, context) {
         add_level_configs(world, scene, id);
     }
 }
 
-/// Official GM `DUNGEON <id>`: point 0, so no entrance check; leaving returns where they stood.
+/// GM `DUNGEON <id>`: point 0, so no entrance check.
+///
+/// Leaving returns where they stood.
 pub(crate) fn enter_by_gm(
     world: &mut World,
     player: Entity,
@@ -382,7 +395,8 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         );
         return;
     };
-    // Official enters a fresh copy from inside the old one (a card game restart); here it resets.
+
+    // Re-entering the current dungeon (a card game restart) resets it in place.
     if current_dungeon(world, player) == Some(intent.dungeon_id) {
         if let Err(error) = restart(world, player, RestartReason::Reenter) {
             debug!(
@@ -392,6 +406,7 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         }
         return;
     }
+
     let plan = plan_from(world, player, intent.dungeon_id, intent.point_id);
     let kind = dungeon_kind(world, intent.dungeon_id);
     let lead = kind.as_ref().map_or(EntryLead::Owner, intent_lead);
@@ -406,10 +421,11 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
 fn dungeon_kind(world: &World, dungeon_id: DungeonId) -> Option<DungeonKind> {
     let data = &world.resource::<GameData>().0;
     let row = data.dungeon().dungeons.get(dungeon_id)?;
+
     Some(DungeonKind::from_name(&row.dungeon_type))
 }
 
-/// Official `createAndEnterGCGDungeon` seats a co-op guest at the duel table; nothing else may.
+/// Only a card game dungeon lets a co-op guest take the duel table.
 fn intent_lead(kind: &DungeonKind) -> EntryLead {
     if kind.is_card_game() {
         EntryLead::AnyPlayer
@@ -449,11 +465,12 @@ fn set_dungeon_exit_point(world: &mut World, intent: SetDungeonExitPoint) {
     }
 }
 
-/// Official `triggerQuestFinishEvent`: a finished sub quest feeds only its player's own dungeon.
+/// A finished sub quest feeds only its player's own dungeon.
 fn quest_finished(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -461,17 +478,30 @@ fn quest_finished(world: &mut World, event: &QuestStateChanged) {
     pass_input(world, player, PassInput::QuestFinished(event.quest_id));
 }
 
-/// Official `DungeonCandidateTeam::toClient`, to every member; an empty slot has no avatar info.
+/// Notifies every member of the candidate team.
 fn candidate_team_changed(world: &mut World, _: &CandidateTeamChanged) {
     let team = world.resource::<CandidateTeam>();
     let Some(dungeon_id) = team.dungeon_id else {
         return;
     };
+
+    let notify = candidate_team_notify(world, team, dungeon_id);
+    let uids = team.members.iter().map(|member| member.uid).collect();
+    send(world, Recipient::Players(uids), notify);
+}
+
+/// An empty slot has no avatar info.
+fn candidate_team_notify(
+    world: &World,
+    team: &CandidateTeam,
+    dungeon_id: DungeonId,
+) -> DungeonCandidateTeamInfoNotify {
     let mut notify = DungeonCandidateTeamInfoNotify {
         dungeon_id: dungeon_id.0,
         match_type: MATCH_TYPE_REQUEST,
         ..DungeonCandidateTeamInfoNotify::default()
     };
+
     let guids = world.resource::<GuidIndex>();
     for member in &team.members {
         let state = match member.state {
@@ -479,10 +509,12 @@ fn candidate_team_changed(world: &mut World, _: &CandidateTeamChanged) {
             MemberState::ChangingAvatar => DungeonCandidateTeamPlayerState::CHANGING_AVATAR,
             MemberState::Ready => DungeonCandidateTeamPlayerState::READY,
         };
+
         notify.player_state_map.insert(member.uid.0, state);
         if member.state == MemberState::Ready {
             notify.ready_player_uid.push(member.uid.0);
         }
+
         for slot in &member.avatars {
             let avatar = slot.and_then(|guid| guids.get(guid));
             notify.avatar_list.push(DungeonCandidateTeamAvatar {
@@ -493,11 +525,10 @@ fn candidate_team_changed(world: &mut World, _: &CandidateTeamChanged) {
         }
     }
 
-    let uids = team.members.iter().map(|member| member.uid).collect();
-    send(world, Recipient::Players(uids), notify);
+    notify
 }
 
-/// Official `DungeonResult`: 1 succeeded, 2 failed, 3 cancelled.
+/// The `DungeonResult` the client reads: 1 succeeded, 2 failed, 3 cancelled.
 const fn result_code(outcome: DungeonOutcome) -> u32 {
     match outcome {
         DungeonOutcome::Success => 1,
@@ -506,49 +537,13 @@ const fn result_code(outcome: DungeonOutcome) -> u32 {
     }
 }
 
-/// Official `playerSettle`: each player's records and first pass, the notify, then the combat end.
+/// Settles each player's records and first pass, sends the notify, then triggers the combat end.
 fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
-    let mode = match world.get::<DungeonScene>(settled.scene) {
-        Some(instance) if instance.multi_player => RunMode::Multi,
-        _ => RunMode::Single,
-    };
-    let outcome = match settled.result.outcome {
-        DungeonOutcome::Success => dungeon_records::DungeonOutcome::Success,
-        DungeonOutcome::Fail(_) => dungeon_records::DungeonOutcome::Fail,
-        DungeonOutcome::Cancel => dungeon_records::DungeonOutcome::Cancel,
-    };
-    for player_settle in &settled.players {
-        let Some(player) = world.resource::<PlayerIndex>().get(player_settle.uid) else {
-            continue;
-        };
-        dungeon_records::settle(world, player, settled.dungeon_id, outcome, mode);
-    }
+    record_settle(world, settled);
 
     let uids: Vec<Uid> = settled.players.iter().map(|player| player.uid).collect();
     if !uids.is_empty() {
-        let mut notify = settle_notify(settled);
-        notify.strengthen_point_data_map = settle_strengthen_points(world, settled);
-        #[cfg(feature = "feature-tower")]
-        {
-            notify.detail = super::tower::settle_detail(world, settled);
-        }
-        #[cfg(feature = "feature-activity")]
-        if notify.detail.is_none() {
-            notify.detail = super::trial_avatar::settle_detail(world, settled);
-        }
-        #[cfg(feature = "feature-activity")]
-        if notify.detail.is_none() {
-            notify.detail = super::activity_dungeon::settle_detail(world, settled);
-        }
-        #[cfg(feature = "feature-activity")]
-        if notify.detail.is_none() {
-            notify.detail = super::roguelike::settle_detail(world, settled);
-        }
-        #[cfg(feature = "feature-role-combat")]
-        if notify.detail.is_none() {
-            notify.detail = super::role_combat::settle_detail(world, settled);
-        }
-        send(world, Recipient::Players(uids.clone()), notify);
+        send_settle_notify(world, settled, uids.clone());
     }
 
     for uid in uids {
@@ -558,7 +553,60 @@ fn dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     }
 }
 
-/// Official `useItemAddDungeonCondTime`, for 7.2's maze time items that are used on gain.
+fn record_settle(world: &mut World, settled: &DungeonSettled) {
+    let mode = match world.get::<DungeonScene>(settled.scene) {
+        Some(instance) if instance.multi_player => RunMode::Multi,
+        _ => RunMode::Single,
+    };
+
+    let outcome = match settled.result.outcome {
+        DungeonOutcome::Success => dungeon_records::DungeonOutcome::Success,
+        DungeonOutcome::Fail(_) => dungeon_records::DungeonOutcome::Fail,
+        DungeonOutcome::Cancel => dungeon_records::DungeonOutcome::Cancel,
+    };
+
+    for player_settle in &settled.players {
+        let Some(player) = world.resource::<PlayerIndex>().get(player_settle.uid) else {
+            continue;
+        };
+        dungeon_records::settle(world, player, settled.dungeon_id, outcome, mode);
+    }
+}
+
+/// The first feature that has a play detail for the dungeon fills it.
+fn send_settle_notify(world: &mut World, settled: &DungeonSettled, uids: Vec<Uid>) {
+    let mut notify = settle_notify(settled);
+    notify.strengthen_point_data_map = settle_strengthen_points(world, settled);
+
+    #[cfg(feature = "feature-tower")]
+    {
+        notify.detail = super::tower::settle_detail(world, settled);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    if notify.detail.is_none() {
+        notify.detail = super::trial_avatar::settle_detail(world, settled);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    if notify.detail.is_none() {
+        notify.detail = super::activity_dungeon::settle_detail(world, settled);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    if notify.detail.is_none() {
+        notify.detail = super::roguelike::settle_detail(world, settled);
+    }
+
+    #[cfg(feature = "feature-role-combat")]
+    if notify.detail.is_none() {
+        notify.detail = super::role_combat::settle_detail(world, settled);
+    }
+
+    send(world, Recipient::Players(uids), notify);
+}
+
+/// Relaxes dungeon time for 7.2's maze time items, which are used on gain.
 fn item_used(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemUsed { item, count } = event.kind else {
         return;
@@ -578,7 +626,9 @@ fn item_used(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// `["1", "20"]`: the play type (0 any), then the seconds each use adds; unreadable lines skipped.
+/// `["1", "20"]`: the play type (0 any), then the seconds each use adds.
+///
+/// Unreadable lines are skipped.
 fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
     let mut relaxes = Vec::new();
     for item_use in item_uses {
@@ -594,7 +644,7 @@ fn cond_time_relaxes(item_uses: &[ItemUse], count: u32) -> Vec<(u32, u32)> {
     relaxes
 }
 
-/// Official `getDungeonStrengthenPointData` on a lone player's run not won.
+/// The strengthen advice for a lone player's run that was not won.
 fn settle_strengthen_points(
     world: &World,
     settled: &DungeonSettled,
@@ -609,7 +659,9 @@ fn settle_strengthen_points(
     team_strengthen_points(world, settled.scene, lone.uid, settled.dungeon_id)
 }
 
-/// The hook behind the all-dead prompt and a failed challenge; empty outside a dungeon.
+/// The hook behind the all-dead prompt and a failed challenge.
+///
+/// Empty outside a dungeon.
 fn scene_strengthen_points(
     world: &World,
     scene: Entity,
@@ -621,7 +673,7 @@ fn scene_strengthen_points(
     team_strengthen_points(world, scene, uid, instance.def.id)
 }
 
-/// Official `getDungeonStrengthenPointData`: a tower run's teams, none in co-op, else the field.
+/// A tower run's teams, none in co-op, else the player's field team.
 fn team_strengthen_points(
     world: &World,
     scene: Entity,
@@ -648,13 +700,16 @@ fn team_strengthen_points(
     avatar::strengthen_point_data(world, dungeon_id, &avatars)
 }
 
-/// Feature hooks add play details; every player's shows match, the stats being instance-wide.
+/// Feature hooks add play details.
+///
+/// Every player's show matches, the stats being instance-wide.
 fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     let result = &settled.result;
     let shows = settled
         .players
         .first()
         .map(|player| settle_shows(&player.stats));
+
     DungeonSettleNotify {
         dungeon_id: settled.dungeon_id.0,
         is_success: result.outcome == DungeonOutcome::Success,
@@ -668,7 +723,7 @@ fn settle_notify(settled: &DungeonSettled) -> DungeonSettleNotify {
     }
 }
 
-/// Official `composeDungeonSettleNotify`: one value per show, a chest count followed by a 0.
+/// One value per show, a chest count followed by a 0.
 fn settle_shows(stats: &PlayerStats) -> BTreeMap<u32, ParamList> {
     let mut shows = BTreeMap::new();
     for &(show, value) in &stats.settle_show {
@@ -824,6 +879,7 @@ mod tests {
         for uid in [OWNER, GUEST] {
             spawn_player(&mut world, uid).unwrap();
         }
+
         world
     }
 
@@ -837,6 +893,7 @@ mod tests {
         } else {
             vec![OWNER]
         };
+
         DungeonSettled {
             scene,
             dungeon_id: DUNGEON,
@@ -921,6 +978,7 @@ mod tests {
             map.map(|(point_type, point)| (point_type, point.base_point, point.cur_point))
                 .collect()
         });
+
         advice.collect()
     }
 
@@ -1038,7 +1096,7 @@ mod tests {
     }
 
     #[test]
-    fn the_settle_notify_carries_the_rows_settle_shows_by_official_type() {
+    fn the_settle_notify_carries_the_rows_settle_shows_by_type() {
         let mut world = world();
         let mut settled = settled(&mut world, true);
         let shows = vec![
@@ -1208,6 +1266,7 @@ mod tests {
                 .entity_mut(owner)
                 .insert(QuestBook::with_parents([parent]));
         }
+
         (world, owner)
     }
 

@@ -1,4 +1,4 @@
-//! Official `PlayerSceneComp::hitTree`: an open-world tree hit dropping wood at `drop_pos`.
+//! An open-world tree hit dropping wood at `drop_pos`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::{
@@ -24,12 +24,15 @@ fn on_hit_tree(world: &mut World, ctx: &HandlerCtx, notify: HitTreeNotify) {
         debug!("uid {} hit invalid tree type {tree_type}", ctx.uid);
         return;
     }
+
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return;
     };
+
     if presence.kind != SceneKind::BigWorld {
         return;
     }
+
     let Some(rules) = HitTreeRules::of(world) else {
         warn!("no hit tree const values, tree hits drop nothing");
         return;
@@ -52,7 +55,9 @@ fn on_hit_tree(world: &mut World, ctx: &HandlerCtx, notify: HitTreeNotify) {
     drop_wood(world, ctx, presence.scene, tree_type, drop_pos);
 }
 
-/// The tree's drop row rolled once at `drop_pos`; wood that landed marks the tree type obtained.
+/// Rolls the tree's drop row once at `pos`.
+///
+/// Wood that landed marks the tree type obtained.
 fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32, pos: Vec3) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().tree_drops.get(tree_type) else {
@@ -71,6 +76,7 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
         item_limit: ItemLimitType::HIT_TREE_DROP,
         room: 0,
     };
+
     let level = player_level(world, ctx.uid);
     let items = drop_for(world, &origin, row.drop_id, 1, level);
     if items.is_empty() {
@@ -82,7 +88,7 @@ fn drop_wood(world: &mut World, ctx: &HandlerCtx, scene: Entity, tree_type: u32,
     open_shen_feature_home::watchers::wood_obtained(world, ctx.player, wood_count(&data, &items));
 }
 
-/// Official `obtained_wood_type_set_`: the tree types that ever gave wood.
+/// Records that the tree type gave wood.
 pub(super) fn mark_obtained(world: &mut World, player: Entity, tree_type: u32) {
     let mut woods = world
         .get::<ObtainedWoodTypes>(player)
@@ -93,7 +99,7 @@ pub(super) fn mark_obtained(world: &mut World, player: Entity, tree_type: u32) {
     }
 }
 
-/// Official `triggerObtainWood`: the `MATERIAL_WOOD` items' counts.
+/// Sums the counts of the wood materials.
 #[cfg(feature = "feature-home")]
 pub(super) fn wood_count(
     data: &open_shen_resources::ResourcePack,
@@ -105,6 +111,7 @@ pub(super) fn wood_count(
         let row = data.item().materials.get(item.item);
         row.is_some_and(|row| row.material_type == MaterialType::Wood)
     };
+
     items
         .iter()
         .filter(is_wood)

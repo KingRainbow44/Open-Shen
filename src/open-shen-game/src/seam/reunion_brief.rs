@@ -7,7 +7,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request_fallback(on_brief_info);
 }
 
-/// Official with no reunion running: `SUCC`, not activated, no brief.
+/// With no reunion running: success, not activated, no brief.
 fn on_brief_info(_: &mut World, _: &HandlerCtx, _: ReunionBriefInfoReq) -> ReunionBriefInfoRsp {
     ReunionBriefInfoRsp::default()
 }
@@ -38,10 +38,12 @@ mod tests {
             client_seq: ClientSeq::default(),
             sent_ms: None,
         };
+
         let Some(Handler::Request(handler)) = registry.handler(MessageKind::ReunionBriefInfoReq)
         else {
             panic!("no handler for ReunionBriefInfoReq");
         };
+
         let request = ReunionBriefInfoReq::default();
 
         ReunionBriefInfoRsp::try_from(handler(&mut world, &ctx, request.into())).unwrap()

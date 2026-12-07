@@ -3,9 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{by_guid, choose_avatar};
 use open_shen_player_core::item::{
-    EquipLock, ItemEffect, UseTarget, UseTargets, check_use, consume, on_calc_return_items,
-    on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote, on_weapon_upgrade, set_lock,
-    set_locks,
+    EquipLock, ItemEffect, UsePlan, UseTarget, UseTargets, check_use, consume,
+    on_calc_return_items, on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote,
+    on_weapon_upgrade, set_lock, set_locks,
 };
 use open_shen_proto::game::{
     CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
@@ -83,7 +83,9 @@ fn reliquary_upgrade(
     on_reliquary_upgrade(world, ctx, req)
 }
 
-/// Official `onSetEquipLockStateReq`: a missing equip answers without its guid and lock.
+/// Locks or unlocks an equip.
+///
+/// A missing equip answers without its guid and lock.
 fn set_equip_lock_state(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -132,11 +134,12 @@ fn set_equip_lock_state_batch(
     }
 }
 
-/// Official `onUseItemReq`.
+/// Uses the item on its targets, then tells a co-op revive to the share.
 fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
         return UseItemRsp { retcode: OFF_SCENE, ..Default::default() };
     }
+
     let option_idx = picked_option(&req);
     let mut rsp = UseItemRsp {
         guid: req.guid,
@@ -145,21 +148,8 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         option_idx_list: req.option_idx_list.clone(),
         ..Default::default()
     };
-    let targets = use_targets(world, ctx.player, Guid(req.target_guid));
-    let allowed = if tower::in_level(world, ctx.player) {
-        Err(Retcode::IN_TOWER_LEVEL)
-    } else {
-        Ok(())
-    };
-    let plan = match check_use(
-        world,
-        ctx.player,
-        Guid(req.guid),
-        req.count,
-        option_idx,
-        &targets,
-        allowed,
-    ) {
+
+    let plan = match check_use_request(world, ctx.player, &req, option_idx) {
         Ok(plan) => plan,
         Err(retcode) => {
             rsp.retcode = retcode.0;
@@ -168,17 +158,50 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
     };
 
     let item = plan.item();
-    let mut relived = false;
-    for effect in consume(world, plan) {
-        relived |= matches!(effect, ItemEffect::Relive { .. });
-        apply(world, ctx.player, item, effect);
-    }
+    let relived = consume_and_apply(world, ctx.player, plan);
     if relived && req.is_enter_mp_dungeon_team && req.target_guid != 0 {
         add_revived_to_share(world, ctx.player, Guid(req.target_guid));
     }
 
     rsp.item_id = item.0;
+
     rsp
+}
+
+fn check_use_request(
+    world: &mut World,
+    player: Entity,
+    req: &UseItemReq,
+    option_idx: u32,
+) -> Result<UsePlan, Retcode> {
+    let targets = use_targets(world, player, Guid(req.target_guid));
+    let allowed = if tower::in_level(world, player) {
+        Err(Retcode::IN_TOWER_LEVEL)
+    } else {
+        Ok(())
+    };
+
+    check_use(
+        world,
+        player,
+        Guid(req.guid),
+        req.count,
+        option_idx,
+        &targets,
+        allowed,
+    )
+}
+
+/// Whether any effect revived an avatar.
+fn consume_and_apply(world: &mut World, player: Entity, plan: UsePlan) -> bool {
+    let item = plan.item();
+    let mut relived = false;
+    for effect in consume(world, plan) {
+        relived |= matches!(effect, ItemEffect::Relive { .. });
+        apply(world, player, item, effect);
+    }
+
+    relived
 }
 
 /// The 7.2 client sends its pick in `option_idx_list` and leaves `option_idx` unset.
@@ -194,8 +217,10 @@ fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
         let guid = world.get::<ObjectGuid>(avatar)?.0;
         let life = world.get::<Life>(avatar)?.state;
         let satiation_full = satiation_full(world, avatar);
+
         Some(UseTarget { guid, life, satiation_full })
     };
+
     UseTargets {
         team: on_field(world, player)
             .into_iter()
@@ -209,7 +234,7 @@ fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
     }
 }
 
-/// World-combat's half of official `internalUseItem`.
+/// Applies one effect of a used item through world-combat.
 fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
     let gain = match effect {
         ItemEffect::Stamina { points } => {
@@ -217,23 +242,8 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             change_stamina(world, player, hundredths, StaminaReason::ItemUse);
             return;
         }
-        ItemEffect::CurHp { hp, avatars } => {
-            // `heal` skips the dead, as official heals only `LIFE_ALIVE` members.
-            for avatar in entities(world, player, &avatars) {
-                heal(world, avatar, HealAmount::Flat(hp), HpReason::AddItem);
-            }
-            return;
-        }
-        ItemEffect::Relive { avatars } => {
-            // Official leaves HP at 0 for the dish's buff to heal.
-            for avatar in entities(world, player, &avatars) {
-                let revived = revive(world, avatar, ReviveHp::Kept, HpReason::AddRevive);
-                if let Err(error) = revived {
-                    debug!("item {item} revived nobody: {error}");
-                }
-            }
-            return;
-        }
+        ItemEffect::CurHp { hp, avatars } => return heal_avatars(world, player, hp, &avatars),
+        ItemEffect::Relive { avatars } => return revive_avatars(world, player, item, &avatars),
         ItemEffect::TeamBuff { buff, duration_ms } => {
             if let Err(error) = add_team_buff(world, player, BuffId(buff), duration_ms) {
                 debug!("item {item} added no team buff: {error}");
@@ -241,12 +251,7 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             return;
         }
         ItemEffect::AvatarBuff { buff, duration_ms, avatars } => {
-            for avatar in entities(world, player, &avatars) {
-                if let Err(error) = add_avatar_buff(world, avatar, BuffId(buff), duration_ms) {
-                    debug!("item {item} added no avatar buff: {error}");
-                }
-            }
-            return;
+            return buff_avatars(world, player, item, BuffId(buff), duration_ms, &avatars);
         }
         ItemEffect::MakeGadget { gadget_id } => {
             if let Err(error) = spawn_at_avatar(world, player, gadget_id) {
@@ -268,9 +273,11 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
         ItemEffect::AllEnergy { value } => EnergyGain::All(value),
         ItemEffect::Picked { .. } => return,
     };
+
     let Some(avatar) = current_avatar(world, player) else {
         return;
     };
+
     add_energy(
         world,
         avatar,
@@ -278,6 +285,37 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
         PropChangeReason::ENERGY_BALL,
         &[item.0],
     );
+}
+
+fn heal_avatars(world: &mut World, player: Entity, hp: f32, avatars: &[Guid]) {
+    for avatar in entities(world, player, avatars) {
+        heal(world, avatar, HealAmount::Flat(hp), HpReason::AddItem);
+    }
+}
+
+fn revive_avatars(world: &mut World, player: Entity, item: ItemId, avatars: &[Guid]) {
+    // HP stays at 0 for the dish's buff to heal.
+    for avatar in entities(world, player, avatars) {
+        let revived = revive(world, avatar, ReviveHp::Kept, HpReason::AddRevive);
+        if let Err(error) = revived {
+            debug!("item {item} revived nobody: {error}");
+        }
+    }
+}
+
+fn buff_avatars(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    buff: BuffId,
+    duration_ms: u32,
+    avatars: &[Guid],
+) {
+    for avatar in entities(world, player, avatars) {
+        if let Err(error) = add_avatar_buff(world, avatar, buff, duration_ms) {
+            debug!("item {item} added no avatar buff: {error}");
+        }
+    }
 }
 
 fn current_avatar(world: &World, player: Entity) -> Option<Entity> {

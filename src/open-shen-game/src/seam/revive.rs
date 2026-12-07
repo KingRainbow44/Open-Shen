@@ -30,7 +30,7 @@ use tracing::debug;
 
 use super::scene::owner_or;
 
-/// Neither 3.4's server nor the 7.2 client holds it; the official wait is unknown.
+/// Neither 3.4's server nor the 7.2 client holds it, so the wait is a guess.
 const MP_REVIVE_WAIT: Duration = Duration::from_secs(5);
 
 /// On a player downed in a co-op world, whose 7.2 down screen need not send a revive request.
@@ -49,7 +49,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(transfer_finished);
 }
 
-/// Official `PlayerAvatarComp::procAfterAvatarDie`, the switch without `reborn_pos`.
+/// Revives in place, switches to a living avatar, or finds the whole team dead.
 fn avatar_die_animation_end(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -70,10 +70,11 @@ fn avatar_die_animation_end(
         Ok(AfterDie::AllDead) => all_dead(world, player, ctx.uid).0,
         Err(retcode) => retcode.0,
     };
+
     rsp
 }
 
-/// Outside a dungeon: revive the team if it may, else official `notifyAllAvatarDie`.
+/// Outside a dungeon, revives the team if it may, else sends `WorldPlayerDieNotify`.
 fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     let kind = world
         .get::<ScenePresence>(player)
@@ -81,6 +82,7 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     if kind == Some(SceneKind::Dungeon) {
         return dungeon_all_dead(world, player, uid);
     }
+
     super::quest::raise(world, player, QuestTrigger::TeamDead);
     if team_death(world, player).revivable_after_all_dead {
         return match reborn_team(world, player) {
@@ -97,11 +99,13 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
             Killer::Monster(id) => world_player_die_notify::Entity::MonsterId(id.0),
             Killer::Gadget(id) => world_player_die_notify::Entity::GadgetId(id.0),
         });
+
     let notify = WorldPlayerDieNotify {
         die_type: PlayerDieType(last.die_type.code() as i32),
         entity,
         ..WorldPlayerDieNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
     if in_multiplayer(world) {
         schedule_mp_revive(world, player);
@@ -110,13 +114,16 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     Retcode::SUCC
 }
 
-/// The murderer's config id, which both die prompts name; any other killer goes unnamed.
+/// The murderer's config id, which both die prompts name.
+///
+/// Any other killer goes unnamed.
 fn killer(world: &World, murderer: Entity) -> Option<Killer> {
     if let Some(monster) = world.get::<Monster>(murderer) {
         return Some(Killer::Monster(monster.monster_id));
     }
 
     let gadget = world.get::<Gadget>(murderer)?;
+
     Some(Killer::Gadget(gadget.gadget_id))
 }
 
@@ -136,6 +143,7 @@ fn schedule_mp_revive(world: &mut World, player: Entity) {
         callback: mp_revive,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(timer) => {
             world.entity_mut(player).insert(PendingMpRevive(timer));
@@ -151,7 +159,7 @@ fn cancel_mp_revive(world: &mut World, player: Entity) {
     cancel(world, timer);
 }
 
-/// Official `rebornTeam`, unless the current avatar stood up; a statue only revives the others.
+/// Revives the team after the co-op wait, unless the current avatar already stood up.
 fn mp_revive(world: &mut World, fired: Fired) {
     let player = fired.owner;
     world.entity_mut(player).remove::<PendingMpRevive>();
@@ -160,6 +168,7 @@ fn mp_revive(world: &mut World, fired: Fired) {
             .get::<Life>(avatar)
             .is_some_and(|life| life.state == LifeState::Alive)
     });
+
     if standing {
         return;
     }
@@ -169,7 +178,9 @@ fn mp_revive(world: &mut World, fired: Fired) {
     }
 }
 
-/// A team with HP left slips back; else the dungeon's prompt replaces `WorldPlayerDieNotify`.
+/// A team with HP left slips back.
+///
+/// Otherwise the dungeon's prompt replaces `WorldPlayerDieNotify`.
 fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
     if team_death(world, player).revivable_after_all_dead {
@@ -185,6 +196,7 @@ fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     else {
         return Retcode::SUCC;
     };
+
     let murderer = last
         .murderer
         .and_then(|murderer| world.get::<InScene>(murderer))
@@ -194,7 +206,9 @@ fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         murderer,
         killer: last.murderer.and_then(|murderer| killer(world, murderer)),
     };
+
     on_all_dead(world, scene, uid, death);
+
     Retcode::SUCC
 }
 
@@ -208,13 +222,14 @@ fn world_player_revive(
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
+
     WorldPlayerReviveRsp {
         retcode: retcode.0,
         ..WorldPlayerReviveRsp::default()
     }
 }
 
-/// Official `rebornTeam`: at a held rewind move of this scene, else the nearest unlocked point.
+/// Revives the team at a held rewind move of this scene, else the nearest unlocked point.
 fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let dest = match rewind_reborn(world, player) {
         Some(dest) => dest,
@@ -223,10 +238,11 @@ fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
     #[cfg(feature = "feature-exploration")]
     super::exploration::death_zone_on_reborn_team(world, player);
     begin_transfer(world, player, dest, TransferReason::Revival)?;
+
     Ok(())
 }
 
-/// Official `findRebornPositionRotation` clears the held move even when its scene is another.
+/// Clears the held move even when its scene is another.
 fn rewind_reborn(world: &mut World, player: Entity) -> Option<TransferDest> {
     let scene_id = world.get::<ScenePresence>(player)?.scene_id;
     let rewind = take_rewind_move(world, player)?;
@@ -258,14 +274,16 @@ fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
     }
 }
 
-/// World-combat's `KillHooks::monster_is_boss`; official spares one with no excel row too.
+/// World-combat's `KillHooks::monster_is_boss`.
+///
+/// A monster with no excel row counts too.
 fn is_boss(world: &World, monster: Entity) -> bool {
     world
         .get::<Monster>(monster)
         .is_none_or(|monster| monster.kind == MonsterKind::Boss)
 }
 
-/// Official `postEnterScene`'s `dieInvincible` after an entry that found the team all dead.
+/// Starts the die invincibility after an entry that found the team all dead.
 fn transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -330,6 +348,7 @@ mod tests {
             .set(NOW.saturating_add(wait));
         fire_due(world, &mut |_| {});
         let player = world.resource::<PlayerIndex>().get(GUEST)?;
+
         world
             .get::<Entering>(player)
             .map(|entering| entering.reason)
@@ -375,6 +394,7 @@ mod tests {
             pos: Vec3::new(12.0, 200.0, -34.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         world.entity_mut(host).insert(rewind);
 
         (world, host, rewind)
@@ -499,6 +519,7 @@ mod tests {
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut world, guest, arrival).unwrap();
         entered(&mut world, &registry, GUEST);
 
@@ -515,6 +536,7 @@ mod tests {
             guid: world.get::<ObjectGuid>(team[0]).unwrap().0.0,
             ..ChangeAvatarReq::default()
         };
+
         send_request(&mut world, &registry, HOST, switch.into());
         assert_eq!(world.get::<ActiveTeam>(host).unwrap().current, team[0]);
 
@@ -523,10 +545,12 @@ mod tests {
                 .get::<Life>(avatar)
                 .is_some_and(|life| life.state == LifeState::Alive)
         };
+
         for avatar in share {
             kill(&mut world, avatar, HpReason::SubMonster, None);
             assert!(!alive(&world, avatar));
         }
+
         assert_eq!(all_dead(&mut world, host, HOST), Retcode::SUCC);
         world
             .resource_mut::<WallClock>()
@@ -556,6 +580,7 @@ mod tests {
         for avatar in &share {
             kill(&mut world, *avatar, HpReason::SubMonster, None);
         }
+
         assert_eq!(all_dead(&mut world, host, HOST), Retcode::SUCC);
         revive(&mut world, other, ReviveHp::Ratio(0.5), HpReason::AddStatue).unwrap();
         world
@@ -577,6 +602,7 @@ mod tests {
             cur_avatar_guid: guid(team[1]),
             ..ChangeMpTeamAvatarReq::default()
         };
+
         send_request(&mut world, &registry, HOST, pick.into());
         assert_eq!(on_field(&world, host), [team[1], team[2]]);
 
@@ -585,6 +611,7 @@ mod tests {
         if world.get_entity(guest).is_ok() {
             world.despawn(guest);
         }
+
         let key = WorldKey { kind: WorldKind::Big, owner: HOST };
         crate::coop::left(&mut world, key, GUEST);
         let grown = vec![team[1], team[2], team[0], team[3]];

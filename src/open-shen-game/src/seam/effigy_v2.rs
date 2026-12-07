@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, official `EffigyChallengeV2Gallery` on 062's context.
+//! The effigy challenge V2 gallery: its score fields, host ability group and room settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -45,10 +45,11 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.despawning.insert(0, on_scene_despawning);
     });
+
     r.on_event(on_left_scene);
 }
 
-/// Official `EffigyChallengeV2Gallery`'s fields, on the gallery from `init`.
+/// The V2 challenge's state, put on the gallery entity by `init`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 struct EffigyV2Gallery {
     difficulty: u32,
@@ -62,7 +63,7 @@ struct EffigyV2Gallery {
 }
 
 impl EffigyV2Gallery {
-    /// Official `updatePlayerScore` past its stage check.
+    /// Applies a score update's counters.
     fn update(&mut self, update: &ScoreUpdate, host_in_scene: bool) {
         let number = |key| {
             update
@@ -70,22 +71,26 @@ impl EffigyV2Gallery {
                 .get(key)
                 .and_then(|&value| u32::try_from(value).ok())
         };
+
         if let Some(target) = number("total_kill_cnt").filter(|&target| target != 0) {
             self.total_target_kill_cnt = target;
         }
-        // Official counts one kill per call, whatever the count says.
+
+        // One kill per update, whatever the count says.
         if number("kill_monster_cnt").is_some_and(|kills| kills != 0) {
             self.killed_monster_cnt = self.killed_monster_cnt.saturating_add(1);
         }
+
         if let Some(level) = number("violent_level") {
             self.boss_violent_level = level;
         }
+
         if host_in_scene && let Some(remain) = number("t_remain_use_time") {
             self.t_remain_use_time = remain;
         }
     }
 
-    /// Official `toClient`'s oneof.
+    /// The gallery info the client shows.
     fn info(&self, start_s: u32, highest_difficulty: u32) -> SceneGalleryEffigyChallengeV2Info {
         let highest = self.difficulty == highest_difficulty;
         SceneGalleryEffigyChallengeV2Info {
@@ -99,7 +104,9 @@ impl EffigyV2Gallery {
     }
 }
 
-/// Official `onStart`'s reads; `None` where official logs and returns.
+/// Reads the V2 state a started room needs.
+///
+/// `None` when the room is not a V2 level or a row is missing.
 fn start_values(
     tables: &EffigyTables,
     dungeon: DungeonId,
@@ -110,6 +117,7 @@ fn start_values(
     let &ActivityDungeon::EffigyV2 { difficulty, skill_no, .. } = context else {
         return None;
     };
+
     let level = tables.v2_level_of_dungeon(dungeon)?;
     let limit = tables.v2_difficulties.get(difficulty)?.skill_use_time_limit;
     let skill_no = if dungeon == level.normal_dungeon_id {
@@ -138,10 +146,12 @@ fn on_start(world: &mut World, gallery: Entity) {
     let Some(held) = world.get::<Gallery>(gallery) else {
         return;
     };
+
     let (gallery_id, scene) = (held.id.0, held.scene);
     let Some(state) = start_values_in(world, scene, gallery_id) else {
         return debug!("effigy V2 gallery {gallery_id} started off a V2 room, nothing to track");
     };
+
     let skill_no = state.skill_no;
     world.entity_mut(gallery).insert(state);
 
@@ -149,6 +159,7 @@ fn on_start(world: &mut World, gallery: Entity) {
     if data.activity().effigy.v2_skills.get(skill_no).is_none() {
         return debug!("effigy V2 gallery {gallery_id} has no row for skill {skill_no}");
     }
+
     add_t_skill_value(world, gallery);
     add_host_group(world, gallery);
 }
@@ -157,6 +168,7 @@ fn start_values_in(world: &World, scene: Entity, gallery_id: u32) -> Option<Effi
     let instance = world.get::<DungeonScene>(scene)?;
     let context = world.get::<ActivityDungeon>(scene)?;
     let tables = &world.resource::<GameData>().0.activity().effigy;
+
     start_values(
         tables,
         instance.def.id,
@@ -166,38 +178,47 @@ fn start_values_in(world: &World, scene: Entity, gallery_id: u32) -> Option<Effi
     )
 }
 
-/// Official `addTSkillTeamGlobalValue`: the overall row's key at the limit on the host's team.
+/// Sets the T skill use limit as a global value on the host's team.
+///
+/// The key comes from the overall difficulty row.
 fn add_t_skill_value(world: &mut World, gallery: Entity) {
     let Some((state, scene)) = state_and_scene(world, gallery) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(key) = data.activity().effigy.v2_t_skill_key() else {
         return debug!("the effigy V2 overall row names no T skill value");
     };
+
     let Some(team) = team_entity(world, state.host, scene) else {
         return debug!(
             "effigy V2 host {} has no team entity in the room",
             state.host
         );
     };
+
     set_server_global_value(world, team, key, state.t_use_time_limit as f32);
 }
 
-/// Official `addHostAbilityGroup`: the skill's ability as a team group, for a host in the room.
+/// Gives the host's team the skill's ability group while the host is in the room.
 fn add_host_group(world: &mut World, gallery: Entity) {
     let Some((state, scene)) = state_and_scene(world, gallery) else {
         return;
     };
+
     if !recipients(world, gallery).contains(&state.host) {
         return debug!("effigy V2 host {} is not playing its room", state.host);
     }
+
     let Some(player) = host_in_scene(world, state.host, scene) else {
         return;
     };
+
     let Some(source) = world.get::<Gallery>(gallery).map(|held| held.control_group) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if let Some(skill) = data.activity().effigy.v2_skills.get(state.skill_no) {
         let name = skill.ability_name.as_str();
@@ -207,7 +228,7 @@ fn add_host_group(world: &mut World, gallery: Entity) {
     }
 }
 
-/// Official `delHostAbilityGroup`.
+/// Takes the skill's ability group off the host's team.
 fn remove_host_group(world: &mut World, player: Entity, skill_no: u32) {
     let data = world.resource::<GameData>().0.clone();
     if let Some(skill) = data.activity().effigy.v2_skills.get(skill_no) {
@@ -220,15 +241,17 @@ fn on_stop(world: &mut World, gallery: Entity, reason: StopReason) {
     let Some((state, scene)) = state_and_scene(world, gallery) else {
         return;
     };
+
     if let Some(host) = host_in_scene(world, state.host, scene) {
         remove_host_group(world, host, state.skill_no);
     }
+
     if reason == StopReason::LuaSuccess {
         settle_rooms(world, gallery, scene, state.difficulty);
     }
 }
 
-/// Official `GalleryEffigyChallengeV2SettleEvent`, to each gallery player in the room.
+/// Finishes the room for each gallery player in it.
 fn settle_rooms(world: &mut World, gallery: Entity, scene: Entity, difficulty: u32) {
     let Some(dungeon) = world
         .get::<DungeonScene>(scene)
@@ -236,9 +259,11 @@ fn settle_rooms(world: &mut World, gallery: Entity, scene: Entity, difficulty: u
     else {
         return debug!("effigy V2 gallery settled off a dungeon, no room to finish");
     };
+
     let Some(gallery_id) = world.get::<Gallery>(gallery).map(|held| held.id.0) else {
         return;
     };
+
     for uid in recipients(world, gallery) {
         if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
             room_finished(world, player, dungeon, difficulty, gallery_id);
@@ -246,14 +271,18 @@ fn settle_rooms(world: &mut World, gallery: Entity, scene: Entity, difficulty: u
     }
 }
 
-/// Official `onPlayerEnter`: a newcomer joins; the host joining gets its T uses and group back.
+/// Adds a newcomer to the gallery.
+///
+/// The host rejoining gets its T uses and ability group back.
 fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
         return;
     };
+
     if held.players.contains(&uid) {
         return;
     }
+
     held.players.push(uid);
     mark_info(world, gallery);
 
@@ -266,25 +295,30 @@ fn on_player_enter(world: &mut World, gallery: Entity, uid: Uid) {
     }
 }
 
-/// Official `onPlayerLeaveScene` for the host of a started room: no group, no T uses left.
+/// Leaves the host of a started room with no ability group and no T uses.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
     };
+
     for gallery in galleries.0.into_values() {
         let started = started_with(world, gallery, event.uid);
         let Some(mut state) = world.get_mut::<EffigyV2Gallery>(gallery) else {
             continue;
         };
+
         if !started || state.host != event.uid {
             continue;
         }
+
         state.t_remain_use_time = 0;
         let skill_no = state.skill_no;
 
@@ -298,16 +332,20 @@ fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
     };
+
     for gallery in galleries.0.into_values() {
         let Some((state, _)) = state_and_scene(world, gallery) else {
             continue;
         };
+
         let Some(host) = world.resource::<PlayerIndex>().get(state.host) else {
             continue;
         };
+
         let left_earlier = world
             .get::<ScenePresence>(host)
             .is_some_and(|presence| presence.scene != scene);
+
         if started_with(world, gallery, state.host) && !left_earlier {
             remove_host_group(world, host, state.skill_no);
         }
@@ -337,12 +375,14 @@ fn fill_info(world: &World, gallery: Entity, info: &mut SceneGalleryInfo) {
     let Some((state, _)) = state_and_scene(world, gallery) else {
         return;
     };
+
     let highest = world
         .resource::<GameData>()
         .0
         .activity()
         .effigy
         .v2_highest_difficulty();
+
     let start_s = match world.get::<Gallery>(gallery).map(|held| held.stage) {
         Some(GalleryStage::Started { start_s, .. }) => start_s,
         _ => 0,
@@ -359,10 +399,11 @@ fn state_and_scene(world: &World, gallery: Entity) -> Option<(EffigyV2Gallery, E
     Some((state, scene))
 }
 
-/// Official `Scene::findPlayer`: the host's player while it stands in the room.
+/// The host's player entity, only while it stands in the room.
 fn host_in_scene(world: &World, host: Uid, scene: Entity) -> Option<Entity> {
     let player = world.resource::<PlayerIndex>().get(host)?;
     let presence = world.get::<ScenePresence>(player)?;
+
     (presence.scene == scene).then_some(player)
 }
 
@@ -396,6 +437,7 @@ mod tests {
             ..EffigyV2DifficultyRow::default()
         };
         let difficulties = vec![difficulty(0, 2), difficulty(2, 3), difficulty(4, 5)];
+
         EffigyTables {
             v2_levels: Table::from_rows("levels", vec![level]).unwrap(),
             v2_difficulties: Table::from_rows("difficulties", difficulties).unwrap(),

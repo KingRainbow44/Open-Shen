@@ -1,6 +1,7 @@
-//! With world-play and feature-activity, official `startHideAndSeekByGm` and the play's end.
+//! Hide and seek glue: starting a play from a GM command or a match, and ending it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
@@ -38,6 +39,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.insert_resource(HideAndSeekMatch(running_match));
     });
+
     r.on_event(on_disappeared);
     r.on_event(on_ended);
     r.on_event(on_entered);
@@ -46,14 +48,17 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(select_skill);
 }
 
-/// Official `MATCH_SUB_TYPE_HIDE`, the general match sub type that starts a play.
+/// The general match sub type that starts a play.
 pub(crate) const HIDE_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_HIDE";
+
+/// How many players a play takes.
+const PLAYER_COUNT: RangeInclusive<usize> = 2..=4;
 
 /// The co-op team a player's first avatar pick of a play replaced.
 #[derive(Component)]
 struct TeamBeforePick(Option<MpTeam>);
 
-/// Official `startHideAndSeekByGm` and `initHideAndSeekPlay`; answers the new play index.
+/// Starts a play on `map_id` for the world's players and answers its index.
 pub(crate) fn start_hide_and_seek(
     world: &mut World,
     player: Entity,
@@ -63,7 +68,9 @@ pub(crate) fn start_hide_and_seek(
     init_play(world, player, activity, start)
 }
 
-/// Official `startHideAndSeekByMatch`: `team` is the match's players and hider counts, host first.
+/// Starts a play for a match.
+///
+/// `team` is the match's players with their hider counts, host first.
 pub(crate) fn start_hide_and_seek_by_match(
     world: &mut World,
     player: Entity,
@@ -88,7 +95,7 @@ pub(crate) fn world_team(world: &World) -> Vec<(Uid, u32)> {
     team
 }
 
-/// Official `initHideAndSeekPlay` from its counter on.
+/// Creates the play and marks the owner's activity as in play.
 fn init_play(
     world: &mut World,
     player: Entity,
@@ -107,7 +114,7 @@ fn init_play(
     Ok(play_index)
 }
 
-/// Official `startHideAndSeekByMatch`'s checks, then `initHideAndSeekPlay`'s on the team.
+/// Checks a match start, then builds the play's start values for the team.
 fn check_match_start(
     world: &World,
     player: Entity,
@@ -119,9 +126,11 @@ fn check_match_start(
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
+
     if !map_conds_hold(world, player, map_id, UnlockScene::Map) {
         return Err(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN);
     }
+
     let hunter = match_hunter(team).ok_or(Retcode::FAIL)?;
     let players: BTreeSet<Uid> = team.iter().map(|(uid, _)| *uid).collect();
     let activity = check_init(world, player, map_id, &players)?;
@@ -138,7 +147,7 @@ fn check_match_start(
     Ok((activity, start))
 }
 
-/// Official `startHideAndSeekByMatch`'s pick: the first with the most plays as a hider.
+/// The first player with the most plays as a hider.
 fn match_hunter(team: &[(Uid, u32)]) -> Option<Uid> {
     let mut hunter: Option<(Uid, u32)> = None;
     for &(uid, count) in team {
@@ -153,13 +162,15 @@ fn match_hunter(team: &[(Uid, u32)]) -> Option<Uid> {
 /// The scene a map unlock cond reads its area in.
 #[derive(Clone, Copy)]
 enum UnlockScene {
-    /// Official `getMapMatchLimitIndexVec`, at the matched start.
+    /// The map's own scene, at the matched start.
     Map,
-    /// Official `isMeetMatchCond`, at the match start.
+    /// The player's current scene, at the match start.
     Current,
 }
 
-/// Every cond of the map holds, an unknown type never; an unknown map is limited.
+/// Whether every cond of the map holds.
+///
+/// An unknown type never holds, and an unknown map is limited.
 fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScene) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(map) = data.activity().hide_and_seek.maps.get(map_id) else {
@@ -169,6 +180,7 @@ fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScen
         UnlockScene::Map => Some(map.scene_id),
         UnlockScene::Current => world.get::<ScenePresence>(player).map(|held| held.scene_id),
     };
+
     map.cond.iter().all(|cond| match cond.limit {
         MatchLimit::None => true,
         MatchLimit::MapUnlock => {
@@ -179,7 +191,7 @@ fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScen
     })
 }
 
-/// Official `checkGeneralMatch`'s hide and seek case and the unit's `getMeetMatchLimit`.
+/// The maps the player meets the match conditions of, for the general match check.
 pub(super) fn check_general_match(
     world: &World,
     player: Entity,
@@ -190,7 +202,7 @@ pub(super) fn check_general_match(
         return Err(Retcode::FAIL);
     }
 
-    // The row's limit list is server-only; 5111's map list is the 3.4 list of match 1001 (079).
+    // The row's limit list is not in the data, so the 3.4 map list stands in.
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().hide_and_seek;
     let maps = tables
@@ -205,37 +217,44 @@ pub(super) fn check_general_match(
     Ok(ActivityMatch { params: met, limited: true })
 }
 
-/// Official `findCurrentHideAndSeekPlay`: the play `player`'s activity is running.
+/// The play `player`'s activity is running.
 pub(crate) fn running_play(world: &World, player: Entity) -> Option<Entity> {
     let activity = opening_hide_and_seek(world, player)?;
     let held = state(world, player, activity);
     if !held.in_play {
         return None;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let map = data.activity().hide_and_seek.maps.get(held.cur_map_id)?;
     let scene = scene_entity(world, map.scene_id)?;
+
     hide_and_seek::find(world, scene, map.group_id, held.play_index)
 }
 
-/// Official reads the play of the player's scene owner, here the world's owner.
+/// The running play's match id, read off the world owner's play.
 fn running_match(world: &World, _: Entity) -> u32 {
     let owner = world.resource::<WorldOwner>().uid;
     let owner = world.resource::<PlayerIndex>().get(owner);
     let play = owner.and_then(|owner| running_play(world, owner));
     let play = play.and_then(|play| world.get::<HideAndSeekPlay>(play));
+
     play.map_or(0, |play| play.match_id)
 }
 
-/// Official `onPlayerLeaveWorld`'s ban; the game calls it before the save and a host's dissolve.
+/// Bans a player who left a play by quitting.
+///
+/// The game calls it before the save and before a host's dissolve.
 pub(crate) fn punish_leaver(world: &mut World, uid: Uid, reason: LeaveReason) {
     let host = world.get_resource::<Dissolving>().map(|held| held.0);
     let Some(reason) = leave_world_reason(uid, reason, host) else {
         return;
     };
+
     let Some((target, match_id)) = hide_and_seek::quit_punish(world, uid, reason) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(target) else {
         return;
     };
@@ -243,7 +262,9 @@ pub(crate) fn punish_leaver(world: &mut World, uid: Uid, reason: LeaveReason) {
     force_quit(world, player, match_id);
 }
 
-/// Official `getLeaveWorldReason`; `host` is the host's reason while its dissolve sends `uid` home.
+/// Why `uid` left the world, or `None` when the leave is forgiven.
+///
+/// `host` is the host's reason while its dissolve sends `uid` home.
 fn leave_world_reason(
     uid: Uid,
     reason: LeaveReason,
@@ -252,7 +273,8 @@ fn leave_world_reason(
     if reason.forgives_quit() || host.is_some_and(LeaveReason::forgives_quit) {
         return None;
     }
-    // Official `kickAllPlayerOnOwnerLeave` takes each guest out with no destination.
+
+    // A host's dissolve takes each guest out with no destination.
     if host.is_some() {
         return Some(LeaveWorldReason::Logout);
     }
@@ -263,7 +285,7 @@ fn leave_world_reason(
             TransferReason::TeamBack => Some(LeaveWorldReason::BackMyWorld),
             _ => None,
         },
-        // Official `backMyWorld` enters the own world as `TEAM_BACK`.
+        // Going back to the own world counts as `TEAM_BACK`.
         LeaveReason::Transfer(Target::Player(target)) if target == uid => {
             Some(LeaveWorldReason::BackMyWorld)
         }
@@ -276,7 +298,7 @@ fn leave_world_reason(
     }
 }
 
-/// Official handler routing: a guest's request goes through the world owner's activity.
+/// The activity a request reaches: a guest's goes through the world owner's.
 fn activity_holder(world: &World, player: Entity) -> Option<Entity> {
     opening_hide_and_seek(world, player)?;
     let owner = world
@@ -288,6 +310,7 @@ fn activity_holder(world: &World, player: Entity) -> Option<Entity> {
 
     let scene = |player| world.get::<ScenePresence>(player).map(|held| held.scene);
     let shared = scene(player).is_some() && scene(player) == scene(owner);
+
     shared.then_some(owner)
 }
 
@@ -296,7 +319,9 @@ fn current_play(world: &World, player: Entity) -> Option<Entity> {
     activity_holder(world, player).and_then(|holder| running_play(world, holder))
 }
 
-/// Official `onHideAndSeekSelectSkillReq`, on the play: the 7.2 ids live in its battle info.
+/// Picks the requester's skills on the running play.
+///
+/// The 7.2 skill ids live in the play's battle info.
 fn select_skill(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -324,7 +349,9 @@ fn select_skill(
     }
 }
 
-/// Official `selectHideAndSeekAvatar`; its reply has no 7.2 command id, so a refusal is logged.
+/// Picks the requester's avatar.
+///
+/// Its reply has no 7.2 command id, so a refusal is only logged.
 fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvatarReq) {
     if let Err(code) = pick_avatar(world, ctx, req.avatar_id) {
         warn!(
@@ -334,12 +361,13 @@ fn select_avatar(world: &mut World, ctx: &HandlerCtx, req: HideAndSeekSelectAvat
     }
 }
 
-/// Official `onSelectHideAndSeekAvatar`: the picked formal avatar becomes the one on the field.
+/// Makes the picked formal avatar the one on the field.
 fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<(), Retcode> {
     let play = current_play(world, ctx.player).ok_or(Retcode::FAIL)?;
     if !hide_and_seek::picking(world, play) {
         return Err(Retcode::FAIL);
     }
+
     let avatar = by_id(world, ctx.player, AvatarId(avatar_id)).ok_or(Retcode::FAIL)?;
     let guid = world.get::<ObjectGuid>(avatar).ok_or(Retcode::FAIL)?.0;
     let costume_id = world
@@ -351,27 +379,32 @@ fn pick_avatar(world: &mut World, ctx: &HandlerCtx, avatar_id: u32) -> Result<()
     let fielded = set_mp_team(world, ctx.player, &[guid], guid, 1, |avatar| {
         !dead.contains(&avatar)
     });
+
     fielded.map_err(|code| Retcode(code.0))?;
     if world.get::<TeamBeforePick>(ctx.player).is_none() {
         world.entity_mut(ctx.player).insert(TeamBeforePick(before));
     }
+
     hide_and_seek::set_avatar(world, play, ctx.uid, avatar_id, costume_id);
 
     Ok(())
 }
 
-/// Official `setHideAndSeekReady`; its reply has no 7.2 command id, so a refusal is logged.
+/// Marks the requester ready.
+///
+/// Its reply has no 7.2 command id, so a refusal is only logged.
 fn set_ready(world: &mut World, ctx: &HandlerCtx, _req: HideAndSeekSetReadyReq) {
     let Some(play) = current_play(world, ctx.player) else {
         warn!("hide and seek ready of {} outside a play", ctx.uid);
         return;
     };
+
     if let Err(error) = hide_and_seek::set_ready(world, play, ctx.uid) {
         warn!("hide and seek ready of {} refused: {error}", ctx.uid);
     }
 }
 
-/// Official's checks on every world player; the hunter is their `choose_hunter`.
+/// Checks a start for every world player and picks the hunter among them.
 fn check_start(
     world: &World,
     player: Entity,
@@ -397,7 +430,7 @@ fn check_start(
     Ok((activity, start))
 }
 
-/// Official `initHideAndSeekPlay`'s checks, in its order.
+/// The checks every play start shares, in order.
 fn check_init(
     world: &World,
     player: Entity,
@@ -409,25 +442,30 @@ fn check_init(
     if held.in_play || held.cur_map_id != 0 {
         return Err(Retcode::FAIL);
     }
+
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::DRAFT_NOT_IN_MY_WORLD);
     }
+
     let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
     if presence.kind != SceneKind::BigWorld {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     if data.activity().hide_and_seek.maps.get(map_id).is_none() {
         return Err(Retcode::FAIL);
     }
-    if !(2..=4).contains(&players.len()) {
+
+    if !PLAYER_COUNT.contains(&players.len()) {
         return Err(Retcode::FAIL);
     }
+
     Ok(activity)
 }
 
-/// Official `getPlayerHiderCount` of each player, then the pick.
+/// Picks the hunter from each player's hider count.
 fn hunter_of(world: &World, players: &BTreeSet<Uid>) -> Option<Uid> {
     let index = world.resource::<PlayerIndex>();
     let count = |uid: &Uid| {
@@ -436,10 +474,11 @@ fn hunter_of(world: &World, players: &BTreeSet<Uid>) -> Option<Uid> {
             .map_or(0, |player| hider_count(world, player))
     };
     let counts: BTreeMap<Uid, u32> = players.iter().map(|uid| (*uid, count(uid))).collect();
+
     choose_hunter(&counts)
 }
 
-/// Official `addAndLogPlayerIndentity` on the entered player's activity of the play.
+/// Counts the entered player's identity on its activity of the play.
 fn on_entered(world: &mut World, event: &HideAndSeekEntered) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -447,7 +486,7 @@ fn on_entered(world: &mut World, event: &HideAndSeekEntered) {
     count_identity(world, player, ActivityId(event.activity_id), event.camp);
 }
 
-/// Official `doPlayerDisappearPunish`'s bans, the missed time counted on each player's activity.
+/// Bans the players who disappeared, counting the missed time on each player's activity.
 fn on_disappeared(world: &mut World, event: &HideAndSeekDisappeared) {
     let activity = ActivityId(event.activity_id);
     let Some(rule) = disappear_rule(activity) else {
@@ -458,22 +497,25 @@ fn on_disappeared(world: &mut World, event: &HideAndSeekDisappeared) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let bans = match disappearance {
             Disappearance::Disconnected => 1,
             Disappearance::Away { secs } => count_away(world, player, activity, secs, rule),
         };
+
         for _ in 0..bans {
             force_quit(world, player, event.match_id);
         }
     }
 }
 
-/// Official `onEnd`'s `onHideAndSeekEnd` on the owner's own play, and each kept team back.
+/// Ends the owner's own play, then returns each kept team.
 fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
     give_teams_back(world);
     let Some(owner) = world.resource::<PlayerIndex>().get(event.owner) else {
         return;
     };
+
     let Some(activity) = opening_hide_and_seek(world, owner) else {
         return;
     };
@@ -485,7 +527,7 @@ fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
     }
 }
 
-/// Official `kickOrTransferPlayerOnEnd`'s re-entry rebuilds each team; here the kept one returns.
+/// Returns each kept team once no play is left.
 fn give_teams_back(world: &mut World) {
     let mut plays = world.query_filtered::<(), With<HideAndSeekPlay>>();
     if plays.iter(world).next().is_some() {
@@ -662,6 +704,7 @@ mod tests {
             },
             ..ActivityTables::default()
         });
+
         pack
     }
 
@@ -698,6 +741,7 @@ mod tests {
             };
             world.entity_mut(player).insert(presence);
         }
+
         (world, owner, guest)
     }
 

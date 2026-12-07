@@ -19,7 +19,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(to_the_moon_add_obstacle);
 }
 
-/// Official loads the scene's nav mesh first; with none here, only its success reply is kept.
+/// Only the success reply is kept, as no nav mesh is loaded.
 fn pathfinding_enter_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -31,7 +31,7 @@ fn pathfinding_enter_scene(
     }
 }
 
-/// Official loads the scene's voxel nav data first; as above, only the success reply is kept.
+/// As above, only the success reply is kept, as no voxel nav data is loaded.
 fn to_the_moon_enter_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -43,7 +43,7 @@ fn to_the_moon_enter_scene(
     }
 }
 
-/// 7.2 only, no 3.4 rule; the client resends the request every 3 s until a 0 retcode answers it.
+/// The client resends the request every 3 s until a 0 retcode answers it.
 fn pathfinding_leave_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -55,7 +55,9 @@ fn pathfinding_leave_scene(
     }
 }
 
-/// As above for the flyer service; its next path query enters the scene again first.
+/// As above for the flyer service.
+///
+/// Its next path query enters the scene again first.
 fn to_the_moon_leave_scene(
     _: &mut World,
     _: &HandlerCtx,
@@ -87,7 +89,7 @@ fn to_the_moon_add_obstacle(
     add_obstacle_without_nav_data(req)
 }
 
-/// A straight line to the first destination; official walks the scene nav mesh, which we lack.
+/// A straight line to the first destination, since no scene nav mesh is walked.
 fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
     let mut rsp = QueryPathRsp { query_id: req.query_id, ..QueryPathRsp::default() };
 
@@ -108,10 +110,11 @@ fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
 
     rsp.corners = vec![req.source_pos.unwrap_or_default(), destination];
     rsp.query_status = query_path_rsp::PathStatusType::SUCC;
+
     rsp
 }
 
-/// A straight line, as above; official walks the scene's voxel nav data instead.
+/// A straight line, as above, since no voxel nav data is walked.
 fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQueryPathRsp {
     let mut rsp = ToTheMoonQueryPathRsp {
         query_id: req.query_id,
@@ -119,9 +122,9 @@ fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQuery
     };
 
     let destination = match req.query_type {
-        // Official reads an unset destination as the origin rather than rejecting it.
+        // An unset destination reads as the origin rather than a rejection.
         to_the_moon_query_path_req::OptionType::NORMAL => req.destination_pos.unwrap_or_default(),
-        // Official 3.4 lacks this 7.2 option; answered like `QueryPathReq`'s FIRST_CAN_GO.
+        // A 7.2 option, answered like `QueryPathReq`'s FIRST_CAN_GO.
         to_the_moon_query_path_req::OptionType::FIRST_CAN_GO => {
             let Some(first) = req.destination_pos_list.into_iter().next() else {
                 rsp.retcode = Retcode::PATHFINDING_DESTINATION_NOT_EXIST.0;
@@ -139,10 +142,11 @@ fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQuery
     rsp.corners = vec![req.source_pos.unwrap_or_default(), destination];
     rsp.retcode = Retcode::SUCC.0;
     rsp.query_status = to_the_moon_query_path_rsp::PathStatusType::SUCC;
+
     rsp
 }
 
-/// Official adds it to the voxel nav data and lists the player's dynamic nodes; we hold neither.
+/// Holds no voxel nav data to add to and no dynamic nodes to list, so it only answers success.
 fn add_obstacle_without_nav_data(req: ToTheMoonAddObstacleReq) -> ToTheMoonAddObstacleRsp {
     ToTheMoonAddObstacleRsp {
         query_id: req.query_id,
@@ -181,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn a_normal_path_query_with_two_destinations_fails_with_the_official_retcode() {
+    fn a_normal_path_query_with_two_destinations_fails_with_a_retcode() {
         let req = QueryPathReq {
             source_pos: Some(at(1.0, 2.0, 3.0)),
             destination_pos: vec![at(4.0, 5.0, 6.0), at(7.0, 8.0, 9.0)],
@@ -217,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn a_first_can_go_query_with_no_destination_fails_with_the_official_retcode() {
+    fn a_first_can_go_query_with_no_destination_fails_with_a_retcode() {
         let req = QueryPathReq {
             source_pos: Some(at(1.0, 2.0, 3.0)),
             query_type: query_path_req::OptionType::FIRST_CAN_GO,

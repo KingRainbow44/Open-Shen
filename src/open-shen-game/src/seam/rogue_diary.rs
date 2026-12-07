@@ -29,20 +29,23 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(change_buffs);
 }
 
-/// Official `onPostEnterScene` of a rogue diary dungeon.
+/// Loads the rogue diary run when the player enters its dungeon.
 fn on_entered_dungeon(world: &mut World, event: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
+
     if !matches!(
         world.get::<ActivityDungeon>(scene),
         Some(ActivityDungeon::RogueDiary { .. })
     ) {
         return;
     }
+
     let Some(dungeon_id) = world
         .get::<DungeonScene>(scene)
         .map(|dungeon| dungeon.def.id)
@@ -58,7 +61,9 @@ fn on_entered_dungeon(world: &mut World, event: &EnteredScene) {
     }
 }
 
-/// Official `onLeaveScene`; only a loaded run has anything to drop.
+/// Drops the loaded run on leaving.
+///
+/// A player with none has nothing to drop.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         on_dungeon_left(world, player);
@@ -69,12 +74,14 @@ fn raise_room_event(world: &mut World, intent: RaiseRogueDiaryEvent) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
     else {
         return;
     };
+
     let Some(group) = find_group(world, scene, GroupId(intent.group_id)) else {
         debug!("rogue diary room group {} is not loaded", intent.group_id);
         return;

@@ -1,4 +1,4 @@
-//! The Theater's acts: 29804 into the act's dungeon with its team, 23111 or 29278 out, settle info.
+//! The Theater's acts: entering an act's dungeon with its team, leaving it, and the settle info.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
@@ -32,13 +32,16 @@ use super::role_combat_stage::stage_act;
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
 const GRANT: TrialGrant = TrialGrant::RoleCombat;
-/// Open Shen's own tag: the 7.2 snapshot type of a Theater mirror is not recovered nor sent.
+/// Open Shen's own tag.
+///
+/// A Theater mirror's real snapshot type is unknown and never sent.
 const MIRROR_KIND: SnapshotKind = SnapshotKind(u32::MAX);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().joining.push(on_joining);
     });
+
     r.on_request(start_fight);
     r.on_request(quit_stage);
     r.on_notify(back_to_rest);
@@ -52,7 +55,7 @@ pub(super) fn register(r: &mut Registrar) {
     super::role_combat_stage::register(r);
 }
 
-/// 29804: the act's dungeon from feature-role-combat, entered at its born point from here.
+/// Enters the act's dungeon, which feature-role-combat names, at its born point.
 fn start_fight(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -73,7 +76,11 @@ fn start_fight(
     }
 }
 
-/// From the lounge every quit of the act re-enters it; elsewhere it returns where the player stood.
+/// Enters the act's dungeon.
+///
+/// From the lounge every quit of the act re-enters it.
+///
+/// Elsewhere it returns where the player stood.
 fn enter_act(world: &mut World, player: Entity, dungeon_id: DungeonId) -> Result<(), Retcode> {
     let entered = if stands_in(world, player, LOUNGE_DUNGEON) {
         enter_from(world, player, dungeon_id)
@@ -90,7 +97,7 @@ fn enter_act(world: &mut World, player: Entity, dungeon_id: DungeonId) -> Result
     entered.map(|_| ()).map_err(|error| error.retcode())
 }
 
-/// 23111: the 7.2 client sends no dungeon quit after 21673, so the act is left from here.
+/// Leaves the act's dungeon, since the 7.2 client sends no dungeon quit of its own after it.
 fn quit_stage(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -104,7 +111,7 @@ fn quit_stage(
     }
 }
 
-/// 29278, no reply: the way out of an act, and of the lounge at a season end to its entrance.
+/// Leaves an act, or the lounge to its entrance once the season is over, and is never answered.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
     if !stands_in(world, ctx.player, LOUNGE_DUNGEON) {
         leave_dungeon(world, ctx, ROLE_COMBAT_DUNGEON);
@@ -119,12 +126,12 @@ fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestR
     }
 }
 
-/// 8423: 20120 from `surrender`, its summary shown on the level load into the lounge that follows.
+/// Ends the run, and its summary shows on the level load into the lounge that follows.
 fn surrender_run(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatSurrenderReq) {
     end_run(world, ctx);
 }
 
-/// 20463, the act end page's check end: its lock waits on 20120, so it ends the run as 8423 does.
+/// The act end page's check end: its lock waits on the run's end, so it ends the run too.
 fn check_end(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatCheckEndReq) {
     end_run(world, ctx);
 }
@@ -135,7 +142,7 @@ fn end_run(world: &mut World, ctx: &HandlerCtx) {
     }
 }
 
-/// 25643, no reply: in the run's current act it restarts it, elsewhere it heads into the lounge.
+/// Restarts the run's current act, or heads into the lounge from anywhere else, never answered.
 fn continue_fight(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatContinueFightReq) {
     if !has_run(world, ctx.player) {
         debug!("{} has no Theater run to continue", ctx.uid);
@@ -162,7 +169,9 @@ fn restart_act(world: &mut World, ctx: &HandlerCtx, dungeon_id: DungeonId) {
     }
 }
 
-/// The lounge restarts in place; from another dungeon its way out stays the first entrance's.
+/// The lounge restarts in place.
+///
+/// From another dungeon its way out stays the first entrance's.
 fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
     let Some(lounge) = lounge_dungeon(world) else {
         warn!(
@@ -191,11 +200,14 @@ fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
     }
 }
 
-/// `enter_from` sends the lounge's quits back to the dungeon left; the lounge's own way out wins.
+/// `enter_from` sends the lounge's quits back to the dungeon left.
+///
+/// The lounge's own way out wins.
 fn keep_way_out(world: &mut World, scene: Entity) -> Entity {
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         instance.quit_to = None;
     }
+
     scene
 }
 
@@ -228,6 +240,7 @@ fn dungeon_of_type(world: &World, scene: Entity, dungeon_type: &str) -> Option<D
     let id = world.get::<DungeonScene>(scene)?.def.id;
     let data = &world.resource::<GameData>().0;
     let row = data.dungeon().dungeons.get(id)?;
+
     (row.dungeon_type == dungeon_type).then_some(id)
 }
 
@@ -236,6 +249,7 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     let Some(scene) = scene_entity(world, scene_id) else {
         return;
     };
+
     if let Some(dungeon_id) = dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
         arrive_in_act(world, player, dungeon_id);
         field_team(world, player);
@@ -245,7 +259,9 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// The act team as mirrors and lent guests; one that cannot be fielded keeps the player's team.
+/// The act team as mirrors and lent guests.
+///
+/// One that cannot be fielded keeps the player's team.
 fn field_team(world: &mut World, player: Entity) {
     let team = act_team(world, player);
     if team.is_empty() {
@@ -259,6 +275,7 @@ fn field_team(world: &mut World, player: Entity) {
             recall(world, player);
             return;
         };
+
         guids.push(guid);
     }
 
@@ -307,11 +324,12 @@ fn recall(world: &mut World, player: Entity) {
     }
 }
 
-/// The client's own reaction report, as official challenges count it; a no-op outside an act.
+/// Counts the client's own reaction report for the act's challenges, outside an act not at all.
 fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
     let Some(uid) = event.source_uid.filter(|_| event.by_avatar) else {
         return;
     };
+
     let Some(kind) = theater_kind(event.reaction) else {
         return;
     };
@@ -321,7 +339,9 @@ fn on_reaction(world: &mut World, event: &ElementReactionTriggered) {
     }
 }
 
-/// The 7.2 text map's names for the target codes; the Moon and Star reactions count for none.
+/// The 7.2 text map's names for the target codes.
+///
+/// The Moon and Star reactions count for none.
 fn theater_kind(reaction: ReactionType) -> Option<ReactionKind> {
     Some(match reaction {
         ReactionType::SWIRL_FIRE
@@ -355,11 +375,13 @@ pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<Dungeon
     if !is_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
         return Err("the player is in no Imaginarium Theater act".to_owned());
     }
+
     if !act_under_way(world, player) {
         return Err(
             "no act entered through the Theater is under way, so a win pays nothing".into(),
         );
     }
+
     let instance = world
         .get::<DungeonScene>(scene)
         .ok_or("the player is in no dungeon")?;
@@ -386,6 +408,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
     if row.dungeon_type != ROLE_COMBAT_DUNGEON {
         return None;
     }
+
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
@@ -395,6 +418,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
         DungeonOutcome::Fail(_) => ActOutcome::Fail,
         DungeonOutcome::Cancel => ActOutcome::Cancel,
     };
+
     let use_time = u32::try_from(settled.result.use_time.as_secs()).unwrap_or(u32::MAX);
     let info = on_act_settled(world, player, outcome, use_time)?;
 
@@ -523,6 +547,7 @@ mod tests {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
         });
+
         pack
     }
 
@@ -544,7 +569,7 @@ mod tests {
         }
     }
 
-    /// The owner with the hero in scene 3, before any cast pick; `acts` is the act table.
+    /// The owner with the hero in scene 3, before any cast pick, with `acts` as the act table.
     fn fixture_with(acts: Vec<RoleCombatActRow>) -> Fixture {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
@@ -661,6 +686,7 @@ mod tests {
         let mut fixture = started();
         begin_act(&mut fixture.world, fixture.player, ACT);
         arrive_in_act(&mut fixture.world, fixture.player, ACT);
+
         fixture
     }
 
@@ -776,6 +802,7 @@ mod tests {
         let scene = enter(&mut fixture.world, plan).unwrap();
 
         arrive(fixture);
+
         scene
     }
 
@@ -885,6 +912,7 @@ mod tests {
             level_id: 902,
             ..act(SCHEDULE, Some(SECOND_ACT))
         };
+
         vec![first, second]
     }
 
@@ -971,6 +999,7 @@ mod tests {
         let [target] = info.target_list.as_slice() else {
             panic!("not one target: {:?}", info.target_list);
         };
+
         (target.target_id, target.coin, target.is_finish)
     }
 
@@ -1151,6 +1180,7 @@ mod tests {
         };
         enter(&mut fixture.world, plan).unwrap();
         transfer(&mut fixture);
+
         fixture
     }
 
@@ -1276,7 +1306,7 @@ mod tests {
 
     const POSE_COINS: u32 = 3;
 
-    /// Item 206 is prop 10053; the run's own coin must never move it.
+    /// Item 206 is prop 10053, which the run's own coin must never move.
     fn grant_pose_coins(fixture: &mut Fixture) {
         let poses = [ItemCount { item: ItemId(206), count: POSE_COINS }];
         item::grant(
@@ -1649,6 +1679,7 @@ mod tests {
         transfer(&mut fixture);
 
         let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+
         (fixture, scene)
     }
 
@@ -1692,6 +1723,7 @@ mod tests {
             .world
             .entity_mut(monster)
             .insert((from, WaveMonster(1)));
+
         monster
     }
 

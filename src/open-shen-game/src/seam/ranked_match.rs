@@ -8,7 +8,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_gallery_settled);
 }
 
-/// Like an official 3.4 activity's `onGallerySettleEvent`, for each settled player.
+/// Feeds the ranked match watchers for each settled player.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -17,6 +17,7 @@ fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let result = &event.result;
     let elapsed_secs = u32::try_from(result.duration.as_secs()).unwrap_or(u32::MAX);
     let gallery_id = event.gallery_id.0;
+
     ranked_match_settled(
         world,
         player,

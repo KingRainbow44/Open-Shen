@@ -1,4 +1,4 @@
-//! The quest entity requests: create, destroy and the quest NPC destroy, after official 3.4.
+//! The quest entity requests: create, destroy and destroy of a quest NPC.
 
 use open_shen_ecs::convert::from_vector;
 use open_shen_ecs::prelude::*;
@@ -31,13 +31,13 @@ use tracing::debug;
 
 const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// Official `is_client_created` and `disconnect_destroy_entity_set_`: gone when `creator` leaves.
+/// Created by a client request, and gone when `creator` leaves.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct QuestEntity {
     creator: Uid,
 }
 
-/// Official `quest_npc_entity_map_`, keyed by owner, NPC id and parent quest.
+/// A quest NPC, unique per owner, NPC id and parent quest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct QuestNpc {
     owner: Uid,
@@ -93,7 +93,7 @@ fn create_entity(
     }
 }
 
-/// Official `findParentQuestId`: a nonzero quest names its row's main, 0 when it has no row.
+/// A nonzero quest names its row's main quest, or 0 when it has no row.
 fn parent_of(quest_main: Option<MainQuestId>, quest: QuestId, parent: MainQuestId) -> MainQuestId {
     if quest.0 == 0 {
         return parent;
@@ -101,7 +101,7 @@ fn parent_of(quest_main: Option<MainQuestId>, quest: QuestId, parent: MainQuestI
     quest_main.unwrap_or(MainQuestId(0))
 }
 
-/// The scene a request names, or the current dungeon for 0; official `createEntityFromClient`.
+/// The scene a request names, or the current dungeon for 0.
 fn target_id(requested: SceneId, at: SceneId, at_kind: SceneKind) -> Option<SceneId> {
     if requested.0 != 0 {
         return Some(requested);
@@ -109,7 +109,9 @@ fn target_id(requested: SceneId, at: SceneId, at_kind: SceneKind) -> Option<Scen
     (at_kind == SceneKind::Dungeon).then_some(at)
 }
 
-/// A dungeon only while in it; a world or room scene only in the player's own world.
+/// A dungeon only while in it.
+///
+/// A world or room scene only in the player's own world.
 fn reachable(target: SceneId, target_type: SceneType, at: SceneId, own_world: bool) -> bool {
     match target_type {
         SceneType::Dungeon => target == at,
@@ -118,12 +120,15 @@ fn reachable(target: SceneId, target_type: SceneType, at: SceneId, own_world: bo
     }
 }
 
-/// `rewind_data` then `quest_data` under the quest; a gadget matches its chest drop too.
+/// `rewind_data` then `quest_data` under the quest.
+///
+/// A gadget matches its chest drop too.
 fn listed(scripts: &QuestScripts, main: MainQuestId, quest: QuestId, wanted: Wanted) -> bool {
     let Some(parent) = scripts.parents().get(&main) else {
         return false;
     };
     let entries = [&parent.rewind, &parent.quest].map(|data| data.get(&quest));
+
     entries
         .into_iter()
         .flatten()
@@ -141,6 +146,14 @@ fn lists(script: &QuestScript, wanted: Wanted) -> bool {
     }
 }
 
+/// Where a quest entity appears.
+#[derive(Clone, Copy)]
+struct Spot {
+    scene: Entity,
+    pos: Vec3,
+    rot: Vec3,
+}
+
 fn create(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -155,6 +168,7 @@ fn create(
     let Some(kind) = info.entity.clone() else {
         return Err("no entity kind");
     };
+
     let wanted = match kind {
         create_entity_info::Entity::NpcId(npc) => {
             let npc = create_npc(world, ctx.uid, scene, NpcId(npc), parent, pos, rot)?;
@@ -169,73 +183,104 @@ fn create(
     if !scripts.is_some_and(|scripts| listed(scripts, parent, quest, wanted)) {
         return Err("not in the share config");
     }
+
     if parent_state(world, ctx.player, parent) != Some(ParentQuestState::None) {
         return Err("parent not running");
     }
 
-    let born = born_type(info);
+    let spot = Spot { scene, pos, rot };
     let entity = match wanted {
-        Wanted::Monster(monster_id) => {
-            let spawn = MonsterSpawn {
-                entity: None,
-                scene,
-                monster_id,
-                pos,
-                rot,
-                level: info.level,
-                born: MonsterBornType::DEFAULT,
-                script: None,
-                affixes: &[],
-                is_elite: false,
-            };
-            spawn_monster(world, spawn).map_err(|_| "monster spawn failed")?
-        }
+        Wanted::Monster(monster_id) => spawn_quest_monster(world, info, spot, monster_id)?,
         Wanted::Gadget(gadget_id, chest_drop) => {
-            let spawn = GadgetSpawn {
-                entity: None,
-                scene,
-                gadget_id,
-                pos,
-                rot,
-                born,
-                state: 0,
-                interact: Interactable::Enabled,
-                owner: None,
-                script: None,
-                level: info.level,
-            };
-            let gadget = spawn_gadget(world, spawn).map_err(|_| "gadget spawn failed")?;
-            set_by_quest(world, gadget);
-            if chest_drop != 0 {
-                set_chest_drop(world, gadget, DropId(chest_drop));
-            }
-            gadget
+            spawn_quest_gadget(world, info, spot, gadget_id, chest_drop)?
         }
-        Wanted::Item(item) => {
-            let data = world.resource::<GameData>().0.clone();
-            if classify(&data, item).is_none() {
-                return Err("unknown item");
-            }
-            let origin = DropOrigin {
-                scene,
-                pos,
-                rot,
-                source: EntityId::from_raw(0),
-                born,
-                owner: ctx.uid,
-                reason: ActionReasonType::QUEST_ITEM,
-                item_limit: ItemLimitType::QUEST,
-                room: info.room_id,
-            };
-            let one = ItemCount { item, count: 1 };
-            spawn_trifle(world, &origin, one, false, None).ok_or("trifle spawn failed")?
-        }
+        Wanted::Item(item) => spawn_quest_item(world, ctx.uid, info, spot, item)?,
     };
 
     finish(world, ctx.uid, entity, info.room_id)
 }
 
-/// Official passes `room_id` in every param; only a room scene places the entity by it.
+fn spawn_quest_monster(
+    world: &mut World,
+    info: &CreateEntityInfo,
+    spot: Spot,
+    monster_id: MonsterId,
+) -> Result<Entity, &'static str> {
+    let spawn = MonsterSpawn {
+        entity: None,
+        scene: spot.scene,
+        monster_id,
+        pos: spot.pos,
+        rot: spot.rot,
+        level: info.level,
+        born: MonsterBornType::DEFAULT,
+        script: None,
+        affixes: &[],
+        is_elite: false,
+    };
+    spawn_monster(world, spawn).map_err(|_| "monster spawn failed")
+}
+
+fn spawn_quest_gadget(
+    world: &mut World,
+    info: &CreateEntityInfo,
+    spot: Spot,
+    gadget_id: GadgetId,
+    chest_drop: u32,
+) -> Result<Entity, &'static str> {
+    let spawn = GadgetSpawn {
+        entity: None,
+        scene: spot.scene,
+        gadget_id,
+        pos: spot.pos,
+        rot: spot.rot,
+        born: born_type(info),
+        state: 0,
+        interact: Interactable::Enabled,
+        owner: None,
+        script: None,
+        level: info.level,
+    };
+
+    let gadget = spawn_gadget(world, spawn).map_err(|_| "gadget spawn failed")?;
+    set_by_quest(world, gadget);
+    if chest_drop != 0 {
+        set_chest_drop(world, gadget, DropId(chest_drop));
+    }
+
+    Ok(gadget)
+}
+
+fn spawn_quest_item(
+    world: &mut World,
+    creator: Uid,
+    info: &CreateEntityInfo,
+    spot: Spot,
+    item: ItemId,
+) -> Result<Entity, &'static str> {
+    let data = world.resource::<GameData>().0.clone();
+    if classify(&data, item).is_none() {
+        return Err("unknown item");
+    }
+
+    let origin = DropOrigin {
+        scene: spot.scene,
+        pos: spot.pos,
+        rot: spot.rot,
+        source: EntityId::from_raw(0),
+        born: born_type(info),
+        owner: creator,
+        reason: ActionReasonType::QUEST_ITEM,
+        item_limit: ItemLimitType::QUEST,
+        room: info.room_id,
+    };
+
+    let one = ItemCount { item, count: 1 };
+
+    spawn_trifle(world, &origin, one, false, None).ok_or("trifle spawn failed")
+}
+
+/// Only a room scene places the entity by `room`.
 fn finish(
     world: &mut World,
     creator: Uid,
@@ -268,10 +313,11 @@ fn target_scene(
     if target == at.scene_id {
         return Ok(at.scene);
     }
+
     scene_entity(world, target).ok_or("scene not loaded")
 }
 
-/// Official `findNpcEntity` then `createNpc`; respawned rather than moved, the old kept on failure.
+/// Respawns the NPC rather than moving it, keeping the old one if the spawn fails.
 fn create_npc(
     world: &mut World,
     owner: Uid,
@@ -306,6 +352,7 @@ fn create_npc(
 fn quest_npc(world: &mut World, owner: Uid, npc: NpcId, parent: MainQuestId) -> Option<Entity> {
     let wanted = QuestNpc { owner, npc, parent };
     let mut npcs = world.query::<(Entity, &QuestNpc)>();
+
     npcs.iter(world)
         .find(|(_, quest_npc)| **quest_npc == wanted)
         .map(|(entity, _)| entity)
@@ -349,7 +396,7 @@ fn destroy_entity(
     }
 }
 
-/// Official `destroyEntityFromClient`: the named scene of one's own world, else the current one.
+/// Looks in the named scene of one's own world, else the current one.
 fn destroy(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -366,6 +413,7 @@ fn destroy(
     }
 
     despawn_entities(world, &[entity], MISS);
+
     Ok(())
 }
 
@@ -398,7 +446,7 @@ fn destroy_npc(world: &mut World, ctx: &HandlerCtx, req: QuestDestroyNpcReq) -> 
     }
 }
 
-/// `SUCC` for a parentless miss (the 7.2 client pops up -1), else official 3.4's `FAIL`.
+/// `SUCC` for a parentless miss, because the 7.2 client pops up -1 on `FAIL`.
 fn miss_retcode(parent: MainQuestId) -> Retcode {
     if parent.0 == 0 {
         return Retcode::SUCC;
@@ -406,7 +454,7 @@ fn miss_retcode(parent: MainQuestId) -> Retcode {
     Retcode::FAIL
 }
 
-/// Official `destroyEntityWhenDisconnect`, run on a held disconnect as well as on leaving.
+/// Despawns what the player created, on a held disconnect as well as on leaving.
 pub(crate) fn destroy_created(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|id| id.0) else {
         return;
@@ -488,11 +536,13 @@ mod tests {
             gadgets: vec![gadget(70710056, 0), gadget(70211111, 1000100)],
             ..QuestScript::default()
         };
+
         let parent = ParentQuestScript {
             rewind: BTreeMap::from([(quest, rewind)]),
             quest: BTreeMap::from([(quest, listing)]),
             ..ParentQuestScript::default()
         };
+
         let (scripts, _) = QuestScripts::resolve(HashMap::from([(main, parent)]), |_, _| None);
         let listed_here = |wanted| listed(&scripts, main, quest, wanted);
 
@@ -522,6 +572,7 @@ mod tests {
             npc: NpcId(1005),
             parent: MainQuestId(351),
         };
+
         let npc = world.spawn(paimon).id();
         world.spawn(open_shen_world_gadget::Npc {
             npc_id: NpcId(1005),

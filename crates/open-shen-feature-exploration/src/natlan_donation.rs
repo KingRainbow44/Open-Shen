@@ -32,7 +32,9 @@ pub struct DonationSlot {
     pub tribe: Option<TribeId>,
 }
 
-/// A city's rows listed and donations allowed, both per week (agent: one slot for both).
+/// A city's rows listed and donations allowed per week.
+///
+/// One slot sets both.
 fn per_week(consts: &ConstValues) -> usize {
     let Some(count) = consts.u32_at(REPUTATION_PARAM_V2, 0) else {
         warn!("{REPUTATION_PARAM_V2} has no slot 0, every donation row listed and none capped");
@@ -42,7 +44,9 @@ fn per_week(consts: &ConstValues) -> usize {
     count as usize
 }
 
-/// The 3.4 week, agent: a new one clears every city's slots.
+/// The record as of this week.
+///
+/// A new week clears every city's slots.
 fn refreshed(world: &mut World, player: Entity) -> NatlanDonations {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -83,6 +87,7 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
         .map(|row| row.id)
         .collect();
     pool.sort_unstable();
+
     let count = per_week(&data.item().const_values);
     let mut drawn = Vec::new();
     while drawn.len() < count && !pool.is_empty() {
@@ -90,6 +95,7 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
         let at = world.resource_mut::<WorldRng>().below(len) as usize;
         drawn.push(pool.swap_remove(at));
     }
+
     drawn.sort_unstable();
 
     let slots = drawn
@@ -108,6 +114,7 @@ pub(crate) fn on_get_info(
         city_id: req.city_id,
         ..GetCityReputationDonationInfoRsp::default()
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut rows = data.exploration().donations.iter();
     if !rows.any(|row| row.city_id == city.0) {
@@ -128,6 +135,7 @@ pub(crate) fn on_get_info(
             ..CityReputationDonationInfo::default()
         })
         .collect();
+
     world.entity_mut(ctx.player).insert(record);
 
     let rules = *world.resource::<DailyRules>();
@@ -148,6 +156,7 @@ fn donate(
     if !reputation::in_own_world(world, player) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let row = tables
@@ -160,19 +169,12 @@ fn donate(
         .get(tribe.0)
         .filter(|row| row.city_id == city.0)
         .ok_or(Retcode::FAIL)?;
-    tribal::check_open(world, player, tribe)?;
-    if !tribal::is_entrance_open(world, player, tribe, ReputationEntrance::Donation) {
-        return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
-    }
+
+    check_entrance_open(world, player, tribe)?;
 
     let mut record = refreshed(world, player);
-    let donated = record
-        .slots
-        .iter()
-        .filter(|slot| slot.tribe.is_some() && city_of(&data, slot.donation_id) == Some(city));
-    if donated.count() >= per_week(&data.item().const_values) {
-        return Err(Retcode::CITY_REPUTATION_DONATION_LIMIT);
-    }
+    check_week_limit(&record, &data, city)?;
+
     let slot = record
         .slots
         .iter_mut()
@@ -181,6 +183,7 @@ fn donate(
     if slot.tribe.is_some() {
         return Err(Retcode::CITY_REPUTATION_DONATION_FINISHED);
     }
+
     let cost = Cost(row.cost_item_list.clone());
     let token =
         item::check_cost(world, player, &cost, DONATION_REASON).map_err(|code| Retcode(code.0))?;
@@ -192,6 +195,31 @@ fn donate(
     let reward_id = tribe_row.donation_reward_id;
     if reward_id.0 != 0 {
         reward::grant(world, player, reward_id, ActionReason::new(DONATION_REASON));
+    }
+
+    Ok(())
+}
+
+fn check_entrance_open(world: &World, player: Entity, tribe: TribeId) -> Result<(), Retcode> {
+    tribal::check_open(world, player, tribe)?;
+    if !tribal::is_entrance_open(world, player, tribe, ReputationEntrance::Donation) {
+        return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
+    }
+
+    Ok(())
+}
+
+fn check_week_limit(
+    record: &NatlanDonations,
+    data: &ResourcePack,
+    city: CityId,
+) -> Result<(), Retcode> {
+    let donated = record
+        .slots
+        .iter()
+        .filter(|slot| slot.tribe.is_some() && city_of(data, slot.donation_id) == Some(city));
+    if donated.count() >= per_week(&data.item().const_values) {
+        return Err(Retcode::CITY_REPUTATION_DONATION_LIMIT);
     }
 
     Ok(())

@@ -84,13 +84,15 @@ pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(clear_dynamic_saves);
 }
 
-/// Queued behind the registrations a login's quest rollbacks pushed, which official runs inline.
+/// Queued behind the registrations a login's quest rollbacks pushed.
 #[derive(Debug)]
 pub(super) struct ClearDynamicSaves;
 
 impl Intent for ClearDynamicSaves {}
 
-/// Official `afterPlayerLogin`, which a relogin skips; the seam's hook runs after player-quest's.
+/// Queues the cleanup of unregistered dynamic saves after a fresh login.
+///
+/// A relogin skips it. Runs after player-quest's login hook.
 fn queue_dynamic_save_cleanup(world: &mut World, player: Entity) {
     let relogin = world
         .get::<LoginInfo>(player)
@@ -98,6 +100,7 @@ fn queue_dynamic_save_cleanup(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     if relogin || !own_world(world, uid) {
         return;
     }
@@ -109,12 +112,15 @@ fn clear_dynamic_saves(world: &mut World, _: ClearDynamicSaves) {
     clear_unregistered_dynamic_saves(world);
 }
 
-/// Official `execRefreshDynamicGroupsAndSetInitSuite` and the `_ONLY` exec, own world only.
+/// Registers a dynamic group and refreshes its next suite, in the player's own world only.
+///
+/// With `InitSuite::Keep` it only registers.
 fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let registered = register_dynamic_group(
         world,
         intent.uid,
@@ -126,6 +132,7 @@ fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
         warn!("{intent:?} refused: {error}");
         return;
     }
+
     if intent.suite == InitSuite::Keep {
         return;
     }
@@ -136,11 +143,13 @@ fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
         debug!("{intent:?}: no group to refresh");
         return;
     };
+
     let request = RefreshRequest {
         suite: SuiteRef::Next,
         exclude_current: false,
         chest_records: ChestRecords::Clear,
     };
+
     if let Err(error) = refresh(world, group, request) {
         warn!("{intent:?}: refresh refused: {error}");
     }
@@ -151,6 +160,7 @@ fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let unload = match intent.unload {
         GroupUnload::Now => Unload::Now,
         GroupUnload::WhenOutOfRange => Unload::WhenOutOfRange,
@@ -161,16 +171,18 @@ fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
     }
 }
 
-/// Official `execRefreshWorldQuestFlowGroupSuite` and its builtin twin, own world only.
+/// Refreshes a world quest flow group's suite, in the player's own world only.
 fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuite) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let group = scene_entity(world, intent.scene_id).and_then(|scene| match intent.load {
         FlowGroupLoad::IfMissing => find_or_load_group(world, scene, intent.group_id),
         FlowGroupLoad::ActiveOnly => find_active_group(world, scene, intent.group_id),
     });
+
     let Some(group) = group else {
         debug!("{intent:?} names no group, ignored");
         return;
@@ -182,12 +194,13 @@ fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuit
     }
 }
 
-/// Official `execCreatePatternGroup` on the main world scene, which only the owner's world holds.
+/// Creates a pattern group in the main world scene, which only the owner's world holds.
 fn create_pattern(world: &mut World, intent: CreatePatternGroup) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some(scene) = scene_entity(world, intent.scene_id) else {
         debug!("{intent:?} with its scene not loaded, ignored");
         return;
@@ -209,16 +222,18 @@ fn create_pattern(world: &mut World, intent: CreatePatternGroup) {
     }
 }
 
-/// Official `execRemovePatternGroup`: the parent quest's group of that pattern, if it has one.
+/// Removes the parent quest's group of that pattern, if it has one.
 fn remove_pattern(world: &mut World, intent: RemovePatternGroup) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some(scene) = scene_entity(world, intent.scene_id) else {
         debug!("{intent:?} with its scene not loaded, ignored");
         return;
     };
+
     let parent_quest = intent.parent_quest.0;
     let Some(group) = find_pattern_group(world, scene, intent.pattern_id, parent_quest) else {
         debug!("{intent:?}: the parent quest has no such pattern group");
@@ -233,6 +248,7 @@ fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let registered = register_daily_task_groups(
         world,
         intent.uid,
@@ -256,12 +272,12 @@ fn unregister_daily_groups(world: &mut World, intent: UnregisterDailyTaskGroups)
     unregister_daily_task_groups(world, intent.uid, intent.scene_id, &intent.groups);
 }
 
-/// Official `getPersonalScene`: a player's scenes, tags and clock live in their own world only.
+/// A player's scenes, tags and clock live in their own world only.
 pub(super) fn own_world(world: &World, uid: Uid) -> bool {
     world.resource::<WorldState>().owner == uid
 }
 
-/// Official `execRefreshGroupSuite`: a dungeon the player is in, else their own world or room.
+/// A dungeon the player is in, else their own world or room.
 fn group_scene_allowed(
     kind: SceneType,
     own: bool,
@@ -275,7 +291,7 @@ fn group_scene_allowed(
     }
 }
 
-/// The `EVENT_QUEST_*` type and its `param2`, which official sets only for a finished quest.
+/// The `EVENT_QUEST_*` type and its `param2`, which is 1 only for a finished quest.
 fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
     match event {
         QuestLuaEvent::Started => (EventType::QuestStart, 0),
@@ -284,7 +300,7 @@ fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
     }
 }
 
-/// Official `Scene::findGroup` once the scene check passes: a missing group is loaded now.
+/// The group in a scene the player may reach, loaded now if it is missing.
 fn group_of(world: &mut World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
     let data = &world.resource::<GameData>().0;
     let kind = data.scene().scenes.get(scene_id)?.scene_type;
@@ -297,6 +313,7 @@ fn group_of(world: &mut World, uid: Uid, scene_id: SceneId, group_id: GroupId) -
     }
 
     let scene = scene_entity(world, scene_id)?;
+
     find_or_load_group(world, scene, group_id)
 }
 
@@ -316,10 +333,12 @@ fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {
         debug!("{intent:?} names no group the player reaches, ignored");
         return;
     };
+
     let suite = match intent.suite {
         0 => SuiteRef::Next,
         suite => SuiteRef::Index(suite),
     };
+
     let request = RefreshRequest {
         suite,
         exclude_current: false,
@@ -331,7 +350,7 @@ fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {
     }
 }
 
-/// Official `execRefreshGroupMonster`: the player's current scene, whoever owns it.
+/// Refreshes the group's monsters in the player's current scene, whoever owns it.
 fn refresh_group_monster(world: &mut World, intent: RefreshGroupMonster) {
     let scene = world
         .resource::<PlayerIndex>()
@@ -342,6 +361,7 @@ fn refresh_group_monster(world: &mut World, intent: RefreshGroupMonster) {
         debug!("{intent:?} with the player in no scene, ignored");
         return;
     };
+
     let Some(group) = find_or_load_group(world, scene, intent.group_id) else {
         warn!("{intent:?} names no group of the player's scene, ignored");
         return;
@@ -357,6 +377,7 @@ fn notify_group_lua(world: &mut World, intent: NotifyGroupLua) {
         debug!("{intent:?} names no group the player reaches, ignored");
         return;
     };
+
     let (event_type, param2) = lua_event(intent.event);
     let event = ScriptEvent {
         event_type: i64::from(event_type.code()),
@@ -370,21 +391,24 @@ fn notify_group_lua(world: &mut World, intent: NotifyGroupLua) {
     notify_lua(world, GroupTarget::Group(group), event);
 }
 
-/// Official talk exec: `setGadgetTalkState`, then a non-zero state's `Group::handleEvent`.
+/// Sets the gadget's talk state, then raises `GadgettalkDone` for a non-zero state.
 fn set_gadget_talk_state(world: &mut World, intent: SetGadgetTalkState) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let Some(scene) = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)
     else {
         return;
     };
+
     let Some(gadget) = entity_by_id(world, scene, intent.entity_id) else {
         debug!("{intent:?}: the gadget left the scene, ignored");
         return;
     };
+
     if let Err(error) = set_talk_state(world, gadget, intent.state) {
         warn!("{intent:?} refused: {error}");
         return;
@@ -393,10 +417,21 @@ fn set_gadget_talk_state(world: &mut World, intent: SetGadgetTalkState) {
     let Some(&from) = world.get::<FromGroup>(gadget) else {
         return;
     };
+
     if intent.state == 0 {
         return;
     }
-    // Official puts the avatar id here, not the avatar's entity id.
+
+    raise_talk_done(world, player, &intent, from);
+}
+
+fn raise_talk_done(
+    world: &mut World,
+    player: Entity,
+    intent: &SetGadgetTalkState,
+    from: FromGroup,
+) {
+    // The target is the avatar id, not the avatar's entity id.
     let avatar_id = current_avatar(world, player)
         .and_then(|avatar| world.get::<Avatar>(avatar))
         .map(|avatar| EntityId::from_raw(avatar.avatar_id.0));
@@ -421,10 +456,12 @@ fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let op = match intent.op {
         TagOp::Add => tags::TagOp::Add,
         TagOp::Del => tags::TagOp::Remove,
     };
+
     let op = SceneTagOp { tag: SceneTagId(intent.tag), op };
 
     if let Err(error) = tags::set_scene_tag(world, intent.scene_id, op) {
@@ -432,12 +469,13 @@ fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
     }
 }
 
-/// Official `execAction` finds the scene in the player's own world; one not loaded is skipped.
+/// Reloads the terrain of a scene in the player's own world, skipping one not loaded.
 fn reload_scene_terrain(world: &mut World, intent: ReloadTerrain) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some(scene) = scene_entity(world, intent.scene_id) else {
         debug!("{intent:?} with its scene not loaded, ignored");
         return;
@@ -451,6 +489,7 @@ fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.scene().level_tags.get(intent.level_tag) else {
         warn!("{intent:?} names no level tag row, ignored");
@@ -463,17 +502,19 @@ fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
     }
 }
 
-/// Official `getPersonalScene` of the row's scene, which only a world or room scene has.
+/// Changes a weather area of a world or room scene in the player's own world.
 fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let data = world.resource::<GameData>().0.scene();
     let Some(row) = data.weathers.get(intent.area_id) else {
         warn!("{intent:?} names no weather row, ignored");
         return;
     };
+
     let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
     if !matches!(kind, Some(SceneType::World | SceneType::Room)) {
         warn!(
@@ -489,11 +530,12 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     }
 }
 
-/// Assumed: an area of the dungeon scene the player is in, as `SetWeatherAreaState` reaches one.
+/// Assumed to reach only an area of the dungeon scene the player is in.
 fn set_dungeon_weather_area(world: &mut World, intent: SetDungeonWeatherArea) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let here = world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id);
@@ -502,6 +544,7 @@ fn set_dungeon_weather_area(world: &mut World, intent: SetDungeonWeatherArea) {
         warn!("{intent:?} names no weather row, ignored");
         return;
     };
+
     let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
     if kind != Some(SceneType::Dungeon) || here != Some(row.scene_id) {
         warn!(
@@ -530,12 +573,13 @@ fn change_weather_area(
     }
 }
 
-/// Official `findScene` reaches only the player's own scenes; no meter is carried over.
+/// Changes a climate area in the player's own world, with no meter carried over.
 fn set_climate_area(world: &mut World, intent: SetClimateArea) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let SetClimateArea { scene_id, area_id, climate_type, .. } = intent;
 
     if let Err(error) = modify_climate_area(world, scene_id, area_id, climate_type, 0.0) {
@@ -548,6 +592,7 @@ fn lock_weather_by_quest(world: &mut World, intent: LockWeather) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let lock = match intent.lock {
         QuestLock::Free => WeatherLock::Free,
         QuestLock::Locked => WeatherLock::Locked,
@@ -561,6 +606,7 @@ fn lock_game_time_by_quest(world: &mut World, intent: LockGameTime) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let lock = match intent.lock {
         QuestLock::Free => TimeLock::Running,
         QuestLock::Locked => TimeLock::Locked,
@@ -569,7 +615,7 @@ fn lock_game_time_by_quest(world: &mut World, intent: LockGameTime) {
     lock_game_time(world, lock);
 }
 
-/// Official refuses a player standing in another player's world.
+/// Refused for a player standing in another player's world.
 fn set_game_time(world: &mut World, intent: SetGameTime) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
@@ -579,15 +625,19 @@ fn set_game_time(world: &mut World, intent: SetGameTime) {
     force_set_game_time(world, intent.minute_of_day, 0);
 }
 
-/// Official `changeCurEnergy(getMaxEnergy)` on the current avatar; none on the field, no change.
+/// Fills the current avatar's energy.
+///
+/// With none on the field nothing changes.
 fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let Some(avatar) = current_avatar(world, player) else {
         debug!("{intent:?} with no current avatar, ignored");
         return;
     };
+
     fill_energy(world, avatar);
 }
 
@@ -605,11 +655,12 @@ fn fill_energy(world: &mut World, avatar: Entity) {
     );
 }
 
-/// Official `OPTIONAL_REVIVAL_TEAM` over the player's field avatars in this world.
+/// Revives the dead field avatars, then refills what the quest asks for.
 fn revive_team(world: &mut World, intent: ReviveTeam) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let revive_ratio = world.resource::<ReviveRules>().hurt_revive_hp_percent / 100.0;
     let (hp, energy) = match intent.refill {
         TeamRefill::Nothing => (false, false),
@@ -628,22 +679,25 @@ fn revive_team(world: &mut World, intent: ReviveTeam) {
                 warn!("{intent:?}: {avatar} not revived: {error}");
             }
         }
-        // Official `setCurHpFull` sends no HP change reason, unlike a heal.
+
+        // Sends no HP change reason, unlike a heal.
         if hp {
             set_hp_ratio(world, avatar, 1.0);
         }
+
         if energy {
             fill_energy(world, avatar);
         }
     }
 }
 
-/// Official talk `jumpToScene`, whose `findScene` only looks in the player's own world.
+/// Transfers to a point of a scene in the player's own world.
 fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
@@ -653,12 +707,13 @@ fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
         ScenePoint::Named(name) => TransferDest::DummyPoint { scene_id, name: name.clone() },
         ScenePoint::Placed { pos, rot } => TransferDest::Pos { scene_id, pos: *pos, rot: *rot },
     };
+
     if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::TalkExec) {
         warn!("{intent:?} refused: {retcode:?}");
     }
 }
 
-/// Official `changeSkillDepotId` zeroes the old element's energy before the swap.
+/// Zeroes the old element's energy before the swap.
 fn change_avatar_element(world: &mut World, intent: ChangeAvatarElement) {
     zero_energy(world, intent.plan.avatar());
     change_element(world, intent.plan);
@@ -669,6 +724,7 @@ fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
+
     let member = world.get::<ActiveTeam>(player).and_then(|team| {
         team.avatars.iter().copied().find(|avatar| {
             world
@@ -676,6 +732,7 @@ fn change_current_avatar(world: &mut World, intent: ChangeCurrentAvatar) {
                 .is_some_and(|row| row.avatar_id == intent.avatar_id)
         })
     });
+
     let Some(guid) = member.and_then(|avatar| world.get::<ObjectGuid>(avatar)) else {
         debug!("{intent:?} names no avatar of the team, ignored");
         return;
@@ -736,6 +793,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         let sandbox = SandboxSpec {
             constants: open_shen_world_group::consts::SANDBOX_TABLES.to_vec(),
         };
+
         let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
         let spec = |grid_width_m, range_m| VisionSpec { grid_width_m, range_m };
         let vision = VisionTable::from_rows(&[
@@ -761,6 +819,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             data: Arc::new(fixture_pack()),
             now: UnixMillis(0),
         };
+
         let mut world = registry
             .new_world(&init, &|world| {
                 world.insert_resource(scripts.clone());
@@ -770,6 +829,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
         let saved = BTreeMap::from([(DAILY_GROUP, SaveEnvelope::default())]);
         insert_loaded_blocks(&mut world, vec![(BLOCK, saved)]);
+
         world
     }
 
@@ -785,6 +845,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             groups: groups.clone(),
             revise_level: 1,
         };
+
         register_daily_groups(&mut world, register);
         let unregister = UnregisterDailyTaskGroups {
             uid: GUEST,
@@ -792,6 +853,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             scene_id: MAIN_SCENE,
             groups,
         };
+
         unregister_daily_groups(&mut world, unregister);
 
         let held = world

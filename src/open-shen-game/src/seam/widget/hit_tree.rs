@@ -1,4 +1,4 @@
-//! Official `PlayerSceneComp::widgetQuickHitTree`: the quick hit tree's wood, straight to the bag.
+//! The quick hit tree: its wood goes straight to the bag.
 
 use std::collections::BTreeMap;
 
@@ -34,7 +34,9 @@ pub(super) fn on_quick_hit_tree(
     }
 }
 
-/// Every refusal before the trees is `FAIL`; the flag clears once the avatar is found.
+/// Every refusal before the trees is `FAIL`.
+///
+/// The flag clears once the avatar is found.
 fn quick_hit_tree(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -45,9 +47,11 @@ fn quick_hit_tree(
     if presence.is_none_or(|presence| presence.kind != SceneKind::BigWorld) {
         return Err(Retcode::FAIL);
     }
+
     if req.hit_tree_info_list.len() > reach.limit as usize {
         return Err(Retcode::FAIL);
     }
+
     let avatar = avatar_pos(world, ctx.player).ok_or(Retcode::FAIL)?;
     disarm(world, ctx.player);
 
@@ -59,7 +63,9 @@ fn quick_hit_tree(
     grant_wood(world, ctx.player, ctx.uid, by_type)
 }
 
-/// Official `getWidgetQuickHitTreeOutput`: a type whose wood the bag can't take keeps its trees.
+/// Grants each tree type's wood.
+///
+/// A type whose wood the bag can't take keeps its trees.
 fn grant_wood(
     world: &mut World,
     player: Entity,
@@ -77,16 +83,19 @@ fn grant_wood(
             debug!("tree type {tree_type} has no drop row");
             continue;
         };
+
         let mut trees = world.get::<HitTrees>(player).cloned().unwrap_or_default();
         let owed = scene_progress::quick_hit(&mut trees, &limits, tree_type, &spots, now);
         if owed == 0 {
             continue;
         }
+
         let room =
             check_drop_loose(world, player, row.drop_id, REASON).map_err(|code| Retcode(code.0));
         if room == Err(Retcode::ITEM_EXCEED_LIMIT) {
             result = room;
         }
+
         if room.is_err() {
             continue;
         }
@@ -114,7 +123,9 @@ fn grant_wood(
     result
 }
 
-/// Official `grantDropItems` with the owed drops as its times; a failed roll gives nothing.
+/// Rolls the drop once per owed time.
+///
+/// A failed roll gives nothing.
 fn roll(
     world: &mut World,
     player: Entity,
@@ -124,6 +135,7 @@ fn roll(
 ) -> Vec<ItemCount> {
     let level = player_level(world, uid);
     let rolled = roll_drop(world, player, drop_id, times, level, REASON.item_limit);
+
     rolled.unwrap_or_else(|error| {
         warn!("the quick hit tree drops nothing: {error}");
         Vec::new()

@@ -506,7 +506,9 @@ fn death_zones_from_bin(bin: DeathZoneCompBin) -> DeathZones {
     DeathZones(zones.map(|zone| (zone.id, zone.is_open)).collect())
 }
 
-/// Official `toBin`'s var map and last play; the held plays and a guest's map stay runtime only.
+/// The var map and last play.
+///
+/// The held plays and a guest's map stay runtime only.
 pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
     tag: "feature-exploration/regional-play",
     scope: PersistScope::Player,
@@ -543,7 +545,7 @@ fn regional_plays_to_bin(plays: &RegionalPlays) -> RegionalPlayCompBin {
     }
 }
 
-/// Official `fromBin`: an unknown var id is kept, a duplicated one fails the part.
+/// An unknown var id is kept, a duplicated one fails the part.
 fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, PartError> {
     let mut plays = RegionalPlays::default();
     let mut seen = BTreeSet::new();
@@ -557,6 +559,7 @@ fn regional_plays_from_bin(bin: RegionalPlayCompBin) -> Result<RegionalPlays, Pa
             None => plays.unknown_vars.insert(id, saved.value),
         };
     }
+
     plays.last_play = Some(bin.last_play_name).filter(|name| !name.is_empty());
 
     Ok(plays)
@@ -1154,6 +1157,7 @@ mod tests {
     fn decode<M: Message + Default>(bin: impl Message) -> M {
         let mut bytes = Vec::new();
         bin.encode(&mut bytes);
+
         M::decode(&bytes[..]).unwrap()
     }
 

@@ -1,4 +1,4 @@
-//! Fall damage, as official `Avatar::setMotionState` on every `LAND_SPEED` entry.
+//! Fall damage on every `LAND_SPEED` entry.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
@@ -15,7 +15,9 @@ use crate::props::FightProps;
 
 const FALL_HURT: &str = "CONST_VALUE_FALL_HURT";
 
-/// `CONST_VALUE_FALL_HURT`: `[-24, 0.1, -1, 0.151]` in 7.2; speeds are the landing's `speed.y`.
+/// `CONST_VALUE_FALL_HURT`: `[-24, 0.1, -1, 0.151]` in 7.2.
+///
+/// Speeds are the landing's `speed.y`.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FallHurt {
     pub min_speed: f32,
@@ -46,66 +48,85 @@ impl FallHurt {
         })
     }
 
-    /// Max HP lost per point of max HP; None for a landing slower than `min_speed`.
+    /// Max HP lost per point of max HP.
+    ///
+    /// None for a landing slower than `min_speed`.
     pub fn hurt_rate(&self, speed_y: f32) -> Option<f32> {
         if self.min_speed <= speed_y || self.add_speed.abs() <= f32::EPSILON {
             return None;
         }
         let over = speed_y - self.min_speed;
+
         Some(over * self.add_hurt_rate / self.add_speed + self.min_hurt_rate)
     }
 }
 
-/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps; 0 when absent.
+/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps, 0 when absent.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FallingDamageRatio(pub f32);
 
-/// `ENTITY_MOVE` handler; official has no repeat check here, so every `LAND_SPEED` entry hurts.
+/// `ENTITY_MOVE` handler.
+///
+/// Every `LAND_SPEED` entry hurts, with no repeat check.
 pub(crate) fn on_entity_move(
     world: &mut World,
     ctx: &InvokeCtx,
     entry: &mut CombatInvokeEntry,
 ) -> InvokeVerdict {
-    let keep = InvokeVerdict::Forward { about: None };
-    let CombatData::EntityMove(info) = &entry.combat_data else {
-        return keep;
-    };
-    let Some(motion) = info.motion_info.as_ref() else {
-        return keep;
-    };
-    if motion.state != MotionState::LAND_SPEED {
-        return keep;
+    if let Some((avatar, speed_y)) = landed_own_avatar(world, ctx, entry) {
+        hurt_by_landing(world, ctx.player, avatar, speed_y);
     }
-    let Some(avatar) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
-        return keep;
+
+    InvokeVerdict::Forward { about: None }
+}
+
+/// The player's own unguarded avatar that landed, with its vertical landing speed.
+fn landed_own_avatar(
+    world: &World,
+    ctx: &InvokeCtx,
+    entry: &CombatInvokeEntry,
+) -> Option<(Entity, f32)> {
+    let CombatData::EntityMove(info) = &entry.combat_data else {
+        return None;
     };
+
+    let motion = info.motion_info.as_ref()?;
+    if motion.state != MotionState::LAND_SPEED {
+        return None;
+    }
+
+    let avatar = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id))?;
     let owned = world.get::<Avatar>(avatar).is_some()
         && owner_of(world, avatar).is_some_and(|(player, _)| player == ctx.player);
     let guarded = world
         .get::<HpGuards>(avatar)
         .is_some_and(HpGuards::blocks_damage);
     if !owned || guarded {
-        return keep;
+        return None;
     }
 
     let speed_y = motion.speed.as_ref().map_or(0.0, |speed| speed.y);
-    let rate = world.resource::<FallHurt>().hurt_rate(speed_y);
+
+    Some((avatar, speed_y))
+}
+
+fn hurt_by_landing(world: &mut World, player: Entity, avatar: Entity, speed_y: f32) {
+    let Some(rate) = world.resource::<FallHurt>().hurt_rate(speed_y) else {
+        return;
+    };
+
     let max_hp = world
         .get::<FightProps>(avatar)
         .map_or(0.0, FightProps::max_hp);
     let ratio = world
         .get::<FallingDamageRatio>(avatar)
         .map_or(0.0, |ratio| ratio.0);
-    if let Some(rate) = rate {
-        let hurt = (1.0 + ratio).max(0.0) * (rate * max_hp);
-        change_hp(world, avatar, HpChange::new(-hurt, HpReason::SubFall));
-        if hurt > f32::EPSILON {
-            let player = ctx.player;
-            emit(world, AvatarFellHurt { player, avatar });
-        }
-    }
+    let hurt = (1.0 + ratio).max(0.0) * (rate * max_hp);
 
-    keep
+    change_hp(world, avatar, HpChange::new(-hurt, HpReason::SubFall));
+    if hurt > f32::EPSILON {
+        emit(world, AvatarFellHurt { player, avatar });
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +178,7 @@ mod tests {
         let mut scene = Scene::new();
         scene.world.insert_resource(SEVEN_TWO);
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+
         (scene, avatar)
     }
 

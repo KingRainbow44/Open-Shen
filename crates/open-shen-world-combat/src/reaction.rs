@@ -1,4 +1,4 @@
-//! Official `tryTriggerElementReactionByHurt`: reactions in server hits, for the watchers.
+//! Element reactions in server hits, reported for the watchers.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityCategory, EntityId, Uid};
@@ -10,19 +10,19 @@ use crate::hit::AcceptedHit;
 use crate::hp::HpOutcome;
 use crate::kill::original_player;
 
-/// Official `last_shock_modifier_ori_src_entity_id_`; world-ability writes it.
+/// The entity that applied the last shock modifier, written by world-ability.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShockSource(pub EntityId);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReactionSite {
-    /// A hit on a monster; the seam still drops one on an animal.
+    /// A hit on a monster, though the seam still drops one on an animal.
     Hit,
     /// A freeze modifier, on any creature.
     Modifier,
 }
 
-/// Official `PlayerWatcherComp::triggerElementReaction`, for the player `uid`.
+/// A reaction counted for the player `uid`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchedReaction {
     pub uid: Uid,
@@ -35,7 +35,7 @@ pub struct WatchedReaction {
 
 impl Event for WatchedReaction {}
 
-/// Official `tag_reaction_map`, not the data dictionary 7.2 grows.
+/// The fixed attack tag table, not the data dictionary 7.2 grows.
 pub fn reaction_by_attack_tag(tag: &str) -> Option<ReactionType> {
     let reaction = match tag {
         "ExplodeDamage" => ReactionType::EXPLODE,
@@ -73,7 +73,9 @@ pub(crate) struct HitReaction {
     reaction: ReactionType,
 }
 
-/// Official `tryTriggerElementReactionByHurt`'s lookups, cheapest first.
+/// The reaction a hit triggers, checked cheapest first.
+///
+/// None when it triggers none.
 pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     let attacker = hit.attacker?;
     let amplified = matches!(
@@ -107,7 +109,9 @@ pub(crate) fn resolve(world: &World, hit: &AcceptedHit) -> Option<HitReaction> {
     Some(HitReaction { uid, target, reaction })
 }
 
-/// A hit of no damage reports a drop of 0; a damaging one only the HP change it made.
+/// A hit of no damage reports a drop of 0.
+///
+/// A damaging one reports only the HP change it made.
 pub(crate) fn report(
     world: &mut World,
     found: HitReaction,
@@ -183,6 +187,7 @@ pub(crate) mod tests {
             let mut scene = Scene::new();
             let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
             let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+
             Self { scene, avatar, monster }
         }
 
@@ -219,6 +224,7 @@ pub(crate) mod tests {
         fn amplified(&self, defender: Entity, tag: &str, amplify: ReactionType) -> AcceptedHit {
             let mut hit = self.hit(defender, tag, None, 10.0);
             hit.source.amplify_reaction = amplify;
+
             hit
         }
 
@@ -229,12 +235,13 @@ pub(crate) mod tests {
         fn watched(&mut self, hit: AcceptedHit) -> Vec<WatchedReaction> {
             self.scene.world.resource_mut::<PendingHits>().0.push(hit);
             apply_pending_hits(&mut self.scene.world);
+
             self.scene.events::<WatchedReaction>()
         }
     }
 
     #[test]
-    fn the_tag_map_is_official_s_and_nothing_more() {
+    fn the_tag_map_holds_only_the_listed_tags() {
         let cases = [
             ("ExplodeDamage", Some(ReactionType::EXPLODE)),
             ("SuperconductorDamage", Some(ReactionType::SUPERCONDUCTOR)),
@@ -272,6 +279,7 @@ pub(crate) mod tests {
             target: fight.monster,
             reaction: ReactionType::EXPLODE,
         };
+
         assert_eq!(found, Some(expected));
     }
 
@@ -324,6 +332,7 @@ pub(crate) mod tests {
                 target: fight.monster,
                 reaction: amplify,
             };
+
             assert_eq!(fight.found(&untagged), Some(expected), "{amplify:?}");
             assert_eq!(fight.found(&tagged), Some(expected), "{amplify:?}");
         }
@@ -376,6 +385,7 @@ pub(crate) mod tests {
             is_die: true,
             site: ReactionSite::Hit,
         };
+
         assert_eq!(watched, [expected]);
     }
 

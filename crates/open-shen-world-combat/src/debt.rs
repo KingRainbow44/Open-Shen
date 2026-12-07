@@ -1,4 +1,4 @@
-//! HP debts on avatars, after Starlight (kitkat-multiverse) on 7.0; the 3.4 server has none.
+//! HP debts on avatars, a 7.0 mechanic.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,8 +13,8 @@ use open_shen_world_scene::ids::InScene;
 use crate::guard::HpGuards;
 use crate::hp::write_hp;
 use crate::life::is_alive;
-use crate::props::FightProps;
 use crate::props::notify::{PropDiff, send_diff};
+use crate::props::{FightProps, Layer};
 
 /// The default cap, in max HP.
 const DEFAULT_CAP_RATIO: f32 = 2.0;
@@ -43,10 +43,13 @@ pub struct DebtHeal {
 pub fn split_heal(amount: f32, debt: f32, cur_hp: f32, max_hp: f32) -> (f32, f32) {
     let repaid = amount.min(debt).max(0.0);
     let healed = (max_hp - cur_hp).min(amount - repaid).max(0.0);
+
     (repaid, healed)
 }
 
-/// `AddHPDebts` with `+value`, `ReduceHPDebts` with `-value`; None for anything but an avatar.
+/// `AddHPDebts` with `+value`, `ReduceHPDebts` with `-value`.
+///
+/// None for anything but an avatar.
 pub fn change_hp_debts(
     world: &mut World,
     avatar: Entity,
@@ -56,27 +59,21 @@ pub fn change_hp_debts(
     if world.get::<Avatar>(avatar).is_none() || !delta.is_finite() {
         return None;
     }
+
     let props = world.get::<FightProps>(avatar)?;
     let before = debt_of(props);
     let cap = cap(props.max_hp(), world.get::<HpDebtLimit>(avatar), tag);
 
-    // A zero cap, from a zero max HP, caps nothing, as Starlight does.
+    // A zero cap, from a zero max HP, caps nothing.
     let mut after = (before + delta).max(0.0);
     if cap > 0.0 {
         after = after.min(cap);
     }
+
     write_debt(world, avatar, after);
 
     let change = after - before;
-    let reason = if change == 0.0 {
-        ChangeHpDebts::NONE
-    } else if after == 0.0 {
-        ChangeHpDebts::PAY_FINISH
-    } else if change > 0.0 {
-        ChangeHpDebts::ADD_ABILITY
-    } else {
-        ChangeHpDebts::REDUCE_ABILITY
-    };
+    let reason = debt_reason(change, after);
     if reason != ChangeHpDebts::NONE {
         send_debt_reason(world, avatar, change, reason);
     }
@@ -84,80 +81,109 @@ pub fn change_hp_debts(
     Some(HpDebtChange { before, after, reason })
 }
 
+fn debt_reason(change: f32, after: f32) -> ChangeHpDebts {
+    if change == 0.0 {
+        ChangeHpDebts::NONE
+    } else if after == 0.0 {
+        ChangeHpDebts::PAY_FINISH
+    } else if change > 0.0 {
+        ChangeHpDebts::ADD_ABILITY
+    } else {
+        ChangeHpDebts::REDUCE_ABILITY
+    }
+}
+
 /// `LimitHpDebtsByTagMixin` added: debts under `tags` stop at `max_hp * ratio` over today's debt.
 pub fn set_hp_debt_limit(world: &mut World, avatar: Entity, ratio: f32, tags: Vec<String>) {
     if world.get::<Avatar>(avatar).is_none() {
         return;
     }
+
     let Some(props) = world.get::<FightProps>(avatar) else {
         return;
     };
+
     let limit = HpDebtLimit {
         cap: props.max_hp() * ratio + debt_of(props),
         tags: tags.into_iter().collect(),
     };
+
     world.entity_mut(avatar).insert(limit);
 }
 
-/// The limiting modifier went; the default cap is back.
+/// The limiting modifier went, so the default cap is back.
 pub fn clear_hp_debt_limit(world: &mut World, avatar: Entity) {
     if let Ok(mut entity) = world.get_entity_mut(avatar) {
         entity.remove::<HpDebtLimit>();
     }
 }
 
-/// `HealHP` on an avatar, debt first; the caller sends the `BEING_HEALED_NTF` entry.
+/// `HealHP` on an avatar, debt first.
+///
+/// The caller sends the `BEING_HEALED_NTF` entry.
 pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) -> DebtHeal {
     let none = DebtHeal::default();
     if world.get::<Avatar>(avatar).is_none() || !is_alive(world, avatar) || !amount.is_finite() {
         return none;
     }
+
     if world
         .get::<HpGuards>(avatar)
         .is_some_and(|guards| guards.lock_heal.is_set())
     {
         return none;
     }
+
     let Some(props) = world.get::<FightProps>(avatar) else {
         return none;
     };
+
     let (debt, cur_hp, max_hp) = (debt_of(props), props.cur_hp(), props.max_hp());
     let (repaid, healed) = split_heal(amount.max(0.0), debt, cur_hp, max_hp);
-
     if repaid > 0.0 {
-        let left = debt - repaid;
-        write_debt(world, avatar, left);
-        write_paid(world, avatar, repaid);
-        let reason = if left > 0.0 {
-            ChangeHpDebts::REDUCE_ABILITY
-        } else {
-            ChangeHpDebts::PAY_FINISH
-        };
-        send_debt_reason(world, avatar, -repaid, reason);
-        write_paid(world, avatar, 0.0);
+        pay_debt(world, avatar, debt, repaid);
     }
+
     if healed > 0.0 {
-        write_hp(world, avatar, cur_hp + healed, None, None, false);
-        let reason = if mute {
-            PropChangeReason::NONE
-        } else {
-            PropChangeReason::ABILITY
-        };
-        let notify = EntityFightPropChangeReasonNotify {
-            prop_type: FightProp::CurHp.code(),
-            prop_delta: healed,
-            reason,
-            change_hp_reason: ChangeHpReason::ADD_ABILITY,
-            ..EntityFightPropChangeReasonNotify::default()
-        };
-        send_to_viewers(world, avatar, notify);
+        raise_hp(world, avatar, cur_hp, healed, mute);
     }
 
     DebtHeal { repaid, healed }
 }
 
+fn pay_debt(world: &mut World, avatar: Entity, debt: f32, repaid: f32) {
+    let left = debt - repaid;
+    write_debt(world, avatar, left);
+    write_paid(world, avatar, repaid);
+
+    let reason = if left > 0.0 {
+        ChangeHpDebts::REDUCE_ABILITY
+    } else {
+        ChangeHpDebts::PAY_FINISH
+    };
+    send_debt_reason(world, avatar, -repaid, reason);
+    write_paid(world, avatar, 0.0);
+}
+
+fn raise_hp(world: &mut World, avatar: Entity, cur_hp: f32, healed: f32, mute: bool) {
+    write_hp(world, avatar, cur_hp + healed, None, None, false);
+    let reason = if mute {
+        PropChangeReason::NONE
+    } else {
+        PropChangeReason::ABILITY
+    };
+    let notify = EntityFightPropChangeReasonNotify {
+        prop_type: FightProp::CurHp.code(),
+        prop_delta: healed,
+        reason,
+        change_hp_reason: ChangeHpReason::ADD_ABILITY,
+        ..EntityFightPropChangeReasonNotify::default()
+    };
+    send_to_viewers(world, avatar, notify);
+}
+
 fn debt_of(props: &FightProps) -> f32 {
-    props.get(FightProp::CurHpDebts, crate::props::Layer::Base)
+    props.get(FightProp::CurHpDebts, Layer::Base)
 }
 
 /// Twice max HP, or less for a tag the limit names.
@@ -177,7 +203,7 @@ fn write_paid(world: &mut World, avatar: Entity, paid: f32) {
     write_cur(world, avatar, FightProp::CurHpPaidDebts, paid);
 }
 
-/// Sent even when unchanged, as Starlight sends every write.
+/// Sent even when unchanged.
 fn write_cur(world: &mut World, avatar: Entity, prop: FightProp, value: f32) {
     if let Some(mut props) = world.get_mut::<FightProps>(avatar) {
         props.set_cur(prop, value);
@@ -215,10 +241,12 @@ fn send_to_viewers(
     let Some(in_scene) = world.get::<InScene>(avatar).copied() else {
         return;
     };
+
     let viewers = viewers_of(world, avatar);
     if viewers.is_empty() {
         return;
     }
+
     notify.entity_id = in_scene.id.raw();
     send(world, Recipient::Players(viewers), notify);
 }
@@ -239,12 +267,13 @@ mod tests {
     fn avatar(scene: &mut Scene) -> Entity {
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, MAX)]));
         scene.show(avatar);
+
         avatar
     }
 
     fn debt(scene: &Scene, avatar: Entity) -> f32 {
         let props = scene.world.get::<FightProps>(avatar).unwrap();
-        props.get(FightProp::CurHpDebts, crate::props::Layer::Base)
+        props.get(FightProp::CurHpDebts, Layer::Base)
     }
 
     fn hp(scene: &Scene, avatar: Entity) -> f32 {

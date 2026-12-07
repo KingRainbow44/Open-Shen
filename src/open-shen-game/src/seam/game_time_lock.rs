@@ -1,4 +1,4 @@
-//! 054's game time lock prop and client lock carried onto 039's world clock.
+//! The game time lock prop and client lock carried onto the world clock.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -29,7 +29,7 @@ fn player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official reads the owner's prop alone, so a guest's never touches the host's clock.
+/// Only the owner's prop counts, so a guest's never touches the host's clock.
 fn follow_prop(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
@@ -115,6 +115,7 @@ mod tests {
         fn clock(&self) -> (TimeLock, ClockState) {
             let root = self.world.resource::<WorldState>().root;
             let clock = self.world.get::<PausableClock>(root).unwrap().state();
+
             (owned_world(&self.world).unwrap().game_lock, clock)
         }
     }

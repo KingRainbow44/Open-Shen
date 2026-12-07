@@ -1,4 +1,4 @@
-//! The achievement glue: kills, catches and viewpoints reach the codex, achievement moves the quests.
+//! The achievement glue: kills, catches and viewpoints reach the codex and move the quests.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
 use open_shen_feature_achievement::achievement::state::AchievementId;
@@ -38,7 +38,7 @@ fn achievement_moved(world: &mut World, event: &AchievementMoved) {
     trigger(world, player, moved);
 }
 
-/// Official `PlayerCodexComp::onMonsterBeKilledByHateList`, once per uid on the list.
+/// Records the boss kill in the codex of each uid on the hate list.
 fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     let input = CodexInput::MonsterKilled { monster_id: event.monster_id };
     for &uid in &event.uids {
@@ -48,7 +48,7 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     }
 }
 
-/// Official `PlayerCodexComp::onCatchEnvAnimal`; a gadget animal names no monster, so nothing.
+/// Records a caught env animal as a codex capture.
 fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         let monster_id = MonsterId(event.animal_id);
@@ -56,14 +56,16 @@ fn env_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
     }
 }
 
-/// A catch's codex input; a world without the codex skips it.
+/// A catch's codex input.
+///
+/// A world without the codex skips it.
 pub(super) fn record_catch(world: &mut World, player: Entity, input: CodexInput) {
     if world.contains_resource::<CodexIndex>() {
         record(world, player, input);
     }
 }
 
-/// Official `PlayerCodexComp::onViewScenery`.
+/// Unlocks the viewpoint in the viewer's codex.
 fn scenery_viewed(world: &mut World, event: &SceneryViewed) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;

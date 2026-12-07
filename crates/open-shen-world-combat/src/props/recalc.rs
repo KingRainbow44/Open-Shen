@@ -1,4 +1,4 @@
-//! Recalculation of fight props from `PropSources`, as official `refreshCalProp`.
+//! Recalculation of fight props from `PropSources`.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -19,7 +19,9 @@ pub enum CombatSet {
     Notify,
 }
 
-/// On an avatar while world-ability's `AvatarCombatMixin` reports combat; world-ability writes it.
+/// On an avatar while world-ability's `AvatarCombatMixin` reports combat.
+///
+/// world-ability writes it.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct InCombat;
 
@@ -35,6 +37,19 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     let old_max = props.max_hp();
     let old_ratio = hp_ratio(props.cur_hp(), old_max);
 
+    sum_sources(props, sources);
+    props.derived_base = derive(props, Layer::Base);
+    props.derived = derive(props, Layer::WithAbility);
+    clamp_burst_energy(props);
+    refit_hp(props, old_max, old_ratio);
+
+    Refresh { before, after: props.appear_map() }
+}
+
+/// Rebuilds both layers from the sources.
+///
+/// A source naming a current prop is ignored.
+fn sum_sources(props: &mut FightProps, sources: &PropSources) {
     props.base.clear();
     props.ability.clear();
     for (source, map) in sources.iter() {
@@ -42,6 +57,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
             PropSource::Ability | PropSource::Creator => &mut props.ability,
             _ => &mut props.base,
         };
+
         for (prop, value) in &map.0 {
             if CUR.contains(prop) {
                 warn_cur_prop(source, *prop);
@@ -50,15 +66,20 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
             layer.add(*prop, *value);
         }
     }
+}
 
-    props.derived_base = derive(props, Layer::Base);
-    props.derived = derive(props, Layer::WithAbility);
-    if let Some((max, cur)) = props.burst_pool() {
-        let limit = props.layered(max, Layer::WithAbility);
-        let energy = props.cur.get(cur).min(limit);
-        props.cur.set(cur, energy);
-    }
+fn clamp_burst_energy(props: &mut FightProps) {
+    let Some((max, cur)) = props.burst_pool() else {
+        return;
+    };
 
+    let limit = props.layered(max, Layer::WithAbility);
+    let energy = props.cur.get(cur).min(limit);
+    props.cur.set(cur, energy);
+}
+
+/// Keeps the HP ratio across a max HP change.
+fn refit_hp(props: &mut FightProps, old_max: f32, old_ratio: f32) {
     let max_hp = props.max_hp();
     let hp = if old_max.abs() <= f32::EPSILON {
         max_hp
@@ -67,9 +88,8 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     } else {
         props.cur_hp()
     };
-    props.cur.set(FightProp::CurHp, hp);
 
-    Refresh { before, after: props.appear_map() }
+    props.cur.set(FightProp::CurHp, hp);
 }
 
 fn derive(props: &FightProps, layer: Layer) -> PropTable {
@@ -83,6 +103,7 @@ fn derive(props: &FightProps, layer: Layer) -> PropTable {
         FightProp::ChargeEfficiency,
         formula::charge_efficiency(&lookup),
     );
+
     derived
 }
 
@@ -100,7 +121,9 @@ pub(crate) type RecalcFilter = (
     Or<(Changed<PropSources>, Added<FightProps>)>,
 );
 
-/// React system; a first refresh restores the saved state and sends only an avatar's full props.
+/// React system.
+///
+/// A first refresh restores the saved state and sends only an avatar's full props.
 pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuery, RecalcFilter>) {
     let entities: Vec<(Entity, bool)> = changed
         .iter(world)
@@ -113,12 +136,14 @@ pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuer
         ) else {
             continue;
         };
+
         // Sources can land after `FightProps`, so a first sum is any one from no max HP.
         let first = added || props.max_hp().abs() <= f32::EPSILON;
         let refreshed = refresh(&mut props, sources);
         if let Some(mut stored) = world.get_mut::<FightProps>(entity) {
             stored.set_if_neq(props);
         }
+
         restore_saved(world, entity);
         if !first {
             send_diff(world, entity, diff(&refreshed.before, &refreshed.after));
@@ -338,6 +363,7 @@ mod tests {
     fn schedule() -> Schedule {
         let mut schedule = Schedule::default();
         schedule.add_systems(recalc_fight_props);
+
         schedule
     }
 

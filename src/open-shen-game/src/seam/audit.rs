@@ -17,14 +17,16 @@ use tracing::{debug, warn};
 use crate::config::AuditSection;
 use crate::save::offline::OfflineOpRejected;
 
-/// `[game.audit]`'s callout half; player-core's `AuditRules` is the other.
+/// `[game.audit]`'s callout half.
+///
+/// player-core's `AuditRules` is the other.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct AuditCallout {
     /// `None` is the audit off.
     pub url: Option<Arc<str>>,
     pub timeout: Duration,
     pub language: Arc<str>,
-    /// Official `item_queue_key` of the avatar rename audit config.
+    /// Queue key the avatar rename audit posts under.
     pub rename_queue_key: Arc<str>,
 }
 
@@ -46,7 +48,7 @@ pub(crate) enum Queue {
     BornNickname,
 }
 
-/// One audited text with the profile around it, as official `asyncNicknameSignatureAuditRequest`.
+/// One audited text with the profile around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AuditRequest {
     pub queue: Queue,
@@ -80,7 +82,7 @@ impl PostFailure {
     }
 }
 
-/// Official `NicknameSignatureAuditData`, printed with its proto field names.
+/// The callout's JSON body, keyed by the audit service's proto field names.
 #[derive(Debug, Serialize)]
 struct AuditBody<'a> {
     aid: String,
@@ -104,7 +106,7 @@ struct Segment<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     content: &'a str,
-    /// Unix seconds; 0 on every field but the audited one.
+    /// Unix seconds, 0 on every field but the audited one.
     auto_pass_time: u32,
 }
 
@@ -127,7 +129,7 @@ impl Queue {
         }
     }
 
-    /// Official 3.4's keys; the born nickname has no official queue.
+    /// The born nickname has no queue key of its own on the audit service.
     fn key(self) -> &'static str {
         match self {
             Self::Nickname => "hk4e_nickname",
@@ -150,13 +152,17 @@ fn body(request: &AuditRequest) -> AuditBody<'_> {
     let auto_pass_time = request
         .auto_pass_at
         .map_or(0, |at| u32::try_from(at.0 / 1000).unwrap_or(u32::MAX));
+
     let text = |name, content, auto_pass_time| AuditField {
         name,
         segment_list: [Segment { kind: "text", content, auto_pass_time }],
     };
+
+    let aux = |name, value: &str| AuxField { name, value: value.to_owned() };
+
     let uid = request.uid.0.to_string();
     let aid = request.account.0.to_string();
-    let aux = |name, value: &str| AuxField { name, value: value.to_owned() };
+
     AuditBody {
         entity_id: format!("{}_{uid}", request.region),
         lang: &request.language,
@@ -184,12 +190,15 @@ pub(crate) fn http_client() -> reqwest::Result<Client> {
     Client::builder().redirect(Policy::none()).build()
 }
 
-/// Posts a submitted text; nothing comes back into the world, the verdict is an offline op.
+/// Posts a submitted text.
+///
+/// Nothing comes back into the world, the verdict is an offline op.
 pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &AuditRequest) {
     let Some(url) = &callout.url else {
         debug!("audit for {} with the audit off, not sent", request.uid);
         return;
     };
+
     let label = format!("{:?}", request.queue);
     let _ = post(
         http,
@@ -202,7 +211,9 @@ pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &Audi
     .await;
 }
 
-/// The born nickname's word filter action; `None` on any failure, which passes as unchecked.
+/// The born nickname's word filter action.
+///
+/// `None` on any failure, which passes as unchecked.
 pub async fn born_action(
     http: &Client,
     callout: &AuditCallout,
@@ -211,6 +222,7 @@ pub async fn born_action(
     region: &str,
 ) -> Option<u32> {
     let url = callout.url.as_deref()?;
+
     let request = AuditRequest {
         queue: Queue::BornNickname,
         uid: born.uid,
@@ -223,6 +235,7 @@ pub async fn born_action(
         signature: String::new(),
         other_pending: String::new(),
     };
+
     let label = format!("{:?}", request.queue);
     let response = post(
         http,
@@ -234,6 +247,7 @@ pub async fn born_action(
     )
     .await
     .ok()?;
+
     match response.json::<BornReply>().await {
         Ok(reply) => reply.action,
         Err(error) => {
@@ -247,7 +261,9 @@ pub async fn born_action(
     }
 }
 
-/// Logs and counts each failure, never with the text: it is what the service is there to judge.
+/// Posts one audit body, logging and counting each failure.
+///
+/// Never logs the text, which is what the service is there to judge.
 pub(super) async fn post(
     http: &Client,
     url: &str,
@@ -257,6 +273,7 @@ pub(super) async fn post(
     body: &impl Serialize,
 ) -> Result<reqwest::Response, PostFailure> {
     let sent = http.post(url).timeout(timeout).json(body).send().await;
+
     let (failure, cause) = match sent {
         Ok(response) if response.status().is_success() => return Ok(response),
         Ok(response) => (
@@ -266,9 +283,12 @@ pub(super) async fn post(
         Err(error) if error.is_timeout() => (PostFailure::Timeout, String::new()),
         Err(error) => (PostFailure::Transport, reason(error)),
     };
+
     warn!("{label} audit callout for {uid} failed: {failure:?}{cause}");
+
     counter!("open_shen_game_audit_submit_failures_total", "reason" => failure.label())
         .increment(1);
+
     Err(failure)
 }
 
@@ -281,10 +301,13 @@ fn reason(error: reqwest::Error) -> String {
         reason.push_str(&format!(": {cause}"));
         source = cause.source();
     }
+
     reason
 }
 
-/// The `AuditResult` offline op; a verdict for text no longer waiting is applied as ignored.
+/// Applies the `AuditResult` offline op.
+///
+/// A verdict for text no longer waiting is ignored.
 pub(crate) fn on_audit_result(
     world: &mut World,
     player: Entity,
@@ -293,6 +316,7 @@ pub(crate) fn on_audit_result(
     let Some(offline_op::Op::AuditResult(result)) = &op.op else {
         return Err(OfflineOpRejected("not an audit result".to_owned()));
     };
+
     let kind = match result.kind {
         transport::AuditKind::NICKNAME => AuditKind::Nickname,
         transport::AuditKind::SIGNATURE => AuditKind::Signature,
@@ -301,11 +325,13 @@ pub(crate) fn on_audit_result(
             return Err(OfflineOpRejected(reason));
         }
     };
+
     let outcome = audit::on_result(world, player, kind, &result.content, result.pass);
     debug!(
         "{kind:?} verdict pass={} for {player}: {outcome:?}",
         result.pass
     );
+
     Ok(())
 }
 
@@ -393,6 +419,7 @@ mod tests {
                 None => std::future::pending().await,
             }
         });
+
         url
     }
 
@@ -401,6 +428,7 @@ mod tests {
         let socket = TcpSocket::new_v4().unwrap();
         socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let url = format!("http://{}{path}", socket.local_addr().unwrap());
+
         (socket, url)
     }
 
@@ -415,6 +443,7 @@ mod tests {
     async fn posted(url: &str) -> Result<reqwest::Response, PostFailure> {
         let timeout = Duration::from_secs(5);
         let request = request(Queue::Nickname);
+
         post(
             &Client::new(),
             url,

@@ -15,7 +15,7 @@ use open_shen_world_scene::team::entities::{
 };
 use tracing::debug;
 
-/// Official `treasure_detector_entity_wtr_` and `treasure_detector_timer_`, one per detector.
+/// One entity and timer per detector material.
 #[derive(Component, Debug, Default)]
 struct DetectorEntities(BTreeMap<ItemId, Placed>);
 
@@ -25,7 +25,7 @@ struct Placed {
     timer: Option<TimerId>,
 }
 
-/// Official `addPlayTeamEntity` and `notifyPlayTeamEntity` in the player's scene, then the timer.
+/// Spawns the detector entity in the player's scene and syncs it, then starts the timer.
 pub(super) fn place(
     world: &mut World,
     player: Entity,
@@ -44,6 +44,7 @@ pub(super) fn place(
         Ok(entity) => entity,
         Err(error) => return debug!("treasure detector {material}: no entity for {uid}: {error}"),
     };
+
     init_play_team_abilities(world, entity, gadget);
     sync_play_team_entities(world, scene, &[entity]);
 
@@ -62,7 +63,7 @@ pub(super) fn place(
     held.0.insert(material, Placed { entity, timer });
 }
 
-/// Official `killTreasureDetectorEntity`: the entity leaves its own scene and its timer stops.
+/// The entity leaves its own scene and its timer stops.
 pub(super) fn kill(world: &mut World, player: Entity, material: ItemId) {
     let held = world.get_mut::<DetectorEntities>(player);
     if let Some(placed) = held.and_then(|mut held| held.0.remove(&material)) {
@@ -70,11 +71,12 @@ pub(super) fn kill(world: &mut World, player: Entity, material: ItemId) {
     }
 }
 
-/// Official `onClearActionPanel`: a detector off the quick-use slot loses its entity.
+/// A detector off the quick-use slot loses its entity.
 pub(super) fn slots_changed(world: &mut World, event: &WidgetSlotsChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let slotted = world
         .get::<WidgetSlots>(player)
         .and_then(|slots| slots.quick_use);
@@ -88,16 +90,18 @@ pub(super) fn slots_changed(world: &mut World, event: &WidgetSlotsChanged) {
         .copied()
         .filter(|&material| Some(material) != slotted)
         .collect();
+
     for material in cleared {
         kill(world, player, material);
     }
 }
 
-/// Official `onLogout`, on any leave since the entity's scene is in the leaver's own world.
+/// Ends every detector on any leave, since the entity's scene is in the leaver's own world.
 pub(super) fn leaving(world: &mut World, player: Entity) {
     let Some(held) = world.entity_mut(player).take::<DetectorEntities>() else {
         return;
     };
+
     for placed in held.0.into_values() {
         end(world, placed);
     }
@@ -134,12 +138,14 @@ mod tests {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
         (world, host)
     }
 
     fn placed(world: &mut World, player: Entity, material: ItemId) -> Entity {
         place(world, player, material, GADGET, LASTING);
         let held = world.get::<DetectorEntities>(player).unwrap();
+
         held.0[&material].entity
     }
 

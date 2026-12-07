@@ -1,4 +1,4 @@
-//! Server buffs on monsters and gadgets, official `CreatureBuffComp`.
+//! Server buffs on monsters and gadgets.
 
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub struct CreatureBuff {
     pub uid: ServerBuffUid,
     pub id: BuffId,
     pub group: u32,
-    /// On the wall clock, as official `getNow`; never paused.
+    /// On the wall clock, never paused.
     pub time: BuffTime,
     /// The smallest id no other buff of this creature holds.
     pub modifier_id: u32,
@@ -35,7 +35,9 @@ impl CreatureBuffs {
         self.buffs.iter()
     }
 
-    /// Official `addBuff(id, time)` past the row lookup; returns when the new or extended one ends.
+    /// Adds or extends a buff by its stack rule.
+    ///
+    /// Returns when the new or extended one ends.
     pub(crate) fn add(
         &mut self,
         buff: BuffId,
@@ -57,6 +59,7 @@ impl CreatureBuffs {
             }
             BuffStackType::Stack => {}
         }
+
         if rule.group != 0 {
             self.buffs
                 .retain(|held| held.id == buff || held.group != rule.group);
@@ -75,15 +78,16 @@ impl CreatureBuffs {
         });
 
         self.sweep(now_ms);
+
         time
     }
 
-    /// Official `delBuff`: every entry of the id.
+    /// Drops every entry of the id.
     pub(crate) fn remove(&mut self, buff: BuffId) {
         self.buffs.retain(|held| held.id != buff);
     }
 
-    /// Official `onMsTimer`.
+    /// Drops the expired entries.
     pub(crate) fn sweep(&mut self, now_ms: u64) {
         self.buffs.retain(|held| !held.time.is_expired(now_ms));
     }
@@ -110,7 +114,9 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `CreatureBuffComp::addBuff`; `duration_ms` 0 takes the row's `time`.
+/// Adds a buff to a creature that is in a scene.
+///
+/// A `duration_ms` of 0 takes the row's `time`.
 pub fn add_creature_buff(
     world: &mut World,
     creature: Entity,
@@ -120,6 +126,7 @@ pub fn add_creature_buff(
     if !world.resource::<CombatConfig>().creature_buffs {
         return Err(CombatError::CreatureBuffsOff);
     }
+
     if world.get::<InScene>(creature).is_none() {
         debug!("{creature} is in no scene, so buff {} is not added", buff.0);
         return Ok(());
@@ -135,21 +142,25 @@ pub fn add_creature_buff(
     let time = buffs.add(buff, rule, duration_ms, now);
 
     schedule_expiry(world, creature, time, now);
+
     Ok(())
 }
 
-/// Official `CreatureBuffComp::delBuff`.
+/// Drops every entry of the buff id from the creature.
 pub fn del_creature_buff(world: &mut World, creature: Entity, buff: BuffId) {
     if let Some(mut buffs) = world.get_mut::<CreatureBuffs>(creature) {
         buffs.remove(buff);
     }
 }
 
-/// A wall clock timer at the expiry; an extended or deleted buff leaves a timer that finds nothing.
+/// Sets a wall clock timer at the expiry.
+///
+/// An extended or deleted buff leaves a timer that finds nothing.
 fn schedule_expiry(world: &mut World, creature: Entity, time: BuffTime, now: u64) {
     let BuffTime::Until(at) = time else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: Duration::from_millis(at.saturating_sub(now)),
@@ -158,6 +169,7 @@ fn schedule_expiry(world: &mut World, creature: Entity, time: BuffTime, now: u64
         callback: on_expiry,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         debug!("{creature}'s buff expiry was not scheduled: {error}");
     }
@@ -170,11 +182,12 @@ fn on_expiry(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `CreatureBuffComp::toClient`, the appear info's own `server_buff_list`.
+/// Fills the appear info's own `server_buff_list`, ordered by buff id.
 pub(crate) fn fill_entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(buffs) = world.get::<CreatureBuffs>(entity) else {
         return;
     };
+
     let mut list: Vec<ServerBuff> = buffs
         .iter()
         .map(|buff| ServerBuff {
@@ -185,7 +198,8 @@ pub(crate) fn fill_entity_info(world: &World, entity: Entity, info: &mut SceneEn
             ..ServerBuff::default()
         })
         .collect();
-    // Official walks a multimap by buff id; the sort is stable, so one id keeps its add order.
+
+    // The sort is stable, so one id keeps its add order.
     list.sort_by_key(|buff| buff.server_buff_id);
 
     info.server_buff_list = list;
@@ -294,6 +308,7 @@ mod tests {
         insert_buff_data(&mut scene.world);
         scene.world.resource_mut::<CombatConfig>().creature_buffs = creature_buffs;
         let gadget = scene.gadget();
+
         (scene, gadget)
     }
 
@@ -337,7 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn creature_buffs_are_off_by_default_as_official() {
+    fn creature_buffs_are_off_by_default() {
         let (mut scene, gadget) = stage(CombatConfig::default().creature_buffs);
 
         let added = add_creature_buff(&mut scene.world, gadget, HEAL, 0);

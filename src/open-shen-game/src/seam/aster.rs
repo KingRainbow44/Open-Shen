@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the Aster mid camps' difficulty pick, seals and positions.
+//! The Aster mid camps: difficulty pick, seal battles and camp positions.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::aster::{
@@ -29,7 +29,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_camps_changed);
 }
 
-/// Official `onSelectAsterMidDifficultyReq`; the 7.2 client has no command id for it.
+/// Picks a mid camp difficulty for the gadget's group.
+///
+/// The 7.2 client has no command id for the request.
 fn select_difficulty(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -52,7 +54,7 @@ fn select_difficulty(
     }
 }
 
-/// Official `selectAsterMidDifficulty`: the gadget's group hears the pick with its monster level.
+/// Stores the pick, then tells the gadget's group about it with the monster level.
 fn select(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -62,23 +64,16 @@ fn select(
     if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     if !holds_schedule(world, ctx.player, req.schedule_id) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     if !is_mid_open(world, ctx.player) {
         return Err(Retcode::FAIL);
     }
-    let main = world.resource::<WorldState>().main_scene;
-    let scene = main
-        .and_then(|id| scene_entity(world, id))
-        .ok_or(Retcode::FAIL)?;
-    let id = EntityId::from_raw(req.gadget_entity_id);
-    let gadget = world.resource::<EntityIndex>().get(scene, id);
-    let from = gadget
-        .and_then(|gadget| world.get::<FromGroup>(gadget))
-        .copied();
-    let from = picked_group(id, gadget.is_some(), from)?;
 
+    let (id, from) = gadget_group(world, req.gadget_entity_id)?;
     let monster_level = select_mid_difficulty(world, ctx.player, from.group_id, req.difficulty_id)?;
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
@@ -88,6 +83,7 @@ fn select(
         uid: Some(ctx.uid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise_now(
         world,
@@ -97,7 +93,23 @@ fn select(
     Ok(())
 }
 
-/// Official `findEntity<Gadget>`, then its group: no gadget answers 504, one outside a group -1.
+/// The gadget with `raw_id` in the main scene, and the group it came from.
+fn gadget_group(world: &World, raw_id: u32) -> Result<(EntityId, FromGroup), Retcode> {
+    let main = world.resource::<WorldState>().main_scene;
+    let scene = main
+        .and_then(|id| scene_entity(world, id))
+        .ok_or(Retcode::FAIL)?;
+
+    let id = EntityId::from_raw(raw_id);
+    let gadget = world.resource::<EntityIndex>().get(scene, id);
+    let from = gadget
+        .and_then(|gadget| world.get::<FromGroup>(gadget))
+        .copied();
+
+    Ok((id, picked_group(id, gadget.is_some(), from)?))
+}
+
+/// No gadget answers 504, a gadget outside any group answers -1.
 fn picked_group(id: EntityId, found: bool, from: Option<FromGroup>) -> Result<FromGroup, Retcode> {
     if !found || id.category() != Some(EntityCategory::Gadget) {
         return Err(Retcode::ENTITY_NOT_EXIST);
@@ -117,18 +129,19 @@ fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
     }
 }
 
-/// Official `GeneralRewardDestroyEvent`, on the scene owner; camps broadcast before the Lua.
+/// Applies the destroyed reward to the scene owner's camps, before the group's Lua hears of it.
 fn on_reward_destroyed(world: &mut World, event: &GeneralRewardDestroyed) {
     let owner = world.resource::<WorldOwner>().uid;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     if mid_reward_destroyed(world, player, event.group_id) {
         broadcast_camps(world, player);
     }
 }
 
-/// Official raises `SealEnergyChargeBattleEndEvent` for that kind alone, on the scene's owner.
+/// Only an energy charge seal ends a battle, credited to the scene's owner.
 fn battle_ender(event: &SealBattleEnded, owner: Uid) -> Option<Uid> {
     (event.kind == SealKind::EnergyCharge).then_some(owner)
 }
@@ -139,7 +152,7 @@ fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
     }
 }
 
-/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
+/// Sends each open camp at its group's position to the world.
 fn broadcast_camps(world: &mut World, player: Entity) {
     let camps = mid_camps(world, player);
     let scripts = world.resource::<SceneScripts>();
@@ -147,7 +160,8 @@ fn broadcast_camps(world: &mut World, player: Entity) {
         let mut scenes = scripts.0.values();
         scenes.find_map(|scene| scene.entries.get(&group).map(|(_, entry)| entry.pos))
     };
-    // Official stops at the first camp whose group no scene script lists.
+
+    // The list ends at the first camp whose group no scene script lists.
     let listed = camps.iter().map_while(|&(camp_id, group)| {
         let at = pos(group)?;
         Some(AsterMidCampInfo {
@@ -156,6 +170,7 @@ fn broadcast_camps(world: &mut World, player: Entity) {
             ..AsterMidCampInfo::default()
         })
     });
+
     let notify = AsterMidCampInfoNotify {
         camp_list: listed.collect(),
         ..AsterMidCampInfoNotify::default()

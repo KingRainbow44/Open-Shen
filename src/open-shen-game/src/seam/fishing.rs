@@ -1,4 +1,4 @@
-//! Fishing requests, official `FishingHandler`: world-gadget's pool plus the angler's rewards.
+//! Fishing requests: world-gadget's pool plus the angler's rewards.
 
 use std::collections::BTreeMap;
 
@@ -30,11 +30,11 @@ use open_shen_world_scene::team::{
 };
 use tracing::warn;
 
-/// The teams swaps replaced, by the pool each was saved for, as official keeps one per `Angler`.
+/// The teams swaps replaced, by the pool each was saved for.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 struct AnglerTeams(BTreeMap<Entity, AnglerTeam>);
 
-/// Official `Angler::cur_avatar_guid` and `ori_avatar_guid_vec`.
+/// The current avatar and team a fishing swap replaced.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct AnglerTeam {
     current: Guid,
@@ -57,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
 fn enter_fishing(world: &mut World, ctx: &HandlerCtx, req: EnterFishingReq) -> EnterFishingRsp {
     let pool = EntityId::from_raw(req.fish_pool_id);
     let result = enter(world, ctx.player, pool);
+
     EnterFishingRsp {
         fish_pool_id: req.fish_pool_id,
         retcode: retcode(result),
@@ -64,18 +65,18 @@ fn enter_fishing(world: &mut World, ctx: &HandlerCtx, req: EnterFishingReq) -> E
     }
 }
 
-/// Official `playerEnterFishing`, with the team swap between its checks and the angler.
+/// Enters the pool, swapping the team between the pool's checks and the angler.
 fn enter(world: &mut World, player: Entity, pool: EntityId) -> Result<(), Retcode> {
     let Enter::New(pool) = fish_pool::check_enter(world, player, pool)? else {
         return Ok(());
     };
     swap_team(world, player, pool)?;
-
     fish_pool::enter(world, player, pool);
+
     Ok(())
 }
 
-/// Official `changeDefaultAvatar`: the traveler, revived if dead, leads the fishing team.
+/// The traveler, revived if dead, leads the fishing team.
 fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retcode> {
     let guid = |world: &World, avatar: Entity| world.get::<ObjectGuid>(avatar).map(|it| it.0);
     let current = current_avatar(world, player).and_then(|avatar| guid(world, avatar));
@@ -94,6 +95,7 @@ fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retc
     else {
         return Ok(());
     };
+
     let specified = world.get::<SpecifiedTeam>(player).is_some();
     let before = AnglerTeam { current, team, specified };
     let mut entity = world.entity_mut(player);
@@ -103,6 +105,7 @@ fn swap_team(world: &mut World, player: Entity, pool: Entity) -> Result<(), Retc
     set_scene_team_led(world, player, &fishing_team, lead);
     // Fielded now, so the pool's groups reach the traveler as a change, not in its first sync.
     sync_player_team(world, player);
+
     Ok(())
 }
 
@@ -118,6 +121,7 @@ fn angler_exited(world: &mut World, event: &AnglerExited) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(before) = world
         .get_mut::<AnglerTeams>(player)
         .and_then(|mut teams| teams.0.remove(&event.pool))
@@ -127,7 +131,7 @@ fn angler_exited(world: &mut World, event: &AnglerExited) {
     restore(world, player, before);
 }
 
-/// Official `onDisconnect` restores at once; `AnglerExited` would settle after the leave's save.
+/// Restores at once: `AnglerExited` would only settle after the leave's save.
 fn restore_on_leave(world: &mut World, player: Entity) {
     let Some(AnglerTeams(teams)) = world.entity_mut(player).take::<AnglerTeams>() else {
         return;
@@ -137,7 +141,9 @@ fn restore_on_leave(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `recoverAvatar`; nothing when the old current avatar is gone.
+/// Restores the old team and revives its current avatar.
+///
+/// Nothing happens when that avatar is gone.
 fn restore(world: &mut World, player: Entity, before: AnglerTeam) {
     let Some(current) = avatar::by_guid_with_trials(world, player, before.current) else {
         return;
@@ -151,7 +157,7 @@ fn restore(world: &mut World, player: Entity, before: AnglerTeam) {
     }
 }
 
-/// Official `setCurHpPercent` at the hurt revive percent, then `setLifeAlive`.
+/// Revives a dead avatar at the hurt revive percent of its HP.
 fn revive_if_dead(world: &mut World, avatar: Entity) {
     let dead = world
         .get::<Life>(avatar)
@@ -159,6 +165,7 @@ fn revive_if_dead(world: &mut World, avatar: Entity) {
     if !dead {
         return;
     }
+
     let ratio = world.resource::<ReviveRules>().hurt_revive_hp_percent / 100.0;
 
     if let Err(error) = revive(world, avatar, ReviveHp::Ratio(ratio), HpReason::AddRevive) {
@@ -169,6 +176,7 @@ fn revive_if_dead(world: &mut World, avatar: Entity) {
 fn start_fishing(world: &mut World, ctx: &HandlerCtx, req: StartFishingReq) -> StartFishingRsp {
     let rod = EntityId::from_raw(req.rod_entity_id);
     let result = fish_pool::start(world, ctx.player, rod);
+
     StartFishingRsp {
         fish_pool_id: req.fish_pool_id,
         retcode: retcode(result),
@@ -184,7 +192,7 @@ fn cast_rod(world: &mut World, ctx: &HandlerCtx, req: FishCastRodReq) -> FishCas
     }
 }
 
-/// Official `playerCastRod`; the bag's bait is read here, the rest is the pool's.
+/// The bag's bait is read here, the rest is the pool's.
 fn cast(world: &mut World, player: Entity, req: &FishCastRodReq) -> Result<(), Retcode> {
     let bait = ItemId(req.bait_id);
     let has_bait = item::count(world, player, bait) >= 1;
@@ -199,6 +207,7 @@ fn cast(world: &mut World, player: Entity, req: &FishCastRodReq) -> Result<(), R
     if shocked > 0 {
         fishing::report_shock(world, player);
     }
+
     Ok(())
 }
 
@@ -207,15 +216,15 @@ fn fish_bite(world: &mut World, ctx: &HandlerCtx, _: FishBiteReq) -> FishBiteRsp
     FishBiteRsp { retcode: retcode(result), ..FishBiteRsp::default() }
 }
 
-/// Official `fishBite`: the bait is spent only when the fish bites.
+/// The bait is spent only when the fish bites.
 fn bite(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let bait = fish_pool::check_bite(world, player)?;
     let cost = Cost(vec![ItemCount { item: bait, count: 1 }]);
     let token = item::check_cost(world, player, &cost, ActionReasonType::FISH_BITE)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     item::pay(world, token);
-
     fish_pool::bite(world, player);
+
     Ok(())
 }
 
@@ -232,10 +241,11 @@ fn battle_end(world: &mut World, ctx: &HandlerCtx, req: FishBattleEndReq) -> Fis
     let result = end_battle(world, ctx.player, &req, &mut rsp);
     rsp.retcode = retcode(result);
     rsp.battle_result = req.battle_result;
+
     rsp
 }
 
-/// Official `fishBattleEnd`; `is_always_bonus` feeds a server watcher 061 keeps as a client kind.
+/// Settles a hooked fish battle, paying the catch on success.
 fn end_battle(
     world: &mut World,
     player: Entity,
@@ -245,6 +255,7 @@ fn end_battle(
     let BattleEnd::Hooked(catch) = fish_pool::check_battle_end(world, player)? else {
         return Ok(());
     };
+
     let result = req.battle_result;
     let mut rewarded = false;
     if result == FishBattleResult::SUCC {
@@ -260,10 +271,13 @@ fn end_battle(
         max_bonus_time: req.max_bonus_time,
     };
     fish_pool::finish_battle(world, player, &catch, end);
+
     Ok(())
 }
 
-/// Official `onFishingSucc` past the pool's count; whether the catch paid out.
+/// Pays the catch unless the pool is spent, then reports it.
+///
+/// Says whether the catch paid out.
 fn on_fishing_succ(
     world: &mut World,
     player: Entity,
@@ -278,8 +292,16 @@ fn on_fishing_succ(
         }
     };
 
+    report_catch(world, player, catch);
+
+    rewarded
+}
+
+/// Unlocks the fish's compound, then raises the codex, quest and watcher reports.
+fn report_catch(world: &mut World, player: Entity, catch: &Catch) {
     let data = world.resource::<GameData>().0.clone();
     let fish = data.gadget().fish.get(catch.fish_id);
+
     #[cfg(feature = "feature-craft")]
     {
         let compound = fish.map_or(0, |row| row.compound_id);
@@ -287,12 +309,14 @@ fn on_fishing_succ(
             open_shen_feature_craft::compound::unlock_compound(world, player, compound);
         }
     }
+
     #[cfg(feature = "feature-achievement")]
     if let Some(row) = fish {
         let monster_id = row.monster_id;
         let caught = open_shen_feature_achievement::CodexInput::FishCaught { monster_id };
         super::achievement::record_catch(world, player, caught);
     }
+
     let furniture = fish.is_some_and(|row| row.is_furniture());
     let trigger = QuestTrigger::FishingSucc { fish_id: catch.fish_id, furniture };
     super::quest::raise(world, player, trigger);
@@ -306,11 +330,11 @@ fn on_fishing_succ(
     if fish_pool::empty_after_catch(world, catch, guest) {
         fishing::report_empty_pool(world, player);
     }
-
-    rewarded
 }
 
-/// Official `tryGrantFishReward` past the daily limit; the Moonfin trial's limit is not built.
+/// Grants the catch past the daily limit.
+///
+/// The Moonfin trial's limit is not built.
 fn grant_catch(
     world: &mut World,
     player: Entity,
@@ -333,9 +357,9 @@ fn grant_catch(
 /// Why a catch paid nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NoPay {
-    /// The pool or the fish has no row; official logs it and answers no reason.
+    /// The pool or the fish has no row, which is logged while the client gets no reason.
     NoRow,
-    /// The bag refused, or the reward row is broken (official's `checkGrantReward` fails).
+    /// The bag refused, or the reward row is broken.
     BagLimit,
 }
 
@@ -370,7 +394,9 @@ impl Paid {
     }
 }
 
-/// The table half of `tryGrantFishReward`; drop id 0 is padding and rolls nothing.
+/// The table half of the grant.
+///
+/// Drop id 0 is padding and rolls nothing.
 fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
     let tables = data.gadget();
     let pool = tables.fish_pools.get(catch.pool_id).ok_or(NoPay::NoRow)?;
@@ -382,6 +408,7 @@ fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
             NoPay::BagLimit
         })?,
     };
+
     let fish_drop = tables.fish_drops.get(fish.id);
     let fish_drop = fish_drop.filter(|_| fish.drop_id_list.is_empty()).cloned();
     let drop_ids = fish
@@ -400,7 +427,7 @@ fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
     })
 }
 
-/// The bag half of `tryGrantFishReward`: a strict check of the reward, a loose one per drop.
+/// The bag half of the grant: a strict check of the reward, a loose one per drop.
 fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, NoPay> {
     let data = world.resource::<GameData>().0.clone();
     let pay = catch_pay(&data, catch)?;
@@ -413,6 +440,7 @@ fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, N
         item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
         drops.extend(rolled);
     }
+
     for &drop_id in &pay.drop_ids {
         let rolled = roll(world, player, drop_id, reason.item_limit);
         item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
@@ -426,7 +454,7 @@ fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, N
     Ok(paid)
 }
 
-/// Official `modifyRewardItemByTalent`, back to the plain reward when the bag refuses the bonus.
+/// Adds the talent bonus, back to the plain reward when the bag refuses it.
 fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: ActionReason) -> Paid {
     let plain = Paid { reward: pay.reward.clone(), ..Paid::default() };
     if pay.reward.is_empty() {
@@ -442,7 +470,9 @@ fn with_talent(world: &mut World, player: Entity, pay: &CatchPay, reason: Action
     Paid { reward, talent, ..Paid::default() }
 }
 
-/// Official `DropUtils::dropItems` at the player's level; a broken drop yields nothing.
+/// Rolls the drop at the player's level.
+///
+/// A broken drop yields nothing.
 fn roll(
     world: &mut World,
     player: Entity,
@@ -502,6 +532,7 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
     if angling {
         fish_pool::exit(world, ctx.player, Notify::Silent);
     }
+
     let result = if angling { Ok(()) } else { Err(Retcode::FAIL) };
 
     ExitFishingRsp {
@@ -512,7 +543,9 @@ fn exit_fishing(world: &mut World, ctx: &HandlerCtx, _: ExitFishingReq) -> ExitF
 
 pub(crate) const FISHING_USAGE: &str = "fishing cast <bait_id> [fish_entity_id]";
 
-/// Official GM `FISHING CAST`, mid-cast too to skip the wait; the bite onward stays the client's.
+/// GM `FISHING CAST`, mid-cast too to skip the wait.
+///
+/// The bite onward stays the client's.
 pub(crate) fn console(
     world: &mut World,
     player: Entity,
@@ -520,9 +553,9 @@ pub(crate) fn console(
 ) -> Result<Vec<String>, String> {
     let (bait, target) = console_arg(args)?;
     let has_bait = item::count(world, player, bait) >= 1;
-
     let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target)
         .map_err(|retcode| format!("refused: {retcode:?}"))?;
+
     Ok(vec![format!("fish {} chose bait {bait}", fish.raw())])
 }
 
@@ -536,10 +569,13 @@ fn console_arg(args: &[String]) -> Result<(ItemId, Option<EntityId>), String> {
     };
 
     let target = fish.map(number).transpose()?.map(EntityId::from_raw);
+
     Ok((ItemId(number(bait)?), target))
 }
 
-/// `scene::retcode` takes the proto `Retcode`; world-gadget's steps answer with the types one.
+/// `scene::retcode` takes the proto `Retcode`.
+///
+/// world-gadget's steps answer with the types one.
 fn retcode(result: Result<(), Retcode>) -> i32 {
     match result {
         Ok(()) => Retcode::SUCC.0,
@@ -592,7 +628,7 @@ mod tests {
         pack_with(fish, Vec::new())
     }
 
-    /// Pool `POOL` with a padding drop before its own; `REWARD` lists item 100 twice.
+    /// Pool `POOL` with a padding drop before its own, and `REWARD` lists item 100 twice.
     fn pack_with(fish: FishRow, fish_drops: Vec<FishDropRow>) -> ResourcePack {
         let pool = FishPoolRow {
             id: POOL,
@@ -616,6 +652,7 @@ mod tests {
             rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

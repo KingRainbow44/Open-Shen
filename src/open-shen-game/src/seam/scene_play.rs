@@ -1,4 +1,4 @@
-//! Official `PlayerScenePlayComp` over world-play's battles: its groups, battles and GM commands.
+//! Scene plays over world-play's battles: their groups, battles and GM commands.
 
 use std::collections::BTreeSet;
 
@@ -42,10 +42,10 @@ use tracing::{debug, warn};
 use super::quest_exec::own_world;
 use crate::login::{LoginInfo, LoginKind};
 
-/// Official `getMainWorldScene`: every scene play loads and battles there.
+/// Every scene play loads and battles in the main world scene.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
-/// Official GM `SCENEPLAY BATTLE`'s operations 1 to 4.
+/// The GM `SCENEPLAY BATTLE` operations 1 to 4.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GmBattle {
     Direct,
@@ -61,7 +61,7 @@ pub(crate) enum OpenEvent {
     Deferred,
 }
 
-/// Opens whose `EVENT_SCENE_MP_PLAY_OPEN` waits for the main world scene, official's always there.
+/// Opens whose `EVENT_SCENE_MP_PLAY_OPEN` waits for the main world scene to come up.
 #[derive(Component, Default)]
 struct DeferredOpens(BTreeSet<u32>);
 
@@ -70,6 +70,7 @@ pub(super) fn register(r: &mut Registrar) {
         let rewards = BattleRewards { grant: grant_direct_reward };
         world.insert_resource(rewards);
     });
+
     r.on_intent(enable_direct);
     r.on_notify(out_of_region);
     r.on_event(battle_toggled);
@@ -84,19 +85,22 @@ pub(super) fn register_activity(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(ScenePlayReads { activated: is_activated }));
 }
 
-/// Official `SCENE_MP_PLAY_ACTIVATED`'s read of the player's own records, in any world.
+/// Whether the player's own records hold the play activated, in any world.
 #[cfg(feature = "feature-activity")]
 fn is_activated(world: &World, player: Entity, play_id: u32) -> bool {
     activated_play(world, player, play_id).is_some()
 }
 
-/// Official `ScenePlayOutofRegionNotify`: the owner's open mp play first, else its scene play.
+/// Handles a player leaving a play's region.
+///
+/// The owner's open mp play comes first, else its scene play.
 fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegionNotify) {
     let play_id = notify.play_id;
     let owner = world.resource::<WorldOwner>().uid;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let mp_play_open = world
         .get::<PlayRecords>(owner)
         .and_then(|records| records.mp_plays.get(&play_id))
@@ -105,6 +109,7 @@ fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegi
         debug!("mp play {play_id}: the out of region pull back is not built");
         return;
     }
+
     let scene = scene_entity(world, MAIN_WORLD_SCENE);
     let running = scene
         .and_then(|scene| scene_play::battle(world, scene, play_id))
@@ -113,9 +118,11 @@ fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegi
         end_stale_battle(world, ctx.uid, play_id);
         return;
     }
+
     if open_play(world, owner, play_id).is_none() {
         return;
     }
+
     let Some(scene) = scene else {
         return;
     };
@@ -125,7 +132,7 @@ fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegi
     }
 }
 
-/// Official ignores this, but a 7.2 client keeps a battle the server lost (restart, relog).
+/// Ends a battle the server lost, which a 7.2 client keeps after a restart or relog.
 fn end_stale_battle(world: &mut World, uid: Uid, play_id: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(play_type) = data
@@ -136,6 +143,7 @@ fn end_stale_battle(world: &mut World, uid: Uid, play_id: u32) {
     else {
         return;
     };
+
     debug!("scene play {play_id}: {uid} reports leaving a battle not running, ending it");
 
     let interrupt = ScenePlayBattleInterruptNotify {
@@ -144,16 +152,18 @@ fn end_stale_battle(world: &mut World, uid: Uid, play_id: u32) {
         interrupt_state: BattleState::Start.code(),
         ..ScenePlayBattleInterruptNotify::default()
     };
+
     send(world, Recipient::Player(uid), interrupt);
     let result = ScenePlayBattleResultNotify {
         play_id,
         play_type,
         ..ScenePlayBattleResultNotify::default()
     };
+
     send(world, Recipient::Player(uid), result);
 }
 
-/// Official `tryGrantReward`: the roll, then `addItemBatchWithStackLimit`, listing its cut lines.
+/// Rolls the reward and grants it under the stack limit, listing the lines it cut.
 fn grant_direct_reward(
     world: &mut World,
     uid: Uid,
@@ -174,14 +184,14 @@ fn grant_direct_reward(
     let items = super::interact::reward_items(world, player, &roll).ok()?;
     let (clipped, _) = clip_to_stacks(world, player, &items);
 
-    // Official's add never fails past a good roll, so every roll names its player.
+    // A good roll is always granted, so every roll names its player.
     grant_with_stack_limit(world, player, &items, reason);
     flush_item_notifies(world, player);
 
     Some(clipped)
 }
 
-/// Official `getGeneralRewardItemLimitType`: the drop limit of the source schedule's activity.
+/// The drop limit of the source schedule's activity.
 #[cfg(feature = "feature-activity")]
 fn reward_limit(world: &World, play_id: u32) -> ItemLimitType {
     let owner = world.resource::<WorldOwner>().uid;
@@ -212,7 +222,7 @@ fn reward_limit(_: &World, _: u32) -> ItemLimitType {
     ItemLimitType::NONE
 }
 
-/// Official `execAction`'s scene mp play execs, which only log a refusal.
+/// Applies an activity exec's scene mp play change, only logging a refusal.
 #[cfg(feature = "feature-activity")]
 fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
@@ -224,10 +234,12 @@ fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
         ScenePlayChange::Open => open(world, player, intent.play_id),
         ScenePlayChange::Close => close(world, player, intent.play_id),
     };
+
     if let Err(error) = done {
         warn!("{intent:?} refused: {error}");
         return;
     }
+
     if intent.change == ScenePlayChange::Activate {
         record_source(world, player, intent.play_id, intent.activity_id);
     }
@@ -242,7 +254,7 @@ fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
     }
 }
 
-/// Official `execAction` sets the source to the activity's schedule.
+/// Sets the play's source to the activity's schedule.
 #[cfg(feature = "feature-activity")]
 fn record_source(world: &mut World, player: Entity, play_id: u32, activity_id: u32) {
     let schedule = world
@@ -257,12 +269,15 @@ fn record_source(world: &mut World, player: Entity, play_id: u32, activity_id: u
     }
 }
 
-/// Official `createAndInitScenePlay` then `activateScenePlay`: a play not closed refuses it.
+/// Creates the scene play and activates it.
+///
+/// A play not closed refuses it.
 pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     if live_play(world, player, play_id).is_some() {
         return Err(format!("scene play {play_id} is already activated"));
     }
+
     let play_type = world
         .resource::<GameData>()
         .0
@@ -279,16 +294,20 @@ pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Resul
         phase: PlayPhase::Activated.code(),
         ..PlayRecord::default()
     };
+
     on_play_opened(world, player, PlayKind::ScenePlay, play_id, record);
     if own_world(world, uid) {
         load(world, uid, &entry.activate_group_list, entry.revise_id);
     }
 
     notify_scene_plays(world, player);
+
     Ok(())
 }
 
-/// Official `openScenePlay`: only an activated play opens, telling its activate groups.
+/// Opens an activated play, telling its activate groups.
+///
+/// No other play opens.
 pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let play = activated_play(world, player, play_id)
@@ -301,6 +320,7 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     {
         record.phase = PlayPhase::Open.code();
     }
+
     if own_world(world, uid) {
         load(world, uid, &entry.group_list, entry.revise_id);
         match scene_entity(world, MAIN_WORLD_SCENE) {
@@ -310,15 +330,17 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     }
 
     notify_scene_plays(world, player);
+
     Ok(())
 }
 
-/// Official `closeScenePlay`: the battle interrupted, then the groups of its phase unloaded.
+/// Interrupts the play's battle, then unloads the groups of its phase.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
     let Some(play) = live_play(world, player, play_id) else {
         return Err(format!("scene play {play_id} is not activated"));
     };
+
     let entry_id = play.entry_id;
     let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
     let open = open_play(world, player, play_id).is_some();
@@ -327,18 +349,21 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
         if let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) {
             let _ = scene_play::interrupt(world, scene, play_id);
         }
+
         unload(world, uid, &entry.activate_group_list);
         if open {
             unload(world, uid, &entry.group_list);
         }
     }
+
     on_play_closed(world, player, PlayKind::ScenePlay, play_id);
 
     notify_scene_plays(world, player);
+
     Ok(())
 }
 
-/// Official `notifyScenePlayOpenEvent` on the main world scene.
+/// Tells the open event to the activate groups on the main world scene.
 fn raise_open(
     world: &mut World,
     scene: Entity,
@@ -352,6 +377,7 @@ fn raise_open(
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     for &group_id in activate_groups {
         if let Some(group) = find_or_load_group(world, scene, group_id) {
             let event = GroupEvent::new(
@@ -378,12 +404,15 @@ fn raise_deferred_opens(world: &mut World, event: &SceneInitFinished) {
     if event.scene_id != MAIN_WORLD_SCENE || !own_world(world, event.uid) {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
         return;
     };
+
     let Some(deferred) = world.entity_mut(player).take::<DeferredOpens>() else {
         return;
     };
@@ -398,7 +427,9 @@ fn raise_deferred_opens(world: &mut World, event: &SceneInitFinished) {
     }
 }
 
-/// The owner and play of every enabled battle, for `MatchFacts`; only main world scenes hold any.
+/// The owner and play of every enabled battle, for `MatchFacts`.
+///
+/// Only main world scenes hold any.
 pub(super) fn enabled_battles(world: &World) -> Vec<(Uid, u32)> {
     let Some(mut scenes) = world.try_query::<&ScenePlayBattles>() else {
         return Vec::new();
@@ -413,19 +444,22 @@ pub(super) fn enabled_battles(world: &World) -> Vec<(Uid, u32)> {
         .collect()
 }
 
-/// Official `onMatchSucc`: an open play of the host with no battle yet gets its match battle.
+/// Gives an open play of the host with no battle yet its match battle.
 pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return;
     };
+
     if !own_world(world, host) {
         warn!("scene play {play_id}: {host} is not in its own world, no match battle");
         return;
     }
+
     let Some(play) = open_play(world, player, play_id) else {
         warn!("scene play {play_id} of {host} is not open, no match battle");
         return;
     };
+
     if is_enabled(world, host, play_id) {
         return;
     }
@@ -433,15 +467,19 @@ pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
     enable(world, play, BattleKind::Match);
 }
 
-/// Official `onInviteFlowEnd` of a skipped match; `enableBattle` needs the play open.
+/// Enables a direct battle for a skipped match.
+///
+/// The play has to be open.
 fn enable_direct(world: &mut World, intent: EnableDirectBattle) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.owner) else {
         return;
     };
+
     if !own_world(world, intent.owner) {
         warn!("{intent:?}: the owner is not in its own world");
         return;
     }
+
     let Some(play) = open_play(world, player, intent.play_id) else {
         warn!("{intent:?}: the owner holds no such open scene play");
         return;
@@ -458,6 +496,7 @@ fn enable(world: &mut World, play: ScenePlayRef, kind: BattleKind) {
         );
         return;
     };
+
     if let Err(error) = scene_play::enable(world, scene, play, kind) {
         warn!(
             "scene play {}: {kind:?} battle refused: {error}",
@@ -470,7 +509,9 @@ fn battle_toggled(world: &mut World, _: &ScenePlayBattleToggled) {
     super::refresh_facts(world);
 }
 
-/// Official `BaseScenePlay::onLogin`, which skips a relogin and a disabled play.
+/// Reloads the groups of live plays on login.
+///
+/// A relogin and a disabled play are skipped.
 fn reload_groups(world: &mut World, player: Entity) {
     let relogin = world
         .get::<LoginInfo>(player)
@@ -478,6 +519,7 @@ fn reload_groups(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if relogin || !own_world(world, uid) {
         return;
     }
@@ -493,23 +535,29 @@ fn reload_groups(world: &mut World, player: Entity) {
         let Some(entry) = entry(world, entry_id).filter(|entry| !entry.is_disabled) else {
             continue;
         };
+
         if phase == PlayPhase::Activated.code() || phase == PlayPhase::Open.code() {
             load(world, uid, &entry.activate_group_list, entry.revise_id);
         }
+
         if phase == PlayPhase::Open.code() {
             load(world, uid, &entry.group_list, entry.revise_id);
         }
     }
 }
 
-/// Official `BaseScenePlay::onLogout`; the settle drains after the extract, missing the leaver.
+/// Interrupts the leaver's battles on logout.
+///
+/// The settle drains after the extract, so it would miss the leaver.
 fn interrupt_owned(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
         return;
     };
+
     let owned: Vec<u32> = enabled_battles(world)
         .into_iter()
         .filter(|&(owner, _)| owner == uid)
@@ -521,7 +569,7 @@ fn interrupt_owned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one.
+/// GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one.
 pub(crate) fn open_by_gm(
     world: &mut World,
     player: Entity,
@@ -537,14 +585,14 @@ pub(crate) fn open_by_gm(
     }
 }
 
-/// Official GM `SCENEPLAY CLOSE`.
+/// GM `SCENEPLAY CLOSE`.
 pub(crate) fn close_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     own_player(world, player)?;
 
     close(world, player, play_id)
 }
 
-/// Official GM `SCENEPLAY BATTLE`: past the play being live, only the direct enable needs it open.
+/// GM `SCENEPLAY BATTLE`: past the play being live, only the direct enable needs it open.
 pub(crate) fn battle_by_gm(
     world: &mut World,
     player: Entity,
@@ -557,6 +605,7 @@ pub(crate) fn battle_by_gm(
     if op == GmBattle::Direct && open_play(world, player, play_id).is_none() {
         return Err(format!("scene play {play_id} is not open"));
     }
+
     let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
     let running =
         scene_play::battle(world, scene, play_id).is_some_and(|held| held.state.is_running());
@@ -570,10 +619,11 @@ pub(crate) fn battle_by_gm(
         GmBattle::Win => scene_play::stop(world, scene, play_id, BattleEnd::Win),
         GmBattle::Progress(add) => scene_play::add_progress(world, scene, play_id, add),
     };
+
     done.map_err(|error| error.to_string())
 }
 
-/// Official `isScenePlayOpen`.
+/// A play created, not closed, and open.
 fn open_play(world: &World, player: Entity, play_id: u32) -> Option<ScenePlayRef> {
     let record = world
         .get::<PlayRecords>(player)?
@@ -627,21 +677,21 @@ fn own_player(world: &World, player: Entity) -> Result<Uid, String> {
     Ok(uid)
 }
 
-/// Official `findMpPlayGroupExcelConfig` on the record's `entry_id`.
+/// The group row of a record's `entry_id`.
 pub(super) fn entry(world: &World, entry_id: u32) -> Option<MpPlayGroupRow> {
     let data = &world.resource::<GameData>().0;
 
     data.dungeon().mp_play_groups.get(entry_id).cloned()
 }
 
-/// Official `randomOneMpConfigId`: each 7.2 play has a single entry, so the first.
+/// The play's entry, always the first: each 7.2 play has a single one.
 pub(super) fn entry_of(world: &World, play_id: u32) -> Option<MpPlayGroupRow> {
     let data = &world.resource::<GameData>().0;
 
     data.dungeon().mp_play_entry(play_id).cloned()
 }
 
-/// Official `loadDynamicGroups` on the main world scene.
+/// Loads the dynamic groups on the main world scene.
 pub(super) fn load(world: &mut World, uid: Uid, groups: &[GroupId], revise_id: u32) {
     for &group in groups {
         if let Err(error) = register_dynamic_group(world, uid, MAIN_WORLD_SCENE, group, revise_id) {
@@ -876,6 +926,7 @@ mod tests {
             &ctx,
             ScenePlayOutofRegionNotify { play_id, ..Default::default() },
         );
+
         world.resource_mut::<Outbox>().take()
     }
 

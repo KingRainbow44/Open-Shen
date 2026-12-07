@@ -1,4 +1,4 @@
-//! Initial fight props of gadgets, official `Gadget::assignProp` and `Gadget::init`.
+//! Initial fight props of gadgets.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -17,10 +17,12 @@ use crate::hit::CombatLimits;
 use crate::life::Life;
 use crate::recompute::creature_level;
 
-/// Official `Gadget::init` sets `LIFE_ALIVE` only from this much HP.
+/// A gadget gets `Life` only from this much HP.
 const MIN_ALIVE_HP: f32 = 0.01;
 
-/// What official `Gadget::assignProp` gives a gadget; no props from an empty, uncopied `base`.
+/// The props a gadget starts with.
+///
+/// None from an empty, uncopied `base`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GadgetCombat {
     pub base: Vec<(FightProp, f32)>,
@@ -30,7 +32,9 @@ pub struct GadgetCombat {
     pub from_creator: bool,
 }
 
-/// Curve-scaled prop row bases, else flat config props; `None` where official `assignProp` fails.
+/// Curve-scaled prop row bases, else flat config props.
+///
+/// `None` when a row has no usable curve.
 pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> Option<GadgetCombat> {
     let property = tables.configs.property(&row.json_name);
     let own_property = property.filter(|property| !property.use_creator_property);
@@ -63,6 +67,7 @@ fn curve_bases(
         if base == 0.0 {
             continue;
         }
+
         let info = curves.get(level).and_then(|row| row.info(grow_curve));
         let value = match info.map(|info| (info.arith.as_str(), info.value)) {
             Some(("ARITH_MULTI", value)) => base * value,
@@ -74,6 +79,7 @@ fn curve_bases(
         };
         scaled.push((fight_prop, value));
     }
+
     Some(scaled)
 }
 
@@ -88,7 +94,7 @@ fn warn_no_curve(prop: &GadgetPropRow, grow_curve: &str, level: u32) {
     }
 }
 
-/// Official keeps all three even when one is 0, and none when all are.
+/// All three even when one is 0, and none when all are.
 fn flat_bases(property: &GadgetCombatProperty) -> Vec<(FightProp, f32)> {
     if property.hp == 0.0 && property.attack == 0.0 && property.defense == 0.0 {
         return Vec::new();
@@ -100,7 +106,9 @@ fn flat_bases(property: &GadgetCombatProperty) -> Vec<(FightProp, f32)> {
     ]
 }
 
-/// Props at full HP, `Life` only from 0.01 HP; `creator` is official's prop owner, else owner.
+/// Props at full HP, with `Life` only from 0.01 HP.
+///
+/// `creator` is whose props a creator gadget copies.
 pub fn init_gadget_props(
     world: &mut World,
     gadget: Entity,
@@ -112,6 +120,8 @@ pub fn init_gadget_props(
     let Some(combat) = gadget_combat(data.gadget(), row, level) else {
         return;
     };
+
+    let guards = base_guards(&combat);
     let creator = creator.filter(|_| combat.from_creator);
     let (base, level) = match creator {
         Some(creator) => creator_bases(world, creator, level),
@@ -129,16 +139,35 @@ pub fn init_gadget_props(
         _ => Vec::new(),
     };
 
+    insert_gadget_props(world, gadget, base, buffs, level, guards);
+}
+
+fn base_guards(combat: &GadgetCombat) -> HpGuards {
     let mut guards = HpGuards::default();
     guards.lock_hp.set(PileSlot::Base, combat.lock_hp);
     guards.invincible.set(PileSlot::Base, combat.invincible);
 
+    guards
+}
+
+/// Sums the sources into full-HP props.
+///
+/// The gadget is alive only above `MIN_ALIVE_HP`.
+fn insert_gadget_props(
+    world: &mut World,
+    gadget: Entity,
+    base: Vec<(FightProp, f32)>,
+    buffs: Vec<(FightProp, f32)>,
+    level: u32,
+    guards: HpGuards,
+) {
     let mut entity = world.entity_mut(gadget);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, PropMap(base));
     if !buffs.is_empty() {
         PropSources::set(&mut sources, PropSource::Creator, PropMap(buffs));
     }
+
     let mut fight = FightProps::default();
     refresh(&mut fight, &sources);
     let alive = fight.cur_hp() >= MIN_ALIVE_HP;
@@ -149,7 +178,7 @@ pub fn init_gadget_props(
     }
 }
 
-/// The creator's props without its ability layer (official unbuffed `getFightPropValueMap`).
+/// The creator's props without its ability layer.
 fn creator_bases(world: &World, creator: Entity, level: u32) -> (Vec<(FightProp, f32)>, u32) {
     let level = creature_level(world, creator).unwrap_or(level);
     let Some(props) = world.get::<FightProps>(creator) else {
@@ -159,7 +188,7 @@ fn creator_bases(world: &World, creator: Entity, level: u32) -> (Vec<(FightProp,
     (prop_list(&props.base), level)
 }
 
-/// The creator's ability layer, which the 7.2 client counts on the copy and official 3.4 drops.
+/// The creator's ability layer, which the 7.2 client counts on the copy and 3.4 drops.
 fn creator_buffs(world: &World, creator: Entity) -> Vec<(FightProp, f32)> {
     world
         .get::<FightProps>(creator)
@@ -238,6 +267,7 @@ mod tests {
             .iter()
             .map(|(name, property)| ((*name).to_owned(), property.clone()))
             .collect::<GadgetConfigs>();
+
         GadgetTables {
             props: Table::from_rows("props", vec![leaves]).unwrap(),
             curves: Table::from_rows("curves", vec![level_1]).unwrap(),
@@ -279,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop() {
+    fn a_prop_row_without_a_curve_at_the_level_gets_no_props() {
         let combat = gadget_combat(&tables(&[]), &row(LEAVES, "Leaves"), 0);
 
         assert_eq!(combat, None);
@@ -336,6 +366,7 @@ mod tests {
         pack.set_gadget(tables(configs));
         let mut scene = Scene::new();
         scene.world.insert_resource(GameData(Arc::new(pack)));
+
         scene
     }
 

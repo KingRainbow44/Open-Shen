@@ -1,4 +1,4 @@
-//! Facts this crate publishes; world-side subscribers register directly.
+//! Facts this crate publishes, which world-side subscribers register for directly.
 
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ pub struct LifeStateChanged {
 
 impl Event for LifeStateChanged {}
 
-/// Non-avatar creatures only, for HP threshold triggers; official `onChangeHp` gets `old_hp`.
+/// Non-avatar creatures only, for HP threshold triggers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HpRatioChanged {
     pub entity: Entity,
@@ -41,7 +41,7 @@ pub struct AvatarHpChanged {
 
 impl Event for AvatarHpChanged {}
 
-/// Official `SkillEvent`: the sender's `EvtDoSkillSuccNotify` for an avatar caster.
+/// A skill cast succeeded: the sender's `EvtDoSkillSuccNotify` for an avatar caster.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SkillSucceeded {
     pub uid: Uid,
@@ -51,17 +51,21 @@ pub struct SkillSucceeded {
 
 impl Event for SkillSucceeded {}
 
-/// Official `Avatar::setMotionState` past its accept check, on an avatar its sender owns.
+/// An accepted motion state change on an avatar its sender owns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarMotionChanged {
     pub player: Entity,
     pub avatar: Entity,
-    /// What the client sent; `from` and `to` are the kept states, equal for a transient one.
+    /// What the client sent.
+    ///
+    /// `from` and `to` are the kept states, equal for a transient one.
     pub sent: MotionState,
     pub from: MotionState,
     pub to: MotionState,
     pub in_dash: bool,
-    /// How long `from` was kept on the client's scene clock; `None` if kept or the clock ran back.
+    /// How long `from` was kept on the client's scene clock.
+    ///
+    /// `None` if kept or the clock ran back.
     pub held: Option<Duration>,
 }
 
@@ -76,7 +80,7 @@ pub struct AvatarFellHurt {
 
 impl Event for AvatarFellHurt {}
 
-/// Official `FullSatiationEvent`: an add left one of `player`'s avatars penalised or over the bound.
+/// A satiation add left one of `player`'s avatars penalised or over the bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AvatarSatiationFull {
     pub player: Entity,
@@ -84,7 +88,7 @@ pub struct AvatarSatiationFull {
 
 impl Event for AvatarSatiationFull {}
 
-/// Official `triggerSitDown`: the sit-down notify's position, in its sender's scene.
+/// Fired with the sit-down notify's position, in its sender's scene.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarSatDown {
     pub player: Entity,
@@ -94,7 +98,7 @@ pub struct AvatarSatDown {
 
 impl Event for AvatarSatDown {}
 
-/// Official `UseElementEnergyItemEvent`: once per team energy gain of a used or picked item.
+/// Fired once per team energy gain of a used or picked item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ElementEnergyItemUsed {
     pub player: Entity,

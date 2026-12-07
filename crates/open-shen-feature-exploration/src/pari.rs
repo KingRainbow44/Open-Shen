@@ -23,7 +23,7 @@ pub struct PariPoint {
     pub got: bool,
 }
 
-/// The hint each offering's last search placed, until its gadget is got; not saved.
+/// The hint each offering's last search placed, until its gadget is got, not saved.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PariHints(pub BTreeMap<u32, PariHint>);
 
@@ -34,7 +34,9 @@ pub struct PariHint {
     pub centre: Vec3,
 }
 
-/// The seam's read of a pari row's points; until it installs one an offering has none.
+/// The seam's read of a pari row's points.
+///
+/// Until it installs one an offering has none.
 #[derive(Resource, Clone, Copy)]
 pub struct PariPointsRead(pub fn(&mut World, u32) -> Vec<PariPoint>);
 
@@ -43,7 +45,9 @@ pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow> {
     data.exploration().offering_paris.get(offering_id).cloned()
 }
 
-/// Sends the hint and holds it; `Err` is the reply's retcode, in the order the plan gives.
+/// Sends the hint and holds it.
+///
+/// `Err` is the reply's retcode.
 pub fn search(
     world: &mut World,
     player: Entity,
@@ -56,6 +60,7 @@ pub fn search(
     if got_count(world, player, offering_id, points) < row.open_hint_gadget_limit as usize {
         return Err(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN);
     }
+
     let points = with_kept(world, player, offering_id, points);
     let live: Vec<&PariPoint> = points.iter().filter(|point| !point.got).collect();
     if live.is_empty() {
@@ -73,6 +78,7 @@ pub fn search(
             hint
         }
     };
+
     let notify = hint_notify(offering_id, &hint, row.hint_radius);
     send_to(world, player, notify);
 
@@ -89,10 +95,13 @@ fn held_live_hint(
     let still_live = live
         .iter()
         .any(|point| (point.group, point.config) == (hint.group, hint.config));
+
     still_live.then_some(hint)
 }
 
-/// On the plane, as the detector measures; `live` is never empty.
+/// The nearest point on the plane, as the detector measures.
+///
+/// `live` is never empty.
 fn nearest<'a>(from: Vec3, live: &[&'a PariPoint]) -> &'a PariPoint {
     let distance = |point: &PariPoint| from.xz().distance(point.pos.xz());
     let mut best = live[0];
@@ -108,6 +117,7 @@ fn nearest<'a>(from: Vec3, live: &[&'a PariPoint]) -> &'a PariPoint {
 fn new_hint(world: &mut World, point: &PariPoint, reach: f32) -> PariHint {
     let mut rng = world.resource_mut::<WorldRng>();
     let (turn, share) = (unit(&mut rng), unit(&mut rng));
+
     PariHint {
         group: point.group,
         config: point.config,
@@ -212,6 +222,7 @@ fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: C
         .extract_if(.., |_, hint| is_hint(hint))
         .map(|(offering_id, _)| offering_id)
         .collect();
+
     for offering_id in found {
         let notify = OfferingPariSearchFinishNotify {
             offering_id,
@@ -223,7 +234,9 @@ fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: C
     }
 }
 
-/// Pays `finishReward` once every hint group has points, all got; `Ok` is the reply's items.
+/// Pays `finishReward` once every hint group has points, all got.
+///
+/// `Ok` is the reply's items.
 pub fn take_finish_reward(
     world: &mut World,
     player: Entity,
@@ -238,6 +251,7 @@ pub fn take_finish_reward(
     if offering::record(world, player, offering_id).is_some_and(|record| record.pari_finish_taken) {
         return Err(Retcode::OFFERING_PARI_FINISH_REWARD_HAS_TAKEN);
     }
+
     let points = with_kept(world, player, offering_id, points);
     let found = |group: &GroupId| points.iter().any(|point| point.group == *group);
     let every_group_found = row.hint_group_id_list.iter().all(found);
@@ -292,7 +306,7 @@ mod tests {
         }
     }
 
-    /// One got, so the search is open; 2 lies nearer the origin than 3.
+    /// One got, so the search is open, and 2 lies nearer the origin than 3.
     fn open_points() -> [PariPoint; 3] {
         [
             point(1, 0.0, true),

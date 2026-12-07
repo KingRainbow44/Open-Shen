@@ -25,7 +25,7 @@ use open_shen_world_scene::world::WorldState;
 
 use super::avatar_pos;
 
-/// Official `getMainWorldScene`, whose point count says when every point is got.
+/// The main world scene, whose point count says when every point is got.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// A one-off gather point detector's quick use, searched here and settled by feature-widget.
@@ -40,10 +40,11 @@ pub(super) fn find_gather_point(
         Some(config) => look_for_gather_point(world, player, in_own_world, &config),
         None => GatherFound::NotFound,
     };
+
     apply_gather_search(world, player, plan, found)
 }
 
-/// Official `onQuickUse` up to `searchNeareastAvailableOneoffGatherPoint`, in its order.
+/// The refusals in order, then the nearest available one-off gather point.
 fn look_for_gather_point(
     world: &mut World,
     player: Entity,
@@ -53,6 +54,7 @@ fn look_for_gather_point(
     if !in_own_world {
         return GatherFound::NotOwnWorld;
     }
+
     let Some(from) = avatar_pos(world, player) else {
         return GatherFound::NoAvatar;
     };
@@ -68,9 +70,23 @@ fn look_for_gather_point(
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return GatherFound::NotFound;
     };
+
+    nearest_hint(world, &scripts, scene, from, config, &mut dead)
+}
+
+/// The nearest live point in the grid search range, hinted at a scattered spot around it.
+fn nearest_hint(
+    world: &mut World,
+    scripts: &SceneScripts,
+    scene: SceneId,
+    from: Vec3,
+    config: &WidgetConfig,
+    dead: &mut DeadOneoffs,
+) -> GatherFound {
     let Some(groups) = scripts.0.get(&scene) else {
         return GatherFound::NotFound;
     };
+
     let range = config.grid_search_range;
     let near = groups
         .oneoff_gathers
@@ -110,7 +126,7 @@ impl DeadOneoffs {
         self.got(world, scene, point.group, point.config)
     }
 
-    /// Official `isGotOneoffGatherPointByGroupConfigId` for a held hint's point.
+    /// Whether a held hint's one-off point is already got.
     pub(super) fn holds_hint(&mut self, world: &World, hint: &DetectorHint) -> bool {
         let (group, config) = (GroupId(hint.group), ConfigId(hint.config));
         self.got(world, hint.scene, group, config)
@@ -124,7 +140,7 @@ impl DeadOneoffs {
     }
 }
 
-/// Official `isGotAllOneoffGatherByPointType`: the points got anywhere against the main world's.
+/// Counts the points got anywhere against the main world's.
 pub(super) fn every_point_got(
     world: &World,
     scripts: &SceneScripts,
@@ -134,6 +150,7 @@ pub(super) fn every_point_got(
     let main = scripts.0.get(&MAIN_WORLD_SCENE);
     let total = main.map(|groups| groups.oneoff_gathers.of_type(point_type).len());
     let mut got = BTreeSet::new();
+
     for (&scene, groups) in scripts.0.iter() {
         for point in groups.oneoff_gathers.of_type(point_type) {
             if dead.holds(world, scene, point) {
@@ -145,7 +162,7 @@ pub(super) fn every_point_got(
     all_got(total, got.len())
 }
 
-/// No main world scene is never all got, as official finds no scene to count.
+/// No main world scene is never all got, as there is no scene to count.
 fn all_got(main_total: Option<usize>, got: usize) -> bool {
     main_total.is_some_and(|total| got >= total)
 }
@@ -157,7 +174,9 @@ enum Nearest<'a> {
     None,
 }
 
-/// On the plane; a point closer than `nearby_radius` ends the search, as official's callback.
+/// On the plane.
+///
+/// A point closer than `nearby_radius` ends the search.
 fn nearest<'a>(
     from: Vec3,
     nearby_radius: u32,
@@ -177,7 +196,7 @@ fn nearest<'a>(
     best.map_or(Nearest::None, |(_, point)| Nearest::Found(point))
 }
 
-/// Official: `sqrt(rand) * hintRadius / 2` from the point at a random angle, height kept.
+/// A random angle and `sqrt(reach) * hint_radius / 2` from the point, height kept.
 fn scatter(centre: Vec3, hint_radius: u32, turn: f32, reach: f32) -> Vec3 {
     let angle = turn * TAU;
     let distance = reach.sqrt() * hint_radius as f32 / 2.0;
@@ -191,7 +210,7 @@ pub(super) fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
-/// Official `WidgetCamera::onQuickUse`: the target's group hears the scan before the cooldown.
+/// The target's group hears the scan before the cooldown.
 pub(super) fn scan(
     world: &mut World,
     player: Entity,
@@ -221,15 +240,17 @@ pub(super) fn scan(
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     let target = GroupTarget::Group(from.group);
     raise_now(
         world,
         GroupEvent::new(EventType::UseWidgetToyFoxCamera, target, evt),
     );
+
     Ok(())
 }
 
-/// Official `Entity::getConfigId`: the avatar, monster or gadget id, else 0.
+/// The avatar, monster or gadget id, else 0.
 fn config_id_of(world: &World, entity: Entity) -> u32 {
     if let Some(avatar) = world.get::<Avatar>(entity) {
         return avatar.avatar_id.0;
@@ -237,7 +258,9 @@ fn config_id_of(world: &World, entity: Entity) -> u32 {
     if let Some(monster) = world.get::<Monster>(entity) {
         return monster.monster_id.0;
     }
+
     let gadget = world.get::<open_shen_world_gadget::Gadget>(entity);
+
     gadget.map_or(0, |gadget| gadget.gadget_id.0)
 }
 
@@ -248,7 +271,7 @@ struct TreasureCheck {
     has_avatar: bool,
 }
 
-/// Official `WidgetTreasureMapDetector::onQuickUse`: its refusals, then the activity's search.
+/// The refusals first, then the activity's search.
 pub(super) fn detect_treasure(
     world: &mut World,
     player: Entity,
@@ -298,12 +321,14 @@ fn search_treasure(
     if treasure_map::opening_treasure_map(world, player).is_none() {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let config = WidgetConfig::find(&data, plan.material).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let probe = Probe {
         radius: config.radius_succ,
         range: config.detect_range,
     };
+
     treasure_detector::kill(world, player, plan.material);
 
     let found = treasure_map::detect(world, player, from, probe).map(|data| {
@@ -329,7 +354,7 @@ fn search_treasure(_: &mut World, _: Entity, _: Vec3, _: WidgetUsePlan) -> Resul
     Err(Retcode::ACTIVITY_CLOSE)
 }
 
-/// Official `addOneOffRecord`: the record, so the hint it clears, is the world owner's.
+/// The one-off record, so the hint it clears, is the world owner's.
 pub(super) fn gathered(world: &mut World, event: &Gathered) {
     clear_owner_hint(world, event.group_id, event.config_id);
 }
@@ -343,6 +368,7 @@ fn clear_owner_hint(world: &mut World, group: GroupId, config: ConfigId) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     on_gather_collected(world, player, group.0, config.0);
 }
 
@@ -420,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn the_treasure_detector_is_refused_in_official_order() {
+    fn the_treasure_detector_is_refused_in_check_order() {
         let open = TreasureCheck {
             in_scene: true,
             in_own_world: true,

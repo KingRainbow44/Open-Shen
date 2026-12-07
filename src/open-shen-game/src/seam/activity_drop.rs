@@ -1,4 +1,4 @@
-//! Official `Monster::activityDropOnMonsterDie`: the scene owner's open activities drop extra.
+//! Extra drops from the scene owner's open activities when a monster dies.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::activity_drop::find_activity_drops;
@@ -13,11 +13,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
 }
 
-/// Each drop once per activity drop owner, after the script and kill drops as official.
+/// Drops each open activity's items once per activity drop owner.
+///
+/// Runs after the script and kill drops.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
     if died.activity_drop_owners.is_empty() {
         return;
     }
+
     let owner = world.resource::<WorldOwner>().uid;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
         return;
@@ -25,6 +28,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
 
     let subjects = monster_subjects(died);
     let drops = find_activity_drops(world, owner, &subjects, died.level);
+
     for (drop, item_limit) in drops {
         for uid in &died.activity_drop_owners {
             let origin = DropOrigin {
@@ -38,13 +42,16 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
                 item_limit,
                 room: died.room,
             };
+
             let level = player_level(world, *uid);
             drop_for(world, &origin, drop, 1, level);
         }
     }
 }
 
-/// Official `findSubjectKey`, monster tag not offered: id, drop tag (no script `drop_id`), climate.
+/// The keys an activity drop can match: monster id, drop tag and climate area.
+///
+/// The drop tag is offered only when the monster has no script drop id.
 fn monster_subjects(died: &MonsterDied) -> Vec<ActivityDropSubject> {
     let mut subjects = vec![ActivityDropSubject::MonsterId(died.monster_id)];
     if died.drop.is_none()
@@ -52,6 +59,7 @@ fn monster_subjects(died: &MonsterDied) -> Vec<ActivityDropSubject> {
     {
         subjects.push(ActivityDropSubject::DropTag(tag.clone()));
     }
+
     subjects.push(ActivityDropSubject::ClimateArea(died.climate_area));
 
     subjects

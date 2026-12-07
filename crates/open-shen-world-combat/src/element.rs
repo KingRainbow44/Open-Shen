@@ -8,7 +8,9 @@ use tracing::debug;
 
 use crate::kill::{original_player, top_owner};
 
-/// The elements on a creature, one per applied modifier that names one; world-ability writes it.
+/// The elements on a creature, one per applied modifier that names one.
+///
+/// world-ability writes it.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ElementAura(Vec<AuraEntry>);
 
@@ -41,11 +43,13 @@ impl ElementAura {
     }
 }
 
-/// The client's `ElementReactionType` code; 0 is none.
+/// The client's `ElementReactionType` code, with 0 as none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
-/// The 3.4 codes official's attack tag map names; the 7.2 achievement rows use the same.
+/// The 3.4 codes of the attack tag map.
+///
+/// The 7.2 achievement rows use the same.
 impl ReactionType {
     pub const EXPLODE: Self = Self(1);
     pub const STREAM: Self = Self(2);
@@ -107,7 +111,7 @@ pub struct ElementReactionTriggered {
 
 impl Event for ElementReactionTriggered {}
 
-/// Official `metaHandleUpdateElementReaction` past its decode: a monster's reaction only.
+/// Emits `ElementReactionTriggered` for a client-reported reaction on a monster.
 pub fn record_reaction(world: &mut World, report: ReactionReport) {
     // Only 7.2 maps `element_reaction_type`; the older clients' reactions arrive as 0.
     if report.reaction.0 == 0 {
@@ -118,9 +122,11 @@ pub fn record_reaction(world: &mut World, report: ReactionReport) {
     if world.get::<EntityKind>(target).map(|kind| kind.0) != Some(EntityCategory::Monster) {
         return;
     }
+
     let Some(scene) = world.get::<InScene>(target).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     let Some(source) = entity_by_id(world, scene, report.trigger) else {
         debug!(
             "reaction on {target} names {:?}, not in its scene",
@@ -137,6 +143,7 @@ pub fn record_reaction(world: &mut World, report: ReactionReport) {
         source_uid: original_player(world, source),
         by_avatar: world.get::<EntityKind>(top) == Some(&EntityKind(EntityCategory::Avatar)),
     };
+
     emit(world, triggered);
 }
 
@@ -158,12 +165,14 @@ mod tests {
             gadget_owner: Some(|world, gadget| world.get::<TestOwner>(gadget).map(|owner| owner.0)),
             ..KillHooks::default()
         });
+
         scene
     }
 
     fn owned_gadget(scene: &mut Scene, owner: Entity) -> Entity {
         let gadget = scene.gadget();
         scene.world.entity_mut(gadget).insert(TestOwner(owner));
+
         gadget
     }
 

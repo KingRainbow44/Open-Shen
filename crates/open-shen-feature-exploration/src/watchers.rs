@@ -1,4 +1,4 @@
-//! This crate's events reported to player-watcher; a kind without a leaf there is dropped.
+//! This crate's events reported to player-watcher, dropping a kind with no leaf there.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -29,7 +29,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     }
 }
 
-/// Recovered kinds on assumed readings (061), each re-read in full on every points add.
+/// Kinds whose progress is an explore percent, each re-read in full on every points add.
 const EXPLORE_PERCENT_KINDS: [(WatcherTriggerType, RefreshFn); 3] = [
     (
         WatcherTriggerType::Level1AreaExplorePercent,
@@ -57,7 +57,9 @@ fn multi_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Ste
     Some(Step::Max(percent))
 }
 
-/// Params `[scene, areas, percent]`; `scene` is unread, as area ids are unique across scenes.
+/// Params `[scene, areas, percent]`.
+///
+/// `scene` is unread, as area ids are unique across scenes.
 fn level1_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     any_area_reaches(cx, &id_set(config, 1), config.param(2)?)
 }
@@ -110,7 +112,7 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
     report_with(world, player, kind, event, finish_blossom_group_variable);
 }
 
-/// The player's climate meter when a blossom finished, as the seam mirrors it into 054's props.
+/// The player's climate meter at a blossom's finish, as the seam mirrors it into their props.
 struct MeterAtFinish {
     refresh_type: u32,
     climate_type: u32,
@@ -130,7 +132,7 @@ fn meter_at_finish(
     }
 }
 
-/// Official `OpenBlossomChestEvent`, by the chest row's refresh type code.
+/// Reports an opened chest by its row's refresh type code.
 pub(crate) fn report_open_blossom_chest(world: &mut World, player: Entity, refresh_type: u32) {
     let kind = WatcherTriggerType::OpenBlossomChest;
     report_with(world, player, kind, &refresh_type, open_blossom_chest);
@@ -152,7 +154,7 @@ pub(crate) fn on_routine_finished(world: &mut World, event: &RoutineFinished) {
     report_with(world, player, kind, event, finish_routine);
 }
 
-/// Official `CityReputationLevelup`, raised once per level a gain passes.
+/// Raised once per level a reputation gain passes.
 pub(crate) fn report_city_reputation_level(
     world: &mut World,
     player: Entity,
@@ -163,7 +165,9 @@ pub(crate) fn report_city_reputation_level(
     report_with(world, player, kind, &(city, level), city_reputation_level);
 }
 
-/// Official `HuntingFinishWatcher` and `HuntingFailWatcher`: one a bounty, no params.
+/// Counts one per settled bounty.
+///
+/// The watcher takes no params.
 pub(crate) fn on_hunting_settled(world: &mut World, event: &HuntingSettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -175,58 +179,65 @@ pub(crate) fn on_hunting_settled(world: &mut World, event: &HuntingSettled) {
     report_with(world, player, kind, event, |_, _| Some(Step::Add(1)));
 }
 
-/// Official `CityLevelUpWatcher`: city, then the level this step crossed.
+/// Params: city, then the level this step crossed.
 fn city_level_up(config: &WatcherConfig, event: &CityLevelChanged) -> Option<Step> {
     let crossed = config.param(0) == Some(event.city_id.0) && config.param(1) == Some(event.level);
     crossed.then_some(Step::Add(1))
 }
 
-/// Official `CityLevelUpWatcher::refreshProgressImpl`; a city with no record adds nothing.
+/// Counts a level reached earlier.
+///
+/// A city with no record adds nothing.
 fn city_level_up_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
     let level = city::level(cx.world, cx.player, CityId(config.param(0)?))?;
+
     (level >= config.param(1)?).then_some(Step::Add(1))
 }
 
-/// Official `CityReputationLevelWatcher`: city, then the level reached or passed.
+/// Params: city, then the level reached or passed.
 fn city_reputation_level(config: &WatcherConfig, &(city, level): &(CityId, u32)) -> Option<Step> {
     let reached = config.param(0) == Some(city.0) && level >= config.param(1).unwrap_or(0);
     reached.then_some(Step::Add(1))
 }
 
-/// Official `CityReputationLevelWatcher` refresh; a city with no record adds nothing.
+/// Counts a level reached earlier.
+///
+/// A city with no record adds nothing.
 fn city_reputation_level_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
     let level = reputation::level(cx.world, cx.player, CityId(config.param(0)?))?;
+
     (level >= config.param(1).unwrap_or(0)).then_some(Step::Add(1))
 }
 
-/// Official `OfferingLevelWatcher::refreshProgressImpl`.
+/// Counts a level reached earlier.
 fn offering_level_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
     let level = offering::level(cx.world, cx.player, config.param(0)?);
+
     (level >= config.param(1).unwrap_or(0)).then_some(Step::Add(1))
 }
 
-/// Official `OfferingLevelWatcher`: offering, then the level reached or passed.
+/// Params: offering, then the level reached or passed.
 fn offering_level(config: &WatcherConfig, event: &OfferingLevelChanged) -> Option<Step> {
     let reached =
         config.param(0) == Some(event.offering_id) && event.level >= config.param(1).unwrap_or(0);
     reached.then_some(Step::Add(1))
 }
 
-/// Official `FinishRoutineWatcher`: the routine type.
+/// Params: the routine type.
 fn finish_routine(config: &WatcherConfig, event: &RoutineFinished) -> Option<Step> {
     (config.param(0) == Some(event.routine_type)).then_some(Step::Add(1))
 }
 
-/// Official `FinishBlossomProgressWatcher`: refresh ids as `"1;2;3"`, none for any.
+/// Params: refresh ids as `"1;2;3"`, none for any.
 fn finish_blossom_progress(
     config: &WatcherConfig,
     event: &BlossomProgressFinished,
@@ -236,31 +247,32 @@ fn finish_blossom_progress(
         .filter_map(|id| id.trim().parse().ok())
         .peekable();
     let listed = ids.peek().is_none() || ids.any(|id: u32| id == event.refresh_id);
+
     listed.then_some(Step::Add(1))
 }
 
-/// Official `OpenBlossomChestWatcher`: refresh type codes as `"1;3"`, none for any.
+/// Params: refresh type codes as `"1;3"`, none for any.
 fn open_blossom_chest(config: &WatcherConfig, refresh_type: &u32) -> Option<Step> {
     listed_or_any(config, *refresh_type).then_some(Step::Add(1))
 }
 
-/// Official `CityReputationFinishRequestWatcher`: city ids as `"1;2"`, none for any.
+/// Params: city ids as `"1;2"`, none for any.
 fn finish_request(config: &WatcherConfig, event: &ReputationRequestFinished) -> Option<Step> {
     listed_or_any(config, event.city_id.0).then_some(Step::Add(1))
 }
 
-/// Official's id sets in param 0: an empty set takes every id.
+/// An id set in param 0: an empty set takes every id.
 fn listed_or_any(config: &WatcherConfig, id: u32) -> bool {
     let listed = id_set(config, 0);
     listed.is_empty() || listed.contains(&id)
 }
 
-/// Official `FinishSpecifiedTypeBlossomWatcher`: a refresh type code.
+/// Params: a refresh type code.
 fn finish_blossom_type(config: &WatcherConfig, event: &BlossomProgressFinished) -> Option<Step> {
     (config.param(0) == Some(event.refresh_type)).then_some(Step::Add(1))
 }
 
-/// Official `FinishSpecifiedTypeBlossomClimateMeterWatcher`: refresh type, climate type, meter.
+/// Params: refresh type, climate type, meter.
 fn finish_blossom_climate_meter(config: &WatcherConfig, finish: &MeterAtFinish) -> Option<Step> {
     if config.param(0) != Some(finish.refresh_type) {
         return None;
@@ -271,7 +283,7 @@ fn finish_blossom_climate_meter(config: &WatcherConfig, finish: &MeterAtFinish) 
     (!filling || finish.meter_hundredths < limit).then_some(Step::Add(1))
 }
 
-/// Official `FinishBlossomGroupVariableGTWatcher`: refresh type, variable, least value.
+/// Params: refresh type, variable, least value.
 fn finish_blossom_group_variable(
     config: &WatcherConfig,
     event: &BlossomProgressFinished,
@@ -308,6 +320,7 @@ mod tests {
         let player = harness.player;
         open_shen_player_watcher::add(&mut harness.world, player, id, config);
         harness.settle();
+
         cur(harness, id)
     }
 

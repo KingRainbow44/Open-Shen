@@ -1,11 +1,11 @@
-//! The server's own damage for a hit, as official 3.4 `Creature::onBeingHit`.
+//! The server's own damage for a hit.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::AttackResult;
 use open_shen_resources::{
-    ConstValues, DamageClampType, ElementReactions, LevelSuppress, ModifiedBy,
+    AbilityTables, ConstValues, DamageClampType, ElementReactions, LevelSuppress, ModifiedBy,
 };
 use open_shen_types::{ElementType, EntityCategory, FightProp};
 use open_shen_world_scene::entity::EntityKind;
@@ -17,7 +17,9 @@ use crate::kill::gadget_owner;
 use crate::props::init::CreatureLevel;
 use crate::props::{FightProps, Layer};
 
-/// The ability props only `onBeingHit` reads; world-ability keeps their piles.
+/// The ability props only the damage formula reads.
+///
+/// world-ability keeps their piles.
 pub const DAMAGE_PROPS: [&str; 29] = [
     "Actor_PhysicalMuteHurtDelta",
     "Actor_FireMuteHurtDelta",
@@ -50,7 +52,7 @@ pub const DAMAGE_PROPS: [&str; 29] = [
     OVERGROW_VARIATION_EXTRA,
 ];
 
-/// Official `getElementReactOvergrowVariationDelta` sums these two.
+/// The overgrow variation delta is the sum of these two.
 pub const OVERGROW_VARIATION: &str = "Actor_ElemReactOvergrowVariationDelta";
 pub const OVERGROW_VARIATION_EXTRA: &str = "Actor_ElemReactOvergrowVariationExtraDelta";
 
@@ -62,7 +64,7 @@ const ELEMENT_MASTERY: &str = "CONST_VALUE_ELEMENT_MASTERY_PARAM";
 const MAX_DAMAGE: f32 = 9_999_999.0;
 const MAX_LEVEL: u32 = 80;
 
-/// Official `findTopOwner` gives up past this many owners.
+/// The top owner search gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
 /// `DAMAGE_PROPS` values of one creature, 0 when absent.
@@ -80,7 +82,7 @@ impl DamageProps {
 pub struct AttackConfig {
     /// The ability's name, for the keep-the-client log.
     pub ability: String,
-    /// The anim event a `ModifyDamage` mixin's `animEventNames` match; empty for other sites.
+    /// The anim event a `ModifyDamage` mixin's `animEventNames` match, empty for other sites.
     pub anim_event_id: String,
     pub damage_percentage: f32,
     pub damage_percentage_ratio: f32,
@@ -99,7 +101,7 @@ pub struct AttackConfig {
     pub attack_tag: String,
     pub attenuation_group: String,
     pub modified_by: ModifiedBy,
-    /// Official `getDamagePercentageWaneRatio` of a bullet's `bulletWane`; None reads 1.
+    /// A bullet's `bulletWane` damage percentage wane ratio, read as 1 when `None`.
     pub bullet_wane: Option<f32>,
 }
 
@@ -121,17 +123,19 @@ pub struct HitCalc {
     pub attack: AttackConfig,
     pub clamp: Option<DamageClamp>,
     pub client_damage: f32,
-    /// Official `server_damage` as the defender's `onBeingHit` mixins see it.
+    /// The damage as the defender's `onBeingHit` mixins see it.
     pub damage: f32,
-    /// The hit's `attackee_hit_force_angle`; 0 without a hit collision.
+    /// The hit's `attackee_hit_force_angle`, 0 without a hit collision.
     pub force_angle: f32,
-    /// The hit's `attackee_hit_entity_angle`; 0 without a hit collision.
+    /// The hit's `attackee_hit_entity_angle`, 0 without a hit collision.
     pub entity_angle: f32,
-    /// A mixin the recompute does not model is in play; the hit keeps the client number.
+    /// Set when a mixin the recompute does not model is in play.
+    ///
+    /// The hit keeps the client number.
     pub unresolved: Option<&'static str>,
 }
 
-/// The official mixin hooks `onBeingHit` walks.
+/// The mixin hooks a hit walks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixinHook {
     HittingOther,
@@ -142,16 +146,20 @@ pub enum MixinHook {
 pub type AttackFn = fn(&mut World, &AttackResult, Entity) -> Option<AttackConfig>;
 pub type DamageMixinsFn = fn(&mut World, Entity, MixinHook, &mut HitCalc);
 
-/// Filled by crates above this one; unset `attack` keeps every client number.
+/// Filled by crates above this one.
+///
+/// Unset `attack` keeps every client number.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct DamageHooks {
-    /// The hit's attack site, given the attacker; None keeps the client number.
+    /// The hit's attack site, given the attacker, or `None` to keep the client number.
     pub attack: Option<AttackFn>,
-    /// One actor's mixins at one hook, in official `foreachMixin` order.
+    /// One actor's mixins at one hook, in the order the data lists them.
     pub mixins: Option<DamageMixinsFn>,
-    /// Avatars carry no `CreatureLevel`; player-core holds theirs.
+    /// Reads an avatar's level, as avatars carry no `CreatureLevel`.
+    ///
+    /// player-core holds theirs.
     pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
-    /// Official `fromClient`'s ability and modifier lookups, on every hit.
+    /// The ability and modifier lookups of the hit, on every hit.
     pub hit_source: Option<HitSourceFn>,
 }
 
@@ -195,7 +203,7 @@ pub(crate) struct Inputs {
     pub anti_critical: f32,
     pub sub_hurt: f32,
     pub attack_elem: f32,
-    /// After official `calcReduceDamageRatioByDefenseRatio`.
+    /// After `reduce_by_defense_ratio`.
     pub defense_elem: f32,
     /// 1 when the defender's mute prop is set, else 0.
     pub mute: f32,
@@ -208,17 +216,65 @@ pub(crate) struct Inputs {
     pub critical_rand: u32,
 }
 
-/// Official `onBeingHit` for an accepted hit; None keeps the client's number.
+/// Everything a hit needs resolved before its mixins run.
+struct HitSetup {
+    ability: String,
+    calc: HitCalc,
+    element: ElementType,
+    consts: DamageConsts,
+    add_prop: FightProp,
+    sub_prop: FightProp,
+    mute_prop: &'static str,
+    attacker_level: u32,
+    defender_level: u32,
+    amplify: f32,
+}
+
+/// Recomputes an accepted hit's damage, or `None` to keep the client's number.
 pub fn server_damage(
     world: &mut World,
     attack: &AttackResult,
     hit: &AcceptedHit,
 ) -> Option<Recomputed> {
+    let mut setup = prepare_hit(world, attack, hit)?;
+    let hooks = *world.resource::<DamageHooks>();
+
+    run_hit_mixins(world, &hooks, &mut setup.calc);
+    if let Some(reason) = setup.calc.unresolved {
+        return kept(&setup.ability, reason);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let inputs = damage_inputs(world, data.ability(), &setup, attack);
+    let mut result = formula(&setup.calc.attack, &inputs, &setup.consts);
+    setup.calc.damage = result.damage;
+
+    let defender = setup.calc.defender;
+    if let Some(run) = hooks.mixins {
+        run(world, defender, MixinHook::BeingHit, &mut setup.calc);
+    }
+    if let Some(reason) = setup.calc.unresolved {
+        return kept(&setup.ability, reason);
+    }
+
+    let props = world.get::<FightProps>(defender);
+    let (cur_hp, max_hp) = props.map_or((0.0, 0.0), |props| (props.cur_hp(), props.max_hp()));
+    let amplified = (setup.calc.damage * (1.0 + setup.amplify)).min(MAX_DAMAGE);
+    result.damage = clamp_received(amplified, setup.calc.clamp, cur_hp, max_hp);
+
+    Some(result)
+}
+
+/// The hit's attacker and attack site, or `None` when the client number stays.
+fn attack_site(
+    world: &mut World,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<(Entity, AttackConfig)> {
     let Some(attacker) = hit.attacker else {
         return kept("a hit", "it has no attacker");
     };
-    let defender = hit.defender;
-    let category = world.get::<EntityKind>(defender).map(|kind| kind.0);
+    let category = world.get::<EntityKind>(hit.defender).map(|kind| kind.0);
     if matches!(
         category,
         Some(EntityCategory::Weapon | EntityCategory::MassiveEntity)
@@ -230,8 +286,17 @@ pub fn server_damage(
     let Some(site) = hooks.attack else {
         return kept("a hit", "no crate resolves attack sites");
     };
+
     // The site hook logs its own reason.
     let config = site(world, attack, attacker)?;
+
+    Some((attacker, config))
+}
+
+/// Runs the guards and lookups of a hit, giving `None` when the client number stays.
+fn prepare_hit(world: &mut World, attack: &AttackResult, hit: &AcceptedHit) -> Option<HitSetup> {
+    let (attacker, config) = attack_site(world, attack, hit)?;
+    let defender = hit.defender;
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
     let tables = data.ability();
@@ -240,12 +305,15 @@ pub fn server_damage(
     let Some(consts) = DamageConsts::from_consts(const_values) else {
         return kept(&ability, "the pack lacks the damage consts");
     };
+
     let Some(element) = ElementType::from_code(attack.element_type) else {
         return kept(&ability, "an unknown element code");
     };
-    let Some((add, sub, mute)) = element_props(element) else {
+
+    let Some((add_prop, sub_prop, mute_prop)) = element_props(element) else {
         return kept(&ability, "an element official reads no props for");
     };
+
     let amplify_reaction = ReactionType(attack.amplify_reaction_type);
     if !resolvable(element, amplify_reaction, &config, reactions) {
         return kept(
@@ -253,19 +321,21 @@ pub fn server_damage(
             "an overdose or reaction tag input is not modelled",
         );
     }
+
     let (Some(attacker_level), Some(defender_level)) = (
         creature_level(world, attacker),
         creature_level(world, defender),
     ) else {
         return kept(&ability, "a side without a level");
     };
+
     let amplify = match amplify(world, attack, attacker, element, reactions, const_values) {
         Ok(ratio) => ratio,
         Err(reason) => return kept(&ability, reason),
     };
 
     let collision = attack.hit_collision.as_ref();
-    let mut calc = HitCalc {
+    let calc = HitCalc {
         attacker,
         defender,
         element,
@@ -278,32 +348,62 @@ pub fn server_damage(
         entity_angle: collision.map_or(0.0, |collision| collision.attackee_hit_entity_angle),
         unresolved: None,
     };
+
+    Some(HitSetup {
+        ability,
+        calc,
+        element,
+        consts,
+        add_prop,
+        sub_prop,
+        mute_prop,
+        attacker_level,
+        defender_level,
+        amplify,
+    })
+}
+
+/// Seeds the defence ignore props, then runs the owner's, attacker's and defender's mixins.
+fn run_hit_mixins(world: &mut World, hooks: &DamageHooks, calc: &mut HitCalc) {
+    let (attacker, defender) = (calc.attacker, calc.defender);
     calc.attack.defense_ignore_ratio = prop(world, attacker, FightProp::DefenceIgnoreRatio);
     calc.attack.defense_ignore_delta = prop(world, attacker, FightProp::DefenceIgnoreDelta);
-    if let Some(run) = hooks.mixins {
-        if let Some(owner) = modifier_owner(world, attacker, calc.attack.modified_by) {
-            run(world, owner, MixinHook::HittingOther, &mut calc);
-        }
-        run(world, attacker, MixinHook::HittingOther, &mut calc);
-        run(world, defender, MixinHook::BeHittingOther, &mut calc);
+
+    let Some(run) = hooks.mixins else {
+        return;
+    };
+
+    if let Some(owner) = modifier_owner(world, attacker, calc.attack.modified_by) {
+        run(world, owner, MixinHook::HittingOther, calc);
     }
-    if let Some(reason) = calc.unresolved {
-        return kept(&ability, reason);
-    }
+    run(world, attacker, MixinHook::HittingOther, calc);
+    run(world, defender, MixinHook::BeHittingOther, calc);
+}
+
+/// Reads every creature number the formula needs.
+fn damage_inputs(
+    world: &World,
+    tables: &AbilityTables,
+    setup: &HitSetup,
+    attack: &AttackResult,
+) -> Inputs {
+    let calc = &setup.calc;
+    let (attacker, defender) = (calc.attacker, calc.defender);
 
     let damage_props = |entity: Entity, name: &str| {
         world
             .get::<DamageProps>(entity)
             .map_or(0.0, |props| props.get(name))
     };
-    let not_rock = element != ElementType::Rock;
+    let not_rock = setup.element != ElementType::Rock;
     let level_factor = level_factor(
         &tables.level_suppress,
-        (attacker_level, is_avatar_side(world, attacker)),
-        (defender_level, is_avatar_side(world, defender)),
+        (setup.attacker_level, is_avatar_side(world, attacker)),
+        (setup.defender_level, is_avatar_side(world, defender)),
         calc.attack.ignore_level_diff,
     );
-    let inputs = Inputs {
+
+    Inputs {
         attack: prop(world, attacker, FightProp::CurAttack),
         critical: prop(world, attacker, FightProp::Critical),
         critical_hurt: prop(world, attacker, FightProp::CriticalHurt),
@@ -311,9 +411,9 @@ pub fn server_damage(
         defense: prop(world, defender, FightProp::CurDefense),
         anti_critical: prop(world, defender, FightProp::AntiCritical),
         sub_hurt: prop(world, defender, FightProp::SubHurt),
-        attack_elem: prop(world, attacker, add),
-        defense_elem: reduce_by_defense_ratio(prop(world, defender, sub)),
-        mute: if damage_props(defender, mute) > f32::EPSILON {
+        attack_elem: prop(world, attacker, setup.add_prop),
+        defense_elem: reduce_by_defense_ratio(prop(world, defender, setup.sub_prop)),
+        mute: if damage_props(defender, setup.mute_prop) > f32::EPSILON {
             1.0
         } else {
             0.0
@@ -328,35 +428,23 @@ pub fn server_damage(
         } else {
             0.0
         },
-        attacker_level,
+        attacker_level: setup.attacker_level,
         level_factor,
         attenuation: tables
             .attenuations
             .damage(&calc.attack.attenuation_group, attack.attack_count),
         critical_rand: xorshift(critical_hash(attack), 10_000),
-    };
-    let mut result = formula(&calc.attack, &inputs, &consts);
-    calc.damage = result.damage;
-
-    if let Some(run) = hooks.mixins {
-        run(world, defender, MixinHook::BeingHit, &mut calc);
     }
-    if let Some(reason) = calc.unresolved {
-        return kept(&ability, reason);
-    }
-    let props = world.get::<FightProps>(defender);
-    let (cur_hp, max_hp) = props.map_or((0.0, 0.0), |props| (props.cur_hp(), props.max_hp()));
-    let amplified = (calc.damage * (1.0 + amplify)).min(MAX_DAMAGE);
-    result.damage = clamp_received(amplified, calc.clamp, cur_hp, max_hp);
-    Some(result)
 }
 
-fn kept(ability: &str, reason: &str) -> Option<Recomputed> {
+fn kept<T>(ability: &str, reason: &str) -> Option<T> {
     debug!("{ability} keeps the client damage: {reason}");
     None
 }
 
-/// Overdose reads a level coefficient, a reaction tag a server dynamic value; neither modelled.
+/// Whether the hit's inputs are all modelled.
+///
+/// Overdose reads a level coefficient and a reaction tag a server dynamic value.
 fn resolvable(
     element: ElementType,
     amplify: ReactionType,
@@ -373,9 +461,12 @@ fn resolvable(
     !(overdose_element && overdose) && !(attack.ignore_attacker_property && reaction_tag)
 }
 
-/// Official `calcElementRatio`'s props for the hit element; others are not modelled.
+/// The add, sub and mute props of the hit element.
+///
+/// Other elements are not modelled.
 fn element_props(element: ElementType) -> Option<(FightProp, FightProp, &'static str)> {
     use FightProp as P;
+
     let props = match element {
         ElementType::None => (P::PhysicalAddHurt, P::PhysicalSubHurt, DAMAGE_PROPS[0]),
         ElementType::Fire => (P::FireAddHurt, P::FireSubHurt, DAMAGE_PROPS[1]),
@@ -387,6 +478,7 @@ fn element_props(element: ElementType) -> Option<(FightProp, FightProp, &'static
         ElementType::Rock => (P::RockAddHurt, P::RockSubHurt, DAMAGE_PROPS[7]),
         _ => return None,
     };
+
     Some(props)
 }
 
@@ -407,7 +499,8 @@ fn amplify(
     if rate <= 0.0 {
         return Ok(rate);
     }
-    // Official copies the owner's reaction bonuses onto a gadget at creation; not modelled.
+
+    // A gadget inherits its owner's reaction bonuses at creation; not modelled.
     if category(world, attacker) == Some(EntityCategory::Gadget) {
         return Err("a gadget's inherited reaction bonus is not modelled");
     }
@@ -425,8 +518,7 @@ fn amplify(
     Ok(amplify_ratio(rate, reaction_bonus + mastery))
 }
 
-/// The mastery const's slot pairs: official `calcElemMasteryAddHurt`, `calcCrystalShieldHpDelta`
-/// and `calcElemMasteryReactionAddHurt`.
+/// The mastery const's slot pairs: add hurt, crystal shield HP and reaction add hurt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MasteryCurve {
     AddHurt,
@@ -447,10 +539,11 @@ impl MasteryCurve {
 fn mastery_params(consts: &ConstValues, curve: MasteryCurve) -> Option<(f32, f32)> {
     let (scale, offset) = curve.slots();
     let slot = |index: usize| consts.get(ELEMENT_MASTERY)?.get(index)?.parse().ok();
+
     Some((slot(scale)?, slot(offset)?))
 }
 
-/// The curve on the entity's elemental mastery; `None` when the pack lacks the mastery const.
+/// The curve on the entity's elemental mastery, or `None` when the pack lacks the mastery const.
 pub fn mastery_bonus(world: &World, entity: Entity, curve: MasteryCurve) -> Option<f32> {
     let data = world.get_resource::<GameData>()?.0.clone();
     let params = mastery_params(&data.item().const_values, curve)?;
@@ -461,7 +554,7 @@ pub fn mastery_bonus(world: &World, entity: Entity, curve: MasteryCurve) -> Opti
     ))
 }
 
-/// Official `getElementAmplifyDamage`: the amplify reaction's rate for the hit element, else 0.
+/// The amplify reaction's rate for the hit element, else 0.
 pub(crate) fn amplify_rate(
     reactions: &ElementReactions,
     reaction: ReactionType,
@@ -480,7 +573,9 @@ pub(crate) fn amplify_rate(
         .unwrap_or(0.0)
 }
 
-/// Official `getElementReactionAddHurt`'s ability prop for the reaction; others read none.
+/// The ability prop adding to a reaction's damage.
+///
+/// Other reactions read none.
 pub fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
     let prop = match reaction {
         ReactionType::EXPLODE => "Actor_ElemReactExplodeDelta",
@@ -505,7 +600,9 @@ pub fn reaction_add_hurt_prop(reaction: ReactionType) -> Option<&'static str> {
     Some(prop)
 }
 
-/// Official `calcElemMasteryAddHurt`; `params` are slots 2 and 3 of the mastery const.
+/// The add hurt of a mastery value.
+///
+/// `params` are slots 2 and 3 of the mastery const.
 pub(crate) fn mastery_add_hurt(mastery: f32, (scale, offset): (f32, f32)) -> f32 {
     let denominator = (offset + mastery).abs();
     if denominator <= f32::EPSILON {
@@ -515,7 +612,7 @@ pub(crate) fn mastery_add_hurt(mastery: f32, (scale, offset): (f32, f32)) -> f32
     (scale * mastery / denominator).max(0.0)
 }
 
-/// Official `getElementAmplifyRatio`, given the rate and the attacker's reaction bonus.
+/// The amplify ratio, given the rate and the attacker's reaction bonus.
 pub(crate) fn amplify_ratio(rate: f32, bonus: f32) -> f32 {
     if rate <= 0.0 {
         return rate;
@@ -530,11 +627,12 @@ fn prop(world: &World, entity: Entity, prop: FightProp) -> f32 {
         .map_or(0.0, |props| props.get(prop, Layer::WithAbility))
 }
 
-/// Official `Creature::getLevel`: `CreatureLevel`, else an avatar's through `DamageHooks`.
+/// `CreatureLevel`, else an avatar's through `DamageHooks`.
 pub fn creature_level(world: &World, entity: Entity) -> Option<u32> {
     if let Some(level) = world.get::<CreatureLevel>(entity) {
         return Some(level.0);
     }
+
     world.get::<Avatar>(entity)?;
     let hook = world.get_resource::<DamageHooks>()?.avatar_level?;
 
@@ -545,14 +643,14 @@ fn category(world: &World, entity: Entity) -> Option<EntityCategory> {
     world.get::<EntityKind>(entity).map(|kind| kind.0)
 }
 
-/// Official `checkEntityAndOwnerType(.., AVATAR)`: an avatar or a gadget an avatar owns.
+/// An avatar, or a gadget an avatar owns.
 fn is_avatar_side(world: &World, entity: Entity) -> bool {
     let owner = gadget_owner(world, entity);
     category(world, entity) == Some(EntityCategory::Avatar)
         || owner.is_some_and(|owner| category(world, owner) == Some(EntityCategory::Avatar))
 }
 
-/// Official `getOwner` or `findTopOwner` of the attacker, by `canBeModifiedBy`.
+/// The attacker's owner or top owner, by `canBeModifiedBy`.
 fn modifier_owner(world: &World, attacker: Entity, by: ModifiedBy) -> Option<Entity> {
     let mut owner = gadget_owner(world, attacker)?;
     match by {
@@ -570,7 +668,7 @@ fn modifier_owner(world: &World, attacker: Entity, by: ModifiedBy) -> Option<Ent
     }
 }
 
-/// Official `calcReduceDamageRatioByDefenseRatio`.
+/// Halves a negative defense ratio and damps one past 0.75.
 pub(crate) fn reduce_by_defense_ratio(ratio: f32) -> f32 {
     if ratio < 0.0 {
         return 0.5 * ratio;
@@ -582,13 +680,17 @@ pub(crate) fn reduce_by_defense_ratio(ratio: f32) -> f32 {
     ratio
 }
 
-/// The defense share of the damage; the attacker's level is not capped here.
+/// The defense share of the damage.
+///
+/// The attacker's level is not capped here.
 pub(crate) fn defense_factor(defense: f32, attacker_level: u32, consts: &DamageConsts) -> f32 {
     let level = attacker_level as i32 as f32;
     (defense / (level * consts.a1 + defense + consts.b1)).max(0.0)
 }
 
-/// `LevelSuppressExcelConfigData` by level difference; a row the sides do not fit reads row 0.
+/// `LevelSuppressExcelConfigData` by level difference.
+///
+/// A row the sides do not fit reads row 0.
 pub(crate) fn level_factor(
     table: &LevelSuppress,
     (attacker_level, attacker_avatar): (u32, bool),
@@ -603,6 +705,7 @@ pub(crate) fn level_factor(
     let Some(row) = table.get(diff) else {
         return 1.0;
     };
+
     let fits = (!attacker_avatar || row.is_attacker_player)
         && (!defender_avatar || row.is_defenser_player);
     if fits {
@@ -612,7 +715,7 @@ pub(crate) fn level_factor(
     table.get(0).map_or(1.0, |row| row.level_suppress_damage_co)
 }
 
-/// Official `genCriticHash`: ids, timestamp, the hit point's nonzero floats and the count.
+/// Hashes the ids, timestamp, the hit point's nonzero floats and the count.
 pub(crate) fn critical_hash(attack: &AttackResult) -> u32 {
     let mut hash = attack.attacker_id ^ attack.defense_id ^ attack.attack_timestamp_ms;
     let point = attack
@@ -630,53 +733,70 @@ pub(crate) fn critical_hash(attack: &AttackResult) -> u32 {
     hash ^ attack.attack_count
 }
 
-/// Official `genRandomByXorShiftRNG32`.
+/// A 32-bit xorshift roll in `0..range`.
 pub(crate) fn xorshift(seed: u32, range: u32) -> u32 {
     let mixed = (((seed << 13) ^ seed) >> 17) ^ (seed << 13) ^ seed;
     ((mixed << 5) ^ mixed) % range
 }
 
-/// Official `onBeingHit` from the true damage branch to the 0.01 floor.
+/// The damage from the true damage branch down to the 0.01 floor.
 pub(crate) fn formula(attack: &AttackConfig, inputs: &Inputs, consts: &DamageConsts) -> Recomputed {
-    let x = inputs;
     if attack.true_damage {
-        let damage = (1.0 - x.mute).max(0.0) * attack.damage_extra;
+        let damage = (1.0 - inputs.mute).max(0.0) * attack.damage_extra;
         return floored(damage, false);
     }
 
     let kept = (1.0 - attack.defense_ignore_ratio).clamp(0.0, 1.0);
-    let defense = (x.defense * kept - attack.defense_ignore_delta).max(0.0);
+    let defense = (inputs.defense * kept - attack.defense_ignore_delta).max(0.0);
     let (damage, critical, critical_hurt) = if attack.ignore_attacker_property {
-        let factor = (consts.c / (defense + consts.c)).max(0.0);
-        let elemental = attack.damage_extra * (1.0 - x.defense_elem);
-        let damage = (factor * ((1.0 - x.mute) * elemental * x.attenuation)).max(0.0);
-        (damage, false, 0.0)
+        (flat_damage(attack, inputs, consts, defense), false, 0.0)
     } else {
-        let ratio = defense_factor(defense, x.attacker_level, consts);
-        let base = attack.damage_extra + x.attack * attack.damage_percentage;
-        let bonus =
-            x.attack_elem + (attack.damage_percentage_ratio + 1.0) + x.add_hurt - x.sub_hurt;
-        let raw = bonus.max(0.0) * base;
-        let wane = attack.bullet_wane.unwrap_or(1.0);
-        let damage = (1.0 - ratio)
-            * (((1.0 - x.defense_elem).max(0.0) * raw) * wane)
-            * x.level_factor
-            * x.attenuation
-            * (1.0 - x.mute);
-        let probability = (x.critical + attack.bonus_critical - x.anti_critical)
-            .min(consts.critical_max)
-            .max(consts.critical_min);
-        let critical = x.critical_rand < (10_000.0 * probability) as i32 as u32;
-        let hurt = if critical {
-            x.critical_hurt + attack.bonus_critical_hurt
-        } else {
-            0.0
-        };
-        (damage, critical, hurt)
+        attacker_damage(attack, inputs, consts, defense)
     };
 
-    let rock = 1.0 - x.attack_rock - x.defense_rock;
+    let rock = 1.0 - inputs.attack_rock - inputs.defense_rock;
+
     floored(rock * ((critical_hurt + 1.0) * damage), critical)
+}
+
+/// The damage of a hit that ignores the attacker's props.
+fn flat_damage(attack: &AttackConfig, inputs: &Inputs, consts: &DamageConsts, defense: f32) -> f32 {
+    let factor = (consts.c / (defense + consts.c)).max(0.0);
+    let elemental = attack.damage_extra * (1.0 - inputs.defense_elem);
+
+    (factor * ((1.0 - inputs.mute) * elemental * inputs.attenuation)).max(0.0)
+}
+
+/// The damage from the attacker's props, whether it crit and the crit hurt applied.
+fn attacker_damage(
+    attack: &AttackConfig,
+    inputs: &Inputs,
+    consts: &DamageConsts,
+    defense: f32,
+) -> (f32, bool, f32) {
+    let ratio = defense_factor(defense, inputs.attacker_level, consts);
+    let base = attack.damage_extra + inputs.attack * attack.damage_percentage;
+    let bonus = inputs.attack_elem + (attack.damage_percentage_ratio + 1.0) + inputs.add_hurt
+        - inputs.sub_hurt;
+    let raw = bonus.max(0.0) * base;
+    let wane = attack.bullet_wane.unwrap_or(1.0);
+    let damage = (1.0 - ratio)
+        * (((1.0 - inputs.defense_elem).max(0.0) * raw) * wane)
+        * inputs.level_factor
+        * inputs.attenuation
+        * (1.0 - inputs.mute);
+
+    let probability = (inputs.critical + attack.bonus_critical - inputs.anti_critical)
+        .min(consts.critical_max)
+        .max(consts.critical_min);
+    let critical = inputs.critical_rand < (10_000.0 * probability) as i32 as u32;
+    let critical_hurt = if critical {
+        inputs.critical_hurt + attack.bonus_critical_hurt
+    } else {
+        0.0
+    };
+
+    (damage, critical, critical_hurt)
 }
 
 /// Under 0.0001 is no damage, anything above is at least 0.01.
@@ -689,11 +809,14 @@ fn floored(damage: f32, critical: bool) -> Recomputed {
     Recomputed { damage, critical }
 }
 
-/// `ClampDamageReceivedMixin`'s clamp; a ratio of an HP at 0 leaves the damage alone.
+/// `ClampDamageReceivedMixin`'s clamp.
+///
+/// A ratio of an HP at 0 leaves the damage alone.
 fn clamp_received(damage: f32, clamp: Option<DamageClamp>, cur_hp: f32, max_hp: f32) -> f32 {
     let Some(clamp) = clamp else {
         return damage;
     };
+
     let within = |value: f32| {
         if value < clamp.min {
             clamp.min
@@ -703,11 +826,13 @@ fn clamp_received(damage: f32, clamp: Option<DamageClamp>, cur_hp: f32, max_hp: 
             value
         }
     };
+
     let hp = match clamp.kind {
         DamageClampType::DamageConstant => return within(damage),
         DamageClampType::HpCurPercent => cur_hp,
         DamageClampType::HpMaxPercent => max_hp,
     };
+
     if hp.abs() <= f32::EPSILON {
         return damage;
     }
@@ -761,6 +886,7 @@ mod tests {
             critical_rand: 6000,
             ..Inputs::default()
         };
+
         (attack, inputs)
     }
 
@@ -800,7 +926,7 @@ mod tests {
     }
 
     #[test]
-    fn the_critical_roll_matches_the_official_hash() {
+    fn the_critical_roll_matches_the_hash() {
         let point = Vector { x: 1.5, y: 0.0, z: -2.25, ..Vector::default() };
         let attack = AttackResult {
             attacker_id: 0x0100_0001,
@@ -817,7 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn a_normal_hit_follows_the_official_formula() {
+    fn a_normal_hit_follows_the_formula() {
         let (attack, inputs) = physical();
 
         let plain = formula(&attack, &inputs, &CONSTS);
@@ -854,6 +980,7 @@ mod tests {
             critical_rand: 9999,
             ..Inputs::default()
         };
+
         (attack, inputs)
     }
 
@@ -907,6 +1034,7 @@ mod tests {
     fn reactions() -> ElementReactions {
         let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
         let stream = HashMap::from([("Fire".to_owned(), 0.5), ("Water".to_owned(), 1.0)]);
+
         ElementReactions {
             by_attack_tag: HashMap::from([("BurningDamage".to_owned(), "Burning".to_owned())]),
             amplify: HashMap::from([("Melt".to_owned(), melt), ("Stream".to_owned(), stream)]),
@@ -987,7 +1115,7 @@ mod tests {
     }
 
     #[test]
-    fn each_reaction_reads_its_official_add_hurt_prop() {
+    fn each_reaction_reads_its_add_hurt_prop() {
         let pairs = [
             (ReactionType::EXPLODE, "Actor_ElemReactExplodeDelta"),
             (ReactionType::STREAM, "Actor_ElemReactSteamDelta"),
@@ -1057,7 +1185,7 @@ mod tests {
     }
 
     #[test]
-    fn mastery_adds_the_official_curve() {
+    fn mastery_adds_the_curve() {
         // The 7.2 pack's `CONST_VALUE_ELEMENT_MASTERY_PARAM` slots 2 and 3.
         let params = (2.78, 1400.0);
 

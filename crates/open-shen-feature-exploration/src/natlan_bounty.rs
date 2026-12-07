@@ -14,8 +14,8 @@ use open_shen_proto::game::{
     HuntingV2SuccessNotify, TakeHuntingV2OfferReq, TakeHuntingV2OfferRsp,
 };
 use open_shen_resources::{
-    ConstValues, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
-    ReputationEntrance,
+    ConstValues, ExplorationTables, NatlanBountyBundleRow, NatlanBountyMonsterRow,
+    NatlanBountyRegionRow, ReputationEntrance,
 };
 use open_shen_types::{GroupId, Retcode, UnixMillis, Vec3};
 use tracing::warn;
@@ -26,12 +26,12 @@ use crate::request::REPUTATION_PARAM;
 use crate::tribal::{self, TribeId};
 use crate::{CityId, daily, reputation, reward, send_to};
 
-/// Slot 0 is the week's donations, slot 1 (agent, 3.4's cap slot) the bounty week's cap.
+/// Slot 0 is the week's donations, slot 1 the bounty week's cap, as 3.4's slot 1.
 pub(crate) const REPUTATION_PARAM_V2: &str = "CONST_VALUE_CITY_REPUTATION_PARAM_V2";
 /// 7.2's `ACTION_REASON_HUNTING_V2_OFFER_REWARD`, missing from the base enum.
 const OFFER_REWARD: ActionReasonType = ActionReasonType(1189);
 
-/// Official `PlayerHuntingComp`'s shape: one bounty taken at a time, dropped each new week.
+/// One bounty taken at a time, dropped each new week.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct NatlanBounties {
     pub taken: Option<TakenBounty>,
@@ -59,14 +59,14 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     try_refresh(world, player);
 }
 
-/// Official `onDailyRefresh`: a new week fails a running fight at the rollover.
+/// A daily refresh into a new week fails a running fight at the rollover.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         try_refresh(world, event.player);
     }
 }
 
-/// Official `refreshAll`'s week: a new one fails the fight and drops the taken bounty.
+/// A new week fails the fight and drops the taken bounty.
 fn try_refresh(world: &mut World, player: Entity) {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -93,6 +93,7 @@ fn weekly_cap(consts: &ConstValues) -> u32 {
 
     let cap = consts.u32_at(REPUTATION_PARAM, 1);
     warn!("{REPUTATION_PARAM_V2} has no slot 1, bounty cap {cap:?} from {REPUTATION_PARAM}");
+
     cap.unwrap_or(u32::MAX)
 }
 
@@ -110,6 +111,7 @@ fn now_secs(world: &World) -> u32 {
 fn city_regions(world: &World, city: CityId) -> Vec<NatlanBountyRegionRow> {
     let data = world.resource::<GameData>().0.clone();
     let regions = data.exploration().natlan_bounty_regions.iter();
+
     regions
         .filter(|row| row.city_id == city.0)
         .cloned()
@@ -122,6 +124,7 @@ fn offer_data(row: &NatlanBountyRegionRow, taken: Option<TakenBounty>) -> Huntin
         Some(_) => HuntingOfferState::STARTED,
         None => HuntingOfferState::UNSTARTED,
     };
+
     HuntingV2OfferData {
         bundle_id: row.bundle_ids.first().copied().unwrap_or(0),
         tribe_id: taken.map_or(0, |bounty| bounty.tribe.0),
@@ -140,6 +143,7 @@ pub(crate) fn on_get_offer(
         city_id: req.city_id,
         ..GetHuntingV2OfferRsp::default()
     };
+
     let regions = city_regions(world, CityId(req.city_id));
     if regions.is_empty() {
         rsp.retcode = Retcode::FAIL.0;
@@ -162,7 +166,7 @@ pub(crate) fn on_get_offer(
     rsp
 }
 
-/// Official `takeHuntingOffer`'s checks, read onto the tribe's hunter page.
+/// Takes the region's bounty for the tribe, after the checks of the tribe's hunter page.
 fn take(
     world: &mut World,
     player: Entity,
@@ -173,14 +177,17 @@ fn take(
     if !reputation::in_own_world(world, player) {
         return Err(Retcode::FAIL);
     }
+
     if !city_regions(world, city).iter().any(|row| row.id == region) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tribe_row = data.exploration().tribes.get(tribe.0);
     if tribe_row.is_none_or(|row| row.city_id != city.0) {
         return Err(Retcode::FAIL);
     }
+
     tribal::check_open(world, player, tribe)?;
     if !tribal::is_entrance_open(world, player, tribe, ReputationEntrance::Hunter) {
         return Err(Retcode::CITY_REPUTATION_ENTRANCE_NOT_OPEN);
@@ -191,6 +198,7 @@ fn take(
     if record.taken.is_some_and(|bounty| bounty.region == region) {
         return Err(Retcode::HUNTING_CANNOT_TAKE_TWICE);
     }
+
     if record.week_finished >= weekly_cap(&data.item().const_values) {
         return Err(Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT);
     }
@@ -216,6 +224,7 @@ pub(crate) fn on_take_offer(
         req.region_id,
         TribeId(req.tribe_id),
     );
+
     TakeHuntingV2OfferRsp {
         tribe_id: req.tribe_id,
         city_id: req.city_id,
@@ -253,7 +262,9 @@ pub(crate) fn on_give_up(
     }
 }
 
-/// The 7.2 difficulty pick at the region's board, on 3.4's `takeHuntingOffer` order of checks.
+/// The 7.2 difficulty pick at the region's board.
+///
+/// Checks run in the order of taking a bounty.
 fn select_difficulty(
     world: &mut World,
     player: Entity,
@@ -263,6 +274,7 @@ fn select_difficulty(
     if !reputation::in_own_world(world, player) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let mut regions = tables.natlan_bounty_regions.iter();
@@ -270,6 +282,21 @@ fn select_difficulty(
         .find(|row| row.group_id == group)
         .ok_or(Retcode::FAIL)?;
 
+    check_taken_and_free(world, player, region, &data.item().const_values)?;
+
+    let (bundle, row) = bundle_and_monster(tables, region, difficulty)?;
+    start(world, player, region, bundle, row);
+
+    Ok(())
+}
+
+/// Refuses unless the player took the region's bounty, has no fight yet and is under the cap.
+fn check_taken_and_free(
+    world: &mut World,
+    player: Entity,
+    region: &NatlanBountyRegionRow,
+    consts: &ConstValues,
+) -> Result<(), Retcode> {
     try_refresh(world, player);
     let record = bounties(world, player);
     if !record
@@ -278,13 +305,24 @@ fn select_difficulty(
     {
         return Err(Retcode::HUNTING_NOT_TAKE_OFFER);
     }
+
     if world.get::<NatlanFight>(player).is_some() {
         return Err(Retcode::FAIL);
     }
-    if record.week_finished >= weekly_cap(&data.item().const_values) {
+
+    if record.week_finished >= weekly_cap(consts) {
         return Err(Retcode::HUNTING_ALREADY_FINISH_OFFER_LIMIT);
     }
 
+    Ok(())
+}
+
+/// The region's bundle and its monster row at the difficulty.
+fn bundle_and_monster<'a>(
+    tables: &'a ExplorationTables,
+    region: &NatlanBountyRegionRow,
+    difficulty: u32,
+) -> Result<(&'a NatlanBountyBundleRow, &'a NatlanBountyMonsterRow), Retcode> {
     let bundle_id = region.bundle_ids.first().copied().unwrap_or(0);
     let bundle = tables
         .natlan_bounty_bundles
@@ -294,12 +332,13 @@ fn select_difficulty(
     let row = monsters
         .find(|row| row.bundle_id == bundle_id && row.difficulty.code() == Some(difficulty))
         .ok_or(Retcode::FAIL)?;
-    start(world, player, region, bundle, row);
 
-    Ok(())
+    Ok((bundle, row))
 }
 
-/// 3.4's bounty level: the row's level plus its revise level at the owner's world level.
+/// Starts the fight and spawns the bounty monster.
+///
+/// Its level is the row's plus the revise level at the owner's world level.
 fn start(
     world: &mut World,
     player: Entity,
@@ -310,6 +349,7 @@ fn start(
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let world_level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
     let level = row.level + revise_level(data.exploration(), row.revise_level_id, world_level);
@@ -391,6 +431,7 @@ pub fn on_monster_killed(world: &mut World, owner: Entity) {
     let Some(fight) = world.get::<NatlanFight>(owner).copied() else {
         return;
     };
+
     world.entity_mut(owner).remove::<NatlanFight>();
 
     let mut record = bounties(world, owner);
@@ -408,10 +449,13 @@ pub fn on_monster_killed(world: &mut World, owner: Entity) {
     if let Some(tribe) = tribe {
         pay_win(world, owner, tribe, fight.monster);
     }
+
     notify_offers(world, owner, fight.region);
 }
 
-/// The tribe's reward for the row's difficulty; a missing one pays nothing.
+/// The tribe's reward for the row's difficulty.
+///
+/// A missing one pays nothing.
 fn pay_win(world: &mut World, player: Entity, tribe: TribeId, monster: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
@@ -430,12 +474,13 @@ fn pay_win(world: &mut World, player: Entity, tribe: TribeId, monster: u32) {
     reward::grant(world, player, reward_id, ActionReason::new(OFFER_REWARD));
 }
 
-/// Agent: the region's city board, as 3.4 redraws its slot after the reward.
+/// Resends the region's city board after the reward.
 fn notify_offers(world: &mut World, player: Entity, region: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(city) = data.exploration().natlan_bounty_regions.get(region) else {
         return;
     };
+
     let offers = city_regions(world, CityId(city.city_id))
         .iter()
         .map(|row| HuntingV2OfferBrief {
@@ -452,17 +497,17 @@ fn notify_offers(world: &mut World, player: Entity, region: u32) {
     send_to(world, player, notify);
 }
 
-/// Official `onLeaveSceneEvent`: a running fight fails.
+/// A running fight fails when the player leaves the scene.
 pub fn on_left_scene(world: &mut World, player: Entity) {
     fail(world, player, HuntingV2FailReason::LEAVE_SCENE);
 }
 
-/// Official `onLogout`, ending the fight as leaving the scene does.
+/// A running fight fails on logout, as leaving the scene does.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     fail(world, player, HuntingV2FailReason::LEAVE_SCENE);
 }
 
-/// 3.4's `internalTerminateHunting(false)`: the monster goes and the taken bounty drops.
+/// Ends the fight: the monster goes and the taken bounty drops.
 fn fail(world: &mut World, player: Entity, reason: HuntingV2FailReason) {
     let Some(fight) = world.get::<NatlanFight>(player).copied() else {
         return;
@@ -470,6 +515,7 @@ fn fail(world: &mut World, player: Entity, reason: HuntingV2FailReason) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     world.entity_mut(player).remove::<NatlanFight>();
 
     let mut record = bounties(world, player);
@@ -477,12 +523,14 @@ fn fail(world: &mut World, player: Entity, reason: HuntingV2FailReason) {
     world.entity_mut(player).insert(record);
 
     request(world, NatlanBountyMonster::Remove { uid });
+
     let notify = HuntingV2FailNotify {
         region_id: fight.region,
         monster_config_id: fight.monster,
         reason,
         ..HuntingV2FailNotify::default()
     };
+
     send_to(world, player, notify);
 }
 

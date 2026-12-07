@@ -1,4 +1,4 @@
-//! With world-play and feature-activity, the fungus fighter training gallery and its runtime.
+//! The fungus fighter training gallery and its runtime.
 
 use std::collections::BTreeMap;
 
@@ -62,7 +62,7 @@ const DEF: GalleryKindDef = GalleryKindDef {
     on_avatar_died: None,
 };
 
-/// Official `FungusFighterTrainingGallery`'s fields, as the info and the notify carry them.
+/// The gallery's fields, as the scene info and the notify carry them.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 struct TrainingGallery(SceneGalleryFungusFighterTrainingInfo);
 
@@ -82,7 +82,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(send_final_settle);
 }
 
-/// Queued behind `DungeonSettled`, so `DungeonSettleNotify` goes first as in official `settle`.
+/// Queued behind `DungeonSettled`, so `DungeonSettleNotify` reaches the client first.
 #[derive(Debug)]
 struct FinalSettle {
     uid: Uid,
@@ -99,11 +99,12 @@ fn send_final_settle(world: &mut World, settled: &FinalSettle) {
     );
 }
 
-/// Official `updatePlayerScore`: each named field, a buff's start the scene time, then the notify.
+/// Applies each named field, stamps a buff's start with the scene time, then notifies.
 fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Result<(), Retcode> {
     let held = world.get::<Gallery>(gallery).ok_or(Retcode::FAIL)?;
     let (scene, players) = (held.scene, held.players.clone());
     let now_s = scene_s(world, scene);
+
     let mut training = world
         .get_mut::<TrainingGallery>(gallery)
         .ok_or(Retcode::FAIL)?;
@@ -121,10 +122,11 @@ fn update_score(world: &mut World, gallery: Entity, update: &ScoreUpdate) -> Res
         ..FungusFighterTrainingInfoNotify::default()
     };
     send(world, Recipient::Players(players), notify);
+
     Ok(())
 }
 
-/// A missing key keeps its field, as official's no-exception table reads do.
+/// A missing key keeps its field.
 fn apply_score(info: &mut SceneGalleryFungusFighterTrainingInfo, update: &ScoreUpdate, now_s: u32) {
     let read = |key| {
         update
@@ -132,9 +134,11 @@ fn apply_score(info: &mut SceneGalleryFungusFighterTrainingInfo, update: &ScoreU
             .get(key)
             .and_then(|&value| u32::try_from(value).ok())
     };
+
     if let Some(killed) = read("killed_monster_count") {
         info.killed_monster_count = killed;
     }
+
     if let Some(last) = read("buff_last_time") {
         info.buff_last_time = last;
         if last == 0 {
@@ -145,6 +149,7 @@ fn apply_score(info: &mut SceneGalleryFungusFighterTrainingInfo, update: &ScoreU
             info.buff_start_time = now_s;
         }
     }
+
     let counts = [
         ("max_monster_count", &mut info.max_monster_count),
         ("rest_skill_count", &mut info.rest_skill_count),
@@ -180,14 +185,16 @@ fn player_of(world: &World, uid: Uid) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(uid)
 }
 
-/// Official `onPostEnterSceneEvent`: a started run's skill count goes on the team entity.
+/// A started run's skill count goes on the team entity.
 fn on_scene_enter_done(world: &mut World, event: &SceneEnterDone) {
     let Some(player) = player_of(world, event.uid) else {
         return;
     };
+
     let Some((scene, dungeon_id)) = training_scene(world, player) else {
         return;
     };
+
     let Some(skill) = fungus_training::training_entered(world, player, scene, dungeon_id) else {
         return;
     };
@@ -209,7 +216,7 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
     }
 }
 
-/// Official `DungeonScene::onMonsterDie` for a fungus dungeon; the last fungus stops the gallery.
+/// The last fungus of a training dungeon stops the gallery.
 fn on_monster_died(world: &mut World, event: &MonsterDied) {
     let Some(instance) = world.get::<DungeonScene>(event.scene) else {
         return;
@@ -217,9 +224,11 @@ fn on_monster_died(world: &mut World, event: &MonsterDied) {
     if instance.def.kind != DungeonKind::Other(TRAINING.into()) {
         return;
     }
+
     let Some(player) = player_of(world, instance.creator) else {
         return;
     };
+
     let Some(gallery_id) = fungus_training::fungus_died(world, player, event.entity_id) else {
         return;
     };
@@ -229,16 +238,19 @@ fn on_monster_died(world: &mut World, event: &MonsterDied) {
     }
 }
 
-/// Official `onFungusFighterTrainingGallerySettleEvent`, read off the scene for the runtime.
+/// Reads the round's end off the scene for the runtime, then applies the outcome.
 fn on_gallery_settled(world: &mut World, event: &GallerySettled) {
     let Some(player) = player_of(world, event.uid) else {
         return;
     };
+
     let Some((scene, dungeon_id)) = training_scene(world, player) else {
         return;
     };
+
     let end = round_end(world, player, scene, dungeon_id, event);
     let settled = fungus_training::training_gallery_settled(world, player, scene, dungeon_id, &end);
+
     let Some(settled) = settled else {
         return;
     };
@@ -283,7 +295,7 @@ fn round_end(
     }
 }
 
-/// Official `getSkillCount`: the team's value under the base row's key, truncated.
+/// The team's value under the base row's key, truncated.
 fn skill_count(world: &World, player: Entity, scene: Entity) -> Option<u32> {
     let uid = world.get::<PlayerUid>(player)?.0;
     let data = world.resource::<GameData>().0.clone();
@@ -296,7 +308,7 @@ fn skill_count(world: &World, player: Entity, scene: Entity) -> Option<u32> {
     Some(value as u32)
 }
 
-/// Official `saveShapshot`'s read: hp over max in percent, nothing for a dead or hp-less one.
+/// Hp over max in percent, nothing for a dead or hp-less one.
 fn hp_percentage(world: &World, scene: Entity, id: EntityId) -> Option<f32> {
     let entity = world.resource::<EntityIndex>().get(scene, id)?;
     let props = world.get::<FightProps>(entity)?;
@@ -308,12 +320,13 @@ fn hp_percentage(world: &World, scene: Entity, id: EntityId) -> Option<f32> {
     Some((cur / max * 100.0).min(100.0))
 }
 
-/// Official `getCurGadgetLifePercentage`: the defended gadget in the gallery's control group.
+/// The defended gadget's life in percent, found in the gallery's control group.
 fn defended_life(world: &World, scene: Entity, gallery_id: u32, config: ConfigId) -> Option<u32> {
     let data = world.resource::<GameData>().0.clone();
     let control = data.dungeon().galleries.get(gallery_id)?.control_group_id;
     let group = find_group(world, scene, control)?;
     let gadget = member(world, group, MemberKind::Gadget, config)?;
+
     let props = world.get::<FightProps>(gadget)?;
     let max = props.max_hp();
     if max < f32::EPSILON {
@@ -338,6 +351,7 @@ fn apply_round(world: &mut World, uid: Uid, scene: Entity, settled: RoundSettled
             }
         }
     }
+
     for id in settled.removed {
         if let Some(entity) = world.resource::<EntityIndex>().get(scene, id) {
             remove_member(world, entity, RemoveMode::Silent);
@@ -345,12 +359,15 @@ fn apply_round(world: &mut World, uid: Uid, scene: Entity, settled: RoundSettled
     }
 }
 
-/// Official `transferPlayerToSpecifiedPos`; a row with no point stays put, the runtime resent.
+/// Moves the player to a group point.
+///
+/// A row with no point stays put, the runtime resent.
 fn transfer_to_point(world: &mut World, player: Entity, scene: Entity, group: GroupId, point: u32) {
     let Some((pos, rot)) = group_point(world, scene, group, point) else {
         debug!("fungus training: no point {point} in group {group}, no transfer");
         return;
     };
+
     let Some(scene_id) = world.get::<ScenePresence>(player).map(|held| held.scene_id) else {
         return;
     };
@@ -370,19 +387,20 @@ fn group_point(world: &World, scene: Entity, group: GroupId, point: u32) -> Opti
     Some((point.pos, point.rot))
 }
 
-/// Official `createMonster` from `createFungusMonsters`: the script monster on the group point.
+/// Spawns the group's script monster on the group point.
 fn spawn_fungus(world: &mut World, scene: Entity, spawn: &FungusSpawn) -> Option<EntityId> {
     let (pos, rot) = group_point(world, scene, spawn.group, spawn.point)?;
     let group = find_group(world, scene, spawn.group)?;
     let script = world.get::<Group>(group)?.script.clone();
+
     let mut monsters = script.monsters.iter();
     let monster = monsters.find(|held| held.config_id == spawn.config_id)?;
     let monster = MonsterScript { pos, rot, ..monster.clone() };
     let level = monster.level;
     let source = SpawnSource::Monster(&monster);
     let entity = spawn_member_with_values(world, group, level, source, &BTreeMap::new()).ok()?;
-
     set_hp_ratio(world, entity, spawn.hp_percentage / 100.0);
+
     world.get::<InScene>(entity).map(|held| held.id)
 }
 
@@ -393,6 +411,7 @@ pub(crate) fn console(
     args: &[String],
 ) -> Result<Vec<String>, String> {
     let refused = |retcode: Retcode| format!("refused: {retcode:?}");
+
     match console_arg(args)? {
         TrainingAction::Select { fight, backup } => {
             select(world, player, &fight, &backup).map_err(refused)?;
@@ -438,10 +457,11 @@ fn console_arg(args: &[String]) -> Result<TrainingAction, String> {
     }
 }
 
-/// Official `FungusFighterTrainingSelectFungusReq`, then `EVENT_TRAINING_FUNGUS_SELECT_DONE`.
+/// Picks the fungus, then raises the select-done group event.
 fn select(world: &mut World, player: Entity, fight: &[u32], backup: &[u32]) -> Result<(), Retcode> {
     let (scene, dungeon_id) = training_scene(world, player).ok_or(Retcode::FAIL)?;
     let group = control_group(world, scene, dungeon_id).ok_or(Retcode::FAIL)?;
+
     let mut spawn = |world: &mut World, wanted: &FungusSpawn| spawn_fungus(world, scene, wanted);
     let picked =
         fungus_training::select_fungus(world, player, dungeon_id, fight, backup, &mut spawn)?;
@@ -455,6 +475,7 @@ fn select(world: &mut World, player: Entity, fight: &[u32], backup: &[u32]) -> R
         ScriptEvent::default(),
     );
     raise(world, event);
+
     Ok(())
 }
 
@@ -467,10 +488,11 @@ fn control_group(world: &World, scene: Entity, dungeon_id: DungeonId) -> Option<
     find_group(world, scene, gallery.control_group_id)
 }
 
-/// Official `FungusFighterUseBackupFungusReq`.
+/// Sends in a backup fungus.
 fn use_backup(world: &mut World, player: Entity, fungus_id: u32) -> Result<(), Retcode> {
     let (scene, _) = training_scene(world, player).ok_or(Retcode::FAIL)?;
     let mut spawn = |world: &mut World, wanted: &FungusSpawn| spawn_fungus(world, scene, wanted);
+
     fungus_training::use_backup(world, player, &[fungus_id], &mut spawn)
 }
 

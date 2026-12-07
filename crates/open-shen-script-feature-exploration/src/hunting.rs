@@ -4,7 +4,7 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_lua::{GadgetScript, MonsterScript};
 use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GadgetId, Uid, Vec3};
+use open_shen_types::{ConfigId, GadgetId, MonsterId, Uid, Vec3};
 use open_shen_world_group::group::Group;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_scene::aoi::{Visibility, set_visibility};
@@ -23,13 +23,16 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official: 0 with no chase begun, -1 off the chase's loaded group; a failed spawn is skipped.
+/// Spawns the chase's clues: 0 with no chase begun, -1 off the chase's loaded group.
+///
+/// A failed spawn is skipped.
 fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let owner = scene_owner(cx)?;
     let Some(held) = cx.world.get::<Group>(group) else {
         return Err(ScriptError::NoGroup(cx.frame.group_id));
     };
+
     let points = held.script.points.clone();
     let ids: Vec<ConfigId> = points.iter().map(|point| point.config_id).collect();
     let spawns =
@@ -53,10 +56,13 @@ fn refresh_clue_group(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
             point.rot,
         )?;
     }
+
     Ok(0)
 }
 
-/// Official ignores `createMonster` and `createGatherGadget` results; only a missing row is -1.
+/// Spawns one clue.
+///
+/// A failed spawn only logs, and a missing gather row is the error.
 fn spawn_clue(
     world: &mut World,
     group: Entity,
@@ -68,39 +74,21 @@ fn spawn_clue(
     let values = Default::default();
     match &spawn.kind {
         ClueSpawnKind::Monster { monster_id, level, affixes, pose, level_route_id } => {
-            let script = MonsterScript {
-                config_id: spawn.config_id,
-                monster_id: *monster_id,
+            let script = clue_monster_script(
+                spawn.config_id,
+                *monster_id,
+                *level,
+                *pose,
+                affixes,
                 pos,
                 rot,
-                level: *level,
-                area_id: None,
-                room: 0,
-                drop_id: None,
-                drop_tag: None,
-                pose_id: (*pose != 0).then_some(*pose),
-                affix: affixes.clone(),
-                is_oneoff: false,
-                persistent: false,
-                disable_wander: false,
-                is_elite: false,
-                is_light_config: false,
-                title_id: None,
-                special_name_id: None,
-                ai_config_id: None,
-                vision_level: None,
-                tag: 0,
-                kill_score: 0,
-                guest_ban_drop: 0,
-                ban_excel_drop: false,
-                climate_area_id: 0,
-                mark_flag: 0,
-            };
+            );
             let source = SpawnSource::ScriptMonster {
                 script: &script,
                 born: MonsterBornType::NONE,
                 level_route_id: *level_route_id,
             };
+
             if let Err(error) = spawn_member_with_values(world, group, *level, source, &values) {
                 warn!("clue monster {} not spawned: {error}", spawn.config_id);
             }
@@ -114,6 +102,7 @@ fn spawn_clue(
                     name: "context",
                     message: format!("clue gather {gather_id} has no gather row"),
                 })?;
+
             let script = gather_script(spawn.config_id, gadget_id, *gather_id, pos, rot);
             let source = SpawnSource::Gadget(&script);
             match spawn_member_with_values(world, group, 1, source, &values) {
@@ -122,10 +111,55 @@ fn spawn_clue(
             }
         }
     }
+
     Ok(())
 }
 
-/// Official sets the gather's `only_vision_uid`; others in co-op see its appear then its miss.
+/// A clue monster at the point.
+///
+/// Its level and pose come from the bounty row.
+fn clue_monster_script(
+    config_id: ConfigId,
+    monster_id: MonsterId,
+    level: u32,
+    pose: u32,
+    affixes: &[u32],
+    pos: Vec3,
+    rot: Vec3,
+) -> MonsterScript {
+    MonsterScript {
+        config_id,
+        monster_id,
+        pos,
+        rot,
+        level,
+        area_id: None,
+        room: 0,
+        drop_id: None,
+        drop_tag: None,
+        pose_id: (pose != 0).then_some(pose),
+        affix: affixes.to_vec(),
+        is_oneoff: false,
+        persistent: false,
+        disable_wander: false,
+        is_elite: false,
+        is_light_config: false,
+        title_id: None,
+        special_name_id: None,
+        ai_config_id: None,
+        vision_level: None,
+        tag: 0,
+        kill_score: 0,
+        guest_ban_drop: 0,
+        ban_excel_drop: false,
+        climate_area_id: 0,
+        mark_flag: 0,
+    }
+}
+
+/// Shows the gather to its owner only.
+///
+/// Others in co-op see it appear, then miss.
 fn show_only_to(world: &mut World, gadget: Entity, uid: Uid) {
     let Some(&Visibility::Range(level)) = world.get::<Visibility>(gadget) else {
         return;
@@ -134,7 +168,7 @@ fn show_only_to(world: &mut World, gadget: Entity, uid: Uid) {
     set_visibility(world, gadget, Visibility::OwnerOnly { uid, level }, miss);
 }
 
-/// Official `createGatherGadget` at level 1, the row's gadget at the point.
+/// A level 1 gadget of the gather row's gadget id at the point.
 fn gather_script(
     config_id: ConfigId,
     gadget_id: GadgetId,

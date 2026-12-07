@@ -57,14 +57,16 @@ pub(super) fn register(r: &mut Registrar) {
     });
 }
 
-/// Official `startEffigyChallenge` and `enterLoopDungeon` put this callback on the dungeon.
+/// The effigy and slab loop dungeons' challenge settle callback.
 fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Option<FinishDetail> {
     let context = world.get::<ActivityDungeon>(settle.scene)?.clone();
     let player = world.resource::<PlayerIndex>().get(uid)?;
+
     if let ActivityDungeon::Roguelike(_) = context {
         super::roguelike::room_challenge_settled(world, settle, player);
         return None;
     }
+
     let in_limit_time = variable(world, settle.group, "IS_IN_LIMIT_TIME").unwrap_or(0);
 
     let end = ChallengeEnd {
@@ -76,29 +78,33 @@ fn challenge_settle(world: &mut World, settle: &ChallengeSettle, uid: Uid) -> Op
     challenge_settle_detail(world, player, &context, end)
 }
 
-/// The dungeon settle callbacks of those two, the crystal link and the spray, for the creator.
+/// The settle detail for the creator: the crystal link and spray runs, else the context's.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<SettleDetail> {
     let player = world
         .resource::<PlayerIndex>()
         .get(settled.result.creator)?;
+
     if let Some(ActivityDungeon::CrystalLink(run)) = world.get::<ActivityDungeon>(settled.scene) {
         let run = run.clone();
         return open_shen_feature_activity::crystal_link::settle_dungeon(world, player, &run);
     }
+
     if let Some(ActivityDungeon::InstableSpray(run)) = world.get::<ActivityDungeon>(settled.scene) {
         let run = run.clone();
         let success = settled.result.outcome == DungeonOutcome::Success;
         return instable_spray::settle_dungeon(world, player, &run, success);
     }
+
     let context = world.get::<ActivityDungeon>(settled.scene)?;
     let end = match settled.result.outcome {
         DungeonOutcome::Cancel => DungeonEnd::Cancelled,
         DungeonOutcome::Success | DungeonOutcome::Fail(_) => DungeonEnd::Settled,
     };
+
     dungeon_settle_detail(world, player, context, end)
 }
 
-/// 062's check for 050's candidate team, which answers in the protocol's retcode.
+/// Checks a candidate team for an activity dungeon, answering in the protocol's retcode.
 fn candidate_activity_check(
     world: &World,
     player: Entity,
@@ -142,6 +148,7 @@ fn start_effigy_challenge(
         req.difficulty_id,
         conditions,
     );
+
     StartEffigyChallengeRsp {
         retcode: enter(world, ctx, start, req.point_id),
         condition_id_list: req.condition_id_list,
@@ -152,7 +159,7 @@ fn start_effigy_challenge(
     }
 }
 
-/// Official passes point 0, so the return is where the player stood.
+/// Enters at point 0, so the return is where the player stood.
 fn effigy_challenge_v2_enter_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -161,6 +168,7 @@ fn effigy_challenge_v2_enter_dungeon(
     let difficulty = req.challenge_mode_difficulty;
     let skill_no = req.challenge_mode_skill_no;
     let start = start_effigy_v2(world, ctx.player, req.level_id, difficulty, skill_no);
+
     EffigyChallengeV2EnterDungeonRsp {
         retcode: enter(world, ctx, start, 0),
         challenge_mode_skill_no: skill_no,
@@ -187,6 +195,7 @@ fn channeller_slab_enter_loop_dungeon(
     let entered = start
         .and_then(|start| enter_activity_dungeon(world, ctx.player, start, point_id))
         .map(|scene| keep_loop_scheme(world, ctx.player, scene));
+
     ChannellerSlabEnterLoopDungeonRsp {
         retcode: retcode_of(ctx, entered),
         condition_id_list: req.condition_id_list,
@@ -197,7 +206,7 @@ fn channeller_slab_enter_loop_dungeon(
     }
 }
 
-/// Official keeps the entering player's scheme of the made dungeon's mode on its context.
+/// Keeps the entering player's scheme for the dungeon's mode on its context.
 fn keep_loop_scheme(world: &mut World, player: Entity, scene: Entity) {
     let instance = world.get::<DungeonScene>(scene);
     let multi_player = instance.is_some_and(|instance| instance.multi_player);
@@ -209,7 +218,7 @@ fn keep_loop_scheme(world: &mut World, player: Entity, scene: Entity) {
 #[derive(Component)]
 struct LoopSchemeGroups(Vec<String>);
 
-/// Official `ChannellerSlabActivity::onPostEnterSceneEvent`.
+/// Attaches the slab scheme's ability groups on entering a loop dungeon.
 fn loop_scheme_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -225,12 +234,13 @@ fn loop_scheme_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
     if groups.is_empty() {
         return;
     }
+
     let names = groups.iter().map(String::as_str);
     attach_ability_groups(world, player, AbilityTarget::Avatars, names);
     world.entity_mut(player).insert(LoopSchemeGroups(groups));
 }
 
-/// Official `onLeaveSceneEvent` of a loop dungeon.
+/// Drops the slab scheme's ability groups on leaving a loop dungeon.
 fn loop_scheme_on_left_scene(world: &mut World, event: &LeftScene) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         drop_loop_scheme_groups(world, player);
@@ -267,7 +277,7 @@ fn enter_chess_dungeon(
     }
 }
 
-/// Official `onEnterIrodoriChessDungeonReq`, its return point the map's as for the chess.
+/// Enters the irodori chess dungeon, returning to the map's entry point as the chess does.
 fn enter_irodori_chess_dungeon(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -297,6 +307,7 @@ fn mist_trial_select_avatar_and_enter_dungeon(
 ) -> MistTrialSelectAvatarAndEnterDungeonRsp {
     let owner = world.resource::<WorldState>().owner;
     let start = start_mist_trial(world, ctx.player, owner, &req);
+
     MistTrialSelectAvatarAndEnterDungeonRsp {
         retcode: enter(world, ctx, start, req.enter_point_id),
         trial_id: req.trial_id,
@@ -317,6 +328,7 @@ fn enter_trial_avatar_activity_dungeon(
     let entered = start_trial_avatar(world, ctx.player, owner, activity, index)
         .and_then(|start| enter_activity_dungeon(world, ctx.player, start, point_id))
         .and_then(|scene| keep_trial_context(world, scene));
+
     EnterTrialAvatarActivityDungeonRsp {
         retcode: retcode_of(ctx, entered),
         activity_id: req.activity_id,
@@ -328,20 +340,22 @@ fn enter_trial_avatar_activity_dungeon(
 fn entry_point(world: &World, player: Entity, point_id: PointId) -> Option<&ScenePoint> {
     let scene_id = world.get::<ScenePresence>(player)?.scene_id;
     let data = &world.resource::<GameData>().0;
+
     data.scene().points.get(&scene_id)?.get(point_id)
 }
 
-/// Official `enterLoopDungeon`: a `DungeonEntry` (else `NOT_FOUND_CONFIG`) listing the dungeon.
+/// The point must be a `DungeonEntry` (else `NOT_FOUND_CONFIG`) listing the dungeon.
 fn check_loop_entry(point: Option<&ScenePoint>, dungeon_id: DungeonId) -> Result<(), Retcode> {
     let point = point.filter(|point| point.kind == ScenePointKind::DungeonEntry);
     let point = point.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if !point.dungeon_ids.contains(&dungeon_id) {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
-/// Official's `entryPointId` names a 3.4 scene 3 point; point 0 where the scene lacks it.
+/// The map's entry point, or point 0 where the current scene lacks it.
 fn chess_return_point(point: Option<&ScenePoint>, entry_point_id: u32) -> u32 {
     point.map_or(0, |_| entry_point_id)
 }

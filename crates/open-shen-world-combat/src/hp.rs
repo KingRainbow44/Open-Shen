@@ -1,4 +1,4 @@
-//! HP changes, as official `Creature::changeCurHp` then `FightPropComp::changeCurHp`.
+//! HP changes: the guards, the write, the death and the notifies.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, EntityFightPropChangeReasonNotify, PropChangeReason};
 use open_shen_resources::{ConfigAbility, KillSelfType};
-use open_shen_types::{ElementType, EntityCategory, FightProp, LifeState, PlayerDieType};
+use open_shen_types::{ElementType, EntityCategory, FightProp, Guid, LifeState, PlayerDieType};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::entity::{EntityKind, Motion};
 use open_shen_world_scene::ids::InScene;
@@ -75,22 +75,22 @@ pub struct HpChange {
     /// The attacker or healer.
     pub source: Option<Entity>,
     pub attack_tag: Option<String>,
-    /// Official `ChangeHpContext::ability_wtr`: the hit's or the HP action's ability.
+    /// The hit's or the HP action's ability.
     pub ability: Option<Arc<ConfigAbility>>,
     /// Read only when the change kills.
     pub die_type: PlayerDieType,
     /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
     pub kill_self_type: KillSelfType,
-    /// Official `is_ban_drop`, set by a `KillSelf` with `banDrop`: the death rolls no drop.
+    /// Set by a `KillSelf` with `banDrop`: the death rolls no drop.
     pub ban_drop: bool,
-    /// Official `is_ban_hp_percetage_drop`: this change rolls no HP threshold drop.
+    /// This change rolls no HP threshold drop.
     pub ban_hp_percentage_drop: bool,
-    /// Official `hurt_context_ptr_`'s element: set by a hit only, read by a controller's `OnDie`.
+    /// The hit's element: set by a hit only, read by a controller's `OnDie`.
     pub hit_element: Option<ElementType>,
     pub prop_change: Option<PropChangeParam>,
 }
 
-/// Official `FightPropNtfParam`: the notify's reason and params, in place of the HP reason's.
+/// The notify's reason and params, in place of the HP reason's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PropChangeParam {
     pub reason: PropChangeReason,
@@ -137,27 +137,21 @@ pub enum HealAmount {
     MaxHpRatio(f32),
 }
 
-/// `invincible`, `lock_hp` and `lock_heal` are the callers' to check; limbo is checked here.
+/// Applies an HP change and kills the creature when it reaches 0.
+///
+/// `invincible`, `lock_hp` and `lock_heal` are the callers' to check.
+///
+/// Limbo is checked here.
 pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutcome {
-    // NaN fails every `delta < 0.0` guard below and would kill.
-    if !change.delta.is_finite() {
-        return HpOutcome::Unchanged(Blocked::NotFinite);
-    }
-    let (Some(props), Some(life)) = (world.get::<FightProps>(entity), world.get::<Life>(entity))
-    else {
-        return HpOutcome::Unchanged(Blocked::NotACreature);
+    let (cur, max) = match hp_unless_blocked(world, entity, &change) {
+        Ok(hp) => hp,
+        Err(blocked) => return HpOutcome::Unchanged(blocked),
     };
-    if life.state != LifeState::Alive {
-        return HpOutcome::Unchanged(Blocked::Dead);
-    }
-    let (cur, max) = (props.cur_hp(), props.max_hp());
-    if change.delta < 0.0 && gm_invincible(world, entity) {
-        return HpOutcome::Unchanged(Blocked::GmInvincible);
-    }
 
     let delta = limbo_capped(world, entity, &change, cur, max);
     let new = normalise_hp((cur + delta).clamp(0.0, max));
-    // A kept revive leaves an alive avatar at 0; official kills it on its next HP change.
+
+    // An alive avatar left at 0 by a kept revive dies on its next change, even a zero one.
     if (new - cur).abs() <= f32::EPSILON && new > 0.0 {
         return HpOutcome::Unchanged(Blocked::ZeroDelta);
     }
@@ -174,6 +168,40 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
         return HpOutcome::Changed { real_delta };
     }
 
+    kill_at_zero(world, entity, change);
+
+    HpOutcome::Killed { real_delta }
+}
+
+/// The current and max HP, unless a guard refuses the change.
+fn hp_unless_blocked(
+    world: &World,
+    entity: Entity,
+    change: &HpChange,
+) -> Result<(f32, f32), Blocked> {
+    // NaN fails every `delta < 0.0` guard below and would kill.
+    if !change.delta.is_finite() {
+        return Err(Blocked::NotFinite);
+    }
+
+    let (Some(props), Some(life)) = (world.get::<FightProps>(entity), world.get::<Life>(entity))
+    else {
+        return Err(Blocked::NotACreature);
+    };
+
+    if life.state != LifeState::Alive {
+        return Err(Blocked::Dead);
+    }
+
+    let (cur, max) = (props.cur_hp(), props.max_hp());
+    if change.delta < 0.0 && gm_invincible(world, entity) {
+        return Err(Blocked::GmInvincible);
+    }
+
+    Ok((cur, max))
+}
+
+fn kill_at_zero(world: &mut World, entity: Entity, change: HpChange) {
     let change = HpChange {
         die_type: die_type(world, entity, &change),
         ..change
@@ -182,11 +210,9 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
     // A creature with no `Life` was refused above, so the state change cannot fail.
     let _ = set_life_state(world, entity, LifeState::Dead, info);
     on_killed(world, entity, &change);
-
-    HpOutcome::Killed { real_delta }
 }
 
-/// Official `changeLifeState` sends the dying creature's last move seq plus this.
+/// Added to the dying creature's last move seq in its life state notify.
 const DIE_MOVE_SEQ_LEAD: u32 = 50;
 
 /// A fall carries the seq of the move before the landing: the 7.2 landing has none.
@@ -199,7 +225,7 @@ pub(crate) fn die_info(world: &World, entity: Entity, change: &HpChange) -> DieI
     }
 }
 
-/// The seq a life notify carries whenever official passes a `ChangeHpContext`.
+/// The seq a life notify carries for an HP change: the last reliable move plus a lead.
 pub(crate) fn context_move_seq(world: &World, entity: Entity) -> u32 {
     world
         .get::<Motion>(entity)
@@ -207,7 +233,7 @@ pub(crate) fn context_move_seq(world: &World, entity: Entity) -> u32 {
         .wrapping_add(DIE_MOVE_SEQ_LEAD)
 }
 
-/// Official `changeCurHp`, then `Avatar::onDie` for an avatar.
+/// The die type an HP change kills with: avatars have their own rules, monsters two reasons.
 fn die_type(world: &World, entity: Entity, change: &HpChange) -> PlayerDieType {
     match world.get::<EntityKind>(entity).map(|kind| kind.0) {
         Some(EntityCategory::Avatar) => avatar_die_type(world, change),
@@ -231,6 +257,7 @@ fn avatar_die_type(world: &World, change: &HpChange) -> PlayerDieType {
     if by_attacker != PlayerDieType::None {
         return by_attacker;
     }
+
     if change.die_type != PlayerDieType::None {
         return change.die_type;
     }
@@ -242,7 +269,7 @@ fn avatar_die_type(world: &World, change: &HpChange) -> PlayerDieType {
     }
 }
 
-/// Official `Avatar::onDie` forces these over any preset or attacker, and names no murderer.
+/// These reasons force the die type over any preset or attacker, and name no murderer.
 pub(crate) const fn forced_die_type(reason: HpReason) -> Option<PlayerDieType> {
     match reason {
         HpReason::SubFall => Some(PlayerDieType::Fall),
@@ -253,7 +280,9 @@ pub(crate) const fn forced_die_type(reason: HpReason) -> Option<PlayerDieType> {
     }
 }
 
-/// Item and GM heals ignore `lock_heal`, as the official item path does.
+/// Heals by a flat amount or a ratio of max HP.
+///
+/// Item and GM heals ignore `lock_heal`.
 pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpReason) -> HpOutcome {
     let max_hp = world
         .get::<FightProps>(entity)
@@ -262,22 +291,29 @@ pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpRea
         HealAmount::Flat(hp) => hp,
         HealAmount::MaxHpRatio(ratio) => max_hp * ratio,
     };
+
     change_hp(world, entity, HpChange::new(delta.max(0.0), reason))
 }
 
-/// Statue and GM refills of a living creature, never below 1 HP; `revive` raises the dead.
+/// Statue and GM refills of a living creature, never below 1 HP.
+///
+/// `revive` raises the dead.
 pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
     if !ratio.is_finite() || !is_alive(world, entity) {
         return;
     }
+
     let Some(max_hp) = world.get::<FightProps>(entity).map(FightProps::max_hp) else {
         return;
     };
+
     let hp = (max_hp * ratio.clamp(0.0, 1.0)).max(1.0);
     write_hp(world, entity, hp, None, None, false);
 }
 
-/// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact; returns the real delta.
+/// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact.
+///
+/// Returns the real delta.
 pub(crate) fn write_hp(
     world: &mut World,
     entity: Entity,
@@ -299,11 +335,14 @@ pub(crate) fn write_hp(
         let changed = BTreeMap::from([(FightProp::CurHp.code(), new)]);
         send_diff(world, entity, PropDiff(changed));
     }
+
     if let Some(reason) = reason {
         send_hp_reason(world, entity, delta, reason, prop_change);
     }
+
     publish(world, entity, old, new, max_hp, ban_hp_percentage_drop);
     mist_trial::on_heal(world, entity, delta);
+
     delta
 }
 
@@ -317,10 +356,12 @@ fn send_hp_reason(
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
+
     let viewers = viewers_of(world, entity);
     if viewers.is_empty() {
         return;
     }
+
     let (prop_reason, param_list) = match prop_change {
         Some(param) => (param.reason, param.params.clone()),
         None => (reason.prop_change_reason(), Vec::new()),
@@ -334,6 +375,7 @@ fn send_hp_reason(
         param_list,
         ..EntityFightPropChangeReasonNotify::default()
     };
+
     send(world, Recipient::Players(viewers), notify);
 }
 
@@ -348,12 +390,7 @@ fn publish(
     match avatar_owner(world, entity) {
         Some((guid, uid)) => emit(
             world,
-            AvatarHpChanged {
-                avatar: open_shen_types::Guid(guid),
-                uid,
-                cur_hp,
-                max_hp,
-            },
+            AvatarHpChanged { avatar: Guid(guid), uid, cur_hp, max_hp },
         ),
         None => emit(
             world,
@@ -369,7 +406,7 @@ fn publish(
     }
 }
 
-/// Official `PlayerGmComp::getIsGlobalAvatarInvincible`, checked for every damage reason.
+/// Whether the owner's godmode covers this avatar, for every damage reason.
 fn gm_invincible(world: &World, entity: Entity) -> bool {
     if world.get::<Avatar>(entity).is_none() {
         return false;
@@ -377,18 +414,22 @@ fn gm_invincible(world: &World, entity: Entity) -> bool {
     owner_of(world, entity).is_some_and(|(player, _)| world.get::<GmInvincible>(player).is_some())
 }
 
-/// Official `Creature::isSubHpLimbo`: damage stops at `max(1, threshold * max_hp)`.
+/// Caps damage under limbo so HP stops at `max(1, threshold * max_hp)`.
 fn limbo_capped(world: &World, entity: Entity, change: &HpChange, cur: f32, max: f32) -> f32 {
     if change.delta >= 0.0 {
         return change.delta;
     }
+
     let Some(guards) = world.get::<HpGuards>(entity) else {
         return change.delta;
     };
+
     if !guards.limbo.is_set() || ignores_limbo(world, entity, change.reason) {
         return change.delta;
     }
+
     let floor = (guards.hp_threshold_ratio.clamp(0.0, 1.0) * max).max(1.0);
+
     change.delta.max(-(cur - floor).max(0.0))
 }
 
@@ -422,6 +463,7 @@ mod tests {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, MAX)]));
         scene.show(avatar);
         scene.show(monster);
+
         (avatar, monster)
     }
 

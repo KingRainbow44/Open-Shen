@@ -7,7 +7,7 @@ use open_shen_proto::game::{
     AvatarFightPropUpdateNotify, AvatarLifeStateChangeNotify, EntityFightPropUpdateNotify, Retcode,
 };
 use open_shen_resources::ConstValues;
-use open_shen_types::{FightProp, LifeState};
+use open_shen_types::{FightProp, LifeState, Uid};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{TeamDeath, is_no_hurt_die};
 use open_shen_world_scene::events::SceneInitFinished;
@@ -29,7 +29,7 @@ use crate::stamina::{StaminaReason, StaminaRecovery, change_stamina};
 const NO_HURT_DIE_SUB_HP: &str = "CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT";
 const HURT_REVIVE_HP: &str = "CONST_VALUE_HURT_REVIVE_HP_PERCENT";
 
-/// Official `isRevivableAfterAllDead` and `initEnterSceneAvatar` compare HP above this.
+/// HP above this counts as alive after the entry cut.
 const HP_LEFT: f32 = 0.01;
 
 /// Percent of max HP: lost on an entry after a no-hurt death, and given back after a hurt one.
@@ -62,7 +62,7 @@ impl ReviveRules {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AllDiedEntry;
 
-/// On the player: official `refresh_avatar_vec`, told once the scene init burst is out.
+/// On the player: the avatars to tell once the scene init burst is out.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct EntryRefresh(Vec<Entity>);
 
@@ -87,7 +87,7 @@ pub enum AfterDie {
     AllDead,
 }
 
-/// The die type of the last avatar death, and official `isRevivableAfterAllDead`.
+/// The die type of the last avatar death, and whether the entry cut leaves an avatar alive.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     let die_type = world
         .get::<LastDeath>(player)
@@ -103,7 +103,9 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     TeamDeath { die_type, revivable_after_all_dead }
 }
 
-/// Official `initEnterSceneAvatar`: HP silent for the burst, stamina notified; the seam swaps.
+/// Revives the team on entry after a dead current avatar, and has the seam swap the current.
+///
+/// HP changes are silent for the burst, stamina is notified.
 pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
     let current = current_avatar(world, player);
     if current.is_none_or(|current| is_alive(world, current)) {
@@ -121,7 +123,7 @@ pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `changeCurStamina` up to the hurt revive percent of max, temporary stamina counted.
+/// Tops stamina up to the hurt revive percent of max, temporary stamina counted.
 fn top_up_stamina(world: &mut World, player: Entity) {
     let Some(stamina) = world.get::<Stamina>(player) else {
         return;
@@ -151,21 +153,15 @@ fn revive_entry_team(world: &mut World, player: Entity) -> Option<Entity> {
     }
 
     let rules = *world.resource::<ReviveRules>();
-    for avatar in &avatars {
-        let left = set_hp_silently(world, *avatar, |cur, max| {
-            cur - max * rules.no_hurt_sub_hp_percent / 100.0
-        });
-        if left > HP_LEFT {
-            world.entity_mut(*avatar).insert(Life::ALIVE);
-        }
-    }
+    cut_hp_on_entry(world, &avatars, rules);
     world
         .entity_mut(player)
         .insert(EntryRefresh(avatars.clone()));
     if is_alive(world, current) {
         return None;
     }
-    // Official takes the last one the cut left alive, where a plain entry takes the first.
+
+    // The last avatar the cut left alive, where a plain entry takes the first.
     if let Some(last) = avatars
         .iter()
         .rev()
@@ -174,17 +170,35 @@ fn revive_entry_team(world: &mut World, player: Entity) -> Option<Entity> {
         return Some(*last);
     }
 
-    for avatar in &avatars {
+    revive_all_hurt(world, &avatars, rules);
+
+    // Every avatar is pushed again after the cut pass, so each is told twice.
+    let refresh = EntryRefresh(avatars.repeat(2));
+    world.entity_mut(player).insert((refresh, AllDiedEntry));
+
+    None
+}
+
+/// Takes the no-hurt cut off each avatar's HP, reviving those it leaves above `HP_LEFT`.
+fn cut_hp_on_entry(world: &mut World, avatars: &[Entity], rules: ReviveRules) {
+    for avatar in avatars {
+        let left = set_hp_silently(world, *avatar, |cur, max| {
+            cur - max * rules.no_hurt_sub_hp_percent / 100.0
+        });
+        if left > HP_LEFT {
+            world.entity_mut(*avatar).insert(Life::ALIVE);
+        }
+    }
+}
+
+/// Revives every avatar at the hurt revive percent of its max HP.
+fn revive_all_hurt(world: &mut World, avatars: &[Entity], rules: ReviveRules) {
+    for avatar in avatars {
         set_hp_silently(world, *avatar, |_, max| {
             max * rules.hurt_revive_hp_percent / 100.0
         });
         world.entity_mut(*avatar).insert(Life::ALIVE);
     }
-    // Official pushes every avatar again here, after the cut pass, so each is told twice.
-    let refresh = EntryRefresh(avatars.repeat(2));
-    world.entity_mut(player).insert((refresh, AllDiedEntry));
-
-    None
 }
 
 fn first_alive(world: &World, avatars: &[Entity]) -> Option<Entity> {
@@ -194,7 +208,7 @@ fn first_alive(world: &World, avatars: &[Entity]) -> Option<Entity> {
         .find(|avatar| is_alive(world, *avatar))
 }
 
-/// Official `changeCurHpPercent` and `setCurHpPercent` with `is_notify` false.
+/// Sets HP from the current and max without a notify, returning the new HP.
 fn set_hp_silently(world: &mut World, avatar: Entity, hp: impl Fn(f32, f32) -> f32) -> f32 {
     let Some(mut props) = world.get_mut::<FightProps>(avatar) else {
         return 0.0;
@@ -202,27 +216,31 @@ fn set_hp_silently(world: &mut World, avatar: Entity, hp: impl Fn(f32, f32) -> f
     let max = props.max_hp();
     let new = normalise_hp(hp(props.cur_hp(), max).clamp(0.0, max));
     props.set_cur(FightProp::CurHp, new);
+
     new
 }
 
-/// Official `playerEnterScene`'s refresh: each avatar's HP, then its life state, to the owner.
+/// Tells the owner each entry avatar's HP, then its life state.
 pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(EntryRefresh(avatars)) = world.entity_mut(player).take::<EntryRefresh>() else {
         return;
     };
+
     for avatar in avatars {
         tell_refreshed(world, avatar);
     }
 }
 
-/// `notifyProp(CUR_HP)`: the owner, then its other viewers on scene; then the bare life state.
+/// Tells the owner an avatar's HP and its bare life state.
 fn tell_refreshed(world: &mut World, avatar: Entity) {
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
     };
+
     let (Some(hp), Some(life)) = (
         world.get::<FightProps>(avatar).map(FightProps::cur_hp),
         world.get::<Life>(avatar).copied(),
@@ -230,6 +248,20 @@ fn tell_refreshed(world: &mut World, avatar: Entity) {
         return;
     };
 
+    tell_hp(world, avatar, (guid, uid), hp);
+
+    let notify = AvatarLifeStateChangeNotify {
+        life_state: life.state.code(),
+        avatar_guid: guid,
+        server_buff_list: server_buff_list(world, avatar),
+        ..AvatarLifeStateChangeNotify::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Tells the HP to the owner, then to the other viewers of a current avatar on scene.
+fn tell_hp(world: &mut World, avatar: Entity, (guid, uid): (u64, Uid), hp: f32) {
     let fight_prop_map = BTreeMap::from([(FightProp::CurHp.code(), hp)]);
     let on_scene = world
         .get::<InScene>(avatar)
@@ -258,22 +290,18 @@ fn tell_refreshed(world: &mut World, avatar: Entity) {
             send(world, Recipient::Player(uid), notify);
         }
     }
-
-    let notify = AvatarLifeStateChangeNotify {
-        life_state: life.state.code(),
-        avatar_guid: guid,
-        server_buff_list: server_buff_list(world, avatar),
-        ..AvatarLifeStateChangeNotify::default()
-    };
-    send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `getIsAllDieEnterScene` then `setIsAllDieEnterScene(false)`.
+/// Whether the entry found every field avatar dead.
+///
+/// The flag is cleared.
 pub fn take_all_died_entry(world: &mut World, player: Entity) -> bool {
     world.entity_mut(player).take::<AllDiedEntry>().is_some()
 }
 
-/// Official `reviveAvatarHandler`: nothing is marked after a no-hurt death.
+/// Marks a dead avatar to revive in place when its death ends.
+///
+/// Nothing is marked after a no-hurt death.
 pub fn mark_revive_after_die(
     world: &mut World,
     avatar: Entity,
@@ -286,6 +314,7 @@ pub fn mark_revive_after_die(
     if life.state != LifeState::Dead {
         return Err(CombatError::NotDead(avatar));
     }
+
     let die_type = owner_of(world, avatar)
         .and_then(|(player, _)| world.get::<LastDeath>(player))
         .map(|last| last.die_type)
@@ -295,15 +324,19 @@ pub fn mark_revive_after_die(
             .entity_mut(avatar)
             .insert(ReviveAfterDie { hp, source });
     }
+
     Ok(())
 }
 
-/// Official `procAfterAvatarDie` up to its choice; switching and the team revive are the caller's.
+/// Revives a marked avatar in place, else names the next avatar to field or that all are dead.
+///
+/// Switching and the team revive are the caller's.
 pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie, Retcode> {
     let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if world.get::<InScene>(current).is_none() {
         return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
+
     if is_alive(world, current) {
         debug!("{player}'s die animation ended with {current} alive");
         return Err(Retcode::FAIL);
@@ -357,6 +390,7 @@ mod tests {
         let second = scene.avatar_with(Guid::new(OWNER, 8), base());
         scene.field(first, 0);
         scene.field(second, 1);
+
         (first, second)
     }
 
@@ -365,6 +399,7 @@ mod tests {
         let base = with_base(&[(FightProp::BaseHp, 1000.0)]);
         let third = scene.avatar_with(Guid::new(OWNER, 9), base);
         scene.field(third, 2);
+
         (first, second, third)
     }
 
@@ -385,7 +420,7 @@ mod tests {
         kill(&mut scene.world, avatar, reason, None);
     }
 
-    /// Official `allAvatarDie`: dead with HP untouched, as a drowning leaves the team.
+    /// Dead with HP untouched, as a drowning leaves the team.
     fn drown(scene: &mut Scene, avatars: &[Entity], hp: f32) {
         for avatar in avatars {
             let mut props = scene.world.get_mut::<FightProps>(*avatar).unwrap();

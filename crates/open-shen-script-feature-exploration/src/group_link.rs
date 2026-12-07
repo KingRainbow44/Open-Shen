@@ -13,6 +13,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ActivateGroupLinkBundleByBundleId", activate)?;
     bind(lua, lib, "DeactivateGroupLinkBundleByBundleId", deactivate)?;
     bind(lua, lib, "FinishGroupLinkBundleByBundleId", finish)?;
+
     bind(
         lua,
         lib,
@@ -21,12 +22,13 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
-/// Official checks the bundle is registered before `activateGroupBundleByGroupId` does.
+/// -1 unless the group's bundle is registered with the owner.
 fn activate_by_group(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let Some(bundle_id) = registered_bundle(cx, owner, group_id) else {
         return Ok(-1);
     };
+
     Ok(status(group_link::activate(cx.world, owner, bundle_id)))
 }
 
@@ -35,6 +37,7 @@ fn deactivate_by_group(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
     let Some(bundle_id) = registered_bundle(cx, owner, group_id) else {
         return Ok(-1);
     };
+
     Ok(status(group_link::deactivate(cx.world, owner, bundle_id)))
 }
 
@@ -43,6 +46,7 @@ fn finish_by_group(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError>
     let Some(bundle_id) = bundle_of_group(cx, group_id) else {
         return Ok(-1);
     };
+
     Ok(status(group_link::finish(cx.world, owner, bundle_id)))
 }
 
@@ -61,7 +65,9 @@ fn finish(cx: &mut ScriptCx, bundle_id: u32) -> Result<i64, ScriptError> {
     Ok(status(group_link::finish(cx.world, owner, bundle_id)))
 }
 
-/// 0 for a bundle the owner does not hold too, as official `updateBundleMarkShowState`.
+/// Reads 0 even for a bundle the owner does not hold.
+///
+/// -1 only for a group in no bundle.
 fn update_mark_by_group(
     cx: &mut ScriptCx,
     (group_id, is_show): (u32, bool),
@@ -71,6 +77,7 @@ fn update_mark_by_group(
         return Ok(-1);
     };
     group_link::set_mark_shown(cx.world, owner, bundle_id, is_show);
+
     Ok(0)
 }
 

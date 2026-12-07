@@ -59,7 +59,7 @@ message InvestigationBin {
   bool is_taken_reward = 3;
 }
 
-// The `feature-exploration/city` part, official `PlayerCityCompBin`.
+// The `feature-exploration/city` part.
 message CitiesCompBin {
   repeated CityBin cities = 1;
 }
@@ -70,7 +70,7 @@ message CityBin {
   uint32 crystal_num = 3;
 }
 
-// The `feature-exploration/offering` part, official `PlayerOfferingCompBin`.
+// The `feature-exploration/offering` part.
 message OfferingsCompBin {
   repeated OfferingBin offerings = 1;
 }
@@ -82,7 +82,6 @@ message OfferingBin {
   bool is_need_notify_new_max = 4;
   uint32 last_version_max_level = 5;
   bool is_first_interact = 6;
-  // Official 3.6 `OfferingPariDetailData.is_taken_finish_reward`.
   bool is_taken_pari_finish_reward = 7;
   repeated PariPointBin pari_got_points = 8;
 }
@@ -92,7 +91,7 @@ message PariPointBin {
   uint32 config_id = 2;
 }
 
-// The `feature-exploration/blossom` part on the world owner, official `PlayerBlossomCompBin`.
+// The `feature-exploration/blossom` part on the world owner.
 message BlossomsCompBin {
   repeated BlossomRefreshBin refreshes = 1;
   map<uint32, uint32> recent_used_sections = 2;
@@ -122,7 +121,7 @@ message BlossomInitialSectionBin {
   uint32 timestamp = 3;
 }
 
-// The `feature-exploration/tribal` part: one record per Natlan tribe, recovered from the 7.2 data.
+// The `feature-exploration/tribal` part: one record per Natlan tribe.
 message TribesCompBin {
   repeated TribeBin tribes = 1;
   // `ReputationCityTotalReward` row ids taken, every city's together.
@@ -138,7 +137,7 @@ message TribeBin {
   repeated uint32 taken_parent_quests = 6;
 }
 
-// The `feature-exploration/hunting` part, official `PlayerHuntingCompBin`; a chase is not saved.
+// The `feature-exploration/hunting` part; a chase is not saved.
 message HuntingCompBin {
   repeated HuntingOfferBin offers = 1;
   repeated HuntingPairBin week_finished = 2;
@@ -181,7 +180,7 @@ message NatlanDonationSlotBin {
   uint32 tribe_id = 2;
 }
 
-// The `feature-exploration/aranara` part, official `PlayerAranaraCollectionCompBin`.
+// The `feature-exploration/aranara` part.
 message AranaraCompBin {
   repeated AranaraSuiteBin suites = 1;
 }
@@ -192,12 +191,12 @@ message AranaraSuiteBin {
   map<uint32, uint32> states = 2;
 }
 
-// The `feature-exploration/fishing` part, official `PlayerFishingCompBin`.
+// The `feature-exploration/fishing` part.
 message FishingCompBin {
   uint32 last_fish_rod = 1;
 }
 
-// The `feature-exploration/routine` part, official `PlayerRoutineCompBin`; unloads not saved.
+// The `feature-exploration/routine` part; unloads not saved.
 message RoutineCompBin {
   repeated RoutineTypeBin types = 1;
 }
@@ -215,7 +214,7 @@ message RoutineBin {
   bool is_finished = 3;
 }
 
-// The `feature-exploration/group-link` part, official `PlayerGroupLinkCompBin`'s bundles.
+// The `feature-exploration/group-link` part.
 message GroupLinkCompBin {
   repeated GroupLinkBundleBin bundles = 1;
   repeated GroupLinkFinishBin finished = 2;
@@ -229,42 +228,40 @@ message GroupLinkBundleBin {
   bool is_show_mark = 5;
 }
 
-// Official `PlayerGroupBundleFinishBin`: the bundles finished under one activity's schedule.
+// The bundles finished under one activity's schedule.
 message GroupLinkFinishBin {
   uint32 activity_id = 1;
   uint32 schedule_id = 2;
   repeated uint32 bundle_ids = 3;
 }
 
-// The `feature-exploration/death-zone` part, official `PlayerRegionalPlayCompBin`'s zones.
+// The `feature-exploration/death-zone` part.
 message DeathZoneCompBin {
   repeated DeathZoneBin zones = 1;
 }
 
-// Official `DeathZoneBin`.
 message DeathZoneBin {
   uint32 id = 1;
   bool is_open = 2;
 }
 
-// The `feature-exploration/regional-play` part, official `PlayerRegionalPlayCompBin`'s vars.
+// The `feature-exploration/regional-play` part.
 message RegionalPlayCompBin {
   repeated RegionalPlayVarBin vars = 1;
   string last_play_name = 2;
 }
 
-// Official `RegionalPlayVarBin`.
 message RegionalPlayVarBin {
   uint32 type = 1;
   float value = 2;
 }
 
-// The `feature-exploration/region-search` part, official `PlayerRegionSearchCompBin`.
+// The `feature-exploration/region-search` part.
 message RegionSearchCompBin {
   repeated RegionSearchPlayBin plays = 1;
 }
 
-// Official `RegionSearchPlayBin`; the source is the activity and its schedule.
+// The source is the activity and its schedule.
 message RegionSearchPlayBin {
   uint32 id = 1;
   uint32 activity_id = 2;
@@ -273,7 +270,6 @@ message RegionSearchPlayBin {
   bool is_entered = 5;
 }
 
-// Official `RegionSearchBin`.
 message RegionSearchBin {
   uint32 search_id = 1;
   uint32 state = 2;
@@ -282,7 +278,6 @@ message RegionSearchBin {
   bool is_entered = 5;
 }
 
-// Official `RegionSearchRegionBin`.
 message RegionSearchRegionBin {
   uint32 region_id = 1;
   repeated uint32 oneoff_groups = 2;

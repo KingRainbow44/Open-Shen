@@ -119,15 +119,17 @@ pub use stamina::{
 };
 pub use statistic::DungeonFightStatistic;
 
-/// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
+/// The game's `RANK_COMBAT`.
+///
+/// A test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);
 
 pub const PLUGIN: Plugin = Plugin { name: "world-combat", api: 1, build };
 
-fn build(r: &mut Registrar) {
-    r.add(open_shen_world_scene::PLUGIN);
-    r.init_world(init);
-    r.react(|schedule| {
+fn build(registrar: &mut Registrar) {
+    registrar.add(open_shen_world_scene::PLUGIN);
+    registrar.init_world(init);
+    registrar.react(|schedule| {
         schedule.configure_sets(
             (CombatSet::Recalc, CombatSet::Notify)
                 .chain()
@@ -144,29 +146,46 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc),
         );
     });
-    r.on_request(stamina::on_stamina_step);
-    r.on_request(drown::on_drown);
-    r.on_notify(evt::on_being_hit);
-    r.on_notify(evt::on_being_hits_combine);
-    chair::register(r);
-    forward::register(r);
-    r.on_event(buff::on_team_changed);
-    r.on_event(buff::on_left_scene);
-    r.on_event(creature_buff::on_clock_rewound);
-    r.on_event(kill::on_avatar_out_of_bounds);
-    r.on_event(kill::on_monster_out_of_bounds);
-    r.on_event(mist_trial::on_reaction);
-    r.on_event(revive::on_scene_init_finished);
-    r.on_player(PlayerPhase::Spawned, satiation::start_decay_on_load);
-    r.login_notify(BURST_RANK, props::notify::notify_all);
-    r.persist(persist::AVATAR_COMBAT_STATE);
-    r.persist(persist::STAMINA);
-    r.persist(persist::SHARE_CD);
-    r.persist(persist::GM_INVINCIBLE);
+
+    registrar.on_request(stamina::on_stamina_step);
+    registrar.on_request(drown::on_drown);
+    registrar.on_notify(evt::on_being_hit);
+    registrar.on_notify(evt::on_being_hits_combine);
+    chair::register(registrar);
+    forward::register(registrar);
+    registrar.on_event(buff::on_team_changed);
+    registrar.on_event(buff::on_left_scene);
+    registrar.on_event(creature_buff::on_clock_rewound);
+    registrar.on_event(kill::on_avatar_out_of_bounds);
+    registrar.on_event(kill::on_monster_out_of_bounds);
+    registrar.on_event(mist_trial::on_reaction);
+    registrar.on_event(revive::on_scene_init_finished);
+    registrar.on_player(PlayerPhase::Spawned, satiation::start_decay_on_load);
+    registrar.login_notify(BURST_RANK, props::notify::notify_all);
+    registrar.persist(persist::AVATAR_COMBAT_STATE);
+    registrar.persist(persist::STAMINA);
+    registrar.persist(persist::SHARE_CD);
+    registrar.persist(persist::GM_INVINCIBLE);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CombatConfig>();
+    insert_pack_resources(world);
+    world.init_resource::<CombatLimits>();
+    world.init_resource::<DamageHooks>();
+    world.init_resource::<DieRecords>();
+    world.init_resource::<KillHooks>();
+    world.init_resource::<ReviveHooks>();
+    world.init_resource::<stamina::StaminaHooks>();
+    world.init_resource::<hit::PendingHits>();
+
+    register_info_hooks(world);
+    register_invoke_routes(world);
+    schedule_stamina_tick(world);
+}
+
+/// Inserts the constants the pack carries, falling back to the 7.2 ones.
+fn insert_pack_resources(world: &mut World) {
     let data = world.resource::<GameData>().0.clone();
     let consts = &data.item().const_values;
     let ratios = EnergyRatios::from_consts(consts).unwrap_or_else(|| {
@@ -197,6 +216,7 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_SHARECD_SERVER_BUFFER_TIME, using the 7.2 one");
         ShareCdBuffer::default()
     });
+
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
@@ -204,14 +224,9 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(satiation);
     world.insert_resource(fall_hurt);
     world.insert_resource(share_cd_buffer);
-    world.init_resource::<CombatLimits>();
-    world.init_resource::<DamageHooks>();
-    world.init_resource::<DieRecords>();
-    world.init_resource::<KillHooks>();
-    world.init_resource::<ReviveHooks>();
-    world.init_resource::<stamina::StaminaHooks>();
-    world.init_resource::<hit::PendingHits>();
+}
 
+fn register_info_hooks(world: &mut World) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
@@ -225,6 +240,9 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.avatar_left.push(chair::on_avatar_left);
     hooks.avatar_left.push(stamina::clear_motion_state);
     hooks.dead.push(life::is_dead);
+}
+
+fn register_invoke_routes(world: &mut World) {
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
@@ -237,7 +255,9 @@ fn init(world: &mut World, _: &WorldInit) {
         CombatTypeArgument::SKILL_ANCHOR_POSITION_NTF,
         invoke::on_skill_anchor,
     );
+}
 
+fn schedule_stamina_tick(world: &mut World) {
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: stamina::STAMINA_TICK,
@@ -249,17 +269,21 @@ fn init(world: &mut World, _: &WorldInit) {
     schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
-/// The client's `PROP_LEVEL`, which official `Creature::toClient` sends for every creature.
+/// The client's `PROP_LEVEL`, sent for every creature.
 const PROP_LEVEL: u32 = 4001;
 
-/// Official `Gadget::init` leaves an HP-less gadget at `LIFE_NONE`, and an NPC never sets one.
+/// Fills the fight props, level and life state of a combat entity.
+///
+/// An HP-less gadget or an NPC has no `Life`, so it shows `LIFE_NONE`.
 fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     if let Some(props) = world.get::<FightProps>(entity) {
         info.fight_prop_list = fight_prop_pairs(props);
     }
+
     if let Some(level) = world.get::<CreatureLevel>(entity) {
         info.prop_list.push(level_prop(level.0));
     }
+
     match world.get::<Life>(entity) {
         Some(life) => info.life_state = life.state.code(),
         None if !is_creature(world, entity) => info.life_state = 0,

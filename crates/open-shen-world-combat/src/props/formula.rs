@@ -1,10 +1,10 @@
-//! The official `FightPropComp::calc*` formulas over a prop lookup.
+//! The fight prop formulas over a prop lookup.
 
 use open_shen_types::FightProp;
 
 pub type Lookup<'a> = &'a dyn Fn(FightProp) -> f32;
 
-/// HP below this is stored as 0, as `FightPropComp::setCurHp`.
+/// HP below this is stored as 0.
 const HP_FLOOR: f32 = 0.01;
 
 /// `max(0, 1 + prop)`, the clamp every percent multiplier takes.

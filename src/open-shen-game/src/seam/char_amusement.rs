@@ -1,11 +1,11 @@
-//! With world-play, the char amusement dungeon's trial avatars, and its won stages for 062.
+//! With world-play, the char amusement dungeon's trial avatars and won stages.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::punish::force_quit;
 use open_shen_player_core::avatar::TrialId;
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
-use open_shen_types::{Guid, SceneId};
+use open_shen_types::{Guid, SceneId, Uid};
 use open_shen_world_play::CharAmusementTeamSwitch;
 use open_shen_world_play::multistage::char_amusement::{CharAmusementContext, force_quit_match};
 use open_shen_world_scene::enter::ScenePresence;
@@ -14,7 +14,9 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
-/// Official `initEnterSceneAvatar` re-lends with no `changeCurAvatar`; a switch skips a lent slot.
+/// Entry sets the team without a current avatar change.
+///
+/// A switch skips a slot already lent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lending {
     Entry,
@@ -27,6 +29,7 @@ pub(super) fn register(r: &mut Registrar) {
         hooks.joining.push(on_joining);
         hooks.player_leaving.push(punish_leaver);
     });
+
     r.on_event(on_team_switch);
     r.on_event(on_left_scene);
 }
@@ -38,13 +41,13 @@ fn punish_leaver(world: &mut World, player: Entity) {
     }
 }
 
-/// With feature-activity, 062 records a won stage.
+/// With feature-activity, a won stage is recorded.
 #[cfg(feature = "feature-activity")]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.on_event(on_ended);
 }
 
-/// Official `checkGeneralMatch`'s char amusement case: the activity's checks, then the scene's.
+/// The activity's checks, then the scene's.
 #[cfg(feature = "feature-activity")]
 pub(super) fn check_general_match(
     world: &World,
@@ -55,6 +58,7 @@ pub(super) fn check_general_match(
     use open_shen_world_scene::kind::SceneKind;
 
     open_shen_feature_activity::char_amusement::check_match(world, player, params)?;
+
     let presence = world.get::<ScenePresence>(player);
     let presence = presence.ok_or(Retcode::NOT_IN_WORLD_SCENE)?;
     if presence.kind == SceneKind::Dungeon {
@@ -64,14 +68,14 @@ pub(super) fn check_general_match(
     Ok(())
 }
 
-/// Official `onGeneralMatchSucc`'s char amusement case: the host enters the stage for the team.
+/// The host enters the stage for the team.
 #[cfg(feature = "feature-activity")]
 pub(super) fn start_by_match(
     world: &mut World,
-    host: open_shen_types::Uid,
+    host: Uid,
     match_id: u32,
     stage_id: u32,
-    team: std::collections::BTreeSet<open_shen_types::Uid>,
+    team: std::collections::BTreeSet<Uid>,
 ) -> Result<(), open_shen_types::Retcode> {
     use open_shen_feature_activity::dungeon_context::start_char_amusement;
     use open_shen_types::Retcode;
@@ -91,10 +95,13 @@ pub(super) fn start_by_match(
     if let Some(mut context) = world.get_mut::<CharAmusementContext>(scene) {
         context.match_id = match_id;
     }
+
     Ok(())
 }
 
-/// Official `onMultistagePlayEnd`; a loss's settle notify has no 7.2 command id.
+/// Only a win is recorded.
+///
+/// A loss's settle notify has no 7.2 command id.
 #[cfg(feature = "feature-activity")]
 fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded) {
     if !event.success {
@@ -108,16 +115,18 @@ fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded)
     open_shen_feature_activity::char_amusement::finish_stage(world, player, stage_id, cost_time_s);
 }
 
-/// Official `createAvatarsAndSetToScene`: each listed uid standing in the scene.
+/// Lends to each listed uid standing in the scene.
 fn on_team_switch(world: &mut World, event: &CharAmusementTeamSwitch) {
     for uid in &event.uids {
         let Some(player) = world.resource::<PlayerIndex>().get(*uid) else {
             continue;
         };
+
         let present = world.get::<ScenePresence>(player);
         if !present.is_some_and(|presence| presence.scene == event.scene) {
             continue;
         }
+
         lend(world, player, event.scene, Lending::Switch);
     }
 }
@@ -129,32 +138,38 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Official `initEnterSceneAvatar`: the lent avatars again, else the current level's.
+/// Fields the lent avatars again, else the current level's.
 fn enter(world: &mut World, player: Entity, scene: Entity) {
     if world.get::<CharAmusementContext>(scene).is_none() {
         return;
     }
+
     let lent = activity_guids(world, player);
     if !lent.is_empty() {
         set_entry_team(world, player, &lent);
         return;
     }
+
     lend(world, player, scene, Lending::Entry);
 }
 
-/// Official `recallInDungeonAvatars`: the player's own team comes back.
+/// The player's own team comes back.
 fn on_left_scene(world: &mut World, event: &LeftScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if activity_guids(world, player).is_empty() {
         return;
     }
+
     trial::remove_by_grant(world, player, TrialGrant::Activity, DelNotify::Send);
     set_scene_team(world, player, &[]);
 }
 
-/// One uid's slot; a trial avatar that cannot be lent takes the slot's others back.
+/// One uid's slot.
+///
+/// A trial avatar that cannot be lent takes the slot's others back.
 fn lend(world: &mut World, player: Entity, scene: Entity, lending: Lending) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -167,9 +182,37 @@ fn lend(world: &mut World, player: Entity, scene: Entity, lending: Lending) {
         return;
     }
 
+    let Some(guids) = lend_trials(world, player, uid, &slot.trial_ids) else {
+        return;
+    };
+
+    if let Some(mut context) = world.get_mut::<CharAmusementContext>(scene)
+        && let Some(slot) = context.slots.get_mut(&uid)
+    {
+        slot.created = true;
+    }
+
+    if guids.is_empty() {
+        return;
+    }
+
+    match lending {
+        Lending::Entry => set_entry_team(world, player, &guids),
+        Lending::Switch => set_scene_team(world, player, &guids),
+    }
+    recall_others(world, player, &guids);
+}
+
+/// None when a trial could not be lent, after taking back the ones made for this slot.
+fn lend_trials(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    trial_ids: &[u32],
+) -> Option<Vec<Guid>> {
     let mut guids = Vec::new();
     let mut made = Vec::new();
-    for trial_id in slot.trial_ids.iter().copied().map(TrialId) {
+    for trial_id in trial_ids.iter().copied().map(TrialId) {
         match lend_one(world, player, trial_id) {
             Some((guid, Made::Now)) => {
                 guids.push(guid);
@@ -184,24 +227,12 @@ fn lend(world: &mut World, player: Entity, scene: Entity, lending: Lending) {
                 for trial_id in made {
                     trial::remove(world, player, trial_id, DelNotify::Send);
                 }
-                return;
+                return None;
             }
         }
     }
 
-    if let Some(mut context) = world.get_mut::<CharAmusementContext>(scene)
-        && let Some(slot) = context.slots.get_mut(&uid)
-    {
-        slot.created = true;
-    }
-    if guids.is_empty() {
-        return;
-    }
-    match lending {
-        Lending::Entry => set_entry_team(world, player, &guids),
-        Lending::Switch => set_scene_team(world, player, &guids),
-    }
-    recall_others(world, player, &guids);
+    Some(guids)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,10 +241,11 @@ enum Made {
     Before,
 }
 
-/// Official `findTrialAvatarByAvatarId` first, any grant's, else a reason 13 grant.
+/// Reuses a trial avatar already held for the avatar, whatever its grant, else grants one.
 fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<(Guid, Made)> {
     let data = world.resource::<GameData>().0.clone();
     let avatar_id = data.avatar().trials.get(trial_id.0)?.avatar_id();
+
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| {
@@ -227,15 +259,17 @@ fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<(Gui
 
     let mode = GrantMode::Force;
     let guid = trial::grant(world, player, trial_id, TrialGrant::Activity, mode).ok()??;
+
     Some((guid, Made::Now))
 }
 
-/// Official `setInDungeonAvatarsAndRecallOld`: the last level's lent avatars not kept go.
+/// The last level's lent avatars that are not kept go.
 fn recall_others(world: &mut World, player: Entity, kept: &[Guid]) {
     for (guid, avatar) in trial::trial_avatars(world, player) {
         let Some(held) = world.get::<TrialAvatar>(avatar).copied() else {
             continue;
         };
+
         if held.grant == TrialGrant::Activity && !kept.contains(&guid) {
             trial::remove(world, player, held.trial_id, DelNotify::Send);
         }
@@ -298,6 +332,7 @@ mod tests {
             level_list: vec![9, 11],
             ..CharAmusementStageRow::default()
         };
+
         CharAmusementTables {
             levels: Table::from_rows("levels", vec![level(9), level(11)]).unwrap(),
             stages: Table::from_rows("stages", vec![stage]).unwrap(),

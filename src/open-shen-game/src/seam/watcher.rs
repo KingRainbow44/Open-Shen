@@ -83,10 +83,10 @@ use open_shen_world_scene::scene::{dummy_point, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::trace;
 
-/// Official `findTopOwner` gives up after ten owners.
+/// A gadget's top owner search gives up after ten hops.
 const OWNER_HOPS: usize = 10;
 
-/// Official `SitDownInPointWatcher` counts a seat closer than this to its point.
+/// A seat closer than this to the watcher's point counts.
 const SIT_DOWN_RADIUS_M: f32 = 10.0;
 
 pub(super) fn register_quest(r: &mut Registrar) {
@@ -205,15 +205,18 @@ fn chapter_state_changed(world: &mut World, event: &ChapterStateChanged) {
     }
 }
 
-/// Recovered, assumed pending the maintainer: p0 a chapter, done once it ends, even before the add.
+/// p0 a chapter, done once it ends, even before the add.
+///
+/// This rule is assumed.
 fn finish_chapter(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let chapter = ChapterId(config.param(0)?);
     let book = cx.world.get::<QuestBook>(cx.player)?;
     let ended = book.chapter(chapter)?.state == ChapterState::End;
+
     ended.then_some(Step::Set(1))
 }
 
-/// Official `KillMonsterEvent` reaches the killer alone.
+/// A kill reaches the killer alone.
 fn monster_died(world: &mut World, event: &MonsterDied) {
     let Some(killer) = event.killer else {
         return;
@@ -225,24 +228,26 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
     feed_uid(world, killer, &input);
 }
 
-/// Official `Monster::onDie`: each hater's events, then the round death for the drop players.
+/// Feeds each hater's events, then the round death for the drop players.
 fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
     let data = &world.resource::<GameData>().0;
     let describe_id = data
         .monster()
         .creature_describe_id(event.monster_id)
         .unwrap_or(0);
+
     let per_hater = hater_events(event, describe_id);
     for &uid in &event.uids {
         for input in &per_hater {
             feed_uid(world, uid, input);
         }
+
         if let Some(input) = without_vehicle(world, event, uid) {
             feed_uid(world, uid, &input);
         }
     }
 
-    // The haters stand in for official `getDropSurroundPlayers`, as world-gadget's drops do.
+    // The haters stand in for the players around the drop, as world-gadget's drops do.
     let area_id = event.uids.first().and_then(|&uid| {
         let player = world.resource::<PlayerIndex>().get(uid)?;
         let scene_id = WorldFacts::of(world, player).scene_id;
@@ -254,26 +259,31 @@ fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
         area_id,
         describe_id,
     };
+
     for &uid in &event.uids {
         feed_uid(world, uid, &died);
     }
 }
 
-/// Official `triggerMpKillMonsterNum` comes only when more than one player fought the monster.
+/// The events each hater gets.
+///
+/// The mp kill count goes only when more than one player fought.
 pub(crate) fn hater_events(event: &BossKilledByHate, describe_id: u32) -> Vec<WatcherEvent> {
     let monster_id = event.monster_id;
     let mut events = vec![WatcherEvent::BossKilledByHate { monster_id }];
     if event.uids.len() > 1 {
         events.push(WatcherEvent::MpMonsterKilled { describe_id, monster_id });
     }
+
     events.push(WatcherEvent::WeeklyBossKilled(WeeklyBoss::World {
         group_id: event.group_id,
         config_id: event.config_id,
     }));
+
     events
 }
 
-/// Official `triggerKillMonstersWithoutVehicle`, a hater's last event when it rides nothing.
+/// A hater's last event, only when it rides nothing.
 fn without_vehicle(world: &World, event: &BossKilledByHate, uid: Uid) -> Option<WatcherEvent> {
     if riding(world, uid).is_some() {
         return None;
@@ -285,7 +295,6 @@ fn without_vehicle(world: &World, event: &BossKilledByHate, uid: Uid) -> Option<
     })
 }
 
-/// Official `PlayerMpComp::isInMpMode`.
 fn run_mode(world: &World) -> RunMode {
     match world.resource::<WorldState>().mode {
         WorldMode::Multi => RunMode::Multi,
@@ -325,7 +334,7 @@ pub(crate) fn scene_entered(kind: SceneKind) -> WatcherEvent {
     WatcherEvent::SceneEntered { scene }
 }
 
-/// Official `Avatar::onDie`: the killer monster's describe id, then the killing ability's name.
+/// Feeds the killer monster's describe id, then the killing ability's name.
 fn avatar_died(world: &mut World, event: &AvatarDied) {
     if let Some(input) = killed_by(world, event.killer) {
         feed_uid(world, event.uid, &input);
@@ -338,16 +347,17 @@ fn avatar_died(world: &mut World, event: &AvatarDied) {
     feed_uid(world, event.uid, &input);
 }
 
-/// Official `Avatar::onDie` reads the killer's top owner, so a gadget a monster owns counts too.
+/// The killer's top owner counts, so a gadget a monster owns counts too.
 fn killed_by(world: &World, killer: Option<Entity>) -> Option<WatcherEvent> {
     let top = top_owner_or_self(world, killer?);
     let monster_id = world.get::<Monster>(top)?.monster_id;
     let data = &world.resource::<GameData>().0;
     let describe_id = data.monster().creature_describe_id(monster_id)?;
+
     Some(WatcherEvent::AvatarKilled { describe_id })
 }
 
-/// Official `findTopOwnerOrSelf` over gadget owners, the only ones kept; past ten hops, self.
+/// Follows gadget owners, the only ones kept, to the top, or gives self past ten hops.
 fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
     let owner = |of| world.get::<Gadget>(of).and_then(|gadget| gadget.owner);
     let mut top = entity;
@@ -361,15 +371,17 @@ fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
     if owner(top).is_none() { top } else { entity }
 }
 
-/// Official `onGalleryTimer` tells the gallery's players standing in its scene, no one else.
+/// The time-up event reaches the gallery's players standing in its scene, no one else.
 #[cfg(feature = "world-play")]
 fn gallery_settled(world: &mut World, event: &GallerySettled) {
     let Some(input) = gallery_time_up(event.result.reason, event.gallery_id) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let in_scene = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == event.scene);
@@ -379,7 +391,7 @@ fn gallery_settled(world: &mut World, event: &GallerySettled) {
     }
 }
 
-/// Official `onBattleStop`: the settle event to every player, then on a win its result event.
+/// The settle event goes to every player, then on a win its result event.
 #[cfg(feature = "world-play")]
 fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
     let battle_world_level = world
@@ -397,6 +409,7 @@ fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
         };
         feed_uid(world, player.uid, &settled);
     }
+
     if !event.is_win {
         return;
     }
@@ -412,12 +425,13 @@ fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
     }
 }
 
-/// Official `onPlayerJoin`: each of the play's watchers is dropped if held, then added afresh.
+/// Each of the play's watchers is dropped if held, then added afresh.
 #[cfg(feature = "world-play")]
 fn join_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
 
     for row in data.dungeon().mp_play_watchers_of(play_id) {
@@ -429,12 +443,13 @@ fn join_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
     }
 }
 
-/// Official `onPlayerExit`: `delWatcher`, with no change notify.
+/// Deletes the play's watchers, with no change notify.
 #[cfg(feature = "world-play")]
 fn exit_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
 
     for row in data.dungeon().mp_play_watchers_of(play_id) {
@@ -442,7 +457,7 @@ fn exit_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
     }
 }
 
-/// Official `fireSettleResultEvent`'s `finished_watcher_set`.
+/// The play's watchers the player has finished.
 #[cfg(feature = "world-play")]
 pub(super) fn finished_mp_play_watchers(world: &World, uid: Uid, play_id: u32) -> BTreeSet<u32> {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -467,7 +482,7 @@ struct GalleryScore {
     score: u32,
 }
 
-/// Official raises the balloon and fall settle events on the gallery's owner alone.
+/// The balloon and fall settle events reach the gallery's owner alone.
 #[cfg(feature = "world-play")]
 fn gallery_scored(world: &mut World, event: &GallerySettled) {
     if let Some((kind, reached)) = reached_score(event)
@@ -480,7 +495,7 @@ fn gallery_scored(world: &mut World, event: &GallerySettled) {
     fleur_fair_settled(world, event);
 }
 
-/// Official's fleur fair hears the same owner-only settle events, co-op runs included.
+/// The fleur fair hears the same owner-only settle events, co-op runs included.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
     use open_shen_feature_activity::fleur_fair::minigame_settled;
@@ -488,6 +503,7 @@ fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
     let Some(settle) = fleur_fair_settle(event) else {
         return;
     };
+
     let Some(owner) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -495,7 +511,7 @@ fn fleur_fair_settled(world: &mut World, event: &GallerySettled) {
     minigame_settled(world, owner, &settle);
 }
 
-/// The owner's balloon or fall settle as the fleur fair reads it; `None` for any other.
+/// The owner's balloon or fall settle as the fleur fair reads it, `None` for any other.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn fleur_fair_settle(
     event: &GallerySettled,
@@ -519,7 +535,7 @@ fn fleur_fair_settle(
     })
 }
 
-/// The owner's report of a single player balloon or fall gallery; `None` for any other.
+/// The owner's report of a single player balloon or fall gallery, `None` for any other.
 #[cfg(feature = "world-play")]
 fn reached_score(event: &GallerySettled) -> Option<(WatcherTriggerType, GalleryScore)> {
     let (kind, settle) = match &event.result.detail {
@@ -539,23 +555,26 @@ fn reached_score(event: &GallerySettled) -> Option<(WatcherTriggerType, GalleryS
     Some((kind, reached))
 }
 
-/// Official `GalleryBalloonReachScoreWatcher` and `GalleryFallReachScoreWatcher`: p0, p1 least.
+/// p0 the gallery, p1 the least score.
 #[cfg(feature = "world-play")]
 fn reach_score_step(config: &WatcherConfig, reached: &GalleryScore) -> Option<Step> {
     let gallery = config.param(0) == Some(reached.gallery_id);
     let enough = reached.score >= config.param(1).unwrap_or(0);
+
     (gallery && enough).then_some(Step::Add(1))
 }
 
-/// Official `CoinCollectGalleryFinishEvent`, to each gallery player standing in its scene.
+/// Reaches each gallery player standing in its scene.
 #[cfg(feature = "world-play")]
 fn coin_collect_settled(world: &mut World, event: &GallerySettled) {
     let SettleDetail::CoinCollect(result) = event.result.detail else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let in_scene = world
         .get::<ScenePresence>(player)
         .is_some_and(|presence| presence.scene == event.scene);
@@ -566,27 +585,29 @@ fn coin_collect_settled(world: &mut World, event: &GallerySettled) {
     }
 }
 
-/// Official `CoinCollectResultReachWatcher`: p0 the level, p1 the most ms, p2 the least coins.
+/// p0 the level, p1 the most ms, p2 the least coins.
 #[cfg(feature = "world-play")]
 fn coin_collect_step(config: &WatcherConfig, result: &CoinCollectResult) -> Option<Step> {
     let level = config.param(0) == Some(result.level_id);
     let coins = result.coin_num >= config.param(2).unwrap_or(0);
     let time = result.time_ms <= config.param(1).unwrap_or(0);
+
     (level && coins && time).then_some(Step::Add(1))
 }
 
-/// Official `GalleryTimeUpEvent` comes from the timer alone, not from any other stop.
+/// Only the timer's stop counts as time up, not any other stop.
 #[cfg(feature = "world-play")]
 fn gallery_time_up(reason: StopReason, gallery_id: GalleryId) -> Option<WatcherEvent> {
     let input = WatcherEvent::GalleryTimeUp { gallery_id: gallery_id.0 };
     (reason == StopReason::TimeUp).then_some(input)
 }
 
-/// Official `triggerMpAreaGatherTimes`, for a gather in someone else's world or scene.
+/// Counts a gather in someone else's world or scene.
 fn gathered(world: &mut World, event: &Gathered) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     if !in_other_world_or_scene(world, player, event.uid) {
         return;
     }
@@ -595,7 +616,7 @@ fn gathered(world: &mut World, event: &Gathered) {
     feed(world, player, &input);
 }
 
-/// Official `WorldGatherEvent` reaches the scene's own player.
+/// Reaches the scene's own player.
 fn world_gathered(world: &mut World, event: &Gathered) {
     let input = WatcherEvent::WorldGathered {
         group_id: event.group_id,
@@ -605,27 +626,27 @@ fn world_gathered(world: &mut World, event: &Gathered) {
     feed_uid(world, owner, &input);
 }
 
-/// Official `PlatformStartMoveEvent` reaches the scene's own player.
+/// Reaches the scene's own player.
 fn platform_started(world: &mut World, event: &PlatformStarted) {
     let input = WatcherEvent::PlatformStarted { gadget_id: event.gadget_id };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
-/// Official `GadgetInteractableEvent` reaches the scene's own player.
+/// Reaches the scene's own player.
 fn interact_enabled(world: &mut World, event: &InteractEnabled) {
     let input = WatcherEvent::GadgetInteractable { gadget_id: event.gadget_id };
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
-/// Official `TakeGeneralRewardEvent` reaches the taker.
+/// Reaches the taker.
 fn general_reward_taken(world: &mut World, event: &GeneralRewardTaken) {
     let input = WatcherEvent::GeneralRewardTaken { gadget_id: event.gadget_id };
     feed_uid(world, event.uid, &input);
 }
 
-/// Official `GroupVariableSetValueToEvent` reaches the group's owner player.
+/// Reaches the group's owner player.
 fn group_variable_set(world: &mut World, event: &GroupVariableSet) {
     let input = WatcherEvent::GroupVariableSet {
         group_id: event.group_id,
@@ -636,7 +657,7 @@ fn group_variable_set(world: &mut World, event: &GroupVariableSet) {
     feed_uid(world, owner, &input);
 }
 
-/// Official `Gadget::onDie` tells every player in the scene which ability killed the gadget.
+/// Tells every player in the scene which ability killed the gadget.
 fn gadget_died(world: &mut World, event: &GadgetDied) {
     let Some(ability) = &event.ability else {
         return;
@@ -671,13 +692,14 @@ fn avatar_sat_down(world: &mut World, event: &AvatarSatDown) {
     report_with_cx(world, event.player, kind, event, sit_down_in_point);
 }
 
-/// Official `SitDownInPointWatcher`: p0 the scene, p1 the dummy point its parser reads as a spot.
+/// p0 the scene, p1 the dummy point its parser reads as a spot.
 fn sit_down_in_point(cx: &Cx, config: &WatcherConfig, sat: &AvatarSatDown) -> Option<Step> {
     let scene_id = SceneId(config.param(0)?);
     if scene_id != sat.scene_id {
         return None;
     }
     let point = dummy_point(cx.world, scene_id, config.params[1].trim())?;
+
     (point.pos.distance(sat.pos) < SIT_DOWN_RADIUS_M).then_some(Step::Add(1))
 }
 
@@ -685,7 +707,7 @@ fn talk_finished(world: &mut World, event: &TalkFinished) {
     feed_uid(world, event.uid, &WatcherEvent::TalkCompleted);
 }
 
-/// Official `isInOtherWorldOrScene`: the scene's owner (a dungeon's creator) or the world's.
+/// Whether the scene's owner (a dungeon's creator) or the world's is another player.
 fn in_other_world_or_scene(world: &World, player: Entity, uid: Uid) -> bool {
     let scene = world
         .get::<ScenePresence>(player)
@@ -703,7 +725,7 @@ struct WonDungeon {
     left_times: ChallengeLeftTimes,
 }
 
-/// Official `FinishDungeonEvent` of a win, to each player the dungeon settles.
+/// A win reaches each player the dungeon settles.
 fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     if event.result.outcome != DungeonOutcome::Success {
         return;
@@ -711,6 +733,7 @@ fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     let Some(instance) = world.get::<DungeonScene>(event.scene) else {
         return;
     };
+
     let won = WonDungeon {
         dungeon_id: event.dungeon_id,
         left_times: instance.challenge_left_times.clone(),
@@ -724,7 +747,7 @@ fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     }
 }
 
-/// Official `FinishDungeonAndChallengeRemainTimeGreaterWatcher`: dungeon, challenge index, seconds.
+/// p0 the dungeon, p1 the challenge index, p2 the seconds left.
 fn remain_time_step(config: &WatcherConfig, won: &WonDungeon) -> Option<Step> {
     if config.param(0) != Some(won.dungeon_id.0) {
         return None;
@@ -734,28 +757,31 @@ fn remain_time_step(config: &WatcherConfig, won: &WonDungeon) -> Option<Step> {
     (config.param(2)? <= left).then_some(Step::Add(1))
 }
 
-/// Official `ChallengeFinishEvent` and `DungeonChallengeSuccessEvent` reach the group's owner.
+/// A challenge finish reaches the group's owner.
 fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
     let dungeon_id = scene_entity(world, event.scene_id)
         .and_then(|scene| world.get::<DungeonScene>(scene))
         .map(|dungeon| dungeon.def.id);
+
     let Some(input) = challenge_success(event, dungeon_id) else {
         return;
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 
-    // After the feed: official runs the level's `FINISH_CHALLENGE` (601) before this 945 kind.
+    // After the feed: the level's `FINISH_CHALLENGE` must run before the arena kind.
     #[cfg(feature = "feature-activity")]
     arena_level_won(world, owner, event);
 }
 
-/// Official `onChallengeFinishEvent`'s win and `FinishAllArenaChallengeWatcherInScheduleWatcher`.
+/// Records the arena level win and reports it to the all-arena watcher.
 #[cfg(feature = "feature-activity")]
 fn arena_level_won(world: &mut World, owner: Uid, event: &ChallengeFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     let key = ArenaChallengeKey {
         scene_id: event.scene_id,
         group_id: event.group_id,
@@ -781,14 +807,16 @@ pub(crate) fn challenge_success(
         duration_s: event.time_cost_s,
         left_time_s: event.left_time_s,
     };
+
     Some(WatcherEvent::ChallengeSucceeded(success))
 }
 
-/// Official `ChestOpenEvent` reaches the scene's own player with the chest's script area.
+/// Reaches the scene's own player with the chest's script area.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let Some(opener) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let scene_id = WorldFacts::of(world, opener).scene_id;
     let input = WatcherEvent::ChestOpened {
         scene_id,
@@ -796,24 +824,28 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
         area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
         group_area_id: group_area(world, scene_id, event.group_id).unwrap_or(0),
     };
+
     let owner = world.resource::<WorldOwner>().uid;
     feed_uid(world, owner, &input);
 }
 
-/// Official `GadgetInteractComp::interact`, for a gadget its script gives an interact row.
+/// Only for a gadget its script gives an interact row.
 fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     let Some(interact_id) = event.interact_id else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let scene_id = WorldFacts::of(world, player).scene_id;
     let input = WatcherEvent::GadgetInteractConsumed {
         gadget_id: event.gadget_id,
         area_id: gadget_area(world, scene_id, event.group_id, event.config_id).unwrap_or(0),
         interact_id,
     };
+
     feed(world, player, &input);
 }
 
@@ -821,7 +853,7 @@ fn element_energy_item_used(world: &mut World, event: &ElementEnergyItemUsed) {
     feed(world, event.player, &WatcherEvent::ElementEnergyItemUsed);
 }
 
-/// Official `Gadget::getAreaId`: its group script entry's area, none outside a group.
+/// The gadget's group script entry area, none outside a group.
 fn gadget_area(
     world: &World,
     scene_id: SceneId,
@@ -831,19 +863,23 @@ fn gadget_area(
     let scene = scene_entity(world, scene_id)?;
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
     let mut gadgets = group.script.gadgets.iter();
+
     gadgets
         .find(|gadget| gadget.config_id == config_id)?
         .area_id
 }
 
-/// Official `Group::getAreaId`: the block's area for the group, none outside a group.
+/// The block's area for the group, none outside a group.
 fn group_area(world: &World, scene_id: SceneId, group_id: GroupId) -> Option<u32> {
     let scene = scene_entity(world, scene_id)?;
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
+
     group.entry.area
 }
 
-/// The monster's script entry area, 0 when unset; `None` without the entry, which official skips.
+/// The monster's script entry area, 0 when unset.
+///
+/// `None` without the entry.
 fn monster_area(
     world: &World,
     scene_id: SceneId,
@@ -854,10 +890,11 @@ fn monster_area(
     let group = world.get::<Group>(find_group(world, scene, group_id)?)?;
     let mut monsters = group.script.monsters.iter();
     let entry = monsters.find(|monster| monster.config_id == config_id)?;
+
     Some(entry.area_id.unwrap_or(0))
 }
 
-/// A vehicle type whose 7.2 code is unrecovered moves no watcher.
+/// A vehicle type with no 7.2 code moves no watcher.
 fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     let Some(vehicle_type) = event.vehicle_type.code() else {
         return;
@@ -876,7 +913,7 @@ fn vehicle_entered(world: &mut World, event: &VehicleEntered) {
     feed_uid(world, owner, &friends);
 }
 
-/// Official `triggerVehicleFriends`: the owner of `rider`'s vehicle rides one `rider` owns.
+/// The owner of `rider`'s vehicle, when that owner rides one `rider` owns.
 fn swapped_with(world: &World, rider: Uid) -> Option<Uid> {
     let (boarded, _) = riding(world, rider)?;
     let owner = world
@@ -932,7 +969,7 @@ fn daily_task_var_changed(world: &mut World, event: &DailyTaskVarChanged) {
     );
 }
 
-/// Official `triggerSaveMainCoop`: the `_AND` kind sees each save point, the `_OR` kind the list.
+/// The `_AND` kind sees each save point, the `_OR` kind the list.
 fn main_coop_saved(world: &mut World, event: &MainCoopSaved) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -955,8 +992,11 @@ fn main_coop_var_set(world: &mut World, event: &MainCoopVarSet) {
     report_with(world, player, kind, event, coop_var_equal);
 }
 
-/// Official `MainCoopSavePointAndWatcher`: p0 the coop, p1 the save points, each marked once seen;
-/// the one that completes the set adds 1.
+/// p0 the coop, p1 the save points.
+///
+/// Each is marked once seen.
+///
+/// The one that completes the set adds 1.
 fn save_point_and(cx: &Cx, config: &WatcherConfig, &(coop, point): &(u32, u32)) -> Option<Step> {
     let listed = id_set(config, 1);
     if config.param(0)? != coop || !listed.contains(&point) {
@@ -969,17 +1009,18 @@ fn save_point_and(cx: &Cx, config: &WatcherConfig, &(coop, point): &(u32, u32)) 
     Some(Step::Mark { key: point, then: all_seen.then_some(cx.cur + 1) })
 }
 
-/// Official `MainCoopSavePointOrWatcher`: any save point p1 lists among the coop's adds 1.
+/// Any save point p1 lists among the coop's adds 1.
 fn save_point_or(config: &WatcherConfig, event: &MainCoopSaved) -> Option<Step> {
     if config.param(0)? != event.coop_id {
         return None;
     }
     let listed = id_set(config, 1);
     let hit = listed.iter().any(|id| event.save_points.contains(id));
+
     hit.then_some(Step::Add(1))
 }
 
-/// Official `MainCoopVarEqualWatcher`: p0 the coop, p1 the key, p2 the value.
+/// p0 the coop, p1 the key, p2 the value.
 fn coop_var_equal(config: &WatcherConfig, event: &MainCoopVarSet) -> Option<Step> {
     let matches = config.param(0)? == event.coop_id
         && config.param(1)? == event.key
@@ -987,7 +1028,7 @@ fn coop_var_equal(config: &WatcherConfig, event: &MainCoopVarSet) -> Option<Step
     matches.then_some(Step::Add(1))
 }
 
-/// Official's step for both var kinds is the refresh itself.
+/// The step for both var kinds is the refresh itself.
 fn recheck(world: &mut World, uid: Uid, kind: WatcherTriggerType, refresh: RefreshFn) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -997,20 +1038,22 @@ fn recheck(world: &mut World, uid: Uid, kind: WatcherTriggerType, refresh: Refre
     });
 }
 
-/// Official `QuestGlobalVarEqualWatcher`: p0 the var, p1 the value.
+/// p0 the var, p1 the value.
 fn quest_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let key = config.param(0)?;
     let value = signed_param(config, 1)?;
     let equal = quest_global_var(cx.world, cx.player, key) == value;
+
     equal.then_some(Step::Set(1))
 }
 
-/// Official `DailyTaskVarEqualWatcher`: p0 the task, p1 the var index, p2 the value.
+/// p0 the task, p1 the var index, p2 the value.
 fn daily_var_equal(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     let task = config.param(0)?;
     let index = config.param(1)?;
     let value = signed_param(config, 2)?;
     let equal = daily::var(cx.world, cx.player, task, index) == value;
+
     equal.then_some(Step::Set(1))
 }
 
@@ -1018,28 +1061,30 @@ fn signed_param(config: &WatcherConfig, slot: usize) -> Option<i32> {
     config.params.get(slot)?.trim().parse().ok()
 }
 
-/// Official `SkillComp::onSkillStart` tells the owner, energy when it is the depot's burst.
+/// Tells the owner, energy when it is the depot's burst.
 fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
     let Some((player, _)) = owner_of(world, event.avatar) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let depots = world.get::<AvatarDepots>(event.avatar);
     let is_energy = energy_skill(data.avatar(), depots) == Some(event.skill_id);
     stats::skill_used(world, player, is_energy);
 }
 
-/// Official `Avatar::getEnergySkill`: the current depot's `energySkill`.
+/// The current depot's energy skill.
 fn energy_skill(tables: &AvatarTables, depots: Option<&AvatarDepots>) -> Option<SkillId> {
     let depot = tables.skill_depots.get(depots?.current)?;
     Some(depot.energy_skill)
 }
 
-/// Official `Avatar::doHurt` marks the owner hurt, `Creature::doHurt` raises the critical record.
+/// Marks the owner hurt, then raises the critical record.
 fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
     if event.amount <= 0.0 {
         return;
     }
+
     if let Some(player) = avatar_owner(world, event.target) {
         stats::mark(world, player, Activity::Hurt);
         if let Some(ability) = &event.ability {
@@ -1059,7 +1104,7 @@ fn creature_damaged(world: &mut World, event: &CreatureDamaged) {
     }
 }
 
-/// Official `Creature::doHurt`'s critical record skips non-monsters and animals.
+/// Only a monster that is not an animal counts for the critical record.
 fn is_non_animal_monster(world: &World, entity: Entity) -> bool {
     let Some(monster) = world.get::<Monster>(entity) else {
         return false;
@@ -1073,11 +1118,12 @@ fn is_non_animal_monster(world: &World, entity: Entity) -> bool {
     !stats::is_animal(&data.ability().feature_tags, row.feature_tag_group_id)
 }
 
-/// Official `triggerElementReaction`, after `tryTriggerElementReactionByHurt`'s target check.
+/// A hit-site reaction first checks the target.
 fn watched_reaction(world: &mut World, event: &WatchedReaction) {
     if event.site == ReactionSite::Hit && !is_reaction_target(world, event.target) {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -1086,7 +1132,7 @@ fn watched_reaction(world: &mut World, event: &WatchedReaction) {
     stats::element_reaction(world, player, reaction, event.target, drop_hp, event.is_die);
 }
 
-/// Official `tryTriggerElementReactionByHurt` also skips `MONSTER_ENV_ANIMAL` monsters.
+/// Env animal monsters are skipped too.
 fn is_reaction_target(world: &World, entity: Entity) -> bool {
     let env_animal = world
         .get::<Monster>(entity)
@@ -1098,7 +1144,7 @@ fn avatar_fell_hurt(world: &mut World, event: &AvatarFellHurt) {
     stats::mark(world, event.player, Activity::Hurt);
 }
 
-/// Official `addAbilityState` on an avatar, when it gains its first holder.
+/// An avatar gaining its first holder of the state.
 fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
     if event.change != StateChange::Added {
         return;
@@ -1108,7 +1154,7 @@ fn ability_state_changed(world: &mut World, event: &AbilityStateChanged) {
     }
 }
 
-/// Official `removeAbilityState`'s watcher call, for the player who started the state.
+/// Reaches the player who started the state.
 fn ability_state_passed(world: &mut World, event: &AbilityStatePassed) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         stats::ability_state_passed(world, player, event.state, event.pass_time_ms);
@@ -1133,7 +1179,7 @@ fn gcg_leveled_up(world: &mut World, event: &GcgLeveledUp) {
     }
 }
 
-/// Official `FullSatiationTeamAvatarNumWatcher`'s step is its refresh.
+/// The step is the refresh itself.
 fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
     let kind = WatcherTriggerType::FullSatiationTeamAvatarNum;
     report_with_cx(world, event.player, kind, &(), |cx, config, _| {
@@ -1141,7 +1187,7 @@ fn avatar_satiation_full(world: &mut World, event: &AvatarSatiationFull) {
     });
 }
 
-/// Official `getFullSatiationTeamAvatarNum`: the player's own scene team avatars that are full.
+/// Counts the player's own scene team avatars that are full.
 fn full_satiation_team(cx: &Cx, _: &WatcherConfig) -> Option<Step> {
     let field = cx.world.get_resource::<FieldAvatars>();
     let mut full = 0;
@@ -1174,25 +1220,29 @@ fn avatar_motion_changed(world: &mut World, event: &AvatarMotionChanged) {
         now_ms,
         in_transfer: is_entering(world, event.player),
     };
+
     stats::motion_changed(world, event.player, event.avatar, step);
 }
 
-/// Ahead of the collectors, as official runs it before `tryTriggerFlyAndDashWatcher`.
+/// Runs ahead of the fly and dash collectors.
 fn vehicle_dashed(world: &mut World, event: &AvatarMotionChanged) {
     let Some(dash_s) = dash_seconds(event) else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(event.player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(vehicle_type) = rider_vehicle_type(world, uid).and_then(|kind| kind.code()) else {
         return;
     };
+
     let input = WatcherEvent::VehicleDashed { vehicle_type, dash_s };
     feed(world, event.player, &input);
 }
 
-/// Official `setMotionState`: the whole seconds of a skiff dash the kept state just left.
+/// The whole seconds of a skiff dash the kept state just left.
 fn dash_seconds(event: &AvatarMotionChanged) -> Option<u32> {
     let held = event
         .held
@@ -1415,6 +1465,7 @@ mod tests {
                 drop_limit: ItemLimitType::NONE,
             })
             .id();
+
         (world, monster)
     }
 
@@ -1570,6 +1621,7 @@ mod tests {
             duration: Duration::ZERO,
             detail,
         };
+
         GallerySettled {
             scene: Entity::PLACEHOLDER,
             gallery: Entity::PLACEHOLDER,

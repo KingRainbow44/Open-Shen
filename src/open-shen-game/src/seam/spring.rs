@@ -1,4 +1,4 @@
-//! Statues of The Seven: the spring heal, its pool and the region revive (official 3.4 order).
+//! Statues of The Seven: the spring heal, its pool and the region revive.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -33,16 +33,17 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
-/// Official `PlayerAvatarComp`'s avatar state timer.
 const STATE_PERIOD: Duration = Duration::from_secs(1);
-/// Official `isNearbyUnlockedTower`'s plane distance to the statue.
+/// Plane distance to a statue that counts as nearby.
 const NEARBY_TOWER_M: f32 = 30.0;
-/// Slot 0 in metres, the guess of 079 "Distance check const slot order".
+/// Slot 0 is the distance in metres.
+///
+/// The slot order is a guess.
 const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";
-/// Official `getDefaultCheckDistance` when the 7.2 row is unreadable; the row says 50 too.
+/// Used when the row is unreadable.
 const CHECK_DISTANCE_FALLBACK_M: f32 = 50.0;
 
-/// Official `first_trans_point_id` and its enter time, from the client's region notifies.
+/// The statue region the client reported entering, and when.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 struct StatueRegion {
     point: PointId,
@@ -52,15 +53,20 @@ struct StatueRegion {
 #[derive(Resource, Clone, Copy, Debug)]
 struct SpringCheckDistance(f32);
 
-/// Official keeps the max on its scene; dropped on the owner's statue unlock and on each entry.
+/// Cached max per scene.
+///
+/// Dropped on the owner's statue unlock and on each entry.
 #[derive(Resource, Clone, Debug, Default)]
 struct SpringMaxVolumes(BTreeMap<SceneId, f32>);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(init);
+
     r.on_request(spring_use);
+
     r.on_notify(enter_trans_point_region);
     r.on_notify(exit_trans_point_region);
+
     r.on_event(point_unlocked);
     r.on_event(entered_scene);
     r.on_event(left_scene);
@@ -92,7 +98,6 @@ fn init(world: &mut World, init: &WorldInit) {
     }
 }
 
-/// Official `onSpringUseReq`.
 fn spring_use(world: &mut World, ctx: &HandlerCtx, req: SpringUseReq) -> SpringUseRsp {
     let retcode = match use_at_statue(world, ctx.player, Guid(req.guid)) {
         Ok(()) => Retcode::SUCC,
@@ -106,7 +111,9 @@ fn spring_use(world: &mut World, ctx: &HandlerCtx, req: SpringUseReq) -> SpringU
     }
 }
 
-/// The feature switch official checks (`isAvatarSwitchClosed`) is never set here.
+/// Heals the avatar at the statue of the player's area, which they must stand near.
+///
+/// The avatar switch feature gate is not modelled.
 fn use_at_statue(world: &mut World, player: Entity, guid: Guid) -> Result<(), Retcode> {
     let avatar = world
         .resource::<GuidIndex>()
@@ -121,35 +128,56 @@ fn use_at_statue(world: &mut World, player: Entity, guid: Guid) -> Result<(), Re
     let current = current_avatar(world, player).ok_or(Retcode::FAIL)?;
 
     let scene = presence.scene_id;
+    let tower_pos = area_statue_pos(world, player, scene)?;
+    check_reach(world, player, current, tower_pos)?;
+
+    use_spring(world, scene, avatar, SpringUse::Manual, PointId(0))
+}
+
+fn area_statue_pos(world: &World, player: Entity, scene: SceneId) -> Result<Vec3, Retcode> {
     let level1 = world
         .get::<CurrentArea>(player)
         .map_or(0, |area| area.level1.0);
     let data = world.resource::<GameData>().0.clone();
     let tables = data.scene();
+
     let area = tables.first_level_area(level1).ok_or(Retcode::FAIL)?;
     if area.tower_point_id.0 == 0 {
         return Err(Retcode::NO_SPRING_IN_AREA);
     }
+
     let tower = trans_point(&data, scene, area.tower_point_id).ok_or(Retcode::FAIL)?;
     if tower.trans_type != TransPointType::Tower || tower.is_forbid_avatar_auto_use_spring {
         return Err(Retcode::FAIL);
     }
+
+    Ok(tower.pos)
+}
+
+fn check_reach(
+    world: &World,
+    player: Entity,
+    current: Entity,
+    tower_pos: Vec3,
+) -> Result<(), Retcode> {
     let reach = world.resource::<SpringCheckDistance>().0;
     let pos = world
         .get::<Transform>(current)
         .map_or(Vec3::ZERO, |at| at.pos);
-    if pos.distance(tower.pos) > reach {
+    if pos.distance(tower_pos) > reach {
         debug!(
             "{player} uses the spring {} m from the statue",
-            pos.distance(tower.pos)
+            pos.distance(tower_pos)
         );
         return Err(Retcode::DISTANCE_LONG);
     }
 
-    use_spring(world, scene, avatar, SpringUse::Manual, PointId(0))
+    Ok(())
 }
 
-/// Official `Avatar::useSpring`: the pool pays, then the avatar heals; a manual use names point 0.
+/// The pool pays, then the avatar heals.
+///
+/// A manual use names point 0.
 fn use_spring(
     world: &mut World,
     scene: SceneId,
@@ -164,6 +192,7 @@ fn use_spring(
     else {
         return Err(Retcode::FAIL);
     };
+
     let rules = *world.resource::<SpringRules>();
     let Some(heal) = spring_heal(pool, cur_hp, max_hp, &rules, how) else {
         return Ok(());
@@ -187,7 +216,7 @@ fn use_spring(
     }
 }
 
-/// Official `changeCurSpringVolume(delta, true)`: the scene owner hears the new pool.
+/// The scene owner hears the new pool.
 fn change_scene_pool(world: &mut World, scene: SceneId, delta: f32) {
     let max = max_volume(world, scene);
     if edit_spring_pool(world, scene, |pool| change_pool(pool, delta, max)) {
@@ -200,6 +229,7 @@ fn max_volume(world: &mut World, scene: SceneId) -> f32 {
     if let Some(&max) = world.resource::<SpringMaxVolumes>().0.get(&scene) {
         return max;
     }
+
     let Some(max) = owner_max_volume(world, scene) else {
         return 0.0;
     };
@@ -208,10 +238,13 @@ fn max_volume(world: &mut World, scene: SceneId) -> f32 {
         .resource_mut::<SpringMaxVolumes>()
         .0
         .insert(scene, max);
+
     max
 }
 
-/// Official `updateMaxSpringVolume`: the owner's unlocked `TOWER` points; `None` while it is away.
+/// The owner's unlocked `TOWER` points.
+///
+/// `None` while the owner is away.
 fn owner_max_volume(world: &World, scene: SceneId) -> Option<f32> {
     let owner = world.resource::<WorldState>().owner;
     let owner = world.resource::<PlayerIndex>().get(owner)?;
@@ -225,6 +258,7 @@ fn owner_max_volume(world: &World, scene: SceneId) -> Option<f32> {
     });
     let unlocked = towers.filter(|(id, _)| is_point_unlocked(world, owner, scene, **id));
     let max = unlocked.map(|(_, point)| point.max_spring_volume as f32);
+
     Some(max.sum())
 }
 
@@ -240,7 +274,7 @@ fn notify_owner(world: &mut World, props: &[(PlayerProp, f32)]) {
     }
 }
 
-/// Official `buildHundredIntProp`: the client reads the pool in hundredths.
+/// The client reads the pool in hundredths.
 fn spring_props(props: &[(PlayerProp, f32)]) -> PlayerPropNotify {
     let prop_map = props.iter().map(|&(prop, volume)| {
         let value = (volume * 100.0) as i64;
@@ -259,7 +293,7 @@ fn spring_props(props: &[(PlayerProp, f32)]) -> PlayerPropNotify {
     }
 }
 
-/// Official `updateMaxSpringVolume(true, true)`: a moved pool's notify first, then the max's.
+/// A moved pool's notify goes first, then the max's.
 fn unlock_notifies(max: f32, cur: Option<f32>) -> Vec<PlayerPropNotify> {
     let cur = cur.map(|cur| spring_props(&[(PlayerProp::CurSpringVolume, cur)]));
     let max = spring_props(&[(PlayerProp::MaxSpringVolume, max)]);
@@ -267,7 +301,7 @@ fn unlock_notifies(max: f32, cur: Option<f32>) -> Vec<PlayerPropNotify> {
     cur.into_iter().chain([max]).collect()
 }
 
-/// Official `PlayerWorldScene::playerEnter`: the entering player hears the scene's pool.
+/// The entering player hears the scene's pool.
 fn entered_scene(world: &mut World, event: &EnteredScene) {
     if event.kind != SceneKind::BigWorld {
         return;
@@ -275,23 +309,27 @@ fn entered_scene(world: &mut World, event: &EnteredScene) {
 
     let scene = event.scene_id;
     world.resource_mut::<SpringMaxVolumes>().0.remove(&scene);
+
     let max = max_volume(world, scene);
     let cur = spring_pool(world, scene).cur;
     let props = [
         (PlayerProp::MaxSpringVolume, max),
         (PlayerProp::CurSpringVolume, cur),
     ];
+
     send(world, Recipient::Player(event.uid), spring_props(&props));
 }
 
-/// Official `updateMaxSpringVolume(true, true)` after the owner unlocks a statue of its world.
+/// The owner unlocking a statue of its world grows the max and notifies the owner.
 fn point_unlocked(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::PointUnlocked { scene_id, point_id } = event.kind else {
         return;
     };
+
     if world.resource::<WorldState>().owner != event.uid {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let added = trans_point(&data, scene_id, point_id)
         .filter(|point| point.trans_type == TransPointType::Tower)
@@ -322,7 +360,7 @@ fn left_scene(world: &mut World, event: &LeftScene) {
     world.entity_mut(player).remove::<StatueRegion>();
 }
 
-/// Official `onEnterTransPointRegionNotify`, then `onEnterFirstTransPointRegion`.
+/// Remembers the statue region and revives the dead field avatars on entering it.
 fn enter_trans_point_region(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -338,6 +376,7 @@ fn enter_trans_point_region(
         );
         return;
     };
+
     if tower.trans_type != TransPointType::Tower {
         debug!("{} entered the region of {point}, not a statue", ctx.uid);
         return;
@@ -346,6 +385,7 @@ fn enter_trans_point_region(
     if !tower.is_forbid_avatar_revive {
         revive_by_statue(world, ctx.player);
     }
+
     let region = StatueRegion {
         point,
         entered_at: world.resource::<WallClock>().now(),
@@ -353,7 +393,9 @@ fn enter_trans_point_region(
     world.entity_mut(ctx.player).insert(region);
 }
 
-/// Official `onExitFirstTransPointRegion`; a non-statue point is still answered with no change.
+/// Forgets the statue region the player left.
+///
+/// A non-statue point changes nothing.
 fn exit_trans_point_region(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -367,7 +409,7 @@ fn exit_trans_point_region(
     }
 }
 
-/// Official `reviveAllAvatarByFirstTransPoint`: the dead field avatars but the current one.
+/// Revives the dead field avatars but the current one.
 fn revive_by_statue(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -411,7 +453,7 @@ fn revived_message(avatar_id: u32) -> ShowMessageNotify {
     }
 }
 
-/// Official `PlayerWorldScene::onTimer`'s refill, then each player's `checkAvatarState`.
+/// Refills the pools, then checks each player's avatar state.
 fn on_state_timer(world: &mut World, _: Fired) {
     refill_pools(world);
 
@@ -434,7 +476,7 @@ fn refill_pools(world: &mut World) {
         .filter(|root| root.kind == SceneKind::BigWorld)
         .map(|root| root.id)
         .collect();
-    // Official tells the owner each refilled pool, wherever it stands; the last one sticks.
+    // Sorted so which refilled pool notifies last, and so sticks, is stable.
     scenes.sort_unstable();
     let now = world.resource::<WallClock>().now().0;
     let rules = *world.resource::<SpringRules>();
@@ -454,17 +496,20 @@ fn refill_pools(world: &mut World) {
     }
 }
 
-/// Official `checkAvatarState`'s statue half: near an unlocked statue, revive, then auto heal.
+/// Near an unlocked statue: revive, then auto heal.
 fn check_avatar_state(world: &mut World, player: Entity) {
     let Some(region) = world.get::<StatueRegion>(player).copied() else {
         return;
     };
+
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
+
     if presence.kind != SceneKind::BigWorld {
         return;
     }
+
     let Some(current) = current_avatar(world, player) else {
         return;
     };
@@ -474,19 +519,15 @@ fn check_avatar_state(world: &mut World, player: Entity) {
     let Some(tower) = trans_point(&data, scene, region.point) else {
         return;
     };
-    let pos = world
-        .get::<Transform>(current)
-        .map_or(Vec3::ZERO, |at| at.pos);
-    let nearby = is_point_unlocked(world, player, scene, region.point)
-        && tower.trans_type == TransPointType::Tower
-        && pos.xz().distance(tower.pos.xz()) < NEARBY_TOWER_M;
-    if !nearby {
+
+    if !near_unlocked_statue(world, player, current, region.point, tower, scene) {
         return;
     }
 
     if !tower.is_forbid_avatar_revive {
         revive_by_statue(world, player);
     }
+
     let delay = world.resource::<SpringRules>().auto_recover_delay;
     let now = world.resource::<WallClock>().now();
     let waited = now.0.saturating_sub(region.entered_at.0) > delay.as_millis() as u64;
@@ -495,12 +536,29 @@ fn check_avatar_state(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `autoUseSpringForMyAvatar`: the owner's switch and percent, field avatars in order.
+fn near_unlocked_statue(
+    world: &World,
+    player: Entity,
+    current: Entity,
+    point: PointId,
+    tower: &ScenePoint,
+    scene: SceneId,
+) -> bool {
+    let pos = world
+        .get::<Transform>(current)
+        .map_or(Vec3::ZERO, |at| at.pos);
+    is_point_unlocked(world, player, scene, point)
+        && tower.trans_type == TransPointType::Tower
+        && pos.xz().distance(tower.pos.xz()) < NEARBY_TOWER_M
+}
+
+/// Heals the field avatars in order, as the owner's auto use switch and percent say.
 fn auto_use_spring(world: &mut World, player: Entity, scene: SceneId, point: PointId) {
     let owner = world.resource::<WorldState>().owner;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
+
     if prop(world, owner, PlayerProp::IsSpringAutoUse) == 0 {
         return;
     }

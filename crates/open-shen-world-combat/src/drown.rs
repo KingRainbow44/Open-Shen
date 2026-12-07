@@ -11,7 +11,9 @@ use tracing::debug;
 use crate::hp::{Blocked, HpChange, HpOutcome, HpReason};
 use crate::kill::{KillHooks, kill, on_killed};
 
-/// Official `onSceneEntityDrownReq` leaves `entity_id` unset; the client resends until it dies.
+/// Answers a drowned report without echoing `entity_id`.
+///
+/// The client resends until it dies.
 pub(crate) fn on_drown(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -23,7 +25,9 @@ pub(crate) fn on_drown(
     }
 }
 
-/// Avatars and gadgets answer `SUCC` untouched: official drowns an avatar by its stamina.
+/// Kills a drowned monster.
+///
+/// Avatars and gadgets answer `SUCC` untouched: an avatar drowns by its stamina.
 fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
     let Some(scene) = world
         .get::<ScenePresence>(player)
@@ -31,6 +35,7 @@ fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
     else {
         return Retcode::FAIL;
     };
+
     let Some(entity) = entity_by_id(world, scene, id) else {
         return Retcode::ENTITY_NOT_EXIST;
     };
@@ -39,12 +44,14 @@ fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
     if kind != Some(EntityCategory::Monster) {
         return Retcode::SUCC;
     }
+
     if is_boss(world, entity) {
         debug!("boss {id:?} reported drowned, left alive");
         return Retcode::SUCC;
     }
 
     let outcome = kill(world, entity, HpReason::SubDrawn, None);
+
     // No HP to take, so straight to the death pipeline that removes it with `VISION_DIE`.
     if outcome == HpOutcome::Unchanged(Blocked::NotACreature) {
         on_killed(world, entity, &HpChange::new(0.0, HpReason::SubDrawn));
@@ -83,6 +90,7 @@ mod tests {
             sent_ms: None,
         };
         let req = SceneEntityDrownReq { entity_id, ..SceneEntityDrownReq::default() };
+
         on_drown(&mut scene.world, &ctx, req)
     }
 
@@ -93,6 +101,7 @@ mod tests {
     fn monster(scene: &mut Scene) -> Entity {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 1000.0)]));
         scene.show(monster);
+
         monster
     }
 

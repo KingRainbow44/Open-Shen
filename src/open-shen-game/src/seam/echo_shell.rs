@@ -22,16 +22,18 @@ pub(super) fn register(r: &mut Registrar) {
     }
 }
 
-/// Official `EchoShellComp`: the activity check on both ops, then the group, row and `addVoice`.
+/// Checks the activity on both ops, then picks or plays the shell on an interact.
 pub(super) fn interact(
     world: &mut World,
     player: Entity,
     mut plan: InteractPlan,
 ) -> Result<(), Retcode> {
     check_shell_interact(world, player).map_err(|code| Retcode(code.0))?;
+
     if plan.op == InteractOp::Start {
         return Ok(());
     }
+
     if world.get::<FromGroup>(plan.gadget).is_none() {
         return Err(Retcode::FAIL);
     }
@@ -41,6 +43,7 @@ pub(super) fn interact(
         .map_or(0, |shell| shell.voice_id);
     let dungeon = current_dungeon(world, player);
     let shell = interact_shell(world, player, voice_id, dungeon).map_err(|code| Retcode(code.0))?;
+
     let shell_act = match shell.shell_type {
         EchoShellType::NormalEcho => ShellAct::Picked,
         shell_type => ShellAct::Played {
@@ -48,13 +51,14 @@ pub(super) fn interact(
             reminder: shell.reminder,
         },
     };
+
     plan.effect = InteractEffect::EchoShell(shell_act);
     interact::apply(world, plan);
 
     Ok(())
 }
 
-/// Official `ChestOpenEvent` reaches the scene's own player, with the opener's dungeon.
+/// A chest open counts for the world owner, with the opener's dungeon.
 fn chest_opened(world: &mut World, event: &ChestOpened) {
     let players = world.resource::<PlayerIndex>();
     let (Some(opener), Some(owner)) = (
@@ -63,12 +67,13 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
     ) else {
         return;
     };
+
     if let Some(dungeon) = current_dungeon(world, opener) {
         on_chest_opened(world, owner, dungeon);
     }
 }
 
-/// Official `FinishDungeonEvent` of a win, to each player the dungeon settles.
+/// A win goes to each player the dungeon settles.
 fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
     if event.result.outcome != DungeonOutcome::Success {
         return;

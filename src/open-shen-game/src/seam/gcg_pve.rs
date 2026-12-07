@@ -42,6 +42,7 @@ fn level_data(
         return Vec::new();
     };
     let data = &world.resource::<GameData>().0;
+
     pve::level_data(bests, schedule.0, data.gcg())
 }
 
@@ -54,6 +55,7 @@ fn infinite_bests(
         return BTreeMap::new();
     };
     let data = &world.resource::<GameData>().0;
+
     pve::infinite_bests(pve, schedule.0, data.gcg())
 }
 
@@ -62,5 +64,6 @@ fn puzzles_won(world: &World, player: Entity, schedule: ActivityScheduleId) -> V
         return Vec::new();
     };
     let data = &world.resource::<GameData>().0;
+
     pve::puzzles_won(pve, schedule.0, data.gcg())
 }
