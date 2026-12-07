@@ -209,7 +209,7 @@ pub fn basic_info(world: &World, owner: Entity) -> HomeBasicInfo {
     }
 }
 
-/// The realm map kept, then sent as `sendHomeMarkPointNotify`.
+/// The realm map kept, then sent on as the owner's `HomeMarkPointNotify`.
 pub fn on_owner_left(world: &mut World, owner: Entity, marks: HomeMarkPointNotify) {
     snapshot_mut(world, owner).mark_points = marks.encode_to_vec();
     crate::send_to(world, owner, marks);
@@ -323,7 +323,6 @@ mod tests {
     fn a_level_change_older_than_the_snapshot_is_ignored() {
         let mut harness = Harness::new();
         on_level(&mut harness.world, harness.player, 2, 50);
-
         on_level(&mut harness.world, harness.player, 2, 10);
         on_level(&mut harness.world, harness.player, 1, 90);
 

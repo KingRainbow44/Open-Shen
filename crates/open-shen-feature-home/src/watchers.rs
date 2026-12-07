@@ -79,9 +79,7 @@ pub(crate) fn install_refreshes(world: &mut World) {
     set_leaf_refresh(world, T::ObtainWoodType, wood_types_now);
 }
 
-/// After a save.
-///
-/// Each watcher recounts the snapshot.
+/// After a save, each watcher recounts the snapshot.
 pub(crate) fn arrangement_saved(world: &mut World, owner: Entity) {
     let layout = Layout::of(world, owner);
     report_with(world, owner, T::HomeComfortLevel, &layout, comfort_reached);

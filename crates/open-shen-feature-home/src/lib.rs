@@ -34,7 +34,9 @@ pub const OPEN_STATE: OpenStateId = OpenStateId(1500);
 pub const OPEN_STATE_ENTER: OpenStateId = OpenStateId(1502);
 pub const OPEN_STATE_AVATAR: OpenStateId = OpenStateId(1503);
 
-/// The game's `RANK_HOME` and `RANK_HOME_DATA`; a test pins them to the game's burst table.
+/// The game's `RANK_HOME` and `RANK_HOME_DATA`.
+///
+/// A test pins them to the game's burst table.
 const RANK_HOME: LoginRank = LoginRank(5300);
 const RANK_HOME_DATA: LoginRank = LoginRank(5350);
 

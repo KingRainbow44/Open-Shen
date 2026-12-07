@@ -26,7 +26,9 @@ pub enum HomeExpReason {
     FurnitureMake,
 }
 
-/// Run by the game in the owner's home world; dropped with a warning when none is loaded.
+/// Run by the game in the owner's home world.
+///
+/// Dropped with a warning when none is loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddHomeExp {
     pub owner: Uid,

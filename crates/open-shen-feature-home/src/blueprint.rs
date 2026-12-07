@@ -43,7 +43,9 @@ pub struct Blueprints {
     pub friend_copy: FriendCopyOption,
 }
 
-/// Off by default; 3.4 has no owner confirmation, 7.2 does.
+/// Off by default.
+///
+/// 3.4 has no owner confirmation, 7.2 does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FriendCopyOption {
     pub allow_copy: bool,
@@ -159,7 +161,9 @@ pub struct Found {
     pub arrangement: Vec<u8>,
 }
 
-/// What a preview checks that only the home world knows; the game's seam reads it from world-home.
+/// What a preview checks that only the home world knows.
+///
+/// The game's seam reads it from world-home.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreviewHome {
     pub editing: bool,
@@ -170,7 +174,9 @@ pub struct PreviewHome {
     pub exterior_unlocked: BTreeSet<u32>,
 }
 
-/// What a create reads off the home itself; the game's seam fills it from world-home's root.
+/// What a create reads off the home itself.
+///
+/// The game's seam fills it from world-home's root.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CreateHome {
     pub module: Option<HomeModuleId>,

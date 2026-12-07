@@ -39,7 +39,9 @@ pub struct HomeUnlock {
     pub scenes: BTreeMap<(HomeModuleId, SceneId), BTreeSet<u32>>,
 }
 
-/// The first realm is chosen; the game builds the home aggregate from its default save.
+/// The first realm is chosen.
+///
+/// The game builds the home aggregate from its default save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeCreated {
     pub uid: Uid,

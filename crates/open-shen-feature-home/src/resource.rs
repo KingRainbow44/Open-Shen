@@ -255,7 +255,7 @@ fn in_a_home_world(world: &World) -> bool {
     owner.is_some_and(|owner| owner.kind == WorldKind::Home)
 }
 
-/// All or nothing, as `checkAddItem` refuses a partial grant.
+/// All or nothing, a partial grant is refused.
 pub fn take_coin(world: &mut World, player: Entity) -> Result<HomeResource, Retcode> {
     if !in_a_home_world(world) {
         return Err(Retcode::FAIL);

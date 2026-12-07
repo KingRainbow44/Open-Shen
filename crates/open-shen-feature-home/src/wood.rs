@@ -288,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn exchange_refusals_follow_the_official_order() {
+    fn exchange_refusals_follow_a_fixed_order() {
         let mut harness = Harness::new();
         harness.give(PINE, 10);
         let mut run = |materials: &[(ItemId, u32)]| {

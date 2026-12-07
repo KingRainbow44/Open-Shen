@@ -1,6 +1,7 @@
 //! The `feature-home/home` save part and the home root's `feature-home/make-copy`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem::take;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::FriendEnterHomeOption;
@@ -187,7 +188,45 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         woods,
     } = parts;
 
-    let helped_by = making.helped_by.iter().map(|help| HelpRecordBin {
+    HomeCompBin {
+        first_module: unlock.first_module.map_or(0, |module| module.0),
+        modules: ids(&unlock.modules),
+        seen_modules: ids(&unlock.seen_modules),
+        formulas: unlock.formulas.iter().map(|item| item.0).collect(),
+        suites: unlock.suites.iter().copied().collect(),
+        bgms: unlock.bgms.iter().copied().collect(),
+        friend_option: unlock.friend_option.0,
+        level_rewards_taken: rewards.taken.iter().copied().collect(),
+        coin: accrual_bin(resources.coin),
+        fetter: accrual_bin(resources.fetter),
+        make_slots: making.slots.iter().map(slot_bin).collect(),
+        make_times: making
+            .make_times
+            .iter()
+            .map(|(item, &n)| (item.0, n))
+            .collect(),
+        helped_by: help_bins(making),
+        unlocked_make_slots: making.unlocked_slots,
+        helps_given: making
+            .helps_given
+            .iter()
+            .map(|(owner, &n)| (owner.0, n))
+            .collect(),
+        shop: Some(shop_bin(shop)),
+        companions: companion_bins(companions),
+        pending_rewards: reward_bins(companions),
+        snapshot: Some(snapshot_bin(snapshot)),
+        entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
+        blueprint_slots: blueprints.slots.iter().map(blueprint_bin).collect(),
+        allow_friend_copy: blueprints.friend_copy.allow_copy,
+        need_owner_confirm: blueprints.friend_copy.owner_confirms,
+        wood_exchanges: woods.0.iter().map(wood_bin).collect(),
+        ..HomeCompBin::default()
+    }
+}
+
+fn help_bins(making: &FurnitureMaking) -> Vec<HelpRecordBin> {
+    let bins = making.helped_by.iter().map(|help| HelpRecordBin {
         uid: help.uid.0,
         name: help.name.clone(),
         icon: help.icon,
@@ -195,6 +234,10 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         ..HelpRecordBin::default()
     });
 
+    bins.collect()
+}
+
+fn shop_bin(shop: &LimitedShopInfo) -> LimitedShopInfoBin {
     let djinn = shop.djinn.iter().map(|spot| DjinnSpotBin {
         module: spot.module.0,
         scene: spot.scene.0,
@@ -203,13 +246,21 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         ..DjinnSpotBin::default()
     });
 
+    LimitedShopInfoBin {
+        last_refresh_ms: shop.last_refresh.0,
+        djinn: djinn.collect(),
+        ..LimitedShopInfoBin::default()
+    }
+}
+
+fn companion_bins(companions: &Companions) -> Vec<CompanionBin> {
     let avatars: BTreeSet<AvatarId> = companions
         .talks
         .keys()
         .chain(companions.finished_events.keys())
         .copied()
         .collect();
-    let companion_bins = avatars.into_iter().map(|avatar_id| {
+    let bins = avatars.into_iter().map(|avatar_id| {
         let listed = |map: &BTreeMap<AvatarId, BTreeSet<u32>>| {
             map.get(&avatar_id)
                 .map(|ids| ids.iter().copied().collect())
@@ -223,7 +274,11 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         }
     });
 
-    let pending_rewards = companions
+    bins.collect()
+}
+
+fn reward_bins(companions: &Companions) -> Vec<RewardEventBin> {
+    let bins = companions
         .pending
         .iter()
         .map(|(&order, event)| RewardEventBin {
@@ -234,6 +289,10 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             ..RewardEventBin::default()
         });
 
+    bins.collect()
+}
+
+fn snapshot_bin(snapshot: &HomeSnapshot) -> HomeSnapshotBin {
     let suites = snapshot
         .suites
         .iter()
@@ -246,7 +305,7 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
             ..SceneSuitesBin::default()
         });
 
-    let snapshot_bin = HomeSnapshotBin {
+    HomeSnapshotBin {
         cur_module: snapshot.cur_module.map_or(0, |module| module.0),
         module_comfort: snapshot
             .comfort
@@ -268,46 +327,6 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         arranged_suites: snapshot.arranged_suites.iter().copied().collect(),
         mark_points: snapshot.mark_points.clone(),
         ..HomeSnapshotBin::default()
-    };
-
-    HomeCompBin {
-        first_module: unlock.first_module.map_or(0, |module| module.0),
-        modules: ids(&unlock.modules),
-        seen_modules: ids(&unlock.seen_modules),
-        formulas: unlock.formulas.iter().map(|item| item.0).collect(),
-        suites: unlock.suites.iter().copied().collect(),
-        bgms: unlock.bgms.iter().copied().collect(),
-        friend_option: unlock.friend_option.0,
-        level_rewards_taken: rewards.taken.iter().copied().collect(),
-        coin: accrual_bin(resources.coin),
-        fetter: accrual_bin(resources.fetter),
-        make_slots: making.slots.iter().map(slot_bin).collect(),
-        make_times: making
-            .make_times
-            .iter()
-            .map(|(item, &n)| (item.0, n))
-            .collect(),
-        helped_by: helped_by.collect(),
-        unlocked_make_slots: making.unlocked_slots,
-        helps_given: making
-            .helps_given
-            .iter()
-            .map(|(owner, &n)| (owner.0, n))
-            .collect(),
-        shop: Some(LimitedShopInfoBin {
-            last_refresh_ms: shop.last_refresh.0,
-            djinn: djinn.collect(),
-            ..LimitedShopInfoBin::default()
-        }),
-        companions: companion_bins.collect(),
-        pending_rewards: pending_rewards.collect(),
-        snapshot: Some(snapshot_bin),
-        entered_scenes: unlock.scenes.iter().map(scene_bin).collect(),
-        blueprint_slots: blueprints.slots.iter().map(blueprint_bin).collect(),
-        allow_friend_copy: blueprints.friend_copy.allow_copy,
-        need_owner_confirm: blueprints.friend_copy.owner_confirms,
-        wood_exchanges: woods.0.iter().map(wood_bin).collect(),
-        ..HomeCompBin::default()
     }
 }
 
@@ -375,119 +394,20 @@ fn scene_entry(bin: PlayerHomeSceneBin) -> ((HomeModuleId, SceneId), BTreeSet<u3
     (key, bin.granted_blocks.into_iter().collect())
 }
 
-fn from_bin(bin: HomeCompBin) -> HomeParts {
-    let module = |id: u32| (id != 0).then_some(HomeModuleId(id));
-    let unlock = HomeUnlock {
-        first_module: module(bin.first_module),
-        modules: bin.modules.into_iter().map(HomeModuleId).collect(),
-        seen_modules: bin.seen_modules.into_iter().map(HomeModuleId).collect(),
-        formulas: bin.formulas.into_iter().map(ItemId).collect(),
-        suites: bin.suites.into_iter().collect(),
-        bgms: bin.bgms.into_iter().collect(),
-        friend_option: FriendEnterHomeOption(bin.friend_option),
-        scenes: bin.entered_scenes.into_iter().map(scene_entry).collect(),
-    };
-
-    let helped_by = bin.helped_by.into_iter().map(|help| HelpRecord {
-        uid: Uid(help.uid),
-        name: help.name,
-        icon: help.icon,
-        time_secs: help.time_secs,
-    });
-
-    let making = FurnitureMaking {
-        slots: bin.make_slots.into_iter().map(make_slot).collect(),
-        make_times: bin
-            .make_times
-            .into_iter()
-            .map(|(item, n)| (ItemId(item), n))
-            .collect(),
-        helped_by: helped_by.collect(),
-        unlocked_slots: bin.unlocked_make_slots,
-        helps_given: bin
-            .helps_given
-            .into_iter()
-            .map(|(owner, n)| (Uid(owner), n))
-            .collect(),
-    };
-
-    let shop_bin = bin.shop.unwrap_or_default();
-    let djinn = shop_bin.djinn.into_iter().map(|spot| DjinnSpot {
-        module: HomeModuleId(spot.module),
-        scene: SceneId(spot.scene),
-        block: spot.block,
-        index: spot.index,
-    });
-
-    let shop = LimitedShopInfo {
-        last_refresh: UnixMillis(shop_bin.last_refresh_ms),
-        djinn: djinn.collect(),
-    };
-
-    let mut companions = Companions::default();
-    for companion in bin.companions {
-        let avatar_id = AvatarId(companion.avatar_id);
-        if !companion.finished_talks.is_empty() {
-            let talks = companion.finished_talks.into_iter().collect();
-            companions.talks.insert(avatar_id, talks);
-        }
-
-        if !companion.finished_events.is_empty() {
-            let events = companion.finished_events.into_iter().collect();
-            companions.finished_events.insert(avatar_id, events);
-        }
-    }
-
-    for event in bin.pending_rewards {
-        let pending = RewardEvent {
-            event_id: event.event_id,
-            random_position: event.random_position,
-            guid: event.guid,
-        };
-        companions.pending.insert(event.order, pending);
-    }
-
-    let snapshot_bin = bin.snapshot.unwrap_or_default();
-    let suites = snapshot_bin
-        .suites
-        .into_iter()
-        .map(|scene| (SceneId(scene.scene), suite_pairs(scene.summon_suites)));
-    let snapshot = HomeSnapshot {
-        cur_module: module(snapshot_bin.cur_module),
-        comfort: snapshot_bin
-            .module_comfort
-            .into_iter()
-            .map(|(module, comfort)| (HomeModuleId(module), comfort))
-            .collect(),
-        trust_level: snapshot_bin.trust_level,
-        deployed: snapshot_bin.deployed.into_iter().map(AvatarId).collect(),
-        suites: suites.collect(),
-        furniture_counts: snapshot_bin
-            .furniture_counts
-            .into_iter()
-            .map(|(item, count)| (ItemId(item), count))
-            .collect(),
-        exp: snapshot_bin.exp,
-        room_scene: SceneId(snapshot_bin.room_scene),
-        block_comfort: snapshot_bin.block_comfort,
-        room_comfort: snapshot_bin.room_comfort,
-        arranged_suites: snapshot_bin.arranged_suites.into_iter().collect(),
-        mark_points: snapshot_bin.mark_points,
-    };
-
+fn from_bin(mut bin: HomeCompBin) -> HomeParts {
     HomeParts {
-        unlock,
+        unlock: unlock_from(&mut bin),
         rewards: TrustRewards {
-            taken: bin.level_rewards_taken.into_iter().collect(),
+            taken: take(&mut bin.level_rewards_taken).into_iter().collect(),
         },
+        making: making_from(&mut bin),
         resources: RealmResources {
             coin: accrual(bin.coin),
             fetter: accrual(bin.fetter),
         },
-        making,
-        shop,
-        companions,
-        snapshot,
+        shop: shop_from(bin.shop.unwrap_or_default()),
+        companions: companions_from(bin.companions, bin.pending_rewards),
+        snapshot: snapshot_from(bin.snapshot.unwrap_or_default()),
         blueprints: Blueprints {
             slots: bin
                 .blueprint_slots
@@ -500,6 +420,129 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
             },
         },
         woods: WoodExchanges(bin.wood_exchanges.into_iter().map(wood_entry).collect()),
+    }
+}
+
+fn module_of(id: u32) -> Option<HomeModuleId> {
+    (id != 0).then_some(HomeModuleId(id))
+}
+
+fn unlock_from(bin: &mut HomeCompBin) -> HomeUnlock {
+    HomeUnlock {
+        first_module: module_of(bin.first_module),
+        modules: take(&mut bin.modules)
+            .into_iter()
+            .map(HomeModuleId)
+            .collect(),
+        seen_modules: take(&mut bin.seen_modules)
+            .into_iter()
+            .map(HomeModuleId)
+            .collect(),
+        formulas: take(&mut bin.formulas).into_iter().map(ItemId).collect(),
+        suites: take(&mut bin.suites).into_iter().collect(),
+        bgms: take(&mut bin.bgms).into_iter().collect(),
+        friend_option: FriendEnterHomeOption(bin.friend_option),
+        scenes: take(&mut bin.entered_scenes)
+            .into_iter()
+            .map(scene_entry)
+            .collect(),
+    }
+}
+
+fn making_from(bin: &mut HomeCompBin) -> FurnitureMaking {
+    let helped_by = take(&mut bin.helped_by).into_iter().map(|help| HelpRecord {
+        uid: Uid(help.uid),
+        name: help.name,
+        icon: help.icon,
+        time_secs: help.time_secs,
+    });
+
+    FurnitureMaking {
+        slots: take(&mut bin.make_slots)
+            .into_iter()
+            .map(make_slot)
+            .collect(),
+        make_times: take(&mut bin.make_times)
+            .into_iter()
+            .map(|(item, n)| (ItemId(item), n))
+            .collect(),
+        helped_by: helped_by.collect(),
+        unlocked_slots: bin.unlocked_make_slots,
+        helps_given: take(&mut bin.helps_given)
+            .into_iter()
+            .map(|(owner, n)| (Uid(owner), n))
+            .collect(),
+    }
+}
+
+fn shop_from(bin: LimitedShopInfoBin) -> LimitedShopInfo {
+    let djinn = bin.djinn.into_iter().map(|spot| DjinnSpot {
+        module: HomeModuleId(spot.module),
+        scene: SceneId(spot.scene),
+        block: spot.block,
+        index: spot.index,
+    });
+
+    LimitedShopInfo {
+        last_refresh: UnixMillis(bin.last_refresh_ms),
+        djinn: djinn.collect(),
+    }
+}
+
+fn companions_from(bins: Vec<CompanionBin>, pending: Vec<RewardEventBin>) -> Companions {
+    let mut companions = Companions::default();
+    for companion in bins {
+        let avatar_id = AvatarId(companion.avatar_id);
+        if !companion.finished_talks.is_empty() {
+            let talks = companion.finished_talks.into_iter().collect();
+            companions.talks.insert(avatar_id, talks);
+        }
+
+        if !companion.finished_events.is_empty() {
+            let events = companion.finished_events.into_iter().collect();
+            companions.finished_events.insert(avatar_id, events);
+        }
+    }
+
+    for event in pending {
+        let reward = RewardEvent {
+            event_id: event.event_id,
+            random_position: event.random_position,
+            guid: event.guid,
+        };
+        companions.pending.insert(event.order, reward);
+    }
+
+    companions
+}
+
+fn snapshot_from(bin: HomeSnapshotBin) -> HomeSnapshot {
+    let suites = bin
+        .suites
+        .into_iter()
+        .map(|scene| (SceneId(scene.scene), suite_pairs(scene.summon_suites)));
+
+    HomeSnapshot {
+        cur_module: module_of(bin.cur_module),
+        comfort: bin
+            .module_comfort
+            .into_iter()
+            .map(|(module, comfort)| (HomeModuleId(module), comfort))
+            .collect(),
+        trust_level: bin.trust_level,
+        deployed: bin.deployed.into_iter().map(AvatarId).collect(),
+        suites: suites.collect(),
+        furniture_counts: bin
+            .furniture_counts
+            .into_iter()
+            .map(|(item, count)| (ItemId(item), count))
+            .collect(),
+        exp: bin.exp,
+        room_scene: SceneId(bin.room_scene),
+        block_comfort: bin.block_comfort,
+        room_comfort: bin.room_comfort,
+        arranged_suites: bin.arranged_suites.into_iter().collect(),
+        mark_points: bin.mark_points,
     }
 }
 

@@ -47,7 +47,9 @@ pub struct HomeMakeCopy {
     pub slots: Vec<MakeSlot>,
 }
 
-/// The owner's slots changed in its own home; the seam copies them.
+/// The owner's slots changed in its own home.
+///
+/// The seam copies them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MakeSlotsChanged {
     pub owner: Uid,
@@ -56,7 +58,9 @@ pub struct MakeSlotsChanged {
 
 impl Event for MakeSlotsChanged {}
 
-/// Sent as the owner's `FurnitureMakeHelp` op; `help_sent` answers `ctx`.
+/// Sent as the owner's `FurnitureMakeHelp` op.
+///
+/// `help_sent` answers `ctx`.
 #[derive(Clone, Debug)]
 pub struct SendFurnitureHelp {
     pub ctx: HandlerCtx,
@@ -66,7 +70,9 @@ pub struct SendFurnitureHelp {
 
 impl Intent for SendFurnitureHelp {}
 
-/// A help sent and not yet answered by multi; it counts against the daily limit meanwhile.
+/// A help sent and not yet answered by multi.
+///
+/// It counts against the daily limit meanwhile.
 #[derive(Component, Clone, Copy, Debug)]
 struct HelpInFlight {
     owner: Uid,
@@ -1368,7 +1374,7 @@ mod tests {
     }
 
     #[test]
-    fn help_checks_run_in_the_official_order() {
+    fn help_checks_run_in_a_fixed_order() {
         let ok = [running(CHAIR_MAKE, 0)];
         let capped = [running(CHAIR_MAKE, MAX_ACCELERATE_SECS)];
         let check = |facts: HelpFacts| check_help(&facts, row_max);
@@ -1401,7 +1407,7 @@ mod tests {
 
     /// Asks for a help and, once sent, answers it as multi would.
     ///
-    /// The reply sent, if any.
+    /// Returns the reply sent, if any.
     fn help(harness: &mut Harness, root: Entity, queued: bool) -> Option<FurnitureMakeHelpRsp> {
         let ctx = ctx(harness);
         help_owner(&mut harness.world, &ctx, Some(root));

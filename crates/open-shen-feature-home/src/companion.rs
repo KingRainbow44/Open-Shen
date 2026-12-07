@@ -198,7 +198,7 @@ fn notify_events(world: &mut World, player: Entity, is_event_trigger: bool) {
     send_to(world, player, notify);
 }
 
-/// Sent again once the owner's home scene is ready.
+/// Sends the event data again once the owner's home scene is ready.
 pub fn notify_event_data(world: &mut World, player: Entity) {
     notify_events(world, player, false);
 }
@@ -384,7 +384,6 @@ mod tests {
     fn removing_the_suite_drops_its_pending_events() {
         let mut harness = Harness::new();
         arrange(&mut harness, vec![COMPANION], vec![SUITE]);
-
         arrange(&mut harness, vec![COMPANION], vec![]);
 
         assert!(
