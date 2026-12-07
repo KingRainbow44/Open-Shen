@@ -2022,10 +2022,12 @@ mod tests {
         fn line(world: &mut World, line: String) {
             world.resource_mut::<Sequence>().0.push(line);
         }
+
         let watchers = BattleWatchers {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
         };
+
         harness.world.insert_resource(watchers);
     }
 
@@ -2197,6 +2199,7 @@ mod tests {
                 Some(vec![item])
             },
         };
+
         harness.world.insert_resource(rewards);
     }
 
