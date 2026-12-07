@@ -574,7 +574,7 @@ fn missed_login(event: &WatcherEvent, state: &WatcherState) -> bool {
     state.added_at.is_some_and(|added_at| added_at >= now)
 }
 
-/// Translates a player event into a watcher input, skipping forge returns and costs and furniture make.
+/// Feeds a player event to the watchers, skipping forge returns and costs and furniture make.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(world, &event.kind) else {
         return;
