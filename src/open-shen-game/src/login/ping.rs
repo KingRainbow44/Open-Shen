@@ -17,7 +17,9 @@ const TICK_MAX_DELAY_SECS: f64 = 30.0;
 /// Largest client timescale a ping may report, the check failing at or above it.
 pub const TIMESCALE_LIMIT: f32 = 2.0;
 
-/// `[game.login_save] ping_checks` and `ping_timescale_limit`, where absent is off.
+/// `[game.login_save] ping_checks` and `ping_timescale_limit`.
+///
+/// Absent is off.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct PingChecks {
     pub enabled: bool,

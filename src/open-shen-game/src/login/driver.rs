@@ -61,7 +61,9 @@ pub enum LoginError {
 }
 
 impl LoginError {
-    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore, `None` only closes.
+    /// `LOGIN_DB_FAIL` for a load, `LOGIN_INIT_FAIL` for a decode or restore.
+    ///
+    /// `None` only closes.
     pub fn retcode(&self) -> Option<Retcode> {
         match self {
             Self::Broker(_) | Self::LoadRefused(_) => Some(Retcode::LOGIN_DB_FAIL),
@@ -316,6 +318,8 @@ async fn load_player(
 ) -> Result<(LoadedPlayer, Vec<OfflineOpRow>), LoginError> {
     let loaded = load(&env.broker, &env.login.waits, uid, context).await?;
 
+/// Rebinds the login to the player already online.
+///
     let cursor = offline::cursor_in(&loaded.envelope);
     let offline_ops = offline::list(&env.broker, uid, cursor, context).await?;
 
@@ -339,6 +343,7 @@ fn split_blocks(
     let mut emptied = Vec::new();
     for (block, loaded) in loaded {
         versions.blocks.insert(block, loaded.version);
+/// Loads the player's blocks and offline ops, shutting down a stale world still holding the uid.
         blocks.push((block, loaded.groups));
         if loaded.dirty {
             emptied.push(block);

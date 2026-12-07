@@ -509,7 +509,9 @@ fn per_input(elapsed: Duration, count: usize) -> String {
     )
 }
 
-/// The actors once the camp's monsters have loaded, where a guest owning none sends the host's.
+/// The actors once the camp's monsters have loaded.
+///
+/// A guest owning none sends the host's.
 async fn actors_at_camp(world: &WorldHandle) -> Script {
     let mut found = (Actors::default(), Actors::default());
     for _ in 0..100 {

@@ -354,7 +354,9 @@ fn log_quest_gate(data: &ResourcePack, plugins: &[&str]) {
     );
 }
 
-/// Returns the reader set once `stop` fires or the listener closes.
+/// Accepts tunnels and spawns a reader for each, until `stop` fires or the listener closes.
+///
+/// Returns the reader set.
 async fn accept_tunnels(
     listener: &mut TunnelListener,
     env: &RuntimeEnv,
@@ -437,6 +439,7 @@ async fn load_pack(
         }
 
         Ok((Arc::new(data), layouts, vision, scripts))
+/// Logs how many main quests can start and how many the gate recovered.
     })
     .await?
 }

@@ -103,7 +103,9 @@ mod tests {
         within(flush(&harness.env)).await.unwrap();
     }
 
-    /// One player, its leave save refused once, where backoffs outlast the whole drain.
+    /// One player, its leave save refused once.
+    ///
+    /// Backoffs outlast the whole drain.
     async fn backing_off() -> Harness {
         let config = LoginSaveConfig {
             retry_base_ms: 120_000,

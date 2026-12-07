@@ -32,14 +32,18 @@ struct Node {
     halves: Option<[Segment; 2]>,
 }
 
-/// One module's tree, where `parse` builds only a full tree of distinct halving segments.
+/// One module's tree.
+///
+/// `parse` builds only a full tree of distinct halving segments.
 #[derive(Debug)]
 pub struct SegmentTree {
     root: Segment,
     nodes: HashMap<Segment, Node>,
 }
 
-/// Every module's tree by module number, where empty keeps the check off.
+/// Every module's tree by module number.
+///
+/// Empty keeps the check off.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct SegmentTrees(Arc<BTreeMap<u32, SegmentTree>>);
 
@@ -155,7 +159,9 @@ fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
     child.offset == parent.offset.wrapping_add(half) && child.size == parent.size - left.size
 }
 
-/// Each `<module>.json` in `dir`, where one bad tree, or none at all, refuses the whole set.
+/// Each `<module>.json` in `dir`.
+///
+/// One bad tree, or none at all, refuses the whole set.
 pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
     let in_dir = |error: io::Error| TreeFileError { path: dir.to_owned(), error: error.into() };
 

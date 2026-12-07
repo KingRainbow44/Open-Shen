@@ -646,7 +646,9 @@ pub fn vision_table(overlay: Option<&VisionRows>) -> Result<VisionTable, VisionE
     Ok(VisionTable::from_rows(&SEED_VISION).expect("the seed has every level, none with width 0"))
 }
 
-/// Every overlay row by its level name, where a misspelt name is refused, not left to go missing.
+/// Every overlay row by its level name.
+///
+/// A misspelt name is refused, not left to go missing.
 fn overlay_table(rows: &VisionRows) -> Result<VisionTable, VisionError> {
     let mut specs = Vec::with_capacity(rows.len());
     for row in rows.iter() {

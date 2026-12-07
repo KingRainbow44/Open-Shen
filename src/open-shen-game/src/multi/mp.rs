@@ -405,7 +405,9 @@ fn is_listed(world: &World, player: Entity) -> bool {
     world.get::<LastListing>(player).is_some()
 }
 
-/// The version a leave unlists `player` at, or `None` when unlisted, read before the extract.
+/// The version a leave unlists `player` at, `None` when unlisted.
+///
+/// Read before the extract.
 pub(crate) fn unlisting(world: &mut World, player: Entity) -> Option<MpStatusVersion> {
     is_listed(world, player).then(|| next_version(world, player))
 }

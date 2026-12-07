@@ -68,7 +68,9 @@ fn register(registrar: &mut Registrar) {
     registrar.on_notify::<SetPlayerBornDataReq>(born::on_set_born_data);
 }
 
-/// Node's epoch for one login of a uid, where node ignores a status or abort at any other epoch.
+/// Node's epoch for one login of a uid.
+///
+/// Node ignores a status or abort at any other epoch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoginEpoch(NonZeroU64);
 
@@ -216,10 +218,14 @@ struct Attempt {
     committed: Arc<AtomicBool>,
     session: SessionRef,
     frames: mpsc::Sender<(ClientSeq, Packet)>,
-    /// Cancelled with the reason the session ends, and the driver reads it before its commit only.
+    /// Cancelled with the reason the session ends.
+    ///
+    /// The driver reads it before its commit only.
     closed: CancellationToken,
     reason: Arc<Mutex<Option<CloseReason>>>,
-    /// A kick's reason, read when the player enters, so one after the commit is still honoured.
+    /// A kick's reason, read when the player enters.
+    ///
+    /// So a kick after the commit is still honoured.
     kick: Arc<Mutex<Option<CloseReason>>>,
     /// The latest permissions change before the player is in the locator, which `attach` applies.
     granted: Arc<Mutex<Option<PermissionSet>>>,
@@ -486,7 +492,9 @@ impl LoginService {
     }
 }
 
-/// Called by the tunnel reader on `Opened` and never awaits.
+/// Called by the tunnel reader on `Opened`.
+///
+/// Never awaits.
 pub fn on_session_open(
     env: &RuntimeEnv,
     session: SessionRef,
@@ -583,7 +591,9 @@ fn login_context(trace: Option<TraceId>, uid: Uid) -> Context {
     }
 }
 
-/// Called for frames of a session whose route is `Login` and never awaits.
+/// Called for frames of a session whose route is `Login`.
+///
+/// Never awaits.
 pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet) {
     let attempts = lock(&env.login.attempts);
     let Some(attempt) = attempts
@@ -602,7 +612,9 @@ pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet
     }
 }
 
-/// Called when a session whose route is `Login` closes, for the attempt `session` opened only.
+/// Called when a session whose route is `Login` closes.
+///
+/// Only the attempt `session` opened closes.
 pub fn on_session_closed(env: &RuntimeEnv, session: &SessionRef, reason: CloseReason) {
     let attempts = lock(&env.login.attempts);
     if let Some(attempt) = attempts

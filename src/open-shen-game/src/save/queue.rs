@@ -85,13 +85,17 @@ pub enum AfterAck {
     ReleaseHome,
 }
 
-/// What dbgate did with an acked save, where only `Written` is a write it reported for this send.
+/// What dbgate did with an acked save.
+///
+/// Only `Written` is a write it reported for this send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AckOutcome {
     Written,
     /// dbgate skipped it for a newer save of the row queued behind it.
     Superseded,
-    /// Stale at or below the highest version sent, unreachable while one send is in flight.
+    /// Stale at or below the highest version sent.
+    ///
+    /// Unreachable while one send is in flight.
     Stale,
 }
 
@@ -120,7 +124,9 @@ pub enum SaveEvent {
         sent: DataVersion,
         stored: DataVersion,
     },
-    /// Rejected or too large, and not retried.
+    /// Rejected or too large.
+    ///
+    /// Not retried.
     Failed {
         key: AggregateKey,
         version: DataVersion,
@@ -146,7 +152,7 @@ struct Shared {
     states: Mutex<HashMap<AggregateKey, AggregateState>>,
     wake: Notify,
     drained: Notify,
-    /// Aggregates whose last save was refused, where an ack of a later one clears it.
+    /// Aggregates whose last save was refused, until an ack of a later one clears it.
     failed: Mutex<HashSet<AggregateKey>>,
     /// Aggregates whose state was dropped unsaved, with the version saved before it.
     lost: Mutex<HashMap<AggregateKey, DataVersion>>,
@@ -339,6 +345,7 @@ impl Saver {
         }
     }
 
+    /// Records the ack in the failed and lost sets and drops a state with nothing left to send.
     fn record_settled(&self, key: AggregateKey, reply: Reply) -> Settled {
         let mut failed = lock(&self.shared.failed);
         let mut states = self.shared.states();

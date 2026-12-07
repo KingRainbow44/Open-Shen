@@ -628,7 +628,6 @@ mod tests {
         batch.session_close(harness.gate.key(session).session, CloseReason::ClientClose);
         harness.gate.tx.send(batch).unwrap();
     }
-
     #[tokio::test(start_paused = true)]
     async fn disconnect_saves_at_once_and_logs_out_after_the_hold() {
         let mut harness = harness(2_000).await;
@@ -686,6 +685,7 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
+
     }
 
     #[tokio::test(start_paused = true)]
@@ -1284,7 +1284,6 @@ mod tests {
             let mut harness = born::stock_harness("").await;
             harness.log_in_new(7, UID).await;
             let world = harness.world(UID);
-
             (harness, world)
         }
 
@@ -1309,6 +1308,7 @@ mod tests {
                 }],
                 ..SaveBlocksRsp::default()
             };
+
 
             request.reply(&reply).await.unwrap();
 

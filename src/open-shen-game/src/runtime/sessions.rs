@@ -129,7 +129,9 @@ impl SessionTable {
         Some(entry.route)
     }
 
-    /// Forgets `session` while it still waits on its transfer, false once it closed or moved on.
+    /// Forgets `session` while it still waits on its transfer.
+    ///
+    /// Returns `false` once it closed or moved on.
     pub(crate) fn end_transfer(&self, session: &SessionRef) -> bool {
         let mut entries = self.write();
         let waiting = entries.get(&session.key).is_some_and(|entry| {

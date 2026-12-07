@@ -1226,7 +1226,9 @@ mod tests {
         }
     }
 
-    /// Main 901 in two steps, the second accepted once the first is finished, 902 and 903 blocked.
+    /// Main 901 in two steps, the second accepted once the first is finished.
+    ///
+    /// 902 and 903 stay blocked.
     fn quest_pack() -> ResourcePack {
         let after_first = QuestCond {
             kind: TypeName::Known(QuestCondType::StateEqual),

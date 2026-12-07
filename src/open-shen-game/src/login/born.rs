@@ -20,7 +20,9 @@ use crate::seam::audit::{AuditCallout, born_action};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwaitingBornData;
 
-/// Aether, the boy traveler, where obtain gives him his skill depot as the born screen's pick does.
+/// Aether, the boy traveler.
+///
+/// Obtain gives him his skill depot as the born screen's pick does.
 pub const AUTO_BORN_AVATAR: AvatarId = AvatarId(10000005);
 
 /// Passes the born nickname checks, and the player can rename in game.

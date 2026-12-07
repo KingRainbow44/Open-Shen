@@ -48,7 +48,9 @@ pub struct WorldHandle {
 /// A call for an owner's home world, run when it next loads.
 pub type HomeCall = Box<dyn FnOnce(&mut World) + Send>;
 
-/// What a pending home call sets, where a newer call of the same fact replaces the older one.
+/// What a pending home call sets.
+///
+/// A newer call of the same fact replaces the older one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HomeFact {
     FirstModule,
@@ -82,7 +84,9 @@ pub struct HomeHosts {
 }
 
 impl HomeHosts {
-    /// Held across a home's start or release, where the guard keeps the last world started.
+    /// Held across a home's start or release.
+    ///
+    /// The guard keeps the last world started.
     pub async fn lock(&self, owner: Uid) -> OwnedMutexGuard<Option<WorldHandle>> {
         let start = {
             let mut starts = self.starts.lock().unwrap_or_else(PoisonError::into_inner);

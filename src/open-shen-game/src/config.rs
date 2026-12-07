@@ -33,7 +33,9 @@ pub struct GameConfig {
     pub hotfix: Vec<HotfixConfig>,
 }
 
-/// The `[game]` table, where only `[game.tunnel]` has no default since its `listen` has none.
+/// The `[game]` table.
+///
+/// Only `[game.tunnel]` has no default, since its `listen` has none.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
@@ -245,7 +247,7 @@ pub struct GroupsSection {
     pub script_idle_ms: u64,
     /// How often idle group scripts are looked for.
     pub script_evict_every_ms: u64,
-    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, on by default (human).
+    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, on by default.
     pub unlisted_npc_born: bool,
     /// An open mp play also registers its born, reborn and reward groups.
     pub mp_play_head_groups: bool,
@@ -401,7 +403,9 @@ pub struct BagLimit {
     pub hard: u32,
 }
 
-/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`, where unset keeps each row's own begin time.
+/// `rotate_anchor = "2020-10-01T04:00:01+08:00"`.
+///
+/// Unset keeps each row's own begin time.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShopSection {
@@ -434,7 +438,9 @@ fn rfc3339_millis<'de, D: Deserializer<'de>>(
     Ok(Some(UnixMillis(millis)))
 }
 
-/// Feature-craft's limits, where a 0 cap refuses every Escoffier cook until the real one is known.
+/// Feature-craft's limits.
+///
+/// A 0 cap refuses every Escoffier cook until the real one is known.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CraftSection {
@@ -477,7 +483,7 @@ pub struct GcgSection {
     pub match_punish_secs: Vec<u64>,
 }
 
-/// `Default` ships AstaPS-Resource's pool rows and no slot fallback.
+/// `Default` ships the stock pool rows and no slot fallback.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HomeSection {
@@ -511,7 +517,7 @@ pub struct LimitedShopPool {
     pub count: u32,
 }
 
-/// AstaPS-Resource's `HomeWorldLeastShopExcelConfigData`: level, pool id, count.
+/// The default `HomeWorldLeastShopExcelConfigData` rows: level, pool id, count.
 const DEFAULT_SHOP_POOLS: [(u32, u32, u32); 30] = [
     (1, 1, 2),
     (1, 2, 2),
@@ -570,7 +576,9 @@ impl Default for CoopSection {
     }
 }
 
-/// `[game.console]`, where `chat` and the contact fields need the `feature-social` feature.
+/// `[game.console]`.
+///
+/// `chat` and the contact fields need the `feature-social` feature.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {

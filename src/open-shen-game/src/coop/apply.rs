@@ -485,7 +485,9 @@ async fn ask_host(
     }
 }
 
-/// The game holding `uid` online, where a login node granted but no game committed is absent.
+/// The game holding `uid` online.
+///
+/// A login node granted but no game committed is absent.
 pub(super) async fn locate(env: &RuntimeEnv, uid: Uid, context: &Context) -> Option<ServerId> {
     let req = LocatePlayersReq { uids: vec![uid.0], ..LocatePlayersReq::default() };
     let route = env.broker.route(&node::PLAYER_LOCATE);

@@ -659,7 +659,9 @@ pub(crate) const HOME_EPOCH: u64 = 7;
 
 type HomeRows = Arc<Mutex<BTreeMap<u32, (u32, Vec<u8>)>>>;
 
-/// Node's home claim and release and dbgate's home rows on `bus`, where saves land unless held.
+/// Node's home claim and release and dbgate's home rows on `bus`.
+///
+/// Saves land unless held.
 pub(crate) struct Homes {
     rows: HomeRows,
     /// Owners whose claim answers `HOSTED_ELSEWHERE` with this game id.

@@ -335,7 +335,9 @@ pub(crate) fn reason_named(name: &str) -> Option<ActionReasonType> {
         .find(|reason| reason.name() == Some(name))
 }
 
-/// `[game.mail]` as the world resource, where `load_config` already refused what this can't read.
+/// `[game.mail]` as the world resource.
+///
+/// `load_config` already refused what this can't read.
 pub(crate) fn settings(section: &MailSection) -> MailSettings {
     let defaults = MailSettings::default();
     let overflow_by_reason = section
@@ -391,7 +393,9 @@ fn template(config_id: u32) -> MailContent {
     MailContent::Template { config_id, arguments: Vec::new() }
 }
 
-/// Multi's `MailBody`, where `expire_days` 0 is the template's or multi's default.
+/// Multi's `MailBody`.
+///
+/// `expire_days` 0 is the template's or multi's default.
 fn mail_body(mail: &OutgoingMail) -> MailBody {
     let content = match &mail.content {
         MailContent::Template { config_id, arguments } => {

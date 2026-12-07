@@ -83,7 +83,9 @@ const STATUE_CHEST_SHARE: &str = "Quest/Share/Q380ShareConfig.lua";
 const STATUE_CHEST_SPOT: Vec3 = Vec3::new(2353.067, 283.9, -1732.409);
 const STATUE_CHEST_DROP: u32 = 1010500;
 const STATUE_TEAR: ItemId = ItemId(100158);
-/// Main 380's chapter, where a lower player level leaves its quests unstarted.
+/// Main 380's chapter.
+///
+/// A lower player level leaves its quests unstarted.
 const CHAPTER_1002_LEVEL: i64 = 10;
 const Q35707_PLAYER: Vec3 = Vec3::new(2308.049, 249.981, -764.204);
 /// 35404's `NOTIFY_GROUP_LUA` group: the quest start sets a `born` timer that creates 3834.
@@ -511,7 +513,9 @@ fn name_list<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     names
 }
 
-/// A plain function name and the parameters, where `A.b` and `A:b` declare nothing of `A`.
+/// A plain function name and the parameters.
+///
+/// `A.b` and `A:b` declare nothing of `A`.
 fn function_names<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
     let Some(open) = tokens.iter().position(|token| *token == "(") else {
         return Vec::new();

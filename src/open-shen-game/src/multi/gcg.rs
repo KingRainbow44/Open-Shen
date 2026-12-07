@@ -195,7 +195,9 @@ fn create_duel(world: &mut World, mut intent: CreateDuel) {
     });
 }
 
-/// Both seats play on this game and each hears the one reply. The create waits for every give up.
+/// Both seats play on this game and each hears the one reply.
+///
+/// The create waits for every give up.
 fn create_invite_duel(world: &mut World, mut intent: CreateInviteDuel) {
     if !intent.give_ups.is_empty() {
         let give_up = intent.give_ups.remove(0);
@@ -343,7 +345,9 @@ fn give_up_replied(world: &mut World, intent: GiveUpDuel, reply: Result<i32, Str
     }
 }
 
-/// A seat's call into its draft in multi, where the reply answers the request it came from.
+/// A seat's call into its draft in multi.
+///
+/// The reply answers the request it came from.
 fn forward_pick_call(world: &mut World, intent: ForwardPickCall) {
     let ForwardPickCall { ctx, draft_id, call } = intent;
     let (action, list) = match &call {

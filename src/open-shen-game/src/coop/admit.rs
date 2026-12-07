@@ -132,7 +132,9 @@ fn take_slot(world: &mut World, guest: Uid) -> bool {
     open
 }
 
-/// Whether `guest` left without a world enter, which ends a slot whose timer already ran.
+/// Whether `guest` left without a world enter.
+///
+/// Ends a slot whose timer already ran.
 pub(super) fn left_unentered(world: &mut World, guest: Uid) -> bool {
     let Some(mut pre_entered) = world.get_resource_mut::<PreEntered>() else {
         return false;
@@ -229,7 +231,9 @@ pub(crate) enum Admission {
         role: WorldRole,
         arrival: Arrival,
     },
-    /// The player's own world, where the login sends `JoinPlayerFailNotify` with `retcode`.
+    /// The player's own world.
+    ///
+    /// The login sends `JoinPlayerFailNotify` with `retcode`.
     Fallback {
         world: WorldHandle,
         retcode: Retcode,
@@ -510,7 +514,9 @@ fn left_big_world(world: &World, host: Entity) -> Option<TransferDest> {
     })
 }
 
-/// The enter reason of a co-op move, where `started` is what a cross-world move began with.
+/// The enter reason of a co-op move.
+///
+/// `started` is what a cross-world move began with.
 pub(crate) fn coop_reason(reason: CoopReason, started: Option<TransferReason>) -> TransferReason {
     match reason {
         CoopReason::EnterHome => TransferReason::EnterHome,

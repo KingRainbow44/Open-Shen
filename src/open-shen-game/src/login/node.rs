@@ -163,7 +163,9 @@ pub(crate) fn reannounce_request(env: &RuntimeEnv) -> ReannounceReq {
     }
 }
 
-/// Every conflicting uid is kicked with `ServerRelogin`, whichever of another game or node won it.
+/// Kicks every conflicting uid with `ServerRelogin`.
+///
+/// Another game or node's refusal won it.
 pub(crate) fn on_reannounce_rsp(env: &RuntimeEnv, rsp: ReannounceRsp) {
     for uid in rsp.conflicting_uids {
         warn!("node gave {uid} to another login, kicking it here");
@@ -286,7 +288,9 @@ fn redirty(cx: &mut WorldCx<'_>, key: AggregateKey) {
     }
 }
 
-/// Presence plus the kick and account change feeds, where `stop` drains, unregisters and waits.
+/// Presence plus the kick and account change feeds.
+///
+/// `stop` drains, unregisters and waits.
 pub struct PresenceTask {
     presence: Presence,
     load: watch::Sender<LoadReport>,

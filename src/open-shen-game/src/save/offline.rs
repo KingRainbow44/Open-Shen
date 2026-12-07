@@ -111,7 +111,9 @@ fn kind_label(raw: u32) -> &'static str {
     OfflineOpKind::from_raw(raw).map_or("unknown", OfflineOpKind::label)
 }
 
-/// The last op applied or parked, where ops at or below it are never applied again.
+/// The last op applied or parked.
+///
+/// Ops at or below it are never applied again.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OfflineOpCursor(pub OfflineOpSeq);
 
@@ -140,7 +142,9 @@ pub const OFFLINE_OP_CURSOR: PersistEntry = PersistEntry {
     },
 };
 
-/// Runs inside one check-then-apply step, where a rejection parks the op in the dead-letter list.
+/// Runs inside one check-then-apply step.
+///
+/// A rejection parks the op in the dead-letter list.
 pub type OfflineOpHandler = fn(&mut World, Entity, &OfflineOp) -> Result<(), OfflineOpRejected>;
 
 /// One handler per offline op kind, through which the login and push paths apply ops.
@@ -193,7 +197,9 @@ pub fn pending(
     })
 }
 
-/// Applies ops past the cursor as it moves until one leaves the world task, the cursor staying.
+/// Applies ops past the cursor as it moves, until one leaves the world task.
+///
+/// The cursor stays on that op.
 pub fn run<'a>(
     mut cursor: OfflineOpSeq,
     rows: &'a [OfflineOpRow],
@@ -213,7 +219,9 @@ pub fn run<'a>(
     (cursor, RunStop::Done)
 }
 
-/// One stored op through the handler of its kind, where anything short of success is a rejection.
+/// One stored op through the handler of its kind.
+///
+/// Anything short of success is a rejection.
 pub fn apply(
     world: &mut World,
     player: Entity,
@@ -427,7 +435,9 @@ enum Settled {
     Held(&'static str),
 }
 
-/// Off the world task, and the cursor moves past the op only once dbgate holds it.
+/// Parks `row` in dbgate, off the world task.
+///
+/// The cursor moves past the op only once dbgate holds it.
 async fn park(
     env: RuntimeEnv,
     world: WorldHandle,
@@ -482,7 +492,9 @@ async fn park(
     }
 }
 
-/// Off the world task, and multi inserts a mail once per seq, so a lost-reply resend is safe.
+/// Relays `row` as a mail through multi, off the world task.
+///
+/// Multi inserts a mail once per seq, so a resend after a lost reply is safe.
 async fn relay(
     env: RuntimeEnv,
     calls: ServerCalls,
