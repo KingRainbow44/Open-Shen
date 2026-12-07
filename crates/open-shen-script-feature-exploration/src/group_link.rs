@@ -13,6 +13,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ActivateGroupLinkBundleByBundleId", activate)?;
     bind(lua, lib, "DeactivateGroupLinkBundleByBundleId", deactivate)?;
     bind(lua, lib, "FinishGroupLinkBundleByBundleId", finish)?;
+
     bind(
         lua,
         lib,

@@ -23,6 +23,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetAranaraCollectableCountByTypeAndState",
         get_aranara_count,
     )?;
+
     bind(
         lua,
         lib,

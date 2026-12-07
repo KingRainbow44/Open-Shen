@@ -42,6 +42,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         refresh_drop_reward,
     )?;
     bind(lua, lib, "RefreshBlossomGroup", refresh_blossom_group)?;
+
     bind(
         lua,
         lib,
@@ -332,6 +333,7 @@ mod tests {
     fn outcrop_seen(harness: &Harness) -> bool {
         let group = harness.group(CAMP_GROUP);
         let outcrop = harness.member(group, MemberKind::Gadget, OUTCROP_CONFIG);
+
         viewers_of(&harness.world, outcrop) == [OWNER]
     }
 

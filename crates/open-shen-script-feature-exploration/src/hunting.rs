@@ -221,7 +221,6 @@ fn gather_script(
 
 fn extra_suite_indexes(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let owner = scene_owner(cx)?;
-
     Ok(hunting::extra_suites(cx.world, owner, cx.frame.group_id))
 }
 

@@ -16,6 +16,7 @@ fn add_search_progress(
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_search_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 
@@ -25,6 +26,7 @@ fn add_recycle_progress(
 ) -> Result<i64, ScriptError> {
     let owner = scene_owner(cx)?;
     let code = region_search::add_recycle_progress(cx.world, owner, region_id, add);
+
     answer(code, region_id)
 }
 

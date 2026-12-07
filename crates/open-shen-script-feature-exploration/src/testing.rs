@@ -191,6 +191,7 @@ function action_call(context, evt)
     Record(context, #suites)
     for _, suite in ipairs(suites) do
         Record(context, suite)
+
     end
 end
 "#
@@ -211,6 +212,7 @@ fn crowd_group() -> String {
         })
         .collect();
     let configs: Vec<String> = (1..=CROWD_GADGETS).map(|id| id.to_string()).collect();
+
     format!(
         "gadgets = {{\n{gadgets}}}\ninit_config = {{ suite = 1 }}\n\
          suites = {{ {{ gadgets = {{ {} }}, rand_weight = 100 }} }}\n",
@@ -529,7 +531,6 @@ fn scene_tables() -> SceneTables {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
-
     SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
@@ -844,6 +845,7 @@ impl Harness {
     pub fn call_on(&mut self, group: GroupId, name: &str) -> Vec<String> {
         let param1 = i64::from(name == "RefreshHuntingClueGroup");
         let group = self.group(group);
+
         self.notify(group, param1)
     }
 

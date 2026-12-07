@@ -19,6 +19,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetDeathZoneStatus", death_zone_status)?;
     bind(lua, lib, "GetRegionalPlayVarValue", var_value)?;
     bind(lua, lib, "SetDarkPressureLevel", set_dark_pressure_level)?;
+
     bind(lua, lib, "SetRegionalPlayVarValue", set_var)
 }
 
