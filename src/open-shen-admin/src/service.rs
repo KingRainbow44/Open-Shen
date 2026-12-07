@@ -167,7 +167,9 @@ impl Admin {
     }
 }
 
-/// The interceptor put it there; a request without one never got past it.
+/// The interceptor put it there.
+///
+/// A request without one never got past it.
 fn token<T>(request: &Request<T>) -> Result<TokenCaller, Status> {
     let token = request.extensions().get::<TokenCaller>().cloned();
 

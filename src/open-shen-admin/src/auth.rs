@@ -7,7 +7,7 @@ use tonic::{Request, Status};
 use crate::AdminServerError;
 use crate::config::TokenConfig;
 
-/// Shorter tokens are guessable; 32 bytes is what `openssl rand -base64 24` prints.
+/// Shorter tokens are guessable. 32 bytes is what `openssl rand -base64 24` prints.
 const MIN_TOKEN_BYTES: usize = 32;
 
 /// Checks the bearer token of every call against the configured tokens.
@@ -114,7 +114,7 @@ impl tonic::service::Interceptor for TokenAuth {
     }
 }
 
-/// Length check, then a xor fold over every byte; no early exit.
+/// Length check, then a xor fold over every byte. No early exit.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;

@@ -18,7 +18,7 @@ pub struct AdminConfig {
     /// Required unless `listen` is a loopback address.
     pub tls: Option<AdminTlsConfig>,
     pub tokens: Vec<TokenConfig>,
-    /// Both ways; exports run to tens of MiB.
+    /// Both ways. Exports run to tens of MiB.
     pub max_message_bytes: usize,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]

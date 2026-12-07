@@ -479,7 +479,9 @@ pub fn calendar_keys(request: &v1::RemoveCalendarEntriesRequest) -> RemoveCalend
     }
 }
 
-/// The API enum's values are the calendar codes; a negative one becomes 0 and is refused.
+/// The API enum's values are the calendar codes.
+///
+/// A negative one becomes 0 and is refused.
 fn calendar_kind(kind: i32) -> u32 {
     u32::try_from(kind).unwrap_or_default()
 }
