@@ -166,9 +166,7 @@ impl ConfigDoc {
             .any(|key| within(path, key) || within(key, path))
     }
 
-    /// Replaces the value at the dotted `path`, creating missing tables.
-    ///
-    /// Returns the old value.
+    /// Replaces the value at the dotted `path` and returns the old one, creating missing tables.
     pub fn set(
         &mut self,
         path: &str,
