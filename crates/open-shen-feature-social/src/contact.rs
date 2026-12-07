@@ -28,7 +28,7 @@ pub struct ContactChat {
     next_sequence: u32,
 }
 
-/// One line a player sent the contact; the game's console executes it.
+/// One line a player sent the contact, executed by the game's console.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactMessage {
     pub uid: Uid,

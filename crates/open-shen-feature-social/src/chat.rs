@@ -23,7 +23,7 @@ const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
 
-/// The social flood check, apart from the world channel's; runtime only.
+/// The social flood check apart from the world channel's, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct PrivateChatPace(ChatPace);
 

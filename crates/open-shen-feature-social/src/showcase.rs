@@ -49,7 +49,7 @@ impl Visibility {
 #[derive(Component, Clone, Copy, Debug)]
 struct LastFriendAvatarAsk(UnixMillis);
 
-/// The showcase was stored; the game publishes the brief again.
+/// The showcase was stored, and the game publishes the brief again.
 #[derive(Clone, Debug)]
 pub struct ShowcaseChanged {
     pub uid: Uid,

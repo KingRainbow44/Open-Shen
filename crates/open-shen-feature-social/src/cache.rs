@@ -12,7 +12,7 @@ use crate::contact::SERVER_CONTACT_UID;
 #[derive(Component, Debug, Default)]
 pub struct SocialCache {
     pub(crate) state: CacheState,
-    /// Bumped by each local edit and push; a record fetched at an older one is stale.
+    /// Bumped by each local edit and push, so a record fetched at an older one is stale.
     pub(crate) generation: u64,
     pub(crate) friends: BTreeSet<Uid>,
     /// Players whose request this one has not dealt with yet.
