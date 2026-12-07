@@ -9,7 +9,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "StopFishing", stop_fishing)
 }
 
-/// Official `exitCurFishPool` on the uid's player: 048's fish pool exit, notified.
+/// Takes the uid's player out of the fish pool and notifies them.
 fn stop_fishing(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
     let uid = Uid(uid);
     let player = cx.world.resource::<PlayerIndex>().get(uid);
@@ -23,6 +23,7 @@ fn stop_fishing(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
     };
 
     fish_pool::exit(cx.world, player, Notify::Send);
+
     Ok(0)
 }
 

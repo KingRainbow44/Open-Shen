@@ -265,12 +265,14 @@ fn exploration() -> ExplorationTables {
         drop_vec: vec![BlossomDrop { drop_id: BLOSSOM_DROP, ..BlossomDrop::default() }],
         ..BlossomRefreshRow::default()
     };
+
     let chest = BlossomChestRow {
         id: BLOSSOM_CHEST,
         resin: 20,
         refresh_type: BlossomRefreshType::Scoin,
         ..BlossomChestRow::default()
     };
+
     let camp = BlossomCampRow {
         id: CAMP,
         city_id: 1,
@@ -279,8 +281,10 @@ fn exploration() -> ExplorationTables {
         finish_progress: 2,
         ..BlossomCampRow::default()
     };
+
     let collection = |id| AranaraCollectionRow { id, kind: AranaraCollectionType::CatalogV1 };
     let collections = (1..=4).map(collection).collect();
+
     let bundle = |id, group_list: Vec<GroupId>| GroupLinksBundleRow {
         id,
         hint_group: group_list[0],
@@ -292,6 +296,7 @@ fn exploration() -> ExplorationTables {
         bundle(LINK_BUNDLE, vec![CAMP_GROUP, OTHER_GROUP]),
         bundle(IDLE_BUNDLE, vec![GroupId(10)]),
     ];
+
     let play = RegionSearchRow {
         id: 1001,
         search_group_id: 100_101,
@@ -303,6 +308,7 @@ fn exploration() -> ExplorationTables {
         region_list: vec![SEARCHED_REGION],
         ..RegionSearchCondRow::default()
     };
+
     let zone = |id, is_default_open, group_list| DeathZoneConfig {
         id,
         is_default_open,
@@ -313,7 +319,9 @@ fn exploration() -> ExplorationTables {
         zone(OPEN_ZONE, true, vec![CAMP_GROUP, OTHER_GROUP]),
         zone(CLOSED_ZONE, false, Vec::new()),
     ];
+
     let (regional_plays, michiae_anti_erosions, michiae_erosion_areas) = michiae();
+
     ExplorationTables {
         death_zones: ResourceTable::from_rows("death zones", zones).unwrap(),
         regional_plays,
@@ -343,6 +351,7 @@ fn hunting() -> ExplorationTables {
         group(FINAL_GROUP, HuntingPointType::Final, 0),
         group(BROKEN_GROUP, HuntingPointType::Monster, BROKEN_SET),
     ];
+
     let clue_monster = |config_id, is_clue_monster| HuntingClueMonsterRow {
         config_id,
         monster_group_id: CLUE_SET,
@@ -369,12 +378,14 @@ fn hunting() -> ExplorationTables {
         monster_group_id: BROKEN_SET,
         ..clue_monster(UNBROKEN_CLUE_MONSTER, false)
     });
+
     let clue_gather = HuntingClueGatherRow {
         config_id: 30001,
         gather_group_id: GATHER_SET,
         gather_id: GATHER_ID,
         is_clue_gather: true,
     };
+
     let bounty = HuntingMonsterRow {
         config_id: BOUNTY,
         monster_id: MonsterId(BOUNTY_MONSTER),
@@ -382,6 +393,7 @@ fn hunting() -> ExplorationTables {
         suite_id: vec![2, 3],
         ..HuntingMonsterRow::default()
     };
+
     ExplorationTables {
         hunting_groups: ResourceTable::from_rows("groups", groups).unwrap(),
         hunting_clue_monsters: ResourceTable::from_rows("clues", clue_monsters).unwrap(),
@@ -399,13 +411,14 @@ type MichiaeTables = (
     ResourceTable<MichiaeErosionAreaRow>,
 );
 
-/// Official 3.4's Michiae Matsuri play over scene 7, a 300 crystal and dark pressure areas 0 and 1.
+/// The 3.4 Michiae Matsuri play over scene 7, a 300 crystal and dark pressure areas 0 and 1.
 fn michiae() -> MichiaeTables {
     let var = |var_type, init_value| RegionalPlayVar {
         var_type,
         init_value,
         is_can_be_reset_after_respawn: false,
     };
+
     let play = RegionalPlayConfig {
         name: String::new(),
         play_type: RegionalPlayType::MichiaeMatsuri,
@@ -435,6 +448,39 @@ fn michiae() -> MichiaeTables {
 }
 
 fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_item(item_tables());
+    pack.set_gadget(gadget_tables());
+    pack.set_monster(monster_tables());
+    pack.set_npc(NpcTables::default());
+    pack.set_drops(DropTables::default());
+    pack.set_watcher(WatcherTables::default());
+    pack.set_exploration(exploration());
+    pack.set_scene(scene_tables());
+
+    pack
+}
+
+fn item_tables() -> ItemTables {
+    let reputation = ConstValueRow {
+        name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
+        value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
+    };
+    let dark_pressure = ConstValueRow {
+        name: DARK_PRESSURE_MAX.into(),
+        value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
+    };
+
+    ItemTables {
+        const_values: ConstValues::from_rows("consts", vec![reputation, dark_pressure]).unwrap(),
+        ..ItemTables::default()
+    }
+}
+
+fn gadget_tables() -> GadgetTables {
     let gadget = |id, kind: &str| GadgetRow {
         id,
         gadget_type: kind.to_owned(),
@@ -450,51 +496,39 @@ fn pack() -> ResourcePack {
         gadget_id: GATHER_GADGET,
         ..GatherRow::default()
     };
+
+    GadgetTables {
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![gather]).unwrap(),
+        ..GadgetTables::default()
+    }
+}
+
+fn monster_tables() -> MonsterTables {
     let monster = |id| MonsterRow {
         id,
         monster_type: "MONSTER_ORDINARY".to_owned(),
         ..MonsterRow::default()
     };
     let monsters = vec![monster(CLUE_MONSTER_ID), monster(MonsterId(BOUNTY_MONSTER))];
-    let reputation = ConstValueRow {
-        name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
-        value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
-    };
-    let dark_pressure = ConstValueRow {
-        name: DARK_PRESSURE_MAX.into(),
-        value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
-    };
-    let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_ability(AbilityTables::default());
-    pack.set_avatar(AvatarTables::default());
-    pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("consts", vec![reputation, dark_pressure]).unwrap(),
-        ..ItemTables::default()
-    });
-    pack.set_gadget(GadgetTables {
-        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
-        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![gather]).unwrap(),
-        ..GadgetTables::default()
-    });
-    pack.set_monster(MonsterTables {
+
+    MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", monsters).unwrap(),
         ..MonsterTables::default()
-    });
-    pack.set_npc(NpcTables::default());
-    pack.set_drops(DropTables::default());
-    pack.set_watcher(WatcherTables::default());
-    pack.set_exploration(exploration());
+    }
+}
+
+fn scene_tables() -> SceneTables {
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
-    pack.set_scene(SceneTables {
+
+    SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
-    });
-    pack
+    }
 }
 
 fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
@@ -519,6 +553,55 @@ fn sources(call: &str) -> Vec<(String, Vec<u8>)> {
     .into_iter()
     .map(|(path, source)| (path.to_owned(), source.into_bytes()))
     .collect()
+}
+
+/// A fresh world with the real plugins and the owner restored in it.
+fn owner_world(call: &str) -> (Arc<Registry>, World, Schedule) {
+    let cache = ScriptCache::preload(sources(call));
+    let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
+    let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+    let levels = MemberLevels::default();
+    let config = GroupLoadConfig::default();
+    let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
+    let inputs = ScriptInputs { cache, limits: VmLimits::default() };
+
+    let mut registrar = Registrar::new();
+    registrar.add(TEST_PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
+    let init = WorldInit {
+        owner: OWNER,
+        kind: WorldKind::Big,
+        seed: 7,
+        data: Arc::new(pack()),
+        now: START,
+    };
+    let layout = SceneLayout {
+        begin: Vec2::new(0.0, 0.0),
+        size: Vec2::new(2000.0, 2000.0),
+        born_pos: Vec3::new(10.0, 0.0, 10.0),
+        born_rot: Vec3::ZERO,
+        die_y: -500.0,
+    };
+    let parts = registry.new_world(&init, &|world| {
+        world.insert_resource(table());
+        world.insert_resource(inputs.clone());
+        world.insert_resource(scripts.clone());
+        world.insert_resource(config);
+        world.insert_resource(Log::default());
+        world.insert_resource(SceneLayouts(Arc::new([(SCENE, layout)].into())));
+    });
+
+    let mut world = parts.world;
+    registry
+        .restore_player(
+            &mut world,
+            OWNER,
+            &SaveEnvelope::default(),
+            WorldRole::Owner,
+        )
+        .unwrap();
+
+    (registry, world, parts.react)
 }
 
 #[derive(PartialEq, Eq)]
@@ -547,104 +630,41 @@ impl Harness {
     }
 
     fn build(call: &str, camped: Camped) -> Self {
-        let cache = ScriptCache::preload(sources(call));
-        let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
-        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
-        let levels = MemberLevels::default();
-        let config = GroupLoadConfig::default();
-        let scripts = load_scene_scripts(&mut startup, &[SCENE], &levels, &table(), &config);
-        let inputs = ScriptInputs { cache, limits: VmLimits::default() };
-
-        let mut registrar = Registrar::new();
-        registrar.add(TEST_PLUGIN);
-        let registry = Arc::new(registrar.finish().unwrap());
-        let init = WorldInit {
-            owner: OWNER,
-            kind: WorldKind::Big,
-            seed: 7,
-            data: Arc::new(pack()),
-            now: START,
-        };
-        let layout = SceneLayout {
-            begin: Vec2::new(0.0, 0.0),
-            size: Vec2::new(2000.0, 2000.0),
-            born_pos: Vec3::new(10.0, 0.0, 10.0),
-            born_rot: Vec3::ZERO,
-            die_y: -500.0,
-        };
-        let parts = registry.new_world(&init, &|world| {
-            world.insert_resource(table());
-            world.insert_resource(inputs.clone());
-            world.insert_resource(scripts.clone());
-            world.insert_resource(config);
-            world.insert_resource(Log::default());
-            world.insert_resource(SceneLayouts(Arc::new([(SCENE, layout)].into())));
-        });
-
-        let mut world = parts.world;
-        registry
-            .restore_player(
-                &mut world,
-                OWNER,
-                &SaveEnvelope::default(),
-                WorldRole::Owner,
-            )
-            .unwrap();
+        let (registry, world, react) = owner_world(call);
         let mut harness = Self {
             world,
             registry,
-            react: parts.react,
+            react,
             group: Entity::PLACEHOLDER,
             unread: Vec::new(),
         };
+
         if camped == Camped::Yes {
             harness.put_camp();
         }
         harness.enter_scene();
-        let scene = scene_entity(&harness.world, SCENE).unwrap();
-        harness.group =
-            load_group(&mut harness.world, scene, CAMP_GROUP, GroupOrigin::Block).unwrap();
-        for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP, BROKEN_GROUP] {
-            load_group(&mut harness.world, scene, group, GroupOrigin::Block).unwrap();
-        }
-        if camped == Camped::Yes {
-            load_group(&mut harness.world, scene, CROWD_GROUP, GroupOrigin::Block).unwrap();
-        }
+        harness.load_groups(camped);
         harness.settle();
         harness.world.resource_mut::<Outbox>().take();
 
         harness
     }
 
+    fn load_groups(&mut self, camped: Camped) {
+        let scene = scene_entity(&self.world, SCENE).unwrap();
+        self.group = load_group(&mut self.world, scene, CAMP_GROUP, GroupOrigin::Block).unwrap();
+        for group in [OTHER_GROUP, GATHER_GROUP, FINAL_GROUP, BROKEN_GROUP] {
+            load_group(&mut self.world, scene, group, GroupOrigin::Block).unwrap();
+        }
+        if camped == Camped::Yes {
+            load_group(&mut self.world, scene, CROWD_GROUP, GroupOrigin::Block).unwrap();
+        }
+    }
+
     /// Logs in with one avatar and runs the four handshake requests.
     fn enter_scene(&mut self) {
         let player = self.owner();
-        let guid = Guid::new(OWNER, 1);
-        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
-        let info = SceneAvatarInfo {
-            uid: OWNER.0,
-            avatar_id: 10000001,
-            guid: guid.0,
-            ..SceneAvatarInfo::default()
-        };
-        let mut entry = self.world.entity_mut(avatar);
-        let mut props = FightProps::default();
-        {
-            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
-            let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
-            PropSources::set(&mut sources, PropSource::Base, base);
-            refresh(&mut props, &sources);
-        }
-        entry.insert((
-            Avatar { avatar_id: AvatarId(10000001) },
-            AvatarSceneInfo(info),
-            props,
-            Life::ALIVE,
-            HpGuards::default(),
-        ));
-        self.world
-            .entity_mut(player)
-            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
+        self.spawn_avatar(player);
 
         let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
@@ -665,6 +685,37 @@ impl Harness {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         });
+    }
+
+    fn spawn_avatar(&mut self, player: Entity) {
+        let guid = Guid::new(OWNER, 1);
+        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
+        let info = SceneAvatarInfo {
+            uid: OWNER.0,
+            avatar_id: 10000001,
+            guid: guid.0,
+            ..SceneAvatarInfo::default()
+        };
+
+        let mut entry = self.world.entity_mut(avatar);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((
+            Avatar { avatar_id: AvatarId(10000001) },
+            AvatarSceneInfo(info),
+            props,
+            Life::ALIVE,
+            HpGuards::default(),
+        ));
+
+        self.world
+            .entity_mut(player)
+            .insert(ActiveTeam { current: avatar, avatars: vec![avatar] });
     }
 
     fn request<Q: Command>(&mut self, req: Q) {
@@ -807,6 +858,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {
