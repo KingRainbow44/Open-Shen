@@ -11,7 +11,7 @@ use crate::arrangement::{Furniture, Pose, SceneArrangement};
 use crate::module::current_module;
 use crate::scenes::live_scene;
 
-/// Official `data::GroupRecordType`, the number `HomeGetGroupRecordRsp.record_type` carries.
+/// The number `HomeGetGroupRecordRsp.record_type` carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GroupRecordType {
     #[default]
@@ -36,7 +36,7 @@ impl GroupRecordType {
     }
 }
 
-/// Official `updateSceneGroups` with `updateHomeGroupData`'s poses: what `arrangement` loads.
+/// What `arrangement` loads: the groups with their poses.
 pub fn home_groups(
     configs: &HashMap<ItemId, HomeGroupConfig>,
     centers: Option<&BTreeMap<u32, HomeBlockCenter>>,
@@ -45,13 +45,14 @@ pub fn home_groups(
     let pose = |named: NamedGroup| {
         let center = centers.and_then(|centers| centers.get(&named.block_id));
         let over = group_override(named.config, center, named.root, named.units);
+
         (named.id, over)
     };
 
     named_groups(configs, arrangement).map(pose).collect()
 }
 
-/// Official record clear on a save: the groups whose root piece left or changed guid.
+/// The groups to clear on a save: those whose root piece left or changed guid.
 pub fn moved_groups(
     configs: &HashMap<ItemId, HomeGroupConfig>,
     before: &SceneArrangement,
@@ -73,7 +74,7 @@ struct NamedGroup<'a> {
     units: &'a [Furniture],
 }
 
-/// Official `group_furniture_map_`'s groups, a later block's winning a repeat.
+/// The named groups, a later block's winning a repeat.
 fn named_groups<'a>(
     configs: &'a HashMap<ItemId, HomeGroupConfig>,
     arrangement: &'a SceneArrangement,
@@ -122,7 +123,7 @@ fn group_override(
     GroupOverride { center: absolute(center, root.pose).pos, members }
 }
 
-/// Official `updateAbsolutePosition`: the block centre plus the stored position turned by it.
+/// The block centre plus the stored position turned by it.
 pub(crate) fn absolute(center: Option<&HomeBlockCenter>, pose: Pose) -> Pose {
     let Some(center) = center else {
         return pose;
@@ -144,7 +145,7 @@ pub(crate) fn turn(euler: Vec3, v: Vec3) -> Vec3 {
     Vec3::new(v.x * cos_y + v.z * sin_y, v.y, v.z * cos_y - v.x * sin_y)
 }
 
-/// Official `getRecordTypeByGroupId`: the type of the piece whose config names `group`.
+/// The type of the piece whose config names `group`.
 pub fn record_type(tables: &HomeTables, group: GroupId) -> GroupRecordType {
     let piece = tables
         .furniture_groups
@@ -152,16 +153,18 @@ pub fn record_type(tables: &HomeTables, group: GroupId) -> GroupRecordType {
         .find(|(_, config)| config.scene_groups.values().any(|named| *named == group))
         .map(|(piece, _)| *piece);
     let row = piece.and_then(|piece| tables.furniture.get(piece));
+
     row.map_or(GroupRecordType::None, |row| {
         GroupRecordType::from_name(&row.group_record_type)
     })
 }
 
-/// Official `reloadGroups` for a live scene of the current module, from its arrangement.
+/// Reloads a live scene of the current module from its arrangement.
 pub fn reload(world: &mut World, scene_id: SceneId) {
     let Some(scene) = live_scene(world, scene_id) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.home();
     let arrangement = current_module(world).and_then(|module| module.scenes.get(&scene_id));
@@ -170,6 +173,7 @@ pub fn reload(world: &mut World, scene_id: SceneId) {
     let set = arrangement.map_or_else(BTreeMap::new, |arrangement| {
         home_groups(&tables.furniture_groups, centers, arrangement)
     });
+
     reload_home_groups(world, scene, set);
 }
 
@@ -226,6 +230,7 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         SceneArrangement {
             scene_id,
             blocks: BTreeMap::from([(1, block)]),
@@ -284,6 +289,7 @@ mod tests {
             pos: Vec3::new(-12.5, 0.0, -5.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         let centers = BTreeMap::from([(1, center)]);
 
         let groups = home_groups(&configs(), Some(&centers), &arrangement(EXTERIOR, 1));

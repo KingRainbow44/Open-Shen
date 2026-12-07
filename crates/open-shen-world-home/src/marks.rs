@@ -1,4 +1,4 @@
-//! Official `fillHomeMarkPointNotify`: what the realm map marks in every scene of a module.
+//! What the realm map marks in every scene of a module.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::home_mark_point_furniture_data::Extra;
@@ -43,7 +43,9 @@ const SPECIAL_TYPES: [&str; 20] = [
     "LavaFishpond",
 ];
 
-/// One `HomeMarkPointSceneData` per scene of `module`; `safe_point` answers only exteriors.
+/// One `HomeMarkPointSceneData` per scene of `module`.
+///
+/// `safe_point` answers only exteriors.
 pub fn mark_points(
     tables: &HomeTables,
     suite_furniture: ItemId,
@@ -66,14 +68,18 @@ pub fn mark_points(
     }
 }
 
-/// The current module's notify to `to`; nothing outside a home or before a first module.
+/// The current module's notify to `to`.
+///
+/// Nothing outside a home or before a first module.
 pub fn send_mark_points(world: &mut World, to: Recipient) {
     if let Some(notify) = current_mark_points(world) {
         send(world, to, notify);
     }
 }
 
-/// The current module's notify; none outside a home or before a first module.
+/// The current module's notify.
+///
+/// None outside a home or before a first module.
 pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify> {
     let module = current_module(world)?;
     let data = world.resource::<GameData>().0.clone();
@@ -85,6 +91,7 @@ pub fn current_mark_points(world: &World) -> Option<HomeMarkPointNotify> {
         let row = data.scene().scenes.get(scene_id)?;
         let exterior = row.scene_type == SceneType::HomeWorld;
         let layout = layouts.as_ref()?.get(&scene_id)?;
+
         exterior.then_some(layout.born_pos)
     };
 
@@ -102,7 +109,7 @@ struct Marker<'a> {
 }
 
 impl Marker<'_> {
-    /// Official order: companions, fields, suites, open teleports by guid, house, Paimon pieces.
+    /// Order: companions, fields, suites, open teleports by guid, house, Paimon pieces.
     fn scene(&self, scene: &SceneArrangement) -> Vec<HomeMarkPointFurnitureData> {
         let centers = self.tables.block_centers.get(&scene.scene_id);
         let blocks = || {
@@ -143,11 +150,13 @@ impl Marker<'_> {
                 costume_id: npc.costume_id,
                 ..HomeMarkPointNPCData::default()
             };
+
             HomeMarkPointFurnitureData {
                 extra: Some(Extra::NpcData(data)),
                 ..self.mark(0, furniture_id, npc.pose.pos)
             }
         });
+
         let fields = block
             .fields
             .iter()
@@ -303,6 +312,7 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         let locked = BlockArrangement {
             block_id: 2,
             deployed: vec![piece(TELEPORT, 40), piece(PAIMON, 41)],
@@ -312,6 +322,7 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         let scene = SceneArrangement {
             scene_id: EXTERIOR,
             blocks: BTreeMap::from([(1, open), (2, locked)]),
@@ -343,11 +354,13 @@ mod tests {
             costume_id: 7,
             ..HomeMarkPointNPCData::default()
         };
+
         assert_eq!(list[0].extra, Some(Extra::NpcData(npc)));
         let suite = HomeMarkPointSuiteData {
             suite_id: 1001,
             ..HomeMarkPointSuiteData::default()
         };
+
         assert_eq!(list[2].extra, Some(Extra::SuiteData(suite)));
         assert!(near(list[2].pos.as_ref(), Vec3::new(5.0, 0.0, 5.0)));
         assert_eq!(list[1].extra, None);
@@ -371,11 +384,13 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         let scene = SceneArrangement {
             scene_id: ROOM,
             blocks: BTreeMap::from([(1, block)]),
             ..SceneArrangement::default()
         };
+
         let mut tables = tables();
         let centre = HomeBlockCenter { pos: Vec3::new(100.0, 0.0, 0.0), rot: quarter };
         tables.block_centers = HashMap::from([(ROOM, BTreeMap::from([(1, centre)]))]);
@@ -395,6 +410,7 @@ mod tests {
             djinn_pos: Vec3::new(djinn, 0.0, 0.0),
             ..SceneArrangement::default()
         };
+
         let born = Vec3::new(798.0, 319.0, 108.0);
         let safe_point = |scene_id| (scene_id == EXTERIOR).then_some(born);
         let module = module(vec![scene(ROOM, 2.0), scene(EXTERIOR, 1.0)]);
@@ -404,6 +420,7 @@ mod tests {
         let [exterior, room] = notify.mark_point_data_list.as_slice() else {
             panic!("two scenes expected: {notify:?}");
         };
+
         assert_eq!((exterior.scene_id, exterior.module_id), (EXTERIOR.0, 3));
         assert_eq!((room.scene_id, room.module_id), (ROOM.0, 3));
         assert!(near(exterior.safe_point_pos.as_ref(), born));

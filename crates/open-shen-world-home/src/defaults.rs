@@ -13,7 +13,7 @@ pub struct DefaultGrant {
     pub blocks: BTreeSet<u32>,
 }
 
-/// Official `addHomeBlockDefaultFurniture`; `granted` is `None` for a scene never entered.
+/// `granted` is `None` for a scene never entered.
 pub fn default_grant(scene: &SceneArrangement, granted: Option<&BTreeSet<u32>>) -> DefaultGrant {
     let mut grant = DefaultGrant::default();
     for (&id, block) in &scene.blocks {
@@ -23,6 +23,7 @@ pub fn default_grant(scene: &SceneArrangement, granted: Option<&BTreeSet<u32>>) 
         grant.blocks.insert(id);
         grant.add(block.persistent.iter().chain(&block.deployed));
     }
+
     if granted.is_none() {
         grant.add(scene.doors.iter().chain(&scene.stairs));
     }
@@ -50,12 +51,14 @@ mod tests {
             block.block_id = block_id;
             block.unlocked = block_id == 1;
         }
+
         let first = scene.blocks.get_mut(&1).unwrap();
         first.persistent = vec![piece(FLOOR, 1), piece(WALL, 2)];
         first.deployed = vec![piece(MAIN_HOUSE, 3), piece(TABLE, 4), piece(TABLE, 5)];
         scene.blocks.get_mut(&2).unwrap().deployed = vec![piece(TABLE, 6)];
         scene.doors = vec![piece(DOOR, 7), piece(DOOR, 8)];
         scene.stairs = vec![piece(STAIR, 9)];
+
         scene
     }
 

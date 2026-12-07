@@ -1,4 +1,4 @@
-//! Companion summon events running in the realm: official `Home::event_data_.summon_event_map`.
+//! Companion summon events running in the realm.
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -12,14 +12,12 @@ use crate::module::{ModuleState, current_module};
 use crate::root::home_root;
 use crate::visitors::{HomeRole, role};
 
-/// Official `RandomUtils::rand(1, 100)`.
 const RANDOM_POSITIONS: RangeInclusive<u32> = 1..=100;
 
-/// Official `summon_event_map` by event id; on the root, never saved, as official.
+/// Summon events by event id; on the root, never saved.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSummons(pub BTreeMap<u32, SummonEvent>);
 
-/// Official `HomeEventInfo`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SummonEvent {
     pub event_id: u32,
@@ -33,7 +31,6 @@ pub struct SummonEvent {
 }
 
 impl SummonEvent {
-    /// Official `HomeEventInfo::toClient`.
     fn to_client(self) -> HomeAvatarSummonEventInfo {
         HomeAvatarSummonEventInfo {
             event_id: self.event_id,
@@ -48,26 +45,28 @@ impl SummonEvent {
 }
 
 impl HomeSummons {
-    /// Official `updateSummonEventInfo`: one running event per companion and per suite guid.
+    /// One running event per companion and per suite guid.
     pub fn start(&mut self, event: SummonEvent) {
         self.0
             .retain(|_, running| running.avatar != event.avatar && running.guid != event.guid);
         self.0.insert(event.event_id, event);
     }
 
-    /// Official `summonEventFinish`: an id not running changes nothing.
+    /// An id not running changes nothing.
     pub fn finish(&mut self, event_id: u32) {
         self.0.remove(&event_id);
     }
 
-    /// The events not over at `now_secs`; the rest go, as official's notify drops them.
+    /// The events not over at `now_secs`.
+    ///
+    /// The rest go.
     pub fn running(&mut self, now_secs: u32) -> Vec<SummonEvent> {
         self.0.retain(|_, event| now_secs <= event.over_secs);
         self.0.values().copied().collect()
     }
 }
 
-/// Official `isEventCanSummon` without its two conditions, server-only data 7.2 lacks.
+/// The summon row without its two conditions, server-only data 7.2 lacks.
 pub fn summon_row<'a>(
     tables: &'a HomeTables,
     module: &ModuleState,
@@ -77,11 +76,13 @@ pub fn summon_row<'a>(
     if !module.placed_avatars().contains(&avatar) {
         return Err(Retcode::FAIL);
     }
+
     if !has_suite(module, suite_id) {
         return Err(Retcode::FAIL);
     }
 
     let mut rows = tables.events.iter();
+
     rows.find(|row| {
         row.event_type == HomeEventType::Summon
             && row.avatar_id == avatar
@@ -90,17 +91,18 @@ pub fn summon_row<'a>(
     .ok_or(Retcode::FAIL)
 }
 
-/// Official `isFurnitureSuitShowInModule`: any scene of the module, `is_allow_summon` unread.
+/// Any scene of the module, `is_allow_summon` unread.
 fn has_suite(module: &ModuleState, suite_id: u32) -> bool {
     let blocks = module
         .scenes
         .values()
         .flat_map(|scene| scene.blocks.values());
     let mut suites = blocks.flat_map(|block| &block.suites);
+
     suites.any(|suite| suite.suite_id == suite_id)
 }
 
-/// Official `onHomeAvatarSummonEventReq`: the started event's id, the running list to the home.
+/// The started event's id, the running list to the home.
 pub fn summon(
     world: &mut World,
     uid: Uid,
@@ -112,6 +114,7 @@ pub fn summon(
     if role(world, uid) != HomeRole::Owner {
         return Err(Retcode::FAIL);
     }
+
     let module = current_module(world).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let row = *summon_row(data.home(), module, avatar, suite_id)?;
@@ -126,15 +129,17 @@ pub fn summon(
         random_position,
         guid,
     };
+
     if let Some(mut summons) = world.get_mut::<HomeSummons>(root) {
         summons.start(event);
     }
 
     notify_home(world);
+
     Ok(row.event_id)
 }
 
-/// Official `onHomeAvatarSummonFinishReq`: the running list goes to the home even for an unknown id.
+/// The running list goes to the home even for an unknown id.
 pub fn finish(world: &mut World, uid: Uid, event_id: u32) -> Result<(), Retcode> {
     let root = home_root(world).ok_or(Retcode::FAIL)?;
     if role(world, uid) != HomeRole::Owner {
@@ -144,11 +149,15 @@ pub fn finish(world: &mut World, uid: Uid, event_id: u32) -> Result<(), Retcode>
     if let Some(mut summons) = world.get_mut::<HomeSummons>(root) {
         summons.finish(event_id);
     }
+
     notify_home(world);
+
     Ok(())
 }
 
-/// Official `clearAllSummonEvent` after a save or a realm change; the empty list goes to the home.
+/// Clears every summon event after a save or a realm change.
+///
+/// The empty list goes to the home.
 pub fn clear_all(world: &mut World) {
     let summons = home_root(world).and_then(|root| world.get_mut::<HomeSummons>(root));
     if let Some(mut summons) = summons {
@@ -157,7 +166,7 @@ pub fn clear_all(world: &mut World) {
     notify_home(world);
 }
 
-/// Official `notifyHomeSummonEventInfo` after scene init: nothing when no event is kept.
+/// Sends the summon events after scene init: nothing when no event is kept.
 pub fn notify_after_init(world: &mut World, uid: Uid) {
     let root = home_root(world);
     let kept = root.and_then(|root| world.get::<HomeSummons>(root));
@@ -169,7 +178,6 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyHomeSummonEventToAllPlayer`.
 fn notify_home(world: &mut World) {
     let notify = running_notify(world);
     send(world, Recipient::World { except: None }, notify);
@@ -186,7 +194,9 @@ fn running_notify(world: &mut World) -> HomeAvatarSummonAllEventNotify {
     }
 }
 
-/// Official times are unix seconds; past 2106 they pin at the top.
+/// Times are unix seconds.
+///
+/// Past 2106 they pin at the top.
 fn now_secs(world: &World) -> u32 {
     let now = world.resource::<WallClock>().now();
     u32::try_from(now.as_secs()).unwrap_or(u32::MAX)
@@ -252,6 +262,7 @@ mod tests {
         place_suite(module, EXTERIOR, SUMMON_SUITE, GUID);
         spawn_player(&mut world, OWNER).unwrap();
         world.resource_mut::<Outbox>().take();
+
         world
     }
 
@@ -260,14 +271,17 @@ mod tests {
         let list = |entry: Outbound| {
             let notify = HomeAvatarSummonAllEventNotify::try_from(entry.packet).unwrap();
             let ids = notify.summon_event_list.iter().map(|info| info.event_id);
+
             (entry.to, ids.collect())
         };
+
         sent.into_iter().map(list).collect()
     }
 
     fn running_ids(world: &mut World) -> Vec<u32> {
         let root = home_root(world).unwrap();
         let summons = world.get::<HomeSummons>(root);
+
         summons.map_or_else(Vec::new, |summons| summons.0.keys().copied().collect())
     }
 

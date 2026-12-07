@@ -1,4 +1,4 @@
-//! Comfort per block, scene and module, as official `onDataChanged` and `getComfortValue`.
+//! Comfort per block, scene and module.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,14 +101,16 @@ pub fn module_comfort(
     }
 }
 
-/// Official `notifyHomeComfortInfo`: every module of the home, sent by the seam on entry.
+/// Every module of the home, sent by the seam on entry.
 pub fn info_notify(world: &World) -> HomeComfortInfoNotify {
     let Some(root) = home_root(world) else {
         return HomeComfortInfoNotify::default();
     };
+
     let Some(modules) = world.get::<HomeModules>(root) else {
         return HomeComfortInfoNotify::default();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let level = world.get::<HomeLevel>(root).map_or(1, |level| level.level);
 
@@ -160,6 +162,7 @@ mod tests {
         let mut room = sample();
         room.scene_id = ROOM;
         room.main_house = None;
+
         room
     }
 

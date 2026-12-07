@@ -11,7 +11,9 @@ fn real_pack() -> Option<ResourcePack> {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
+
     let config = ResourcesConfig { path: path.into() };
+
     Some(ResourcePack::load(&config, &[Area::Home, Area::Scene]).unwrap())
 }
 
@@ -20,6 +22,7 @@ fn the_home_tables_match_the_7_2_data() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let home = data.home();
 
     let module = home.modules.get(1).unwrap();
@@ -52,17 +55,20 @@ fn the_7_2_ponds_take_their_fish_and_hold_five() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let home = data.home();
 
     let takes = |pond: &str| {
         let row = home.raise_fish.iter().find(|row| row.pond_type == pond);
         row.map(|row| row.fish_types.clone())
     };
+
     assert_eq!(takes("Fishpond"), Some(vec!["Fish".to_owned()]));
     assert_eq!(takes("LavaFishpond"), Some(vec!["LavaFish".to_owned()]));
     if home.fishponds.is_empty() {
         return eprintln!("skipped: the pack predates format 2.11's fishponds");
     }
+
     assert_eq!(home.fishponds[&ItemId(373601)].max_fish_count, 5);
     assert_eq!(home.fishponds[&ItemId(373603)].max_fish_count, 5);
 }
@@ -72,6 +78,7 @@ fn every_default_arrangement_passes_validation() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let home = data.home();
 
     // The 7.2 data has no default save for module 8's scene 2008.
@@ -81,6 +88,7 @@ fn every_default_arrangement_passes_validation() {
         .filter_map(|row| ModuleState::new(home, row.id, home.max_level()).ok())
         .collect();
     assert_eq!(modules.len(), 7);
+
     for module in &modules {
         let exterior = &module.scenes[&module.exterior];
         let blocks = |scene: &SceneArrangement| scene.blocks.keys().copied().collect();
@@ -98,6 +106,7 @@ fn every_default_arrangement_passes_validation() {
             entered_scenes: entered,
             ..ArrangementFacts::default()
         };
+
         for scene in module.scenes.values() {
             let result = validate(home, data.scene(), module, scene, scene, &facts);
             let at = (module.module_id, scene.scene_id);
@@ -111,6 +120,7 @@ fn the_balloon_gallery_names_its_exterior_groups_and_record_type() {
     let Some(data) = real_pack() else {
         return;
     };
+
     let home = data.home();
 
     let config = &home.furniture_groups[&ItemId(376151)];

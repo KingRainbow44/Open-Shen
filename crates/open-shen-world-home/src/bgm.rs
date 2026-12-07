@@ -1,4 +1,4 @@
-//! The realm music: official `onHomeChangeBgmReq` and `checkHomeBgmUsable`.
+//! The realm music: changing it and checking it is usable.
 
 use std::collections::BTreeSet;
 
@@ -16,7 +16,7 @@ use crate::visitors::{HomeAction, require};
 
 const CHANGE_BGM_FURNITURE: &str = "ChangeBgmFurniture";
 
-/// Official `checkHomeBgmUsable`; `module` says whether `scene` is the exterior or the room.
+/// `module` says whether `scene` is the exterior or the room.
 pub fn check_bgm(
     tables: &HomeTables,
     unlocked: &BTreeSet<u32>,
@@ -32,6 +32,7 @@ pub fn check_bgm(
         let row = tables.furniture.get(id);
         row.is_some_and(|row| row.special_furniture_type == CHANGE_BGM_FURNITURE)
     };
+
     if !scene.arrange_counts().into_keys().any(is_music_box) {
         return Err(Retcode::HOME_BGM_FURNITURE_NOT_FOUND);
     }
@@ -53,7 +54,7 @@ pub fn check_bgm(
     Ok(())
 }
 
-/// Official `onHomeChangeBgmReq`: the owner's scene takes the music, told to its players.
+/// The owner's scene takes the music, told to its players.
 pub fn change_bgm(world: &mut World, uid: Uid, bgm_id: u32) -> Result<(), Retcode> {
     let root = home_root(world).ok_or(Retcode::HOME_PLAYER_NOT_IN_HOME_WORLD)?;
     require(world, uid, HomeAction::ChangeBgm)
@@ -112,6 +113,7 @@ mod tests {
         let mut scene = crate::testing::sample();
         let block = scene.blocks.get_mut(&1).unwrap();
         block.deployed.push(piece(MUSIC_BOX, 90));
+
         scene
     }
 
@@ -223,7 +225,9 @@ mod tests {
             scene_id: EXTERIOR,
             kind: SceneKind::HomeWorld,
         };
+
         world.entity_mut(player).insert(presence);
+
         (world, scene)
     }
 
@@ -244,6 +248,7 @@ mod tests {
         let [entry] = sent.as_slice() else {
             panic!("one notify expected: {sent:?}");
         };
+
         let to_scene = Recipient::Scene { scene, except: None };
         assert_eq!(entry.to, to_scene);
         let notify = HomeChangeBgmNotify::try_from(entry.packet.clone()).unwrap();

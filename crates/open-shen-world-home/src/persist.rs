@@ -144,6 +144,7 @@ fn save_basic(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..HomeBasicCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -156,17 +157,20 @@ fn load_basic(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         nickname: bin.owner_nickname,
         enter_option: bin.enter_option,
     };
+
     let clock = HomeClock { total_home_time_s: bin.total_home_time };
     let game = PausableClock::new(bin.home_time_ms, now);
     cx.world()
         .entity_mut(root)
         .insert((level, card, clock, game));
+
     Ok(())
 }
 
 fn save_scene(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let modules = cx.root().get::<HomeModules>().cloned().unwrap_or_default();
     modules_to_bin(&modules).encode(out);
+
     Ok(())
 }
 
@@ -178,6 +182,7 @@ fn load_scene(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     drop_unmatched_groups(data.home(), &mut modules);
 
     cx.world().entity_mut(root).insert(modules);
+
     Ok(())
 }
 
@@ -217,6 +222,7 @@ fn save_plant(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomePlantCompBin { fields, ..HomePlantCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -241,21 +247,27 @@ fn load_plant(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .collect();
             let key = (field.module_id, SceneId(field.scene_id), field.guid);
             let value = Field { furniture_id: ItemId(field.furniture_id), subs };
+
             (key, value)
         })
         .collect();
     cx.world().entity_mut(root).insert(HomeFields(fields));
+
     Ok(())
 }
 
-/// A save from before `gathers_left` lists none; the crop starts whole again.
+/// A save from before `gathers_left` lists none.
+///
+/// The crop starts whole again.
 fn refill(data: &ResourcePack, mut sub: SubField) -> SubField {
     let Some(seed) = sub.seed.filter(|_| sub.gathers_left.is_empty()) else {
         return sub;
     };
+
     if let Some(row) = data.home().plants.get(seed) {
         sub.gathers_left = sown_gathers(data, row, sub.home_gather_id);
     }
+
     sub
 }
 
@@ -295,6 +307,7 @@ fn save_shop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..HomeLimitedShopCompBin::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -326,7 +339,9 @@ fn load_shop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             })
             .collect(),
     };
+
     cx.world().entity_mut(root).insert(shop);
+
     Ok(())
 }
 
@@ -350,6 +365,7 @@ fn save_frames(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         )
         .collect();
     HomePictureFrameCompBin { frames, ..HomePictureFrameCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -367,6 +383,7 @@ fn load_frames(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert(HomePictureFrames(frames));
+
     Ok(())
 }
 
@@ -417,6 +434,7 @@ fn load_fish(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let module = fish.ponds.entry(pond.module_id).or_default();
         module.insert(pond.guid, loaded);
     }
+
     for point in bin.points {
         let key = (SceneId(point.scene_id), point.local_entity_id);
         let module = fish.points.entry(point.module_id).or_default();
@@ -447,10 +465,13 @@ fn save_custom(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomeCustomFurnitureCompBin { pieces, ..HomeCustomFurnitureCompBin::default() }.encode(out);
+
     Ok(())
 }
 
-/// Parts stay empty here; `restore_home` rechecks each tree against the pack.
+/// Parts stay empty here.
+///
+/// `restore_home` rechecks each tree against the pack.
 fn load_custom(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = HomeCustomFurnitureCompBin::decode(bytes)?;
@@ -515,6 +536,7 @@ fn modules_from_bin(bin: HomeSceneCompBin) -> HomeModules {
         current: (bin.cur_module_id != 0).then_some(bin.cur_module_id),
         ..HomeModules::default()
     };
+
     for module in bin.modules {
         let scenes = module
             .scenes
@@ -530,6 +552,7 @@ fn modules_from_bin(bin: HomeSceneCompBin) -> HomeModules {
         };
         modules.modules.insert(module.module_id, state);
     }
+
     modules
 }
 
@@ -800,6 +823,7 @@ fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         })
         .collect();
     HomeGroupRecordCompBin { records, ..HomeGroupRecordCompBin::default() }.encode(out);
+
     Ok(())
 }
 
@@ -815,6 +839,7 @@ fn load_records(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     cx.world()
         .entity_mut(root)
         .insert(HomeGroupRecords(records));
+
     Ok(())
 }
 
@@ -985,6 +1010,7 @@ mod tests {
             api: 1,
             build: |r| ENTRIES.into_iter().for_each(|entry| r.persist(entry)),
         });
+
         registrar.finish().unwrap()
     }
 
@@ -1027,6 +1053,7 @@ mod tests {
             home_gather_id: TREE_GATHER,
             ..HomePlantSubFieldBin::default()
         };
+
         let field = HomePlantFieldBin {
             module_id: 1,
             scene_id: EXTERIOR.0,
@@ -1035,12 +1062,14 @@ mod tests {
             subs: vec![sown, HomePlantSubFieldBin::default()],
             ..HomePlantFieldBin::default()
         };
+
         let mut data = Vec::new();
         HomePlantCompBin { fields: vec![field], ..HomePlantCompBin::default() }.encode(&mut data);
         let blob = StoredBlob { schema: PLANT.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(PLANT.tag.to_owned(), blob)]),
         };
+
         let mut world = world();
         let mut pack = crate::testing::pack();
         pack.set_gadget(crate::testing::crop_gadgets());
@@ -1074,27 +1103,32 @@ mod tests {
             }],
             ..BlockArrangement::default()
         };
+
         let scene = SceneArrangement {
             scene_id: EXTERIOR,
             blocks: BTreeMap::from([(1, block)]),
             ..SceneArrangement::default()
         };
+
         let module = ModuleState {
             module_id: 1,
             exterior: EXTERIOR,
             room_scene: ROOM,
             scenes: BTreeMap::from([(EXTERIOR, scene)]),
         };
+
         let stored = HomeModules {
             current: Some(1),
             modules: BTreeMap::from([(1, module)]),
         };
+
         let mut data = Vec::new();
         modules_to_bin(&stored).encode(&mut data);
         let blob = StoredBlob { schema: SCENE.schema, data: data.into() };
         let envelope = SaveEnvelope {
             components: BTreeMap::from([(SCENE.tag.to_owned(), blob)]),
         };
+
         let mut world = world();
         let root = home_root(&world).unwrap();
 
@@ -1149,10 +1183,12 @@ mod tests {
             home_gather_id: 7001,
             gathers_left: BTreeSet::from([2]),
         };
+
         let field = Field {
             furniture_id: ItemId(372501),
             subs: vec![sub, SubField::default()],
         };
+
         entity.insert(HomeFields(BTreeMap::from([((1, EXTERIOR, 7), field)])));
         let shop = HomeLimitedShop {
             last_refresh: UnixMillis(9_000),
@@ -1160,6 +1196,7 @@ mod tests {
             pool_record: BTreeMap::from([(1, BTreeSet::from([101, 102]))]),
             djinn: BTreeMap::from([(1, DjinnSpot { scene_id: EXTERIOR, block: 2, index: 0 })]),
         };
+
         entity.insert(shop);
         entity.insert(HomePictureFrames(BTreeMap::from([((1, EXTERIOR, 10), 3)])));
         let pot = CustomFurniture {
@@ -1172,12 +1209,14 @@ mod tests {
             }],
             ..CustomFurniture::default()
         };
+
         entity.insert(HomeCustomFurniture(BTreeMap::from([((1, 20), pot)])));
         let pond = Pond {
             scene_id: EXTERIOR,
             furniture_id: ItemId(373601),
             fish: vec![ItemId(379001), ItemId(379001)],
         };
+
         let player = HomeGroupPlayerInfo {
             uid: 2,
             nickname: "Guest".to_owned(),
@@ -1193,22 +1232,26 @@ mod tests {
             psn_id: "psn".to_owned(),
             ..HomeGroupPlayerInfo::default()
         };
+
         let play = StakePlay { timestamp_s: 1_700_000_000, players: vec![player] };
         let racing = RacingRecord {
             player: play.players[0].clone(),
             timestamp_s: 1_700_000_001,
             use_time_s: 40,
         };
+
         let balloon = BalloonRecord {
             player: play.players[0].clone(),
             score: 80,
             timestamp_s: 1_700_000_002,
             hit_count: 2,
         };
+
         let seek = SeekRound {
             timestamp_s: 1_700_000_003,
             scores: vec![SeekScore { player: play.players[0].clone(), score: 3 }],
         };
+
         entity.insert(HomeGroupRecords(BTreeMap::from([
             (GroupId(420010001), GroupRecord::Racing(vec![racing])),
             (GroupId(420020001), GroupRecord::Balloon(vec![balloon])),
@@ -1222,6 +1265,7 @@ mod tests {
                 BTreeMap::from([((SceneId(2005), 2), vec![ItemId(379001)])]),
             )]),
         });
+
         mark_dirty(&mut world, root);
         let saved = snapshot(&mut world, registry.persist(), root)
             .unwrap()

@@ -9,14 +9,20 @@ use open_shen_resources::{HomeLevelRow, Table};
 use open_shen_types::Uid;
 use tracing::{debug, warn};
 
-use crate::comfort::module_comfort;
-use crate::edit::{EditMode, EditState};
-use crate::events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort};
-use crate::frames::{HomeCustomFurniture, HomePictureFrames};
-use crate::module::{HomeModules, current_module};
-use crate::plant::HomeFields;
-use crate::scenes::respawn_live;
-use crate::shop::HomeLimitedShop;
+use crate::{
+    comfort::module_comfort,
+    crops::HomeCrops,
+    edit::{EditMode, EditState},
+    events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort},
+    fish::HomeFish,
+    frames::{HomeCustomFurniture, HomePictureFrames},
+    module::{HomeModules, current_module},
+    plant::HomeFields,
+    records::HomeGroupRecords,
+    scenes::respawn_live,
+    shop::HomeLimitedShop,
+    summon::HomeSummons,
+};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeRoot {
@@ -33,7 +39,7 @@ pub struct HomeOwnerCard {
     pub enter_option: u32,
 }
 
-/// The trust rank, as the official `HomeBasicComp` level and exp.
+/// The trust rank: level and exp.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HomeLevel {
     pub level: u32,
@@ -46,7 +52,7 @@ impl Default for HomeLevel {
     }
 }
 
-/// 075's unlocked modules, suites and bgms, cached for checks.
+/// Feature-home's unlocked modules, suites and bgms, cached for checks.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeUnlocks {
     pub modules: BTreeSet<u32>,
@@ -60,7 +66,7 @@ pub struct HomeClock {
     pub total_home_time_s: u32,
 }
 
-/// The two official `HomeBasicComp::addExp` callers.
+/// The two callers that add trust exp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeExpReason {
     FurnitureMake,
@@ -92,15 +98,12 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
             HomeModules::default(),
             HomeLimitedShop::default(),
             HomeFields::default(),
-            crate::fish::HomeFish::default(),
+            HomeFish::default(),
             HomePictureFrames::default(),
             HomeCustomFurniture::default(),
             EditState::default(),
-            crate::crops::HomeCrops::default(),
-            (
-                crate::summon::HomeSummons::default(),
-                crate::records::HomeGroupRecords::default(),
-            ),
+            HomeCrops::default(),
+            (HomeSummons::default(), HomeGroupRecords::default()),
         ))
         .id();
     world.insert_resource(HomeRootEntity(root));
@@ -108,7 +111,9 @@ pub fn spawn_root(world: &mut World, owner: Uid) -> Entity {
     root
 }
 
-/// Official `addExp`: levels up through each row's `exp`; exp past the last level is dropped.
+/// Levels up through each row's `exp`.
+///
+/// Exp past the last level is dropped.
 pub fn level_up(
     levels: &Table<HomeLevelRow>,
     max_level: u32,
@@ -120,24 +125,29 @@ pub fn level_up(
         let Some(row) = levels.get(next.level) else {
             break;
         };
+
         if next.exp < u64::from(row.exp) {
             return next;
         }
+
         next.exp -= u64::from(row.exp);
         next.level += 1;
     }
+
     if next.level >= max_level {
         next.exp = 0;
     }
+
     next
 }
 
-/// A home that is not loaded drops the exp with a warning, as official `findMyHome` failing.
+/// A home that is not loaded drops the exp with a warning.
 pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Option<LevelChange> {
     let Some(root) = home_root(world) else {
         warn!("home exp {exp} ({reason:?}) dropped: no home loaded");
         return None;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.home();
     let before = world.get::<HomeLevel>(root).copied().unwrap_or_default();
@@ -150,7 +160,7 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
     Some(change)
 }
 
-/// Official `HomeBasicComp::setLevelByGm`: a level with a row, the exp kept.
+/// A level with a row, the exp kept.
 pub fn set_level_by_gm(world: &mut World, level: u32) -> Option<LevelChange> {
     let root = home_root(world)?;
     let data = world.resource::<GameData>().0.clone();
@@ -159,6 +169,7 @@ pub fn set_level_by_gm(world: &mut World, level: u32) -> Option<LevelChange> {
     let change = LevelChange { before, after: HomeLevel { level, ..before } };
 
     apply_level(world, root, change);
+
     Some(change)
 }
 
@@ -168,6 +179,7 @@ fn apply_level(world: &mut World, root: Entity, change: LevelChange) {
     if after.level != before.level {
         on_level_change(world, root, change);
     }
+
     notify_basic_info(world, Recipient::World { except: None });
     let owner = owner_of_root(world);
     emit(
@@ -176,7 +188,9 @@ fn apply_level(world: &mut World, root: Entity, change: LevelChange) {
     );
 }
 
-/// The home's `HomeBasicInfo`; `None` outside a home world.
+/// The home's `HomeBasicInfo`.
+///
+/// `None` outside a home world.
 pub fn basic_info(world: &World) -> Option<HomeBasicInfo> {
     let root = home_root(world)?;
     let level = world.get::<HomeLevel>(root).copied().unwrap_or_default();
@@ -200,7 +214,6 @@ pub fn basic_info(world: &World) -> Option<HomeBasicInfo> {
     })
 }
 
-/// Official `Home::notifyHomeBasicInfo`.
 pub fn notify_basic_info(world: &mut World, to: Recipient) {
     let Some(info) = basic_info(world) else {
         return;
@@ -212,7 +225,7 @@ pub fn notify_basic_info(world: &mut World, to: Recipient) {
     send(world, to, notify);
 }
 
-/// Official `onHomeLevelChange`: blocks unlock, comfort is recounted and the spirit changes.
+/// Blocks unlock, comfort is recounted and the spirit changes.
 fn on_level_change(world: &mut World, root: Entity, change: LevelChange) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.home();
@@ -229,6 +242,7 @@ fn on_level_change(world: &mut World, root: Entity, change: LevelChange) {
         let before = module_comfort(tables, module, change.before.level).total;
         module.unlock_blocks(outdoor);
         let after = module_comfort(tables, module, change.after.level).total;
+
         if after != before {
             moved.push(ModuleComfort { module_id: module.module_id, comfort: after });
         }
@@ -238,10 +252,13 @@ fn on_level_change(world: &mut World, root: Entity, change: LevelChange) {
         let owner = owner_of_root(world);
         emit(world, HomeComfortChanged { owner, modules: moved });
     }
+
     respawn_live(world);
 }
 
-/// Loads the home aggregate into this world's root; an empty envelope is a first visit.
+/// Loads the home aggregate into this world's root.
+///
+/// An empty envelope is a first visit.
 pub fn restore_home(
     world: &mut World,
     registry: &PersistRegistry,
@@ -257,6 +274,7 @@ pub fn restore_home(
             owner_of_root(world)
         );
     }
+
     Ok(root)
 }
 

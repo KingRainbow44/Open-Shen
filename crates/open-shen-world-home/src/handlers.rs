@@ -55,12 +55,12 @@ pub(crate) fn on_enter_edit_mode_finish(
     }
 }
 
-/// Official `onHomeGetBasicInfoReq`: no reply, and no notify outside a home world.
+/// No reply, and no notify outside a home world.
 pub(crate) fn on_get_basic_info(world: &mut World, ctx: &HandlerCtx, _: HomeGetBasicInfoReq) {
     crate::root::notify_basic_info(world, Recipient::Player(ctx.uid));
 }
 
-/// Official `onHomeGetArrangementInfoReq`: the asked scenes of the current module, comfort fresh.
+/// The asked scenes of the current module, comfort fresh.
 pub(crate) fn on_get_arrangement(
     world: &mut World,
     _: &HandlerCtx,
@@ -73,6 +73,7 @@ pub(crate) fn on_get_arrangement(
             ..HomeGetArrangementInfoRsp::default()
         };
     };
+
     let list = req
         .scene_id_list
         .iter()
@@ -86,7 +87,9 @@ pub(crate) fn on_get_arrangement(
     }
 }
 
-/// Official answers the retcode alone; the 7.2 editor stays on "Saving" until it comes.
+/// Answers the retcode alone.
+///
+/// The 7.2 editor stays on "Saving" until it comes.
 pub(crate) fn on_save_no_change(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -128,13 +131,15 @@ pub(crate) fn on_transfer(
     }
 }
 
-/// Official `onServerHomeGetOnlineStatusReq` on the asker's home; the map's guest list reads it.
+/// Answers the asker's home.
+///
+/// The map's guest list reads it.
 pub(crate) fn on_get_online_status(
     world: &mut World,
     ctx: &HandlerCtx,
     _: HomeGetOnlineStatusReq,
 ) -> HomeGetOnlineStatusRsp {
-    // Official asks the asker's own home wherever they stand; this world answers its owner only.
+    // The asker's own home is asked wherever they stand; this world answers its owner only.
     let own_home = home_root(world).is_some() && role(world, ctx.uid) == HomeRole::Owner;
     let player_info_list = if own_home {
         visitors(world)
@@ -166,20 +171,25 @@ pub(crate) fn on_kick(
     }
 }
 
-/// Handlers run in every world task; a co-op host is `WorldOwner` too.
+/// Handlers run in every world task.
+///
+/// A co-op host is `WorldOwner` too.
 fn kick(world: &mut World, uid: Uid, req: &HomeKickPlayerReq) -> Result<(), Retcode> {
     if home_root(world).is_none() {
         return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
     }
+
     require(world, uid, HomeAction::Kick).map_err(|error| error.retcode())?;
     let targets = if req.is_kick_all {
         visitors(world)
     } else {
         vec![Uid(req.target_uid)]
     };
+
     for target in targets {
         crate::visitors::kick(world, target).map_err(|error| error.retcode())?;
     }
+
     Ok(())
 }
 
@@ -192,13 +202,14 @@ pub(crate) fn on_plant_weed(
     if result.is_ok() {
         notify_field(world, req.field_guid);
     }
+
     HomePlantWeedRsp {
         retcode: retcode(result),
         ..HomePlantWeedRsp::default()
     }
 }
 
-/// Official `onHomeGetGroupRecordReq`: the group's record, if kept, and its type.
+/// The group's record, if kept, and its type.
 pub(crate) fn on_get_group_record(
     world: &mut World,
     _: &HandlerCtx,
@@ -224,7 +235,6 @@ pub(crate) fn on_get_group_record(
     }
 }
 
-/// Official `onHomeClearGroupRecordReq`: the owner's only.
 pub(crate) fn on_clear_group_record(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -252,6 +262,7 @@ pub(crate) fn on_summon_event(
 ) -> HomeAvatarSummonEventRsp {
     let avatar = AvatarId(req.avatar_id);
     let result = crate::summon::summon(world, ctx.uid, avatar, req.suit_id, req.guid);
+
     HomeAvatarSummonEventRsp {
         event_id: result.unwrap_or_default(),
         retcode: retcode(result),
@@ -272,13 +283,14 @@ pub(crate) fn on_summon_finish(
     }
 }
 
-/// This crate's part of official `notifyHomeDataAftereSceneInitFinish`, for the seam's handler.
+/// This crate's part of the data sent after the scene init, for the seam's handler.
 pub fn notify_after_init(world: &mut World, uid: Uid) {
     crate::summon::notify_after_init(world, uid);
     let plants = HomePlantInfoNotify {
         field_list: crate::plant::field_list(world),
         ..HomePlantInfoNotify::default()
     };
+
     let fish = crate::fish::info_notify(world);
     let point_fish = crate::fish::point_info_notify(world);
     let custom = crate::frames::custom_info(world);
@@ -286,6 +298,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
         picture_frame_info_list: crate::frames::frame_list(world),
         ..HomePictureFrameInfoNotify::default()
     };
+
     send(world, Recipient::Player(uid), plants);
     send(world, Recipient::Player(uid), fish);
     send(world, Recipient::Player(uid), point_fish);
@@ -294,7 +307,7 @@ pub fn notify_after_init(world: &mut World, uid: Uid) {
     send(world, Recipient::Player(uid), frames);
 }
 
-/// Official `notifyFieldData`: the changed field to everyone in the home.
+/// The changed field to everyone in the home.
 pub fn notify_field(world: &mut World, field_guid: u32) {
     let field = crate::plant::field_list(world)
         .into_iter()
@@ -317,6 +330,7 @@ mod tests {
         HomeGroupPlayerInfo, HomeMarkPointNotify, HomeScenePointFishFarmingInfoNotify,
         OnlinePlayerInfo,
     };
+    use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::records::{GroupRecord, StakePlay};
@@ -348,7 +362,7 @@ mod tests {
         HandlerCtx {
             uid,
             player: world.resource::<PlayerIndex>().get(uid).unwrap(),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         }
     }
@@ -361,6 +375,7 @@ mod tests {
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         spawn_player(&mut world, OWNER).unwrap();
+
         world
     }
 
@@ -417,10 +432,12 @@ mod tests {
             timestamp_s: 1_700_000_000,
             players: vec![HomeGroupPlayerInfo { uid: OWNER.0, ..HomeGroupPlayerInfo::default() }],
         };
+
         let records = [(STAKE_GROUP, GroupRecord::Stake([play].into()))];
         world
             .entity_mut(root)
             .insert(HomeGroupRecords(records.into()));
+
         world
     }
 
@@ -442,6 +459,7 @@ mod tests {
         let Some(Detail::StakePlayInfo(stake)) = record.detail else {
             panic!("a stake record");
         };
+
         let play = &stake.record_list[0];
         assert_eq!(
             (play.timestamp, play.engaged_player_info_list[0].uid),
@@ -458,6 +476,7 @@ mod tests {
             group_id: STAKE_GROUP.0,
             ..HomeClearGroupRecordReq::default()
         };
+
         let (guest, owner) = (ctx(&world, GUEST), ctx(&world, OWNER));
 
         let guest = on_clear_group_record(&mut world, &guest, req.clone());
