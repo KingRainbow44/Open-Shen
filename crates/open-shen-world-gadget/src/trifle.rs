@@ -718,6 +718,7 @@ mod tests {
         else {
             panic!("no trifle content: {:?}", gadgets[0].content);
         };
+
         assert_eq!(ore.item_id, ORE.0);
         let Some(item::Detail::Material(material)) = &ore.detail else {
             panic!("not a material: {ore:?}");
@@ -730,6 +731,7 @@ mod tests {
         else {
             panic!("no trifle content");
         };
+
         let Some(item::Detail::Equip(equip)) = &sword.detail else {
             panic!("not equipment: {sword:?}");
         };

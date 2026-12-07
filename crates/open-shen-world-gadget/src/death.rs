@@ -1,4 +1,4 @@
-//! The gadget death pipeline; the seam rolls the drop it names.
+//! The gadget death pipeline, whose drop the seam rolls.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;

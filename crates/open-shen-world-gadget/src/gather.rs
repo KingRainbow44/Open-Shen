@@ -198,7 +198,6 @@ pub(crate) fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[It
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
     };
-
     let hint = DropHintNotify {
         position: Some(to_vector(transform.pos)),
         item_id_list: items.iter().map(|line| line.item.0).collect(),

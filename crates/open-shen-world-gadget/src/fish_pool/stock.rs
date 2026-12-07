@@ -50,6 +50,7 @@ pub(super) fn plan_refresh(
         plan: RefreshPlan::default(),
         cur: 0,
     };
+
     let (kept, staying) = refill.keep_live(live);
 
     refill.top_up_guaranteed(row, stocks, &valid, &kept, save, below);
@@ -67,7 +68,6 @@ fn valid_stocks(row: &FishPoolRow, stocks: &Table<FishStockRow>, hour: u32) -> B
         .chain(row.stock_guarantee.keys())
         .copied()
         .collect();
-
     stock_ids
         .into_iter()
         .filter(|id| {
@@ -89,7 +89,6 @@ fn owed_fish(
         .filter_map(|id| stocks.get(*id))
         .flat_map(|stock| stock.fish_weight.keys().copied())
         .collect();
-
     save.cached
         .iter()
         .filter(|(fish_id, _)| valid_fish.contains(fish_id))

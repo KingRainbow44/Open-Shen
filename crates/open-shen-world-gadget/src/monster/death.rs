@@ -1,4 +1,4 @@
-//! The monster death pipeline; the seam rolls the drops it names.
+//! The monster death pipeline, whose drops the seam rolls.
 
 use std::collections::BTreeSet;
 
