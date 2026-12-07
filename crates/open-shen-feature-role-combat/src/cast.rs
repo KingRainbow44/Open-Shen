@@ -12,9 +12,7 @@ pub enum CastSource {
     Trial(TrialAvatarId),
 }
 
-/// Checks a 5537 pick list against the season's guests and the roster.
-///
-/// Rentals do not exist yet.
+/// Checks a 5537 pick list against the season's guests and the roster, with no rentals.
 pub(crate) fn validate_cast(
     picks: &[RoleCombatAvatarPick],
     config: &RoleCombatAvatarConfigRow,

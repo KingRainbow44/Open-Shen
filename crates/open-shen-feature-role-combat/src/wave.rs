@@ -66,9 +66,7 @@ impl ActWaves {
         NextWave::AllCleared
     }
 
-    /// True when it was the current wave's last monster.
-    ///
-    /// Any other monster changes nothing.
+    /// True when it was the current wave's last monster, any other monster changes nothing.
     pub fn gone(&mut self, group: GroupId, config: ConfigId) -> bool {
         self.alive.remove(&(group, config)).is_some() && self.alive.is_empty()
     }

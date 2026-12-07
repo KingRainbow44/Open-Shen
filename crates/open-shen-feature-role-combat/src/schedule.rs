@@ -1,9 +1,7 @@
 use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{TimeZone, UnixMillis};
 
-/// The row whose window holds `now`, end exclusive as the tower's.
-///
-/// The 2099 rows never match.
+/// The row whose window holds `now`, end exclusive as the tower's, the 2099 rows never matching.
 pub(crate) fn current_schedule<'a>(
     rows: impl IntoIterator<Item = &'a RoleCombatScheduleRow>,
     zone: TimeZone,

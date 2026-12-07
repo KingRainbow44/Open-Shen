@@ -59,9 +59,7 @@ pub(crate) const BENNETT: AvatarId = AvatarId(10_000_032);
 const BLADE: ItemId = ItemId(11901);
 const DEPOT: SkillDepotId = SkillDepotId(8901);
 
-/// The Theater's own messages among `sent`, in send order.
-///
-/// Props and the rest dropped.
+/// The Theater's own messages among `sent`, in send order, props and the rest dropped.
 pub(crate) fn theater_kinds(sent: &[Packet]) -> Vec<MessageKind> {
     let theater = [
         RoleCombatCoinChangeNotify::KIND,

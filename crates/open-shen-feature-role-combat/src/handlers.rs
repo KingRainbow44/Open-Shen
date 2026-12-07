@@ -46,9 +46,7 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     notify_detail(world, player);
 }
 
-/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender.
-///
-/// Gated as 28867.
+/// 163 at login, a cast pick, each won act, the lounge's clear and a surrender, gated as 28867.
 pub(crate) fn notify_detail(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -90,9 +88,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// 26752: 28867 opens the enter page for a run in state `NONE`.
-///
-/// The request's bool is unread.
+/// 26752: 28867 opens the enter page for a run in state `NONE`, ignoring the request's bool.
 pub(crate) fn on_open_page(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -290,9 +286,7 @@ pub(crate) fn on_quit_stage(
     }
 }
 
-/// The console's `rolecombat reset`: drops the run and sends 312.
-///
-/// False without one.
+/// The console's `rolecombat reset`: drops the run and sends 312, false when there is no run.
 pub fn reset_run(world: &mut World, player: Entity) -> bool {
     if run(world, player).is_none() {
         return false;
