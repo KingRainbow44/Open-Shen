@@ -138,6 +138,7 @@ impl FightStatistic {
         // Stable, so equal counts keep the map's avatar id order.
         pairs.sort_by_key(|pair| std::cmp::Reverse(pair.value));
         pairs.truncate(MOST_REVEALED);
+
         pairs
     }
 
@@ -187,6 +188,7 @@ fn largest_count(counts: &BTreeMap<AvatarId, u32>) -> Option<FightPair> {
             largest = Some(FightPair { avatar, value });
         }
     }
+
     largest
 }
 
@@ -213,6 +215,7 @@ pub fn full_star_floor_index(
             full = index;
         }
     }
+
     full
 }
 
@@ -246,12 +249,14 @@ pub fn refresh_schedule(
     if let Some(started) = current {
         records.summaries.entry(started).or_default();
     }
+
     trim_summaries(&mut records.summaries, current, entrance.len() as u32);
 
     let Some(started) = current else {
         let ended = old.expect("an unchanged schedule returned above");
         return ScheduleChange::Ended(ended);
     };
+
     if let Some(first) = entrance.first() {
         records.floors.entry(*first).or_default();
     }
@@ -272,6 +277,7 @@ fn trim_summaries(
     summaries.retain(|id, _| {
         let drop = excess > 0 && Some(*id) != running;
         excess -= usize::from(drop);
+
         !drop
     });
 }
@@ -300,6 +306,7 @@ pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
             ..TowerProgress::default()
         };
     }
+
     stale
 }
 
@@ -310,6 +317,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if !basic::is_open(world, player, OPEN_STATE) {
         return ScheduleChange::Unchanged;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -328,11 +336,13 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if records.schedule != current {
         save_full_star_floor(tables, &mut records, &entrance);
     }
+
     let change = refresh_schedule(&mut records, &mut run, current, &entrance);
     let reset = reset_stale_run(&mut run);
     if change != ScheduleChange::Unchanged || reset {
         world.entity_mut(player).insert((records, run));
     }
+
     arm_timer(world, player, schedule::next_change(tables, rules, now));
 
     change
@@ -347,9 +357,11 @@ fn save_full_star_floor(
     let Some(ended) = records.schedule else {
         return;
     };
+
     let Some(row) = tables.schedules.get(ended.0) else {
         return;
     };
+
     let floors = row.schedules.iter().flat_map(|detail| &detail.floor_list);
     let lineup: Vec<_> = entrance
         .iter()
@@ -401,6 +413,7 @@ pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
     if change != ScheduleChange::Unchanged {
         handlers::notify_brief(world, player);
     }
+
     if run_before.is_some() && run_after.is_none() {
         handlers::notify_cur_level(world, player);
     }
@@ -411,6 +424,7 @@ fn arm_timer(world: &mut World, player: Entity, next: Option<UnixMillis>) {
         cancel(world, old);
         world.entity_mut(player).remove::<ScheduleTimer>();
     }
+
     let Some(next) = next else {
         return;
     };
@@ -424,6 +438,7 @@ fn arm_timer(world: &mut World, player: Entity, next: Option<UnixMillis>) {
         callback: timer_fired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ScheduleTimer(id));
@@ -636,6 +651,7 @@ mod tests {
             last_team_select: NOW,
             ..chosen()
         };
+
         let mut in_level = TowerProgress { state: RunState::InLevel, ..pending.clone() };
         let mut out = pending;
         let mut not_pending = chosen();
@@ -659,6 +675,7 @@ mod tests {
         for id in 1..=25 {
             records.summaries.insert(TowerScheduleId(id), cleared());
         }
+
         records.schedule = Some(TowerScheduleId(25));
 
         let next = Some(TowerScheduleId(26));
@@ -680,6 +697,7 @@ mod tests {
         for id in 200..225 {
             records.summaries.insert(TowerScheduleId(id), cleared());
         }
+
         records.schedule = Some(TowerScheduleId(224));
 
         let pinned = Some(TowerScheduleId(112));
@@ -708,6 +726,7 @@ mod tests {
                 &entrance(),
             );
         }
+
         refresh_schedule(
             &mut records,
             &mut TowerProgress::default(),
@@ -808,6 +827,7 @@ mod tests {
             let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
             records.schedule
         };
+
         assert_eq!(schedule(&harness), Some(TowerScheduleId(SCHEDULE)));
 
         harness.advance_to(at("2026-12-16 03:59:59"));
@@ -1029,6 +1049,7 @@ mod tests {
             damage_taken: counts(&[(BENNETT, 300)]),
             ..FightStatistic::default()
         };
+
         let level = |hit| FightStatistic {
             kills: counts(&[(KEQING, 2), (BENNETT, 1)]),
             highest_hit: pair(BENNETT, hit),

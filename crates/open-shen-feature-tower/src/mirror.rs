@@ -25,6 +25,7 @@ impl AvatarState {
     pub fn read(cur_hp: f32, max_hp: f32, alive: bool, energy: Option<(f32, f32)>) -> Self {
         let hp = if alive { ratio(cur_hp, max_hp) } else { 0.0 };
         let energy = energy.map_or(1.0, |(cur, max)| ratio(cur, max));
+
         Self { hp, energy }
     }
 

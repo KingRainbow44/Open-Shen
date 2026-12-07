@@ -187,6 +187,7 @@ pub fn enter_level(
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let mut run = world
         .get::<TowerProgress>(player)
         .cloned()
@@ -195,6 +196,7 @@ pub fn enter_level(
     if matches!(run.state, RunState::Idle | RunState::FloorFinished) || run.reset_pending {
         return Err(Retcode::TOWER_NOT_RECORD);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.tower();
     let floor_row = tables.floors.get(floor.0).ok_or(Retcode::FAIL)?;
@@ -221,6 +223,7 @@ pub fn enter_level(
         monster_level: level.monster_level,
         avatars: mirror::level_start(&run),
     };
+
     let rsp = TowerEnterLevelRsp {
         tower_buff_id_list: offers.iter().map(|buff| buff.0).collect(),
         floor_id: floor.0,
@@ -229,6 +232,7 @@ pub fn enter_level(
     };
 
     world.entity_mut(player).insert(run);
+
     Ok((rsp, enter))
 }
 
@@ -241,17 +245,21 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     if run.state != RunState::InLevel {
         return Err(Retcode::NOT_IN_TOWER_LEVEL);
     }
+
     if run.floor.is_none() {
         return Err(Retcode::TOWER_NOT_RECORD);
     }
+
     if run.level_buff.is_some() {
         return Err(Retcode::ALREADY_HAS_TOWER_BUFF);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.tower();
     if !is_offered(world, player, tables, &run, buff) {
         return Err(Retcode::FAIL);
     }
+
     if !tables.buffs.contains(buff.0) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
@@ -259,6 +267,7 @@ pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Resu
     run.level_buff = Some(buff);
     world.entity_mut(player).insert(run);
     request(world, SelectTowerBuff { uid, buff });
+
     Ok(())
 }
 
@@ -290,6 +299,7 @@ pub fn set_up_team(world: &mut World, player: Entity, attempt: u32, tower_team: 
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;
     };
+
     let chosen = tower_team
         .checked_sub(1)
         .is_some_and(|index| (index as usize) < run.teams.len());
@@ -305,9 +315,11 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Op
     let Some(mut run) = world.get_mut::<TowerProgress>(player) else {
         return;
     };
+
     if run.attempt != attempt || run.state != RunState::InLevel {
         return;
     }
+
     match live {
         Some(live) => run.attempt = live,
         None => run.state = RunState::TeamsChosen,
@@ -658,6 +670,7 @@ mod tests {
             hurt_gadgets: BTreeSet::new(),
             fight: FightStatistic::default(),
         };
+
         let notify = on_dungeon_settled(&mut harness.world, player, &settle);
 
         assert_eq!((back.state, back.attempt), (RunState::InLevel, 1));
@@ -669,6 +682,7 @@ mod tests {
     fn enter_accepted(harness: &mut Harness) -> EnterTowerLevel {
         let (_, entered) = enter_level(&mut harness.world, harness.player, 0).unwrap();
         set_up_team(&mut harness.world, harness.player, entered.attempt, 1);
+
         entered
     }
 
@@ -678,6 +692,7 @@ mod tests {
             levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
             star_reward_progress: 0,
         };
+
         let mut records = harness
             .world
             .get_mut::<TowerRecords>(harness.player)
@@ -688,6 +703,7 @@ mod tests {
         let entered = enter_accepted(harness);
         harness.settle();
         harness.sent();
+
         entered.attempt
     }
 

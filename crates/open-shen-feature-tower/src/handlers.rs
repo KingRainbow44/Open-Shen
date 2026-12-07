@@ -120,6 +120,7 @@ pub(crate) fn notify_brief(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let view = View::of(world, player);
     let tables = view.data.tower();
     let sched = schedule::current(tables, view.rules, view.now);
@@ -151,6 +152,7 @@ pub(crate) fn notify_brief(world: &mut World, player: Entity) {
         schedule_start_time: sched.as_ref().map_or(0, |sched| secs(sched.start)),
         ..TowerBriefDataNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -173,6 +175,7 @@ pub(crate) fn notify_floor_records(world: &mut World, player: Entity, floors: &[
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let view = View::of(world, player);
     let tables = view.data.tower();
     let tower_floor_record_list = floors
@@ -190,6 +193,7 @@ pub(crate) fn notify_floor_records(world: &mut World, player: Entity, floors: &[
         is_finished_entrance_floor: finished_entrance(tables, &view.records),
         ..TowerFloorRecordChangeNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -308,6 +312,7 @@ fn pair_to_client(pair: FightPair) -> TowerFightRecordPair {
 fn combat_to_client(summary: &MonthlySummary) -> TowerMonthlyCombatRecord {
     let combat = &summary.combat;
     let most_revealed = combat.most_revealed.iter().copied();
+
     TowerMonthlyCombatRecord {
         most_reveal_avatar_list: most_revealed.map(pair_to_client).collect(),
         most_kill_avatar_pair: Some(pair_to_client(combat.most_kills)),
@@ -406,6 +411,7 @@ mod tests {
     fn all_data(harness: &mut Harness, is_interact: bool) -> TowerAllDataRsp {
         let ctx = ctx(harness);
         let req = TowerAllDataReq { is_interact, ..TowerAllDataReq::default() };
+
         on_all_data(&mut harness.world, &ctx, req)
     }
 
@@ -493,6 +499,7 @@ mod tests {
             levels: BTreeMap::from([(1, StarMask(0b101)), (2, StarMask(0b001))]),
             star_reward_progress: 3,
         };
+
         set_floor(&mut harness, FLOOR_1, record);
 
         let rsp = all_data(&mut harness, false);
@@ -531,6 +538,7 @@ mod tests {
             },
             ..MonthlySummary::default()
         };
+
         {
             let mut records = harness
                 .world
@@ -544,6 +552,7 @@ mod tests {
                 .summaries
                 .insert(TowerScheduleId(SCHEDULE), month(12, 3));
         }
+
         let ctx = ctx(&harness);
 
         let rsp = on_record_handbook(&mut harness.world, &ctx, TowerRecordHandbookReq::default());
@@ -619,6 +628,7 @@ mod tests {
             best_level_index: 3,
             ..MonthlySummary::default()
         };
+
         harness
             .world
             .get_mut::<TowerRecords>(harness.player)
@@ -640,6 +650,7 @@ mod tests {
             best_level_index: 1,
             ..MonthlySummary::default()
         };
+
         {
             let mut records = harness
                 .world

@@ -80,6 +80,7 @@ pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option
         .summaries
         .iter()
         .filter(|(id, _)| Some(**id) != records.schedule);
+
     finished
         .filter(|(_, summary)| summary.passed_corridor(corridor))
         .map(|(id, _)| *id)
@@ -108,6 +109,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
     let Some(last_id) = last_summary(&records, &entrance) else {
         return Ok(FirstVisit::default());
     };
+
     let summary = records
         .summaries
         .get_mut(&last_id)
@@ -124,6 +126,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
             "tower schedule {} of the last summary has no row",
             last_id.0
         );
+
         return Err(Retcode::FAIL);
     };
 
@@ -142,6 +145,7 @@ pub(crate) fn try_skip_floor_and_grant_reward(
             running.skip_to_floor_index = skip_index;
         }
     }
+
     world.entity_mut(player).insert(records);
     visit.skip_rewards = grant_skipped(world, player, tables, sched.row, &filled);
 
@@ -174,6 +178,7 @@ fn fill_stars(
         let Some(row) = tables.floors.get(floor.0) else {
             continue;
         };
+
         for index in 1..=schedule::level_count(tables, row.level_group_id) {
             if let Entry::Vacant(level) = record.levels.entry(index) {
                 level.insert(ALL_STARS);
@@ -196,6 +201,7 @@ fn count_skipped(
     let Some(&last) = skipped.last() else {
         return;
     };
+
     let floor_index = schedule::floor_index(lineup, last).unwrap_or(0);
     let level_index = records
         .floors
@@ -214,6 +220,7 @@ fn count_skipped(
         summary.best_floor_index = floor_index;
         summary.best_level_index = level_index;
     }
+
     summary.total_stars = total_stars;
 }
 
@@ -232,6 +239,7 @@ fn grant_skipped(
         let Some(floor_row) = tables.floors.get(floor.0) else {
             continue;
         };
+
         let level = schedule::level_row(tables, floor_row.level_group_id, index);
         let reward_id =
             level.and_then(|level| reward::chamber_reward(tables, sched, floor_row, level));
@@ -277,6 +285,7 @@ mod tests {
         let tables = tower_tables();
         let previous = tables.schedules.get(PREVIOUS_SCHEDULE).unwrap().clone();
         let current = TowerScheduleRow { floor_skip: 1, ..schedule_row(SCHEDULE) };
+
         TowerTables {
             schedules: Table::from_rows("schedules", vec![previous, current]).unwrap(),
             skip_floors: skip_rows(),
@@ -561,6 +570,7 @@ mod tests {
             levels: BTreeMap::from([(1, one_star)]),
             star_reward_progress: 0,
         };
+
         harness
             .world
             .get_mut::<TowerRecords>(harness.player)

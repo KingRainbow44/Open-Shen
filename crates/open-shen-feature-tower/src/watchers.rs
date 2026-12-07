@@ -93,6 +93,7 @@ fn finish_tower_level(config: &WatcherConfig, passed: &LevelPassed) -> Option<St
     let any_floor = config.param(0).unwrap_or(0) == 0;
     let matched =
         config.param(0) == Some(passed.floor_index) && config.param(1) == Some(passed.level_index);
+
     (any_floor || matched).then_some(Step::Add(1))
 }
 
@@ -102,6 +103,7 @@ fn done_tower_gadget_unhurt(config: &WatcherConfig, passed: &GadgetsUnhurt) -> O
     let level = &passed.level;
     let matched =
         config.param(0) == Some(level.floor_index) && config.param(1) == Some(level.level_index);
+
     (matched && !passed.hurt.contains(&gadget)).then_some(Step::Add(1))
 }
 
@@ -110,6 +112,7 @@ fn entrance_stars(world: &World, player: Entity) -> u32 {
         return 0;
     };
     let entrance = schedule::entrance(world.resource::<GameData>().0.tower());
+
     records.entrance_stars(&entrance)
 }
 
@@ -172,6 +175,7 @@ mod tests {
             let passed = LevelPassed { floor_index, level_index };
             finish_tower_level(config, &passed)
         };
+
         assert_eq!(step(&floor_4_level_3, 4, 3), Some(Step::Add(1)));
         assert_eq!(step(&floor_4_level_3, 4, 2), None);
         assert_eq!(step(&floor_4_level_3, 12, 3), None);
@@ -186,6 +190,7 @@ mod tests {
             params: ["2", "2", "70350035", "", ""].map(Box::from),
             progress: 1,
         };
+
         let no_gadget = config(WatcherTriggerType::DoneTowerGadgetUnhurt, ["2", "2"]);
         let monolith = BTreeSet::from([GadgetId(70350035)]);
         let other = BTreeSet::from([GadgetId(70350036)]);
@@ -194,6 +199,7 @@ mod tests {
             let level = LevelPassed { floor_index, level_index };
             done_tower_gadget_unhurt(config, &GadgetsUnhurt { level, hurt })
         };
+
         assert_eq!(step(&watcher, 2, 2, &other), Some(Step::Add(1)));
         assert_eq!(step(&watcher, 2, 2, &monolith), None);
         assert_eq!(step(&watcher, 2, 3, &other), None);
@@ -207,6 +213,7 @@ mod tests {
             levels: [1, 2, 3].map(|index| (index, StarMask(0b111))).into(),
             star_reward_progress: 0,
         };
+
         let player = harness.player;
         let mut records = harness.world.get_mut::<TowerRecords>(player).unwrap();
         records.floors.insert(TowerFloorId(FLOOR_1), full.clone());

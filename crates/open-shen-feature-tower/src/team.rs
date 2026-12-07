@@ -31,6 +31,7 @@ pub fn order_teams(teams: &[TowerTeam]) -> Result<Vec<Vec<Guid>>, Retcode> {
     }
 
     let guids = |team: &TowerTeam| team.avatar_guid_list.iter().copied().map(Guid).collect();
+
     Ok(ordered.into_iter().map(guids).collect())
 }
 
@@ -51,6 +52,7 @@ pub fn check_teams(
         if team.is_empty() || team.len() > MAX_TEAM_SIZE {
             return Err(Retcode::FAIL);
         }
+
         total += team.len();
         seen.extend(team.iter().copied());
         if team
@@ -60,6 +62,7 @@ pub fn check_teams(
             return Err(Retcode::CAN_NOT_FIND_AVATAR);
         }
     }
+
     if seen.len() != total {
         return Err(Retcode::DUPLICATE_AVATAR);
     }
@@ -82,6 +85,7 @@ pub fn select_teams(
     if last.0 != 0 && now.0 <= last.0 + SELECT_COOLDOWN_MS {
         return Err(Retcode::FREQUENT);
     }
+
     let teams = order_teams(&req.tower_team_list)?;
 
     let records = world
@@ -91,9 +95,11 @@ pub fn select_teams(
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if records.schedule.is_none() {
         return Err(Retcode::TOWER_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let rules = *world.resource::<DailyRules>();
     let tables = data.tower();
@@ -110,6 +116,7 @@ pub fn select_teams(
         reset_run(world, player);
         handlers::notify_cur_level(world, player);
     }
+
     let row = tables
         .floors
         .get(floor.0)
@@ -126,6 +133,7 @@ pub fn select_teams(
         last_team_select: now,
         ..TowerProgress::default()
     };
+
     world.entity_mut(player).insert(chosen);
     handlers::notify_cur_level(world, player);
 
