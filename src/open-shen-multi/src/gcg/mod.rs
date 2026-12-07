@@ -39,7 +39,7 @@ use crate::status::Offline;
 use room::DuelId;
 use service::{DuelIds, IdPool, Shard, Shared};
 
-/// Room timers are milliseconds apart; a pass every 100 ms keeps them within one.
+/// Room timers are milliseconds apart. A pass every 100 ms keeps them within one.
 const TICK_EVERY: Duration = Duration::from_millis(100);
 const QUEUE: usize = 256;
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
@@ -112,7 +112,9 @@ impl Partitioned {
     }
 }
 
-/// Serves the `gcg.duel.*` subjects of each partition; returns where node's offline players go.
+/// Serves the `gcg.duel.*` subjects of each partition.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,

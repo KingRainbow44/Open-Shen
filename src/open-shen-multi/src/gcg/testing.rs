@@ -44,7 +44,7 @@ use crate::status::Offline;
 const GAME: u32 = 1101;
 const ENEMY: u32 = 7;
 const GAME_SERVER: u32 = 4;
-/// A test pick group whose cards the engine runs; the next holds an unwritten card.
+/// A test pick group whose cards the engine runs. The next holds an unwritten card.
 pub(super) const PLAYABLE_GROUP: u32 = 171_101;
 /// The other playable group, of another character.
 pub(super) const SECOND_PLAYABLE_GROUP: u32 = 171_103;
@@ -57,7 +57,9 @@ pub(super) const PICK_ROUND_S: u32 = 30;
 pub(super) const BROKEN_PICK_MATCH: u32 = 111;
 const MISSING_GAME: u32 = 9_999;
 
-/// What the fake dbgate holds; saves wait on `gate` once `hold_saves` is set.
+/// What the fake dbgate holds.
+///
+/// Saves wait on `gate` once `hold_saves` is set.
 #[derive(Default)]
 pub(super) struct Db {
     /// `(kind, owner, key)` to `(data_version, blob)`.
@@ -211,7 +213,7 @@ impl Region {
             .unwrap();
     }
 
-    /// Waits in paused time until `check` holds; 60 s of it is a hang.
+    /// Waits in paused time until `check` holds. 60 s of it is a hang.
     pub(super) async fn until(&self, mut check: impl FnMut(&Db) -> bool) {
         for _ in 0..1200 {
             if check(&self.db()) {

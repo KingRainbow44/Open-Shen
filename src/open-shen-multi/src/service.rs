@@ -58,7 +58,9 @@ impl MultiService {
         }
     }
 
-    /// Runs only on partition 0; the others are keyed by uid or duel id.
+    /// Runs only on partition 0.
+    ///
+    /// The others are keyed by uid or duel id.
     pub const fn is_region_wide(self) -> bool {
         matches!(
             self,
@@ -101,7 +103,9 @@ impl Fail {
     }
 }
 
-/// dbgate out of reach is `Unavailable`; anything else it answered is `Internal`.
+/// dbgate out of reach is `Unavailable`.
+///
+/// Anything else it answered is `Internal`.
 impl From<StoreError> for Fail {
     fn from(error: StoreError) -> Self {
         let status = match error {
@@ -112,7 +116,7 @@ impl From<StoreError> for Fail {
     }
 }
 
-/// Serves `rpc` on `partition` into `tasks`, each request in its own task; ends when it closes.
+/// Serves `rpc` on `partition` into `tasks`, each request in its own task. Ends when it closes.
 pub(crate) async fn serve_rpc<Q, R, F, Fut>(
     broker: &Broker,
     rpc: &PartitionRpc<Q, R>,
@@ -294,7 +298,7 @@ pub(crate) async fn ensure_alone(
     Ok(())
 }
 
-/// Subscribes before returning so a later multi's guard sees this one; ends when it closes.
+/// Subscribes before returning so a later multi's guard sees this one. Ends when it closes.
 pub(crate) async fn serve_alive(
     broker: &Broker,
     service: MultiService,

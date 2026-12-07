@@ -27,7 +27,9 @@ impl GrantReason {
     /// The reason a claim grants under when the mail names none.
     pub(crate) const MAIL_ATTACHMENT: Self = Self(12);
 
-    /// A body's `reason_type`; none, or one past `i32` the game would park, is `MAIL_ATTACHMENT`.
+    /// A body's `reason_type`.
+    ///
+    /// None, or one past `i32` the game would park, is `MAIL_ATTACHMENT`.
     pub(crate) fn of_body(reason_type: u32) -> Self {
         if reason_type == 0 {
             return Self::MAIL_ATTACHMENT;
@@ -75,7 +77,9 @@ pub(crate) enum Attachment {
     Claimed,
 }
 
-/// The client's `MailCollectState`; nothing makes a mail collectible yet.
+/// The client's `MailCollectState`.
+///
+/// Nothing makes a mail collectible yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CollectState {
     NotCollectible,
@@ -135,7 +139,7 @@ pub(crate) struct MailCaps {
 
 #[cfg(test)]
 impl MailCaps {
-    /// The 7.2 `CONST_VALUE_MAIL_MAX_NUM`; collected mails would count against their own 1000.
+    /// The 7.2 `CONST_VALUE_MAIL_MAX_NUM`. Collected mails would count against their own 1000.
     pub(crate) const OFFICIAL: Self = Self { normal: 1000 };
 }
 
@@ -184,7 +188,9 @@ pub(crate) struct Mailbox {
 }
 
 impl NewMail {
-    /// `expire_days` 0 lives `default_days`; the game fills in a template's `expireDays` first.
+    /// `expire_days` 0 lives `default_days`.
+    ///
+    /// The game fills in a template's `expireDays` first.
     pub(crate) fn from_body(
         body: MailBody,
         source: MailSource,
@@ -262,7 +268,9 @@ impl Mailbox {
             .any(|mail| matches!(mail.attachment, Attachment::Claiming(_)))
     }
 
-    /// Drops expired mails, unclaimed items and all; a `Claiming` mail waits until it settles.
+    /// Drops expired mails, unclaimed items and all.
+    ///
+    /// A `Claiming` mail waits until it settles.
     pub(crate) fn expire(&mut self, now: UnixMillis) -> Vec<MailId> {
         let mut expired = Vec::new();
         self.mails.retain(|&id, mail| {
@@ -278,7 +286,9 @@ impl Mailbox {
         expired
     }
 
-    /// Copies open global mails that admit `created`; one not open yet stays pending.
+    /// Copies open global mails that admit `created`.
+    ///
+    /// One not open yet stays pending.
     pub(crate) fn deliver_global(
         &mut self,
         globals: &[GlobalMail],
@@ -353,7 +363,7 @@ impl Mailbox {
         dropped
     }
 
-    /// At the cap or the byte budget it first drops mails to make room; `Full` drops none.
+    /// At the cap or the byte budget it first drops mails to make room. `Full` drops none.
     pub(crate) fn insert(
         &mut self,
         mail: NewMail,
@@ -397,7 +407,9 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Soonest expiry first; all are picked before any goes.
+    /// Soonest expiry first.
+    ///
+    /// All are picked before any goes.
     fn room_for(
         &self,
         mut counted: usize,
@@ -423,7 +435,9 @@ impl Mailbox {
         Ok(picked)
     }
 
-    /// Inserts once per `seq`; a seq at or below the last applied one is `Ok(None)`.
+    /// Inserts once per `seq`.
+    ///
+    /// A seq at or below the last applied one is `Ok(None)`.
     pub(crate) fn insert_from_op(
         &mut self,
         seq: u64,
@@ -441,7 +455,9 @@ impl Mailbox {
         Ok(Some(id))
     }
 
-    /// The ids changed; `Delete` skips a mail being claimed, so a refused append can put it back.
+    /// The ids changed.
+    ///
+    /// `Delete` skips a mail being claimed, so a refused append can put it back.
     pub(crate) fn update(&mut self, op: MailUpdate, ids: &[MailId]) -> Vec<MailId> {
         let mut changed = Vec::new();
         for &id in ids {
@@ -536,7 +552,7 @@ impl Mailbox {
         claims
     }
 
-    /// `Claiming(request)` to `Claimed` once appended; read unless starred.
+    /// `Claiming(request)` to `Claimed` once appended. Read unless starred.
     pub(crate) fn confirm(&mut self, request: OfflineOpRequestId) -> Vec<MailId> {
         let confirmed = self.settle(request, Attachment::Claimed);
         for id in &confirmed {
@@ -567,7 +583,9 @@ impl Mailbox {
     }
 }
 
-/// Whether `op` changed the mail; for `Delete`, whether it may go.
+/// Whether `op` changed the mail.
+///
+/// For `Delete`, whether it may go.
 fn apply_update(op: MailUpdate, mail: &mut Mail) -> bool {
     match op {
         MailUpdate::MarkRead => mem::replace(&mut mail.read, ReadState::Read) == ReadState::Unread,

@@ -12,10 +12,12 @@ use super::index::{MAX_LAYOUT, ShareCode};
 use crate::blobs::{BlobKind, BlobStore, StoreError};
 use crate::service::Fail;
 
-/// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`; one taken key in 2^32 is rare.
+/// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`. One taken key in 2^32 is rare.
 const MAX_DRAWS: usize = 8;
 
-/// The region's share code index on partition 0; no cache, every call goes to dbgate.
+/// The region's share code index on partition 0.
+///
+/// No cache, every call goes to dbgate.
 pub(crate) struct BlueprintService {
     store: BlobStore,
     clock: ClockOffset,
@@ -140,7 +142,9 @@ impl BlueprintService {
         Ok(Retcode::SUCC)
     }
 
-    /// The owner's copy option; an unknown or unparsable code is `HOME_BLUEPRINT_NOT_EXIST`.
+    /// The owner's copy option.
+    ///
+    /// An unknown or unparsable code is `HOME_BLUEPRINT_NOT_EXIST`.
     pub(crate) async fn update(
         &self,
         request: UpdateBlueprintReq,

@@ -14,11 +14,13 @@ pub(crate) const MAX_BRIEF_UIDS: usize = 100;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct StoredBrief {
     pub(crate) brief: PlayerBrief,
-    /// `ShowAvatarInfo` each, base encoding, showcase order; `None` on a row from before them.
+    /// `ShowAvatarInfo` each, base encoding, showcase order. `None` on a row from before them.
     pub(crate) show_avatars: Option<Vec<Vec<u8>>>,
 }
 
-/// The avatar details a player shows; a row stored before the list answers `FAIL`.
+/// The avatar details a player shows.
+///
+/// A row stored before the list answers `FAIL`.
 pub(crate) fn show_avatars(stored: Option<StoredBrief>) -> Result<Vec<Vec<u8>>, Retcode> {
     let stored = stored.ok_or(Retcode::PLAYER_NOT_EXIST)?;
     if !shows_avatar_details(&stored.brief) {
@@ -28,12 +30,16 @@ pub(crate) fn show_avatars(stored: Option<StoredBrief>) -> Result<Vec<Vec<u8>>, 
     stored.show_avatars.ok_or(Retcode::FAIL)
 }
 
-/// Below `stored` in publish order; a newer login outranks every brief of an older one.
+/// Below `stored` in publish order.
+///
+/// A newer login outranks every brief of an older one.
 pub(crate) fn older(brief: &PlayerBrief, stored: &PlayerBrief) -> bool {
     (brief.login_epoch, brief.sequence) < (stored.login_epoch, stored.sequence)
 }
 
-/// `published` over `stored` unless older; one without show avatars or home keeps the stored ones.
+/// `published` over `stored` unless older.
+///
+/// One without show avatars or home keeps the stored ones.
 pub(crate) fn merge(
     stored: &StoredBrief,
     mut published: PlayerBrief,

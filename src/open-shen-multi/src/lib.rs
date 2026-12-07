@@ -73,7 +73,7 @@ pub enum MultiError {
     Limits(#[from] MissingConst),
 }
 
-/// Serves until `shutdown`, a newer multi takes this id, or a service task ends; refuses a twin.
+/// Serves until `shutdown`, a newer multi takes this id, or a service task ends. Refuses a twin.
 pub async fn run(
     config: MultiConfig,
     broker: Broker,
@@ -125,7 +125,9 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     Ok(Limits { banners, pack_calendar, ..limits })
 }
 
-/// Registers with node only once every subject is served; drops them after unregistering.
+/// Registers with node only once every subject is served.
+///
+/// Drops them after unregistering.
 async fn serve(
     broker: &Broker,
     config: &MultiConfig,
@@ -165,7 +167,9 @@ async fn serve(
     followed
 }
 
-/// Starts every assigned service; each is subscribed before the next starts.
+/// Starts every assigned service.
+///
+/// Each is subscribed before the next starts.
 async fn start_services(
     broker: &Broker,
     config: &MultiConfig,

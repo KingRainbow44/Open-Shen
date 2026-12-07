@@ -33,7 +33,7 @@ pub(crate) enum Appended {
     Queued(u64),
     /// Definitely not queued.
     Refused(String),
-    /// Maybe queued; only a resend under the same request id can tell.
+    /// Maybe queued. Only a resend under the same request id can tell.
     Unsettled(String),
 }
 
@@ -100,7 +100,9 @@ impl OfflineService {
         Ok(answer)
     }
 
-    /// Off the reply path, so a slow node locate never holds it; dropping the service aborts it.
+    /// Off the reply path, so a slow node locate never holds it.
+    ///
+    /// Dropping the service aborts it.
     fn push(&self, uid: Uid, seq: u64) {
         let pusher = self.pusher.clone();
         let notify = OfflineOpNotify { uid: uid.0, seq, ..OfflineOpNotify::default() };
@@ -178,7 +180,9 @@ fn answer(reply: Result<AppendOfflineOpRsp, BrokerError>) -> Result<AddOfflineOp
     })
 }
 
-/// The caller may resend under its own request id; a drawn one would queue the op twice.
+/// The caller may resend under its own request id.
+///
+/// A drawn one would queue the op twice.
 fn unsettled(reason: String) -> Fail {
     Fail {
         status: FailStatus::Unavailable,
@@ -274,7 +278,9 @@ fn judge_result(result: AppendResult, seq: u64) -> Appended {
     }
 }
 
-/// Only a request dbgate never accepted is refused; a lost one may still have been queued.
+/// Only a request dbgate never accepted is refused.
+///
+/// A lost one may still have been queued.
 fn judge_failure(error: &BrokerError) -> Appended {
     match error {
         BrokerError::PayloadTooLarge { .. }

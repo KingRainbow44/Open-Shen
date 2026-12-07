@@ -14,7 +14,7 @@ use crate::service::MultiService;
 #[serde(default, deny_unknown_fields)]
 pub struct MultiConfig {
     pub services: Vec<MultiService>,
-    /// The region's count; every multi of the region sets the same one.
+    /// The region's count. Every multi of the region sets the same one.
     pub partitions: u16,
     /// Empty serves every partition.
     pub serve: Vec<Partition>,
@@ -27,7 +27,7 @@ pub struct MultiConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
-    /// `[resources]`, the game's pack, set by `load_config`; `run` reads its const table.
+    /// `[resources]`, the game's pack, set by `load_config`. `run` reads its const table.
     #[serde(skip)]
     pub resources: ResourcesConfig,
 }
@@ -58,7 +58,7 @@ pub struct MailConfig {
     pub default_expire_days: u32,
     /// How often the retry task resends the appends of claims still `Claiming`.
     pub claim_retry_ms: u64,
-    /// On keeps unclaimed and starred mails out of a delete; off deletes any mail asked.
+    /// On keeps unclaimed and starred mails out of a delete. Off deletes any mail asked.
     pub strict_delete: bool,
 }
 
@@ -72,16 +72,18 @@ impl Default for MailConfig {
     }
 }
 
-/// `[multi.social]`; an unset cap is read from the pack's `CONST_VALUE_SOCIAL_CONFIG`.
+/// `[multi.social]`.
+///
+/// An unset cap is read from the pack's `CONST_VALUE_SOCIAL_CONFIG`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SocialConfig {
     pub max_friends: Option<usize>,
     pub max_asks: Option<usize>,
     pub max_blacklist: Option<BlacklistCap>,
-    /// Messages kept per conversation; older ones are trimmed.
+    /// Messages kept per conversation. Older ones are trimmed.
     pub chat_history: usize,
-    /// Also refuse an ask on either side's friend cap; off checks it only at accept.
+    /// Also refuse an ask on either side's friend cap. Off checks it only at accept.
     pub friend_caps_at_ask: bool,
 }
 
@@ -130,7 +132,7 @@ pub struct MatchConfig {
     pub host_timeout_ms: u64,
     pub sync_timeout_ms: u64,
     pub gcg_team_confirm_ms: u64,
-    /// A lone pick match player's wait for the AI seat; 0 never seats it.
+    /// A lone pick match player's wait for the AI seat. 0 never seats it.
     pub gcg_pick_ai_ms: u64,
 }
 
@@ -161,7 +163,7 @@ pub struct GcgConfig {
     pub heartbeat_ms: u64,
     /// How long a finished room still answers `ask` and `back`.
     pub linger_ms: u64,
-    /// Overrides every rule row's timers when set; unset, each duel runs on its row's own.
+    /// Overrides every rule row's timers when set. Unset, each duel runs on its row's own.
     pub operation_timers: Option<OperationTimers>,
 }
 

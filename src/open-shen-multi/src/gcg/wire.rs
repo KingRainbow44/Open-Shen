@@ -39,7 +39,7 @@ pub(crate) struct SeatShow {
     pub(crate) nickname: String,
     pub(crate) head_avatar_id: u32,
     pub(crate) head_costume_id: u32,
-    /// The player's level challenges its bag cannot take; multi only carries them.
+    /// The player's level challenges its bag cannot take. Multi only carries them.
     pub(crate) forbid_finish_challenges: Vec<u32>,
     /// Shown in the duel and updated through it.
     pub(crate) challenges: Vec<GcgDuelChallenge>,
@@ -52,19 +52,19 @@ pub(crate) struct RoomMeta {
     pub(crate) verify_code: u32,
     pub(crate) business: u32,
     pub(crate) game_id: u32,
-    /// Indexed by `Controller::index`; an AI seat shows uid 0.
+    /// Indexed by `Controller::index`. An AI seat shows uid 0.
     pub(crate) seats: [SeatShow; 2],
-    /// Wall clock milliseconds at `DuelTime(0)`; the client's timers read wall time.
+    /// Wall clock milliseconds at `DuelTime(0)`. The client's timers read wall time.
     pub(crate) epoch_ms: u64,
 }
 
 /// What an allowed controller maps to in the client's allow lists and maps.
 const ALLOWED: u32 = 1;
 
-/// The one challenge type a duel updates as it goes; the rest are judged at the settle.
+/// The one challenge type a duel updates as it goes. The rest are judged at the settle.
 const ROUND_NUM: &str = "GCG_CHALLENGE_ROUND_NUM";
 
-/// A round challenge progresses with the round; other types stay at 0.
+/// A round challenge progresses with the round. Other types stay at 0.
 pub(crate) fn challenge_progress(challenge: &GcgDuelChallenge, round: u32) -> u32 {
     match challenge.challenge_type.as_str() {
         ROUND_NUM => round,
@@ -604,7 +604,9 @@ fn switch_preview(option: &SwitchPreview) -> GCGChangeOnstageInfo {
     }
 }
 
-/// One option's preview; `extra_info` stays empty.
+/// One option's preview.
+///
+/// `extra_info` stays empty.
 fn preview_info(result: &PreviewResult) -> GCGSkillPreviewInfo {
     GCGSkillPreviewInfo {
         reaction_info_map: result
@@ -694,7 +696,9 @@ fn preview_card(card: &PreviewCard) -> GCGSkillPreviewCardInfo {
     }
 }
 
-/// The opponent's duel as `viewer` sees it, for `GCGAskDuelRsp`; `allowed` is the phase's.
+/// The opponent's duel as `viewer` sees it, for `GCGAskDuelRsp`.
+///
+/// `allowed` is the phase's.
 pub(crate) fn duel_snapshot(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -794,7 +798,9 @@ fn show_infos(meta: &RoomMeta) -> Vec<GCGControllerShowInfo> {
         .collect()
 }
 
-/// `GCGGameBriefData` for the create reply and a relog; each seat lists its characters only.
+/// `GCGGameBriefData` for the create reply and a relog.
+///
+/// Each seat lists its characters only.
 pub(crate) fn brief(
     meta: &RoomMeta,
     characters: [&[u32]; 2],
@@ -826,7 +832,9 @@ pub(crate) fn brief(
     }
 }
 
-/// The client's operation as the engine's; a Technique is used through the engine's attack.
+/// The client's operation as the engine's.
+///
+/// A Technique is used through the engine's attack.
 pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> {
     use gcg_operation::Op;
 
@@ -872,7 +880,9 @@ pub(crate) fn operation_from(op: &GCGOperation) -> Result<Operation, WireError> 
     Ok(operation)
 }
 
-/// `GCGOperationReboot` carries lists; tuning spends exactly one card on exactly one die.
+/// `GCGOperationReboot` carries lists.
+///
+/// Tuning spends exactly one card on exactly one die.
 fn tune(cards: &[u32], dice: &[u32]) -> Result<Operation, WireError> {
     match (cards, dice) {
         ([card], [die]) => Ok(Operation::Tune { card: card_guid(*card)?, die: *die }),
@@ -1051,7 +1061,9 @@ fn zone_type(zone: Zone) -> GCGZoneType {
     GCGZoneType(enum_value(zone.wire()))
 }
 
-/// `GCGElement`, whose element order matches `GCGDiceSideType`; piercing has no value of its own.
+/// `GCGElement`, whose element order matches `GCGDiceSideType`.
+///
+/// Piercing has no value of its own.
 fn damage_element(element: DamageElement) -> u32 {
     match element {
         DamageElement::Physical | DamageElement::Piercing => 0,

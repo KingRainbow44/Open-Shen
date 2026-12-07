@@ -28,7 +28,7 @@ pub(crate) struct Limits {
     pub(crate) mail: MailCaps,
     pub(crate) social: SocialLimits,
     pub(crate) match_sizes: MatchSizes,
-    /// Banner row ids, filled by `read_limits` from the gacha area; others' entries are refused.
+    /// Banner row ids, filled by `read_limits` from the gacha area. Others' entries are refused.
     pub(crate) banners: BTreeSet<u32>,
     /// The `Server/ActivitySchedule` entries, filled by `read_limits` from the activity area.
     pub(crate) pack_calendar: Vec<CalendarEntryBin>,
@@ -119,7 +119,9 @@ impl GeneralTeam {
     }
 }
 
-/// An enabled sub type row the dungeon's `limitLevel` reaches; `DUNGEON_SUB_NONE` has none.
+/// An enabled sub type row the dungeon's `limitLevel` reaches.
+///
+/// `DUNGEON_SUB_NONE` has none.
 fn new_rule(dungeon: &DungeonRow, rules: &[MatchNewRuleRow]) -> Option<NewPlayerRule> {
     if dungeon.sub_type.is_empty() || dungeon.sub_type == "DUNGEON_SUB_NONE" {
         return None;

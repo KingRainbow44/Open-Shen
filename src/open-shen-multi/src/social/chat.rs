@@ -116,7 +116,9 @@ impl Conversation {
         self.messages.back()
     }
 
-    /// Marks everything up to the newest message read for `reader`; false when nothing moved.
+    /// Marks everything up to the newest message read for `reader`.
+    ///
+    /// False when nothing moved.
     pub(crate) fn mark_read(&mut self, reader: Uid, key: ChatKey) -> bool {
         let newest = ChatSeq(self.last_seq);
         let mark = self.read_mark(reader, key);

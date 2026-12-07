@@ -73,7 +73,7 @@ impl ChatMessage {
         }
     }
 
-    /// A stored message with no body is dropped; nothing ever writes one.
+    /// A stored message with no body is dropped. Nothing ever writes one.
     pub(crate) fn from_bin(bin: ChatMessageBin) -> Option<Self> {
         let body = match bin.body? {
             chat_message_bin::Body::Text(text) => ChatBody::Text(text),

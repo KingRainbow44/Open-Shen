@@ -53,7 +53,9 @@ enum Command {
     },
 }
 
-/// Serves the match pools on partition 0; returns where node's offline players go.
+/// Serves the match pools on partition 0.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,

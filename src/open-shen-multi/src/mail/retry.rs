@@ -31,7 +31,9 @@ pub(super) async fn settle_stuck(service: &MailService) {
     metrics::claims_waiting(service.stuck_uids().len());
 }
 
-/// One try per round; a uid leaves the set once its stored mailbox holds no `Claiming` mail.
+/// One try per round.
+///
+/// A uid leaves the set once its stored mailbox holds no `Claiming` mail.
 async fn settle(service: &MailService, uid: Uid) -> Result<(), Fail> {
     let mut guard = service.lock(uid).await?;
     let mut mailbox = loaded(&guard).clone();

@@ -76,7 +76,9 @@ impl MatchPlayer {
         }
     }
 
-    /// For the confirm prompt's player list; the blacklist stays in multi.
+    /// For the confirm prompt's player list.
+    ///
+    /// The blacklist stays in multi.
     fn to_bin(&self) -> MatchPlayerInfo {
         MatchPlayerInfo {
             uid: self.uid.0,
@@ -107,7 +109,9 @@ impl Clock {
     }
 }
 
-/// One notify per player the effect concerns; `Started` answers the add instead.
+/// One notify per player the effect concerns.
+///
+/// `Started` answers the add instead.
 pub(super) fn notifies(
     effect: &MatchEffect,
     kind: MatchKind,

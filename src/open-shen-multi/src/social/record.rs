@@ -25,7 +25,9 @@ pub(crate) struct SocialLimits {
     pub(crate) friend_caps_at_ask: bool,
 }
 
-/// One record's part of a pair operation; a resend goes through `apply_resent`.
+/// One record's part of a pair operation.
+///
+/// A resend goes through `apply_resent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Half {
     /// The asker: checks only.
@@ -133,7 +135,9 @@ impl SocialError {
 }
 
 impl SocialRecord {
-    /// Checks `half` against this record, then edits it; `other` is the pair's other uid.
+    /// Checks `half` against this record, then edits it.
+    ///
+    /// `other` is the pair's other uid.
     pub(crate) fn apply(
         &mut self,
         other: Uid,

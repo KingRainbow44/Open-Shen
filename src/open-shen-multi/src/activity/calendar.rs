@@ -10,7 +10,9 @@ use crate::proto::CalendarBin;
 const OPERATOR_ORIGIN: u32 = 2;
 const PACK_ORIGIN: u32 = 1;
 
-/// The entry kinds multi knows; each owner crate gives its kind's fields their meaning.
+/// The entry kinds multi knows.
+///
+/// Each owner crate gives its kind's fields their meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub(crate) enum CalendarKind {
@@ -44,7 +46,9 @@ pub(crate) enum EntryError {
     UnknownActivity { id: u32, ref_id: u32 },
 }
 
-/// One `Activity` entry per `Server/ActivitySchedule` row; a row failing the checks is returned.
+/// One `Activity` entry per `Server/ActivitySchedule` row.
+///
+/// A row failing the checks is returned.
 pub(crate) fn pack_entries(tables: &ActivityTables) -> (Vec<CalendarEntryBin>, Vec<EntryError>) {
     let mut entries = Vec::new();
     let mut rejects = Vec::new();
@@ -94,7 +98,9 @@ pub(crate) fn merged(
     operator.iter().chain(kept).cloned().collect()
 }
 
-/// Replaces the entries with the same kind and id; refuses the whole set if one entry is bad.
+/// Replaces the entries with the same kind and id.
+///
+/// Refuses the whole set if one entry is bad.
 pub(crate) fn set(
     calendar: &mut CalendarBin,
     entries: Vec<CalendarEntryBin>,

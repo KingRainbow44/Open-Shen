@@ -41,7 +41,9 @@ struct Refreshed {
     dropped: Vec<MailId>,
 }
 
-/// One per process, shared by every mail partition it serves; mailboxes are keyed by uid.
+/// One per process, shared by every mail partition it serves.
+///
+/// Mailboxes are keyed by uid.
 pub(crate) struct MailService {
     broker: Broker,
     store: BlobStore,
@@ -402,7 +404,9 @@ impl MailService {
         self.load_globals(&mut cached).await
     }
 
-    /// Ascending by id, as `deliver_global` needs them; a body over the item cap is skipped.
+    /// Ascending by id, as `deliver_global` needs them.
+    ///
+    /// A body over the item cap is skipped.
     async fn load_globals(
         &self,
         cached: &mut AsyncMutexGuard<'_, Globals>,
@@ -500,7 +504,7 @@ impl MailService {
         Ok(Versioned { value: mailbox, version: stored.version })
     }
 
-    /// Write-through: the slot takes `mailbox` only once dbgate stored it; a stale one is evicted.
+    /// Write-through: the slot takes `mailbox` only once dbgate stored it. A stale one is evicted.
     pub(super) async fn save(
         &self,
         uid: Uid,

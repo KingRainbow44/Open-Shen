@@ -23,9 +23,9 @@ pub(crate) struct ActivityService {
     broker: Broker,
     store: BlobStore,
     calendar: Mutex<Held>,
-    /// The pack's banner row ids; an entry naming another row is refused.
+    /// The pack's banner row ids. An entry naming another row is refused.
     banners: BTreeSet<u32>,
-    /// Rebuilt from the pack at start, never stored; an operator entry with its kind and id wins.
+    /// Rebuilt from the pack at start, never stored. An operator entry with its kind and id wins.
     pack: Vec<CalendarEntryBin>,
 }
 
@@ -77,7 +77,9 @@ impl ActivityService {
         Ok(RemoveCalendarEntriesRsp { revision, ..RemoveCalendarEntriesRsp::default() })
     }
 
-    /// Write-through: the cache takes the edit once stored; a maybe-stored save is announced too.
+    /// Write-through: the cache takes the edit once stored.
+    ///
+    /// A maybe-stored save is announced too.
     async fn change(
         &self,
         edit: impl FnOnce(&mut CalendarBin) -> Result<(), Fail>,

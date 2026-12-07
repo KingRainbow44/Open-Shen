@@ -104,7 +104,9 @@ impl Stored for Conversation {
     }
 }
 
-/// One per process, shared by every social partition it serves; records are keyed by uid.
+/// One per process, shared by every social partition it serves.
+///
+/// Records are keyed by uid.
 pub(crate) struct SocialService {
     broker: Broker,
     store: BlobStore,
@@ -351,7 +353,9 @@ impl SocialService {
         Ok(reply)
     }
 
-    /// Unknown uids are left out; the viewer's own relation comes with each brief.
+    /// Unknown uids are left out.
+    ///
+    /// The viewer's own relation comes with each brief.
     pub(crate) async fn brief_get(
         &self,
         partition: Partition,
@@ -512,7 +516,9 @@ impl SocialService {
         })
     }
 
-    /// Dropped between non-friends; a notify has no reply to refuse with.
+    /// Dropped between non-friends.
+    ///
+    /// A notify has no reply to refuse with.
     pub(crate) async fn chat_read(
         &self,
         partition: Partition,
@@ -605,7 +611,9 @@ impl SocialService {
         Err(Fail::bad_request(reason))
     }
 
-    /// Saves the lower record last, so a refusal writes nothing; a higher `Ask` is checked first.
+    /// Saves the lower record last, so a refusal writes nothing.
+    ///
+    /// A higher `Ask` is checked first.
     async fn pair(
         &self,
         partition: Partition,
@@ -740,7 +748,9 @@ impl SocialService {
         Ok(Ok(applied))
     }
 
-    /// Pushes `FriendRemoved` when either half ended a friendship; a resent `Block` cannot tell.
+    /// Pushes `FriendRemoved` when either half ended a friendship.
+    ///
+    /// A resent `Block` cannot tell.
     async fn unfriended(
         &self,
         uid: Uid,
@@ -931,7 +941,7 @@ impl SocialService {
         Ok(slots.lock(slot, load).await?)
     }
 
-    /// Write-through: the slot takes `value` only once dbgate stored it; a stale one is evicted.
+    /// Write-through: the slot takes `value` only once dbgate stored it. A stale one is evicted.
     async fn save<T: Stored>(
         &self,
         owner: u32,
@@ -1461,7 +1471,9 @@ mod tests {
         ));
     }
 
-    /// Serves `peer.apply` on `partition`; each request applies, the next `drops` go unanswered.
+    /// Serves `peer.apply` on `partition`.
+    ///
+    /// Each request applies, the next `drops` go unanswered.
     async fn lossy_peer(fixture: &Fixture, partition: u16) -> Arc<Mutex<u32>> {
         let config = MultiConfig { partitions: 2, ..MultiConfig::default() };
         let peer = SocialService::new(

@@ -21,7 +21,7 @@ use crate::config::MultiConfig;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
 
-/// The game refreshes every 60 s; three missed refreshes drop the listing.
+/// The game refreshes every 60 s. Three missed refreshes drop the listing.
 const LISTING_TTL: Duration = Duration::from_secs(180);
 /// About what the client's co-op list shows.
 const JOIN_LIST_LIMIT: usize = 20;
@@ -30,7 +30,9 @@ const QUEUE: usize = 256;
 
 type Tasks = JoinSet<(MultiService, Partition)>;
 
-/// The client's `MpSettingType`; its `NO_ENTER` is `Refuse`.
+/// The client's `MpSettingType`.
+///
+/// Its `NO_ENTER` is `Refuse`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MpSetting {
     Refuse,
@@ -65,7 +67,9 @@ pub(crate) struct MpListing {
     pub(crate) refreshed: Instant,
 }
 
-/// Node's login epoch, then the game's count within it; the derived order is the publish order.
+/// Node's login epoch, then the game's count within it.
+///
+/// The derived order is the publish order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ListingVersion {
     pub(crate) login_epoch: u64,
@@ -95,14 +99,16 @@ struct Tombstone {
 #[derive(Debug, Default)]
 pub(crate) struct MpDirectory {
     by_uid: HashMap<Uid, MpListing>,
-    /// Guest to host, from the hosts' guest lists; a guest's own role answers first.
+    /// Guest to host, from the hosts' guest lists. A guest's own role answers first.
     host_of: HashMap<Uid, Uid>,
     /// Kept for the listing TTL, so an update still in flight can't relist a removed uid.
     removed: HashMap<Uid, Tombstone>,
 }
 
 impl MpDirectory {
-    /// Relists and rebuilds `host_of`; a versioned update older than the uid's last is dropped.
+    /// Relists and rebuilds `host_of`.
+    ///
+    /// A versioned update older than the uid's last is dropped.
     pub(crate) fn update(&mut self, listing: MpListing) {
         let uid = listing.uid;
         if listing.version.is_some() && self.last_version(uid) > listing.version {
@@ -121,7 +127,7 @@ impl MpDirectory {
         self.by_uid.insert(uid, listing);
     }
 
-    /// Unlists unless newer than `version`, kept as a tombstone; `None` always unlists.
+    /// Unlists unless newer than `version`, kept as a tombstone. `None` always unlists.
     pub(crate) fn remove(
         &mut self,
         uid: Uid,
@@ -161,7 +167,9 @@ impl MpDirectory {
         self.host_of.get(&uid).copied()
     }
 
-    /// All but the viewer and its blacklist; at most `limit`, `below(n)` in `0..n`.
+    /// All but the viewer and its blacklist.
+    ///
+    /// At most `limit`, `below(n)` in `0..n`.
     pub(crate) fn joinable(
         &self,
         viewer: Uid,
@@ -290,7 +298,9 @@ enum Command {
     },
 }
 
-/// Serves the directory on partition 0; returns where node's offline players go.
+/// Serves the directory on partition 0.
+///
+/// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,

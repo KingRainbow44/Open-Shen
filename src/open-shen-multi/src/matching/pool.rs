@@ -37,13 +37,13 @@ pub(crate) enum MatchEffect {
         param: u32,
         ai_seat: bool,
     },
-    /// `agreed` just agreed; `Uid(0)` is the AI seat.
+    /// `agreed` just agreed. `Uid(0)` is the AI seat.
     Agreed {
         team: TeamId,
         uids: Vec<Uid>,
         agreed: Vec<Uid>,
     },
-    /// `uids` did not agree and are out; `requeued` wait again.
+    /// `uids` did not agree and are out. `requeued` wait again.
     Dismissed {
         team: TeamId,
         uids: Vec<Uid>,
@@ -684,7 +684,9 @@ impl Pool {
         });
     }
 
-    /// A waiting unit fails on a missed sync or times out; a confirming team is skipped.
+    /// A waiting unit fails on a missed sync or times out.
+    ///
+    /// A confirming team is skipped.
     fn expire_waiting(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let expired: Vec<(MatchUnitId, RemoveReason)> = self
             .units
@@ -705,7 +707,9 @@ impl Pool {
         }
     }
 
-    /// The AI seat agrees once its delay passed; a deadline drops whoever did not agree.
+    /// The AI seat agrees once its delay passed.
+    ///
+    /// A deadline drops whoever did not agree.
     fn refresh_teams(&mut self, now: Instant, effects: &mut Vec<MatchEffect>) {
         let teams: Vec<TeamId> = self.teams.keys().copied().collect();
 
@@ -736,7 +740,9 @@ impl Pool {
         }
     }
 
-    /// Fills teams in uid order; leftovers confirm from the minimum size.
+    /// Fills teams in uid order.
+    ///
+    /// Leftovers confirm from the minimum size.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -889,7 +895,7 @@ fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<
     Some(shared)
 }
 
-/// A random pick among the params; 0 without any.
+/// A random pick among the params. 0 without any.
 fn draw_param(params: BTreeSet<u32>, rng: &mut impl Rng) -> u32 {
     let params: Vec<u32> = params.into_iter().collect();
     params.choose(rng).copied().unwrap_or(0)

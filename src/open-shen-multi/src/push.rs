@@ -16,7 +16,9 @@ pub enum Pushed {
     Offline,
 }
 
-/// Publishes to the game a player is online on; no locate cache, so a transfer never misdelivers.
+/// Publishes to the game a player is online on.
+///
+/// No locate cache, so a transfer never misdelivers.
 #[derive(Clone)]
 pub struct Pusher {
     broker: Broker,
@@ -29,7 +31,9 @@ impl Pusher {
         Self { broker, service }
     }
 
-    /// One `R.node.player.locate` for every uid; `SaveWait` and `Pending` count as offline.
+    /// One `R.node.player.locate` for every uid.
+    ///
+    /// `SaveWait` and `Pending` count as offline.
     pub async fn locate(&self, uids: &[Uid]) -> Result<HashMap<Uid, ServerId>, BrokerError> {
         Ok(self.located(uids).await?.unwrap_or_default())
     }

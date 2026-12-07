@@ -20,7 +20,9 @@ pub(crate) enum MatchKind {
 }
 
 impl MatchKind {
-    /// Dungeon and mp play offer single players to hosts; general and card game form teams.
+    /// Dungeon and mp play offer single players to hosts.
+    ///
+    /// General and card game form teams.
     pub(crate) const fn forms_teams(self) -> bool {
         matches!(self, Self::General(_) | Self::Gcg(_))
     }
@@ -57,7 +59,9 @@ pub(crate) enum Identity {
     Guest(MatchUnitId),
 }
 
-/// An agreed guest on its way to the host's world; its level feeds the new player rule.
+/// An agreed guest on its way to the host's world.
+///
+/// Its level feeds the new player rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Slot {
     pub(crate) since: Instant,
@@ -69,12 +73,12 @@ pub(crate) struct Slot {
 pub(crate) struct GcgUnit {
     pub(crate) deck: Vec<u8>,
     pub(crate) ai_deck: Option<u32>,
-    /// The game its match plays; 0 is the default PvP game.
+    /// The game its match plays. 0 is the default PvP game.
     pub(crate) game_id: u32,
     pub(crate) ai_after: Option<Duration>,
     /// A pick game's team drafts its decks before the duel.
     pub(crate) pick: bool,
-    /// The duel's `GCGGameBusinessType`; 0 is `MATCH`.
+    /// The duel's `GCGGameBusinessType`. 0 is `MATCH`.
     pub(crate) business_type: u32,
 }
 
@@ -82,7 +86,7 @@ pub(crate) struct GcgUnit {
 pub(crate) struct MatchUnit {
     pub(crate) id: MatchUnitId,
     pub(crate) kind: MatchKind,
-    /// Host first; the players in its world.
+    /// Host first. The players in its world.
     pub(crate) players: Vec<MatchPlayer>,
     pub(crate) wants_host: bool,
     pub(crate) identity: Identity,

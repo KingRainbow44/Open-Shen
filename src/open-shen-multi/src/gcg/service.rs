@@ -140,7 +140,7 @@ impl DuelIds {
 struct Writes {
     version: DataVersion,
     in_flight: bool,
-    /// What the last finished write held; `None` before the first.
+    /// What the last finished write held. `None` before the first.
     written: Option<WriteKey>,
     /// A failed write waits until then before the next try.
     retry_at: Option<Instant>,
@@ -287,7 +287,7 @@ impl Shard {
         CreateGcgDuelRsp { pick: Some(pick), ..CreateGcgDuelRsp::default() }
     }
 
-    /// A seat's select, confirm, detail, give up or rejoin from `sender`; a draft gone is no game.
+    /// A seat's select, confirm, detail, give up or rejoin from `sender`. A draft gone is no game.
     pub(super) async fn pick_call(
         &mut self,
         request: GcgPickCallReq,
@@ -328,7 +328,9 @@ impl Shard {
         }
     }
 
-    /// A finished draft becomes its duel under the same id; either way both seats are told.
+    /// A finished draft becomes its duel under the same id.
+    ///
+    /// Either way both seats are told.
     async fn after_draft(&mut self, id: DuelId, state: DraftState) {
         if state == DraftState::Running {
             return;
@@ -581,7 +583,9 @@ impl Shard {
         }
     }
 
-    /// A draft with one seat gone stays open; one with both gone is dropped, as none can call.
+    /// A draft with one seat gone stays open.
+    ///
+    /// One with both gone is dropped, as none can call.
     pub(super) fn offline(&mut self, players: &[Offline]) {
         let now = now();
         for room in self.rooms.values_mut() {
@@ -682,7 +686,9 @@ impl Shard {
         }
     }
 
-    /// A finished write; the next goes out if the room moved on, a failed one after a backoff.
+    /// A finished write.
+    ///
+    /// The next goes out if the room moved on, a failed one after a backoff.
     pub(super) fn written(&mut self, (id, result, key): WriteDone) {
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
@@ -731,7 +737,9 @@ impl Shard {
         self.write(id);
     }
 
-    /// Every seat's settle is queued, so the snapshot goes; otherwise it keeps the rest.
+    /// Every seat's settle is queued, so the snapshot goes.
+    ///
+    /// Otherwise it keeps the rest.
     pub(super) fn settled(&mut self, (id, unqueued): SettleDone) {
         let writes = self.writes.entry(id).or_default();
         if !unqueued.is_empty() {
@@ -950,7 +958,9 @@ fn retry_backoff(failures: u32) -> Duration {
     RETRY_FIRST.saturating_mul(1 << doublings).min(RETRY_MAX)
 }
 
-/// A finished room keeps no snapshot worth replaying; its settle is already on its way.
+/// A finished room keeps no snapshot worth replaying.
+///
+/// Its settle is already on its way.
 fn room_needs_snapshot(room: &Room) -> bool {
     room.outcome().is_none()
 }

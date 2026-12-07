@@ -15,7 +15,7 @@ use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
 
-/// Omnipotent Guide's mode card; its skill fixes each roll to eight Omni.
+/// Omnipotent Guide's mode card. Its skill fixes each roll to eight Omni.
 const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
 /// Practice's combat status: the first card each round costs 2 less.
 const PRACTICE: CardId = CardId(510_201);
@@ -27,7 +27,7 @@ const REINFORCEMENTS: CardId = CardId(510_301);
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 /// The `gameType` of Automatic Artistry, rule 3's only game.
 const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
-/// Discover refreshes each Automatic Artistry side starts with; no pack column names it.
+/// Discover refreshes each Automatic Artistry side starts with. No pack column names it.
 const ARTISTRY_DISCOVER_REFRESHES: u32 = 1;
 
 /// What a create request turns into before a room is built around it.
@@ -48,7 +48,9 @@ pub(crate) struct CreateData<'a> {
     pub(crate) default_pvp_game: Option<u32>,
 }
 
-/// Seats the request's players; one player meets `ai_seat`, else `ai_deck`, else the enemy deck.
+/// Seats the request's players.
+///
+/// One player meets `ai_seat`, else `ai_deck`, else the enemy deck.
 pub(crate) fn plan(
     request: &CreateGcgDuelReq,
     sender: ServerId,
@@ -177,7 +179,9 @@ pub(crate) fn room_times(
     }
 }
 
-/// A refused player deck is the client's deck error; anything else is the game's.
+/// A refused player deck is the client's deck error.
+///
+/// Anything else is the game's.
 pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
     let seat = match error {
         SetupError::DeckSize(seat, ..)
@@ -229,7 +233,9 @@ pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) ->
         .collect()
 }
 
-/// Any game row's mode; `PVE_ABC` plays automatic, a festival mode with no rules is refused.
+/// Any game row's mode.
+///
+/// `PVE_ABC` plays automatic, a festival mode with no rules is refused.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     if game.game_type == AUTOMATIC_ARTISTRY || game.mode_type == GcgFestivalMode::Abc {
         return Ok(DuelMode {
@@ -265,7 +271,9 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     })
 }
 
-/// The game's `initHand`; the player is the first seat.
+/// The game's `initHand`.
+///
+/// The player is the first seat.
 fn first_hand(game: &GcgGameRow) -> FirstHand {
     match game.init_hand {
         GcgInitHand::Random => FirstHand::Random,
@@ -318,7 +326,9 @@ fn fixed(deck: DeckList) -> SeatSetup {
     }
 }
 
-/// Each character's card HP plus `bonus`; `check_seat` refuses an unknown character later.
+/// Each character's card HP plus `bonus`.
+///
+/// `check_seat` refuses an unknown character later.
 fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     let hp = |id: &CardId| {
         catalog
@@ -328,7 +338,7 @@ fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     deck.characters.iter().map(hp).collect()
 }
 
-/// The deck row's reserve, padding dropped; any deck gets it filled.
+/// The deck row's reserve, padding dropped. Any deck gets it filled.
 fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     let Some(row) = tables.decks.get(deck.0) else {
         return Vec::new();

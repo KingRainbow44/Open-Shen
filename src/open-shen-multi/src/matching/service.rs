@@ -240,7 +240,9 @@ impl MatchService {
         self.forget_unqueued();
     }
 
-    /// Keeps a game only for players a pool still holds; a pass's own pushes already went out.
+    /// Keeps a game only for players a pool still holds.
+    ///
+    /// A pass's own pushes already went out.
     fn forget_unqueued(&mut self) {
         let held: HashSet<Uid> = self.pools.values().flat_map(Pool::players).collect();
         self.games.retain(|uid, _| held.contains(uid));
@@ -322,7 +324,9 @@ impl MatchService {
         }
     }
 
-    /// The team's create request and its first player; a lone player is the match's AI fallback.
+    /// The team's create request and its first player.
+    ///
+    /// A lone player is the match's AI fallback.
     fn duel_request(
         &self,
         members: &[Uid],

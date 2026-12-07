@@ -20,7 +20,9 @@ use tracing::debug;
 use super::think::{ThinkTimes, Wait};
 use super::wire::{self, RoomMeta};
 
-/// `GCGGameBriefData.game_uid`; a partition hands out only ids congruent to its own number.
+/// `GCGGameBriefData.game_uid`.
+///
+/// A partition hands out only ids congruent to its own number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DuelId(pub(crate) NonZeroU32);
 
@@ -48,7 +50,7 @@ pub(crate) enum Link {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RoomTimes {
-    /// The rule's `initTimeOut`; none waits for the clients forever.
+    /// The rule's `initTimeOut`. None waits for the clients forever.
     pub(crate) init: Option<Duration>,
     /// The rule's `disconnectTimeOut`, else `gcg.reconnect_window_ms`.
     pub(crate) disconnect: Duration,
@@ -64,7 +66,7 @@ enum RoomState {
     Finished { linger_until: Instant },
 }
 
-/// Packets for one viewer, in client order; `answer` follows them.
+/// Packets for one viewer, in client order. `answer` follows them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Delivery {
     pub(crate) uid: Uid,
@@ -120,7 +122,7 @@ pub(crate) struct Room {
     next_heartbeat: Instant,
     state: RoomState,
     settled: bool,
-    /// The round the seats' challenges were last updated to; round 1 sends none.
+    /// The round the seats' challenges were last updated to. Round 1 sends none.
     challenge_round: u32,
 }
 
@@ -216,7 +218,9 @@ impl Room {
         })
     }
 
-    /// Marks the seat ready; `Duel::start` once every player seat is, unless an ask started it.
+    /// Marks the seat ready.
+    ///
+    /// `Duel::start` once every player seat is, unless an ask started it.
     pub(crate) fn init_finished(
         &mut self,
         uid: Uid,
@@ -411,7 +415,9 @@ impl Room {
         Some(GCGAskDuelRsp { duel: Some(duel), ..GCGAskDuelRsp::default() })
     }
 
-    /// The history a seat past loading is shown; a loading seat has been sent nothing yet.
+    /// The history a seat past loading is shown.
+    ///
+    /// A loading seat has been sent nothing yet.
     fn fill_history(&self, duel: &mut GCGDuel, viewer: Controller, catalog: &CardCatalog) {
         duel.history_msg_pack_list = self
             .history
@@ -431,7 +437,7 @@ impl Room {
         self.start_cards = Controller::ALL.map(|viewer| self.duel.view(viewer).cards);
     }
 
-    /// Each seat is allowed until it is ready, the AI at once; then the waits.
+    /// Each seat is allowed until it is ready, the AI at once. Then the waits.
     fn allowed(&self) -> Vec<Controller> {
         let starting = matches!(self.state, RoomState::WaitingInit { .. });
         Controller::ALL
@@ -444,7 +450,9 @@ impl Room {
             .collect()
     }
 
-    /// A reconnect, maybe through another game server; false for a uid not seated here.
+    /// A reconnect, maybe through another game server.
+    ///
+    /// False for a uid not seated here.
     pub(crate) fn back(&mut self, uid: Uid, game: ServerId) -> bool {
         let Some(controller) = self.controller_of(uid) else {
             return false;
@@ -714,7 +722,9 @@ impl Room {
         rendered
     }
 
-    /// One notify per player seat; the sequence advances for a seat that is away too.
+    /// One notify per player seat.
+    ///
+    /// The sequence advances for a seat that is away too.
     fn broadcast(&mut self, packs: &[Pack], catalog: &CardCatalog) -> Vec<Delivery> {
         if packs.is_empty() {
             return Vec::new();
@@ -882,7 +892,9 @@ fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
     }
 }
 
-/// The faces of each seat's characters; the game info lists no action card face.
+/// The faces of each seat's characters.
+///
+/// The game info lists no action card face.
 pub(crate) fn seat_faces(setup: &DuelSetup) -> [BTreeMap<u32, u32>; 2] {
     setup.seats.each_ref().map(|seat| {
         seat.card_faces
@@ -1700,7 +1712,7 @@ pub(crate) mod tests {
         assert_eq!(waits, [false, true, false, false, true, false]);
     }
 
-    /// Each range at its top, where a late start shows past the rule; every other wait none.
+    /// Each range at its top, where a late start shows past the rule. Every other wait none.
     fn slowest_actions() -> ThinkTimes {
         ThinkTimes::Rule(GcgRuleAiRow {
             rule_id: TestCatalog::RULE.0,

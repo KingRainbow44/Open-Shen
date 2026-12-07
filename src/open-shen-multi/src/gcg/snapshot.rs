@@ -239,7 +239,9 @@ fn show(bin: &SeatBin) -> SeatShow {
     }
 }
 
-/// Skips an undecodable challenge alone; the duel goes on without showing it.
+/// Skips an undecodable challenge alone.
+///
+/// The duel goes on without showing it.
 fn challenges(bins: &[Vec<u8>]) -> Vec<GcgDuelChallenge> {
     let mut challenges = Vec::with_capacity(bins.len());
     for bin in bins {

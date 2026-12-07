@@ -18,7 +18,9 @@ pub(crate) struct Offline {
     pub(crate) login_epoch: u64,
 }
 
-/// Feeds every sink; a fanout, so mp and match in two processes each get every status.
+/// Feeds every sink.
+///
+/// A fanout, so mp and match in two processes each get every status.
 pub(crate) async fn follow_offline(
     broker: &Broker,
     service: MultiService,
