@@ -71,20 +71,24 @@ pub unsafe extern "system" fn DllMain(_module: HINSTANCE, reason: u32, _: *mut c
     if reason != DLL_PROCESS_ATTACH {
         return TRUE;
     }
+
     // FALSE fails the game's `Astrolabe.dll` load; without the thread it runs unpatched.
     let _ = thread::Builder::new()
         .name("open-shen-patch".into())
         .spawn(run);
+
     TRUE
 }
 
 /// A panic in `init` would end only this thread and leave the game running unpatched.
 fn run() {
     panic::set_hook(Box::new(|info| error!("{info}")));
+
     let game_dir = env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .unwrap_or_default();
+
     if panic::catch_unwind(|| init(&game_dir)).is_err() {
         exit_with_message("The patch failed to start.", &log::path(&game_dir));
     }
@@ -100,6 +104,7 @@ fn init(game_dir: &Path) {
 
     let log_path = log::init(game_dir, config.console);
     let origin = config.origin();
+
     info!(
         "open-shen-client {} patching onto {}",
         env!("CARGO_PKG_VERSION"),
@@ -126,11 +131,13 @@ fn init(game_dir: &Path) {
             embedded()
         }
     };
+
     info!(
         "keys: {:?}, server key {}",
         keys.source,
         fingerprint(&keys.server)
     );
+
     // Ignored: `init` runs once per process, so the cell is always empty here.
     let _ = KEYS.set(keys);
 
@@ -151,6 +158,7 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
             .unwrap_or_default();
         error!("{failure}{cause}: this client build is not supported by the patch");
     }
+
     let listed: Vec<String> = failures.iter().map(ToString::to_string).collect();
     let message = format!(
         "This client build is not supported by the patch.\n\n{}",
@@ -163,17 +171,21 @@ fn fail(failures: &[InstallError], log_path: &Path) -> ! {
 fn exit_with_message(message: &str, log_path: &Path) -> ! {
     let text = wide(&format!("{message}\n\nLog: {}", log_path.display()));
     let caption = wide("Open Shen");
+
     // SAFETY: no arguments, cannot fail.
     let this_thread = unsafe { GetCurrentThreadId() };
     // SAFETY: a hook on this thread only, and `on_cbt` lives as long as the process.
     let hook = unsafe { SetWindowsHookExW(WH_CBT, Some(on_cbt), null_mut(), this_thread) };
+
     // Without the hook the watchdog could not see the box and would end the process under it.
     let watchdog = if hook.is_null() {
         None
     } else {
         start_watchdog()
     };
+
     suspend_other_threads(iter::once(this_thread).chain(watchdog));
+
     // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call.
     unsafe {
         MessageBoxW(
@@ -183,6 +195,7 @@ fn exit_with_message(message: &str, log_path: &Path) -> ! {
             MB_OK | MB_ICONERROR,
         )
     };
+
     terminate()
 }
 
@@ -190,6 +203,7 @@ extern "system" fn on_cbt(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT 
     if code == HCBT_ACTIVATE as i32 {
         BOX_SHOWN.store(true, Ordering::Release);
     }
+
     // SAFETY: the arguments this hook was called with; the hook handle is ignored.
     unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
 }
@@ -200,12 +214,14 @@ fn start_watchdog() -> Option<u32> {
         .name("open-shen-patch-watchdog".into())
         .spawn(watchdog)
         .ok()?;
+
     for _ in 0..WATCHDOG_START.as_millis() / POLL.as_millis() {
         match WATCHDOG.load(Ordering::Acquire) {
             0 => thread::sleep(POLL),
             id => return Some(id),
         }
     }
+
     None
 }
 
@@ -214,12 +230,14 @@ fn watchdog() {
     // SAFETY: no arguments, cannot fail.
     let id = unsafe { GetCurrentThreadId() };
     WATCHDOG.store(id, Ordering::Release);
+
     for _ in 0..BOX_GRACE.as_millis() / POLL.as_millis() {
         thread::sleep(POLL);
         if BOX_SHOWN.load(Ordering::Acquire) {
             return;
         }
     }
+
     terminate()
 }
 
@@ -237,6 +255,7 @@ fn terminate() -> ! {
 fn suspend_other_threads(spared: impl IntoIterator<Item = u32>) {
     let mut seen = Vec::with_capacity(THREAD_ID_CAPACITY);
     seen.extend(spared);
+
     // A thread not yet suspended can start another after the snapshot, so look again.
     for _ in 0..SUSPEND_PASSES {
         let before = seen.len();
@@ -254,6 +273,7 @@ fn suspend_unseen(seen: &mut Vec<u32>) {
     if snapshot == INVALID_HANDLE_VALUE {
         return;
     }
+
     // SAFETY: no arguments, cannot fail.
     let process = unsafe { GetCurrentProcessId() };
     let mut entry = THREADENTRY32 {
@@ -262,6 +282,7 @@ fn suspend_unseen(seen: &mut Vec<u32>) {
     };
     // SAFETY: `snapshot` is live and `entry.dwSize` is set.
     let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+
     while more {
         if entry.th32OwnerProcessID == process && !seen.contains(&entry.th32ThreadID) {
             seen.push(entry.th32ThreadID);
@@ -277,6 +298,7 @@ fn suspend_unseen(seen: &mut Vec<u32>) {
         // SAFETY: `snapshot` is live and `entry` was filled by the previous call.
         more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
     }
+
     // SAFETY: `snapshot` is live and owned here.
     unsafe { CloseHandle(snapshot) };
 }

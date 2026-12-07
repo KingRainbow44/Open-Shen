@@ -22,7 +22,7 @@ const FETCH_DEADLINE: Duration = Duration::from_secs(3);
 /// Per WinHTTP phase; with the read cutoff, an abandoned request ends within about 15 s.
 const PHASE_TIMEOUT_MS: i32 = 3000;
 const HTTP_OK: u32 = 200;
-/// The body is three short keys; anything past this is not 024's answer.
+/// The body is three short keys; anything past this is not the key endpoint's answer.
 const MAX_BODY_LEN: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -60,6 +60,7 @@ fn fetch_now(config: &PatchConfig, give_up: Instant) -> Result<PatchKeys, FetchE
     if status != HTTP_OK {
         return Err(FetchError::Status { scheme, status });
     }
+
     Ok(parse_patch_config(&body)?)
 }
 
@@ -94,6 +95,7 @@ fn request(
     // SAFETY: `session` is live and `host` is NUL-terminated.
     let connection = unsafe { WinHttpConnect(session.0, host.as_ptr(), config.port, 0) };
     let connection = Handle::new(connection).ok_or_else(io::Error::last_os_error)?;
+
     let verb = wide("GET");
     let path = wide(PATCH_CONFIG_PATH);
     let flags = if scheme == Scheme::Https {
@@ -114,12 +116,14 @@ fn request(
         )
     };
     let request = Handle::new(request).ok_or_else(io::Error::last_os_error)?;
+
     // SAFETY: `request` is live; no extra headers and no body.
     let sent = unsafe { WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0) };
     // SAFETY: `request` is live and was sent.
     if sent == 0 || unsafe { WinHttpReceiveResponse(request.0, null_mut()) } == 0 {
         return Err(io::Error::last_os_error());
     }
+
     Ok(status_code(&request)
         .and_then(|status| read_body(&request, give_up).map(|body| (status, body))))
 }

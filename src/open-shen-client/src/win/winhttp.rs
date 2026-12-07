@@ -64,18 +64,21 @@ pub(super) unsafe fn initialize(
     let address = wide(&config.address);
     let port = config.port;
     let origin = config.origin().url();
+
     let connect_detour = move |session, server_name: PCWSTR, server_port, reserved| {
         let Some(host) = read_wide(server_name).filter(|host| host_is_redirected(host, &domains))
         else {
             // SAFETY: the caller's arguments, unchanged.
             return unsafe { Connect.call(session, server_name, server_port, reserved) };
         };
+
         // SAFETY: the caller's session, with our NUL-terminated address and port.
         let connection = unsafe { Connect.call(session, address.as_ptr(), port, reserved) };
         if !connection.is_null() {
             debug!("WinHttpConnect {host}:{server_port} redirected to {origin}");
             redirected().insert(connection as usize);
         }
+
         connection
     };
 
@@ -110,6 +113,7 @@ pub(super) unsafe fn initialize(
     // SAFETY: the caller passes `WinHttpCloseHandle`.
     unsafe { CloseHandle.initialize(close_handle, close_handle_detour) }
         .map_err(InstallError::hook(close_handle as usize))?;
+
     Ok(())
 }
 
@@ -125,6 +129,7 @@ fn read_wide(text: PCWSTR) -> Option<String> {
     if text.is_null() {
         return None;
     }
+
     let mut len = 0;
     // SAFETY: WinHTTP's server name is NUL-terminated; the scan stops at the cap.
     while len < MAX_SERVER_NAME_UNITS && unsafe { *text.add(len) } != 0 {
@@ -133,7 +138,9 @@ fn read_wide(text: PCWSTR) -> Option<String> {
     if len == MAX_SERVER_NAME_UNITS {
         return None;
     }
+
     // SAFETY: the `len` units before the terminator were just read.
     let units = unsafe { std::slice::from_raw_parts(text, len) };
+
     String::from_utf16(units).ok()
 }

@@ -83,6 +83,7 @@ impl PatchConfig {
         if config.port == 0 {
             return Err(ConfigError::Toml("port 0 is not a port".into()));
         }
+
         Ok(config)
     }
 
@@ -143,6 +144,7 @@ impl Origin {
         } else {
             self.host.clone()
         };
+
         if self.port == default_port {
             format!("{scheme}://{host}")
         } else {

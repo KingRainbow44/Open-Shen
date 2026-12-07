@@ -26,6 +26,7 @@ pub fn rewrite_url(origin: &str, url: &str) -> Rewrite {
     let Some(after_scheme) = strip_http_scheme(url) else {
         return Rewrite::Keep;
     };
+
     let rest = &after_scheme[after_scheme
         .find(['/', '?', '#'])
         .unwrap_or(after_scheme.len())..];
@@ -33,6 +34,7 @@ pub fn rewrite_url(origin: &str, url: &str) -> Rewrite {
     if path.contains("/query_cur_region") || is_on_origin(origin, url) {
         return Rewrite::Keep;
     }
+
     Rewrite::Replace(format!("{origin}{rest}"))
 }
 

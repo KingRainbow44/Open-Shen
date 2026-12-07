@@ -24,6 +24,7 @@ fn rebuild_stub_head() -> io::Result<()> {
     let ntdll_name = wide("ntdll.dll");
     // SAFETY: the name is NUL-terminated; ntdll is mapped in every process.
     let ntdll = unsafe { GetModuleHandleW(ntdll_name.as_ptr()) };
+
     let export = |name: &CStr| {
         // SAFETY: `ntdll` is a loaded module and `name` is NUL-terminated.
         unsafe { GetProcAddress(ntdll, name.as_ptr().cast()) }.map(|function| function as *const u8)
@@ -31,12 +32,14 @@ fn rebuild_stub_head() -> io::Result<()> {
     let missing = |name: &str| io::Error::new(io::ErrorKind::NotFound, format!("ntdll!{name}"));
     let target =
         export(c"NtProtectVirtualMemory").ok_or_else(|| missing("NtProtectVirtualMemory"))?;
+
     // SAFETY: an ntdll system call stub is longer than 8 readable bytes.
     let target_head = unsafe { target.cast::<[u8; STUB_HEAD_LEN]>().read() };
     if is_stub_head(target_head) {
         debug!("NtProtectVirtualMemory is not hooked: {target_head:02x?}");
         return Ok(());
     }
+
     // Wine numbers its system calls as Windows does, so the neighbour is the same under Proton.
     let neighbour_name = c"NtQuerySection";
     let neighbour = export(neighbour_name).ok_or_else(|| missing("NtQuerySection"))?;
@@ -46,10 +49,12 @@ fn rebuild_stub_head() -> io::Result<()> {
         let reason = format!("{neighbour_name:?} starts {neighbour_head:02x?}, not a stub");
         io::Error::new(io::ErrorKind::InvalidData, reason)
     })?;
+
     // SAFETY: the pseudo handle of this process needs no closing.
     let process = unsafe { GetCurrentProcess() };
     let mut written = 0;
     let target = target.cast::<c_void>();
+
     // SAFETY: `target` starts a stub of at least 8 bytes; WriteProcessMemory unprotects it.
     let ok = unsafe {
         WriteProcessMemory(
@@ -63,8 +68,10 @@ fn rebuild_stub_head() -> io::Result<()> {
     if ok == 0 || written != head.len() {
         return Err(io::Error::last_os_error());
     }
+
     // SAFETY: flushing a range of this process's own code.
     unsafe { FlushInstructionCache(process, target, head.len()) };
     debug!("NtProtectVirtualMemory head {target_head:02x?} rebuilt from {neighbour_name:?}");
+
     Ok(())
 }

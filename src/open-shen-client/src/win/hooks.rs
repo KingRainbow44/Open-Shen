@@ -59,6 +59,7 @@ pub(super) fn install(config: &PatchConfig) -> Result<usize, Vec<InstallError>> 
         }
         Err(e) => (None, vec![InstallError::Pe(e)]),
     };
+
     match (find_exports(&mut failures), scanned) {
         (Some(exports), Some((base, report))) if failures.is_empty() => {
             let sites = Sites { base, report: &report };
@@ -76,6 +77,7 @@ fn scan_client() -> Result<(usize, ScanReport), PeError> {
     // SAFETY: the first page of a mapped image is readable.
     let header_page = unsafe { std::slice::from_raw_parts(base, HEADER_PAGE_LEN) };
     let headers = PeHeaders::parse(header_page)?;
+
     let view = |section: Section| -> Result<SectionView<'static>, PeError> {
         let header = headers.find(section)?;
         // SAFETY: the loader mapped `mapped_len` bytes of the section at its RVA.
@@ -87,7 +89,9 @@ fn scan_client() -> Result<(usize, ScanReport), PeError> {
         };
         Ok(SectionView { bytes, rva: header.virtual_address })
     };
+
     let report = ScanReport::scan(&view(Section::Text)?, &view(Section::Il2cpp)?);
+
     Ok((base as usize, report))
 }
 
@@ -126,6 +130,7 @@ fn report_failures(report: &ScanReport) -> Vec<InstallError> {
             (_, Need::Required) => {}
         }
     }
+
     report
         .failed_required()
         .map(|site| InstallError::Site {
@@ -149,12 +154,14 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
         }
         address
     };
+
     let getaddrinfo = export("ws2_32.dll", c"getaddrinfo");
     let connect = export("winhttp.dll", c"WinHttpConnect");
     let open_request = export("winhttp.dll", c"WinHttpOpenRequest");
     let close_handle = export("winhttp.dll", c"WinHttpCloseHandle");
     let (getaddrinfo, connect, open_request, close_handle) =
         (getaddrinfo?, connect?, open_request?, close_handle?);
+
     // SAFETY: the address is `getaddrinfo`, whose signature the alias spells out.
     let getaddrinfo = unsafe { transmute::<RawExport, dns::GetAddrInfoFn>(getaddrinfo) };
     // SAFETY: the address is `WinHttpConnect`, whose signature the alias spells out.
@@ -163,6 +170,7 @@ fn find_exports(failures: &mut Vec<InstallError>) -> Option<Exports> {
     let open_request = unsafe { transmute::<RawExport, winhttp::OpenRequestFn>(open_request) };
     // SAFETY: the address is `WinHttpCloseHandle`, whose signature the alias spells out.
     let close_handle = unsafe { transmute::<RawExport, winhttp::CloseHandleFn>(close_handle) };
+
     Some(Exports { getaddrinfo, connect, open_request, close_handle })
 }
 
@@ -190,6 +198,7 @@ fn enable(
         unsafe { transmute::<usize, http::MakeInitialUrlFn>(sites.required(Site::MakeInitialUrl)) };
     // SAFETY: the target is the `MakeInitialUrl` site.
     unsafe { http::initialize_make_initial_url(origin.clone(), make_initial_url) }?;
+
     let browser_load_url = sites.address(Site::BrowserLoadUrl);
     if let Some(address) = browser_load_url {
         // SAFETY: the address is the `BrowserLoadUrl` site, whose signature the alias spells out.
@@ -210,6 +219,7 @@ fn enable(
             exports.close_handle,
         )
     }?;
+
     let mut transaction = Transaction::new();
     transaction
         .enable(server_key)
@@ -220,13 +230,16 @@ fn enable(
         .enable(&winhttp::Connect)
         .enable(&winhttp::OpenRequest)
         .enable(&winhttp::CloseHandle);
+
     let mut count = REQUIRED_HOOK_COUNT;
     if browser_load_url.is_some() {
         transaction.enable(&http::BrowserLoadUrl);
         count += 1;
     }
+
     // SAFETY: every other thread is suspended while the patches are written.
     unsafe { transaction.commit(Threads::All) }.map_err(InstallError::Commit)?;
+
     Ok(count)
 }
 

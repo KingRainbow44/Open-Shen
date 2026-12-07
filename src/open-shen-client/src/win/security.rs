@@ -114,6 +114,7 @@ extern "C" fn on_server_key(registers: &mut Registers) {
     let Some(keys) = KEYS.get() else {
         return;
     };
+
     let body = registers.gpr[SERVER_KEY_BUFFER.index()] as *mut u8;
     // SAFETY: the client allocated `SERVER_KEY_DER_LEN` bytes there, header first.
     unsafe {
@@ -135,6 +136,7 @@ pub(super) unsafe fn server_key_detour(site: usize) -> Result<&'static RawDetour
     let detour = unsafe { RawDetour::new(site as *const (), server_key_stub as *const ()) }
         .map_err(InstallError::hook(site))?;
     SERVER_KEY_TRAMPOLINE.store(detour.trampoline() as usize, Ordering::Release);
+
     Ok(Box::leak(Box::new(detour)))
 }
 
@@ -170,5 +172,6 @@ pub(super) unsafe fn initialize(
     // SAFETY: the caller passes the `SdkRsaEncrypt` site, whose signature the alias spells out.
     unsafe { SdkRsaEncrypt.initialize(sdk_rsa_encrypt, sdk_rsa_encrypt_detour) }
         .map_err(InstallError::hook(sdk_rsa_encrypt as usize))?;
+
     Ok(())
 }

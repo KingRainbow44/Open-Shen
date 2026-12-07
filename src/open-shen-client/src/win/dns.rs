@@ -1,4 +1,4 @@
-//! `ws2_32!getaddrinfo`: the official global dispatch hosts resolve to `0.0.0.0`.
+//! `ws2_32!getaddrinfo`: the client's built-in global dispatch hosts resolve to `0.0.0.0`.
 
 use std::ffi::CStr;
 
@@ -39,13 +39,16 @@ fn is_blocked(node: PCSTR) -> bool {
     if node.is_null() {
         return false;
     }
+
     // SAFETY: getaddrinfo's node name is a NUL-terminated ANSI string.
     let Ok(host) = unsafe { CStr::from_ptr(node.cast()) }.to_str() else {
         return false;
     };
+
     let blocked = is_blocked_dispatch_host(host);
     if blocked {
         info!("getaddrinfo: {host} blocked");
     }
+
     blocked
 }

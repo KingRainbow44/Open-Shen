@@ -36,6 +36,7 @@ pub(super) unsafe fn initialize_make_initial_url(
     // SAFETY: the caller passes `MakeInitialUrl`, whose signature the alias spells out.
     unsafe { MakeInitialUrl.initialize(target, detour) }
         .map_err(InstallError::hook(target as usize))?;
+
     Ok(())
 }
 
@@ -55,6 +56,7 @@ pub(super) unsafe fn initialize_browser_load_url(
     // SAFETY: the caller passes `Browser.LoadURL`, whose signature the alias spells out.
     unsafe { BrowserLoadUrl.initialize(target, detour) }
         .map_err(InstallError::hook(target as usize))?;
+
     Ok(())
 }
 
@@ -67,9 +69,11 @@ fn rewritten(origin: &str, url: *mut c_void, hook: &str) -> Option<*mut c_void> 
         }
         return None;
     };
+
     let Rewrite::Replace(new_url) = rewrite_url(origin, &text) else {
         return None;
     };
+
     let Some(managed) = CString::new(new_url.as_str())
         .ok()
         .and_then(|new_url| new_managed_string(&new_url))
@@ -77,12 +81,14 @@ fn rewritten(origin: &str, url: *mut c_void, hook: &str) -> Option<*mut c_void> 
         warn_string_failure(hook);
         return None;
     };
+
     // The query carries tokens, so only scheme, host and path reach the log.
     debug!(
         "{hook}: {} -> {}",
         without_query(&text),
         without_query(&new_url)
     );
+
     Some(managed)
 }
 

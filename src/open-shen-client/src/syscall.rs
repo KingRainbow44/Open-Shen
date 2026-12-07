@@ -13,9 +13,11 @@ pub fn protect_stub_head(neighbour: [u8; 8]) -> Option<[u8; 8]> {
     if !is_stub_head(neighbour) {
         return None;
     }
+
     let mut head = neighbour;
     let number = u32::from_le_bytes([neighbour[4], neighbour[5], neighbour[6], neighbour[7]]);
     head[4..].copy_from_slice(&number.checked_sub(1)?.to_le_bytes());
+
     Some(head)
 }
 

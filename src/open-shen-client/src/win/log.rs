@@ -25,16 +25,19 @@ pub(super) fn init(game_dir: &Path, console: Console) -> PathBuf {
     let file = File::create(&path)
         .ok()
         .map(|file| fmt::layer().with_ansi(false).with_writer(Mutex::new(file)));
+
     let stdout = (console == Console::Shown).then(|| {
         // SAFETY: no preconditions; a process that already has a console just keeps it.
         unsafe { AllocConsole() };
         fmt::layer().with_writer(io::stdout)
     });
+
     // Ignored: a second `init` in one process keeps the first subscriber.
     let _ = tracing_subscriber::registry()
         .with(LevelFilter::DEBUG)
         .with(file)
         .with(stdout)
         .try_init();
+
     path
 }

@@ -37,19 +37,23 @@ impl PeHeaders {
     pub fn parse(headers: &[u8]) -> Result<Self, PeError> {
         let read_u16 = |at: usize| read::<2>(headers, at).map(u16::from_le_bytes);
         let read_u32 = |at: usize| read::<4>(headers, at).map(u32::from_le_bytes);
+
         if read::<2>(headers, 0)? != *b"MZ" {
             return Err(PeError::NotMz);
         }
+
         let e_lfanew = read_u32(E_LFANEW_AT)?;
         let pe = e_lfanew as usize;
         if read::<4>(headers, pe)? != *b"PE\0\0" {
             return Err(PeError::NotPe(e_lfanew));
         }
+
         let coff = pe + 4;
         let machine = read_u16(coff)?;
         if machine != MACHINE_AMD64 {
             return Err(PeError::Machine(machine));
         }
+
         let count = usize::from(read_u16(coff + 2)?);
         let table = coff + COFF_HEADER_LEN + usize::from(read_u16(coff + 16)?);
         let mut sections = Vec::with_capacity(count);
@@ -64,6 +68,7 @@ impl PeHeaders {
             });
         }
         read::<0>(headers, table + count * SECTION_HEADER_LEN)?;
+
         Ok(Self { sections })
     }
 

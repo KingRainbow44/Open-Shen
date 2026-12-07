@@ -32,6 +32,7 @@ impl Pattern {
             bytes.push(byte.unwrap_or(0));
             mask.push(byte.is_some());
         }
+
         match mask.first() {
             None => Err(PatternError::Empty),
             Some(false) => Err(PatternError::LeadingWildcard),
