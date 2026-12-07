@@ -1,4 +1,4 @@
-//! Official `CustomGadgetComp`: a custom gadget's part tree, shown with it and saved with it.
+//! A custom gadget's part tree, shown with it and saved with it.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -15,13 +15,13 @@ use crate::custom_tree::{CUSTOM_GADGET, TreeNode};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CustomGadgetTree(pub Vec<TreeNode>);
 
-/// Official `initCustomGadgetInfo`: each slot's `initPartsId`, breadth first from `root`.
+/// Each slot's `initPartsId`, breadth first from `root`.
 pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -> Vec<TreeNode> {
     let mut nodes = Vec::new();
     let mut walked = BTreeSet::new();
     let mut queue = VecDeque::from([(root, -1)]);
     while let Some((gadget_id, index)) = queue.pop_front() {
-        // Official stops at a gadget seen twice or a row it lacks, keeping the nodes so far.
+        // Stops at a gadget seen twice or a row it lacks, keeping the nodes so far.
         if !walked.insert(gadget_id) {
             break;
         }
@@ -56,7 +56,7 @@ pub fn default_tree(home: &HomeTables, gadgets: &GadgetTables, root: GadgetId) -
     nodes
 }
 
-/// At spawn: the saved tree, else the default, as official `init` fills only an empty one.
+/// At spawn: the saved tree, else the default; only an empty one is filled.
 pub(crate) fn attach(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let saved = world.get::<CustomGadgetTree>(entity);
     if saved.is_some_and(|tree| !tree.0.is_empty()) {
@@ -68,7 +68,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     world.entity_mut(entity).insert(CustomGadgetTree(tree));
 }
 
-/// Official `updateCustomGadgetInfo`: the tree replaced, then shown to the gadget's viewers.
+/// The tree replaced, then shown to the gadget's viewers.
 pub fn update_tree(world: &mut World, gadget: Entity, nodes: Vec<TreeNode>) {
     let tree = CustomGadgetTree(nodes);
     let info = tree_info(&tree);

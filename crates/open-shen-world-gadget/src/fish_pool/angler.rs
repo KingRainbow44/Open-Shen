@@ -1,4 +1,4 @@
-//! An angler's steps, official `playerEnterFishing` to `doExitFishing`, and the cast filter.
+//! An angler's steps, from entering to exiting a pool, and the cast filter.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -37,7 +37,7 @@ pub(super) enum Filter {
     Wait,
 }
 
-/// Official `playerEnterFishing` up to the team swap, which the seam runs between this and `enter`.
+/// Up to the team swap, which the seam runs between this and `enter`.
 pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<Enter, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let scene = world
@@ -97,7 +97,7 @@ pub fn enter(world: &mut World, player: Entity, pool: Entity) {
     }
 }
 
-/// Official `playerStartFishing`; a second start is 0 and raises nothing.
+/// A second start is 0 and raises nothing.
 pub fn start(world: &mut World, player: Entity, rod: EntityId) -> Result<(), Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -127,7 +127,7 @@ pub fn start(world: &mut World, player: Entity, rod: EntityId) -> Result<(), Ret
     Ok(())
 }
 
-/// Official `playerCastRod`; `has_bait` is the seam's bag check. Returns the fish it shocked.
+/// `has_bait` is the seam's bag check. Returns the fish it shocked.
 pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Result<u32, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -165,7 +165,7 @@ pub fn cast(world: &mut World, player: Entity, cast: Cast, has_bait: bool) -> Re
     Ok(filter(world, pool, uid, Filter::Cast))
 }
 
-/// Official `castRodByGm`, `target` else the first fish; also mid-cast, as 7.2 bites only then.
+/// `target` else the first fish; also mid-cast, as 7.2 bites only then.
 pub fn cast_by_gm(
     world: &mut World,
     player: Entity,
@@ -213,7 +213,7 @@ pub fn cast_by_gm(
     Ok(fish.id)
 }
 
-/// Official `fishBite` before its bait cost, which the seam pays; the bait to pay.
+/// Checks before the bait cost, which the seam pays; returns the bait to pay.
 pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -245,7 +245,7 @@ pub fn bite(world: &mut World, player: Entity) {
     send_scene(world, pool, gone);
 }
 
-/// Official `fishBattleBegin`.
+/// Begins the fish battle.
 pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -261,7 +261,7 @@ pub fn begin_battle(world: &mut World, player: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `fishBattleEnd`'s checks; out of the QTE it fails the cast as `CANCEL`.
+/// Out of the QTE it fails the cast as `CANCEL`.
 pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, Retcode> {
     let uid = player_uid(world, player).ok_or(Retcode::FAIL)?;
     let pool = angling_pool(world, uid).ok_or(Retcode::FAIL)?;
@@ -298,7 +298,7 @@ pub fn check_battle_end(world: &mut World, player: Entity) -> Result<BattleEnd, 
     Ok(BattleEnd::Hooked(Catch { pool, pool_id, fish, fish_id }))
 }
 
-/// Official `onFishingSucc`'s pool half and `tryGrantFishReward`'s daily limit.
+/// The pool's half of a catch and the daily limit.
 pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), PoolLimit> {
     if let Some(mut save) = world.get_mut::<FishPoolSave>(catch.pool) {
         match save.cached.get(&catch.fish_id).copied() {
@@ -335,7 +335,7 @@ pub fn take_catch(world: &mut World, catch: &Catch) -> Result<(), PoolLimit> {
     Ok(())
 }
 
-/// Official `isFishPoolEmpty` after a host's catch: true, with state 202, when nothing is left.
+/// True, with state 202, when nothing is left after a host's catch.
 pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool {
     let empty = world
         .get::<FishPoolSave>(catch.pool)
@@ -378,7 +378,7 @@ pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: Batt
     raise_pool_event(world, catch.pool, EventType::FishingQteFinish, evt);
 }
 
-/// Official `playerExitFishing` on the player's current pool, if any.
+/// Exits the player's current pool, if any.
 pub fn exit(world: &mut World, player: Entity, notify: Notify) {
     let Some(uid) = player_uid(world, player) else {
         return;
@@ -388,7 +388,7 @@ pub fn exit(world: &mut World, player: Entity, notify: Notify) {
     }
 }
 
-/// Official `doExitFishing`, then `ExitFishingRsp` when notified.
+/// Then `ExitFishingRsp` when notified.
 pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notify) {
     let Some(mut angler) = world
         .get_mut::<FishPool>(pool)
@@ -432,7 +432,7 @@ pub(super) fn exit_pool(world: &mut World, pool: Entity, uid: Uid, notify: Notif
     }
 }
 
-/// Official `delRodLocalGadget`: only the angler's own client gadgets; the ids are the client's.
+/// Only the angler's own client gadgets; the ids are the client's.
 fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) -> Vec<Entity> {
     ids.into_iter()
         .flatten()
@@ -445,7 +445,7 @@ fn own_rods(world: &World, scene: Entity, uid: Uid, ids: [Option<EntityId>; 2]) 
         .collect()
 }
 
-/// Official `failFishing` on an angler the caller holds and writes back.
+/// Fails an angler the caller holds and writes back.
 pub(super) fn fail(
     world: &mut World,
     pool: Entity,
@@ -489,7 +489,7 @@ pub(super) fn fail(
     }
 }
 
-/// Official `shockFish` with its notify.
+/// Shocks the fish with its notify.
 fn shock_fish(world: &mut World, pool: Entity, fish: Entity, now: u32) {
     if let Some(mut held) = world.get_mut::<Fish>(fish) {
         held.last_shock_s = now;
@@ -507,7 +507,7 @@ fn shock_fish(world: &mut World, pool: Entity, fish: Entity, now: u32) {
     send_scene(world, pool, escape);
 }
 
-/// Official `anglerFilterFish`: fish in reach of the cast flee, are attracted or are chosen.
+/// Fish in reach of the cast flee, are attracted or are chosen.
 pub(super) fn filter(world: &mut World, pool: Entity, uid: Uid, mode: Filter) -> u32 {
     let Some(angler) = angler_of(world, pool, uid) else {
         return 0;

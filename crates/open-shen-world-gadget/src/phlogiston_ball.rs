@@ -16,7 +16,7 @@ use crate::operate::operating;
 use crate::trifle::{Trifle, pick_up};
 use crate::vehicle::{DRIVER_SEAT, Vehicle, on_phlogiston_changed, riding};
 
-/// Built on 079's assumed answer: the ball item's param onto the saurian the sender drives.
+/// Built on an assumed answer: the ball item's param onto the saurian the sender drives.
 pub(crate) fn pick_ball(
     world: &mut World,
     ctx: &ExecCtx,

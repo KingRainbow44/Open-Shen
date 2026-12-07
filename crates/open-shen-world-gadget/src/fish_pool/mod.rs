@@ -1,4 +1,4 @@
-//! Fish pools and their fish, official `FishPoolComp` and `MonsterFishComp`.
+//! Fish pools and their fish.
 
 mod angler;
 mod stock;
@@ -37,7 +37,7 @@ const TICK_EVERY: Duration = Duration::from_secs(1);
 const STATE_EMPTY: u32 = 202;
 const FISHING: &str = "CONST_VALUE_FISHING";
 
-/// `CONST_VALUE_FISHING`; agent slot order, 3.4's getters are not in the sources.
+/// `CONST_VALUE_FISHING`, in slot order.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FishingRules {
     pub shock_s: u32,
@@ -74,7 +74,7 @@ impl FishingRules {
     }
 }
 
-/// Official `FishState`, ordered as official compares it.
+/// Ordered as the states compare.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FishState {
     #[default]
@@ -86,7 +86,7 @@ pub enum FishState {
     End,
 }
 
-/// Official `FishStock`.
+/// How many fish a stock holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FishStock {
     pub gen_num: u32,
@@ -95,7 +95,7 @@ pub struct FishStock {
 }
 
 impl FishStock {
-    /// Official `getLeftNum`.
+    /// How many of `wanted` are left.
     fn left(self, wanted: u32) -> u32 {
         if self.max_num == 0 {
             return wanted;
@@ -108,18 +108,18 @@ impl FishStock {
     }
 }
 
-/// The saved half of a pool, official `GadgetFishPoolBin`.
+/// The saved half of a pool.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FishPoolSave {
     pub stocks: BTreeMap<FishStockType, FishStock>,
     pub today: u32,
     pub today_refreshed_s: u32,
-    /// Fish id to fish owed, official `cached_fish_map`.
+    /// Fish id to fish owed.
     pub cached: BTreeMap<u32, u32>,
 }
 
 impl FishPoolSave {
-    /// Official `isFishPoolEmpty`.
+    /// Whether the pool holds no fish.
     fn is_empty(&self) -> bool {
         self.cached.is_empty() && self.stocks.values().all(|stock| stock.spent())
     }
@@ -140,7 +140,7 @@ pub struct FishPool {
     anglers: BTreeMap<Uid, Angler>,
 }
 
-/// On each fish monster, official `MonsterFishComp`.
+/// On each fish monster.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fish {
     pub fish_id: u32,
@@ -190,7 +190,7 @@ impl Angler {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Enter {
-    /// Already angling at this pool, official's early 0.
+    /// Already angling at this pool.
     Angling,
     New(Entity),
 }
@@ -199,7 +199,7 @@ pub enum Enter {
 pub struct Cast {
     pub pos: Vec3,
     pub bait: ItemId,
-    /// The bobber the client made, official `rod_entity_id` of the cast.
+    /// The bobber the client made, the rod entity of the cast.
     pub bladder: EntityId,
 }
 
@@ -213,7 +213,7 @@ pub struct Catch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BattleEnd {
-    /// Not in the QTE: failed as `CANCEL`, official answers 0.
+    /// Not in the QTE: failed as `CANCEL`, answers 0.
     Cancelled,
     Hooked(Catch),
 }
@@ -225,7 +225,7 @@ pub struct BattleEnded {
     pub max_bonus_time: u32,
 }
 
-/// The pool's `dailyLimitNum` is reached, official `FISH_NO_REWARD_REASON_POOL_LIMIT`.
+/// The pool's `dailyLimitNum` is reached (`FISH_NO_REWARD_REASON_POOL_LIMIT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoolLimit;
 
@@ -235,7 +235,7 @@ pub enum Notify {
     Silent,
 }
 
-/// Every exit, so the seam restores the team this pool's enter swapped (official `recoverAvatar`).
+/// Every exit, so the seam restores the team this pool's enter swapped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnglerExited {
     pub uid: Uid,
@@ -245,7 +245,7 @@ pub struct AnglerExited {
 
 impl Event for AnglerExited {}
 
-/// `insert_kind` for type `FishPool`: official `initByConfig` needs the script's `fishing_id`.
+/// `insert_kind` for type `FishPool`: needs the script's `fishing_id`.
 pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScript>) {
     let Some((pool_id, areas)) =
         script.and_then(|script| Some((script.fishing_id?, script.fishing_areas.clone())))
@@ -283,7 +283,7 @@ pub(crate) fn attach(world: &mut World, pool: Entity, script: Option<&GadgetScri
     }
 }
 
-/// The pool whose anglers hold `uid`, official `PlayerFishingComp::cur_fish_pool_wtr_`.
+/// The pool whose anglers hold `uid`.
 pub fn angling_pool(world: &World, uid: Uid) -> Option<Entity> {
     let mut pools = world.try_query::<(Entity, &FishPool)>()?;
     pools
@@ -292,7 +292,7 @@ pub fn angling_pool(world: &World, uid: Uid) -> Option<Entity> {
         .map(|(pool, _)| pool)
 }
 
-/// The fish monster's feature tags, which a bait's features and 061's watchers match.
+/// The fish monster's feature tags, which a bait's features and the watchers match.
 pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
     let group = data
         .monster()
@@ -302,7 +302,7 @@ pub fn fish_feature_tags(data: &ResourcePack, monster: MonsterId) -> Vec<u32> {
     data.ability().feature_tags.tags(group).to_vec()
 }
 
-/// Official `MonsterFishComp::doHurt`: hitting a fish scatters its pool.
+/// Hitting a fish scatters its pool.
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(pool) = world.get::<Fish>(hurt.target).map(|fish| fish.pool) else {
         return;
@@ -311,12 +311,12 @@ pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     disperse(world, pool, now);
 }
 
-/// `InfoHooks::player_leaving`, official `PlayerFishingComp::onLeaveScene` and `onDisconnect`.
+/// The player's fishing ends on leaving the scene or disconnecting.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     exit(world, player, Notify::Send);
 }
 
-/// `InfoHooks::leaving`: a pool takes its anglers and fish along, official `onBeforeLeaveScene`.
+/// A pool takes its anglers and fish along.
 pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
     if let Some(pool) = world.get::<Fish>(entity).map(|fish| fish.pool) {
         if let Some(mut held) = world.get_mut::<FishPool>(pool) {
@@ -341,7 +341,7 @@ pub(crate) fn on_leaving(world: &mut World, entity: Entity) {
     despawn_entities(world, &fish, MISS);
 }
 
-/// 039's `InfoHooks::entity`: a pool's `fish_pool_info`.
+/// Runs after the gadget's own info: a pool's `fish_pool_info`.
 pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(held) = world.get::<FishPool>(entity) else {
         return;
@@ -360,7 +360,7 @@ pub(crate) fn fish_pool_info(world: &World, entity: Entity, info: &mut SceneEnti
     gadget.content = Some(scene_gadget_info::Content::FishPoolInfo(pool));
 }
 
-/// 039's `InfoHooks::entity`: a fish's `fish_info`, official `MonsterFishComp::toClient`.
+/// Runs after the gadget's own info: a fish's `fish_info`.
 pub(crate) fn fish_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(fish) = world.get::<Fish>(entity) else {
         return;
@@ -399,7 +399,7 @@ fn with_angler<R>(
     held.anglers.get_mut(&uid).map(change)
 }
 
-/// Fish of anglers at a bite or in the QTE, official `getOccupiedFish`.
+/// Fish of anglers at a bite or in the QTE.
 fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return BTreeSet::new();
@@ -411,7 +411,7 @@ fn occupied_fish(world: &World, pool: Entity) -> BTreeSet<Entity> {
         .collect()
 }
 
-/// The pool's fish in the scene, in entity id order as official's map holds them.
+/// The pool's fish in the scene, in entity id order.
 fn live_fish(world: &World, pool: Entity) -> Vec<PoolFish> {
     let Some(held) = world.get::<FishPool>(pool) else {
         return Vec::new();
@@ -463,7 +463,7 @@ fn position(world: &World, entity: Entity) -> Option<Vec3> {
         .map(|transform| transform.pos)
 }
 
-/// Official `getPlaneDistance`; a missing position is never in reach.
+/// A missing position is never in reach.
 fn plane_distance(world: &World, from: Entity, to: Entity) -> f32 {
     match (position(world, from), position(world, to)) {
         (Some(from), Some(to)) => from.xz().distance(to.xz()),

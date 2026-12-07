@@ -1,4 +1,4 @@
-//! The interact distance rule and its two official beyond-distance log aggregates.
+//! The interact distance rule and its two beyond-distance log aggregates.
 
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ pub const INTERACT_REJECT_FALLBACK_M: f32 = 50.0;
 const LOG_FALLBACK_M: f32 = 5.0;
 const REJECT_LOG_FALLBACK: Duration = Duration::from_secs(900);
 
-/// Official 3.4: reject beyond `reject_m`, only log beyond `log_m`.
+/// 3.4: reject beyond `reject_m`, only log beyond `log_m`.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct InteractDistance {
     pub log_m: f32,
@@ -57,7 +57,7 @@ impl Default for InteractDistance {
     }
 }
 
-/// `[game.world.interact_log]`, the log-only branch's throttle; official values are not in 3.4.
+/// `[game.world.interact_log]`, the log-only branch's throttle; the values are not in 3.4.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct InteractLogLimit {
     pub interval: Duration,
@@ -84,7 +84,7 @@ pub struct DistanceLog {
     pub first_at: UnixMillis,
 }
 
-/// Runtime only, per player: official `tryRecordGadgetInteractBeyond(Check)DistanceLog`.
+/// Runtime only, per player: the beyond-distance and beyond-check-distance logs.
 #[derive(Component, Debug, Default)]
 pub struct InteractLogRecord {
     beyond_reject: Option<DistanceLog>,
@@ -196,7 +196,7 @@ pub(crate) fn within_reach(world: &World, player: Entity, gadget: Entity) -> Res
     Ok(())
 }
 
-/// 032 calls it with each `GadgetInteractReq`, after `plan`, to fold the distance logs.
+/// Called with each `GadgetInteractReq`, after `plan`, to fold the distance logs.
 pub fn record_distance(world: &mut World, player: Entity, gadget_entity_id: EntityId) {
     let Some(gadget) = world
         .get::<ScenePresence>(player)
@@ -204,7 +204,7 @@ pub fn record_distance(world: &mut World, player: Entity, gadget_entity_id: Enti
     else {
         return;
     };
-    // Official logs nothing for `INTERACT_TYPE_PICK_ITEM`, as it checks no distance.
+    // `INTERACT_TYPE_PICK_ITEM` checks no distance, so it logs nothing.
     if world.get::<Trifle>(gadget).is_some() {
         return;
     }

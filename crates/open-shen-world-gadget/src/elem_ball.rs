@@ -1,4 +1,4 @@
-//! Official `generateElemBallHandler`: an ability's energy balls, one set per scene player.
+//! An ability's energy balls, one set per scene player.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -16,7 +16,7 @@ use tracing::{debug, warn};
 
 use crate::trifle::{DropOrigin, TRIFLE_LIFETIME, spawn_trifle};
 
-/// Official refuses an action that would make more balls than this.
+/// An action that would make more balls than this is refused.
 const MAX_BALLS: u32 = 20;
 
 /// `LevelControl` skips nothing until the level entity configs are named.
@@ -95,7 +95,7 @@ pub(crate) fn generate_elem_ball(
 /// Balls worth `energy` of the material's first item use; None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
     let item_use = row.item_use.first()?;
-    // 7.x, after Starlight (kitkat-multiverse) 7.0: 3.4 has no phlogiston op and refuses it.
+    // 7.x only: 3.4 has no phlogiston op and refuses it.
     let per_ball = if item_use.use_op == ItemUseOp::AddPhlogiston {
         item_use.use_param.first()?.trim().parse().ok()?
     } else {

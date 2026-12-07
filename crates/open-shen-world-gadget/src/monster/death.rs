@@ -1,4 +1,4 @@
-//! The death pipeline in official `Monster::onDie` order; the seam rolls the drops it names.
+//! The monster death pipeline; the seam rolls the drops it names.
 
 use std::collections::BTreeSet;
 
@@ -72,7 +72,7 @@ pub struct MonsterDied {
 
 impl Event for MonsterDied {}
 
-/// Official `MonsterBeKilledByHateListEvent`, raised for each of `uids`; never for a `Disappear`.
+/// Raised for each of `uids`; never for a `Disappear`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BossKilledByHate {
     pub monster_id: MonsterId,
@@ -84,17 +84,17 @@ pub struct BossKilledByHate {
 
 impl Event for BossKilledByHate {}
 
-/// Run with a dying monster still in the scene and the killing hit's element; 053's `OnDie`.
+/// Runs with a dying monster still in the scene, with the killing hit's element; its `OnDie`.
 #[derive(Resource, Default)]
 pub struct MonsterDieHooks(pub Vec<fn(&mut World, Entity, Option<ElementType>)>);
 
-/// How a monster died, as official `ChangeHpContext` carries it into `onDie`.
+/// How a monster died, as the hit context carries it into the death.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Death {
     killer: Option<Uid>,
     reason: HpReason,
     kill_self_type: KillSelfType,
-    /// Official `is_ban_all_drop_`: `dropDie` rolls none of the die drops.
+    /// The death rolls none of the die drops.
     ban_drop: bool,
     hit_element: Option<ElementType>,
 }
@@ -131,7 +131,7 @@ impl Event for MonsterDying {
     }
 }
 
-/// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
+/// HP to zero when it has some, else the pipeline at once.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
     let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
@@ -144,7 +144,7 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     }
 }
 
-/// Official `onChangeHp` then `Monster::onDie` inside a script kill from `old_hp` to zero.
+/// For a script kill from `old_hp` to zero: the HP change, then the death.
 pub(crate) fn die_by_script(world: &mut World, monster: Entity, death: Death, old_hp: f32) {
     let max_hp = world
         .get::<FightProps>(monster)
@@ -177,7 +177,7 @@ fn run_die_hooks(world: &mut World, monster: Entity, hit_element: Option<Element
     }
 }
 
-/// Official `Monster::onDie`; `when` says if `OnDie` and the leaving run inline or queued.
+/// `when` says if `OnDie` and the leaving run inline or queued.
 fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
     let Death {
         killer,
@@ -193,7 +193,7 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         return;
     };
     let mut at = world.get::<Transform>(monster).copied().unwrap_or_default();
-    // Official `buildDropParamForPlayer` drops an abyss death's loot at its born position.
+    // An abyss death's loot drops at its born position.
     if reason == HpReason::SubAbyss
         && let Some(born) = world.get::<BornPos>(monster)
     {
@@ -351,7 +351,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     }
 }
 
-/// Official `getEngagedPlayerOnScene` with the killer, who counts while in the scene.
+/// The engaged players with the killer, who counts while in the scene.
 pub(crate) fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let mut uids: BTreeSet<Uid> = engaged_players(world, monster).into_iter().collect();
     if let Some(killer) = killer.filter(|uid| in_monster_scene(world, monster, *uid)) {
@@ -360,14 +360,14 @@ pub(crate) fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> V
     uids.into_iter().collect()
 }
 
-/// Official `onDie` step: each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
+/// Each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
 fn kill_summons(world: &mut World, summoner: Entity) {
     for summon in summons_alive_by(world, summoner) {
         open_shen_world_combat::kill(world, summon, HpReason::SubSummon, None);
     }
 }
 
-/// Stand-in for official `getDropSurroundPlayers`, whose range is unrecovered.
+/// Stand-in for the drop surround players, whose range is unrecovered.
 pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let engaged = hated_by(world, monster, killer);
     if !engaged.is_empty() {

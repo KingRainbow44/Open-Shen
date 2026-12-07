@@ -1,4 +1,4 @@
-//! Official `UIInteractComp`: a `UIInteractGadget`'s menu option, raised on its group.
+//! A `UIInteractGadget`'s menu option, raised on its group.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -11,7 +11,7 @@ use open_shen_world_scene::ids::InScene;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiInteract;
 
-/// `EVENT_SELECT_UIINTERACT` with the option as `param1`; -1 off a group, as official.
+/// `EVENT_SELECT_UIINTERACT` with the option as `param1`; -1 off a group.
 pub fn select(
     world: &mut World,
     player: Entity,

@@ -10,7 +10,7 @@ use tracing::debug;
 use crate::monster::Monster;
 use crate::monster::death::hated_by;
 
-/// Official `tryAddWatcherProgress(watcher_id, 1)`; the seam hands it to player-watcher.
+/// Adds one step to a watcher; the seam hands it to player-watcher.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WatcherProgressAdded {
     pub uid: Uid,
@@ -19,7 +19,7 @@ pub struct WatcherProgressAdded {
 
 impl Event for WatcherProgressAdded {}
 
-/// Official `AbilityServerFinishWatcherMixin::onKill`; despite the name it adds one step.
+/// Despite the name it adds one step.
 pub(crate) fn finish_watcher_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -48,7 +48,7 @@ pub(crate) fn finish_watcher_on_kill(
     Ok(())
 }
 
-/// Official fills only the attack tag of the `AttackResult` the predicates read.
+/// Only the attack tag of the `AttackResult` is filled for the predicates.
 fn killer_passes(world: &World, ctx: &ExecCtx, mixin: &ConfigMixin, died: &CreatureDied) -> bool {
     let attack = AttackConfig {
         attack_tag: died.attack_tag.clone().unwrap_or_default(),

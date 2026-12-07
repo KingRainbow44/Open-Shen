@@ -1,4 +1,4 @@
-//! The pure half of a pool's fish refresh, official `refreshFish` and `selectFish`.
+//! The pure half of a pool's fish refresh and fish selection.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use open_shen_resources::{FishPoolRow, FishStockRow, FishStockType, Table};
 
 use super::{FishPoolSave, FishStock};
 
-/// Official `isGameDayHour`; every other hour is a night hour.
+/// Every other hour is a night hour.
 const DAY_HOURS: std::ops::RangeInclusive<u32> = 6..=17;
 
 /// A fish of the pool in its refresh: hooked fish (bite or QTE) stay.
@@ -25,7 +25,7 @@ pub(super) struct RefreshPlan {
     pub(super) add: BTreeMap<u32, u32>,
 }
 
-/// Official `isValidFishStock` at the scene owner's game hour.
+/// Whether the stock is valid at the scene owner's game hour.
 fn valid_stock(stock_type: FishStockType, hour: u32) -> bool {
     match stock_type {
         FishStockType::Any => true,
@@ -103,7 +103,7 @@ pub(super) fn plan_refresh(
             let Some(count) = owed.get_mut(fish_id) else {
                 continue;
             };
-            // Official subtracts the wrong way round, so this wraps and takes every owed fish.
+            // Subtracts the wrong way round, so this wraps and takes every owed fish.
             let taken = have.wrapping_sub(wanted).min(*count);
             *count -= taken;
             *plan.add.entry(*fish_id).or_default() += taken;
@@ -149,7 +149,7 @@ pub(super) fn plan_refresh(
     plan
 }
 
-/// Official `selectFish` over the pool: per stock type, within that type's stock.
+/// Per stock type, within that type's stock.
 fn select_fish(
     row: &FishPoolRow,
     stocks: &Table<FishStockRow>,
@@ -201,7 +201,7 @@ fn select_fish(
         left = left.saturating_sub(count);
         stock.gen_num += count;
         picked.extend(drawn);
-        // Official owes every pick so far again for each type, not only this type's.
+        // Owes every pick so far again for each type, not only this type's.
         for fish_id in &picked {
             *save.cached.entry(*fish_id).or_default() += 1;
         }
@@ -210,7 +210,7 @@ fn select_fish(
     picked
 }
 
-/// `count` draws by weight with replacement, official `weightSelectOne` in a loop.
+/// `count` draws by weight with replacement.
 fn draw(weights: &BTreeMap<u32, u32>, count: u32, below: &mut impl FnMut(u32) -> u32) -> Vec<u32> {
     let total: u32 = weights.values().sum();
     if total == 0 {

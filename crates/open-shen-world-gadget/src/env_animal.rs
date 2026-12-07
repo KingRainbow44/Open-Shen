@@ -1,4 +1,4 @@
-//! Official `GadgetEnvAnimalComp`: butterflies and fireflies, caught or gone on their own.
+//! Butterflies and fireflies, caught or gone on their own.
 
 use std::f32::consts::TAU;
 use std::time::Duration;
@@ -20,7 +20,7 @@ use crate::interact::{InteractReward, ItemLimit};
 use crate::scene_env_animal::{fireworm_blink, release_zone, ring_point};
 use crate::trifle::unit;
 
-/// Official hard-codes the fireworm's blink to this id, not to its sibling 70590040.
+/// The fireworm's blink is tied to this id, not to its sibling 70590040.
 pub(crate) const FIREWORM: GadgetId = GadgetId(70590008);
 
 const REFRESH: &str = "CONST_VALUE_ENV_ANIMAL_REFRESH";
@@ -31,13 +31,13 @@ const PASS_EVERY: Duration = Duration::from_secs(1);
 pub(crate) const ESCAPE: VisionContext =
     VisionContext { kind: VisionType::GATHER_ESCAPE, param: 0 };
 
-/// Unix seconds, 0 for unset, as official compares them.
+/// Unix seconds, 0 for unset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EnvAnimal {
     far_away_since_s: u64,
     escape_since_s: u64,
     disappear_at_s: u64,
-    /// Official `escape_num_`: how many blinks made this fireworm.
+    /// How many blinks made this fireworm.
     pub(crate) blinks: u32,
 }
 
@@ -55,7 +55,7 @@ pub struct FarAway {
     pub after_s: u32,
 }
 
-/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots 0, 1 and 2, by official `checkEnvAnimalConfig`.
+/// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slots 0, 1 and 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FirewormEscape {
     pub radius_m: u32,
@@ -64,7 +64,7 @@ pub struct FirewormEscape {
 }
 
 impl FirewormEscape {
-    /// Official `onUpdateTimer`'s blink branch for a fireworm made by `blinks` blinks.
+    /// The blink branch of a pass for a fireworm made by `blinks` blinks.
     fn blinks_after(self, blinks: u32) -> bool {
         self.max_blinks > blinks && self.radius_m != 0 && self.appear_radius_m != 0
     }
@@ -100,7 +100,7 @@ enum Leave {
     Blink,
 }
 
-/// What one official `onUpdateTimer` pass sees.
+/// What one timer pass sees.
 #[derive(Clone, Copy, Debug)]
 struct Pass {
     now_s: u64,
@@ -122,7 +122,7 @@ impl EnvAnimal {
                 self.far_away_since_s = now_s;
             }
             if self.far_away_since_s != 0 {
-                // Official resets, then still compares with the 0: a returning avatar kills it.
+                // Resets, then still compares with the 0: a returning avatar kills it.
                 if !far {
                     self.far_away_since_s = 0;
                 }
@@ -150,7 +150,7 @@ impl EnvAnimal {
     }
 }
 
-/// Official `MonsterEnvAnimalComp::checkAndDisappearOnTime`: the far-away step alone.
+/// The far-away step alone.
 pub(crate) fn far_away_due(since_s: &mut u64, now_s: u64, far: bool, after_s: u32) -> bool {
     let mut animal = EnvAnimal { far_away_since_s: *since_s, ..EnvAnimal::default() };
     let pass = Pass {
@@ -170,7 +170,7 @@ fn past(now_s: u64, since_s: u64, after_s: u32) -> bool {
     now_s >= since_s && now_s - since_s > u64::from(after_s)
 }
 
-/// Official `start`: the alive time from now, and the one-second pass.
+/// The alive time from now, and the one-second pass.
 pub(crate) fn attach(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
     let now_s = world.resource::<WallClock>().now().as_secs();
     let data = world.resource::<GameData>().0.clone();
@@ -202,7 +202,7 @@ pub(crate) fn attach(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
     }
 }
 
-/// The row's `gatherItemList` without zero counts; no `Gadget` row answers `FAIL`, official's -1.
+/// The row's `gatherItemList` without zero counts; no `Gadget` row answers `FAIL`.
 pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<InteractReward, Retcode> {
     let row = pack
         .monster()
@@ -218,7 +218,7 @@ pub(crate) fn reward(pack: &ResourcePack, gadget_id: GadgetId) -> Result<Interac
     Ok(InteractReward::Items { items, limit: ItemLimit::EnvAnimal })
 }
 
-/// Official `interact` after the grant: dead, then `VISION_PICKUP`.
+/// After the grant: dead, then `VISION_PICKUP`.
 pub(crate) fn capture(world: &mut World, gadget: Entity) {
     record_left(world, gadget);
     leave_dead_as(world, gadget, PICKUP);
@@ -301,7 +301,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `firewormSpecialEscape`: only a big world's fireworm blinks, then leaves.
+/// Only a big world's fireworm blinks, then leaves.
 fn blink(
     world: &mut World,
     gadget: Entity,
@@ -325,7 +325,7 @@ fn blink(
     despawn_entities(world, &[gadget], ESCAPE);
 }
 
-/// Current avatars only, as official `foreachPlayer` reads `getCurAvatar`.
+/// Current avatars only.
 fn avatars_in(world: &mut World, scene: Entity) -> Vec<Vec3> {
     let mut avatars = world.query_filtered::<(&Transform, &InScene), With<CurrentAvatar>>();
     avatars

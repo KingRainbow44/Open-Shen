@@ -1,4 +1,4 @@
-//! The gadget death pipeline in official `Gadget::onDie` order; the seam rolls the drop it names.
+//! The gadget death pipeline; the seam rolls the drop it names.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
@@ -35,21 +35,21 @@ pub struct GadgetDied {
     pub owners: Vec<Uid>,
     /// The script's `drop_id`, rolled once under its limit type.
     pub drop: Option<DieDrop>,
-    /// The killing change's ability name, for official `triggerKillGadgetsBySpecificSkill`.
+    /// The killing change's ability name, for kills by a specific skill.
     pub ability: Option<String>,
 }
 
 impl Event for GadgetDied {}
 
-/// Run while a gadget killed through its HP is still there; 053 runs its controller's `OnDie`.
+/// Runs while a gadget killed through its HP is still there; runs its controller's `OnDie`.
 #[derive(Resource, Default)]
 pub struct GadgetDieHooks(pub Vec<fn(&mut World, Entity)>);
 
-/// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
+/// The script's nonzero `drop_id`, never on a chest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DieDrop {
     pub drop: DropId,
-    /// Official `getGadgetItemLimitType`, resolved at spawn: the roll counts under it.
+    /// Resolved at spawn: the roll counts under it.
     pub item_limit: ItemLimitType,
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     die(world, died.entity, event);
 }
 
-/// Official `onDie` for what a script took from `old_hp` to zero, ahead of its next step.
+/// For what a script took from `old_hp` to zero, ahead of its next step.
 pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp: f32) {
     if world.get::<Monster>(gadget).is_some() {
         let death = MonsterDeath::by_script(None, reason);
@@ -118,7 +118,7 @@ pub fn die_by_script(world: &mut World, gadget: Entity, reason: HpReason, old_hp
     die(world, gadget, event);
 }
 
-/// Official `Gadget::onDie` order: `dropDie` and the quest event, `OnDie`, then the group event.
+/// Order: the drop and the quest event, `OnDie`, then the group event.
 fn die(world: &mut World, gadget: Entity, event: GadgetDied) {
     let (source_eid, killer) = (event.entity_id, event.killer);
     let from = world.get::<FromGroup>(gadget).copied();
@@ -205,7 +205,7 @@ fn leave(world: &mut World, gadget: Entity) {
     for hook in hooks {
         hook(world, gadget);
     }
-    // Official `GatherComp::setGatherTime`: a broken gather point respawns like a picked one.
+    // A broken gather point respawns like a picked one.
     if let Some(from) = from
         && world.get::<Gather>(gadget).is_some()
     {
@@ -214,7 +214,7 @@ fn leave(world: &mut World, gadget: Entity) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
-    // Official `MonsterWeaponGadget::leaveScene`: `delWeaponGadget` with `is_by_die`.
+    // The weapon gadget goes with its monster, flagged as dying.
     if let Some(weapon) = world.get::<MonsterWeapon>(gadget).copied()
         && let Some(mut owner) = world.get_mut::<Monster>(weapon.monster)
     {

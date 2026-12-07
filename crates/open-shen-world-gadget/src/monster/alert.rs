@@ -21,16 +21,16 @@ use tracing::debug;
 
 use crate::monster::Monster;
 
-/// Official `alert_player_set_`: avatars from the alert notify, the player from the AI sync.
+/// Avatars from the alert notify, the player from the AI sync.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 #[component(on_discard = clear_alert_avatar)]
 pub struct MonsterAlert(pub BTreeSet<Entity>);
 
-/// Official `alert_monster_set_`, on the player: the monsters alert to any of its avatars.
+/// On the player: the monsters alert to any of its avatars.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>);
 
-/// Official `onMonsterAlertChangeNotify`; only the monster's authority may change its set.
+/// Only the monster's authority may change its set.
 pub(crate) fn on_alert_change(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -78,7 +78,7 @@ pub(crate) fn on_alert_change(
     }
 }
 
-/// Official `onEntityAiSyncNotify`: no authority check, keyed by the player as official's uid.
+/// No authority check, keyed by the player as the uid.
 pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
     let at = world.get::<ScenePresence>(sync.player).map(|at| at.scene);
     if at != Some(sync.scene) {
@@ -116,7 +116,7 @@ pub(crate) fn on_ai_sync_alerts(world: &mut World, sync: &AiSyncAlerts) {
     }
 }
 
-/// Official `Monster::isLogIgnored`: a monster without an AI config, or a friendly one.
+/// A monster without an AI config, or a friendly one.
 fn alerts_ignored(world: &World, monster: Entity) -> bool {
     let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
         return true;
@@ -132,19 +132,19 @@ fn alerts_ignored(world: &World, monster: Entity) -> bool {
     config.is_none_or(|config| config.ai.friendliness > 0)
 }
 
-/// 042's `StaminaHooks::in_monster_alert`, official `getMonsterAlertCount` not 0.
+/// Whether the player has any monster alerted to it.
 pub(crate) fn player_in_alert(world: &World, player: Entity) -> bool {
     world
         .get::<AlertMonsters>(player)
         .is_some_and(|alert| !alert.0.is_empty())
 }
 
-/// Official `PlayerAvatarComp::onLeaveScene` clears the player's alert set.
+/// Clears the player's alert set.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     clear_player_alert(world, left.uid);
 }
 
-/// Official `disappearInCurScene` clears it on a same-scene entry, which emits no `LeftScene`.
+/// Clears it on a same-scene entry, which emits no `LeftScene`.
 pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFinished) {
     clear_player_alert(world, finished.uid);
 }
@@ -156,7 +156,7 @@ fn clear_player_alert(world: &mut World, uid: Uid) {
     world.entity_mut(player).remove::<AlertMonsters>();
 }
 
-/// Official `Monster::clearAlertAvatar`, run on the monster's death and leave alike.
+/// Runs on the monster's death and leave alike.
 fn clear_alert_avatar(mut world: DeferredWorld, context: HookContext) {
     let alerted = world
         .get::<MonsterAlert>(context.entity)
@@ -173,7 +173,7 @@ fn clear_alert_avatar(mut world: DeferredWorld, context: HookContext) {
     }
 }
 
-/// Official `Monster::onMonsterAlertChange`: the add to an empty set raises `MONSTER_BATTLE`.
+/// The add to an empty set raises `MONSTER_BATTLE`.
 fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(monster);
     let mut alert = entry.entry::<MonsterAlert>().or_default().into_mut();
@@ -187,7 +187,7 @@ fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool)
     }
 }
 
-/// Official `PlayerAvatarComp::onMonsterAlertChange`: any avatar's end drops the monster.
+/// Any avatar's end drops the monster.
 fn set_player_alert(world: &mut World, player: Entity, monster: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(player);
     let mut alert = entry.entry::<AlertMonsters>().or_default().into_mut();

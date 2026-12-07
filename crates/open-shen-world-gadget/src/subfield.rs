@@ -1,4 +1,4 @@
-//! Subfield drops, official `dropSubfield`: an ore vein's chunks, a gadget's or monster's drop.
+//! Subfield drops: an ore vein's chunks, a gadget's or monster's drop.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
@@ -28,11 +28,11 @@ pub struct SubfieldDropped {
 
 impl Event for SubfieldDropped {}
 
-/// Official `subfield_drop_num_`: the subfield drops this entity has made.
+/// The subfield drops this entity has made.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SubfieldDropCount(pub u32);
 
-/// Official `Creature::internalDropSubfield`, without the per-player daily count.
+/// Without the per-player daily count.
 pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<(), SubfieldError> {
     let (kind, id) = subfield_entity(world, entity).ok_or(SubfieldError::NotACreature(entity))?;
     let data = world.resource::<GameData>().0.clone();
@@ -52,7 +52,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .get::<InScene>(entity)
         .ok_or(SubfieldError::NotInScene(entity))?
         .scene;
-    // Official `getDropSurroundPlayers` has a range we never recovered; the scene is its superset.
+    // The drop surround range was never recovered; the scene is its superset.
     let players = players_in_scene(world, scene);
     let ban = match kind {
         SubfieldEntityType::Monster => GuestBanDrop::MONSTER_SUBFIELD,
@@ -70,7 +70,7 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         .subfield(name)
         .ok_or_else(|| SubfieldError::NoSubfield(kind, id, name.to_owned()))?;
 
-    // An HP-less gadget carries no level here; official keeps its spawn level.
+    // An HP-less gadget carries no level here; the game keeps its spawn level.
     let level = world
         .get::<CreatureLevel>(entity)
         .map_or(1, |level| level.0);
@@ -96,7 +96,7 @@ fn subfield_entity(world: &World, entity: Entity) -> Option<(SubfieldEntityType,
     Some((SubfieldEntityType::Gadget, gadget.gadget_id.0))
 }
 
-/// Official `dropSubfieldHandler`: a target that is no gadget or monster drops nothing.
+/// A target that is no gadget or monster drops nothing.
 pub(crate) fn drop_subfield_action(
     world: &mut World,
     ctx: &ExecCtx,

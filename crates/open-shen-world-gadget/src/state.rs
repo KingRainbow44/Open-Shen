@@ -34,7 +34,7 @@ pub struct GadgetStateChanged {
 
 impl Event for GadgetStateChanged {}
 
-/// Official `GadgetInteractableEvent`: `set_interactable` turned the flag on.
+/// `set_interactable` turned the flag on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InteractEnabled {
     pub gadget: Entity,
@@ -47,7 +47,7 @@ pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<GadgetStateComp>(gadget).map(|state| state.0)
 }
 
-/// Official `changeGadgetStateHandler`: `setState` on a gadget target, nothing on any other.
+/// `setState` on a gadget target, nothing on any other.
 pub(crate) fn change_gadget_state(
     world: &mut World,
     ctx: &ExecCtx,
@@ -62,12 +62,12 @@ pub(crate) fn change_gadget_state(
     Ok(())
 }
 
-/// The current state is a no-op: official `tryTriggerStateChangeEvent` fires on change only.
+/// The current state is a no-op: a state change event fires on change only.
 pub fn set_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError> {
     change_state(world, gadget, state, SameState::KeepsClock)
 }
 
-/// Official `setState(state, is_update_start_time = true)`: the current state restarts the clock.
+/// The current state restarts the clock.
 pub fn reset_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError> {
     change_state(world, gadget, state, SameState::RestartsClock)
 }
@@ -76,7 +76,7 @@ pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<StateBeginTime>(gadget).map(|begin| begin.0)
 }
 
-/// Official `is_update_start_time`; a change restarts the clock either way.
+/// Whether the start time updates; a change restarts the clock either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SameState {
     KeepsClock,
@@ -134,7 +134,7 @@ fn change_state(
     Ok(())
 }
 
-/// Official `setEnableInteract`: a change notifies the viewers, turning on tells the watchers.
+/// A change notifies the viewers, turning on tells the watchers.
 pub fn set_interactable(
     world: &mut World,
     gadget: Entity,
@@ -158,7 +158,7 @@ pub fn set_interactable(
     Ok(())
 }
 
-/// Official `setGadgetTalkState`: `GadgetTalkChangeNotify` to the viewers on a change only.
+/// `GadgetTalkChangeNotify` to the viewers on a change only.
 pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError> {
     let Some(mut held) = world.get_mut::<TalkState>(gadget) else {
         return Err(GadgetError::NotAGadget(gadget));
@@ -190,17 +190,17 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
+/// A suite refresh revert: script state, parts dropped, opened chests kept; false rebuilds.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) -> bool {
     if !comps_accept_revert(world, gadget, script) {
         return false;
     }
-    // Official removed a killed gadget at once, so `cleanSuite` never sees it and it is rebuilt.
+    // A killed gadget was removed at once, so the clean never sees it and it is rebuilt.
     if world.get::<Dying>(gadget).is_some() {
         return false;
     }
 
-    // Official `revertInitState` never reruns `GatherComp::initByConfig`, so no gather row here.
+    // The revert never reruns the gather init, so no gather row here.
     let mut start = (
         script_start(world, script).0,
         Interactable::from_enabled(script.is_enable_interact),
@@ -226,12 +226,12 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
     true
 }
 
-/// Official `revertInitState` refuses on any comp but `GearComp` and a common `ChestComp`.
+/// The revert refuses on any comp but `GearComp` and a common `ChestComp`.
 fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> bool {
     let Some(held) = world.get::<Gadget>(gadget) else {
         return false;
     };
-    // Official `addGadgetComp` adds these beside, or in place of, the type's own comp.
+    // These are added beside, or in place of, the type's own comp.
     let extra = held.interact_id.is_some_and(|id| id != 0)
         || script.crucible_config.is_some()
         || world.get::<Platform>(gadget).is_some()
@@ -249,7 +249,7 @@ fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> 
     }
 }
 
-/// The rest of official `addGadgetComp`'s type switch; any other type gets no comp of its own.
+/// The rest of the type switch; any other type gets no comp of its own.
 fn has_type_comp(kind: GadgetType) -> bool {
     matches!(
         kind,

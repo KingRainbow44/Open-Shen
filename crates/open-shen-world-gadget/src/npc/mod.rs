@@ -90,7 +90,7 @@ pub(crate) fn build_member(
     Ok(spawn_npc(world, spawn)?)
 }
 
-/// 039's `InfoHooks::entity`: the NPC member of appear notifies.
+/// Runs after the gadget's own info: the NPC member of appear notifies.
 pub(crate) fn scene_npc_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(npc) = world.get::<Npc>(entity) else {
         return;
@@ -105,7 +105,7 @@ pub(crate) fn scene_npc_info(world: &World, entity: Entity, info: &mut SceneEnti
     info.entity = Some(scene_entity_info::Entity::Npc(npc_info));
 }
 
-/// 0 outside a room scene, as official `Entity::getRoomId` for a scene that has no rooms.
+/// 0 outside a room scene.
 fn room_of(world: &World, entity: Entity) -> u32 {
     let placement = world
         .get::<InScene>(entity)

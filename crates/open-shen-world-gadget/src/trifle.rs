@@ -1,4 +1,4 @@
-//! World drop items, official `TrifleComp`: the drop split, spawning, pickup and expiry.
+//! World drop items: the drop split, spawning, pickup and expiry.
 
 use std::f32::consts::TAU;
 use std::time::Duration;
@@ -25,7 +25,7 @@ use crate::gadget::{
 };
 use crate::monster::Monster;
 
-/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, inferred as 30.
+/// `[game.world.drop]`; `max_split_count` is inferred as 30.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DropConfig {
     pub max_split_count: u32,
@@ -37,10 +37,10 @@ impl Default for DropConfig {
     }
 }
 
-/// Official reads the gadget config's `timer.life_time`, which nothing parses yet.
+/// The gadget config's `timer.life_time` would give this, but nothing parses it yet.
 pub const TRIFLE_LIFETIME: Duration = Duration::from_secs(600);
 
-/// Avatar, adventure and fetter exp, hard-coded in official `checkIsDirectAddDropItem`.
+/// Avatar, adventure and fetter exp, which go straight to the bag.
 const BAG_ITEMS: [ItemId; 3] = [ItemId(101), ItemId(102), ItemId(105)];
 
 const DEFAULT_GADGET: &str = "CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID";
@@ -73,7 +73,7 @@ pub struct Trifle {
     pub fake: bool,
 }
 
-/// Official `TrifleEvent`, fake trifles too; only official's gacha activity reads it, by item.
+/// Fake trifles too; only the gacha activity reads it, by item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriflePicked {
     pub uid: Uid,
@@ -94,11 +94,11 @@ pub struct DropOrigin {
     pub reason: ActionReasonType,
     /// The item limit type the drop counts under; `drop_origin` leaves it none.
     pub item_limit: ItemLimitType,
-    /// Official `Scene::dropItem` takes the source's room.
+    /// The source's room.
     pub room: u32,
 }
 
-/// Official `checkIsDirectAddDropItem`, plus its fake trifle for absorbates and wood.
+/// Plus a fake trifle for absorbates and wood.
 pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     if BAG_ITEMS.contains(&item) {
         return Landing::Bag;
@@ -112,7 +112,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     }
 }
 
-/// Official `dropAndSplitItems`, then `createItemBatch`'s one item per equipment piece, in order.
+/// Then one item per equipment piece, in order.
 pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u32) -> Vec<Landed> {
     let mut lines = Vec::with_capacity(items.len());
     for line in items {
@@ -151,7 +151,7 @@ pub fn bag_items(drops: &[Landed]) -> Vec<ItemCount> {
         .collect()
 }
 
-/// Official `getBornTypeFromSourceEntity` picks the born type; `None` off the scene.
+/// Picks the born type from the source entity; `None` off the scene.
 pub fn drop_origin(
     world: &World,
     source: Entity,
@@ -204,7 +204,7 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
     spawned
 }
 
-/// Official `createTrifle` at `origin.pos`; None for an unknown gadget, kept without `lifetime`.
+/// At `origin.pos`; None for an unknown gadget, kept without `lifetime`.
 pub fn spawn_trifle(
     world: &mut World,
     origin: &DropOrigin,
@@ -271,7 +271,7 @@ pub fn spawn_trifle(
     Some(entity)
 }
 
-/// Official `createTrifle`: the item's own gadget, else the default material gadget.
+/// The item's own gadget, else the default material gadget.
 fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
     let own = if let Some(weapon) = pack.weapon().weapons.get(item) {
         weapon.gadget_id
@@ -289,7 +289,7 @@ fn gadget_of(pack: &ResourcePack, item: ItemId) -> GadgetId {
     GadgetId(pack.item().const_values.u32(DEFAULT_GADGET).unwrap_or(0))
 }
 
-/// Official `randDropItemPoint`: the ring widens with the line's place in the drop.
+/// The ring widens with the line's place in the drop.
 pub fn scatter(world: &mut World, origin: Vec3, index: usize) -> Vec3 {
     let outer = 6.0 - 5.0 / (index as f32 + 1.0);
     let mut rng = world.resource_mut::<WorldRng>();
@@ -322,7 +322,7 @@ fn schedule_expiry(world: &mut World, trifle: Entity, lifetime: Duration) {
     }
 }
 
-/// Official `TrifleComp::onUpdateTimer`.
+/// The trifle's timer expired.
 fn expire(world: &mut World, fired: Fired) {
     leave_dead(world, fired.owner);
 }
@@ -334,12 +334,12 @@ pub(crate) fn picked(world: &mut World, trifle: Entity, uid: Uid) {
     }
 }
 
-/// Official `TrifleComp::interact` ends in `changeLifeState(LIFE_DEAD)` and `VISION_DIE`.
+/// Ends the life with `VISION_DIE`.
 pub(crate) fn pick_up(world: &mut World, trifle: Entity) {
     leave_dead(world, trifle);
 }
 
-/// Guid 0 and a level 1 piece: official sends the created item's guid and rolled stats.
+/// Guid 0 and a level 1 piece: the game sends the created item's guid and rolled stats.
 pub(crate) fn content(pack: &ResourcePack, trifle: &Trifle) -> scene_gadget_info::Content {
     let ItemCount { item, count } = trifle.item;
     let equip = |detail| item::Detail::Equip(Equip { detail: Some(detail), ..Equip::default() });

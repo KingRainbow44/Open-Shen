@@ -1,4 +1,4 @@
-//! The `KillSelf` ability action, official `killSelfHandler`.
+//! The `KillSelf` ability action.
 
 use std::time::Duration;
 
@@ -131,7 +131,7 @@ pub(crate) fn on_leave(world: &mut World, event: &KillSelfLeave) {
     leave(world, event.0);
 }
 
-/// Official `leaveScene(VISION_DIE)`; a monster still here leaves as `Group::delEntity` does.
+/// A monster still here leaves as it does on `Group::delEntity`.
 pub(crate) fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;

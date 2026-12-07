@@ -25,11 +25,11 @@ pub struct Chest {
     pub kind: ChestKind,
     /// The script's `autopick`: the roll goes straight to the bag when it all fits.
     pub auto_pick: bool,
-    /// Official `getGadgetItemLimitType`, resolved at spawn: the roll counts under it.
+    /// Resolved at spawn: the roll counts under it.
     pub item_limit: ItemLimitType,
 }
 
-/// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; the last is `blossom_chest`'s.
+/// The chest component kinds; the last is `blossom_chest`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestKind {
     Common,
@@ -74,7 +74,7 @@ pub struct ChestOpened {
 
 impl Event for ChestOpened {}
 
-/// Official `ChestParam` of a client-made chest: its drop. A gadget that is no chest ignores it.
+/// The drop of a client-made chest. A gadget that is no chest ignores it.
 pub fn set_chest_drop(world: &mut World, gadget: Entity, drop: DropId) {
     if let Some(mut chest) = world.get_mut::<Chest>(gadget) {
         chest.drop = Some(drop);
@@ -103,7 +103,7 @@ pub fn set_chest_drop_tag(
     true
 }
 
-/// Official `is_by_quest_`: a quest-made chest's roll counts under the scene's one-off limit.
+/// A quest-made chest's roll counts under the scene's one-off limit.
 pub fn set_by_quest(world: &mut World, gadget: Entity) {
     let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
         return;
@@ -122,7 +122,7 @@ pub fn set_by_quest(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
+/// Any state but `Default` is locked, guests never open.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
     let state = world
         .get::<GadgetStateComp>(gadget)
@@ -144,7 +144,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> R
     Ok(())
 }
 
-/// Official locks these below Liyue's (city 2, the group's area 6) statue level 10.
+/// Locked below Liyue's (city 2, the group's area 6) statue level 10.
 const CITY_LOCKED_CHESTS: [(GroupId, ConfigId); 3] = [
     (GroupId(133_104_622), ConfigId(622_005)),
     (GroupId(133_104_622), ConfigId(622_018)),
@@ -167,7 +167,7 @@ fn city_locked(world: &World, gadget: Entity) -> bool {
     (read.0)(world, LIYUE).is_none_or(|level| level < CITY_UNLOCK_LEVEL)
 }
 
-/// Official `findDropIdCountByFallbackDropIdOrDropTag`; no drop fails, as official's -1 does.
+/// No drop fails the open.
 pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
         (Some(drop), _) => (drop, 1),
@@ -190,7 +190,7 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Official `ChestComp::interact` order: die event, `ChestOpened`, state 102, then dead and gone.
+/// Order: die event, `ChestOpened`, state 102, then dead and gone.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     let gadget_id = world
         .get::<Gadget>(gadget)

@@ -1,4 +1,4 @@
-//! Point array routes a script gives a monster, official `Monster::setupMonsterRoute`.
+//! Point array routes a script gives a monster.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, MonsterPointArrayRouteUpdateNotify};
@@ -12,7 +12,7 @@ use crate::error::GadgetError;
 use crate::monster::Monster;
 use crate::platform::{PointArraySetup, RouteType, array_points, build_route};
 
-/// Official `Monster::route_ptr_`; the client walks it, the server only holds and shows it.
+/// The client walks it, the server only holds and shows it.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct MonsterRoute {
     pub point_array_id: u32,
@@ -77,7 +77,7 @@ pub fn set_monster_route(
     Ok(())
 }
 
-/// Official `PLATFORM_ARRIVAL` check: only a route point with a reach event counts.
+/// Only a route point with a reach event counts.
 pub(crate) fn arrival_point(world: &World, monster: Entity, index: i64) -> Option<(u32, u32)> {
     let route = world.get::<MonsterRoute>(monster)?;
     let index = usize::try_from(index).ok()?;
@@ -89,7 +89,7 @@ pub(crate) fn arrival_point(world: &World, monster: Entity, index: i64) -> Optio
         .then_some((route.point_array_id, point_id))
 }
 
-/// Official `initByPointArray`'s `has_reach_event`, in the order `build_route` lays the points.
+/// Whether each point has a reach event, in the order `build_route` lays the points.
 fn reach_events(points: &[&PlatformPoint], route_type: RouteType) -> Vec<bool> {
     let last = points.len().saturating_sub(1);
     let reach = points

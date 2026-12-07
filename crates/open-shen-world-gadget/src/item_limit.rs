@@ -7,18 +7,18 @@ use open_shen_world_scene::kind::SceneDungeon;
 
 use crate::monster::Monster;
 
-/// What spawned a gadget, as official `getGadgetItemLimitType` reads it.
+/// What spawned a gadget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SpawnedBy {
     /// A group script entry, with its `isOneoff`.
     Script { is_oneoff: bool },
-    /// Official `is_by_quest_`: a quest's `QuestCreateEntityReq`.
+    /// A quest's `QuestCreateEntityReq`.
     Quest,
-    /// A console or client spawn; official's `GM` for a console one is just as uncapped.
+    /// A console or client spawn; a console one is just as uncapped.
     Other,
 }
 
-/// Official `LuaConfigMgr::getGadgetItemLimitType`: the script's tag row's, else the scene's.
+/// The script's tag row's limit, else the scene's.
 pub(crate) fn gadget_limit(
     spawned_by: SpawnedBy,
     drop_tag: Option<&str>,
@@ -42,7 +42,7 @@ pub(crate) fn gadget_limit(
     scene_limit(is_oneoff, dungeon)
 }
 
-/// Official `Monster::getMonsterItemLimitType`; `script_oneoff` is `None` without a script.
+/// `script_oneoff` is `None` without a script.
 pub(crate) fn monster_limit(
     script_oneoff: Option<bool>,
     drop: Option<DropId>,
@@ -58,7 +58,7 @@ pub(crate) fn monster_limit(
     }
 }
 
-/// Official `getCurrentMonsterDropTag` at the death: a tagged poly drop type takes its overload's.
+/// At the death: a tagged poly drop type takes its overload's.
 pub(crate) fn death_drop(
     tables: &MonsterTables,
     monster: &Monster,
@@ -79,7 +79,7 @@ pub(crate) fn death_drop(
     (Some(tag.to_owned()), limit)
 }
 
-/// Official `getSceneItemLimitType`.
+/// The scene's limit by one-off flag and dungeon.
 fn scene_limit(is_oneoff: bool, dungeon: bool) -> ItemLimitType {
     match (dungeon, is_oneoff) {
         (true, true) => ItemLimitType::ONEOFF_DUNGEON_DROP,
@@ -89,7 +89,7 @@ fn scene_limit(is_oneoff: bool, dungeon: bool) -> ItemLimitType {
     }
 }
 
-/// Official reads the scene excel's type; every scene a world runs has one.
+/// Reads the scene excel's type; every scene a world runs has one.
 pub(crate) fn in_dungeon(world: &World, scene: Entity) -> bool {
     world.get::<SceneDungeon>(scene).is_some()
 }

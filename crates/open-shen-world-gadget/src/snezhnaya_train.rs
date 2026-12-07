@@ -125,7 +125,7 @@ fn line_cap(world: &World, scene_id: SceneId) -> usize {
         .sum()
 }
 
-/// The call's state from `now_ms`, stopped, as assumed (079 "Snezhnaya train calls").
+/// The call's state from `now_ms`, stopped, as assumed.
 fn called_state(
     requested: &SnezhnayaTrainState,
     line_cap: usize,

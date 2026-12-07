@@ -36,7 +36,7 @@ use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision
 use crate::kill_self::leave;
 use crate::monster::level::dungeon_revise_level;
 
-/// Official `GadgetClientComp`; the gadget's owner is `Gadget::owner`, as for server gadgets.
+/// The gadget's owner is `Gadget::owner`, as for server gadgets.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct ClientGadget {
     pub creator: Uid,
@@ -51,12 +51,12 @@ pub enum ClientGadgetLife {
     ByOwner,
 }
 
-/// Official `GadgetClientComp`'s copy of the create, only echoed back in `ClientGadgetInfo`.
+/// A copy of the create, only echoed back in `ClientGadgetInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClientGadgetEcho {
     pub target: Option<EntityId>,
     pub targets: Vec<EntityId>,
-    /// Not in official 3.4's copy; its `ClientGadgetInfo` had no lock points.
+    /// 3.4's `ClientGadgetInfo` had no lock points.
     pub lock_points: Vec<u32>,
     pub camp_id: u32,
     pub camp_type: u32,
@@ -82,7 +82,7 @@ impl ClientGadgetEcho {
         }
     }
 
-    /// Official `GadgetClientComp::toClient`; `guid` is never sent back.
+    /// `guid` is never sent back.
     pub(crate) fn info(&self, owner_entity_id: u32) -> ClientGadgetInfo {
         ClientGadgetInfo {
             camp_id: self.camp_id,
@@ -98,7 +98,7 @@ impl ClientGadgetEcho {
     }
 }
 
-/// Official `is_local_gadget_owner_`: on removal, despawn included, the scene hears it left.
+/// On removal, despawn included, the scene hears it left.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(on_remove = owner_left_scene)]
 pub(crate) struct LocalGadgetOwner {
@@ -106,7 +106,7 @@ pub(crate) struct LocalGadgetOwner {
     id: EntityId,
 }
 
-/// Official `onEvtCreateGadgetNotify`; the creator sees it too but gets no appear (`exclude_uid`).
+/// The creator sees it too but gets no appear (`exclude_uid`).
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
     let Some((scene, scene_id)) = world
         .get::<ScenePresence>(ctx.player)
@@ -205,7 +205,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Official `onEvtDestroyGadgetNotify`, forwarded even when gone; only its creator despawns it.
+/// Forwarded even when gone; only its creator despawns it.
 pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
@@ -228,7 +228,7 @@ pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroy
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Official `onEvtDestroyServerGadgetNotify`: neither creator nor authority is checked.
+/// Neither creator nor authority is checked.
 pub(crate) fn on_destroy_server(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -267,7 +267,7 @@ pub(crate) fn on_destroy_server(
     }
 }
 
-/// Official `ConfigGadget::can_remove_by_client`; a monster or avatar is no gadget.
+/// A monster or avatar is no gadget.
 fn removable_by_client(world: &World, entity: Entity) -> bool {
     let Some(gadget) = world.get::<Gadget>(entity) else {
         return false;
@@ -279,7 +279,7 @@ fn removable_by_client(world: &World, entity: Entity) -> bool {
         .is_some_and(|row| data.gadget().configs.can_remove_by_client(&row.json_name))
 }
 
-/// Official destroy-on-leave and destroy-on-disconnect lists; a disconnect leaves the scene too.
+/// The destroy-on-leave and destroy-on-disconnect lists; a disconnect leaves the scene too.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     let created = client_gadgets(world, |_, client| client.creator == left.uid);
     despawn_entities(world, &created, MISS);
@@ -296,12 +296,12 @@ pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
     despawn_entities(world, &owned, MISS);
 }
 
-/// 039's `InfoHooks::avatar_left`: an avatar owner leaving in view notifies, as `entityDisappear`.
+/// An avatar owner leaving in view notifies, as a disappear does.
 pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
     world.entity_mut(avatar).remove::<LocalGadgetOwner>();
 }
 
-/// 039's `InfoHooks::avatar_hidden`: official never clears the flag, so each switch-out tells.
+/// The flag is never cleared, so each switch-out tells.
 pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
     let Some(owner) = world.get::<LocalGadgetOwner>(avatar).copied() else {
         return;
@@ -309,12 +309,12 @@ pub(crate) fn on_avatar_hidden(world: &mut World, avatar: Entity) {
     notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
 }
 
-/// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
+/// Runs from the entity disappear.
 fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
     let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
         return;
     };
-    // A hidden avatar told the scene when it was hidden; official has it off the scene since.
+    // A hidden avatar told the scene when it was hidden, and is off the scene since.
     if world.get::<Visibility>(context.entity) == Some(&Visibility::Hidden) {
         return;
     }
@@ -354,7 +354,7 @@ fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionL
     ))
 }
 
-/// Official `onEvtCreateGadgetNotify`'s level; `creator_level` is set only when there is an owner.
+/// `creator_level` is set only when there is an owner.
 fn client_gadget_level(
     property: Option<&GadgetCombatProperty>,
     creator_level: Option<u32>,
@@ -373,7 +373,7 @@ fn client_gadget_level(
     level.max(1)
 }
 
-/// Official `getOrCreateSightGroup`: an owner already in a group shares that group, not its own.
+/// An owner already in a group shares that group, not its own.
 pub(crate) fn sight_visibility(
     world: &World,
     owner: Option<Entity>,
@@ -388,7 +388,7 @@ pub(crate) fn sight_visibility(
     }
 }
 
-/// Official `createClientGadget`: the sender, or a non-avatar owner's holder (official 0 if none).
+/// The sender, or a non-avatar owner's holder (0 if none).
 fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player: bool) -> Uid {
     let Some(owner) = owner.filter(|_| !peer_from_player) else {
         return sender;
@@ -404,7 +404,7 @@ fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player
         .unwrap_or(sender)
 }
 
-/// Official `Gadget::init` at the sender's level; `assignProp` copies the prop owner, else owner.
+/// At the sender's level; `assignProp` copies the prop owner, else owner.
 fn init_props(
     world: &mut World,
     gadget: Entity,
@@ -438,12 +438,12 @@ fn sender_mark(version: Option<&ProtocolVersion>) -> u32 {
         .unwrap_or(ENTITY_CLIENT_MARK)
 }
 
-/// Official refuses an id whose peer is 0; while no mark is recovered (0) any id passes.
+/// An id whose peer is 0 is refused; while no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
 
-/// Official `Scene::findEntity`: a switched-out avatar is off the scene, so it is not found.
+/// A switched-out avatar is off the scene, so it is not found.
 fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
     if raw_id == 0 {
         return None;
@@ -452,14 +452,14 @@ fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
         .filter(|entity| world.get::<Visibility>(*entity) != Some(&Visibility::Hidden))
 }
 
-/// Official `Creature::getLifeState`: a creature without HP counts as alive.
+/// A creature without HP counts as alive.
 fn is_alive(world: &World, entity: Entity) -> bool {
     world
         .get::<Life>(entity)
         .is_none_or(|life| life.state == LifeState::Alive)
 }
 
-/// Official `SceneScriptConfig::isPosValid`; a scene without a script has no bounds.
+/// A scene without a script has no bounds.
 pub(crate) fn in_bounds(world: &World, scene_id: SceneId, pos: Vec3) -> bool {
     world
         .resource::<SceneLayouts>()
@@ -476,7 +476,7 @@ fn is_finite(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 
-/// Official `forwardSendPacket` over the sender's scene; `ONLY_SERVER` reaches nobody.
+/// Over the sender's scene; `ONLY_SERVER` reaches nobody.
 fn forward<M: Command>(world: &mut World, sender: Uid, forward: ForwardType, msg: M) {
     let receivers = recipients(world, sender, None, forward, &[]);
     if !receivers.is_empty() {

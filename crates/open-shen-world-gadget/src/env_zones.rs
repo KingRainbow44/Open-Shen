@@ -1,4 +1,4 @@
-//! The world owner's env animal zone counts, official `SceneEnvAnimalCompBin`, and their save.
+//! The world owner's env animal zone counts, and their save.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use open_shen_world_scene::scene::SceneRoot;
 use crate::proto::{EnvAnimalZonesCompBin, EnvZonePartBin, SceneEnvAnimalPartBin};
 use crate::scene_env_animal::ZoneCount;
 
-/// Official `getTimeOffsetSec`: the login check's day turns at 4 am.
+/// The login check's day turns at 4 am.
 const DAY_START_MS: i64 = 4 * 3_600_000;
 
 pub const ENV_ANIMAL_ZONES: PersistEntry = PersistEntry {
@@ -55,7 +55,7 @@ pub(crate) fn with_scene_zones<R>(
     Some(result)
 }
 
-/// Official `fromBin`'s day check, but only a login on a later day clears every count.
+/// Only a login on a later day clears every count.
 pub fn reset_env_animal_zones(
     world: &mut World,
     player: Entity,

@@ -1,4 +1,4 @@
-//! Official `getEngagedPlayerOnScene`: the players a monster's death credits.
+//! The players a monster's death credits.
 
 use std::collections::BTreeSet;
 
@@ -26,7 +26,7 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
         .collect()
 }
 
-/// Official `isKilledByEntity`; `LastDeath.murderer` is one owner hop, not the top owner.
+/// `LastDeath.murderer` is one owner hop, not the top owner.
 fn killed_by(world: &World, monster: Entity) -> Vec<Uid> {
     let index = world.resource::<PlayerIndex>();
     let mut killed = Vec::new();

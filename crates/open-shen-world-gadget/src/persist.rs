@@ -40,7 +40,7 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     load: load_parts,
 };
 
-/// Official `GroupMonsterBin.dropped_hp_percent` is the percent times 100, truncated.
+/// A saved drop percent is the percent times 100, truncated.
 const HUNDREDTHS: f32 = 100.0;
 
 pub const MONSTER_PARTS: PersistEntry = PersistEntry {
@@ -75,7 +75,7 @@ pub struct GadgetPart {
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct SavedMonsters(pub BTreeMap<ConfigId, f32>);
 
-/// Official `GroupGadgetBin`: script `persistent` gadgets and chests.
+/// Script `persistent` gadgets and chests.
 pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, GadgetPart)> {
     let from = world.get::<FromGroup>(gadget)?;
     let script = &world.get::<Group>(from.group)?.script;
@@ -107,7 +107,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     Some((from.config_id, part))
 }
 
-/// `GroupLoadHooks::created`, official `initEntity`: a part no suite took spawns, the rest go.
+/// `GroupLoadHooks::created`: a part no suite took spawns, the rest go.
 pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     let configs: Vec<ConfigId> = world
         .get::<SavedGadgets>(group)
@@ -128,7 +128,7 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     forget_parts(world, group);
 }
 
-/// Not live, not in the main suite and not a dead one-off, as official `initEntity` checks.
+/// Not live, not in the main suite and not a dead one-off.
 fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
     let (Some(held), Some(state), Some(records)) = (
         world.get::<Group>(group),
@@ -145,7 +145,7 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !records.oneoff_dead.contains_key(&key)
 }
 
-/// Not official: a save from before field 104 lost the reward; the group's trigger remakes it.
+/// A save from before field 104 lost the reward; the group's trigger remakes it.
 fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -> bool {
     let unrewarded = world
         .get::<SavedGadgets>(group)
@@ -168,7 +168,7 @@ fn reward_point_without_reward(world: &World, group: Entity, config: ConfigId) -
         })
 }
 
-/// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
+/// Also `GroupLoadHooks::cleaned`, a load onto another suite.
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
         && !saved.0.is_empty()
@@ -193,7 +193,7 @@ fn member_gadgets(root: EntityRef) -> Vec<Entity> {
         .unwrap_or_default()
 }
 
-/// Every component is asked on every call, so 021 records each list for the next one.
+/// Every component is asked on every call, so each list is recorded for the next one.
 fn parts_changed(cx: &DirtyCx) -> bool {
     let members = member_gadgets(cx.save_cx().root());
     let state = changed_on_entities::<GadgetStateComp>(cx, &members);
@@ -231,7 +231,7 @@ fn moving_config_platform(world: &World, gadget: Entity) -> bool {
     })
 }
 
-/// Live members only, and the group's pending boss deaths, as official `toBin`.
+/// Live members only, and the group's pending boss deaths.
 fn save_parts(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let deaths = cx.root().get::<BossDeaths>().map(|deaths| &deaths.0);
     let bin = GroupGadgetsCompBin {
@@ -290,7 +290,7 @@ fn monsters_changed(cx: &DirtyCx) -> bool {
     changed_on_entities::<DroppedHpPercent>(cx, &members)
 }
 
-/// Official `Group::toBin` keeps each live non-pool monster; one at 100 restores the default.
+/// Keeps each live non-pool monster; one at 100 restores the default.
 fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let world = cx.world();
     let mut bin = GroupMonstersCompBin::default();
@@ -358,7 +358,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
     }
 }
 
-/// Official's form: each qualified player's reward and drop, `drop` already folded in.
+/// Each qualified player's reward and drop, `drop` already folded in.
 fn general_reward_bin(reward: GeneralReward) -> GeneralRewardPartBin {
     let reward_bin = |uid: &Uid| {
         let drop = reward.player_drops.get(uid).or(reward.drop.as_ref());
@@ -1077,7 +1077,7 @@ mod tests {
         (harness, scene)
     }
 
-    /// A target alone keeps a stored suite until its refresh (official), so none is stored here.
+    /// A target alone keeps a stored suite until its refresh, so none is stored here.
     fn pick_suite_one_afresh(world: &mut World, group: Entity) {
         let mut state = world.get_mut::<SuiteState>(group).unwrap();
         (state.main, state.target) = (0, 1);

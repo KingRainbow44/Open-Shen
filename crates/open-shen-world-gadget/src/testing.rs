@@ -126,7 +126,7 @@ pub(crate) const ALONG_Z: u32 = 8;
 pub(crate) const SEELIE_ROUTE: u32 = 9;
 /// Has a `GadgetPropExcelConfigData` row whose HP curve exists at level 1 only.
 pub(crate) const LEVELED: GadgetId = GadgetId(70000010);
-/// Fails official `PlatformRoute::init` at its still second point, keeping (160, 0, 150) only.
+/// Fails the route init at its still second point, keeping (160, 0, 150) only.
 pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
 /// A route with no points, half built as well.
 pub(crate) const EMPTY_ROUTE: u32 = 11;
@@ -144,7 +144,7 @@ pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
 /// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
 pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
 pub(crate) const ORE_VEIN_POINT: u32 = 7002;
-/// 7.2's highest monster curve level, where official caps a group monster's level.
+/// 7.2's highest monster curve level, where a group monster's level is capped.
 pub(crate) const TOP_CURVE_LEVEL: u32 = 200;
 /// A custom gadget whose `Shed` slot starts with `SHED_PART`, like 7.2's Vintage booth.
 pub(crate) const BOOTH: GadgetId = GadgetId(70800253);
@@ -162,7 +162,7 @@ pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
 pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
 /// Typed `EnvAnimal` without a gather row.
 pub(crate) const ROWLESS_BUTTERFLY: GadgetId = GadgetId(70590007);
-/// The fireworm official blinks away, typed `EnvAnimal` with a gather row.
+/// The fireworm that blinks away, typed `EnvAnimal` with a gather row.
 pub(crate) const FIREFLY: GadgetId = GadgetId(70590008);
 
 /// `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID`, 7.2's value.
@@ -1704,7 +1704,7 @@ impl Harness {
         }
     }
 
-    /// Asserts `id` died to `OWNER` then left with `VISION_DIE`, nothing between, as official.
+    /// Asserts `id` died to `OWNER` then left with `VISION_DIE`, nothing between.
     pub fn assert_died_then_left(&mut self, id: EntityId) {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);

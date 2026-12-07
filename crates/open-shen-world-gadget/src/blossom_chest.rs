@@ -1,4 +1,4 @@
-//! Official `BlossomChestComp`: a ley line chest every player in the world claims once.
+//! A ley line chest every player in the world claims once.
 
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
@@ -33,7 +33,7 @@ use crate::state::{set_state, write_interactable};
 
 const ORIGINAL_RESIN: ItemId = ItemId(106);
 
-/// Official `interact` gives the rest of a co-op world this long once the first claim lands.
+/// The rest of a co-op world gets this long once the first claim lands.
 const COOP_LIFE: u32 = 10;
 
 /// On a group chest made by `CreateBlossomChestByGroupId`; others of its kind stay refused.
@@ -48,7 +48,7 @@ pub struct BlossomChest {
     pub dead_time: u32,
 }
 
-/// Official `OpenBlossomChestEvent`, once per claim; `refresh_type` is the chest row's code.
+/// Raised once per claim; `refresh_type` is the chest row's code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlossomChestOpened {
     pub uid: Uid,
@@ -75,7 +75,7 @@ pub struct BlossomChestPlan {
     pub item_limit: ItemLimitType,
 }
 
-/// Official `Group::createGadget` with a `BlossomChestParam`; a live gadget there is refused.
+/// A live gadget there is refused.
 pub fn create(
     world: &mut World,
     group: Entity,
@@ -105,7 +105,7 @@ pub fn create(
     Ok(gadget)
 }
 
-/// The reward point a group chest answers to, official `genRewardPointKey`.
+/// The reward point a group chest answers to.
 fn point_key(world: &World, gadget: Entity) -> Option<(GroupId, ConfigId)> {
     let from = world.get::<FromGroup>(gadget)?;
     let group_id = world.get::<Group>(from.group)?.key.group;
@@ -122,7 +122,7 @@ pub(crate) fn take_pending(
     pending.0.remove(&(group, config_id))
 }
 
-/// Official `getModifiedCreateGadgetId`: the row's chest gadget outranks script and gather.
+/// The row's chest gadget outranks script and gather.
 pub(crate) fn chest_gadget(world: &World, chest: &BlossomChest) -> Option<GadgetId> {
     let data = &world.resource::<GameData>().0;
     let row = data
@@ -136,7 +136,7 @@ pub fn is_blossom_chest(world: &World, gadget: Entity) -> bool {
     world.get::<BlossomChest>(gadget).is_some()
 }
 
-/// Official `interactCheck`'s claim checks in its order; official opens resin once they pass.
+/// The claim checks in order; resin opens once they pass.
 pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let chest = world.get::<BlossomChest>(gadget).ok_or(Retcode::FAIL)?;
@@ -162,7 +162,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// `check`, then official `interactCheck`'s cost, up to the bag check; read-only.
+/// `check`, then the cost, up to the bag check; read-only.
 pub fn plan(
     world: &World,
     player: Entity,
@@ -211,7 +211,7 @@ pub fn plan(
     })
 }
 
-/// Official `createBlossomChestByGroup`: the refresh row's limit, else `BLOSSOM_CHEST_DROP`.
+/// The refresh row's limit, else `BLOSSOM_CHEST_DROP`.
 fn item_limit(data: &ResourcePack, refresh_id: u32) -> ItemLimitType {
     let row = data.exploration().blossom_refreshes.get(refresh_id);
     match row.map_or(ItemLimitType::NONE, |row| row.item_limit_type) {
@@ -220,7 +220,7 @@ fn item_limit(data: &ResourcePack, refresh_id: u32) -> ItemLimitType {
     }
 }
 
-/// Official compares the guest's own world against the host's.
+/// Compares the guest's own world against the host's.
 pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     let level = |player: Option<Entity>| {
         player
@@ -234,7 +234,7 @@ pub(crate) fn guest_below_host(world: &World, guest: Entity) -> bool {
     level(Some(guest)) < level(host)
 }
 
-/// Official `getCostItemParam` for original resin, once per claim; a zero count costs nothing.
+/// Original resin, once per claim; a zero count costs nothing.
 fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     (row.resin != 0).then_some(ItemCount {
         item: ORIGINAL_RESIN,
@@ -242,7 +242,7 @@ fn original_cost(row: &BlossomChestRow, times: u32) -> Option<ItemCount> {
     })
 }
 
-/// Official `interact` after the items: the claim, state 102, then the chest goes or waits.
+/// After the items: the claim, state 102, then the chest goes or waits.
 pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     let Some(mut chest) = world.get_mut::<BlossomChest>(plan.gadget) else {
         return;
@@ -274,7 +274,7 @@ pub fn apply(world: &mut World, plan: &BlossomChestPlan) {
     }
 }
 
-/// Official `interact`'s `OpenBlossomChestEvent`; a chest without its row raises nothing.
+/// A chest without its row raises nothing.
 fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
     let gadget_id = world
         .get::<Gadget>(plan.gadget)
@@ -296,7 +296,7 @@ fn report_opened(world: &mut World, plan: &BlossomChestPlan) {
     emit(world, opened);
 }
 
-/// Official `start`: a chest back from its save with a `dead_time` keeps counting down.
+/// A chest back from its save with a `dead_time` keeps counting down.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let dead_time = world
         .get::<BlossomChest>(gadget)
@@ -330,7 +330,7 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Official `startLifeTimer`; a timer of an older `dead_time` finds another and does nothing.
+/// A timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
     let life = dead_time.saturating_sub(now_s(world)).max(1);
     let timer = TimerSpec {
@@ -355,7 +355,7 @@ fn on_life_over(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `destroySelf`: interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
+/// Interact off, dead and gone, then `EVENT_BLOSSOM_CHEST_DIE`.
 fn destroy(world: &mut World, gadget: Entity) {
     let Some(source_eid) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
@@ -385,7 +385,7 @@ fn destroy(world: &mut World, gadget: Entity) {
     );
 }
 
-/// Official `notifyBlossomChestInfo`, to the chest's viewers.
+/// To the chest's viewers.
 fn notify_info(world: &mut World, gadget: Entity) {
     let Some(entity_id) = world.get::<InScene>(gadget).map(|in_scene| in_scene.id) else {
         return;
@@ -409,7 +409,7 @@ fn notify_info(world: &mut World, gadget: Entity) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// Official `fillBlossomChestInfo`; `None` without its chest row, as official fails it.
+/// `None` without its chest row.
 fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data
@@ -433,7 +433,7 @@ fn chest_info(world: &World, chest: &BlossomChest) -> Option<BlossomChestInfo> {
     })
 }
 
-/// 039's `InfoHooks::entity`, after the gadget's own: the chest content.
+/// Runs after the gadget's own info: the chest content.
 pub(crate) fn blossom_chest_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(chest) = world.get::<BlossomChest>(entity) else {
         return;

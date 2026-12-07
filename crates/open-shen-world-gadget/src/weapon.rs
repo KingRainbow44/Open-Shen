@@ -19,7 +19,7 @@ use tracing::debug;
 use crate::ability::MEET;
 use crate::gadget::DIE;
 
-/// Official `AvatarWeaponGadget`: the field avatar's weapon, `ChildOf(holder)`, never saved.
+/// The field avatar's weapon, `ChildOf(holder)`, never saved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WeaponGadget {
     pub item: Entity,
@@ -97,7 +97,7 @@ fn matches_wanted(world: &World, entity: Entity, weapon: WeaponGadget) -> bool {
         && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
 }
 
-/// Official `leaveScene(VISION_DIE)`; hidden, so no viewer hears of it.
+/// Hidden, so no viewer hears of it.
 fn remove(world: &mut World, weapon: Entity) {
     if world.get::<InScene>(weapon).is_some() {
         despawn_entities(world, &[weapon], DIE);
@@ -106,7 +106,7 @@ fn remove(world: &mut World, weapon: Entity) {
     }
 }
 
-/// Hidden, as official `addGridlessEntity`, under the id 041 reserved with the avatar.
+/// Hidden, under the id reserved with the avatar.
 fn spawn(world: &mut World, wanted: Wanted) {
     static REFUSED: AtomicU32 = AtomicU32::new(0);
 
@@ -131,10 +131,10 @@ fn spawn(world: &mut World, wanted: Wanted) {
     }
 }
 
-/// Official `Creature`'s level until something sets one, and nothing sets a weapon's.
+/// A creature's level until something sets one, and nothing sets a weapon's.
 const WEAPON_LEVEL: u32 = 1;
 
-/// Official `WeaponGadget::init` for every weapon; props first, so ability modifiers act on them.
+/// For every weapon; props first, so ability modifiers act on them.
 pub(crate) fn init_weapon(world: &mut World, weapon: Entity, gadget_id: GadgetId, owner: Entity) {
     init_weapon_props(world, weapon, gadget_id, owner);
     init_gadget_abilities(world, weapon, gadget_id);
@@ -219,7 +219,7 @@ mod tests {
         pack
     }
 
-    /// As 041's `reserve_weapon_ids`; the harness's own weapon id shares the avatar's index.
+    /// Mirrors `reserve_weapon_ids`; the harness's own weapon id shares the avatar's index.
     fn reserve_weapon_id(world: &mut World, scene: Entity) -> EntityId {
         let mut alloc = world.get::<EntityIdAlloc>(scene).unwrap().clone();
         let id = alloc

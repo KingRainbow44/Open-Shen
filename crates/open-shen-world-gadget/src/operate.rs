@@ -104,7 +104,7 @@ fn stop_operating(world: &mut World, uid: Uid) {
     }
 }
 
-/// 039's `player_leaving` hook: a scene change, a logout or leaving co-op.
+/// Runs on a scene change, a logout or leaving co-op.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         stop_operating(world, uid);

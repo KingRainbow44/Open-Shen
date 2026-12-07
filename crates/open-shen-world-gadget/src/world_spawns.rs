@@ -1,4 +1,4 @@
-//! 049's `WorldSpawns` overlay: script-less groups for the blocks the pack has no script for.
+//! The `WorldSpawns` overlay: script-less groups for the blocks the pack has no script for.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;

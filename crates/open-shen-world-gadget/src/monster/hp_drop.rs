@@ -1,4 +1,4 @@
-//! Official `Monster::dropChangeHp`: the excel `hpDrops` fall as a monster's HP crosses them.
+//! The excel `hpDrops` fall as a monster's HP crosses them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -18,13 +18,13 @@ use crate::monster::summon::BanAllDrop;
 use crate::monster::{BanExcelDrop, Monster};
 use crate::trifle::{DropOrigin, drop_origin};
 
-/// Percent of max HP at full health, official's starting `dropped_hp_percent_`.
+/// Percent of max HP at full health.
 const FULL: f32 = 100.0;
 
 /// `SPECIFIC_MONSTER_HP_CHANGE` fires when `percent / BAND` changes.
 const BAND: u32 = 10;
 
-/// Official `dropped_hp_percent_`: the lowest percent dropped so far; absent means 100.
+/// The lowest percent dropped so far; absent means 100.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct DroppedHpPercent(pub f32);
 
@@ -51,7 +51,7 @@ pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged)
     raise_hp_change(world, changed.entity, hp);
 }
 
-/// Official `Monster::onChangeHp` on `(old, cur, max)` HP: `SPECIFIC_MONSTER_HP_CHANGE` per ten.
+/// On `(old, cur, max)` HP: `SPECIFIC_MONSTER_HP_CHANGE` per ten.
 pub(crate) fn raise_hp_change(
     world: &mut World,
     monster: Entity,
@@ -89,7 +89,7 @@ pub(crate) fn raise_hp_change(
     );
 }
 
-/// Official `hp * 100 / max` in f32, which `onChangeHp` truncates and `dropChangeHp` keeps.
+/// `hp * 100 / max` in f32, which the HP change truncates and the drops keep.
 fn percent(hp: f32, max_hp: f32) -> f32 {
     hp * FULL / max_hp
 }
@@ -132,7 +132,7 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     let Some(mut origin) = drop_origin(world, monster, owners[0], reason) else {
         return;
     };
-    // Official drops on HP before the death, but our killing hit is Dead by the time we run.
+    // Drops on HP come before the death, but our killing hit is Dead by the time we run.
     origin.born = GadgetBornType::MONSTER_HIT;
     origin.item_limit = ItemLimitType::MONSTER_EXCEL_DROP;
 

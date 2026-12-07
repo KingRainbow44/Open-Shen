@@ -30,7 +30,7 @@ pub struct Gather {
     /// The row's `extraItemIdVec`, granted with `item`.
     pub extra: Vec<ItemId>,
     pub forbid_guest: bool,
-    /// Official `GatherComp::toClient` sends this in place of the gadget's own born type.
+    /// Sent in place of the gadget's own born type.
     pub born: GadgetBornType,
     /// The gather row's area, 0 for most.
     pub area_id: u32,
@@ -52,7 +52,7 @@ impl Gather {
         }
     }
 
-    /// Official `GatherComp::interact`'s batch: one of each extra item, then one of the item.
+    /// One of each extra item, then one of the item.
     pub fn items(&self) -> Vec<ItemCount> {
         let one = |item| ItemCount { item, count: 1 };
         self.extra
@@ -82,7 +82,7 @@ impl Default for GatherConfig {
     }
 }
 
-/// Official `Gather` world event; ids are 0 for a gadget outside any group.
+/// The `Gather` world event; ids are 0 for a gadget outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gathered {
     pub uid: Uid,
@@ -91,15 +91,15 @@ pub struct Gathered {
     pub group_id: GroupId,
     pub config_id: ConfigId,
     pub item: ItemId,
-    /// The gather row's area, official `triggerMpAreaGatherTimes`'s.
+    /// The gather row's area.
     pub area_id: u32,
-    /// The gather row's key, official `WorldGatherEvent`'s.
+    /// The gather row's key.
     pub point_type: u32,
 }
 
 impl Event for Gathered {}
 
-/// By the script's `point_type` (official), else the first row naming a gadget not typed `Chest`.
+/// By the script's `point_type`, else the first row naming a gadget not typed `Chest`.
 pub fn gather_row_for(
     pack: &ResourcePack,
     gadget: GadgetId,
@@ -120,7 +120,7 @@ pub fn gather_row_for(
     gathers.iter().find(|row| row.gadget_id == gadget)
 }
 
-/// Official `Group::getModifiedCreateGadgetId`: 7.2 places points as model-less 70500000.
+/// 7.2 places points as model-less 70500000.
 pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId {
     script
         .point_type
@@ -128,7 +128,7 @@ pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId
         .map_or(script.gadget_id, |row| row.gadget_id)
 }
 
-/// Official `GatherComp::interactCheck` answers -1, `FAIL`, to a forbidden guest.
+/// A forbidden guest answers -1, `FAIL`.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
     let forbid_guest = world
         .get::<Gather>(gadget)
@@ -139,7 +139,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
+/// Order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let (Some((item, area_id, point_type)), Some(gadget_id)) = (
         world
@@ -183,7 +183,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
     emit(world, gathered);
 }
 
-/// Official `PlayerItemComp::notifyDropHint`: to the gatherer alone, not every viewer.
+/// To the gatherer alone, not every viewer.
 pub(crate) fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
@@ -254,7 +254,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     }
 }
 
-/// `GroupLoadHooks::restored`, official `refreshDeletedGatherInfo`: due points spawn with the load.
+/// `GroupLoadHooks::restored`: due points spawn with the load.
 pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
@@ -277,7 +277,7 @@ pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     revive_unrecorded(&mut records, &script, &data);
 }
 
-/// Official `setGroupRefreshTimeMapInfo`: a day-begin save type's time starts at its first point.
+/// A day-begin save type's time starts at its first point.
 pub(crate) fn start_save_refresh(world: &mut World, group: Entity, gadget: Entity) {
     let Some(point_type) = world.get::<Gather>(gadget).map(|gather| gather.point_type) else {
         return;
@@ -324,7 +324,7 @@ struct Respawn<'a> {
 }
 
 impl Respawn<'_> {
-    /// Official `getGatherRefreshTime`: a missing group time reads as 0, so due at once.
+    /// A missing group time reads as 0, so due at once.
     fn is_due(&self, config: ConfigId, picked: UnixMillis) -> bool {
         let save_type = self
             .script
@@ -346,7 +346,7 @@ impl Respawn<'_> {
         is_due(policy, since, self.now, self.respawn_after, self.zone)
     }
 
-    /// Official `refreshGroupRefreshTimeMapInfo`, after the due points are freed.
+    /// Runs after the due points are freed.
     fn restart_due(&self, records: &mut GroupRecords) {
         for (save_type, since) in &mut records.gather_save_refresh {
             let policy = save_type_policy(self.pack, *save_type);
@@ -374,14 +374,14 @@ const fn save_type_slot(save_type: GatherSaveType) -> Option<usize> {
     }
 }
 
-/// Official `rewriteGatherExcelConfig`'s policy for a save type; none without a save type.
+/// The policy for a save type; none without a save type.
 fn save_type_policy(pack: &ResourcePack, save_type: GatherSaveType) -> Option<&RefreshPolicyRow> {
     let slot = save_type_slot(save_type)?;
     let id = pack.item().const_values.u32_at(SAVE_TYPE_REFRESH, slot)?;
     pack.scene().refresh_policies.get(id)
 }
 
-/// Official `isTimeToRefresh` from `since` under a policy, else the flat period since it.
+/// Due from `since` under a policy, else the flat period since it.
 fn is_due(
     policy: Option<&RefreshPolicyRow>,
     since: UnixMillis,
@@ -398,7 +398,7 @@ fn is_due(
         .is_some_and(|next| secs(now) >= next)
 }
 
-/// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
+/// A missing refresh time reads as 0, due at once: a point that died without a pick.
 fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &ResourcePack) {
     let GroupRecords { dead, oneoff_dead, gather_refresh, .. } = records;
     dead.retain(|key| {
@@ -410,7 +410,7 @@ fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &Re
     });
 }
 
-/// By `point_type` alone, as official `refreshDeletedGatherInfo`.
+/// By `point_type` alone.
 fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) -> bool {
     script
         .gadgets
@@ -477,7 +477,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-/// Main suite only: a load recreates no extra suite's points, as official `initEntity`.
+/// Main suite only: a load recreates no extra suite's points.
 fn in_main_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
     suite_script(script, state.main).is_some_and(|main| main.gadgets.contains(&config))
 }

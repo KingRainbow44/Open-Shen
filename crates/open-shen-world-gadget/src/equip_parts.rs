@@ -1,4 +1,4 @@
-//! Monster equip parts: official `Monster::weapon_gadget_map_` as the ability actions change it.
+//! Monster equip parts as the ability actions change them.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::TriggerCreateGadgetToEquipPartNotify;
@@ -19,7 +19,7 @@ use crate::weapon::init_weapon;
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct EquipPart(pub String);
 
-/// Official `triggerDropEquipPartsHandler`; a dropped weapon stays in the scene, as official.
+/// A dropped weapon stays in the scene.
 pub(crate) fn drop_equip_parts(
     world: &mut World,
     ctx: &ExecCtx,
@@ -46,7 +46,7 @@ pub(crate) fn drop_equip_parts(
     Ok(())
 }
 
-/// Official `triggerThrowEquipPartHandler`: the one part leaves the monster.
+/// The one part leaves the monster.
 pub(crate) fn throw_equip_part(
     world: &mut World,
     ctx: &ExecCtx,
@@ -61,7 +61,7 @@ pub(crate) fn throw_equip_part(
     Ok(())
 }
 
-/// Official `triggerCreateGadgetToEquipPartHandler` through `Monster::addWeaponGadget`.
+/// Adds a weapon gadget to the monster.
 pub(crate) fn create_gadget_to_equip_part(
     world: &mut World,
     ctx: &ExecCtx,
@@ -141,7 +141,7 @@ fn notify_created(world: &mut World, monster: Entity, weapon: Entity, gadget_id:
     }
 }
 
-/// Official `Monster::delWeaponGadget` without `is_clear_entity`: the entity is kept.
+/// Takes the part off the monster; the entity is kept.
 fn take_part(world: &mut World, monster: Entity, part: &str) {
     let Some(index) = part_index(world, monster, part) else {
         debug!("{monster}: no equip part {part} to drop");
@@ -154,7 +154,7 @@ fn take_part(world: &mut World, monster: Entity, part: &str) {
     stop_following(world, dropped);
 }
 
-/// Official moves only the weapons still in `weapon_gadget_map_`; a dropped one stays put.
+/// Only weapons still held by the monster move; a dropped one stays put.
 fn stop_following(world: &mut World, weapon: Entity) {
     world.entity_mut(weapon).insert(AuthorityRule::Viewer);
 }

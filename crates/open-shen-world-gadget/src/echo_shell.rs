@@ -1,4 +1,4 @@
-//! Official `EchoShellComp`: a shell picked up, or played, for the echo shell activity.
+//! A shell picked up, or played, for the echo shell activity.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -12,7 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::gadget::{leave_dead, report_death};
 use crate::interact::is_guest;
 
-/// The shell's row id, official `voice_id`: the script's first argument, else 0.
+/// The shell's row id: the script's first argument, else 0.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EchoShell {
     pub voice_id: u32,
@@ -27,7 +27,7 @@ pub enum ShellAct {
     Played { shell_type: u32, reminder: u32 },
 }
 
-/// Official `interactCheck`'s first half: only the scene's owner (else -1); the seam asks 860.
+/// Only the scene's owner (else -1); the seam asks the activity.
 pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     if is_guest(world, uid) {
         return Err(Retcode::FAIL);
@@ -35,7 +35,7 @@ pub(crate) fn check(world: &World, uid: Uid) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `interact` past its activity checks, which the seam has already run.
+/// Past the activity checks, which the seam has already run.
 pub(crate) fn act(world: &mut World, gadget: Entity, uid: Uid, act: ShellAct) {
     let Some(from) = world.get::<FromGroup>(gadget).copied() else {
         return;

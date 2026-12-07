@@ -1,4 +1,4 @@
-//! Official `onProjectorOptionReq` and `ScreenComp`: a projector raises its group's screen.
+//! A projector raises its group's screen.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
@@ -14,17 +14,17 @@ use crate::gadget::Gadget;
 use crate::interact::is_guest;
 use crate::state::{gadget_state, set_state};
 
-/// `[game.world] strict_projector_owner`; off by default, as official only logs a guest's request.
+/// `[game.world] strict_projector_owner`; off by default, a guest's request is only logged.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProjectorRules {
     pub owner_only: bool,
 }
 
-/// Official `Group::projector_entity_id_`, on the group entity; only op 1 sets it.
+/// On the group entity; only op 1 sets it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupProjector(pub EntityId);
 
-/// Official `ScreenComp`, fixed at creation: a later projector never updates a standing screen.
+/// Fixed at creation: a later projector never updates a standing screen.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Screen {
     pub live_id: u32,
@@ -32,7 +32,7 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// Official `modifyGadgetParamByArgs`: the first script argument and the group's projector.
+    /// The first script argument and the group's projector.
     pub(crate) fn for_script(world: &World, entity: Entity, script: Option<&GadgetScript>) -> Self {
         let Some(live_id) = script.and_then(|script| script.arguments.first().copied()) else {
             return Self::default();
@@ -54,7 +54,7 @@ impl Screen {
     }
 }
 
-/// Official `ProjectorOptionReq.op_type`.
+/// The projector request's op type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ProjectorOp {
     CreateScreen,
@@ -71,7 +71,7 @@ impl ProjectorOp {
     }
 }
 
-/// Official `onProjectorOptionReq`; the op type and entity id are echoed whatever the retcode.
+/// The op type and entity id are echoed whatever the retcode.
 pub(crate) fn on_projector_option(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -89,7 +89,7 @@ pub(crate) fn on_projector_option(
     }
 }
 
-/// Official order: the scene, a big world, the owner, the gadget, its type and group, the op.
+/// Checks in order: the scene, a big world, the owner, the gadget, its type and group, the op.
 fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Result<(), Retcode> {
     let scene = world
         .get::<ScenePresence>(ctx.player)

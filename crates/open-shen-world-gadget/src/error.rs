@@ -13,10 +13,10 @@ pub enum SpawnError {
     UnknownMonster(MonsterId),
     #[error("npc {0} is not in NpcExcelConfigData")]
     UnknownNpc(NpcId),
-    /// Official `Gadget::init` fails on `assignProp`: a prop row with no curve at this level.
+    /// A prop row with no curve at this level fails the gadget's init.
     #[error("gadget {0} has no GadgetCurveExcelConfigData row for level {1}")]
     NoGadgetCurve(GadgetId, u32),
-    /// Official `Group::createMonster` refuses a monster whose describe names an empty lab.
+    /// A monster whose describe names an empty lab is refused.
     #[error("describe {describe} has no special names in lab {lab}")]
     EmptySpecialNameLab { describe: u32, lab: u32 },
     #[error(transparent)]
@@ -59,7 +59,7 @@ pub enum GadgetError {
     Started(Entity),
 }
 
-/// Why a gadget play call did nothing, official's -1.
+/// Why a gadget play call did nothing, -1 to Lua.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PlayError {
     #[error("{0:?} has no gadget play")]
@@ -76,7 +76,7 @@ pub enum PlayError {
     NoUids,
 }
 
-/// Why `create_player_vehicle` made no vehicle, official's null gadget.
+/// Why `create_player_vehicle` made no vehicle.
 #[derive(Debug, thiserror::Error)]
 pub enum VehicleError {
     #[error("gadget {0} is no Vehicle with a vehicle config")]
@@ -85,7 +85,7 @@ pub enum VehicleError {
     Spawn(#[from] SpawnError),
 }
 
-/// Why `drop_subfield` dropped nothing, official's -1.
+/// Why `drop_subfield` dropped nothing, -1 to Lua.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SubfieldError {
     #[error("{0:?} is neither a gadget nor a monster")]
@@ -100,12 +100,12 @@ pub enum SubfieldError {
     NoSubfield(SubfieldEntityType, u32, String),
 }
 
-/// Official `checkEnvAnimalConfig` refuses the start on this too.
+/// The start is refused on this too.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("no readable CONST_VALUE_ENV_ANIMAL_REFRESH slots 1 and 2 in ConstValueExcelConfigData")]
 pub struct NoEnvAnimalRefresh;
 
-/// Why `blossom_chest::create` made no chest, official's -1.
+/// Why `blossom_chest::create` made no chest, -1 to Lua.
 #[derive(Debug, thiserror::Error)]
 pub enum BlossomChestError {
     #[error("config {0} already has a live gadget")]

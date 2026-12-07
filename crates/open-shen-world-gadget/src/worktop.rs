@@ -20,12 +20,12 @@ use crate::interact::is_guest;
 pub struct Worktop {
     pub options: BTreeSet<u32>,
     pub guest_can_operate: bool,
-    /// Options saved; official needs `persistent` and `worktop_config.is_persistent` both.
+    /// Options saved; needs `persistent` and `worktop_config.is_persistent` both.
     pub persistent: bool,
 }
 
 impl Worktop {
-    /// Official `WorktopComp::initByConfig`: the script's `worktop_config.init_options`.
+    /// The script's `worktop_config.init_options`.
     pub(crate) fn for_script(script: Option<&GadgetScript>) -> Self {
         let Some(script) = script else {
             return Self::default();
@@ -54,7 +54,7 @@ pub struct WorktopSelected {
 
 impl Event for WorktopSelected {}
 
-/// Appends, as official `SetWorktopOptionsByGroupId`; one notify when the set changed.
+/// Appends; one notify when the set changed.
 pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result<(), GadgetError> {
     let mut worktop = worktop_mut(world, gadget)?;
     let before = worktop.options.len();
@@ -98,7 +98,7 @@ pub(crate) fn notify_options(world: &mut World, gadget: Entity) {
     }
 }
 
-/// Official 3.4 `onSelectWorktopOptionReq` order: found, distance, worktop, guest, option.
+/// 3.4's order: found, distance, worktop, guest, option.
 pub(crate) fn select_option(
     world: &mut World,
     ctx: &HandlerCtx,

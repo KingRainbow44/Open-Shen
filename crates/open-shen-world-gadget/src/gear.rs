@@ -9,7 +9,7 @@ use tracing::warn;
 use crate::error::GadgetError;
 use crate::gadget::now_s;
 
-/// Official `GearComp` minus its `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
+/// Without the `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub start_value: u32,
@@ -21,11 +21,11 @@ pub struct Gear {
     pub stop_last_time: u32,
 }
 
-/// Official `GearComp::start`'s one-second timer; 053 runs the controller's `OnTimer` from it.
+/// The one-second timer; the script crate runs the controller's `OnTimer` from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GearTicked {
     pub gadget: Entity,
-    /// Unix seconds, official `now_ms / 1000`, the base of `StateBeginTime`.
+    /// Unix seconds, the base of `StateBeginTime`.
     pub now_s: u32,
 }
 
@@ -33,7 +33,7 @@ impl Event for GearTicked {}
 
 const TICK_EVERY: Duration = Duration::from_secs(1);
 
-/// Official `GearComp::start` at spawn: the timer lives as long as the gadget.
+/// At spawn: the timer lives as long as the gadget.
 pub(crate) fn start(world: &mut World, gadget: Entity) {
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -62,7 +62,7 @@ pub enum GearValue {
     Stop,
 }
 
-/// Official `setStartValue` returns 1 for `Unchanged`, 0 for `Changed`.
+/// Set returns 1 for `Unchanged`, 0 for `Changed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GearSet {
     Changed,
@@ -70,7 +70,7 @@ pub enum GearSet {
 }
 
 impl GearValue {
-    /// Official `PROP_GEAR_START_VAL` and `PROP_GEAR_STOP_VAL`.
+    /// `PROP_GEAR_START_VAL` and `PROP_GEAR_STOP_VAL`.
     const fn prop_type(self) -> u32 {
         match self {
             Self::Start => 2001,
@@ -87,7 +87,7 @@ pub fn gear_value(world: &World, gadget: Entity, which: GearValue) -> Option<u32
     })
 }
 
-/// Official `setStartValue`: clamped to its maximum, `EntityPropNotify` to viewers on a change.
+/// Clamped to its maximum, `EntityPropNotify` to viewers on a change.
 pub fn set_gear_value(
     world: &mut World,
     gadget: Entity,
@@ -112,7 +112,7 @@ pub fn set_gear_value(
     Ok(GearSet::Changed)
 }
 
-/// Official `shouldBroadcast` sends both gear props to every viewer, not only the owner.
+/// Both gear props go to every viewer, not only the owner.
 fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
@@ -203,7 +203,7 @@ mod tests {
             [(Recipient::Players(vec![OWNER]), start)]
         );
 
-        // Official compares before clamping, so 1 against 0 changes, then clamps to a 0 maximum.
+        // Compares before clamping, so 1 against 0 changes, then clamps to a 0 maximum.
         let set = set_gear_value(&mut harness.world, gear, GearValue::Stop, 1);
         assert_eq!(set.unwrap(), GearSet::Changed);
         assert_eq!(gear_value(&harness.world, gear, GearValue::Stop), Some(0));

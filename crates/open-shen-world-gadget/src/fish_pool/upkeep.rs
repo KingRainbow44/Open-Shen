@@ -1,4 +1,4 @@
-//! A pool's one-second timer, official `onUpdateTimer`: anglers, dispersal, fish and daily count.
+//! A pool's one-second timer: anglers, dispersal, fish and daily count.
 
 use std::collections::BTreeMap;
 
@@ -27,14 +27,14 @@ use crate::monster::{MonsterSpawn, spawn_monster};
 
 const REFRESH_EVERY_S: u32 = 5;
 const CHOOSE_TIMEOUT_S: u32 = 60;
-/// Official `getTimeOffsetSec`: the daily count turns at 4 am, the server's daily reset.
+/// The daily count turns at 4 am, the server's daily reset.
 const DAY_START_MS: i64 = 4 * 3_600_000;
-/// Agent: official `MonsterParam`'s level is not in the sources.
+/// The spawned fish's level.
 const FISH_LEVEL: u32 = 1;
 const STATE_DISPERSED: u32 = 201;
 const STATE_FURNITURE_FISH: u32 = 203;
 
-/// Official `onUpdateTimer`.
+/// One timer pass.
 pub(super) fn tick(world: &mut World, fired: Fired) {
     let pool = fired.owner;
     if world.get::<FishPool>(pool).is_none() || world.get::<InScene>(pool).is_none() {
@@ -48,7 +48,7 @@ pub(super) fn tick(world: &mut World, fired: Fired) {
     refresh_daily(world, pool, now, Notify::Send);
 }
 
-/// Official `refreshAngler`: gone players, the auto-exit distance, the waits and their timeouts.
+/// Gone players, the auto-exit distance, the waits and their timeouts.
 fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
     let uids: Vec<Uid> = world
         .get::<FishPool>(pool)
@@ -63,7 +63,7 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
             }
             continue;
         };
-        // Official `checkAndExitFishing`: no current avatar freezes the angler for the tick.
+        // No current avatar freezes the angler for the tick.
         let Some(avatar) = current_avatar(world, player) else {
             continue;
         };
@@ -109,7 +109,7 @@ fn refresh_anglers(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// Official `refreshDisperse`: a current avatar inside the zone's flee radius scatters the fish.
+/// A current avatar inside the zone's flee radius scatters the fish.
 fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
     let Some(radius) = fishing_zone(world, pool).map(|zone| zone.flee_radius) else {
         return;
@@ -129,7 +129,7 @@ fn refresh_disperse(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// Official `disperseFishPool`, at most once a second; hooked fish stay.
+/// At most once a second; hooked fish stay.
 pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
         return;
@@ -151,7 +151,7 @@ pub(super) fn disperse(world: &mut World, pool: Entity, now: u32) {
     }
 }
 
-/// Official `refreshFish`, every 5 s outside the disperse time.
+/// Every 5 s outside the disperse time.
 fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     let disperse_s = world.resource::<FishingRules>().disperse_s;
     let Some(mut held) = world.get_mut::<FishPool>(pool) else {
@@ -204,7 +204,7 @@ fn refresh_fish(world: &mut World, pool: Entity, now: u32) {
     refresh_pool_state(world, pool);
 }
 
-/// Official `genFish`: the pool's max is checked per fish id, not per fish, as official.
+/// The pool's max is checked per fish id, not per fish.
 fn gen_fish(world: &mut World, pool: Entity, add: &BTreeMap<u32, u32>, max: u32) {
     let Some(zone) = fishing_zone(world, pool) else {
         return;
@@ -254,7 +254,7 @@ fn spawn_fish(
         world.entity_mut(fish).insert(vision);
     }
 
-    // Only for the pose: official sets the fish row's `initPose` on a scriptless monster.
+    // Only for the pose: the fish row's `initPose` is set on a scriptless monster.
     let script = MonsterScript {
         config_id: ConfigId(0),
         monster_id: row.monster_id,
@@ -308,13 +308,13 @@ fn spawn_fish(
     }
 }
 
-/// A uniform offset in `-radius..=radius`, official `rand<float>(-r, r)`.
+/// A uniform offset in `-radius..=radius`.
 fn spread(rng: &mut WorldRng, radius: f32) -> f32 {
     let unit = rng.next_u32() as f32 / u32::MAX as f32;
     radius * (2.0 * unit - 1.0)
 }
 
-/// Official `refreshFishPoolState`.
+/// Refreshes the pool's state.
 fn refresh_pool_state(world: &mut World, pool: Entity) {
     let empty = world
         .get::<FishPoolSave>(pool)
@@ -337,7 +337,7 @@ fn refresh_pool_state(world: &mut World, pool: Entity) {
     set_pool_state(world, pool, state);
 }
 
-/// Official `refreshDailyOutput`; the count resets on a new day in the refresh zone.
+/// The count resets on a new day in the refresh zone.
 pub(super) fn refresh_daily(world: &mut World, pool: Entity, now: u32, notify: Notify) {
     let zone = world
         .get_resource::<RefreshZone>()
@@ -359,13 +359,13 @@ pub(super) fn refresh_daily(world: &mut World, pool: Entity, now: u32, notify: N
     }
 }
 
-/// Official `isSameDay`, but a reset stamped at a later clock holds through its own day.
+/// A reset stamped at a later clock holds through its own day.
 fn refreshed_today(zone: TimeZone, refreshed_s: u32, now_s: u32) -> bool {
     let day = |at_s: u32| zone.local_day(UnixMillis(u64::from(at_s) * 1000), DAY_START_MS);
     day(refreshed_s) >= day(now_s)
 }
 
-/// Official `notifyFishPoolData`.
+/// Notifies the pool's data.
 pub(super) fn notify_pool_data(world: &mut World, pool: Entity) {
     let Some(id) = world.get::<InScene>(pool).map(|at| at.id) else {
         return;

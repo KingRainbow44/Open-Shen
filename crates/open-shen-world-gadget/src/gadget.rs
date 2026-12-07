@@ -74,24 +74,24 @@ pub struct Gadget {
     pub interact_id: Option<u32>,
 }
 
-/// 043's `KillHooks::gadget_owner`.
+/// The gadget's owner, for kill attribution.
 pub(crate) fn owner(world: &World, gadget: Entity) -> Option<Entity> {
     world.get::<Gadget>(gadget)?.owner
 }
 
-/// 043's `KillHooks::gadget_type`.
+/// The gadget's type code, for kill attribution.
 pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
-/// 039's `InfoHooks::movable`: anything but a gadget of an immovable type.
+/// Anything but a gadget of an immovable type.
 pub(crate) fn movable(world: &World, entity: Entity) -> bool {
     world
         .get::<Gadget>(entity)
         .is_none_or(|gadget| !GadgetType::IMMOVABLE.contains(&gadget.kind))
 }
 
-/// 045's `LuaCallHooks::gadget_id`.
+/// The gadget id behind a Lua call's entity.
 pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
     Some(world.get::<Gadget>(gadget)?.gadget_id)
 }
@@ -100,26 +100,26 @@ pub(crate) fn lua_gadget_id(world: &World, gadget: Entity) -> Option<GadgetId> {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DraftBoard(pub u32);
 
-/// Official `OfferingComp`: the 7.2 client redraws an open offering panel only through this gadget.
+/// The 7.2 client redraws an open offering panel only through this gadget.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Offering(pub u32);
 
-/// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
+/// Using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestGadget;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 
-/// Official `state_begin_time_` in unix seconds: the spawn, the last change or a reset.
+/// In unix seconds: the spawn, the last change or a reset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StateBeginTime(pub u32);
 
-/// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
+/// From the script's `talk_state` and `SetGadgetTalkByConfigId`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TalkState(pub u32);
 
-/// On the statue gadget: who claimed it, official `opened_statue_uid_set_`.
+/// On the statue gadget: who claimed it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatueClaims(pub BTreeSet<Uid>);
 
@@ -169,12 +169,12 @@ pub(crate) const DIE: VisionContext = VisionContext { kind: VisionType::DIE, par
 
 pub(crate) const PICKUP: VisionContext = VisionContext { kind: VisionType::PICKUP, param: 0 };
 
-/// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
+/// Dead, then `VISION_DIE`; notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
     leave_dead_as(world, gadget, DIE);
 }
 
-/// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
+/// `leave_dead` with another disappear, as env animals leave with `VISION_PICKUP`.
 pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     if world.get::<InScene>(gadget).is_none() {
         return;
@@ -183,7 +183,7 @@ pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     despawn_entities(world, &[gadget], vision);
 }
 
-/// Official `Creature::changeLifeState(LIFE_DEAD)`'s notify, to the entity's viewers.
+/// The dead-state notify, to the entity's viewers.
 pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
@@ -216,13 +216,13 @@ pub(crate) fn spawn_gadget_as(
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    // Official `Gadget::init` refuses any gadget here; drops and client gadgets still spawn bare.
+    // Any gadget is refused here; drops and client gadgets still spawn bare.
     let refused =
         spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
     if refused {
         return Err(SpawnError::NoGadgetCurve(spawn.gadget_id, spawn.level));
     }
-    // Official `GadgetScriptConfig::getVisionLevel`: the script's gadget, not the gather swap.
+    // The script's gadget, not the gather swap.
     let level = match spawn.script {
         Some(script) => script
             .vision_level
@@ -316,7 +316,7 @@ pub(crate) fn spawn_gadget_as(
     }
 }
 
-/// Official `initByConfigWithParam`'s `changeTag(.., false)` (no notify) and authority flags.
+/// Changes the tag without a notify, and sets the authority flags.
 pub(crate) fn insert_init_tags(world: &mut World, entity: Entity, gadget_id: GadgetId) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
@@ -350,12 +350,12 @@ pub(crate) fn insert_config_tags(world: &mut World, entity: Entity, init_tags: &
     tags.extend(init_tags.iter().cloned());
 }
 
-/// Official `TimeUtils::getNow`, unix seconds.
+/// Unix seconds.
 pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// An empty name is Normal; a name 040 lacks takes 046's `half_remote_level`.
+/// An empty name is Normal; a name the vision table lacks takes `half_remote_level`.
 pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     if name.is_empty() {
         return VisionLevel::Normal;
@@ -367,7 +367,7 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// A script gadget's `drop_id`, its roll under official `getGadgetItemLimitType`.
+/// A script gadget's `drop_id`, its roll under the gadget's item limit.
 fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -> DieDrop {
     let data = &world.resource::<GameData>().0;
     let spawned_by = SpawnedBy::Script { is_oneoff: script.is_oneoff };
@@ -381,7 +381,7 @@ fn die_drop(world: &World, scene: Entity, script: &GadgetScript, drop: DropId) -
     }
 }
 
-/// Official `addGadgetComp`'s platform, first; returns where a saved or flow platform starts.
+/// The platform goes first; returns where a saved or flow platform starts.
 fn insert_platform(
     world: &mut World,
     entity: Entity,
@@ -405,7 +405,7 @@ fn insert_platform(
     saved_at
 }
 
-/// Official `addGadgetComp` order after the platform: gather config, then the excel type.
+/// After the platform: gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,
@@ -438,7 +438,7 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
-        // Official drops a gadget with no valid offering id; we keep it, minus the comp.
+        // A gadget with no valid offering id is dropped by the game; we keep it, minus the comp.
         GadgetType::OfferingGadget => {
             let offering_id = script.map_or(0, |script| script.offering_id);
             if offering_id != 0 {
@@ -503,7 +503,7 @@ pub(crate) fn script_start(world: &World, script: &GadgetScript) -> (u32, Intera
         .unwrap_or(GadgetState::DEFAULT);
     let data = world.resource::<GameData>().0.clone();
     let gather = gather_row_for(&data, script.gadget_id, script.point_type);
-    // Official `GatherComp::initByConfig` runs after the script flag is applied.
+    // Runs after the script flag is applied.
     let gather_disabled = gather.is_some_and(|row| row.init_disable_interact);
     let interact = Interactable::from_enabled(script.is_enable_interact && !gather_disabled);
     (state, interact)
@@ -530,7 +530,7 @@ pub(crate) fn build_member(
             .entity_mut(spec.entity)
             .insert(TalkState(part.talk_state));
         let worktop = Worktop::for_script(Some(script));
-        // Official `WorktopComp::fromBin` skips the options unless the worktop is persistent.
+        // The options are skipped unless the worktop is persistent.
         if let Some(options) = part.worktop
             && worktop.persistent
         {
@@ -668,7 +668,7 @@ pub(crate) fn raise_death(
     );
 }
 
-/// 039's `InfoHooks::entity`: the gadget member of appear notifies.
+/// Runs after the gadget's own info: the gadget member of appear notifies.
 pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(gadget) = world.get::<Gadget>(entity) else {
         return;
@@ -761,7 +761,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         is_enable_interact: world
             .get::<Interactable>(entity)
             .is_some_and(|interact| interact.is_enabled()),
-        // Official `GadgetViewComp::toClient` sends the gadget id here.
+        // The view sends the gadget id here.
         interact_id: if world.get::<View>(entity).is_some() {
             gadget.gadget_id.0
         } else {
@@ -777,7 +777,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         ..SceneGadgetInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Gadget(gadget_info));
-    // Bramble chests lock their prompt in an ability; only defaulted, so 044's hook wins.
+    // Bramble chests lock their prompt in an ability; only defaulted, so the hook wins.
     info.entity_authority_info
         .get_or_insert_default()
         .ability_info

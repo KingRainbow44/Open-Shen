@@ -1,4 +1,4 @@
-//! Monster summons: official `summonHandler` and the summoner's `summon_map_`.
+//! Monster summons and the summoner's tag table.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,7 +20,7 @@ use crate::ability::{MEET, owner_group_vision};
 use crate::gadget::Gadget;
 use crate::monster::{Monster, MonsterSpawn, spawn_monster_as};
 
-/// Official `summon_map_`: each configured tag's cap and the summons it holds.
+/// Each configured tag's cap and the summons it holds.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SummonSlots(BTreeMap<u32, SummonSlot>);
 
@@ -31,7 +31,7 @@ pub struct SummonSlot {
 }
 
 impl SummonSlots {
-    /// Official `Monster::initAbility`; a tag listed twice keeps the later cap.
+    /// A tag listed twice keeps the later cap.
     pub fn from_tags(tags: &[SummonTag]) -> Self {
         let slots = tags.iter().map(|tag| {
             let slot = SummonSlot { max: tag.max_num, summons: BTreeSet::new() };
@@ -40,7 +40,7 @@ impl SummonSlots {
         Self(slots.collect())
     }
 
-    /// Official `summon_tag_map`: every configured tag with its count, zero included.
+    /// Every configured tag with its count, zero included.
     pub fn counts(&self) -> BTreeMap<u32, u32> {
         self.0
             .iter()
@@ -48,7 +48,7 @@ impl SummonSlots {
             .collect()
     }
 
-    /// Official `canAddSummonMonster`: an unconfigured tag holds none.
+    /// An unconfigured tag holds none.
     fn has_room(&self, tag: u32) -> bool {
         self.0
             .get(&tag)
@@ -56,23 +56,23 @@ impl SummonSlots {
     }
 }
 
-/// On a monster another summoned; official `is_alive_by_owner_` makes it die with `summoner`.
+/// On a monster another summoned; it dies with `summoner`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summoned {
     pub summoner: Entity,
     pub alive_by_owner: bool,
-    /// Official `summoned_tag_`, the summoner's slot it fills.
+    /// The summoner's slot it fills.
     pub tag: u32,
-    /// Official `ServantInfo.master_entity_id`: the entity whose ability summoned it.
+    /// The entity whose ability summoned it.
     pub master: EntityId,
     pub born_slot_index: u32,
 }
 
-/// Official `is_ban_all_drop_`, which `onDie` overwrites, so only the HP drops honour it.
+/// Overwritten on the death, so only the HP drops honour it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BanAllDrop;
 
-/// Official `summonHandler`; 7.2 hides `hasDrop` and `isElite`, so both read false there.
+/// 7.2 hides `hasDrop` and `isElite`, so both read false there.
 pub(crate) fn summon(
     world: &mut World,
     ctx: &ExecCtx,
@@ -149,7 +149,7 @@ pub(crate) fn summon(
     Ok(())
 }
 
-/// Official: a monster target, else the ability's own monster for a target gadget with an owner.
+/// A monster target, else the ability's own monster for a target gadget with an owner.
 fn summoner_of(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     if world.get::<Monster>(ctx.target).is_some() {
         return Some(ctx.target);
@@ -174,7 +174,7 @@ fn summoned(world: &World, ctx: &ExecCtx, summoner: Entity, params: &SummonParam
     }
 }
 
-/// Official `onSummonMonsterDie` on the summoner of a dying summon.
+/// Runs on the summoner of a dying summon.
 pub(crate) fn on_summon_died(world: &mut World, summon: Entity) {
     let Some(link) = world.get::<Summoned>(summon).copied() else {
         return;
@@ -189,7 +189,7 @@ pub(crate) fn on_summon_died(world: &mut World, summon: Entity) {
     notify_counts(world, link.summoner);
 }
 
-/// Official `notifySummonInfo`: `MonsterSummonTagNotify` to the summoner's viewers.
+/// `MonsterSummonTagNotify` to the summoner's viewers.
 fn notify_counts(world: &mut World, summoner: Entity) {
     let (Some(in_scene), Some(slots)) = (
         world.get::<InScene>(summoner),
@@ -209,7 +209,7 @@ fn notify_counts(world: &mut World, summoner: Entity) {
     }
 }
 
-/// 039's `InfoHooks::entity`, after the monster's own: the summon and summoner fields.
+/// Runs after the monster's own info: the summon and summoner fields.
 pub(crate) fn summon_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     let Some(scene_entity_info::Entity::Monster(monster)) = &mut info.entity else {
         return;
@@ -225,7 +225,7 @@ pub(crate) fn summon_info(world: &World, entity: Entity, info: &mut SceneEntityI
         .get::<InScene>(link.summoner)
         .map_or(0, |at| at.id.raw());
     monster.summoned_tag = link.tag;
-    // Official `setServantInfo` writes nothing while both are zero.
+    // Nothing is written while both are zero.
     if link.master.raw() == 0 && link.born_slot_index == 0 {
         return;
     }

@@ -1,4 +1,4 @@
-//! Official `PlayerWorld`'s reward points: who may still take a reward, past its group's unload.
+//! Reward points: who may still take a reward, past its group's unload.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,10 +8,10 @@ use tracing::debug;
 
 use crate::gadget::now_s;
 
-/// Seconds a point holds its remaining takers, official `getMpRewardReservedTime`.
+/// Seconds a point holds its remaining takers.
 const RESERVED_TIME: &str = "CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG";
 
-/// Official `reward_point_map_`, by group and config id; never saved, as official.
+/// By group and config id; never saved.
 #[derive(Resource, Debug, Default)]
 pub struct RewardPoints(BTreeMap<(GroupId, ConfigId), RewardPoint>);
 
@@ -28,7 +28,7 @@ impl RewardPoints {
         self.0.get(&(group_id, config_id))
     }
 
-    /// Official `onCreateRewardPoint`: every qualified player still to take it.
+    /// Every qualified player is still to take it.
     pub fn create(&mut self, key: (GroupId, ConfigId), qualify: &BTreeSet<Uid>, now: u32) {
         let point = RewardPoint {
             create_time: now,
@@ -38,7 +38,7 @@ impl RewardPoints {
         self.0.insert(key, point);
     }
 
-    /// Official `onInteractRewardPoint`.
+    /// A player took the reward.
     pub fn interact(&mut self, key: (GroupId, ConfigId), uid: Uid) {
         match self.0.get_mut(&key) {
             Some(point) => _ = point.remain.remove(&uid),
@@ -46,12 +46,12 @@ impl RewardPoints {
         }
     }
 
-    /// Official `onDestroyRewardPoint`.
+    /// The point is gone.
     pub fn destroy(&mut self, key: (GroupId, ConfigId)) {
         self.0.remove(&key);
     }
 
-    /// Official `getRewardPointLatestReservedTimeForPlayer`: 0 once nothing holds `uid`.
+    /// 0 once nothing holds `uid`.
     pub fn latest_reserved_time(&self, uid: Uid, reserved: u32, now: u32) -> u32 {
         let held = self.0.values().filter(|point| point.remain.contains(&uid));
         let ends = held.map(|point| point.create_time.saturating_add(reserved));

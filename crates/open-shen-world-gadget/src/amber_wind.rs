@@ -1,4 +1,4 @@
-//! Official `Group::getAmberWindNewGadgetId`: wind currents that change with their statue's level.
+//! Wind currents that change with their statue's level.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
@@ -12,7 +12,7 @@ use crate::consts::GadgetType;
 #[derive(Resource, Clone, Copy)]
 pub struct CityLevelRead(pub fn(&World, u32) -> Option<u32>);
 
-/// Official `getModifiedCreateGadgetId`'s `AmberWind` branch; `None` lets the gather swap run.
+/// The `AmberWind` branch of the modified gadget id; `None` lets the gather swap run.
 pub(crate) fn created_gadget_id(
     world: &World,
     group: Entity,
