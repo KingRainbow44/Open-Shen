@@ -77,7 +77,6 @@ pub fn enqueue(
     player: Entity,
     req: &PlayerCompoundMaterialReq,
 ) -> Result<CompoundQueueData, Retcode> {
-    // Step 1: Validate the request.
     if req.count == 0 {
         return Err(Retcode::FAIL);
     }
@@ -91,7 +90,7 @@ pub fn enqueue(
         return Err(Retcode::RECIPE_LOCKED);
     }
 
-    // Step 2: Price the compound and check its output.
+    // Step 1: Price the compound and check its output.
     let input = scaled(&row.input_vec, req.count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
@@ -107,7 +106,7 @@ pub fn enqueue(
         item::check_grant(world, player, &output, reason())?;
     }
 
-    // Step 3: Check the queue room.
+    // Step 2: Check the queue room.
     let max_busy = data
         .item()
         .const_values
@@ -131,7 +130,7 @@ pub fn enqueue(
         return Err(Retcode::COMPOUND_QUEUE_FULL);
     }
 
-    // Step 4: Pay and queue the items.
+    // Step 3: Pay and queue the items.
     item::pay(world, cost);
     let now = now_secs(world);
     let mut entity = world.entity_mut(player);
@@ -283,7 +282,6 @@ pub fn boost(
     player: Entity,
     req: &PlayerCompoundMaterialBoostReq,
 ) -> Result<Boosted, Retcode> {
-    // Step 1: Validate the boost item and the target group.
     let data = world.resource::<GameData>().0.clone();
     let constants = &data.item().const_values;
     let key = ItemId(constants.u32(BOOST_ITEM_ID).unwrap_or(0));
@@ -305,27 +303,15 @@ pub fn boost(
         return Err(Retcode::COMPOUND_BOOST_TARGET_NOT_EXIST);
     }
 
-    // Step 2: Find the queues still waiting and the time they need.
+    // Step 1: Find the queues still waiting and their time.
     let now = now_secs(world);
     let queues = world
         .get::<CompoundQueues>(player)
         .cloned()
         .unwrap_or_default();
-    let mut waiting = Vec::new();
-    let mut need: u32 = 0;
-    for &id in &ids {
-        let Some(&back) = queues.queues.get(&id).and_then(VecDeque::back) else {
-            debug!("compound {id} has nothing queued to boost");
-            continue;
-        };
+    let (waiting, need) = waiting_queues(&queues, &ids, now);
 
-        if now < back {
-            need = need.saturating_add(back - now);
-            waiting.push(id);
-        }
-    }
-
-    // Step 3: Work out how much material the boost uses.
+    // Step 2: Work out the material the boost uses.
     let can_boost = req.consume_material_count.saturating_mul(boost_secs);
     let tolerance = constants.u32(BOOST_TIME_TOLERANCE).unwrap_or(0);
     let mut fixed_now = now;
@@ -339,7 +325,7 @@ pub fn boost(
         return Err(Retcode::FAIL);
     }
 
-    // Step 4: Pay and shorten the queues.
+    // Step 3: Pay and shorten the queues.
     let material = Cost(vec![ItemCount {
         item: ItemId(req.consume_material_id),
         count: consumed,
@@ -354,7 +340,7 @@ pub fn boost(
         shorten(&mut queues, &waiting, total, now, fixed_now);
     }
 
-    // Step 5: Show the queues and take what finished.
+    // Step 4: Show the queues and take what finished.
     let queues = world
         .get::<CompoundQueues>(player)
         .cloned()
@@ -372,6 +358,24 @@ pub fn boost(
     };
 
     Ok(Boosted { status, taken, queues: shown })
+}
+
+fn waiting_queues(queues: &CompoundQueues, ids: &[u32], now: u32) -> (Vec<u32>, u32) {
+    let mut waiting = Vec::new();
+    let mut need: u32 = 0;
+    for &id in ids {
+        let Some(&back) = queues.queues.get(&id).and_then(VecDeque::back) else {
+            debug!("compound {id} has nothing queued to boost");
+            continue;
+        };
+
+        if now < back {
+            need = need.saturating_add(back - now);
+            waiting.push(id);
+        }
+    }
+
+    (waiting, need)
 }
 
 /// Each queue's leftover time carries into the next queue in group order.
