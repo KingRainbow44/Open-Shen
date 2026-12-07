@@ -16,10 +16,12 @@ use tracing::debug;
 use crate::error::AbilityError;
 use crate::modifier::AbilitySwitches;
 
-/// Official `isServerGlobalValueKey`: the client never writes these.
+/// The client never writes these.
 const SERVER_GLOBAL_PREFIX: &str = "SGV_";
 
-/// Override keys under the names clients sent them; the 7.2 client reads no hashed key.
+/// Override keys under the names clients sent them.
+///
+/// The 7.2 client reads no hashed key.
 #[derive(Resource, Default)]
 pub(crate) struct KeyNames(BTreeMap<AbilityKey, String>);
 
@@ -93,7 +95,7 @@ impl ServerGlobalValues {
     }
 }
 
-/// Official `server_dynamic_value_map_`: read only under `use_server_dynamic_value`, never synced.
+/// Read only under `use_server_dynamic_value`, never synced.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ServerDynamicValues(BTreeMap<AbilityKey, f32>);
 
@@ -103,7 +105,7 @@ impl ServerDynamicValues {
     }
 }
 
-/// Official `createOrSetServerDynamicValue`: no notify, the client never sees this map.
+/// No notify, the client never sees this map.
 pub fn set_server_dynamic_value(world: &mut World, entity: Entity, key: AbilityKey, value: f32) {
     let mut entity = world.entity_mut(entity);
     let mut values = entity
@@ -113,7 +115,7 @@ pub fn set_server_dynamic_value(world: &mut World, entity: Entity, key: AbilityK
     values.0.insert(key, value);
 }
 
-/// Official `getDynamicValue<float>`; under the switch an unset reaction damage key reads 0.
+/// Under the switch an unset reaction damage key reads 0.
 pub(crate) fn read_dynamic_float(world: &World, entity: Entity, key: &str) -> f32 {
     let hash = key_hash(key);
     let client = dynamic_value(world, entity, hash).unwrap_or(0.0);
@@ -134,7 +136,7 @@ pub(crate) fn read_dynamic_float(world: &World, entity: Entity, key: &str) -> f3
     }
 }
 
-/// Official `TeamServerGlobalValueChangeEvent`: an add to a team's held `SGV_` key.
+/// An add to a team's held `SGV_` key.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeamServerGlobalValueChanged {
     pub uid: Uid,
@@ -144,7 +146,7 @@ pub struct TeamServerGlobalValueChanged {
 
 impl Event for TeamServerGlobalValueChanged {}
 
-/// Official `addOrCreateServerGlobalValue`: a new key takes `delta`, a held one floors at 0.
+/// A new key takes `delta`, a held one floors at 0.
 pub fn add_server_global_value(
     world: &mut World,
     entity: Entity,
@@ -157,12 +159,13 @@ pub fn add_server_global_value(
         return None;
     }
 
-    // Official raises it from `addDynamicFloatWithRange`, which a new key never reaches.
+    // Raised only for a held key; a new key never reaches the range add.
     let team = world.get::<TeamEntity>(entity).map(|team| team.owner);
     if let Some(uid) = team.filter(|_| held.is_some()) {
         let key = key.to_owned();
         emit(world, TeamServerGlobalValueChanged { uid, key, value });
     }
+
     Some(value)
 }
 
@@ -173,7 +176,9 @@ pub enum GlobalValueUpdate {
     Set(f32),
 }
 
-/// The client applies it and the server keeps nothing; false for an entity outside a scene.
+/// The client applies it and the server keeps nothing.
+///
+/// False for an entity outside a scene.
 pub fn send_global_value_update(
     world: &mut World,
     entity: Entity,
@@ -189,6 +194,7 @@ pub fn send_global_value_update(
         GlobalValueUpdate::Add(delta) => (UpdateType::ADD, delta, 0.0),
         GlobalValueUpdate::Set(value) => (UpdateType::SET, 0.0, value),
     };
+
     let notify = ServerUpdateGlobalValueNotify {
         key_hash: key.0.0,
         entity_id,
@@ -197,6 +203,7 @@ pub fn send_global_value_update(
         value,
         ..ServerUpdateGlobalValueNotify::default()
     };
+
     send(world, to, notify);
 
     true
@@ -213,7 +220,9 @@ pub(crate) fn key_of(
     }
 }
 
-/// The float a client scalar carries; 7.2 drops `value_type` and leaves a zero float unsent.
+/// The float a client scalar carries.
+///
+/// 7.2 drops `value_type` and leaves a zero float unsent.
 pub(crate) fn float_of(entry: &AbilityScalarValueEntry) -> Option<f32> {
     match entry.value {
         Some(ability_scalar_value_entry::Value::FloatValue(value)) if value.is_finite() => {
@@ -235,6 +244,7 @@ pub(crate) fn set_global_value(
         debug!("{entity}: client write to server global value {text:?} ignored");
         return Ok(false);
     }
+
     let Some(value) = float_of(entry) else {
         debug!("{entity}: global value {key:?} without a finite float, dropped");
         return Ok(false);
@@ -243,6 +253,7 @@ pub(crate) fn set_global_value(
     let mut entity = world.entity_mut(entity);
     let mut values = entity.entry::<GlobalValues>().or_default().into_mut();
     values.0.insert(key, value);
+
     Ok(true)
 }
 
@@ -255,10 +266,11 @@ pub(crate) fn clear_global_value(
     if let Some(mut values) = world.get_mut::<GlobalValues>(entity) {
         values.0.remove(&key);
     }
+
     Ok(())
 }
 
-/// Official `Creature::setServerGlobalValue`: false for a key without the `SGV_` prefix.
+/// False for a key without the `SGV_` prefix.
 pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool {
     if !key.starts_with(SERVER_GLOBAL_PREFIX) {
         debug!("{entity}: server global value {key:?} is not an SGV_ key, refused");
@@ -266,18 +278,19 @@ pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, val
     }
 
     let key = key_hash(key);
-    // Official has one map, so a client-set copy must not shadow this write in `dynamic_value`.
+    // A client-set copy must not shadow this write in `dynamic_value`.
     if let Some(mut values) = world.get_mut::<GlobalValues>(entity)
         && let Some(copy) = values.0.get_mut(&key)
     {
         *copy = value;
     }
+
     write_server_global_value(world, entity, key, value);
 
     true
 }
 
-/// Official create param's `server_global_value_map`: `SGV_` keys only, no notify: not yet shown.
+/// `SGV_` keys only, with no notify since the entity is not yet shown.
 pub fn seed_server_global_values(
     world: &mut World,
     entity: Entity,
@@ -313,34 +326,40 @@ pub(crate) fn write_server_global_value(
         debug!("{entity}: server global value {key:?} set outside a scene, not sent");
         return;
     };
+
     let notify = ServerGlobalValueChangeNotify {
         entity_id,
         key_hash: key.0.0,
         value,
         ..ServerGlobalValueChangeNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// The entity's scene and the id clients know it by; the scene root is `SCENE_ENTITY_ID`.
+/// The entity's scene and the id clients know it by.
+///
+/// The scene root is `SCENE_ENTITY_ID`.
 pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32)> {
     if world.get::<SceneRoot>(entity).is_some() {
         return Some((entity, SCENE_ENTITY_ID.raw()));
     }
     let in_scene = world.get::<InScene>(entity)?;
+
     Some((in_scene.scene, in_scene.id.raw()))
 }
 
-/// Client global values, then our `SGV_` store (official keeps both in one map).
+/// Client global values, then our `SGV_` store.
 pub fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
     let client = world.get::<GlobalValues>(entity);
     let server = world.get::<ServerGlobalValues>(entity);
+
     client
         .and_then(|values| values.get(key))
         .or_else(|| server.and_then(|values| values.get(key)))
 }
 
-/// Official `createOrSetDynamicValue`, which takes any key, `SGV_` ones included.
+/// Takes any key, `SGV_` ones included.
 pub(crate) fn set_dynamic_value(world: &mut World, entity: Entity, key: AbilityKey, value: f32) {
     let mut entity = world.entity_mut(entity);
     let mut values = entity.entry::<GlobalValues>().or_default().into_mut();
@@ -404,6 +423,7 @@ mod tests {
         for value in [f32::NAN, f32::INFINITY] {
             assert!(!set_global_value(&mut world, entity, &named("Charge", value)).unwrap());
         }
+
         assert!(world.get::<GlobalValues>(entity).is_none());
     }
 
@@ -601,6 +621,7 @@ mod tests {
                 notify.value,
             )
         };
+
         assert_eq!(fields(&sent[0].1), (id, key.0.0, UpdateType::ADD, 2.0, 0.0));
         assert_eq!(fields(&sent[1].1), (id, key.0.0, UpdateType::SET, 0.0, 5.0));
         assert_eq!(dynamic_value(&harness.world, team, key), None);
@@ -655,6 +676,7 @@ mod tests {
             use_server_dynamic_value: true,
             ..AbilitySwitches::default()
         });
+
         assert_eq!(read_dynamic_float(&world, entity, damage), 0.0);
         assert_eq!(read_dynamic_float(&world, entity, "_Charge"), 2.0);
         set_server_dynamic_value(&mut world, entity, key_hash(damage), 55.0);

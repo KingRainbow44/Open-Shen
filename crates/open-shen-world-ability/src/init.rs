@@ -18,14 +18,16 @@ use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
-/// Official `onClientAbilityInitFinishNotify` caps; a boss is a `securityLevel` BOSS row.
+/// Caps a client ability init finish notify.
+///
+/// A boss is a `securityLevel` BOSS row.
 const INIT_INVOKES: usize = 50;
 const BOSS_INIT_INVOKES: usize = 200;
 const TEAM_INIT_INVOKES: usize = 500;
-/// Official `onClientAbilitiesInitFinishCombineNotify` caps, per notify and per entity.
+/// Caps a combined init finish notify, per notify and per entity.
 const COMBINED_ENTITIES: usize = 50;
 const COMBINED_INVOKES: usize = 50;
-/// Official `onClientAbilityChangeNotify` stops at index 499 and still forwards the whole notify.
+/// A change notify stops at index 499 and still forwards the whole notify.
 const CHANGE_INVOKES: usize = 500;
 
 pub(crate) fn on_init_finish(
@@ -36,6 +38,7 @@ pub(crate) fn on_init_finish(
     let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
         return;
     };
+
     let cap = if world.get::<TeamEntity>(entity).is_some() {
         TEAM_INIT_INVOKES
     } else if is_boss(world, entity) {
@@ -43,6 +46,7 @@ pub(crate) fn on_init_finish(
     } else {
         INIT_INVOKES
     };
+
     if msg.invokes.len() > cap {
         warn!(
             "{} init of {entity} has {} invokes, only {cap} handled",
@@ -50,6 +54,7 @@ pub(crate) fn on_init_finish(
             msg.invokes.len()
         );
     }
+
     for entry in msg.invokes.iter().take(cap) {
         let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
             continue;
@@ -58,6 +63,7 @@ pub(crate) fn on_init_finish(
             dispatch(world, &sender, target, entry);
         }
     }
+
     finish_init(world, entity);
 
     let receivers = others(notify_players(world, &sender, Some(entity), true), ctx.uid);
@@ -66,7 +72,9 @@ pub(crate) fn on_init_finish(
     }
 }
 
-/// Each entity's invokes dispatch into that entity; the notify is forwarded once, whole.
+/// Each entity's invokes dispatch into that entity.
+///
+/// The notify is forwarded once, whole.
 pub(crate) fn on_init_finish_combine(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -79,11 +87,13 @@ pub(crate) fn on_init_finish_combine(
             msg.entity_invoke_list.len()
         );
     }
+
     let mut receivers: Vec<Uid> = Vec::new();
     for combined in msg.entity_invoke_list.iter().take(COMBINED_ENTITIES) {
         let Some((sender, entity)) = handled_entity(world, ctx, combined.entity_id) else {
             continue;
         };
+
         dispatch_into(
             world,
             &sender,
@@ -97,12 +107,13 @@ pub(crate) fn on_init_finish_combine(
             }
         }
     }
+
     if !receivers.is_empty() {
         send(world, Recipient::Players(receivers), msg);
     }
 }
 
-/// Avatars and team entities only, as official.
+/// Avatars and team entities only.
 pub(crate) fn on_ability_change(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -111,6 +122,7 @@ pub(crate) fn on_ability_change(
     let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
         return;
     };
+
     if world.get::<Avatar>(entity).is_none() && world.get::<TeamEntity>(entity).is_none() {
         debug!(
             "{} sent an ability change for {entity}, neither avatar nor team",
@@ -118,6 +130,7 @@ pub(crate) fn on_ability_change(
         );
         return;
     }
+
     if msg.invokes.len() > CHANGE_INVOKES {
         warn!(
             "{} ability change of {entity} has {} invokes, only {CHANGE_INVOKES} handled",
@@ -141,6 +154,7 @@ pub(crate) fn on_ability_change(
             dispatch(world, &sender, target, entry);
         }
     }
+
     finish_init(world, entity);
 
     let receivers = others(players_in_scene(world, sender.scene), ctx.uid);
@@ -175,6 +189,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         trace!("ability init from {} outside any scene, dropped", ctx.uid);
         return None;
     };
+
     let Some(entity) = resolve(world, sender.scene, entity_id) else {
         debug!(
             "ability init from {} for unknown entity {entity_id}",
@@ -182,6 +197,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     };
+
     if reloading_own(world, &sender, entity) {
         debug!(
             "ability init from {} for its own {entity} while its entry begins, dropped",
@@ -189,6 +205,7 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     }
+
     if !can_handle(world, &sender, entity) {
         debug!(
             "ability init from {} for {entity} it has no authority over",
@@ -196,10 +213,11 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     }
+
     Some((sender, entity))
 }
 
-/// The client unloads its own avatars when an entry begins; official has them out of the scene.
+/// The client unloads its own avatars when an entry begins, so they are out of the scene.
 fn reloading_own(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
     let notified = world
         .get::<Entering>(sender.player)
@@ -218,11 +236,14 @@ fn dispatch_into<'a>(
     }
 }
 
-/// Official `clearAbilityComp`, on leave and before each rebuild; global values survive.
+/// Run on leave and before each rebuild.
+///
+/// Global values survive.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
     for key in held_modifiers(world, avatar) {
         remove_modifier(world, avatar, key);
     }
+
     let held: Vec<InstancedAbilityId> = world
         .get::<Abilities>(avatar)
         .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
@@ -237,7 +258,7 @@ pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
         .insert(Abilities::default());
 }
 
-/// Official `Avatar::initAbility` on scene entry: cleared, then the embryos of the new scene.
+/// On scene entry: cleared, then the embryos of the new scene.
 pub(crate) fn rebuild_abilities(world: &mut World, avatar: Entity) {
     clear_abilities(world, avatar);
     insert_avatar_inputs(world, avatar);
@@ -251,6 +272,7 @@ fn is_boss(world: &World, entity: Entity) -> bool {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.monster()
         .monsters
         .get(*id)
@@ -268,9 +290,9 @@ fn finish_init(world: &mut World, entity: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
-        EntityAbilityInvokeEntry, ForwardType, VisionType, ability_invoke_entry::AbilityData,
-        ability_scalar_value_entry, ability_string,
+        AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntryHead,
+        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
+        ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::AbilityState;
     use open_shen_types::Vec3;
@@ -347,11 +369,7 @@ mod tests {
         assert_eq!(init_state(&harness, avatar), InitState::Finished);
         let sent = harness.sent::<ClientAbilityInitFinishNotify>();
         assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
-        assert!(
-            harness
-                .sent::<open_shen_proto::game::AbilityInvocationsNotify>()
-                .is_empty()
-        );
+        assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
     }
 
     #[test]
@@ -445,6 +463,7 @@ mod tests {
                 ..EntityAbilityInvokeEntry::default()
             }
         };
+
         let msg = ClientAbilitiesInitFinishCombineNotify {
             entity_invoke_list: vec![combined(avatar, &harness), combined(monster, &harness)],
             ..ClientAbilitiesInitFinishCombineNotify::default()
@@ -457,6 +476,7 @@ mod tests {
             assert_eq!(globals(&harness, entity), 1);
             assert_eq!(init_state(&harness, entity), InitState::Finished);
         }
+
         let sent = harness.sent::<ClientAbilitiesInitFinishCombineNotify>();
         assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
     }
@@ -594,6 +614,7 @@ mod tests {
             entity_id: harness.entity_id(avatar),
             ..ClientAbilityChangeNotify::default()
         };
+
         let ctx = harness.ctx(OWNER);
         on_ability_change(&mut harness.world, &ctx, plain);
 
@@ -679,6 +700,7 @@ mod tests {
             state: Some(AbilityState::Invincible),
             ..testing::modifier(avatar, client, 7)
         };
+
         apply_modifier(&mut harness.world, avatar, guard).unwrap();
         let id = harness.entity_id(avatar);
         let ctx = harness.ctx(OWNER);
@@ -687,6 +709,7 @@ mod tests {
             invokes: vec![global(id, "Kept")],
             ..ClientAbilityInitFinishNotify::default()
         };
+
         on_init_finish(&mut harness.world, &ctx, msg);
         harness
             .world

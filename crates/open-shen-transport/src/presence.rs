@@ -65,15 +65,17 @@ pub enum PresenceEvent {
     Registered {
         node: Incarnation,
     },
-    /// Node restarted or expired this server; a game re-announces its players and homes on this.
+    /// Node restarted or expired this server. A game re-announces its players and homes on this.
     NodeRestarted {
         node: Incarnation,
     },
-    /// A newer process owns this id; the server must shut down.
+    /// A newer process owns this id. The server must shut down.
     Superseded,
 }
 
-/// Registration and heartbeats with one region's node; global servers run one per region.
+/// Registration and heartbeats with one region's node.
+///
+/// Global servers run one per region.
 pub struct Presence {
     task: JoinHandle<()>,
     shutdown: CancellationToken,
@@ -103,10 +105,13 @@ impl Presence {
             events,
         };
         let task = tokio::spawn(client.run(shutdown.clone()));
+
         (Self { task, shutdown }, receiver)
     }
 
-    /// Waits for the task to publish `UnregisterServerNotify`; a superseded one publishes nothing.
+    /// Waits for the task to publish `UnregisterServerNotify`.
+    ///
+    /// A superseded one publishes nothing.
     pub async fn stop(mut self) {
         self.shutdown.cancel();
         if let Err(error) = (&mut self.task).await {
@@ -116,7 +121,9 @@ impl Presence {
 }
 
 impl Drop for Presence {
-    /// Without `stop`, the task still unregisters on its way out; nothing waits for it.
+    /// Without `stop`, the task still unregisters on its way out.
+    ///
+    /// Nothing waits for it.
     fn drop(&mut self) {
         self.shutdown.cancel();
     }
@@ -149,11 +156,14 @@ impl Client {
                 () = tokio::time::sleep(self.interval) => {}
             }
         };
+
         self.emit(PresenceEvent::Registered { node });
+
         let mut ticker = tokio::time::interval_at(Instant::now() + self.interval, self.interval);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // Set by `Unknown` until a register reply or a `Known` heartbeat shows node has us again.
         let mut forgotten = false;
+
         loop {
             tokio::select! {
                 // The tick goes last: when heartbeats time out it is due on every pass.
@@ -173,6 +183,7 @@ impl Client {
                     let Some(reply) = self.heartbeat().await else {
                         continue;
                     };
+
                     match reply.result {
                         HeartbeatResult::UNKNOWN => {
                             forgotten = true;
@@ -193,6 +204,7 @@ impl Client {
                 }
             }
         }
+
         self.unregister().await;
     }
 
@@ -228,6 +240,7 @@ impl Client {
                 return None;
             }
         };
+
         let node = Incarnation::new(reply.node_incarnation);
         if Retcode(reply.retcode) != Retcode::SUCC || node.is_none() {
             warn!(
@@ -237,6 +250,7 @@ impl Client {
             );
             return None;
         }
+
         let server_ttl = Duration::from_millis(reply.server_ttl_ms);
         if heartbeat_too_slow(server_ttl, self.interval) {
             error!(
@@ -247,6 +261,7 @@ impl Client {
                 self.scope.as_str()
             );
         }
+
         node
     }
 
@@ -266,6 +281,7 @@ impl Client {
             status: report.state.status(),
             ..ServerHeartbeatReq::default()
         };
+
         let route = node::SERVER_HEARTBEAT
             .to(&self.scope)
             .expect("node rpcs take a region");
@@ -316,7 +332,9 @@ async fn next_started(
     }
 }
 
-/// Node's `load_config` rule, two heartbeats per `server_ttl_ms`; a zero TTL means node said none.
+/// Node's `load_config` rule, two heartbeats per `server_ttl_ms`.
+///
+/// A zero TTL means node said none.
 fn heartbeat_too_slow(server_ttl: Duration, interval: Duration) -> bool {
     !server_ttl.is_zero() && server_ttl < interval.saturating_mul(2)
 }
@@ -373,7 +391,9 @@ mod tests {
         Incarnation::new(value).unwrap()
     }
 
-    /// Answers nothing on its own; each test replies to what it receives.
+    /// Answers nothing on its own.
+    ///
+    /// Each test replies to what it receives.
     struct FakeNode {
         broker: Broker,
         register: Service<RegisterServerReq, RegisterServerRsp>,
@@ -388,6 +408,7 @@ mod tests {
             let register = broker.route(&node::SERVER_REGISTER);
             let heartbeat = broker.route(&node::SERVER_HEARTBEAT);
             let unregister = broker.topic(&node::SERVER_UNREGISTER);
+
             Self {
                 register: broker.serve(&register, group()).await.unwrap(),
                 heartbeat: broker.serve(&heartbeat, group()).await.unwrap(),
@@ -405,6 +426,7 @@ mod tests {
                 ..RegisterServerRsp::default()
             };
             request.reply(&reply).await.unwrap();
+
             seen
         }
 
@@ -422,6 +444,7 @@ mod tests {
                 ..ServerHeartbeatRsp::default()
             };
             request.reply(&reply).await.unwrap();
+
             seen
         }
     }
@@ -448,6 +471,7 @@ mod tests {
             load_rx,
             INTERVAL,
         );
+
         Started { presence, events, load }
     }
 
@@ -464,6 +488,7 @@ mod tests {
             load: Load { current: 3, max: 50 },
             state: ServerState::Draining,
         };
+
         started.load.send(report).unwrap();
         let first = node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
         let first_at = Instant::now();
@@ -535,6 +560,7 @@ mod tests {
             node_incarnation: 11,
             ..NodeStartedNotify::default()
         };
+
         let topic = node.broker.topic(&node::STARTED);
         node.broker
             .publish(&topic, &notify, &Context::default())
@@ -581,6 +607,7 @@ mod tests {
             node_incarnation: 22,
             ..NodeStartedNotify::default()
         };
+
         let topic = node.broker.topic(&node::STARTED);
         node.broker
             .publish(&topic, &notify, &Context::default())
@@ -629,6 +656,7 @@ mod tests {
             node_incarnation: 22,
             ..NodeStartedNotify::default()
         };
+
         let topic = node.broker.topic(&node::STARTED);
         node.broker
             .publish(&topic, &notify, &Context::default())
@@ -692,6 +720,7 @@ mod tests {
                 .await;
             node.accept_register(restarted).await;
         }
+
         let beat = timeout(INTERVAL * 3, node.heartbeat.next()).await;
         let stopped = timeout(INTERVAL * 3, started.presence.stop()).await;
 
@@ -750,6 +779,7 @@ mod tests {
                 (&Scope::Global, ServiceKind::Sdk)
             );
         }
+
         assert_eq!(
             dev_event,
             Some(PresenceEvent::Registered { node: incarnation(11) })

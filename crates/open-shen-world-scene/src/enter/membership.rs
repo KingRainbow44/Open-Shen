@@ -56,14 +56,17 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     for hook in world.resource::<InfoHooks>().joining.clone() {
         hook(world, player, dest.scene_id);
     }
+
     let placed = match entering.origin.same_scene() {
         SameScene::No => spawn_scene_team(world, player, scene, &dest),
         SameScene::Yes => place_field_avatars(world, player, scene, &dest),
     };
+
     // A refused join is retried, so the guest stays out of the count until one succeeds.
     if let (Err(_), Some(unentered)) = (&placed, unentered) {
         world.entity_mut(player).insert(unentered);
     }
+
     placed?;
     resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
@@ -72,25 +75,31 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         scene_id: dest.scene_id,
         kind: dest.kind,
     });
+
     // The 7.2 client keeps its area over a same-scene jump and reports only a change.
     if entering.origin.same_scene() == SameScene::No {
         reset_area(world, player, &entering);
     }
+
     place_player(world, player, scene, dest.pos, dest.rot);
     enter_weather(world, player);
     if own_world(world, player) == OwnWorld::Yes {
         save_presence(world, player, &entering, before);
     }
+
     set_anchor(world, player, scene, dest.pos);
     for hook in world.resource::<InfoHooks>().joined.clone() {
         hook(world, player);
     }
+
     follow_current(world, player);
 
     Ok(scene)
 }
 
-/// Cleared on a scene change; a login works it out from the spot, as relogs mostly go unreported.
+/// Cleared on a scene change.
+///
+/// A login works it out from the spot, as relogs mostly go unreported.
 fn reset_area(world: &mut World, player: Entity, entering: &Entering) {
     let held = world.entity_mut(player).take::<CurrentArea>();
     let Origin::Login(_) = entering.origin else {
@@ -109,6 +118,7 @@ fn follow_current(world: &mut World, player: Entity) {
     let Some(current) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
         return;
     };
+
     let field = on_field(world, player);
     if !field.contains(&current) {
         return;
@@ -117,10 +127,13 @@ fn follow_current(world: &mut World, player: Entity) {
     for avatar in field {
         world.entity_mut(avatar).remove::<CurrentAvatar>();
     }
+
     world.entity_mut(current).insert(CurrentAvatar);
 }
 
-/// `prev_*` going from a big world into anything else; a big-world entry clears the resume flag.
+/// `prev_*` going from a big world into anything else.
+///
+/// A big-world entry clears the resume flag.
 fn save_presence(
     world: &mut World,
     player: Entity,
@@ -132,7 +145,7 @@ fn save_presence(
         .copied()
         .unwrap_or_default();
     saved.cur_scene = Some(entering.dest.scene_id);
-    // Official `getMyPrevSceneInfo` reads `getPlayerLocation`: last valid, not the raw spot.
+    // The previous scene is the last valid spot, not the raw one.
     if let Origin::InWorld { scene_id, .. } = entering.origin
         && entering.dest.kind != SceneKind::BigWorld
         && scene_kind(world, scene_id) == Ok(SceneKind::BigWorld)
@@ -142,9 +155,11 @@ fn save_presence(
         saved.prev_pos = before.last_valid_pos;
         saved.prev_rot = before.last_valid_rot;
     }
+
     if entering.dest.kind == SceneKind::BigWorld {
         saved.resume_at_prev = false;
     }
+
     world.entity_mut(player).insert(saved);
 }
 
@@ -160,10 +175,13 @@ fn spawn_scene_team(
     if placed.is_err() {
         despawn_entities(world, &[team], field_vision());
     }
+
     placed
 }
 
-/// Fits the field to the team, hidden until `EnterSceneDoneReq`; avatars kept keep their ids.
+/// Fits the field to the team, hidden until `EnterSceneDoneReq`.
+///
+/// Avatars kept keep their ids.
 fn place_field_avatars(
     world: &mut World,
     player: Entity,
@@ -174,25 +192,54 @@ fn place_field_avatars(
         debug!("{player} enters {} without a team", dest.scene_id);
         return Ok(());
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Ok(());
     };
+
     let current = if team.avatars.contains(&team.current) {
         team.current
     } else {
         team.avatars.first().copied().unwrap_or(team.current)
     };
+
     let held = on_field(world, player);
     let share = held_share(world, player, &held, dest.kind);
     let allowed = allowed_avatars_now(world, field_players(world), world_host(world, uid));
     let in_mp = field_in_mp(world, uid);
     let (desired, current) = entry_field(&share, &team.avatars, current, allowed, in_mp);
     let transform = Transform { pos: dest.pos, rot: dest.rot };
+
     let joining: Vec<Entity> = desired
         .iter()
         .copied()
         .filter(|avatar| !held.contains(avatar))
         .collect();
+    spawn_joining(world, scene, uid, &joining, transform)?;
+
+    let leaving: Vec<Entity> = held
+        .iter()
+        .copied()
+        .filter(|avatar| !desired.contains(avatar))
+        .collect();
+    despawn_entities(world, &leaving, field_vision());
+    for avatar in &leaving {
+        take_off_field(world, *avatar, scene);
+    }
+
+    place_in_slots(world, &desired, current, transform);
+
+    Ok(())
+}
+
+/// Spawns the avatars joining the field, hidden, each with a reserved weapon id.
+fn spawn_joining(
+    world: &mut World,
+    scene: Entity,
+    uid: Uid,
+    joining: &[Entity],
+    transform: Transform,
+) -> Result<(), SceneError> {
     let weapons = reserve_weapon_ids(world, scene, joining.len())?;
     let specs = joining
         .iter()
@@ -216,20 +263,20 @@ fn place_field_avatars(
         }
         return Err(error);
     }
+
     for (avatar, weapon_id) in joining.iter().zip(weapons) {
         world
             .entity_mut(*avatar)
             .insert(OnField { slot: 0, weapon_id });
     }
-    let leaving: Vec<Entity> = held
-        .iter()
-        .copied()
-        .filter(|avatar| !desired.contains(avatar))
-        .collect();
-    despawn_entities(world, &leaving, field_vision());
-    for avatar in &leaving {
-        take_off_field(world, *avatar, scene);
-    }
+
+    Ok(())
+}
+
+/// Puts each desired avatar in its slot at `transform`.
+///
+/// Only `current` stays the current avatar.
+fn place_in_slots(world: &mut World, desired: &[Entity], current: Entity, transform: Transform) {
     for (slot, avatar) in desired.iter().enumerate() {
         let slot = u8::try_from(slot).expect("a team holds at most four avatars");
         let mut avatar = world.entity_mut(*avatar);
@@ -237,14 +284,16 @@ fn place_field_avatars(
         if let Some(mut field) = avatar.get_mut::<OnField>() {
             field.slot = slot;
         }
+
         if avatar.id() == current {
             avatar.insert(CurrentAvatar);
         }
     }
-    Ok(())
 }
 
-/// The field here, else the world's share; a dungeon's own scene team starts empty.
+/// The field here, else the world's share.
+///
+/// A dungeon's own scene team starts empty.
 fn held_share(world: &World, player: Entity, held: &[Entity], dest: SceneKind) -> Vec<Entity> {
     if !held.is_empty() || dest == SceneKind::Dungeon {
         return held.to_vec();
@@ -265,7 +314,7 @@ fn keep_world_share(world: &mut World, player: Entity, uid: Uid, field: &[Entity
     }
 }
 
-/// Official `addAvatarAndWeaponEntity`: the weapon's id comes with the avatar's.
+/// The weapon's id comes with the avatar's.
 pub(crate) fn reserve_weapon_ids(
     world: &mut World,
     scene: Entity,
@@ -280,6 +329,7 @@ pub(crate) fn reserve_weapon_ids(
         .map(|_| alloc.allocate(EntityCategory::Weapon, scene, index))
         .collect::<Result<Vec<_>, _>>()?;
     world.entity_mut(scene).insert(alloc);
+
     Ok(ids)
 }
 
@@ -292,13 +342,16 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let avatars = on_field(world, player);
     if presence.kind != SceneKind::Dungeon {
         keep_world_share(world, player, uid, &avatars);
     }
+
     let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
     let mut owned: Vec<(u32, Entity)> = owned
         .iter(world)
@@ -306,12 +359,15 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
         .collect();
     owned.sort_unstable();
+
     let mut leaving = avatars.clone();
     leaving.extend(owned.into_iter().map(|(_, entity)| entity));
+
     reset_view(world, player);
+
     let members = players_in_scene(world, presence.scene);
     if let Some(team) = team_entity(world, uid, presence.scene) {
-        // Official `delAvatarTeamEntity` tells the whole scene, the leaver included.
+        // The whole scene is told, the leaver included.
         let dropped = DelTeamEntityNotify {
             del_entity_id_list: world
                 .get::<InScene>(team)
@@ -323,6 +379,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         };
         send(world, Recipient::Players(members.clone()), dropped);
     }
+
     let mut remaining = members;
     remaining.retain(|other| *other != uid);
     despawn_entities(world, &leaving, vision);
@@ -330,9 +387,11 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     for hook in hooks {
         hook(world, player);
     }
+
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
     }
+
     leave_weather(world, player);
     world
         .entity_mut(player)
@@ -342,11 +401,13 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     if own_world(world, player) == OwnWorld::Yes {
         remember_location(world, player, presence.scene_id);
     }
+
     refresh_authority(world);
     if !remaining.is_empty() {
         let info = scene_player_info(world, presence.scene);
         send(world, Recipient::Players(remaining), info);
     }
+
     emit(world, LeftScene { uid, scene_id: presence.scene_id });
     despawn_if_unused(world, presence.scene);
 }
@@ -356,11 +417,13 @@ pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if root.kind.lifetime() != SceneLifetime::WhileOccupied
         || !players_in_scene(world, scene).is_empty()
     {
         return;
     }
+
     // Nobody heads into a retired instance: an entry of its id goes to the fresh one.
     let retired = is_retired(world, scene);
     let mut entering = world.query::<&Entering>();
@@ -370,6 +433,7 @@ pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
     if heading && !retired {
         return;
     }
+
     despawn_scene(world, scene);
 }
 
@@ -380,6 +444,7 @@ pub(crate) fn take_off_field(world: &mut World, avatar: Entity, scene: Entity) {
     let Some(field) = field else {
         return;
     };
+
     if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
         alloc.release(field.weapon_id.index());
     }
@@ -389,9 +454,11 @@ fn remember_location(world: &mut World, player: Entity, scene_id: SceneId) {
     let Some(location) = world.get::<PlayerLocation>(player).copied() else {
         return;
     };
+
     let Some(mut owned) = owned_world_mut(world) else {
         return;
     };
+
     owned.scenes.entry(scene_id).or_default().owner_location = Some(SceneLocation {
         pos: location.pos,
         rot: location.rot,
@@ -413,6 +480,7 @@ pub fn leave_world(world: &mut World, player: Entity) {
     if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
         despawn_if_unused(world, scene);
     }
+
     release_peer(world, player);
     let others = world.resource::<PlayerIndex>().len() > 1;
     if others {
@@ -425,14 +493,17 @@ pub fn leave_world(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::SceneEntityDisappearNotify;
     use open_shen_types::{EntityCategory, Uid, Vec3};
 
     use super::*;
-    use crate::enter::{TransferDest, TransferReason};
+    use crate::aoi::{PlayerView, VisionTypeMutex};
+    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason};
     use crate::peer::peer_of;
     use crate::scene::scene_entity;
     use crate::team::current_avatar;
-    use crate::team::entities::team_entity;
+    use crate::team::entities::{TeamEntity, team_entity};
     use crate::testing;
 
     const GUEST: Uid = Uid(20);
@@ -466,6 +537,7 @@ mod tests {
             let in_scene = harness.world.get::<InScene>(avatar).unwrap();
             assert_ne!(in_scene.scene, scene);
         }
+
         let dungeon_scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         assert!(team_entity(&harness.world, harness.owner, dungeon_scene).is_some());
     }
@@ -480,7 +552,7 @@ mod tests {
         harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
 
         let types = [5].into_iter().collect();
-        let mutex = crate::aoi::VisionTypeMutex::new();
+        let mutex = VisionTypeMutex::new();
         crate::aoi::add_region_group_vision_types(&mut harness.world, owner, region, types, &mutex);
         assert!(crate::aoi::holds_group_vision_type(
             &harness.world,
@@ -494,11 +566,12 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let seen: Vec<u32> = {
-            let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+            let view = harness.world.get::<PlayerView>(owner).unwrap();
             let mut ids: Vec<u32> = view.visible.values().map(|id| id.raw()).collect();
             ids.sort_unstable();
             ids
         };
+
         assert!(!seen.is_empty());
         crate::enter::begin_transfer(
             &mut harness.world,
@@ -512,7 +585,7 @@ mod tests {
         let vision = harness.world.get::<Entering>(owner).unwrap().vision;
         leave_scene(&mut harness.world, owner, vision);
 
-        let gone = harness.sent::<open_shen_proto::game::SceneEntityDisappearNotify>();
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1, "{gone:?}");
         assert_eq!(gone[0].1.entity_list, seen);
         assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
@@ -529,13 +602,14 @@ mod tests {
         let team = harness.give_team(harness.owner);
         let owner = harness.player(harness.owner);
         harness.world.despawn(team[1]);
-        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
         let ready = EnterSceneReadyReq {
             enter_scene_token: token.0,
             ..EnterSceneReadyReq::default()
         };
+
         on_enter_scene_ready(&mut harness.world, &ctx, ready);
         let init = SceneInitFinishReq {
             enter_scene_token: token.0,
@@ -556,7 +630,7 @@ mod tests {
             .insert(ActiveTeam { avatars: vec![team[0]], current: team[0] });
         let rsp = on_scene_init_finish(&mut harness.world, &ctx, init);
         assert_eq!(rsp.retcode, 0);
-        let mut teams = harness.world.query::<&crate::team::entities::TeamEntity>();
+        let mut teams = harness.world.query::<&TeamEntity>();
         assert_eq!(teams.iter(&harness.world).count(), 1);
         assert_eq!(on_field(&harness.world, owner), [team[0]]);
     }
@@ -685,6 +759,7 @@ mod tests {
         let Some(lead) = current_avatar(world, player) else {
             return;
         };
+
         let mut team = world.get_mut::<ActiveTeam>(player).unwrap();
         if !field.contains(&team.current) {
             team.current = lead;
@@ -785,6 +860,7 @@ mod tests {
             avatars: vec![team.avatars[1]],
             current: team.avatars[1],
         });
+
         harness.settle();
         assert_eq!(on_field(&harness.world, owner).len(), 2);
 
@@ -845,9 +921,10 @@ mod tests {
             .collect();
         assert_eq!(order, watched);
         let update = sent.into_iter().find_map(|outbound| match outbound.packet {
-            open_shen_proto::Packet::SceneTeamUpdateNotify(update) => Some((outbound.to, update)),
+            Packet::SceneTeamUpdateNotify(update) => Some((outbound.to, update)),
             _ => None,
         });
+
         let (to, update) = update.unwrap();
         assert_eq!(to, Recipient::World { except: Some(Uid(20)) });
         let owners: Vec<u32> = update
@@ -927,6 +1004,7 @@ mod tests {
             prev_rot: Vec3::new(0.0, 45.0, 0.0),
             resume_at_prev: true,
         };
+
         harness.world.entity_mut(guest).insert(before_visit);
 
         harness.arrive_until_init(Uid(20));

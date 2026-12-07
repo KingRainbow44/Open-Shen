@@ -7,7 +7,7 @@ use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError};
 
-/// Official `useItemHandler`'s `subItem`: the seam takes at most `count` of the player's material.
+/// The seam takes at most `count` of the player's material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UseItemFromAbility {
     pub uid: Uid,
@@ -17,7 +17,9 @@ pub struct UseItemFromAbility {
 
 impl Intent for UseItemFromAbility {}
 
-/// Official `useItemHandler`: only an avatar using it on itself; a refusal only logs.
+/// Uses an item on the avatar itself.
+///
+/// Any other target is ignored, and a refused use only logs.
 pub(super) fn use_item(
     world: &mut World,
     ctx: &ExecCtx,
@@ -26,6 +28,7 @@ pub(super) fn use_item(
     let ActionParams::UseItem(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     if ctx.entity != ctx.target {
         debug!(
             "{}: item {} used on another entity {}",
@@ -72,6 +75,7 @@ mod tests {
     fn used(stage: &mut Stage, entity: Entity, target: Option<Entity>) -> Vec<UseItemFromAbility> {
         let id = stage.ability(entity, vec![(on_added(1), site())], &[]);
         stage.invoke(entity, id, on_added(1), target, AbilityData::default());
+
         stage.harness.intents::<UseItemFromAbility>()
     }
 

@@ -13,7 +13,7 @@ use tracing::debug;
 use crate::exec::mixins::{MixinSlot, hook_eval};
 use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
-/// Official adds while the list holds at most this many, so it can reach one more.
+/// An add is accepted while the list holds at most this many, so it can reach one more.
 const MAX_RESISTS: usize = 100;
 
 pub(super) const HOOKS: MixinHooks = MixinHooks {
@@ -23,11 +23,11 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: Some(remove_on_kill),
 };
 
-/// Official `climate_resist_list_` on the player: one entry per held `ResistClimateMixin`.
+/// On the player: one entry per held `ResistClimateMixin`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ClimateResists(Vec<ClimateResist>);
 
-/// Official `ClimateResistInfo`, its ratio evaluated once when the mixin is added.
+/// One resist, its ratio evaluated once when the mixin is added.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClimateResist {
     pub avatar: Entity,
@@ -40,7 +40,7 @@ pub struct ClimateResist {
 }
 
 impl ClimateResist {
-    /// Official `calcTotalClimateMeterResistRatio`'s filter, `on_stage` for the current avatar.
+    /// The resist filter, `on_stage` for the current avatar.
     pub fn counts(&self, on_stage: bool, query: ResistQuery) -> bool {
         let staged = match self.stage {
             AvatarStageType::Both => true,
@@ -57,11 +57,12 @@ impl ClimateResist {
     }
 }
 
-/// Official `calcTotalClimateMeterResistRatio`: 1 plus the counted ratios, never below 0.
+/// 1 plus the counted ratios, never below 0.
 pub(crate) fn climate_resist_ratio(world: &World, player: Entity, query: ResistQuery) -> f32 {
     let Some(resists) = world.get::<ClimateResists>(player) else {
         return 1.0;
     };
+
     if resists.0.is_empty() {
         return 1.0;
     }
@@ -79,7 +80,7 @@ pub(crate) fn climate_resist_ratio(world: &World, player: Entity, query: ResistQ
     (1.0 + sum).max(0.0)
 }
 
-/// Official `AbilityResistClimateMixin::onAdded`, on an avatar of a player only.
+/// Adds the resist, on an avatar of a player only.
 fn add_resist(
     world: &mut World,
     ctx: &ExecCtx,
@@ -89,13 +90,16 @@ fn add_resist(
     let MixinParams::ResistClimate(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let avatar = ctx.entity;
     if world.get::<Avatar>(avatar).is_none() {
         return Ok(());
     }
+
     let Some((player, _)) = owner_of(world, avatar) else {
         return Ok(());
     };
+
     let Some(climate_types) = climate_codes(params) else {
         debug!(
             "{avatar}: resist of climate types {:?} with no known code",
@@ -113,13 +117,16 @@ fn add_resist(
         ratio: hook_eval(world, ctx, mixin, &params.ratio),
         stage: params.stage,
     };
+
     let mut player = world.entity_mut(player);
     let mut resists = player.entry::<ClimateResists>().or_default().into_mut();
     if resists.0.len() > MAX_RESISTS {
         debug!("{avatar}: climate resist list full");
         return Ok(());
     }
+
     resists.0.push(resist);
+
     Ok(())
 }
 
@@ -131,7 +138,7 @@ fn climate_codes(params: &ResistClimateParams) -> Option<Vec<u32>> {
         .collect()
 }
 
-/// Official `delResistClimateMixin`.
+/// Removes the resist.
 fn remove_resist(
     world: &mut World,
     ctx: &ExecCtx,
@@ -148,10 +155,11 @@ fn remove_resist(
             .0
             .retain(|resist| resist.avatar != avatar || resist.slot != slot);
     }
+
     Ok(())
 }
 
-/// Official `onKill` runs `onRemoved`.
+/// A kill runs the removal.
 fn remove_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -165,9 +173,10 @@ fn remove_on_kill(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ClientAbilityChangeNotify, ClientAbilityInitFinishNotify};
-    use open_shen_resources::{DynamicFloat, LocalId, MixinKind};
+    use open_shen_resources::{DynamicFloat, LocalId, MixinKind, Site};
     use open_shen_types::FightProp;
     use open_shen_world_scene::climate::ResistQuery;
+    use open_shen_world_scene::team::OnField;
 
     use super::*;
     use crate::exec::mixins::MixinSource;
@@ -218,6 +227,7 @@ mod tests {
             trend: ClimateTrendType::All,
             ..both
         };
+
         assert!(any.counts(true, ability) && any.counts(true, fade));
     }
 
@@ -238,7 +248,7 @@ mod tests {
         assert!(any_type.counts(false, hot));
     }
 
-    fn resist_site(stage: AvatarStageType, ratio: f32) -> (LocalId, open_shen_resources::Site) {
+    fn resist_site(stage: AvatarStageType, ratio: f32) -> (LocalId, Site) {
         let params = ResistClimateParams {
             climate_types: vec!["Cold".to_owned()],
             source: ClimateSourceType::Climate,
@@ -255,6 +265,7 @@ mod tests {
     fn ratio(stage: &mut Stage) -> f32 {
         let player = stage.harness.player(OWNER);
         let cold = query(COLD, ClimateSourceType::Climate, ClimateTrendType::Rise);
+
         climate_resist_ratio(&stage.harness.world, player, cold)
     }
 
@@ -296,6 +307,7 @@ mod tests {
             parent_name: TESTED,
             ..crate::testing::modifier(level, id, 24)
         };
+
         apply_modifier(&mut stage.harness.world, avatar, warm).unwrap();
         assert_eq!(ratio(&mut stage), 0.0);
 
@@ -306,12 +318,14 @@ mod tests {
             entity_id,
             ..ClientAbilityInitFinishNotify::default()
         };
+
         crate::init::on_init_finish(world, &ctx, init);
         let reinit = ClientAbilityChangeNotify {
             entity_id,
             is_init_hash: true,
             ..ClientAbilityChangeNotify::default()
         };
+
         crate::init::on_ability_change(world, &ctx, reinit);
 
         assert_eq!(ratio(&mut stage), 1.0);
@@ -334,9 +348,7 @@ mod tests {
         stage.ability(avatar, vec![resist_site(AvatarStageType::Both, -0.4)], &[]);
 
         let world = &mut stage.harness.world;
-        world
-            .entity_mut(avatar)
-            .remove::<open_shen_world_scene::team::OnField>();
+        world.entity_mut(avatar).remove::<OnField>();
 
         assert_eq!(ratio(&mut stage), 1.0);
     }

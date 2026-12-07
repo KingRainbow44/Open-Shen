@@ -19,10 +19,12 @@ use open_shen_resources::{
     TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
-    PeerId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, EntityId, GadgetId, Guid,
+    MonsterId, PeerId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::BuffId;
+use open_shen_world_combat::{
+    AvatarDied, BuffId, ElementReactionTriggered, ShieldAbsorbed, WatchedReaction,
+};
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -45,6 +47,11 @@ use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::state::AbilityStateChanged;
+use crate::{
+    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted, PLUGIN,
+    PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated, TeamServerGlobalValueChanged,
+    UseItemFromAbility, VehiclePhlogistonChanged,
+};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -101,7 +108,9 @@ pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
 /// Gives the team entity `TEAM_GROUP_B_ABILITY`.
 pub(crate) const TEAM_GROUP_B: &str = "AbilityGroup_Test_Team_B";
 pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team_B");
-/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
+/// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`.
+///
+/// 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
 pub(crate) const GROUP_AREA: u32 = 1;
 pub(crate) const WIDER_GROUP_AREA: u32 = 2;
 /// A scene 3 area whose row names no ability group.
@@ -254,6 +263,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         ]),
         sites: Sites::default(),
     });
+
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: "Avatar_Test_Config".to_owned(),
@@ -261,6 +271,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         }],
         ..ConfigEntity::default()
     };
+
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     let monster = entity(&[("Monster_Test_Light", true), ("Monster_Test_Config", false)]);
     let mut rolling = entity(&[("Gadget_Test_Rolling", false)]);
@@ -284,15 +295,18 @@ pub(crate) fn ability_tables() -> AbilityTables {
         abilities: scene_abilities.clone(),
         team_abilities: entity(&[("Level_Test_Team", false)]).abilities,
     };
+
     let extra_level = LevelEntity {
         avatar_abilities: entity(&[("Level_Extra_Avatar", false)]).abilities,
         abilities: entity(&[("Level_Extra_Scene", false)]).abilities,
         team_abilities: entity(&[("Level_Extra_Team", false)]).abilities,
     };
+
     let world_level = LevelEntity {
         abilities: scene_abilities,
         ..LevelEntity::default()
     };
+
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", configs).unwrap(),
         entities: HashMap::from([
@@ -351,12 +365,14 @@ fn skills() -> Vec<AvatarSkillRow> {
         cost_stamina: 20.0,
         ..AvatarSkillRow::default()
     };
+
     let burst = AvatarSkillRow {
         id: BURST_SKILL,
         cost_elem_type: ElementType::Fire,
         cost_elem_val: 60.0,
         ..AvatarSkillRow::default()
     };
+
     let special = AvatarSkillRow {
         id: SPECIAL_BURST_SKILL,
         cost_elem_type: ElementType::Ice,
@@ -365,6 +381,7 @@ fn skills() -> Vec<AvatarSkillRow> {
         special_energy_cost_start: 50.0,
         ..AvatarSkillRow::default()
     };
+
     let cooling = |id, cd_time_s, max_charge_num, cd_slot| AvatarSkillRow {
         id,
         cd_time_s,
@@ -372,15 +389,19 @@ fn skills() -> Vec<AvatarSkillRow> {
         cd_slot,
         ..AvatarSkillRow::default()
     };
+
     let skill = AvatarSkillRow {
         share_cd_id: SHARE_CD,
         ..cooling(CD_SKILL, 6.0, 1, 2)
     };
+
     let sub = AvatarSkillRow {
         ignore_cd_minus_ratio: true,
         ..cooling(SUB_CD_SKILL, 4.0, 1, 2)
     };
+
     let energy = cooling(ENERGY_CD_SKILL, 15.0, 2, 0);
+
     vec![stamina, burst, special, skill, sub, energy]
 }
 
@@ -407,6 +428,7 @@ fn cd_talents() -> OpenConfigTable {
             vec![modify(ENERGY_CD_SKILL, -5.0, 0.0)],
         ),
     ];
+
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -427,6 +449,7 @@ fn monster_tables() -> MonsterTables {
         affix(POST_AFFIX, "Affix_Post", false),
         affix(PRE_AFFIX, "Affix_Pre", true),
     ];
+
     MonsterTables {
         monsters: Table::from_rows("MonsterExcelConfigData.json", vec![row]).unwrap(),
         affixes: Table::from_rows("MonsterAffixExcelConfigData.json", affixes).unwrap(),
@@ -447,6 +470,7 @@ fn gadget_tables() -> GadgetTables {
         row(DRIVEN_GADGET, "Gadget_Driven", true),
         row(HIDDEN_MOVE_GADGET, "Gadget_Hidden", true),
     ];
+
     GadgetTables {
         gadgets: Table::from_rows("GadgetExcelConfigData.json", rows).unwrap(),
         ..GadgetTables::default()
@@ -461,12 +485,14 @@ pub(crate) fn pack() -> ResourcePack {
         level_entity_config: "Level_World".to_owned(),
         ..SceneRow::default()
     };
+
     let dungeon = SceneRow {
         id: LEVEL_DUNGEON,
         scene_type: SceneType::Dungeon,
         level_entity_config: "Level_Test".to_owned(),
         ..SceneRow::default()
     };
+
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
@@ -474,35 +500,41 @@ pub(crate) fn pack() -> ResourcePack {
         climate: ClimateConfig { length: 100.0, ..ClimateConfig::default() },
         ..SceneTables::default()
     });
+
     let heal = BuffRow {
         server_buff_id: HEAL_BUFF.0,
         server_buff_type: ServerBuffType::Avatar,
         time_s: 31.0,
         ..BuffRow::default()
     };
+
     let team = BuffRow {
         server_buff_id: TEAM_BUFF.0,
         server_buff_type: ServerBuffType::Team,
         ..BuffRow::default()
     };
+
     let share_cd = ShareCdRow {
         id: SHARE_CD,
         cool_down_list: vec![CoolDown { cool_down_time_s: 4.0 }],
         max_charge_num: 1,
         is_use_real_time: false,
     };
+
     pack.set_item(ItemTables {
         const_values: frigid_consts(),
         buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal, team]).unwrap(),
         share_cds: Table::from_rows("ShareCDExcelConfigData.json", vec![share_cd]).unwrap(),
         ..ItemTables::default()
     });
+
     let avatar = AvatarRow {
         id: AVATAR,
         combat_config_hash: PathHash(1),
         feature_tag_group_id: FEATURE_GROUP,
         ..AvatarRow::default()
     };
+
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
         skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
@@ -512,12 +544,14 @@ pub(crate) fn pack() -> ResourcePack {
         open_configs: cd_talents(),
         ..AvatarTables::default()
     });
+
     let path = |hash, path: &str| PathHashRow { hash: PathHash(hash), path: path.to_owned() };
     let paths = vec![path(1, AVATAR_CONFIG), path(2, MONSTER_CONFIG)];
     pack.set_path_hashes(PathHashIndex::from_rows(paths).unwrap());
     pack.set_monster(monster_tables());
     pack.set_gadget(gadget_tables());
     pack.set_ability(ability_tables());
+
     pack
 }
 
@@ -534,6 +568,7 @@ fn frigid_consts() -> ConstValues {
         row("CONST_VALUE_SNEZHNAYA_FRIGID_GV", "SGV_SnezhnayaFrigid"),
         row("CONST_VALUE_SNEZHNAYA_ENERGY_GV", "SGV_SnezhnayaEnergy"),
     ];
+
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
@@ -548,6 +583,7 @@ fn world_areas() -> Vec<WorldAreaRow> {
         avatar_ability_group_list: groups(avatars),
         ..WorldAreaRow::default()
     };
+
     vec![
         area(100, GROUP_AREA, &[TEAM_GROUP], &[AVATAR_GROUP]),
         area(
@@ -574,6 +610,7 @@ fn team_ability_zones() -> TeamAbilityZones {
         square("Group_Test_Team_B", 40.0),
         square("Group_Test_Team", 20.0),
     ];
+
     TeamAbilityZones::from_rows("Server/TeamAbilityZone.json", rows).unwrap()
 }
 
@@ -599,6 +636,7 @@ pub(crate) fn ability_groups() -> AbilityGroupTable {
             group("ABILITY_GROUP_TARGET_TEAM", "Group_Test_Team_B"),
         ),
     ];
+
     AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -617,6 +655,7 @@ pub(crate) fn watch_guarded_adds(world: &mut World, ability: AbilityTables) -> A
         on_added: Some(seen_on_add),
         ..MixinHooks::default()
     };
+
     let kind = MixinKind::ServerCreateGadgetOnKill;
     world
         .resource_mut::<Executors>()
@@ -629,6 +668,7 @@ pub(crate) fn watch_guarded_adds(world: &mut World, ability: AbilityTables) -> A
     guarded.sites = [(site, mixin(kind, MixinParams::None))]
         .into_iter()
         .collect();
+
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", [guarded]).unwrap(),
         ..ability
@@ -646,6 +686,7 @@ fn seen_on_add(
         .and_then(|abilities| abilities.get(ctx.ability))
         .and_then(|instance| instance.server_overrides.get(key_hash("LimboHPRatio")));
     world.resource_mut::<SeenOnAdd>().0.push(seen);
+
     Ok(())
 }
 
@@ -695,22 +736,22 @@ const TEST_PLUGIN: Plugin = Plugin {
     name: "test-world-ability",
     api: 1,
     build: |r| {
-        r.add(crate::PLUGIN);
+        r.add(PLUGIN);
         r.on_event(record::<AbilityStateChanged>);
-        r.on_event(record::<crate::AbilityStatePassed>);
-        r.on_event(record::<open_shen_world_combat::AvatarDied>);
-        r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
-        r.on_event(record::<open_shen_world_combat::WatchedReaction>);
-        r.on_event(record::<crate::AbilityCookRequested>);
-        r.on_event(record::<crate::AvatarCaptureRequested>);
-        r.on_event(record::<crate::AvatarSkillStarted>);
-        r.on_event(record::<crate::PhlogistonChanged>);
-        r.on_event(record::<crate::PlayerTrainCalled>);
-        r.on_event(record::<crate::ShieldSourceNumUpdated>);
-        r.on_event(record::<crate::TeamServerGlobalValueChanged>);
-        r.on_event(record::<crate::VehiclePhlogistonChanged>);
-        r.on_event(record::<open_shen_world_combat::ShieldAbsorbed>);
-        r.on_intent(record_intent::<crate::UseItemFromAbility>);
+        r.on_event(record::<AbilityStatePassed>);
+        r.on_event(record::<AvatarDied>);
+        r.on_event(record::<ElementReactionTriggered>);
+        r.on_event(record::<WatchedReaction>);
+        r.on_event(record::<AbilityCookRequested>);
+        r.on_event(record::<AvatarCaptureRequested>);
+        r.on_event(record::<AvatarSkillStarted>);
+        r.on_event(record::<PhlogistonChanged>);
+        r.on_event(record::<PlayerTrainCalled>);
+        r.on_event(record::<ShieldSourceNumUpdated>);
+        r.on_event(record::<TeamServerGlobalValueChanged>);
+        r.on_event(record::<VehiclePhlogistonChanged>);
+        r.on_event(record::<ShieldAbsorbed>);
+        r.on_intent(record_intent::<UseItemFromAbility>);
     },
 };
 
@@ -735,6 +776,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(-1000.0, -1000.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -742,9 +784,11 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
+
         let mut harness = Self {
             world: parts.world,
             registry,
@@ -753,7 +797,9 @@ impl Harness {
             unread: Vec::new(),
             next_guid: 1,
         };
+
         harness.player(OWNER);
+
         harness
     }
 
@@ -762,15 +808,18 @@ impl Harness {
         if let Some(player) = self.world.resource::<PlayerIndex>().get(uid) {
             return player;
         }
+
         let role = if uid == OWNER {
             WorldRole::Owner
         } else {
             WorldRole::Guest
         };
+
         self.registry
             .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
             .unwrap();
         self.settle();
+
         self.world.resource::<PlayerIndex>().get(uid).unwrap()
     }
 
@@ -778,6 +827,7 @@ impl Harness {
         let scene =
             get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap();
         self.settle();
+
         scene
     }
 
@@ -785,6 +835,7 @@ impl Harness {
         let scene =
             get_or_spawn_scene_of_kind(&mut self.world, LEVEL_DUNGEON, SceneKind::Dungeon).unwrap();
         self.settle();
+
         scene
     }
 
@@ -798,6 +849,7 @@ impl Harness {
             .entity_mut(avatar)
             .insert(Avatar { avatar_id: AVATAR });
         self.settle();
+
         avatar
     }
 
@@ -819,6 +871,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let avatar = self.avatar(uid);
         let spec = SpawnSpec {
             scene,
@@ -828,14 +881,16 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
-        let weapon_id = open_shen_types::EntityId::new(EntityCategory::Weapon, uid.0).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, uid.0).unwrap();
         self.world
             .entity_mut(avatar)
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
         activate_view(&mut self.world, player, None);
         self.tick();
+
         avatar
     }
 
@@ -851,6 +906,7 @@ impl Harness {
         };
         let monster = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.tick();
+
         monster
     }
 
@@ -865,14 +921,15 @@ impl Harness {
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
+
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
-        let weapon_id =
-            open_shen_types::EntityId::new(EntityCategory::Weapon, 100 + uid.0).unwrap();
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 100 + uid.0).unwrap();
         self.world
             .entity_mut(avatar)
             .insert(OnField { slot: 1, weapon_id });
         self.settle();
+
         avatar
     }
 
@@ -908,6 +965,7 @@ impl Harness {
         let level = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.world.entity_mut(level).insert(MpLevelEntity);
         self.settle();
+
         level
     }
 
@@ -925,6 +983,7 @@ impl Harness {
             .entity_mut(team)
             .insert((TeamEntity { owner: uid }, PlayerOwned(uid)));
         self.settle();
+
         team
     }
 
@@ -992,6 +1051,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {

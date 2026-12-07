@@ -7,7 +7,9 @@ use crate::identity::Region;
 /// The `G.sdk.setting.list` prefix that holds every region's runtime maintenance window.
 pub const MAINTENANCE_PREFIX: &str = "maintenance/";
 
-/// A region's maintenance window; admin writes it as sdk's `maintenance/<region>` JSON value.
+/// A region's maintenance window.
+///
+/// Admin writes it as sdk's `maintenance/<region>` JSON value.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StopServerWindow {
@@ -30,7 +32,9 @@ pub fn maintenance_key(region: &Region) -> String {
 
 const CLOCK_PREFIX: &str = "clock/";
 
-/// A region's admin clock; the router writes it as sdk's `clock/<region>` JSON value.
+/// A region's admin clock.
+///
+/// The router writes it as sdk's `clock/<region>` JSON value.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClockSetting {
@@ -60,17 +64,22 @@ pub fn clock_key(region: &Region) -> String {
     format!("{CLOCK_PREFIX}{}", region.as_str())
 }
 
-/// The `Setting.updated_at_ms` a receiver last applied for one key; 0 is unstamped.
+/// The `Setting.updated_at_ms` a receiver last applied for one key.
+///
+/// 0 is unstamped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SettingStamp(u64);
 
 impl SettingStamp {
-    /// Raises the held stamp; `false` for an older one, whose notify the receiver drops.
+    /// Raises the held stamp.
+    ///
+    /// `false` for an older one, whose notify the receiver drops.
     pub fn advance(&mut self, updated_at_ms: u64) -> bool {
         if updated_at_ms != 0 && updated_at_ms < self.0 {
             return false;
         }
         self.0 = self.0.max(updated_at_ms);
+
         true
     }
 }

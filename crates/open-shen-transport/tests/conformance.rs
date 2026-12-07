@@ -1,4 +1,4 @@
-//! Delivery rules S1 to S11, run against every backend.
+//! Delivery rules, run against every backend.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -13,13 +13,15 @@ use open_shen_transport::{
 };
 use tokio_util::sync::CancellationToken;
 
-/// Any generated message serves as a body; `uid` numbers it, `error` pads it.
+/// Any generated message serves as a body.
+///
+/// `uid` numbers it, `error` pads it.
 const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
 const OTHER: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.other");
 const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
 const UNSERVED: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.unserved");
 
-/// S8's per-subscription buffer.
+/// The per-subscription buffer.
 const CAPACITY: usize = 4;
 /// How long a subscription must stay silent to count as having nothing more.
 const QUIET: Duration = Duration::from_millis(50);
@@ -62,6 +64,7 @@ impl Harness {
         );
         let config: BrokerConfig = toml::from_str(&backend).unwrap();
         let handle = Mutex::new(Some(Self::serve(&config).await));
+
         Self::Hub { config, path, handle }
     }
 
@@ -72,6 +75,7 @@ impl Harness {
             eprintln!("skipped: {NATS_URL} is not set");
             return None;
         };
+
         let text =
             format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]");
         let config = toml::from_str(&text).unwrap();
@@ -81,6 +85,7 @@ impl Harness {
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
         let region = Region::new(&region).unwrap();
+
         Some(Self::Nats { config, region })
     }
 
@@ -96,6 +101,7 @@ impl Harness {
         let Self::Hub { config, handle, .. } = self else {
             unreachable!("only the hub reconnects");
         };
+
         let old = handle.lock().unwrap().take().unwrap();
         old.stop().await;
         let new = Self::serve(config).await;
@@ -123,6 +129,7 @@ impl Harness {
             Self::Nats { region, .. } => region.clone(),
             _ => Region::new("dev").unwrap(),
         };
+
         let identity = Identity::new(Scope::Region(region), ServiceKind::Game, id).unwrap();
         match self {
             Self::InProcess(bus) => {
@@ -157,6 +164,7 @@ async fn publish(broker: &Broker, topic: &Topic<Envelope>, uid: u32) {
 async fn subscribe(broker: &Broker, delivery: Delivery) -> Subscription<Envelope> {
     let subscription = broker.subscribe(&broker.topic(&NEWS), delivery).await;
     settle(broker).await;
+
     subscription.unwrap()
 }
 
@@ -180,6 +188,7 @@ async fn drain_uids(subscription: &mut Subscription<Envelope>) -> Vec<u32> {
     while let Ok(Some(incoming)) = tokio::time::timeout(QUIET, subscription.next()).await {
         uids.push(incoming.message.uid);
     }
+
     uids
 }
 
@@ -222,6 +231,7 @@ async fn s2(harness: Harness) {
             "a second copy of 1 arrived"
         );
     }
+
     harness.stop().await;
 }
 
@@ -234,6 +244,7 @@ async fn s3(harness: Harness) {
         let member = harness.broker().await;
         game_members.push(subscribe(&member, Delivery::Queue(game.clone())).await);
     }
+
     let mut node_member = subscribe(&harness.broker().await, Delivery::Queue(node)).await;
 
     for uid in 0..4 {
@@ -244,6 +255,7 @@ async fn s3(harness: Harness) {
     for member in &mut game_members {
         seen.extend(drain_uids(member).await);
     }
+
     seen.sort_unstable();
     assert_eq!(seen, [0, 1, 2, 3]);
     assert_eq!(drain_uids(&mut node_member).await, [0, 1, 2, 3]);
@@ -261,6 +273,7 @@ async fn s4(harness: Harness) {
     for uid in 0..100 {
         assert_eq!(next_uid(&mut subscription).await, uid);
     }
+
     harness.stop().await;
 }
 
@@ -282,6 +295,7 @@ async fn s5(harness: Harness) {
             }
         }));
     }
+
     let route = client.route(&ECHO);
 
     let first = client
@@ -302,6 +316,7 @@ async fn s5(harness: Harness) {
     for handler in handlers {
         handler.abort();
     }
+
     harness.stop().await;
 }
 
@@ -331,6 +346,7 @@ async fn s7(harness: Harness, timeout: Duration) {
             held.push(request);
         }
     });
+
     let (route, context) = (client.route(&ECHO), Context::default());
 
     let result = client
@@ -356,6 +372,7 @@ async fn s8(harness: Harness) {
     for uid in 0..u32::try_from(CAPACITY).unwrap() {
         assert_eq!(next_uid(&mut slow).await, uid);
     }
+
     assert!(
         is_quiet(&mut slow).await,
         "the full subscription was not dropped from"
@@ -456,6 +473,7 @@ async fn s11(harness: Harness) {
             break;
         }
     }
+
     assert!(
         delivered,
         "the subscription never received after the restart"

@@ -33,7 +33,7 @@ fn scene_transaction(scene_id: SceneId, owner: Uid, unix_seconds: u64, n: u32) -
     format!("{}-{}-{unix_seconds}-{n}", scene_id.0, owner.0)
 }
 
-/// Official `Scene::begin_time_ms_` and `scene_transaction_`: one pair per scene instance.
+/// A begin time and a transaction: one pair per scene instance.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SceneStamp {
     pub begin: UnixMillis,
@@ -56,12 +56,16 @@ pub struct SceneLayout {
     pub die_y: f32,
 }
 
-/// Filled by the game from the scene scripts; a scene without one has no bounds.
+/// Filled by the game from the scene scripts.
+///
+/// A scene without one has no bounds.
 #[derive(Resource, Clone, Default)]
 pub struct SceneLayouts(pub Arc<HashMap<SceneId, SceneLayout>>);
 
 impl SceneLayout {
-    /// Official `isPosValid`, but edges count as inside; at or below `die_y` is the void.
+    /// Edges count as inside.
+    ///
+    /// At or below `die_y` is the void.
     pub fn contains(&self, pos: Vec3) -> bool {
         let end = self.begin + self.size;
         (self.begin.x..=end.x).contains(&pos.x)
@@ -76,11 +80,13 @@ pub struct DummyPoint {
     pub rot: Vec3,
 }
 
-/// Official `SceneScriptConfig::dummy_point_config_map` of every scene, filled by the game.
+/// The dummy point config of every scene, filled by the game.
 #[derive(Resource, Clone, Default)]
 pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
 
-/// Each scene's first `born_point_list` pose, filled by the game; only a dungeon enters at it.
+/// Each scene's first `born_point_list` pose, filled by the game.
+///
+/// Only a dungeon enters at it.
 #[derive(Resource, Clone, Default)]
 pub struct SceneBornPoints(pub Arc<HashMap<SceneId, DummyPoint>>);
 
@@ -93,7 +99,9 @@ pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<SceneIndex>().0.get(&scene_id).copied()
 }
 
-/// The kind from the scene row's type; a type this server does not run is refused.
+/// The kind from the scene row's type.
+///
+/// A type this server does not run is refused.
 pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity, SceneError> {
     let scene_type = world
         .resource::<GameData>()
@@ -104,10 +112,13 @@ pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity
         .map(|row| row.scene_type)
         .ok_or(SceneError::UnknownScene(scene_id))?;
     let kind = SceneKind::from_type(scene_id, scene_type)?;
+
     get_or_spawn_scene_of_kind(world, scene_id, kind)
 }
 
-/// As `get_or_spawn_scene` with the kind given; tests and fixtures pick one the row lacks.
+/// As `get_or_spawn_scene` with the kind given.
+///
+/// Tests and fixtures pick one the row lacks.
 pub fn get_or_spawn_scene_of_kind(
     world: &mut World,
     scene_id: SceneId,
@@ -116,6 +127,7 @@ pub fn get_or_spawn_scene_of_kind(
     if let Some(scene) = scene_entity(world, scene_id) {
         return Ok(scene);
     }
+
     if !world
         .resource::<GameData>()
         .0
@@ -125,11 +137,14 @@ pub fn get_or_spawn_scene_of_kind(
     {
         return Err(SceneError::UnknownScene(scene_id));
     }
+
     if kind.world_kind() != world.resource::<WorldOwner>().kind {
         return Err(SceneError::OtherWorld(scene_id, kind.world_kind()));
     }
+
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
+
     let origin = world
         .resource::<SceneLayouts>()
         .0
@@ -137,11 +152,13 @@ pub fn get_or_spawn_scene_of_kind(
         .map(|layout| layout.begin)
         .unwrap_or_default();
     let sight = SceneSight::new(kind.sight(), origin, world.get_resource::<VisionTable>());
-    let n = 10_000 + world.resource_mut::<WorldRng>().next_u32() % 90_000;
+
+    let nonce = 10_000 + world.resource_mut::<WorldRng>().next_u32() % 90_000;
     let stamp = SceneStamp {
         begin: now,
-        transaction: scene_transaction(scene_id, owner, now.0 / 1000, n),
+        transaction: scene_transaction(scene_id, owner, now.0 / 1000, nonce),
     };
+
     let mut spawned = world.spawn((
         SceneRoot { id: scene_id, kind, owner },
         PausableClock::new(0, now),
@@ -155,28 +172,33 @@ pub fn get_or_spawn_scene_of_kind(
         SceneKind::Room => spawned.insert(SceneRoom),
         SceneKind::HomeWorld | SceneKind::HomeRoom => spawned.insert(SceneHome),
     };
+
     let scene = spawned.id();
     world.resource_mut::<SceneIndex>().0.insert(scene_id, scene);
     let known = owned_world(world).is_none_or(|owned| owned.scenes.contains_key(&scene_id));
     if !known && let Some(mut owned) = owned_world_mut(world) {
         owned.scenes.insert(scene_id, OwnedScene::default());
     }
+
     init_scene_weather(world, scene_id);
     time::sync_clocks(world);
     init_level_configs(world, scene);
     run_spawned_hooks(world, scene, ServerEntity::Scene);
+
     Ok(scene)
 }
 
-/// Official's new scene per dungeon entry: the next spawn of this id is a fresh instance.
+/// A new scene per dungeon entry: the next spawn of this id is a fresh instance.
 pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if root.kind.lifetime() != SceneLifetime::WhileOccupied {
         warn!("scene {} never despawns, so it is not retired", root.id);
         return;
     }
+
     if is_retired(world, scene) {
         return;
     }
@@ -184,6 +206,7 @@ pub fn retire_scene(world: &mut World, scene: Entity) {
     if let Some(tags) = take_instance_tags(world, root.id) {
         world.entity_mut(scene).insert(RetiredTags(tags));
     }
+
     world.resource_mut::<SceneIndex>().0.remove(&root.id);
 }
 
@@ -199,6 +222,7 @@ pub fn reinstate_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
+
     if world.resource::<SceneIndex>().0.contains_key(&root.id) {
         return;
     }
@@ -218,6 +242,7 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     for hook in hooks {
         hook(world, scene);
     }
+
     // A retired instance took its tags along when it retired; these are the fresh one's.
     if let Some(root) = world.get::<SceneRoot>(scene).copied()
         && !is_retired(world, scene)
@@ -240,26 +265,32 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
             world.despawn(entity);
         }
     }
+
     if let Some(root) = world.get::<SceneRoot>(scene).copied() {
         let mut index = world.resource_mut::<SceneIndex>();
         if index.0.get(&root.id) == Some(&scene) {
             index.0.remove(&root.id);
         }
     }
+
     world.despawn(scene);
 }
 
-/// Players whose `ScenePresence` is `scene`, by peer id; a world holds four at most.
+/// Players whose `ScenePresence` is `scene`, by peer id.
+///
+/// A world holds four at most.
 pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid> {
     let Some(mut players) = world.try_query::<(&PlayerUid, &ScenePresence, Option<&Peer>)>() else {
         return Vec::new();
     };
+
     let mut members: Vec<(Option<PeerId>, Uid)> = players
         .iter(world)
         .filter(|(_, presence, _)| presence.scene == scene)
         .map(|(uid, _, peer)| (peer.map(|peer| peer.0), uid.0))
         .collect();
     members.sort_by_key(|(peer, uid)| (peer.is_none(), *peer, *uid));
+
     members.into_iter().map(|(_, uid)| uid).collect()
 }
 
@@ -368,6 +399,7 @@ mod tests {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         assert!(layout.contains(Vec3::new(-100.0, 0.0, -50.0)));
         assert!(layout.contains(Vec3::new(100.0, 9000.0, 50.0)));
         assert!(layout.contains(Vec3::new(0.0, -499.5, 0.0)));

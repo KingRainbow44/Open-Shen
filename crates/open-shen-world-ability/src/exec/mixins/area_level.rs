@@ -12,7 +12,9 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_owner_killed: None,
 };
 
-/// The 7.2 client's held `AreaLevelOverrideMixin`s, in the order added; read by holder's scene.
+/// The 7.2 client's held `AreaLevelOverrideMixin`s, in the order added.
+///
+/// Read by holder's scene.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AreaLevelOverrides(Vec<AreaLevelOverride>);
 
@@ -63,6 +65,7 @@ fn list_override(
     let MixinParams::AreaLevelOverride(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if !params.listed && !params.sets_world_level {
         return Ok(());
     }
@@ -77,6 +80,7 @@ fn list_override(
     overrides.0.push(listed);
 
     world.insert_resource(overrides);
+
     Ok(())
 }
 
@@ -92,6 +96,7 @@ fn drop_override(
             .0
             .retain(|listed| listed.holder != holder || listed.slot != slot);
     }
+
     Ok(())
 }
 

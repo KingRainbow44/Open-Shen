@@ -48,7 +48,9 @@ pub struct ResVersionConfigToml {
     pub relogin: bool,
 }
 
-/// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
+/// The exact version's entry or none.
+///
+/// Revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig> {
     config
         .iter()
@@ -67,6 +69,7 @@ pub fn check_hotfix(config: &[HotfixConfig]) -> Result<(), String> {
             return Err(format!("`{}` is listed twice", entry.version));
         }
     }
+
     Ok(())
 }
 
@@ -87,11 +90,13 @@ mod tests {
             data_url: "https://cdn.example.org/data".into(),
             ..HotfixConfig::default()
         };
+
         let other = HotfixConfig {
             version: "OSRELWin7.1.0".into(),
             client_data_version: 7,
             ..HotfixConfig::default()
         };
+
         let hotfix = hotfix_for("OSRELWin7.2.0", &[other.clone(), entry]).unwrap();
         assert_eq!(hotfix.data_url, "https://cdn.example.org/data");
         assert_eq!(hotfix.client_data_version, 0);

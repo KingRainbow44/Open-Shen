@@ -27,7 +27,9 @@ pub struct Outbound {
     pub client_seq: Option<ClientSeq>,
 }
 
-/// Client messages in push order; nothing is coalesced or reordered.
+/// Client messages in push order.
+///
+/// Nothing is coalesced or reordered.
 #[derive(Resource, Default, Debug)]
 pub struct Outbox(Vec<Outbound>);
 
@@ -149,6 +151,7 @@ mod tests {
             client_seq: ClientSeq(42),
             sent_ms: None,
         };
+
         let mut outbox = Outbox::default();
         outbox.respond_packet(&ctx, PingRsp::default().into());
         outbox.respond(&ctx, PingRsp::default());

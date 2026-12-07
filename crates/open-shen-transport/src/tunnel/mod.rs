@@ -65,7 +65,9 @@ pub struct Tunnel {
     pub rx: TunnelRx,
 }
 
-/// Ends after `TunnelEvent::Lost`; dropping it closes the tunnel.
+/// Ends after `TunnelEvent::Lost`.
+///
+/// Dropping it closes the tunnel.
 pub struct TunnelRx(mpsc::Receiver<TunnelEvent>);
 
 impl TunnelRx {
@@ -105,11 +107,14 @@ impl TxInner {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// First reason wins; stops the connection task.
+    /// First reason wins.
+    ///
+    /// Stops the connection task.
     pub(crate) fn lose(&self, reason: LostReason) -> LostReason {
         let mut lost = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         let reason = *lost.get_or_insert(reason);
         self.stop.cancel();
+
         reason
     }
 
@@ -121,11 +126,13 @@ impl TxInner {
         if self.is_closed() {
             return Err(TunnelError::Closed);
         }
+
         let queued = self.queued_bytes.fetch_add(bytes, Ordering::AcqRel) + bytes;
         if queued > self.max_queued_bytes {
             self.lose(LostReason::Stalled);
             return Err(TunnelError::Stalled);
         }
+
         self.queue_counted(frames, bytes)
     }
 
@@ -133,6 +140,7 @@ impl TxInner {
     pub(crate) fn push(&self, frame: WireFrame) -> Result<(), TunnelError> {
         let bytes = frame.len();
         self.queued_bytes.fetch_add(bytes, Ordering::AcqRel);
+
         self.queue_counted(vec![frame], bytes)
     }
 
@@ -147,6 +155,7 @@ impl TxInner {
             let Target::One(session) = frame.target else {
                 continue;
             };
+
             match frame.frame_type {
                 FrameType::SessionOpen => {
                     sessions.insert(session);
@@ -170,7 +179,9 @@ impl TunnelTx {
         &self.inner.peer
     }
 
-    /// Never awaits; fails with Stalled once the queued bytes pass the budget.
+    /// Never awaits.
+    ///
+    /// Fails with Stalled once the queued bytes pass the budget.
     pub fn send(&self, mut batch: OutboundBatch) -> Result<(), TunnelError> {
         let inner = &self.inner;
         let misdirected = batch
@@ -180,10 +191,13 @@ impl TunnelTx {
         if let Some(frame) = misdirected {
             return Err(TunnelError::WrongDirection(frame.frame_type));
         }
+
         if inner.role == Role::Game {
             mark_batch_ends(&mut batch.frames);
         }
+
         inner.track_sessions(&batch.frames);
+
         inner.enqueue(batch.frames, batch.bytes)
     }
 
@@ -194,6 +208,7 @@ impl TunnelTx {
         };
         let frame = WireFrame::go_away(&go_away);
         let bytes = frame.len();
+
         self.inner.enqueue(vec![frame], bytes)
     }
 
@@ -224,25 +239,29 @@ fn mark_batch_ends(frames: &mut [WireFrame]) {
         if !matches!(frame.frame_type, FrameType::Data | FrameType::DataFanout) {
             continue;
         }
+
         let mut last_for_some = false;
         for session in frame.target.sessions() {
             last_for_some |= seen.insert(*session);
         }
+
         if last_for_some {
             frame.mark_batch_end();
         }
     }
 }
 
-/// One client message, already base-encoded; `body` is shared between receivers.
+/// One client message, already base-encoded.
+///
+/// `body` is shared between receivers.
 #[derive(Clone, Debug)]
 pub struct OutFrame {
     pub kind: MessageKind,
     pub client_seq: ClientSeq,
     pub body: Bytes,
-    /// The client head's `sent_ms`; gate to game only, and a fan-out never carries it.
+    /// The client head's `sent_ms`. Gate to game only, and a fan-out never carries it.
     pub sent_ms: Option<UnixMillis>,
-    /// The session's KCP round trip; gate to game only, and a fan-out never carries it.
+    /// The session's KCP round trip. Gate to game only, and a fan-out never carries it.
     pub rtt_ms: Option<u32>,
 }
 
@@ -250,6 +269,7 @@ impl OutFrame {
     pub fn encode(packet: &Packet, client_seq: ClientSeq) -> Self {
         let mut body = Vec::new();
         packet.encode_base(&mut body);
+
         Self {
             kind: packet.kind(),
             client_seq,
@@ -264,6 +284,7 @@ impl OutFrame {
         let sent_ms = self.sent_ms.map_or(0, |_| frame::STAMP_LEN);
         let rtt = self.rtt_ms.map_or(0, |_| frame::RTT_LEN);
         let len = frame::data_frame_len(self.body.len(), receivers, sent_ms + rtt);
+
         len <= MAX_FRAME as usize
     }
 }
@@ -296,7 +317,9 @@ impl OutboundBatch {
         }
     }
 
-    /// Sends nothing for an empty `sessions`; splits past the 65535 targets one frame holds.
+    /// Sends nothing for an empty `sessions`.
+    ///
+    /// Splits past the 65535 targets one frame holds.
     pub fn fanout(&mut self, sessions: &[SessionId], frame: &OutFrame) {
         for targets in sessions.chunks(frame::MAX_FANOUT) {
             let kind = frame.kind.to_u16();
@@ -347,7 +370,7 @@ pub enum TunnelEvent {
         body: Bytes,
         /// Game side: the client head's `sent_ms`, when the gate had one.
         sent_ms: Option<UnixMillis>,
-        /// Game side: the gate's KCP round trip, on the packets official stamps it on.
+        /// Game side: the gate's KCP round trip, on the packets it is stamped on.
         rtt_ms: Option<u32>,
     },
     /// Gate side.
@@ -537,6 +560,7 @@ mod tests {
             rtt_ms: Some(87),
             ..sized(len)
         };
+
         let largest = stamped(MAX_FRAME as usize - 12 - 8 - 4);
         assert!(largest.fits(1));
         assert!(!stamped(largest.body.len() + 1).fits(1));
@@ -581,6 +605,7 @@ mod tests {
                 _ => panic!("expected a Frame event"),
             }
         }
+
         assert_eq!(seen, [false, true]);
     }
 
@@ -594,6 +619,7 @@ mod tests {
             sent_ms: Some(UnixMillis(1_795_046_400_123)),
             ..out(1)
         };
+
         batch.frames(session(1), &[stamped, out(2)]);
         gate.tx.send(batch).unwrap();
         assert!(matches!(
@@ -611,6 +637,7 @@ mod tests {
                 _ => panic!("expected a Frame event"),
             }
         }
+
         assert_eq!(seen, [Some(UnixMillis(1_795_046_400_123)), None]);
     }
 
@@ -638,6 +665,7 @@ mod tests {
                 _ => panic!("expected a Frame event"),
             }
         }
+
         assert_eq!(seen, [Some(87), None]);
     }
 
@@ -658,6 +686,7 @@ mod tests {
                 _ => panic!("expected an Opened event"),
             }
         }
+
         assert_eq!(seen, [TraceId::new(0x0A0B_0C0D), None]);
     }
 
@@ -693,6 +722,7 @@ mod tests {
             batch.frames(session(1), &(0..8).map(out).collect::<Vec<_>>());
             batch
         };
+
         game.tx.send(batch()).unwrap();
         assert!(matches!(game.tx.send(batch()), Err(TunnelError::Stalled)));
         assert!(game.tx.is_closed());

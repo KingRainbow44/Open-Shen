@@ -15,7 +15,9 @@ use crate::metrics::{self, BackendKind};
 use crate::router::{ConnId, Router, RouterError, Sid};
 use crate::subject::{self, ReplyTo, Subject};
 
-/// One router shared by every server of the all-in-one binary; payloads are still serialised.
+/// One router shared by every server of the all-in-one binary.
+///
+/// Payloads are still serialised.
 #[derive(Clone)]
 pub struct InProcessBus {
     router: Arc<Mutex<Router>>,
@@ -24,7 +26,9 @@ pub struct InProcessBus {
 
 pub(crate) type TunnelKey = (Region, ServerId);
 
-/// A game's in-process tunnel listener; dropping it frees the key.
+/// A game's in-process tunnel listener.
+///
+/// Dropping it frees the key.
 pub(crate) struct TunnelSlot {
     bus: InProcessBus,
     key: TunnelKey,
@@ -63,6 +67,7 @@ impl InProcessBus {
             return None;
         }
         tunnels.insert(key.clone(), streams);
+
         Some(TunnelSlot { bus: self.clone(), key })
     }
 
@@ -85,7 +90,9 @@ pub(crate) struct InProcessClient {
     pump: Arc<PumpGuard>,
 }
 
-/// Owns the demux task; dropping the last client clone stops it.
+/// Owns the demux task.
+///
+/// Dropping the last client clone stops it.
 struct PumpGuard(AbortHandle);
 
 impl Drop for PumpGuard {
@@ -110,6 +117,7 @@ impl InProcessClient {
                 demux.handle(delivery);
             }
         });
+
         Self {
             bus: bus.clone(),
             conn,
@@ -144,10 +152,12 @@ impl InProcessClient {
         if self.core.is_closed() {
             return Err(BackendError::Closed);
         }
+
         let group = match delivery {
             subject::Delivery::Fanout => None,
             subject::Delivery::Queue(group) => Some(group.clone()),
         };
+
         let (sid, receiver) = self.core.add_sub();
         let subscribed = self
             .bus
@@ -157,6 +167,7 @@ impl InProcessClient {
             self.core.remove_sub(sid);
             return Err(router_error(error));
         }
+
         Ok((sid, receiver))
     }
 
@@ -194,6 +205,7 @@ impl InProcessClient {
             .publish(target, reply, payload)
             .map_err(router_error)?;
         metrics::dropped(BackendKind::InProcess, u64::from(outcome.dropped));
+
         Ok(())
     }
 }

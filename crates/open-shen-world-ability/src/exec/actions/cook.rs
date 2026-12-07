@@ -8,7 +8,9 @@ use tracing::debug;
 use crate::exec::actions::top_owner;
 use crate::exec::{ExecCtx, ExecError};
 
-/// `RequestEscoffierFood` reached the server; it grants nothing, nor does the cook request yet.
+/// `RequestEscoffierFood` reached the server.
+///
+/// It grants nothing, nor does the cook request yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AbilityCookRequested {
     pub uid: Uid,
@@ -17,7 +19,7 @@ pub struct AbilityCookRequested {
 
 impl Event for AbilityCookRequested {}
 
-/// Post-3.4, so no official handler; 7.2 runs it on Escoffier's cooking gadget, not on her.
+/// Post-3.4: 7.2 runs it on Escoffier's cooking gadget, not on her.
 pub(super) fn request_escoffier_food(
     world: &mut World,
     ctx: &ExecCtx,
@@ -41,6 +43,7 @@ fn cook_request(world: &World, target: Entity) -> Option<AbilityCookRequested> {
     };
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let uid = original_player(world, avatar)?;
+
     Some(AbilityCookRequested { uid, avatar: avatar_id })
 }
 
@@ -66,6 +69,7 @@ mod tests {
         let site = action(ActionKind::RequestEscoffierFood, ActionParams::None);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), None, AbilityData::default());
+
         stage.harness.events::<AbilityCookRequested>()
     }
 

@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    HostPlayerNotify, PlayerRTTInfo, ScenePlayerInfo, ScenePlayerInfoNotify, WorldPlayerInfoNotify,
-    WorldPlayerRTTNotify,
+    HostPlayerNotify, OnlinePlayerInfo, PlayerRTTInfo, ScenePlayerInfo, ScenePlayerInfoNotify,
+    WorldPlayerInfoNotify, WorldPlayerRTTNotify,
 };
 use open_shen_types::{PeerId, Uid};
 
@@ -18,11 +18,13 @@ pub(crate) fn world_players(world: &World) -> Vec<(Uid, Entity)> {
     let Some(mut players) = world.try_query::<(Entity, &PlayerUid, &Peer)>() else {
         return Vec::new();
     };
+
     let mut players: Vec<(PeerId, Uid, Entity)> = players
         .iter(world)
         .map(|(player, uid, peer)| (peer.0, uid.0, player))
         .collect();
     players.sort_by_key(|(peer, _, _)| *peer);
+
     players
         .into_iter()
         .map(|(_, uid, player)| (uid, player))
@@ -43,10 +45,12 @@ pub(crate) fn world_player_info(world: &World) -> WorldPlayerInfoNotify {
 
 pub(crate) const RTT_PERIOD: Duration = Duration::from_secs(1);
 
-/// Official `Player::rtt_` until the gate's first stamp: -1 in a `u32`.
+/// The rtt until the gate's first stamp: -1 in a `u32`.
 const UNSTAMPED_RTT: u32 = u32::MAX;
 
-/// Wall timer, official `notifyAllPlayerRttInfo`: a lone player hears its own too.
+/// Broadcasts the players' rtt to the world on the wall timer.
+///
+/// A lone player hears its own rtt too.
 pub(crate) fn broadcast_rtt(world: &mut World, _: Fired) {
     let notify = world_player_rtt(world);
     if !notify.player_rtt_list.is_empty() {
@@ -93,6 +97,7 @@ pub(crate) fn scene_player_info(world: &World, scene: Entity) -> ScenePlayerInfo
             })
         })
         .collect();
+
     ScenePlayerInfoNotify {
         player_info_list,
         ..ScenePlayerInfoNotify::default()
@@ -107,7 +112,7 @@ pub(crate) fn host_player(world: &World) -> HostPlayerNotify {
     }
 }
 
-fn card(world: &World, player: Entity) -> open_shen_proto::game::OnlinePlayerInfo {
+fn card(world: &World, player: Entity) -> OnlinePlayerInfo {
     world
         .get::<PlayerCard>(player)
         .map(|card| card.0.clone())
@@ -165,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn rtt_lists_every_peer_and_an_unstamped_one_as_official_minus_one() {
+    fn rtt_lists_every_peer_and_an_unstamped_one_as_minus_one() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
         harness.world.entity_mut(owner).insert(PlayerRtt(87));

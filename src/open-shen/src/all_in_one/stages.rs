@@ -13,7 +13,9 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 const STOPPED_EARLY: &str = "stopped before shutdown was requested";
 
-/// Start order; shutdown walks it backwards, so the world saves before storage stops.
+/// Start order.
+///
+/// Shutdown walks it backwards, so the world saves before storage stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     Registry, // node
@@ -23,7 +25,9 @@ pub enum Stage {
     Edge,     // gate, sdk, dispatch
 }
 
-/// `[server] shutdown_timeout_ms` for every stage together; `World` always keeps `world_reserve`.
+/// `[server] shutdown_timeout_ms` for every stage together.
+///
+/// `World` always keeps `world_reserve`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShutdownBudget {
     pub total: Duration,
@@ -55,7 +59,9 @@ impl StageRunner {
         Self::default()
     }
 
-    /// `run` gets its stage's token; returning before that token is cancelled is a failure.
+    /// `run` gets its stage's token.
+    ///
+    /// Returning before that token is cancelled is a failure.
     pub fn spawn<F>(
         &mut self,
         stage: Stage,
@@ -74,6 +80,7 @@ impl StageRunner {
             }
             result
         });
+
         slot.kinds.insert(task.id(), kind);
     }
 
@@ -83,6 +90,7 @@ impl StageRunner {
             () = shutdown.cancelled() => None,
             failed = self.first_failure() => Some(failed),
         };
+
         let deadline = Instant::now() + budget.total;
         let world = self.slots.contains_key(&Stage::World);
         let mut overran = Vec::new();
@@ -91,6 +99,7 @@ impl StageRunner {
             if world && stage > Stage::World {
                 timeout = timeout.saturating_sub(budget.world_reserve);
             }
+
             info!("stopping the {stage:?} stage");
             slot.token.cancel();
             if tokio::time::timeout(timeout, slot.drain(&mut failure))
@@ -102,6 +111,7 @@ impl StageRunner {
                 overran.extend(late);
             }
         }
+
         match failure {
             Some((kind, error)) => RunOutcome::Failed { kind, error },
             None if overran.is_empty() => RunOutcome::Clean,
@@ -109,7 +119,9 @@ impl StageRunner {
         }
     }
 
-    /// The first server to end before its token; it no longer counts in `wait`'s outcome.
+    /// The first server to end before its token.
+    ///
+    /// It no longer counts in `wait`'s outcome.
     pub(super) async fn first_failure(&mut self) -> (ServiceKind, String) {
         loop {
             let (kind, joined) = poll_fn(|cx| {
@@ -151,6 +163,7 @@ impl Slot {
             .kinds
             .remove(&id)
             .expect("every task is spawned with its kind");
+
         (kind, joined)
     }
 }
@@ -167,6 +180,7 @@ fn failure_text(
         Err(_) => return None,
     };
     error!("{} failed: {error}", kind.label());
+
     Some(error)
 }
 
@@ -289,6 +303,7 @@ mod tests {
             sleep(Duration::from_secs(1)).await;
             Err::<(), BoxError>("world task died".into())
         });
+
         runner.spawn(
             Stage::Edge,
             ServiceKind::Gate,
@@ -301,6 +316,7 @@ mod tests {
             kind: ServiceKind::Game,
             error: "world task died".into(),
         };
+
         assert_eq!(outcome, failed);
         let order = [ServiceKind::Gate, ServiceKind::Dbgate, ServiceKind::Node];
         assert_eq!(stopped(&stops), order);
@@ -324,6 +340,7 @@ mod tests {
             sleep(Duration::from_secs(3600)).await;
             Ok(())
         });
+
         let shutdown = CancellationToken::new();
         shutdown.cancel();
 
@@ -372,6 +389,7 @@ mod tests {
             sleep(Duration::from_secs(3600)).await;
             Ok(())
         });
+
         let shutdown = CancellationToken::new();
         shutdown.cancel();
         let from = Instant::now();

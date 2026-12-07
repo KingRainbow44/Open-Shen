@@ -15,6 +15,7 @@ impl Subject {
     pub fn any(scope: &Scope, kind: ServiceKind, operation: &str) -> Result<Self, SubjectError> {
         check_operation(operation)?;
         check_scope(scope, kind)?;
+
         Self::build(format!("{}.{}.{operation}", scope.as_str(), kind.label()))
     }
 
@@ -27,13 +28,17 @@ impl Subject {
         if kind.is_global() {
             return Err(SubjectError::InstanceOfGlobal(kind));
         }
+
         check_operation(operation)?;
         check_scope(scope, kind)?;
         let (scope, kind, server) = (scope.as_str(), kind.label(), server.get());
+
         Self::build(format!("{scope}.{kind}.{server}.{operation}"))
     }
 
-    /// `ServiceKind::Multi` only; any other kind is `SubjectError::NotPartitioned`.
+    /// `ServiceKind::Multi` only.
+    ///
+    /// Any other kind is `SubjectError::NotPartitioned`.
     pub fn partition(
         scope: &Scope,
         kind: ServiceKind,
@@ -43,9 +48,11 @@ impl Subject {
         if kind != ServiceKind::Multi {
             return Err(SubjectError::NotPartitioned(kind));
         }
+
         check_operation(operation)?;
         check_scope(scope, kind)?;
         let (scope, kind) = (scope.as_str(), kind.label());
+
         Self::build(format!("{scope}.{kind}.p{partition}.{operation}"))
     }
 
@@ -114,7 +121,9 @@ pub enum SubjectError {
     BadPartition(String),
 }
 
-/// A token; `QueueGroup::service(kind)` is the default group, named after the service.
+/// A token.
+///
+/// `QueueGroup::service(kind)` is the default group, named after the service.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct QueueGroup(Arc<str>);
 
@@ -142,7 +151,9 @@ pub enum Delivery {
     Queue(QueueGroup),
 }
 
-/// A reply inbox owned by the backend; never a `Subject`, which refuses the `_INBOX.` prefix.
+/// A reply inbox owned by the backend.
+///
+/// Never a `Subject`, which refuses the `_INBOX.` prefix.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ReplyTo(Arc<str>);
 
@@ -194,11 +205,13 @@ fn check_operation(operation: &str) -> Result<(), SubjectError> {
     if count > MAX_OPERATION_WORDS {
         return Err(SubjectError::OperationLength(count));
     }
+
     for (index, word) in operation.split('.').enumerate() {
         if !is_word(word) || (index == 0 && is_partition_shaped(word)) {
             return Err(SubjectError::BadToken(word.to_owned()));
         }
     }
+
     Ok(())
 }
 
@@ -206,9 +219,11 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
     if text.is_empty() {
         return Err(SubjectError::Empty);
     }
+
     if text.len() > MAX_SUBJECT_LEN {
         return Err(SubjectError::TooLong(text.len()));
     }
+
     let mut tokens = text.splitn(3, '.');
     let scope_token = tokens.next().unwrap_or_default();
     let service_token = tokens.next().unwrap_or_default();
@@ -216,6 +231,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         "global" => Scope::Global,
         region => Scope::Region(Region::new(region)?),
     };
+
     let kind = ServiceKind::from_label(service_token)
         .ok_or_else(|| SubjectError::UnknownService(service_token.to_owned()))?;
     check_scope(&scope, kind)?;
@@ -224,6 +240,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         Some((third, after)) => (third, Some(after)),
         None => (rest, None),
     };
+
     let mut parts = SubjectParts {
         scope: scope_token,
         kind,
@@ -231,10 +248,12 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         partition: None,
         operation: rest,
     };
+
     if is_digits(third) {
         if kind.is_global() {
             return Err(SubjectError::InstanceOfGlobal(kind));
         }
+
         let server = parse_decimal(third).and_then(ServerId::new);
         parts.server = Some(server.ok_or_else(|| SubjectError::BadServerId(third.to_owned()))?);
         parts.operation = after_third.ok_or(SubjectError::OperationLength(0))?;
@@ -242,12 +261,15 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         if kind != ServiceKind::Multi {
             return Err(SubjectError::NotPartitioned(kind));
         }
+
         let partition = parse_decimal(&third[1..]);
         parts.partition =
             Some(partition.ok_or_else(|| SubjectError::BadPartition(third.to_owned()))?);
         parts.operation = after_third.ok_or(SubjectError::OperationLength(0))?;
     }
+
     check_operation(parts.operation)?;
+
     Ok(parts)
 }
 
@@ -309,6 +331,7 @@ mod tests {
                 Err(SubjectError::BadServerId(bad.into()))
             );
         }
+
         assert_eq!(
             Subject::parse("dev.game.5"),
             Err(SubjectError::OperationLength(0))
@@ -337,6 +360,7 @@ mod tests {
                 Err(SubjectError::BadPartition(bad.into()))
             );
         }
+
         let ping = Subject::parse("dev.multi.1.server.ping").unwrap();
         assert_eq!(
             (ping.parts().server, ping.parts().partition),
@@ -350,10 +374,12 @@ mod tests {
             if kind == ServiceKind::Multi || kind.is_global() {
                 continue;
             }
+
             let error = Err(SubjectError::NotPartitioned(kind));
             assert_eq!(Subject::partition(&dev(), kind, 1, "x"), error);
             assert_eq!(Subject::parse(&format!("dev.{}.p1.x", kind.label())), error);
         }
+
         assert_eq!(
             Subject::partition(&Scope::Global, ServiceKind::Sdk, 1, "x"),
             Err(SubjectError::NotPartitioned(ServiceKind::Sdk))
@@ -390,6 +416,7 @@ mod tests {
                 "{text}"
             );
         }
+
         assert_eq!(Subject::parse(""), Err(SubjectError::Empty));
         assert_eq!(
             Subject::parse("dev.gam.x"),

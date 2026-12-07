@@ -6,7 +6,9 @@ use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, PhlogistonTa
 use crate::exec::mixins::{MixinSlot, meter_owner};
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// One tick's change of the player's phlogiston; the game seam applies it to `CurPhlogiston`.
+/// One tick's change of the player's phlogiston.
+///
+/// The game seam applies it to `CurPhlogiston`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhlogistonChanged {
     pub player: Entity,
@@ -15,7 +17,9 @@ pub struct PhlogistonChanged {
 
 impl Event for PhlogistonChanged {}
 
-/// One change of a vehicle's own phlogiston, for the tick's holder; world-gadget applies it.
+/// One change of a vehicle's own phlogiston, for the tick's holder.
+///
+/// World-gadget applies it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VehiclePhlogistonChanged {
     pub vehicle: Entity,
@@ -49,6 +53,7 @@ pub(super) fn change_phlogiston(
     };
 
     route(world, ctx, params.target_type, change);
+
     Ok(())
 }
 
@@ -107,6 +112,7 @@ mod tests {
     fn changed(stage: &mut Stage, holder: Entity, site: Site) -> Vec<PhlogistonChanged> {
         let id = stage.ability(holder, vec![(SITE, site)], &[]);
         stage.invoke(holder, id, SITE, None, AbilityData::default());
+
         stage.harness.events::<PhlogistonChanged>()
     }
 
@@ -160,6 +166,7 @@ mod tests {
             value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
             ..AbilityScalarValueEntry::default()
         };
+
         let speed = [
             Token::Num(12.0),
             Token::Key(key_hash("NyxFreeze")),
@@ -171,6 +178,7 @@ mod tests {
             interval: 0.5,
             target_type: PhlogistonTarget::Team,
         };
+
         let site = mixin(
             MixinKind::ChangePhlogiston,
             MixinParams::ChangePhlogiston(params),

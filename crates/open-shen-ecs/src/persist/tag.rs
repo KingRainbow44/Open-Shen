@@ -7,7 +7,7 @@ pub enum PersistScope {
     Home,
 }
 
-/// 015's `<crate>/<component>`: lowercase ASCII words joined by `-` on each side of one `/`.
+/// `<crate>/<component>`: lowercase ASCII words joined by `-` on each side of one `/`.
 pub fn check_tag(tag: &str) -> bool {
     tag.split_once('/')
         .is_some_and(|(krate, component)| is_words(krate) && is_words(component))

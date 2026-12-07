@@ -13,7 +13,7 @@ use crate::exec::actions::hp::{heal_amount, notify_healed};
 use crate::exec::actions::values::{big_team, top_owner};
 use crate::exec::{ExecCtx, ExecError};
 
-/// Official `reviveAvatarHandler`: the target revives in place once its die animation ends.
+/// The target revives in place once its die animation ends.
 pub(super) fn revive_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -22,19 +22,24 @@ pub(super) fn revive_avatar(
     let ActionParams::HealHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let target = ctx.target;
     if world.get::<Avatar>(target).is_none() {
         debug!("{target}: ReviveAvatar on a non-avatar");
         return Ok(());
     }
+
     let hp = heal_amount(world, ctx, &action.type_name, params, target);
     if let Err(error) = mark_revive_after_die(world, target, hp, Some(ctx.entity)) {
         debug!("{target}: ReviveAvatar refused, {error}");
     }
+
     Ok(())
 }
 
-/// Official `reviveDeadAvatarHandler`; `skillID` and its cooldown are not read.
+/// Revives a dead avatar.
+///
+/// `skillID` and its cooldown are not read.
 pub(super) fn revive_dead_avatar(
     world: &mut World,
     ctx: &ExecCtx,
@@ -43,6 +48,7 @@ pub(super) fn revive_dead_avatar(
     let ActionParams::ReviveDead(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
     let Some((player, _)) = owner_of(world, ctx.target) else {
         debug!(
             "{}: ReviveDeadAvatar on an entity with no player",
@@ -50,6 +56,7 @@ pub(super) fn revive_dead_avatar(
         );
         return Ok(());
     };
+
     let Some(origin) = location(world, player) else {
         debug!(
             "{}: ReviveDeadAvatar without its player's location",
@@ -64,10 +71,12 @@ pub(super) fn revive_dead_avatar(
     } else {
         on_field(world, player)
     };
+
     for avatar in avatars {
         if is_alive(world, avatar) || !within(world, avatar, origin, params.range) {
             continue;
         }
+
         let hp = heal_amount(world, ctx, &action.type_name, &params.heal, avatar);
         let cur = world
             .get::<FightProps>(avatar)
@@ -77,21 +86,23 @@ pub(super) fn revive_dead_avatar(
             debug!("{avatar}: ReviveDeadAvatar refused, {error}");
             continue;
         }
+
         let revived = world
             .get::<FightProps>(avatar)
             .map_or(0.0, FightProps::cur_hp);
         notify_healed(world, ctx, avatar, hp, revived - cur, "");
     }
+
     Ok(())
 }
 
-/// Official `findTopOwnerOrSelf` on the ability's caster, kept only when it is an avatar.
+/// The ability's top owner or caster, kept only when it is an avatar.
 fn caster_avatar(world: &World, caster: Entity) -> Option<Entity> {
     let top = top_owner(world, caster).unwrap_or(caster);
     world.get::<Avatar>(top).map(|_| top)
 }
 
-/// Official measures from each avatar's player location, not from the avatar itself.
+/// Measured from each avatar's player location, not from the avatar itself.
 fn within(world: &World, avatar: Entity, origin: Vec3, range: f32) -> bool {
     owner_of(world, avatar)
         .and_then(|(player, _)| location(world, player))
@@ -115,8 +126,8 @@ mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{AvatarLifeStateChangeNotify, CombatInvocationsNotify};
-    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams};
-    use open_shen_types::FightProp;
+    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams, Site};
+    use open_shen_types::{FightProp, Uid};
     use open_shen_world_combat::{HpGuards, ReviveAfterDie, kill};
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::ids::InScene;
@@ -135,22 +146,23 @@ mod tests {
         }
     }
 
-    fn half_max_hp(kind: ActionKind) -> open_shen_resources::Site {
+    fn half_max_hp(kind: ActionKind) -> Site {
         action(kind, ActionParams::HealHp(Box::new(half_heal())))
     }
 
-    fn revive_dead(other_players: bool, range: f32) -> open_shen_resources::Site {
+    fn revive_dead(other_players: bool, range: f32) -> Site {
         let params = ReviveDeadParams {
             heal: half_heal(),
             is_revive_other_player_avatar: other_players,
             range,
         };
         let params = ActionParams::ReviveDead(Box::new(params));
+
         action(ActionKind::ReviveDeadAvatar, params)
     }
 
     /// Puts `uid`'s player at `pos`, as movement keeps `PlayerLocation`.
-    fn locate(stage: &mut Stage, uid: open_shen_types::Uid, pos: Vec3) {
+    fn locate(stage: &mut Stage, uid: Uid, pos: Vec3) {
         let player = stage.harness.player(uid);
         let location = PlayerLocation { pos, ..PlayerLocation::default() };
         stage.harness.world.entity_mut(player).insert(location);
@@ -173,6 +185,7 @@ mod tests {
             .insert((Life::ALIVE, HpGuards::default()));
         kill(world, avatar, HpReason::SubFall, None);
         locate(stage, GUEST, pos);
+
         avatar
     }
 
@@ -192,6 +205,7 @@ mod tests {
             .entity_mut(avatar)
             .insert((Life::ALIVE, HpGuards::default()));
         kill(world, avatar, HpReason::SubFall, None);
+
         avatar
     }
 
@@ -281,6 +295,7 @@ mod tests {
             is_revive_other_player_avatar: true,
             range: 40.0,
         };
+
         let params = ActionParams::ReviveDead(Box::new(params));
         let site = action(ActionKind::ReviveDeadAvatar, params);
         let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
@@ -296,9 +311,11 @@ mod tests {
         let [entry] = entries.as_slice() else {
             panic!("one entry, got {entries:?}");
         };
+
         let CombatData::BeingHealedNtf(healed) = &entry.combat_data else {
             panic!("not a being healed entry: {entry:?}");
         };
+
         let id_of = |entity| stage.harness.world.get::<InScene>(entity).unwrap().id.raw();
         assert_eq!(
             (healed.source_id, healed.target_id),

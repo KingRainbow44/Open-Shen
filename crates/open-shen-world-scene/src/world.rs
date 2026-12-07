@@ -12,7 +12,7 @@ use crate::tags::SceneTagOp;
 use crate::time::{self, TimeLock};
 use crate::weather::{WeatherAreas, WeatherLock};
 
-/// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
+/// `WorldDataNotify` prop keys: world level, then the multiplayer flag.
 pub(crate) const WORLD_PROP_LEVEL: u32 = 1;
 pub const WORLD_PROP_IS_MP: u32 = 2;
 
@@ -20,10 +20,10 @@ pub const WORLD_PROP_IS_MP: u32 = 2;
 pub struct WorldState {
     pub owner: Uid,
     pub mode: WorldMode,
-    /// Scene 3 in a big world; None in a home world, whose main scene the owner picks.
+    /// Scene 3 in a big world. None in a home world, whose main scene the owner picks.
     pub main_scene: Option<SceneId>,
     pub root: Entity,
-    /// What the owner last asked for; it counts only in `WorldMode::Single`.
+    /// What the owner last asked for. It counts only in `WorldMode::Single`.
     pub owner_pause: ClockState,
 }
 
@@ -50,7 +50,7 @@ pub struct OwnedScene {
     pub tag_ops: Vec<SceneTagOp>,
     /// Absent until a weather or climate area of the scene changes.
     pub weather_areas: Option<WeatherAreas>,
-    /// Official `PlayerRoomScene`'s lock; only a room scene other than the main one takes it.
+    /// Only a room scene other than the main one takes the lock.
     pub room_locked: bool,
     pub spring: SpringPool,
 }
@@ -71,12 +71,14 @@ pub struct WorldRoot;
 pub fn owned_world(world: &World) -> Option<&OwnedWorld> {
     let owner = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(owner)?;
+
     world.get::<OwnedWorld>(player)
 }
 
 pub fn owned_world_mut(world: &mut World) -> Option<Mut<'_, OwnedWorld>> {
     let owner = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(owner)?;
+
     world.get_mut::<OwnedWorld>(player)
 }
 
@@ -86,12 +88,13 @@ pub fn set_mode(world: &mut World, mode: WorldMode) {
     if state.mode == mode {
         return;
     }
+
     debug!("world of {} is now {mode:?}", state.owner);
     state.mode = mode;
     time::sync_clocks(world);
 }
 
-/// Official `setIsInMpMode`'s `notifyWorldPropData`: the multiplayer flag alone.
+/// The multiplayer flag alone.
 pub fn notify_mp_mode(world: &mut World, to: Recipient) {
     let is_mp = i64::from(world.resource::<WorldState>().mode == WorldMode::Multi);
     let notify = WorldDataNotify {
@@ -101,7 +104,7 @@ pub fn notify_mp_mode(world: &mut World, to: Recipient) {
     send(world, to, notify);
 }
 
-/// Official `notifyAllPlayerInfo`: every world player, in peer order.
+/// Every world player, in peer order.
 pub fn notify_world_players(world: &mut World, to: Recipient) {
     let notify = world_player_info(world);
     send(world, to, notify);

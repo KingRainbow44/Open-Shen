@@ -17,7 +17,7 @@ message ScenePresenceCompBin {
   bool resume_at_prev = 5;
   // Room locks asked for while a guest, by scene id; applied once back in the own world.
   map<uint32, bool> pending_room_locks = 6;
-  // Official `PlayerSceneCompBin.last_area_play_type`, an `AreaPlayType`.
+  // The last area play type, an `AreaPlayType`.
   uint32 last_area_play_type = 7;
   // The own big world's tag ops, ascending `scene_id`; kept as loaded while a guest.
   repeated OwnSceneTagOpsBin own_world_tag_ops = 8;
@@ -50,9 +50,9 @@ message OwnedSceneBin {
   reserved 4, 5, 6;
   // Absent until a weather or climate area of the scene changes.
   SceneWeatherAreasBin weather_areas = 7;
-  // Official `SceneBin.is_locked` of a room scene.
+  // Whether a room scene is locked.
   bool room_locked = 8;
-  // Official `SceneBin.cur_spring_volume`, the statues' heal pool.
+  // The statues' heal pool.
   float cur_spring_volume = 9;
   uint64 last_spring_recover_ms = 10;
 }
@@ -66,7 +66,7 @@ message SceneWeatherAreasBin {
   repeated ClimateAreaBin climate_areas = 3;
   // Closed climate areas, ascending.
   repeated uint32 closed_climate_areas = 4;
-  // Height areas a forecast rolled, ascending by area, as official `SceneWeatherInfoBin`.
+  // Height areas a forecast rolled, ascending by area.
   repeated WeatherForecastBin forecasts = 5;
 }
 
@@ -75,13 +75,13 @@ message WeatherForecastBin {
   uint32 climate_type = 2;
   // Game minutes.
   uint64 next_climate_time = 3;
-  // Official `forcast_climate_list`, the next climate first.
+  // The forecast climates, the next one first.
   repeated uint32 forecast_climates = 4;
 }
 
 message ClimateAreaBin {
   uint32 area_id = 1;
-  // Official `JsonClimateType`.
+  // A climate meter type code.
   uint32 climate_type = 2;
 }
 

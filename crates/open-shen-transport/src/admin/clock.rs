@@ -8,7 +8,9 @@ use crate::identity::Region;
 /// The latest a clock may read: the client keeps times in `u32` seconds.
 const LATEST_MS: i64 = 4_294_967_295_000;
 
-/// The offset after `change` from real time `now`; a clock outside 1970..=2106 is refused.
+/// The offset after `change` from real time `now`.
+///
+/// A clock outside 1970..=2106 is refused.
 pub(super) fn next_offset(
     current: Option<i64>,
     change: &clock_op::Change,
@@ -37,7 +39,9 @@ fn unreadable() -> AdminError {
     AdminError::Internal(refused.to_owned())
 }
 
-/// What the operator reads back; a lower offset warns that times saved at the later clock wait.
+/// What the operator reads back.
+///
+/// A lower offset warns that times saved at the later clock wait.
 pub(super) fn clock_lines(
     region: &Region,
     before: Option<i64>,

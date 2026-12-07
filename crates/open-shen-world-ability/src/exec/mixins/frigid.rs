@@ -81,7 +81,9 @@ struct Consts {
 }
 
 impl FrigidMeter {
-    /// One client tick of `speed`; `resist` scales a rise of the bar only.
+    /// One client tick of `speed`.
+    ///
+    /// `resist` scales a rise of the bar only.
     fn tick(self, cost: FrigidCostType, speed: f32, resist: f32, limits: Limits) -> Self {
         let energy = |energy: f32| energy.clamp(0.0, limits.energy);
         let frigid = |frigid: f32| frigid.clamp(0.0, limits.frigid);
@@ -119,7 +121,9 @@ struct FrigidWindow {
 }
 
 impl FrigidWindow {
-    /// The meter a tick acts on and the window after it; a lower priority than the window's drops.
+    /// The meter a tick acts on and the window after it.
+    ///
+    /// A lower priority than the window's drops.
     fn admit(
         window: Option<Self>,
         now: UnixMillis,
@@ -175,6 +179,7 @@ fn player_of(world: &World, entity: Entity) -> Option<Entity> {
         return world.resource::<PlayerIndex>().get(team.owner);
     }
     world.get::<Avatar>(entity)?;
+
     owner_of(world, entity).map(|(player, _)| player)
 }
 
@@ -183,12 +188,14 @@ pub(crate) fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     if let Some(player) = player_of(world, ctx.entity) {
         return Some(player);
     }
+
     if let Some(player) = applier(world, ctx).and_then(|applier| player_of(world, applier)) {
         return Some(player);
     }
 
     // A scene gadget's invokes come from its authority, so in co-op this can be the host.
     let sender = ctx.sender?;
+
     world.resource::<PlayerIndex>().get(sender)
 }
 
@@ -206,6 +213,7 @@ fn spends_energy_only(world: &World, ctx: &ExecCtx) -> bool {
     let Some(key) = ctx.modifier else {
         return false;
     };
+
     let Some(applied) = world
         .get::<Modifiers>(ctx.entity)
         .and_then(|held| held.get(key))
@@ -252,9 +260,11 @@ pub(crate) fn seed_team_meter(world: &mut World, team: Entity, kind: ServerEntit
     if kind != ServerEntity::Team {
         return;
     }
+
     let Some(player) = player_of(world, team) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return;
@@ -278,6 +288,7 @@ fn resist_factor(world: &World, player: Entity) -> f32 {
     let counts = |resist: &&FrigidResist| {
         Some(resist.holder) == current || world.get::<TeamEntity>(resist.holder).is_some()
     };
+
     let sum: f32 = resists
         .0
         .iter()
@@ -297,9 +308,11 @@ fn tick(
     let MixinParams::ChangeFrigid(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let Some(player) = meter_owner(world, ctx) else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         debug!(
@@ -319,6 +332,7 @@ fn tick(
         );
         return Ok(());
     };
+
     world.entity_mut(player).insert(window);
 
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
@@ -329,6 +343,7 @@ fn tick(
         let resist = resist_factor(world, player);
         base.tick(params.cost_type, speed, resist, consts.limits)
     };
+
     show(world, player, meter, &consts);
 
     Ok(())
@@ -344,6 +359,7 @@ fn add_resist(
     let MixinParams::ResistFrigid(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     let holder = ctx.entity;
     let Some(player) = player_of(world, holder) else {
         return Ok(());
@@ -354,6 +370,7 @@ fn add_resist(
         slot,
         ratio: hook_eval(world, ctx, mixin, &params.ratio),
     };
+
     let mut resists = world
         .get::<FrigidResists>(player)
         .cloned()
@@ -387,7 +404,7 @@ fn remove_resist(
     Ok(())
 }
 
-/// Official `onKill` runs `onRemoved`.
+/// A kill runs the removal.
 fn remove_on_kill(
     world: &mut World,
     ctx: &ExecCtx,
@@ -407,6 +424,7 @@ fn show_on_arrival(
     let Some(player) = player_of(world, ctx.entity) else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return Ok(());
@@ -428,9 +446,11 @@ fn empty_on_leaving(
     let Some(player) = player_of(world, ctx.entity) else {
         return Ok(());
     };
+
     let Some(meter) = world.get::<FrigidMeter>(player).copied() else {
         return Ok(());
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(consts) = consts(&data) else {
         return Ok(());
@@ -458,7 +478,7 @@ mod tests {
 
     use super::*;
     use crate::exec::mixins::detach_ability;
-    use crate::exec::testing::{Stage, mixin};
+    use crate::exec::testing::{Stage, TESTED, mixin};
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::sync::ability_sync_state;
@@ -537,6 +557,7 @@ mod tests {
             frigid_key: FRIGID_KEY.to_owned(),
             energy_key: ENERGY_KEY.to_owned(),
         };
+
         assert_eq!(consts(&data), Some(read));
         assert_eq!(consts(&bare), None);
     }
@@ -578,6 +599,7 @@ mod tests {
         let scene = stage.harness.big_world();
         let team = stage.harness.team_entity(OWNER, scene);
         init_server_entity_abilities(&mut stage.harness.world, team, ServerEntity::Team);
+
         team
     }
 
@@ -747,7 +769,7 @@ mod tests {
         let id = stage.ability_with(holder, vec![(MODIFIER_SITE, site)], &[], 1);
         rename_modifier(stage, holder, id, name);
         let modifier = AppliedModifier {
-            parent_name: crate::exec::testing::TESTED,
+            parent_name: TESTED,
             apply_entity_id: applier,
             ..crate::testing::modifier(holder, id, 3)
         };

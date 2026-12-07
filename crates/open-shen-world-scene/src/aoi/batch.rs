@@ -36,7 +36,7 @@ pub(crate) struct AppearExtras {
     pub last_motion: Vec<Entity>,
 }
 
-/// What follows one appear notify to `to` (official `Scene::sendNotifyEntityAppear`).
+/// What follows one appear notify to `to`.
 pub(crate) fn appear_extras(to: Uid, entities: &[AppearFacts], vision: VisionType) -> AppearExtras {
     let mut extras = AppearExtras::default();
     let foreign = |facts: &AppearFacts| facts.owner != Some(to);
@@ -46,6 +46,7 @@ pub(crate) fn appear_extras(to: Uid, entities: &[AppearFacts], vision: VisionTyp
             extras.background.extend(facts.field_mates.iter().copied());
         }
     }
+
     for facts in entities {
         let moves = matches!(
             facts.category,
@@ -55,6 +56,7 @@ pub(crate) fn appear_extras(to: Uid, entities: &[AppearFacts], vision: VisionTyp
             extras.last_motion.push(facts.entity);
         }
     }
+
     extras
 }
 
@@ -63,6 +65,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
     if entities.is_empty() {
         return;
     }
+
     world.resource_mut::<AoiStats>().appears += entities.len() as u64;
     if vision.kind != VisionType::REPLACE_NO_NOTIFY {
         let notify = SceneEntityAppearNotify {
@@ -74,6 +77,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
             param: vision.param,
             ..SceneEntityAppearNotify::default()
         };
+
         send(world, Recipient::Player(to), notify);
         let facts: Vec<AppearFacts> = entities
             .iter()
@@ -93,6 +97,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
             };
             send(world, Recipient::Player(to), notify);
         }
+
         for entity in extras.last_motion {
             let info = build_entity_info(world, entity);
             let motion = world.get::<Motion>(entity).copied().unwrap_or_default();
@@ -106,6 +111,7 @@ pub(crate) fn push_appear(world: &mut World, to: Uid, entities: &[Entity], visio
             send(world, Recipient::Player(to), notify);
         }
     }
+
     let hooks = world.resource::<ViewHooks>().entered.clone();
     for hook in hooks {
         hook(world, to, entities);
@@ -149,6 +155,7 @@ fn appear_facts(world: &World, entity: Entity) -> Option<AppearFacts> {
         Some((_, uid)) => Some(uid),
         None => world.get::<PlayerOwned>(entity).map(|owned| owned.0),
     };
+
     let moving = world
         .get::<Motion>(entity)
         .is_some_and(|motion| motion.state != MotionState::NONE);
@@ -164,6 +171,7 @@ fn appear_facts(world: &World, entity: Entity) -> Option<AppearFacts> {
                 .collect()
         })
         .unwrap_or_default();
+
     Some(AppearFacts { entity, category, owner, moving, field_mates })
 }
 
@@ -191,6 +199,7 @@ mod tests {
         let [own, own_mate, guest, guest_mate, guest_mate2] = entities(5)[..] else {
             unreachable!()
         };
+
         let appearing = [
             AppearFacts {
                 field_mates: vec![own_mate],
@@ -212,6 +221,7 @@ mod tests {
         let [own, walker, still, gadget] = entities(4)[..] else {
             unreachable!()
         };
+
         let appearing = [
             AppearFacts {
                 moving: true,

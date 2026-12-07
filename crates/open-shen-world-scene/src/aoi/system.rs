@@ -42,6 +42,7 @@ pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid> {
     let Some(mut views) = world.try_query::<(&PlayerUid, &PlayerView, Option<&Peer>)>() else {
         return Vec::new();
     };
+
     let mut viewers: Vec<(Option<PeerId>, Uid)> = views
         .iter(world)
         .filter(|(_, view, _)| view.state == ViewState::Active)
@@ -49,6 +50,7 @@ pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid> {
         .map(|(uid, _, peer)| (peer.map(|peer| peer.0), uid.0))
         .collect();
     viewers.sort_by_key(|(peer, uid)| (peer.is_none(), *peer, *uid));
+
     viewers.into_iter().map(|(_, uid)| uid).collect()
 }
 
@@ -58,6 +60,7 @@ fn active_views(world: &World, scene: Option<Entity>) -> Vec<(Entity, Uid)> {
     else {
         return Vec::new();
     };
+
     let mut active: Vec<(Option<PeerId>, Uid, Entity)> = views
         .iter(world)
         .filter(|(_, _, view, _)| view.state == ViewState::Active)
@@ -65,6 +68,7 @@ fn active_views(world: &World, scene: Option<Entity>) -> Vec<(Entity, Uid)> {
         .map(|(player, uid, _, peer)| (peer.map(|peer| peer.0), uid.0, player))
         .collect();
     active.sort_by_key(|(peer, uid, _)| (peer.is_none(), *peer, *uid));
+
     active
         .into_iter()
         .map(|(_, uid, player)| (player, uid))
@@ -77,11 +81,14 @@ fn eye_of(world: &World, player: Entity, scene: Entity) -> Option<(Eye, Vec3)> {
         Some(held) => held.entity,
         None => crate::team::current_avatar(world, player)?,
     };
+
     if world.get::<InScene>(avatar)?.scene != scene {
         return None;
     }
+
     let pos = world.get::<Transform>(avatar)?.pos;
     let sight = world.get::<SceneSight>(scene)?;
+
     Some((sight.eye(avatar, pos), pos))
 }
 
@@ -102,14 +109,17 @@ pub(crate) fn recompute_view(world: &World, player: Entity) -> Vec<(Entity, Enti
     let Some(scene) = world.get::<PlayerView>(player).and_then(|view| view.scene) else {
         return Vec::new();
     };
+
     let (Some(sight), Some(uid)) = (
         world.get::<SceneSight>(scene),
         world.get::<PlayerUid>(player),
     ) else {
         return Vec::new();
     };
+
     let eye = eye_of(world, player, scene).map(|(eye, _)| eye);
     let viewer = viewer(world, player, uid.0, eye);
+
     sight
         .candidates(eye.as_ref())
         .into_iter()
@@ -130,6 +140,7 @@ fn apply_diff(
     let Some(scene) = world.get::<PlayerView>(player).and_then(|view| view.scene) else {
         return;
     };
+
     let ids: Vec<(Entity, EntityId)> = {
         let sight = world.get::<SceneSight>(scene);
         diff.appear
@@ -137,12 +148,14 @@ fn apply_diff(
             .filter_map(|entity| Some((*entity, sight?.placement(*entity)?.id)))
             .collect()
     };
+
     if let Some(mut view) = world.get_mut::<PlayerView>(player) {
         for (entity, _) in &diff.disappear {
             view.visible.remove(entity);
         }
         view.visible.extend(ids.iter().copied());
     }
+
     push_disappear(world, uid, &diff.disappear, disappear);
     let appearing: Vec<Entity> = ids.into_iter().map(|(entity, _)| entity).collect();
     claim_on_entering(world, &appearing);
@@ -155,18 +168,21 @@ pub(crate) fn refresh_view(world: &mut World, player: Entity, uid: Uid) {
     let Some(scene) = world.get::<PlayerView>(player).and_then(|view| view.scene) else {
         return;
     };
+
     let eye = eye_of(world, player, scene).map(|(eye, _)| eye);
     if let Some(mut view) = world.get_mut::<PlayerView>(player) {
         view.eye = eye;
     }
+
     sync_view(world, player, uid);
 }
 
-/// Official `PlayerViewMgr::onTimer`: no current avatar in the scene ends the eye point.
+/// No current avatar in the scene ends the eye point.
 fn check_eye_point(world: &mut World, player: Entity, scene: Entity) {
     let Some(region) = eye_point(world, player).map(|held| held.spec.region.entity) else {
         return;
     };
+
     let placed = crate::team::current_avatar(world, player)
         .and_then(|avatar| world.get::<InScene>(avatar))
         .is_some_and(|in_scene| in_scene.scene == scene);
@@ -187,7 +203,7 @@ fn sync_view(world: &mut World, player: Entity, uid: Uid) {
     apply_diff(world, player, uid, diff, MEET, MISS);
 }
 
-/// Each active viewer of `scene` gains or loses `entities` and sight groups; `except` unnotified.
+/// Each active viewer of `scene` gains or loses `entities` and sight groups, `except` unnotified.
 pub(crate) fn refresh_entities(
     world: &mut World,
     scene: Entity,
@@ -203,6 +219,7 @@ pub(crate) fn refresh_entities(
             entities.extend(sight.followers_of(entities[at]).iter().copied());
         }
     }
+
     let views = active_views(world, Some(scene));
     claim_before_appear(world, scene, &views, &entities);
     for (player, uid) in views {
@@ -264,6 +281,7 @@ fn entity_diff(
     ) else {
         return diff;
     };
+
     let viewer = viewer(world, player, uid, view.eye);
     let mut seen = HashSet::with_capacity(entities.len());
     for entity in entities {
@@ -278,6 +296,7 @@ fn entity_diff(
             _ => {}
         }
     }
+
     diff
 }
 
@@ -287,9 +306,11 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
         debug!("view of {player} activated outside any scene");
         return;
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let mut view = world
         .entity_mut(player)
         .take::<PlayerView>()
@@ -297,6 +318,7 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
     if view.scene != Some(presence.scene) {
         view.visible.clear();
     }
+
     view.scene = Some(presence.scene);
     view.state = ViewState::Active;
     view.eye = eye_of(world, player, presence.scene).map(|(eye, _)| eye);
@@ -304,22 +326,27 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
     if let Some((avatar, vision)) = first {
         set_visibility(world, avatar, Visibility::Always, vision);
     }
+
     sync_view(world, player, uid);
 }
 
-/// Misses the whole view, as official; the 7.2 client keeps old entities on a goto otherwise.
+/// Misses the whole view.
+///
+/// The 7.2 client keeps old entities on a goto otherwise.
 pub fn reset_view(world: &mut World, player: Entity) {
     drop_eye_point(world, player);
     clear_group_vision_types(world, player);
     let Some(mut view) = world.get_mut::<PlayerView>(player) else {
         return;
     };
+
     let mut gone: Vec<(Entity, EntityId)> =
         std::mem::take(&mut *view).visible.into_iter().collect();
     gone.sort_by_key(|(_, id)| id.raw());
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     push_disappear(world, uid, &gone, MISS);
 }
 
@@ -333,6 +360,7 @@ pub fn set_visibility(
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
+
     let pos = world
         .get::<Transform>(entity)
         .map(|transform| transform.pos)
@@ -341,6 +369,7 @@ pub fn set_visibility(
     if let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) {
         sight.place(entity, in_scene.id, visibility, pos);
     }
+
     refresh_entities(world, in_scene.scene, &[entity], vision, vision, None);
 }
 
@@ -359,6 +388,7 @@ pub(crate) fn place_spawned(
         ) else {
             continue;
         };
+
         let pos = world
             .get::<Transform>(*entity)
             .map(|transform| transform.pos)
@@ -369,11 +399,13 @@ pub(crate) fn place_spawned(
             if let Some(SpawnRoom(room)) = room {
                 sight.move_room(*entity, room);
             }
+
             sight.place(*entity, in_scene.id, visibility, pos);
             if let Some(vision_type) = vision_type {
                 sight.set_group_vision_type(*entity, vision_type);
             }
         }
+
         match by_scene
             .iter_mut()
             .find(|(scene, _)| *scene == in_scene.scene)
@@ -382,6 +414,7 @@ pub(crate) fn place_spawned(
             None => by_scene.push((in_scene.scene, vec![*entity])),
         }
     }
+
     for (scene, entities) in by_scene {
         refresh_entities(world, scene, &entities, vision, vision, except);
     }
@@ -407,6 +440,7 @@ pub(crate) fn remove_despawned(
             None => by_scene.push((in_scene.scene, vec![*entity])),
         }
     }
+
     for (scene, entities) in by_scene {
         refresh_entities(world, scene, &entities, vision, vision, except);
     }
@@ -414,7 +448,43 @@ pub(crate) fn remove_despawned(
 
 type MovedQuery = (Entity, &'static InScene, &'static Transform);
 
-/// Tick schedule, `Phase::World`, before `refresh_authority`.
+/// Moves each changed entity in its scene's sight.
+///
+/// The entities whose sight moved, by scene.
+fn relocate_moved(
+    world: &mut World,
+    moved: &mut QueryState<MovedQuery, Changed<Transform>>,
+) -> HashMap<Entity, Vec<Entity>> {
+    let mut changed: Vec<(Entity, InScene, Vec3)> = moved
+        .iter(world)
+        .map(|(entity, in_scene, transform)| (entity, *in_scene, transform.pos))
+        .collect();
+    // Query order follows the archetype layout, which any new component reshuffles.
+    changed.sort_unstable_by_key(|(entity, in_scene, _)| (in_scene.id.raw(), *entity));
+
+    let mut relocated: HashMap<Entity, Vec<Entity>> = HashMap::new();
+    for (entity, in_scene, pos) in changed {
+        let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) else {
+            continue;
+        };
+
+        if sight.relocate(entity, pos).is_none() {
+            continue;
+        }
+
+        let followers = sight.followers_of(entity).to_vec();
+        let listed = relocated.entry(in_scene.scene).or_default();
+        listed.push(entity);
+        listed.extend(followers);
+        world.resource_mut::<AoiStats>().relocations += 1;
+    }
+
+    relocated
+}
+
+/// Updates each player's eye and what it sees, once per tick.
+///
+/// Runs in `Phase::World`, before `refresh_authority`.
 pub fn update_sight(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,
@@ -422,54 +492,42 @@ pub fn update_sight(
     vision_types: &mut QueryState<Entity, Changed<GroupVisionTypes>>,
 ) {
     let started = Instant::now();
-    let mut changed: Vec<(Entity, InScene, Vec3)> = moved
-        .iter(world)
-        .map(|(entity, in_scene, transform)| (entity, *in_scene, transform.pos))
-        .collect();
-    // Query order follows the archetype layout, which any new component reshuffles.
-    changed.sort_unstable_by_key(|(entity, in_scene, _)| (in_scene.id.raw(), *entity));
-    let mut relocated: HashMap<Entity, Vec<Entity>> = HashMap::new();
-    for (entity, in_scene, pos) in changed {
-        let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) else {
-            continue;
-        };
-        if sight.relocate(entity, pos).is_none() {
-            continue;
-        }
-        let followers = sight.followers_of(entity).to_vec();
-        let listed = relocated.entry(in_scene.scene).or_default();
-        listed.push(entity);
-        listed.extend(followers);
-        world.resource_mut::<AoiStats>().relocations += 1;
-    }
+    let relocated = relocate_moved(world, moved);
+
     let mut refilter: HashSet<Entity> = quests.iter(world).collect();
     refilter.extend(vision_types.iter(world));
     for (player, uid) in active_views(world, None) {
         let Some(view) = world.get::<PlayerView>(player) else {
             continue;
         };
+
         let Some(scene) = view.scene else {
             continue;
         };
+
         check_eye_point(world, player, scene);
         let Some(held_eye) = world.get::<PlayerView>(player).map(|view| view.eye) else {
             continue;
         };
+
         let eye = eye_of(world, player, scene);
         let new_eye = eye.map(|(eye, _)| eye);
         if let Some(mut view) = world.get_mut::<PlayerView>(player) {
             view.eye = new_eye;
         }
+
         if held_eye != new_eye || refilter.contains(&player) {
             sync_view(world, player, uid);
         } else if let Some(moved) = relocated.get(&scene) {
             let diff = entity_diff(world, player, uid, scene, moved);
             apply_diff(world, player, uid, diff, MEET, MISS);
         }
+
         if let Some((_, pos)) = eye {
             set_anchor(world, player, scene, pos);
         }
     }
+
     let elapsed = started.elapsed();
     if elapsed > SLOW_TICK {
         world.resource_mut::<AoiStats>().slow_ticks += 1;
@@ -481,7 +539,9 @@ pub fn update_sight(
     }
 }
 
-/// Room scenes only; the sender must control the entity, as for a move. Room 0 is ignored.
+/// Room scenes only.
+///
+/// The sender must control the entity, as for a move. Room 0 is ignored.
 pub(crate) fn on_entity_move_room(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -490,18 +550,22 @@ pub(crate) fn on_entity_move_room(
     if notify.dest_room_id == 0 {
         return;
     }
+
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return;
     };
+
     let Some(Peer(peer)) = world.get::<Peer>(ctx.player).copied() else {
         return;
     };
+
     let invoke = InvokeCtx {
         uid: ctx.uid,
         player: ctx.player,
         scene: presence.scene,
         peer,
     };
+
     let Some(entity) = entity_by_id(world, presence.scene, EntityId::from_raw(notify.entity_id))
     else {
         trace!(
@@ -510,6 +574,7 @@ pub(crate) fn on_entity_move_room(
         );
         return;
     };
+
     if !controls(world, &invoke, entity) {
         debug!(
             "{} moved {entity} to a room without controlling it",
@@ -517,10 +582,11 @@ pub(crate) fn on_entity_move_room(
         );
         return;
     }
+
     move_room(world, entity, notify.dest_room_id);
 }
 
-/// Official `Entity::getRoomId`: 0 outside a room scene or off every scene.
+/// 0 outside a room scene or off every scene.
 pub fn room_of(world: &World, entity: Entity) -> u32 {
     world
         .get::<InScene>(entity)
@@ -533,12 +599,15 @@ pub fn move_room(world: &mut World, entity: Entity, room: u32) {
     let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return;
     };
+
     let Some(mut sight) = world.get_mut::<SceneSight>(scene) else {
         return;
     };
+
     let Some(_) = sight.move_room(entity, room) else {
         return;
     };
+
     refresh_entities(world, scene, &[entity], MEET, MISS, None);
 }
 
@@ -547,17 +616,17 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_proto::game::{
-        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityMoveNotify,
+        MotionState, SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityMoveNotify,
     };
     use open_shen_types::{ClientSeq, EntityCategory, QuestId, SceneId};
 
     use super::*;
-    use crate::aoi::LoadAnchor;
     use crate::aoi::batch::ViewHooks;
     use crate::aoi::group_vision::{
         GroupVisionType, add_group_vision_types, del_group_vision_types, set_group_vision_types,
     };
     use crate::aoi::vision::VisionLevel;
+    use crate::aoi::{LOBBY_ROOM, LoadAnchor, Slot};
     use crate::authority::AuthorityRule;
     use crate::entity::{Motion, SpawnId, SpawnSpec, spawn_entities};
     use crate::kind::SceneKind;
@@ -810,6 +879,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let npc = spawn_entities(&mut harness.world, vec![(None, spec)], MEET).unwrap()[0];
         harness.tick();
         drain(&mut harness);
@@ -842,6 +912,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let gadget =
             spawn_entities(&mut harness.world, vec![(Some(tagged), spec)], MEET).unwrap()[0];
         harness.tick();
@@ -956,6 +1027,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         let silent = VisionContext { kind: VisionType::REPLACE_NO_NOTIFY, param: 0 };
         let monster = spawn_entities(&mut harness.world, vec![(None, spec)], silent).unwrap()[0];
 
@@ -1004,8 +1076,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
         let monster = harness.spawn_in(scene, EntityCategory::Monster, at(200.0, 0.0));
-        harness.world.get_mut::<Motion>(monster).unwrap().state =
-            open_shen_proto::game::MotionState::WALK;
+        harness.world.get_mut::<Motion>(monster).unwrap().state = MotionState::WALK;
         drain(&mut harness);
 
         move_to(&mut harness, avatar, at(150.0, 0.0));
@@ -1088,11 +1159,13 @@ mod tests {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         let lamp_to_two = EntityMoveRoomNotify {
             entity_id: id_of(&harness, lamp),
             dest_room_id: 2,
             ..EntityMoveRoomNotify::default()
         };
+
         let guest_to_two = EntityMoveRoomNotify {
             entity_id: id_of(&harness, guest_avatar),
             dest_room_id: 2,
@@ -1123,7 +1196,7 @@ mod tests {
         let lyre = harness.spawn_in(room, EntityCategory::Gadget, at(0.0, 5.0));
         drain(&mut harness);
 
-        move_room(&mut harness.world, lyre, crate::aoi::LOBBY_ROOM);
+        move_room(&mut harness.world, lyre, LOBBY_ROOM);
         harness.tick();
 
         assert_eq!(viewers_of(&harness.world, lyre), [harness.owner]);
@@ -1144,11 +1217,12 @@ mod tests {
             dest_room_id: 0,
             ..EntityMoveRoomNotify::default()
         };
+
         let ctx = harness.ctx(harness.owner);
         on_entity_move_room(&mut harness.world, &ctx, to_zero);
 
         let sight = harness.world.get::<SceneSight>(room).unwrap();
-        assert_eq!(sight.placement(lamp).unwrap().at, crate::aoi::Slot::Room(2));
+        assert_eq!(sight.placement(lamp).unwrap().at, Slot::Room(2));
     }
 
     fn spawn_with_room(harness: &mut Harness, scene: Entity, room: u32) -> Entity {
@@ -1161,6 +1235,7 @@ mod tests {
             authority: AuthorityRule::Host,
             id: SpawnId::Allocate,
         };
+
         spawn_entities(&mut harness.world, vec![(Some(lamp), spec)], MEET).unwrap()[0]
     }
 

@@ -1,4 +1,4 @@
-//! Official `PlayerSceneComp::checkUnexpectedPos`: a player off its scene's open area jumps home.
+//! A player off its scene's open area jumps home.
 
 use std::time::Duration;
 
@@ -13,10 +13,10 @@ use crate::entity::Transform;
 use crate::kind::SceneKind;
 use crate::team::current_avatar;
 
-/// Official `Player::onTimer` checks each player this often.
+/// How often each player is checked.
 pub(crate) const UNEXPECTED_POS_PERIOD: Duration = Duration::from_secs(15);
 
-/// Official `isInSceneOpenArea`; a scene without an open area file holds everything.
+/// A scene without an open area file holds everything.
 pub fn in_open_area(tables: &SceneTables, scene: SceneId, pos: Vec3) -> bool {
     tables
         .open_areas
@@ -54,14 +54,18 @@ pub(crate) fn on_unexpected_pos_timer(world: &mut World, _: Fired) {
     }
 }
 
-/// A world scene only, the current avatar's position, never mid-transfer; the jump is a GM one.
+/// A world scene only, the current avatar's position, never mid-transfer.
+///
+/// The jump is a GM one.
 fn check_unexpected_pos(world: &mut World, player: Entity) {
     let Some(presence) = world.get::<ScenePresence>(player).copied() else {
         return;
     };
+
     if presence.kind != SceneKind::BigWorld || is_entering(world, player) {
         return;
     }
+
     let Some(pos) = current_avatar(world, player)
         .and_then(|avatar| world.get::<Transform>(avatar))
         .map(|transform| transform.pos)
@@ -74,6 +78,7 @@ fn check_unexpected_pos(world: &mut World, player: Entity) {
     if in_open_area(tables, scene, pos) {
         return;
     }
+
     let Some((pos, rot)) = safe_spot(tables, scene) else {
         warn!("{player} is off scene {scene}'s open area, which has no safe point");
         return;
@@ -108,17 +113,20 @@ mod tests {
             tran_rot: Vec3::new(0.0, 180.0, 0.0),
             ..ScenePoint::default()
         };
+
         let bare = ScenePoint {
             kind: ScenePointKind::SceneTransPoint,
             pos: Vec3::new(7.0, 0.0, 0.0),
             rot: Vec3::new(0.0, 45.0, 0.0),
             ..ScenePoint::default()
         };
+
         let jump = ScenePoint {
             kind: ScenePointKind::PersonalSceneJumpPoint,
             tran_pos: Vec3::new(8.0, 0.0, 0.0),
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (PointId(15), statue),
             (PointId(16), bare),
@@ -129,6 +137,7 @@ mod tests {
             safe_point: PointId(point),
             ..SceneRow::default()
         });
+
         let open_areas =
             open_area.map(|road_points| (SCENE, SceneOpenArea(AreaPolygon { road_points })));
 

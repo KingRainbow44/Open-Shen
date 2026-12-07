@@ -1,4 +1,4 @@
-//! The HP debt mixins, as Starlight (kitkat-multiverse) runs them on 7.0; 3.4 has neither.
+//! The HP debt mixins, absent from 3.4.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -42,13 +42,16 @@ fn limit_added(
     let MixinParams::LimitHpDebts(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     // 7.2 hides both field names; an unnamed ratio means no cap at all.
     let Some(ratio) = &params.max_hp_debt_ratio else {
         return Ok(());
     };
+
     let ratio = hook_eval(world, ctx, mixin, ratio);
 
     set_hp_debt_limit(world, ctx.entity, ratio, params.hp_debt_tags.clone());
+
     Ok(())
 }
 
@@ -61,9 +64,11 @@ fn limit_removed(
     let MixinParams::LimitHpDebts(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
+
     if params.max_hp_debt_ratio.is_some() {
         clear_hp_debt_limit(world, ctx.entity);
     }
+
     Ok(())
 }
 
@@ -83,7 +88,9 @@ fn switch_added(
     Ok(())
 }
 
-/// The invoke carries no dump type; Starlight reads field 1 `heal_amount`, field 2 `heal_tag`.
+/// Reads the switch invoke by field, as it carries no dump type.
+///
+/// Field 1 is `heal_amount`, field 2 `heal_tag`.
 fn switch_invoke(
     world: &mut World,
     ctx: &ExecCtx,
@@ -103,16 +110,20 @@ fn switch_invoke(
         debug!("{}: switch heal invoke without a raw payload", ctx.entity);
         return Ok(());
     };
+
     let Some((amount, tag)) = decode_switch(bytes) else {
         debug!("{}: switch heal payload does not decode", ctx.entity);
         return Ok(());
     };
 
     switch_one(world, ctx, mixin, ctx.entity, amount, &tag);
+
     Ok(())
 }
 
-/// `(heal_amount, heal_tag)` from the raw payload; `None` for anything else.
+/// `(heal_amount, heal_tag)` from the raw payload.
+///
+/// `None` for anything else.
 fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     let mut amount = None;
     let mut tag = None;
@@ -134,8 +145,10 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
             (_, wire) => rest = skip_field(rest, wire)?,
         }
     }
+
     // A client heal is never negative, and NaN would poison the debt prop.
     let amount = amount.filter(|amount| amount.is_finite() && *amount >= 0.0)?;
+
     Some((amount, tag.unwrap_or_default()))
 }
 
@@ -144,6 +157,7 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
     let Some(states) = world.get::<MixinStates>(avatar) else {
         return false;
     };
+
     let held: Vec<MixinSlot> = states
         .iter()
         .filter(|(_, kind, _)| *kind == MixinKind::SwitchHealToHpDebts)
@@ -155,12 +169,15 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
         let Some(config) = slot_config(world, avatar, slot) else {
             continue;
         };
+
         let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
             continue;
         };
+
         let ctx = slot_ctx(world, avatar, slot);
         switched |= switch_one(world, &ctx, mixin, avatar, amount, tag);
     }
+
     switched
 }
 
@@ -194,13 +211,16 @@ fn switch_one(
     let MixinParams::SwitchHeal(params) = &mixin.params else {
         return false;
     };
+
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         return false;
     };
+
     if holds(&mixin.predicates, PredicateKind::Other) {
         debug!("{avatar}: heal switch left inert on a predicate the server cannot read");
         return false;
     }
+
     let predicate_ctx = PredicateCtx {
         exec: ctx,
         target: Some(avatar),
@@ -208,16 +228,20 @@ fn switch_one(
         hit: None,
         heal_tag: Some(tag),
     };
+
     if !run_predicates(world, &predicate_ctx, &mixin.predicates) {
         return false;
     }
 
     let ratio = hook_eval(world, ctx, mixin, &params.ratio);
     change(world, avatar, amount * ratio, tag);
+
     true
 }
 
-/// `kind` anywhere in the tree; `Other` is one the server cannot read, and true or false misheal.
+/// `kind` anywhere in the tree.
+///
+/// `Other` is one the server cannot read, and true or false misheal.
 fn holds(predicates: &[ConfigPredicate], kind: PredicateKind) -> bool {
     predicates.iter().any(|predicate| match &predicate.params {
         PredicateParams::Nested(children) => holds(children, kind),
@@ -228,6 +252,7 @@ fn holds(predicates: &[ConfigPredicate], kind: PredicateKind) -> bool {
 fn length_delimited(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (len, rest) = varint(bytes)?;
     let len = usize::try_from(len).ok()?;
+
     (rest.len() >= len).then(|| rest.split_at(len))
 }
 
@@ -239,6 +264,7 @@ fn varint(bytes: &[u8]) -> Option<(u64, &[u8])> {
             return Some((value, &bytes[i + 1..]));
         }
     }
+
     None
 }
 
@@ -282,6 +308,7 @@ mod tests {
             unreachable!();
         };
         switch.predicates = predicates;
+
         Site::Mixin(switch)
     }
 
@@ -308,13 +335,14 @@ mod tests {
     }
 
     /// A damaged avatar holding the switch through modifier 3, and a heal site.
-    fn switched(predicates: Vec<ConfigPredicate>) -> (Stage, crate::ids::InstancedAbilityId) {
+    fn switched(predicates: Vec<ConfigPredicate>) -> (Stage, InstancedAbilityId) {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
         let avatar = stage.avatar;
         let sites = vec![(MIXIN, switch(predicates)), (on_added(1), heal())];
         let id = stage.ability_with(avatar, sites, &[], 1);
         stage.apply(avatar, id, 0, 3);
         open_shen_world_combat::set_hp_ratio(&mut stage.harness.world, avatar, 0.5);
+
         (stage, id)
     }
 
@@ -380,11 +408,13 @@ mod tests {
                 local_id: MIXIN.encode(),
                 ..AbilityInvokeEntryHead::default()
             };
+
             let payload = AbilityData::Raw {
                 argument: AbilityInvokeArgument(123),
                 origin: 72,
                 bytes,
             };
+
             stage.invoke_head(avatar, head, payload);
         };
 
@@ -454,11 +484,13 @@ mod tests {
             local_id: MIXIN.encode(),
             ..AbilityInvokeEntryHead::default()
         };
+
         let payload = AbilityData::Raw {
             argument: AbilityInvokeArgument(123),
             origin: 72,
             bytes,
         };
+
         stage.invoke_head(avatar, head, payload);
 
         assert_eq!(debt(&stage), 100.0);
@@ -472,6 +504,7 @@ mod tests {
             max_hp_debt_ratio: Some(DynamicFloat::Const(0.5)),
             hp_debt_tags: vec!["Mark".to_owned()],
         };
+
         let limit = mixin(
             MixinKind::LimitHpDebtsByTag,
             MixinParams::LimitHpDebts(named),

@@ -13,10 +13,13 @@ pub struct CellRect {
     pub max: Cell,
 }
 
-/// floor((pos - origin) / width) on x and z; y is ignored, as the official `posToCoordinate`.
+/// floor((pos - origin) / width) on x and z.
+///
+/// Y is ignored.
 pub fn cell_of(pos: Vec3, origin: Vec2, width: u32) -> Cell {
     let width = width.max(1) as f32;
     let axis = |at: f32, from: f32| ((at - from) / width).floor() as i32;
+
     Cell { x: axis(pos.x, origin.x), z: axis(pos.z, origin.y) }
 }
 

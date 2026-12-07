@@ -134,6 +134,7 @@ impl<'w> DirtyCx<'w> {
             return ticks.is_changed(self.last, self.now);
         }
         let world = self.save.world;
+
         world.component_id::<C>().is_some_and(|id| {
             world
                 .archetypes()
@@ -153,6 +154,7 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
     if cx.membership_changed {
         return true;
     }
+
     let Some(component) = cx.save.world.component_id::<C>() else {
         return false;
     };
@@ -167,13 +169,16 @@ pub fn changed_on_objects<C: Component>(cx: &DirtyCx) -> bool {
         })
 }
 
-/// `C` on `entities` (outside the tree) changed, or the list did; whole list, never skipped.
+/// `C` on `entities` (outside the tree) changed, or the list did.
+///
+/// Whole list, never skipped.
 pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> bool {
     let key = (cx.tag.get(), TypeId::of::<C>());
     cx.asked.borrow_mut().insert(key, entities.to_vec());
     let Some(was) = cx.outside.get(&key) else {
         return true;
     };
+
     if !was
         .iter()
         .map(|(entity, _)| *entity)
@@ -181,6 +186,7 @@ pub fn changed_on_entities<C: Component>(cx: &DirtyCx, entities: &[Entity]) -> b
     {
         return true;
     }
+
     was.iter().any(
         |(entity, archetype)| match cx.save.world.get_entity(*entity) {
             Ok(entity) => archetype.is_none_or(|archetype| cx.changed::<C>(entity, archetype)),
@@ -195,7 +201,7 @@ pub struct SaveCursor {
     pub(super) scopes: &'static [PersistScope],
     pub(super) last: Tick,
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
-    /// Links that gave `None` while a part not loaded may own the object; saves write them back.
+    /// Links that gave `None` while a part not loaded may own the object. Saves write them back.
     pub(super) unresolved: BTreeMap<&'static str, Vec<(LinkSlot, Guid)>>,
     /// Linked objects the restore despawned unclaimed after its restart, with their guids.
     pub(super) gone: HashMap<Entity, Guid>,
@@ -223,6 +229,7 @@ pub fn needs_save(world: &World, registry: &PersistRegistry, root: Entity) -> Sa
     let Some(cursor) = world.get::<SaveCursor>(root) else {
         return SaveNeed::Dirty;
     };
+
     let objects = collect_objects(world, root);
     let dirty = DirtyCx::new(world, root, &objects, cursor, world.read_change_tick());
     let stale = registry
@@ -253,6 +260,7 @@ pub fn snapshot(
         encoded: 0,
         reused: 0,
     };
+
     let mut cache = BTreeMap::new();
     for entry in registry.in_scopes(cursor.scopes) {
         // Run even without a cache, so `changed_on_entities` records its lists.
@@ -274,12 +282,14 @@ pub fn snapshot(
                 StoredBlob { schema: entry.schema, data: data.into() }
             }
         };
+
         outcome
             .envelope
             .components
             .insert(entry.tag.to_owned(), blob.clone());
         cache.insert(entry.tag, blob);
     }
+
     if let Some(preserved) = world_ref.get::<PreservedComponents>(root) {
         outcome.envelope.components.extend(preserved.0.clone());
     }
@@ -287,6 +297,7 @@ pub fn snapshot(
     let members = archetypes_of(world_ref, &objects);
     let root_archetype = world_ref.entity(root).archetype().id();
     let outside = record_outside(world_ref, &cursor.outside, dirty.asked.into_inner());
+
     let mut cursor = world
         .get_mut::<SaveCursor>(root)
         .expect("checked at the top of snapshot");
@@ -295,8 +306,10 @@ pub fn snapshot(
     cursor.members = members;
     cursor.outside = outside;
     cursor.last = now;
+
     // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
     world.increment_change_tick();
+
     Ok(outcome)
 }
 
@@ -307,7 +320,9 @@ pub fn mark_dirty(world: &mut World, root: Entity) {
     }
 }
 
-/// Bevy clamps only its own ticks to `Tick::MAX` old; an unclamped `last` wraps and hides changes.
+/// Bevy clamps only its own ticks to `Tick::MAX` old.
+///
+/// An unclamped `last` wraps and hides changes.
 pub(crate) fn clamp_save_cursors(
     mut cursors: Query<&mut SaveCursor, Allow<Disabled>>,
     ticks: SystemChangeTick,
@@ -320,7 +335,9 @@ pub(crate) fn clamp_save_cursors(
     }
 }
 
-/// Lists asked this snapshot are re-read; one not asked keeps its record, pending removals too.
+/// Lists asked this snapshot are re-read.
+///
+/// One not asked keeps its record, pending removals too.
 fn record_outside(
     world: &World,
     old: &OutsideLists,
@@ -337,6 +354,7 @@ fn record_outside(
             .collect();
         recorded.insert(key, archetypes);
     }
+
     recorded
 }
 
@@ -347,7 +365,9 @@ pub(super) fn archetypes_of(world: &World, objects: &[(Guid, Entity)]) -> Vec<(G
         .collect()
 }
 
-/// `ObjectGuid` descendants over `Children`, by guid; a child without one hides its subtree.
+/// `ObjectGuid` descendants over `Children`, by guid.
+///
+/// A child without one hides its subtree.
 pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)> {
     let mut objects = Vec::new();
     let mut parents = vec![root];
@@ -355,6 +375,7 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
         let Some(children) = world.get::<Children>(parent) else {
             continue;
         };
+
         for &child in children {
             if let Some(object) = world.get::<ObjectGuid>(child) {
                 objects.push((object.0, child));
@@ -362,7 +383,9 @@ pub(super) fn collect_objects(world: &World, root: Entity) -> Vec<(Guid, Entity)
             }
         }
     }
+
     objects.sort_unstable_by_key(|(guid, _)| *guid);
+
     objects
 }
 
@@ -388,6 +411,7 @@ mod tests {
             WorldRole::Owner,
         )
         .unwrap();
+
         (world, registry, player)
     }
 
@@ -497,6 +521,7 @@ mod tests {
         let members = [world.spawn(Item(1)).id(), world.spawn(Item(2)).id()];
         world.entity_mut(group).insert(Members(members.to_vec()));
         snapshot(&mut world, &registry, group).unwrap();
+
         (world, registry, group, members)
     }
 
@@ -586,6 +611,7 @@ mod tests {
                 tick.run(&mut world);
             }
         }
+
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Clean);
         world.get_mut::<Level>(player).unwrap().0 = 6;
         assert_eq!(needs_save(&world, &registry, player), SaveNeed::Dirty);

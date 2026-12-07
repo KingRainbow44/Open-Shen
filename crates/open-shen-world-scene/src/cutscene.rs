@@ -15,7 +15,7 @@ use crate::error::SceneError;
 use crate::events::CutSceneEnded;
 use crate::scene::{SceneRoot, players_in_scene};
 
-/// Official `SceneMiscComp`'s waiting cutscene, on the scene entity while it plays.
+/// The waiting cutscene, on the scene entity while it plays.
 #[derive(Component, Clone, Debug)]
 pub struct CutSceneWait {
     pub cutscene_id: u32,
@@ -40,7 +40,7 @@ pub enum CutSceneOutcome {
     TimedOut,
 }
 
-/// Official `SceneMiscComp::playCutScene`; refused while the scene waits on any cutscene.
+/// Refused while the scene waits on any cutscene.
 pub fn play_cut_scene(
     world: &mut World,
     scene: Entity,
@@ -49,6 +49,7 @@ pub fn play_cut_scene(
     if world.get::<SceneRoot>(scene).is_none() {
         return Err(SceneError::UnknownEntity(scene));
     }
+
     if let Some(wait) = world.get::<CutSceneWait>(scene) {
         return Err(SceneError::CutSceneWaiting(wait.cutscene_id));
     }
@@ -60,6 +61,7 @@ pub fn play_cut_scene(
         extra_param_list: cutscene.extra_param_list,
         ..CutSceneBeginNotify::default()
     };
+
     let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
 
@@ -75,6 +77,7 @@ pub fn play_cut_scene(
         callback: on_wait_over,
         payload: 0,
     };
+
     let timer = schedule(world, spec).expect("a scene root carries its clock");
     let wait = CutSceneWait {
         cutscene_id: cutscene.cutscene_id,
@@ -83,6 +86,7 @@ pub fn play_cut_scene(
         wait: cutscene.wait,
         timer,
     };
+
     world.entity_mut(scene).insert(wait);
 
     Ok(())
@@ -103,7 +107,7 @@ pub(crate) fn on_cut_scene_finish(
     finish(world, presence.scene, ctx.uid, notify.cutscene_id);
 }
 
-/// Official `onPlayerLeave`: a player leaving the scene counts as finished.
+/// A player leaving the scene counts as finished.
 pub(crate) fn player_left(world: &mut World, scene: Entity, uid: Uid) {
     let Some(cutscene_id) = world
         .get::<CutSceneWait>(scene)
@@ -114,14 +118,16 @@ pub(crate) fn player_left(world: &mut World, scene: Entity, uid: Uid) {
     finish(world, scene, uid, cutscene_id);
 }
 
-/// Official `onPlayerEnter`, same-scene jumps included: the last one waited on replays it.
+/// Same-scene jumps included: the last cutscene waited on replays it.
 pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
     let Some(wait) = world.get::<CutSceneWait>(scene) else {
         return;
     };
+
     if !wait.waiting.contains(&uid) {
         return;
     }
+
     if wait.waiting.len() > 1 {
         let cutscene_id = wait.cutscene_id;
         finish(world, scene, uid, cutscene_id);
@@ -140,6 +146,7 @@ pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
         wait: wait.wait,
         extra_param_list: Vec::new(),
     };
+
     if let Err(error) = play_cut_scene(world, scene, replay) {
         debug!(
             "{uid} entered, but cutscene {} did not replay: {error}",
@@ -148,12 +155,15 @@ pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
     }
 }
 
-/// Official -1 for another cutscene or a player not waited on; nothing is sent either way.
+/// -1 for another cutscene or a player not waited on.
+///
+/// Nothing is sent either way.
 fn finish(world: &mut World, scene: Entity, uid: Uid, cutscene_id: u32) {
     let Some(mut wait) = world.get_mut::<CutSceneWait>(scene) else {
         debug!("{uid} finished cutscene {cutscene_id}, but {scene} waits on none");
         return;
     };
+
     if wait.cutscene_id != cutscene_id || !wait.waiting.remove(&uid) {
         debug!("{uid} finished cutscene {cutscene_id}, which {scene} does not wait on for it");
         return;
@@ -168,22 +178,25 @@ fn on_wait_over(world: &mut World, fired: Fired) {
     end(world, fired.owner, CutSceneOutcome::TimedOut);
 }
 
-/// Official `playCutSceneEnd`: retcode 0 when every player finished, -1 on the timer.
+/// Retcode 0 when every player finished, -1 on the timer.
 fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
     let Some(wait) = world.entity_mut(scene).take::<CutSceneWait>() else {
         return;
     };
+
     cancel(world, wait.timer);
 
     let retcode = match outcome {
         CutSceneOutcome::Finished => Retcode::SUCC,
         CutSceneOutcome::TimedOut => Retcode::FAIL,
     };
+
     let notify = CutSceneEndNotify {
         cutscene_id: wait.cutscene_id,
         retcode: retcode.0,
         ..CutSceneEndNotify::default()
     };
+
     let to = Recipient::Scene { scene, except: None };
     send(world, to, notify);
     let ended = CutSceneEnded {
@@ -192,14 +205,18 @@ fn end(world: &mut World, scene: Entity, outcome: CutSceneOutcome) {
         cutscene_id: wait.cutscene_id,
         outcome,
     };
+
     emit(world, ended);
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::VisionType;
     use open_shen_types::SceneId;
 
     use super::*;
+    use crate::entity::VisionContext;
+    use crate::kind::SceneKind;
     use crate::tags::{SceneTagOp, TagOp, set_scene_tag};
     use crate::testing::{self, Harness};
 
@@ -227,6 +244,7 @@ mod tests {
         let guest = harness.add_player(GUEST);
         harness.join(guest, scene);
         harness.clear_sent();
+
         (harness, scene)
     }
 
@@ -250,11 +268,13 @@ mod tests {
             CutSceneOutcome::Finished => 0,
             CutSceneOutcome::TimedOut => -1,
         };
+
         let end = CutSceneEndNotify {
             cutscene_id: CUTSCENE,
             retcode,
             ..CutSceneEndNotify::default()
         };
+
         let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneEndNotify>(), [(to, end)]);
         assert!(harness.world.get::<CutSceneWait>(scene).is_none());
@@ -265,6 +285,7 @@ mod tests {
             cutscene_id: CUTSCENE,
             outcome,
         };
+
         assert_eq!(harness.events::<CutSceneEnded>(), [event]);
     }
 
@@ -280,6 +301,7 @@ mod tests {
             extra_param_list: cutscene(0).extra_param_list,
             ..CutSceneBeginNotify::default()
         };
+
         let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneBeginNotify>(), [(to, begin)]);
         assert!(harness.world.get::<CutSceneWait>(scene).is_none());
@@ -339,7 +361,7 @@ mod tests {
     fn a_finish_for_another_cutscene_or_player_is_ignored() {
         let (mut harness, scene) = two_in_scene();
         let outsider = harness.add_player(Uid(30));
-        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
         harness.join(outsider, dungeon);
         play_cut_scene(&mut harness.world, scene, cutscene(60)).unwrap();
 
@@ -395,6 +417,7 @@ mod tests {
             is_wait_others: true,
             ..CutSceneBeginNotify::default()
         };
+
         let to = Recipient::Scene { scene, except: None };
         assert_eq!(harness.sent::<CutSceneBeginNotify>(), [(to, begin)]);
         let wait = harness.world.get::<CutSceneWait>(scene).unwrap();
@@ -412,10 +435,8 @@ mod tests {
         finish(&mut harness, testing::OWNER, CUTSCENE);
 
         let guest = harness.player(GUEST);
-        let vision = crate::entity::VisionContext {
-            kind: open_shen_proto::game::VisionType::REMOVE,
-            param: 0,
-        };
+        let vision = VisionContext { kind: VisionType::REMOVE, param: 0 };
+
         crate::enter::membership::leave_scene(&mut harness.world, guest, vision);
 
         ended(&mut harness, scene, CutSceneOutcome::Finished);

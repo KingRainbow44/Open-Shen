@@ -90,6 +90,7 @@ fn listen_port(config: &str, section: &[&str]) -> u16 {
             .unwrap_or_else(|| panic!("no `{key}` in {section:?}"));
     }
     let listen = value["listen"].as_str().unwrap();
+
     listen.parse::<SocketAddr>().unwrap().port()
 }
 
@@ -113,7 +114,9 @@ fn setting<'a>(service: &'a str, key: &str) -> Option<&'a str> {
     Some(value.trim_matches('"'))
 }
 
-/// The admin service's TLS folder; admin refuses a `0.0.0.0` listen without one.
+/// The admin service's TLS folder.
+///
+/// Admin refuses a `0.0.0.0` listen without one.
 fn admin_tls_dir<'a>(name: &str, admin: &'a str) -> &'a str {
     setting(admin, "OPEN_SHEN__ADMIN__TLS__DIR").unwrap_or_else(|| panic!("{name}: no TLS dir"))
 }
@@ -135,6 +138,7 @@ fn named_services(compose: &str) -> Vec<(&str, String)> {
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             continue;
         }
+
         if indent == 0 {
             in_services = line == "services:";
         } else if in_services && *service_indent.get_or_insert(indent) == indent {
@@ -145,6 +149,7 @@ fn named_services(compose: &str) -> Vec<(&str, String)> {
             block.push('\n');
         }
     }
+
     blocks
 }
 
@@ -159,9 +164,11 @@ fn shutdown_bounds(config: &str) -> [Duration; 2] {
         Some(Value::Table(game)) => game,
         _ => Table::new(),
     };
+
     let tunnel = Table::from_iter([("listen".to_owned(), Value::from("mem"))]);
     game.entry("tunnel").or_insert(Value::Table(tunnel));
     let game: GameSections = Value::Table(game).try_into().unwrap();
+
     [
         Duration::from_millis(server.shutdown_timeout_ms),
         Duration::from_millis(game.login_save.save_drain_timeout_ms),
@@ -184,6 +191,7 @@ fn dispatch_paths() -> Vec<String> {
         .collect();
     let calls = DISPATCH_ROUTER.matches(".route(").count();
     assert_eq!(routes.len(), calls, "a `.route(` call is not on one line");
+
     routes
         .into_iter()
         .filter(|path| *path != "/healthz")
@@ -221,6 +229,7 @@ fn broker_max_payload() -> usize {
     let BackendConfig::Hub { hub } = config.backend else {
         unreachable!("the config names the hub");
     };
+
     hub.max_payload_bytes
 }
 
@@ -336,6 +345,7 @@ fn each_keys_override_mounts_the_keys_in_every_key_reader_of_its_stack() {
                 .iter()
                 .any(|binary| block.lines().any(|line| line.trim() == command(binary)))
         };
+
         let readers: Vec<&str> = named_services(compose)
             .into_iter()
             .filter(|(_, block)| runs_a_reader(block))
@@ -371,6 +381,7 @@ fn the_caddyfile_routes_every_dispatch_path() {
             "{path} is not sent to dispatch"
         );
     }
+
     let dispatch = listen_port(COMPOSE_CONFIG, &["dispatch", "http"]);
     let sdk = listen_port(COMPOSE_CONFIG, &["sdk", "http"]);
     let upstreams: Vec<&str> = CADDYFILE.lines().map(str::trim).collect();
@@ -463,6 +474,7 @@ fn the_dockerignore_keeps_the_committed_keys_and_excludes_databases() {
     for excluded in ["**/*.db", "/keys"] {
         assert!(patterns.contains(&excluded), "{excluded} is not ignored");
     }
+
     let keys: Vec<&&str> = patterns.iter().filter(|p| p.contains("keys")).collect();
     assert_eq!(
         keys,
@@ -483,6 +495,7 @@ fn the_image_workflow_builds_resources_dockerfile_on_version_tags() {
     ] {
         assert!(lines.contains(&expected), "{expected}");
     }
+
     assert!(!IMAGE_WORKFLOW.contains("pull_request") && !IMAGE_WORKFLOW.contains("branches"));
     assert_actions_pinned(&lines);
 }
@@ -497,6 +510,7 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
     ] {
         assert!(lines.contains(&expected), "{expected}");
     }
+
     assert!(!RELEASE_WORKFLOW.contains("pull_request") && !RELEASE_WORKFLOW.contains("branches"));
 
     for archive in RELEASE_ARCHIVES {
@@ -507,5 +521,6 @@ fn the_release_workflow_attaches_the_quick_start_archives_on_version_tags() {
             "quick start names {archive}"
         );
     }
+
     assert_actions_pinned(&lines);
 }

@@ -9,7 +9,9 @@ use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError};
 
-/// A player called their train; world-gadget brings it where `state` says, if it says.
+/// A player called their train.
+///
+/// World-gadget brings it where `state` says, if it says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerTrainCalled {
     pub uid: Uid,
@@ -18,7 +20,7 @@ pub struct PlayerTrainCalled {
 
 impl Event for PlayerTrainCalled {}
 
-/// Post-3.4, so no official handler; 7.2 runs it on the caller's avatar, `CurLocalAvatar`.
+/// Post-3.4: 7.2 runs it on the caller's avatar, `CurLocalAvatar`.
 pub(super) fn call_player_snezhnaya_train(
     world: &mut World,
     ctx: &ExecCtx,
@@ -37,6 +39,7 @@ pub(super) fn call_player_snezhnaya_train(
         AbilityData::AbilityActionCallPlayerSnezhnayaTrain(call) => call.train_state.clone(),
         _ => None,
     };
+
     emit(world, PlayerTrainCalled { uid, state });
 
     Ok(())
@@ -64,6 +67,7 @@ mod tests {
         let site = action(ActionKind::CallPlayerSnezhnayaTrain, ActionParams::None);
         let id = stage.ability(entity, vec![(on_added(1), site)], &[]);
         stage.invoke(entity, id, on_added(1), target, payload);
+
         stage.harness.events::<PlayerTrainCalled>()
     }
 
@@ -91,10 +95,12 @@ mod tests {
             point_index: 3,
             ..SnezhnayaTrainState::default()
         };
+
         let body = AbilityActionCallPlayerSnezhnayaTrain {
             train_state: Some(state.clone()),
             ..AbilityActionCallPlayerSnezhnayaTrain::default()
         };
+
         let payload = AbilityData::AbilityActionCallPlayerSnezhnayaTrain(body);
 
         let called = called_with(&mut stage, avatar, None, payload);

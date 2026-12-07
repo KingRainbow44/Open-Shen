@@ -22,7 +22,7 @@ use crate::error::AbilityError;
 use crate::exec::{self, ExecError};
 use crate::meta;
 
-/// Official `onAbilityInvocationsNotify` refuses a notify of more entries, whole.
+/// A notify of more entries is refused whole.
 pub(crate) const MAX_INVOKES: usize = 49;
 
 pub(crate) fn on_ability_invocations(
@@ -58,6 +58,7 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
         );
         return;
     };
+
     if invokes.len() > MAX_INVOKES {
         static TOO_MANY: AtomicU32 = AtomicU32::new(0);
         let count = TOO_MANY.fetch_add(1, Ordering::Relaxed) + 1;
@@ -68,6 +69,7 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
                 invokes.len()
             );
         }
+
         return;
     }
 
@@ -84,6 +86,7 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
             );
             continue;
         };
+
         if entry.is_ignore_auth || can_handle(world, &sender, entity) {
             dispatch(world, &sender, entity, entry);
         }
@@ -93,6 +96,7 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
 pub(crate) fn invoke_ctx(world: &World, ctx: &HandlerCtx) -> Option<InvokeCtx> {
     let presence = world.get::<ScenePresence>(ctx.player)?;
     let Peer(peer) = *world.get::<Peer>(ctx.player)?;
+
     Some(InvokeCtx {
         uid: ctx.uid,
         player: ctx.player,
@@ -143,7 +147,7 @@ fn forward(
     }
 }
 
-/// Official `getCreatureNotifyPlayerUid`: avatars and unknown ids use the sender's current avatar.
+/// Avatars and unknown ids use the sender's current avatar.
 pub(crate) fn notify_players(
     world: &World,
     sender: &InvokeCtx,
@@ -164,10 +168,11 @@ pub(crate) fn notify_players(
         }
         Some(_) => target,
     };
+
     about.map_or_else(Vec::new, |entity| viewers_of(world, entity))
 }
 
-/// Official `canHandleAbilityInvoke`: weather, scene and team entities for anyone, else authority.
+/// Weather, scene and team entities for anyone, else authority.
 pub(crate) fn can_handle(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
     if matches!(
         category_of(world, entity),
@@ -178,7 +183,7 @@ pub(crate) fn can_handle(world: &World, sender: &InvokeCtx, entity: Entity) -> b
     controls(world, sender, entity)
 }
 
-/// The scene root is official's `SceneEntity`, never in sight, so nobody views it.
+/// The scene root is never in sight, so nobody views it.
 fn category_of(world: &World, entity: Entity) -> Option<EntityCategory> {
     if world.get::<SceneRoot>(entity).is_some() {
         return Some(EntityCategory::Scene);
@@ -186,7 +191,7 @@ fn category_of(world: &World, entity: Entity) -> Option<EntityCategory> {
     world.get::<EntityKind>(entity).map(|kind| kind.0)
 }
 
-/// Official `dispatchSingleAbilityInvoke`; a failure answers `AbilityInvocationFailNotify`.
+/// A failure answers `AbilityInvocationFailNotify`.
 pub(crate) fn dispatch(
     world: &mut World,
     sender: &InvokeCtx,
@@ -201,12 +206,13 @@ pub(crate) fn dispatch(
         );
     }
 
-    // Official `serverCommonInvokeHandler` takes every entry with a non-zero `local_id`.
+    // Every entry with a non-zero `local_id` is a common invoke.
     let result = if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
         exec::run_site(world, sender, entity, entry)
     } else {
         meta::handle(world, sender, entity, entry)
     };
+
     let error = match result {
         Ok(()) => return,
         Err(unseen @ ExecError::Ability(AbilityError::Unseen(..))) => {
@@ -231,6 +237,7 @@ pub(crate) fn dispatch(
         entity_id: entry.entity_id,
         ..AbilityInvocationFailNotify::default()
     };
+
     send(world, Recipient::Player(sender.uid), notify);
 }
 
@@ -320,6 +327,7 @@ mod tests {
                 .map(|_| global(id, "Charge", ForwardType::TO_ALL))
                 .collect()
         };
+
         harness.ability_invoke(OWNER, notify(entries(50)));
         assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
         assert!(!has_global(&harness, avatar, "Charge"));
@@ -581,7 +589,7 @@ mod tests {
         out.push(value as u8);
     }
 
-    /// 7.2 bytes: one `ABILITY_META_ADD_NEW_ABILITY` of `Test_Sword` as id 42, to all but the sender.
+    /// 7.2 bytes: `ABILITY_META_ADD_NEW_ABILITY` of `Test_Sword` as id 42, to all but the sender.
     fn v72_add_new_ability(entity_id: u32) -> Vec<u8> {
         let mut applied = vec![0x0A, 0x0C, 0x0A, 0x0A];
         applied.extend(b"Test_Sword");
@@ -593,6 +601,7 @@ mod tests {
         let mut body = vec![0x72];
         varint(entry.len() as u32, &mut body);
         body.extend(entry);
+
         body
     }
 
@@ -696,6 +705,7 @@ mod tests {
     fn tunnel(packet: Packet) -> Packet {
         let mut base = Vec::new();
         packet.encode_base(&mut base);
+
         Packet::decode_base(packet.kind(), &base).unwrap()
     }
 
@@ -719,6 +729,7 @@ mod tests {
             if forward != ForwardType::ONLY_SERVER {
                 expected.push(received.clone());
             }
+
             harness.ability_invoke(OWNER, received);
         }
 
@@ -730,6 +741,7 @@ mod tests {
             Version::V72.encode(&tunnel(sent.into()), &mut out).unwrap();
             echoed.push(decode(&out));
         }
+
         assert_eq!(echoed, expected);
     }
 
@@ -744,6 +756,7 @@ mod tests {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
         });
+
         let durability =
             AbilityData::AbilityMetaModifierDurabilityChange(AbilityMetaModifierDurabilityChange {
                 remain_durability: 1.0,
@@ -782,6 +795,7 @@ mod tests {
             modifier_local_id: 1,
             ..AbilityMetaModifierChange::default()
         });
+
         let invincible = |harness: &Harness| {
             harness
                 .world
@@ -802,6 +816,7 @@ mod tests {
             instanced_ability_id: 40,
             ..AbilityInvokeEntryHead::default()
         });
+
         harness.ability_invoke(OWNER, notify(vec![remove]));
 
         let modifiers = harness.world.get::<Modifiers>(avatar).unwrap();

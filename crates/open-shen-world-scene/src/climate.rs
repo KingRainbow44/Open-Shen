@@ -17,27 +17,31 @@ use crate::location::PlayerLocation;
 use crate::time::ClientTimeLocked;
 use crate::weather::{next_check, players_in, scene_weather_areas, store_weather_areas};
 
-/// Official `climate_meter_timer_`, a `PlayerTimer`, so it waits while the player is paused.
+/// A `PlayerTimer`, so it waits while the player is paused.
 const CLIMATE_TICK: Duration = Duration::from_secs(1);
 
-/// What official's damping counts down by, one tick's worth.
+/// What the damping counts down by, one tick's worth.
 const TICK_MS: u64 = 1000;
 
-/// Official `PlayerBasicComp`'s climate fields; a player without one reads as fresh.
+/// The player's climate fields.
+///
+/// A player without one reads as fresh.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ClimateMeter {
-    /// Official `cur_json_climate_type_`, the type the meter fills for.
+    /// The type the meter fills for.
     pub climate_type: u32,
     pub meter: f32,
     pub area_id: u32,
-    /// Official `cur_area_climate_type_`, the type of the area stood in.
+    /// The type of the area stood in.
     pub area_type: u32,
     damping: Damping,
-    /// Official `check_climate_position_`, none until the first look.
+    /// None until the first look.
     check: Option<Vec3>,
 }
 
-/// Official `rest_climate_damping_time_ms_`, whose -1 is `Unarmed`.
+/// The rest damping time.
+///
+/// The client's -1 is `Unarmed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Damping {
     Unarmed,
@@ -50,14 +54,14 @@ impl Default for Damping {
     }
 }
 
-/// Official `calcCurrentClimateServerBuffs`: the team buffs to hold and the listed ones to drop.
+/// The team buffs to hold and the listed ones to drop.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClimateBuffs {
     pub add: BTreeSet<u32>,
     pub del: BTreeSet<u32>,
 }
 
-/// Official `calcTotalClimateMeterResistRatio`'s filters for one meter move.
+/// The filters for one meter move's resist ratio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResistQuery {
     pub climate_type: u32,
@@ -67,21 +71,25 @@ pub struct ResistQuery {
 
 pub type ClimateResistFn = fn(&World, Entity, ResistQuery) -> f32;
 
-/// The player's resist ratio, which world-ability sums from its mixins; unset reads as 1.
+/// The player's resist ratio, which world-ability sums from its mixins.
+///
+/// Unset reads as 1.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct ClimateResistHook(pub Option<ClimateResistFn>);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClimateCause {
     Tick,
-    /// Official `onClimateAreaChange` after a script or quest changed an area of the scene.
+    /// After a script or quest changed an area of the scene.
     AreaChanged {
         meter_inherit_ratio: f32,
     },
 }
 
 impl ClimateMeter {
-    /// From the saved props; the area is looked up again on the first tick.
+    /// From the saved props.
+    ///
+    /// The area is looked up again on the first tick.
     pub fn restored(climate_type: u32, meter_prop: i64, area_id: u32, area_type: u32) -> Self {
         Self {
             climate_type,
@@ -92,12 +100,14 @@ impl ClimateMeter {
         }
     }
 
-    /// Official `buildHundredIntProp`: `(int)(100 * meter)`.
+    /// `(int)(100 * meter)`.
     pub fn meter_prop(&self) -> i64 {
         i64::from((100.0 * self.meter) as i32)
     }
 
-    /// Official `updateClimateMeterByCurAreaClimate`, `ratio` its resist sum; true on a change.
+    /// Moves the meter by the current area's climate under resist `ratio`.
+    ///
+    /// True on a change.
     pub(crate) fn update_by_area(
         &mut self,
         rates: &ClimateConfig,
@@ -113,19 +123,24 @@ impl ClimateMeter {
             if ratio(self.area_type, ClimateTrendType::Rise) == 0.0 {
                 return false;
             }
+
             self.meter *= inherit;
             self.climate_type = self.area_type;
             return true;
         }
+
         let Some(&speed) = rates.speeds.get(&self.climate_type) else {
             return false;
         };
 
         let rise = ratio(self.climate_type, ClimateTrendType::Rise);
+
         self.add(rise * speed, rates)
     }
 
-    /// An empty meter drops its type; a filled one waits out the damping, then fades.
+    /// An empty meter drops its type.
+    ///
+    /// A filled one waits out the damping, then fades.
     fn settle_outside(
         &mut self,
         rates: &ClimateConfig,
@@ -161,7 +176,7 @@ impl ClimateMeter {
         self.meter != old
     }
 
-    /// Official `changeCurClimateMeter` under resist `ratio`: another type starts empty.
+    /// Changes the meter under resist `ratio`: another type starts empty.
     pub(crate) fn change(
         &mut self,
         climate_type: u32,
@@ -178,6 +193,7 @@ impl ClimateMeter {
             self.climate_type = climate_type;
             self.meter = 0.0;
         }
+
         self.meter = (self.meter + ratio * delta).min(rates.length).max(0.0);
         if self.meter <= 0.0 {
             self.climate_type = JsonClimateType::Normal.code();
@@ -186,7 +202,9 @@ impl ClimateMeter {
         (self.climate_type, self.meter) != old
     }
 
-    /// Official `checkTransferPlayerOnTransClimateFull`'s `resetCurClimateMeter`; true when full.
+    /// Resets the meter once it is full.
+    ///
+    /// True when it was.
     fn take_trans_full(&mut self, rates: &ClimateConfig) -> bool {
         let trans = JsonClimateType::is_trans(self.climate_type)
             && JsonClimateType::is_trans(self.area_type);
@@ -197,6 +215,7 @@ impl ClimateMeter {
 
         self.meter = 0.0;
         self.climate_type = JsonClimateType::Normal.code();
+
         true
     }
 
@@ -210,16 +229,18 @@ impl ClimateMeter {
                 add.extend(debuffs.get(1));
             }
         }
+
         if let Some(area_buffs) = rates.area_buffs.get(&self.area_type) {
             add.extend(area_buffs);
         }
 
         del.retain(|buff| !add.contains(buff));
+
         ClimateBuffs { add, del }
     }
 }
 
-/// A trans point of a full meter's area, with what official's pick reads of it.
+/// A trans point of a full meter's area, with what the pick reads of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TransCandidate {
     pub point: PointId,
@@ -227,7 +248,9 @@ pub struct TransCandidate {
     pub unlocked: bool,
 }
 
-/// Official: the unlocked point nearest on the plane, else the first listed; ties keep the first.
+/// The unlocked point nearest on the plane, else the first listed.
+///
+/// Ties keep the first.
 pub fn trans_target(candidates: &[TransCandidate], pos: Vec3) -> Option<PointId> {
     let plane = |point: Vec3| (point.x - pos.x).hypot(point.z - pos.z);
     let mut nearest: Option<(PointId, f32)> = None;
@@ -239,10 +262,11 @@ pub fn trans_target(candidates: &[TransCandidate], pos: Vec3) -> Option<PointId>
     }
 
     let first = candidates.first().map(|candidate| candidate.point);
+
     nearest.map(|(point, _)| point).or(first)
 }
 
-/// Official `getTransClimateEnterSceneReason` for the area's type.
+/// The transfer reason for the area's type.
 pub fn trans_climate_reason(area_type: u32) -> TransferReason {
     if area_type == JsonClimateType::TsurumiRegionalMist.code() {
         TransferReason::TsurumiRegionalMistClimate
@@ -258,24 +282,27 @@ pub fn rates(world: &World) -> &ClimateConfig {
     &world.resource::<GameData>().0.scene().climate
 }
 
-/// Official `getClimateTypeByClimateAreaId`: 0 for area 0, a closed area or one with no config.
+/// 0 for area 0, a closed area or one with no config.
 pub fn climate_area_type(world: &World, scene: SceneId, area: u32) -> u32 {
     let areas = scene_weather_areas(world, scene);
     if area == 0 || areas.closed_climates.contains(&area) {
         return 0;
     }
+
     if let Some(&changed) = areas.climate_types.get(&area) {
         return changed;
     }
+
     config_type(world, scene, area).unwrap_or(0)
 }
 
-/// Official `getClimateAreaIdByPos`: an open area of `prev_type` first, then one of another type.
+/// An open area of `prev_type` first, then one of another type.
 pub fn climate_area_at(world: &World, scene: SceneId, pos: Vec3, prev_type: u32) -> u32 {
     let tables = world.resource::<GameData>().0.scene();
     let Some(file) = tables.climate_areas.get(&scene) else {
         return 0;
     };
+
     let closed = scene_weather_areas(world, scene).closed_climates;
 
     let holding: Vec<(u32, u32)> = file
@@ -290,7 +317,7 @@ pub fn climate_area_at(world: &World, scene: SceneId, pos: Vec3, prev_type: u32)
     same.or(other).map_or(0, |&(area, _)| area)
 }
 
-/// Official `modifyClimateAreaType`: type 0 closes the area, then the scene's meters recheck.
+/// Type 0 closes the area, then the scene's meters recheck.
 pub fn modify_climate_area(
     world: &mut World,
     scene: SceneId,
@@ -310,6 +337,7 @@ pub fn modify_climate_area(
         areas.climate_types.insert(area, climate_type);
         areas.closed_climates.remove(&area);
     }
+
     store_weather_areas(world, scene, areas);
 
     if world.resource::<WorldSceneConfig>().climate_meter {
@@ -318,14 +346,16 @@ pub fn modify_climate_area(
             update_climate(world, player, cause);
         }
     }
+
     Ok(())
 }
 
-/// Official `changeCurClimateMeter` from an ability, with `climate_meter` on.
+/// Changes the meter from an ability, with `climate_meter` on.
 pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32, delta: f32) {
     if !world.resource::<WorldSceneConfig>().climate_meter {
         return;
     }
+
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return;
     };
@@ -335,11 +365,13 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
     } else {
         ClimateTrendType::Rise
     };
+
     let query = ResistQuery {
         climate_type,
         source: ClimateSourceType::Other,
         trend,
     };
+
     let ratio = resist_ratio(world, player, query);
     let mut meter = world
         .get::<ClimateMeter>(player)
@@ -354,13 +386,14 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
     if let Some(meter_full) = meter_full {
         emit(world, meter_full);
     }
 }
 
-/// Official `resetCurClimateMeter`: drained to Normal, as an ability fade the resists may hold.
+/// Drains the meter to Normal, as an ability fade the resists may hold.
 pub fn reset_climate_meter(world: &mut World, player: Entity) {
     let held = world
         .get::<ClimateMeter>(player)
@@ -368,7 +401,7 @@ pub fn reset_climate_meter(world: &mut World, player: Entity) {
     change_climate_meter(world, player, JsonClimateType::Normal.code(), -held);
 }
 
-/// Official `findClimateAreaConfig`.
+/// The configured type of a climate area.
 fn config_type(world: &World, scene: SceneId, area: u32) -> Option<u32> {
     let tables = world.resource::<GameData>().0.scene();
     tables.climate_areas.get(&scene)?.areas.get(&area).copied()
@@ -381,7 +414,7 @@ fn resist_ratio(world: &World, player: Entity, query: ResistQuery) -> f32 {
     hook.map_or(1.0, |ratio| ratio(world, player, query))
 }
 
-/// Official `PlayerBasicComp::start`'s meter timer, with `climate_meter` on.
+/// Starts the meter timer, with `climate_meter` on.
 pub(crate) fn start_climate_timer(world: &mut World, player: Entity) {
     if !world.resource::<WorldSceneConfig>().climate_meter {
         return;
@@ -395,6 +428,7 @@ pub(crate) fn start_climate_timer(world: &mut World, player: Entity) {
         callback: tick_climate,
         payload: 0,
     };
+
     if let Err(error) = schedule(world, spec) {
         warn!("climate meter timer for {player} not scheduled: {error}");
     }
@@ -404,14 +438,18 @@ fn tick_climate(world: &mut World, fired: Fired) {
     update_climate(world, fired.owner, ClimateCause::Tick);
 }
 
-/// Official `updateClimateMeter`; any change emits `ClimateChanged` for the game's props and buffs.
+/// Ticks the meter.
+///
+/// Any change emits `ClimateChanged` for the game's props and buffs.
 pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCause) {
     if world.get::<Entering>(player).is_some() {
         return;
     }
+
     let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return;
     };
+
     let Some(pos) = world.get::<PlayerLocation>(player).map(|at| at.pos) else {
         return;
     };
@@ -426,6 +464,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         ClimateCause::Tick => None,
         ClimateCause::AreaChanged { meter_inherit_ratio } => Some(meter_inherit_ratio),
     };
+
     let moved = next_check(meter.check, pos);
     let mut changed = false;
     let mut new_area = false;
@@ -462,25 +501,29 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if new_area {
         emit(world, ClimateAreaChanged { uid, area_type });
     }
+
     if entered {
         let climate_type = area_type;
         emit(world, ClimateAreaEntered { uid, climate_type });
     }
+
     emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
     if let Some(meter_full) = meter_full {
         emit(world, meter_full);
     }
 }
 
-/// Official `changeCurJsonClimateType`'s moves: to the new type, then a full meter's `Normal`.
+/// The moves to the new type, then a full meter's `Normal`.
 fn type_moves(old_type: u32, moved_type: u32, full: bool) -> Vec<u32> {
     let mut moves = Vec::new();
     if moved_type != old_type {
         moves.push(moved_type);
     }
+
     if full {
         moves.push(JsonClimateType::Normal.code());
     }
@@ -494,7 +537,9 @@ fn emit_type_changes(world: &mut World, uid: Uid, moves: Vec<u32>) {
     }
 }
 
-/// Stores the meter and emits a change; a full trans meter's event comes back to go last.
+/// Stores the meter and emits a change.
+///
+/// A full trans meter's event comes back to go last.
 fn store_meter(
     world: &mut World,
     player: Entity,
@@ -509,9 +554,11 @@ fn store_meter(
     if !changed {
         return None;
     }
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0)?;
 
     emit(world, ClimateChanged { uid });
+
     full.then_some(ClimateMeterFull { uid, scene_id: scene, area_id, reason })
 }
 
@@ -556,7 +603,9 @@ mod tests {
         1.0
     }
 
-    /// Half the rise and double the fade of `COLD`; every other type unresisted.
+    /// Half the rise and double the fade of `COLD`.
+    ///
+    /// Every other type unresisted.
     fn cold_resist(climate_type: u32, trend: ClimateTrendType) -> f32 {
         match (climate_type, trend) {
             (COLD, ClimateTrendType::Rise) => 0.5,
@@ -774,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn the_trans_climate_types_and_their_enter_reasons_follow_official() {
+    fn the_trans_climate_types_and_their_enter_reasons_follow_the_client() {
         let trans: Vec<u32> = JsonClimateType::ALL
             .iter()
             .map(|climate| climate.code())
@@ -809,6 +858,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(TRANS, TRANS, rates(&harness.world).length - 1.0)
         };
+
         harness.world.entity_mut(owner).insert(nearly_full);
 
         update_climate(&mut harness.world, owner, ClimateCause::Tick);
@@ -823,6 +873,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             reason: TransferReason::TransClimate,
         };
+
         assert_eq!(harness.events::<ClimateMeterFull>(), [full]);
         assert_eq!(harness.events::<ClimateChanged>().len(), 1);
     }
@@ -858,6 +909,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(TRANS, TRANS, rates(&harness.world).length)
         };
+
         harness.world.entity_mut(owner).insert(full);
 
         update_climate(&mut harness.world, owner, ClimateCause::Tick);
@@ -878,6 +930,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(COLD, COLD, rates(&harness.world).length)
         };
+
         harness.world.entity_mut(owner).insert(full);
 
         update_climate(&mut harness.world, owner, ClimateCause::Tick);
@@ -1108,6 +1161,7 @@ mod tests {
                 1.0
             }
         }
+
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         meter_on(&mut harness);
@@ -1132,6 +1186,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(TRANS, TRANS, 10.0)
         };
+
         harness.world.entity_mut(owner).insert(standing);
         let full = rates(&harness.world).length;
 
@@ -1153,6 +1208,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(0, TRANS, 0.0)
         };
+
         harness.world.entity_mut(owner).insert(standing);
         let full = rates(&harness.world).length;
 
@@ -1177,6 +1233,7 @@ mod tests {
             area_id: testing::CLIMATE_AREA,
             ..meter(0, TRANS, 0.0)
         };
+
         harness.world.entity_mut(owner).insert(standing);
         let full = rates(&harness.world).length;
         harness.settle();

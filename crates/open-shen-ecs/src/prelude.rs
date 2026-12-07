@@ -1,4 +1,6 @@
-//! Allowed `bevy_ecs` names plus our own; a hook imports `HookContext` and `DeferredWorld` itself.
+//! Allowed `bevy_ecs` names plus our own.
+//!
+//! A hook imports `HookContext` and `DeferredWorld` itself.
 
 pub use bevy_ecs::{
     change_detection::{DetectChanges, DetectChangesMut, Mut, Ref, Tick},

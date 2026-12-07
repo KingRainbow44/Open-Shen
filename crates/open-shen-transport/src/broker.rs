@@ -122,6 +122,7 @@ impl Backend {
             Self::InProcess(client) => client.subscribe(subject, delivery)?,
         };
         let _guard = UnsubscribeGuard { backend: self.clone(), sid };
+
         Ok(RawSubscription::Channel(ChannelSubscription {
             receiver,
             _guard,
@@ -162,6 +163,7 @@ impl Backend {
             return Ok(());
         }
         let subject = subject.clone();
+
         Err(BrokerError::PayloadTooLarge { subject, size: payload.len(), limit })
     }
 }
@@ -180,6 +182,7 @@ impl Broker {
             }
             BackendConfig::InProcess => return Err(BrokerError::InProcessNeedsBus),
         };
+
         Ok(Self {
             backend,
             identity: Arc::new(identity),
@@ -191,6 +194,7 @@ impl Broker {
     pub fn in_process(bus: &InProcessBus, identity: Identity, config: &BrokerConfig) -> Self {
         process_start();
         let client = InProcessClient::connect(bus, config.subscription_capacity);
+
         Self {
             backend: Backend::InProcess(client),
             identity: Arc::new(identity),
@@ -206,7 +210,9 @@ impl Broker {
         &self.identity.scope
     }
 
-    /// The bus behind an in-process broker; in-process tunnels ride on it.
+    /// The bus behind an in-process broker.
+    ///
+    /// In-process tunnels ride on it.
     pub(crate) fn in_process_bus(&self) -> Option<&InProcessBus> {
         match &self.backend {
             Backend::InProcess(client) => Some(client.bus()),
@@ -273,6 +279,7 @@ impl Broker {
         let sent = self.backend.publish(subject, payload).await;
         sent.map_err(|error| error.on(subject, self.request_timeout))?;
         metrics::sent(subject);
+
         Ok(())
     }
 
@@ -300,6 +307,7 @@ impl Broker {
             metrics::request_failed(subject, FailureReason::TooLarge);
             return Err(error);
         }
+
         metrics::sent(subject);
         let reply = match self.backend.request(subject, payload, timeout).await {
             Ok(reply) => reply,
@@ -310,6 +318,7 @@ impl Broker {
                 return Err(error.on(subject, timeout));
             }
         };
+
         let decoded = decode_reply(subject, &reply);
         if let Err(error) = &decoded {
             let reason = match error {
@@ -320,6 +329,7 @@ impl Broker {
         } else {
             metrics::request_succeeded(subject, started.elapsed());
         }
+
         decoded
     }
 
@@ -331,6 +341,7 @@ impl Broker {
         let subject = &route.subject;
         let subscribed = self.backend.subscribe(subject, &delivery).await;
         let raw = subscribed.map_err(|error| error.on(subject, self.request_timeout))?;
+
         Ok(Subscription::new(raw, subject.clone()))
     }
 
@@ -343,10 +354,13 @@ impl Broker {
         let subscribed = self.backend.subscribe(subject, &delivery).await;
         let raw = subscribed.map_err(|error| error.on(subject, self.request_timeout))?;
         let (backend, identity) = (self.backend.clone(), self.identity.clone());
+
         Ok(Service::new(raw, backend, identity, subject.clone()))
     }
 
-    /// Answers `<region>.<kind>.<id>.server.ping` until `shutdown`; a global kind has none.
+    /// Answers `<region>.<kind>.<id>.server.ping` until `shutdown`.
+    ///
+    /// A global kind has none.
     pub async fn serve_ping(
         &self,
         shutdown: CancellationToken,
@@ -355,18 +369,21 @@ impl Broker {
         let route = server::PING.to(&identity.scope, identity.kind, identity.id)?;
         let mut service = self.serve(&route, Delivery::Fanout).await?;
         let incarnation = identity.incarnation.get();
+
         Ok(tokio::spawn(async move {
             loop {
                 let request = tokio::select! {
                     () = shutdown.cancelled() => return,
                     request = service.next() => request,
                 };
+
                 let Some(request) = request else { return };
                 let reply = PingRsp {
                     incarnation,
                     uptime: uptime_ms(),
                     ..PingRsp::default()
                 };
+
                 if let Err(error) = request.reply(&reply).await {
                     debug!("ping reply failed: {error}");
                 }
@@ -405,6 +422,7 @@ fn decode_reply<R: Message>(subject: &Subject, reply: &Bytes) -> Result<R, Broke
             error: header.error,
         });
     }
+
     R::decode(&body).map_err(|source| BrokerError::Decode { subject: subject.clone(), source })
 }
 
@@ -447,7 +465,9 @@ mod tests {
     use crate::proto::Envelope;
     use crate::subject::{QueueGroup, SubjectError};
 
-    /// Any generated message serves as a body; `uid` numbers it, `error` pads it.
+    /// Any generated message serves as a body.
+    ///
+    /// `uid` numbers it, `error` pads it.
     const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
     const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
 
@@ -458,6 +478,7 @@ mod tests {
     fn broker(bus: &InProcessBus, kind: ServiceKind) -> Broker {
         let scope = Scope::Region(Region::new("dev").unwrap());
         let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
+
         Broker::in_process(bus, identity, &config())
     }
 
@@ -475,6 +496,7 @@ mod tests {
         let header = own_header(&broker.identity, &Context::default());
         let mut payload = encode_payload(&header, &Envelope::default()).to_vec();
         payload.extend_from_slice(&[0x42, 0x05, b'a']);
+
         payload.into()
     }
 
@@ -521,6 +543,7 @@ mod tests {
         let Err(BrokerError::Remote { status, error, .. }) = result else {
             panic!("expected a remote error, got {:?}", result.map(|_| ()));
         };
+
         assert_eq!(
             (status, error.as_str()),
             (FailStatus::Unavailable, "draining")
@@ -553,6 +576,7 @@ mod tests {
         let Err(BrokerError::Remote { status, .. }) = result else {
             panic!("expected a remote error, got {:?}", result.map(|_| ()));
         };
+
         assert_eq!(status, FailStatus::Unknown(9));
         handler.await.unwrap();
     }
@@ -798,10 +822,12 @@ mod tests {
                 }
             })
         };
+
         for reason in ["no_responders", "timeout", "remote", "too_large"] {
             let failures = count("broker_request_failures_total", Some(reason));
             assert_eq!(failures, Some(1), "{reason}");
         }
+
         assert_eq!(
             count("broker_sent_total", None),
             Some(3),

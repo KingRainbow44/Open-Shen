@@ -10,7 +10,9 @@ pub(crate) const PROTOCOL_VERSION: u16 = 1;
 const LEN_PREFIX: usize = 4;
 /// Room for a frame's fields beside its payload: `max_payload_bytes + 1024` is the frame limit.
 pub(crate) const FRAME_OVERHEAD: usize = 1024;
-/// CHALLENGE, HELLO, HELLO_OK and a refusal fit; the payload limit applies once a peer is in.
+/// CHALLENGE, HELLO, HELLO_OK and a refusal fit.
+///
+/// The payload limit applies once a peer is in.
 pub(crate) const HANDSHAKE_FRAME: u32 = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +61,9 @@ impl HubErrCode {
     }
 }
 
-/// Big-endian; `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
+/// Every integer is big-endian.
+///
+/// `string` is a `u16` length then UTF-8, `bytes` a `u32` length then raw bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Frame {
     Challenge {
@@ -195,29 +199,36 @@ pub(crate) fn encode(frame: &Frame, out: &mut BytesMut) {
             put_string(out, text);
         }
     }
+
     let len =
         u32::try_from(out.len() - start - LEN_PREFIX).expect("payloads are capped below 4 GiB");
     out[start..start + LEN_PREFIX].copy_from_slice(&len.to_be_bytes());
 }
 
-/// Ok(None) when `buf` holds less than one frame; payload is a zero-copy slice of `buf`.
+/// Ok(None) when `buf` holds less than one frame.
+///
+/// Payload is a zero-copy slice of `buf`.
 pub(crate) fn decode(buf: &mut BytesMut, max_frame: u32) -> Result<Option<Frame>, FrameError> {
     let Some(prefix) = buf.first_chunk::<LEN_PREFIX>() else {
         return Ok(None);
     };
+
     let len = u32::from_be_bytes(*prefix);
     if len > max_frame {
         return Err(FrameError::Oversized { len, limit: max_frame });
     }
+
     let total = LEN_PREFIX + len as usize;
     if buf.len() < total {
         return Ok(None);
     }
+
     let mut body = buf.split_to(total).freeze().slice(LEN_PREFIX..);
     let frame = parse(&mut body)?;
     if body.has_remaining() {
         return Err(FrameError::Trailing(body.remaining()));
     }
+
     Ok(Some(frame))
 }
 
@@ -244,7 +255,9 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
         self.max_frame = max_frame;
     }
 
-    /// Cancel-safe, since a partial frame stays buffered; `None` at a clean EOF.
+    /// Cancel-safe, since a partial frame stays buffered.
+    ///
+    /// `None` at a clean EOF.
     pub(crate) async fn next(&mut self) -> Result<Option<Frame>, HubError> {
         loop {
             if let Some(frame) = decode(&mut self.buf, self.max_frame)? {
@@ -263,6 +276,7 @@ pub(crate) async fn write_frame<W: AsyncWrite + Unpin>(
 ) -> io::Result<()> {
     let mut out = BytesMut::new();
     encode(frame, &mut out);
+
     writer.write_all(&out).await
 }
 
@@ -310,6 +324,7 @@ fn parse(body: &mut Bytes) -> Result<Frame, FrameError> {
         }
         unknown => return Err(FrameError::UnknownOp(unknown)),
     };
+
     Ok(frame)
 }
 
@@ -355,12 +370,14 @@ fn take_u64(body: &mut Bytes) -> Result<u64, FrameError> {
 fn take_bytes(body: &mut Bytes) -> Result<Bytes, FrameError> {
     let len = take_u32(body)? as usize;
     need(body, len)?;
+
     Ok(body.split_to(len))
 }
 
 fn take_string(body: &mut Bytes) -> Result<String, FrameError> {
     let len = usize::from(take_u16(body)?);
     need(body, len)?;
+
     String::from_utf8(body.split_to(len).to_vec()).map_err(|_| FrameError::Utf8)
 }
 
@@ -481,6 +498,7 @@ mod tests {
             assert_eq!(decode(&mut buf, LIMIT), Ok(None));
             buf.put_u8(*byte);
         }
+
         assert_eq!(decode(&mut buf, LIMIT), Ok(Some(Frame::Ping { nonce: 5 })));
         assert_eq!(decode(&mut buf, LIMIT), Ok(None));
         buf.extend_from_slice(&whole[13..]);
@@ -528,6 +546,7 @@ mod tests {
             reply: None,
             payload: Bytes::from_static(b"body"),
         };
+
         encode(&frame, &mut buf);
         let start = buf.as_ptr() as usize;
         let end = start + buf.len();

@@ -30,7 +30,7 @@ impl PlayerIndex {
         self.0.get(&uid).copied()
     }
 
-    /// In uid order; the map's own order changes from one process to the next.
+    /// In uid order, since the map's own order changes from one process to the next.
     pub fn iter(&self) -> impl Iterator<Item = (Uid, Entity)> + '_ {
         let mut players: Vec<(Uid, Entity)> =
             self.0.iter().map(|(uid, entity)| (*uid, *entity)).collect();
@@ -72,6 +72,7 @@ pub fn spawn_player(world: &mut World, uid: Uid) -> Result<Entity, IdError> {
     {
         return Err(IdError::DuplicateUid(uid));
     }
+
     Ok(world.spawn(PlayerUid(uid)).id())
 }
 
@@ -87,6 +88,7 @@ pub fn spawn_object(world: &mut World, owner: Entity, guid: Guid) -> Result<Enti
     {
         return Err(IdError::DuplicateGuid(guid));
     }
+
     Ok(world.spawn((ObjectGuid(guid), ChildOf(owner))).id())
 }
 
@@ -174,6 +176,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
         world.init_resource::<GuidIndex>();
+
         world
     }
 

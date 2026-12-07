@@ -21,7 +21,9 @@ use crate::scene::{SceneRoot, scene_entity};
 use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
-/// Official `EnterWorldAreaReq.area_type`; any other value is answered without recording.
+/// `EnterWorldAreaReq.area_type`.
+///
+/// Any other value is answered without recording.
 const AREA_TYPE_LEVEL1: u32 = 1;
 const AREA_TYPE_LEVEL2: u32 = 2;
 
@@ -32,23 +34,25 @@ pub struct CurrentArea {
     pub level2: AreaId,
 }
 
-/// Official `fillPlayerWorldSceneInfoListNotify` of this world's owner.
+/// The scene info list of this world's owner.
 pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNotify {
     let state = world.resource::<WorldState>();
     let facts = world
         .resource::<PlayerIndex>()
         .get(state.owner)
         .and_then(|owner| world.get::<SceneUnlockFacts>(owner));
+
     scene_info_list(world, state.main_scene, facts, |scene_id| {
         active_scene_tags(world, scene_id)
     })
 }
 
-/// Official `HomeWorld::notifyWorldData`: `player`'s own big world, from what the player carries.
+/// `player`'s own big world, from what the player carries.
 pub(crate) fn own_scene_info_list(world: &World, player: Entity) -> PlayerWorldSceneInfoListNotify {
     let main_scene = default_main_scene(&world.resource::<GameData>().0);
     let facts = world.get::<SceneUnlockFacts>(player);
     let own = own_world_tags(world, player);
+
     scene_info_list(world, Some(main_scene), facts, |scene_id| {
         let ops = own.0.get(&scene_id).map_or(&[][..], Vec::as_slice);
         scene_tags_with(world, scene_id, ops)
@@ -87,6 +91,7 @@ fn scene_info_list(
             }
         })
         .collect();
+
     PlayerWorldSceneInfoListNotify {
         info_list,
         ..PlayerWorldSceneInfoListNotify::default()
@@ -102,6 +107,7 @@ fn map_layer_info(facts: &SceneUnlockFacts, scene_id: SceneId) -> Option<MapLaye
     }
 
     let list = |ids: Option<&BTreeSet<u32>>| ids.into_iter().flatten().copied().collect();
+
     Some(MapLayerInfo {
         unlock_map_layer_list: list(layers),
         unlock_map_layer_group_list: list(groups),
@@ -109,7 +115,7 @@ fn map_layer_info(facts: &SceneUnlockFacts, scene_id: SceneId) -> Option<MapLaye
     })
 }
 
-/// Official `broadcastPlayerWorldSceneInfoListNotify`: this world, then the owner's loaded home.
+/// Sends this world's scene list, then the owner's loaded home.
 pub(crate) fn broadcast_world_scene_list(world: &mut World, except: Option<Uid>) {
     let list = world_scene_info_list(world);
     send(world, Recipient::World { except }, list.clone());
@@ -128,15 +134,17 @@ pub struct SceneUnlockFacts {
     pub map_layer_groups: BTreeMap<SceneId, BTreeSet<u32>>,
 }
 
-/// Official `Scene::unlock_info_.unlocked_force_set` of a scene no save keeps; dies with it.
+/// The unlocked forces of a scene no save keeps.
+///
+/// Dies with it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct InstanceForces(BTreeSet<u32>);
 
-/// The owner's facts as of the last resend, so a change sends only what moved; runtime only.
+/// The owner's facts as of the last resend, so a change sends only what moved, runtime only.
 #[derive(Component, Debug, Default)]
 pub(crate) struct ShownUnlocks(SceneUnlockFacts);
 
-/// Official `PlayerSceneComp::enterArea`; a level 1 area outside every city fails.
+/// A level 1 area outside every city fails.
 pub(crate) fn on_enter_world_area(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -147,6 +155,7 @@ pub(crate) fn on_enter_world_area(
     let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
         return refuse(Retcode::FAIL);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.scene().world_areas;
     let unknown = || {
@@ -156,17 +165,21 @@ pub(crate) fn on_enter_world_area(
         );
         refuse(Retcode::FAIL)
     };
+
     let Ok(levels) = area_levels(rows, req.area_type, req.area_id) else {
         return unknown();
     };
+
     let Some((level1, level2)) = levels else {
         return echo(&req);
     };
-    // Official clears the area before the level 1 lookup, so a failed lookup leaves none.
+
+    // The area clears before the level 1 lookup, so a failed lookup leaves none.
     world.entity_mut(ctx.player).remove::<CurrentArea>();
     let Some(row) = find_area(rows, WorldAreaType::Level1, level1) else {
         return unknown();
     };
+
     let in_city = data
         .scene()
         .cities
@@ -176,11 +189,13 @@ pub(crate) fn on_enter_world_area(
         debug!("{} entered area {level1}, which is in no city", ctx.uid);
         return refuse(Retcode::FAIL);
     }
+
     let area = CurrentArea {
         scene: row.scene_id,
         level1: AreaId(level1),
         level2: AreaId(level2),
     };
+
     if world.resource::<WorldSceneConfig>().area_polygon_check {
         let pos = world
             .get::<PlayerLocation>(ctx.player)
@@ -193,6 +208,7 @@ pub(crate) fn on_enter_world_area(
             return refuse(Retcode::AREA_NOT_IN_SCENE);
         }
     }
+
     world.entity_mut(ctx.player).insert(area);
     let entered = WorldAreaEntered {
         uid: ctx.uid,
@@ -200,14 +216,18 @@ pub(crate) fn on_enter_world_area(
         area_type: req.area_type,
         area_id: AreaId(req.area_id),
     };
+
     emit(world, entered);
+
     echo(&req)
 }
 
 /// Batched avatar moves trail the client, which asks as soon as its own position crosses.
 const POLYGON_MARGIN_M: f32 = 10.0;
 
-/// The player's scene, then the polygon; a missing one fails, as in `checkPointInLevel1Area`.
+/// The player's scene, then the polygon.
+///
+/// A missing one fails, as in `checkPointInLevel1Area`.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes
@@ -216,6 +236,7 @@ fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Opti
     let near = |(polygon, pos): (&AreaPolygon, Vec3)| {
         polygon.contains(pos) || polygon.distance_xz(pos) <= POLYGON_MARGIN_M
     };
+
     area.scene == scene && polygon.zip(pos).is_some_and(near)
 }
 
@@ -236,6 +257,7 @@ pub(crate) fn login_area(
             .iter()
             .find(|&(&id, polygon)| polygon.contains(pos) && enterable(tables, scene, id))
     });
+
     let Some((&level1, _)) = around else {
         return held.filter(|area| !shaped(area.level1));
     };
@@ -267,7 +289,7 @@ fn echo(req: &EnterWorldAreaReq) -> EnterWorldAreaRsp {
     }
 }
 
-/// `None` for an area type official ignores, `Err` for a level 2 id with no row.
+/// `None` for an area type that is ignored, `Err` for a level 2 id with no row.
 fn area_levels(
     rows: &Table<WorldAreaRow>,
     area_type: u32,
@@ -283,7 +305,7 @@ fn area_levels(
     }
 }
 
-/// Level 1 rows are keyed by `areaID1`, level 2 rows by `areaID2` (official config maps).
+/// Level 1 rows are keyed by `areaID1`, level 2 rows by `areaID2`.
 fn find_area(
     rows: &Table<WorldAreaRow>,
     area_type: WorldAreaType,
@@ -298,7 +320,9 @@ fn find_area(
     })
 }
 
-/// React: the owner's unlock facts changed; an owner between scenes gets them from its burst.
+/// React: the owner's unlock facts changed.
+///
+/// An owner between scenes gets them from its burst.
 pub(crate) fn resend_unlock_facts(
     world: &mut World,
     facts: &mut QueryState<FactsQuery, FactsFilter>,
@@ -317,7 +341,7 @@ pub(crate) fn resend_unlock_facts(
     let shown = shown.unwrap_or_default().0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
 
-    // Official resends only on scene (un)locks, not entry or force; 7.2 layers ride along.
+    // Resent only on scene (un)locks, not entry or force; 7.2 layers ride along.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
     let moved = now.unlocked_scenes != shown.unlocked_scenes
         || now.map_layers != shown.map_layers
@@ -330,7 +354,7 @@ pub(crate) fn resend_unlock_facts(
         broadcast_world_scene_list(world, except);
     }
 
-    // The entering owner's burst carries the forces; official sends them only on a change.
+    // The entering owner's burst carries the forces; they go out only on a change.
     if first {
         return;
     }
@@ -346,11 +370,12 @@ pub(crate) fn resend_unlock_facts(
     }
 }
 
-/// Official `notifyAllUnlockedForce`: the owner's saved set in a player scene, else the instance's.
+/// The owner's saved set in a player scene, else the instance's.
 pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
     let Some(root) = world.get::<SceneRoot>(scene) else {
         return BTreeSet::new();
     };
+
     if !root.kind.is_player_scene() {
         return world
             .get::<InstanceForces>(scene)
@@ -369,7 +394,9 @@ pub fn scene_forces(world: &World, scene: Entity) -> BTreeSet<u32> {
         .unwrap_or_default()
 }
 
-/// Official `Scene::unlockForce` on a scene no save keeps; false when it already was.
+/// Unlocks a force on a scene no save keeps.
+///
+/// False when it already was.
 pub fn unlock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
     let mut forces = world
         .entity_mut(scene)
@@ -384,7 +411,9 @@ pub fn unlock_instance_force(world: &mut World, scene: Entity, force: u32) -> bo
     added
 }
 
-/// Official `Scene::lockForce` on a scene no save keeps; false when it was not unlocked.
+/// Locks a force on a scene no save keeps.
+///
+/// False when it was not unlocked.
 pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool {
     let removed = world
         .get_mut::<InstanceForces>(scene)
@@ -392,10 +421,11 @@ pub fn lock_instance_force(world: &mut World, scene: Entity, force: u32) -> bool
     if removed {
         send(world, in_scene(scene), lock_notify(force));
     }
+
     removed
 }
 
-/// A dungeon restart keeps the scene entity, where official builds a new scene with no forces.
+/// A dungeon restart keeps the scene entity, but its forces start empty.
 pub fn reset_instance_forces(world: &mut World, scene: Entity) {
     let Some(forces) = world.entity_mut(scene).take::<InstanceForces>() else {
         return;
@@ -424,7 +454,7 @@ fn lock_notify(force: u32) -> SceneForceLockNotify {
     }
 }
 
-/// Official `Scene::unlockForce` and `lockForce`: one force per notify, to the scene's players.
+/// One force per notify, to the scene's players.
 fn send_force_changes(
     world: &mut World,
     scene_id: SceneId,
@@ -441,6 +471,7 @@ fn send_force_changes(
     for &force in after.difference(before) {
         send(world, in_scene(scene), unlock_notify(force));
     }
+
     for &force in before.difference(after) {
         send(world, in_scene(scene), lock_notify(force));
     }
@@ -463,6 +494,7 @@ mod tests {
     fn enter(harness: &mut testing::Harness, area_type: u32, area_id: u32) -> EnterWorldAreaRsp {
         let ctx = harness.ctx(harness.owner);
         let req = EnterWorldAreaReq { area_type, area_id, ..EnterWorldAreaReq::default() };
+
         on_enter_world_area(&mut harness.world, &ctx, req)
     }
 
@@ -482,6 +514,7 @@ mod tests {
             level1: AreaId(testing::AREA),
             level2: AreaId(testing::SUB_AREA),
         };
+
         assert_eq!(harness.world.get::<CurrentArea>(owner), Some(&area));
         harness.settle();
         assert_eq!(
@@ -511,6 +544,7 @@ mod tests {
             let rsp = enter(&mut harness, area_type, area_id);
             assert_eq!((rsp.retcode, rsp.area_id), (Retcode::FAIL.0, 0));
         }
+
         let rsp = enter(&mut harness, 3, 77);
         assert_eq!((rsp.retcode, rsp.area_type, rsp.area_id), (0, 3, 77));
         assert!(harness.world.get::<CurrentArea>(owner).is_none());
@@ -544,6 +578,7 @@ mod tests {
             pos: Vec3::new(50.0, 0.0, 50.0),
             rot: None,
         };
+
         harness.transfer(owner, here, TransferReason::TransPoint);
         assert!(harness.world.get::<CurrentArea>(owner).is_some());
 
@@ -552,6 +587,7 @@ mod tests {
             pos: Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
         assert!(harness.world.get::<CurrentArea>(owner).is_none());
     }
@@ -730,6 +766,7 @@ mod tests {
             area_id1,
             ..WorldAreaRow::default()
         };
+
         let rows = vec![
             row(1, SceneId(3), cityless),
             row(2, testing::LOCKED_WORLD, elsewhere),
@@ -796,6 +833,7 @@ mod tests {
                 .map(|info| (info.scene_id, info.is_locked, info.scene_tag_id_list))
                 .collect()
         };
+
         let locked_world_tags = vec![testing::LOCKED_WORLD_TAG.0];
         assert_eq!(
             list(&harness.world),
@@ -870,6 +908,7 @@ mod tests {
                 .map(|info| (info.scene_id, info.map_layer_info))
                 .collect()
         };
+
         assert_eq!(layers(&harness.world), [(3, None), (5, None)]);
 
         let facts = SceneUnlockFacts {
@@ -881,6 +920,7 @@ mod tests {
             .into(),
             ..SceneUnlockFacts::default()
         };
+
         harness.world.entity_mut(owner).insert(facts);
 
         let main = MapLayerInfo {
@@ -888,6 +928,7 @@ mod tests {
             unlock_map_layer_group_list: vec![37],
             ..MapLayerInfo::default()
         };
+
         let locked = MapLayerInfo::default();
         assert_eq!(layers(&harness.world), [(3, Some(main)), (5, Some(locked))]);
     }
@@ -919,6 +960,7 @@ mod tests {
                 .find(|info| info.scene_id == 3);
             info.and_then(|info| info.map_layer_info.clone()).unwrap()
         };
+
         assert_eq!(lists.len(), 2);
         assert_eq!(main(0).unlock_map_layer_list, [3701]);
         assert_eq!(main(1).unlock_map_layer_group_list, [37]);
@@ -1062,6 +1104,7 @@ mod tests {
             .into_iter()
             .map(|(to, notify)| (to, notify.force_id_list))
             .collect();
+
         (unlocks, locks)
     }
 

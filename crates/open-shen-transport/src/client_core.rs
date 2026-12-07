@@ -23,7 +23,7 @@ pub(crate) struct RawMessage {
 
 /// Demux shared by the hub and in-process clients: deliveries to subscriptions and requests.
 pub(crate) struct ClientCore {
-    /// `_INBOX.<16 hex>`, random per client; a request's reply goes to `<inbox>.<token>`.
+    /// `_INBOX.<16 hex>`, random per client. A request's reply goes to `<inbox>.<token>`.
     inbox: Arc<str>,
     subs: Mutex<HashMap<Sid, mpsc::Sender<RawMessage>>>,
     pending: Mutex<HashMap<u64, Pending>>,
@@ -64,6 +64,7 @@ impl ClientCore {
                 let Some(sender) = subs.get(&sid) else {
                     return;
                 };
+
                 if let Err(TrySendError::Full(message)) =
                     sender.try_send(RawMessage { subject, reply, payload })
                 {
@@ -92,13 +93,16 @@ impl ClientCore {
             self.pending().remove(&token);
             return Err(BackendError::Closed);
         }
+
         let to = ReplyTo::new(format!("{}.{token}", self.inbox));
         let exchange = async {
             send(to).await?;
             receiver.await.unwrap_or(Err(BackendError::Closed))
         };
+
         let result = tokio::time::timeout(timeout, exchange).await;
         self.pending().remove(&token);
+
         result.unwrap_or(Err(BackendError::Timeout))
     }
 
@@ -106,6 +110,7 @@ impl ClientCore {
         let sid = self.next_sid.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(self.capacity);
         self.subs().insert(sid, sender);
+
         (sid, receiver)
     }
 

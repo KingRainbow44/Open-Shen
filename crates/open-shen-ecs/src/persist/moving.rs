@@ -3,7 +3,9 @@ use open_shen_types::Uid;
 use super::{PersistError, PersistRegistry, SaveEnvelope, snapshot};
 use crate::prelude::*;
 
-/// Snapshots the player, then despawns it with everything it owns; logout and transfer alike.
+/// Snapshots the player, then despawns it with everything it owns.
+///
+/// Logout and transfer alike.
 pub fn extract_player(
     world: &mut World,
     registry: &PersistRegistry,
@@ -12,6 +14,7 @@ pub fn extract_player(
     let player = player_entity(world, uid)?;
     let outcome = snapshot(world, registry, player)?;
     world.despawn(player);
+
     Ok(outcome.envelope)
 }
 

@@ -26,7 +26,9 @@ use crate::team::{current_avatar, sync_player_team};
 use crate::weather::weather_notify;
 use crate::world::WorldState;
 
-/// The step's check; an error answers with the server's token and changes nothing.
+/// The step's check.
+///
+/// An error answers with the server's token and changes nothing.
 fn step(
     world: &World,
     ctx: &HandlerCtx,
@@ -40,6 +42,7 @@ fn step(
         debug!("{:?} from {} with no transfer running", step, ctx.uid);
         return Err((EnterError::NotEntering.retcode(), token));
     };
+
     match advance(entering.state, entering.token, step, got) {
         Ok(advanced) => Ok((entering, advanced)),
         Err(error) => {
@@ -65,10 +68,12 @@ pub(crate) fn on_enter_scene_ready(
         enter_scene_token: token,
         ..EnterSceneReadyRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Ready, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     if world.get::<ScenePresence>(ctx.player).is_some() {
         match entering.origin.same_scene() {
             SameScene::Yes => {
@@ -81,6 +86,7 @@ pub(crate) fn on_enter_scene_ready(
             SameScene::No => leave_scene(world, ctx.player, entering.vision),
         }
     }
+
     set_state(world, ctx.player, EnterState::Ready);
     let notify = EnterScenePeerNotify {
         dest_scene_id: entering.dest.scene_id.0,
@@ -89,7 +95,9 @@ pub(crate) fn on_enter_scene_ready(
         host_peer_id: host_peer(world).map_or(0, |peer| peer.0),
         ..EnterScenePeerNotify::default()
     };
+
     send(world, Recipient::Player(ctx.uid), notify);
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -103,10 +111,12 @@ pub(crate) fn on_scene_init_finish(
         enter_scene_token: token,
         ..SceneInitFinishRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::InitFinish, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     let scene = match join_scene(world, ctx.player) {
         Ok(scene) => scene,
         Err(error) => {
@@ -117,6 +127,7 @@ pub(crate) fn on_scene_init_finish(
             return rsp(error.retcode(), entering.token.0);
         }
     };
+
     set_state(world, ctx.player, EnterState::Initialized);
     run_team_changed(world);
     let burst = scene_init_burst(world, ctx.player, entering.origin.same_scene());
@@ -126,13 +137,16 @@ pub(crate) fn on_scene_init_finish(
     if updates_team {
         mark_resonances_shown(world);
     }
+
     for (to, packet) in burst {
         world.resource_mut::<Outbox>().send_packet(to, packet);
     }
+
     run_team_updated(world);
     cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
     emit(world, SceneInitFinished { uid: ctx.uid, scene_id });
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -146,37 +160,44 @@ pub(crate) fn on_enter_scene_done(
         enter_scene_token: token,
         ..EnterSceneDoneRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Done, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     let avatar = current_avatar(world, ctx.player);
     if let Some(avatar) = avatar {
         place_at_dest(world, ctx.player, avatar, &entering.dest);
     }
+
     activate_view(
         world,
         ctx.player,
         avatar.map(|avatar| (avatar, entering.vision)),
     );
     set_state(world, ctx.player, EnterState::Done);
-    // Official `notifyCurrentWeather`.
+
     let weather = weather_notify(world, ctx.player);
     send(world, Recipient::Player(ctx.uid), weather);
+
     if world.resource::<PlayerIndex>().len() > 1 {
         let locations = world_locations(world);
         send(world, Recipient::Player(ctx.uid), locations);
+
         if let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() {
             let locations = scene_locations(world, presence.scene);
             send(world, Recipient::Player(ctx.uid), locations);
         }
     }
+
     let scene_id = entering.dest.scene_id;
     emit(world, SceneEnterDone { uid: ctx.uid, scene_id });
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
-/// Official `enterSceneDone`: a client move read since init finish predates the goto.
+/// A client move read since init finish predates the goto.
 fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Destination) {
     let Some(scene) = world
         .get::<ScenePresence>(player)
@@ -184,6 +205,7 @@ fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Desti
     else {
         return;
     };
+
     let transform = Transform { pos: dest.pos, rot: dest.rot };
     world.entity_mut(avatar).insert(transform);
     place_player(world, player, scene, dest.pos, dest.rot);
@@ -199,15 +221,20 @@ pub(crate) fn on_post_enter_scene(
         enter_scene_token: token,
         ..PostEnterSceneRsp::default()
     };
+
     let entering = match step(world, ctx, EnterStep::Post, req.enter_scene_token) {
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
+
     world.entity_mut(ctx.player).remove::<Entering>();
+
     // `sync_scene_team` skipped team changes while the entry ran.
     sync_player_team(world, ctx.player);
+
     let dest = entering.dest;
     let owner_uid = world.resource::<WorldState>().owner;
+
     if entering.origin.same_scene() == SameScene::No {
         let entered = EnteredScene {
             uid: ctx.uid,
@@ -218,11 +245,13 @@ pub(crate) fn on_post_enter_scene(
         };
         emit(world, entered);
     }
+
     let finished = TransferFinished {
         uid: ctx.uid,
         scene_id: dest.scene_id,
         reason: entering.reason,
     };
+
     emit(world, finished);
     if ctx.uid != owner_uid {
         let notify = GuestPostEnterSceneNotify {
@@ -232,6 +261,7 @@ pub(crate) fn on_post_enter_scene(
         };
         send(world, Recipient::Player(owner_uid), notify);
     }
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -241,14 +271,15 @@ mod tests {
         MotionState, PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
         SceneEntityDisappearNotify, SceneTeamUpdateNotify,
     };
-    use open_shen_types::{SceneId, Uid, Vec3};
+    use open_shen_types::{EntityCategory, SceneId, Uid, Vec3};
 
     use super::*;
-    use crate::aoi::Visibility;
-    use crate::enter::{TransferDest, TransferReason, begin_transfer};
+    use crate::aoi::{PlayerView, Visibility};
+    use crate::enter::{LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_transfer};
     use crate::entity::Transform;
     use crate::events::LeftScene;
     use crate::ids::InScene;
+    use crate::info::InfoHooks;
     use crate::location::PlayerLocation;
     use crate::team::entities::team_entity;
     use crate::team::{OnField, on_field};
@@ -306,7 +337,7 @@ mod tests {
         harness.world.init_resource::<Hidden>();
         harness
             .world
-            .resource_mut::<crate::info::InfoHooks>()
+            .resource_mut::<InfoHooks>()
             .avatar_hidden
             .push(record);
 
@@ -335,6 +366,7 @@ mod tests {
             ids.push(harness.world.get::<InScene>(team).unwrap().id.raw());
             ids
         };
+
         let before = ids(&harness);
 
         let to = Vec3::new(50.0, 0.0, 50.0);
@@ -382,9 +414,9 @@ mod tests {
         let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
         let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         let pos = harness.world.get::<Transform>(avatar).unwrap().pos;
-        let gadget = harness.spawn_in(scene, open_shen_types::EntityCategory::Gadget, pos);
+        let gadget = harness.spawn_in(scene, EntityCategory::Gadget, pos);
         harness.tick();
-        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
         assert!(view.visible.contains_key(&gadget));
         let reason = TransferReason::TransPoint;
         begin_transfer(&mut harness.world, owner, here(Vec3::ZERO), reason).unwrap();
@@ -396,6 +428,7 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         on_enter_scene_ready(&mut harness.world, &ctx, ready);
 
         let gone = harness.sent::<SceneEntityDisappearNotify>();
@@ -408,7 +441,7 @@ mod tests {
             gone.iter()
                 .all(|(_, notify)| notify.disappear_type == VisionType::MISS)
         );
-        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        let view = harness.world.get::<PlayerView>(owner).unwrap();
         assert!(view.visible.is_empty());
         assert!(harness.world.get::<ScenePresence>(owner).is_some());
         assert!(harness.world.get::<InScene>(avatar).is_some());
@@ -476,6 +509,7 @@ mod tests {
             pos: Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
 
         let finished: Vec<(SceneId, TransferReason)> = harness
@@ -500,7 +534,7 @@ mod tests {
         let owner = harness.player(harness.owner);
         harness.set_layout(SceneId(3), testing::layout());
         harness.give_team(harness.owner);
-        let login = crate::enter::LoginEnter { kind: crate::enter::LoginEnterKind::Fresh };
+        let login = LoginEnter { kind: LoginEnterKind::Fresh };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);
 
@@ -508,6 +542,7 @@ mod tests {
             enter_scene_token: token.0 + 1,
             ..EnterSceneReadyReq::default()
         };
+
         let rsp = on_enter_scene_ready(&mut harness.world, &ctx, wrong);
         assert_eq!(rsp.retcode, Retcode::ENTER_SCENE_TOKEN_INVALID.0);
         assert_eq!(rsp.enter_scene_token, token.0);
@@ -515,6 +550,7 @@ mod tests {
             enter_scene_token: token.0,
             ..SceneInitFinishReq::default()
         };
+
         let rsp = on_scene_init_finish(&mut harness.world, &ctx, early);
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert_eq!(rsp.enter_scene_token, token.0);

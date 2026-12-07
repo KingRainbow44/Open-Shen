@@ -30,7 +30,7 @@ fn added(
     Ok(())
 }
 
-/// Official `AbilityAvatarCombatMixin::handleMixinInvokeEntry`.
+/// Handles the avatar combat mixin's invoke entry.
 fn avatar_combat(
     world: &mut World,
     ctx: &ExecCtx,
@@ -41,10 +41,12 @@ fn avatar_combat(
         debug!("{}: avatar combat invoke without its payload", ctx.entity);
         return Ok(());
     };
+
     let state = MixinState::InCombat(msg.is_enter_combat);
 
     set_state(world, ctx.entity, slot, MixinKind::AvatarCombat, state);
     refresh_in_combat(world, ctx.entity);
+
     Ok(())
 }
 
@@ -56,6 +58,7 @@ fn removed(
 ) -> Result<(), ExecError> {
     remove_state(world, ctx.entity, slot);
     refresh_in_combat(world, ctx.entity);
+
     Ok(())
 }
 
@@ -66,6 +69,7 @@ fn refresh_in_combat(world: &mut World, actor: Entity) {
             .iter()
             .any(|(_, _, state)| state == MixinState::InCombat(true))
     });
+
     let Ok(mut actor) = world.get_entity_mut(actor) else {
         return;
     };
@@ -107,6 +111,7 @@ mod tests {
                 .data_list
                 .clone()
         };
+
         assert_eq!(data(&stage), [0]);
 
         stage.invoke(avatar, id, SITE, None, combat(true));

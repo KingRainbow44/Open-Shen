@@ -24,10 +24,12 @@ use crate::metrics::{self, BackendKind};
 use crate::router::{
     ConnId, Delivery, INBOX_PREFIX, Router, RouterError, is_inbox, is_inbox_target,
 };
-use crate::subject::{QueueGroup, ReplyTo, Subject};
+use crate::subject::{QueueGroup, ReplyTo, Subject, SubjectError};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-/// EMFILE fails every accept at once; without a pause the loop spins a core.
+/// EMFILE fails every accept at once.
+///
+/// Without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 /// Keeps an ERR frame inside the handshake limit whatever the client sent.
 const MAX_ERR_TEXT: usize = 256;
@@ -119,6 +121,7 @@ pub async fn serve_hub(
     info!("hub listening on {}", config.address);
     let hub = Hub::new(config.max_payload_bytes, secret);
     let accept = tokio::spawn(accept_loop(listener, hub, shutdown.clone()));
+
     Ok(HubHandle { shutdown, accept })
 }
 
@@ -137,13 +140,16 @@ async fn bind(address: &HubAddress, has_secret: bool) -> Result<Listener, HubErr
                     }
                     Err(_) => {}
                 }
+
                 let metadata = std::fs::symlink_metadata(path).map_err(bind_error)?;
                 if !metadata.file_type().is_socket() {
                     return Err(bind_error(io::ErrorKind::AlreadyExists.into()));
                 }
+
                 debug!("removing the stale hub socket {}", path.display());
                 std::fs::remove_file(path).map_err(bind_error)?;
             }
+
             let listener = UnixListener::bind(path).map_err(bind_error)?;
             let mode = std::fs::Permissions::from_mode(SOCKET_MODE);
             std::fs::set_permissions(path, mode).map_err(bind_error)?;
@@ -153,11 +159,13 @@ async fn bind(address: &HubAddress, has_secret: bool) -> Result<Listener, HubErr
             if !has_secret {
                 return Err(HubError::SecretRequired(*socket));
             }
+
             if !socket.ip().is_loopback() {
                 warn!(
                     "hub on {address} authenticates peers but does not encrypt; use NATS with TLS across an untrusted network"
                 );
             }
+
             match TcpListener::bind(socket).await {
                 Ok(listener) => Ok(Listener::Tcp(listener)),
                 Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
@@ -191,6 +199,7 @@ async fn accept_loop(listener: Listener, hub: Arc<Hub>, shutdown: CancellationTo
             },
         }
     }
+
     connections.shutdown().await;
     #[cfg(unix)]
     if let Listener::Unix(_, path) = &listener
@@ -231,6 +240,7 @@ pub(crate) async fn serve_connection<S>(
     else {
         return;
     };
+
     reader.set_max_frame(max_frame(hub.max_payload));
     debug!("hub client {name:?} connected from {peer}");
     let closing = shutdown.child_token();
@@ -239,13 +249,16 @@ pub(crate) async fn serve_connection<S>(
         read_loop(reader, lease, control, closing.clone()),
         write_loop(writer, deliveries, control_rx, closing),
     );
+
     debug!("hub client {name:?} from {peer} disconnected");
 }
 
 type Reader<S> = FrameReader<ReadHalf<S>>;
 type Writer<S> = BufWriter<WriteHalf<S>>;
 
-/// Challenge, hello, proof check and attach; `None` once the connection has been refused.
+/// Challenge, hello, proof check and attach.
+///
+/// `None` once the connection has been refused.
 async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
     reader: &mut Reader<S>,
     writer: &mut Writer<S>,
@@ -268,6 +281,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
         }
     };
+
     let Frame::Hello { version, name, inbox, client_nonce, proof } = hello else {
         refuse(
             writer,
@@ -277,10 +291,12 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         .await;
         return None;
     };
+
     if !is_inbox(&inbox) {
         refuse(writer, HubErrCode::BadFrame, "inbox is not _INBOX.<16 hex>").await;
         return None;
     }
+
     if version != PROTOCOL_VERSION {
         refuse(
             writer,
@@ -290,6 +306,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         .await;
         return None;
     }
+
     let hub_side_proof = match &hub.secret {
         None => Bytes::new(),
         Some(secret) if verify(secret, &[HELLO_LABEL, &hub_nonce, &client_nonce], &proof) => {
@@ -302,11 +319,13 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
         }
     };
+
     let (sink, deliveries) = mpsc::channel(DELIVERY_CAPACITY);
     let Ok(conn) = hub.router().attach(sink, inbox.into()) else {
         refuse(writer, HubErrCode::DuplicateInbox, "inbox already attached").await;
         return None;
     };
+
     metrics::hub_connections(1.0);
     let lease = ConnLease { hub: hub.clone(), conn };
     let hello_ok = Frame::HelloOk {
@@ -315,7 +334,9 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         max_payload: u32::try_from(hub.max_payload).unwrap_or(u32::MAX),
         proof: hub_side_proof,
     };
+
     send(writer, &hello_ok).await.ok()?;
+
     Some((lease, deliveries, name))
 }
 
@@ -330,6 +351,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
             () = closing.cancelled() => return,
             read = timeout(IDLE_TIMEOUT, reader.next()) => read,
         };
+
         let frame = match read {
             Err(_) => {
                 debug!("closing a hub connection idle for {IDLE_TIMEOUT:?}");
@@ -347,6 +369,7 @@ async fn read_loop<R: AsyncRead + Unpin>(
                 return;
             }
         };
+
         if let Err((code, text)) = apply(&lease, &control, frame).await {
             let _ = control.send(err(code, text)).await;
             return;
@@ -354,7 +377,9 @@ async fn read_loop<R: AsyncRead + Unpin>(
     }
 }
 
-/// One client frame against the router; `Err` is answered with `ERR` and the connection closes.
+/// One client frame against the router.
+///
+/// `Err` is answered with `ERR` and the connection closes.
 async fn apply(
     lease: &ConnLease,
     control: &mpsc::Sender<Frame>,
@@ -383,6 +408,7 @@ async fn apply(
             if target.starts_with(INBOX_PREFIX) && !is_inbox_target(&target) {
                 return Err((HubErrCode::InvalidSubject, format!("bad inbox {target:?}")));
             }
+
             if let Some(reply) = reply.as_deref()
                 && !is_inbox_target(reply)
             {
@@ -391,6 +417,7 @@ async fn apply(
                     format!("reply {reply:?} is no inbox"),
                 ));
             }
+
             let reply = reply.map(ReplyTo::new);
             let published = lease.hub.router().publish(&target, reply, payload);
             let outcome = published.map_err(|error| router_error(&error))?;
@@ -426,12 +453,14 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             },
             () = closing.cancelled() => break,
         };
+
         let idle = control.is_empty() && deliveries.is_empty();
         let written = timeout(STALL_TIMEOUT, write_frame(&mut writer, &frame)).await;
         let flushed = match written {
             Ok(Ok(())) if idle => timeout(STALL_TIMEOUT, writer.flush()).await,
             other => other,
         };
+
         match flushed {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
@@ -445,6 +474,7 @@ async fn write_loop<W: AsyncWrite + Unpin>(
             }
         }
     }
+
     let _ = timeout(STALL_TIMEOUT, writer.shutdown()).await;
     closing.cancel();
 }
@@ -495,7 +525,7 @@ fn read_error_code(error: &HubError) -> HubErrCode {
     }
 }
 
-fn invalid_subject(error: crate::subject::SubjectError) -> (HubErrCode, String) {
+fn invalid_subject(error: SubjectError) -> (HubErrCode, String) {
     (HubErrCode::InvalidSubject, error.to_string())
 }
 
@@ -544,12 +574,14 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
         let secret = HubSecret::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
+
         secret
     }
 
     fn temp_path(name: &str) -> PathBuf {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let unique = NEXT.fetch_add(1, Ordering::Relaxed);
+
         std::env::temp_dir().join(format!(
             "open-shen-hub-{}-{name}-{unique}",
             std::process::id()
@@ -570,15 +602,19 @@ mod tests {
             write_frame(&mut self.writer, frame).await.unwrap();
         }
 
-        /// Reads the challenge and answers it; the HELLO is returned so a test can replay it.
+        /// Reads the challenge and answers it.
+        ///
+        /// The HELLO is returned so a test can replay it.
         async fn hello(&mut self, secret: Option<&HubSecret>, inbox: &str) -> Frame {
             let Some(Frame::Challenge { nonce }) = self.read().await else {
                 panic!("expected a challenge");
             };
+
             let client_nonce = [5; 32];
             let proof = secret.map_or_else(Bytes::new, |secret| {
                 Bytes::copy_from_slice(&client_proof(secret, &nonce, &client_nonce))
             });
+
             let hello = Frame::Hello {
                 version: PROTOCOL_VERSION,
                 name: "dev-game-1".into(),
@@ -586,7 +622,9 @@ mod tests {
                 client_nonce,
                 proof,
             };
+
             self.send(&hello).await;
+
             hello
         }
     }
@@ -597,6 +635,7 @@ mod tests {
             serve_connection(server, "test".into(), hub.clone(), CancellationToken::new());
         tokio::spawn(connection);
         let (reader, writer) = tokio::io::split(client);
+
         Peer {
             reader: FrameReader::new(reader, max_frame(LIMIT)),
             writer,
@@ -640,6 +679,7 @@ mod tests {
             client_nonce: [5; 32],
             proof: Bytes::new(),
         };
+
         peer.send(&hello).await;
 
         assert!(matches!(
@@ -774,9 +814,11 @@ mod tests {
             let payload = Bytes::from_static(&[0; 512]);
             hub.router().publish("dev.game.a", None, payload).unwrap()
         };
+
         while publish().delivered == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+
         let started = Instant::now();
 
         for _ in 0..400 {
@@ -864,11 +906,13 @@ mod tests {
             client_nonce: [5; 32],
             proof: Bytes::new(),
         };
+
         write_frame(&mut writer, &hello).await.unwrap();
 
         let Some(Frame::HelloOk { proof, max_payload, .. }) = reader.next().await.unwrap() else {
             panic!("expected HELLO_OK");
         };
+
         assert!(proof.is_empty());
         assert_eq!(max_payload, 1024);
         handle.stop().await;
@@ -896,6 +940,7 @@ mod tests {
         let Some(Frame::Challenge { nonce }) = peer.read().await else {
             panic!("expected a challenge");
         };
+
         let client_nonce = [5; 32];
         let proof = Bytes::copy_from_slice(&client_proof(&secret(SECRET), &nonce, &client_nonce));
         let hello = Frame::Hello {
@@ -905,11 +950,13 @@ mod tests {
             client_nonce,
             proof,
         };
+
         peer.send(&hello).await;
 
         let Some(Frame::HelloOk { proof, .. }) = peer.read().await else {
             panic!("expected HELLO_OK");
         };
+
         assert_eq!(
             &proof[..],
             hub_proof(&secret(SECRET), &client_nonce, &nonce)
@@ -991,6 +1038,7 @@ mod tests {
             let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
             Broker::connect(&config, identity)
         };
+
         let mut games = Vec::new();
         for (name, marker) in [("dev", 1), ("prod", 2)] {
             let game = connect(region(name), ServiceKind::Game).await.unwrap();
@@ -1007,6 +1055,7 @@ mod tests {
                 }
             }));
         }
+
         let sdk = connect(Scope::Global, ServiceKind::Sdk).await.unwrap();
 
         for (name, marker) in [("dev", 1), ("prod", 2), ("dev", 1)] {
@@ -1016,9 +1065,11 @@ mod tests {
                 .await;
             assert_eq!(reply.unwrap().uid, marker, "{name}");
         }
+
         for game in games {
             game.abort();
         }
+
         handle.stop().await;
     }
 }

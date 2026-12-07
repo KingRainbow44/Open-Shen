@@ -29,16 +29,22 @@ pub(crate) const PROTOCOL_VERSION: u32 = 4;
 const TOKEN_TTL: Duration = Duration::from_secs(10);
 /// How long a dialer has to finish TLS and send `Hello`, matching the gate's own limit.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
-/// EMFILE fails every accept at once; without a pause the loop spins a core.
+/// EMFILE fails every accept at once.
+///
+/// Without a pause the loop spins a core.
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const ACCEPTED_CAPACITY: usize = 16;
 pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
-/// `[game.tunnel]`; `listen = "mem"` serves the all-in-one binary's in-process tunnels.
+/// `[game.tunnel]`.
+///
+/// `listen = "mem"` serves the all-in-one binary's in-process tunnels.
 #[derive(Clone, Debug, Deserialize)]
 pub struct TunnelListenConfig {
     pub listen: String,
-    /// Defaults to the bound listen address; required when that is a wildcard.
+    /// Defaults to the bound listen address.
+    ///
+    /// Required when that is a wildcard.
     #[serde(default, deserialize_with = "advertise")]
     pub advertise: Option<String>,
     /// Dialers past this many are closed at once, so the gate retries instead of queueing.
@@ -93,16 +99,19 @@ impl TunnelListener {
             }
             None => None,
         };
+
         let bound = listen.bind(broker.in_process_bus(), &identity).await?;
         let advertise = match advertise {
             Some(advertise) => advertise,
             None => bound.local_endpoint(&listen)?,
         };
+
         let cert_sha256 = if advertise.is_tcp() {
             identity.cert_sha256().to_vec()
         } else {
             Vec::new()
         };
+
         let route = broker.route_to(&game::TUNNEL_OPEN, own.id);
         let service = broker.serve(&route, Delivery::Fanout).await?;
         info!("tunnel listener on {listen}, advertised as {advertise}");
@@ -113,6 +122,7 @@ impl TunnelListener {
             cert_sha256,
             incarnation: own.incarnation.get(),
         };
+
         let task = tokio::spawn(serve(
             service,
             bound,
@@ -122,6 +132,7 @@ impl TunnelListener {
             config.max_handshakes,
             shutdown,
         ));
+
         Ok(Self { accepted, task, shared, endpoint: advertise })
     }
 
@@ -179,10 +190,13 @@ impl Shared {
         grants.retain(|_, grant| grant.expires > now);
         let expires = now + TOKEN_TTL;
         grants.insert(token, Grant { peer, expires });
+
         token
     }
 
-    /// The token is spent whatever the outcome; `None` means hang up without a reply.
+    /// The token is spent whatever the outcome.
+    ///
+    /// `None` means hang up without a reply.
     fn redeem(&self, hello: &TunnelHello) -> Option<Identity> {
         let token: [u8; 16] = hello.token.as_slice().try_into().ok()?;
         let grant = self.grants().remove(&token)?;
@@ -190,6 +204,7 @@ impl Shared {
         let matches = peer.id.get() == hello.gate_id
             && peer.incarnation.get() == hello.gate_incarnation
             && Instant::now() < grant.expires;
+
         matches.then_some(peer)
     }
 
@@ -218,13 +233,17 @@ fn listen_endpoint(
     if listen != "mem" {
         return listen.parse();
     }
+
     let Scope::Region(region) = scope else {
         return Err(TunnelError::BadEndpoint(listen.to_owned()));
     };
+
     Ok(TunnelEndpoint::Memory { region: region.clone(), game: own })
 }
 
-/// A host name advertises an IP listen; any other kind only advertises its own.
+/// A host name advertises an IP listen.
+///
+/// Any other kind only advertises its own.
 fn same_transport(advertise: &TunnelEndpoint, listen: &TunnelEndpoint) -> bool {
     (advertise.is_tcp() && listen.is_tcp()) || discriminant(advertise) == discriminant(listen)
 }
@@ -284,8 +303,10 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
         if let Err(error) = request.fail(FailStatus::BadRequest, "not a gate").await {
             debug!("tunnel.open reply failed: {error}");
         }
+
         return;
     }
+
     let refusal = if shared.draining.load(Ordering::Acquire) {
         TunnelOpenRefusal::DRAINING
     } else if request.message.protocol_version != PROTOCOL_VERSION {
@@ -293,6 +314,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
     } else {
         TunnelOpenRefusal::NONE
     };
+
     let reply = if refusal == TunnelOpenRefusal::NONE {
         let sender = &request.sender;
         let peer = Identity {
@@ -301,6 +323,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
             id: sender.id,
             incarnation: sender.incarnation,
         };
+
         TunnelOpenRsp {
             retcode: Retcode::SUCC.0,
             endpoint: offer.endpoint.clone(),
@@ -320,6 +343,7 @@ async fn answer(request: Request<TunnelOpenReq, TunnelOpenRsp>, offer: &Offer, s
             ..TunnelOpenRsp::default()
         }
     };
+
     if let Err(error) = request.reply(&reply).await {
         debug!("tunnel.open reply failed: {error}");
     }
@@ -336,9 +360,11 @@ async fn handshake(
         let Some(Frame::Hello(hello)) = handshake.read().await? else {
             return Ok(None);
         };
+
         let Some(peer) = shared.redeem(&hello) else {
             return Ok(None);
         };
+
         let ok = TunnelHelloOk { max_frame: MAX_FRAME, ..TunnelHelloOk::default() };
         handshake.write(&Frame::HelloOk(ok)).await?;
         Ok::<_, TunnelError>(Some((handshake, peer)))
@@ -360,11 +386,13 @@ async fn handshake(
             return;
         }
     };
+
     let tunnel = handshake.into_tunnel(peer, DEFAULT_MAX_QUEUED_BYTES);
     shared.install(&tunnel.tx);
     if shared.draining.load(Ordering::Acquire) {
         let _ = tunnel.tx.go_away();
     }
+
     let _ = tunnels.send(tunnel).await;
 }
 
@@ -383,6 +411,7 @@ mod tests {
         let scope = Scope::Region(Region::new("dev").unwrap());
         let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
         Broker::in_process(bus, identity, &config)
     }
 
@@ -394,6 +423,7 @@ mod tests {
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
         let identity = TunnelIdentity::generate().unwrap();
+
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap()
@@ -402,12 +432,15 @@ mod tests {
     async fn open(gate: &Broker, protocol_version: u32) -> TunnelOpenRsp {
         let route = gate.route_to(&game::TUNNEL_OPEN, ServerId::new(1).unwrap());
         let request = TunnelOpenReq { protocol_version, ..TunnelOpenReq::default() };
+
         gate.request(&route, &request, &Context::default())
             .await
             .unwrap()
     }
 
-    /// Dials the advertised endpoint and sends `Hello`; the reply is `None` when the game hangs up.
+    /// Dials the advertised endpoint and sends `Hello`.
+    ///
+    /// The reply is `None` when the game hangs up.
     async fn hello(
         bus: &InProcessBus,
         reply: &TunnelOpenRsp,
@@ -422,10 +455,13 @@ mod tests {
             gate_incarnation: gate.incarnation.get(),
             ..TunnelHello::default()
         };
+
         if handshake.write(&Frame::Hello(hello)).await.is_err() {
             return (handshake, None);
         }
+
         let answer = handshake.read().await.ok().flatten();
+
         (handshake, answer)
     }
 
@@ -450,6 +486,7 @@ mod tests {
             advertise: None,
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
         let listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
@@ -457,6 +494,7 @@ mod tests {
         let TunnelEndpoint::Tcp(address) = listener.endpoint() else {
             panic!("expected a tcp endpoint, got {}", listener.endpoint());
         };
+
         assert_ne!(address.port(), 0);
         let gate = broker(&bus, ServiceKind::Gate, 2);
         let reply = open(&gate, PROTOCOL_VERSION).await;
@@ -483,6 +521,7 @@ mod tests {
             advertise: Some("tcp:eu-game-1:22301".to_owned()),
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
         let pin = identity.cert_sha256();
         let _listener = TunnelListener::start(&game, &config, identity, CancellationToken::new())
@@ -502,6 +541,7 @@ mod tests {
             max_handshakes: 1,
         };
         let identity = TunnelIdentity::generate().unwrap();
+
         TunnelListener::start(&game, &config, identity, CancellationToken::new())
             .await
             .unwrap()
@@ -551,6 +591,7 @@ mod tests {
             advertise: Some("tcp:10.0.0.5:22301".to_owned()),
             max_handshakes: DEFAULT_MAX_HANDSHAKES,
         };
+
         let identity = TunnelIdentity::generate().unwrap();
         let started =
             TunnelListener::start(&game, &config, identity, CancellationToken::new()).await;
@@ -674,6 +715,7 @@ mod tests {
             protocol_version: PROTOCOL_VERSION,
             ..TunnelOpenReq::default()
         };
+
         let refused = multi.request(&route, &request, &Context::default()).await;
         assert!(matches!(
             refused,
@@ -700,6 +742,7 @@ mod tests {
                 other => panic!("expected GoAway, got {other:?}"),
             }
         }
+
         let reply = open(&gate, PROTOCOL_VERSION).await;
         assert_eq!(reply.retcode, Retcode::FAIL.0);
         assert_eq!(reply.refusal, TunnelOpenRefusal::DRAINING);

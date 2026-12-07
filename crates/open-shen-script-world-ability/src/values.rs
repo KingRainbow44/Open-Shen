@@ -33,10 +33,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGadgetAbilityFloatValue", get_gadget)?;
     bind(lua, lib, "GetGadgetAbilityUIntValue", get_gadget_uint)?;
     bind(lua, lib, "GetTeamAbilityUIntValue", get_team_uint)?;
+
     bind(lua, lib, "GetMonsterAbilityFloatValue", get_monster)
 }
 
-/// Official's `float` getters report 0.0, not -1, when the call fails.
+/// The `float` getters report 0.0, not -1, when the call fails.
 struct FloatOrZero(f32);
 
 impl Ret for FloatOrZero {
@@ -51,7 +52,7 @@ impl IntoLua for FloatOrZero {
     }
 }
 
-/// Official `Group::findEntityByConfigId<Creature>` in the own group: a monster or a gadget.
+/// A creature by config id in the own group: a monster or a gadget.
 fn set_by_config_id(
     cx: &mut ScriptCx,
     (config_id, key, value): (u32, String, f32),
@@ -78,7 +79,7 @@ fn set_by_entity_id(
     set(cx, creature, &key, value)
 }
 
-/// Official `Scene::findEntity<Creature>`: any creature of the frame's scene, the scene too.
+/// Any creature of the frame's scene, the scene too.
 pub(crate) fn scene_creature(cx: &ScriptCx, entity_id: u32) -> Option<Entity> {
     let id = EntityId::from_raw(entity_id);
     cx.scene_entity(id).filter(|&entity| {
@@ -94,16 +95,20 @@ fn set_team(cx: &mut ScriptCx, (uid, key, value): (u32, String, f32)) -> Result<
 fn add_team(cx: &mut ScriptCx, (uid, key, delta): (u32, String, f32)) -> Result<i64, ScriptError> {
     let team = team_entity(cx, Uid(uid))?;
     add_server_global_value(cx.world, team, &key, delta).ok_or_else(|| not_server_key(&key))?;
+
     Ok(0)
 }
 
 fn get_team(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<FloatOrZero, ScriptError> {
     let team = team_entity(cx, Uid(uid))?;
     let value = dynamic_value(cx.world, team, key_hash(&key)).unwrap_or_default();
+
     Ok(FloatOrZero(value))
 }
 
-/// Config id 0 is the controller call's gadget; else group 0 is the own one, as official.
+/// Config id 0 is the controller call's gadget.
+///
+/// Else group 0 is the own one.
 fn get_gadget(
     cx: &mut ScriptCx,
     (group_id, config_id, key): (u32, u32, String),
@@ -115,7 +120,9 @@ fn get_gadget(
     Ok(ability_value(cx, gadget, &key))
 }
 
-/// Official reads a `UINT` typed dynamic value; 044 keeps floats only, so it casts (human pick).
+/// The client reads a `UINT` typed dynamic value.
+///
+/// Floats only are kept, so it casts.
 fn get_gadget_uint(cx: &mut ScriptCx, args: (u32, u32, String)) -> Result<OrZero, ScriptError> {
     get_gadget(cx, args).map(as_uint)
 }
@@ -129,7 +136,7 @@ fn as_uint(value: FloatOrZero) -> OrZero {
     OrZero(i64::from(value.0 as u32))
 }
 
-/// As `get_gadget`, but no frame carries official's context monster, so config id 0 misses.
+/// As `get_gadget`, but no frame carries a context monster, so config id 0 misses.
 fn get_monster(
     cx: &mut ScriptCx,
     (group_id, config_id, key): (u32, u32, String),
@@ -138,7 +145,7 @@ fn get_monster(
     Ok(ability_value(cx, monster, &key))
 }
 
-/// Official `ScriptLib::findEntityByConfigId`: group 0 is the own one, else `Scene::findGroup`.
+/// Group 0 is the own one, else the scene's group.
 fn group_member(
     cx: &mut ScriptCx,
     group_id: u32,
@@ -148,10 +155,11 @@ fn group_member(
     let group_id = GroupId(group_id);
     let config_id = ConfigId(config_id);
     let group = cx.load_group_or_own(group_id)?;
+
     member(cx.world, group, kind, config_id).ok_or(ScriptError::NoEntity { group_id, config_id })
 }
 
-/// Official `getDynamicValue<float>`, 0.0 for a key the entity does not hold.
+/// 0.0 for a key the entity does not hold.
 fn ability_value(cx: &ScriptCx, entity: Entity, key: &str) -> FloatOrZero {
     FloatOrZero(dynamic_value(cx.world, entity, key_hash(key)).unwrap_or_default())
 }
@@ -170,7 +178,9 @@ fn not_server_key(key: &str) -> ScriptError {
     }
 }
 
-/// Official's `Creature` subclasses, the scene aside; an NPC or a region holds no ability values.
+/// Whether the entity can hold ability values.
+///
+/// An NPC or a region cannot.
 fn is_creature(world: &World, entity: Entity) -> bool {
     matches!(
         world.get::<EntityKind>(entity).map(|kind| kind.0),
@@ -185,7 +195,7 @@ fn is_creature(world: &World, entity: Entity) -> bool {
     )
 }
 
-/// Official `Scene::findPlayer(uid)`, then that player's team entity.
+/// The player's team entity by uid.
 pub(crate) fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
     let world: &World = cx.world;
     let scene = cx.frame.scene;
@@ -201,6 +211,7 @@ pub(crate) fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError
     let mut teams = world
         .try_query::<(Entity, &TeamEntity, &InScene)>()
         .ok_or(ScriptError::NoPlayer(uid))?;
+
     teams
         .iter(world)
         .find(|(_, team, held)| team.owner == uid && held.scene == scene)
@@ -277,6 +288,7 @@ mod tests {
             scene: harness.scene(),
             id: EntityId::from_raw(CLIENT_ARROW),
         };
+
         let arrow = harness
             .world
             .spawn((in_scene, EntityKind(EntityCategory::Gadget)))

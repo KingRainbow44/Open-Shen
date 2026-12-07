@@ -11,7 +11,7 @@ use tracing::{error, warn};
 use crate::error::SceneError;
 use crate::scene::SceneRoot;
 
-/// On every scene entity: that scene's counter (official `Scene::next_entity_index_`).
+/// On every scene entity: that scene's counter.
 #[derive(Component, Clone, Debug)]
 pub struct EntityIdAlloc {
     next: u32,
@@ -34,6 +34,7 @@ impl EntityIdAlloc {
     ) -> Result<EntityId, SceneError> {
         let id = self.allocate_unless(category, scene, |taken| index.holds_index(scene, taken))?;
         self.reserved.insert(id.index());
+
         Ok(id)
     }
 
@@ -63,16 +64,20 @@ impl EntityIdAlloc {
             } else {
                 self.next = index + 1;
             }
+
             if !taken(index) && !self.reserved.contains(&index) {
                 return Ok(EntityId::new(category, index)
                     .expect("indexes stay in 1..=max_index, below the neutral layout's limit"));
             }
         }
+
         Err(SceneError::IdsExhausted)
     }
 }
 
-/// Scene membership and runtime id together; immutable, replaced on every scene change.
+/// Scene membership and runtime id together.
+///
+/// Immutable, replaced on every scene change.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(immutable, on_insert = index_entity, on_discard = unindex_entity)]
 pub struct InScene {
@@ -115,7 +120,9 @@ pub(crate) const fn unmarked(id: EntityId) -> EntityId {
     EntityId::from_raw(id.raw() & !CLIENT_ID_BIT)
 }
 
-/// The 7.2 client's hard-coded `SceneEntity` id; 3.4's `0x13800001` reads as a monster at shift 27.
+/// The 7.2 client's hard-coded `SceneEntity` id.
+///
+/// 3.4's `0x13800001` reads as a monster at shift 27.
 pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x9810_0001);
 
 /// The entity for a client-sent id (already decoded by the gate), only if it is in `scene`.
@@ -126,7 +133,9 @@ pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity
     world.resource::<EntityIndex>().get(scene, id)
 }
 
-/// Entities out of a query, put in one order whatever the archetype layout; unplaced ones last.
+/// Entities out of a query, put in one order whatever the archetype layout.
+///
+/// Unplaced ones last.
 pub fn sort_by_entity_id(world: &World, entities: &mut [Entity]) {
     entities.sort_unstable_by_key(|&entity| entity_id_order(world, entity));
 }
@@ -143,7 +152,7 @@ pub fn entity_id_order(world: &World, entity: Entity) -> (bool, Option<u32>, Ent
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AreaId(pub u32);
 
-/// A weather row's `areaID`, not its `weatherAreaId`: official looks weather up by `areaID`.
+/// A weather row's `areaID`, not its `weatherAreaId`: weather is looked up by `areaID`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeatherAreaId(pub u32);
 
@@ -157,9 +166,11 @@ fn index_entity(mut world: DeferredWorld, context: HookContext) {
     let Some(in_scene) = world.get::<InScene>(context.entity).copied() else {
         return;
     };
+
     let Some(mut index) = world.get_resource_mut::<EntityIndex>() else {
         return;
     };
+
     match index.0.entry((in_scene.scene, in_scene.id)) {
         Entry::Vacant(slot) => {
             slot.insert(context.entity);
@@ -184,9 +195,11 @@ fn unindex_entity(mut world: DeferredWorld, context: HookContext) {
     let Some(in_scene) = world.get::<InScene>(context.entity).copied() else {
         return;
     };
+
     let Some(mut index) = world.get_resource_mut::<EntityIndex>() else {
         return;
     };
+
     let key = (in_scene.scene, in_scene.id);
     if index.0.get(&key) == Some(&context.entity) {
         index.0.remove(&key);
@@ -203,6 +216,7 @@ mod tests {
     fn world() -> World {
         let mut world = World::new();
         world.init_resource::<EntityIndex>();
+
         world
     }
 
@@ -351,6 +365,7 @@ mod tests {
             kind: SceneKind::BigWorld,
             owner: Uid(1),
         };
+
         let scene = world.spawn(root).id();
         let not_a_scene = world.spawn_empty().id();
 

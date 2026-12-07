@@ -174,7 +174,7 @@ message UpdatePlayerBriefNotify {
   open_shen.common.PlayerBrief brief = 2;
   open_shen.common.ShowAvatarBlobs show_avatars = 3; // absent from a game before the details
 }
-// The shown player's partition: the details published with the brief, official 3.4's retcodes.
+// The shown player's partition: the details published with the brief, 3.4's retcodes.
 message GetShowAvatarsReq { uint32 uid = 1; }
 message GetShowAvatarsRsp { int32 retcode = 1; repeated bytes show_avatars = 2; }
 
@@ -363,7 +363,7 @@ message GcgPlayerData {
   repeated uint32 forbid_finish_challenges = 12;  // level challenges the player's bag cannot take
   repeated GcgDuelChallenge challenges = 13;      // shown in the duel and updated through it
 }
-// Official GCGChallengeData: a GCGChallengeExcelConfigData row as the duel tracks it.
+// A GCGChallengeExcelConfigData row as the duel tracks it.
 message GcgDuelChallenge {
   uint32 id = 1;
   string challenge_type = 2;       // the row's challengeType
@@ -430,7 +430,7 @@ message GcgBackToDuelReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 ui
 message GcgBackToDuelRsp { int32 retcode = 1; }
 message GcgGiveUpReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
 message GcgGiveUpRsp { int32 retcode = 1; }
-// The console's change to the uid's seat (official GM TOKEN HP, DICE, HAND); logged as an op.
+// The console's change to the uid's seat (token, HP, dice or hand); logged as an op.
 message GcgGmHp {
   uint32 card = 1;                 // a character's guid, else a character id, the uid's side first
   uint32 hp = 2;                   // capped at the max HP; 0 defeats, only in a Main turn

@@ -35,13 +35,16 @@ pub(crate) fn server_entity_wanted(
         ServerEntity::Team => defaults.default_team_abilities.iter().collect(),
         ServerEntity::MpLevel => defaults.default_mp_level_abilities.iter().collect(),
     };
+
     let mut wanted = default_wanted(names);
     if kind == ServerEntity::Scene {
         wanted.extend(scene_level_wanted(world, entity, &data));
     }
+
     if kind == ServerEntity::Team {
         wanted.extend(team_level_wanted(world, entity, &data));
     }
+
     if kind == ServerEntity::Team
         && let Some(owner) = world.get::<TeamEntity>(entity).map(|team| team.owner)
         && let Some(player) = world.resource::<PlayerIndex>().get(owner)
@@ -60,18 +63,21 @@ fn scene_level_wanted(world: &World, scene: Entity, data: &ResourcePack) -> Vec<
     for level in scene_levels(world, data, scene) {
         wanted.extend(entries_wanted(&level.abilities, Origin::Default));
     }
+
     wanted
 }
 
-/// Official `getAllDynamicConfigAbilities`: its scene's level `teamAbilities`, dungeons included.
+/// Its scene's level `teamAbilities`, dungeons included.
 fn team_level_wanted(world: &World, team: Entity, data: &ResourcePack) -> Vec<Wanted> {
     let Some(in_scene) = world.get::<InScene>(team) else {
         return Vec::new();
     };
+
     let mut wanted = Vec::new();
     for level in scene_levels(world, data, in_scene.scene) {
         wanted.extend(entries_wanted(&level.team_abilities, Origin::Default));
     }
+
     wanted
 }
 
@@ -100,6 +106,7 @@ mod tests {
                 .iter()
                 .all(|instance| instance.origin == Origin::Default)
         );
+
         abilities
             .iter()
             .map(|instance| (instance.id.0, instance.config.hash))

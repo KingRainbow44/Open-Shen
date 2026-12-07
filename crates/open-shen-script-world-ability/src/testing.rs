@@ -36,6 +36,8 @@ use open_shen_world_scene::scene::{
 };
 use open_shen_world_scene::team::entities::TeamEntity;
 
+use crate::PLUGIN;
+
 pub(crate) const OWNER: Uid = Uid(1);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
@@ -54,7 +56,9 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
 const BLOCK: &str = "groups = { { id = 7, pos = { x = 150, y = 0, z = 150 } } }";
 
-/// Monster 1, gadget 2 and NPC 3; `EVENT_LUA_NOTIFY` runs `action_call`.
+/// Monster 1, gadget 2 and NPC 3.
+///
+/// `EVENT_LUA_NOTIFY` runs `action_call`.
 const GROUP_7: &str = "\
 monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 gadgets = { { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -76,7 +80,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     name: "test-script-world-ability",
     api: 1,
     build: |r| {
-        r.add(crate::PLUGIN);
+        r.add(PLUGIN);
         r.init_world(|world, _| {
             world.insert_resource(MemberBuilders {
                 spawn: test_spawn,
@@ -110,6 +114,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
         authority: AuthorityRule::Host,
         id: SpawnId::Allocate,
     };
+
     Ok(spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0])
 }
 
@@ -149,10 +154,12 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     });
+
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes.into()).unwrap(),
         ..SceneTables::default()
     });
+
     pack
 }
 
@@ -181,7 +188,9 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// Group 7 loaded, its `action_call` running `call`; the owner is in no scene yet.
+    /// Group 7 loaded, its `action_call` running `call`.
+    ///
+    /// The owner is in no scene yet.
     pub fn new(call: &str) -> Self {
         let cache = ScriptCache::preload(sources(call));
         let sandbox = SandboxSpec { constants: SANDBOX_TABLES.to_vec() };
@@ -207,6 +216,7 @@ impl Harness {
             data: Arc::new(pack()),
             now: START,
         };
+
         let layout = SceneLayout {
             begin: Vec2::new(0.0, 0.0),
             size: Vec2::new(2000.0, 2000.0),
@@ -214,6 +224,7 @@ impl Harness {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(table());
             world.insert_resource(inputs.clone());
@@ -271,6 +282,7 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+
         let spec = SceneSpawnSpec {
             scene,
             category: EntityCategory::Team,
@@ -279,6 +291,7 @@ impl Harness {
             authority: AuthorityRule::Owner(OWNER),
             id: SpawnId::Allocate,
         };
+
         let team = spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0];
         self.world
             .entity_mut(team)

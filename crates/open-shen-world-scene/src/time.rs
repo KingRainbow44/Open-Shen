@@ -26,17 +26,19 @@ pub enum TimeLock {
 
 pub const MINUTES_PER_DAY: u32 = 1440;
 
-/// One game minute per real second (AstaPS's `World.getTotalGameTimeMinutes`).
+/// One game minute per real second.
 pub(crate) const GAME_MS_PER_MINUTE: u64 = 1000;
 
 pub(crate) const TIME_SYNC_PERIOD: Duration = Duration::from_secs(10);
 
-/// Total game minutes since the world began; `% MINUTES_PER_DAY` for the time of day.
+/// Total game minutes since the world began.
+///
+/// `% MINUTES_PER_DAY` for the time of day.
 pub fn game_minutes(world: &World) -> u64 {
     game_clock(world).now_ms() / GAME_MS_PER_MINUTE
 }
 
-/// Official `setGameTime`: a locked clock is left alone, and that still counts as success.
+/// A locked clock is left alone, and that still counts as success.
 pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32) {
     if game_lock(world) == TimeLock::Locked {
         debug!("game time is locked, {minute_of_day} plus {extra_days} days ignored");
@@ -45,7 +47,7 @@ pub fn set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32) {
     force_set_game_time(world, minute_of_day, extra_days);
 }
 
-/// Forward to `minute_of_day`, plus `extra_days`, never backwards, lock or not (official).
+/// Forward to `minute_of_day`, plus `extra_days`, never backwards, lock or not.
 pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u32) {
     advance_clocks(world);
     let day = u64::from(MINUTES_PER_DAY);
@@ -60,13 +62,16 @@ pub fn force_set_game_time(world: &mut World, minute_of_day: u32, extra_days: u3
     } else {
         requested
     };
+
     let minutes = base.saturating_add(u64::from(extra_days).saturating_mul(day));
     move_game_time(world, minutes);
     notify_game_time(world);
     refresh_weather_on_time(world);
 }
 
-/// Official GM `CHANGE_GAME_TIME`'s `forceSetGameTime`: refused to a guest; the new total minutes.
+/// GM `CHANGE_GAME_TIME`: refused to a guest.
+///
+/// Returns the new total minutes.
 pub fn set_game_time_by_gm(
     world: &mut World,
     player: Entity,
@@ -80,7 +85,7 @@ pub fn set_game_time_by_gm(
         .get::<ScenePresence>(player)
         .and_then(|presence| world.get::<SceneRoot>(presence.scene))
         .map(|root| root.owner);
-    // Official lets a player with no current scene through.
+    // A player with no current scene gets through.
     if scene_owner.is_some_and(|owner| owner != uid) {
         return Err(SceneError::NotSceneOwner(uid));
     }
@@ -90,7 +95,7 @@ pub fn set_game_time_by_gm(
     Ok(game_minutes(world))
 }
 
-/// Official `SkipTeyvatTime`'s clock half: on by `minutes`, then the Lua notify to `scene`.
+/// Moves the clock on by `minutes`, then sends the Lua notify to `scene`.
 pub fn skip_game_time(
     world: &mut World,
     player: Entity,
@@ -101,6 +106,7 @@ pub fn skip_game_time(
     if minutes == 0 || minutes > MINUTES_PER_DAY {
         return Err(SceneError::GameTimeOutOfRange { game_time: minutes, extra_days: 0 });
     }
+
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
@@ -120,9 +126,11 @@ pub fn skip_game_time(
         sim_speed,
         ..PlayerGameTimeByLuaNotify::default()
     };
+
     for to in players_in_scene(world, scene) {
         send(world, Recipient::Player(to), notify.clone());
     }
+
     refresh_weather_on_time(world);
 
     Ok(())
@@ -137,34 +145,40 @@ fn move_game_time(world: &mut World, minutes: u64) {
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
     }
+
     let owner = world.resource::<WorldState>().owner;
     emit(world, GameTimeChanged { owner, minutes });
 }
 
-/// The owner's `IS_GAME_TIME_LOCKED` mirror; unchanged or with the owner away it does nothing.
+/// The owner's `IS_GAME_TIME_LOCKED` mirror.
+///
+/// Unchanged or with the owner away it does nothing.
 pub fn lock_game_time(world: &mut World, lock: TimeLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("game time lock {lock:?} with the owner away, ignored");
         return;
     };
+
     if owned.game_lock == lock {
         return;
     }
+
     owned.game_lock = lock;
     sync_clocks(world);
     notify_game_time(world);
     notify_scene_time(world);
 }
 
-/// Runtime only: official `is_game_time_locked_by_client_`, held while a locking talk is open.
+/// Runtime only: held while a locking talk is open.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct ClientTimeLocked;
 
-/// Official `setIsGameTimeLockedByClient`: the owner's stops the game clock in every mode.
+/// The owner's lock stops the game clock in every mode.
 pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock) {
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return;
     };
+
     match lock {
         TimeLock::Locked => {
             entity.insert(ClientTimeLocked);
@@ -186,19 +200,24 @@ pub fn set_client_lock(world: &mut World, player: Entity, lock: TimeLock) {
     }
 }
 
-/// Only the owner's counts; kept in multi mode and applied back in single (official `isPaused`).
+/// Only the owner's counts.
+///
+/// Kept in multi mode and applied back in single.
 pub fn set_paused(world: &mut World, uid: Uid, state: ClockState) {
     if uid != world.resource::<WorldState>().owner {
         debug!("pause {state:?} from {uid} ignored");
         return;
     }
+
     world.resource_mut::<WorldState>().owner_pause = state;
     sync_clocks(world);
     notify_game_time(world);
     notify_scene_time(world);
 }
 
-/// The game clock runs unless locked or paused; scene clocks run unless paused.
+/// The game clock runs unless locked or paused.
+///
+/// Scene clocks run unless paused.
 pub(crate) fn sync_clocks(world: &mut World) {
     advance_clocks(world);
     let now = world.resource::<WallClock>().now();
@@ -210,6 +229,7 @@ pub(crate) fn sync_clocks(world: &mut World) {
     for mut clock in clocks.iter_mut(world) {
         set_running(&mut clock, !paused, now);
     }
+
     if let Some(mut clock) = world.get_mut::<PausableClock>(root) {
         set_running(&mut clock, game_runs, now);
     }
@@ -223,13 +243,13 @@ fn set_running(clock: &mut Mut<PausableClock>, running: bool, now: UnixMillis) {
     }
 }
 
-/// Official `PlayerBasicComp` bound on `ChangeGameTimeReq.extra_days`.
+/// Bound on `ChangeGameTimeReq.extra_days`.
 const MAX_EXTRA_DAYS: u32 = 2;
 
-/// Official `checkAndUpdateSetGameTimeCd`, which only logs a request inside it.
+/// A request inside the cooldown is only logged.
 const SET_GAME_TIME_COOLDOWN_MS: u64 = 1000;
 
-/// Wall ms of the player's last accepted `ChangeGameTimeReq`; runtime only.
+/// Wall ms of the player's last accepted `ChangeGameTimeReq`, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct LastGameTimeSet(u64);
 
@@ -245,12 +265,14 @@ pub(crate) fn on_change_game_time(
             ..ChangeGameTimeRsp::default()
         };
     }
+
     if req.is_force_set {
         force_set_game_time(world, req.game_time, req.extra_days);
     } else {
         set_game_time(world, req.game_time, req.extra_days);
     }
-    // Official echoes the request, not the resulting minute.
+
+    // The reply echoes the request, not the resulting minute.
     ChangeGameTimeRsp {
         retcode: Retcode::SUCC.0,
         cur_game_time: req.game_time,
@@ -259,7 +281,9 @@ pub(crate) fn on_change_game_time(
     }
 }
 
-/// The 7.2 wait-until clock; `game_time` is an absolute minute, not a minute of the day.
+/// The 7.2 wait-until clock.
+///
+/// `game_time` is an absolute minute, not a minute of the day.
 pub(crate) fn on_client_set_game_time(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -273,11 +297,13 @@ pub(crate) fn on_client_set_game_time(
             ..ClientSetGameTimeRsp::default()
         };
     }
+
     if req.is_force_set {
         force_set_game_time(world, req.game_time, 0);
     } else {
         set_game_time(world, req.game_time, 0);
     }
+
     ClientSetGameTimeRsp {
         retcode: Retcode::SUCC.0,
         client_game_time: req.client_game_time,
@@ -286,7 +312,7 @@ pub(crate) fn on_client_set_game_time(
     }
 }
 
-/// Official order: range, cooldown, then the sender must own its current scene.
+/// Checks in order: range, cooldown, then the sender must own its current scene.
 fn check_change_game_time(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -312,6 +338,7 @@ fn check_time_setter(world: &mut World, ctx: &HandlerCtx) -> Result<(), SceneErr
     } else {
         world.entity_mut(ctx.player).insert(LastGameTimeSet(now_ms));
     }
+
     let scene_owner = world
         .get::<ScenePresence>(ctx.player)
         .and_then(|presence| world.get::<SceneRoot>(presence.scene))
@@ -319,10 +346,11 @@ fn check_time_setter(world: &mut World, ctx: &HandlerCtx) -> Result<(), SceneErr
     if scene_owner != Some(ctx.uid) {
         return Err(SceneError::NotSceneOwner(ctx.uid));
     }
+
     Ok(())
 }
 
-/// Wall timer: `PlayerGameTimeNotify` to every player (AstaPS cadence).
+/// Wall timer: `PlayerGameTimeNotify` to every player.
 pub(crate) fn sync_game_time(world: &mut World, _: Fired) {
     advance_clocks(world);
     notify_game_time(world);
@@ -339,12 +367,13 @@ pub(crate) fn restore_game_clock(world: &mut World) {
 
 const INIT_GAME_TIME: &str = "CONST_VALUE_INIT_GAME_TIME";
 
-/// Official `PlayerBasicComp::onFirstLogin`: the init game time, with time and weather locked.
+/// The init game time, with time and weather locked.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let minutes = init_game_minutes(&data.item().const_values);
 
@@ -356,7 +385,7 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     restore_game_clock(world);
 }
 
-/// `(int)(hours * 60)`, as official; 0 for a pack without the row.
+/// `(int)(hours * 60)`, 0 for a pack without the row.
 fn init_game_minutes(consts: &ConstValues) -> u32 {
     let hours = consts
         .get(INIT_GAME_TIME)
@@ -369,7 +398,7 @@ const GAME_HOUR_MS: u64 = 60 * GAME_MS_PER_MINUTE;
 #[derive(Resource, Default)]
 struct GameHourTimer(Option<TimerId>);
 
-/// Game-clock timer at each in-game hour boundary (official `World::onGameHourChange`).
+/// Game-clock timer at each in-game hour boundary.
 pub(crate) fn schedule_game_hour(world: &mut World) {
     advance_clocks(world);
     let root = world.resource::<WorldState>().root;
@@ -382,6 +411,7 @@ pub(crate) fn schedule_game_hour(world: &mut World) {
         callback: on_game_hour,
         payload: 0,
     };
+
     let id = schedule(world, spec).expect("the world root carries the game clock");
     let previous = world.get_resource_or_init::<GameHourTimer>().0.replace(id);
     if let Some(previous) = previous {
@@ -396,6 +426,7 @@ fn on_game_hour(world: &mut World, _: Fired) {
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
     }
+
     let hours = game_minutes(world) / 60;
     let hour = u32::try_from(hours % 24).expect("an hour of the day fits u32");
     let owner = world.resource::<WorldState>().owner;
@@ -413,6 +444,7 @@ fn set_game_clock(world: &mut World, game_ms: u64) {
     if game_clock(world).state() == ClockState::Paused {
         clock.pause(now);
     }
+
     world.entity_mut(root).insert(clock);
     schedule_game_hour(world);
 }
@@ -431,10 +463,11 @@ fn game_lock(world: &World) -> TimeLock {
 fn owner_client_locked(world: &World) -> bool {
     let owner = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(owner);
+
     player.is_some_and(|player| world.get::<ClientTimeLocked>(player).is_some())
 }
 
-/// Carries the world owner's uid for every receiver, as official `notifyGameTime`.
+/// Carries the world owner's uid for every receiver.
 pub(crate) fn game_time_notify(world: &World) -> PlayerGameTimeNotify {
     PlayerGameTimeNotify {
         is_home: world.resource::<WorldOwner>().kind == WorldKind::Home,
@@ -459,6 +492,7 @@ fn notify_game_time(world: &mut World) {
 pub(crate) fn scene_time_notify(world: &World, scene: Entity) -> Option<SceneTimeNotify> {
     let clock = world.get::<PausableClock>(scene)?;
     let scene_id = world.get::<SceneRoot>(scene)?.id;
+
     Some(SceneTimeNotify {
         is_paused: clock.state() == ClockState::Paused,
         scene_id: scene_id.0,
@@ -485,6 +519,7 @@ fn notify_scene_time(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::ConstValueRow;
+    use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::testing;
@@ -686,7 +721,7 @@ mod tests {
         let ctx = HandlerCtx {
             uid,
             player: harness.player(uid),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         };
         on_change_game_time(&mut harness.world, &ctx, req)
@@ -700,7 +735,7 @@ mod tests {
         let ctx = HandlerCtx {
             uid,
             player: harness.player(uid),
-            client_seq: open_shen_types::ClientSeq(1),
+            client_seq: ClientSeq(1),
             sent_ms: None,
         };
         let req = ClientSetGameTimeReq {
@@ -708,6 +743,7 @@ mod tests {
             game_time,
             ..ClientSetGameTimeReq::default()
         };
+
         on_client_set_game_time(&mut harness.world, &ctx, req)
     }
 
@@ -759,6 +795,7 @@ mod tests {
             is_force_set: true,
             ..ChangeGameTimeReq::default()
         };
+
         let rsp = change_rsp(&mut harness, testing::OWNER, forced);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(game_minutes(&harness.world), 600);
@@ -777,6 +814,7 @@ mod tests {
             extra_days: 1,
             ..ChangeGameTimeReq::default()
         };
+
         let rsp = change_rsp(&mut harness, testing::OWNER, req);
         assert_eq!((rsp.cur_game_time, rsp.extra_days), (540, 1));
         assert_eq!(game_minutes(&harness.world), 2 * 1440 + 540);
@@ -911,11 +949,12 @@ mod tests {
     fn the_owners_spawn_restores_the_saved_game_clock_and_lock() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let saved = crate::world::OwnedWorld {
+        let saved = OwnedWorld {
             game_ms: 90_000,
             game_lock: TimeLock::Locked,
-            ..crate::world::OwnedWorld::default()
+            ..OwnedWorld::default()
         };
+
         harness.world.entity_mut(owner).insert(saved);
         harness.run_spawned(owner);
         assert_eq!(game_minutes(&harness.world), 90);
@@ -944,6 +983,7 @@ mod tests {
             name: INIT_GAME_TIME.to_owned(),
             value: vec![value.to_owned()],
         };
+
         let consts = |rows| ConstValues::from_rows("consts", rows).unwrap();
 
         assert_eq!(init_game_minutes(&consts(vec![row("7.31")])), 438);

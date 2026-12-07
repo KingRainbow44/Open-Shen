@@ -2,7 +2,9 @@ use std::borrow::Cow;
 
 use super::{PartError, PersistEntry};
 
-/// A part's payload version; the first is 1.
+/// A part's payload version.
+///
+/// The first is 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SchemaVersion(pub u16);
 
@@ -80,6 +82,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
     let Some(expected) = entry.schema.0.checked_sub(1) else {
         return Err(MigrateError::ZeroVersion { tag: entry.tag });
     };
+
     let expected = usize::from(expected);
     if entry.steps.len() != expected {
         return Err(MigrateError::StepCount {
@@ -89,6 +92,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             found: entry.steps.len(),
         });
     }
+
     for (from, step) in (1..entry.schema.0).map(SchemaVersion).zip(entry.steps) {
         if step.from != from {
             return Err(MigrateError::StepOrder {
@@ -98,6 +102,7 @@ pub(super) fn check_steps(entry: &PersistEntry) -> Result<(), MigrateError> {
             });
         }
     }
+
     Ok(())
 }
 
@@ -109,6 +114,7 @@ mod tests {
     fn append(byte: u8, bytes: &[u8]) -> Vec<u8> {
         let mut upgraded = bytes.to_vec();
         upgraded.push(byte);
+
         upgraded
     }
 

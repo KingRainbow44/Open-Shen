@@ -25,7 +25,7 @@ impl WallClock {
     }
 }
 
-/// Game time that stops while paused, as the official `PausableTimerMgr` counts it.
+/// Game time that stops while paused.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct PausableClock {
     game_ms: u64,
@@ -127,7 +127,9 @@ pub fn advance_clocks(world: &mut World) {
     });
 }
 
-/// Moves the wall clock back to `now`, wall timers and clock anchors with it; returns how far.
+/// Moves the wall clock back to `now`, wall timers and clock anchors with it.
+///
+/// Returns how far.
 pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
     let back = world.resource::<WallClock>().now().saturating_since(now);
     if back.is_zero() {
@@ -138,10 +140,12 @@ pub fn rewind_wall_clock(world: &mut World, now: UnixMillis) -> Duration {
     if let Some(mut timers) = world.get_resource_mut::<Timers>() {
         timers.rewind(back);
     }
+
     let mut clocks = world.query::<&mut PausableClock>();
     for mut clock in clocks.iter_mut(world) {
         clock.rewind(back);
     }
+
     if let Some(mut queue) = world.get_resource_mut::<SignalQueue>() {
         queue.event(WallClockRewound { back });
     }

@@ -20,7 +20,9 @@ pub enum TicketError {
     Empty,
     #[error("ticket does not start with os1:")]
     UnknownFormat,
-    /// Any count but 3 or 4; three fields is an unsigned ticket, `Signature`.
+    /// Any count but 3 or 4.
+    ///
+    /// Three fields is an unsigned ticket, `Signature`.
     #[error("ticket has {0} fields, expected 4")]
     Shape(usize),
     #[error("ticket signature is missing or does not verify")]
@@ -48,6 +50,7 @@ impl GateTicket {
     pub fn encode_signed(&self, keys: &RsaKeys) -> String {
         let body = self.body();
         let sig = URL_SAFE_NO_PAD.encode(keys.sign_server(body.as_bytes()));
+
         format!("{body}:{sig}")
     }
 
@@ -56,16 +59,19 @@ impl GateTicket {
         if text.is_empty() {
             return Err(TicketError::Empty);
         }
+
         let fields: Vec<&str> = text.split(':').collect();
         if fields[0] != Self::PREFIX {
             return Err(TicketError::UnknownFormat);
         }
+
         let [_, version, region, sig] = fields[..] else {
             return Err(match fields.len() {
                 3 => TicketError::Signature,
                 count => TicketError::Shape(count),
             });
         };
+
         let body = &text[..text.len() - sig.len() - 1];
         let sig = URL_SAFE_NO_PAD
             .decode(sig)
@@ -73,9 +79,11 @@ impl GateTicket {
         if sig.is_empty() || !verify_server(server, body.as_bytes(), &sig) {
             return Err(TicketError::Signature);
         }
+
         if !is_client_version(version) {
             return Err(TicketError::BadVersion(version.to_owned()));
         }
+
         Ok(Self {
             client_version: version.to_owned(),
             region: Region::new(region)?,

@@ -8,10 +8,14 @@ use sha2::{Digest, Sha256};
 
 use crate::tunnel::TunnelError;
 
-/// The only name the game's certificate carries; the gate checks the pin, never the name.
+/// The only name the game's certificate carries.
+///
+/// The gate checks the pin, never the name.
 pub(crate) const CERT_NAME: &str = "open-shen-tunnel";
 
-/// Generated once per game process; the private key never leaves memory.
+/// Generated once per game process.
+///
+/// The private key never leaves memory.
 pub struct TunnelIdentity {
     server_config: Arc<rustls::ServerConfig>,
     cert_sha256: [u8; 32],
@@ -28,6 +32,7 @@ impl TunnelIdentity {
             .with_protocol_versions(&[&rustls::version::TLS13])?
             .with_no_client_auth()
             .with_single_cert(vec![cert], key.into())?;
+
         Ok(Self {
             server_config: Arc::new(server_config),
             cert_sha256,
@@ -112,6 +117,7 @@ pub(crate) fn client_config(cert_sha256: [u8; 32]) -> Arc<rustls::ClientConfig> 
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
+
     Arc::new(config)
 }
 
@@ -136,6 +142,7 @@ mod tests {
             stream.write_all(&byte).await?;
             stream.flush().await
         });
+
         let connector = TlsConnector::from(client);
         let name = ServerName::try_from(CERT_NAME).unwrap();
         let mut stream = connector.connect(name, client_io).await?;
@@ -143,6 +150,7 @@ mod tests {
         let mut byte = [0];
         stream.read_exact(&mut byte).await?;
         assert_eq!(byte, [7]);
+
         server.await.unwrap()
     }
 
@@ -190,6 +198,7 @@ mod tests {
             cert_sha256: Sha256::digest(&cert).into(),
             provider: provider(),
         };
+
         let client = rustls::ClientConfig::builder_with_provider(provider())
             .with_protocol_versions(&tls12)
             .unwrap()

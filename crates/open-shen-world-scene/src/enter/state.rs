@@ -8,7 +8,7 @@ const TOKEN_MIN: u32 = 1000;
 const TOKEN_MAX: u32 = 99_999;
 
 impl EnterToken {
-    /// Uniform in 1000..=99999 (AstaPS's range), never equal to `previous`.
+    /// Uniform in 1000..=99999, never equal to `previous`.
     pub fn generate(rng: &mut WorldRng, previous: Option<EnterToken>) -> Self {
         loop {
             let token = Self(TOKEN_MIN + rng.next_u32() % (TOKEN_MAX - TOKEN_MIN + 1));
@@ -19,7 +19,9 @@ impl EnterToken {
     }
 }
 
-/// Official `ENTER_SCENE_NOTIFY` to `DONE`; none and post are the absence of `Entering`.
+/// `ENTER_SCENE_NOTIFY` to `DONE`.
+///
+/// None and post are the absence of `Entering`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnterState {
     Notified,
@@ -61,7 +63,9 @@ impl EnterError {
     }
 }
 
-/// Pure transition; the token is checked before the state, as the official handlers do.
+/// Pure transition.
+///
+/// The token is checked before the state.
 pub fn advance(
     state: EnterState,
     token: EnterToken,

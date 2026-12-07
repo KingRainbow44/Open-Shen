@@ -19,7 +19,7 @@ pub struct TeamEntity {
     pub owner: Uid,
 }
 
-/// Official `PlayTeamEntity`: a scene play battle's or treasure detector's, never in any view.
+/// A scene play battle's or treasure detector's, never in any view.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayTeamEntity {
     pub owner: Uid,
@@ -30,7 +30,9 @@ pub struct PlayTeamEntity {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct MpLevelEntity;
 
-/// A fresh team entity per scene entry; spawned hooks run before the burst names it.
+/// A fresh team entity per scene entry.
+///
+/// Spawned hooks run before the burst names it.
 pub(crate) fn spawn_team_entity(
     world: &mut World,
     player: Entity,
@@ -50,6 +52,7 @@ pub(crate) fn spawn_team_entity(
         .entity_mut(team)
         .insert((TeamEntity { owner: uid }, PlayerOwned(uid)));
     run_spawned_hooks(world, team, ServerEntity::Team);
+
     Ok(team)
 }
 
@@ -57,9 +60,11 @@ pub(crate) fn ensure_mp_level(world: &mut World, scene: Entity) -> Result<Entity
     if let Some(held) = mp_level(world, scene) {
         return Ok(held);
     }
+
     let level = spawn_hidden(world, scene, EntityCategory::MpLevel, AuthorityRule::Host)?;
     world.entity_mut(level).insert(MpLevelEntity);
     run_spawned_hooks(world, level, ServerEntity::MpLevel);
+
     Ok(level)
 }
 
@@ -79,7 +84,7 @@ pub fn team_entity(world: &World, uid: Uid, scene: Entity) -> Option<Entity> {
         .map(|(team, _, _)| team)
 }
 
-/// Official `Scene::addPlayTeamEntity`: not `PlayerOwned`, it outlives its owner's scene changes.
+/// Not `PlayerOwned`, so it outlives its owner's scene changes.
 pub fn spawn_play_team_entity(
     world: &mut World,
     scene: Entity,
@@ -95,24 +100,27 @@ pub fn spawn_play_team_entity(
     world
         .entity_mut(entity)
         .insert(PlayTeamEntity { owner, gadget });
+
     Ok(entity)
 }
 
-/// Official `Scene::notifyAllPlayTeamEntity`'s entities, by entity id.
+/// The scene's play team entities, by entity id.
 pub fn play_team_entities(world: &World, scene: Entity) -> Vec<Entity> {
     let Some(mut held) = world.try_query::<(Entity, &PlayTeamEntity, &InScene)>() else {
         return Vec::new();
     };
+
     let mut entities: Vec<Entity> = held
         .iter(world)
         .filter(|(_, _, in_scene)| in_scene.scene == scene)
         .map(|(entity, _, _)| entity)
         .collect();
     sort_by_entity_id(world, &mut entities);
+
     entities
 }
 
-/// Official `PlayTeamEntity::toClient`.
+/// A play team entity as the client sees it.
 pub fn play_team_entity_info(world: &World, entity: Entity) -> Option<PlayTeamEntityInfo> {
     let team = world.get::<PlayTeamEntity>(entity)?;
     let entity_id = world.get::<InScene>(entity)?.id.raw();
@@ -131,7 +139,9 @@ pub fn play_team_entity_info(world: &World, entity: Entity) -> Option<PlayTeamEn
     })
 }
 
-/// Official `Scene::notifyPlayTeamEntity`: every player of the scene, nothing for an empty list.
+/// Every player of the scene.
+///
+/// Nothing for an empty list.
 pub fn sync_play_team_entities(world: &mut World, scene: Entity, entities: &[Entity]) {
     if entities.is_empty() {
         return;
@@ -147,11 +157,12 @@ pub fn sync_play_team_entities(world: &mut World, scene: Entity, entities: &[Ent
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
-/// Official `Scene::delPlayTeamEntity`: the despawn and its own notify to the scene.
+/// The despawn and its own notify to the scene.
 pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity) {
     let Some(id) = world.get::<InScene>(entity).map(|at| at.id.raw()) else {
         return;
     };
+
     let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
 
     despawn_entities(world, &[entity], remove);
@@ -160,6 +171,7 @@ pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity)
         scene_id: scene_id(world, scene),
         ..DelScenePlayTeamEntityNotify::default()
     };
+
     send(world, Recipient::Scene { scene, except: None }, notify);
 }
 
@@ -182,5 +194,6 @@ fn spawn_hidden(
         id: SpawnId::Allocate,
     };
     let born = VisionContext { kind: VisionType::BORN, param: 0 };
+
     Ok(spawn_entities(world, vec![(None, spec)], born)?[0])
 }

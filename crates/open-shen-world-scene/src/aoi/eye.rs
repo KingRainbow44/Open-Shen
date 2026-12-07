@@ -20,7 +20,9 @@ const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
 
 const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
-/// A group region as the eye point notify describes it; the script crate fills it.
+/// A group region as the eye point notify describes it.
+///
+/// The script crate fills it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EyeRegion {
     pub entity: Entity,
@@ -35,14 +37,14 @@ pub struct EyeRegion {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EyePointSpec {
     pub region: EyeRegion,
-    /// Config id of the related big region in `region.group_id`; never spawned (official dummy).
+    /// Config id of the related big region in `region.group_id`, never spawned.
     pub big_region: ConfigId,
     pub stream: EyeStream,
     /// -1 for none.
     pub fix_lod_level: i32,
 }
 
-/// Official `is_stream`, sent as `is_filter_stream_pos`.
+/// Sent as `is_filter_stream_pos`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EyeStream {
     Stream,
@@ -56,7 +58,7 @@ pub struct PlayerEyePoint {
     pub spec: EyePointSpec,
 }
 
-/// Official `setEyePoint`: the same region again keeps the held point and its settings.
+/// The same region again keeps the held point and its settings.
 pub fn set_eye_point(
     world: &mut World,
     player: Entity,
@@ -68,6 +70,7 @@ pub fn set_eye_point(
     ) else {
         return Err(SceneError::NotInScene(player));
     };
+
     if let Some(held) = eye_point(world, player)
         && held.spec.region.entity == spec.region.entity
     {
@@ -85,10 +88,12 @@ pub fn set_eye_point(
         authority: AuthorityRule::Owner(uid),
         id: SpawnId::Allocate,
     };
+
     if let Err(error) = spawn_entities(world, vec![(Some(eye), spawn)], MEET) {
         world.despawn(eye);
         return Err(error);
     }
+
     let pos = spec.region.pos;
     debug!(
         "{uid} looks from the eye point of region {} in group {}",
@@ -104,12 +109,15 @@ pub fn set_eye_point(
     Ok(eye)
 }
 
-/// Official `clearEyePoint`: only a point set from `region`; false when there was none to clear.
+/// Clears only a point set from `region`.
+///
+/// False when there was none to clear.
 pub fn clear_eye_point(world: &mut World, player: Entity, region: Entity) -> bool {
     let held = eye_point(world, player).is_some_and(|held| held.spec.region.entity == region);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return false;
     };
+
     if !held {
         return false;
     }
@@ -140,18 +148,21 @@ pub fn eye_point(world: &World, player: Entity) -> Option<&PlayerEyePoint> {
     world.get::<PlayerEyePoint>(player)
 }
 
-/// Official `resetPlayerViewMgr`: a held point goes with a notify, before the view's miss.
+/// A held point goes with a notify, before the view's miss.
 pub(crate) fn drop_eye_point(world: &mut World, player: Entity) {
     if eye_point(world, player).is_none() {
         return;
     }
+
     drop_held(world, player);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         notify(world, player, uid);
     }
 }
 
-/// The eye entity goes without a notify; the caller says what replaces it.
+/// The eye entity goes without a notify.
+///
+/// The caller says what replaces it.
 fn drop_held(world: &mut World, player: Entity) {
     let Some(held) = world.entity_mut(player).take::<PlayerEyePoint>() else {
         return;
@@ -166,7 +177,7 @@ fn notify(world: &mut World, player: Entity, uid: Uid) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// One view diff and an anchor move, as official's eye prop guard leaves behind.
+/// One view diff and an anchor move, which the eye point's guard leaves behind.
 fn follow_eye(world: &mut World, player: Entity, uid: Uid, scene: Entity, pos: Vec3) {
     set_anchor(world, player, scene, pos);
     let active = world
@@ -177,11 +188,12 @@ fn follow_eye(world: &mut World, player: Entity, uid: Uid, scene: Entity, pos: V
     }
 }
 
-/// Official `notifyEyePointState`; a despawned region leaves its fields out.
+/// A despawned region leaves its fields out.
 fn eye_notify(world: &World, held: Option<&PlayerEyePoint>) -> PlayerEyePointStateNotify {
     let Some(held) = held else {
         return PlayerEyePointStateNotify::default();
     };
+
     let pos = world
         .get::<Transform>(held.entity)
         .map_or(held.spec.region.pos, |transform| transform.pos);
@@ -192,6 +204,7 @@ fn eye_notify(world: &World, held: Option<&PlayerEyePoint>) -> PlayerEyePointSta
         fix_lod_level: held.spec.fix_lod_level,
         ..PlayerEyePointStateNotify::default()
     };
+
     let region = &held.spec.region;
     if world.get::<InScene>(region.entity).is_none() {
         return notify;
@@ -229,12 +242,14 @@ mod tests {
             id: SpawnId::Allocate,
         };
         let born = VisionContext { kind: VisionType::BORN, param: 0 };
+
         spawn_entities(&mut harness.world, vec![(None, spec)], born).unwrap()[0]
     }
 
     fn spec(harness: &Harness, region: Entity, config: u32) -> EyePointSpec {
         let in_scene = harness.world.get::<InScene>(region).unwrap();
         let pos = harness.world.get::<Transform>(region).unwrap().pos;
+
         EyePointSpec {
             region: EyeRegion {
                 entity: region,
@@ -283,6 +298,7 @@ mod tests {
             .into_iter()
             .flat_map(|(_, notify)| notify.entity_list)
             .collect();
+
         (appeared, disappeared)
     }
 
@@ -293,6 +309,7 @@ mod tests {
         let region = hidden_region(&mut harness, scene, REGION_AT);
         harness.tick();
         harness.clear_sent();
+
         (harness, scene, avatar, region)
     }
 
@@ -325,6 +342,7 @@ mod tests {
             region_size: Some(player_eye_point_state_notify::RegionSize::SphereRadius(8.0)),
             ..PlayerEyePointStateNotify::default()
         };
+
         assert_eq!(sent, [expected]);
     }
 
