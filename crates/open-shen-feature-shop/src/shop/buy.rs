@@ -9,7 +9,7 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::{ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
+use open_shen_resources::{ResourcePack, ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
 use super::goods::{
@@ -190,62 +190,17 @@ pub fn check_buy(
     client: &ShopGoods,
     count: u32,
 ) -> Result<BuyPlan, Retcode> {
-    // Step 1: Find the goods and check its shop and the player's level.
     let data = world.resource::<GameData>().0.clone();
-    let row = data
-        .shop()
-        .goods
-        .get(client.goods_id)
-        .ok_or(Retcode::GOODS_NOT_EXIST)?;
-    if row.shop_type != shop_type {
-        return Err(Retcode::FAIL);
-    }
-
-    check_shop_open(world, player, shop_type)?;
-    let level = props::level(world, player);
-    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
-    if !in_range || !sheet_gate(world, row).sells() {
-        return Err(Retcode::FAIL);
-    }
-
+    let row = check_listing(world, player, &data, shop_type, client)?;
     let shop_id = data
         .shop()
         .shops
         .get(shop_type)
         .map_or(0, |shop| shop.shop_id);
 
-    // Step 2: Check the item and that the goods is on offer.
-    let item = selling(world, row).ok_or(Retcode::FAIL)?;
-    if !item_matches(item, client) {
-        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
-    }
+    let (item, view) = check_offer(world, player, row, client)?;
+    check_count_and_price(row, &view, count, client)?;
 
-    let view = view_of(world, player, row);
-    if view.visible == Visibility::Hidden {
-        return Err(Retcode::GOODS_NOT_IN_TIME);
-    }
-
-    // Step 3: Check the count, the precondition and the prices.
-    if count == 0 {
-        return Err(Retcode::GOODS_BUY_NUM_ERROR);
-    }
-
-    if let Remaining::Left(left) = view.remaining
-        && count > left
-    {
-        return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
-    }
-
-    // The level range failed earlier, so a goods shown but not buyable fails its precondition.
-    if view.visible == Visibility::Shown {
-        return Err(Retcode::FAIL);
-    }
-
-    if !price_matches(row, view.scoin, client) {
-        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
-    }
-
-    // Step 4: Check the player can pay and the bag takes the goods.
     let cost = cost_of(row, view.scoin, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
     let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
     let amount = row.item_count.checked_mul(count);
@@ -268,6 +223,82 @@ pub fn check_buy(
         grant,
         now: world.resource::<WallClock>().now(),
     })
+}
+
+/// Finds the client's goods in its shop, which must be open and the goods in range and gated in.
+fn check_listing<'a>(
+    world: &World,
+    player: Entity,
+    data: &'a ResourcePack,
+    shop_type: u32,
+    client: &ShopGoods,
+) -> Result<&'a ShopGoodsRow, Retcode> {
+    let row = data
+        .shop()
+        .goods
+        .get(client.goods_id)
+        .ok_or(Retcode::GOODS_NOT_EXIST)?;
+    if row.shop_type != shop_type {
+        return Err(Retcode::FAIL);
+    }
+
+    check_shop_open(world, player, shop_type)?;
+    let level = props::level(world, player);
+    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+    if !in_range || !sheet_gate(world, row).sells() {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(row)
+}
+
+/// The item the goods sells now, which must match the client's and be on offer in time.
+fn check_offer(
+    world: &World,
+    player: Entity,
+    row: &ShopGoodsRow,
+    client: &ShopGoods,
+) -> Result<(ItemId, GoodsView), Retcode> {
+    let item = selling(world, row).ok_or(Retcode::FAIL)?;
+    if !item_matches(item, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    let view = view_of(world, player, row);
+    if view.visible == Visibility::Hidden {
+        return Err(Retcode::GOODS_NOT_IN_TIME);
+    }
+
+    Ok((item, view))
+}
+
+/// The count must be in stock, the precondition met and the prices the client sent.
+fn check_count_and_price(
+    row: &ShopGoodsRow,
+    view: &GoodsView,
+    count: u32,
+    client: &ShopGoods,
+) -> Result<(), Retcode> {
+    if count == 0 {
+        return Err(Retcode::GOODS_BUY_NUM_ERROR);
+    }
+
+    if let Remaining::Left(left) = view.remaining
+        && count > left
+    {
+        return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+    }
+
+    // The level range failed earlier, so a goods shown but not buyable fails its precondition.
+    if view.visible == Visibility::Shown {
+        return Err(Retcode::FAIL);
+    }
+
+    if !price_matches(row, view.scoin, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
+
+    Ok(())
 }
 
 /// Compares the client's item, unless the client sends none.
