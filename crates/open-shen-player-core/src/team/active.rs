@@ -52,7 +52,9 @@ pub fn mode(world: &World, player: Entity) -> TeamMode {
     TeamMode::Preset(current)
 }
 
-/// Sets the co-op team past its scene checks; `allowed` is the player's share.
+/// Sets the co-op team past its scene checks.
+///
+/// `allowed` is the player's share.
 pub fn set_mp_team(
     world: &mut World,
     player: Entity,
@@ -139,7 +141,9 @@ pub fn revived_share(
     (guids, lead)
 }
 
-/// Puts back a co-op team kept earlier, unchecked; nothing once the player left co-op.
+/// Puts back a co-op team kept earlier, unchecked.
+///
+/// Nothing once the player left co-op.
 pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) {
     if !WorldFacts::of(world, player).in_mp() {
         return;
@@ -270,7 +274,9 @@ pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity> {
         .unwrap_or_default()
 }
 
-/// The team fields of `AvatarDataNotify`; `AvatarTeamAllDataNotify` is not sent at login.
+/// The team fields of `AvatarDataNotify`.
+///
+/// `AvatarTeamAllDataNotify` is not sent at login.
 pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotify) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;

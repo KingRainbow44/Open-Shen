@@ -127,7 +127,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     Ok(())
 }
 
-/// A guid listed twice, stack or equipment, keeps the first; so does an item id with two stacks.
+/// A guid listed twice, stack or equipment, keeps the first.
+///
+/// So does an item id with two stacks.
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = ItemCompBin::decode(bytes)?;
     let mut seen = BTreeSet::new();
@@ -454,7 +456,9 @@ fn debt_to_bin(debt: &CurrencyDebt) -> BTreeMap<u32, u32> {
         .collect()
 }
 
-/// Only a debt currency with something owed is kept; anything else is dropped with a warning.
+/// Only a debt currency with something owed is kept.
+///
+/// Anything else is dropped with a warning.
 fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
     let mut debt = CurrencyDebt::default();
     for (&item_id, &owed) in bins {

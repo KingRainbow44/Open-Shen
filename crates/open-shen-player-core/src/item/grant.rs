@@ -70,7 +70,9 @@ pub struct ObtainedItem {
     pub by_overflow_transform: bool,
 }
 
-/// Adds all but lines past an output cap; bag checks are the caller's.
+/// Adds all but lines past an output cap.
+///
+/// Bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -223,7 +225,9 @@ fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
     row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
 }
 
-/// Strict, all or nothing: an exceed code past an output cap, soft limit or cap; bad ids `FAIL`.
+/// Strict, all or nothing: an exceed code past an output cap, soft limit or cap.
+///
+/// Bad ids `FAIL`.
 pub fn check_grant(
     world: &mut World,
     player: Entity,
@@ -457,7 +461,9 @@ pub fn check_drop_loose(
     check_loose(world, player, &reachable, reason)
 }
 
-/// `check_loose`'s sets with no notify, empty when the batch fits; `FAIL` for an unknown id.
+/// `check_loose`'s sets with no notify, empty when the batch fits.
+///
+/// `FAIL` for an unknown id.
 pub fn loose_exceeded(
     world: &World,
     player: Entity,
@@ -500,7 +506,9 @@ pub fn loose_exceeded(
     Ok(exceeded)
 }
 
-/// The whole batch to the bag when `check_grant` passes, else to mail; never the exceed notify.
+/// The whole batch to the bag when `check_grant` passes, else to mail.
+///
+/// Never the exceed notify.
 pub fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -542,7 +550,9 @@ pub fn grant_or_send_mail(
     GrantOrMail::Mailed
 }
 
-/// How many more of `item` fit under its soft limit or cap; 0 for an id `check_grant` refuses.
+/// How many more of `item` fit under its soft limit or cap.
+///
+/// 0 for an id `check_grant` refuses.
 pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
@@ -574,7 +584,9 @@ fn stack_room(world: &World, player: Entity, item: ItemId, class: ItemClass) -> 
     stack_limit(&data, item).saturating_sub(held)
 }
 
-/// Equal ids summed in first-appearance order, zero counts dropped; what passes `u32` is split off.
+/// Equal ids summed in first-appearance order, zero counts dropped.
+///
+/// What passes `u32` is split off.
 pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
     let mut merged: Vec<ItemCount> = Vec::new();
     let mut past_u32 = Vec::new();
@@ -600,7 +612,9 @@ fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
     cap.saturating_sub(count(world, player, currency.item_id()))
 }
 
-/// The checks' cap; `grant` adds Legendary Key past its limit.
+/// The checks' cap.
+///
+/// `grant` adds Legendary Key past its limit.
 fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
     match currency {
         Currency::LegendaryKey => {
@@ -621,7 +635,9 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
-/// Recharge only: debt first, then the balance; props notify, no hint.
+/// Recharge only: debt first, then the balance.
+///
+/// Props notify, no hint.
 pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Genesis, mcoin, &mut report);
@@ -644,7 +660,9 @@ fn add_currency(
     store_currency(world, player, currency, wanted, report);
 }
 
-/// Debt first, then the balance; props notify, no hint.
+/// Debt first, then the balance.
+///
+/// Props notify, no hint.
 pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Primogem, hcoin, &mut report);
@@ -687,7 +705,9 @@ fn store_currency(
     });
 }
 
-/// What is owed is paid first; the part repaid is returned.
+/// What is owed is paid first.
+///
+/// The part repaid is returned.
 fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32) -> u32 {
     let Some(debt_prop) = currency.debt_prop() else {
         return 0;
@@ -709,7 +729,9 @@ fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32)
     repaid
 }
 
-/// Unchecked and silent; false when the player has no guid left for a new stack.
+/// Unchecked and silent.
+///
+/// False when the player has no guid left for a new stack.
 pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, added: u32) -> bool {
     let existing = world
         .get::<ItemStacks>(player)
@@ -1034,7 +1056,9 @@ fn open_chest(
     report.open_chests -= 1;
 }
 
-/// 3.4 has no phlogiston, so the 7.2 const caps it; without the row nothing is added.
+/// 3.4 has no phlogiston, so the 7.2 const caps it.
+///
+/// Without the row nothing is added.
 fn add_phlogiston(world: &mut World, player: Entity, amount: u32, count: u32) {
     let data = world.resource::<GameData>().0.clone();
     let limit = data.item().const_values.u32(PHLOGISTON_LIMIT).unwrap_or(0);
@@ -1048,7 +1072,9 @@ fn add_phlogiston(world: &mut World, player: Entity, amount: u32, count: u32) {
     }
 }
 
-/// `"310001,320001"`; an id that does not parse is skipped.
+/// `"310001,320001"`.
+///
+/// An id that does not parse is skipped.
 fn weapon_skins(param: Option<&String>) -> Vec<avatar::WeaponSkinId> {
     param
         .into_iter()
@@ -1094,7 +1120,9 @@ fn add_adventure_exp(
     }
 }
 
-/// Held furniture clips at `stackLimit`, a material does not; all is obtained.
+/// Held furniture clips at `stackLimit`, a material does not.
+///
+/// All is obtained.
 fn add_stack(
     world: &mut World,
     player: Entity,
@@ -1558,7 +1586,7 @@ mod tests {
             by_overflow_transform: false,
         };
         assert_eq!(report.obtained, [obtained]);
-        let stacks = harness.world.get::<crate::item::ItemStacks>(harness.player);
+        let stacks = harness.world.get::<ItemStacks>(harness.player);
         assert!(stacks.is_none_or(|stacks| stacks.count(INVOKATION_EXP) == 0));
     }
 

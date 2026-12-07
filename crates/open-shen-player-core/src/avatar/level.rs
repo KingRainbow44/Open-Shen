@@ -164,7 +164,9 @@ fn book_exp(row: &MaterialRow) -> Option<u32> {
     item_use.use_param.first()?.parse().ok()
 }
 
-/// Walks the level table up to the promote cap; sends the changed props.
+/// Walks the level table up to the promote cap.
+///
+/// Sends the changed props.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome {
     let (Some(avatar_id), Some(before)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
@@ -264,7 +266,9 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome {
     add_exp(world, plan.avatar, plan.exp)
 }
 
-/// `check_upgrade` then `upgrade` per item; the first refusal stops the rest, earlier ones stay.
+/// `check_upgrade` then `upgrade` per item.
+///
+/// The first refusal stops the rest, earlier ones stay.
 pub fn upgrade_in_order(
     world: &mut World,
     player: Entity,
@@ -451,7 +455,9 @@ pub fn check_extra_level(
     Ok(ExtraLevelPlan { avatar, to_level: step.to_level, cost })
 }
 
-/// Pays and sets the step's level with no exp; props, scene info and event as `add_exp`'s.
+/// Pays and sets the step's level with no exp.
+///
+/// Props, scene info and event as `add_exp`'s.
 pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome {
     let ExtraLevelPlan { avatar, to_level, cost } = plan;
     let Some(before) = world.get::<AvatarCore>(avatar).copied() else {

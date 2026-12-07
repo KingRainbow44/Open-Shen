@@ -7,7 +7,9 @@ use open_shen_types::FightProp;
 
 use super::guarantee::{self, MainPropGuarantees};
 
-/// One row of the depot by `weight`; `None` when none has any.
+/// One row of the depot by `weight`.
+///
+/// `None` when none has any.
 pub(super) fn roll_main(
     depot: &[&ReliquaryMainPropRow],
     below: &mut dyn FnMut(u32) -> u32,
@@ -15,7 +17,9 @@ pub(super) fn roll_main(
     pick(depot, |row| row.weight, below).map(|row| row.id)
 }
 
-/// A new group by `weight`; past three held, `upgradeWeight`.
+/// A new group by `weight`.
+///
+/// Past three held, `upgradeWeight`.
 pub(super) fn roll_append(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
@@ -47,7 +51,9 @@ pub(super) fn roll_append(
 /// A new stat is rolled until more than this many are held.
 const MAX_NEW_STATS: usize = 3;
 
-/// `count` rolls, each seeing the ones before; `None` if one fails.
+/// `count` rolls, each seeing the ones before.
+///
+/// `None` if one fails.
 pub(super) fn initial_appends(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,

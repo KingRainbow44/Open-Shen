@@ -52,7 +52,9 @@ impl Default for ResinRules {
 }
 
 impl ResinRules {
-    /// `None` unless all five slots parse; the prices slot is `"50,100,..."`.
+    /// `None` unless all five slots parse.
+    ///
+    /// The prices slot is `"50,100,..."`.
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let prices = consts.get(RESIN_PARAM)?.get(4)?;
         let buy_costs = prices
@@ -74,7 +76,9 @@ fn unix_secs(at: UnixMillis) -> u32 {
     u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Resin after catching up to `now`, and the next deadline; at or over the cap nothing regens.
+/// Resin after catching up to `now`, and the next deadline.
+///
+/// At or over the cap nothing regens.
 pub fn regen(
     value: u32,
     next_add_at: Option<UnixMillis>,
@@ -97,7 +101,9 @@ pub fn regen(
     (value, next)
 }
 
-/// A deadline over one regen away was set before the admin clock went back; it waits one regen.
+/// A deadline over one regen away was set before the admin clock went back.
+///
+/// It waits one regen.
 fn within_one_regen(at: UnixMillis, now: UnixMillis, rules: &ResinRules) -> UnixMillis {
     at.min(now.saturating_add(rules.regen_every))
 }
@@ -108,7 +114,9 @@ struct ResinTimer(TimerId);
 
 const RESIN: ItemId = Currency::Resin.item_id();
 
-/// `onSubValue` and `onResinChange`; 055 calls it on every resin change.
+/// `onSubValue` and `onResinChange`.
+///
+/// 055 calls it on every resin change.
 pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
@@ -162,7 +170,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     recover(world, player);
 }
 
-/// The timer was rewound with the clock but the deadline was not; both follow the new clock now.
+/// The timer was rewound with the clock but the deadline was not.
+///
+/// Both follow the new clock now.
 pub(crate) fn on_clock_rewound(world: &mut World, _: &WallClockRewound) {
     let mut players = world.query_filtered::<Entity, With<ResinRecord>>();
     let players: Vec<Entity> = players.iter(world).collect();
@@ -175,7 +185,9 @@ fn on_timer(world: &mut World, fired: Fired) {
     recover(world, fired.owner);
 }
 
-/// Grants what `regen` gained since the deadline; the grant's `on_changed` sends and reschedules.
+/// Grants what `regen` gained since the deadline.
+///
+/// The grant's `on_changed` sends and reschedules.
 fn recover(world: &mut World, player: Entity) {
     let rules = world.resource::<ResinRules>().clone();
     let now = world.resource::<WallClock>().now();
@@ -273,7 +285,9 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     }
 }
 
-/// Today's next purchase in primogems; the 7.2 primogem claim pays this in place of buying.
+/// Today's next purchase in primogems.
+///
+/// The 7.2 primogem claim pays this in place of buying.
 pub fn purchase_price(world: &World, player: Entity) -> Result<ItemCount, Retcode> {
     let bought = world
         .get::<ResinRecord>(player)

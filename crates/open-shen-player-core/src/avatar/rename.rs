@@ -33,7 +33,9 @@ pub struct RenameAudit {
     pub submitted: UnixMillis,
 }
 
-/// Whether the avatar's rename data was set by quest; false without one.
+/// Whether the avatar's rename data was set by quest.
+///
+/// False without one.
 pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool {
     world
         .get::<AvatarRenames>(player)

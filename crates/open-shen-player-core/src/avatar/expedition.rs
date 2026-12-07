@@ -152,7 +152,9 @@ pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a Prou
         .min(1.0)
 }
 
-/// The city, then the ratio; a malformed row is skipped.
+/// The city, then the ratio.
+///
+/// A malformed row is skipped.
 fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let params = &row.life_effect_params;
     let city = params.first()?.trim().parse().ok()?;
@@ -412,7 +414,9 @@ fn requested_starts(req: &AvatarExpeditionStartReq) -> Vec<StartEntry> {
         .collect()
 }
 
-/// Starts each entry in turn and lists the refusals in order; the first refusal if none start.
+/// Starts each entry in turn and lists the refusals in order.
+///
+/// The first refusal if none start.
 fn start_all(
     world: &mut World,
     player: Entity,
@@ -528,7 +532,9 @@ fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
     true
 }
 
-/// A start later than now was stamped before the admin clock went back; it starts again now.
+/// A start later than now was stamped before the admin clock went back.
+///
+/// It starts again now.
 fn restart_if_ahead(world: &mut World, avatar: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
@@ -562,7 +568,9 @@ fn rearm_if_doing(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Each avatar is visited; an unknown or idle one is skipped.
+/// Each avatar is visited.
+///
+/// An unknown or idle one is skipped.
 pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     for guid in guids {
         let Some(avatar) = by_guid(world, player, *guid).filter(|avatar| is_formal(world, *avatar))
@@ -771,7 +779,9 @@ pub(crate) fn on_call_back(
     }
 }
 
-/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`; both are filled.
+/// The 3.4 client reads `item_list`, the 7.2 client only `item_data_list`.
+///
+/// Both are filled.
 pub(crate) fn on_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -887,7 +897,7 @@ mod tests {
         harness.sent();
     }
 
-    fn obtained(harness: &mut Harness, avatar_id: open_shen_types::AvatarId) -> (Entity, Guid) {
+    fn obtained(harness: &mut Harness, avatar_id: AvatarId) -> (Entity, Guid) {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(

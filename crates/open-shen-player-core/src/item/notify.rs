@@ -272,7 +272,9 @@ pub(super) fn queue_stack_deleted(world: &mut World, player: Entity, guid: Guid)
     }
 }
 
-/// No hint for regen and resin purchases; a transform result also joins its id in `item_list`.
+/// No hint for regen and resin purchases.
+///
+/// A transform result also joins its id in `item_list`.
 pub(super) fn queue_hint(
     world: &mut World,
     player: Entity,
@@ -444,7 +446,7 @@ mod tests {
     const MORA: ItemId = ItemId(202);
     const ADVENTURE_EXP: ItemId = ItemId(102);
 
-    fn grant(harness: &mut Harness, item_id: open_shen_types::ItemId) -> Entity {
+    fn grant(harness: &mut Harness, item_id: ItemId) -> Entity {
         let player = harness.player;
         let report = grant_equipment(&mut harness.world, player, item_id, EquipInit::NEW_WEAPON);
         let guid = report.obtained[0].guid.unwrap();

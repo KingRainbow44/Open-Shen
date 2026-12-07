@@ -170,7 +170,9 @@ fn update_cooldown(cooldown: &mut RenameCooldown, rule: CooldownRule, now: UnixM
     }
 }
 
-/// Handles the verdict for the row's avatar; `None` for an unknown row.
+/// Handles the verdict for the row's avatar.
+///
+/// `None` for an unknown row.
 pub fn on_audit_result(
     world: &mut World,
     player: Entity,
@@ -210,7 +212,9 @@ pub fn on_audit_result(
     Some(AuditOutcome::Rejected)
 }
 
-/// Takes the waiting audit; a pass makes its name the shown one, a fail keeps the old one.
+/// Takes the waiting audit.
+///
+/// A pass makes its name the shown one, a fail keeps the old one.
 fn settle_audit(
     world: &mut World,
     player: Entity,
@@ -331,7 +335,9 @@ pub fn reset(
     ResetOutcome::Cleared
 }
 
-/// False when there is no set name to clear; the quest mark and any audit stay.
+/// False when there is no set name to clear.
+///
+/// The quest mark and any audit stay.
 fn clear_name(world: &mut World, player: Entity, avatar: AvatarId) -> bool {
     let Some(mut renames) = world.get_mut::<AvatarRenames>(player) else {
         return false;
@@ -347,7 +353,9 @@ fn clear_name(world: &mut World, player: Entity, avatar: AvatarId) -> bool {
     true
 }
 
-/// Mails with no arguments; a row the pack seeded no mail id for sends none.
+/// Mails with no arguments.
+///
+/// A row the pack seeded no mail id for sends none.
 fn mail(
     world: &mut World,
     player: Entity,
@@ -451,11 +459,11 @@ mod tests {
         let content = MailContent::Template { config_id, arguments: Vec::new() };
         SendMail {
             to: UID,
-            mail: crate::intent::OutgoingMail {
+            mail: OutgoingMail {
                 content,
                 items,
                 expire_days: None,
-                importance: crate::intent::MailImportance::Normal,
+                importance: MailImportance::Normal,
                 reason: reason.reason_type,
                 item_limit: reason.item_limit,
             },

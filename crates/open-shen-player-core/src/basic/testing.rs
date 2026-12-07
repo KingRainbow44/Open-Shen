@@ -1458,7 +1458,9 @@ fn avatar_level_rows() -> Vec<AvatarLevelRow> {
         .collect()
 }
 
-/// Promote 0 caps at 20; promote 1, the top row, costs a gem and 20000 Mora at rank 15.
+/// Promote 0 caps at 20.
+///
+/// Promote 1, the top row, costs a gem and 20000 Mora at rank 15.
 fn promote_rows() -> Vec<AvatarPromoteRow> {
     let first = AvatarPromoteRow {
         avatar_promote_id: 12,
@@ -1477,7 +1479,9 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
     vec![first, second]
 }
 
-/// Made up like 7.2's 90 to 95 and 95 to 100; the 35 row is below the cap of 40, so refused.
+/// Made up like 7.2's 90 to 95 and 95 to 100.
+///
+/// The 35 row is below the cap of 40, so refused.
 fn extra_level_rows() -> Vec<AvatarExtraLevelRow> {
     let step = |from_level, count| AvatarExtraLevelRow {
         from_level,
@@ -1550,7 +1554,9 @@ fn avatar_rows() -> Vec<AvatarRow> {
     vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
 }
 
-/// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.
+/// Travelers' depots are shaped like 7.2's 501.
+///
+/// Lumine's names a group the pack lacks, as 702.
 fn depot_rows() -> Vec<AvatarSkillDepotRow> {
     let traveler = |id: u32, skill: u32, group: &str| AvatarSkillDepotRow {
         id: SkillDepotId(id),
@@ -1995,7 +2001,9 @@ fn mail_rows() -> Vec<MailRow> {
     ]
 }
 
-/// The 7.2 rows' dates; the 2021 one names a reward the pack lacks, so it must not be picked.
+/// The 7.2 rows' dates.
+///
+/// The 2021 one names a reward the pack lacks, so it must not be picked.
 fn birthday_mail_rows() -> Vec<BirthdayMailRow> {
     let row = |id, mail_id, reward_id, date| BirthdayMailRow {
         id,
@@ -2033,7 +2041,9 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600; made-up 9001, client-opened.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404, 1600.
+///
+/// Made-up 9001, client-opened.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond { cond_type, param, param2: 0 };
     let reputation = OpenStateCond {
@@ -2211,7 +2221,9 @@ impl Harness {
         Self::restored(&SaveEnvelope::default(), NOW, true)
     }
 
-    /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
+    /// Settled, its packets dropped as 031's silent stage drops them.
+    ///
+    /// Its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
         Self::restored_on(test_pack(), envelope, now, first_login)
     }
@@ -2363,7 +2375,9 @@ impl Harness {
         }
     }
 
-    /// Read as finished by the quest and main quest evaluators; rechecks nothing.
+    /// Read as finished by the quest and main quest evaluators.
+    ///
+    /// Rechecks nothing.
     pub fn finish_quest(&mut self, id: u32) {
         let mut quests = self.world.get_resource_or_init::<FinishedQuests>();
         quests.0.insert(id);

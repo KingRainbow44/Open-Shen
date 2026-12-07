@@ -40,7 +40,9 @@ pub fn last_boundary(at: UnixMillis, rules: DailyRules) -> UnixMillis {
     boundary_of(boundary_day(at, rules), rules)
 }
 
-/// Whole boundaries crossed in `(last, now]`; none for a `last` on a later day.
+/// Whole boundaries crossed in `(last, now]`.
+///
+/// None for a `last` on a later day.
 pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
     let crossed = boundary_day(now, rules) - boundary_day(last, rules);
     crossed.clamp(0, i64::from(u32::MAX)) as u32
@@ -113,7 +115,9 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     schedule_next(world, player);
 }
 
-/// The reset itself; a new account only stamps, a saved boundary after now holds.
+/// The reset itself.
+///
+/// A new account only stamps, a saved boundary after now holds.
 fn refresh(world: &mut World, player: Entity) -> u32 {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -139,7 +143,9 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     boundaries
 }
 
-/// A new player's refresh is skipped at login; first login stamps its time.
+/// A new player's refresh is skipped at login.
+///
+/// First login stamps its time.
 fn stamp_new_account(world: &mut World, player: Entity, last_boundary: UnixMillis) {
     let month = local_month(last_boundary, *world.resource::<DailyRules>());
 

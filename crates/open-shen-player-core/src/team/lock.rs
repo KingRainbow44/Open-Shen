@@ -64,7 +64,9 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
     Ok(())
 }
 
-/// Unlocks without a revive; false when no quest lock was held.
+/// Unlocks without a revive.
+///
+/// False when no quest lock was held.
 pub fn unlock(world: &mut World, player: Entity) -> bool {
     if world.get::<QuestTeamLock>(player).is_none() {
         return false;
@@ -96,7 +98,9 @@ pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// The first preset or trial avatar the locked lead may switch to; no life check, no revive.
+/// The first preset or trial avatar the locked lead may switch to.
+///
+/// No life check, no revive.
 fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
     let preset = current_preset(world, player)?;
 

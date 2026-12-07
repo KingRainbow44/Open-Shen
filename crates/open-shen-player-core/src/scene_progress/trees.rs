@@ -91,7 +91,9 @@ pub enum HitOutcome {
     Dropped,
 }
 
-/// Hits a tree past the scene and type checks; `roll` is the drop roll.
+/// Hits a tree past the scene and type checks.
+///
+/// `roll` is the drop roll.
 pub fn hit(
     trees: &mut HitTrees,
     rules: &HitTreeRules,

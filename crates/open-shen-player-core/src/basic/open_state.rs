@@ -38,7 +38,9 @@ pub struct OpenStateRules {
     pub strict_client_open: bool,
 }
 
-/// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands; the only way to close a state.
+/// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
+///
+/// The only way to close a state.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     let changed = store(world, player, [(id, value)]);
     if changed.is_empty() {

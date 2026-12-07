@@ -305,7 +305,9 @@ fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -
     due.min(held)
 }
 
-/// The first batch, or the date time; `None` for no stack.
+/// The first batch, or the date time.
+///
+/// `None` for no stack.
 fn next_delete_s(world: &World, player: Entity, row: &MaterialDeleteRow) -> Option<u32> {
     if count(world, player, row.item_id) == 0 {
         return None;
@@ -333,7 +335,9 @@ fn owe(world: &mut World, player: Entity, due: &[ItemCount], returns: &[ItemCoun
     }
 }
 
-/// Moves the timer only earlier; a stack already due blocks it until the next check.
+/// Moves the timer only earlier.
+///
+/// A stack already due blocks it until the next check.
 fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
     let data = world.resource::<GameData>().0.clone();
     let rows = items
@@ -407,7 +411,9 @@ fn date_time_s(world: &World, at: LocalTime) -> u32 {
     secs(at.in_zone(rules.timezone))
 }
 
-/// Delete times are `u32` seconds; past 2106 they hold at the top.
+/// Delete times are `u32` seconds.
+///
+/// Past 2106 they hold at the top.
 fn secs(at: UnixMillis) -> u32 {
     u32::try_from(at.as_secs()).unwrap_or(u32::MAX)
 }

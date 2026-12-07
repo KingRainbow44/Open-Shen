@@ -8,7 +8,9 @@ use open_shen_types::DungeonId;
 use super::DungeonRecords;
 use super::weekly_boss::{WeeklyBossRules, discount_info, next_week_start};
 
-/// One entry per dungeon, in order; 7.2 has no `left_times`, start, end or boss chest fields.
+/// One entry per dungeon, in order.
+///
+/// 7.2 has no `left_times`, start, end or boss chest fields.
 pub fn entry_info(
     world: &World,
     player: Entity,

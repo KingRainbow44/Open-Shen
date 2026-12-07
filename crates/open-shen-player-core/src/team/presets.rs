@@ -70,7 +70,9 @@ pub fn set_up_team(
     Ok(())
 }
 
-/// Enters the saved team; its lock team is not built.
+/// Enters the saved team.
+///
+/// Its lock team is not built.
 pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
     if WorldFacts::of(world, player).in_mp() || lock::is_locked(world, player) {
         return false;
@@ -106,7 +108,9 @@ pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
     }
 }
 
-/// Chooses over the shown avatars; the first fit to field leads.
+/// Chooses over the shown avatars.
+///
+/// The first fit to field leads.
 pub fn choose_team(
     world: &mut World,
     player: Entity,
@@ -184,7 +188,9 @@ pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Res
     Ok(())
 }
 
-/// Renames the team without the word filter; returns the trimmed name it saved.
+/// Renames the team without the word filter.
+///
+/// Returns the trimmed name it saved.
 pub fn rename(
     world: &mut World,
     player: Entity,
@@ -264,7 +270,9 @@ pub(super) fn check_change_current(
     Ok(())
 }
 
-/// `check_change_current` short of the cooldown; true when `guid` is not the current avatar.
+/// `check_change_current` short of the cooldown.
+///
+/// True when `guid` is not the current avatar.
 pub(super) fn check_new_current(
     world: &World,
     player: Entity,

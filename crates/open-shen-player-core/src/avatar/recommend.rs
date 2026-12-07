@@ -85,7 +85,9 @@ pub(crate) fn on_get_gameplay_recommendation(
     recommendation(&world.resource::<GameData>().0, &req)
 }
 
-/// The guide opens only on a `SUCC` list; a refused entry falls back to the client's skill order.
+/// The guide opens only on a `SUCC` list.
+///
+/// A refused entry falls back to the client's skill order.
 pub(crate) fn on_batch_get_gameplay_recommendation(
     world: &mut World,
     _: &HandlerCtx,

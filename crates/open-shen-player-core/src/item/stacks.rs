@@ -53,7 +53,9 @@ impl ItemStacks {
     }
 }
 
-/// `ItemStacks::count` of the player, 0 when it has none; roguelike coins are the open one's.
+/// `ItemStacks::count` of the player, 0 when it has none.
+///
+/// Roguelike coins are the open one's.
 pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
     if let Some(coin) = RoguelikeCoin::from_item(item) {
         return roguelike_coin(world, player, coin).unwrap_or(0);
@@ -106,7 +108,9 @@ impl CurrencyDebt {
     }
 }
 
-/// Writes what is owed of `currency`; a currency with no debt prop is left alone.
+/// Writes what is owed of `currency`.
+///
+/// A currency with no debt prop is left alone.
 pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32) {
     let Some(debt_prop) = currency.debt_prop() else {
         warn!("{currency:?} carries no debt; {owed} not set");
@@ -128,7 +132,9 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     queue_currency_notify(world, player, debt_prop, i64::from(old));
 }
 
-/// What the stored count says less what is owed; below 0 while in debt.
+/// What the stored count says less what is owed.
+///
+/// Below 0 while in debt.
 pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64 {
     let owed = world
         .get::<CurrencyDebt>(player)

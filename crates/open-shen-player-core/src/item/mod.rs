@@ -352,7 +352,9 @@ fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
-/// Ids 314 to 317 go to the reputation; the city table names them.
+/// Ids 314 to 317 go to the reputation.
+///
+/// The city table names them.
 fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
     let cities = pack
         .try_exploration()
@@ -400,7 +402,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// The pack's constants under the preset's `BagOverrides`; a world given `BagLimits` keeps them.
+/// The pack's constants under the preset's `BagOverrides`.
+///
+/// A world given `BagLimits` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<LegendaryKeyLimit>();
     if world.contains_resource::<BagLimits>() {

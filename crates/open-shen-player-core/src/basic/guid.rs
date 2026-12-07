@@ -8,7 +8,9 @@ use crate::item::ItemStacks;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(pub(crate) u32);
 
-/// `(uid << 32) | seq` from seq 1; `None` once every seq is used.
+/// `(uid << 32) | seq` from seq 1.
+///
+/// `None` once every seq is used.
 pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
     let uid = world
         .get::<PlayerUid>(player)

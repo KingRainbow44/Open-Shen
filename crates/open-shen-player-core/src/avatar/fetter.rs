@@ -58,7 +58,9 @@ enum FetterState {
     Finish = 3,
 }
 
-/// `need` is a level's `needExp`; the exp is dropped at the top level.
+/// `need` is a level's `needExp`.
+///
+/// The exp is dropped at the top level.
 pub fn walk_exp(
     need: &dyn Fn(u32) -> Option<u32>,
     max_level: u32,
@@ -85,7 +87,9 @@ pub fn walk_exp(
     (level, exp)
 }
 
-/// True when the level or exp moved; sends nothing, the caller batches the notify.
+/// True when the level or exp moved.
+///
+/// Sends nothing, the caller batches the notify.
 pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     // A mirror carries its source's friendship for display; it stays frozen.
     if !is_formal(world, avatar) {
@@ -168,7 +172,9 @@ pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
     }
 }
 
-/// `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`; the pose's own entry finishes, true when it was new.
+/// `ITEM_USE_UNLOCK_PHOTOGRAPH_POSE`.
+///
+/// The pose's own entry finishes, true when it was new.
 pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: PhotographPoseId) -> bool {
     let mut player_entity = world.entity_mut(player);
     let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
@@ -247,7 +253,9 @@ fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
     }
 }
 
-/// One `AvatarFetterDataNotify` keyed by guid; nothing when `avatars` is empty.
+/// One `AvatarFetterDataNotify` keyed by guid.
+///
+/// Nothing when `avatars` is empty.
 fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -266,7 +274,9 @@ fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     }
 }
 
-/// `AvatarInfo.fetter_info`; `None` for an avatar with no friendship.
+/// `AvatarInfo.fetter_info`.
+///
+/// `None` for an avatar with no friendship.
 pub(super) fn fetter_info(world: &World, avatar: Entity) -> Option<AvatarFetterInfo> {
     let fetter = world.get::<AvatarFetter>(avatar)?;
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
@@ -784,10 +794,7 @@ mod tests {
             &mut harness.world,
             player,
             crate::basic::testing::TRIAL,
-            crate::avatar::TrialGrant::Quest {
-                main: open_shen_types::MainQuestId(306),
-                quest: open_shen_types::QuestId(30602),
-            },
+            crate::avatar::TrialGrant::Quest { main: MainQuestId(306), quest: QuestId(30602) },
             crate::avatar::GrantMode::Force,
         )
         .unwrap()

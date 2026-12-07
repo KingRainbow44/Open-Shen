@@ -284,7 +284,9 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     notify
 }
 
-/// One entry per avatar `AvatarDataNotify` lists; `None` without a view.
+/// One entry per avatar `AvatarDataNotify` lists.
+///
+/// `None` without a view.
 fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiationDataNotify> {
     let read = world.get_resource::<WorldAvatarView>()?.satiation_data?;
     let satiation_data_list = all_avatars(world, player)
@@ -388,7 +390,9 @@ pub(crate) fn scene_relic(world: &World, relic: Entity) -> Option<SceneReliquary
     })
 }
 
-/// World-scene sets the entity id; the ability and renderer blocks are always sent.
+/// World-scene sets the entity id.
+///
+/// The ability and renderer blocks are always sent.
 pub(crate) fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
     let weapon = world.get::<Equipment>(avatar)?.weapon?;
     let summary = world.get::<EquipSummary>(weapon)?;

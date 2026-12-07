@@ -252,7 +252,9 @@ pub fn check_and_record_output_count(
     )
 }
 
-/// The limit type's own output counts; none for `GM`, a type without a row or one capping none.
+/// The limit type's own output counts.
+///
+/// None for `GM`, a type without a row or one capping none.
 fn limit_type_caps(data: &ResourcePack, limit: ItemLimitType) -> Option<DropCountLimits> {
     let caps = data.item().item_limits.get(limit)?.output_counts;
     (limit != ItemLimitType::GM && !caps.is_unlimited()).then_some(caps)
@@ -349,7 +351,9 @@ fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
     *count = count.saturating_add(rolls);
 }
 
-/// Off, a refused output is counted and kept; on in 7.2.
+/// Off, a refused output is counted and kept.
+///
+/// On in 7.2.
 fn output_control_forbids(data: &ResourcePack) -> bool {
     data.item()
         .const_values

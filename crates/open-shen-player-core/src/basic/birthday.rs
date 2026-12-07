@@ -44,7 +44,9 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Grants the birthday benefit; also run by `SetPlayerBirthdayReq`.
+/// Grants the birthday benefit.
+///
+/// Also run by `SetPlayerBirthdayReq`.
 pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let profile = world.get::<Profile>(player);
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {

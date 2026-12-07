@@ -30,7 +30,9 @@ pub type CondFn = fn(&World, Entity, [u32; 2]) -> bool;
 #[derive(Resource, Default)]
 pub struct CondTable(BTreeMap<CondKind, CondFn>);
 
-/// Called from a plugin's `init_world`; a second evaluator for one kind is an `error!` and ignored.
+/// Called from a plugin's `init_world`.
+///
+/// A second evaluator for one kind is an `error!` and ignored.
 pub fn register_cond(world: &mut World, kind: CondKind, eval: CondFn) {
     let mut table = world.get_resource_or_init::<CondTable>();
     if table.0.contains_key(&kind) {

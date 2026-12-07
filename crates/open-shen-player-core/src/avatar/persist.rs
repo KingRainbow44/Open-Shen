@@ -382,7 +382,9 @@ fn load_equipment(
     Ok(())
 }
 
-/// `None` for an empty slot; the slot index is the client's `EquipType`.
+/// `None` for an empty slot.
+///
+/// The slot index is the client's `EquipType`.
 fn link_equip(
     cx: &mut LoadCx,
     owner: Guid,

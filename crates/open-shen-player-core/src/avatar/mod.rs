@@ -29,6 +29,8 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
+use crate::event::PlayerEvent;
+
 pub use depot::{
     DepotPlan, change_element, check_change_element, check_change_element_to, element,
 };
@@ -92,7 +94,9 @@ impl AvatarDepots {
         self.depots.get(&self.current)
     }
 
-    /// Opens the avatar's current rows; runs on every login, so new rows reach old saves.
+    /// Opens the avatar's current rows.
+    ///
+    /// Runs on every login, so new rows reach old saves.
     pub(crate) fn open_current(&mut self, tables: &AvatarTables, promote_level: u32) {
         let state = self.depots.entry(self.current).or_default();
         skill::open_depot(tables, self.current, promote_level, state);
@@ -125,7 +129,9 @@ pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<
         .or_else(|| mirror::by_guid(world, player, guid))
 }
 
-/// Formal avatars; 0 means the born screen has not been passed yet.
+/// Formal avatars.
+///
+/// 0 means the born screen has not been passed yet.
 pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
@@ -155,7 +161,9 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |state| state.talents.len() as u32)
 }
 
-/// Neither a trial nor a mirror avatar; true for one `Roster` hides.
+/// Neither a trial nor a mirror avatar.
+///
+/// True for one `Roster` hides.
 pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
     world.get::<AvatarCore>(avatar).is_some()
         && world.get::<TrialAvatar>(avatar).is_none()
@@ -174,7 +182,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Login, props::refresh_weapon_affixes);
     registrar.on_player(PlayerPhase::Login, fetter::remember_shown);
     registrar.on_player(PlayerPhase::Login, rename_audit::on_login);
-    registrar.on_event::<crate::event::PlayerEvent>(fetter::on_player_event);
+    registrar.on_event::<PlayerEvent>(fetter::on_player_event);
     registrar.on_event::<WallClockRewound>(expedition::on_clock_rewound);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
@@ -204,7 +212,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
+/// A repeated avatar id keeps its lowest guid.
+///
+/// Ids the pack lacks stay saved but hidden.
 fn on_spawned(world: &mut World, player: Entity) {
     crate::item::write_summaries(world, player);
     let data = world.resource::<GameData>().0.clone();

@@ -110,7 +110,9 @@ pub fn check_wear(
     Ok(WearPlan { avatar, item, slot, previous, other_avatar })
 }
 
-/// Swaps with the item's wearer; returns the avatars whose slot changed, the wearer first.
+/// Swaps with the item's wearer.
+///
+/// Returns the avatars whose slot changed, the wearer first.
 pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
     let WearPlan { avatar, item, slot, previous, other_avatar } = plan;
     set_slot(world, avatar, slot, Some(item));

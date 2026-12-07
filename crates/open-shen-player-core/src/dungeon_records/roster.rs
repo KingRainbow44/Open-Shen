@@ -5,7 +5,9 @@ use open_shen_types::{DungeonId, UnixMillis};
 
 use crate::basic::daily::DailyRules;
 
-/// The open pool of `now`, ascending; empty off a row.
+/// The open pool of `now`, ascending.
+///
+/// Empty off a row.
 pub fn roster_dungeons(
     data: &ResourcePack,
     roster_id: u32,

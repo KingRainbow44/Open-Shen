@@ -251,7 +251,9 @@ pub fn interact_to_be_explored(world: &mut World, player: Entity, scene: SceneId
     });
 }
 
-/// The dungeon entry config id of each point; one with no entry row drops out.
+/// The dungeon entry config id of each point.
+///
+/// One with no entry row drops out.
 fn entry_config_ids(data: &ResourcePack, scene: SceneId, points: &BTreeSet<PointId>) -> Vec<u32> {
     let entries = data.dungeon();
     points
@@ -400,7 +402,9 @@ pub fn unfreeze_group_limit(
     true
 }
 
-/// Unlocks a level 1 area; false when unknown or unlocked.
+/// Unlocks a level 1 area.
+///
+/// False when unknown or unlocked.
 pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool {
     if !level1_areas(world, scene).contains(&area) || !record_area(world, player, scene, area) {
         return false;
@@ -417,7 +421,9 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Unlocks every point and area minus quest doors; one notify of each kind.
+/// Unlocks every point and area minus quest doors.
+///
+/// One notify of each kind.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
     let mut unlocked = Unlocked { scene, ..Unlocked::default() };
@@ -525,7 +531,9 @@ pub fn set_forces(
     }
 }
 
-/// Opens every `MapAreaConfigData` row still closed, with one notify; returns how many.
+/// Opens every `MapAreaConfigData` row still closed, with one notify.
+///
+/// Returns how many.
 pub fn open_all(world: &mut World, player: Entity) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let closed: Vec<u32> = map_areas(&data.scene().map_areas, world.get::<MapAreas>(player))
@@ -559,7 +567,9 @@ pub fn open_all(world: &mut World, player: Entity) -> u32 {
     closed.len() as u32
 }
 
-/// Fills the points of `rsp.scene_id`; at `belong_uid` 0 the 7.2 client draws none.
+/// Fills the points of `rsp.scene_id`.
+///
+/// At `belong_uid` 0 the 7.2 client draws none.
 pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePointRsp) {
     rsp.belong_uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
     let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
@@ -682,7 +692,9 @@ fn is_quest_door(data: &ResourcePack, scene: SceneId, point: PointId, config: &S
     quests.locks_point(scene, point) || config.dungeon_ids.iter().copied().all(story)
 }
 
-/// Clears a lock; true when the point was not recorded.
+/// Clears a lock.
+///
+/// True when the point was not recorded.
 fn record(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let mut entity = world.entity_mut(player);
     let mut progress = entity.take::<SceneProgress>().unwrap_or_default();

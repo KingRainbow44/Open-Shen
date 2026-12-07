@@ -16,7 +16,9 @@ const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
 const RATIO_SLOT: usize = 2;
 const REASON: ActionReasonType = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
 
-/// Checks run in order; Primogems go in, debt first and no hint.
+/// Checks run in order.
+///
+/// Primogems go in, debt first and no hint.
 fn exchange_mcoin(
     world: &mut World,
     player: Entity,

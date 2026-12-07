@@ -141,7 +141,9 @@ struct Loadout {
     costume: Option<CostumeId>,
 }
 
-/// This player's trial avatars in guid order, so in grant order; those being removed left out.
+/// This player's trial avatars in guid order, so in grant order.
+///
+/// Those being removed left out.
 pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     if !holds_trial(world, player) {
         return Vec::new();
@@ -160,7 +162,9 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     found
 }
 
-/// Scans the few trial avatars; the player's children hold its weapons and artifacts too.
+/// Scans the few trial avatars.
+///
+/// The player's children hold its weapons and artifacts too.
 fn holds_trial(world: &World, player: Entity) -> bool {
     let Some(mut trials) = world.try_query_filtered::<&ChildOf, With<TrialAvatar>>() else {
         return false;
@@ -183,7 +187,9 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
         .map(|(_, avatar)| avatar)
 }
 
-/// Grants the trial avatar without the lock team; `None` when the formal one stays.
+/// Grants the trial avatar without the lock team.
+///
+/// `None` when the formal one stays.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -234,7 +240,9 @@ pub fn grant(
     Ok(Some(guid))
 }
 
-/// The `AvatarInfo` `grant` would lend now, built and despawned again; nothing is sent.
+/// The `AvatarInfo` `grant` would lend now, built and despawned again.
+///
+/// Nothing is sent.
 pub fn preview(
     world: &mut World,
     player: Entity,
@@ -258,7 +266,9 @@ pub fn preview(
     info
 }
 
-/// An avatar another trial holds is refused; this lending's own is reused.
+/// An avatar another trial holds is refused.
+///
+/// This lending's own is reused.
 pub fn taken_by_another(
     world: &World,
     player: Entity,
@@ -313,7 +323,9 @@ pub fn remove(world: &mut World, player: Entity, trial_id: TrialId, notify: DelN
     !found.is_empty()
 }
 
-/// Every trial avatar `grant` lent, removed as `remove` does; returns how many.
+/// Every trial avatar `grant` lent, removed as `remove` does.
+///
+/// Returns how many.
 pub fn remove_by_grant(
     world: &mut World,
     player: Entity,
@@ -361,7 +373,9 @@ fn send_temp_team(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// `AvatarInfo.trial_avatar_info`; `None` for a formal avatar.
+/// `AvatarInfo.trial_avatar_info`.
+///
+/// `None` for a formal avatar.
 pub(crate) fn trial_info(world: &World, avatar: Entity) -> Option<TrialAvatarInfo> {
     let trial = world.get::<TrialAvatar>(avatar)?;
     let (grant_reason, from_parent_quest_id) = trial.grant.record();
@@ -651,7 +665,9 @@ fn trial_relic(data: &ResourcePack, id: u32) -> Option<(usize, Reliquary)> {
     Some((slot, relic))
 }
 
-/// Spawns the gear and writes everything the avatar is made of; nothing is sent.
+/// Spawns the gear and writes everything the avatar is made of.
+///
+/// Nothing is sent.
 fn build(
     world: &mut World,
     player: Entity,

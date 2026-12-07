@@ -90,7 +90,9 @@ impl BagLimits {
         }
     }
 
-    /// The kind limit of a stack class; `None` for currencies, applied items and equipment.
+    /// The kind limit of a stack class.
+    ///
+    /// `None` for currencies, applied items and equipment.
     pub(super) fn kinds(&self, class: ItemClass) -> Option<Limit> {
         match class {
             ItemClass::Material => Some(self.material_kinds),

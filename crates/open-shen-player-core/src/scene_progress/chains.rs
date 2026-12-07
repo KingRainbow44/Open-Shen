@@ -26,7 +26,9 @@ pub fn chain_level(world: &World, player: Entity, chain_id: u32) -> Option<u32> 
     chains.0.get(&chain_id).copied()
 }
 
-/// Clamped to `maxLevel`; `None` without a record or row.
+/// Clamped to `maxLevel`.
+///
+/// `None` without a record or row.
 pub fn set_chain_level(
     world: &mut World,
     player: Entity,

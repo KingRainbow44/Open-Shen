@@ -45,7 +45,9 @@ pub(super) struct PendingGear(pub(super) Vec<TrialGear>);
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Removing;
 
-/// This player's mirrors in guid order; those being removed left out.
+/// This player's mirrors in guid order.
+///
+/// Those being removed left out.
 pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
@@ -158,7 +160,9 @@ fn gear_of(world: &World, item: Entity) -> Option<TrialGear> {
         .map(|relic| TrialGear::Reliquary(relic.clone()))
 }
 
-/// Spawns the gear under fresh guids and rebuilds what the avatar is made of; nothing is sent.
+/// Spawns the gear under fresh guids and rebuilds what the avatar is made of.
+///
+/// Nothing is sent.
 fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>) {
     let data = world.resource::<GameData>().0.clone();
     let mut equipment = Equipment::default();
@@ -192,7 +196,9 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
     info::write_scene_info(world, avatar);
 }
 
-/// Every mirror of `kind` off the team, then despawned with its gear; returns how many.
+/// Every mirror of `kind` off the team, then despawned with its gear.
+///
+/// Returns how many.
 pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32 {
     let found = of_kind(world, player, |mirror| mirror.kind == kind);
     take_off(world, player, &found);

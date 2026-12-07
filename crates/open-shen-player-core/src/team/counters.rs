@@ -25,7 +25,9 @@ pub struct TeamCounterAvatars {
 }
 
 impl TeamCounterAvatars {
-    /// From 7.2's client tables; an avatar's feature tag group id is its avatar id.
+    /// From 7.2's client tables.
+    ///
+    /// An avatar's feature tag group id is its avatar id.
     pub fn from_tables(
         avatars: impl IntoIterator<Item = AvatarId>,
         feature_tags: &FeatureTagGroups,
@@ -60,7 +62,9 @@ pub fn counter_levels(lists: &TeamCounterAvatars, team: &[AvatarId]) -> CounterL
     }
 }
 
-/// The pack's lists; skipped for a test pack without the ability area.
+/// The pack's lists.
+///
+/// Skipped for a test pack without the ability area.
 pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     let Some(data) = world.get_resource::<GameData>().map(|data| data.0.clone()) else {
         return;

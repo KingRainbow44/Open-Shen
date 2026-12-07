@@ -10,7 +10,9 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::PointId;
 use tracing::debug;
 
-/// The entrance point of each element trial dungeon, once; a trial without one is skipped.
+/// The entrance point of each element trial dungeon, once.
+///
+/// A trial without one is skipped.
 pub fn element_trial_points(data: &ResourcePack) -> BTreeSet<PointId> {
     let entrances = &data.scene().dungeon_entrances;
     let mut points = BTreeSet::new();

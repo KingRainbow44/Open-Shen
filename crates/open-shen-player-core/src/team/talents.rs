@@ -111,7 +111,9 @@ fn team_talents_of(talents: &GrantedTalents) -> impl Iterator<Item = &GrantedTal
         .map(|(_, talent)| talent)
 }
 
-/// True when the team talents differ; abilities and the raised skill levels follow from them.
+/// True when the team talents differ.
+///
+/// Abilities and the raised skill levels follow from them.
 fn write(
     world: &mut World,
     avatar: Entity,

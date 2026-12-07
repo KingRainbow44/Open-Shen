@@ -98,7 +98,9 @@ impl DepotPlan {
     }
 }
 
-/// Changes the element past its checks; the caller zeroes the old element's energy first.
+/// Changes the element past its checks.
+///
+/// The caller zeroes the old element's energy first.
 pub fn change_element(world: &mut World, plan: DepotPlan) {
     let avatar = plan.avatar;
     let (Some(mut depots), Some(core)) = (
@@ -171,7 +173,9 @@ fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
     skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
-/// The first candidate whose energy skill costs `element`; a candidate without rows fails it all.
+/// The first candidate whose energy skill costs `element`.
+///
+/// A candidate without rows fails it all.
 fn element_depot(
     tables: &AvatarTables,
     candidates: &[SkillDepotId],

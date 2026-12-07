@@ -762,11 +762,11 @@ mod tests {
         let avatar = AvatarRow {
             id: OTHER_AVATAR,
             quality_type: QualityType::Purple,
-            skill_depot_id: open_shen_types::SkillDepotId(9003),
+            skill_depot_id: SkillDepotId(9003),
             ..Default::default()
         };
         let depot = AvatarSkillDepotRow {
-            id: open_shen_types::SkillDepotId(9003),
+            id: SkillDepotId(9003),
             talents: vec![0, 901],
             ..Default::default()
         };

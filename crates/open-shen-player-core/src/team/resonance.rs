@@ -77,7 +77,9 @@ pub(crate) fn field_changed(
     })
 }
 
-/// `Phase::Player` and the seam's team hook; trial avatars are skipped in count and grant.
+/// `Phase::Player` and the seam's team hook.
+///
+/// Trial avatars are skipped in count and grant.
 pub fn rebuild(world: &mut World) {
     let formal: Vec<Entity> = world
         .get_resource::<FieldAvatars>()

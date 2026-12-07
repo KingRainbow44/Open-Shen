@@ -30,7 +30,9 @@ impl CostToken {
         self.player
     }
 
-    /// Both costs in one payment; each was checked on its own, so they must not overlap.
+    /// Both costs in one payment.
+    ///
+    /// Each was checked on its own, so they must not overlap.
     pub fn and(mut self, other: CostToken) -> CostToken {
         self.lines.extend(other.lines);
         self.equipment.extend(other.equipment);
@@ -97,7 +99,9 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids summed first; currencies, materials, activity coins and kinds' installed spends pay.
+/// Equal ids summed first.
+///
+/// Currencies, materials, activity coins and kinds' installed spends pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -545,7 +549,7 @@ mod tests {
         let player = harness.player;
         let ore_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(player)
+            .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(ORE))
             .unwrap()
             .guid;
@@ -596,7 +600,7 @@ mod tests {
         let player = harness.player;
         let mora_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(player)
+            .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(MORA))
             .unwrap()
             .guid;
@@ -605,7 +609,7 @@ mod tests {
         let world = &harness.world;
         assert_eq!(count(world, player, MORA), 0);
         assert_eq!(count(world, player, PRIMOGEM), 100);
-        let stacks = world.get::<crate::item::ItemStacks>(player).unwrap();
+        let stacks = world.get::<ItemStacks>(player).unwrap();
         assert_eq!(stacks.item_by_guid(mora_guid), None);
 
         harness.settle();
@@ -691,7 +695,7 @@ mod tests {
         let (_, guid) = equipment(&mut harness, DULL_BLADE);
         let ore_guid = harness
             .world
-            .get::<crate::item::ItemStacks>(harness.player)
+            .get::<ItemStacks>(harness.player)
             .and_then(|stacks| stacks.stack(ORE))
             .unwrap()
             .guid;

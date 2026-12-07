@@ -108,7 +108,9 @@ impl TeamRules {
     }
 }
 
-/// Presets 1 to `default_teams`, the first holding `main` and selected; never over a team.
+/// Presets 1 to `default_teams`, the first holding `main` and selected.
+///
+/// Never over a team.
 pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
     let has_team = world.get::<Teams>(player).is_some_and(|teams| {
         teams
@@ -154,7 +156,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// The pack's constants under the preset's `TeamLimits`; a world given `TeamRules` keeps them.
+/// The pack's constants under the preset's `TeamLimits`.
+///
+/// A world given `TeamRules` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     if world.contains_resource::<TeamRules>() {
         return;

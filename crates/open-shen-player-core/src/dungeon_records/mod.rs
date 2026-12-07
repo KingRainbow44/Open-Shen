@@ -120,7 +120,9 @@ pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<
     Ok(())
 }
 
-/// The caller picks the retcode; the client side answers `FAIL`.
+/// The caller picks the retcode.
+///
+/// The client side answers `FAIL`.
 pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.dungeon().dungeons.get(dungeon) else {
@@ -166,7 +168,9 @@ pub fn settle(
     rewards
 }
 
-/// The first pass reward; a reward with no row grants nothing.
+/// The first pass reward.
+///
+/// A reward with no row grants nothing.
 fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> SettleRewards {
     let data = world.resource::<GameData>().0.clone();
     let Some(reward_id) = data

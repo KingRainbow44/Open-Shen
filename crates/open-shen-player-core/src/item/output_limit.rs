@@ -197,7 +197,9 @@ fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<Item
     limit.caps.contains_key(&key).then_some(key)
 }
 
-/// Whether past the cap forbids; alone it only alerts.
+/// Whether past the cap forbids.
+///
+/// Alone it only alerts.
 fn forbids(
     limit: &OutputLimit,
     record: &ItemLimitRecord,

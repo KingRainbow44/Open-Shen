@@ -138,7 +138,9 @@ const BUILT_OPS: [ItemUseOp; 15] = [
     ItemUseOp::AddAvatarExtraProperty,
 ];
 
-/// `allowed` its `checkIsAllowUseItem`; `option_idx` is 1-based.
+/// `allowed` its `checkIsAllowUseItem`.
+///
+/// `option_idx` is 1-based.
 pub fn check_use(
     world: &mut World,
     player: Entity,
@@ -435,7 +437,9 @@ fn add_persist_stamina(world: &mut World, player: Entity, item_use: &ItemUse, co
     crate::basic::add_stamina_limit(world, player, StaminaValue(hundredths), reason);
 }
 
-/// Adds under the op's limit; `None` failed its check, so never gets here.
+/// Adds under the op's limit.
+///
+/// `None` failed its check, so never gets here.
 fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<ItemCount>) {
     if let Some(line) = line {
         let reason = ActionReason::limited(REASON, use_limit(op));
@@ -443,7 +447,9 @@ fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<It
     }
 }
 
-/// Grants under the use item reward limit; its check already passed.
+/// Grants under the use item reward limit.
+///
+/// Its check already passed.
 fn grant_selected_reward(
     world: &mut World,
     player: Entity,
@@ -501,7 +507,9 @@ pub fn selected_items(
     Ok(lines)
 }
 
-/// Param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
+/// Param 0 is `"11,12,13"`.
+///
+/// Option 0 and 1 both pick the first.
 fn selected_id(item_use: &ItemUse, option_idx: u32) -> Option<u32> {
     let id = option_entry(item_use, option_idx)?.parse().ok()?;
     (id != 0).then_some(id)
@@ -570,7 +578,9 @@ fn chest_drop(item_use: &ItemUse) -> Option<DropId> {
     Some(DropId(item_use.use_param.first()?.parse().ok()?))
 }
 
-/// `["1", "50", ""]`: the element, then its own avatars' energy and the others'; blank is 0.
+/// `["1", "50", ""]`: the element, then its own avatars' energy and the others'.
+///
+/// Blank is 0.
 fn elem_energy(item_use: &ItemUse, count: u32) -> Option<ItemEffect> {
     let element = item_use.use_param.first()?.parse().ok()?;
     let times = count as f32;
@@ -607,7 +617,9 @@ fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count
     set_chain_level(world, player, chain_id, raised, ChainNotify::Send);
 }
 
-/// Param 0 is the extra prop id; a bad one is logged and skipped.
+/// Param 0 is the extra prop id.
+///
+/// A bad one is logged and skipped.
 fn add_extra_props(
     world: &mut World,
     player: Entity,
@@ -747,7 +759,9 @@ mod tests {
     const FULL: UseTarget = UseTarget { guid: Guid(12), satiation_full: true, ..ALIVE };
     const DEAD: UseTarget = UseTarget { guid: Guid(13), life: LifeState::Dead, ..ALIVE };
 
-    /// `ALIVE` is current; `chosen` is the request's target.
+    /// `ALIVE` is current.
+    ///
+    /// `chosen` is the request's target.
     fn team_of(team: &[UseTarget], chosen: Option<UseTarget>) -> UseTargets {
         UseTargets {
             team: team.to_vec(),

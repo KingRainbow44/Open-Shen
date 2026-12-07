@@ -139,7 +139,9 @@ pub fn total_exp(required: &dyn Fn(u32) -> Option<u32>, level: u32, exp: u32) ->
         .fold(exp, |total, need| total.saturating_add(need))
 }
 
-/// Largest ore first; exp below the smallest ore is lost.
+/// Largest ore first.
+///
+/// Exp below the smallest ore is lost.
 pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
     let mut ores = ores.to_vec();
     ores.sort_by_key(|(_, exp)| std::cmp::Reverse(*exp));
@@ -205,7 +207,9 @@ fn level_exp(pack: &ResourcePack, rank_level: u32) -> impl Fn(u32) -> Option<u32
     }
 }
 
-/// One `ITEM_USE_ADD_WEAPON_EXP` use; the type is also checked, which every 7.2 ore passes.
+/// One `ITEM_USE_ADD_WEAPON_EXP` use.
+///
+/// The type is also checked, which every 7.2 ore passes.
 fn ore_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
@@ -369,7 +373,9 @@ fn return_ore_exps(data: &ResourcePack) -> Vec<(ItemId, u32)> {
         .collect()
 }
 
-/// Pays, levels the weapon and grants the returned ores that fit; answers them with the levels.
+/// Pays, levels the weapon and grants the returned ores that fit.
+///
+/// Answers them with the levels.
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount>) {
     let UpgradePlan { weapon: entity, exp, cost, returns, .. } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {
@@ -458,7 +464,9 @@ pub fn reduced_promote_mora<'a>(
     mora - cut.min(mora)
 }
 
-/// The row's ratio when it is a promote Mora passive naming `weapon_type`; params `"1,13"`, `"0.5"`.
+/// The row's ratio when it is a promote Mora passive naming `weapon_type`.
+///
+/// Params `"1,13"`, `"0.5"`.
 fn promote_reduce_ratio(row: &ProudSkillRow, weapon_type: WeaponType) -> Option<f32> {
     if row.life_effect_type != PROMOTE_REDUCE_MORA {
         return None;
@@ -520,7 +528,9 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
     Ok(PromotePlan { weapon: entity, cost })
 }
 
-/// Pays and raises the promote level; answers the old and new promote level.
+/// Pays and raises the promote level.
+///
+/// Answers the old and new promote level.
 pub fn promote(world: &mut World, plan: PromotePlan) -> (u32, u32) {
     let PromotePlan { weapon: entity, cost } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {

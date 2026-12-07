@@ -54,7 +54,9 @@ pub(super) fn guarantee_depot(items: &ItemTables, row: &ReliquaryRow) -> Option<
     GUARANTEE_DEPOTS.contains(&depot).then_some(depot)
 }
 
-/// Every guarantee row's miss counted; the most overdue main prop of `main_depot` beats `rolled`.
+/// Every guarantee row's miss counted.
+///
+/// The most overdue main prop of `main_depot` beats `rolled`.
 pub(super) fn settle_main_prop(
     counts: &mut BTreeMap<u32, GuaranteeCount>,
     guarantees: &[&MainPropGuaranteeRow],

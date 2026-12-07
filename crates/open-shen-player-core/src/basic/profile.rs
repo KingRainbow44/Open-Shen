@@ -158,7 +158,9 @@ pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError
     Ok(())
 }
 
-/// The signature check on the trimmed text; empty clears it.
+/// The signature check on the trimmed text.
+///
+/// Empty clears it.
 pub fn check_signature(text: &str) -> Result<(), ProfileError> {
     let text = text.trim();
     match check_chars(text, SIGNATURE_MAX_CHARS) {
@@ -220,7 +222,9 @@ pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     rebuild_shared(world, player);
 }
 
-/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 client asks for them.
+/// Every row of `kind` whose `unlockParam` is `param`.
+///
+/// Silent, the 7.2 client asks for them.
 pub fn unlock_pictures(
     world: &mut World,
     player: Entity,
@@ -368,7 +372,9 @@ fn default_head_image(world: &mut World, player: Entity) {
     profile.head_image.costume_id = 0;
 }
 
-/// An unset picture wears the head avatar's once unlocked; 3.4 has no picture to follow.
+/// An unset picture wears the head avatar's once unlocked.
+///
+/// 3.4 has no picture to follow.
 fn default_picture(world: &mut World, player: Entity) {
     let Some(profile) = world.get::<Profile>(player) else {
         return;
@@ -502,7 +508,9 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     Ok(())
 }
 
-/// The 7.2 request (22526) carries only `profile_picture_id`; 3.4 sends only `avatar_id`.
+/// The 7.2 request (22526) carries only `profile_picture_id`.
+///
+/// 3.4 sends only `avatar_id`.
 fn on_set_head_image(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -535,7 +543,9 @@ fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Res
     Ok(())
 }
 
-/// A `ByAvatar` picture also heads its avatar; any other keeps the avatar and costume.
+/// A `ByAvatar` picture also heads its avatar.
+///
+/// Any other keeps the avatar and costume.
 fn wear_picture(
     world: &mut World,
     player: Entity,
@@ -812,7 +822,9 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
-    /// The avatar `Login` hook announces each new default unlock costume; profile sends nothing.
+    /// The avatar `Login` hook announces each new default unlock costume.
+    ///
+    /// Profile sends nothing.
     fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
         let gain = MessageKind::AvatarGainCostumeNotify;
         sent.iter().all(|packet| packet.kind() == gain)

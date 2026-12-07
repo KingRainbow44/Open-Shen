@@ -65,7 +65,9 @@ impl EquipInit {
     /// On first create.
     pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
 
-    /// Level and promote level; an artifact has no promote level, so 0.
+    /// Level and promote level.
+    ///
+    /// An artifact has no promote level, so 0.
     pub const fn levels(self) -> (u32, u32) {
         match self {
             Self::Weapon { level, promote_level, .. } => (level, promote_level),
@@ -132,7 +134,9 @@ fn spawn_weapon(world: &mut World, player: Entity, weapon: Weapon) -> Result<Ent
     Ok(entity)
 }
 
-/// Rolled before the guid is taken, so a failed roll spawns nothing; 7.2 rows have no lock state.
+/// Rolled before the guid is taken, so a failed roll spawns nothing.
+///
+/// 7.2 rows have no lock state.
 fn spawn_reliquary(
     world: &mut World,
     player: Entity,
@@ -166,7 +170,9 @@ fn spawn_reliquary(
     Ok(entity)
 }
 
-/// Gear the trial avatar `avatar` wears; an id the pack lacks spawns nothing.
+/// Gear the trial avatar `avatar` wears.
+///
+/// An id the pack lacks spawns nothing.
 pub(crate) fn spawn_trial_equip(
     world: &mut World,
     player: Entity,
@@ -288,7 +294,9 @@ pub fn set_lock(
     Ok(())
 }
 
-/// The 7.2 batch lock; no 3.4 counterpart, so a missing guid changes none of them.
+/// The 7.2 batch lock.
+///
+/// No 3.4 counterpart, so a missing guid changes none of them.
 pub fn set_locks(
     world: &mut World,
     player: Entity,

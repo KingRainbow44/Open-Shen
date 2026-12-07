@@ -392,7 +392,10 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
     GrantedAbilities::set(&mut granted, AbilitySource::SkillDepot, abilities);
 }
 
-/// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
+/// Weapon base, sub stat and refinement props.
+///
+/// Artifact main and sub stats.
+/// Active set bonuses.
 pub fn equip_props(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,
@@ -414,7 +417,9 @@ pub fn equip_props(
     props
 }
 
-/// Pieces worn of each set; set id 0 is no set.
+/// Pieces worn of each set.
+///
+/// Set id 0 is no set.
 fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
     let mut sets: Vec<(u32, u32)> = Vec::new();
     for relic in relics {
@@ -750,7 +755,7 @@ mod tests {
     }
 
     fn pack() -> std::sync::Arc<ResourcePack> {
-        let harness = crate::basic::testing::Harness::spawned();
+        let harness = Harness::spawned();
         harness.world.resource::<GameData>().0.clone()
     }
 
@@ -902,10 +907,10 @@ mod tests {
 
     #[test]
     fn an_unchanged_rebuild_does_not_mark_prop_sources_changed() {
-        let mut harness = crate::basic::testing::Harness::spawned();
+        let mut harness = Harness::spawned();
         let player = harness.player;
-        let reason = open_shen_proto::game::ActionReasonType::ADD_AVATAR;
-        let notify = crate::avatar::AddNotify::Skip;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let notify = AddNotify::Skip;
         crate::avatar::obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify);
         let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         harness.world.clear_trackers();
@@ -920,7 +925,7 @@ mod tests {
 
     #[test]
     fn talent_sources_keep_talent_then_proud_skill_order() {
-        let harness = crate::basic::testing::Harness::spawned();
+        let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let depot = DepotState {
             talents: TALENTS.into_iter().map(TalentId).collect(),
@@ -962,7 +967,7 @@ mod tests {
 
     #[test]
     fn talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last() {
-        let harness = crate::basic::testing::Harness::spawned();
+        let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let skill_levels = [(90011, 1), (90021, 2), (90031, 2), (90032, 1)]
             .into_iter()

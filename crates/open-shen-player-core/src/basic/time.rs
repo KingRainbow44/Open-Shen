@@ -65,7 +65,9 @@ pub fn register_time(world: &World, player: Entity) -> UnixMillis {
         .map_or(UnixMillis::default(), |registration| registration.at)
 }
 
-/// First login also locks game time and weather; quest execs unlock them later.
+/// First login also locks game time and weather.
+///
+/// Quest execs unlock them later.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let at = world.resource::<WallClock>().now();
     world.entity_mut(player).insert(Registration { at });
@@ -149,7 +151,9 @@ fn time_notify(clock: &PausableClock, now: UnixMillis) -> PlayerTimeNotify {
     }
 }
 
-/// Starts at login; a relog keeps the timer already running.
+/// Starts at login.
+///
+/// A relog keeps the timer already running.
 pub(crate) fn start_time_resend(world: &mut World, player: Entity) {
     if world.get::<TimeResend>(player).is_some() {
         return;
@@ -265,7 +269,9 @@ pub(crate) fn on_client_lock_game_time(
     emit_player(world, ctx.player, kind);
 }
 
-/// Login drops the client's lock unsent; the login burst carries the quest lock.
+/// Login drops the client's lock unsent.
+///
+/// The login burst carries the quest lock.
 pub(crate) fn clear_client_lock(world: &mut World, player: Entity) {
     let held = world
         .get::<ClientTimeLock>(player)

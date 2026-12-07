@@ -24,7 +24,9 @@ pub struct WeeklyBossRules {
 }
 
 impl WeeklyBossRules {
-    /// Needs the item and dungeon areas; a missing or malformed const discounts nothing.
+    /// Needs the item and dungeon areas.
+    ///
+    /// A missing or malformed const discounts nothing.
     pub fn from_pack(data: &ResourcePack) -> Self {
         let param = data.item().const_values.get(DISCOUNT_PARAM).unwrap_or(&[]);
         let slot = |index: usize| param.get(index).map_or("", String::as_str);

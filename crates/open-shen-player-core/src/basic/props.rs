@@ -149,7 +149,9 @@ impl PlayerProp {
         Self::ALL.into_iter().find(|prop| prop.id() == id)
     }
 
-    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`); for `/prop`.
+    /// The `PROP_*` name without the prefix, case-insensitive (`player_level`).
+    ///
+    /// For `/prop`.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -251,7 +253,9 @@ impl PlayerProp {
         }
     }
 
-    /// Inclusive min and max; `None` for an unbounded prop.
+    /// Inclusive min and max.
+    ///
+    /// `None` for an unbounded prop.
     pub const fn bounds(self) -> Option<(i64, i64)> {
         match self {
             Self::PlayerLevel => Some((1, 60)),
@@ -481,7 +485,9 @@ pub fn all_props(world: &World, player: Entity) -> BTreeMap<PlayerProp, i64> {
         .collect()
 }
 
-/// Queues a currency prop for the round's `PlayerPropNotify`; `old` is its value before the change.
+/// Queues a currency prop for the round's `PlayerPropNotify`.
+///
+/// `old` is its value before the change.
 pub(crate) fn queue_currency_notify(world: &mut World, player: Entity, prop: PlayerProp, old: i64) {
     let mut entity = world.entity_mut(player);
     let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
@@ -528,7 +534,9 @@ pub fn add_stamina_limit(
     flush_prop_notifies(world, player);
 }
 
-/// Sent after the round's `PlayerPropNotify`; the client wants a prop before its reason.
+/// Sent after the round's `PlayerPropNotify`.
+///
+/// The client wants a prop before its reason.
 pub(crate) fn queue_reason(
     world: &mut World,
     player: Entity,
@@ -607,7 +615,9 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     }
 }
 
-/// Co-op permission and the spring props; the rest is ignored.
+/// Co-op permission and the spring props.
+///
+/// The rest is ignored.
 pub(crate) fn on_set_player_prop(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -769,10 +779,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let debt = BTreeMap::from([(Currency::Mora, 70), (Currency::GcgCoin, 5)]);
-        harness
-            .world
-            .entity_mut(player)
-            .insert(crate::item::CurrencyDebt(debt));
+        harness.world.entity_mut(player).insert(CurrencyDebt(debt));
 
         let world = &harness.world;
         assert_eq!(prop(world, player, PlayerProp::WaitSubScoin), 70);
@@ -1129,7 +1136,7 @@ mod tests {
     fn spring_props_away_from_home_refuse_the_whole_request() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let guest = crate::team::facts::WorldFacts {
+        let guest = WorldFacts {
             players: 2,
             in_own_world: false,
             ..Default::default()

@@ -65,7 +65,9 @@ pub struct TracePlan {
     trace: Option<TraceEffectId>,
 }
 
-/// `ITEM_USE_UNLOCK_AVATAR_TRACE`; false for an unknown or already owned trace effect.
+/// `ITEM_USE_UNLOCK_AVATAR_TRACE`.
+///
+/// False for an unknown or already owned trace effect.
 pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffectId) -> bool {
     let data = world.resource::<GameData>().0.clone();
     if data.avatar().trace_effects.get(ItemId(trace.0)).is_none() {
@@ -84,7 +86,9 @@ pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffect
     true
 }
 
-/// `None` takes the trace effect off; one the player lacks or made for another avatar is `FAIL`.
+/// `None` takes the trace effect off.
+///
+/// One the player lacks or made for another avatar is `FAIL`.
 pub fn check_trace(
     world: &World,
     player: Entity,
@@ -140,7 +144,9 @@ pub(crate) fn on_avatar_change_trace_effect(
     }
 }
 
-/// `ITEM_USE_ADD_WEAPON_SKIN`; skins the pack lacks are skipped, true when one was new.
+/// `ITEM_USE_ADD_WEAPON_SKIN`.
+///
+/// Skins the pack lacks are skipped, true when one was new.
 pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSkinId]) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let mut player_entity = world.entity_mut(player);
@@ -221,7 +227,9 @@ pub fn wear_skin(world: &mut World, plan: SkinPlan) {
     }
 }
 
-/// Every owned skin in id order with its wearers in guid order; the record list names them all.
+/// Every owned skin in id order with its wearers in guid order.
+///
+/// The record list names them all.
 pub(crate) fn weapon_skin_data(world: &World, player: Entity) -> AvatarWeaponSkinDataNotify {
     let owned: Vec<WeaponSkinId> = world
         .get::<Wardrobe>(player)

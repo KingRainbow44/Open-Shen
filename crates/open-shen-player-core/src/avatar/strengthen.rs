@@ -57,7 +57,9 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
     }
 }
 
-/// Strengthen data over a chosen team; empty without a base row.
+/// Strengthen data over a chosen team.
+///
+/// Empty without a base row.
 pub fn strengthen_point_data(
     world: &World,
     dungeon_id: DungeonId,
@@ -99,7 +101,9 @@ enum Gear {
     Reliquary,
 }
 
-/// The worn item's row rank and level; `None` for an item the pack lacks.
+/// The worn item's row rank and level.
+///
+/// `None` for an item the pack lacks.
 fn gear(world: &World, data: &ResourcePack, item: Entity, kind: Gear) -> Option<(u32, u32)> {
     let summary = world.get::<EquipSummary>(item)?;
     let rank = match kind {
