@@ -3,7 +3,9 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
-    AbilityMetaModifierChange, ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
+    AbilityMetaModifierChange, AbilityMetaModifierDurabilityChange, AbilityMetaSetPoseParameter,
+    AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction, AbilityScalarValueEntry,
+    ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::DynamicFloat;
 use open_shen_types::{AbilityHash, EntityId};
@@ -59,27 +61,9 @@ fn handle_state(
             modifier_change(world, sender, entity, &head, change)
         }
         AbilityData::AbilityMetaSpecialFloatArgument(argument) => {
-            let value = argument.is_on.then_some(argument.argument_value);
-            if value.is_some_and(|value| !value.is_finite()) {
-                debug!("{entity}: special float argument is not finite, dropped");
-                return Ok(());
-            }
-            instance_mut(world, entity, &head, |instance| {
-                instance.special_argument = value
-            })
+            special_float_argument(world, entity, &head, argument)
         }
-        AbilityData::AbilityMetaOverrideParam(value) => {
-            let (key, name) = key_of(value.key.as_ref())?;
-            world.resource_mut::<KeyNames>().remember(key, name);
-            let Some(value) = float_of(value) else {
-                debug!("{entity}: override {key:?} without a finite float, dropped");
-                return Ok(());
-            };
-
-            instance_mut(world, entity, &head, |instance| {
-                instance.overrides.set(key, value)
-            })
-        }
+        AbilityData::AbilityMetaOverrideParam(value) => override_param(world, entity, &head, value),
         AbilityData::AbilityMetaClearOverrideParam(key) => {
             let (key, _) = key_of(Some(key))?;
             instance_mut(world, entity, &head, |instance| {
@@ -87,21 +71,7 @@ fn handle_state(
             })
         }
         AbilityData::AbilityMetaReinitOverridemap(map) => {
-            let mut values = Vec::with_capacity(map.override_map.len());
-            for value in &map.override_map {
-                let (key, name) = key_of(value.key.as_ref())?;
-                world.resource_mut::<KeyNames>().remember(key, name);
-                if let Some(value) = float_of(value) {
-                    values.push((key, value));
-                }
-            }
-
-            instance_mut(world, entity, &head, |instance| {
-                instance.overrides.clear();
-                for (key, value) in values {
-                    instance.overrides.set(key, value);
-                }
-            })
+            reinit_override_map(world, entity, &head, &map.override_map)
         }
         AbilityData::AbilityMetaGlobalFloatValue(value) => {
             set_global_value(world, entity, value).map(drop)
@@ -124,16 +94,7 @@ fn handle_state(
         AbilityData::Raw { argument, .. }
             if *argument == AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY =>
         {
-            let id = InstancedAbilityId(head.instanced_ability_id);
-            if remove_ability(world, entity, id) {
-                return Ok(());
-            }
-
-            let error = missing_instance(world, entity, id);
-            if matches!(error, AbilityError::Unseen(..)) {
-                remove_child_modifiers(world, entity, id);
-            }
-            Err(error)
+            remove_ability_entry(world, entity, &head)
         }
         AbilityData::AbilityMetaSetModifierApplyEntity(apply) => {
             if let Some(modifier) = modifier_mut(world, entity, &head) {
@@ -142,31 +103,7 @@ fn handle_state(
             Ok(())
         }
         AbilityData::AbilityMetaModifierDurabilityChange(change) => {
-            let key = modifier_key(&head);
-            let finite =
-                change.remain_durability.is_finite() && change.reduce_durability.is_finite();
-            let parent = parent_of(world, sender, entity, &head);
-            let Some(modifier) = modifier_mut(world, entity, &head) else {
-                return Err(missing_modifier(world, entity, parent, &head));
-            };
-
-            if !finite {
-                debug!("{entity}: modifier {key:?} durability is not finite, dropped");
-                return Ok(());
-            }
-
-            // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
-            if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
-                debug!("{entity}: modifier {key:?} durability without named values, kept");
-                return Ok(());
-            }
-
-            modifier.durability = Some(Durability {
-                remaining: change.remain_durability,
-                reduce_ratio: change.reduce_durability,
-            });
-
-            Ok(())
+            durability_change(world, sender, entity, &head, change)
         }
         AbilityData::AbilityMetaDurabilityIsZero(zero) => {
             if let Some(modifier) = modifier_mut(world, entity, &head) {
@@ -175,39 +112,167 @@ fn handle_state(
             Ok(())
         }
         AbilityData::AbilityMetaTriggerElementReaction(trigger) => {
-            let report = ReactionReport {
-                target: entity,
-                trigger: EntityId::from_raw(trigger.trigger_entity_id),
-                reaction: ReactionType(trigger.element_reaction_type),
-            };
-            record_reaction(world, report);
+            trigger_element_reaction(world, entity, trigger);
             Ok(())
         }
         AbilityData::AbilityMetaAddSpecialEnergyValue(value) => {
-            let delta = value.special_energy_delta;
-            if !delta.is_finite() {
-                debug!("{entity}: special energy delta is not finite, dropped");
-                return Ok(());
-            }
-
-            // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
-            add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
+            add_special_energy_delta(world, entity, value.special_energy_delta);
             Ok(())
         }
         AbilityData::AbilityMetaSetPoseParameter(pose) => {
-            if let Some(value) = &pose.value {
-                world
-                    .entity_mut(entity)
-                    .entry::<PoseParameters>()
-                    .or_default()
-                    .into_mut()
-                    .0
-                    .insert(value.name_id, value.clone());
-            }
+            set_pose_parameter(world, entity, pose);
             Ok(())
         }
         _ => Ok(()),
     }
+}
+
+fn special_float_argument(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    argument: &AbilityMetaSpecialFloatArgument,
+) -> Result<(), AbilityError> {
+    let value = argument.is_on.then_some(argument.argument_value);
+    if value.is_some_and(|value| !value.is_finite()) {
+        debug!("{entity}: special float argument is not finite, dropped");
+        return Ok(());
+    }
+
+    instance_mut(world, entity, head, |instance| {
+        instance.special_argument = value
+    })
+}
+
+fn override_param(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    entry: &AbilityScalarValueEntry,
+) -> Result<(), AbilityError> {
+    let (key, name) = key_of(entry.key.as_ref())?;
+    world.resource_mut::<KeyNames>().remember(key, name);
+    let Some(value) = float_of(entry) else {
+        debug!("{entity}: override {key:?} without a finite float, dropped");
+        return Ok(());
+    };
+
+    instance_mut(world, entity, head, |instance| {
+        instance.overrides.set(key, value)
+    })
+}
+
+/// Replaces the whole override map; an entry without a finite float is skipped.
+fn reinit_override_map(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    entries: &[AbilityScalarValueEntry],
+) -> Result<(), AbilityError> {
+    let mut values = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (key, name) = key_of(entry.key.as_ref())?;
+        world.resource_mut::<KeyNames>().remember(key, name);
+        if let Some(value) = float_of(entry) {
+            values.push((key, value));
+        }
+    }
+
+    instance_mut(world, entity, head, |instance| {
+        instance.overrides.clear();
+        for (key, value) in values {
+            instance.overrides.set(key, value);
+        }
+    })
+}
+
+fn remove_ability_entry(
+    world: &mut World,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> Result<(), AbilityError> {
+    let id = InstancedAbilityId(head.instanced_ability_id);
+    if remove_ability(world, entity, id) {
+        return Ok(());
+    }
+
+    let error = missing_instance(world, entity, id);
+    if matches!(error, AbilityError::Unseen(..)) {
+        remove_child_modifiers(world, entity, id);
+    }
+
+    Err(error)
+}
+
+fn durability_change(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+    change: &AbilityMetaModifierDurabilityChange,
+) -> Result<(), AbilityError> {
+    let key = modifier_key(head);
+    let finite = change.remain_durability.is_finite() && change.reduce_durability.is_finite();
+    let parent = parent_of(world, sender, entity, head);
+    let Some(modifier) = modifier_mut(world, entity, head) else {
+        return Err(missing_modifier(world, entity, parent, head));
+    };
+
+    if !finite {
+        debug!("{entity}: modifier {key:?} durability is not finite, dropped");
+        return Ok(());
+    }
+
+    // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
+    if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
+        debug!("{entity}: modifier {key:?} durability without named values, kept");
+        return Ok(());
+    }
+
+    modifier.durability = Some(Durability {
+        remaining: change.remain_durability,
+        reduce_ratio: change.reduce_durability,
+    });
+
+    Ok(())
+}
+
+fn trigger_element_reaction(
+    world: &mut World,
+    entity: Entity,
+    trigger: &AbilityMetaTriggerElementReaction,
+) {
+    let report = ReactionReport {
+        target: entity,
+        trigger: EntityId::from_raw(trigger.trigger_entity_id),
+        reaction: ReactionType(trigger.element_reaction_type),
+    };
+
+    record_reaction(world, report);
+}
+
+fn add_special_energy_delta(world: &mut World, entity: Entity, delta: f32) {
+    if !delta.is_finite() {
+        debug!("{entity}: special energy delta is not finite, dropped");
+        return;
+    }
+
+    // The 7.2 client runs `ReviveSpecialEnergy` itself and sends only this delta.
+    add_special_energy(world, entity, delta, PropChangeReason::ABILITY);
+}
+
+fn set_pose_parameter(world: &mut World, entity: Entity, pose: &AbilityMetaSetPoseParameter) {
+    let Some(value) = &pose.value else {
+        return;
+    };
+
+    world
+        .entity_mut(entity)
+        .entry::<PoseParameters>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert(value.name_id, value.clone());
 }
 
 fn instance_mut(
