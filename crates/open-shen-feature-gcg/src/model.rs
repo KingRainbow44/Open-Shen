@@ -8,7 +8,9 @@ use open_shen_proto::game::{
 };
 use open_shen_types::UnixMillis;
 
-/// A `GCGGameExcelConfigData` id; every level id is one too.
+/// A `GCGGameExcelConfigData` id.
+///
+/// Every level id is one too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GameId(pub u32);
 
@@ -24,7 +26,9 @@ pub struct DeckSlot(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GcgCardId(pub u32);
 
-/// The duel-time deck multi receives; back, field and faces come from the valid current deck.
+/// The duel-time deck multi receives.
+///
+/// Back, field and faces come from the valid current deck.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgDeck {
     pub characters: Vec<GcgCardId>,
@@ -110,7 +114,7 @@ pub struct GcgTavern {
     pub scene: TavernScene,
 }
 
-/// Official `GCGTavernSceneBuilderBin` without `last_refresh_game_time`, which no 7.2 gate reads.
+/// The tavern scene save, without `last_refresh_game_time`, which no 7.2 gate reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TavernScene {
     /// A `GCGSceneDistributionExcelConfigData` id; 0 before the first seating.
@@ -119,11 +123,13 @@ pub struct TavernScene {
     pub regulars: BTreeMap<u32, u32>,
 }
 
-/// Runtime only: official `last_refresh_time_`, so a relog may reseat the tavern at once.
+/// Runtime only: when the tavern was last refreshed, so a relog may reseat it at once.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgTavernRefreshed(pub UnixMillis);
 
-/// Runtime only: official `GCGTavernInfo`; its duel flags go when the character is dismissed.
+/// Runtime only: the tavern invite.
+///
+/// Its duel flags go when the character is dismissed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgTavernInvite {
     pub character_id: u32,
@@ -135,7 +141,7 @@ pub struct GcgTavernInvite {
     pub last_duel_won: bool,
 }
 
-/// This week's guests, official `GCGWeekChallengeBin` without the GM fields.
+/// This week's guests, without the GM fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WeekState {
     /// 0 until the first refresh.
@@ -152,7 +158,7 @@ pub struct WeekGuest {
     /// Fixed at unlock, from the level the player had then.
     pub level_id: GameId,
     pub unlocked: bool,
-    /// Official `finish_time`: every challenge of its level done this week; 0 while not.
+    /// Every challenge of its level done this week; 0 while not.
     pub finished_at: UnixMillis,
     /// Its tavern seat, a `GCGScenePointExcelConfigData` id; 0 while unseated.
     pub scene_point: u32,
@@ -170,7 +176,7 @@ impl WeekGuest {
     }
 }
 
-/// The arena of one schedule; official 3.4 has none, built from the 7.2 client.
+/// The arena of one schedule, built from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgArena {
     /// A `GCGArenaScheduleExcelConfigData` id; 0 while none is open or before the first roll over.
@@ -215,7 +221,7 @@ pub struct PveChoice {
     pub affixes: Vec<u32>,
 }
 
-/// The card game PvE activities from the 7.2 client; official 3.4 has none.
+/// The card game PvE activities from the 7.2 client (3.4 has none).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgPve {
     /// Challenge id to its best win.
@@ -272,7 +278,9 @@ impl GcgDuelLink {
         }
     }
 
-    /// The request answered by `op_seq`; older unanswered ones stay queued.
+    /// The request answered by `op_seq`.
+    ///
+    /// Older unanswered ones stay queued.
     pub fn take_op(&mut self, op_seq: u32) -> Option<HandlerCtx> {
         let index = self
             .pending_ops
@@ -312,7 +320,7 @@ impl StartRequest {
     }
 }
 
-/// Runtime only (official saves it): official `recordPreLevelInfo`, what a restart plays again.
+/// Runtime only: what a restart plays again.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPreLevel {
     pub level_type: GCGLevelType,
@@ -320,11 +328,11 @@ pub struct GcgPreLevel {
     pub config_id: u32,
 }
 
-/// Runtime only: official keeps the last rename per session, not per deck.
+/// Runtime only: the last rename per session, not per deck.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgDeckRenamed(pub UnixMillis);
 
-/// Runtime only: official keeps the last save attempt per session, across every slot.
+/// Runtime only: the last save attempt per session, across every slot.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgDeckSaved(pub UnixMillis);
 

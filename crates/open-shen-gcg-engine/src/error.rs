@@ -1,7 +1,9 @@
 use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::phase::Phase;
 
-/// Why `Duel::new` refused a setup; nothing is created.
+/// Why `Duel::new` refused a setup.
+///
+/// Nothing is created.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SetupError {
     #[error("seat {0:?}: deck has {1} cards, needs {2}")]
@@ -22,7 +24,9 @@ pub enum SetupError {
     UnrunnableReactions(RuleId, Vec<SkillId>),
 }
 
-/// An operation `apply` refused; the duel is unchanged and no pack was produced.
+/// An operation `apply` refused.
+///
+/// The duel is unchanged and no pack was produced.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum OpError {
     #[error("duel is over")]

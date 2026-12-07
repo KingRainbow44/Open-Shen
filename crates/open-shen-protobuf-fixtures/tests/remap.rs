@@ -16,6 +16,7 @@ static TURN: Mutex<()> = Mutex::new(());
 fn turn() -> MutexGuard<'static, ()> {
     let guard = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     Version::V99.clear_remaps();
+
     guard
 }
 
@@ -24,6 +25,7 @@ fn encode(packet: impl Into<Packet>) -> Vec<u8> {
     Version::V99
         .encode(&packet.into(), &mut out)
         .expect("encodes");
+
     out
 }
 
@@ -144,6 +146,7 @@ fn remapped_encoder_counts_left_out_ids_and_raw_entries() {
         }],
         ..SceneEntityAppearNotify::default()
     };
+
     Version::V98
         .encode(&appear.into(), &mut Vec::new())
         .unwrap();
@@ -155,11 +158,13 @@ fn remapped_encoder_counts_left_out_ids_and_raw_entries() {
         },
         ..CombatInvokeEntry::default()
     };
+
     let notify = CombatInvocationsNotify {
         invoke_list: vec![from_v99.clone()],
         last: Some(from_v99),
         ..CombatInvocationsNotify::default()
     };
+
     Version::V98
         .encode(&notify.into(), &mut Vec::new())
         .unwrap();

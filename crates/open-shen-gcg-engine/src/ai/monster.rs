@@ -5,7 +5,9 @@ use crate::ops::Operation;
 use crate::phase::Awaiting;
 use crate::state::Duel;
 
-/// Official `GCGMonsterController::onTick`; `None` plays the wait's default operation.
+/// The monster's choice per tick.
+///
+/// `None` plays the wait's default operation.
 pub(super) fn monster_choice(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -18,6 +20,7 @@ pub(super) fn monster_choice(
         Awaiting::DieSelect { .. } => None,
         _ => return None,
     };
+
     if let Some(skill) = attack {
         return Some(Operation::Attack { skill, dice: Vec::new() });
     }
@@ -27,7 +30,7 @@ pub(super) fn monster_choice(
     Some(Operation::SelectOnStage { character, dice: Vec::new() })
 }
 
-/// Official `isAttackOpValid` over `card`'s intention: the first skill its energy covers.
+/// The first skill of `card`'s intention its energy covers.
 fn usable_skill(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -37,6 +40,7 @@ fn usable_skill(
     if !duel.can_attack(catalog, card) {
         return None;
     }
+
     let energy = duel.character(card)?.energy;
     let intended = duel.field(who).intentions.get(&card)?;
 
@@ -47,7 +51,7 @@ fn usable_skill(
     })
 }
 
-/// Official `findValidCardGuid`: the first backstage character with a usable intended skill.
+/// The first backstage character with a usable intended skill.
 fn standby_with_usable_skill(
     duel: &Duel,
     catalog: &CardCatalog,

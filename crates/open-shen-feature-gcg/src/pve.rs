@@ -25,7 +25,7 @@ use crate::watchers;
 const CHALLENGE_AFFIX: &str = "GCG_AFFIX_CHALLENGE";
 /// The affix type whose `param` is a skill no 7.2 table holds.
 const SKILL_AFFIX: &str = "GCG_AFFIX_SKILL";
-/// Each skill's "+N HP" from its affix text; the wiki puts it on the opponents (079).
+/// Each skill's "+N HP" from its affix text, which the wiki puts on the opponents.
 const SKILL_HP: [(u32, u32); 11] = [
     (102_001, 1),
     (102_002, 2),
@@ -40,7 +40,9 @@ const SKILL_HP: [(u32, u32); 11] = [
     (102_012, 30),
 ];
 
-/// Filled by the game seam; until then no PvE activity is open and a new best tells nobody.
+/// Filled by the game seam.
+///
+/// Until then no PvE activity is open and a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveHooks {
     /// A new best or won stage of that kind; runs before its `GCGSettleNotify`, state first.
@@ -58,7 +60,9 @@ impl Default for GcgPveHooks {
     }
 }
 
-/// The 7.2 PvE stage activities; a stage id stands where a game's level id would.
+/// The 7.2 PvE stage activities.
+///
+/// A stage id stands where a game's level id would.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PveStage {
     /// Endless Swarm: each defeated enemy card scores.
@@ -137,6 +141,7 @@ pub fn plan_start(
     {
         return Err(StartError::PveGameNotOffered(game_id));
     }
+
     check_affixes(challenge, &req.affix_list)?;
     if view.creating_duel {
         return Err(StartError::InDuel);
@@ -165,7 +170,9 @@ pub fn plan_start(
     })
 }
 
-/// A stage of the opening schedule, then its game's duel; the stage rides on to the settle.
+/// A stage of the opening schedule, then its game's duel.
+///
+/// The stage rides on to the settle.
 pub fn plan_stage(
     view: &PveView<'_>,
     kind: PveStage,
@@ -215,7 +222,7 @@ fn affix_challenges(affixes: &[u32], tables: &GcgTables) -> Vec<GcgChallengeRow>
         .collect()
 }
 
-/// Agent pick: every AI character gains each chosen skill affix's HP, as an equal fallback.
+/// Every AI character gains each chosen skill affix's HP, as an equal fallback (a guess).
 fn ai_hp_bonus(affixes: &[u32], tables: &GcgTables) -> u32 {
     let rows = affixes
         .iter()
@@ -235,6 +242,7 @@ fn check_affixes(challenge: &GcgPveChallengeRow, affixes: &[u32]) -> Result<(), 
         .iter()
         .zip(&challenge.affix_lists)
         .find(|(affix, offered)| **affix != 0 && !offered.contains(affix));
+
     match foreign {
         Some((affix, _)) => Err(StartError::AffixNotOffered(*affix)),
         None => Ok(()),
@@ -248,7 +256,9 @@ pub(crate) fn on_created(world: &mut World, player: Entity, duel_id: u32, choice
     pve.running = Some(PveDuel { duel_id, choice });
 }
 
-/// `pve_activity_settle` for the running PvE duel's settle; a loss carries none.
+/// `pve_activity_settle` for the running PvE duel's settle.
+///
+/// A loss carries none.
 pub(crate) fn on_settle(
     world: &mut World,
     player: Entity,
@@ -266,6 +276,7 @@ pub(crate) fn on_settle(
         debug!("PvE challenge {level_id} is gone, its win scores nothing");
         return None;
     };
+
     let score_list = score_list(challenge, settle, &running.choice.affixes, data.gcg());
     let total = score_list.iter().sum();
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
@@ -273,6 +284,7 @@ pub(crate) fn on_settle(
     if is_new_record {
         best_kept(world, player, NewActivityType::GcgPve);
     }
+
     watchers::report_pve_best(world, player, level_id, best);
 
     Some(GCGPVEActivitySettle {
@@ -283,7 +295,7 @@ pub(crate) fn on_settle(
     })
 }
 
-/// Agent pick: every end of an Endless Swarm duel scores, a loss or a give up included.
+/// Every end of an Endless Swarm duel scores, a loss or a give up included (a guess).
 pub(crate) fn on_infinite_settle(
     world: &mut World,
     player: Entity,
@@ -305,6 +317,7 @@ pub(crate) fn on_infinite_settle(
         if is_new_record {
             best_kept(world, player, NewActivityType::GcgPveInfinite);
         }
+
         watchers::report_pve_infinite_best(world, player, stage, best);
     }
 
@@ -316,11 +329,14 @@ pub(crate) fn on_infinite_settle(
     })
 }
 
-/// A won puzzle stage is kept; its watchers hear every win.
+/// A won puzzle stage is kept.
+///
+/// Its watchers hear every win.
 pub(crate) fn on_puzzle_settle(world: &mut World, player: Entity, settle: &Settle) {
     let Some(stage) = take_running(world, player, settle) else {
         return;
     };
+
     if !settle.is_win {
         return;
     }
@@ -339,7 +355,9 @@ fn best_kept(world: &mut World, player: Entity, activity_type: NewActivityType) 
     (hooks.unwrap_or_default().best_kept)(world, player, activity_type);
 }
 
-/// The running stage's id when this settle ends its duel; it stops running either way.
+/// The running stage's id when this settle ends its duel.
+///
+/// It stops running either way.
 fn take_running(world: &mut World, player: Entity, settle: &Settle) -> Option<u32> {
     let mut pve = world.get_mut::<GcgPve>(player)?;
     let running = pve.running.take_if(|duel| duel.duel_id == settle.duel_id)?;
@@ -352,6 +370,7 @@ fn infinite_score(game_id: GameId, defeated: &[GcgCardId], tables: &GcgTables) -
     let score_of = |card: &GcgCardId| {
         let mut rows = tables.pve_infinite_scores.iter();
         let row = rows.find(|row| row.game_id == game_id.0 && row.card_id == card.0);
+
         row.map_or(0, |row| row.score)
     };
 
@@ -373,6 +392,7 @@ fn score_list(
             challenge.id
         );
     }
+
     let base = level.map_or(0, |level| level.base_score);
 
     let chosen = affixes.iter().filter(|affix| **affix != 0);
@@ -381,11 +401,14 @@ fn score_list(
     std::iter::once(base).chain(affix_scores).collect()
 }
 
-/// The affix row's `score`; a challenge affix the duel missed scores 0, which 7.2 shows as text.
+/// The affix row's `score`.
+///
+/// A challenge affix the duel missed scores 0, which 7.2 shows as text.
 fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
     let Some(row) = tables.pve_affixes.get(affix) else {
         return 0;
     };
+
     let judged = tables.challenges.get(row.param);
     let met = row.affix_type != CHALLENGE_AFFIX
         || judged.is_some_and(|challenge| challenge::judge(challenge, settle));
@@ -393,7 +416,9 @@ fn affix_score(affix: u32, settle: &Settle, tables: &GcgTables) -> u32 {
     if met { row.score } else { 0 }
 }
 
-/// Keeps the win as the challenge's best when `total` beats it; true for a new record.
+/// Keeps the win as the challenge's best when `total` beats it.
+///
+/// Returns true for a new record.
 fn record(pve: &mut GcgPve, choice: PveChoice, game_id: GameId, total: u32) -> bool {
     let best = pve
         .bests
@@ -566,6 +591,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: false,
         };
+
         let start = req(CHALLENGE, 60111, vec![0, 0]);
 
         let refused = plan_start(&view, &start, &pve_tables(), &limits());
@@ -632,6 +658,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: true,
         };
+
         let start = req(CHALLENGE, 60111, vec![0, 0]);
 
         let in_duel = plan_start(&creating, &start, &pve_tables(), &limits());
@@ -650,6 +677,7 @@ mod tests {
             sys: &valid_deck_owner(),
             creating_duel: true,
         };
+
         let creating_start =
             |start: GCGPVEStartGameReq| plan_start(&creating, &start, &pve_tables(), &limits());
 
@@ -678,6 +706,7 @@ mod tests {
                 .unwrap()
                 .challenges
         };
+
         let tables = pve_tables();
         let at_most_6_rounds = tables.challenges.get(16).unwrap();
 
@@ -759,6 +788,7 @@ mod tests {
             game_id: GameId(60112),
             affixes: vec![102, 100_121],
         };
+
         assert_eq!(pve.bests.get(&CHALLENGE), Some(&best));
         assert_eq!(pve.bests.get(&1002).map(|best| best.max_score), Some(900));
     }
@@ -770,6 +800,7 @@ mod tests {
             game_id: GameId(game),
             affixes: affixes.to_vec(),
         };
+
         let pve = GcgPve {
             bests: [
                 (CHALLENGE, best(2300, 60112, [0, 100_121])),
@@ -789,6 +820,7 @@ mod tests {
             affix_list: vec![0, 100_121],
             ..GCGPVELevelDataInfo::default()
         };
+
         assert_eq!(levels, [challenge]);
         assert_eq!(level_data(&GcgPve::default(), SCHEDULE, &pve_tables()), []);
     }
@@ -796,7 +828,7 @@ mod tests {
     const INFINITE_SCHEDULE: u32 = 5_148_001;
     const PUZZLE_SCHEDULE: u32 = 5_152_001;
 
-    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002; 60112 is no game.
+    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002 (60112 is no game).
     fn stage_tables() -> GcgTables {
         let stage =
             |id, schedule_id, game_id| GcgPveStageRow { id, schedule_id, game_id, rounds: 0 };
@@ -840,6 +872,7 @@ mod tests {
             puzzles_won: [1002, 1099].into(),
             ..GcgPve::default()
         };
+
         let tables = stage_tables();
 
         let bests = infinite_bests(&pve, INFINITE_SCHEDULE, &tables);
@@ -905,6 +938,7 @@ mod tests {
             sys: &sys,
             creating_duel: true,
         };
+
         let open = Some(INFINITE_SCHEDULE);
 
         let in_duel = plan_stage(

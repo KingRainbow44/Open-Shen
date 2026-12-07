@@ -7,7 +7,7 @@ use crate::damage::DamageElement;
 use crate::dice::Element;
 use crate::ids::{CardId, SkillId, TokenKey};
 
-/// One `Server/Gcg/Skill/<skillJson>.json` file; the names follow the official config classes.
+/// One `Server/Gcg/Skill/<skillJson>.json` file.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct SkillScript {
@@ -47,6 +47,7 @@ impl SkillScript {
         for effect in self.effects() {
             effect.created_cards(&mut cards);
         }
+
         for modifier in &self.modifiers {
             if let Modifier::ConvertHealing { card, .. } = modifier {
                 cards.push(*card);
@@ -91,12 +92,14 @@ impl SkillScript {
         for effect in &self.on_use {
             effect.values(&mut values);
         }
+
         for trigger in &self.triggers {
             trigger.when.values(&mut values);
             for effect in &trigger.then {
                 effect.values(&mut values);
             }
         }
+
         for modifier in &self.modifiers {
             modifier.values(&mut values);
         }
@@ -127,6 +130,7 @@ impl SkillScript {
         };
         let branched = |effect: &Effect| effect.inner().any(Effect::holds_damage_revise);
         let mut triggered = self.triggers.iter().flat_map(|trigger| &trigger.then);
+
         triggered.any(|effect| effect.holds_damage_revise())
             || self.on_use.iter().any(branched)
             || (!reaction_skill && self.on_use.iter().any(revise))
@@ -181,15 +185,15 @@ pub enum TriggerPoint {
     CharacterDefeated,
     EnterPlay,
     LeavePlay,
-    /// Each character as round 1's action phase begins (official `GCG_TRIGGER_ON_ADD_CHARACTER`).
+    /// Each character as round 1's action phase begins (`GCG_TRIGGER_ON_ADD_CHARACTER`).
     AddCharacter,
     /// A character of `side` gained HP from a heal; the event's `amount` is the HP gained.
     Healed,
-    /// `side` declared the end of its round (official `GCG_TRIGGER_ACTION_PASS_POST`).
+    /// `side` declared the end of its round (`GCG_TRIGGER_ACTION_PASS_POST`).
     DeclareEnd,
-    /// `side`'s turn opens in Main (official `GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
+    /// `side`'s turn opens in Main (`GCG_TRIGGER_PHASE_ONSTAGE_SELECT_ACTION_BEFORE`).
     BeforeAction,
-    /// A card of `side` left play, as every one does (official `GCG_TRIGGER_ON_CARD_DIE`).
+    /// A card of `side` left play, as every one does (`GCG_TRIGGER_ON_CARD_DIE`).
     CardLeavePlay,
     /// A card left `side`'s hand by a discard effect or a tune; the cur card is that card.
     Discard,
@@ -201,7 +205,7 @@ pub enum TriggerPoint {
     Draw,
     /// A Technique resolved; about its holder, its card the cur card (`ACTION_VEHICLE_POST`).
     AfterTechnique,
-    /// A summon newly entered `side`'s zone, the cur card (official `GCG_TRIGGER_ON_ADD_SUMMON`).
+    /// A summon newly entered `side`'s zone, the cur card (`GCG_TRIGGER_ON_ADD_SUMMON`).
     AddSummon,
     /// A card's `GCG_TOKEN_NYX_VALUE` went down; about its holder, the points spent the amount.
     NightsoulSpent,
@@ -219,7 +223,7 @@ pub enum TriggerPoint {
     Adventure,
 }
 
-/// Official `GCGExecEffect*`.
+/// The effects a skill executes.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Effect {
@@ -327,7 +331,7 @@ pub enum Effect {
     Reroll {
         times: Value,
     },
-    /// Dice into `token` of this card until it holds `max` (official `maxAbsorbNumTotal`).
+    /// Dice into `token` of this card until it holds `max`.
     AbsorbUnusedDice {
         max: Value,
         token: TokenKey,
@@ -589,7 +593,7 @@ pub enum Effect {
     },
 }
 
-/// Which hand cards a `HandToDeckBottom` takes; ties at random.
+/// Which hand cards a `HandToDeckBottom` takes, ties at random.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum HandPick {
     Highest,
@@ -763,11 +767,11 @@ impl Effect {
     }
 }
 
-/// Official `GCGEffect*`.
+/// The modifiers a card applies while it is on the table.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Modifier {
-    /// Official `GCGEffectAddShield`, acting on what the multiplies and halving left.
+    /// Acts on what the multiplies and halving left.
     AddShield {
         /// Starting points in `token`; the card leaves once they are spent.
         #[serde(default)]
@@ -970,7 +974,7 @@ pub enum CostSlot {
     Unaligned,
 }
 
-/// Official `ConfigGCGCondition*`, added as scripts need them.
+/// Conditions, added as scripts need them.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum Condition {
@@ -1004,7 +1008,7 @@ pub enum Condition {
         parity: Parity,
     },
     CurRoundHasCharacterDie,
-    /// The damage being revised is one of `of` (official `GlobalCheckCurSkillDamageElementType`).
+    /// The damage being revised is one of `of`.
     CurDamageElement {
         of: Vec<DamageElement>,
     },
@@ -1681,7 +1685,9 @@ pub enum VarOp {
     Halve,
 }
 
-/// Dice added to a cost; a negative delta takes element, then matching, then unaligned dice.
+/// Dice added to a cost.
+///
+/// A negative delta takes element, then matching, then unaligned dice.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub struct CostDelta(pub i8);
 
@@ -1846,6 +1852,7 @@ mod tests {
         let Modifier::DamageRevise { when, .. } = &script.modifiers[0] else {
             panic!("{:?}", script.modifiers[0]);
         };
+
         assert!(matches!(when, Condition::All { of } if of.len() == 2));
     }
 

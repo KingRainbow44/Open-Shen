@@ -18,7 +18,7 @@ use crate::join::{self, JoinHostWorld, StartMatchedPlay};
 use crate::match_state::{self, Confirming, MatchState, MatchTarget, RemoveReason, secs};
 use crate::request::MatchPlayer;
 
-/// The AI seat's picture when its match row lists none: Lumine, in official match 1's list.
+/// The AI seat's picture when its match row lists none (Lumine's).
 const FALLBACK_AI_PICTURE: u32 = 10_000_007;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +64,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         debug!("match event {event:?} for {uid}, who is not in this world");
         return;
     };
+
     let mut state = world.get::<MatchState>(player).cloned().unwrap_or_default();
     if let MatchState::Starting { target, params } = &state
         && matches!(event, MatchEvent::Host | MatchEvent::GuestOffered { .. })
@@ -73,15 +74,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
 
     match (state, event) {
         (MatchState::Queued { target, begin, estimate, .. }, MatchEvent::Host) => {
-            let hosting = MatchState::Hosting {
-                target,
-                begin,
-                estimate,
-                guests: Default::default(),
-            };
-            world.entity_mut(player).insert(hosting);
-            match_state::broadcast_info(world, player);
-            join::on_host(world, uid, target);
+            start_hosting(world, player, uid, target, begin, estimate);
         }
         (
             MatchState::Queued { target, params, estimate, .. },
@@ -153,7 +146,29 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
     }
 }
 
-/// A push that beat multi's add reply; the reply only fills in the estimate.
+/// Turns a queued unit into a host and tells the world.
+fn start_hosting(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    target: MatchTarget,
+    begin: UnixMillis,
+    estimate: Duration,
+) {
+    let hosting = MatchState::Hosting {
+        target,
+        begin,
+        estimate,
+        guests: Default::default(),
+    };
+    world.entity_mut(player).insert(hosting);
+    match_state::broadcast_info(world, player);
+    join::on_host(world, uid, target);
+}
+
+/// A push that beat multi's add reply.
+///
+/// The reply only fills in the estimate.
 fn queue_early(
     world: &mut World,
     player: Entity,
@@ -175,7 +190,7 @@ fn is_team(target: MatchTarget) -> bool {
     )
 }
 
-/// Official `onGuestUnitMatchSuccNotify`: a single player's confirm prompt for `host`.
+/// A single player's confirm prompt for `host`.
 fn offer(world: &mut World, player: Entity, uid: Uid, confirming: Confirming) {
     let mut succ = succ_notify(confirming.target, confirming.deadline);
     succ.host_uid = confirming.host.map_or(0, |host| host.0);
@@ -197,14 +212,14 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
     }
 }
 
-/// The guest agreed and its host took it: 033 checks the guest, then answers and moves it.
+/// The guest agreed and its host took it: the guest is checked, then answered and moved.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
     match_state::finish_matched(world, player);
     let join = JoinHostWorld { uid, host, match_type: target.match_type() };
     request(world, join);
 }
 
-/// Official `GeneralMatchTeam::onMatchSucc`: the team's draw replaces a general start's param.
+/// The team's draw replaces a general start's param.
 fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
     match target {
         MatchTarget::General { match_id, .. } => MatchTarget::General { match_id, param },
@@ -212,7 +227,7 @@ fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
     }
 }
 
-/// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
+/// Asks every member of a general or card game team to confirm the match.
 fn team_confirm(
     world: &mut World,
     player: Entity,
@@ -246,6 +261,7 @@ fn team_confirm(
             succ.gcg_match_info = Some(GCGMatchInfo { player_list, ..GCGMatchInfo::default() });
         }
     }
+
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     send(world, Recipient::Player(uid), succ);
 
@@ -254,7 +270,7 @@ fn team_confirm(
         .insert(MatchState::Confirming(confirming));
 }
 
-/// Official `ai_info_`: a public-server `getMatchAIRandomName` and a match row AI picture, uid 0.
+/// An AI seat with uid 0, a random public-server name and the match row's AI picture.
 fn ai_seat_info(world: &mut World, target: MatchTarget) -> MatchPlayerInfo {
     let data = Arc::clone(&world.resource::<GameData>().0);
     let tables = data.try_gcg();
@@ -268,6 +284,7 @@ fn ai_seat_info(world: &mut World, target: MatchTarget) -> MatchPlayerInfo {
         MatchTarget::Gcg { match_id } => tables.and_then(|tables| tables.matches.get(match_id)),
         _ => None,
     };
+
     let pictures = row.map_or(&[][..], |row| row.ai_profile_pictrue_list.as_slice());
 
     let mut rng = world.resource_mut::<WorldRng>();
@@ -311,7 +328,7 @@ fn relay_agrees(
         .insert(MatchState::Confirming(confirming));
 }
 
-/// Official `confirmGuestUnit`: every member hears each answer, a refusal too.
+/// Tells `uid` what `member` answered, a refusal too.
 fn send_confirm(world: &mut World, uid: Uid, target: MatchTarget, member: Uid, is_agree: bool) {
     let match_id = target.match_id();
     if let MatchTarget::General { .. } = target {
@@ -341,7 +358,7 @@ fn refusers(reason: RemoveReason, uids: &[Uid]) -> &[Uid] {
     }
 }
 
-/// Official `onTeamDismiss` reasons: refusals and every `removeMatchUnit` read `PLAYER_CANCEL`.
+/// Refusals and every other removal read `PLAYER_CANCEL`.
 fn dismiss_reason(reason: RemoveReason) -> MatchReason {
     match reason {
         RemoveReason::ConfirmTimeout => MatchReason::CONFIRM_TIMEOUT,
@@ -349,12 +366,12 @@ fn dismiss_reason(reason: RemoveReason) -> MatchReason {
     }
 }
 
-/// Official `removeMatchUnit` erases the member before `onTeamDismiss`, so it hears none.
+/// A member removed from the team leaves before the dismiss, so it hears none.
 fn hears_dismiss(reason: RemoveReason, requeued: bool) -> bool {
     requeued || matches!(reason, RemoveReason::Refused | RemoveReason::ConfirmTimeout)
 }
 
-/// Official `onTeamDismiss`, after the refusers' confirm notifies.
+/// Dismisses the team, after the refusers' confirm notifies.
 fn dismiss(
     world: &mut World,
     player: Entity,
@@ -367,6 +384,7 @@ fn dismiss(
     for &member in refusers(reason, uids) {
         send_confirm(world, uid, confirming.target, member, false);
     }
+
     if hears_dismiss(reason, requeued) {
         send_dismiss(world, uid, confirming.target, reason, uids);
     }
@@ -388,6 +406,7 @@ fn send_dismiss(
     let match_id = target.match_id();
     let uid_list = uids.iter().map(|uid| uid.0).collect();
     let match_reason = dismiss_reason(reason);
+
     if let MatchTarget::General { .. } = target {
         let notify = PlayerGeneralMatchDismissNotify {
             uid_list,
@@ -419,15 +438,18 @@ fn requeue(world: &mut World, player: Entity, confirming: Confirming) {
     match_state::broadcast_info(world, player);
 }
 
-/// Official `onMatchUnitRemovedNotify`; a refusal brings no ban, as official only punishes plays.
+/// A refusal brings no ban, only a play's force quit does.
 fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
     match_state::stop(world, player, reason.match_reason());
 }
 
-/// A team that all agreed: a card game team stops; a general team's first member starts play.
+/// A team that all agreed.
+///
+/// A card game team stops.
+/// A general team's first member starts play.
 fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, members: Vec<Uid>) {
     let target = confirming.target;
-    // Official card game teams get no agreed result, which the 7.2 client answers with a join.
+    // A card game team gets no agreed result, which the 7.2 client answers with a join.
     if let MatchTarget::Gcg { .. } = target {
         match_state::stop(world, player, MatchReason::PLAYER_CONFIRM);
         return;
@@ -441,11 +463,13 @@ fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, m
         reason: Reason::SUCC,
         ..PlayerMatchAgreedResultNotify::default()
     };
+
     send(world, Recipient::Player(uid), result);
 
     if members.first() != Some(&uid) {
         return;
     }
+
     join::pre_approve(world, uid, members[1..].to_vec());
     let play = StartMatchedPlay {
         host: uid,
@@ -453,6 +477,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, m
         members,
         players: confirming.members,
     };
+
     request(world, play);
 }
 
@@ -519,6 +544,7 @@ mod tests {
         let MatchState::Confirming(confirming) = harness.state() else {
             panic!("confirming");
         };
+
         assert_eq!(
             (confirming.host, confirming.deadline),
             (Some(OTHER), DEADLINE)
@@ -554,6 +580,7 @@ mod tests {
             begin: NOW,
             estimate: Duration::from_secs(60),
         };
+
         harness.set_state(queued);
         let confirm = MatchEvent::TeamConfirm {
             deadline: DEADLINE,
@@ -602,6 +629,7 @@ mod tests {
         let MatchState::Hosting { estimate: held, .. } = harness.state() else {
             panic!("hosting");
         };
+
         assert_eq!(held, estimate);
         let info = harness.sent_of::<open_shen_proto::game::PlayerMatchInfoNotify>();
         assert_eq!(
@@ -626,6 +654,7 @@ mod tests {
         let MatchState::Confirming(confirming) = harness.state() else {
             panic!("confirming");
         };
+
         assert_eq!(
             (confirming.host, confirming.estimate),
             (Some(OTHER), estimate)
@@ -670,6 +699,7 @@ mod tests {
         let MatchState::Hosting { guests, .. } = harness.state() else {
             panic!("hosting");
         };
+
         assert_eq!(guests.into_iter().collect::<Vec<_>>(), [GUEST, OTHER]);
     }
 
@@ -689,6 +719,7 @@ mod tests {
             host: OTHER,
             match_type: MatchType::DUNGEON,
         };
+
         assert_eq!(joins, [join]);
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert!(result.is_empty());
@@ -781,12 +812,14 @@ mod tests {
             param: 0,
             ai_seat: true,
         };
+
         on_match_event(&mut harness.world, HOST, confirm);
         harness.settle();
 
         let succ = harness.sent_of::<PlayerMatchSuccNotify>();
         let info = succ[0].gcg_match_info.clone().unwrap();
         let ai = info.player_list[1].player_info.clone().unwrap();
+
         (ai.nickname, ai.profile_picture.unwrap().avatar_id)
     }
 
@@ -803,11 +836,13 @@ mod tests {
             ai_profile_pictrue_list: vec![10_000_031],
             ..GcgMatchRow::default()
         };
+
         harness.set_gcg(GcgTables {
             matches: Table::from_rows("matches", vec![row]).unwrap(),
             match_names: names.to_vec(),
             ..GcgTables::default()
         });
+
         harness.set_state(queued_for(gcg()));
 
         let (nickname, avatar_id) = ai_seat_of(&mut harness);
@@ -860,6 +895,7 @@ mod tests {
             uids: vec![OTHER],
             requeued: true,
         };
+
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
@@ -885,6 +921,7 @@ mod tests {
             uids: vec![OTHER],
             requeued: true,
         };
+
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
@@ -950,6 +987,7 @@ mod tests {
             uids: vec![OTHER],
             requeued: true,
         };
+
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
@@ -974,6 +1012,7 @@ mod tests {
             uids: vec![HOST],
             requeued: false,
         };
+
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
@@ -997,6 +1036,7 @@ mod tests {
             uids: vec![HOST],
             requeued: false,
         };
+
         on_match_event(&mut harness.world, HOST, dismissed);
         harness.settle();
 
@@ -1027,12 +1067,14 @@ mod tests {
             members: vec![HOST, OTHER],
             players: members(),
         };
+
         assert_eq!(captured.plays, [expected]);
         let approval = PreApproveGuests {
             host: HOST,
             guests: vec![OTHER],
             until: UnixMillis(NOW.0 + 360_000),
         };
+
         assert_eq!(captured.approvals, [approval]);
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result[0].match_type, MatchType::GENERAL);
@@ -1122,11 +1164,7 @@ mod tests {
         harness.set_state(queued(DUNGEON));
 
         let lost = Err(open_shen_types::Retcode::MATCH_NOT_IN_MATCH);
-        crate::request::on_match_reply(
-            &mut harness.world,
-            HOST,
-            crate::request::MultiReply::Synced(lost),
-        );
+        crate::request::on_match_reply(&mut harness.world, HOST, MultiReply::Synced(lost));
         harness.settle();
 
         assert_eq!(harness.state(), MatchState::Idle);

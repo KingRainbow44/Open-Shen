@@ -68,7 +68,9 @@ const TAG_VALUES: [(&str, u32); 63] = [
 ];
 
 impl CardTag {
-    /// The client's `GCGTagType` value; `None` for a name the client enum lacks.
+    /// The client's `GCGTagType` value.
+    ///
+    /// `None` for a name the client enum lacks.
     pub fn wire(&self) -> Option<u32> {
         TAG_VALUES
             .iter()

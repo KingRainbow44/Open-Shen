@@ -73,7 +73,9 @@ pub enum PickCall {
     Rejoin,
 }
 
-/// The player's seat in multi's two-player draft of this id; saved, so a relog rejoins it.
+/// The player's seat in multi's two-player draft of this id.
+///
+/// Saved, so a relog rejoins it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPickLink(pub u32);
 
@@ -148,6 +150,7 @@ pub fn open(
     if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
         return Err(PickError::InDuel);
     }
+
     if in_draft(world, uid) {
         return Err(PickError::InDraft);
     }
@@ -227,7 +230,9 @@ pub(crate) fn in_draft(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some() || linked_draft(world, uid).is_some()
 }
 
-/// A duel start here waits for a draft here; multi refuses a seat of its own drafts itself.
+/// A duel start here waits for a draft here.
+///
+/// Multi refuses a seat of its own drafts itself.
 pub(crate) fn drafting_here(world: &World, uid: Uid) -> bool {
     room_of(world, uid).is_some()
 }
@@ -251,7 +256,9 @@ fn forward(world: &mut World, ctx: &HandlerCtx, draft_id: u32, call: PickCall) {
     request(world, forward);
 }
 
-/// Multi answered a seat's call; select and confirm answer the request it came from.
+/// Multi answered a seat's call.
+///
+/// Select and confirm answer the request it came from.
 pub fn on_call_reply(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -263,10 +270,12 @@ pub fn on_call_reply(
         debug!("{} pick call not answered: {error}", ctx.uid);
         (Retcode::FAIL, Vec::new())
     });
+
     let gave_up = matches!(call, PickCall::GiveUp) && retcode.is_success();
     if gave_up || retcode == Retcode::GCG_PICK_BACK_NO_GAME {
         on_remote_ended(world, ctx.uid, draft_id);
     }
+
     if matches!(call, PickCall::Rejoin) && retcode.is_success() {
         return send(
             world,
@@ -276,6 +285,7 @@ pub fn on_call_reply(
     }
 
     let mut outbox = world.resource_mut::<Outbox>();
+
     match call {
         PickCall::Select(_) => outbox.respond(ctx, select_rsp(retcode, list)),
         PickCall::Confirm(_) => outbox.respond(ctx, confirm_rsp(retcode, list)),
@@ -286,15 +296,20 @@ pub fn on_call_reply(
     }
 }
 
-/// Multi's draft `draft_id` ended; false when the seat is linked to another draft or none.
+/// Multi's draft `draft_id` ended.
+///
+/// Returns false when the seat is linked to another draft or none.
 pub fn on_remote_ended(world: &mut World, uid: Uid, draft_id: u32) -> bool {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return false;
     };
+
     if world.get::<GcgPickLink>(player) != Some(&GcgPickLink(draft_id)) {
         return false;
     }
+
     world.entity_mut(player).remove::<GcgPickLink>();
+
     true
 }
 
@@ -322,12 +337,14 @@ fn select_here(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) -> GC
         refused(ctx.uid, "select", &PickError::NoDraft);
         return select_rsp(PickError::NoDraft.retcode(), req.pick_list);
     };
+
     let mut state = world
         .get_mut::<PickRoom>(room)
         .expect("room_of found the room");
     if let Err(refusal) = state.draft.select(ctx.uid, &req.pick_list) {
         let error = PickError::from(refusal);
         refused(ctx.uid, "select", &error);
+
         return select_rsp(error.retcode(), state.draft.held_list(ctx.uid));
     }
 
@@ -337,6 +354,7 @@ fn select_here(world: &mut World, ctx: &HandlerCtx, req: GCGPickSelectReq) -> GC
         uid: ctx.uid.0,
         ..GCGPickSelectNotify::default()
     };
+
     for uid in others {
         send(world, Recipient::Player(uid), notify.clone());
     }
@@ -384,6 +402,7 @@ fn confirm_picks(world: &mut World, uid: Uid, list: &[u32]) -> Result<(), PickEr
             .draft
             .confirm(uid, list, now_s, &mut |bound| rng.below(bound))
     })?;
+
     if ended {
         next_round(world, room);
     }
@@ -395,6 +414,7 @@ pub(crate) fn on_detail(world: &mut World, ctx: &HandlerCtx, _: GCGPickDetailReq
     if let Some(draft_id) = remote_draft(world, ctx.uid) {
         return forward(world, ctx, draft_id, PickCall::Detail);
     }
+
     let Some(room) = room_of(world, ctx.uid) else {
         return refused(ctx.uid, "detail", &PickError::NoDraft);
     };
@@ -408,6 +428,7 @@ pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpRe
     if let Some(draft_id) = remote_draft(world, ctx.uid) {
         return forward(world, ctx, draft_id, PickCall::GiveUp);
     }
+
     let Some(room) = room_of(world, ctx.uid) else {
         return refused(ctx.uid, "give up", &PickError::NoDraft);
     };
@@ -418,19 +439,24 @@ pub(crate) fn on_give_up(world: &mut World, ctx: &HandlerCtx, _: GCGPickGiveUpRe
         close_time: now_s(world),
         ..GCGPickFinishNotify::default()
     };
+
     let Some(state) = close(world, room) else {
         return;
     };
+
     for uid in state.draft.humans() {
         send(world, Recipient::Player(uid), notify.clone());
     }
 }
 
-/// The rejoin prompt, the fieldless `GCGPickInfoNotify`; a seat in multi's draft asks it first.
+/// The rejoin prompt, the fieldless `GCGPickInfoNotify`.
+///
+/// A seat in multi's draft asks it first.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if drafting_here(world, uid) {
         return send(world, Recipient::Player(uid), GCGPickInfoNotify::default());
     }
@@ -454,6 +480,7 @@ fn room_of(world: &World, uid: Uid) -> Option<Entity> {
     let mut found = rooms
         .iter(world)
         .filter(|(_, room)| room.draft.seats().contains(&uid));
+
     found.next().map(|(entity, _)| entity)
 }
 
@@ -462,6 +489,7 @@ fn next_round(world: &mut World, room: Entity) {
     let Some(mut state) = world.get_mut::<PickRoom>(room) else {
         return;
     };
+
     let updates = state.draft.take_updates();
     let finished = state.draft.is_finished();
     let humans: Vec<Uid> = state.draft.humans().collect();
@@ -486,6 +514,7 @@ fn arm_timer(world: &mut World, room: Entity) {
     let Some(mut state) = world.get_mut::<PickRoom>(room) else {
         return;
     };
+
     let old = state.timer.take();
     let expire_at = state.draft.expire_at();
     if let Some(old) = old {
@@ -495,6 +524,7 @@ fn arm_timer(world: &mut World, room: Entity) {
     let Some(expire_at) = expire_at else {
         return;
     };
+
     let deadline = Duration::from_secs(u64::from(expire_at));
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -504,6 +534,7 @@ fn arm_timer(world: &mut World, room: Entity) {
         callback: on_expired,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             if let Some(mut state) = world.get_mut::<PickRoom>(room) {
@@ -537,6 +568,7 @@ fn finish(world: &mut World, room: Entity) {
         close_time: now_s(world),
         ..GCGPickFinishNotify::default()
     };
+
     let has_ai = state.draft.seats().contains(&AI_SEAT);
     let random = state.business == BusinessType::Match;
     let humans: Vec<Uid> = state.draft.humans().collect();
@@ -546,12 +578,16 @@ fn finish(world: &mut World, room: Entity) {
         let mut deck = |uid| {
             let below: Below<'_> = &mut below;
             let draw = random.then_some((shown.as_slice(), below));
+
             deck_of(data.gcg(), state.draft.picks(uid), draw)
         };
+
         let opponent = has_ai.then(|| deck(AI_SEAT));
         let decks: Vec<GcgDeck> = humans.iter().map(|&uid| deck(uid)).collect();
+
         (opponent, decks.into_iter())
     });
+
     for uid in humans {
         let deck = decks.next().expect("one deck per human seat");
         send(world, Recipient::Player(uid), notify.clone());
@@ -574,6 +610,7 @@ fn finish(world: &mut World, room: Entity) {
             ai_hp_bonus: 0,
             challenges: Vec::new(),
         };
+
         duel::start_picked(world, player, uid, plan);
     }
 }
@@ -585,6 +622,7 @@ fn close(world: &mut World, room: Entity) -> Option<PickRoom> {
     if let Some(timer) = state.timer {
         cancel(world, timer);
     }
+
     Some(state)
 }
 
@@ -638,7 +676,9 @@ mod tests {
         (1..=count).collect()
     }
 
-    /// First picks one, second picks two, both pick one; 30 s each but the last.
+    /// First picks one, second picks two, both pick one.
+    ///
+    /// 30 s each but the last.
     fn three_rounds() -> Vec<GcgPickRoundRow> {
         vec![
             round(1, GcgPicker::First, 1, Some(30)),
@@ -687,7 +727,9 @@ mod tests {
             hard_level_id: 2,
             candidates: (1..=group_count).collect(),
         };
+
         tables.pick_stages = Table::from_rows("stages", vec![stage]).unwrap();
+
         tables
     }
 
@@ -700,6 +742,7 @@ mod tests {
             playable: BTreeSet::new(),
             draft_id: 9,
         };
+
         on_match_formed(&mut harness.world, UID, &start);
         harness.settle();
 
@@ -779,6 +822,7 @@ mod tests {
         else {
             panic!("each forwarded request is answered once, in reply order: {sent:?}");
         };
+
         assert_eq!((selected.retcode, &selected.cur_pick_list), (0, &picks));
         assert_eq!(Retcode(confirmed.retcode), refused);
     }
@@ -817,7 +861,7 @@ mod tests {
         assert!(in_draft(&harness.world, UID));
     }
 
-    /// `linked`, saved and restored, then the login burst's hook; the calls it forwarded.
+    /// `linked`, saved and restored, then the login burst's hook, with the calls it forwarded.
     fn relogged() -> (Harness, Vec<ForwardPickCall>) {
         let mut harness = linked();
         let envelope = harness
@@ -924,6 +968,7 @@ mod tests {
         let mut pack = test_pack();
         pack.set_gcg(tables_with(rules, 6));
         harness.world.insert_resource(GameData(Arc::new(pack)));
+
         harness
     }
 
@@ -940,6 +985,7 @@ mod tests {
         )
         .unwrap();
         harness.settle();
+
         harness
     }
 
@@ -964,6 +1010,7 @@ mod tests {
             cur_pick_list: vec![pick],
             ..GCGPickConfirmReq::default()
         };
+
         let ctx = harness.ctx(2);
         confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
@@ -996,6 +1043,7 @@ mod tests {
             cur_pick_list: vec![free],
             ..GCGPickConfirmReq::default()
         };
+
         let ctx = harness.ctx(3);
         confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
@@ -1065,6 +1113,7 @@ mod tests {
             let draft = &harness.world.get::<PickRoom>(room).unwrap().draft;
             draft.picks(AI_SEAT).to_vec()
         };
+
         let mine = harness
             .world
             .get::<PickRoom>(room)
@@ -1079,6 +1128,7 @@ mod tests {
             cur_pick_list: vec![free],
             ..GCGPickConfirmReq::default()
         };
+
         let ctx = harness.ctx(4);
         confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
@@ -1105,6 +1155,7 @@ mod tests {
         let mut tables = gcg_tables();
         let groups = ids.map(edition_group).to_vec();
         tables.pick_groups = Table::from_rows("groups", groups).unwrap();
+
         tables
     }
 
@@ -1142,6 +1193,7 @@ mod tests {
             level_id: 1,
             ..GCGStartChallengeReq::default()
         };
+
         let ctx = harness.ctx(5);
         crate::duel::on_start(&mut harness.world, &ctx, start);
         harness.settle();
@@ -1227,6 +1279,7 @@ mod tests {
             cur_pick_list: vec![1],
             ..GCGPickConfirmReq::default()
         };
+
         let ctx = harness.ctx(5);
         let confirmed = confirm_here(&mut harness.world, &ctx, confirm);
         harness.settle();
@@ -1320,6 +1373,7 @@ mod tests {
             game_id: GameId(1),
             custom_params: Vec::new(),
         };
+
         harness.world.entity_mut(player).insert(active);
         let in_duel = open(
             &mut harness.world,
@@ -1342,6 +1396,7 @@ mod tests {
             nickname: "Traveler".into(),
             ..OnlinePlayerInfo::default()
         };
+
         harness.world.entity_mut(player).insert(PlayerCard(card));
 
         open(

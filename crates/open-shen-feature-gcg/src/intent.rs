@@ -9,17 +9,21 @@ use crate::matching::MatchSeat;
 use crate::model::GameId;
 use crate::pick::PickCall;
 
-/// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
+/// Calls `gcg.duel.create`.
+///
+/// The reply comes back through `duel::on_created`.
 #[derive(Clone, Debug)]
 pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
     pub player: DuelProfile,
-    /// Official `startSingleGame`'s give up; the create waits for its reply.
+    /// The give up of a single game; the create waits for its reply.
     pub give_up: Option<GiveUpDuel>,
 }
 
-/// Calls `gcg.duel.create` as `PVP`, host seated first; each seat hears `duel::on_invite_formed`.
+/// Calls `gcg.duel.create` as `PVP`, host seated first.
+///
+/// Each seat hears `duel::on_invite_formed`.
 #[derive(Clone, Debug)]
 pub struct CreateInviteDuel {
     pub host: Uid,
@@ -27,7 +31,7 @@ pub struct CreateInviteDuel {
     pub game_id: GameId,
     pub host_seat: MatchSeat,
     pub guest_seat: MatchSeat,
-    /// Official `startMultiGame`'s give ups, host first; the create waits for each reply.
+    /// The give ups of a multi game, host first; the create waits for each reply.
     pub give_ups: Vec<GiveUpDuel>,
 }
 
@@ -39,7 +43,9 @@ pub struct ForwardDuelInit {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.duel.ask`; the reply's packet goes to the oldest queued ask.
+/// Calls `gcg.duel.ask`.
+///
+/// The reply's packet goes to the oldest queued ask.
 #[derive(Clone, Copy, Debug)]
 pub struct AskDuel {
     pub uid: Uid,
@@ -63,7 +69,9 @@ pub struct GiveUpDuel {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.duel.back`; the game answers `ctx`'s request with multi's reply.
+/// Calls `gcg.duel.back`.
+///
+/// The game answers `ctx`'s request with multi's reply.
 #[derive(Clone, Copy, Debug)]
 pub struct BackToDuel {
     pub ctx: HandlerCtx,
@@ -71,7 +79,9 @@ pub struct BackToDuel {
     pub verify_code: u32,
 }
 
-/// Calls `gcg.pick.call`; the reply comes back through `pick::on_call_reply`.
+/// Calls `gcg.pick.call`.
+///
+/// The reply comes back through `pick::on_call_reply`.
 #[derive(Clone, Debug)]
 pub struct ForwardPickCall {
     pub ctx: HandlerCtx,
@@ -85,21 +95,21 @@ pub struct LeaveDungeon {
     pub uid: Uid,
 }
 
-/// Official `notifyGroupRefreshSuite`: the owner's loaded tavern group hears the cat suite.
+/// The owner's loaded tavern group hears the cat suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshTavernCats {
     pub uid: Uid,
     pub suite: u32,
 }
 
-/// Official `broadNpcInfo`: everyone in the owner's tavern scene gets the notify.
+/// Sends the NPC info notify to everyone in the owner's tavern scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernNpcs {
     pub uid: Uid,
     pub notify: GCGTavernNpcInfoNotify,
 }
 
-/// Official `broadcastTavernInfo`: everyone in the owner's tavern scene gets the notify.
+/// Sends the tavern info notify to everyone in the owner's tavern scene.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BroadcastTavernInfo {
     pub uid: Uid,

@@ -12,13 +12,15 @@ use crate::setup::{FirstHand, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
 use crate::trigger::Event;
 
-/// Official `init_dice_num`.
+/// Dice in the opening roll.
 const ROLL_DICE: u8 = 8;
 const REROLLS: u8 = 1;
 /// Electric Shock's (card 204) one skill in the 7.2 `GCGCardExcelConfigData`.
 const ELECTRIC_SHOCK_SKILL: SkillId = SkillId(2041);
 
-/// `GCGPhaseType`; `Redraw`, `Reroll` and `Die` open inside another phase.
+/// `GCGPhaseType`.
+///
+/// `Redraw`, `Reroll` and `Die` open inside another phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Start,
@@ -80,11 +82,11 @@ pub enum Awaiting {
     Action {
         who: Controller,
     },
-    /// Every side whose active character fell, choosing at once as official `GCGPhaseDie`.
+    /// Every side whose active character fell, choosing at once.
     DieSelect {
         who: BTreeSet<Controller>,
     },
-    /// `who` picks one of `offered` (official `GCGPhaseDiscover`).
+    /// `who` picks one of `offered`.
     Discover {
         who: Controller,
         offered: Vec<CardGuid>,
@@ -115,12 +117,15 @@ pub(crate) fn both() -> BTreeSet<Controller> {
 }
 
 impl Duel {
-    /// Runs `Start` and `Draw` up to the redraw; a second call returns nothing.
+    /// Runs `Start` and `Draw` up to the redraw.
+    ///
+    /// A second call returns nothing.
     pub fn start(&mut self, catalog: &CardCatalog, now: DuelTime) -> Vec<Pack> {
         let _ = catalog;
         if self.phase != Phase::Start || self.awaiting != Awaiting::Nothing {
             return Vec::new();
         }
+
         self.now = now;
 
         // No `START` change: one allowing nobody ends the 7.2 client's wait for `DRAW`.
@@ -130,15 +135,18 @@ impl Duel {
             FirstHand::Random if self.rng.below(2) == 1 => Controller::A,
             FirstHand::Random => Controller::B,
         };
+
         self.current = self.first;
         self.emit(Msg::ClientPerform {
             kind: PerformKind::FirstHand,
             params: vec![self.first.wire()],
         });
+
         if self.automatic {
             self.start_automatic();
             return self.take_log();
         }
+
         self.change_phase_in_pack(Phase::Draw, Vec::new());
 
         let redrawing = self.redrawing();
@@ -163,7 +171,7 @@ impl Duel {
         self.take_log()
     }
 
-    /// Official `GCGPhaseDraw`: no redraw from an empty deck, nor any under `isIgnoreRedraw`.
+    /// No redraw from an empty deck, nor any when redraw is ignored.
     fn redrawing(&self) -> BTreeSet<Controller> {
         if self.skip_redraw {
             return BTreeSet::new();
@@ -203,7 +211,7 @@ impl Duel {
         })
     }
 
-    /// What official `defaultOperation` plays for `who` in the current wait.
+    /// What the default operation plays for `who` in the current wait.
     pub fn default_operation(&self, who: Controller) -> Operation {
         match self.awaiting {
             Awaiting::Redraw { .. } => Operation::Redraw { cards: Vec::new() },
@@ -242,7 +250,9 @@ impl Duel {
         }
     }
 
-    /// Official `tryStart`: base plus what is left of the pool; nothing runs when both are 0.
+    /// Base plus what is left of the pool.
+    ///
+    /// Nothing runs when both are 0.
     pub(crate) fn arm(&mut self, who: Controller) {
         let clock = self.clocks[who.index()];
         let total = clock.base_ms.saturating_add(clock.bonus_ms);
@@ -254,6 +264,7 @@ impl Duel {
             begin: self.now,
             end: DuelTime(self.now.0.saturating_add(total)),
         };
+
         self.deadlines[who.index()] = Some(deadline);
         self.emit(Msg::OpTimer {
             controller: who,
@@ -263,7 +274,7 @@ impl Duel {
         });
     }
 
-    /// Official `setTime(turn_time, pool)` on both sides.
+    /// Sets both sides' timers from the base and the pool.
     pub(crate) fn set_clocks(&mut self, pool: fn(&PhaseTimers) -> u64) {
         let Some(timers) = self.timers else {
             return;
@@ -272,7 +283,7 @@ impl Duel {
         self.clocks = [Clock { base_ms: timers.turn_ms, bonus_ms: pool(&timers) }; 2];
     }
 
-    /// Official `tryStop`: time spent past the base comes off the pool.
+    /// Time spent past the base comes off the pool.
     pub(crate) fn stop_clock(&mut self, who: Controller) {
         let Some(deadline) = self.take_deadline(who) else {
             return;
@@ -284,7 +295,7 @@ impl Duel {
         clock.bonus_ms = clock.bonus_ms.saturating_sub(overrun);
     }
 
-    /// Official `tryStop`'s message: a running timer is stopped with deadline 0.
+    /// A running timer is stopped with deadline 0.
     pub(crate) fn take_deadline(&mut self, who: Controller) -> Option<Deadline> {
         let deadline = self.deadlines[who.index()].take()?;
         self.emit(Msg::OpTimer {
@@ -297,7 +308,9 @@ impl Duel {
         Some(deadline)
     }
 
-    /// A controller is done with its wait; their timer stops and their seat is freed.
+    /// A controller is done with its wait.
+    ///
+    /// Their timer stops and their seat is freed.
     pub(crate) fn done_waiting(&mut self, who: Controller) {
         self.take_deadline(who);
         let left = match &mut self.awaiting {
@@ -313,11 +326,11 @@ impl Duel {
             _ => return,
         };
 
-        // Official `notifyControllerDone`; 7.2 holds a phase while its own seat is still allowed.
+        // 7.2 holds a phase while its own seat is still allowed.
         self.emit(Msg::UpdateController { allowed: left });
     }
 
-    /// Official `markControllerDone` as a combat action starts: nobody acts until the next turn.
+    /// Marks the side done as a combat action starts: nobody acts until the next turn.
     pub(crate) fn end_turn(&mut self) {
         if self
             .log
@@ -330,7 +343,9 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: Vec::new() });
     }
 
-    /// Both opening hands are kept; every opening choice is in.
+    /// Both opening hands are kept.
+    ///
+    /// Every opening choice is in.
     pub(crate) fn finish_redraw(&mut self) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::OnStage, Controller::ALL.to_vec());
@@ -348,12 +363,13 @@ impl Duel {
             field.round_vars = Default::default();
         }
 
-        // As official `GCGPhaseDice::onInit`; 7.2 sets up a reroll only for an allowed seat.
+        // 7.2 sets up a reroll only for an allowed seat.
         let rerolling = if self.skip_reroll {
             Vec::new()
         } else {
             Controller::ALL.to_vec()
         };
+
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::Dice, rerolling);
         for controller in Controller::ALL {
@@ -362,6 +378,7 @@ impl Duel {
             for (face, fixed) in faces.iter_mut().zip(self.fixed_faces(catalog, controller)) {
                 *face = fixed;
             }
+
             let mut dice = Dice::new(faces);
             dice.sort(&self.dice_priority(controller));
             let faces = dice.faces().to_vec();
@@ -384,26 +401,29 @@ impl Duel {
         self.wait(Awaiting::Reroll { who: both(), left });
     }
 
-    /// Round-start triggers, first side then the other; then `current` acts.
+    /// Round-start triggers, first side then the other, then `current` acts.
     pub(crate) fn enter_main(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
-        // Official `GCGPhasePreMain::onPhaseEnter` resets the skills' trigger vars here.
+        // The skills' trigger vars reset here.
         for card in self.cards.values_mut() {
             card.round_uses.clear();
         }
+
         if self.round == 1 && self.run_triggers(catalog, self.added_characters()) {
             if self.outcome.is_some() {
                 return;
             }
             self.open_pack(ActionKind::NextPhase, None);
         }
+
         if self.run_phase_triggers(catalog, TriggerPoint::RoundStart) {
             if self.outcome.is_some() {
                 return;
             }
             self.open_pack(ActionKind::NextPhase, None);
         }
+
         self.change_phase_in_pack(Phase::Main, vec![self.current]);
         self.set_clocks(|timers| timers.round_bonus_ms);
         self.hand_turn(catalog);
@@ -411,66 +431,10 @@ impl Duel {
 
     /// Brings in reserves held for the picks, then waits for `current` or forced choices first.
     pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
-        if self.die_queue.is_empty()
-            && let Some(first) = self.reserve_after_pick.take()
-        {
-            let actions = self.enter_reserves(catalog, first);
-            self.resolve(catalog, actions);
-            if self.outcome.is_some() {
-                return;
-            }
+        if self.settle_interrupts(catalog) {
+            return;
         }
 
-        if !self.die_queue.is_empty() && self.automatic {
-            self.replace_fallen(catalog);
-            return;
-        }
-        if !self.die_queue.is_empty() {
-            if self.phase != Phase::Die {
-                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
-            }
-            let who = self.die_queue.iter().copied().collect();
-            self.wait(Awaiting::DieSelect { who });
-            return;
-        }
-        if let Some(next) = self.discovers.first() {
-            let offered = next.offered.clone();
-            let who = self.owner(offered[0]);
-            for card in &offered {
-                let card = self.snapshot(*card);
-                self.emit(Msg::NewCard { card });
-            }
-            let before = self.phase;
-            self.phase = Phase::Discover;
-            self.emit(Msg::PhaseChange {
-                before,
-                after: Phase::Discover,
-                allowed: vec![who],
-                offered: offered.clone(),
-                can_refresh: self.fields[who.index()].discover_refreshes > 0,
-            });
-            self.wait(Awaiting::Discover { who, offered });
-            return;
-        }
-        let redraw = Controller::ALL
-            .into_iter()
-            .find(|side| self.pending_redraws[side.index()]);
-        if let Some(side) = redraw {
-            self.pending_redraws[side.index()] = false;
-            self.change_phase_in_pack(Phase::Redraw, vec![side]);
-            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
-            return;
-        }
-        let granted = Controller::ALL
-            .into_iter()
-            .find(|side| self.pending_rerolls[side.index()] > 0);
-        if let Some(side) = granted {
-            let mut left = [0; 2];
-            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
-            self.change_phase_in_pack(Phase::Reroll, vec![side]);
-            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
-            return;
-        }
         if matches!(
             self.phase,
             Phase::Die | Phase::Reroll | Phase::Discover | Phase::Redraw
@@ -480,17 +444,21 @@ impl Duel {
                 false => self.change_phase_in_pack(Phase::Main, vec![self.current]),
             }
         }
+
         if let Some((card, skill)) = self.preparing(catalog, self.current) {
             self.before_action_heard = false;
             self.use_prepared(catalog, card, skill);
+
             return;
         }
+
         let opening = Event::at(TriggerPoint::BeforeAction, self.current);
         let heard = std::mem::replace(&mut self.before_action_heard, true);
         if !heard && self.run_triggers(catalog, vec![opening]) {
             if self.outcome.is_some() {
                 return;
             }
+
             // A defeat, Discover, redraw or reroll it caused is settled before the turn opens anew.
             let granted = self.pending_redraws.contains(&true) || self.pending_rerolls != [0; 2];
             if !self.die_queue.is_empty() || !self.discovers.is_empty() || granted {
@@ -503,15 +471,95 @@ impl Duel {
         if self.automatic {
             self.wait(Awaiting::Nothing);
             self.auto_due = true;
+
             return;
         }
+
         self.emit(Msg::UpdateController { allowed: vec![self.current] });
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
         self.plan_newcomers(self.current);
     }
 
-    /// Official `notifyCost` before each Main operation: both sides' costs in one pack.
+    /// True when the duel ended or a wait was set, so the turn is not handed over yet.
+    fn settle_interrupts(&mut self, catalog: &CardCatalog) -> bool {
+        if self.die_queue.is_empty()
+            && let Some(first) = self.reserve_after_pick.take()
+        {
+            let actions = self.enter_reserves(catalog, first);
+            self.resolve(catalog, actions);
+
+            if self.outcome.is_some() {
+                return true;
+            }
+        }
+
+        if !self.die_queue.is_empty() && self.automatic {
+            self.replace_fallen(catalog);
+            return true;
+        }
+
+        if !self.die_queue.is_empty() {
+            if self.phase != Phase::Die {
+                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
+            }
+
+            let who = self.die_queue.iter().copied().collect();
+            self.wait(Awaiting::DieSelect { who });
+
+            return true;
+        }
+
+        if let Some(next) = self.discovers.first() {
+            let offered = next.offered.clone();
+            let who = self.owner(offered[0]);
+            for card in &offered {
+                let card = self.snapshot(*card);
+                self.emit(Msg::NewCard { card });
+            }
+
+            let before = self.phase;
+            self.phase = Phase::Discover;
+            self.emit(Msg::PhaseChange {
+                before,
+                after: Phase::Discover,
+                allowed: vec![who],
+                offered: offered.clone(),
+                can_refresh: self.fields[who.index()].discover_refreshes > 0,
+            });
+
+            self.wait(Awaiting::Discover { who, offered });
+
+            return true;
+        }
+
+        let redraw = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_redraws[side.index()]);
+        if let Some(side) = redraw {
+            self.pending_redraws[side.index()] = false;
+            self.change_phase_in_pack(Phase::Redraw, vec![side]);
+            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
+
+            return true;
+        }
+
+        let granted = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_rerolls[side.index()] > 0);
+        if let Some(side) = granted {
+            let mut left = [0; 2];
+            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
+            self.change_phase_in_pack(Phase::Reroll, vec![side]);
+            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
+
+            return true;
+        }
+
+        false
+    }
+
+    /// Both sides' costs in one pack, before each Main operation.
     pub(crate) fn notify_cost(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NotifyCost, None);
         for controller in Controller::ALL {
@@ -520,11 +568,14 @@ impl Duel {
         }
     }
 
-    /// Official `GCGField::getCostRevise`; 7.2 also needs the costs of an attached Technique.
+    /// The costs the client shows for `who`.
+    ///
+    /// 7.2 also needs the costs of an attached Technique.
     pub fn cost_revise(&self, catalog: &CardCatalog, who: Controller) -> CostRevise {
         let Some(active) = self.active(who) else {
             return CostRevise::default();
         };
+
         let own = catalog
             .character(self.cards[&active].id)
             .map_or(&[][..], |def| &def.skills[..])
@@ -544,6 +595,7 @@ impl Duel {
                     .map(move |&skill| (skill, card))
             })
         });
+
         let can_attack = self.can_attack(catalog, active);
         let mut skills = Vec::new();
         let mut usable_skills = Vec::new();
@@ -551,9 +603,11 @@ impl Duel {
             let Some(def) = catalog.skill(skill) else {
                 continue;
             };
+
             let Some(cost) = def.cost.as_ref() else {
                 continue;
             };
+
             skills.push((
                 skill,
                 self.skill_cost(catalog, who, active, skill, cost).cost,
@@ -565,6 +619,7 @@ impl Duel {
                 usable_skills.push(skill);
             }
         }
+
         let switches = self.fields[who.index()]
             .characters
             .iter()
@@ -574,6 +629,7 @@ impl Duel {
                 (character, revised.cost)
             })
             .collect();
+
         let hand = &self.fields[who.index()].hand;
         let mut cards = Vec::new();
         let mut usable_cards = Vec::new();
@@ -582,14 +638,17 @@ impl Duel {
             let Some(cost) = catalog.card(id).and_then(|def| def.cost.as_ref()) else {
                 continue;
             };
+
             cards.push((
                 card,
                 self.card_cost(catalog, who, card, Some(active), cost).cost,
             ));
+
             if catalog.is_playable(id) && !usable_cards.contains(&id) {
                 usable_cards.push(id);
             }
         }
+
         let tunes = hand
             .iter()
             .filter_map(|&card| Some((card, self.tune_face(who, card)?)))
@@ -630,7 +689,9 @@ impl Duel {
         })
     }
 
-    /// Spends `current`'s turn on the skill `card` prepares; a holder that can't attack drops it.
+    /// Spends `current`'s turn on the skill `card` prepares.
+    ///
+    /// A holder that can't attack drops it.
     fn use_prepared(&mut self, catalog: &CardCatalog, card: CardGuid, skill: SkillId) {
         let who = self.current;
         let character = self
@@ -652,6 +713,7 @@ impl Duel {
         } else {
             self.open_pack(ActionKind::Trigger, None);
         }
+
         if self.outcome.is_none() && self.in_play(card) {
             let left = self.leave_play(catalog, card, Reason::Effect);
             self.resolve(catalog, left);
@@ -672,10 +734,12 @@ impl Duel {
         if self.outcome.is_some() {
             return;
         }
+
         self.electric_shocks(catalog);
         if self.outcome.is_some() {
             return;
         }
+
         let draws = usize::try_from(self.rule.draw_per_round).expect("a draw count fits usize");
         let mut drawn = Vec::new();
         for controller in [self.current, self.current.other()] {
@@ -683,12 +747,13 @@ impl Duel {
             self.draw(controller, draws);
             drawn.extend(self.draw_events(controller, before));
         }
+
         self.run_triggers(catalog, drawn);
         if self.outcome.is_some() {
             return;
         }
 
-        // Official `GCGActionPhaseExit` runs `onRoundChange`, never inside the last `Draw` pack.
+        // The round change never runs inside the last `Draw` pack.
         self.open_pack(ActionKind::PhaseExit, None);
         self.round += 1;
         self.emit(Msg::DuelDataChange { round: self.round });
@@ -696,11 +761,13 @@ impl Duel {
         if self.outcome.is_some() {
             return;
         }
-        // Official `GCGPhaseEnd::onPhaseExit`: the limit ends the duel as the round reaches it.
+
+        // The limit ends the duel as the round reaches it.
         if self.round >= self.rule.round_limit {
             self.finish(None, EndReason::RoundLimit);
             return;
         }
+
         self.enter_dice(catalog);
     }
 
@@ -712,10 +779,12 @@ impl Duel {
                 let Some(stacks) = self.cards[&card].marks.get(&CardMark::ElectricShock) else {
                     continue;
                 };
+
                 let amount = *stacks;
                 let Some(target) = self.highest_hp(side) else {
                     continue;
                 };
+
                 if !opened {
                     self.open_pack(ActionKind::Trigger, None);
                     opened = true;
@@ -729,7 +798,9 @@ impl Duel {
                     skill: ELECTRIC_SHOCK_SKILL,
                     from_seq: 0,
                 };
+
                 self.resolve(catalog, vec![Action::Damage(hit)]);
+
                 if self.outcome.is_some() {
                     return;
                 }
@@ -737,7 +808,9 @@ impl Duel {
         }
     }
 
-    /// Runs `point` for `current`, then the other side, in a `Trigger` pack; false if none fired.
+    /// Runs `point` for `current`, then the other side, in a `Trigger` pack.
+    ///
+    /// False if none fired.
     pub(crate) fn run_phase_triggers(
         &mut self,
         catalog: &CardCatalog,
@@ -747,7 +820,9 @@ impl Duel {
         self.run_triggers(catalog, sides.map(|side| Event::at(point, side)).to_vec())
     }
 
-    /// Fires `events` in order in a `Trigger` pack; false, and no pack, when none is heard.
+    /// Fires `events` in order in a `Trigger` pack.
+    ///
+    /// False, and no pack, when none is heard.
     pub(crate) fn run_triggers(&mut self, catalog: &CardCatalog, events: Vec<Event>) -> bool {
         let any = events
             .iter()
@@ -763,7 +838,7 @@ impl Duel {
         true
     }
 
-    /// Every character's `AddCharacter`, controller 1's then 2's, as official `onPhaseEnter`.
+    /// Every character's `AddCharacter`, controller 1's then 2's.
     pub(crate) fn added_characters(&self) -> Vec<Event> {
         let mut events = Vec::new();
         for side in Controller::ALL {
@@ -778,7 +853,7 @@ impl Duel {
         events
     }
 
-    /// Official `onRoundChange`: one round off every card on the board, which leaves at 0.
+    /// One round off every card on the board, which leaves at 0.
     fn tick_durations(&mut self, catalog: &CardCatalog) {
         let mut lasting = Vec::new();
         for card in self.board(self.current) {
@@ -800,10 +875,12 @@ impl Duel {
                 after,
                 Reason::Effect,
             ));
+
             if after == 0 && self.in_play(card) {
                 actions.extend(self.leave_play(catalog, card, Reason::Effect));
             }
         }
+
         self.resolve(catalog, actions);
     }
 
@@ -846,7 +923,7 @@ mod tests {
             .collect()
     }
 
-    /// Keeps both hands and puts both first characters on stage; returns the last choice's packs.
+    /// Keeps both hands, puts both first characters on stage and returns the last packs.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };
@@ -998,6 +1075,7 @@ mod tests {
 
         assert_eq!(phase_changes(&packs), [Phase::Draw, Phase::OnStage]);
         assert_eq!(duel.awaiting(), &Awaiting::SelectOnStage { who: both() });
+
         for controller in Controller::ALL {
             assert_eq!(duel.field(controller).hand.len(), 5);
         }
@@ -1107,15 +1185,18 @@ mod tests {
             let op = Operation::Redraw { cards: Vec::new() };
             packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
         }
+
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
             let op = Operation::SelectOnStage { character, dice: Vec::new() };
             packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
         }
+
         for controller in Controller::ALL {
             let op = Operation::Reroll { dice: Vec::new() };
             packs.extend(duel.apply(&catalog, controller, op, T0).unwrap());
         }
+
         packs.extend(pass_round(&catalog, &mut duel));
 
         assert_eq!(
@@ -1146,12 +1227,14 @@ mod tests {
             let op = Operation::Reroll { dice: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         let in_order = |duel: &Duel| {
             Controller::ALL.map(|side| {
                 let dice = &duel.field(side).dice;
                 dice.slots().iter().copied().eq(0..dice.len() as u32)
             })
         };
+
         assert_eq!(in_order(&duel), [true; 2], "round 1");
 
         pass_round(&catalog, &mut duel);
@@ -1171,6 +1254,7 @@ mod tests {
             kind: PerformKind::FirstHand,
             params: vec![duel.current().wire()],
         };
+
         let to_draw = Msg::PhaseChange {
             before: Phase::Start,
             after: Phase::Draw,
@@ -1178,6 +1262,7 @@ mod tests {
             offered: Vec::new(),
             can_refresh: false,
         };
+
         assert_eq!(packs[0].action, ActionKind::NextPhase);
         assert_eq!(packs[0].msgs, [first_hand, to_draw], "{packs:?}");
     }
@@ -1227,6 +1312,7 @@ mod tests {
             assert_eq!(duel.field(controller).hand.len(), 5);
             assert_eq!(duel.field(controller).deck.len(), 25);
         }
+
         assert_eq!(duel.current(), Controller::B);
         assert_eq!(
             duel.awaiting(),
@@ -1328,6 +1414,7 @@ mod tests {
             let guid = duel.add_card(CardId(330_001), Controller::A, Zone::Hand);
             duel.fields[0].hand.push(guid);
         }
+
         let deck = duel.field(Controller::A).deck.len();
 
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
@@ -1382,6 +1469,7 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
+
         let shape: Vec<(ActionKind, Vec<String>)> = packs
             .iter()
             .map(|pack| (pack.action, pack.msgs.iter().map(kind).collect()))
@@ -1438,6 +1526,7 @@ mod tests {
             let zone = duel.card(guid).unwrap().zone;
             assert!(zone == Zone::Deck || field.hand.contains(&guid));
         }
+
         assert!(duel.awaiting().waits_for(Controller::B));
         assert!(!duel.awaiting().waits_for(Controller::A));
     }
@@ -1563,6 +1652,7 @@ mod tests {
         for _ in 1..14 {
             pass_round(&catalog, &mut duel);
         }
+
         assert_eq!(duel.round(), 14);
         assert!(duel.outcome().is_none());
         duel.apply(&catalog, Controller::A, Operation::Pass, T0)
@@ -1639,6 +1729,7 @@ mod tests {
                 .map(|(who, op, _)| (*who, op.clone()))
                 .collect()
         };
+
         let keep = Operation::Redraw { cards: Vec::new() };
         assert_eq!(
             ops(&redraws),
@@ -1648,6 +1739,7 @@ mod tests {
             character: duel.field(controller).characters[0],
             dice: Vec::new(),
         };
+
         assert_eq!(
             ops(&choices),
             [
@@ -1661,6 +1753,7 @@ mod tests {
             begin: DuelTime(3500),
             deadline: DuelTime(5500),
         };
+
         assert!(msgs(&choices[1].2).contains(&&timer));
     }
 
@@ -1678,6 +1771,7 @@ mod tests {
             targets: Vec::new(),
             replace: None,
         };
+
         let packs = duel
             .apply(&catalog, Controller::A, play, DuelTime(2500))
             .unwrap();
@@ -1688,6 +1782,7 @@ mod tests {
             begin: DuelTime(2500),
             deadline: DuelTime(4000),
         };
+
         assert!(msgs(&packs).contains(&&timer));
         assert!(duel.tick(&catalog, DuelTime(3999)).is_empty());
         assert_eq!(duel.tick(&catalog, DuelTime(4000)).len(), 1);
@@ -1701,11 +1796,13 @@ mod tests {
             let op = Operation::Redraw { cards: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
             let op = Operation::SelectOnStage { character, dice: Vec::new() };
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
+
         if let Awaiting::Reroll { left, .. } = &mut duel.awaiting {
             *left = [2, 1];
         }
@@ -1721,6 +1818,7 @@ mod tests {
             begin: DuelTime(1500),
             deadline: DuelTime(3000),
         };
+
         assert!(msgs(&packs).contains(&&timer));
     }
 
@@ -1740,6 +1838,7 @@ mod tests {
             begin: DuelTime(0),
             deadline: DuelTime(0),
         };
+
         let update = Msg::UpdateController { allowed: vec![Controller::B] };
         assert_eq!(msgs(&packs), [&stop, &update]);
         let timers = duel.view(Controller::A).timers;
@@ -1763,6 +1862,7 @@ mod tests {
             begin: DuelTime(0),
             deadline: DuelTime(0),
         };
+
         assert!(msgs(&packs).contains(&&stop), "{packs:?}");
     }
 
@@ -1817,6 +1917,7 @@ mod tests {
             character: duel.field(Controller::A).characters[1],
             dice: vec![0],
         };
+
         duel.apply(&catalog, Controller::A, switch, T0).unwrap();
 
         let mut packs = duel
@@ -1919,6 +2020,7 @@ mod tests {
         let used = msgs(&packs).into_iter().any(|msg| {
             matches!(msg, Msg::UseSkill { card, skill } if *card == a && *skill == SkillId(11012))
         });
+
         assert!(used);
         assert_eq!(duel.character(b).unwrap().hp, 10 - 3);
         assert_eq!(duel.card(preparing).unwrap().zone, Zone::Removed);
@@ -1951,10 +2053,10 @@ mod tests {
         let mut duel = in_main(&catalog, [0, 0]);
         let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
         let preparing = create(&mut duel, &catalog, Controller::A, PREPARING, ON_ACTIVE);
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -1982,10 +2084,10 @@ mod tests {
             PREPARING_ON_USAGES,
             ON_ACTIVE,
         );
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -2017,12 +2119,13 @@ mod tests {
             shield: None,
             prepare: Some(SkillId(11012)),
         };
+
         run(&mut duel, &catalog, a, shield);
         let preparing = CardGuid::new(duel.next_guid - 1).unwrap();
-        let hit = Action::Damage(crate::damage::Damage {
+        let hit = Action::Damage(Damage {
             source: b,
             target: a,
-            element: crate::damage::DamageElement::Physical,
+            element: DamageElement::Physical,
             amount: 3,
             skill: SkillId(12011),
             from_seq: 0,
@@ -2102,6 +2205,7 @@ mod tests {
         for (character, hp) in own.iter().zip([5, 8, 8]) {
             duel.character_mut(*character).unwrap().hp = hp;
         }
+
         let hand = duel.field(Controller::A).hand.clone();
         let theirs = duel.field(Controller::B).hand[0];
         for (card, stacks) in [(hand[0], 2), (hand[1], 1), (theirs, 1)] {
@@ -2109,7 +2213,7 @@ mod tests {
                 .get_mut(&card)
                 .unwrap()
                 .marks
-                .insert(crate::script::CardMark::ElectricShock, stacks);
+                .insert(CardMark::ElectricShock, stacks);
         }
 
         pass_round(&catalog, &mut duel);
@@ -2120,6 +2224,7 @@ mod tests {
                 .map(|guid| duel.character(*guid).unwrap().hp)
                 .collect()
         };
+
         assert_eq!(hp(&own), [5, 6, 7]);
         assert_eq!(hp(&foes), [9, 10, 10]);
     }
@@ -2133,7 +2238,7 @@ mod tests {
             .get_mut(&hand[0])
             .unwrap()
             .marks
-            .insert(crate::script::CardMark::Untunable, 1);
+            .insert(CardMark::Untunable, 1);
 
         let revise = duel.cost_revise(&catalog, Controller::A);
 
@@ -2152,10 +2257,10 @@ mod tests {
                 ids.push(id);
             }
         }
+
         assert_eq!(revise.usable_cards, ids);
-        let ice = crate::dice::DieFace::Of(Element::Cryo);
-        let tunes: Vec<(CardGuid, crate::dice::DieFace)> =
-            hand[1..].iter().map(|&card| (card, ice)).collect();
+        let ice = DieFace::Of(Element::Cryo);
+        let tunes: Vec<(CardGuid, DieFace)> = hand[1..].iter().map(|&card| (card, ice)).collect();
         assert_eq!(revise.tunes, tunes);
     }
 

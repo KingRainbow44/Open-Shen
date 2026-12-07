@@ -1,4 +1,4 @@
-//! Tavern characters, official `GCGTavernChallenge`: their unlocks and the invite to the table.
+//! Tavern characters: their unlocks and the invite to the table.
 
 use std::collections::BTreeSet;
 
@@ -27,18 +27,18 @@ use crate::scene;
 use crate::unlock::{can_start, named_by_finish_cond};
 use crate::week::is_busy;
 
-/// Official `OPEN_STATE_GCG_TAVERN_SCENE_BUILDER`.
+/// Open state of the tavern scene builder.
 pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
-/// Official `OPEN_STATE_GCG_INVITE`.
+/// Open state of the tavern invite.
 pub const INVITE_OPEN_STATE: OpenStateId = OpenStateId(3301);
-/// Sit to stand pairs in its first value, `"1:2,4:5"`; official reads no other value.
+/// Sit to stand pairs in its first value, `"1:2,4:5"`, and no other value is read.
 const TAVERN_POINTS: &str = "CONST_VALUE_GCG_TAVERN_POINT_ID";
 /// The gate's name for the 7.2 client's protocol.
 const V72_PROTOCOL: &str = "v72";
 /// The 7.2 client shows the owner in a tavern duel only beside a character on 8 or 9.
 pub(crate) const V72_SIT_POINT: u32 = 8;
 
-/// Official `tryUnlockLevel`: true when a normal level or the hard level joined `levels`.
+/// True when a normal level or the hard level joined `levels`.
 pub fn unlock_levels(
     levels: &mut BTreeSet<GameId>,
     row: &GcgCharacterLevelRow,
@@ -61,7 +61,7 @@ pub fn unlock_levels(
     grown
 }
 
-/// Official `tryUnlockAllCharacter`: each free row joins once with its levels, after its pre quest.
+/// Each free row joins once with its levels, after its pre quest.
 pub fn unlock_free(
     tavern: &mut GcgTavern,
     tables: &GcgTables,
@@ -75,6 +75,7 @@ pub fn unlock_free(
         if row.is_need_unlock || waits || tavern.characters.contains_key(&row.id) {
             continue;
         }
+
         join(tavern, row, gcg_level, can_start);
         joined.push(row.id);
     }
@@ -82,7 +83,7 @@ pub fn unlock_free(
     joined
 }
 
-/// Official `onQuestFinish`: the characters waiting on `quest` join, paid ones without paying.
+/// The characters waiting on `quest` join, paid ones without paying.
 pub fn unlock_by_quest(
     tavern: &mut GcgTavern,
     tables: &GcgTables,
@@ -113,7 +114,7 @@ fn join(
     tavern.characters.insert(row.id, levels);
 }
 
-/// Official `invite`'s quest checks: no cond quest running, then a new character's pre quest.
+/// No cond quest running, then a new character's pre quest.
 pub fn quest_gate(
     row: &GcgCharacterLevelRow,
     held: bool,
@@ -122,6 +123,7 @@ pub fn quest_gate(
     if is_busy(&row.cond_quest_list, quests) {
         return Err(Retcode::GCG_TC_COND_QUEST);
     }
+
     let waits = row.pre_quest_id != QuestId(0) && quests(row.pre_quest_id) != QuestState::Finished;
     if !held && waits {
         return Err(Retcode::GCG_TC_UNLOCK_CHARACTER_QUEST_NOT_FINISH);
@@ -130,7 +132,7 @@ pub fn quest_gate(
     Ok(())
 }
 
-/// Official `tryUnlockAllLevel`: the held characters whose level set grew.
+/// The held characters whose level set grew.
 pub fn unlock_all_levels(
     tavern: &mut GcgTavern,
     tables: &GcgTables,
@@ -177,6 +179,7 @@ fn notify_changed(world: &mut World, player: Entity, uid: Uid, characters: &[u32
     let Some(tavern) = world.get::<GcgTavern>(player) else {
         return;
     };
+
     let notifies: Vec<GCGTCTavernChallengeUpdateNotify> = characters
         .iter()
         .filter_map(|id| {
@@ -210,13 +213,16 @@ pub(crate) fn challenge_data(
     }
 }
 
-/// Official `GCGTavernChallenge::onLogin`; the login burst right after carries the result.
+/// Unlocks tavern characters on login.
+///
+/// The login burst right after carries the result.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     let finished = finished_pre_quests(world, player);
     update(world, player, |tavern, tables, gcg_level, can_start| {
         let finished = |quest| finished.contains(&quest);
         let mut changed = unlock_free(tavern, tables, gcg_level, can_start, &finished);
         changed.extend(unlock_all_levels(tavern, tables, gcg_level, can_start));
+
         changed
     });
 }
@@ -231,11 +237,12 @@ fn finished_pre_quests(world: &World, player: Entity) -> BTreeSet<QuestId> {
         .collect()
 }
 
-/// Official `onQuestStart` and `onQuestFinish`.
+/// Tavern unlocks on a quest start or finish.
 pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     match event.state {
         QuestState::Unfinished => leave_for_cond_quest(world, player, event.uid, event.quest_id),
         QuestState::Finished => {
@@ -249,11 +256,12 @@ pub(crate) fn on_quest_state(world: &mut World, event: &QuestStateChanged) {
     }
 }
 
-/// Official `onCondQuestStart`: the invited character leaves, unless its duel is running.
+/// The invited character leaves, unless its duel is running.
 fn leave_for_cond_quest(world: &mut World, player: Entity, uid: Uid, quest: QuestId) {
     let Some(invite) = world.get::<GcgTavernInvite>(player).copied() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.gcg().character_levels.get(invite.character_id);
     if !row.is_some_and(|row| row.cond_quest_list.contains(&quest)) || in_tavern_duel(world, player)
@@ -264,20 +272,20 @@ fn leave_for_cond_quest(world: &mut World, player: Entity, uid: Uid, quest: Ques
     dismiss(world, player, uid);
 }
 
-/// Official `GCGTavernChallenge::isInGame`.
+/// Whether the invited character's duel is running.
 fn in_tavern_duel(world: &World, player: Entity) -> bool {
     world
         .get::<GcgActiveDuel>(player)
         .is_some_and(|active| active.business == BusinessType::TavernChallenge)
 }
 
-/// Official `GCGTavernChallenge::onGCGLevelUp`.
+/// Unlocks the levels the new card game level opens.
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     let grown = update(world, player, unlock_all_levels);
     notify_changed(world, player, uid, &grown);
 }
 
-/// Official `onGCGLevelSettleEvent` for a level a character's `FINISH_LEVEL_CHALLENGE` names.
+/// A win of a level a character's `FINISH_LEVEL_CHALLENGE` names.
 pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId) {
     let data = world.resource::<GameData>().0.clone();
     let rows = data.gcg().character_levels.iter();
@@ -293,7 +301,7 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// Official `getCharacterNpcSitPoint` for older clients, 8 for 7.2's; 0 before a seating.
+/// The sit point, 8 for the 7.2 client, 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
     tables: &GcgTables,
@@ -302,6 +310,7 @@ pub fn sit_point(
     let Some(row) = tables.scene_distributions.get(tavern.scene.distribution_id) else {
         return 0;
     };
+
     if is_older_client(protocol) {
         row.invite_scene_point
     } else {
@@ -309,16 +318,19 @@ pub fn sit_point(
     }
 }
 
-/// A session the gate named another version is an older client; an unnamed one is 7.2's.
+/// A session the gate named another version is an older client.
+///
+/// An unnamed one is 7.2's.
 fn is_older_client(protocol: Option<&ProtocolVersion>) -> bool {
     protocol.is_some_and(|named| !named.0.is_empty() && named.0 != V72_PROTOCOL)
 }
 
-/// Official `findGCGCharacterNpcStandPoint`: the stand point paired with `sit`, else 0.
+/// The stand point paired with `sit`, else 0.
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
     let Some(pairs) = values.get(TAVERN_POINTS).and_then(<[String]>::first) else {
         return 0;
     };
+
     for pair in pairs.split(',') {
         let Some((from, to)) = pair.split_once(':') else {
             continue;
@@ -331,10 +343,11 @@ pub fn stand_point(values: &ConstValues, sit: u32) -> u32 {
     0
 }
 
-/// Official `fillTavernInfo`: the owner's chosen avatar, the invited character and its duel flags.
+/// The owner's chosen avatar, the invited character and its duel flags.
 pub(crate) fn info_of(world: &World, owner: Entity) -> GCGTCTavernInfoNotify {
     let (avatar_id, element_type) = chosen_avatar(world, owner).unwrap_or_default();
     let invite = world.get::<GcgTavernInvite>(owner);
+
     GCGTCTavernInfoNotify {
         avatar_id,
         element_type,
@@ -347,7 +360,7 @@ pub(crate) fn info_of(world: &World, owner: Entity) -> GCGTCTavernInfoNotify {
     }
 }
 
-/// Official `getChooseAvatarGuid`'s formal avatar: its id and `getCurElementType`.
+/// The chosen formal avatar: its id and element type.
 fn chosen_avatar(world: &World, player: Entity) -> Option<(u32, u32)> {
     let avatar = by_guid(world, player, choose_avatar(world, player)?)?;
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
@@ -361,17 +374,18 @@ fn chosen_avatar(world: &World, player: Entity) -> Option<(u32, u32)> {
     Some((avatar_id.0, element.code()))
 }
 
-/// Official `onEnterTavern`: the entering player hears the owner's invited character.
+/// The entering player hears the owner's invited character.
 pub fn on_enter_tavern(world: &mut World, uid: Uid, owner: Entity) {
     let notify = info_of(world, owner);
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `enterStateCharacterStand` on a tavern duel's settle: the character stands up.
+/// A tavern duel's settle: the character stands up.
 pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: bool) {
     let Some(mut invite) = world.get::<GcgTavernInvite>(player).copied() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(player);
     let protocol = world.get::<ProtocolVersion>(player);
@@ -383,17 +397,17 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: boo
     broadcast(world, player, uid);
 }
 
-/// Official `enterStateOwnerInDuel`, on the owner's entry into the duel dungeon.
+/// The owner entered the duel dungeon.
 pub fn on_owner_enter_duel(world: &mut World, player: Entity, uid: Uid) {
     set_owner_in_duel(world, player, uid, true);
 }
 
-/// Official `enterStateOwnerLeaveDuel`, on the owner leaving the duel dungeon.
+/// The owner left the duel dungeon.
 pub fn on_owner_leave_duel(world: &mut World, player: Entity, uid: Uid) {
     set_owner_in_duel(world, player, uid, false);
 }
 
-/// Official sends no `broadNpcInfo` here: the character stays where it is.
+/// Sends no NPC info broadcast here: the character stays where it is.
 fn set_owner_in_duel(world: &mut World, player: Entity, uid: Uid, in_duel: bool) {
     let Some(mut invite) = world.get::<GcgTavernInvite>(player).copied() else {
         return;
@@ -404,7 +418,7 @@ fn set_owner_in_duel(world: &mut World, player: Entity, uid: Uid, in_duel: bool)
     broadcast_info(world, player, uid);
 }
 
-/// Official `onOwnerLeaveTavern`: the character leaves, and its duel is given up.
+/// The character leaves, and its duel is given up.
 pub fn on_owner_leave_tavern(world: &mut World, player: Entity, uid: Uid) {
     dismiss(world, player, uid);
     if in_tavern_duel(world, player) {
@@ -412,14 +426,14 @@ pub fn on_owner_leave_tavern(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// Official `clearTavernInfo`: the invited character leaves and the owner's tavern hears it.
+/// The invited character leaves and the owner's tavern hears it.
 pub(crate) fn dismiss(world: &mut World, player: Entity, uid: Uid) {
     if world.entity_mut(player).take::<GcgTavernInvite>().is_some() {
         broadcast(world, player, uid);
     }
 }
 
-/// Official `broadcastTavernInfo` then `broadNpcInfo`.
+/// Brings everyone in the owner's tavern scene up to date.
 fn broadcast(world: &mut World, owner: Entity, owner_uid: Uid) {
     broadcast_info(world, owner, owner_uid);
     scene::broadcast(world, owner, owner_uid);
@@ -430,7 +444,7 @@ fn broadcast_info(world: &mut World, owner: Entity, owner_uid: Uid) {
     request(world, BroadcastTavernInfo { uid: owner_uid, notify });
 }
 
-/// Official `GCGTavernChallenge::invite`, then `enterStateCharacterSit`.
+/// Seats an invited character at the table.
 pub(crate) fn on_invite(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -455,7 +469,7 @@ pub(crate) fn on_invite(
     }
 }
 
-/// Official order: the unlock pays before the level and enter checks run.
+/// The unlock pays before the level and enter checks run.
 fn invite(
     world: &mut World,
     player: Entity,
@@ -468,6 +482,7 @@ fn invite(
             return Err(Retcode::OPEN_STATE_NOT_OPEN);
         }
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.gcg().character_levels.get(character_id);
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
@@ -482,6 +497,7 @@ fn invite(
     if !levels.is_some_and(|levels| levels.contains(&level_id)) {
         return Err(Retcode::GCG_TC_LEVEL_LOCKED);
     }
+
     enter_deck(world, player, Some(level_id)).map_err(|error| error.retcode())?;
 
     let tavern = world.get::<GcgTavern>(player);
@@ -494,13 +510,16 @@ fn invite(
         owner_in_duel: false,
         last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
+
     world.entity_mut(player).insert(invite);
     broadcast(world, player, uid);
 
     Ok(())
 }
 
-/// Official `tryUnlockCharacter` with its cost: a held character only reruns its levels.
+/// Unlocks with its cost.
+///
+/// A held character only reruns its levels.
 fn unlock_character(
     world: &mut World,
     player: Entity,
@@ -523,8 +542,10 @@ fn unlock_character(
     let changed = update(world, player, |tavern, _, gcg_level, can_start| {
         let levels = tavern.characters.entry(row.id).or_default();
         let grown = unlock_levels(levels, row, gcg_level, can_start);
+
         (grown || !held).then_some(row.id).into_iter().collect()
     });
+
     notify_changed(world, player, uid, &changed);
 
     Ok(())
@@ -533,6 +554,7 @@ fn unlock_character(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::challenge::FINISH_LEVEL_CHALLENGE;
     use crate::model::{ChallengeId, Deck, DeckSlot, GcgCardId, GcgDeckSystem};
     use crate::testing::{
         CHARACTER_UNLOCK_ITEM, Harness, INVITE_SIT, INVITE_STAND, UID, V72_STAND, gcg_tables,
@@ -650,6 +672,7 @@ mod tests {
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
+
         harness
     }
 
@@ -657,6 +680,7 @@ mod tests {
         let invite = GcgTavernInvite { character_id: 6, ..GcgTavernInvite::default() };
         let mut player = harness.world.entity_mut(harness.player);
         player.insert(invite);
+
         if let Some(business) = business {
             player.insert(GcgActiveDuel {
                 duel_id: 9,
@@ -788,9 +812,11 @@ mod tests {
             game_rewards: Table::from_rows("rewards", rewards.to_vec()).unwrap(),
             ..character_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
+
         harness
     }
 
@@ -801,10 +827,12 @@ mod tests {
             cards: ids(&[101, 102, 103, 104]),
             ..Deck::default()
         };
+
         let mut sys = GcgDeckSystem::default();
         for card in [1, 2, 101, 102, 103, 104] {
             sys.cards.entry(GcgCardId(card)).or_default().count = 1;
         }
+
         sys.decks.insert(DeckSlot(1), deck);
         sys.current = Some(DeckSlot(1));
         harness.world.entity_mut(harness.player).insert(sys);
@@ -818,10 +846,12 @@ mod tests {
             level_id,
             ..GCGTCInviteReq::default()
         };
+
         let ctx = harness.ctx(4);
         let rsp = on_invite(&mut harness.world, &ctx, req);
         harness.settle();
         assert_eq!(rsp.character_id, character_id);
+
         Retcode(rsp.retcode)
     }
 
@@ -901,16 +931,18 @@ mod tests {
         let gated_hard = GcgGameRewardRow {
             level_id: 43,
             cond_list: vec![GcgLevelCond {
-                cond_type: crate::challenge::FINISH_LEVEL_CHALLENGE.into(),
+                cond_type: FINISH_LEVEL_CHALLENGE.into(),
                 param_list: vec![1, 1],
             }],
             ..GcgGameRewardRow::default()
         };
+
         let open = |level_id| GcgGameRewardRow { level_id, ..GcgGameRewardRow::default() };
         pack.set_gcg(GcgTables {
             game_rewards: Table::from_rows("rewards", vec![open(1), open(41), gated_hard]).unwrap(),
             ..character_tables()
         });
+
         harness
             .world
             .insert_resource(GameData(std::sync::Arc::new(pack)));
@@ -938,6 +970,7 @@ mod tests {
             name: TAVERN_POINTS.into(),
             value: vec!["1:2,4:5".into(), "1:3,4:6,7:8".into()],
         };
+
         let values = ConstValues::from_rows("const", vec![row]).unwrap();
         let empty = ConstValues::from_rows("const", Vec::new()).unwrap();
 
@@ -972,6 +1005,7 @@ mod tests {
         let unnamed = ProtocolVersion::default();
 
         assert_eq!(sit_point(&tavern, &tables, Some(&named)), 0);
+
         for distribution_id in [1, 2] {
             tavern.scene.distribution_id = distribution_id;
             assert_eq!(sit_point(&tavern, &tables, Some(&named)), V72_SIT_POINT);
@@ -1027,6 +1061,7 @@ mod tests {
             scene_point_id: INVITE_SIT,
             ..GCGTavernNpcInfo::default()
         };
+
         assert_eq!(npcs.last().unwrap().notify.character_npc, Some(seated));
     }
 
@@ -1096,6 +1131,7 @@ mod tests {
         let captured = harness.captured();
         let infos = captured.infos.iter();
         let flags = infos.map(|info| (info.notify.is_owner_in_duel, info.notify.is_last_duel_win));
+
         flags.collect()
     }
 

@@ -3,7 +3,7 @@ use heck::ToUpperCamelCase;
 use crate::emit::{RT, Writer, literal};
 use crate::manifest::VersionSection;
 
-/// `Version` over the enabled version crates; reads only the manifest.
+/// `Version` over the enabled version crates, built from the manifest alone.
 pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String {
     let base = format!("::{prefix}_base");
     let crate_of = |version: &VersionSection| format!("::{prefix}_{}", version.name);
@@ -15,6 +15,7 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     for version in versions {
         w.line(format!("{},", variant(version)));
     }
+
     w.close("}");
 
     let each = |w: &mut Writer, signature: &str, body: &dyn Fn(&VersionSection) -> String| {
@@ -33,6 +34,7 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
             }
             w.close("}");
         }
+
         w.close("}");
     };
 
@@ -48,9 +50,11 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     each(&mut w, "pub const fn name(self) -> &'static str", &|v| {
         format!("{}::NAME", crate_of(v))
     });
+
     each(&mut w, "pub const fn origin(self) -> u16", &|v| {
         format!("{}::ORIGIN", crate_of(v))
     });
+
     w.open("pub fn from_name(name: &str) -> ::core::option::Option<Version> {");
     if versions.is_empty() {
         w.line("let _ = name;");
@@ -65,10 +69,12 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
                 variant(version)
             ));
         }
+
         w.line("_ => ::core::option::Option::None,");
         w.close("}");
         w.close("}");
     }
+
     w.line("/// `OSRELWin7.2.0`: the first `major.minor` after the leading letters, matched to `client`.");
     w.open("pub fn from_client_version(client_version: &str) -> ::core::option::Option<Version> {");
     if versions.is_empty() {
@@ -92,10 +98,12 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
                 variant(version)
             ));
         }
+
         w.line("_ => ::core::option::Option::None,");
         w.close("}");
         w.close("}");
     }
+
     each(
         &mut w,
         &format!("fn first_packets(self) -> &'static [({base}::MessageKind, {RT}::CmdId)]"),
@@ -158,6 +166,7 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     each(&mut w, "pub fn clear_remaps(self)", &|v| {
         format!("{}::clear_remaps()", crate_of(v))
     });
+
     let runtime = "::open_shen_protobuf_compiler::runtime";
     w.line("/// Loads and installs `dir`'s `.proto` files for this version; refused whole on any error.");
     w.line("#[cfg(feature = \"runtime-schema\")]");
@@ -173,7 +182,9 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
             )
         },
     );
+
     w.close("}");
+
     w.finish()
 }
 
@@ -182,6 +193,7 @@ fn arguments(signature: &str) -> Vec<&str> {
     let Some(start) = signature.find("(self") else {
         return Vec::new();
     };
+
     let params = &signature[start + "(self".len()..];
     let mut names = Vec::new();
     let mut depth = 0;
@@ -201,6 +213,7 @@ fn arguments(signature: &str) -> Vec<&str> {
             _ => {}
         }
     }
+
     names
         .into_iter()
         .filter_map(|param| param.split(':').next())

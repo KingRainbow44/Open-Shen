@@ -60,7 +60,9 @@ impl ActionKind {
     }
 }
 
-/// A skill that changed a hit, on the card holding it; a reaction skill is on no card.
+/// A skill that changed a hit, on the card holding it.
+///
+/// A reaction skill is on no card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DamageDetail {
     pub card: Option<CardGuid>,
@@ -73,7 +75,7 @@ pub enum Reason {
     Default,
     Effect,
     Cost,
-    /// Official `GCG_REASON_GM`, a console change.
+    /// A console change.
     Gm,
     Attack,
     Reboot,
@@ -144,7 +146,9 @@ impl PerformKind {
     }
 }
 
-/// A `GCGCard` as one viewer may see it; a hidden card has id 0 and `show` false.
+/// A `GCGCard` as one viewer may see it.
+///
+/// A hidden card has id 0 and `show` false.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardSnapshot {
     pub guid: CardGuid,
@@ -154,11 +158,13 @@ pub struct CardSnapshot {
     pub face: u32,
     pub tokens: Vec<(TokenKey, i32)>,
     pub show: bool,
-    /// Shown to both sides even from a hand, as official `SHOW_STATE_SHOW_BOTH` on a played card.
+    /// Shown to both sides even from a hand, as a played card is.
     pub revealed: bool,
 }
 
-/// The `GCGMessage` oneof, same names; 037's wire layer maps each to its message.
+/// The `GCGMessage` oneof, same names.
+///
+/// The wire layer maps each to its message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     PhaseChange {
@@ -235,7 +241,7 @@ pub enum Msg {
         card: CardGuid,
         reason: Reason,
     },
-    /// A switch an effect made, official `setOnStageBySkill`; `skill` is the one running it.
+    /// A switch an effect made; `skill` is the one running it.
     SelectOnStageByEffect {
         controller: Controller,
         card: CardGuid,
@@ -299,10 +305,10 @@ pub enum Msg {
         damage: u32,
         hp_before: u32,
         hp_after: u32,
-        /// The skills that changed the hit, in official `doDamage` order.
+        /// The skills that changed the hit, in the order they applied.
         details: Vec<DamageDetail>,
     },
-    /// An attach that reacted; official keeps reaction skills on no card, so none is named.
+    /// An attach that reacted; reaction skills sit on no card, so none is named.
     NoDamageSkillResult {
         seq: u32,
         /// The result that set this one off, 0 for none.
@@ -356,7 +362,7 @@ pub enum Msg {
         controller: Controller,
         cur_index: u32,
     },
-    /// A stop, official `tryStop`, has `begin` and `deadline` 0; official leaves its phase unset.
+    /// A stop has `begin` and `deadline` 0 and leaves its phase unset.
     OpTimer {
         controller: Controller,
         phase: Phase,
@@ -375,25 +381,25 @@ pub enum Msg {
     PveIntentionChange {
         removed: Vec<(CardGuid, Vec<SkillId>)>,
     },
-    /// `revise` is `None` for the opponent, as official sends them only the controller.
+    /// `revise` is `None` for the opponent, who is sent only the controller.
     CostRevise {
         controller: Controller,
         revise: Option<CostRevise>,
     },
 }
 
-/// Official `GCGCostReviseInfo`: what one side's active character and switches cost right now.
+/// What one side's active character and switches cost right now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CostRevise {
     pub can_attack: bool,
     pub skills: Vec<(SkillId, Cost)>,
-    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met"; official 3.4 had no list.
+    /// 7.2 refuses a skill missing here as "Prerequisite(s) not met"; 3.4 had no list.
     pub usable_skills: Vec<SkillId>,
     /// Each living standby character and the switch to it.
     pub switches: Vec<(CardGuid, Cost)>,
-    /// Each hand card and its revised play cost; 7.2 keys them by guid, official 3.4 by id.
+    /// Each hand card and its revised play cost; 7.2 keys them by guid, 3.4 by id.
     pub cards: Vec<(CardGuid, Cost)>,
-    /// Each playable hand card's id once, as official `can_use_hand_card_id_vec`.
+    /// Each playable hand card's id once.
     pub usable_cards: Vec<CardId>,
     /// The face tuning each hand card gives; an untunable card is left out.
     pub tunes: Vec<(CardGuid, DieFace)>,

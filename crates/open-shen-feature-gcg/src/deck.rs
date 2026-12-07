@@ -17,7 +17,7 @@ use open_shen_types::{Retcode, UnixMillis};
 use crate::DECK_SYSTEM_OPEN_STATE;
 use crate::duel::StartError;
 use crate::model::{
-    Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSaved, GcgDeckSystem,
+    Deck, DeckSlot, GameId, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSaved, GcgDeckSystem,
 };
 use crate::watchers;
 
@@ -28,7 +28,9 @@ const INIT_DECK: &str = "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK";
 const FIRST_SLOT: DeckSlot = DeckSlot(1);
 const UNLOCK_AT_LEVEL: &str = "DUEL_LEVEL";
 
-/// The `CONST_VALUE_GCG_*` deck limits; a missing constant leaves its limit at zero.
+/// The `CONST_VALUE_GCG_*` deck limits.
+///
+/// A missing constant leaves its limit at zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DeckLimits {
     pub cards: usize,
@@ -96,7 +98,7 @@ pub fn is_valid(deck: &Deck, tables: &GcgTables, limits: &DeckLimits) -> bool {
     characters_ok && cards_ok
 }
 
-/// Official `onGCGDSDeckSaveReq`: name, session cooldown, then `saveDeck`; incomplete decks save.
+/// Checks a save: the name, the session cooldown, then the deck (incomplete decks save).
 pub fn check_save(
     sys: &GcgDeckSystem,
     slot: DeckSlot,
@@ -109,12 +111,15 @@ pub fn check_save(
     if deck.name.chars().count() > limits.name_len {
         return Err(DeckError::NameTooLong(limits.name_len));
     }
+
     if last_save.is_some_and(|last| now < last.saturating_add(limits.save_cd)) {
         return Err(DeckError::Cooldown);
     }
+
     if !sys.unlocked_slots.contains(&slot) {
         return Err(DeckError::SlotLocked(slot));
     }
+
     if let Some(id) = deck
         .characters
         .iter()
@@ -122,15 +127,18 @@ pub fn check_save(
     {
         return Err(DeckError::WrongKind(*id, "character"));
     }
+
     if let Some(id) = deck.cards.iter().find(|id| !is_action_card(tables, **id)) {
         return Err(DeckError::WrongKind(*id, "card"));
     }
+
     let all = deck.characters.iter().chain(&deck.cards).copied();
     for (id, used) in uses(&all.collect::<Vec<_>>()) {
         let owned = sys.owned(id);
         if owned == 0 {
             return Err(DeckError::NotOwned(id));
         }
+
         if u32::try_from(used).map_or(true, |used| used > owned) {
             return Err(DeckError::NotEnoughCopies(id, used, owned));
         }
@@ -144,6 +152,7 @@ pub(crate) fn uses(cards: &[GcgCardId]) -> BTreeMap<GcgCardId, usize> {
     for card in cards {
         *uses.entry(*card).or_default() += 1;
     }
+
     uses
 }
 
@@ -177,28 +186,32 @@ impl InitDeck {
     }
 }
 
-/// Official `onDeckSystemOpen`: the initial cards, slot 1 holding them, once.
+/// Gives the initial cards, slot 1 holding them, once.
 pub fn open_deck_system(sys: &mut GcgDeckSystem, init: &InitDeck, now: UnixMillis) -> bool {
     // Not the unlocked slots: login unlocks those before the open state opens.
     if !sys.decks.is_empty() {
         return false;
     }
+
     for card in init.0.characters.iter().chain(&init.0.cards) {
         sys.cards.entry(*card).or_default().count += 1;
     }
+
     let deck = Deck {
         characters: init.0.characters.clone(),
         cards: init.0.cards.clone(),
         created_at: now,
         ..Deck::default()
     };
+
     sys.decks.insert(FIRST_SLOT, deck);
     sys.unlocked_slots.insert(FIRST_SLOT);
     sys.current = Some(FIRST_SLOT);
+
     true
 }
 
-/// Official `tryUnlockDeck`: slots without a cond, and `DUEL_LEVEL` slots at `level`.
+/// Unlocks slots without a cond, and `DUEL_LEVEL` slots at `level`.
 pub fn try_unlock_slots(
     sys: &mut GcgDeckSystem,
     storages: &Table<GcgDeckStorageRow>,
@@ -212,6 +225,7 @@ pub fn try_unlock_slots(
             UNLOCK_AT_LEVEL => row.unlock_param <= level,
             _ => false,
         };
+
         if due && sys.unlocked_slots.insert(slot) {
             unlocked.push(slot);
         }
@@ -235,7 +249,7 @@ pub fn duel_deck(
 ) -> Result<DuelDeck, StartError> {
     if game.card_group_id != 0 {
         let row = tables.decks.get(game.card_group_id);
-        let row = row.ok_or(StartError::UnknownLevel(crate::model::GameId(game.id)))?;
+        let row = row.ok_or(StartError::UnknownLevel(GameId(game.id)))?;
         let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
         let (characters, cards) = (ids(&row.character_list), ids(&row.card_list));
         let current = sys.current.and_then(|slot| sys.decks.get(&slot));
@@ -245,6 +259,7 @@ pub fn duel_deck(
             }
             _ => GcgDeck { characters, cards, ..GcgDeck::default() },
         };
+
         return Ok(DuelDeck { deck, fixed: true });
     }
 
@@ -258,7 +273,7 @@ pub fn duel_deck(
     }
 }
 
-/// Official `fillGCGDuelExtra`: the current deck's back and field, its cards' chosen faces.
+/// The current deck's back and field, its cards' chosen faces.
 fn dressed(
     sys: &GcgDeckSystem,
     current: &Deck,
@@ -290,10 +305,11 @@ fn limits(
 ) {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
+
     (data, limits)
 }
 
-/// Refused before 3304, as official, or the initial deck never comes; deck 0 answers locked.
+/// Refused before the deck system opens or the initial deck never comes, deck 0 answers locked.
 pub(crate) fn on_deck_save(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -310,20 +326,12 @@ pub(crate) fn on_deck_save(
     let (data, limits) = limits(world);
     let now = world.resource::<WallClock>().now();
     let slot = DeckSlot(req.deck_id);
-    let mut sys = world
+    let sys = world
         .get::<GcgDeckSystem>(ctx.player)
         .cloned()
         .unwrap_or_default();
-    let old = sys.decks.get(&slot);
-    let deck = Deck {
-        name: req.name,
-        characters: req.character_card_list.into_iter().map(GcgCardId).collect(),
-        cards: req.card_list.into_iter().map(GcgCardId).collect(),
-        card_back: old.map_or(0, |old| old.card_back),
-        field: old.map_or(0, |old| old.field),
-        created_at: old.map_or(now, |old| old.created_at),
-        saved_at: now,
-    };
+    let deck_id = req.deck_id;
+    let deck = saved_deck(sys.decks.get(&slot), req, now);
 
     let last_save = world.get::<GcgDeckSaved>(ctx.player).map(|saved| saved.0);
     let checked = check_save(&sys, slot, &deck, data.gcg(), &limits, last_save, now);
@@ -331,40 +339,71 @@ pub(crate) fn on_deck_save(
         checked,
         Err(DeckError::NameTooLong(_) | DeckError::Cooldown)
     );
-    // Official stamps any attempt past the name and cooldown, even one `saveDeck` refuses.
+    // Any attempt past the name and cooldown is stamped, even one the deck check refuses.
     if !refused_early {
         world.entity_mut(ctx.player).insert(GcgDeckSaved(now));
     }
+
     if let Err(error) = checked {
         return GCGDSDeckSaveRsp {
             retcode: error.retcode().0,
-            deck_id: req.deck_id,
+            deck_id,
             ..GCGDSDeckSaveRsp::default()
         };
     }
 
     let valid = is_valid(&deck, data.gcg(), &limits);
+
+    store_deck(world, ctx, sys, slot, deck, valid)
+}
+
+/// The deck `req` describes, keeping the back, field and creation time it replaces.
+fn saved_deck(old: Option<&Deck>, req: GCGDSDeckSaveReq, now: UnixMillis) -> Deck {
+    Deck {
+        name: req.name,
+        characters: req.character_card_list.into_iter().map(GcgCardId).collect(),
+        cards: req.card_list.into_iter().map(GcgCardId).collect(),
+        card_back: old.map_or(0, |old| old.card_back),
+        field: old.map_or(0, |old| old.field),
+        created_at: old.map_or(now, |old| old.created_at),
+        saved_at: now,
+    }
+}
+
+/// Keeps the saved deck, reports it and answers the save.
+fn store_deck(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    mut sys: GcgDeckSystem,
+    slot: DeckSlot,
+    deck: Deck,
+    valid: bool,
+) -> GCGDSDeckSaveRsp {
     let create_time = secs(deck.created_at);
+
     sys.decks.insert(slot, deck);
     world.entity_mut(ctx.player).insert(sys);
     watchers::report_deck_saved(world, ctx.player);
     let update = GCGDSDeckUpdateNotify {
-        deck_id: req.deck_id,
+        deck_id: slot.0,
         is_valid: valid,
         ..GCGDSDeckUpdateNotify::default()
     };
+
     send(world, Recipient::Player(ctx.uid), update);
 
     GCGDSDeckSaveRsp {
         retcode: Retcode::SUCC.0,
-        deck_id: req.deck_id,
+        deck_id: slot.0,
         create_time,
         is_valid: valid,
         ..GCGDSDeckSaveRsp::default()
     }
 }
 
-/// Official 3.4 has no deck code; the 7.2 client shows the code this answer carries.
+/// 3.4 has no deck code.
+///
+/// The 7.2 client shows the code this answer carries.
 pub fn on_deck_code(_: &mut World, _: &HandlerCtx, req: GCGDSDeckCodeReq) -> GCGDSDeckCodeRsp {
     GCGDSDeckCodeRsp {
         retcode: Retcode::SUCC.0,
@@ -402,6 +441,7 @@ fn rename(
     if req.is_only_check {
         return check_rename(&req.name, limits, None, now);
     }
+
     let last = world.get::<GcgDeckRenamed>(player).map(|renamed| renamed.0);
     check_rename(&req.name, limits, last, now)?;
     world.entity_mut(player).insert(GcgDeckRenamed(now));
@@ -411,10 +451,11 @@ fn rename(
     let deck = sys.decks.get_mut(&DeckSlot(req.deck_id));
     let deck = deck.ok_or(Retcode::GCG_DS_DECK_LOCKED)?;
     deck.name.clone_from(&req.name);
+
     Ok(())
 }
 
-/// Official `onGCGDSChangeDeckNameReq`: the name, then the cooldown since the last rename.
+/// The name, then the cooldown since the last rename.
 pub fn check_rename(
     name: &str,
     limits: &DeckLimits,
@@ -424,6 +465,7 @@ pub fn check_rename(
     if name.chars().count() > limits.name_len {
         return Err(Retcode::GCG_DS_DECK_NAME_INVALID);
     }
+
     if last.is_some_and(|last| now < last.saturating_add(limits.rename_cd)) {
         return Err(Retcode::GCG_DS_DECK_CHANGE_NAME_CD);
     }
@@ -431,18 +473,23 @@ pub fn check_rename(
     Ok(())
 }
 
-/// Official refuses deleting the last deck; the current deck moves to the lowest one left.
+/// The last deck cannot be deleted.
+///
+/// The current deck moves to the lowest one left.
 pub fn delete_deck(sys: &mut GcgDeckSystem, slot: DeckSlot) -> Result<(), Retcode> {
     if !sys.decks.contains_key(&slot) {
         return Err(Retcode::GCG_DS_DECK_LOCKED);
     }
+
     if sys.decks.len() == 1 {
         return Err(Retcode::GCG_DS_AT_LEAST_ONE_DECK);
     }
+
     sys.decks.remove(&slot);
     if sys.current == Some(slot) {
         sys.current = sys.decks.keys().next().copied();
     }
+
     Ok(())
 }
 
@@ -451,6 +498,7 @@ pub fn change_current(sys: &mut GcgDeckSystem, slot: DeckSlot) -> Result<(), Ret
         return Err(Retcode::GCG_DS_DECK_LOCKED);
     }
     sys.current = Some(slot);
+
     Ok(())
 }
 
@@ -459,11 +507,13 @@ pub fn change_card_back(sys: &mut GcgDeckSystem, slot: DeckSlot, back: u32) -> R
     if back != 0 && !sys.card_backs.contains(&back) {
         return Err(Retcode::GCG_DS_CARD_BACK_LOCKED);
     }
+
     let deck = sys
         .decks
         .get_mut(&slot)
         .ok_or(Retcode::GCG_DS_DECK_LOCKED)?;
     deck.card_back = back;
+
     Ok(())
 }
 
@@ -472,15 +522,19 @@ pub fn change_field(sys: &mut GcgDeckSystem, slot: DeckSlot, field: u32) -> Resu
     if field != 0 && !sys.fields.contains(&field) {
         return Err(Retcode::GCG_DS_FIELD_LOCK);
     }
+
     let deck = sys
         .decks
         .get_mut(&slot)
         .ok_or(Retcode::GCG_DS_DECK_LOCKED)?;
     deck.field = field;
+
     Ok(())
 }
 
-/// `face` is a face type; 0 is the plain face and always allowed.
+/// `face` is a face type.
+///
+/// 0 is the plain face and always allowed.
 pub fn change_card_face(
     sys: &mut GcgDeckSystem,
     card: GcgCardId,
@@ -493,7 +547,9 @@ pub fn change_card_face(
     if face != 0 && !owned.faces.contains(&face) {
         return Err(Retcode::GCG_DS_CARD_FACE_IS_LOCK);
     }
+
     owned.face = face;
+
     Ok(())
 }
 
@@ -536,6 +592,7 @@ pub fn on_change_card_back(
     let done = edit(world, ctx.player, |sys| {
         change_card_back(sys, slot, req.card_back_id)
     });
+
     GCGDSChangeCardBackRsp {
         retcode: done.err().unwrap_or(Retcode::SUCC).0,
         card_back_id: req.card_back_id,
@@ -553,6 +610,7 @@ pub fn on_change_field(
     let done = edit(world, ctx.player, |sys| {
         change_field(sys, slot, req.field_id)
     });
+
     GCGDSChangeFieldRsp {
         retcode: done.err().unwrap_or(Retcode::SUCC).0,
         deck_id: req.deck_id,
@@ -570,6 +628,7 @@ pub fn on_change_card_face(
     let done = edit(world, ctx.player, |sys| {
         change_card_face(sys, card, req.face_type)
     });
+
     GCGDSChangeCardFaceRsp {
         card_id: req.card_id,
         face_type: req.face_type,
@@ -601,6 +660,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::model::OwnedCard;
+    use crate::testing::Harness;
 
     pub(crate) fn tables() -> GcgTables {
         let characters = (1..=4).map(|id| GcgCharRow { id, ..GcgCharRow::default() });
@@ -656,7 +716,9 @@ pub(crate) mod tests {
             let owned = OwnedCard { count: 2, ..OwnedCard::default() };
             sys.cards.insert(GcgCardId(id), owned);
         }
+
         sys.unlocked_slots.insert(DeckSlot(1));
+
         sys
     }
 
@@ -923,6 +985,7 @@ pub(crate) mod tests {
             field: 8,
             ..deck(&[1, 2], &[101, 102, 103, 104])
         };
+
         sys.decks.insert(DeckSlot(1), current);
         sys.current = Some(DeckSlot(1));
         sys.cards.get_mut(&GcgCardId(2)).unwrap().face = 1;
@@ -945,7 +1008,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_deck_code_is_answered_with_success_and_the_same_code() {
-        let mut harness = crate::testing::Harness::new();
+        let mut harness = Harness::new();
         let ctx = harness.ctx(1);
         let req = GCGDSDeckCodeReq {
             deck_code: "AYARwtYP".into(),

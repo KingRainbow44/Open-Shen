@@ -1,4 +1,4 @@
-//! Console changes to a running duel: official GM `TOKEN`, `KILL`, `DICE` and `HAND`.
+//! Console changes to a running duel: GM `TOKEN`, `KILL`, `DICE` and `HAND`.
 
 use crate::catalog::{CardCatalog, CardKind};
 use crate::dice::{Dice, DieFace};
@@ -9,7 +9,9 @@ use crate::output::{ActionKind, Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::state::{Duel, Life, Zone};
 
-/// What the console changes; logged with the operations, so a replay repeats it.
+/// What the console changes.
+///
+/// Logged with the operations, so a replay repeats it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GmChange {
     /// The character's HP, capped at its max; 0 defeats it as a hit would, in a turn only.
@@ -21,7 +23,9 @@ pub enum GmChange {
 }
 
 impl Duel {
-    /// Applies `change` for `who`; an error changes nothing and produces no pack.
+    /// Applies `change` for `who`.
+    ///
+    /// An error changes nothing and produces no pack.
     pub(crate) fn apply_gm(
         &mut self,
         catalog: &CardCatalog,
@@ -53,7 +57,7 @@ impl Duel {
             .or_else(|| by_id(who.other()))
     }
 
-    /// Official `onGMKillCharacter` at 0: the defeat runs, then the turn reopens as after a card.
+    /// At 0 the defeat runs, then the turn reopens as after a card.
     fn gm_set_hp(
         &mut self,
         catalog: &CardCatalog,
@@ -66,6 +70,7 @@ impl Duel {
         if state.life != Life::Alive {
             return Err(OpError::Defeated);
         }
+
         let in_turn = matches!(self.awaiting, Awaiting::Action { .. });
         if hp == 0 && !in_turn {
             return Err(OpError::WrongPhase(self.phase));
@@ -86,6 +91,7 @@ impl Duel {
             self.character_mut(character).expect("checked above").life = Life::Defeated;
             self.fresh_defeats.push(character);
         }
+
         self.resolve(catalog, guard.into_iter().collect());
         if self.outcome.is_none() {
             self.stop_clock(self.current);
@@ -95,7 +101,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Official `onGMSetDice`; at most as many dice as a side may hold.
+    /// At most as many dice as a side may hold.
     fn gm_set_dice(
         &mut self,
         catalog: &CardCatalog,
@@ -120,7 +126,7 @@ impl Duel {
         Ok(())
     }
 
-    /// Official `onGMCreateHand` narrowed to action cards; official takes any known card.
+    /// Narrowed to action cards.
     fn gm_add_hand(
         &mut self,
         catalog: &CardCatalog,
@@ -298,6 +304,7 @@ mod tests {
             matches!(msg, Msg::AddDice { controller: Controller::A, after, reason: Reason::Gm, .. }
                 if after.len() == 3)
         });
+
         assert!(changed);
         assert_eq!(packs.last().unwrap().action, ActionKind::NotifyCost);
         let too_many = Operation::Gm(GmChange::SetDice { faces: vec![pyro; 17] });
@@ -353,6 +360,7 @@ mod tests {
             duel.apply(&catalog, Controller::A, add(900_021), T0)
                 .unwrap();
         }
+
         let full = duel.apply(&catalog, Controller::A, add(900_021), T0);
 
         assert_eq!(unknown, Err(OpError::CannotAdd(CardId(999_999))));

@@ -58,6 +58,7 @@ mod tests {
     fn varint(value: u64) -> Vec<u8> {
         let mut out = Vec::new();
         put_varint(&mut out, value);
+
         out
     }
 
@@ -66,6 +67,7 @@ mod tests {
         for (i, byte) in bytes.iter().enumerate() {
             value |= u64::from(byte & 0x7f) << (7 * i);
         }
+
         value
     }
 
@@ -78,6 +80,7 @@ mod tests {
                 assert_eq!(bytes.last().map(|b| b & 0x80), Some(0));
             }
         }
+
         assert_eq!(decode_varint(&varint(u64::MAX)), u64::MAX);
     }
 
@@ -104,6 +107,7 @@ mod tests {
             assert_eq!(unzigzag32(zigzag32(value)), value);
             assert_eq!(unzigzag64(zigzag64(i64::from(value))), i64::from(value));
         }
+
         assert_eq!(unzigzag64(zigzag64(i64::MIN)), i64::MIN);
     }
 
@@ -121,9 +125,11 @@ mod tests {
         for bits in 1..64 {
             values.extend([(1u64 << bits) - 1, 1u64 << bits]);
         }
+
         for value in values {
             assert_eq!(varint_len(value), varint(value).len(), "value {value:#x}");
         }
+
         let mut out = Vec::new();
         put_bytes(&mut out, &[7; 200]);
         assert_eq!(bytes_len(200), out.len());

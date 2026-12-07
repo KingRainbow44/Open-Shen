@@ -14,20 +14,25 @@ fn emit_scope(w: &mut Writer, schema: &Schema, paths: &Paths, parent: Option<Mes
             emit_enum(w, schema, EnumId(index));
         }
     }
+
     for id in schema.ids() {
         let message = schema.message(id);
         if message.parent != parent || message.role == Role::Common {
             continue;
         }
+
         emit_struct(w, schema, paths, id);
+
         if message.has_module {
             w.open(format!("pub mod {} {{", snake_ident(&message.proto_name)));
             for (index, oneof) in message.oneofs.iter().enumerate() {
                 emit_oneof(w, schema, paths, id, index, &oneof.rust_name);
             }
+
             for (_, payload) in message.payload_fields() {
                 emit_payload(w, schema, paths, payload);
             }
+
             emit_scope(w, schema, paths, Some(id));
             w.close("}");
         }
@@ -81,6 +86,7 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
         if message.payload_of_selector(index).is_some() {
             continue;
         }
+
         if let Some(payload) = &field.payload {
             w.line(format!(
                 "pub {}: {}::{},",
@@ -90,6 +96,7 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
             ));
             continue;
         }
+
         match field.oneof {
             Some(oneof) if written_oneofs.contains(&oneof) => {}
             Some(oneof) => {
@@ -109,6 +116,7 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
             )),
         }
     }
+
     w.line(format!("pub unknown_fields: {RT}::UnknownFields,"));
     w.close("}");
 
@@ -139,6 +147,7 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
     for line in to_dynamic_lines(schema, paths, id) {
         w.line(line);
     }
+
     w.close("}");
     w.open(format!(
         "fn from_dynamic(dynamic: {RT}::reflect::DynamicMessage) -> Self {{"
@@ -146,6 +155,7 @@ fn emit_struct(w: &mut Writer, schema: &Schema, paths: &Paths, id: MessageId) {
     for line in from_dynamic_lines(schema, paths, id) {
         w.line(line);
     }
+
     w.close("}");
     w.close("}");
 }
@@ -171,6 +181,7 @@ fn emit_oneof(
             ));
         }
     }
+
     w.close("}");
 }
 
@@ -194,6 +205,7 @@ fn emit_payload(w: &mut Writer, schema: &Schema, paths: &Paths, payload: &Payloa
         };
         w.line(format!("{}({inner}),", variant.rust_name));
     }
+
     w.close("}");
     w.open(format!("impl ::core::default::Default for {name} {{"));
     w.open("fn default() -> Self {");
@@ -210,6 +222,7 @@ fn emit_payload(w: &mut Writer, schema: &Schema, paths: &Paths, payload: &Payloa
             variant.rust_name, variant.number
         ));
     }
+
     w.close("}");
     w.close("}");
     w.line("/// False for a non-empty `Raw` from another version.");
@@ -234,6 +247,7 @@ fn emit_enum(w: &mut Writer, schema: &Schema, id: EnumId) {
             value.rust_name, value.number
         ));
     }
+
     w.open("pub const fn name(self) -> ::core::option::Option<&'static str> {");
     w.open("match self.0 {");
     let mut seen = Vec::new();
@@ -248,6 +262,7 @@ fn emit_enum(w: &mut Writer, schema: &Schema, id: EnumId) {
             literal(value.rust_name.trim_start_matches("r#"))
         ));
     }
+
     w.line("_ => ::core::option::Option::None,");
     w.close("}");
     w.close("}");

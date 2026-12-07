@@ -280,16 +280,35 @@ pub(crate) fn option_strings(options: &DynamicMessage, ext: &ExtensionDescriptor
     if !options.has_extension(ext) {
         return Vec::new();
     }
+
     let value = options.get_extension(ext);
     let Some(list) = value.as_list() else {
         return Vec::new();
     };
+
     list.iter()
         .filter_map(|item| item.as_str().map(str::to_owned))
         .collect()
 }
 
-/// `Starlight-Protocol` names for fields whose type was never recovered; they are not emitted.
+/// The command id of a base message, or none (with a diagnostic) when it does not fit a `u16`.
+fn checked_command_id(id: u32, role: Role, dotted: &str, diags: &mut Diagnostics) -> Option<u16> {
+    if role != Role::Base {
+        return None;
+    }
+
+    match u16::try_from(id) {
+        Ok(id) if id != 0 => Some(id),
+        _ => {
+            let text = format!("command id {id} is outside 1..=65535");
+            diags.error(DiagnosticKind::CommandIdRange, dotted, text);
+
+            None
+        }
+    }
+}
+
+/// `Starlight-Protocol` names for fields whose type was never recovered, never emitted.
 fn is_placeholder(name: &str) -> bool {
     matches!(strip_marker(name), "UnknownMessage" | "UnknownType")
 }
@@ -321,6 +340,7 @@ pub(crate) fn build_schema(
                 .map(|_| Role::Common)
         })
     };
+
     let mut messages: Vec<(MessageDescriptor, Role)> = pool
         .all_messages()
         .filter(|message| !message.is_map_entry())
@@ -329,6 +349,7 @@ pub(crate) fn build_schema(
             Some((message, role))
         })
         .collect();
+
     messages.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
     let mut enums: Vec<(EnumDescriptor, Role)> = pool
         .all_enums()
@@ -337,6 +358,7 @@ pub(crate) fn build_schema(
             Some((enumeration, role))
         })
         .collect();
+
     enums.sort_by(|a, b| a.0.full_name().cmp(b.0.full_name()));
 
     let package = messages
@@ -350,6 +372,7 @@ pub(crate) fn build_schema(
                 .map(|(enumeration, _)| enumeration.package_name().to_owned())
         })
         .unwrap_or_default();
+
     let by_name: HashMap<String, MessageId> = messages
         .iter()
         .enumerate()
@@ -367,23 +390,28 @@ pub(crate) fn build_schema(
         by_name: &by_name,
         enum_by_name: &enum_by_name,
     };
+
     let mut schema = Schema {
         messages: Vec::with_capacity(messages.len()),
         enums: Vec::with_capacity(enums.len()),
         by_name: by_name.clone(),
         package,
     };
+
     for (enumeration, role) in &enums {
         let ir = builder.enumeration(enumeration, *role, &schema.package, diags);
         schema.enums.push(ir);
     }
+
     for (message, role) in &messages {
         let ir = builder.message(message, *role, &schema.package, diags);
         schema.messages.push(ir);
     }
+
     mark_modules(&mut schema);
     check_scopes(&schema, diags);
     check_command_ids(&schema, diags);
+
     schema
 }
 
@@ -401,8 +429,10 @@ impl Builder<'_> {
             path.push(snake_ident(strip_marker(message.name())));
             ancestor = message.parent_message();
         }
+
         path.reverse();
         path.push(type_ident(strip_marker(name)));
+
         path
     }
 
@@ -429,12 +459,14 @@ impl Builder<'_> {
                 let message = format!("two values of {dotted} are both named {rust_name}");
                 diags.error(DiagnosticKind::NameCollision, &location, message);
             }
+
             let payload = option_str(&value.options(), &self.options.payload);
             if payload.is_some() && !matches!(role, Role::Base | Role::Shared) {
                 let location = format!("{dotted}.{value_name}");
                 let message = "`payload` belongs on base enum values".to_owned();
                 diags.error(DiagnosticKind::OptionOutsideRole, &location, message);
             }
+
             values.push(EnumValueIr {
                 proto_name: value_name,
                 rust_name,
@@ -442,6 +474,7 @@ impl Builder<'_> {
                 payload,
             });
         }
+
         EnumIr {
             dotted,
             proto_name,
@@ -466,19 +499,7 @@ impl Builder<'_> {
         let command = option_u32(&options, &self.options.command);
         let standalone = option_bool(&options, &self.options.standalone);
         self.check_message_options(&dotted, role, &options, diags);
-        let command_id = command.and_then(|id| {
-            if role != Role::Base {
-                return None;
-            }
-            match u16::try_from(id) {
-                Ok(id) if id != 0 => Some(id),
-                _ => {
-                    let text = format!("command id {id} is outside 1..=65535");
-                    diags.error(DiagnosticKind::CommandIdRange, &dotted, text);
-                    None
-                }
-            }
-        });
+        let command_id = command.and_then(|id| checked_command_id(id, role, &dotted, diags));
 
         let mut oneofs = Vec::new();
         let mut oneof_index = HashMap::new();
@@ -490,67 +511,9 @@ impl Builder<'_> {
             });
         }
 
-        let mut fields = Vec::new();
         let mut rust_names = HashSet::new();
-        for field in message.fields() {
-            let proto_name = strip_marker(field.name()).to_owned();
-            let location = format!("{dotted}.{proto_name}");
-            let ty = match self.field_type(&field) {
-                Ok(Some(ty)) => ty,
-                Ok(None) => continue,
-                Err(referent) => {
-                    let text = format!("{referent} is not in any schema file of this build");
-                    diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
-                    continue;
-                }
-            };
-            let rust_name = snake_ident(&proto_name);
-            if rust_name.is_empty() {
-                let text = format!("a field of {dotted} is empty once the marker is stripped");
-                diags.error(DiagnosticKind::NameCollision, &location, text);
-            } else if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
-                let text = format!("field name `{rust_name}` collides in {dotted}");
-                diags.error(DiagnosticKind::NameCollision, &location, text);
-            }
-            let oneof = field
-                .containing_oneof()
-                .and_then(|oneof| oneof_index.get(oneof.full_name()).copied());
-            let label = if field.is_list() || field.is_map() {
-                Label::Repeated
-            } else if field.field_descriptor_proto().proto3_optional()
-                || (oneof.is_none() && field.supports_presence() && ty_is_scalar_or_enum(&ty))
-            {
-                Label::Optional
-            } else {
-                Label::Implicit
-            };
-            let field_options = field.options();
-            let entity_id = option_bool(&field_options, &self.options.entity_id);
-            let payload_by = option_str(&field_options, &self.options.payload_by);
-            let alts = option_strings(&field_options, &self.options.alts);
-            self.check_field_options(&location, role, &field_options, diags);
-            if entity_id && !entity_id_fits(&ty, label) {
-                let text = "entity_id needs a uint32 field or a map with a uint32 key".to_owned();
-                diags.error(DiagnosticKind::EntityIdOnUnsupported, &location, text);
-            }
-            fields.push(FieldIr {
-                proto_name,
-                rust_name,
-                number: field.number(),
-                ty,
-                label,
-                oneof,
-                alts: alts
-                    .iter()
-                    .map(|alt| strip_marker(alt).to_owned())
-                    .collect(),
-                payload_by,
-                payload: None,
-                entity_id: entity_id && role == Role::Base,
-                boxed: false,
-            });
-        }
-
+        let fields =
+            self.message_fields(message, role, &dotted, &oneof_index, &mut rust_names, diags);
         for oneof in &oneofs {
             let name = snake_ident(&oneof.proto_name);
             if !rust_names.insert(name.clone()) {
@@ -579,17 +542,101 @@ impl Builder<'_> {
         }
     }
 
-    /// None for a placeholder field, which is left out; Err names a referent outside the IR.
+    /// The message's fields in declaration order, each with its label and options checked.
+    ///
+    /// Claims each Rust name in `rust_names`.
+    fn message_fields(
+        &self,
+        message: &MessageDescriptor,
+        role: Role,
+        dotted: &str,
+        oneof_index: &HashMap<String, usize>,
+        rust_names: &mut HashSet<String>,
+        diags: &mut Diagnostics,
+    ) -> Vec<FieldIr> {
+        let mut fields = Vec::new();
+        for field in message.fields() {
+            let proto_name = strip_marker(field.name()).to_owned();
+            let location = format!("{dotted}.{proto_name}");
+            let ty = match self.field_type(&field) {
+                Ok(Some(ty)) => ty,
+                Ok(None) => continue,
+                Err(referent) => {
+                    let text = format!("{referent} is not in any schema file of this build");
+                    diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
+                    continue;
+                }
+            };
+
+            let rust_name = snake_ident(&proto_name);
+            if rust_name.is_empty() {
+                let text = format!("a field of {dotted} is empty once the marker is stripped");
+                diags.error(DiagnosticKind::NameCollision, &location, text);
+            } else if rust_name == "unknown_fields" || !rust_names.insert(rust_name.clone()) {
+                let text = format!("field name `{rust_name}` collides in {dotted}");
+                diags.error(DiagnosticKind::NameCollision, &location, text);
+            }
+
+            let oneof = field
+                .containing_oneof()
+                .and_then(|oneof| oneof_index.get(oneof.full_name()).copied());
+            let label = if field.is_list() || field.is_map() {
+                Label::Repeated
+            } else if field.field_descriptor_proto().proto3_optional()
+                || (oneof.is_none() && field.supports_presence() && ty_is_scalar_or_enum(&ty))
+            {
+                Label::Optional
+            } else {
+                Label::Implicit
+            };
+
+            let field_options = field.options();
+            let entity_id = option_bool(&field_options, &self.options.entity_id);
+            let payload_by = option_str(&field_options, &self.options.payload_by);
+            let alts = option_strings(&field_options, &self.options.alts);
+            self.check_field_options(&location, role, &field_options, diags);
+            if entity_id && !entity_id_fits(&ty, label) {
+                let text = "entity_id needs a uint32 field or a map with a uint32 key".to_owned();
+                diags.error(DiagnosticKind::EntityIdOnUnsupported, &location, text);
+            }
+
+            fields.push(FieldIr {
+                proto_name,
+                rust_name,
+                number: field.number(),
+                ty,
+                label,
+                oneof,
+                alts: alts
+                    .iter()
+                    .map(|alt| strip_marker(alt).to_owned())
+                    .collect(),
+                payload_by,
+                payload: None,
+                entity_id: entity_id && role == Role::Base,
+                boxed: false,
+            });
+        }
+
+        fields
+    }
+
+    /// None for a placeholder field, which is left out.
+    ///
+    /// Err names a referent outside the IR.
     fn field_type(&self, field: &FieldDescriptor) -> Result<Option<FieldType>, String> {
         if field.is_map() {
             let Kind::Message(entry) = field.kind() else {
                 unreachable!("map fields are entry messages");
             };
+
             let key = Scalar::of(&entry.map_entry_key_field().kind())
                 .expect("protoc allows only scalar map keys");
             let value = self.single_type(&entry.map_entry_value_field().kind())?;
+
             return Ok(value.map(|value| FieldType::Map { key, value: Box::new(value) }));
         }
+
         self.single_type(&field.kind())
     }
 
@@ -619,16 +666,17 @@ impl Builder<'_> {
         options: &DynamicMessage,
         diags: &mut Diagnostics,
     ) {
-        let o = self.options;
+        let extensions = self.options;
         let banned: &[(&ExtensionDescriptor, &str)] = match role {
-            Role::Base => &[(&o.cmd_id, "cmd_id")],
+            Role::Base => &[(&extensions.cmd_id, "cmd_id")],
             Role::Shared | Role::Internal => &[
-                (&o.command, "command"),
-                (&o.cmd_id, "cmd_id"),
-                (&o.standalone, "standalone"),
+                (&extensions.command, "command"),
+                (&extensions.cmd_id, "cmd_id"),
+                (&extensions.standalone, "standalone"),
             ],
             Role::Common => &[],
         };
+
         for (ext, name) in banned {
             if options.has_extension(ext) {
                 let text = format!("`{name}` is not allowed on a {role:?} message");
@@ -644,25 +692,27 @@ impl Builder<'_> {
         options: &DynamicMessage,
         diags: &mut Diagnostics,
     ) {
-        let o = self.options;
-        if matches!(role, Role::Base | Role::Shared) && options.has_extension(&o.mask) {
+        let extensions = self.options;
+        if matches!(role, Role::Base | Role::Shared) && options.has_extension(&extensions.mask) {
             let text = "masks belong in version files".to_owned();
             diags.error(DiagnosticKind::MaskOutsideVersion, location, text);
         }
+
         let banned: &[(&ExtensionDescriptor, &str)] = match role {
             Role::Base => &[],
             Role::Shared => &[
-                (&o.alts, "alts"),
-                (&o.payload_by, "payload_by"),
-                (&o.entity_id, "entity_id"),
+                (&extensions.alts, "alts"),
+                (&extensions.payload_by, "payload_by"),
+                (&extensions.entity_id, "entity_id"),
             ],
             Role::Internal => &[
-                (&o.mask, "mask"),
-                (&o.payload_by, "payload_by"),
-                (&o.entity_id, "entity_id"),
+                (&extensions.mask, "mask"),
+                (&extensions.payload_by, "payload_by"),
+                (&extensions.entity_id, "entity_id"),
             ],
             Role::Common => &[],
         };
+
         for (ext, name) in banned {
             if options.has_extension(ext) {
                 let text = format!("`{name}` is not allowed on a {role:?} field");
@@ -695,6 +745,7 @@ fn mark_modules(schema: &mut Schema) {
     for parent in parents {
         schema.messages[parent.0].has_module = true;
     }
+
     for message in &mut schema.messages {
         let has_payload = message
             .fields
@@ -718,6 +769,7 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             diags.error(DiagnosticKind::NameCollision, location, text);
         }
     };
+
     let mut codecs = HashSet::new();
     let mut kinds = HashSet::new();
     let mut standalones = HashSet::new();
@@ -727,10 +779,12 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             diags.error(DiagnosticKind::NameCollision, location, text);
         }
     };
+
     for message in &schema.messages {
         if message.role == Role::Common {
             continue;
         }
+
         let location = &message.dotted;
         let variant = message
             .rust_path
@@ -747,6 +801,7 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
                 location,
             );
         }
+
         if message.standalone {
             unique(
                 &mut standalones,
@@ -756,11 +811,14 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             );
         }
     }
+
     for message in &schema.messages {
         if message.role == Role::Common {
             continue;
         }
+
         claim(&message.rust_path, &message.dotted, diags);
+
         if message.has_module {
             let mut module = message.rust_path.clone();
             module.pop();
@@ -771,6 +829,7 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
                 path.push(oneof.rust_name.clone());
                 claim(&path, &message.dotted, diags);
             }
+
             for field in message.fields.iter().filter(|f| f.payload_by.is_some()) {
                 let mut path = module.clone();
                 path.push(camel_ident(&field.proto_name));
@@ -778,6 +837,7 @@ fn check_scopes(schema: &Schema, diags: &mut Diagnostics) {
             }
         }
     }
+
     for enumeration in &schema.enums {
         if enumeration.role != Role::Common {
             claim(&enumeration.rust_path, &enumeration.dotted, diags);
@@ -791,6 +851,7 @@ fn check_command_ids(schema: &Schema, diags: &mut Diagnostics) {
         let Some(id) = message.command_id else {
             continue;
         };
+
         if let Some(first) = seen.insert(id, &message.dotted) {
             let text = format!("command id {id} is also given to {first}");
             diags.error(DiagnosticKind::DuplicateCommandId, &message.dotted, text);
@@ -806,6 +867,7 @@ mod tests {
     fn field<'s>(schema: &'s Schema, message: &str, field: &str) -> &'s FieldIr {
         let id = schema.by_name[&format!("open_shen.proto.{message}")];
         let message = schema.message(id);
+
         message
             .fields
             .iter()

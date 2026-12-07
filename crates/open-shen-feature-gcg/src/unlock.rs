@@ -1,4 +1,4 @@
-//! World challenge and boss unlocks, official `tryUnlockWorldChallenge` and its boss siblings.
+//! World challenge and boss unlocks.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open;
@@ -15,9 +15,9 @@ use crate::login::boss_data;
 use crate::model::{GameId, GcgChallenges, GcgProgress};
 use crate::progress::parent_finished;
 
-/// Official `OPEN_STATE_GCG_WORLD_CHALLENGE`; no world challenge unlocks before it.
+/// No world challenge unlocks before this open state.
 pub(crate) const WORLD_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3307);
-/// Official `OPEN_STATE_GCG_BOSS_CHALLENGE`; no boss unlocks before it.
+/// No boss unlocks before this open state.
 pub(crate) const BOSS_CHALLENGE_OPEN_STATE: OpenStateId = OpenStateId(3306);
 
 const UNLOCK_QUEST: &str = "GCG_LEVEL_UNLOCK_QUEST";
@@ -28,7 +28,9 @@ pub(crate) struct UnlockView<'a> {
     pub quest_done: &'a dyn Fn(MainQuestId) -> bool,
 }
 
-/// Official `checkLevelUnlockCondIsMeet`; the 7.2 rows leave a condition-free `unlockCond` out.
+/// Whether the unlock condition holds.
+///
+/// The 7.2 rows leave a condition-free `unlockCond` out.
 fn cond_met(cond: &str, param: u32, view: &UnlockView<'_>) -> bool {
     match cond {
         "" | "GCG_LEVEL_UNLOCK_NONE" => true,
@@ -41,7 +43,7 @@ fn cond_met(cond: &str, param: u32, view: &UnlockView<'_>) -> bool {
     }
 }
 
-/// Official `tryUnlockWorldChallenge`; returns the world level ids it unlocked.
+/// Unlocks the world challenges whose condition holds, giving the level ids it unlocked.
 pub(crate) fn unlock_world(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
@@ -61,7 +63,7 @@ pub(crate) fn unlock_world(
     unlocked
 }
 
-/// Official `tryUnlockBossChallenge`: bosses whose `unlockCond` holds, with their startable levels.
+/// Bosses whose `unlockCond` holds, with their startable levels.
 pub(crate) fn unlock_bosses(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
@@ -81,7 +83,7 @@ pub(crate) fn unlock_bosses(
     unlocked
 }
 
-/// Official `tryUnlockBossLevel`: unlocked bosses gain the levels that can start now.
+/// Unlocked bosses gain the levels that can start now.
 pub(crate) fn unlock_boss_levels(
     ch: &mut GcgChallenges,
     tables: &GcgTables,
@@ -97,7 +99,7 @@ pub(crate) fn unlock_boss_levels(
     changed
 }
 
-/// Official `unlockBossChallenge`; true when the boss is new or gained a level.
+/// Unlocks one boss, and says if it is new or gained a level.
 fn unlock_boss(
     ch: &mut GcgChallenges,
     row: &GcgBossLevelRow,
@@ -120,7 +122,7 @@ fn unlock_boss(
     changed
 }
 
-/// Official `isLevelCanStart`: a level without a reward row never starts.
+/// A level without a reward row never starts.
 pub(crate) fn can_start(
     ch: &GcgChallenges,
     tables: &GcgTables,
@@ -132,7 +134,7 @@ pub(crate) fn can_start(
     row.is_some_and(|row| is_unlocked(row, progress, ch))
 }
 
-/// Official `is*ChallengeUnlockLevel`: a `FINISH_LEVEL_CHALLENGE` of one of `levels` names `won`.
+/// A `FINISH_LEVEL_CHALLENGE` of one of `levels` names `won`.
 pub(crate) fn named_by_finish_cond(tables: &GcgTables, levels: &[u32], won: GameId) -> bool {
     let rows = levels
         .iter()
@@ -190,7 +192,7 @@ fn try_unlock_world(world: &mut World, player: Entity) -> Vec<u32> {
     update(world, player, unlock_world)
 }
 
-/// Official `notifyWorldChallengeUnlock`, sent only when something unlocked.
+/// Notifies the unlocked world challenges, only when something unlocked.
 fn notify_worlds(world: &mut World, uid: Uid, ids: Vec<u32>) {
     if ids.is_empty() {
         return;
@@ -215,6 +217,7 @@ fn notify_bosses(world: &mut World, player: Entity, uid: Uid, bosses: &[u32]) {
     let Some(ch) = world.get::<GcgChallenges>(player) else {
         return;
     };
+
     let notifies: Vec<GCGBossChallengeUpdateNotify> = bosses
         .iter()
         .filter_map(|id| {
@@ -233,13 +236,15 @@ fn notify_bosses(world: &mut World, player: Entity, uid: Uid, bosses: &[u32]) {
     }
 }
 
-/// Official `GCGLevelChallenge::onLogin`; the login burst right after carries the result.
+/// Tries the unlocks on login.
+///
+/// The login burst right after carries the result.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     try_unlock_world(world, player);
     try_unlock_bosses(world, player);
 }
 
-/// Official `GCGLevelChallenge::onGCGLevelUp`.
+/// Tries the unlocks after the card game level goes up.
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     let worlds = try_unlock_world(world, player);
     notify_worlds(world, uid, worlds);
@@ -247,7 +252,7 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     notify_bosses(world, player, uid, &bosses);
 }
 
-/// Official `GCGLevelChallenge::onOpenStateChange`, for any opened state.
+/// Tries the unlocks for any opened state.
 pub(crate) fn on_open_state(world: &mut World, player: Entity, uid: Uid, id: OpenStateId) {
     if id == WORLD_CHALLENGE_OPEN_STATE {
         let worlds = try_unlock_world(world, player);
@@ -258,14 +263,16 @@ pub(crate) fn on_open_state(world: &mut World, player: Entity, uid: Uid, id: Ope
     }
 }
 
-/// Official `GCGLevelChallenge::onFinishParentQuestEvent`, for the quests a row unlocks on.
+/// Handles a finished parent quest, for the quests a row unlocks on.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.gcg();
     let unlocks_on = |cond: &str, param: u32| cond == UNLOCK_QUEST && param == event.main_id.0;
@@ -275,6 +282,7 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
         let worlds = try_unlock_world(world, player);
         notify_worlds(world, event.uid, worlds);
     }
+
     let mut boss_rows = tables.boss_levels.iter();
     if boss_rows.any(|row| unlocks_on(&row.unlock_cond, row.unlock_param)) {
         let bosses = try_unlock_bosses(world, player);
@@ -282,15 +290,15 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     }
 }
 
-/// Official `onGCGLevelSettleEvent` on a win, for levels a `FINISH_LEVEL_CHALLENGE` names.
+/// A win unlocks the levels a `FINISH_LEVEL_CHALLENGE` names.
 pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.gcg();
-
     if named_by_finish_cond(tables, &world_level_ids(tables), level) {
         let worlds = try_unlock_world(world, player);
         notify_worlds(world, uid, worlds);
     }
+
     if named_by_finish_cond(tables, &boss_level_ids(tables), level) {
         let bosses = update(world, player, |ch, tables, view| {
             unlock_boss_levels(ch, tables, view.progress)
@@ -316,7 +324,9 @@ mod tests {
         GcgLevelCond { cond_type: cond_type.into(), param_list }
     }
 
-    /// Boss 1 at level 3; its hard level needs level 7 and two of the normal level's challenges.
+    /// Boss 1 at level 3.
+    ///
+    /// Its hard level needs level 7 and two of the normal level's challenges.
     fn tables() -> GcgTables {
         let world_level = |id, level_id, unlock_cond: &str, unlock_param| GcgWorldLevelRow {
             id,
@@ -325,6 +335,7 @@ mod tests {
             unlock_param,
             ..GcgWorldLevelRow::default()
         };
+
         let boss = GcgBossLevelRow {
             id: 1,
             normal_level_id: NORMAL,
@@ -333,11 +344,13 @@ mod tests {
             unlock_param: 3,
             ..GcgBossLevelRow::default()
         };
+
         let normal = GcgGameRewardRow {
             level_id: NORMAL,
             cond_list: vec![cond("GCG_LEVEL", vec![3, 0])],
             ..GcgGameRewardRow::default()
         };
+
         let hard = GcgGameRewardRow {
             level_id: HARD,
             cond_list: vec![
@@ -346,6 +359,7 @@ mod tests {
             ],
             ..GcgGameRewardRow::default()
         };
+
         let worlds = vec![
             world_level(3, 11001, "", 0),
             world_level(4, 11002, UNLOCK_QUEST, 70666),
@@ -424,6 +438,7 @@ mod tests {
             unlock_id_list: vec![1],
             ..GCGWorldChallengeUnlockNotify::default()
         };
+
         assert_eq!(
             harness.sent_of::<GCGWorldChallengeUnlockNotify>(),
             [unlocked]

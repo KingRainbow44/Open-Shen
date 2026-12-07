@@ -21,7 +21,7 @@ use crate::model::{GameId, GcgChallenges, GcgProgress, GcgTavern, WeekGuest, Wee
 use crate::scene;
 use crate::tavern::SCENE_BUILDER_OPEN_STATE;
 
-/// Official `OPEN_STATE_GCG_WEEK_CHALLENGE`.
+/// Open state of the week challenge.
 pub const WEEK_OPEN_STATE: OpenStateId = OpenStateId(3308);
 
 const DAYS_PER_WEEK: u32 = 7;
@@ -39,7 +39,7 @@ impl WeekClock {
         self.rules.timezone.week_day(self.now, self.reset_ms())
     }
 
-    /// The reset opening week day `day` of the current week; 8 is next Monday's.
+    /// The reset opening week day `day` of the current week, 8 being next Monday's.
     pub fn day_start(self, day: u32) -> UnixMillis {
         let monday = self.monday(self.now);
         self.rules
@@ -70,20 +70,23 @@ pub struct WeekInputs<'a> {
     pub is_quest: &'a dyn Fn(QuestId) -> bool,
 }
 
-/// Official `getUnlockNpcCount`, the week starting on Monday.
+/// Guests unlocked by `week_day`, the week starting on Monday.
 pub fn unlock_count(row: &GcgWeekRefreshRow, week_day: u32) -> usize {
     let days = refresh_days(row).min(week_day);
     usize::try_from(days.saturating_mul(row.daily_refresh_count)).unwrap_or(usize::MAX)
 }
 
-/// Official `getNpcUnlockTime`: the reset opening the guest's day, `None` once it opened.
+/// The reset opening the guest's day, `None` once it opened.
 pub fn unlock_time(row: &GcgWeekRefreshRow, index: usize, clock: WeekClock) -> Option<UnixMillis> {
     let index = u32::try_from(index).ok()?;
     let day = index.checked_div(row.daily_refresh_count)? + 1;
+
     (day > clock.week_day()).then(|| clock.day_start(day))
 }
 
-/// Official `getRefreshNpcVec`; `None` when no plan has weight.
+/// Rolls the week's guests.
+///
+/// `None` when no plan has weight.
 pub fn roll(row: &GcgWeekRefreshRow, inputs: &WeekInputs, rng: &mut WorldRng) -> Option<Vec<u32>> {
     let plan = character_plan(row, rng)?;
     let mut pools = Pools::new(inputs);
@@ -97,12 +100,15 @@ pub fn roll(row: &GcgWeekRefreshRow, inputs: &WeekInputs, rng: &mut WorldRng) ->
             } else {
                 GuestKind::Normal
             };
+
             let Some(id) = pools.pick(kind, rng) else {
                 break;
             };
+
             if kind == GuestKind::Character {
                 characters -= 1;
             }
+
             guests.push(id);
         }
     }
@@ -110,7 +116,7 @@ pub fn roll(row: &GcgWeekRefreshRow, inputs: &WeekInputs, rng: &mut WorldRng) ->
     Some(guests)
 }
 
-/// Official `appendNpc`: kept guests stay and count against the plan's characters.
+/// Kept guests stay and count against the plan's characters.
 pub fn append(
     guests: &mut Vec<WeekGuest>,
     row: &GcgWeekRefreshRow,
@@ -120,6 +126,7 @@ pub fn append(
     let Some(plan) = character_plan(row, rng) else {
         return;
     };
+
     let mut pools = Pools::new(inputs);
     for guest in guests.iter() {
         pools.remove(guest.id);
@@ -128,6 +135,7 @@ pub fn append(
     let mut wanted = 0;
     let mut placed = 0;
     let mut index = 0;
+
     for day in 0..refresh_days(row) {
         wanted += characters_on(plan, day, row);
         for _ in 0..row.daily_refresh_count {
@@ -142,20 +150,23 @@ pub fn append(
                 } else {
                     GuestKind::Normal
                 };
+
                 if let Some(id) = pools.pick(kind, rng) {
                     guests.push(WeekGuest::new(id));
                 }
             }
+
             index += 1;
         }
     }
 }
 
-/// Official `tryUnlockNpc` without its GM rewind; true when a guest unlocked.
+/// Unlocks due guests, and says if one unlocked.
 pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return false;
     };
+
     let due = unlock_count(row, inputs.clock.week_day());
 
     let mut unlocked = false;
@@ -175,16 +186,19 @@ pub fn try_unlock(guests: &mut [WeekGuest], inputs: &WeekInputs) -> bool {
     unlocked
 }
 
-/// Official `isNeedRefresh`, but a refresh at a later clock holds through its own week.
+/// A refresh at a later clock holds through its own week.
 pub fn needs_refresh(week: &WeekState, clock: WeekClock) -> bool {
     week.refreshed_at == UnixMillis(0) || !clock.this_week_or_later(week.refreshed_at)
 }
 
-/// Official `refreshNpcInfo`; false keeps last week's guests, as official does without a plan.
+/// Refreshes the week's guests.
+///
+/// False keeps last week's guests, which is what happens without a plan.
 pub fn refresh(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -> bool {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return false;
     };
+
     let Some(ids) = roll(row, inputs, rng) else {
         return false;
     };
@@ -208,11 +222,14 @@ pub enum PinError {
     TooMany { size: usize },
 }
 
-/// A refresh to `ids`, in that order, in place of a roll; open levels and quests go unchecked.
+/// A refresh to `ids`, in that order, in place of a roll.
+///
+/// Open levels and quests go unchecked.
 pub fn pin(week: &mut WeekState, ids: &[u32], inputs: &WeekInputs) -> Result<(), PinError> {
     let Some(row) = inputs.tables.week_refresh(inputs.gcg_level) else {
         return Err(PinError::NoWeek(inputs.gcg_level));
     };
+
     let size = week_size(row);
     if ids.len() > size {
         return Err(PinError::TooMany { size });
@@ -229,6 +246,7 @@ pub fn pin(week: &mut WeekState, ids: &[u32], inputs: &WeekInputs) -> Result<(),
     }
 
     start_week(week, ids.iter().copied(), inputs);
+
     Ok(())
 }
 
@@ -239,7 +257,9 @@ fn start_week(week: &mut WeekState, ids: impl IntoIterator<Item = u32>, inputs: 
     week.refresh_level = inputs.gcg_level;
 }
 
-/// Official `onLevelUp`; true when guests were appended or unlocked.
+/// Grows the week's guests after a level up.
+///
+/// True when guests were appended or unlocked.
 pub fn level_up(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -> bool {
     let tables = inputs.tables;
     let (Some(row), Some(last)) = (
@@ -248,6 +268,7 @@ pub fn level_up(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -
     ) else {
         return false;
     };
+
     if row.gcg_level == last.gcg_level {
         return false;
     }
@@ -256,13 +277,14 @@ pub fn level_up(week: &mut WeekState, inputs: &WeekInputs, rng: &mut WorldRng) -
     if week_size(row) > week.guests.len() {
         append(&mut week.guests, row, inputs, rng);
         try_unlock(&mut week.guests, inputs);
+
         return true;
     }
 
     try_unlock(&mut week.guests, inputs)
 }
 
-/// Official `notifyChallengeInfo`.
+/// The week's challenge info notify.
 pub fn info_notify(
     week: &WeekState,
     tables: &GcgTables,
@@ -291,7 +313,9 @@ pub fn info_notify(
     }
 }
 
-/// Official `startWeekLevel`'s gate; the duel's custom params `[npc_id, refresh, finish]` in secs.
+/// Checks the gate of a week level.
+///
+/// The duel's custom params are `[npc_id, refresh, finish]`, the times in secs.
 pub fn start_params(
     week: &WeekState,
     npc_id: u32,
@@ -303,15 +327,18 @@ pub fn start_params(
             return Err(StartError::NotOpen(state));
         }
     }
+
     let Some(guest) = week.guests.iter().find(|guest| guest.id == npc_id) else {
         return Err(StartError::UnknownWeekGuest(npc_id));
     };
+
     if guest.level_id != level_id || !guest.unlocked {
         return Err(StartError::WeekGuestNotReady(npc_id));
     }
 
     let refreshed = deck::secs(week.refreshed_at);
     let finished = deck::secs(guest.finished_at);
+
     Ok(vec![npc_id, refreshed, finished])
 }
 
@@ -331,6 +358,7 @@ pub fn settle_kind(week: &WeekState, level_id: GameId, custom_params: &[u32]) ->
     let [npc_id, refreshed, finished, ..] = *custom_params else {
         return WeekSettle::Refused;
     };
+
     if refreshed != deck::secs(week.refreshed_at) {
         return WeekSettle::Stale { finished: finished != 0 };
     }
@@ -338,6 +366,7 @@ pub fn settle_kind(week: &WeekState, level_id: GameId, custom_params: &[u32]) ->
     let ready = |guest: &WeekGuest| {
         guest.level_id == level_id && guest.unlocked && guest.finished_at == UnixMillis(0)
     };
+
     match week.guests.iter().position(|guest| guest.id == npc_id) {
         Some(index) if ready(&week.guests[index]) => WeekSettle::Current(index),
         _ => WeekSettle::Refused,
@@ -357,7 +386,7 @@ pub struct WeekSettled {
     pub finished: Option<WeekFinish>,
 }
 
-/// Official `GCGWeekChallenge::onSettle`, run instead of the level's settle.
+/// Settles a week level, run instead of the level's settle.
 pub fn settle(
     week: &mut WeekState,
     ch: &mut GcgChallenges,
@@ -380,7 +409,9 @@ pub fn settle(
             if challenge::all_finished(ch, level, tables) {
                 finished = Some(WeekFinish::PastWeek);
             }
+
             ch.finished.remove(&level);
+
             result
         }
         WeekSettle::Current(index) => {
@@ -389,6 +420,7 @@ pub fn settle(
                 week.guests[index].finished_at = now;
                 finished = Some(WeekFinish::ThisWeek);
             }
+
             result
         }
     };
@@ -405,7 +437,9 @@ pub fn finished_levels(week: &WeekState) -> Vec<GameId> {
     finished.map(|guest| guest.level_id).collect()
 }
 
-/// Official `notifyChallengeDelete` for a refresh; `None` when no guest finished.
+/// The delete notify for a refresh.
+///
+/// `None` when no guest finished.
 pub fn delete_notify(week: &WeekState) -> Option<GCGLevelChallengeDeleteNotify> {
     let levels: BTreeSet<u32> = finished_levels(week)
         .into_iter()
@@ -421,7 +455,7 @@ pub fn delete_notify(week: &WeekState) -> Option<GCGLevelChallengeDeleteNotify> 
     })
 }
 
-/// Official `getRefreshDays` with the week starting on Monday.
+/// Refresh days, the week starting on Monday.
 fn refresh_days(row: &GcgWeekRefreshRow) -> u32 {
     row.refresh_days.min(DAYS_PER_WEEK)
 }
@@ -431,7 +465,7 @@ fn week_size(row: &GcgWeekRefreshRow) -> usize {
     usize::try_from(size).unwrap_or(usize::MAX)
 }
 
-/// Official `getCharacterNpcRefreshVec`: one plan by weight, its character guests per day.
+/// One plan by weight, its character guests per day.
 fn character_plan<'a>(row: &'a GcgWeekRefreshRow, rng: &mut WorldRng) -> Option<&'a [u32]> {
     let plans: Vec<(&[u32], u32)> = row
         .npc_refresh_list
@@ -481,7 +515,6 @@ struct Pool {
     busy: BTreeSet<u32>,
 }
 
-/// Official `calcNpcWeightMap`.
 #[derive(Debug, Default)]
 struct Pools {
     characters: Pool,
@@ -495,7 +528,9 @@ impl Pools {
             if inputs.gcg_level < row.open_gcg_level || !is_opened(row, inputs) {
                 continue;
             }
+
             let pool = pools.of_kind(GuestKind::of(row));
+
             if is_busy(&row.cond_quest_list, inputs.quests) {
                 pool.busy.insert(row.id);
             } else {
@@ -520,7 +555,7 @@ impl Pools {
         }
     }
 
-    /// Official `randomSelectNpc`: free of the kind, free of the other, then busy in that order.
+    /// Picks free of the kind, free of the other, then busy, in that order.
     fn pick(&mut self, kind: GuestKind, rng: &mut WorldRng) -> Option<u32> {
         let (same, other) = match kind {
             GuestKind::Character => (&mut self.characters, &mut self.normals),
@@ -533,11 +568,12 @@ impl Pools {
             &mut other.busy,
         ];
         let ids = order.into_iter().find(|ids| !ids.is_empty())?;
+
         Some(take_any(ids, rng))
     }
 }
 
-/// Uniform, as official weighs every guest 1.
+/// Uniform: every guest weighs 1.
 pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng) -> T {
     let count = u32::try_from(ids.len()).unwrap_or(u32::MAX);
     let index = usize::try_from(rng.below(count)).unwrap_or_default();
@@ -550,7 +586,9 @@ pub(crate) fn take_any<T: Ord + Copy>(ids: &mut BTreeSet<T>, rng: &mut WorldRng)
     id
 }
 
-/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate; 4.0's 108, 205, 212 had none.
+/// A value no quest row holds (7.2's 101 to 103 and 201) is no gate.
+///
+/// 4.0's 108, 205, 212 had none.
 fn is_opened(row: &GcgWeekLevelRow, inputs: &WeekInputs) -> bool {
     let quest = row.open_quest_id;
     quest == QuestId(0)
@@ -558,7 +596,7 @@ fn is_opened(row: &GcgWeekLevelRow, inputs: &WeekInputs) -> bool {
         || (inputs.quests)(quest) == QuestState::Finished
 }
 
-/// Official `is*CondQuestAllValid`, inverted: a guest is busy while one of its quests runs.
+/// A guest is busy while one of its cond quests runs.
 pub(crate) fn is_busy(cond_quests: &[QuestId], quests: &dyn Fn(QuestId) -> QuestState) -> bool {
     cond_quests
         .iter()
@@ -574,12 +612,14 @@ pub(crate) fn on_login(world: &mut World, player: Entity, uid: Uid) {
     let refreshed = update(world, player, uid, |week, inputs, rng| {
         let refreshed = needs_refresh(week, inputs.clock) && refresh(week, inputs, rng);
         try_unlock(&mut week.guests, inputs);
+
         refreshed
     });
+
     send_info(world, player, uid, refreshed);
 }
 
-/// Official `onOpenStateChange`: the first week rolls when 3308 opens.
+/// The first week rolls when the week challenge opens.
 pub(crate) fn on_opened(world: &mut World, player: Entity, uid: Uid) {
     if update(world, player, uid, refresh) {
         send_info(world, player, uid, true);
@@ -587,7 +627,7 @@ pub(crate) fn on_opened(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// Official `onDailyRefresh`, one notify for the refresh and the unlocks together.
+/// One notify for the refresh and the unlocks together.
 pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
     if !is_open(world, player, WEEK_OPEN_STATE) {
         return;
@@ -596,15 +636,17 @@ pub(crate) fn on_daily_refresh(world: &mut World, player: Entity, uid: Uid) {
     let changed = update(world, player, uid, |week, inputs, rng| {
         let refreshed = needs_refresh(week, inputs.clock) && refresh(week, inputs, rng);
         let unlocked = try_unlock(&mut week.guests, inputs);
+
         refreshed || unlocked
     });
+
     if changed {
         send_info(world, player, uid, true);
         scene::broadcast(world, player, uid);
     }
 }
 
-/// Official `onLevelUp`, after the level rose.
+/// Runs after the level rose.
 pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     if is_open(world, player, WEEK_OPEN_STATE) && update(world, player, uid, level_up) {
         send_info(world, player, uid, true);
@@ -612,7 +654,9 @@ pub(crate) fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
     }
 }
 
-/// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh; the unlocked ids.
+/// The console's `gcg week`: `pin`, notified and broadcast as a daily refresh.
+///
+/// The unlocked ids come back.
 pub fn pin_guests(
     world: &mut World,
     player: Entity,
@@ -629,6 +673,7 @@ pub fn pin_guests(
 
     let week = current_week(world, player);
     let unlocked = week.guests.iter().filter(|guest| guest.unlocked);
+
     Ok(unlocked.map(|guest| guest.id).collect())
 }
 
@@ -660,6 +705,7 @@ fn update<R>(
             quests: &quests,
             is_quest: &is_quest,
         };
+
         let result = step(&mut week, &inputs, &mut rng);
         scene::seat_new_guests(&mut week, &scene, data.gcg(), &mut rng);
 
@@ -669,6 +715,7 @@ fn update<R>(
     if week.refreshed_at != before.refreshed_at {
         drop_finished_levels(world, player, uid, &before);
     }
+
     if week != before {
         let mut entity = world.entity_mut(player);
         entity.entry::<GcgTavern>().or_default().into_mut().week = week;
@@ -677,7 +724,7 @@ fn update<R>(
     result
 }
 
-/// Official `refreshNpcInfo` forgets the finished guests' level challenges before the roll.
+/// Forgets the finished guests' level challenges before the roll.
 fn drop_finished_levels(world: &mut World, player: Entity, uid: Uid, before: &WeekState) {
     let Some(notify) = delete_notify(before) else {
         return;
@@ -688,6 +735,7 @@ fn drop_finished_levels(world: &mut World, player: Entity, uid: Uid, before: &We
             ch.finished.remove(&level);
         }
     }
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -734,6 +782,7 @@ mod tests {
 
     use super::*;
     use crate::model::ChallengeId;
+    use crate::testing::NOW;
 
     /// Monday 2026-11-16, 04:00 UTC, the reset opening `NOW`'s week.
     const MONDAY_RESET: UnixMillis = UnixMillis(1_794_801_600_000);
@@ -748,10 +797,7 @@ mod tests {
     const NO_LEVEL_BELOW_5: u32 = 108;
 
     fn clock() -> WeekClock {
-        WeekClock {
-            now: crate::testing::NOW,
-            rules: DailyRules::default(),
-        }
+        WeekClock { now: NOW, rules: DailyRules::default() }
     }
 
     fn guest(id: u32, npc_type: GcgWeekNpcType) -> GcgWeekLevelRow {
@@ -903,11 +949,13 @@ mod tests {
             cond_quest_list: vec![COND_QUEST],
             ..guest(202, GcgWeekNpcType::Character)
         };
+
         let guests = vec![guest(201, GcgWeekNpcType::Character), busy];
         let tables = GcgTables {
             week_levels: Table::from_rows("week levels", guests).unwrap(),
             ..GcgTables::default()
         };
+
         let row = refresh_row(1, 1, 3, &[0]);
         let running = |quest: QuestId| {
             if quest == COND_QUEST {
@@ -937,6 +985,7 @@ mod tests {
                 QuestState::None
             }
         };
+
         let mut rng = WorldRng::from_seed(3);
 
         let low = roll(&one_day_of_all, &inputs(&tables, 1, &no_quests), &mut rng).unwrap();
@@ -955,6 +1004,7 @@ mod tests {
             is_quest: &|quest| quest != OPEN_QUEST,
             ..inputs(&tables, 5, &no_quests)
         };
+
         let mut rng = WorldRng::from_seed(3);
 
         let rolled = roll(&one_day_of_all, &unknown, &mut rng).unwrap();
@@ -968,10 +1018,12 @@ mod tests {
             npc_refresh_list: vec![GcgWeekNpcRefresh::default()],
             ..refresh_row(1, 4, 1, &[])
         };
+
         let tables = GcgTables {
             week_refreshes: Table::from_rows("week refreshes", vec![unweighted]).unwrap(),
             ..tables()
         };
+
         let mut week = WeekState { guests: locked(&[201]), ..WeekState::default() };
         let before = week.clone();
 
@@ -1020,6 +1072,7 @@ mod tests {
             let due = index < 3 && guest.id != NO_LEVEL_BELOW_5;
             assert_eq!(guest.unlocked, due, "{:?}", week.guests);
         }
+
         assert!(!needs_refresh(&week, clock()));
         week.refreshed_at = MONDAY_RESET;
         assert!(!needs_refresh(&week, clock()));
@@ -1034,6 +1087,7 @@ mod tests {
             refreshed_at: UnixMillis(next_monday.0 + DAY_MS),
             ..WeekState::default()
         };
+
         let at = |now| WeekClock { now, ..clock() };
 
         let due = [
@@ -1055,6 +1109,7 @@ mod tests {
             week_refreshes: Table::from_rows("week refreshes", vec![short, long]).unwrap(),
             ..tables()
         };
+
         let kept = WeekState {
             refreshed_at: MONDAY_RESET,
             refresh_level: 1,
@@ -1132,6 +1187,7 @@ mod tests {
                 .map(|guest| (guest.id, guest.unlocked, guest.level_id.0))
                 .collect()
         };
+
         let expected = [
             (105, true, 1051),
             (NO_LEVEL_BELOW_5, false, 0),
@@ -1254,6 +1310,7 @@ mod tests {
             is_win: false,
             ..week_won(201, 2011, MONDAY_RESET, 0)
         };
+
         let lost = settle(&mut week, &mut ch, &lost, &tables, now);
         let won = settle(
             &mut week,
@@ -1300,6 +1357,7 @@ mod tests {
             let settled = settle(&mut week, &mut ch, &refused, &tables, now);
             assert!(settled.result.newly_finished.is_empty() && settled.finished.is_none());
         }
+
         assert!(ch.finished.is_empty());
     }
 
@@ -1355,6 +1413,7 @@ mod tests {
         for guest in &mut week.guests {
             guest.finished_at = clock().now;
         }
+
         let notify = delete_notify(&week).expect("two guests finished");
 
         assert_eq!(notify.level_id_list, [1011, 2011]);

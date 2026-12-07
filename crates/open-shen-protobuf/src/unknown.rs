@@ -45,7 +45,9 @@ impl UnknownFields {
         self.0.as_ref().map_or(0, |captured| captured.origin)
     }
 
-    /// Marks every captured field as numbered by version `origin`; an empty set stays empty.
+    /// Marks every captured field as numbered by version `origin`.
+    ///
+    /// An empty set stays empty.
     pub fn set_origin(&mut self, origin: u16) {
         if let Some(captured) = &mut self.0 {
             captured.origin = origin;
@@ -67,7 +69,9 @@ impl UnknownFields {
         }
     }
 
-    /// `CARRIER_FIELD` holding the origin then the fields; nothing for base-numbered fields.
+    /// `CARRIER_FIELD` holding the origin then the fields.
+    ///
+    /// Nothing for base-numbered fields.
     pub fn encode_carried(&self, out: &mut Vec<u8>) {
         let origin = self.origin();
         if origin == 0 {
@@ -92,14 +96,15 @@ impl UnknownFields {
     }
 
     /// Reads a `CARRIER_FIELD` value into the set and takes its origin.
-    pub fn merge_carried(&mut self, r: &mut Reader<'_>) -> Result<(), DecodeError> {
-        let mut body = r.nested()?;
+    pub fn merge_carried(&mut self, reader: &mut Reader<'_>) -> Result<(), DecodeError> {
+        let mut body = reader.nested()?;
         let origin = body.read_varint()?;
         let origin = u16::try_from(origin).map_err(|_| DecodeError::InvalidOrigin { origin })?;
         while !body.is_empty() {
             let tag = body.read_tag()?;
             body.read_unknown(tag, self)?;
         }
+
         self.set_origin(origin);
 
         Ok(())
@@ -118,6 +123,7 @@ impl UnknownFields {
         for field in self.iter() {
             let wire_type = field.value.wire_type();
             put_varint(out, u64::from(tag(field.field, wire_type)));
+
             match &field.value {
                 UnknownValue::Varint(value) => put_varint(out, *value),
                 UnknownValue::Fixed64(value) => put_fixed64(out, *value),
@@ -138,6 +144,7 @@ impl UnknownFields {
                 UnknownValue::Fixed32(_) => 4,
             };
         }
+
         len
     }
 }
@@ -173,6 +180,7 @@ mod tests {
             let tag = reader.read_tag().unwrap();
             reader.read_unknown(tag, &mut unknown).unwrap();
         }
+
         unknown
     }
 

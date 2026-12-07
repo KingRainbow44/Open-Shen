@@ -12,10 +12,12 @@ pub(crate) fn resolve_payloads(schema: &mut Schema, diags: &mut Diagnostics) {
     for id in schema.ids() {
         let message = schema.message(id);
         let mut count = 0;
+
         for (index, field) in message.fields.iter().enumerate() {
             let Some(selector_name) = &field.payload_by else {
                 continue;
             };
+
             count += 1;
             let location = format!("{}.{}", message.dotted, field.proto_name);
             let mut error =
@@ -23,30 +25,37 @@ pub(crate) fn resolve_payloads(schema: &mut Schema, diags: &mut Diagnostics) {
             if count == 2 {
                 error("a message holds at most one payload_by field".to_owned());
             }
+
             if message.command_id.is_some() || message.standalone {
                 error("a command or standalone message cannot carry a payload".to_owned());
             }
+
             let implicit_bytes = field.ty == FieldType::Scalar(Scalar::Bytes)
                 && field.label == Label::Implicit
                 && field.oneof.is_none();
             if !implicit_bytes {
                 error("payload_by belongs on an implicit bytes field outside a oneof".to_owned());
             }
+
             let Some((selector, argument)) = selector(message, selector_name, &mut error) else {
                 continue;
             };
+
             let Some(variants) = variants(schema, argument, &location, diags) else {
                 continue;
             };
+
             let payload = PayloadIr {
                 selector,
                 argument,
                 rust_name: camel_ident(&field.proto_name),
                 variants,
             };
+
             resolved.push((id, index, payload));
         }
     }
+
     for (id, index, payload) in resolved {
         schema.messages[id.0].fields[index].payload = Some(payload);
     }
@@ -65,6 +74,7 @@ fn selector(
         error(format!("payload_by `{name}` is not a sibling field"));
         return None;
     };
+
     let field = &message.fields[index];
     match field.ty {
         FieldType::Enum(argument) if field.label == Label::Implicit && field.oneof.is_none() => {
@@ -79,7 +89,9 @@ fn selector(
     }
 }
 
-/// One variant per mapped number; None once a mapping is invalid.
+/// One variant per mapped number.
+///
+/// None once a mapping is invalid.
 fn variants(
     schema: &Schema,
     argument: EnumId,
@@ -94,6 +106,7 @@ fn variants(
         let Some(target) = &value.payload else {
             continue;
         };
+
         let Some(message) = payload_message(schema, target) else {
             let text = format!(
                 "{} names `{target}`, which is not a base or shared message",
@@ -103,6 +116,7 @@ fn variants(
             valid = false;
             continue;
         };
+
         if !numbers.insert(value.number) {
             let text = format!(
                 "{} names a payload for number {}, which another constant already maps",
@@ -112,12 +126,14 @@ fn variants(
             valid = false;
             continue;
         }
+
         let rust_name = camel_ident(value.rust_name.trim_start_matches("r#"));
         if !names.insert(rust_name.clone()) {
             let text = format!("payload variant `{rust_name}` is taken");
             diags.error(DiagnosticKind::NameCollision, location, text);
             valid = false;
         }
+
         variants.push(PayloadVariant {
             number: value.number,
             rust_name,
@@ -125,6 +141,7 @@ fn variants(
             boxed: false,
         });
     }
+
     valid.then_some(variants)
 }
 
@@ -134,13 +151,14 @@ fn payload_message(schema: &Schema, target: &str) -> Option<MessageId> {
         .by_name
         .get(&full)
         .or_else(|| schema.by_name.get(target))?;
+
     matches!(schema.message(id).role, Role::Base | Role::Shared).then_some(id)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::diag::DiagnosticKind;
-    use crate::ir::Schema;
+    use crate::ir::{MessageIr, Schema};
     use crate::test_support::base;
 
     const ENUM: &str = "enum CombatTypeArgument {\n  COMBAT_TYPE_ARGUMENT_NONE = 0;\n\
@@ -150,7 +168,7 @@ mod tests {
         CombatTypeArgument argument_type = 2; }\n";
     const HIT: &str = "message EvtBeingHitInfo { uint32 attacker_id = 1; }\n";
 
-    fn message<'s>(schema: &'s Schema, name: &str) -> &'s crate::ir::MessageIr {
+    fn message<'s>(schema: &'s Schema, name: &str) -> &'s MessageIr {
         schema.message(schema.by_name[&format!("open_shen.proto.{name}")])
     }
 

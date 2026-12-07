@@ -26,10 +26,13 @@ impl DuelRng {
         result
     }
 
-    /// Uniform in `0..bound`; `bound` must not be 0.
+    /// Uniform in `0..bound`.
+    ///
+    /// `bound` must not be 0.
     pub fn below(&mut self, bound: u32) -> u32 {
         let bound = u64::from(bound);
         let zone = u64::MAX - u64::MAX % bound;
+
         loop {
             let value = self.next_u64();
             if value < zone {

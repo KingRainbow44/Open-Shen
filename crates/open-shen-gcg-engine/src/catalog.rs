@@ -15,15 +15,15 @@ use crate::ids::{CardId, DeckId, RuleId, SkillId, TokenKey};
 use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
-/// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
+/// Bump when an engine change alters the outcome of some operation list, so 037 settles rooms.
 pub const RULES_REVISION: u32 = 29;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
 
-/// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
+/// Opening hand size when the rule row sets none.
 const DEFAULT_OPENING_HAND: u32 = 4;
-/// Official `GCGRule` `hand_zone_max_size`.
+/// Hand limit when the rule row sets none.
 const DEFAULT_HAND_LIMIT: u32 = 99;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
-    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it; `None` reads 0, as official.
+    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it; `None` reads 0.
     pub token_to_show: Option<TokenKey>,
 }
 
@@ -101,7 +101,9 @@ pub struct AttackDamage {
     pub reach: AttackReach,
 }
 
-/// How a skill runs; a skill with neither a script nor a generic name is `Unwritten`.
+/// How a skill runs.
+///
+/// A skill with neither a script nor a generic name is `Unwritten`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkillRun {
     Generic(GenericDamage),
@@ -193,7 +195,7 @@ pub struct DeckLimits {
     pub copy_limit: usize,
 }
 
-/// Official `GCGCardExcelConfig`'s AI columns, which only the NPC's card plans read.
+/// The card's AI columns, which only the NPC's card plans read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardAi {
     pub priority_fix: i32,
@@ -206,7 +208,7 @@ pub struct CardAi {
     pub target_exclude: Vec<u32>,
 }
 
-/// Official `GCGSkillExcelConfig`'s AI columns, which only the NPC's skill plans read.
+/// The skill's AI columns, which only the NPC's skill plans read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillAi {
     /// Held back while `blocking_count` of these are own cards in play; empty blocks nothing.
@@ -218,7 +220,7 @@ pub struct SkillAi {
     pub not_in_skill_limit: bool,
 }
 
-/// One `chooseTargetList` entry of a card, as official `getPlayCardTarget` reads it.
+/// One `chooseTargetList` entry of a card.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ChooseConfig {
     pub(crate) camp: GcgChooseCamp,
@@ -233,7 +235,7 @@ pub(crate) struct ChooseConfig {
 pub(crate) struct ChooseSort {
     pub(crate) kind: GcgChooseSortType,
     pub(crate) larger: bool,
-    /// `None` for `GCG_TAG_NONE`, which official skips.
+    /// `None` for `GCG_TAG_NONE`, which is skipped.
     pub(crate) tag: Option<CardTag>,
 }
 
@@ -253,7 +255,7 @@ pub struct CardCatalog {
     /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
     skill_ai: BTreeMap<SkillId, SkillAi>,
-    /// Cards official `is_need_preview` sets; left out of `fingerprint`, previews change nothing.
+    /// Cards flagged for preview; left out of `fingerprint`, previews change nothing.
     previewed: BTreeSet<CardId>,
     /// Each card's `chooseTargetList` resolved; a card without one has no entry.
     choose: BTreeMap<CardId, Vec<ChooseConfig>>,
@@ -270,66 +272,29 @@ impl CardCatalog {
             .iter()
             .map(|row| (SkillId(row.id), skill_def(row, &scripts)))
             .collect();
-        let mut check = |owner: CardId, list: &[u32]| {
-            let missing = list
-                .iter()
-                .filter(|id| !skills.contains_key(&SkillId(**id)));
-            errors.extend(missing.map(|id| CatalogError::MissingSkill(owner, SkillId(*id))));
-        };
-        for row in tables.characters.iter() {
-            check(CardId(row.id), &row.skill_list);
-        }
-        for row in tables.cards.iter() {
-            check(CardId(row.id), &row.skill_list);
-        }
 
-        let mut reactions = ReactionTable::default();
-        for row in tables.reactions.iter() {
-            let skill = SkillId(row.skill_id);
-            if !skills.contains_key(&skill) {
-                errors.push(CatalogError::MissingReactionSkill(row.id, skill));
-            }
-            let (Some(first), Some(second)) =
-                (element(row.element_type1), element(row.element_type2))
-            else {
-                continue;
-            };
-            reactions.insert(first, second, Reaction { id: row.id, skill });
-        }
-        let reaction_scripts: BTreeSet<&str> = tables
-            .reactions
-            .iter()
-            .filter_map(|row| skills.get(&SkillId(row.skill_id)))
-            .map(|def| def.script.as_str())
-            .collect();
+        check_listed_skills(tables, &skills, &mut errors);
+        let reactions = reaction_table(tables, &skills, &mut errors);
         let declared = declared_values(tables);
-        for (name, script) in &scripts {
-            if script.misplaces_damage_revise(reaction_scripts.contains(name.as_str())) {
-                errors.push(CatalogError::MisplacedDamageRevise(name.clone()));
-            }
-            let unknown = script
-                .created_cards()
-                .into_iter()
-                .filter(|card| tables.cards.get(card.0).is_none());
-            errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
-            let unknown = script.henshin_cards().into_iter().filter(|card| {
-                tables.cards.get(card.0).is_none() && tables.characters.get(card.0).is_none()
-            });
-            errors.extend(unknown.map(|card| CatalogError::UnknownHenshinCard(name.clone(), card)));
-            let values = declared.get(name);
-            let undeclared = script
-                .declared_keys()
-                .into_iter()
-                .filter(|key| values.and_then(|values| values.get(*key)).is_none());
-            errors.extend(
-                undeclared.map(|key| CatalogError::UnknownDeclaredValue(name.clone(), key)),
-            );
-        }
+        check_scripts(tables, &scripts, &skills, &declared, &mut errors);
         if !errors.is_empty() {
             return Err(errors);
         }
 
-        let catalog = Self {
+        Ok(Self::build(
+            tables, scripts, files, skills, reactions, declared,
+        ))
+    }
+
+    fn build(
+        tables: &GcgTables,
+        scripts: BTreeMap<String, SkillScript>,
+        files: BTreeMap<String, Box<[u8]>>,
+        skills: BTreeMap<SkillId, SkillDef>,
+        reactions: ReactionTable,
+        declared: BTreeMap<String, DeclaredValues>,
+    ) -> Self {
+        Self {
             characters: tables.characters.iter().map(character_def).collect(),
             cards: tables.cards.iter().map(card_def).collect(),
             skills,
@@ -362,9 +327,7 @@ impl CardCatalog {
                 .filter(|row| !row.choose_target_list.is_empty())
                 .map(|row| (CardId(row.id), choose_configs(row, &tables.chooses)))
                 .collect(),
-        };
-
-        Ok(catalog)
+        }
     }
 
     /// True when the card is known, every skill of it can run and every card it creates is too.
@@ -377,11 +340,13 @@ impl CardCatalog {
         if !seen.insert(card) {
             return true;
         }
+
         let (cost_known, skills) = match (self.characters.get(&card), self.cards.get(&card)) {
             (Some(character), _) => (true, &character.skills),
             (None, Some(card)) => (card.cost.is_some(), &card.skills),
             (None, None) => return false,
         };
+
         if !cost_known || !skills.iter().all(|skill| self.can_run(*skill)) {
             return false;
         }
@@ -395,6 +360,7 @@ impl CardCatalog {
                 .by_id(id)
                 .is_some_and(|reaction| self.can_run(reaction.skill))
         };
+
         let mut converted = scripts
             .iter()
             .flat_map(|script| script.converted_reactions());
@@ -407,6 +373,7 @@ impl CardCatalog {
             .flat_map(|script| [script.created_cards(), script.henshin_cards()])
             .flatten()
             .collect();
+
         created
             .into_iter()
             .all(|created| self.playable_within(created, seen))
@@ -435,6 +402,7 @@ impl CardCatalog {
                 skills.push(reaction.skill);
             }
         }
+
         skills.sort_unstable();
         skills.dedup();
 
@@ -473,7 +441,9 @@ impl CardCatalog {
         self.skills.get(&id)
     }
 
-    /// The skills card `id` runs as it is played or created; a Technique waits to be used.
+    /// The skills card `id` runs as it is played or created.
+    ///
+    /// A Technique waits to be used.
     pub(crate) fn entry_skills(&self, id: CardId) -> Vec<SkillId> {
         let technique = |skill: &SkillId| {
             self.skill(*skill)
@@ -505,12 +475,14 @@ impl CardCatalog {
         self.skill_ai.get(&id)
     }
 
-    /// Official `isConfigNeedPreview`: the hand card's play is previewed as its turn opens.
+    /// The hand card's play is previewed as its turn opens.
     pub fn needs_preview(&self, id: CardId) -> bool {
         self.previewed.contains(&id)
     }
 
-    /// The card's target choices in `chooseTargetList` order; empty for a card that picks none.
+    /// The card's target choices in `chooseTargetList` order.
+    ///
+    /// Empty for a card that picks none.
     pub(crate) fn choose_configs(&self, id: CardId) -> &[ChooseConfig] {
         self.choose.get(&id).map_or(&[], Vec::as_slice)
     }
@@ -523,7 +495,9 @@ impl CardCatalog {
         self.limits
     }
 
-    /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
+    /// Stable across processes and builds while the rules are unchanged.
+    ///
+    /// Never `DefaultHasher`.
     pub fn fingerprint(&self) -> u64 {
         self.fingerprint_at(RULES_REVISION)
     }
@@ -531,58 +505,80 @@ impl CardCatalog {
     fn fingerprint_at(&self, revision: u32) -> u64 {
         let mut out = Vec::new();
         put(&mut out, revision);
-        put_len(&mut out, self.characters.len());
+        self.write_characters(&mut out);
+        self.write_cards(&mut out);
+        self.write_skills(&mut out);
+        self.write_reactions(&mut out);
+        self.write_rules(&mut out);
+        self.write_decks(&mut out);
+        self.write_scripts(&mut out);
+        self.write_declared(&mut out);
+
+        xxhash_rust::xxh3::xxh3_64(&out)
+    }
+
+    fn write_characters(&self, out: &mut Vec<u8>) {
+        put_len(out, self.characters.len());
         for def in self.characters.values() {
-            put_all(&mut out, &[def.id.0, def.hp, def.max_energy]);
-            put(&mut out, def.element.map_or(0, Element::die_side));
-            put_ids(&mut out, def.skills.iter().map(|id| id.0));
-            put_len(&mut out, def.tags.len());
+            put_all(out, &[def.id.0, def.hp, def.max_energy]);
+            put(out, def.element.map_or(0, Element::die_side));
+            put_ids(out, def.skills.iter().map(|id| id.0));
+            put_len(out, def.tags.len());
             for tag in &def.tags {
-                put_bytes(&mut out, tag.0.as_bytes());
+                put_bytes(out, tag.0.as_bytes());
             }
-            put_tokens(&mut out, &def.starting_tokens);
-            put(&mut out, u32::from(def.remove_after_die));
+
+            put_tokens(out, &def.starting_tokens);
+            put(out, u32::from(def.remove_after_die));
         }
-        put_len(&mut out, self.cards.len());
+    }
+
+    fn write_cards(&self, out: &mut Vec<u8>) {
+        put_len(out, self.cards.len());
         for def in self.cards.values() {
-            put_all(&mut out, &[def.id.0, def.kind as u32]);
-            put_cost(&mut out, def.cost.as_ref());
-            put_ids(&mut out, def.skills.iter().map(|id| id.0));
-            put_len(&mut out, def.tags.len());
+            put_all(out, &[def.id.0, def.kind as u32]);
+            put_cost(out, def.cost.as_ref());
+            put_ids(out, def.skills.iter().map(|id| id.0));
+            put_len(out, def.tags.len());
             for tag in &def.tags {
-                put_bytes(&mut out, tag.0.as_bytes());
+                put_bytes(out, tag.0.as_bytes());
             }
-            put(&mut out, u32::from(def.targets_defeated));
-            put_tokens(&mut out, &def.abc_tokens);
+
+            put(out, u32::from(def.targets_defeated));
+            put_tokens(out, &def.abc_tokens);
         }
-        put_len(&mut out, self.skills.len());
+    }
+
+    fn write_skills(&self, out: &mut Vec<u8>) {
+        put_len(out, self.skills.len());
         for def in self.skills.values() {
-            put(&mut out, def.id.0);
-            put_cost(&mut out, def.cost.as_ref());
-            put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
-            put(&mut out, def.energy_recharge);
-            put(&mut out, u32::from(def.not_active));
-            put_bytes(&mut out, def.script.as_bytes());
+            put(out, def.id.0);
+            put_cost(out, def.cost.as_ref());
+            put(out, def.tag.map_or(0, |tag| tag as u32 + 1));
+            put(out, def.energy_recharge);
+            put(out, u32::from(def.not_active));
+            put_bytes(out, def.script.as_bytes());
         }
-        put_len(&mut out, self.reactions.pairs.len());
+    }
+
+    fn write_reactions(&self, out: &mut Vec<u8>) {
+        put_len(out, self.reactions.pairs.len());
         for ((first, second), reactions) in &self.reactions.pairs {
-            put_all(&mut out, &[first.die_side(), second.die_side()]);
-            put_len(&mut out, reactions.len());
+            put_all(out, &[first.die_side(), second.die_side()]);
+            put_len(out, reactions.len());
+
             for reaction in reactions {
-                put_all(&mut out, &[reaction.id, reaction.skill.0]);
+                put_all(out, &[reaction.id, reaction.skill.0]);
             }
         }
-        put_len(&mut out, self.rules.len());
+    }
+
+    fn write_rules(&self, out: &mut Vec<u8>) {
+        put_len(out, self.rules.len());
         for rule in self.rules.values() {
-            put_all(
-                &mut out,
-                &[rule.id.0, rule.draw_per_round, rule.round_limit],
-            );
-            put_all(
-                &mut out,
-                &[rule.first_hand, rule.second_hand, rule.hand_limit],
-            );
-            put_ids(&mut out, rule.reactions.iter().copied());
+            put_all(out, &[rule.id.0, rule.draw_per_round, rule.round_limit]);
+            put_all(out, &[rule.first_hand, rule.second_hand, rule.hand_limit]);
+            put_ids(out, rule.reactions.iter().copied());
             let timers = rule.timers.unwrap_or_default();
             for ms in [
                 timers.turn_ms,
@@ -593,31 +589,40 @@ impl CardCatalog {
                 out.extend_from_slice(&ms.to_le_bytes());
             }
         }
-        put_len(&mut out, self.decks.len());
+    }
+
+    fn write_decks(&self, out: &mut Vec<u8>) {
+        put_len(out, self.decks.len());
         for (id, deck) in &self.decks {
-            put(&mut out, id.0);
-            put_ids(&mut out, deck.characters.iter().map(|id| id.0));
-            put_ids(&mut out, deck.cards.iter().map(|id| id.0));
-        }
-        let limits = self.limits;
-        put_len(&mut out, limits.deck_size);
-        put_len(&mut out, limits.character_count);
-        put_len(&mut out, limits.copy_limit);
-        put_len(&mut out, self.script_bytes.len());
-        for (name, script) in &self.script_bytes {
-            put_bytes(&mut out, name.as_bytes());
-            put_bytes(&mut out, script);
-        }
-        put_len(&mut out, self.declared.len());
-        for (name, values) in &self.declared {
-            put_bytes(&mut out, name.as_bytes());
-            put_len(&mut out, values.0.len());
-            for (key, value) in &values.0 {
-                put_all(&mut out, &[key.cast_unsigned(), value.cast_unsigned()]);
-            }
+            put(out, id.0);
+            put_ids(out, deck.characters.iter().map(|id| id.0));
+            put_ids(out, deck.cards.iter().map(|id| id.0));
         }
 
-        xxhash_rust::xxh3::xxh3_64(&out)
+        let limits = self.limits;
+        put_len(out, limits.deck_size);
+        put_len(out, limits.character_count);
+        put_len(out, limits.copy_limit);
+    }
+
+    fn write_scripts(&self, out: &mut Vec<u8>) {
+        put_len(out, self.script_bytes.len());
+        for (name, script) in &self.script_bytes {
+            put_bytes(out, name.as_bytes());
+            put_bytes(out, script);
+        }
+    }
+
+    fn write_declared(&self, out: &mut Vec<u8>) {
+        put_len(out, self.declared.len());
+        for (name, values) in &self.declared {
+            put_bytes(out, name.as_bytes());
+            put_len(out, values.0.len());
+
+            for (key, value) in &values.0 {
+                put_all(out, &[key.cast_unsigned(), value.cast_unsigned()]);
+            }
+        }
     }
 }
 
@@ -653,13 +658,17 @@ fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
-/// Element costs take their die side; the other kinds sit past every side.
+/// Element costs take their die side.
+///
+/// The other kinds sit past every side.
 fn put_cost(out: &mut Vec<u8>, cost: Option<&Cost>) {
     let Some(cost) = cost else {
         put_len(out, usize::MAX);
         return;
     };
+
     put_len(out, cost.0.len());
+
     for item in &cost.0 {
         let kind = match item.kind {
             CostKind::Element(element) => element.die_side(),
@@ -747,6 +756,90 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
     (def.id, def)
 }
 
+/// Every character and card must list skills that exist.
+fn check_listed_skills(
+    tables: &GcgTables,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    errors: &mut Vec<CatalogError>,
+) {
+    let mut check = |owner: CardId, list: &[u32]| {
+        let missing = list
+            .iter()
+            .filter(|id| !skills.contains_key(&SkillId(**id)));
+        errors.extend(missing.map(|id| CatalogError::MissingSkill(owner, SkillId(*id))));
+    };
+
+    for row in tables.characters.iter() {
+        check(CardId(row.id), &row.skill_list);
+    }
+
+    for row in tables.cards.iter() {
+        check(CardId(row.id), &row.skill_list);
+    }
+}
+
+fn reaction_table(
+    tables: &GcgTables,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    errors: &mut Vec<CatalogError>,
+) -> ReactionTable {
+    let mut reactions = ReactionTable::default();
+    for row in tables.reactions.iter() {
+        let skill = SkillId(row.skill_id);
+        if !skills.contains_key(&skill) {
+            errors.push(CatalogError::MissingReactionSkill(row.id, skill));
+        }
+
+        let (Some(first), Some(second)) = (element(row.element_type1), element(row.element_type2))
+        else {
+            continue;
+        };
+
+        reactions.insert(first, second, Reaction { id: row.id, skill });
+    }
+
+    reactions
+}
+
+/// Checks each script against the tables: placement, created and henshin cards, declared values.
+fn check_scripts(
+    tables: &GcgTables,
+    scripts: &BTreeMap<String, SkillScript>,
+    skills: &BTreeMap<SkillId, SkillDef>,
+    declared: &BTreeMap<String, DeclaredValues>,
+    errors: &mut Vec<CatalogError>,
+) {
+    let reaction_scripts: BTreeSet<&str> = tables
+        .reactions
+        .iter()
+        .filter_map(|row| skills.get(&SkillId(row.skill_id)))
+        .map(|def| def.script.as_str())
+        .collect();
+    for (name, script) in scripts {
+        if script.misplaces_damage_revise(reaction_scripts.contains(name.as_str())) {
+            errors.push(CatalogError::MisplacedDamageRevise(name.clone()));
+        }
+
+        let unknown = script
+            .created_cards()
+            .into_iter()
+            .filter(|card| tables.cards.get(card.0).is_none());
+        errors.extend(unknown.map(|card| CatalogError::UnknownCreatedCard(name.clone(), card)));
+
+        let unknown = script.henshin_cards().into_iter().filter(|card| {
+            tables.cards.get(card.0).is_none() && tables.characters.get(card.0).is_none()
+        });
+        errors.extend(unknown.map(|card| CatalogError::UnknownHenshinCard(name.clone(), card)));
+
+        let values = declared.get(name);
+        let undeclared = script
+            .declared_keys()
+            .into_iter()
+            .filter(|key| values.and_then(|values| values.get(*key)).is_none());
+        errors.extend(undeclared.map(|key| CatalogError::UnknownDeclaredValue(name.clone(), key)));
+    }
+}
+
 fn parse_scripts(
     files: &BTreeMap<String, Box<[u8]>>,
     errors: &mut Vec<CatalogError>,
@@ -764,7 +857,9 @@ fn parse_scripts(
     scripts
 }
 
-/// The numeric declared values of each file; the other kinds are no `Value`.
+/// The numeric declared values of each file.
+///
+/// The other kinds are no `Value`.
 fn declared_values(tables: &GcgTables) -> BTreeMap<String, DeclaredValues> {
     let numbers = |values: &BTreeMap<i32, GcgDeclaredValue>| {
         let numbers = values
@@ -855,7 +950,7 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         .collect()
 }
 
-/// The row holds seconds, as official `setTime` takes them.
+/// The row holds seconds.
 fn row_timers(row: &GcgRuleRow) -> Option<PhaseTimers> {
     let ms = |secs: u32| u64::from(secs) * 1000;
     let timers = PhaseTimers {
@@ -864,10 +959,11 @@ fn row_timers(row: &GcgRuleRow) -> Option<PhaseTimers> {
         roll_bonus_ms: ms(row.roll_bonus_time),
         round_bonus_ms: ms(row.round_time),
     };
+
     (timers != PhaseTimers::default()).then_some(timers)
 }
 
-/// A rule row without the key keeps official `GCGRule`'s own default.
+/// A rule row without the key keeps the rule's own default.
 fn or_default(value: u32, default: u32) -> u32 {
     if value == 0 { default } else { value }
 }
@@ -1011,6 +1107,7 @@ mod tests {
             attack_damage("Effect_ABC_Damage_Elc").map(|damage| damage.element),
             Some(DamageElement::Of(Element::Electro))
         );
+
         for name in [
             "Effect_ABC_Damage_Lava",
             "Effect_Damage_Ice_3",
@@ -1057,6 +1154,7 @@ mod tests {
             generic_damage("Effect_Damage_Grass_1").map(|damage| damage.element),
             Some(DamageElement::Of(Element::Dendro))
         );
+
         for name in [
             "Effect_Damage_Fire_0",
             "Effect_Damage_Lava_2",
@@ -1244,6 +1342,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
+
         let config = open_shen_resources::ResourcesConfig { path: path.into() };
         let pack = open_shen_resources::PackDir::open(&config).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
@@ -1278,6 +1377,7 @@ mod tests {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
             return;
         };
+
         let config = open_shen_resources::ResourcesConfig { path: path.into() };
         let pack = open_shen_resources::PackDir::open(&config).unwrap();
         let tables = GcgTables::load(&pack).unwrap();
@@ -1297,6 +1397,7 @@ mod tests {
             })
             .map(|row| row.id)
             .collect();
+
         assert!(unread.is_empty(), "{unread:?}");
 
         let summon = catalog.card(CardId(112011)).unwrap();
@@ -1419,6 +1520,7 @@ mod tests {
                     "card": {card}, "place": {{"type": "CombatStatus", "side": "Own"}}}}]}}"#
             )
         };
+
         let creating = |card: u32| {
             CardCatalog::for_tests()
                 .skill(9_000_011, "Status_Unwritten", SkillTag::Passive, &[], 0)
@@ -1465,6 +1567,7 @@ mod tests {
                 .build()
                 .fingerprint()
         };
+
         let declared = |value| {
             CardCatalog::for_tests()
                 .declared("Effect_Damage_Physic_2", &[(-1, value)])

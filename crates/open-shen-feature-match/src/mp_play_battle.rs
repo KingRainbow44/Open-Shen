@@ -1,4 +1,4 @@
-//! Official `BaseMpPlay`'s battle: jump, prepare, battle, settle and the reward it leaves.
+//! The mp play battle: jump, prepare, battle, settle and the reward it leaves.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{DropId, ItemLimitType, Retcode, Uid};
@@ -6,10 +6,10 @@ use open_shen_types::{DropId, ItemLimitType, Retcode, Uid};
 use crate::mp_play::{self, MpPlayInvite};
 use crate::play::{PlayRecord, PlayRecords};
 
-/// Official `tryRevertMiddleState`: a battle whose gadget never started is dropped this late.
+/// A battle whose gadget never started is dropped this late.
 const UNSTARTED_BATTLE_GRACE_S: u32 = 30;
 
-/// Official `BaseMpPlay::State`.
+/// The phase of a multiplayer play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MpPlayState {
     #[default]
@@ -19,7 +19,7 @@ pub enum MpPlayState {
     Battle,
 }
 
-/// Official `BaseMpPlay`'s runtime half; never saved, as official `MpPlayBin` has no state.
+/// The battle's runtime half, never saved.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MpPlayBattle {
     pub state: MpPlayState,
@@ -40,7 +40,7 @@ pub struct Cleared {
     pub reward_gadget: Option<Entity>,
 }
 
-/// Official `onPlayerCountTimer`'s branches.
+/// What a player count tick does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CountStep {
     Wait,
@@ -58,27 +58,33 @@ pub enum PrepareStep {
 }
 
 impl PlayRecord {
-    /// Official `BaseMpPlay::clear`; owed rewards and their world levels go with it.
+    /// Clears the battle.
+    ///
+    /// Owed rewards and their world levels go with it.
     pub fn clear(&mut self) -> Cleared {
         let battle = std::mem::take(&mut self.battle);
         self.reward_remaining.clear();
         self.reward_world_levels.clear();
 
         let timers = [battle.count_timer, battle.start_timer];
+
         Cleared {
             timers: timers.into_iter().flatten().collect(),
             reward_gadget: battle.reward_gadget,
         }
     }
 
-    /// Official `BaseMpPlay::jumpMpPlay`: whatever ran before is cleared.
+    /// Jumps into the battle.
+    ///
+    /// Whatever ran before is cleared.
     pub fn jump(&mut self) -> Cleared {
         let cleared = self.clear();
         self.battle.state = MpPlayState::Jump;
+
         cleared
     }
 
-    /// Official `onPlayerCountTimer` once the players inside the battle area are counted.
+    /// Decides the next step once the players inside the battle area are counted.
     pub fn count_step(&self, inside: u32, min_players: u32, in_mp_mode: bool) -> CountStep {
         match self.battle.state {
             MpPlayState::Jump if inside >= min_players => CountStep::Prepare,
@@ -88,7 +94,9 @@ impl PlayRecord {
         }
     }
 
-    /// Official `prepareMpPlay`; the prepare end stays set through the battle.
+    /// Enters prepare.
+    ///
+    /// The prepare end stays set through the battle.
     pub fn prepare(&mut self, now_s: u32, prepare_secs: u32) -> PrepareStep {
         self.battle.state = MpPlayState::Prepare;
         self.battle.prepare_end_time = now_s.saturating_add(prepare_secs);
@@ -97,15 +105,18 @@ impl PlayRecord {
         }
 
         self.battle();
+
         PrepareStep::Battle
     }
 
-    /// Official `battleMpPlay`.
+    /// Moves the play to the battle phase.
     pub fn battle(&mut self) {
         self.battle.state = MpPlayState::Battle;
     }
 
-    /// Official `onBattleStop`: a win owes every listed player a reward at its world level.
+    /// Settles the battle.
+    ///
+    /// A win owes every listed player a reward at its world level.
     pub fn settle(&mut self, won: bool, world_levels: &[(Uid, u32)]) -> Cleared {
         let cleared = self.clear();
         if won {
@@ -118,11 +129,12 @@ impl PlayRecord {
         cleared
     }
 
-    /// Official `tryRevertMiddleState`, the count timer handed back to cancel.
+    /// Drops a battle whose gadget never started, giving the count timer to cancel.
     pub fn revert_middle_state(&mut self, now_s: u32) -> Option<TimerId> {
         if self.battle.state == MpPlayState::Jump {
             self.battle.state = MpPlayState::None;
         }
+
         let battle = &self.battle;
         let deadline = battle
             .prepare_end_time
@@ -141,10 +153,13 @@ impl PlayRecord {
             reward_gadget: self.battle.reward_gadget,
             ..MpPlayBattle::default()
         };
+
         count_timer
     }
 
-    /// Official `checkTakeReward`; `drop` is the reward of the uid's world level.
+    /// Checks the uid may take its reward.
+    ///
+    /// `drop` is the reward of the uid's world level.
     pub fn check_take_reward(
         &self,
         uid: Uid,
@@ -154,12 +169,15 @@ impl PlayRecord {
         if !self.reward_world_levels.contains_key(&uid) {
             return Err(Retcode::MP_PLAY_REWARD_NO_QUALIFICATION);
         }
+
         if !self.reward_remaining.contains(&uid) {
             return Err(Retcode::MP_PLAY_REWARD_HAS_TAKEN);
         }
+
         if drop.is_none_or(|drop| drop.0 == 0) {
             return Err(Retcode::MP_PLAY_NO_REWARD);
         }
+
         if resin_short {
             return Err(Retcode::RESIN_NOT_ENOUGH);
         }
@@ -167,29 +185,37 @@ impl PlayRecord {
         Ok(())
     }
 
-    /// Official `takeReward`'s bookkeeping; false when nothing was owed.
+    /// Marks the reward taken.
+    ///
+    /// False when nothing was owed.
     pub fn take_reward(&mut self, uid: Uid) -> bool {
         let Some(index) = self.reward_remaining.iter().position(|&owed| owed == uid) else {
             return false;
         };
         self.reward_remaining.remove(index);
+
         true
     }
 }
 
-/// Official `onMatchCancel`; only in the player's own world.
+/// Cancels the match's battle.
+///
+/// Only in the player's own world.
 pub fn revert_middle_state(world: &mut World, player: Entity, play_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     if world.resource::<WorldOwner>().uid != uid {
         return;
     }
+
     let now_s = world.resource::<WallClock>().now().as_secs();
     let now_s = u32::try_from(now_s).unwrap_or(u32::MAX);
     let Some(mut records) = world.get_mut::<PlayRecords>(player) else {
         return;
     };
+
     let Some(record) = records
         .mp_plays
         .get_mut(&play_id)
@@ -203,7 +229,9 @@ pub fn revert_middle_state(world: &mut World, player: Entity, play_id: u32) {
     }
 }
 
-/// Official `clearByGm`: the records and the invite go, each play's timers and gadget handed back.
+/// Clears the records and the invite.
+///
+/// Each play's timers and gadget are handed back.
 pub fn clear_by_gm(world: &mut World, player: Entity) -> Vec<Cleared> {
     let cleared = match world.get_mut::<PlayRecords>(player) {
         Some(mut records) => {
@@ -217,10 +245,11 @@ pub fn clear_by_gm(world: &mut World, player: Entity) -> Vec<Cleared> {
     };
 
     world.entity_mut(player).remove::<MpPlayInvite>();
+
     cleared
 }
 
-/// Official `forceMatchByGm`: an open play, then the invite flow without its checks.
+/// Forces a match: an open play, then the invite flow without its checks.
 pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Retcode {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return Retcode::FAIL;
@@ -229,7 +258,7 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
     mp_play::start_invite(world, player, uid, play_id, false)
 }
 
-/// Official `MpPlayExcelConfigMgr::getDropLimitType`, by the record's play type code.
+/// The drop limit type, by the record's play type code.
 pub fn drop_limit_type(play_type: u32) -> ItemLimitType {
     match play_type {
         1 => ItemLimitType::MP_PLAY_CRUCIBLE_DROP,
@@ -267,12 +296,14 @@ mod tests {
     fn owed(record: &PlayRecord) -> (Vec<Uid>, Vec<(Uid, u32)>) {
         let levels = record.reward_world_levels.iter();
         let levels = levels.map(|(&uid, &level)| (uid, level)).collect();
+
         (record.reward_remaining.clone(), levels)
     }
 
     fn won_record() -> PlayRecord {
         let mut record = PlayRecord::default();
         record.settle(true, &[(HOST, 8), (GUEST, 0)]);
+
         record
     }
 
@@ -466,6 +497,7 @@ mod tests {
     fn jumped_play() -> PlayRecord {
         let mut record = PlayRecord { play_type: 1, ..PlayRecord::default() };
         record.jump();
+
         record
     }
 
@@ -490,6 +522,7 @@ mod tests {
             harness.set_mp_play(harness.host, MP_PLAY, jumped_play());
             harness.set_state(hosting_for(MatchTarget::MpPlay(MP_PLAY)));
             stop(&mut harness.world, harness.host, reason);
+
             harness.mp_play(harness.host, MP_PLAY).battle.state
         };
 
@@ -511,6 +544,7 @@ mod tests {
             deadline: NOW,
             is_skip_match: false,
         };
+
         harness.world.entity_mut(harness.host).insert(invite);
 
         clear_by_gm(&mut harness.world, harness.host);

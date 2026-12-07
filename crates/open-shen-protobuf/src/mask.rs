@@ -26,6 +26,7 @@ impl Mask {
             };
             index += 1;
         }
+
         value
     }
 
@@ -41,6 +42,7 @@ impl Mask {
                 MaskStep::Xor(operand) => value ^ operand,
             };
         }
+
         value
     }
 }
@@ -68,6 +70,7 @@ mod tests {
                 assert_eq!(mask.decode(mask.encode(real)), real, "{order:?} on {real}");
             }
         }
+
         let identity = Mask::new(&[]);
         assert_eq!(identity.encode(42), 42);
     }
@@ -76,6 +79,7 @@ mod tests {
     fn mask_with_a_negative_operand_round_trips() {
         const MASK: Mask = Mask::new(&[MaskStep::Add(-123i64 as u64), MaskStep::Xor(9)]);
         assert_eq!(MASK.encode(123), 9);
+
         for real in SAMPLES {
             assert_eq!(MASK.decode(MASK.encode(real)), real);
         }

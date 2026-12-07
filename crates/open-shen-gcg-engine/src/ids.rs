@@ -2,7 +2,9 @@ use std::num::NonZeroU32;
 
 use serde::Deserialize;
 
-/// One side of a duel; `A` is the seat at index 0.
+/// One side of a duel.
+///
+/// `A` is the seat at index 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Controller {
     A,
@@ -84,7 +86,7 @@ impl TokenKey {
     pub const MAX_HP: Self = Self(2);
     pub const ENERGY: Self = Self(4);
     pub const MAX_ENERGY: Self = Self(5);
-    /// Rounds left; official `onRoundChange` takes one from every card on the table.
+    /// Rounds left; the round change takes one from every card on the table.
     pub const ROUND_COUNT: Self = Self(6);
     pub const SHIELD: Self = Self(7);
     pub const LIFE: Self = Self(8);
@@ -116,7 +118,7 @@ impl TokenKey {
     pub const ABC_ATK_ADD: Self = Self(1005);
     pub const ABC_ATK_DOWN: Self = Self(1006);
 
-    /// The Automatic Artistry token a row's `GCG_TOKEN_*` name stands for; `None` for the rest.
+    /// The Automatic Artistry token a row's `GCG_TOKEN_*` name stands for, if any.
     pub fn abc_named(name: &str) -> Option<Self> {
         let key = match name.strip_prefix("GCG_TOKEN_ABC_")? {
             "ELEMENT_MASTERY_ADD" => Self::ABC_ELEMENT_MASTERY_ADD,
@@ -144,7 +146,7 @@ impl TokenKey {
         Some(key)
     }
 
-    /// The token a summon row's `tokenToShow` names; `None` for the rest.
+    /// The token a summon row's `tokenToShow` names, if any.
     pub fn shown_named(name: &str) -> Option<Self> {
         let key = match name {
             "GCG_TOKEN_SHIELD" => Self::SHIELD,
@@ -157,7 +159,9 @@ impl TokenKey {
     }
 }
 
-/// Milliseconds since the duel was created; the host converts its clock.
+/// Milliseconds since the duel was created.
+///
+/// The host converts its clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DuelTime(pub u64);
 
@@ -222,6 +226,7 @@ mod tests {
         for (name, value) in client {
             assert_eq!(TokenKey::abc_named(name), Some(TokenKey(value)), "{name}");
         }
+
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_LIFE"), None);
         assert_eq!(TokenKey::abc_named("GCG_TOKEN_ABC_CHARGE_UP"), None);
     }

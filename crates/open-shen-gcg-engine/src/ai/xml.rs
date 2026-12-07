@@ -1,4 +1,4 @@
-//! Official `card_ai` XML trees, read as `BehaviorTreeConfig::parseNode` reads them.
+//! `card_ai` XML trees, parsed into the node set.
 
 use std::collections::BTreeMap;
 
@@ -42,7 +42,7 @@ struct Element {
 }
 
 impl Element {
-    /// A missing attribute reads as empty, as official `parseNode` fills `param1` to `param6`.
+    /// A missing attribute reads as empty.
     fn attribute(&self, key: &str) -> &str {
         self.attributes.get(key).map_or("", String::as_str)
     }
@@ -55,6 +55,7 @@ fn bad_xml(tree: &str, message: String) -> AiError {
 fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
     let mut reader = Reader::from_reader(bytes);
     let mut open: Vec<Element> = Vec::new();
+
     loop {
         let event = reader
             .read_event()
@@ -72,9 +73,11 @@ fn read_document(tree: &str, bytes: &[u8]) -> Result<Element, AiError> {
             Event::Eof => return Err(bad_xml(tree, "no root element".to_owned())),
             _ => None,
         };
+
         let Some(closed) = closed else {
             continue;
         };
+
         match open.last_mut() {
             Some(parent) => parent.children.push(closed),
             None => return Ok(closed),
@@ -140,7 +143,7 @@ impl Reading<'_> {
         Ok(AiNode::PhaseCheck(vec![phase]))
     }
 
-    /// Each official `BTAction*Config::parseFrom`, `param1` first.
+    /// Reads each action node's params, `param1` first.
     fn action(&self, element: &Element) -> Result<AiNode, AiError> {
         let name = element.attribute("name");
         let params = Params { reading: self, element, node: name };
@@ -221,7 +224,7 @@ impl Params<'_> {
         }
     }
 
-    /// Official `strToNum` with `allow_empty`: an empty param reads 0.
+    /// An empty param reads 0.
     fn number<T: std::str::FromStr + Default>(&self, index: u8) -> Result<T, AiError> {
         match self.raw(index) {
             "" => Ok(T::default()),
@@ -260,7 +263,7 @@ impl Params<'_> {
         })
     }
 
-    /// `NAME:value` pairs, as official `BTNodeParamActionPlanReviseList`.
+    /// `NAME:value` pairs.
     fn pairs<K: Ord>(
         &self,
         index: u8,
@@ -272,13 +275,14 @@ impl Params<'_> {
                 "" => 0,
                 value => value.parse().ok()?,
             };
+
             Some((key(name.trim())?, value))
         };
 
         Ok(self.list(index, pair)?.into_iter().collect())
     }
 
-    /// Official `BTActionGenCharacterPlanConfig`, shared with the switch-to-attack node.
+    /// Shared with the switch-to-attack node.
     fn skill_plan(&self) -> Result<SkillPlanParams, AiError> {
         Ok(SkillPlanParams {
             skill_tags: self.list(1, skill_tag)?,
@@ -411,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn the_official_tree_shape_reads_into_one_branch_per_phase() {
+    fn the_hard_tree_file_reads_into_one_branch_per_phase() {
         use PlanRevise::{CostVoid, Recharge, Same, Specify};
 
         let root = parse("ai_hard", HARD.as_bytes()).unwrap();
@@ -490,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn an_element_no_official_file_uses_fails_the_load() {
+    fn an_element_no_tree_file_uses_fails_the_load() {
         let xml = with_action(r#"<Switch param1="1"><Action name="DoPassNode"/></Switch>"#);
 
         let parsed = parse("odd", xml.as_bytes());
@@ -499,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn an_action_name_the_official_set_lacks_fails_the_load() {
+    fn an_action_name_outside_the_known_set_fails_the_load() {
         let xml = with_action(r#"<Action name="ActionDoSomethingNew"/>"#);
 
         let parsed = parse("odd", xml.as_bytes());
@@ -551,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_nested_past_the_official_node_depth_fails_the_load() {
+    fn a_document_nested_past_the_node_depth_limit_fails_the_load() {
         let depth = 120;
         let xml = format!(
             r#"<root entry_id="main"><BehaviorTree ID="main">{}<Action name="DoPassNode"/>{}</BehaviorTree></root>"#,

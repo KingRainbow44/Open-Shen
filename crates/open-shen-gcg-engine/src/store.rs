@@ -48,6 +48,7 @@ impl DuelSetup {
                     .ok_or(StoreError::Invalid { field: "first", value: u64::from(value) })?,
             ),
         };
+
         let count = bin.seats.len();
         let seats: [proto::SeatSetupBin; 2] = bin
             .seats
@@ -456,6 +457,7 @@ mod tests {
             }),
             Operation::Gm(GmChange::AddHand { card: CardId(330_001) }),
         ];
+
         for op in ops {
             let bytes = op.to_bin().encode_to_vec();
             let decoded = proto::OperationBin::decode(bytes.as_slice()).unwrap();
@@ -470,6 +472,7 @@ mod tests {
             op: Some(proto::operation_bin::Op::Tune(proto::TuneBin::default())),
             ..Default::default()
         };
+
         let mut one_seat = golden_setup().to_bin();
         one_seat.seats.pop();
         let mut bad_first = golden_setup().to_bin();
@@ -529,9 +532,11 @@ mod tests {
                 log.push((who, op.to_bin().encode_to_vec()));
             }
         };
+
         let apply = |duel: &mut Duel, who: Controller, op: Operation| {
             let now = DuelTime(500);
             let out = duel.apply(catalog, who, op.clone(), now).unwrap();
+
             vec![(who, op, out)]
         };
 
@@ -588,6 +593,7 @@ mod tests {
         for viewer in Controller::ALL {
             assert_eq!(untimed(replayed.view(viewer)), untimed(duel.view(viewer)));
         }
+
         assert_eq!(replayed.round(), duel.round());
     }
 

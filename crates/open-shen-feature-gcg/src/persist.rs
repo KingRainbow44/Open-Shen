@@ -160,6 +160,7 @@ fn deck_system(bin: GcgDeckSystemCompBin) -> GcgDeckSystem {
         };
         (GcgCardId(card.card_id), owned)
     });
+
     let decks = bin.decks.into_iter().map(|deck| {
         let slot = DeckSlot(deck.deck_id);
         let deck = Deck {
@@ -171,6 +172,7 @@ fn deck_system(bin: GcgDeckSystemCompBin) -> GcgDeckSystem {
             created_at: UnixMillis(deck.create_time_ms),
             saved_at: UnixMillis(deck.save_time_ms),
         };
+
         (slot, deck)
     });
 
@@ -332,6 +334,7 @@ fn scene_bin(scene: &TavernScene) -> Option<GcgTavernSceneBin> {
             scene_point_id,
             ..GcgTavernRegularBin::default()
         });
+
     Some(GcgTavernSceneBin {
         distribution_id: scene.distribution_id,
         regulars: regulars.collect(),
@@ -363,6 +366,7 @@ fn week_bin(week: &WeekState) -> Option<GcgWeekChallengeBin> {
         scene_point_id: guest.scene_point,
         ..GcgWeekGuestBin::default()
     });
+
     Some(GcgWeekChallengeBin {
         refreshed_at_ms: week.refreshed_at.0,
         refresh_level: week.refresh_level,
@@ -397,7 +401,9 @@ fn active_duel_bin(duel: &GcgActiveDuel) -> GcgActiveDuelCompBin {
     }
 }
 
-/// An unknown business type loads as `Other`; the settle still names the real one.
+/// An unknown business type loads as `Other`.
+///
+/// The settle still names the real one.
 fn active_duel(bin: GcgActiveDuelCompBin) -> GcgActiveDuel {
     GcgActiveDuel {
         duel_id: bin.duel_id,
@@ -514,6 +520,7 @@ fn pve_bin(pve: &GcgPve) -> GcgPveCompBin {
                 max_score,
                 ..GcgPveInfiniteBestBin::default()
             });
+
     GcgPveCompBin {
         levels: levels.collect(),
         running,
@@ -532,6 +539,7 @@ fn pve(bin: GcgPveCompBin) -> GcgPve {
         };
         (level.level_id, best)
     });
+
     let running = bin.running.map(|run| PveDuel {
         duel_id: run.duel_id,
         choice: PveChoice { level_id: run.level_id, affixes: run.affixes },
@@ -541,6 +549,7 @@ fn pve(bin: GcgPveCompBin) -> GcgPve {
         .infinite_bests
         .into_iter()
         .map(|best| (best.stage_id, best.max_score));
+
     GcgPve {
         bests: bests.collect(),
         running,
@@ -554,6 +563,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::testing::Harness;
 
     fn round_trip<C, B>(part: &C, to: fn(&C) -> B, from: fn(B) -> C, golden: &[u8])
     where
@@ -574,6 +584,7 @@ mod tests {
             created_at: UnixMillis(1000),
             ..Deck::default()
         };
+
         let sys = GcgDeckSystem {
             cards: BTreeMap::from([(GcgCardId(1301), card)]),
             decks: BTreeMap::from([(DeckSlot(1), deck)]),
@@ -581,6 +592,7 @@ mod tests {
             unlocked_slots: BTreeSet::from([DeckSlot(1)]),
             ..GcgDeckSystem::default()
         };
+
         round_trip(
             &sys,
             deck_system_bin,
@@ -600,6 +612,7 @@ mod tests {
             ban_match_until: UnixMillis(0),
             ban_invite_until: UnixMillis(0),
         };
+
         let golden = [
             0x08, 0x02, 0x10, 0x05, 0x1A, 0x01, 0x01, 0x22, 0x04, 0x08, 0x01, 0x10, 0x01,
         ];
@@ -611,6 +624,7 @@ mod tests {
             boss_unlocked: BTreeMap::from([(2, BTreeSet::from([GameId(7)]))]),
             ..GcgChallenges::default()
         };
+
         let golden = [
             0x0A, 0x05, 0x08, 0x05, 0x12, 0x01, 0x01, 0x12, 0x01, 0x05, 0x22, 0x05, 0x08, 0x02,
             0x12, 0x01, 0x07,
@@ -622,6 +636,7 @@ mod tests {
             last_duel_won: true,
             ..GcgTavern::default()
         };
+
         let golden = [0x0A, 0x05, 0x08, 0x03, 0x12, 0x01, 0x08, 0x10, 0x01];
         round_trip(&tavern_part, tavern_bin, tavern, &golden);
 
@@ -632,6 +647,7 @@ mod tests {
             finished_at: UnixMillis(2000),
             scene_point: 0,
         };
+
         let week_part = GcgTavern {
             week: WeekState {
                 refreshed_at: UnixMillis(1000),
@@ -640,6 +656,7 @@ mod tests {
             },
             ..GcgTavern::default()
         };
+
         let golden = [
             0x1A, 0x12, 0x08, 0xE8, 0x07, 0x10, 0x03, 0x1A, 0x0B, 0x08, 0xC9, 0x01, 0x10, 0xDB,
             0x0F, 0x18, 0x01, 0x20, 0xD0, 0x0F,
@@ -655,6 +672,7 @@ mod tests {
             },
             ..GcgTavern::default()
         };
+
         let golden = [
             0x1A, 0x07, 0x1A, 0x05, 0x08, 0xCA, 0x01, 0x28, 0x6F, 0x22, 0x08, 0x08, 0x02, 0x12,
             0x04, 0x08, 0x01, 0x10, 0x65,
@@ -668,6 +686,7 @@ mod tests {
             game_id: GameId(11002),
             custom_params: vec![1],
         };
+
         let golden = [
             0x08, 0x03, 0x10, 0x04, 0x18, 0x06, 0x20, 0xFA, 0x55, 0x2A, 0x01, 0x01,
         ];
@@ -686,6 +705,7 @@ mod tests {
             characters: vec![GcgCardId(1301)],
             cards: vec![GcgCardId(311)],
         };
+
         let run = ArenaRun {
             deck: ArenaDeck {
                 characters: vec![GcgCardId(1301)],
@@ -693,6 +713,7 @@ mod tests {
             },
             wins: 4,
         };
+
         let past = ArenaHistory { schedule_id: 6, best_wins: 1, runs: Vec::new() };
         let part = GcgArena {
             schedule_id: 7,
@@ -719,11 +740,13 @@ mod tests {
             duel_id: 5,
             choice: PveChoice { level_id: 1001, affixes: vec![101, 0] },
         };
+
         let best = PveBest {
             max_score: 3500,
             game_id: GameId(60112),
             affixes: vec![102, 100_121],
         };
+
         let part = GcgPve {
             bests: BTreeMap::from([(1001, best)]),
             running: Some(running),
@@ -754,7 +777,7 @@ mod tests {
 
     #[test]
     fn a_player_without_saved_card_game_parts_loads_none_of_them() {
-        let harness = crate::testing::Harness::new();
+        let harness = Harness::new();
         let player = harness.world.entity(harness.player);
 
         assert!(!player.contains::<GcgActiveDuel>());
