@@ -128,7 +128,6 @@ mod tests {
             auto_decline: 30,
             default_kill_charge: 0,
         };
-
         assert_eq!(seal_battle(&harness).unwrap().params, params);
     }
 
@@ -147,7 +146,6 @@ mod tests {
             out_sub: 2,
             fail_time: 5,
         };
-
         assert_eq!(seal_battle(&harness).unwrap().params, params);
     }
 
