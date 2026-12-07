@@ -120,6 +120,7 @@ pub fn terms(world: &World, player: Entity) -> (Terms, Terms) {
     (coin, fetter)
 }
 
+/// Accrues both realm currencies up to now and re-arms the next timer.
 pub fn refresh(world: &mut World, player: Entity) {
     let Some(mut res) = world.get::<RealmResources>(player).copied() else {
         return;
@@ -222,6 +223,7 @@ pub(crate) fn notify(world: &mut World, player: Entity) {
     send_to(world, player, notify);
 }
 
+/// Starts a currency accruing once its open state opens.
 pub(crate) fn on_open_state(world: &mut World, player: Entity, id: OpenStateId) {
     let now = now_secs(world);
     let mut res = resources(world, player);

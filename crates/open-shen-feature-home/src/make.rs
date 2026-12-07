@@ -102,6 +102,7 @@ pub struct MakeSlot {
 }
 
 impl MakeSlot {
+    /// The unix second a craft finishes, after the acceleration used.
     pub fn finish_at(&self) -> u32 {
         let left = self.duration_secs.saturating_sub(self.accelerated_secs);
         self.begin_secs.saturating_add(left)
@@ -192,6 +193,7 @@ fn slot_at(world: &World, player: Entity, make_id: u32, index: u32) -> Result<Ma
         .ok_or(Retcode::FURNITURE_MAKE_INDEX_ERROR)
 }
 
+/// Starts a furniture craft with a companion in the player's own home.
 pub fn start(
     world: &mut World,
     player: Entity,
@@ -244,6 +246,7 @@ pub fn start(
     Ok(())
 }
 
+/// Collects a finished craft from its slot, or finishes it early when `fast`.
 pub fn take(
     world: &mut World,
     player: Entity,
@@ -776,6 +779,7 @@ fn item_params(lines: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
+/// Answers `FurnitureMakeReq` with the crafts made so far.
 pub(crate) fn on_make(
     world: &mut World,
     ctx: &HandlerCtx,

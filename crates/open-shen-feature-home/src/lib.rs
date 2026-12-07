@@ -32,6 +32,7 @@ pub use unlock::{FriendEnterHomeOptionChanged, HomeCreated, HomeUnlocksChanged};
 pub const OPEN_STATE: OpenStateId = OpenStateId(1500);
 /// The first realm choice and entering the own home.
 pub const OPEN_STATE_ENTER: OpenStateId = OpenStateId(1502);
+/// The open state after which companionship exp starts accruing.
 pub const OPEN_STATE_AVATAR: OpenStateId = OpenStateId(1503);
 
 /// The game's `RANK_HOME` and `RANK_HOME_DATA`.

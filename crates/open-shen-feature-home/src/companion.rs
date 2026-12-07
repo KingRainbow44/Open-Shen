@@ -220,6 +220,7 @@ fn talk_info(avatar_id: AvatarId, talks: &BTreeSet<u32>) -> HomeAvatarTalkFinish
     }
 }
 
+/// Resends every companion's talks, events and finished state.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let talks = companions(world, player).talks;
     let notify = HomeAvatarTalkFinishInfoNotify {

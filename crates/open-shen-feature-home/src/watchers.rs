@@ -144,6 +144,7 @@ pub(crate) fn bgms_unlocked(world: &mut World, player: Entity, count: u32) {
     report_with(world, player, T::HomeUnlockBgmCount, &count, at_least);
 }
 
+/// Every collected craft.
 pub(crate) fn furniture_made(world: &mut World, player: Entity) {
     report_with(world, player, T::FurnitureMake, &1, add);
 }
@@ -170,6 +171,7 @@ pub(crate) fn talk_finished(world: &mut World, player: Entity, avatar: AvatarId)
     report_with(world, player, T::HomeAvatarTalkFinishAllCount, &1, add);
 }
 
+/// Every companion event reward taken, per avatar and in all.
 pub(crate) fn reward_taken(world: &mut World, player: Entity, avatar: AvatarId) {
     report_with(
         world,
@@ -181,10 +183,12 @@ pub(crate) fn reward_taken(world: &mut World, player: Entity, avatar: AvatarId) 
     report_with(world, player, T::HomeAvatarRewardEventAllCount, &1, add);
 }
 
+/// Every companion fetter reward taken.
 pub(crate) fn fetter_taken(world: &mut World, player: Entity) {
     report_with(world, player, T::HomeAvatarFetterGet, &1, add);
 }
 
+/// Each crop harvested, by gather id and by field.
 pub fn plant_gathered(world: &mut World, player: Entity, field: ItemId, home_gather_id: u32) {
     report_with(world, player, T::HomeGatherCount, &home_gather_id, listed);
     report_with(world, player, T::HomeFieldGatherCount, &field.0, listed);

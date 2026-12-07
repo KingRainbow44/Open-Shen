@@ -266,6 +266,7 @@ fn unlocks_changed(world: &mut World, player: Entity) {
     emit(world, changed);
 }
 
+/// Marks an unlocked realm as seen, once.
 pub fn set_seen(world: &mut World, player: Entity, module: HomeModuleId) -> Result<(), Retcode> {
     let mut unlock = unlocks_mut(world, player);
     if !unlock.modules.contains(&module) || !unlock.seen_modules.insert(module) {
@@ -275,6 +276,7 @@ pub fn set_seen(world: &mut World, player: Entity, module: HomeModuleId) -> Resu
     Ok(())
 }
 
+/// Sets who may enter the player's home.
 pub fn set_friend_option(
     world: &mut World,
     player: Entity,
@@ -301,6 +303,7 @@ pub fn set_friend_option(
     Ok(())
 }
 
+/// Sends the seen and unlocked realms, taken level rewards and friend option.
 pub(crate) fn notify_comp_info(world: &mut World, player: Entity) {
     let unlock = unlocks(world, player);
     let taken = world

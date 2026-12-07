@@ -38,6 +38,7 @@ pub struct AddHomeExp {
 
 impl Intent for AddHomeExp {}
 
+/// Grants the reward of a reached home level.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
