@@ -133,7 +133,6 @@ impl ProtocolBuild {
 
     /// Writes this part's files into OUT_DIR, or nothing when any diagnostic is an error.
     pub fn run(&self) -> Result<Report, CompileError> {
-        // Step 1: Read the manifest and check it.
         let manifest = manifest::parse_manifest(&read(&self.manifest_path)?, &self.manifest_path)?;
         let root = self.manifest_path.parent().unwrap_or(Path::new("."));
         let scope = match &self.part {
@@ -153,7 +152,6 @@ impl ProtocolBuild {
             return Ok(report);
         }
 
-        // Step 2: The facade lists the enabled versions and needs no schema.
         if let Part::Facade = self.part {
             self.write_facade(&manifest)?;
             report.diagnostics = diags.list;
@@ -161,7 +159,6 @@ impl ProtocolBuild {
             return Ok(report);
         }
 
-        // Step 3: Load the base schema.
         let base_dir = root.join(&manifest.base.dir);
         let (base_files, paths) = load::read_proto_dir(&base_dir)?;
         report.inputs.push(base_dir);
@@ -183,7 +180,6 @@ impl ProtocolBuild {
             return Ok(report);
         };
 
-        // Step 4: Emit the base crate or one version crate.
         let loaded = Loaded {
             manifest: &manifest,
             root,

@@ -492,9 +492,7 @@ fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostic
     }
 }
 
-/// Fills `numbering.cmd_ids`.
-///
-/// Returns the version-only commands, which only warn.
+/// Fills `numbering.cmd_ids` and returns the version-only commands, which only warn.
 fn assign_cmd_ids(
     base: &BaseView,
     version_messages: &[MessageDescriptor],

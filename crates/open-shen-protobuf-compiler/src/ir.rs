@@ -291,9 +291,7 @@ pub(crate) fn option_strings(options: &DynamicMessage, ext: &ExtensionDescriptor
         .collect()
 }
 
-/// `Starlight-Protocol` names for fields whose type was never recovered.
-///
-/// They are not emitted.
+/// `Starlight-Protocol` names for fields whose type was never recovered, never emitted.
 fn is_placeholder(name: &str) -> bool {
     matches!(strip_marker(name), "UnknownMessage" | "UnknownType")
 }

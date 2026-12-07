@@ -3,9 +3,7 @@ use heck::ToUpperCamelCase;
 use crate::emit::{RT, Writer, literal};
 use crate::manifest::VersionSection;
 
-/// `Version` over the enabled version crates.
-///
-/// Reads only the manifest.
+/// `Version` over the enabled version crates, built from the manifest alone.
 pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String {
     let base = format!("::{prefix}_base");
     let crate_of = |version: &VersionSection| format!("::{prefix}_{}", version.name);
