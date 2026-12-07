@@ -136,7 +136,7 @@ pub(crate) struct MpRefusal {
     pub params: Vec<u32>,
 }
 
-/// The quest check, then the dungeon's.
+/// Refuses co-op while a quest blocks it, or the player's dungeon does.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
     let unlocked = world.get::<QuestBlockUnlocked>(player).is_some();
     let blocking = if unlocked {
@@ -352,7 +352,7 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
     Ok(Back::Home)
 }
 
-/// Checks every guest can be kicked, then that a host left alone has no arrivals.
+/// Decides how the host leaves co-op: kicking the guests first, or refusing while some arrive.
 pub(crate) fn quit_mp(world: &World, now: UnixMillis) -> Result<QuitMp, Retcode> {
     let owner = world.resource::<WorldState>().owner;
     let guests: Vec<Uid> = world

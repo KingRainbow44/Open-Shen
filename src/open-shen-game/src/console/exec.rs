@@ -532,7 +532,7 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
     Ok(vec![format!("healed {} avatars", team.len())])
 }
 
-/// Unlocks the points (less quest doors) and areas of every scene, then the map areas.
+/// Unlocks every scene's points and areas, quest doors aside, and the map areas.
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);

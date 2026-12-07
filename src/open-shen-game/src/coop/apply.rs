@@ -390,7 +390,7 @@ pub(crate) async fn deliver(env: &RuntimeEnv, result: MpApplyResultNotify) {
     }
 }
 
-/// Ends the apply, then checks a result again against the guest's current state.
+/// Ends the guest's apply and notifies the result, refusing it if the guest can no longer enter.
 fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
     let (guest, host) = (Uid(result.applicant_uid), Uid(result.target_uid));
     let Some(player) = cx.world.resource::<PlayerIndex>().get(guest) else {

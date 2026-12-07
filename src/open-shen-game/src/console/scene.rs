@@ -206,7 +206,7 @@ fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
     )])
 }
 
-/// Saves the group, then loads it again from that save.
+/// Reloads the group from its save.
 fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let group_id = reload_args(args)?;
     let scene = world
@@ -379,7 +379,7 @@ pub(super) fn dungeon_team(
     )])
 }
 
-/// Clears the scene's tasks, then spawns this one nearby.
+/// Spawns this rand task nearby, after clearing the scene's tasks.
 pub(super) fn rand_task(
     world: &mut World,
     player: Entity,

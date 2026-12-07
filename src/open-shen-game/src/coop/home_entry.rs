@@ -114,7 +114,7 @@ fn enter_home(world: &mut World, intent: EnterHome) {
     });
 }
 
-/// The visitor's availability checks, a pending try, then the friendship.
+/// Refuses a visit to `owner`'s home when the visitor is unavailable or not a friend.
 pub(crate) fn visitor_refusal(world: &World, player: Entity, owner: Uid) -> Result<(), MpRefusal> {
     let refuse = |retcode| Err(MpRefusal { retcode, params: Vec::new() });
 

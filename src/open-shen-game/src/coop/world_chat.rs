@@ -46,7 +46,7 @@ fn blocked_until(world: &World, player: Entity) -> Option<u32> {
     block.until(chat::now(world))
 }
 
-/// Sends the line to the world, then the sender's cooldown if one starts.
+/// Posts a world chat line, refusing a sender that cannot chat, is too fast or sends bad text.
 fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), Retcode> {
     check_can_chat(world, ctx)?;
 
