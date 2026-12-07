@@ -124,7 +124,7 @@ Record(context, #ScriptLib.GetGivingItemList(context, 4242))";
     }
 
     #[test]
-    fn active_gadget_item_giving_needs_the_groups_gadget_and_answers_official_codes() {
+    fn active_gadget_item_giving_answers_0_for_a_listed_gadget_and_minus_one_otherwise() {
         let mut harness = Harness::new(ACTIVATE);
 
         assert_eq!(harness.call(), ["0", "-1", "-1", "-1"]);

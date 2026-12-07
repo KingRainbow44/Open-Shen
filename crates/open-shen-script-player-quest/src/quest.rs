@@ -15,7 +15,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetQuestStateByUid", get_quest_state_by_uid)?;
     bind(lua, lib, "GetHostQuestState", get_host_quest_state)?;
     bind(lua, lib, "AddQuestProgress", add_quest_progress)?;
-
     bind(lua, lib, "FinishRandTask", finish_rand_task)
 }
 
@@ -38,7 +37,7 @@ fn get_quest_state(
     Ok(OrZero(quest_state(cx, player, quest_id)))
 }
 
-/// Only a player standing in the frame's scene.
+/// The quest state of a player standing in the frame's scene.
 fn get_quest_state_by_uid(
     cx: &mut ScriptCx,
     (uid, quest_id): (u32, u32),
@@ -58,7 +57,7 @@ fn get_quest_state_by_uid(
     Ok(quest_state(cx, player, quest_id))
 }
 
-/// Or a dungeon whose involve type is `INVOLVE_ONLY_SINGLE`.
+/// The owner's quest state in a player scene, or a dungeon of involve type `INVOLVE_ONLY_SINGLE`.
 fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptError> {
     let kind = cx
         .world
