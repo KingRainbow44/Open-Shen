@@ -22,11 +22,13 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
     let Some(row) = data.activity().push_tips.get(push_tips_id) else {
         return Err(PushTipsRefusal::UnknownTip(push_tips_id));
     };
+
     let activity = ActivityId(row.activity_id);
     let now = world.resource::<WallClock>().now();
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return Err(PushTipsRefusal::NotOpening(activity));
     };
+
     let Some(record) = activities
         .records
         .get_mut(&activity)
@@ -34,6 +36,7 @@ pub fn record(world: &mut World, player: Entity, push_tips_id: u32) -> Result<()
     else {
         return Err(PushTipsRefusal::NotOpening(activity));
     };
+
     if !record.push_tips.insert(push_tips_id) {
         return Err(PushTipsRefusal::Recorded(push_tips_id));
     }
@@ -61,6 +64,7 @@ mod tests {
         let player = harness.player;
         let recorded = record(&mut harness.world, player, tip);
         harness.settle();
+
         recorded
     }
 
@@ -72,8 +76,10 @@ mod tests {
 
         let sent = harness.sent_of::<ActivityInfoNotify>();
         let info = sent[0].activity_info.as_ref().unwrap();
+
         assert_eq!(sent.len(), 1);
         assert_eq!(info.activity_id, BANNER);
+
         let tips = &info.activity_push_tips_data_list;
         assert_eq!(tips.len(), 1);
         assert_eq!(tips[0].activity_push_tips_id, PUSH_TIP);

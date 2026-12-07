@@ -91,6 +91,7 @@ fn opens_between(slab: &SlabTables, activity: ActivityId, after: u32, day: u32) 
     let Some(loop_preview) = slab.loop_previews.get(activity.0) else {
         return stage;
     };
+
     let loop_dungeon = loop_dungeon_rows(slab)
         .iter()
         .any(|dungeon| opens(dungeon.open_day));
@@ -137,21 +138,26 @@ fn take_camp_reward(
     let Some(camp) = slab.camp_of_group(group_id) else {
         return;
     };
+
     let reward_gadget = slab.previews.get(activity.0);
     let reward_gadget = reward_gadget.map(|preview| preview.level_reward_gadget_id);
     if camp.stage_id == 0 || camp.wave_id == 0 || reward_gadget != Some(gadget_id) {
         return;
     }
+
     let Some(mut detail) = read_detail::<ChannellerSlabDetailBin>(world, player, activity) else {
         return;
     };
 
     // No force is passed, so the taken camp stays loaded until the player walks off.
     unregister(world, player, vec![group_id], GroupUnload::WhenOutOfRange);
+
     let next = take_camp(slab, &mut detail, camp);
+
     write_detail(world, player, activity, &detail);
     update_record_conds(world, player, activity, Notify::Send);
     report_finish_all_camp(world, player, activity);
+
     match next {
         Some(next) => register(world, player, next),
         None => debug!(
@@ -179,6 +185,7 @@ fn report_finish_all_camp(world: &mut World, player: Entity, activity: ActivityI
     let Some(schedule) = record.map(|record| record.schedule_id) else {
         return;
     };
+
     let Some((opening, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         return;
     };
@@ -226,6 +233,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         day: day_index(world, player, activity),
         rules: *world.resource::<DailyRules>(),
     };
+
     let saved = read_detail::<ChannellerSlabDetailBin>(world, player, activity)?;
 
     let data = world.resource::<GameData>().0.clone();
@@ -347,6 +355,7 @@ fn loop_stage(
             ..ChannelerSlabLoopDungeonInfo::default()
         });
     }
+
     ChannelerSlabLoopDungeonStageInfo {
         dungeon_info_list,
         last_difficulty_id: saved.last_difficulty,
@@ -389,6 +398,7 @@ fn active_camp_groups(
         if !chapter.is_some_and(|chapter| chapter.open_day <= day) {
             continue;
         }
+
         let index = active_index(detail, stage_id, round_id);
         if let Some(camp) = camp_at(slab, stage_id, round_id, index) {
             groups.push(camp.group_id);
@@ -422,6 +432,7 @@ fn take_camp(
                 ..SlabRoundBin::default()
             };
             detail.rounds.push(round);
+
             1
         }
     };
@@ -432,6 +443,7 @@ fn take_camp(
 fn active_index(detail: &ChannellerSlabDetailBin, stage_id: u32, round_id: u32) -> u32 {
     let mut rounds = detail.rounds.iter();
     let round = rounds.find(|round| round.stage_id == stage_id && round.round_id == round_id);
+
     round.map_or(0, |round| round.active_camp_index)
 }
 
@@ -440,6 +452,7 @@ fn camp_at(slab: &SlabTables, stage_id: u32, round_id: u32, index: u32) -> Optio
     let index = usize::try_from(index).ok()?;
     let camps = slab.camps.iter();
     let mut round = camps.filter(|camp| camp.stage_id == stage_id && camp.wave_id == round_id);
+
     round.nth(index)
 }
 
@@ -493,6 +506,7 @@ mod tests {
     fn slab_detail(saved: &ChannellerSlabDetailBin, day: u32) -> ChannelerSlabActivityDetailInfo {
         let tables = activity_tables();
         let detail = detail_info(&tables.slab, saved, ActivityId(SLAB), &days(day), |_| None);
+
         detail.unwrap()
     }
 
@@ -512,6 +526,7 @@ mod tests {
             }],
             ..ChannellerSlabDetailBin::default()
         };
+
         let at = Vec3::new(1.0, 2.0, 3.0);
         let group_pos = |group: GroupId| (group == FIRST_CAMP_GROUP).then_some(at);
 
@@ -524,6 +539,7 @@ mod tests {
             .map(|stage| stage.stage_id)
             .collect();
         assert_eq!(stages, [1, 2]);
+
         let round = &detail.stage_list[0].challenge_list[0];
         let groups: Vec<u32> = round.camp_list.iter().map(|camp| camp.group_id).collect();
         assert_eq!(groups, [FIRST_CAMP_GROUP.0, SECOND_CAMP_GROUP.0]);
@@ -531,6 +547,7 @@ mod tests {
         assert_eq!(round.camp_list[0].reward_id, 3_031_003);
         assert_eq!(round.camp_list[0].pos, Some(to_vector(at)));
         assert_eq!(round.camp_list[1].pos, None);
+
         let late_round = &detail.stage_list[1].challenge_list[0];
         assert_eq!(late_round.active_camp_index, 0);
     }
@@ -548,6 +565,7 @@ mod tests {
             let loop_stage = detail.loop_dungeon_stage_info.unwrap();
             let dungeons = loop_stage.dungeon_info_list.iter();
             let dungeons: Vec<bool> = dungeons.map(|dungeon| dungeon.is_open).collect();
+
             (stages, loop_stage.is_open, dungeons)
         };
 
@@ -572,8 +590,10 @@ mod tests {
         let detail = slab_detail(&saved, 3);
 
         assert_eq!(detail.buff_info.unwrap().buff_id_list, [SLAB_BUFF]);
+
         let loop_stage = detail.loop_dungeon_stage_info.unwrap();
         assert_eq!(loop_stage.last_difficulty_id, NORMAL);
+
         let dungeons = loop_stage.dungeon_info_list.iter();
         let shown: Vec<(u32, Vec<u32>, bool)> = dungeons
             .map(|dungeon| {
@@ -598,8 +618,10 @@ mod tests {
 
         assert_eq!(detail.stage_list[1].open_time, open_time(3));
         assert_eq!(detail.play_end_time, open_time(SLAB_STAY_DAYS + 1));
+
         let loop_stage = detail.loop_dungeon_stage_info.unwrap();
         assert_eq!(loop_stage.open_time, open_time(LOOP_STAGE_OPEN_DAY));
+
         let dungeons = loop_stage.dungeon_info_list.iter();
         let indices: Vec<u32> = dungeons.map(|dungeon| dungeon.dungeon_index).collect();
         assert_eq!(indices, [LOOP_INDEX, LATE_LOOP_INDEX]);
@@ -616,6 +638,7 @@ mod tests {
             Some(Detail::ChannelerSlabInfo(detail)) => Some(detail),
             _ => None,
         });
+
         details.collect()
     }
 
@@ -671,9 +694,7 @@ mod tests {
     fn an_activity_without_a_slab_preview_row_has_no_detail() {
         let tables = activity_tables();
         let fresh = ChannellerSlabDetailBin::default();
-
         let detail = detail_info(&tables.slab, &fresh, ActivityId(OTHER), &days(1), |_| None);
-
         assert!(detail.is_none());
     }
 
@@ -691,6 +712,7 @@ mod tests {
         let Some(Detail::ChannelerSlabInfo(detail)) = info.detail else {
             panic!("the slab info carries no slab detail");
         };
+
         assert_eq!(detail.stage_list[0].challenge_list[0].active_camp_index, 1);
     }
 

@@ -58,6 +58,7 @@ pub fn finish_level(
     if detail.is_content_closed {
         return Err(LevelRefusal::ContentClosed);
     }
+
     let next = next_level_group(world, activity, detail.finished_day_index + 1);
     let next = next.ok_or(LevelRefusal::NoLevel)?;
     if next != group {
@@ -112,8 +113,8 @@ fn on_exec(
     if action != NewActivityActionType::CloseFindHilichurlStage {
         return false;
     }
-
     close_content(world, player, activity);
+
     true
 }
 
@@ -122,10 +123,12 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<FindHilichurlDetailBin>(world, player, activity) else {
         return;
     };
+
     if detail.is_content_closed {
         debug!("find hilichurl {activity:?}: the content is already closed");
         return;
     }
+
     detail.is_content_closed = true;
     write_detail(world, player, activity, &detail);
 
@@ -144,12 +147,14 @@ fn assignment_quests(tables: &ActivityTables, activity: ActivityId) -> Vec<MainQ
     let Some(row) = tables.find_hilichurls.get(activity.0) else {
         return Vec::new();
     };
+
     let assignments = row.assignment_id_list.iter();
     let assignments = assignments.filter_map(|id| tables.find_hilichurl_assignments.get(*id));
     let mut assignments: Vec<_> = assignments.collect();
     assignments.sort_by_key(|assignment| (assignment.day_index, assignment.index));
 
     let quests = assignments.iter();
+
     quests
         .map(|assignment| MainQuestId(assignment.quest_id))
         .collect()
@@ -169,6 +174,7 @@ fn cond(
         .finished_day_index;
     let finished = i64::from(finished);
     let param = item.param(0);
+
     match item.cond_type {
         TypeName::Known(NewActivityCondType::FinishFindHilichurlLevelEqual) => {
             Some(param.is_some_and(|param| finished == param))
@@ -205,6 +211,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         end_quest_accepted: api::parent_state(world, player, MainQuestId(end_quest)).is_some(),
         level_greater: entry.and_then(|entry| level_greater(&entry.open_conds)),
     };
+
     let conds = world.resource::<ActivityIndex>().activity_conds(activity);
     let content_days = content_duration(tables, conds);
     let info = detail_info(tables, activity, &saved, content_days, &cx)?;
@@ -224,6 +231,7 @@ fn detail_info(
     if days.is_empty() {
         return None;
     }
+
     let open_time = |day| begin_secs_by_open_day(day, cx.begin, cx.rules);
     let day_content = |day| FindHilichurlDayContentInfo {
         start_time: open_time(day),
@@ -247,6 +255,7 @@ fn level_days(tables: &ActivityTables, activity: ActivityId) -> Vec<u32> {
     let Some(row) = tables.find_hilichurls.get(activity.0) else {
         return Vec::new();
     };
+
     let levels = row.level_ids.iter();
     let levels = levels.filter_map(|id| tables.find_hilichurl_levels.get(*id));
     let assignments = row.assignment_id_list.iter();
@@ -289,6 +298,7 @@ mod tests {
         let (player, activity) = (harness.player, ActivityId(HILICHURL));
         let finished = finish_level(&mut harness.world, player, activity, group);
         harness.settle();
+
         finished
     }
 
@@ -370,9 +380,7 @@ mod tests {
     #[test]
     fn the_assignment_quests_go_by_day_then_index() {
         let tables = activity_tables();
-
         let quests = assignment_quests(&tables, ActivityId(HILICHURL));
-
         assert_eq!(quests, HILICHURL_ASSIGNMENT_QUESTS.map(MainQuestId));
     }
 
@@ -384,6 +392,7 @@ mod tests {
             finished_day_index: 1,
             ..FindHilichurlDetailBin::default()
         };
+
         let cx = DetailCx {
             day_index: 1,
             begin: BEGIN,
@@ -391,6 +400,7 @@ mod tests {
             end_quest_accepted: true,
             level_greater: Some(19),
         };
+
         let content_days = content_duration(&tables, &conds);
         let open_time = |day| begin_secs_by_open_day(day, BEGIN, cx.rules);
 

@@ -53,6 +53,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::ItemsLost { items, .. } => items.iter().map(|item| item.item).collect(),
         _ => return,
     };
+
     let coins: Vec<ItemId> = changed
         .into_iter()
         .filter(|&item| ActivityCoins::holds(item))
@@ -70,6 +71,7 @@ fn opening_owners(world: &World, player: Entity, coins: &[ItemId]) -> Vec<Activi
     let Some(activities) = world.get::<Activities>(player) else {
         return Vec::new();
     };
+
     let rows = &world.resource::<GameData>().0.activity().activities;
     let now = world.resource::<WallClock>().now();
 
@@ -78,6 +80,7 @@ fn opening_owners(world: &World, player: Entity, coins: &[ItemId]) -> Vec<Activi
         let Some(row) = rows.get(activity.0) else {
             continue;
         };
+
         if record.is_opening(now) && coins.iter().any(|&coin| owns(row, coin)) {
             owners.push(activity);
         }
@@ -117,8 +120,10 @@ mod tests {
         let banner = activities.iter_mut().find(|row| row.activity_id == BANNER);
         banner.expect("the banner has a row").coins = vec![LANTERN_TOKEN];
         tables.activities = Table::from_rows("activities", activities).unwrap();
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(BANNER, pack);
 
         let items: Vec<ItemCount> = coins
@@ -152,9 +157,7 @@ mod tests {
     #[test]
     fn the_owner_s_info_carries_its_held_coins() {
         let harness = held(&[(LANTERN_TOKEN, 4)]);
-
         let info = activity_info(&harness.world, harness.player, ActivityId(BANNER));
-
         let coins = BTreeMap::from([(LANTERN_TOKEN.0, 4)]);
         assert_eq!(info.unwrap().activity_coin_map, coins);
     }
@@ -188,6 +191,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: path.into() };
         let pack = ResourcePack::load(&config, &[Area::Activity]).unwrap();
         let rows = &pack.activity().activities;
@@ -207,7 +211,6 @@ mod tests {
     #[test]
     fn a_coin_no_open_activity_owns_notifies_nothing() {
         let mut harness = held(&[(BLITZ_TOKEN, 2)]);
-
         assert!(harness.sent_of::<ActivityCoinInfoNotify>().is_empty());
     }
 }

@@ -50,6 +50,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     let Some(mut saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
         return debug!("graven innocence {activity:?}: no record for {exec:?}");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
 
@@ -59,20 +60,25 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
             let Some(&level_id) = first.and_then(|row| row.level_id_list.first()) else {
                 return debug!("graven innocence {activity:?}: camp stage {stage} has no level");
             };
+
             if saved.camp_stages.contains_key(&stage) {
                 return;
             }
+
             let bin = GravenCampStageBin { level_id, ..GravenCampStageBin::default() };
             saved.camp_stages.insert(stage, bin);
+
             camp_bundle(&data, level_id)
         }
         GravenExec::RaceLevel(level) => {
             let Some(row) = tables.graven_race_levels.get(level) else {
                 return debug!("graven innocence {activity:?}: race level {level} has no row");
             };
+
             if saved.race_max_scores.insert(level, 0).is_some() {
                 return;
             }
+
             Some(row.group_link_id)
         }
         GravenExec::PhotoStage(stage) => {
@@ -80,6 +86,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
             if !exists || !insert_sorted(&mut saved.open_photo_stages, stage) {
                 return;
             }
+
             None
         }
         GravenExec::CarveStage(stage) => {
@@ -87,6 +94,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
             if !exists || !insert_sorted(&mut saved.open_carve_stages, stage) {
                 return;
             }
+
             None
         }
     };
@@ -95,6 +103,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     if let Some(bundle) = bundle {
         group_bundle::register(world, player, activity, bundle);
     }
+
     send_info(world, player, activity);
     if let (GravenExec::PhotoStage(stage_id), Some(&PlayerUid(uid))) =
         (exec, world.get::<PlayerUid>(player))
@@ -120,7 +129,6 @@ pub(crate) fn mark_photo_stage(world: &mut World, intent: MarkPhotoStage) {
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
-
     update_photo_marks(world, player, intent.activity, intent.stage_id, 0);
 }
 
@@ -139,6 +147,7 @@ pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32) {
     let Some((activity, _)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let objects = data.activity().graven_photo_objects.iter();
     let first = objects
@@ -168,9 +177,11 @@ fn update_photo_marks(
     let (Some(overall), Some(stage)) = (overall, stage) else {
         return debug!("graven innocence {activity:?}: no rows to mark photo stage {stage_id}");
     };
+
     let Some(saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
         return;
     };
+
     let objects = &tables.graven_photo_objects;
     let bundles: BTreeSet<u32> = stage
         .object_id_list
@@ -192,6 +203,7 @@ fn update_photo_marks(
         if !(reads.is_registered)(world, player, bundle) {
             continue;
         }
+
         let mut members = objects
             .iter()
             .filter(|object| object.group_bundle_id == bundle);
@@ -200,6 +212,7 @@ fn update_photo_marks(
             dropped.push(bundle);
             continue;
         }
+
         let var = &overall.photo_group_var_name;
         let Some(value) = (reads.hint_group_var)(world, player, bundle, var) else {
             continue;
@@ -224,6 +237,7 @@ fn update_photo_marks(
             request(world, RefreshPhotoGroups { uid, bundle_id });
         }
     }
+
     if let Some(bundle) = target {
         group_bundle::show_mark(world, player, bundle, true);
         group_bundle::activate(world, player, bundle, true);
@@ -248,6 +262,7 @@ pub fn finish_photo(
     if record.is_none_or(|record| record.content_closed) {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     match scene {
         None => return Err(Retcode::AVATAR_NOT_ON_SCENE),
         Some(scene) if scene != MAIN_WORLD_SCENE => return Err(Retcode::SCENE_GROUP_NOT_MATCH),
@@ -261,6 +276,7 @@ pub fn finish_photo(
     if saved.open_photo_stages.binary_search(&stage.id).is_err() {
         return Err(Retcode::FAIL);
     }
+
     let in_stage =
         |object: &&u32| photo_stage_of(&data, **object).map(|row| row.id) == Some(stage.id);
     let kept = saved.photo_objects.keys().filter(in_stage).count();
@@ -275,8 +291,10 @@ pub fn finish_photo(
         finish_time: u32::try_from(now_s).unwrap_or(u32::MAX),
         ..GravenPhotoObjectBin::default()
     };
+
     saved.photo_objects.insert(object_id, object);
     write_detail(world, player, activity, &saved);
+
     let kind = WatcherTriggerType::GravenInnocencePhotoCompleteNum;
     watcher::report_with(world, player, kind, &object_id, photo_step);
     send_info(world, player, activity);
@@ -309,10 +327,12 @@ pub fn on_challenge_finished(
     if !success {
         return;
     }
+
     let opening = opening_of_type(world, player, NewActivityType::GravenInnocence);
     let Some((activity, _)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let mut levels = tables.graven_camp_levels.iter();
@@ -336,12 +356,15 @@ fn finish_camp_level(
     let Some(stage) = stages.find(|stage| stage.level_id_list.contains(&level_id)) else {
         return;
     };
+
     let Some(mut saved) = read_detail::<GravenInnocenceDetailBin>(world, player, activity) else {
         return;
     };
+
     let Some(bin) = saved.camp_stages.get_mut(&stage.id) else {
         return debug!("graven innocence {activity:?}: camp level {level_id} on a closed stage");
     };
+
     if bin.level_id != level_id || bin.is_finished {
         return debug!("graven innocence {activity:?}: camp level {level_id} is not current");
     }
@@ -353,16 +376,19 @@ fn finish_camp_level(
         bin.level_id = next;
         bin.is_finished = false;
     }
+
     write_detail(world, player, activity, &saved);
 
     if let Some(bundle) = camp_bundle(data, level_id) {
         group_bundle::unregister(world, player, bundle);
     }
+
     let kind = WatcherTriggerType::GravenInnocenceCampFinishLevel;
     watcher::report_with(world, player, kind, &level_id, camp_level_step);
     if let Some(bundle) = next.and_then(|next| camp_bundle(data, next)) {
         group_bundle::register(world, player, activity, bundle);
     }
+
     send_info(world, player, activity);
 }
 
@@ -404,6 +430,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let camp_stage = |row: &GravenInnocenceCampStageRow| {
         let first = row.level_id_list.first().copied().unwrap_or_default();
         let bin = saved.camp_stages.get(&row.id);
+
         GravenInnocenceCampStageInfo {
             stage_id: row.id,
             is_open: bin.is_some(),
@@ -412,17 +439,20 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..GravenInnocenceCampStageInfo::default()
         }
     };
+
     let race_level = |id: u32| GravenInnocenceRaceLevelInfo {
         level_id: id,
         is_open: saved.race_max_scores.contains_key(&id),
         max_score: saved.race_max_scores.get(&id).copied().unwrap_or_default(),
         ..GravenInnocenceRaceLevelInfo::default()
     };
+
     let photo_stage = |id: u32| GravenInnocencePhotoStageInfo {
         stage_id: id,
         is_open: saved.open_photo_stages.contains(&id),
         ..GravenInnocencePhotoStageInfo::default()
     };
+
     let photo_object =
         |(&object_id, object): (&u32, &GravenPhotoObjectBin)| GravenInnocencePhotoObjectInfo {
             object_id,
@@ -430,6 +460,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             finish_time: object.finish_time,
             ..GravenInnocencePhotoObjectInfo::default()
         };
+
     let carve_stage = |id: u32| GravenInnocenceCarveStageInfo {
         stage_id: id,
         is_open: saved.open_carve_stages.contains(&id),
@@ -526,6 +557,7 @@ mod tests {
         for bundle in GRAVEN_PHOTO_BUNDLES {
             group_bundle::register(&mut harness.world, player, ActivityId(GRAVEN), bundle);
         }
+
         let stage = GravenExec::PhotoStage(1);
         run_exec(&mut harness.world, player, ActivityId(GRAVEN), stage);
         harness.settle();
@@ -555,6 +587,7 @@ mod tests {
     fn camp(harness: &Harness, stage: u32) -> Option<(u32, bool)> {
         let saved = saved(harness);
         let bin = saved.camp_stages.get(&stage)?;
+
         Some((bin.level_id, bin.is_finished))
     }
 
@@ -567,13 +600,17 @@ mod tests {
         exec(&mut harness, GravenExec::PhotoStage(1));
         exec(&mut harness, GravenExec::CarveStage(1));
         exec(&mut harness, GravenExec::CampStage(1));
+
         let sent = harness.sent_of::<ActivityInfoNotify>().len();
+
         harness.relog();
 
         assert_eq!(sent, 4);
+
         let expected = vec![GRAVEN_CAMP_BUNDLES[0], GRAVEN_RACE_BUNDLE];
         assert_eq!(harness.registered_bundles(), expected);
         assert_eq!(camp(&harness, 1), Some((1, false)));
+
         let saved = saved(&harness);
         assert_eq!(
             saved.race_max_scores.into_iter().collect::<Vec<_>>(),
@@ -610,6 +647,7 @@ mod tests {
 
         assert_eq!(after_first, Some((2, false)));
         assert_eq!(camp(&harness, 1), Some((2, true)));
+
         let registered = vec![GRAVEN_CAMP_BUNDLES[0], GRAVEN_CAMP_BUNDLES[1]];
         assert_eq!(harness.registered_bundles(), registered);
         assert_eq!(harness.unregistered_bundles(), registered);
@@ -682,18 +720,21 @@ mod tests {
             })
             .collect();
         assert_eq!(camps, [(1, true, 1, false), (2, false, 3, false)]);
+
         let races = info.race_info.unwrap().level_info_list;
         let races: Vec<_> = races
             .iter()
             .map(|level| (level.level_id, level.is_open, level.max_score))
             .collect();
         assert_eq!(races, [(1, false, 0)]);
+
         let photos = info.photo_info.unwrap().stage_info_list;
         let photos: Vec<_> = photos
             .iter()
             .map(|stage| (stage.stage_id, stage.is_open))
             .collect();
         assert_eq!(photos, [(1, true)]);
+
         let carves = info.carve_info.unwrap().stage_info_list;
         let carves: Vec<_> = carves
             .iter()
@@ -766,6 +807,7 @@ mod tests {
         let mut closed = Harness::new();
         let mut harness = Harness::open(GRAVEN);
         exec(&mut harness, GravenExec::PhotoStage(1));
+
         let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
         let record = activities.records.get_mut(&ActivityId(GRAVEN)).unwrap();
         record.content_closed = true;
@@ -837,9 +879,7 @@ mod tests {
     fn a_photo_bundle_whose_hint_group_is_not_found_is_left_alone() {
         let mut harness = Harness::open(GRAVEN);
         let [_, second] = GRAVEN_PHOTO_BUNDLES;
-
         open_photos(&mut harness, &[(second, 0)]);
-
         assert_eq!(marks(&harness), [(second, true)]);
     }
 

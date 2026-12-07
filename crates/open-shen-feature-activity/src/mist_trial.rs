@@ -192,6 +192,7 @@ pub fn start_mist_trial(
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let level = data.activity().mist_trial_levels.get(req.trial_id);
     let level = level.filter(|level| level.schedule_id == schedule.0);
@@ -203,6 +204,7 @@ pub fn start_mist_trial(
 
     let picks = picks_of(req)?;
     let lends = check_picks(&data, level, &picks, &held(world, player))?;
+
     Ok(DungeonStart {
         dungeon_id: level.dungeon_id,
         context: ActivityDungeon::MistTrial { level_id: level.id, lends },
@@ -232,6 +234,7 @@ fn opened_levels(world: &World, player: Entity, activity: ActivityId) -> Option<
     }
 
     let detail = read_detail::<MistTrialDetailBin>(world, player, activity);
+
     Some(
         detail
             .map(|detail| detail.opened_levels)
@@ -259,6 +262,7 @@ pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityI
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut detail = read_detail::<MistTrialDetailBin>(world, player, activity).unwrap_or_default();
 
@@ -281,6 +285,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut detail = read_detail::<MistTrialDetailBin>(world, player, activity).unwrap_or_default();
     let before = detail.opened_levels.len();
@@ -309,6 +314,7 @@ fn open_in_detail(
         if !row.is_some_and(|row| row.schedule_id == schedule.0) {
             return Err(level_id);
         }
+
         if let Err(at) = detail.opened_levels.binary_search(&level_id) {
             detail.opened_levels.insert(at, level_id);
         }
@@ -331,6 +337,7 @@ fn picks_of(req: &MistTrialSelectAvatarAndEnterDungeonReq) -> Result<Vec<MistTri
         Some(Pick::FormalAvatarGuid(guid)) => Ok(MistTrialPick::Formal(Guid(guid))),
         None => Err(Retcode::FAIL),
     };
+
     req.select_avatar_index_list.iter().map(pick).collect()
 }
 
@@ -339,12 +346,15 @@ fn held(world: &World, player: Entity) -> Held {
         let avatar = avatar::by_id(world, player, avatar_id)?;
         Some((world.get::<ObjectGuid>(avatar)?.0, avatar_id))
     };
+
     let formal = avatar::ids(world, player).into_iter().filter_map(guid_of);
     let foreign = |(_, avatar): (Guid, Entity)| {
         let grant = world.get::<TrialAvatar>(avatar)?.grant;
         let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+
         (grant != TrialGrant::MistTrial).then_some(avatar_id)
     };
+
     let foreign_trials = trial::trial_avatars(world, player)
         .into_iter()
         .filter_map(foreign);
@@ -367,6 +377,7 @@ pub(crate) fn check_picks(
     if picks.is_empty() || picks.len() > MAX_PICKS {
         return Err(Retcode::FAIL);
     }
+
     let trials = level_trials(data, level);
     let mut taken = BTreeSet::new();
 
@@ -377,25 +388,31 @@ pub(crate) fn check_picks(
                 if held.foreign_trials.contains(&avatar_id) {
                     return Err(Retcode::MIST_TRIAL_ALREADY_USING_TRIAL_AVATAR);
                 }
+
                 (MistTrialLend::Trial(trial_id), avatar_id)
             }
             MistTrialPick::Formal(guid) => {
                 if guid == Guid(0) {
                     return Err(Retcode::FAIL);
                 }
+
                 let avatar_id = held.formal.get(&guid).copied();
                 let avatar_id = avatar_id.ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
                 if !trials.values().any(|(_, trial)| *trial == avatar_id) {
                     return Err(Retcode::FAIL);
                 }
+
                 (MistTrialLend::Formal(guid), avatar_id)
             }
         };
+
         if !taken.insert(avatar_id) {
             return Err(Retcode::FAIL);
         }
+
         Ok(lend)
     };
+
     picks.iter().map(lend).collect()
 }
 
@@ -409,6 +426,7 @@ fn level_trials(
         let row = mist_avatars.get(*id)?;
         let row = (row.schedule_id == level.schedule_id).then_some(row)?;
         let trial = data.avatar().trials.get(row.trial_avatar_id)?;
+
         Some((*id, (TrialId(row.trial_avatar_id), trial.avatar_id())))
     };
 
@@ -430,6 +448,7 @@ pub fn gallery_settled(
     let Some((activity, schedule)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(level) = level(&data, schedule, dungeon) else {
         return;
@@ -443,6 +462,7 @@ pub fn gallery_settled(
         if record.first_pass_time == 0 {
             record.first_pass_time = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
         }
+
         record.success_times += 1;
         let win = win_of(world, player, level.dungeon_id, record);
         let beaten = settle_exhibitions(world, player, level.dungeon_id, win, record, settle);
@@ -450,11 +470,13 @@ pub fn gallery_settled(
             record.shortest_success_s = settle.duration_s;
             record.best_avatars = settle.team.iter().map(to_bin).collect();
         }
+
         if beaten.strongest_blow {
             record.strongest_blow = settle.strongest_blow;
             record.best_hit_avatar = settle.best_hit.as_ref().map(to_bin);
         }
     }
+
     let notify = MistTrialSettleNotify {
         dungeon_scene_id: level.dungeon_id.0,
         first_pass_time: record.first_pass_time,
@@ -462,6 +484,7 @@ pub fn gallery_settled(
         best_hit_avatar: Some(best_hit(record.best_hit_avatar.as_ref())),
         ..MistTrialSettleNotify::default()
     };
+
     if settle.success {
         write_detail(world, player, activity, &detail);
     }
@@ -473,6 +496,7 @@ pub fn gallery_settled(
 fn win_of(world: &World, player: Entity, dungeon: DungeonId, record: &MistTrialLevelBin) -> Win {
     let success = ExhibitionServerTrigger::MistTrialSuccess;
     let unseen = exhibition::server_accumulable_unset(world, player, dungeon.0, success);
+
     if record.success_times == 1 || unseen {
         Win::First
     } else {
@@ -503,10 +527,12 @@ fn settle_exhibitions(
     if beat_shortest {
         exhibition::set_server_replaceable(world, player, param, shortest, settle.duration_s);
     }
+
     let damage = Trigger::MistTrialLeastTakeDamage;
     if first || held(world, damage).is_some_and(|held| held > settle.damage_borne) {
         exhibition::set_server_replaceable(world, player, param, damage, settle.damage_borne);
     }
+
     let blow = Trigger::MistTrialStrongestBlow;
     let held_blow = held(world, blow).unwrap_or(record.strongest_blow);
     let beat_blow = first || held_blow < settle.strongest_blow;
@@ -535,10 +561,12 @@ pub fn dungeon_settled(
     let Some((activity, schedule)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(level) = data.activity().mist_trial_levels.get(level_id) else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let opened = opened_levels(world, player, activity);
     if level.schedule_id != schedule.0 || !is_open(level, day, opened.as_deref()) {
@@ -574,11 +602,13 @@ fn finish_stat_step(config: &WatcherConfig, finished: &FinishedWithStats) -> Opt
     if config.param(0) != Some(finished.dungeon.0) {
         return None;
     }
+
     let stat_id = config.param(1)?;
     let target = config.param(2)?;
     let ordering = StatOrdering::from_code(config.param(3)?)?;
 
     let value = finished.stats.get(&stat_id).copied().unwrap_or(0);
+
     ordering.holds(value, target).then_some(Step::Add(1))
 }
 
@@ -631,6 +661,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..MistTrialLevelData::default()
         }
     };
+
     let levels = data.activity().mist_trial_levels.iter();
     let trial_level_data_list = levels
         .filter(|level| level.schedule_id == schedule.0)
@@ -686,6 +717,7 @@ mod tests {
         let Some(Detail::MistTrialActivityInfo(detail)) = detail else {
             panic!("no mist trial detail");
         };
+
         detail.trial_level_data_list
     }
 
@@ -709,11 +741,13 @@ mod tests {
             team,
             ..MistTrialSettle::default()
         };
+
         let player = harness.player;
         gallery_settled(&mut harness.world, player, MIST_TRIAL_DUNGEON, &settle);
         harness.settle();
         let mut sent = harness.sent_of::<MistTrialSettleNotify>();
         assert_eq!(sent.len(), 1);
+
         sent.remove(0)
     }
 
@@ -732,6 +766,7 @@ mod tests {
             .mist_trial_levels
             .get(MIST_TRIAL_LEVEL)
             .unwrap();
+
         check_picks(&data, level, picks, held)
     }
 
@@ -817,10 +852,12 @@ mod tests {
             exec_type: TypeName::Known(name),
             param: vec!["1".to_owned()],
         };
+
         let with = ActivityCondRow {
             meet_exec: vec![exec(NewActivityActionType::OpenMistTrialDungeonChallenge)],
             ..ActivityCondRow::default()
         };
+
         let without = ActivityCondRow {
             meet_exec: vec![exec(NewActivityActionType::AcceptQuest)],
             ..ActivityCondRow::default()
@@ -838,7 +875,9 @@ mod tests {
         let foreign = [MIST_TRIAL_LATE_LEVEL, 999, MIST_TRIAL_LEVEL];
         open_levels(&mut harness.world, player, activity, &foreign);
         harness.settle();
+
         let stopped = harness.sent_of::<ActivityInfoNotify>().len();
+
         open_levels(&mut harness.world, player, activity, &[MIST_TRIAL_LEVEL]);
         harness.settle();
 
@@ -858,8 +897,10 @@ mod tests {
             Some(MIST_TRIAL_LATE_LEVEL),
         );
         add_day_one_cond(&mut tables, MIST_TRIAL, 5_022_001, vec![open]);
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(MIST_TRIAL, pack);
         let as_skipped_exec = |world: &mut World, player: Entity| {
             let activity = ActivityId(MIST_TRIAL);
@@ -891,12 +932,14 @@ mod tests {
         assert_eq!(shut, Err(Retcode::FAIL));
         assert_eq!(other_schedule, Err(Retcode::FAIL));
         assert_eq!(unknown, Err(Retcode::FAIL));
+
         let lends = vec![MistTrialLend::Trial(TrialId(MIST_TRIAL_TRIALS[0]))];
         let expected = DungeonStart {
             dungeon_id: MIST_TRIAL_DUNGEON,
             context: ActivityDungeon::MistTrial { level_id: MIST_TRIAL_LEVEL, lends },
             revise_level: None,
         };
+
         assert_eq!(started, Ok(expected));
     }
 
@@ -907,10 +950,12 @@ mod tests {
             detail: Some(detail),
             ..SelectAvatarIndex::default()
         };
+
         let both_lists = MistTrialSelectAvatarAndEnterDungeonReq {
             select_avatar_index_list: vec![index(Pick::MistTrialAvatarId(SECOND))],
             ..req(MIST_TRIAL_LEVEL, vec![FIRST])
         };
+
         let by_index = MistTrialSelectAvatarAndEnterDungeonReq {
             select_avatar_index_list: vec![
                 index(Pick::MistTrialAvatarId(SECOND)),
@@ -918,12 +963,14 @@ mod tests {
             ],
             ..req(MIST_TRIAL_LEVEL, Vec::new())
         };
+
         let [first_trial, second_trial] = MIST_TRIAL_TRIALS.map(TrialId);
 
         let lends = |start: Result<DungeonStart, Retcode>| match start.map(|start| start.context) {
             Ok(ActivityDungeon::MistTrial { lends, .. }) => lends,
             other => panic!("not a mist trial start: {other:?}"),
         };
+
         let mixed = [MistTrialPick::Formal(FORMAL), MistTrialPick::Trial(FIRST)];
         let formal = check(&mixed, &held_formal(MIST_TRIAL_AVATARS[1]));
 
@@ -954,6 +1001,7 @@ mod tests {
             foreign_trials: BTreeSet::from([first_avatar]),
             ..Held::default()
         };
+
         let no_detail = MistTrialSelectAvatarAndEnterDungeonReq {
             select_avatar_index_list: vec![SelectAvatarIndex::default()],
             ..req(MIST_TRIAL_LEVEL, Vec::new())
@@ -974,6 +1022,7 @@ mod tests {
             check(&[trial(FIRST), trial(FIRST)], &none),
             Err(Retcode::FAIL)
         );
+
         let same_avatar = [trial(SECOND), formal(FORMAL)];
         assert_eq!(
             check(&same_avatar, &held_formal(second_avatar)),
@@ -984,8 +1033,10 @@ mod tests {
             check(&[formal(FORMAL)], &none),
             Err(Retcode::CAN_NOT_FIND_AVATAR)
         );
+
         let stranger = held_formal(AvatarId(10_000_099));
         assert_eq!(check(&[formal(FORMAL)], &stranger), Err(Retcode::FAIL));
+
         let already = Err(Retcode::MIST_TRIAL_ALREADY_USING_TRIAL_AVATAR);
         assert_eq!(check(&[trial(FIRST)], &foreign), already);
         assert!(check(&[trial(SECOND)], &foreign).is_ok());
@@ -1009,6 +1060,7 @@ mod tests {
             slower.best_avatar_list,
             std::slice::from_ref(&second_avatar)
         );
+
         let level = levels(&harness)
             .into_iter()
             .find(|level| level.level_id == MIST_TRIAL_LEVEL);
@@ -1044,6 +1096,7 @@ mod tests {
         let detail =
             read_detail::<MistTrialDetailBin>(&harness.world, player, ActivityId(MIST_TRIAL));
         let level = detail.and_then(|detail| detail.levels.get(&MIST_TRIAL_LEVEL).cloned());
+
         level.unwrap_or_default()
     }
 
@@ -1055,9 +1108,11 @@ mod tests {
             best_hit: Some(best(avatar_id)),
             ..MistTrialSettle::default()
         };
+
         let player = harness.player;
         gallery_settled(&mut harness.world, player, MIST_TRIAL_DUNGEON, &settle);
         harness.settle();
+
         harness.sent_of::<MistTrialSettleNotify>().remove(0)
     }
 
@@ -1073,8 +1128,10 @@ mod tests {
 
         assert_eq!(opening.best_hit_avatar, Some(best(first)));
         assert_eq!(weaker.best_hit_avatar, Some(best(second)));
+
         let kept = record(&harness);
         assert_eq!((kept.success_times, kept.strongest_blow), (3, 1200));
+
         let level = levels(&harness)
             .into_iter()
             .find(|level| level.level_id == MIST_TRIAL_LEVEL)
@@ -1117,6 +1174,7 @@ mod tests {
             reaction_counts: BTreeMap::from([(2, 3), (7, 1), (8, 5)]),
             ..MistTrialSettle::default()
         };
+
         let worse = MistTrialSettle {
             duration_s: 150,
             damage_borne: 500,
@@ -1125,6 +1183,7 @@ mod tests {
             reaction_counts: BTreeMap::from([(2, 1)]),
             ..first.clone()
         };
+
         let better = MistTrialSettle {
             duration_s: 90,
             damage_borne: 100,
@@ -1133,6 +1192,7 @@ mod tests {
             reaction_counts: BTreeMap::from([(7, 9)]),
             ..first.clone()
         };
+
         let world = &mut harness.world;
         let shortest = ExhibitionServerTrigger::MistTrialShortestSuccessTime;
         let damage = ExhibitionServerTrigger::MistTrialLeastTakeDamage;
@@ -1190,6 +1250,7 @@ mod tests {
         for settle in &wins {
             gallery_settled(&mut harness.world, player, MIST_TRIAL_LATE_DUNGEON, settle);
         }
+
         harness.settle();
 
         let last = harness.sent_of::<MistTrialSettleNotify>().pop().unwrap();
@@ -1209,6 +1270,7 @@ mod tests {
             best_avatars: vec![to_bin(&first)],
             ..MistTrialLevelBin::default()
         };
+
         let mut detail = MistTrialDetailBin::default();
         detail.levels.insert(MIST_TRIAL_LEVEL, older);
         write_detail(&mut harness.world, player, ActivityId(MIST_TRIAL), &detail);
@@ -1280,6 +1342,7 @@ mod tests {
         for (slot, param) in slots.iter_mut().zip(params) {
             *slot = param.into();
         }
+
         WatcherConfig {
             trigger: TypeName::Known(trigger),
             params: slots,
@@ -1310,6 +1373,7 @@ mod tests {
             dungeon: DungeonId(7105),
             stats: BTreeMap::from([(10, 5), (11, 40)]),
         };
+
         let step = |params| {
             let config = watcher(WatcherTriggerType::FinishDungeonWithMistTrialStat, params);
             finish_stat_step(&config, &finished)

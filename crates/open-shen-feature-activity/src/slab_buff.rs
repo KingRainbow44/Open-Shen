@@ -68,6 +68,7 @@ pub(crate) fn self_energy(world: &World, player: Entity, mode: SchemeMode) -> u3
         let Some(band) = level.and_then(|core| slab.buff_energy(core.level)) else {
             continue;
         };
+
         energy = energy.saturating_add(band_energy(band.single_energy, band.mp_energy, mode));
     }
 
@@ -104,6 +105,7 @@ fn total_energy(
         SchemeMode::Single => consts.u32(SINGLE_ENERGY_LIMIT),
         SchemeMode::Mp => consts.u32(MP_ENERGY_LIMIT),
     };
+
     let own = self_energy(world, player, mode);
     let total = own.saturating_add(assist_energy(&data.activity().slab, saved));
 
@@ -127,6 +129,7 @@ pub(crate) fn on_wear(
     } else {
         SchemeMode::Single
     };
+
     let worn = wear(world, ctx.player, mode, req.slot_id, req.buff_id);
     if let Err(retcode) = worn {
         debug!(
@@ -162,23 +165,28 @@ pub(crate) fn wear(
     if saved.buff_ids.binary_search(&buff_id).is_err() {
         return Err(Retcode::FAIL);
     }
+
     let worn = slots(&saved, mode);
     if worn.values().any(|held| *held == buff_id) {
         return Err(Retcode::FAIL);
     }
+
     let purple = buff.quality == QualityType::Purple;
     if !(PURPLE_SLOT..=LAST_SLOT).contains(&slot_id) || purple != (slot_id == PURPLE_SLOT) {
         return Err(Retcode::FAIL);
     }
+
     let replacing = worn.contains_key(&slot_id);
     if replacing && slot_id != PURPLE_SLOT {
         return Err(Retcode::FAIL);
     }
+
     if !replacing {
         let cost = slab.buff_cost(buff_id);
         if cost == 0 {
             return Err(Retcode::FAIL);
         }
+
         let needed = cost.saturating_add(worn_cost(slab, worn));
         if total_energy(world, player, &saved, mode) < needed {
             return Err(Retcode::FAIL);
@@ -203,6 +211,7 @@ pub(crate) fn on_takeoff(
     } else {
         SchemeMode::Single
     };
+
     let taken = take_off(world, ctx.player, mode, req.slot_id, req.buff_id);
     if let Err(retcode) = taken {
         debug!(
@@ -259,6 +268,7 @@ fn adjust(world: &World, player: Entity, saved: &mut ChannellerSlabDetailBin, mo
         .map(|(&slot, &buff)| (slot, buff))
         .collect();
     worn.sort_by_key(|&(_, buff_id)| slab.buff_cost(buff_id));
+
     let over = cost - energy;
     let mut freed = 0u32;
     let slots = slots_mut(saved, mode);
@@ -289,6 +299,7 @@ pub fn scheme_ability_groups(world: &World, player: Entity, mode: SchemeMode) ->
     let Some(saved) = saved else {
         return Vec::new();
     };
+
     let saved: ChannellerSlabDetailBin = saved;
     let data = world.resource::<GameData>().0.clone();
     let buffs = &data.activity().slab.buffs;
@@ -326,22 +337,27 @@ pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -
     if opening_of_type(world, player, NewActivityType::ChannelerSlab).is_none() {
         return Vec::new();
     }
+
     let Some(ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions }) =
         world.get::<ActivityDungeon>(scene).cloned()
     else {
         return Vec::new();
     };
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Vec::new();
     };
+
     let Some(mut scheme) = world.get_mut::<SlabLoopScheme>(scene) else {
         return Vec::new();
     };
+
     let groups = if scheme.granted.insert(uid) {
         scheme.ability_groups.clone()
     } else {
         Vec::new()
     };
+
     let buffs = scheme.buffs.clone();
 
     let data = world.resource::<GameData>().0.clone();
@@ -359,6 +375,7 @@ pub fn on_loop_scene_entered(world: &mut World, player: Entity, scene: Entity) -
         challenge_score: score,
         ..ChannellerSlabLoopDungeonChallengeInfoNotify::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     groups
@@ -376,6 +393,7 @@ pub(crate) fn buff_info(
         self_energy: self_energy(world, player, mode),
         ..ChannelerSlabBuffSchemeInfo::default()
     };
+
     let assists = saved.assists.iter().map(|assist| ChannelerSlabAssistInfo {
         uid: assist.uid,
         avatar_id: assist.avatar_id,
@@ -402,12 +420,15 @@ pub(crate) fn on_save_assist(
     if opening_of_type(world, ctx.player, NewActivityType::ChannelerSlab).is_none() {
         let rsp = save_assist_rsp(infos, Retcode::ACTIVITY_CLOSE);
         world.resource_mut::<Outbox>().respond(ctx, rsp);
+
         return;
     }
+
     let uids: BTreeSet<Uid> = infos.iter().map(|info| Uid(info.uid)).collect();
     if uids.len() > MAX_ASSIST_FRIENDS {
         let rsp = save_assist_rsp(infos, Retcode::FAIL);
         world.resource_mut::<Outbox>().respond(ctx, rsp);
+
         return;
     }
 
@@ -416,6 +437,7 @@ pub(crate) fn on_save_assist(
         uids: uids.into_iter().collect(),
         ask: AssistAsk::SlabSave(infos),
     };
+
     request(world, fetch);
 }
 
@@ -468,6 +490,7 @@ fn save_assists(
         if !named.insert((info.uid, info.avatar_id)) {
             return Err(Retcode::FAIL);
         }
+
         assists.push(SlabAssistBin {
             uid: info.uid,
             avatar_id: info.avatar_id,
@@ -517,6 +540,7 @@ mod tests {
         for (avatar_id, level) in EXPEDITION_AVATARS.into_iter().zip(levels) {
             harness.obtain_avatar(avatar_id, *level);
         }
+
         let player = harness.player;
         let detail = ChannellerSlabDetailBin {
             buff_ids: vec![
@@ -528,7 +552,9 @@ mod tests {
             ],
             ..ChannellerSlabDetailBin::default()
         };
+
         write_detail(&mut harness.world, player, ActivityId(SLAB), &detail);
+
         harness
     }
 
@@ -541,6 +567,7 @@ mod tests {
         };
         let rsp: ChannellerSlabWearBuffRsp = harness.request(req.into());
         assert_eq!((rsp.buff_id, rsp.slot_id), (buff, slot));
+
         rsp.retcode
     }
 
@@ -552,17 +579,18 @@ mod tests {
             ..ChannellerSlabTakeoffBuffReq::default()
         };
         let rsp: ChannellerSlabTakeoffBuffRsp = harness.request(req.into());
+
         rsp.retcode
     }
 
     fn last_buff_info(harness: &mut Harness) -> ChannelerSlabBuffInfo {
         let infos = harness.sent_of::<ActivityInfoNotify>();
         let mut newest_first = infos.into_iter().rev();
-
         let info = newest_first.find_map(|notify| match notify.activity_info?.detail? {
             Detail::ChannelerSlabInfo(detail) => detail.buff_info,
             _ => None,
         });
+
         info.expect("a slab info")
     }
 
@@ -587,10 +615,12 @@ mod tests {
                 avatar_id,
                 ..ChannellerSlabAssistInfo::default()
             });
+
         let req = ChannellerSlabSaveAssistInfoReq {
             assist_info_list: infos.collect(),
             ..ChannellerSlabSaveAssistInfoReq::default()
         };
+
         harness.deliver(req.into());
         let fetch = harness.world.resource_mut::<Caught>().friend_briefs.pop();
         on_friend_briefs(
@@ -600,6 +630,7 @@ mod tests {
         );
         harness.settle();
         let rsp = harness.sent_of::<ChannellerSlabSaveAssistInfoRsp>();
+
         rsp.last().expect("the save's reply").retcode
     }
 
@@ -607,7 +638,6 @@ mod tests {
     fn self_energy_sums_each_avatars_level_band_in_either_mode() {
         let harness = holding(&[20, 40, 90]);
         let player = harness.player;
-
         assert_eq!(self_energy(&harness.world, player, SchemeMode::Single), 180);
         assert_eq!(self_energy(&harness.world, player, SchemeMode::Mp), 210);
     }
@@ -625,12 +655,14 @@ mod tests {
 
         assert_eq!([purple, blue, swapped], [0, 0, 0]);
         assert_eq!([purple_elsewhere, blue_in_one], [fail, fail]);
+
         let worn = saved(&harness).single_slots;
         assert_eq!(
             worn,
             BTreeMap::from([(1, SLAB_PURPLE_BUFF), (2, SLAB_BLUE_BUFF)])
         );
         assert!(saved(&harness).mp_slots.is_empty());
+
         let info = last_buff_info(&mut harness);
         let single = info.single_buff_scheme_info.unwrap();
         assert_eq!((single.total_energy, single.self_energy), (300, 300));
@@ -688,14 +720,17 @@ mod tests {
         );
 
         assert_eq!(saved_once, 0);
+
         let info = buff_info(&harness.world, harness.player, &saved(&harness));
         let single = info.single_buff_scheme_info.unwrap();
         assert_eq!((single.self_energy, single.total_energy), (100, 230));
+
         let mp = info.mp_buff_scheme_info.unwrap();
         assert_eq!(
             (mp.self_energy, mp.total_energy),
             (110, SLAB_MP_ENERGY_LIMIT)
         );
+
         let levels: Vec<u32> = info
             .assist_info_list
             .iter()
@@ -712,6 +747,7 @@ mod tests {
             avatar_id: 10000002,
             ..ChannellerSlabAssistInfo::default()
         });
+
         let req = ChannellerSlabSaveAssistInfoReq {
             assist_info_list: infos.collect(),
             ..ChannellerSlabSaveAssistInfoReq::default()
@@ -814,6 +850,7 @@ mod tests {
 
         assert_eq!(first, [SLAB_BUFF_ABILITY]);
         assert!(again.is_empty());
+
         let told = harness.sent_of::<ChannellerSlabLoopDungeonChallengeInfoNotify>();
         assert_eq!(told.len(), 2);
         assert_eq!(told[0].scheme_buff_id_list, [SLAB_BUFF]);
@@ -832,6 +869,7 @@ mod tests {
 
         let avatar = avatar::by_id(&harness.world, player, EXPEDITION_AVATARS[0]).unwrap();
         harness.world.get_mut::<AvatarCore>(avatar).unwrap().level = 90;
+
         let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
         let kind = PlayerEventKind::AvatarLevelUp { guid, old_level: 20, new_level: 90 };
         emit_player(&mut harness.world, player, kind);

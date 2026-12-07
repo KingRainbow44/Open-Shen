@@ -48,6 +48,7 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().bounce_conjuring;
     let Some(chapter) = tables.chapter_of_gallery(settle.gallery_id) else {
@@ -68,6 +69,7 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
         is_new_record,
         ..BounceConjuringSettleNotify::default()
     };
+
     send_to(world, player, notify);
 
     if is_new_record {
@@ -118,6 +120,7 @@ fn best_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
     }
+
     let opening = opening_of_type(cx.world, cx.player, NewActivityType::BounceConjuring);
     let (activity, _) = opening?;
     let gallery_id = config.param(0)?;
@@ -133,6 +136,7 @@ fn best_score_of_gallery(world: &World, player: Entity, activity: ActivityId, ga
     let Some(chapter) = tables.chapter_of_gallery(gallery) else {
         return 0;
     };
+
     let detail = read_detail::<BounceConjuringDetailBin>(world, player, activity);
 
     detail
@@ -156,9 +160,11 @@ fn add_open_chapter_watchers(world: &mut World, player: Entity, activity: Activi
         if record.is_none_or(|record| record.is_watcher_finished(id)) {
             continue;
         }
+
         let Some(row) = tables.watchers.get(id) else {
             continue;
         };
+
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
         watcher::add(
             world,
@@ -237,6 +243,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         best_score: best_scores.get(&chapter.chapter_id).copied().unwrap_or(0),
         ..BounceConjuringChapterInfo::default()
     };
+
     let stay = tables.stay_days(activity.0);
 
     Some(Detail::BounceConjuringInfo(
@@ -265,6 +272,7 @@ mod tests {
             total_score,
             players: BTreeMap::from([(UID.0, BounceConjuringGallerySettleInfo::default())]),
         };
+
         report_score(&mut harness.world, player, gallery_id, total_score);
         gallery_settled(&mut harness.world, player, &settled);
         harness.settle();
@@ -281,6 +289,7 @@ mod tests {
     fn listed(harness: &Harness) -> Vec<u32> {
         let info = activity_info(&harness.world, harness.player, ActivityId(BOUNCE)).unwrap();
         let watchers = info.watcher_info_list.iter();
+
         watchers.map(|watcher| watcher.watcher_id).collect()
     }
 
@@ -288,9 +297,7 @@ mod tests {
     fn a_chapter_lists_its_watchers_from_its_open_day() {
         let mut harness = Harness::open(BOUNCE);
         assert_eq!(listed(&harness), [BOUNCE_SCORE_WATCHER]);
-
         harness.advance_to(UnixMillis(NOW.0 + 2 * DAY_MS));
-
         assert_eq!(
             listed(&harness),
             [BOUNCE_SCORE_WATCHER, LATE_BOUNCE_WATCHER]
@@ -324,6 +331,7 @@ mod tests {
             .collect();
         assert_eq!(records, [(1, 900, true), (1, 700, false)]);
         assert!(notifies[0].settle_info_map.contains_key(&UID.0));
+
         let best: Vec<(u32, u32)> = shown(&harness)
             .chapter_info_list
             .iter()
@@ -368,9 +376,7 @@ mod tests {
     #[test]
     fn a_match_needs_the_opening_activity() {
         let harness = Harness::open(BANNER);
-
         let checked = check_match(&harness.world, harness.player, &[1]);
-
         assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE));
     }
 
@@ -378,7 +384,6 @@ mod tests {
     fn a_match_takes_exactly_one_param() {
         let harness = Harness::open(BOUNCE);
         let check = |params: &[u32]| check_match(&harness.world, harness.player, params);
-
         assert_eq!(check(&[]), Err(Retcode::FAIL));
         assert_eq!(check(&[1, 1]), Err(Retcode::FAIL));
     }
@@ -410,9 +415,7 @@ mod tests {
     #[test]
     fn a_settle_without_an_opening_activity_keeps_no_best() {
         let mut harness = Harness::open(BANNER);
-
         settle(&mut harness, BOUNCE_GALLERY, 2000);
-
         assert!(harness.sent_of::<BounceConjuringSettleNotify>().is_empty());
     }
 }

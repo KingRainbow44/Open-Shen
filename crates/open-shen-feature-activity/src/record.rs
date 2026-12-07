@@ -124,6 +124,7 @@ pub(crate) fn read_detail<M: Message>(
         warn!("activity {activity:?}: unreadable detail, read as fresh: {error}");
         M::default()
     });
+
     Some(detail)
 }
 

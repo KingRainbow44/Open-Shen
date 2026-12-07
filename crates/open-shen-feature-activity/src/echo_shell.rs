@@ -35,6 +35,7 @@ pub fn take_reward(world: &mut World, player: Entity, reward_id: u32) -> Result<
         debug!("echo shell reward {reward_id} has no row");
         return Err(Retcode::FAIL);
     };
+
     let mut detail = read_detail::<EchoShellDetailBin>(world, player, activity).unwrap_or_default();
     let taken_shells = u32::try_from(detail.taken_shells.len()).unwrap_or(u32::MAX);
     if taken_shells < row.shell_count || detail.taken_rewards.contains(&reward_id) {
@@ -45,11 +46,13 @@ pub fn take_reward(world: &mut World, player: Entity, reward_id: u32) -> Result<
         warn!("echo shell reward {reward_id} refused, its reward does not resolve: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(ActionReasonType::ECHO_SHELL_REWARD, ECHO_SHELL_LIMIT);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
     if item::check_and_record_reward(world, player, RewardId(row.reward_id), reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     insert_sorted(&mut detail.taken_rewards, reward_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -103,6 +106,7 @@ pub fn interact_shell(
         debug!("echo shell {shell_id} has no row");
         return Err(Retcode::FAIL);
     };
+
     check_shell_interact(world, player)?;
     if row.echo_shell_type != EchoShellType::NormalInteract {
         take_shell(world, player, shell_id, dungeon).map_err(|_| Retcode::FAIL)?;
@@ -131,6 +135,7 @@ pub fn take_shell(
         debug!("echo shell {shell_id} has no row");
         return Err(Retcode::FAIL);
     }
+
     let mut detail = read_detail::<EchoShellDetailBin>(world, player, activity).unwrap_or_default();
     if detail.taken_shells.contains(&shell_id) {
         return Ok(());
@@ -140,6 +145,7 @@ pub fn take_shell(
     if let Some(dungeon) = dungeon.filter(|dungeon| tables.dungeons.get(dungeon.0).is_some()) {
         detail.dungeons.entry(dungeon.0).or_default().taken_shells += 1;
     }
+
     write_detail(world, player, activity, &detail);
     let notify = EchoShellUpdateNotify { shell_id, ..EchoShellUpdateNotify::default() };
     crate::send_to(world, player, notify);
@@ -153,6 +159,7 @@ pub fn on_chest_opened(world: &mut World, player: Entity, dungeon: DungeonId) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::EchoShell) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if data.activity().echo_shell.dungeons.get(dungeon.0).is_none() {
         return;
@@ -169,10 +176,12 @@ pub fn on_dungeon_finished(world: &mut World, player: Entity, dungeon: DungeonId
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::EchoShell) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if !data.activity().echo_shell.is_related_dungeon(dungeon.0) {
         return;
     }
+
     let mut detail = read_detail::<EchoShellDetailBin>(world, player, activity).unwrap_or_default();
     if detail.passed_dungeons.contains(&dungeon.0) {
         return;
@@ -196,6 +205,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let dungeon_info = |row: &EchoShellDungeonRow| {
         let taken = stored.dungeons.get(&row.dungeon_id).cloned();
         let taken = taken.unwrap_or_default();
+
         SummerTimeDungeonInfo {
             dungeon_id: row.dungeon_id,
             total_chest_count: row.total_chest_count,
@@ -205,6 +215,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..SummerTimeDungeonInfo::default()
         }
     };
+
     let dungeons = data.activity().echo_shell.dungeons.iter();
 
     Some(Detail::EchoShellInfo(EchoShellDetailInfo {
@@ -247,18 +258,21 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::EchoShell),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let shell = |id, related_dungeon_id| EchoShellRow {
             id,
             related_dungeon_id,
             ..EchoShellRow::default()
         };
+
         let typed = |id, echo_shell_type, reminder_list| EchoShellRow {
             id,
             echo_shell_type,
             reminder_list,
             ..EchoShellRow::default()
         };
+
         let shells = vec![
             shell(1, 0),
             shell(2, SHELL_DUNGEON.0),
@@ -279,6 +293,7 @@ mod tests {
                 total_chest_count,
                 total_shell_count,
             };
+
         let dungeons = vec![dungeon(CHEST_DUNGEON, 9, 0), dungeon(SHELL_DUNGEON, 9, 1)];
         tables.echo_shell = EchoShellTables {
             shells: Table::from_rows("shells", shells).unwrap(),
@@ -288,6 +303,7 @@ mod tests {
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -309,6 +325,7 @@ mod tests {
     fn stored(harness: &Harness) -> EchoShellDetailBin {
         let activity = ActivityId(ECHO_SHELL);
         let detail = read_detail::<EchoShellDetailBin>(&harness.world, harness.player, activity);
+
         detail.unwrap_or_default()
     }
 
@@ -320,6 +337,7 @@ mod tests {
                 _ => None,
             }
         });
+
         detail.unwrap()
     }
 
@@ -374,6 +392,7 @@ mod tests {
             .collect();
         assert_eq!(notified, [SHELLS[1]]);
         assert_eq!(unknown, Err(Retcode::FAIL));
+
         let stored = stored(&harness);
         assert_eq!(stored.taken_shells, [SHELLS[1]]);
         assert_eq!(stored.dungeons[&SHELL_DUNGEON.0].taken_shells, 1);
@@ -383,9 +402,7 @@ mod tests {
     fn a_taken_shell_resends_the_info_listing_it() {
         let mut harness = open();
         harness.sent();
-
         shell(&mut harness, SHELLS[0], None);
-
         assert_eq!(last_detail(&mut harness).shell_list, [SHELLS[0]]);
     }
 

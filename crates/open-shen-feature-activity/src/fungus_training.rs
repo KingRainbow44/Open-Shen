@@ -98,6 +98,7 @@ pub fn training_entered(
     let Some(ActivityDungeon::FungusFighter(context)) = world.get::<ActivityDungeon>(scene) else {
         return None;
     };
+
     let context = context.clone();
     if let Some(running) = world.get::<TrainingRuntime>(player) {
         if running.data.dungeon_id == dungeon_id.0 {
@@ -115,10 +116,12 @@ pub fn training_entered(
         None if context.candidates.is_empty() => return None,
         None => fresh_run(dungeon_id, base.initial_skill_count, &context),
     };
+
     let skill = SkillCount {
         key: base.skill_name.clone(),
         count: run.skill_count,
     };
+
     let runtime = TrainingRuntime { data: run, ..TrainingRuntime::default() };
     world.entity_mut(player).insert(runtime);
     notify_runtime(world, player);
@@ -184,12 +187,15 @@ pub fn select_fungus(
     let Some(mut runtime) = world.get::<TrainingRuntime>(player).cloned() else {
         return Ok(None);
     };
+
     if runtime.has_selected {
         return Ok(None);
     }
+
     if runtime.data.dungeon_id != dungeon_id.0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().fungus;
     let row = tables
@@ -205,6 +211,7 @@ pub fn select_fungus(
 
     runtime.data.chosen = fight.to_vec();
     runtime.data.backup = backup.to_vec();
+
     let created = create_fungus(world, &mut runtime, row, fight, spawn);
     runtime.has_selected = created.is_ok();
     world.entity_mut(player).insert(runtime);
@@ -239,6 +246,7 @@ fn create_fungus(
     if fungus_ids.len() > row.point_config_id_list.len() {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().fungus;
     for (&fungus_id, &point) in fungus_ids.iter().zip(&row.point_config_id_list) {
@@ -255,6 +263,7 @@ fn create_fungus(
             point,
             hp_percentage: monster.cur_hp_percentage,
         };
+
         let entity = spawn(world, &wanted).ok_or(Retcode::FAIL)?;
         runtime.alive.insert(entity, fungus_id);
     }
@@ -272,9 +281,11 @@ pub fn use_backup(
     let Some(mut runtime) = world.get::<TrainingRuntime>(player).cloned() else {
         return Ok(());
     };
+
     if runtime.has_used_backup || !runtime.has_selected {
         return Ok(());
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().fungus;
     let dungeon_id = DungeonId(runtime.data.dungeon_id);
@@ -282,7 +293,9 @@ pub fn use_backup(
         .training_dungeons
         .get(dungeon_id)
         .ok_or(Retcode::FAIL)?;
+
     tables.bases.get(activity.0).ok_or(Retcode::FAIL)?;
+
     let [fungus_id] = backup else {
         return Err(Retcode::FAIL);
     };
@@ -294,6 +307,7 @@ pub fn use_backup(
     if !runtime.is_alive(*fungus_id) {
         return Err(Retcode::FAIL);
     }
+
     let dead = chosen.iter().position(|&id| runtime.is_dead(id));
     let dead = dead.ok_or(Retcode::FAIL)?;
     std::mem::swap(&mut backups[at], &mut chosen[dead]);
@@ -327,6 +341,7 @@ pub fn alive_fungus(world: &World, player: Entity) -> Vec<EntityId> {
 /// The last death names the gallery to stop.
 pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Option<u32> {
     opening_content(world, player).ok()?;
+
     let mut runtime = world.get_mut::<TrainingRuntime>(player)?;
     let fungus_id = *runtime.alive.get(&entity)?;
     let monster = runtime
@@ -337,15 +352,19 @@ pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Optio
     monster.cur_hp_percentage = 0.0;
     monster.is_alive = false;
     runtime.alive.remove(&entity);
+
     let all_dead = runtime.alive.is_empty();
     let dungeon_id = DungeonId(runtime.data.dungeon_id);
+
     notify_runtime(world, player);
+
     if !all_dead {
         return None;
     }
 
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().fungus.training_dungeons.get(dungeon_id)?;
+
     Some(row.gallery_id)
 }
 
@@ -361,6 +380,7 @@ pub fn training_gallery_settled(
     if runtime.data.dungeon_id != dungeon_id.0 {
         return None;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().fungus.training_dungeons.get(dungeon_id)?;
     if row.gallery_id != end.gallery_id {
@@ -375,10 +395,12 @@ pub fn training_gallery_settled(
     } else {
         RoundOutcome::Lost
     };
+
     runtime.alive.clear();
     if let Some(mut held) = world.get_mut::<TrainingRuntime>(player) {
         *held = runtime;
     }
+
     // Resends from the transfer's entry; with no point there is no entry.
     if matches!(outcome, RoundOutcome::NextRound { point: 0, .. }) {
         notify_runtime(world, player);
@@ -408,6 +430,7 @@ fn round_won(
         }
         FungusTrainingType::Unknown => {}
     }
+
     if runtime.data.cur_round == row.round_count {
         return last_round_won(world, player, runtime, row, end, gadget_life_percentage);
     }
@@ -418,9 +441,11 @@ fn round_won(
     {
         context.cur_round = runtime.data.cur_round;
     }
+
     if row.training_type == FungusTrainingType::Attack {
         save_snapshot(world, player, runtime, end);
     }
+
     runtime.has_selected = false;
     runtime.has_used_backup = false;
 
@@ -449,6 +474,7 @@ fn last_round_won(
         gadget_life_percentage,
         dead_fungus_num,
     };
+
     let (final_score, is_new_record) =
         settle_training(world, player, row.dungeon_id, run).unwrap_or_default();
     drop_snapshot(world, player, row.dungeon_id);
@@ -473,9 +499,11 @@ fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntim
     let Ok(activity) = opening_content(world, player) else {
         return;
     };
+
     if let Some(skill_count) = end.skill_count {
         runtime.data.skill_count = skill_count;
     }
+
     let alive: Vec<(EntityId, u32)> = runtime
         .alive
         .iter()
@@ -485,6 +513,7 @@ fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntim
         let Some(&hp) = end.hp_percentages.get(&entity) else {
             continue;
         };
+
         if let Some(monster) = runtime.monster_mut(fungus_id) {
             monster.cur_hp_percentage = hp.min(FULL_HP);
         }
@@ -499,6 +528,7 @@ fn save_snapshot(world: &mut World, player: Entity, runtime: &mut TrainingRuntim
     if let Some(mut held) = world.get_mut::<TrainingRuntime>(player) {
         held.data = runtime.data.clone();
     }
+
     send_info(world, player, activity);
 }
 
@@ -507,6 +537,7 @@ fn drop_snapshot(world: &mut World, player: Entity, dungeon_id: DungeonId) {
     let Ok((activity, _)) = opening(world, player) else {
         return;
     };
+
     let mut detail = read(world, player, activity).unwrap_or_default();
     if detail.training_snapshots.remove(&dungeon_id.0).is_none() {
         return;
@@ -525,8 +556,8 @@ pub fn clear_snapshot(
     if world.get::<TrainingRuntime>(player).is_some() {
         return Err(Retcode::FAIL);
     }
-
     drop_snapshot(world, player, dungeon_id);
+
     Ok(())
 }
 
@@ -556,7 +587,6 @@ pub(crate) fn progress_detail(data: &FungusTrainingSnapshotBin) -> FungusTrainin
 /// `send_runtime`, plus the activity info: 7.2 carries the run only there.
 fn notify_runtime(world: &mut World, player: Entity) {
     send_runtime(world, player);
-
     if let Ok((activity, _)) = opening(world, player) {
         send_info(world, player, activity);
     }
@@ -627,8 +657,10 @@ mod tests {
             capture_by_gm(&mut harness.world, player, fungus).unwrap();
             cultivate_by_gm(&mut harness.world, player, row, 1).unwrap();
         }
+
         harness.settle();
         harness.sent();
+
         enter(harness, dungeon)
     }
 
@@ -636,6 +668,7 @@ mod tests {
         let start = start_training(&harness.world, harness.player, dungeon).unwrap();
         let scene = harness.world.spawn(start.context).id();
         training_entered(&mut harness.world, harness.player, scene, dungeon);
+
         scene
     }
 
@@ -661,6 +694,7 @@ mod tests {
         let mut spawned = Vec::new();
         let player = harness.player;
         let world = &mut harness.world;
+
         select_fungus(
             world,
             player,
@@ -697,6 +731,7 @@ mod tests {
         let world = &mut harness.world;
         let settled = training_gallery_settled(world, player, scene, TRAINING_DUNGEON, end);
         harness.settle();
+
         settled
     }
 
@@ -708,6 +743,7 @@ mod tests {
             capture_by_gm(&mut harness.world, harness.player, fungus).unwrap();
             cultivate_by_gm(&mut harness.world, harness.player, row, 1).unwrap();
         }
+
         harness.sent();
         let start = start_training(&harness.world, harness.player, TRAINING_DUNGEON).unwrap();
         let scene = harness.world.spawn(start.context).id();
@@ -716,11 +752,13 @@ mod tests {
 
         let expected = SkillCount { key: FUNGUS_SKILL_NAME.into(), count: 3 };
         assert_eq!(skill, Some(expected));
+
         let data = runtime(&harness).unwrap().data;
         assert_eq!(
             (data.dungeon_id, data.cur_round, data.skill_count),
             (8101, 1, 3)
         );
+
         let monsters: Vec<_> = data
             .monsters
             .iter()
@@ -733,6 +771,7 @@ mod tests {
             })
             .collect();
         assert_eq!(monsters, [(1, 100.0, true), (5, 100.0, true)]);
+
         let notified = harness.sent_of::<FungusFighterRuntimeDataNotify>();
         let shown = notified[0].progress_detail.as_ref().unwrap();
         assert_eq!(
@@ -745,7 +784,9 @@ mod tests {
     fn an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends() {
         let mut harness = Harness::new();
         let scene = running(&mut harness, TRAINING_DUNGEON);
+
         select(&mut harness, &[1, 5], &[9]).unwrap();
+
         let mut end = won(FUNGUS_TRAINING_GALLERY, 40);
         end.skill_count = Some(5);
         settle(&mut harness, scene, &end).unwrap();
@@ -794,6 +835,7 @@ mod tests {
         );
 
         assert_eq!(picked, Ok(Some(FUNGUS_TRAINING_GALLERY)));
+
         let at: Vec<_> = spawned
             .iter()
             .map(|spawn| (spawn.fungus_id, spawn.config_id, spawn.point, spawn.group))
@@ -806,6 +848,7 @@ mod tests {
         assert_eq!(at, expected);
         assert_eq!(alive_fungus(&harness.world, player), [entity(1), entity(2)]);
         assert_eq!(valid_backup_fungus(&harness.world, player), [9]);
+
         let shown = harness.sent_of::<FungusFighterRuntimeDataNotify>();
         let shown = shown.last().unwrap().progress_detail.clone().unwrap();
         assert_eq!(
@@ -829,6 +872,7 @@ mod tests {
         assert_eq!(select(&mut harness, &[1, 2], &[]), Err(Retcode::FAIL));
         assert_eq!(select(&mut harness, &[1, 5], &[5]), Err(Retcode::FAIL));
         assert_eq!(select(&mut harness, &[], &[5]), Err(Retcode::FAIL));
+
         let mut spawned = Vec::new();
         let player = harness.player;
         let world = &mut harness.world;
@@ -840,6 +884,7 @@ mod tests {
             &[],
             &mut spawner(&mut spawned),
         );
+
         assert_eq!(elsewhere, Err(Retcode::FAIL));
 
         assert_eq!(
@@ -857,6 +902,7 @@ mod tests {
         let mut harness = Harness::new();
         running(&mut harness, TRAINING_DUNGEON);
         select(&mut harness, &[1, 5], &[9]).unwrap();
+
         let player = harness.player;
         let mut spawned = Vec::new();
         let none_dead = use_backup(&mut harness.world, player, &[9], &mut spawner(&mut spawned));
@@ -880,6 +926,7 @@ mod tests {
 
         assert_eq!((not_backup, two), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
         assert_eq!((used, again), (Ok(()), Ok(())));
+
         let data = runtime(&harness).unwrap().data;
         assert_eq!(
             (data.chosen.as_slice(), data.backup.as_slice()),
@@ -924,7 +971,9 @@ mod tests {
     fn an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round() {
         let mut harness = Harness::new();
         let scene = running(&mut harness, TRAINING_DUNGEON);
+
         select(&mut harness, &[1, 5], &[9]).unwrap();
+
         let mut end = won(FUNGUS_TRAINING_GALLERY, 30);
         end.skill_count = Some(2);
         end.hp_percentages = BTreeMap::from([(entity(1), 40.0), (entity(2), 120.0)]);
@@ -936,8 +985,10 @@ mod tests {
             group: FUNGUS_TRAINING_GROUP,
             point: FUNGUS_TRANSFER_POINT,
         };
+
         assert_eq!(settled.outcome, next);
         assert_eq!(settled.removed, [entity(1), entity(2)]);
+
         let snapshot = &snapshots(&harness)[&TRAINING_DUNGEON.0];
         assert_eq!(
             (
@@ -947,23 +998,27 @@ mod tests {
             ),
             (2, 2, 30)
         );
+
         let hp: Vec<_> = snapshot
             .monsters
             .iter()
             .map(|monster| monster.cur_hp_percentage)
             .collect();
         assert_eq!(hp, [40.0, 100.0, 100.0, 100.0]);
+
         let Some(ActivityDungeon::FungusFighter(context)) =
             harness.world.get::<ActivityDungeon>(scene)
         else {
             panic!("the scene lost its context");
         };
+
         assert_eq!(context.cur_round, 2);
         let infos = harness.sent_of::<ActivityInfoNotify>();
         let info = infos.last().and_then(|notify| notify.activity_info.clone());
         let Some(Detail::FungusFighterInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no fungus fighter info after the snapshot");
         };
+
         let progress = &detail.training_dungeon_progress_detail_list;
         assert_eq!((progress.len(), progress[0].cur_round), (1, 2));
         let running = runtime(&harness).unwrap();
@@ -982,6 +1037,7 @@ mod tests {
             select(&mut harness, &[1, 5], &[]).unwrap();
             settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
         }
+
         select(&mut harness, &[1, 5], &[]).unwrap();
         fungus_died(&mut harness.world, harness.player, entity(1));
         harness.sent();
@@ -991,12 +1047,14 @@ mod tests {
         let RoundOutcome::Won(notify) = settled.outcome else {
             panic!("the last round did not win: {:?}", settled.outcome);
         };
+
         let sent = harness.sent_of::<FungusFighterTrainingGallerySettleNotify>();
         assert!(
             sent.is_empty(),
             "the notify goes out after the dungeon's settle"
         );
         assert!(notify.is_final_settle && notify.is_new_record);
+
         let shown = (
             notify.settle_round,
             notify.total_used_time,
@@ -1012,10 +1070,13 @@ mod tests {
     fn a_round_with_no_transfer_point_resends_the_runtime_and_one_with_a_point_waits() {
         let mut harness = Harness::new();
         let scene = running(&mut harness, TRAINING_DUNGEON);
+
         select(&mut harness, &[1, 5], &[]).unwrap();
         harness.sent();
         settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
+
         let before_transfer = harness.sent_of::<FungusFighterRuntimeDataNotify>();
+
         without_transfer_points(&mut harness);
         select(&mut harness, &[1, 5], &[]).unwrap();
         harness.sent();
@@ -1025,6 +1086,7 @@ mod tests {
         let next = RoundOutcome::NextRound { group: FUNGUS_TRAINING_GROUP, point: 0 };
         assert_eq!(settled.outcome, next);
         assert!(before_transfer.is_empty());
+
         let resent = harness.sent_of::<FungusFighterRuntimeDataNotify>();
         let shown = resent
             .last()
@@ -1041,6 +1103,7 @@ mod tests {
             .map(|row| FungusTrainingDungeonRow { transfer_point_config_id: 0, ..row.clone() });
         let rows = Table::from_rows("training dungeons", rows.collect()).unwrap();
         tables.fungus.training_dungeons = rows;
+
         let mut pack = test_pack();
         pack.set_activity(tables);
         harness.world.insert_resource(GameData(Arc::new(pack)));
@@ -1050,6 +1113,7 @@ mod tests {
     fn closing_the_content_clears_the_run_and_every_snapshot() {
         let mut harness = Harness::new();
         let scene = running(&mut harness, TRAINING_DUNGEON);
+
         select(&mut harness, &[1, 5], &[]).unwrap();
         settle(&mut harness, scene, &won(FUNGUS_TRAINING_GALLERY, 20)).unwrap();
         select(&mut harness, &[1, 5], &[]).unwrap();
@@ -1060,12 +1124,14 @@ mod tests {
 
         assert_eq!(runtime(&harness), None);
         assert!(snapshots(&harness).is_empty());
+
         let shown = harness.sent_of::<FungusFighterRuntimeDataNotify>();
         let shown: Vec<_> = shown
             .iter()
             .map(|notify| notify.progress_detail.clone().unwrap_or_default())
             .collect();
         assert_eq!(shown, [FungusTrainingProgressDetail::default()]);
+
         let died = fungus_died(&mut harness.world, harness.player, entity(2));
         let entered = training_entered(&mut harness.world, harness.player, scene, TRAINING_DUNGEON);
         assert_eq!((died, entered), (None, None));
@@ -1076,7 +1142,9 @@ mod tests {
     fn a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus() {
         let mut harness = Harness::new();
         let scene = running(&mut harness, TRAINING_DUNGEON);
+
         select(&mut harness, &[1, 5], &[]).unwrap();
+
         let other_gallery = settle(&mut harness, scene, &won(28_022, 20));
         let mut cancelled = won(FUNGUS_TRAINING_GALLERY, 20);
         cancelled.dungeon_settled = true;
@@ -1102,6 +1170,7 @@ mod tests {
         harness.world.entity_mut(scene).despawn();
         harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
         training_left(&mut harness.world, harness.player);
+
         let scene = enter(&mut harness, LATE_TRAINING_DUNGEON);
         let mut spawned = Vec::new();
         let player = harness.player;
@@ -1116,6 +1185,7 @@ mod tests {
         )
         .unwrap();
         harness.sent();
+
         let mut end = won(FUNGUS_TRAINING_GALLERY, 60);
         end.gadget_life_percentage = 80;
 
@@ -1126,6 +1196,7 @@ mod tests {
         let Some(RoundOutcome::Won(notify)) = settled.map(|settled| settled.outcome) else {
             panic!("the defend round did not win");
         };
+
         assert_eq!(
             (notify.gadget_life_percentage, notify.total_used_time),
             (80, 60)
@@ -1159,6 +1230,7 @@ mod tests {
             context.rand_index = 4;
             context.monster_pool = vec![7, 8];
         }
+
         harness
             .world
             .entity_mut(harness.player)
@@ -1172,6 +1244,7 @@ mod tests {
         let ActivityDungeon::FungusFighter(context) = start.context else {
             panic!("not a fungus fighter context");
         };
+
         assert_eq!((context.cur_round, context.rand_index), (2, 4));
         assert_eq!(context.monster_pool, [7, 8]);
     }
@@ -1183,10 +1256,12 @@ mod tests {
         let Some(Detail::FungusFighterInfo(detail)) = info.detail else {
             return None;
         };
+
         let progress = detail.training_dungeon_progress_detail_list.into_iter();
 
         let listed =
             progress.map(|shown| (shown.dungeon_id, shown.cur_round, shown.chosen_monster_list));
+
         Some(listed.collect())
     }
 
@@ -1239,6 +1314,7 @@ mod tests {
             is_alive: true,
             ..FungusFighterMonsterDetail::default()
         };
+
         assert_eq!(shown.monster_detail_list, [monster]);
         assert_eq!(shown.chosen_monster_list, [1]);
     }

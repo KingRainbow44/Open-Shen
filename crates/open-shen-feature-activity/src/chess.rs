@@ -48,6 +48,7 @@ pub(crate) fn check_enter_dungeon(
     if detail.is_content_closed {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     if day < map.unlock_day {
         return Err(Retcode::CHESS_MAP_LOCKED);
@@ -60,9 +61,11 @@ pub(crate) fn check_enter_dungeon(
         }
         return Ok(());
     }
+
     if !detail.is_teach_dungeon_finished {
         return Err(Retcode::CHESS_TEACH_MAP_UNFINISHED);
     }
+
     if !finished(map.prev_map_id) {
         return Err(Retcode::CHESS_PREV_MAP_UNFINISHED);
     }
@@ -92,10 +95,12 @@ pub fn deal_punish(world: &mut World, player: Entity) {
     let Ok(activity) = opening_chess(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(preview) = data.activity().chess.previews.get(activity.0) else {
         return warn!("chess {} has no preview row to punish by", activity.0);
     };
+
     let now_s = world.resource::<WallClock>().now().as_secs();
     let over_s = now_s.saturating_add(u64::from(preview.punish_time));
 
@@ -137,6 +142,7 @@ pub fn finish_map_by_gm(world: &mut World, player: Entity, map_id: u32) -> Resul
         .ok_or(Retcode::FAIL)?;
 
     update(world, player, activity, |detail| finish_map(detail, map));
+
     Ok(())
 }
 
@@ -148,6 +154,7 @@ pub fn clear_finished_maps_by_gm(world: &mut World, player: Entity) -> Result<()
         detail.finished_maps.clear();
         detail.is_teach_dungeon_finished = false;
     });
+
     Ok(())
 }
 
@@ -163,6 +170,7 @@ pub fn set_level_by_gm(world: &mut World, player: Entity, level: u32) -> Result<
         detail.level = level;
         detail.exp = 0;
     });
+
     Ok(())
 }
 
@@ -183,6 +191,7 @@ pub fn on_dungeon_settle(
     let Ok(activity) = opening_chess(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(map) = data.activity().chess.map_of_dungeon(dungeon_id.0) else {
         return warn!("chess dungeon {} has no map row", dungeon_id.0);
@@ -222,17 +231,21 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
     };
+
     let obtained = |applied: AppliedVirtual| {
         let id = applied.item_id();
         let counts = items.iter().filter(|item| item.item_id == id);
+
         counts.fold(0, |sum: u32, item| sum.saturating_add(item.count))
     };
+
     let exp = obtained(AppliedVirtual::ChessExp);
     let coin = obtained(AppliedVirtual::ChessCoin);
 
     if exp > 0 {
         add_exp(world, event.player, exp);
     }
+
     if coin > 0 {
         add_coin(world, event.player, coin);
     }
@@ -243,6 +256,7 @@ fn add_coin(world: &mut World, player: Entity, count: u32) {
     let Ok(activity) = opening_chess(world, player) else {
         return debug!("{count} chess coins lost: no chess is open");
     };
+
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     let Some(coin) = detail.coin.checked_add(count) else {
         return warn!(
@@ -266,6 +280,7 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
     let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Chess) else {
         return debug!("{count} chess exp lost: no chess is open");
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().chess;
     let day = schedule_day_index(world, schedule).unwrap_or(0);
@@ -281,6 +296,7 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
         let obtained = detail.daily_obtained_exp.entry(day).or_default();
         *obtained = obtained.saturating_add(added);
     }
+
     write_detail(world, player, activity, &detail);
     if !levelled {
         return warn!("chess level {old_level} has no row: {added} exp kept without a level-up");
@@ -290,6 +306,7 @@ fn add_exp(world: &mut World, player: Entity, count: u32) {
         let kind = WatcherTriggerType::ChessReachLevel;
         watcher::report_with(world, player, kind, &detail.level, reach_level);
     }
+
     send_info(world, player, activity);
 }
 
@@ -299,6 +316,7 @@ fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bo
     let Some(mut row) = tables.levels.get(detail.level) else {
         return false;
     };
+
     let max_level = tables.max_level();
 
     while detail.exp >= row.exp_to_next {
@@ -306,10 +324,12 @@ fn level_up(tables: &ChessTables, detail: &mut ChessDetailBin, added: u32) -> bo
             detail.exp = row.exp_to_next;
             break;
         }
+
         let Some(next) = tables.levels.get(detail.level + 1) else {
             warn!("chess level {} has no row past it", detail.level);
             break;
         };
+
         detail.level += 1;
         detail.exp -= row.exp_to_next;
         row = next;
@@ -354,7 +374,6 @@ fn update(
     let mut detail = read_detail::<ChessDetailBin>(world, player, activity).unwrap_or_default();
     change(&mut detail);
     write_detail(world, player, activity, &detail);
-
     send_info(world, player, activity);
 }
 
@@ -370,6 +389,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ChessDetailBin>(world, player, activity) else {
         return;
     };
+
     let closing = !detail.is_content_closed && close_cond_met(world, player, activity);
     if detail.level != 0 && !closing {
         return;
@@ -387,6 +407,7 @@ fn close_cond_met(world: &World, player: Entity, activity: ActivityId) -> bool {
     else {
         return false;
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let close = TypeName::Known(NewActivityActionType::CloseChessContent);
     let met = record.conds_in(CondState::Met).into_iter();
@@ -412,6 +433,7 @@ fn on_exec(
             detail.is_content_closed = true;
         });
     }
+
     true
 }
 
@@ -452,6 +474,7 @@ mod tests {
         let player = harness.player;
         let finished = finish_map_by_gm(&mut harness.world, player, map_id);
         harness.settle();
+
         finished
     }
 
@@ -471,7 +494,6 @@ mod tests {
     fn give_exp(harness: &mut Harness, count: u32) {
         let items = [ItemCount { item: AppliedVirtual::ChessExp.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
-
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.settle();
     }
@@ -488,7 +510,6 @@ mod tests {
     fn give_coins(harness: &mut Harness, count: u32) {
         let items = [ItemCount { item: AppliedVirtual::ChessCoin.item_id(), count }];
         let reason = ActionReason::new(ActionReasonType::GM);
-
         item::grant(&mut harness.world, harness.player, &items, reason);
         harness.settle();
     }
@@ -509,6 +530,7 @@ mod tests {
         let notifies: Vec<ActivityCoinInfoNotify> = harness.sent_of();
         assert_eq!(notifies.len(), 2);
         assert_eq!(notifies[1].activity_coin_map, coins);
+
         let held = coins_of(&harness);
         assert_eq!(held, coins);
         harness.relog();
@@ -542,6 +564,7 @@ mod tests {
 
         let over_s = left_at.as_secs() + CHESS_PUNISH_S;
         assert_eq!(chess_info(&harness).punish_over_time, over_s as u32);
+
         let punished = Err(Retcode::CHESS_IN_PUNISH_TIME);
         assert_eq!(match_check(&harness, CHESS_DUNGEON), punished);
         harness.advance_to(UnixMillis(over_s * 1000 - 1000));
@@ -591,6 +614,7 @@ mod tests {
 
         give_exp(&mut harness, 1100);
         give_exp(&mut harness, 500);
+
         let first_cap = first_day - CHESS_EXP_TO_NEXT[0];
         assert_eq!(level_and_exp(&harness), (2, first_cap));
         give_exp(&mut harness, 50);
@@ -697,6 +721,7 @@ mod tests {
         for dungeon in [CHESS_DUNGEON, CHESS_FIRST_DUNGEON, CHESS_LATE_DUNGEON] {
             assert_eq!(check(&harness, dungeon), Err(Retcode::ACTIVITY_CLOSE));
         }
+
         harness.sent();
         let (player, activity) = (harness.player, ActivityId(CHESS));
         let close = NewActivityActionType::CloseChessContent;
@@ -751,6 +776,7 @@ mod tests {
             context: ActivityDungeon::Chess { map_id: CHESS_TEACH_MAP },
             revise_level: None,
         };
+
         assert_eq!(start(CHESS_TEACH_MAP), Ok(expected));
         assert_eq!(start(404), Err(Retcode::FAIL));
         assert_eq!(
@@ -774,12 +800,16 @@ mod tests {
             [CHESS_FIRST_MAP, CHESS_TEACH_MAP]
         );
         assert!(info.is_teach_dungeon_finished);
+
         let player = harness.player;
         clear_finished_maps_by_gm(&mut harness.world, player).unwrap();
+
         let info = chess_info(&harness);
         assert!(info.finished_map_id_list.is_empty() && !info.is_teach_dungeon_finished);
+
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
+
         assert_eq!(finish(&mut other, CHESS_TEACH_MAP), Err(Retcode::FAIL));
         assert_eq!(
             clear_finished_maps_by_gm(&mut other.world, other_player),
@@ -799,8 +829,10 @@ mod tests {
 
         on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, false, 0);
         harness.settle();
+
         let after_loss = chess_info(&harness);
         let loss_notifies = harness.sent_of::<ActivityInfoNotify>().len();
+
         on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);
         on_dungeon_settle(&mut harness.world, player, CHESS_FIRST_DUNGEON, true, 0);
         on_dungeon_settle(&mut harness.world, player, CHESS_UNMAPPED_DUNGEON, true, 0);
@@ -808,14 +840,17 @@ mod tests {
 
         assert!(after_loss.finished_map_id_list.is_empty());
         assert_eq!(loss_notifies, 1);
+
         let info = chess_info(&harness);
         assert_eq!(
             info.finished_map_id_list,
             [CHESS_FIRST_MAP, CHESS_TEACH_MAP]
         );
         assert!(info.is_teach_dungeon_finished);
+
         let mut other = Harness::open(BANNER);
         let other_player = other.player;
+
         other.sent();
         on_dungeon_settle(&mut other.world, other_player, CHESS_DUNGEON, true, 0);
         other.settle();
@@ -831,6 +866,7 @@ mod tests {
         for (id, params) in (1..).zip(watchers) {
             harness.add_mission(id, kind, params);
         }
+
         let player = harness.player;
 
         on_dungeon_settle(&mut harness.world, player, CHESS_DUNGEON, true, 0);

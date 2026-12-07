@@ -40,9 +40,11 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
     if settle.play_type != CRUCIBLE_PLAY_TYPE || !settle.is_win {
         return;
     }
+
     if settle.cost_time == 0 {
         return warn!("a won crucible battle took no time, its record is not kept");
     }
+
     let openings: Vec<_> = openings_of_type(world, player, NewActivityType::Crucible)
         .map(|(activity, _)| activity)
         .collect();
@@ -60,6 +62,7 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
             .collect(),
         ..CrucibleDetailBin::default()
     };
+
     for activity in openings {
         let record = read_detail::<CrucibleDetailBin>(world, player, activity).unwrap_or_default();
         if beats(&record, settle) {
@@ -169,8 +172,10 @@ mod tests {
         let mut harness = Harness::open(CRUCIBLE);
         let player = harness.player;
         named(&mut harness, player, "Lumine", 10_000_007);
+
         let guest = harness.add_guest(GUEST);
         named(&mut harness, guest, "Paimon", 10_000_046);
+
         let gone = Uid(404);
 
         let settled = CrucibleSettle { uids: vec![UID, gone, GUEST], ..won(240, 8) };
@@ -184,6 +189,7 @@ mod tests {
             costume_id: 3,
             ..CrucibleBattleUidBin::default()
         };
+
         let expected = CrucibleDetailBin {
             cost_time: 240,
             battle_world_level: 8,
@@ -193,6 +199,7 @@ mod tests {
             ],
             ..CrucibleDetailBin::default()
         };
+
         assert_eq!(record(&harness), Some(expected));
     }
 
@@ -207,6 +214,7 @@ mod tests {
             let record = read_detail::<CrucibleDetailBin>(&harness.world, player, activity);
             record.map(|record| (record.cost_time, record.battle_world_level))
         };
+
         assert_eq!(record_of(ActivityId(CRUCIBLE)), Some((240, 8)));
         assert_eq!(record_of(ActivityId(LATE_CRUCIBLE)), Some((240, 8)));
     }
@@ -254,6 +262,7 @@ mod tests {
         let player = harness.player;
         named(&mut harness, player, "Lumine", 10_000_007);
         settle(&mut harness, &won(240, 8));
+
         let activity = ActivityId(CRUCIBLE);
         let unread = detail(&harness.world, player, activity);
 
@@ -277,6 +286,7 @@ mod tests {
             battle_world_level: 8,
             ..CrucibleActivityDetailInfo::default()
         };
+
         let target = to_vector(Vec3::new(2346.0, 238.5, -1735.5));
         assert_eq!(unread, Some(Detail::CrucibleInfo(info(None))));
         assert_eq!(read, Some(Detail::CrucibleInfo(info(Some(target)))));

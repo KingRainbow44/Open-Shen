@@ -68,6 +68,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<ExpeditionDetailBin>(world, player, activity) else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
     if detail.last_refresh_ms != 0 && same_day(UnixMillis(detail.last_refresh_ms), now, rules) {
@@ -80,6 +81,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, activity: ActivityId) {
         let waiting = [ExpeditionState::NONE.0, ExpeditionState::LOCKED.0].contains(&path.state);
         same_day(UnixMillis(path.refresh_ms), now, rules) || !waiting
     });
+
     draw_candidates(world, &mut detail);
     fetch(world, &mut detail);
     write_detail(world, player, activity, &detail);
@@ -99,6 +101,7 @@ pub(crate) fn start_timer(world: &mut World, player: Entity) {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(PathTimer(id));
@@ -112,7 +115,6 @@ pub(crate) fn stop_timer(world: &mut World, player: Entity) {
     let Some(PathTimer(id)) = world.entity_mut(player).take::<PathTimer>() else {
         return;
     };
-
     cancel(world, id);
 }
 
@@ -127,6 +129,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     let Some(mut detail) = read_detail::<ExpeditionDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let now = world.resource::<WallClock>().now();
 
@@ -145,6 +148,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
             }
         }
     }
+
     if !finished {
         return;
     }
@@ -159,6 +163,7 @@ pub(crate) fn finish_due(world: &mut World, player: Entity, activity: ActivityId
     watcher::report_with(world, player, kind, &count, |_, count| {
         Some(Step::Set(*count))
     });
+
     send_info(world, player, activity);
 }
 
@@ -177,6 +182,7 @@ fn send_assist(world: &mut World, player: Entity, to: Uid, avatar_id: u32, start
         target_nick_name: summary(world, player).nickname,
         ..ExpeditionAssistRecordBin::default()
     };
+
     request(world, SendExpeditionAssist { to, record });
 }
 
@@ -191,12 +197,14 @@ pub fn add_assist_record(world: &mut World, player: Entity, record: ExpeditionAs
         );
         return;
     };
+
     let mut detail =
         read_detail::<ExpeditionDetailBin>(world, player, activity).unwrap_or_default();
     detail.assist_records.push(record);
     if detail.assist_records.len() > ASSIST_RECORD_LIMIT {
         detail.assist_records.remove(0);
     }
+
     write_detail(world, player, activity, &detail);
 }
 
@@ -212,6 +220,7 @@ pub(crate) fn on_assist_list_req(
             ..GetExpeditionAssistInfoListRsp::default()
         };
     };
+
     let detail = read_detail::<ExpeditionDetailBin>(world, ctx.player, activity);
     let records = detail
         .map(|detail| detail.assist_records)
@@ -224,6 +233,7 @@ pub(crate) fn on_assist_list_req(
         online_id: record.online_id,
         ..ExpeditionAssistInfo::default()
     });
+
     GetExpeditionAssistInfoListRsp {
         assist_info_list: infos.collect(),
         ..GetExpeditionAssistInfoListRsp::default()
@@ -314,6 +324,7 @@ pub(crate) fn start_briefed(
         assist_avatar_id: req.assist_avatar_id,
         assist_brief,
     };
+
     let started = start(world, ctx.player, &request);
     if let Err(retcode) = started {
         debug!(
@@ -330,6 +341,7 @@ pub(crate) fn start_briefed(
         assist_avatar_id: req.assist_avatar_id,
         ..ExpeditionStartRsp::default()
     };
+
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
@@ -342,19 +354,23 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
     if detail.is_content_closed || own_uid == Some(start.assist_uid) {
         return Err(Retcode::FAIL);
     }
+
     let at = path_at(&detail, start.path_id).ok_or(Retcode::FAIL)?;
     if detail.paths[at].state != ExpeditionState::NONE.0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let limit = data.item().const_values.u32(DAILY_COUNT_LIMIT).unwrap_or(0);
     if detail.expedition_count >= limit {
         return Err(Retcode::FAIL);
     }
+
     let avatars: BTreeSet<AvatarId> = start.avatar_ids.iter().copied().collect();
     if avatars.len() != start.avatar_ids.len() {
         return Err(Retcode::FAIL);
     }
+
     let tables = data.activity();
     let row = tables.expedition_paths.get(start.path_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -364,6 +380,7 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
     if !(difficulty.min_player..=difficulty.max_player).contains(&size) {
         return Err(Retcode::FAIL);
     }
+
     let mut levels = team_levels(world, player, &detail, &avatars)?;
     // Only a checked friend's assist stays, so strangers are never told.
     let mut assist = (0, 0, 0);
@@ -375,6 +392,7 @@ pub fn start(world: &mut World, player: Entity, start: &PathStart) -> Result<(),
         if assist_on_path(&detail, start.assist_uid, start.assist_avatar_id) {
             return Err(Retcode::FAIL);
         }
+
         levels.push((AvatarId(start.assist_avatar_id), shown.level));
         assist = (start.assist_uid, start.assist_avatar_id, shown.costume_id);
     }
@@ -446,10 +464,12 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
     if detail.is_content_closed {
         return Err(Retcode::FAIL);
     }
+
     let at = path_at(&detail, path_id).ok_or(Retcode::FAIL)?;
     if detail.paths[at].state != ExpeditionState::STARTED.0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     if data.activity().expedition_paths.get(path_id).is_none() {
         return Err(Retcode::FAIL);
@@ -460,6 +480,7 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
     if same_day(now, UnixMillis(detail.paths[at].start_ms), rules) {
         detail.expedition_count = detail.expedition_count.saturating_sub(1);
     }
+
     let path = &mut detail.paths[at];
     *path = ExpeditionPathBin {
         path_id: path.path_id,
@@ -469,6 +490,7 @@ pub fn recall(world: &mut World, player: Entity, path_id: u32) -> Result<(), Ret
         state: ExpeditionState::NONE.0,
         ..ExpeditionPathBin::default()
     };
+
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
 
@@ -484,6 +506,7 @@ pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u3
     if detail.paths[at].state != ExpeditionState::FINISHED.0 {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().expedition_paths.get(path_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -497,6 +520,7 @@ pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u3
             warn!("expedition path {path_id} has no reward {reward_id:?}: {error}");
             Retcode::FAIL
         })?;
+
         let reason = ActionReason::limited(
             ActionReasonType::EXPEDITION_REWARD,
             ItemLimitType::ACTIVITY_EXPEDITION_REWARD,
@@ -539,6 +563,7 @@ fn draw_candidates(world: &mut World, detail: &mut ExpeditionDetailBin) {
         let fresh = |path: &&ExpeditionPathRow| {
             difficulty.id != FIRST_DIFFICULTY || detail.history.binary_search(&path.id).is_err()
         };
+
         let source: Vec<u32> = paths
             .filter(|path| path.difficulty_id == difficulty.id)
             .filter(fresh)
@@ -551,6 +576,7 @@ fn draw_candidates(world: &mut World, detail: &mut ExpeditionDetailBin) {
             );
             continue;
         }
+
         drawn.extend(draw(world, &source, difficulty.refresh_count));
     }
 
@@ -559,6 +585,7 @@ fn draw_candidates(world: &mut World, detail: &mut ExpeditionDetailBin) {
             detail.history.insert(at, *path_id);
         }
     }
+
     let count = u32::try_from(drawn.len()).unwrap_or(u32::MAX);
     detail.candidates = draw(world, &drawn, count);
 }
@@ -568,6 +595,7 @@ fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
     if detail.is_content_closed || detail.candidates.is_empty() {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.activity();
     let marks = tables.expedition_marks.iter().map(|mark| mark.id);
@@ -593,6 +621,7 @@ fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
             kept.push(path_id);
             continue;
         };
+
         let mut path = ExpeditionPathBin {
             path_id,
             mark_id,
@@ -600,6 +629,7 @@ fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
             state: ExpeditionState::NONE.0,
             ..ExpeditionPathBin::default()
         };
+
         let row = tables.expedition_paths.get(path_id);
         if row.is_some_and(|row| row.difficulty_id == FIRST_DIFFICULTY) {
             if !challenge_done {
@@ -607,9 +637,11 @@ fn fetch(world: &mut World, detail: &mut ExpeditionDetailBin) {
             }
             path.challenge_id = detail.cur_challenge_id;
         }
+
         let at = detail.paths.partition_point(|held| held.path_id < path_id);
         detail.paths.insert(at, path);
     }
+
     detail.candidates = kept;
 }
 
@@ -628,6 +660,7 @@ fn team_levels(
         if world.get::<AvatarExpedition>(entity).is_some() || on_path(detail, avatar_id) {
             return Err(Retcode::FAIL);
         }
+
         let level = world.get::<AvatarCore>(entity).map_or(0, |core| core.level);
         levels.push((avatar_id, level));
     }
@@ -653,6 +686,7 @@ fn bonus_sum(data: &ResourcePack, path: &ExpeditionPathRow, levels: &[(AvatarId,
         } else {
             1.0
         };
+
         probability * coef
     });
 
@@ -735,12 +769,14 @@ mod tests {
     fn hard_paths(harness: &Harness) -> Vec<u32> {
         let paths = state(harness).paths.into_iter();
         let hard = paths.filter(|path| HARD_PATHS.contains(&path.path_id));
+
         hard.map(|path| path.path_id).collect()
     }
 
     fn easy_path(harness: &Harness) -> u32 {
         let paths = state(harness).paths.into_iter();
         let mut easy = paths.filter(|path| EASY_PATHS.contains(&path.path_id));
+
         easy.next().unwrap().path_id
     }
 
@@ -754,6 +790,7 @@ mod tests {
         for (avatar_id, level) in EXPEDITION_AVATARS.into_iter().zip(levels) {
             harness.obtain_avatar(avatar_id, level);
         }
+
         harness
     }
 
@@ -767,9 +804,11 @@ mod tests {
             avatar_ids: team(avatars),
             ..PathStart::default()
         };
+
         let player = harness.player;
         let started = start(&mut harness.world, player, &start_of);
         harness.settle();
+
         started
     }
 
@@ -787,9 +826,11 @@ mod tests {
         let saved = state(&harness);
 
         assert_eq!(saved.paths.len(), 3);
+
         let marks: BTreeSet<u32> = saved.paths.iter().map(|path| path.mark_id).collect();
         assert_eq!(marks, BTreeSet::from(EXPEDITION_MARKS));
         assert!(saved.candidates.is_empty());
+
         let drawn: Vec<u32> = saved.paths.iter().map(|path| path.path_id).collect();
         assert_eq!(saved.history, drawn);
         assert_eq!(hard_paths(&harness).len(), 2);
@@ -827,9 +868,11 @@ mod tests {
         assert_eq!(saved.paths.len(), 3);
         assert_eq!(path(&harness, kept).refresh_ms, NOW.0);
         assert_ne!(path(&harness, kept).state, NONE);
+
         let today = UnixMillis(BEGIN.0 + DAY_MS + HOUR_MS);
         let mut fresh = saved.paths.iter().filter(|held| held.path_id != kept);
         assert!(fresh.all(|held| held.refresh_ms == today.0));
+
         let other_easy = EASY_PATHS.into_iter().find(|id| *id != easy).unwrap();
         assert!(saved.paths.iter().any(|held| held.path_id == other_easy));
         assert_eq!(saved.candidates.len(), 1);
@@ -852,11 +895,14 @@ mod tests {
             avatar_id_list: vec![EXPEDITION_AVATARS[1].0, EXPEDITION_AVATARS[0].0],
             ..ExpeditionStartReq::default()
         };
+
         let rsp: ExpeditionStartRsp = harness.request(req.into());
 
         assert_eq!((rsp.retcode, rsp.path_id), (0, hard));
+
         let ids = team(&[0, 1]).into_iter().map(|id| id.0);
         assert_eq!(rsp.avatar_id_list, ids.clone().collect::<Vec<_>>());
+
         let started = path(&harness, hard);
         assert_eq!((started.state, started.start_ms), (STARTED, NOW.0));
         assert_eq!(started.avatar_ids, ids.collect::<Vec<_>>());
@@ -870,6 +916,7 @@ mod tests {
         let [first, second] = hard_paths(&harness)[..] else {
             panic!("two hard paths");
         };
+
         let refused = Err(Retcode::FAIL);
 
         assert_eq!(send(&mut harness, 99, &[0, 1]), refused);
@@ -881,6 +928,7 @@ mod tests {
             avatar_ids: vec![EXPEDITION_AVATARS[0], AvatarId(10_000_099)],
             ..PathStart::default()
         };
+
         let player = harness.player;
         assert_eq!(start(&mut harness.world, player, &unknown), refused);
         let away = avatar::by_id(&harness.world, player, EXPEDITION_AVATARS[5]).unwrap();
@@ -891,6 +939,7 @@ mod tests {
             started: NOW,
             shorten_ratio: 0.0,
         };
+
         harness.world.entity_mut(away).insert(expedition);
         assert_eq!(send(&mut harness, first, &[4, 5]), refused);
         let own_assist = PathStart {
@@ -900,12 +949,14 @@ mod tests {
             assist_avatar_id: 0,
             assist_brief: None,
         };
+
         assert_eq!(start(&mut harness.world, player, &own_assist), refused);
         let assisted = PathStart {
             assist_uid: UID.0 + 1,
             assist_avatar_id: EXPEDITION_AVATARS[2].0,
             ..own_assist
         };
+
         assert_eq!(start(&mut harness.world, player, &assisted), refused);
         assert_eq!(state(&harness).expedition_count, 0);
 
@@ -917,15 +968,18 @@ mod tests {
         let player = harness.player;
         let group = CHALLENGE_GROUPS[0];
         finish_challenge(&mut harness.world, player, ActivityId(EXPEDITION), group).unwrap();
+
         let easy = easy_path(&harness);
         assert_eq!(send(&mut harness, easy, &[4, 0]), refused);
         assert_eq!(state(&harness).expedition_count, EXPEDITION_DAILY_STARTS);
 
         day(&mut harness, EXPEDITION_DAYS + 1);
         assert_eq!(send(&mut harness, easy, &[4, 0]), refused);
+
         let mut closed = Harness::open(BANNER);
         let player = closed.player;
         let none = start(&mut closed.world, player, &PathStart::default());
+
         assert_eq!(none, Err(Retcode::ACTIVITY_CLOSE));
     }
 
@@ -967,6 +1021,7 @@ mod tests {
         let [first, second] = hard_paths(&harness)[..] else {
             panic!("two hard paths");
         };
+
         send(&mut harness, first, &[0, 1]).unwrap();
         send(&mut harness, second, &[2, 3]).unwrap();
         assert_eq!(harness.watcher_cur(EXPEDITION_FINISH_WATCHER), 0);
@@ -1006,6 +1061,7 @@ mod tests {
         assert!(!held(&harness, 2));
         recall(&mut harness.world, player, hard).unwrap();
         assert!(!held(&harness, 0));
+
         let closed = Harness::open(BANNER);
         assert!(!holds_avatar(
             &closed.world,
@@ -1042,17 +1098,23 @@ mod tests {
             .iter()
             .map(|row| ExpeditionDifficultyRow { refresh_count: 3, ..row.clone() });
         tables.expedition_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(EXPEDITION, pack);
         for avatar_id in EXPEDITION_AVATARS {
             harness.obtain_avatar(avatar_id, 1);
         }
+
         let saved = state(&harness);
         assert_eq!(saved.candidates.len(), 2);
+
         let hard = hard_paths(&harness).first().copied().unwrap();
         let mark = path(&harness, hard).mark_id;
+
         send(&mut harness, hard, &[0, 2]).unwrap();
+
         let player = harness.player;
         assert_eq!(
             take_reward(&mut harness.world, player, hard),
@@ -1065,9 +1127,11 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.count(GEM), 5);
+
         let saved = state(&harness);
         assert!(!saved.paths.iter().any(|held| held.path_id == hard));
         assert_eq!(saved.paths.len(), 3);
+
         let refilled = saved
             .paths
             .iter()
@@ -1098,6 +1162,7 @@ mod tests {
             state: STARTED,
             ..ExpeditionPathBin::default()
         };
+
         let mut detail = ExpeditionDetailBin {
             paths: vec![held],
             candidates: vec![11, 12, 13, 1],
@@ -1113,6 +1178,7 @@ mod tests {
             .collect();
         assert_eq!(placed.len(), 3);
         assert_eq!(placed[0], (11, 1));
+
         let marks: BTreeSet<u32> = placed.iter().map(|(_, mark)| *mark).collect();
         assert_eq!(marks, BTreeSet::from(EXPEDITION_MARKS));
         assert_eq!(detail.candidates, [11, 1]);
@@ -1121,9 +1187,7 @@ mod tests {
     #[test]
     fn the_reward_level_follows_the_thresholds() {
         let thresholds = [60, 80];
-
         let levels = [-0.1, 0.0, 0.59, 0.6, 0.79, 0.8, 1.5].map(|p| reward_level(&thresholds, p));
-
         assert_eq!(levels, [0, 0, 0, 1, 1, 2, 2]);
         assert_eq!(reward_level(&[], 0.9), 0);
     }
@@ -1141,12 +1205,14 @@ mod tests {
 
         assert_eq!(detail.expedition_count, 1);
         assert_eq!(detail.path_info_list.len(), 3);
+
         let started = detail
             .path_info_list
             .iter()
             .find(|info| info.path_id == hard)
             .unwrap();
         let saved = path(&harness, hard);
+
         assert_eq!(started.state, ExpeditionState::STARTED);
         assert_eq!(
             (started.mark_id, started.start_time),
@@ -1178,6 +1244,7 @@ mod tests {
             assist_avatar_id: LENT,
             ..ExpeditionStartReq::default()
         };
+
         harness.deliver(req.into());
         let fetch = harness.world.resource_mut::<Caught>().friend_briefs.pop();
         on_friend_briefs(
@@ -1187,6 +1254,7 @@ mod tests {
         );
         harness.settle();
         let rsp = harness.sent_of::<ExpeditionStartRsp>();
+
         rsp.last().expect("the start's reply").retcode
     }
 
@@ -1198,6 +1266,7 @@ mod tests {
         let retcode = send_assisted(&mut harness, hard, vec![friend(41)]);
 
         assert_eq!(retcode, 0);
+
         let started = path(&harness, hard);
         let assist = (
             started.assist_uid,
@@ -1205,9 +1274,11 @@ mod tests {
             started.assist_costume_id,
         );
         assert_eq!(assist, (FRIEND, LENT, 7));
+
         let expected = 0.5 * (0.2 + 0.2 + 0.5);
         let bonus = started.bonus_probability;
         assert!((bonus - expected).abs() < 1e-6, "{bonus} != {expected}");
+
         let infos = path_infos(&state(&harness));
         let info = infos.iter().find(|info| info.path_id == hard).unwrap();
         assert_eq!((info.assist_uid, info.assist_avatar_id), (FRIEND, LENT));
@@ -1219,6 +1290,7 @@ mod tests {
         let [first, second] = hard_paths(&harness)[..] else {
             panic!("two hard paths");
         };
+
         let fail = Retcode::FAIL.0;
 
         let no_friend = send_assisted(&mut harness, first, Vec::new());
@@ -1232,6 +1304,7 @@ mod tests {
             assist_avatar_id: LENT,
             assist_brief: Some(friend(41)),
         };
+
         let lent_twice = start(&mut harness.world, player, &again);
 
         assert_eq!([no_friend, not_shown, lent], [fail, fail, 0]);
@@ -1244,6 +1317,7 @@ mod tests {
         let player = harness.player;
         let mut profile = harness.world.entity_mut(player);
         profile.entry::<Profile>().or_default().into_mut().nickname = "Paimon".to_owned();
+
         let hard = hard_paths(&harness)[0];
         send_assisted(&mut harness, hard, vec![friend(41)]);
 
@@ -1257,6 +1331,7 @@ mod tests {
             target_nick_name: "Paimon".to_owned(),
             ..ExpeditionAssistRecordBin::default()
         };
+
         let expected = SendExpeditionAssist { to: Uid(FRIEND), record };
         assert_eq!(told, [expected]);
     }
@@ -1313,6 +1388,7 @@ mod tests {
             path_id: hard,
             ..ExpeditionTakeRewardReq::default()
         };
+
         let unfinished: ExpeditionTakeRewardRsp = harness.request(reward.into());
 
         assert_eq!((recalled.retcode, recalled.path_id), (0, hard));
@@ -1333,6 +1409,7 @@ mod tests {
             path_id: hard,
             ..ExpeditionTakeRewardReq::default()
         };
+
         let taken: ExpeditionTakeRewardRsp = harness.request(reward.into());
 
         assert_eq!((taken.retcode, taken.path_id), (0, hard));

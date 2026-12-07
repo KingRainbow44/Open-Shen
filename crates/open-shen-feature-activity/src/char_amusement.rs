@@ -30,6 +30,7 @@ pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_tim
     let Some((activity, _)) = opening else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stage = data.activity().char_amusement.stages.get(stage_id);
     if !stage.is_some_and(|stage| is_open(stage, day(world, player, activity))) {
@@ -42,6 +43,7 @@ pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_tim
     if *record == 0 || finish_time_s < *record {
         *record = finish_time_s;
     }
+
     write_detail(world, player, activity, &detail);
 
     let kind = WatcherTriggerType::CharAmusementFinishStageId;
@@ -76,6 +78,7 @@ fn day(world: &World, player: Entity, activity: ActivityId) -> u32 {
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
     let schedule = record.map(|record| record.schedule_id);
+
     schedule
         .and_then(|schedule| schedule_day_index(world, schedule))
         .unwrap_or(0)
@@ -101,6 +104,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             .unwrap_or_default(),
         ..CharAmusementStageData::default()
     };
+
     let stage_data_list = data
         .activity()
         .char_amusement
@@ -126,6 +130,7 @@ mod tests {
         let activity = ActivityId(AMUSEMENT);
         let detail =
             read_detail::<CharAmusementDetailBin>(&harness.world, harness.player, activity);
+
         detail.and_then(|detail| detail.finish_times.get(&stage_id).copied())
     }
 
@@ -165,6 +170,7 @@ mod tests {
                 _ => None,
             }
         });
+
         let stages: Vec<(u32, bool, u32)> = detail
             .unwrap()
             .stage_data_list
@@ -209,6 +215,7 @@ mod tests {
         );
         assert_eq!(check(&[LATE_AMUSEMENT_STAGE]), Err(Retcode::FAIL));
         assert_eq!(check(&[404]), Err(Retcode::FAIL));
+
         let refused = check_match(&closed.world, closed.player, &[AMUSEMENT_STAGE]);
         assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
     }

@@ -180,6 +180,7 @@ mod tests {
                 found.insert(name);
             }
         }
+
         found
     }
 
@@ -190,6 +191,7 @@ mod tests {
             let stem = name.strip_suffix("Req");
             stem.is_some_and(|stem| commands.contains(format!("{stem}Rsp").as_str()))
         });
+
         let answerable: BTreeSet<&str> = answerable.copied().collect();
 
         let mut covered: BTreeSet<&str> = STUBBED.iter().copied().collect();
@@ -201,9 +203,7 @@ mod tests {
     fn a_stub_answers_activity_close() {
         let mut harness = Harness::new();
         let req = SeaLampContributeItemReq::default();
-
         let rsp: SeaLampContributeItemRsp = harness.request(req.into());
-
         assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
     }
 }

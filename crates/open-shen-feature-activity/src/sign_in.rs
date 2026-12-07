@@ -84,6 +84,7 @@ fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -95,6 +96,7 @@ fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
@@ -198,6 +200,7 @@ fn auto_sign_in(
     if same_day(record.last_sign_in, now, rules) {
         return false;
     }
+
     let next = record.sign_in_count + 1;
     if day_row(tables, config_id, next).is_none() || !conds_hold(tables, config_id, level) {
         return false;
@@ -205,6 +208,7 @@ fn auto_sign_in(
 
     record.last_sign_in = now;
     record.sign_in_count = next;
+
     true
 }
 
@@ -222,6 +226,7 @@ pub(crate) fn notify_tags(world: &mut World, player: Entity) {
         finished_bonus_activity_id_list: finished_bonuses,
         ..OpActivityStateNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -236,6 +241,7 @@ fn on_sign_in_info(world: &mut World, ctx: &HandlerCtx, _: SignInInfoReq) -> Sig
         .get::<SignIns>(ctx.player)
         .cloned()
         .unwrap_or_default();
+
     SignInInfoRsp {
         sign_in_info_list: sign_in_infos(&data.activity().op, &sign_ins, level, now),
         ..SignInInfoRsp::default()
@@ -288,9 +294,12 @@ fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Resul
         .get_mut(&schedule_id)
         .expect("claimable found the record");
     record.reward_days.push(day);
+
     let all_claimed = record.reward_days.len() >= record.sign_in_count as usize;
+
     world.entity_mut(player).insert(sign_ins);
     item::grant(world, player, &day_row.reward_item_list, reason);
+
     if all_claimed {
         notify_tags(world, player);
     }
@@ -317,6 +326,7 @@ fn claimable<'a>(
     if record.sign_in_count < day {
         return Err(Retcode::FAIL);
     }
+
     if record.reward_days.contains(&day) {
         return Err(Retcode::SIGN_IN_REWARDED);
     }
@@ -335,9 +345,11 @@ fn sign_in_tags(
         let Some(row) = tables.sign_in_schedules.get(schedule_id) else {
             continue;
         };
+
         if !conds_hold(tables, row.config_id, level) {
             continue;
         }
+
         tags.push(OpActivityTagBriefInfo {
             config_id: row.config_id,
             op_activity_type: SIGN_IN_TAG,
@@ -359,6 +371,7 @@ fn sign_in_infos(
     if !sign_ins.0.is_empty() {
         let records = sign_ins.0.iter();
         let infos = records.filter_map(|(&id, record)| record_info(tables, id, record, level));
+
         return infos.filter(|info| info.is_cond_satisfied).collect();
     }
 
@@ -369,6 +382,7 @@ fn sign_in_infos(
     let Some(next) = changes.filter(|&at| at > now).min() else {
         return Vec::new();
     };
+
     let opening = schedules.iter().filter(|row| sign_in_open(row, next));
 
     opening.map(|row| sign_in_info(tables, row)).collect()
@@ -394,6 +408,7 @@ fn record_info(
 fn sign_in_info(tables: &OpActivityTables, row: &SignInScheduleRow) -> SignInInfo {
     let mut days: Vec<&SignInDayRow> = tables.sign_in_days.get(row.config_id).iter().collect();
     days.sort_by_key(|day| day.day_count);
+
     SignInInfo {
         schedule_id: row.schedule_id,
         config_id: row.config_id,
@@ -462,6 +477,7 @@ pub(crate) const SIGN_INS: PersistEntry = PersistEntry {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let sign_ins = cx.root().get::<SignIns>().cloned().unwrap_or_default();
     to_bin(&sign_ins).encode(out);
+
     Ok(())
 }
 
@@ -469,6 +485,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let sign_ins = from_bin(SignInsCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(sign_ins);
+
     Ok(())
 }
 
@@ -521,6 +538,7 @@ mod tests {
     fn synced(tables: &OpActivityTables, now: UnixMillis) -> SignIns {
         let mut sign_ins = SignIns::default();
         sync_schedules(&mut sign_ins, tables, now);
+
         sign_ins
     }
 
@@ -536,6 +554,7 @@ mod tests {
             day_count,
             reward_item_list: vec![ItemCount { item: GEM, count }],
         };
+
         OpActivityTables {
             sign_in_days: MultiTable::from_rows("days", vec![day(1, 5), day(2, 10)]),
             ..op_tables(rows, Vec::new())
@@ -554,8 +573,10 @@ mod tests {
             reward_day,
             ..GetSignInRewardReq::default()
         };
+
         let rsp = on_get_sign_in_reward(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -689,6 +710,7 @@ mod tests {
             has_reward: false,
             ..OpActivityTagBriefInfo::default()
         };
+
         assert_eq!(tags, [tag]);
         assert!(sign_in_tags(&tables, &sign_ins, 9).is_empty());
     }
@@ -731,7 +753,6 @@ mod tests {
     fn a_window_opens_at_its_begin_and_closes_at_its_end() {
         let tables = op_tables(vec![sign_in(1, 1001, NOW.0, NOW.0 + HOUR_MS)], Vec::new());
         let tags = |at| sign_in_tags(&tables, &synced(&tables, UnixMillis(at)), 30).len();
-
         assert_eq!(
             (
                 tags(NOW.0),
@@ -759,6 +780,7 @@ mod tests {
             }],
             ..SignInData::default()
         };
+
         let info = SignInInfo {
             schedule_id: SCHEDULE,
             config_id: 1001,
@@ -771,6 +793,7 @@ mod tests {
             reward_day_list: vec![2],
             ..SignInInfo::default()
         };
+
         assert_eq!(infos, [info]);
     }
 
@@ -832,8 +855,10 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(harness.count(GEM), before + 5);
+
         let info = rsp.sign_in_info.unwrap();
         assert_eq!((info.sign_in_count, info.reward_day_list), (1, vec![1]));
+
         let tags: Vec<OpActivityStateNotify> = harness.sent_of();
         assert!(!tags[0].opened_op_activity_info_list[0].has_reward);
         assert_eq!(
@@ -874,6 +899,7 @@ mod tests {
     fn a_level_up_meeting_the_cond_signs_in_and_resends_the_tags() {
         let mut harness = Harness::with_op(gem_tables());
         harness.set_level(5);
+
         let player = harness.player;
         harness.world.entity_mut(player).insert(SignIns::default());
         harness.login();
@@ -890,9 +916,7 @@ mod tests {
     fn sign_ins_survive_a_relog() {
         let mut harness = Harness::with_op(gem_tables());
         claim_day(&mut harness, 1);
-
         harness.relog();
-
         assert_eq!(sign_ins(&harness).0[&SCHEDULE], record(1, vec![1]));
     }
 

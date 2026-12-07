@@ -156,10 +156,12 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
         if records.0.contains_key(&schedule.schedule_id) {
             continue;
         }
+
         let mut record = H5Activity {
             activity_id: schedule.activity_id,
             ..H5Activity::default()
         };
+
         ops.extend(refresh_record(&inputs, tables, schedule, &mut record, now));
         records.0.insert(schedule.schedule_id, record);
         added = true;
@@ -168,6 +170,7 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
     if records != held {
         world.entity_mut(player).insert(records);
     }
+
     apply(world, player, tables, &ops);
     rearm(world, player, tables, now);
     if added && notify == Notify::OnAdd {
@@ -205,6 +208,7 @@ fn refresh_record(
         warn!("web event {} has no row", record.activity_id);
         return Vec::new();
     };
+
     if now < schedule.begin_time || now >= schedule.content_close_time {
         return activity
             .watcher_ids
@@ -221,15 +225,18 @@ fn refresh_record(
         let Some(row) = tables.watchers.get(id) else {
             continue;
         };
+
         let holds = inputs.hold(row.cond_comb, &row.cond_list, Some(schedule), now);
         let starts_over = row.is_daily_refresh && new_day;
         if !holds || starts_over {
             ops.push(WatcherOp::Delete(id));
         }
+
         if starts_over {
             record.finished.remove(&id);
             record.progress.remove(&id);
         }
+
         if holds && !record.finished.contains(&id) {
             let cur = record.progress.get(&id).copied().unwrap_or(0);
             ops.push(WatcherOp::Add { id, cur });
@@ -250,9 +257,11 @@ fn apply(world: &mut World, player: Entity, tables: &H5ActivityTables, ops: &[Wa
         let WatcherOp::Add { id, cur } = *op else {
             continue;
         };
+
         let Some(row) = tables.watchers.get(id) else {
             continue;
         };
+
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
         watcher::add_from(world, player, h5_watcher(id), &config, cur);
     }
@@ -264,6 +273,7 @@ fn rearm(world: &mut World, player: Entity, tables: &H5ActivityTables, now: Unix
         cancel(world, id);
         world.entity_mut(player).remove::<RefreshTimer>();
     }
+
     let edges = tables.schedules.iter().flat_map(|schedule| {
         [
             schedule.begin_time,
@@ -271,9 +281,11 @@ fn rearm(world: &mut World, player: Entity, tables: &H5ActivityTables, now: Unix
             schedule.content_close_time,
         ]
     });
+
     let Some(next) = edges.filter(|&at| at > now).min() else {
         return;
     };
+
     let delay = Duration::from_millis(next.0 - now.0);
     if delay >= TIMER_HORIZON {
         return;
@@ -287,6 +299,7 @@ fn rearm(world: &mut World, player: Entity, tables: &H5ActivityTables, now: Unix
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(RefreshTimer(id));
@@ -346,17 +359,21 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::H5Activity {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().h5;
     let Some(row) = tables.watchers.get(event.watcher_id.id) else {
         return;
     };
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some(held) = world.get::<H5Activities>(player).cloned() else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
 
     let mut records = held.clone();
@@ -369,17 +386,21 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         let Some(schedule) = tables.schedules.get(schedule_id) else {
             continue;
         };
+
         if now >= schedule.content_close_time {
             delete = true;
             continue;
         }
+
         if record.finished.contains(&row.id) {
             continue;
         }
+
         if event.status != WatcherStatus::Finished {
             record.progress.insert(row.id, event.cur);
             continue;
         }
+
         info!(
             "web event {} schedule {schedule_id} finished watcher {}",
             row.h5_activity_id, row.id
@@ -392,6 +413,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if records != held {
         world.entity_mut(player).insert(records);
     }
+
     if delete {
         watcher::delete(world, player, event.watcher_id);
     }
@@ -414,6 +436,7 @@ fn notify_ids(world: &mut World, player: Entity) {
         client_red_dot_timestamp: red_dot.0,
         ..H5ActivityIdsNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -453,6 +476,7 @@ fn on_get_all_h5_activity_info(
             None => ids,
         }
     });
+
     GetAllH5ActivityInfoRsp {
         h5_activity_info_list: infos.collect(),
         client_red_dot_timestamp: red_dot.0,
@@ -474,6 +498,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let red_dot = cx.root().get::<H5RedDot>().copied().unwrap_or_default();
     let records = cx.root().get::<H5Activities>().cloned().unwrap_or_default();
     to_bin(red_dot, &records).encode(out);
+
     Ok(())
 }
 
@@ -484,6 +509,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = H5ActivitiesCompBin::decode(bytes)?;
     let (red_dot, records) = from_bin(bin, &data.activity().h5.schedules);
     world.entity_mut(root).insert((red_dot, records));
+
     Ok(())
 }
 
@@ -525,6 +551,7 @@ fn from_bin(
             finished: activity.finished_watchers.into_iter().collect(),
             progress: activity.watcher_progress.into_iter().collect(),
         };
+
         (activity.schedule_id, record)
     });
 
@@ -601,6 +628,7 @@ mod tests {
             watcher_row(ONCE, false, 1),
             watcher_row(LATER, false, 2),
         ];
+
         H5ActivityTables {
             activities: Table::from_rows("activities", vec![event]).unwrap(),
             watchers: Table::from_rows("watchers", watchers).unwrap(),
@@ -646,6 +674,7 @@ mod tests {
             PlayerEventKind::DailyRefresh { boundaries: 1 },
         );
         harness.settle();
+
         reset
     }
 
@@ -676,9 +705,7 @@ mod tests {
     #[test]
     fn a_day_count_cond_holds_from_that_day_of_the_schedule() {
         let mut harness = Harness::with_h5(tables(10, vec![week()]));
-
         next_day(&mut harness);
-
         assert_eq!(live(&harness, LATER), Some(0));
     }
 
@@ -794,6 +821,7 @@ mod tests {
             is_entrance_open: true,
             ..H5ActivityInfo::default()
         };
+
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.h5_activity_info_list, [info]);
     }
@@ -815,9 +843,7 @@ mod tests {
     fn a_relog_keeps_an_unfinished_watcher_s_progress() {
         let mut harness = Harness::with_h5(tables(10, vec![week()]));
         gacha(&mut harness);
-
         harness.relog();
-
         assert_eq!(live(&harness, ONCE), Some(1));
     }
 
@@ -829,6 +855,7 @@ mod tests {
             finished: BTreeSet::from([5]),
             progress: BTreeMap::from([(6, 1)]),
         };
+
         let records = H5Activities(BTreeMap::from([(SCHEDULE, record)]));
         let schedules = tables(10, vec![week()]).schedules;
         let mut bytes = Vec::new();
@@ -849,6 +876,7 @@ mod tests {
             }],
             ..H5ActivitiesCompBin::default()
         };
+
         let schedules = tables(10, vec![week()]).schedules;
 
         let (_, records) = from_bin(bin, &schedules);
@@ -865,6 +893,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert(H5Activities(BTreeMap::from([(SCHEDULE, record)])));
+
         let config = WatcherConfig::new(&watcher_row(ONCE, false, 1).trigger_config, 2);
         watcher::add(&mut harness.world, player, h5_watcher(ONCE), &config);
         gacha(&mut harness);
@@ -885,6 +914,7 @@ mod tests {
             schedule_id: SCHEDULE + 1,
             ..schedule(closed, end, end)
         };
+
         let mut h5 = tables(10, vec![tail, open]);
         let three_steps = H5ActivityWatcherRow { progress: 3, ..watcher_row(ONCE, false, 1) };
         let watchers = vec![
@@ -896,12 +926,18 @@ mod tests {
         let mut harness = Harness::with_h5(h5);
 
         gacha(&mut harness);
+
         let dropped = live(&harness, ONCE);
+
         harness.set_level(31);
+
         let first = live(&harness, ONCE);
+
         gacha(&mut harness);
         harness.relog();
+
         let second = live(&harness, ONCE);
+
         gacha(&mut harness);
 
         assert_eq!((dropped, first, second), (None, Some(1), Some(2)));
@@ -944,7 +980,6 @@ mod tests {
     #[test]
     fn the_burst_rank_matches_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         let line = format!(
             "pub const RANK_H5_ACTIVITY: LoginRank = LoginRank({});",
             RANK_H5_ACTIVITY.0

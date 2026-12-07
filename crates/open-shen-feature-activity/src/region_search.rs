@@ -54,6 +54,7 @@ pub(crate) fn open(world: &mut World, player: Entity, activity: ActivityId, play
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -68,6 +69,7 @@ pub(crate) fn open(world: &mut World, player: Entity, activity: ActivityId, play
         schedule_id,
         replaces: water_spirit::opened(world, player, activity, play_id),
     };
+
     request(world, open);
 }
 
@@ -108,6 +110,7 @@ mod tests {
             schedule_id: schedule,
             replaces: None,
         };
+
         assert_eq!(harness.caught().region_opens, [opened]);
         let closed = CloseRegionSearch { uid: UID, play_id: 1001 };
         assert_eq!(harness.caught().region_closes, [closed]);

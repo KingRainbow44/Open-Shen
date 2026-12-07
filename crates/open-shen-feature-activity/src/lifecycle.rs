@@ -109,6 +109,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         if rows.get(activity.0).is_none() {
             continue;
         }
+
         let current = calendar
             .current(activity, now)
             .map(|entry| entry.schedule_id);
@@ -116,14 +117,17 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
         if settles {
             refreshed.settled.push(activity);
         }
+
         let gone = (settles || !record.is_open()) && !calendar.has_schedule(record.schedule_id);
         if sends == Sends::Nothing && gone {
             refreshed.removed.push(activity);
         }
     }
+
     for &activity in &refreshed.settled {
         settle_activity(world, player, activity, notify);
     }
+
     // Only a removal may leave a future end; an edit ends at now, so a later begin reopens it.
     let calendar = world.resource::<ActivityCalendar>();
     let edited: Vec<ActivityId> = refreshed
@@ -179,6 +183,7 @@ fn hold_finished(world: &mut World, player: Entity, refreshed: &Refreshed) {
     finished.extend(&refreshed.removed);
     finished.sort_unstable();
     finished.dedup();
+
     let infos: Vec<ActivityInfo> = finished
         .into_iter()
         .filter_map(|activity| activity_info(world, player, activity))
@@ -195,6 +200,7 @@ fn move_window(world: &mut World, player: Entity, entry: &ActivityEntry) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     if let Some(record) = activities.records.get_mut(&entry.activity_id) {
         (record.begin, record.end) = (entry.begin, entry.end);
     }
@@ -260,11 +266,13 @@ pub(crate) fn open_activity(
     if let Some(kind) = kind {
         (kind.on_pre_start)(world, player, activity);
     }
+
     add_watchers(world, player, &data, activity);
     update_record_conds(world, player, activity, Notify::Silent);
     if let Some(kind) = kind {
         (kind.on_start)(world, player, activity);
     }
+
     ability_group::attach(world, player, activity);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let started = ActivityStarted {
@@ -290,14 +298,17 @@ pub(crate) fn settle_activity(
     if let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
     }
+
     release(world, player, &data, activity);
 
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
+
     record.phase = ActivityPhase::Settled;
     let schedule_id = record.schedule_id;
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -328,13 +339,16 @@ fn drop_record(
     if open && ended {
         expire_record_conds(world, player, activity, notify);
     }
+
     if open {
         ability_group::detach(world, player, activity);
     }
+
     let data = world.resource::<GameData>().0.clone();
     if open && let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
     }
+
     release(world, player, &data, activity);
     if let Some(mut activities) = world.get_mut::<Activities>(player) {
         activities.records.remove(&activity);
@@ -351,9 +365,11 @@ fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: Act
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
+
     for id in record_watchers(world, player, data, row) {
         watcher::remove(world, player, WatcherId::new(WatcherKind::Activity, id));
     }
+
     if let Some(lends) = kind_of(world, &row.activity_type).lends {
         mirror::remove_kind(world, player, lends);
     }
@@ -365,13 +381,16 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
     let Some(row) = tables.activities.get(activity.0) else {
         return;
     };
+
     for id in record_watchers(world, player, data, row) {
         let Some(watcher_row) = tables.watchers.get(id) else {
             continue;
         };
+
         if watcher_row.is_disuse {
             continue;
         }
+
         let watcher_id = WatcherId::new(WatcherKind::Activity, id);
         let record = world
             .get::<Activities>(player)
@@ -381,6 +400,7 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
             watcher::delete(world, player, watcher_id);
             continue;
         }
+
         let config = WatcherConfig::new(&watcher_row.trigger_config, watcher_row.progress);
         watcher::add(world, player, watcher_id, &config);
     }
@@ -391,6 +411,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(activities) = world.get::<Activities>(player) else {
         return;
     };
+
     let open: Vec<ActivityId> = activities
         .records
         .iter()
@@ -405,6 +426,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         if kind.is_some_and(|kind| (kind.content_closed)(world, player, activity)) {
             continue;
         }
+
         add_watchers(world, player, &data, activity);
     }
 }
@@ -429,7 +451,9 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     }
 
     let now = world.resource::<WallClock>().now();
+
     world.entity_mut(player).insert(LoggingIn);
+
     let refreshed = refresh(world, player, now, Sends::Nothing);
     replay_cond_execs(world, player, &refreshed.opened);
     run_login_hooks(world, player, &[]);
@@ -458,6 +482,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         run_opening_hooks(world, event.player, &[], |kind| kind.on_daily_refresh);
     }
+
     update_conds(world, event.player);
 }
 
@@ -508,6 +533,7 @@ fn opening_kinds(
     let Some(activities) = world.get::<Activities>(player) else {
         return Vec::new();
     };
+
     let opening: Vec<ActivityId> = activities
         .records
         .iter()
@@ -530,6 +556,7 @@ pub fn on_group_bundle_finished(world: &mut World, uid: Uid, bundle_id: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     for (activity, kind) in opening_kinds(world, player, &[]) {
         (kind.on_group_bundle_finished)(world, player, activity, bundle_id);
     }
@@ -552,6 +579,7 @@ pub fn on_general_reward_taken(
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+
     for (activity, kind) in opening_kinds(world, player, &[]) {
         (kind.on_general_reward_taken)(world, player, activity, group_id, gadget_id);
     }
@@ -623,6 +651,7 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
         activity_schedule_list,
         ..ActivityScheduleInfoNotify::default()
     };
+
     send_to(world, player, schedule);
 
     let mut changed: Vec<ActivityId> = refreshed.opened.clone();
@@ -677,6 +706,7 @@ mod tests {
     fn level_gated(id: u32) -> RawActivityEntry {
         let mut gated = month(id, OTHER);
         gated.conditions = vec![(14, vec![40])];
+
         gated
     }
 
@@ -725,6 +755,7 @@ mod tests {
             activity_id: ActivityId(BANNER),
             schedule_id: ActivityScheduleId(1),
         };
+
         assert_eq!(harness.caught().settled, [replaced]);
     }
 
@@ -750,6 +781,7 @@ mod tests {
             .filter(|packet| packet.kind() == MessageKind::ActivityCondStateChangeNotify)
             .count();
         assert_eq!(cond_notifies, 1);
+
         let infos: Vec<(u32, bool)> = sent
             .into_iter()
             .filter_map(|packet| ActivityInfoNotify::try_from(packet).ok())
@@ -786,6 +818,7 @@ mod tests {
         assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
         harness.sent();
         harness.world.insert_resource(Caught::default());
+
         harness
     }
 
@@ -804,6 +837,7 @@ mod tests {
             cond_id: ActivityCondId(COND_VAR),
             state: CondState::Expired,
         };
+
         assert_eq!(harness.caught().conds, [expired]);
         assert!(var_group_unloaded(&harness));
         let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
@@ -862,6 +896,7 @@ mod tests {
         assert_eq!(harness.record(OTHER).schedule_id, ActivityScheduleId(2));
         assert_eq!(var_changes(&harness), [CondState::Expired, CondState::Met]);
         assert!(var_group_unloaded(&harness));
+
         let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].expire_cond_list, [COND_VAR]);
@@ -909,6 +944,7 @@ mod tests {
         harness.sent();
         notify_schedule(&mut harness.world, harness.player);
         harness.settle();
+
         harness.sent()
     }
 
@@ -919,6 +955,7 @@ mod tests {
         harness.apply_next(Vec::new());
 
         assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+
         let sent = harness.sent();
         let kinds: Vec<MessageKind> = sent.iter().map(|packet| packet.kind()).collect();
         assert_eq!(
@@ -929,6 +966,7 @@ mod tests {
                 MessageKind::ActivityScheduleInfoNotify
             ]
         );
+
         let schedule = ActivityScheduleInfoNotify::try_from(sent[2].clone()).unwrap();
         assert!(schedule.activity_schedule_list.is_empty());
         assert_eq!(finished_flags(sent), [(BANNER, true)]);
@@ -1045,6 +1083,7 @@ mod tests {
     fn a_begin_moved_past_now_reopens_the_record_when_it_arrives() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
+
         let begin = UnixMillis(NOW.0 + 70_000);
         let end = UnixMillis(NOW.0 + 30 * DAY_MS);
         harness.apply_next(vec![entry(1, BANNER, begin, end)]);
@@ -1056,10 +1095,12 @@ mod tests {
         let record = harness.record(BANNER);
         assert!(record.is_open());
         assert_eq!((record.begin, record.end), (begin, end));
+
         let id = WatcherId::new(WatcherKind::Activity, WATCHER);
         let live = progress(&harness.world, harness.player, id);
         assert_eq!(live.map(|live| live.cur), Some(0));
         assert_eq!(harness.caught().started.len(), 2);
+
         let infos = harness.sent_of::<ActivityInfoNotify>();
         assert!(infos[0].activity_info.as_ref().unwrap().is_starting);
     }
@@ -1136,6 +1177,7 @@ mod tests {
             let info = sent[0].activity_info.as_ref().unwrap();
             (info.is_starting, info.is_finished)
         };
+
         assert_eq!(starting(&started), (true, false));
         assert_eq!(starting(&settled), (false, true));
     }
@@ -1143,9 +1185,7 @@ mod tests {
     #[test]
     fn an_entry_without_open_conds_opens_for_everyone() {
         let mut harness = Harness::new();
-
         harness.apply_next(vec![month(1, OTHER)]);
-
         assert!(harness.record(OTHER).is_open());
     }
 
@@ -1205,6 +1245,7 @@ mod tests {
             on_conds_rechecked: count_recheck,
             ..ActivityKind::base(NewActivityType::Dig)
         };
+
         harness
             .world
             .insert_resource(ActivityKinds::new(vec![counting]).unwrap());
@@ -1243,6 +1284,7 @@ mod tests {
             kind: SnapshotKind::ROGUE_ACTIVITY,
             source: Guid(1),
         };
+
         harness.world.entity_mut(lent).insert(mirror);
     }
 
@@ -1250,6 +1292,7 @@ mod tests {
         lend_a_mirror(harness);
         harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
         assert_eq!(harness.record(BANNER).phase, ActivityPhase::Settled);
+
         mirror::mirrors(&harness.world, harness.player).len()
     }
 
@@ -1260,6 +1303,7 @@ mod tests {
             lends: Some(SnapshotKind::ROGUE_ACTIVITY),
             ..ActivityKind::base(NewActivityType::GeneralBanner)
         };
+
         let kinds = ActivityKinds::new(vec![lending]).unwrap();
         harness.world.insert_resource(kinds);
 
@@ -1269,16 +1313,13 @@ mod tests {
     #[test]
     fn a_kind_without_lends_keeps_its_mirrors_at_settle() {
         let mut harness = Harness::open(BANNER);
-
         assert_eq!(settle_banner(&mut harness), 1);
     }
 
     #[test]
     fn a_relog_re_adds_the_watchers_of_open_records() {
         let mut harness = Harness::open(BANNER);
-
         harness.relog();
-
         assert!(watcher_live(&harness, WATCHER));
     }
 

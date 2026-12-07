@@ -199,6 +199,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
     let Some(action) = exec.exec_type.known() else {
         return Err(ExecError::Unsupported);
     };
+
     let params = &exec.param;
     let parsed = match action {
         Action::AcceptQuest => {
@@ -359,11 +360,13 @@ pub(crate) fn met_actions(world: &World, player: Entity, activity: ActivityId) -
     else {
         return Vec::new();
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let rows = record.conds_in(CondState::Met).into_iter();
     let rows = rows.filter_map(|cond| conds.get(cond));
 
     let execs = rows.flat_map(|row| &row.meet_exec);
+
     execs.filter_map(|exec| parse(exec).ok()).collect()
 }
 
@@ -426,6 +429,7 @@ fn point(params: &[String], lock: PointLock) -> Result<CondAction, ExecError> {
 fn scene_tag(params: &[String], op: TagOp) -> Result<CondAction, ExecError> {
     let scene = SceneId(nth(params, 0)?);
     let tag = nth(params, 1)?;
+
     Ok(CondAction::SceneTag { scene, tag, op })
 }
 
@@ -454,6 +458,7 @@ fn points_hidden(params: &[String], visibility: PointVisibility) -> Result<CondA
     let [scene, points @ ..] = ids.as_slice() else {
         return Err(ExecError::BadParams);
     };
+
     if points.is_empty() {
         return Err(ExecError::BadParams);
     }
@@ -506,6 +511,7 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
         let [op, tags @ ..] = numbers.as_slice() else {
             return Err(ExecError::BadParams);
         };
+
         if tags.is_empty() {
             return Err(ExecError::BadParams);
         }
@@ -515,6 +521,7 @@ fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
             2 => TagOp::Del,
             _ => continue,
         };
+
         ops.extend(tags.iter().map(|&tag| (op, tag)));
     }
 
@@ -594,6 +601,7 @@ pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     else {
         return;
     };
+
     let met = record.conds_in(CondState::Met);
     let expired = record.conds_in(CondState::Expired);
 
@@ -813,6 +821,7 @@ pub(crate) fn unregister_activity_bundles(
         schedule_id: record.schedule_id.0,
         force: unload == GroupUnload::Now,
     };
+
     request(world, unregister);
 }
 
@@ -828,6 +837,7 @@ pub(crate) fn set_cond_default(
     let Some(row) = data.activity().conds.get(cond.0) else {
         return;
     };
+
     let listed = world
         .resource::<ActivityIndex>()
         .cond(cond)
@@ -835,6 +845,7 @@ pub(crate) fn set_cond_default(
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity).filter(|_| listed) else {
         debug!("activity {activity:?}: cond {cond:?} is not its own, default not changed");
         return;
@@ -851,9 +862,11 @@ pub(crate) fn set_cond_default(
             None if row.cond_comb == LogicType::Or => CondActive::Inactive,
             None => CondActive::Active,
         });
+
     if current == state {
         return;
     }
+
     record.cond_overrides.insert(cond, state);
     // Sends nothing; the pass running this exec notifies once.
     update_record_conds(world, player, activity, Notify::Silent);
@@ -882,6 +895,7 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = record.filter(|record| record.banner != BannerState::Cleared) else {
         return;
     };
+
     // The burst resends it, after the player data.
     if world.get::<BannersAtBurst>(player).is_some() {
         return;
@@ -892,6 +906,7 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
         schedule_id: record.schedule_id.0,
         ..ActivityBannerNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -903,6 +918,7 @@ pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: Activit
     else {
         return;
     };
+
     let conds = &world.resource::<GameData>().0.activity().conds;
     let banner = TypeName::Known(NewActivityActionType::ActivityBannerNotify);
     let sends_banner =
@@ -931,6 +947,7 @@ pub(crate) fn close_content(world: &mut World, player: Entity, activity: Activit
     if let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_content_closed)(world, player, activity);
     }
+
     send_info(world, player, activity);
 }
 
@@ -939,15 +956,18 @@ pub(crate) fn mark_content_closed(world: &mut World, player: Entity, activity: A
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return false;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return false;
     };
+
     if record.content_closed {
         debug!("activity {activity:?}: content already closed this schedule");
         return false;
     }
 
     record.content_closed = true;
+
     true
 }
 
@@ -961,6 +981,7 @@ fn run_kind(
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
+
     if !(kind_of(world, &row.activity_type).on_exec)(world, player, activity, action) {
         debug!("activity {activity:?}: its kind does not run {action:?}");
     }
@@ -1008,10 +1029,12 @@ fn send_notify_mail(
     let Some(record) = activities.and_then(|activities| activities.records.get(&activity)) else {
         return;
     };
+
     if record.notify_mail_sent {
         debug!("activity {activity:?}: notify mail {config_id} already sent this schedule");
         return;
     }
+
     let end = timezone.wall_clock_text(record.end);
 
     let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
@@ -1035,6 +1058,7 @@ fn send_notify_mail(
         reason: ActionReasonType::ACTIVITY_COND,
         item_limit: limit,
     };
+
     request(world, SendMail { to: uid, mail });
 }
 
@@ -1045,6 +1069,7 @@ fn unsupported(exec: &ActivityCondExec) {
         TypeName::Known(action) => format!("{action:?}"),
         TypeName::Unknown(name) => name.to_string(),
     };
+
     let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if seen.insert(name.clone()) {
         debug!("activity cond exec {name} is not run by the base");
@@ -1621,6 +1646,7 @@ mod tests {
             met,
             [accept, load, CondAction::Sale(8, SaleChange::Activate)]
         );
+
         let cancel = CondAction::CancelQuests(vec![MainQuestId(73_682)]);
         let unload = CondAction::UnloadGroups(vec![group], GroupUnload::Now);
         let close = CondAction::Sale(8, SaleChange::Deactivate);
@@ -1659,6 +1685,7 @@ mod tests {
             let action = CondAction::ScenePlay(2, change);
             run(&mut harness.world, player, ActivityId(OTHER), action);
         }
+
         harness.settle();
 
         let toggle = |change| ToggleScenePlay { uid: UID, play_id: 2, change, activity_id: OTHER };
@@ -1684,6 +1711,7 @@ mod tests {
 
         set_global_var(&mut harness.world, player, VAR_KEY, 2);
         harness.settle();
+
         harness
     }
 
@@ -1775,6 +1803,7 @@ mod tests {
             let info = notify.activity_info.as_ref();
             info.is_some_and(|info| info.is_common_content_closed)
         });
+
         // Fungus fighter's own hook sends one more.
         assert_eq!(closed.collect::<Vec<_>>(), [true, true]);
     }
@@ -1785,6 +1814,7 @@ mod tests {
             MailContent::Template { config_id, .. } => *config_id,
             MailContent::Text { .. } => 0,
         };
+
         mails.map(config).collect()
     }
 
@@ -1799,9 +1829,11 @@ mod tests {
             config_id: VAR_MAIL,
             arguments: vec!["2026-12-18 04:00:00".to_owned()],
         };
+
         assert_eq!(mails[0].mail.content, content);
         assert_eq!(mails[0].mail.expire_days, None);
         assert!(mails[0].mail.items.is_empty());
+
         let reason = (mails[0].mail.reason, mails[0].mail.item_limit);
         let official = (
             ActionReasonType::ACTIVITY_COND,
@@ -1819,6 +1851,7 @@ mod tests {
             reward_id: reward_without_a_row,
             ..MailRow::default()
         };
+
         let mut pack = test_pack();
         pack.set_drops(DropTables {
             mails: Table::from_rows("mails", vec![mail]).unwrap(),
@@ -1855,9 +1888,7 @@ mod tests {
             UnixMillis(NOW.0 - DAY_MS),
             UnixMillis(NOW.0 + 10 * DAY_MS),
         );
-
         harness.apply_next(vec![next]);
-
         assert_eq!(mail_configs(&harness), [VAR_MAIL, VAR_MAIL]);
     }
 
@@ -1871,6 +1902,7 @@ mod tests {
             group: VAR_GROUP,
             suite: 2,
         };
+
         run(&mut harness.world, player, ActivityId(OTHER), refresh);
         harness.settle();
 
@@ -1880,6 +1912,7 @@ mod tests {
             group_id: VAR_GROUP,
             suite: 2,
         };
+
         assert_eq!(harness.caught().suite_refreshes, [expected]);
     }
 
@@ -1917,6 +1950,7 @@ mod tests {
             schedule_id: 1,
             force: true,
         };
+
         assert_eq!(harness.caught().activity_bundle_drops, [expected]);
     }
 
@@ -1929,6 +1963,7 @@ mod tests {
             cond: ActivityCondId(COND_VAR),
             state: CondActive::Inactive,
         };
+
         run(&mut harness.world, player, ActivityId(OTHER), off);
         harness.settle();
 
@@ -1952,15 +1987,19 @@ mod tests {
             meet_exec,
             ..ActivityCondRow::default()
         };
+
         let mut tables = activity_tables();
         add_cond(&mut tables, OTHER, var_cond(TARGET, Vec::new()));
+
         let off = exec(
             Action::ModifyActivityCondDefault,
             &[&TARGET.to_string(), "否"],
         );
         add_cond(&mut tables, OTHER, var_cond(SOURCE, vec![off]));
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(OTHER, pack);
         let player = harness.player;
         harness
@@ -1986,6 +2025,7 @@ mod tests {
             cond: ActivityCondId(COND_VAR),
             state: CondActive::Inactive,
         };
+
         run(&mut harness.world, player, ActivityId(FUNGUS), off);
         harness.settle();
 
@@ -2001,6 +2041,7 @@ mod tests {
             9 => Some(SceneId(1)),
             _ => None,
         };
+
         let ops = [(TagOp::Del, 155), (TagOp::Add, 156), (TagOp::Add, 9)];
 
         let changes = scene_tag_changes(&ops, scene_of);
@@ -2027,7 +2068,9 @@ mod tests {
             CondAction::NotifyBanner,
         );
         harness.settle();
+
         let first = harness.sent_of::<ActivityBannerNotify>();
+
         harness
             .world
             .get_mut::<Activities>(player)
@@ -2049,6 +2092,7 @@ mod tests {
             schedule_id: 1,
             ..ActivityBannerNotify::default()
         };
+
         assert_eq!(first, [expected]);
         assert!(harness.sent_of::<ActivityBannerNotify>().is_empty());
     }
@@ -2068,6 +2112,7 @@ mod tests {
             expire_exec,
             ..ActivityCondRow::default()
         };
+
         let banner = || vec![exec(Action::ActivityBannerNotify, &[])];
         let mut tables = activity_tables();
         add_cond(
@@ -2080,6 +2125,7 @@ mod tests {
             OTHER,
             day_one(BANNER_EXPIRE, Vec::new(), banner()),
         );
+
         let mut pack = test_pack();
         pack.set_activity(tables);
 
@@ -2114,6 +2160,7 @@ mod tests {
             schedule_id: 1,
             ..ActivityBannerNotify::default()
         };
+
         assert_eq!(
             harness.record(OTHER).conds_in(CondState::Met),
             [BANNER_MEET, BANNER_EXPIRE]

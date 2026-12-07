@@ -11,6 +11,7 @@ pub fn update_quest_content(world: &mut World, player: Entity, activity: Activit
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
@@ -19,6 +20,7 @@ pub fn update_quest_content(world: &mut World, player: Entity, activity: Activit
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let updated = ActivityTriggerUpdated { uid, activity_id: activity, key };
     emit(world, updated);
 }
@@ -28,6 +30,7 @@ pub fn quest_content(world: &World, player: Entity, activity: ActivityId, key: u
     let record = world.get::<Activities>(player)?.get(activity)?;
     let now = world.resource::<WallClock>().now();
     let count = record.quest_contents.get(&key).copied().unwrap_or(0);
+
     record.is_opening(now).then_some(count)
 }
 
@@ -65,15 +68,14 @@ mod tests {
             activity_id: ActivityId(BANNER),
             key: KEY,
         };
+
         assert_eq!(published[0], first);
     }
 
     #[test]
     fn an_activity_with_no_record_counts_nothing() {
         let mut harness = Harness::open(BANNER);
-
         count(&mut harness, OTHER, KEY);
-
         assert!(harness.records().get(ActivityId(OTHER)).is_none());
         assert!(harness.caught().trigger_updates.is_empty());
     }

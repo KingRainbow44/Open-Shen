@@ -37,6 +37,7 @@ pub(crate) fn activity_info(
     } else {
         record.end
     };
+
     let watcher_info_list = if finished {
         Vec::new()
     } else {
@@ -47,6 +48,7 @@ pub(crate) fn activity_info(
             .iter()
             .chain(&own)
             .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
+
         live.filter_map(|&id| watcher_info(world, player, activity, id))
             .collect()
     };
@@ -84,10 +86,12 @@ pub(crate) fn send_info(world: &mut World, player: Entity, activity: ActivityId)
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
+
     let notify = ActivityInfoNotify {
         activity_info: Some(info),
         ..ActivityInfoNotify::default()
     };
+
     crate::send_to(world, player, notify);
 }
 
@@ -95,12 +99,14 @@ pub(crate) fn send_coin_info(world: &mut World, player: Entity, activity: Activi
     let Some(info) = activity_info(world, player, activity) else {
         return;
     };
+
     let notify = ActivityCoinInfoNotify {
         activity_id: info.activity_id,
         schedule_id: info.schedule_id,
         activity_coin_map: info.activity_coin_map,
         ..ActivityCoinInfoNotify::default()
     };
+
     crate::send_to(world, player, notify);
 }
 
@@ -147,7 +153,6 @@ mod tests {
     fn the_first_day_starts_at_the_reset_before_the_begin() {
         let rules = DailyRules::default();
         let at_reset = UnixMillis(1_794_974_400_000);
-
         assert_eq!(first_day_start(at_reset, rules), at_reset);
         assert_eq!(
             first_day_start(UnixMillis(at_reset.0 + 3_600_000), rules),

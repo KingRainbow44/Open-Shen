@@ -42,6 +42,7 @@ pub fn room_finished(
     if opening_of_type(world, player, NewActivityType::EffigyChallengeV2).is_none() {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     if data
         .activity()
@@ -74,10 +75,12 @@ pub(crate) fn on_choose_skill(
         retcode: retcode.0,
         ..EffigyChallengeV2ChooseSkillRsp::default()
     };
+
     let opening = opening_of_type(world, ctx.player, NewActivityType::EffigyChallengeV2);
     let Some((activity, schedule)) = opening else {
         return refused(Retcode::ACTIVITY_CLOSE);
     };
+
     let records = world.get::<Activities>(ctx.player);
     let record = records.and_then(|records| records.get(activity));
     if record.is_some_and(|record| record.content_closed) {
@@ -88,6 +91,7 @@ pub(crate) fn on_choose_skill(
         level_id: req.level_id,
         skill_no: req.challenge_mode_skill_no,
     };
+
     let chosen = choose_skill(world, ctx.player, (activity, schedule), choice);
     if let Err(retcode) = chosen {
         debug!("{} cannot choose {choice:?}: {retcode:?}", ctx.uid);
@@ -114,6 +118,7 @@ fn choose_skill(
     if schedule_day_index(world, schedule).unwrap_or(0) < level.day_index {
         return Err(Retcode::FAIL);
     }
+
     if !level.challenge_skill_id_list.contains(&choice.skill_no) {
         return Err(Retcode::FAIL);
     }
@@ -123,6 +128,7 @@ fn choose_skill(
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -138,6 +144,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         challenge_mode_last_choose_skill_no: saved.last_skills.get(&level.id).copied().unwrap_or(0),
         ..EffigyChallengeV2LevelData::default()
     };
+
     let level_data_list = data
         .activity()
         .effigy
@@ -156,6 +163,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 fn finish_room_step(config: &WatcherConfig, room: &FinishedRoom) -> Option<Step> {
     let gallery = config.param(0) == Some(room.gallery_id);
     let hard_enough = room.difficulty >= config.param(1).unwrap_or(0);
+
     (gallery && hard_enough).then_some(Step::Add(1))
 }
 
@@ -199,9 +207,7 @@ mod tests {
     #[test]
     fn a_room_off_a_v2_level_dungeon_moves_nothing() {
         let mut harness = Harness::open(EFFIGY_V2);
-
         finish(&mut harness, EFFIGY_DUNGEON, HARD);
-
         assert_eq!(harness.watcher_cur(V2_HARD_ROOM_WATCHER), 0);
     }
 
@@ -223,9 +229,11 @@ mod tests {
         let Some(Detail::EffigyChallengeInfo(detail)) = info.unwrap().detail else {
             panic!("no effigy challenge V2 detail");
         };
+
         let levels = detail.level_data_list.iter();
         let levels =
             levels.map(|level| (level.level_id, level.challenge_mode_last_choose_skill_no));
+
         levels.collect()
     }
 
@@ -292,6 +300,7 @@ mod tests {
         let Some(Detail::EffigyChallengeInfo(detail)) = info.unwrap().detail else {
             panic!("no effigy challenge V2 detail");
         };
+
         let levels: Vec<(u32, bool, u32)> = detail
             .level_data_list
             .iter()

@@ -93,9 +93,9 @@ impl PendingExhibition {
         if self.0.len() >= MAX_PENDING_UIDS {
             return Err(ExhibitionRefusal::PendingFull);
         }
-
         let held = self.0.entry(uid).or_default();
         held.entry(key.to_owned()).or_default().add(field, value);
+
         Ok(())
     }
 
@@ -129,6 +129,7 @@ impl PendingExhibition {
 pub fn series_kind(world: &World, id: ExhibitionId) -> Option<SeriesKind> {
     let tables = tables(world);
     let series_id = tables.exhibitions.get(id.0)?.series_id;
+
     kind_of(tables, ExhibitionSeriesId(series_id))
 }
 
@@ -164,9 +165,11 @@ pub fn add(
     if !is_active(world, player, id) {
         return false;
     }
+
     let Some(mut held) = exhibitions_mut(world, player) else {
         return false;
     };
+
     let (before, after) = held.0.entry(id).or_default().add(field, value);
 
     let change = ExhibitionChange { id, field, before, after };
@@ -181,9 +184,11 @@ fn announce_accumulated(world: &mut World, player: Entity, change: &ExhibitionCh
     if change.field != ExhibitionField::Accumulable {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let accumulated = ExhibitionAccumulated {
         uid,
         exhibition_id: change.id.0,
@@ -230,6 +235,7 @@ pub(crate) fn server_accumulable_unset(
 ) -> bool {
     let ids = server_ids(world, param, trigger);
     let unset = |id: &ExhibitionId| value(world, player, *id).accumulable == 0;
+
     !ids.is_empty() && ids.iter().all(unset)
 }
 
@@ -291,6 +297,7 @@ pub(crate) fn set_server_max_reactions(
         let Some(reactions) = tables(world).reaction_set(id.0) else {
             continue;
         };
+
         let sum = reactions
             .iter()
             .filter_map(|reaction| counts.get(reaction))
@@ -309,6 +316,7 @@ fn set_replaceable(
     if !is_active(world, player, id) {
         return None;
     }
+
     let mut held = exhibitions_mut(world, player)?;
     let value = held.0.entry(id).or_default();
     let before = value.replaceable;
@@ -318,6 +326,7 @@ fn set_replaceable(
         "exhibition {} replaceable {before} -> {} by server key",
         id.0, value.replaceable
     );
+
     Some(ExhibitionChange {
         id,
         field: ExhibitionField::Replaceable,
@@ -365,7 +374,9 @@ pub fn clear_permanent_series(
     if ids.is_empty() {
         return Err(ExhibitionRefusal::EmptySeries(series));
     }
+
     erase(world, player, &ids);
+
     Ok(())
 }
 
@@ -377,6 +388,7 @@ pub(crate) fn on_activity_started(world: &mut World, player: Entity, activity: A
             && row.open_param == activity.0
             && row.refresh_each_time
     });
+
     let ids: Vec<ExhibitionId> = refreshed
         .flat_map(|row| tables.series_exhibitions(row.series_id))
         .map(|&id| ExhibitionId(id))
@@ -389,9 +401,11 @@ pub fn on_dungeon_entered(world: &mut World, player: Entity, dungeon: DungeonId)
     let series = tables(world).series.iter().find(|row| {
         row.series_type == ExhibitionSeriesType::Dungeon && row.open_param == dungeon.0
     });
+
     let Some(series) = series.map(|row| ExhibitionSeriesId(row.series_id)) else {
         return;
     };
+
     let ids = series_ids(world, series);
 
     debug!(
@@ -401,6 +415,7 @@ pub fn on_dungeon_entered(world: &mut World, player: Entity, dungeon: DungeonId)
     let Some(mut held) = world.get_mut::<Exhibitions>(player) else {
         return;
     };
+
     for id in ids {
         if let Some(value) = held.0.get_mut(&id) {
             value.replaceable = 0;
@@ -430,6 +445,7 @@ fn is_active(world: &World, player: Entity, id: ExhibitionId) -> bool {
             let now = world.resource::<WallClock>().now();
             let activities = world.get::<Activities>(player);
             let record = activities.and_then(|activities| activities.get(activity));
+
             record.is_some_and(|record| record.is_opening(now))
         }
         Some(SeriesKind::Dungeon(dungeon)) => {
@@ -447,6 +463,7 @@ fn kind_of(tables: &ExhibitionTables, series: ExhibitionSeriesId) -> Option<Seri
         ExhibitionSeriesType::Activity => SeriesKind::Activity(ActivityId(row.open_param)),
         ExhibitionSeriesType::Dungeon => SeriesKind::Dungeon(DungeonId(row.open_param)),
     };
+
     Some(kind)
 }
 
@@ -460,6 +477,7 @@ fn known_key(world: &World, key: &str) -> Result<Vec<ExhibitionId>, ExhibitionRe
     if ids.is_empty() {
         return Err(ExhibitionRefusal::UnknownKey(key.to_owned()));
     }
+
     Ok(ids)
 }
 
@@ -492,6 +510,7 @@ fn exhibitions_mut(world: &mut World, player: Entity) -> Option<Mut<'_, Exhibiti
     if !player.contains::<Exhibitions>() {
         player.insert(Exhibitions::default());
     }
+
     player.into_mut::<Exhibitions>()
 }
 
@@ -508,6 +527,7 @@ pub const EXHIBITIONS: PersistEntry = PersistEntry {
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let exhibitions = cx.root().get::<Exhibitions>().cloned().unwrap_or_default();
     to_bin(&exhibitions).encode(out);
+
     Ok(())
 }
 
@@ -515,6 +535,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let exhibitions = from_bin(ExhibitionsCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(exhibitions);
+
     Ok(())
 }
 
@@ -600,7 +621,9 @@ mod tests {
             params: [exhibition.to_string().as_str(), target, "", "", ""].map(Box::from),
             progress: 5,
         };
+
         player_watcher::add(&mut harness.world, harness.player, id, &config);
+
         id
     }
 
@@ -642,6 +665,7 @@ mod tests {
         for twin in MIST_TRIAL_TWIN_SHORTEST {
             assert_eq!(read(&harness, ExhibitionId(twin)), both(80, 0));
         }
+
         assert_eq!(
             server_replaceable(&harness.world, player, 7102, shortest),
             Some(0)
@@ -685,6 +709,7 @@ mod tests {
             exhibition_id: MIST_TRIAL_SUCCESS,
             accumulable,
         };
+
         assert_eq!(accumulated[..], [after(2), after(5)]);
     }
 
@@ -825,6 +850,7 @@ mod tests {
             Ok(())
         );
         assert_eq!(check_lua_write(world, SHARED_KEY, other, &[1, 3]), Ok(()));
+
         let refused = |key: &str| Err(ExhibitionRefusal::NotWriter(key.to_owned()));
         assert_eq!(
             check_lua_write(world, NURSERY_LEVEL_KEY, other, &[3]),
@@ -862,6 +888,7 @@ mod tests {
         harness.world.insert_resource(ExhibitionReads {
             cur_dungeon: |world, _| world.get_resource::<StandingIn>().map(|at| at.0),
         });
+
         write(&mut harness, BLITZ, ExhibitionField::Replaceable, 1);
 
         harness
@@ -870,6 +897,7 @@ mod tests {
         write(&mut harness, BLITZ, ExhibitionField::Replaceable, 2);
         assert_eq!(read(&harness, BLITZ), ExhibitionValue::default());
         harness.world.insert_resource(StandingIn(DUNGEON));
+
         let player = harness.player;
         let world = &mut harness.world;
         add_by_key(
@@ -1011,6 +1039,7 @@ mod tests {
         for (uid, key, field, value) in writes {
             pending.add(uid, key, field, value).unwrap();
         }
+
         assert_eq!(read(&harness, LEVEL), ExhibitionValue::default());
 
         pending.flush(&mut harness.world, Uid(2), player);
@@ -1061,9 +1090,7 @@ mod tests {
     fn exhibitions_survive_a_relog() {
         let mut harness = Harness::new();
         write(&mut harness, LEVEL, ExhibitionField::Replaceable, 9);
-
         harness.relog();
-
         assert_eq!(read(&harness, LEVEL).replaceable, 9);
     }
 

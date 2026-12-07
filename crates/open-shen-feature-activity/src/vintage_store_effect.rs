@@ -47,10 +47,12 @@ pub(crate) fn on_attrs(
                 if !envs.contains_key(&env) {
                     continue;
                 }
+
                 (attr, value)
             }
             _ => continue,
         };
+
         let slot = slot(attrs, attr)?;
 
         let delta = match effect.effect_type.known() {
@@ -60,6 +62,7 @@ pub(crate) fn on_attrs(
             }
             _ => signed(value)?,
         };
+
         slot.buff = slot.buff.saturating_add(delta);
     }
 
@@ -78,6 +81,7 @@ pub(crate) fn on_aims(
             Some(Effect::AimAttrSubFixed) => -1,
             _ => continue,
         };
+
         let [store, attr, value] = params(effect)?;
         if store != store_id {
             continue;
@@ -104,10 +108,12 @@ pub(crate) fn on_return_coin_b(
         if effect.effect_type.known() != Some(Effect::ProbReturnCostWhenAttrGeAim) {
             continue;
         }
+
         let [attr, share, chance] = params(effect)?;
         if !(1..=ATTR_PARAM_MAX).contains(&attr) || share > PERCENT || chance > PERCENT {
             return Err(Retcode::FAIL);
         }
+
         let index = (attr - 1) as usize;
         if !finished.contains(&index) {
             continue;
@@ -141,6 +147,7 @@ pub(crate) fn on_income(
                 if !(1..=ATTR_PARAM_MAX).contains(&attr) {
                     return Err(Retcode::FAIL);
                 }
+
                 if finished.contains(&((attr - 1) as usize)) {
                     out.factor += percent as f32 / 100.0;
                 }
@@ -162,6 +169,7 @@ pub(crate) fn on_income(
                 if !envs.contains_key(&env) {
                     continue;
                 }
+
                 if kind == Effect::FixedIncomeWithEnv {
                     out.fixed = out.fixed.saturating_add(value);
                 } else {
@@ -287,6 +295,7 @@ mod tests {
             rolled.push(percent);
             true
         };
+
         let mut out = ReturnCoinB::default();
 
         on_return_coin_b(&[&effect], &[1], &[400, 900, 0], &mut roll, &mut out).unwrap();

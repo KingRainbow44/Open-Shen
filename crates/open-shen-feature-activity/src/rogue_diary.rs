@@ -34,6 +34,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<RogueDiaryDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stages = &data.activity().roguelike.diary_stages;
 
@@ -48,6 +49,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
             _ => {}
         }
     }
+
     if detail.is_content_closed {
         detail.progress = None;
     }
@@ -71,6 +73,7 @@ fn on_exec(
         write_detail(world, player, activity, &detail);
         send_info(world, player, activity);
     }
+
     true
 }
 
@@ -79,10 +82,12 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     let Some(mut detail) = read_detail::<RogueDiaryDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if !data.activity().roguelike.diary_stages.contains(stage_id) {
         return debug!("rogue diary {activity:?}: no stage {stage_id} to open");
     }
+
     if !insert_stage(&mut detail, stage_id) {
         return;
     }
@@ -106,6 +111,7 @@ fn insert_stage(detail: &mut RogueDiaryDetailBin, stage_id: u32) -> bool {
 
     let stage = RogueDiaryStageBin { stage_id, ..RogueDiaryStageBin::default() };
     detail.stages.insert(at, stage);
+
     true
 }
 
@@ -123,12 +129,14 @@ pub fn start_play(
     if detail.is_content_closed {
         return Err(Retcode::ROGUE_DIARY_CONTENT_CLOSED);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().roguelike.diary_stages.get(stage_id);
     let row = row.ok_or(Retcode::FAIL)?;
     if !DIFFICULTIES.contains(&difficulty) {
         return Err(Retcode::FAIL);
     }
+
     let stage = detail
         .stages
         .iter_mut()
@@ -140,9 +148,12 @@ pub fn start_play(
         if !resumable {
             return Err(Retcode::FAIL);
         }
+
         rogue_diary_run::send_repair_info(world, player, progress);
+
         return Ok(());
     }
+
     let dungeon_id = row.first_dungeon(difficulty).ok_or(Retcode::FAIL)?;
     stage.is_have_try = true;
     let mut progress = RogueDiaryProgressBin {
@@ -151,12 +162,14 @@ pub fn start_play(
         dungeon_id,
         ..RogueDiaryProgressBin::default()
     };
+
     rogue_diary_run::fill_new_progress(world, &mut progress);
     rogue_diary_run::send_repair_info(world, player, &progress);
     detail.progress = Some(progress);
 
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -185,8 +198,10 @@ pub fn progress_stage(world: &World, player: Entity) -> u32 {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::RogueDiary) else {
         return 0;
     };
+
     let detail = read_detail::<RogueDiaryDetailBin>(world, player, activity);
     let progress = detail.and_then(|detail| detail.progress);
+
     progress.map_or(0, |progress| progress.stage_id)
 }
 
@@ -205,6 +220,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         }),
         ..RogueDiaryStageInfo::default()
     };
+
     let progress = saved.progress.as_ref().map(progress_info);
 
     Some(Detail::RogueDiaryInfo(RogueDiaryActivityDetailInfo {
@@ -253,6 +269,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::RogueDiary),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let stage = |id, normal_dungeon_id_list, hard_dungeon_id_list| RogueDiaryStageRow {
             id,
@@ -261,6 +278,7 @@ mod tests {
             insane_dungeon_id_list: vec![7616],
             ..RogueDiaryStageRow::default()
         };
+
         let stages = vec![
             stage(1, vec![7601], vec![7604]),
             stage(2, vec![7605], vec![]),
@@ -269,6 +287,7 @@ mod tests {
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -278,6 +297,7 @@ mod tests {
             let player = harness.player;
             open_stage(&mut harness.world, player, ActivityId(DIARY), stage_id);
         }
+
         harness
     }
 
@@ -291,6 +311,7 @@ mod tests {
         let Some(Detail::RogueDiaryInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no rogue diary detail");
         };
+
         detail
     }
 
@@ -322,11 +343,14 @@ mod tests {
 
         let detail = diary_detail(&harness);
         assert!(detail.is_have_progress && detail.stage_list[0].is_have_try);
+
         let progress = detail.cur_progress.unwrap();
         assert_eq!((progress.stage_id, progress.difficulty), (1, 2));
         assert!(!progress.is_enter_dungeon);
+
         let player = harness.player;
         assert_eq!(progress_stage(&harness.world, player), 1);
+
         let saved = read_detail::<RogueDiaryDetailBin>(&harness.world, player, ActivityId(DIARY));
         assert_eq!(saved.unwrap().progress.unwrap().dungeon_id, 7604);
     }
@@ -350,8 +374,10 @@ mod tests {
         assert_eq!(start(&mut harness, 1, 0), Err(Retcode::FAIL));
         assert_eq!(start(&mut harness, 1, 4), Err(Retcode::FAIL));
         assert_eq!(start(&mut harness, 2, 2), Err(Retcode::FAIL));
+
         let mut unopened = opened(&[]);
         assert_eq!(start(&mut unopened, 1, 1), Err(Retcode::FAIL));
+
         let mut closed = Harness::new();
         assert_eq!(start(&mut closed, 1, 1), Err(Retcode::ACTIVITY_CLOSE));
 
@@ -363,6 +389,7 @@ mod tests {
             ActivityId(DIARY),
             close
         ));
+
         let refused = start(&mut harness, 1, 1);
         assert_eq!(refused, Err(Retcode::ROGUE_DIARY_CONTENT_CLOSED));
         assert!(diary_detail(&harness).is_content_closed);
@@ -372,6 +399,7 @@ mod tests {
     fn a_login_after_the_content_closed_drops_the_progress() {
         let mut harness = opened(&[1]);
         start(&mut harness, 1, 1).unwrap();
+
         let player = harness.player;
         let close = NewActivityActionType::CloseRogueDiaryContent;
         on_exec(&mut harness.world, player, ActivityId(DIARY), close);

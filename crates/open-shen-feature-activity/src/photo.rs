@@ -46,6 +46,7 @@ fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
+
     let rows = data.activity().photo.positions.iter();
     let listed = rows.filter(|position| row.watchers.contains(&position.watcher_id));
     let positions: Vec<(u32, PhotoPosBin)> = listed
@@ -59,6 +60,7 @@ fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
         positions: positions.into_iter().collect(),
         ..PhotoDetailBin::default()
     };
+
     write_detail(world, player, activity, &saved);
 }
 
@@ -106,12 +108,14 @@ fn open_positions(world: &mut World, player: Entity, activity: ActivityId, posit
     let Some(mut saved) = read_detail::<PhotoDetailBin>(world, player, activity) else {
         return;
     };
+
     for &position in positions {
         let Some(held) = saved.positions.get_mut(&position) else {
             // Returns here: the opens before it stay, and no info goes out.
             write_detail(world, player, activity, &saved);
             return debug!("photo position {position} is not the record's, the exec stops there");
         };
+
         held.is_open = true;
     }
 
@@ -126,6 +130,7 @@ fn close_positions(world: &mut World, player: Entity, activity: ActivityId, posi
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().photo.positions;
     let bundles: Vec<u32> = positions
@@ -146,9 +151,11 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     let Some(mut saved) = read_detail::<PhotoDetailBin>(world, player, activity) else {
         return;
     };
+
     if saved.is_content_closed {
         return;
     }
@@ -188,7 +195,9 @@ fn finish_pos_cond(
             .get(&position)
             .is_some_and(|held| held.is_finish)
     };
+
     let mut positions = item.params.iter().map(|param| param.trim().parse::<u32>());
+
     Some(!item.params.is_empty() && positions.all(|position| position.is_ok_and(finished)))
 }
 
@@ -213,7 +222,9 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             debug!("photo position {id} has no row, left out of the detail");
             return None;
         };
+
         let open_time = begin_secs_by_open_day(row.open_day, begin, rules);
+
         Some(position_data(
             row,
             held,
@@ -221,6 +232,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             hint_pos(world, row.group_link_id),
         ))
     };
+
     let photo_pos_data_list = ids.into_iter().filter_map(shown).collect();
 
     Some(Detail::PhotoInfo(PhotoActivityDetailInfo {
@@ -304,20 +316,24 @@ mod tests {
         activities.push(photo_row(PHOTO, vec![15_108_001, 15_108_002, 15_108_003]));
         activities.push(photo_row(LATER, vec![15_350_001]));
         tables.activities = Table::from_rows("activities", activities).unwrap();
+
         let open = NewActivityActionType::OpenPhotoPosId;
         add_cond(&mut tables, PHOTO, day_cond(5_108_001, day, open, "15,16"));
+
         let register = NewActivityActionType::RegisterGroupBundle;
         add_cond(
             &mut tables,
             LATER,
             day_cond(5_350_013, "1", register, "53500101"),
         );
+
         let position = |id, group_link_id, open_day, watcher_id| PhotoPosRow {
             id,
             group_link_id,
             open_day,
             watcher_id,
         };
+
         let positions = vec![
             position(1, 50_680_101, 1, 15_068_001),
             position(15, BUNDLE, 1, 15_108_001),
@@ -328,6 +344,7 @@ mod tests {
         tables.photo.positions = Table::from_rows("photo positions", positions).unwrap();
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -338,6 +355,7 @@ mod tests {
             .resource_mut::<Caught>()
             .hint_places
             .insert(BUNDLE, CENTER);
+
         harness
     }
 
@@ -369,6 +387,7 @@ mod tests {
         for position in positions {
             detail.positions.get_mut(position).unwrap().is_finish = true;
         }
+
         write_detail(&mut harness.world, player, activity, &detail);
     }
 
@@ -471,6 +490,7 @@ mod tests {
             schedule_id: 1,
             force: true,
         };
+
         assert_eq!(harness.caught().activity_bundle_drops, [expected]);
         assert!(content_closed(&harness.world, player, ActivityId(PHOTO)));
     }

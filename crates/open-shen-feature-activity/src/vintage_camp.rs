@@ -25,6 +25,7 @@ pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: Activi
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return false;
     };
+
     if detail.is_content_closed {
         return false;
     }
@@ -34,8 +35,10 @@ pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: Activi
     let due = data.activity().vintage_camps.iter().filter(|camp| {
         let stage = camp.open_stage_id;
         let open = detail.open_camp_stages.contains(&stage);
+
         camp.open_order == FIRST_LEVEL && day > 0 && stage_open_day(&data, stage) <= day && !open
     });
+
     let opened: Vec<&VintageCampRow> = due.collect();
     if opened.is_empty() {
         return false;
@@ -45,6 +48,7 @@ pub(crate) fn open_due_camps(world: &mut World, player: Entity, activity: Activi
         insert_sorted(&mut detail.open_camp_stages, camp.open_stage_id);
         insert_sorted(&mut detail.open_camps, camp.id);
     }
+
     write_detail(world, player, activity, &detail);
     for camp in opened {
         group_bundle::register(world, player, activity, camp.group_bundle_id);
@@ -65,6 +69,7 @@ pub(crate) fn on_bundle_finished(
     let Some(camp) = camps.find(|camp| camp.group_bundle_id == bundle_id) else {
         return;
     };
+
     let Some(mut detail) = read_detail::<VintageDetailBin>(world, player, activity) else {
         return;
     };
@@ -84,6 +89,7 @@ pub(crate) fn on_bundle_finished(
     if let Some(next) = next {
         insert_sorted(&mut detail.open_camps, next.id);
     }
+
     write_detail(world, player, activity, &detail);
 
     let kind = WatcherTriggerType::VintageFinishCamp;
@@ -122,6 +128,7 @@ pub(crate) fn stage_map(
                 open_time: begin_secs_by_open_day(stage_open_day(data, stage_id), begin, rules),
                 ..VintageCampChallengeStageData::default()
             });
+
         let level = VintageCampChallengeLevelData {
             level_id: camp.id,
             stage_id,
@@ -129,6 +136,7 @@ pub(crate) fn stage_map(
             is_finish: detail.finished_camps.contains(&camp.id),
             ..VintageCampChallengeLevelData::default()
         };
+
         stage.camp_level_map.insert(camp.open_order, level);
     }
 
@@ -158,6 +166,7 @@ fn camp_at(data: &ResourcePack, stage: u32, order: u32) -> Option<&VintageCampRo
 fn highest_finished(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) -> u32 {
     let camps = stage_camps(data, stage);
     let finished = camps.filter(|camp| detail.finished_camps.contains(&camp.id));
+
     finished.map(|camp| camp.open_order).max().unwrap_or(0)
 }
 
@@ -183,6 +192,7 @@ mod tests {
         let sent = infos
             .iter()
             .filter_map(|notify| notify.activity_info.as_ref());
+
         sent.map(|info| info.activity_id).any(|id| id == VINTAGE)
     }
 
@@ -222,6 +232,7 @@ mod tests {
         let told = |harness: &Harness| {
             let bundles = harness.caught().bundles.iter();
             let told = bundles.filter(|intent| intent.told == BundleTold::VintageCamp);
+
             told.map(|intent| intent.bundle_id).collect::<Vec<_>>()
         };
 
@@ -295,6 +306,7 @@ mod tests {
         let first_state = (first.stage_id, first.is_open, first.is_finish);
         assert_eq!(first_state, (1, true, true));
         assert_eq!((first.max_finished_level, first.open_time), (2, begin));
+
         let level = &first.camp_level_map[&2];
         let level_state = (
             level.level_id,
@@ -303,6 +315,7 @@ mod tests {
             level.is_finish,
         );
         assert_eq!(level_state, (2, 1, true, true));
+
         let late = &detail.camp_stage_map[&2];
         let late_state = (late.stage_id, late.is_open, late.is_finish);
         assert_eq!(late_state, (2, false, false));

@@ -53,6 +53,7 @@ fn refresh(world: &mut World, player: Entity) {
     let Some(&LastCheck(last)) = world.get::<LastCheck>(player) else {
         return;
     };
+
     let now = world.resource::<WallClock>().now();
     let zone = world.resource::<DailyRules>().timezone;
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
@@ -91,10 +92,12 @@ fn on_level_up(world: &mut World, player: Entity, old: u32, new: u32) {
     if points.is_empty() {
         return;
     }
+
     let notify = UpdateRedPointNotify {
         red_point_list: points,
         ..UpdateRedPointNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -133,6 +136,7 @@ fn changes_between(
             changes.insert(row.id, true);
         }
     }
+
     for row in rows.iter() {
         let edges = [(row.trigger_time, true), (row.expire_time, false)];
         for (at, is_show) in edges {
@@ -174,6 +178,7 @@ fn next_daily(now: UnixMillis, second: u32, zone: TimeZone) -> UnixMillis {
 
     // `day_start` took the fold's first pass, already gone; the same reading comes again.
     let ahead = zone.to_local(next) - zone.to_local(now);
+
     now.saturating_add(Duration::from_millis(u64::try_from(ahead).unwrap_or(0)))
 }
 
@@ -182,11 +187,13 @@ fn rearm(world: &mut World, player: Entity, now: UnixMillis) {
         cancel(world, id);
         world.entity_mut(player).remove::<RedPointTimer>();
     }
+
     let zone = world.resource::<DailyRules>().timezone;
     let data = world.resource::<GameData>().0.clone();
     let Some(next) = next_change(&data.activity().h5.red_points, now, zone) else {
         return;
     };
+
     let delay = Duration::from_millis(next.0 - now.0);
     if delay >= TIMER_HORIZON {
         return;
@@ -200,6 +207,7 @@ fn rearm(world: &mut World, player: Entity, now: UnixMillis) {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(RedPointTimer(id));
@@ -256,7 +264,6 @@ mod tests {
     #[test]
     fn login_sends_no_red_point_even_for_an_open_one() {
         let mut harness = harness(vec![row(BEGIN.0, NOW.0 + DAY_MS, 1)]);
-
         assert!(shown(&mut harness).is_empty());
     }
 
@@ -297,7 +304,6 @@ mod tests {
     fn a_change_a_day_or_more_away_arms_no_timer() {
         let far = harness(vec![row(NOW.0 + DAY_MS, NOW.0 + 2 * DAY_MS, 1)]);
         let near = harness(vec![row(NOW.0 + DAY_MS - 1, NOW.0 + 2 * DAY_MS, 1)]);
-
         assert!(far.world.get::<RedPointTimer>(far.player).is_none());
         assert!(near.world.get::<RedPointTimer>(near.player).is_some());
     }
@@ -306,9 +312,7 @@ mod tests {
     fn a_level_up_reaching_an_open_point_s_level_shows_it() {
         let mut harness = harness(vec![row(BEGIN.0, NOW.0 + DAY_MS, 40)]);
         harness.sent();
-
         harness.set_level(40);
-
         assert_eq!(shown(&mut harness), [[(RED_POINT_TYPE, true, CONTENT)]]);
     }
 
@@ -316,9 +320,7 @@ mod tests {
     fn a_level_up_short_of_the_point_s_level_shows_nothing() {
         let mut harness = harness(vec![row(BEGIN.0, NOW.0 + DAY_MS, 40)]);
         harness.sent();
-
         harness.set_level(39);
-
         assert!(shown(&mut harness).is_empty());
     }
 
@@ -370,9 +372,7 @@ mod tests {
     fn a_point_on_and_off_inside_one_check_ends_off() {
         let rows = Table::from_rows("red points", vec![row(NOW.0 + 1, NOW.0 + 2, 1)]).unwrap();
         let zone = DailyRules::default().timezone;
-
         let changes = changes_between(&rows, NOW, UnixMillis(NOW.0 + 3), zone);
-
         assert_eq!(changes, BTreeMap::from([(POINT, false)]));
     }
 

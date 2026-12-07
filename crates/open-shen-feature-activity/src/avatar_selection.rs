@@ -47,9 +47,11 @@ fn pick(
     if !met || !watched {
         return Err(Retcode::ACTIVITY_AVATAR_REWARD_NOT_OPEN);
     }
+
     if record.selected_avatar_reward.is_some() {
         return Err(Retcode::ACTIVITY_AVATAR_REWARD_HAS_TAKEN);
     }
+
     if !row.avatar_reward_list.contains(&reward_id) {
         return Err(Retcode::FAIL);
     }
@@ -62,6 +64,7 @@ fn pick(
         .map_or(ItemLimitType::NONE, |activity_row| {
             tables.item_limits.avatar(&activity_row.activity_type)
         });
+
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_AVATAR_SELECTION_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
@@ -78,6 +81,7 @@ fn pick(
     {
         record.selected_avatar_reward = Some(reward_id.0);
     }
+
     if item::check_and_record_reward(world, player, reward_id, limit) {
         item::grant(world, player, &items, reason);
     }
@@ -136,6 +140,7 @@ mod tests {
         activity.avatar_selections = Table::from_rows("selections", vec![row]).unwrap();
         let mut pack = test_pack();
         pack.set_activity(activity);
+
         Harness::open_in(BANNER, pack)
     }
 
@@ -143,6 +148,7 @@ mod tests {
         let player = harness.player;
         let picked = select_avatar_card(&mut harness.world, player, ActivityId(BANNER), reward.0);
         harness.settle();
+
         picked
     }
 

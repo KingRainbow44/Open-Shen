@@ -105,6 +105,7 @@ pub(crate) fn toggle_scene_play(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+
     if change == ScenePlayChange::Close {
         water_spirit::scene_play_closed(world, player, activity, play_id);
     }

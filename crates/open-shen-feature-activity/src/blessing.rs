@@ -20,6 +20,7 @@ pub(crate) fn on_accept_give_pic(
         Some(_) => Retcode::FAIL,
         None => Retcode::ACTIVITY_CLOSE,
     };
+
     debug!(
         "{} cannot accept picture {} of {}: {retcode:?}",
         ctx.uid, req.index, req.uid
@@ -63,9 +64,7 @@ mod tests {
     #[test]
     fn an_accept_without_a_blessing_answers_activity_close_still_echoing() {
         let mut harness = Harness::new();
-
         let rsp = accept(&mut harness, UID.0 + 1);
-
         let close = Retcode::ACTIVITY_CLOSE.0;
         assert_eq!((rsp.retcode, rsp.uid, rsp.index), (close, UID.0 + 1, 2));
     }

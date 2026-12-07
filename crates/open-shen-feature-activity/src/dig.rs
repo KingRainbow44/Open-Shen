@@ -38,6 +38,7 @@ pub fn set_target(world: &mut World, player: Entity, bundle_id: u32, target: Dig
     let Ok(mut entity) = world.get_entity_mut(player) else {
         return false;
     };
+
     let mut targets = entity.entry::<DigTargets>().or_default();
     targets.get_mut().0.insert(bundle_id, target);
 

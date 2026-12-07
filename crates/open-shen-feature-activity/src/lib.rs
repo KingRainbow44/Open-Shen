@@ -202,6 +202,7 @@ fn build(r: &mut Registrar) {
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
     });
+
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);
@@ -283,6 +284,7 @@ fn build(r: &mut Registrar) {
 /// No entry opens until the game applies the calendar.
 fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(ActivityIndex::build(&init.data));
+
     let timer_owner = world.spawn_empty().id();
     world.insert_resource(ActivityCalendar::new(timer_owner));
     world.insert_resource(WeaponSaleRatio(sale::weapon_upgrade_ratio));
@@ -291,6 +293,7 @@ fn init(world: &mut World, init: &WorldInit) {
         let checked = slab_loop::check_tokens(world, player, count);
         checked.map_err(|code| Retcode(code.0))
     }));
+
     world.insert_resource(SlabTokenSpend {
         check: |world, player, count| {
             let checked = slab_loop::check_spend(world, player, count);
@@ -298,11 +301,13 @@ fn init(world: &mut World, init: &WorldInit) {
         },
         pay: slab_loop::spend_tokens,
     });
+
     world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
     world.insert_resource(AsterCurrencyCheck(|world, player, item, count| {
         let checked = aster::check_currency(world, player, item, count);
         checked.map_err(|code| Retcode(code.0))
     }));
+
     world.insert_resource(AsterCurrencySpend {
         check: |world, player, item, count| {
             let checked = aster::check_spend(world, player, item, count);
@@ -310,6 +315,7 @@ fn init(world: &mut World, init: &WorldInit) {
         },
         pay: aster::spend,
     });
+
     world.insert_resource(RoguelikeCoinSpend {
         check: |world, player, coin, count| {
             let checked = roguelike::check_coin(world, player, coin, count);
@@ -317,10 +323,12 @@ fn init(world: &mut World, init: &WorldInit) {
         },
         pay: roguelike::spend_coin,
     });
+
     world.insert_resource(RoguelikeCoinGrant {
         held: roguelike::held_coin,
         add: roguelike::add_coin,
     });
+
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
@@ -343,9 +351,11 @@ pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M)
     if world.get::<lifecycle::LoggingIn>(player).is_some() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(world, Recipient::Player(uid), message);
 }
 
@@ -356,7 +366,6 @@ mod tests {
     #[test]
     fn the_burst_rank_matches_the_game_table() {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
-
         let line = format!(
             "pub const RANK_ACTIVITY: LoginRank = LoginRank({});",
             RANK_ACTIVITY.0

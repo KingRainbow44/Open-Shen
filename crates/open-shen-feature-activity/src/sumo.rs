@@ -29,6 +29,7 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(schedule) = record.map(|record| record.schedule_id) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stage_ids = data.activity().sumo.stages_of(schedule.0);
     if stage_ids.is_empty() {
@@ -63,6 +64,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     let Some(mut saved) = read_detail::<SumoDetailBin>(world, player, activity) else {
         return;
     };
+
     let Some(held) = saved.stages.get_mut(&stage) else {
         return debug!("sumo stage {stage} is not of the record's schedule, not opened");
     };
@@ -84,6 +86,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         if open_day.is_none() {
             debug!("sumo stage {stage_id} has no row, sent without its open time");
         }
+
         let data = SumoStageData {
             stage_id,
             max_score: stage.max_score,
@@ -91,8 +94,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             open_time: open_day.map_or(0, |day| begin_secs_by_open_day(day, begin, rules)),
             ..SumoStageData::default()
         };
+
         (stage_id, data)
     };
+
     let sumo_stage_map = saved.stages.iter().map(stage_data).collect();
 
     Some(Detail::SumoInfo(SumoActivityDetailInfo {
@@ -129,6 +134,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Sumo),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let stage = |id, schedule_id, open_day| SumoStageRow { id, schedule_id, open_day };
         let stages = vec![stage(1, 1, 1), stage(2, 1, 2), stage(3, 2, 1)];
@@ -142,9 +148,11 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         };
+
         add_cond(&mut tables, SUMO, open);
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -153,12 +161,14 @@ mod tests {
         else {
             panic!("no sumo detail");
         };
+
         let mut stages: Vec<(u32, bool, u32)> = info
             .sumo_stage_map
             .into_iter()
             .map(|(id, stage)| (id, stage.is_open, stage.open_time))
             .collect();
         stages.sort_unstable();
+
         stages
     }
 
@@ -170,7 +180,6 @@ mod tests {
     #[test]
     fn a_new_record_lays_out_its_schedules_stages_closed() {
         let harness = Harness::open_in(SUMO, pack());
-
         let expected = vec![
             (1, false, day_secs(&harness, 1)),
             (2, false, day_secs(&harness, 2)),

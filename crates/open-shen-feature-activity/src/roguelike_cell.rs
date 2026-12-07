@@ -68,6 +68,7 @@ pub(crate) fn construct(
             stage.weight_id
         );
     }
+
     let dungeon_id = stage.dungeon_id;
     let mut used = BTreeMap::new();
     let mut kinds: Vec<(u32, RogueCellType)> = Vec::new();
@@ -79,6 +80,7 @@ pub(crate) fn construct(
             kinds.push((row.cell_id, row.special_type));
         }
     }
+
     for sequence in tables.dungeon_sequences(dungeon_id) {
         for picks in sequence.cells.iter().filter(|cell| cell.range.len() == 2) {
             let group: BTreeSet<u32> = sequence
@@ -92,27 +94,33 @@ pub(crate) fn construct(
                 let weight = |&cell_id: &u32| {
                     let row = tables.cell(dungeon_id, cell_id);
                     let row = row.and_then(|row| tables.cell_weights.get(row.weight_id));
+
                     (cell_id, row.map_or(0, |row| row.weight(picks.cell_type)))
                 };
+
                 let mut weights: Vec<(u32, u32)> = group.iter().map(weight).collect();
                 let mut picked = Vec::new();
                 for _ in 0..count {
                     let Some(&cell_id) = rng.pick_weighted(&weights) else {
                         break;
                     };
+
                     weights.retain(|&(id, _)| id != cell_id);
                     picked.push(cell_id);
                 }
+
                 picked
             } else {
                 group.into_iter().collect()
             };
+
             for cell_id in picked {
                 left.remove(&cell_id);
                 kinds.push((cell_id, picks.cell_type));
             }
         }
     }
+
     kinds.extend(
         left.into_iter()
             .map(|cell_id| (cell_id, RogueCellType::Normal)),
@@ -146,15 +154,19 @@ fn assign_cell(
             debug!("roguelike dungeon {dungeon_id} has no {difficulty:?} monster pool");
             return 0;
         }
+
         let picked = from[rng.below(from.len() as u32) as usize];
         used.insert(picked);
+
         picked
     };
+
     let mut cell = RoguelikeCellBin {
         cell_id,
         cell_type: kind.code(),
         ..RoguelikeCellBin::default()
     };
+
     match kind {
         RogueCellType::Normal => cell.normal_pool = pool(RogueMonsterDifficulty::Normal),
         RogueCellType::Elite => {
@@ -172,9 +184,11 @@ pub fn constructed_cells(world: &World, player: Entity) -> Vec<CellConstructed> 
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return Vec::new();
     };
+
     let Some(stage) = running_level(&detail.stages) else {
         return Vec::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
     let event = |cell: &RoguelikeCellBin| {
@@ -199,6 +213,7 @@ pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32> {
         .cells
         .iter()
         .find(|cell| cell.cell_id == row.cell_id)?;
+
     Some(cell.state)
 }
 
@@ -239,15 +254,19 @@ pub fn challenge_event(
         Some(_) => RogueCellType::Elite,
         None => RogueCellType::Normal,
     };
+
     if cell.cell_type != kind.code() {
         return Err(Retcode::ROGUELIKE_CELL_NOT_FOUND);
     }
+
     if cell.state != NONE {
         return Err(Retcode::ROGUELIKE_CELL_ALREADY_FINISHED);
     }
+
     if world.get::<InRoguelikeLevel>(player).is_none() {
         return Err(Retcode::ROGUELIKE_NOT_IN_ROGUE_DUNGEON);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().roguelike.cell(stage.dungeon_id, cell_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -306,9 +325,11 @@ pub fn change_cell_state(
         TAKEN_CHEST => kind == RogueCellType::Chest,
         _ => true,
     };
+
     if !allowed {
         return Err(Retcode::FAIL);
     }
+
     cell.state = event.state;
     if let Some(hard) = elite_hard {
         let difficulty = if hard {
@@ -325,8 +346,10 @@ pub fn change_cell_state(
         cell_info: Some(info),
         ..RogueCellUpdateNotify::default()
     };
+
     crate::send_to(world, player, notify);
     rooms_changed(world, player);
+
     Ok(())
 }
 
@@ -341,6 +364,7 @@ pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<()
     if !stage.cells.iter().any(|cell| cell.cell_id == row.cell_id) {
         return Err(Retcode::FAIL);
     }
+
     let old_cell_id = stage.cur_cell_id;
     stage.cur_cell_id = row.cell_id;
     if let Err(at) = stage.explored_cells.binary_search(&row.cell_id) {
@@ -356,7 +380,9 @@ pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<()
         };
         crate::send_to(world, player, notify);
     }
+
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -365,9 +391,11 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return false;
     };
+
     let Some(stage) = running_level(&detail.stages) else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
     let rows: BTreeMap<u32, &RogueDungeonCellRow> = tables
@@ -382,12 +410,15 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
     if cells.is_empty() && !rows.is_empty() {
         return false;
     }
+
     let Some(init) = rows.values().find(|row| row.is_init_cell) else {
         return true;
     };
+
     if !cells.contains_key(&init.cell_id) {
         return true;
     }
+
     let boss = RogueCellType::Boss.code();
     let mut bosses = cells.values().filter(|cell| cell.cell_type == boss);
     let (Some(boss), None) = (bosses.next(), bosses.next()) else {
@@ -404,13 +435,16 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
             let Some(cell) = cells.get(&adjacent) else {
                 return false;
             };
+
             if is_passed(cell) && seen.insert(adjacent) {
                 todo.push(adjacent);
             }
         }
     }
+
     let boss_row = rows.get(&boss.cell_id);
     let borders = boss_row.map_or(&[][..], |row| &row.adjacency_cell_list);
+
     borders.iter().any(|cell_id| seen.contains(cell_id))
 }
 
@@ -436,6 +470,7 @@ pub(crate) fn all_fights_finished(stage: &RoguelikeStageBin) -> bool {
             kind,
             RogueCellType::Elite | RogueCellType::Normal | RogueCellType::Boss
         );
+
         !is_combat || cell.state == FINISH
     })
 }
@@ -454,17 +489,21 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     let Some((activity, mut detail)) = roguelike_detail(world, player) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
     let Some(stage) = running_level_mut(&mut detail.stages) else {
         return;
     };
+
     let Some(row) = room_of_group(tables, stage, group_id) else {
         return;
     };
+
     let Some(cell) = stage.cells.iter().find(|cell| cell.cell_id == row.cell_id) else {
         return;
     };
+
     let elite = [
         RogueMonsterDifficulty::EliteEasy,
         RogueMonsterDifficulty::EliteHard,
@@ -477,9 +516,11 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
         RogueCellType::Normal => RogueMonsterDifficulty::Normal,
         _ => return debug!("roguelike room {} has no challenge", cell.cell_id),
     };
+
     let Some(stage_row) = tables.stages.get(stage.stage_id) else {
         return;
     };
+
     let bonus = resource_bonus(tables, stage);
     let token = tables.token(stage.stage_id, stage.cur_level, difficulty);
     let (coin_a, coin_b, coin_c) = token.map_or((0, 0, 0), |token| {
@@ -490,13 +531,16 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
             _ => 0,
         };
         let coin_a = (roll(&token.coin_a_num) as f32 * (bonus + 1.0)) as u32;
+
         (coin_a, roll(&token.coin_b_num), roll(&token.coin_c_num))
     });
 
     stage.cached_coin_b_num = stage.cached_coin_b_num.saturating_add(coin_b);
+
     let reached = stage.coin_c_num.saturating_add(stage.cached_coin_c_num);
     let room = stage_row.max_coin.saturating_sub(reached);
     stage.cached_coin_c_num += coin_c.min(room);
+
     let code = difficulty.code();
     let at = stage
         .finished_challenges
@@ -512,6 +556,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
         };
         stage.finished_challenges.insert(at, count);
     }
+
     let count = &mut stage.finished_challenges[at];
     count.cell_num += 1;
     count.coin_b = count.coin_b.saturating_add(coin_b);
@@ -522,6 +567,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     if coin_a > 0 {
         send_coin_info(world, player, activity);
     }
+
     send_info(world, player, activity);
 }
 
@@ -539,10 +585,12 @@ pub fn enter_notify(
         let mirror = |&guid: &u64| mirror_of(world, player, Guid(guid), SNAPSHOT);
         guids.iter().filter_map(mirror).map(|guid| guid.0).collect()
     };
+
     let info = |cell: &RoguelikeCellBin| {
         let row = tables.cell(stage.dungeon_id, cell.cell_id)?;
         Some((cell.cell_id, cell_info(stage.dungeon_id, row.id, cell)))
     };
+
     let (refresh_cost_item_id, refresh_cost_item_count) =
         refresh_cost(tables, stage).unwrap_or_default();
     let rune = |rune: &RoguelikeRuneCountBin| RoguelikeRuneRecord {
@@ -586,20 +634,25 @@ pub fn switch_avatar(
     if world.get::<InRoguelikeLevel>(player).is_none() || stage.dungeon_id != dungeon_id {
         return Err(Retcode::FAIL);
     }
+
     let cell = stage.cells.iter().find(|cell| cell.cell_id == cell_id);
     if cell.is_none_or(|cell| cell.cell_type != RogueCellType::Spring.code()) {
         return Err(Retcode::FAIL);
     }
+
     if onstage.is_empty() || onstage.len() > MAX_ONSTAGE {
         return Err(Retcode::FAIL);
     }
+
     if !onstage.contains(&cur) {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     }
+
     let copies = |guids: &[u64]| -> Vec<(Guid, u64)> {
         let copy = |&guid: &u64| Some((mirror_of(world, player, Guid(guid), SNAPSHOT)?, guid));
         guids.iter().filter_map(copy).collect()
     };
+
     let fielded = copies(&stage.onstage_guids);
     let waiting = copies(&stage.backstage_guids);
     let source = |copy: Guid| {
@@ -607,6 +660,7 @@ pub fn switch_avatar(
         all.find(|(guid, _)| *guid == copy)
             .map(|&(_, source)| source)
     };
+
     let mut joining = BTreeSet::new();
     let mut listed = BTreeSet::new();
     for &guid in onstage {
@@ -614,16 +668,20 @@ pub fn switch_avatar(
             if !waiting.iter().any(|(copy, _)| *copy == guid) {
                 return Err(Retcode::FAIL);
             }
+
             let avatar = by_guid(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
             if life_state(world, avatar) == LifeState::Dead {
                 return Err(Retcode::AVATAR_NOT_ALIVE);
             }
+
             joining.insert(guid);
         }
+
         if !listed.insert(guid) {
             return Err(Retcode::DUPLICATE_AVATAR);
         }
     }
+
     let leaving: BTreeSet<Guid> = fielded
         .iter()
         .map(|&(copy, _)| copy)
@@ -640,6 +698,7 @@ pub fn switch_avatar(
     stage.backstage_guids = backstage.iter().filter_map(|&copy| source(copy)).collect();
     set_scene_team_led(world, player, onstage, cur);
     write_detail(world, player, activity, &detail);
+
     Ok(backstage)
 }
 
@@ -666,20 +725,24 @@ pub fn heal_spring(
     if world.get::<InRoguelikeLevel>(player).is_none() {
         return Err(Retcode::ROGUELIKE_NOT_IN_ROGUE_DUNGEON);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
     let stage = running_level_mut(&mut detail.stages).ok_or(Retcode::FAIL)?;
     if stage.dungeon_id != dungeon_id {
         return Err(Retcode::FAIL);
     }
+
     if is_spring_banned(tables, stage) {
         return Err(Retcode::ROGUELIKE_SPRINT_IS_BANNED);
     }
+
     let cell = stage.cells.iter().find(|cell| cell.cell_id == cell_id);
     let cell = cell.ok_or(Retcode::FAIL)?;
     if cell.cell_type != RogueCellType::Spring.code() || cell.state == FINISH {
         return Err(Retcode::FAIL);
     }
+
     let row = tables.cell(dungeon_id, cell_id).ok_or(Retcode::FAIL)?;
     let state = state_event(cell, row.group_id, FINISH, None).ok_or(Retcode::FAIL)?;
 
@@ -696,6 +759,7 @@ pub fn heal_spring(
 
     stage.is_used_spring = true;
     write_detail(world, player, activity, &detail);
+
     Ok(SpringHeal { copies, ratio: percent as f32 / 100.0, state })
 }
 
@@ -783,6 +847,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::RoguelikeDungeon),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let stage = RogueStageRow {
             stage_id: 1,
@@ -790,6 +855,7 @@ mod tests {
             max_coin: 100,
             ..RogueStageRow::default()
         };
+
         let weight = |id, level, dungeon_id| RoguelikeDungeonWeightRow {
             id,
             stage: 1,
@@ -798,6 +864,7 @@ mod tests {
             weight: 100,
             ..RoguelikeDungeonWeightRow::default()
         };
+
         let cell = |cell_id, adjacency: &[u32], special_type, weight_id| RogueDungeonCellRow {
             id: cell_id + 100,
             dungeon_id: DUNGEON,
@@ -809,6 +876,7 @@ mod tests {
             is_init_cell: cell_id == INIT,
             ..RogueDungeonCellRow::default()
         };
+
         let cells = vec![
             cell(INIT, &[ELITE], RogueCellType::Init, 1),
             cell(ELITE, &[INIT, SPRING], RogueCellType::None, 1),
@@ -832,6 +900,7 @@ mod tests {
             cell_list,
             cells,
         };
+
         let sequences = vec![
             sequence(2, vec![ELITE], vec![picks(RogueCellType::Elite, [1, 1])]),
             sequence(
@@ -853,6 +922,7 @@ mod tests {
             difficulty,
             pool_list,
         };
+
         let monster_pools = vec![
             pool(1, RogueMonsterDifficulty::Normal, vec![11, 12]),
             pool(2, RogueMonsterDifficulty::EliteEasy, vec![21]),
@@ -870,6 +940,7 @@ mod tests {
                 coin_c_num,
             }
         };
+
         let spring_ban = RoguelikeCurseRow {
             group_id: SPRING_BAN,
             level: 1,
@@ -879,6 +950,7 @@ mod tests {
             },
             is_clear_at_next_level: true,
         };
+
         let tokens = vec![
             token(
                 1,
@@ -903,16 +975,19 @@ mod tests {
             curses: Table::from_rows("curses", vec![spring_ban]).unwrap(),
             ..RoguelikeTables::default()
         };
+
         let mut items = item_tables();
         let recover = ConstValueRow {
             name: "CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS".to_owned(),
             value: vec!["100".to_owned()],
         };
+
         items.const_values = ConstValues::from_rows("const", vec![recover]).unwrap();
 
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack.set_item(items);
+
         pack
     }
 
@@ -930,12 +1005,15 @@ mod tests {
         let mut guids = Vec::new();
         for &avatar_id in &EXPEDITION_AVATARS[..count] {
             harness.obtain_avatar(avatar_id, 80);
+
             let avatar = avatar::by_id(&harness.world, player, avatar_id).unwrap();
             let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
             let copy = mirror::snapshot(&mut harness.world, player, guid, SNAPSHOT).unwrap();
+
             guids.push(guid);
             copies.push(copy);
         }
+
         open_stage(&mut harness.world, player, ActivityId(ROGUELIKE), 1);
         let start = start_stage(&mut harness.world, player, 1, &guids[..1], &guids[1..]);
         let run = enter(&mut harness, &start.unwrap().context);
@@ -950,6 +1028,7 @@ mod tests {
         let ActivityDungeon::Roguelike(run) = context else {
             panic!("not a roguelike start: {context:?}");
         };
+
         run.clone()
     }
 
@@ -957,6 +1036,7 @@ mod tests {
         let activity = ActivityId(ROGUELIKE);
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, harness.player, activity);
         let detail = detail.unwrap_or_default();
+
         detail.stages.into_iter().next().unwrap_or_default()
     }
 
@@ -977,6 +1057,7 @@ mod tests {
     fn set_state(harness: &mut Harness, cell_id: u32, state: u32) -> Result<(), Retcode> {
         let player = harness.player;
         let event = script_state_event(&harness.world, player, group(cell_id), state)?;
+
         match event {
             Some(event) => change_cell_state(&mut harness.world, player, event, None),
             None => Ok(()),
@@ -1006,8 +1087,10 @@ mod tests {
                 (SECOND_NORMAL, code(RogueCellType::Normal)),
             ]
         );
+
         let elite = &stage.cells[1];
         assert_eq!((elite.elite_easy_pool, elite.elite_hard_pool), (21, 31));
+
         let mut normal_pools = [stage.cells[3].normal_pool, stage.cells[6].normal_pool];
         normal_pools.sort_unstable();
         assert_eq!(normal_pools, [11, 12]);
@@ -1046,8 +1129,10 @@ mod tests {
             .world
             .entity_mut(player)
             .remove::<InRoguelikeLevel>();
+
         let next = resume_stage(&mut harness.world, player, 1).unwrap();
         enter(&mut harness, &next.context);
+
         let next = stage(&harness);
         assert_eq!((next.cur_level, next.dungeon_id), (2, 3020));
         assert!(next.cells.is_empty());
@@ -1061,6 +1146,7 @@ mod tests {
 
         let init = script_state_event(&harness.world, player, group(INIT), SUCCESS);
         assert_eq!(init, Err(Retcode::FAIL));
+
         let same = script_state_event(&harness.world, player, group(CHEST), NONE);
         assert_eq!(same, Ok(None));
         assert_eq!(set_state(&mut harness, CHEST, BATTLE), Err(Retcode::FAIL));
@@ -1069,6 +1155,7 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert_eq!(cell_state(&harness.world, player, group(CHEST)), Some(NONE));
+
         let battle = script_state_event(&harness.world, player, group(NORMAL), BATTLE);
         let pool = stage(&harness).cells[3].normal_pool;
         let expected = CellStateEvent { group_id: group(NORMAL), state: BATTLE, pool };
@@ -1080,8 +1167,10 @@ mod tests {
             cell_state(&harness.world, player, group(CHEST)),
             Some(TAKEN_CHEST)
         );
+
         let updates: Vec<RogueCellUpdateNotify> = harness.sent_of();
         let info = updates[0].cell_info.clone().unwrap();
+
         assert_eq!(updates.len(), 2);
         assert_eq!(
             (
@@ -1103,6 +1192,7 @@ mod tests {
 
         let normal = challenge_event(&harness.world, player, NORMAL, None).unwrap();
         assert_eq!(normal.pool, stage(&harness).cells[3].normal_pool);
+
         let hard = challenge_event(&harness.world, player, ELITE, Some(true)).unwrap();
         assert_eq!(
             (hard.group_id, hard.state, hard.pool),
@@ -1113,14 +1203,17 @@ mod tests {
 
         let again = challenge_event(&harness.world, player, ELITE, Some(false));
         assert_eq!(again, Err(Retcode::ROGUELIKE_CELL_ALREADY_FINISHED));
+
         let wrong = challenge_event(&harness.world, player, SPRING, None);
         assert_eq!(wrong, Err(Retcode::ROGUELIKE_CELL_NOT_FOUND));
+
         let missing = challenge_event(&harness.world, player, 99, None);
         assert_eq!(missing, Err(Retcode::ROGUELIKE_CELL_NOT_FOUND));
         harness
             .world
             .entity_mut(player)
             .remove::<InRoguelikeLevel>();
+
         let outside = challenge_event(&harness.world, player, NORMAL, None);
         assert_eq!(outside, Err(Retcode::ROGUELIKE_NOT_IN_ROGUE_DUNGEON));
     }
@@ -1141,9 +1234,11 @@ mod tests {
             (stage.cur_cell_id, stage.explored_cells),
             (INIT, vec![INIT, ELITE])
         );
+
         let moves: Vec<RogueDungeonPlayerCellChangeNotify> = harness.sent_of();
         let moves: Vec<(u32, u32)> = moves.iter().map(|m| (m.old_cell_id, m.cell_id)).collect();
         assert_eq!(moves, [(0, INIT), (INIT, ELITE), (ELITE, INIT)]);
+
         let unknown = enter_cell(&mut harness.world, player, 999);
         assert_eq!(unknown, Err(Retcode::FAIL));
     }
@@ -1175,9 +1270,11 @@ mod tests {
 
         let paid = stage(&harness);
         assert_eq!((paid.cached_coin_b_num, paid.cached_coin_c_num), (50, 100));
+
         let activity = ActivityId(ROGUELIKE);
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
         assert_eq!(detail.unwrap().coin_a, 220);
+
         let info: RoguelikeDungeonSettleInfo =
             settle_level(&mut harness.world, player, &run, LevelEnd::Lost).unwrap();
         let counts: Vec<(u32, u32, u32, u32)> = info
@@ -1186,6 +1283,7 @@ mod tests {
             .map(|(&difficulty, coins)| (difficulty, coins.cell_num, coins.coin_b, coins.coin_c))
             .collect();
         assert_eq!(counts, [(0, 2, 20, 10), (3, 1, 30, 200)]);
+
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
         let detail = detail.unwrap();
         assert_eq!((detail.coin_a, detail.coin_c), (0, 100));
@@ -1196,6 +1294,7 @@ mod tests {
     fn a_temporary_leave_sets_a_fought_combat_room_back_to_none() {
         let (mut harness, run) = in_level();
         let player = harness.player;
+
         edit_cell(&mut harness, NORMAL, BATTLE);
         edit_cell(&mut harness, BOSS, BATTLE);
         edit_cell(&mut harness, SPRING, BATTLE);
@@ -1234,6 +1333,7 @@ mod tests {
         let unpaid = stage(&harness);
         assert_eq!((unpaid.cached_coin_b_num, unpaid.cached_coin_c_num), (0, 0));
         assert!(unpaid.finished_challenges.is_empty());
+
         let activity = ActivityId(ROGUELIKE);
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
         assert_eq!(detail.unwrap().coin_a, 0);
@@ -1269,7 +1369,6 @@ mod tests {
     fn the_boss_stays_shut_on_a_level_with_no_rooms_built() {
         let (mut harness, _) = in_level();
         clear_cells(&mut harness);
-
         assert!(!boss_prev_cells_finished(&harness.world, harness.player));
     }
 
@@ -1280,12 +1379,14 @@ mod tests {
             dungeon_id: DUNGEON,
             ..RoguelikeDungeonWeightRow::default()
         };
+
         let elite = RogueDungeonCellRow {
             id: 1,
             dungeon_id: DUNGEON,
             cell_id: ELITE,
             ..RogueDungeonCellRow::default()
         };
+
         let sequence = RogueSequenceRow {
             id: 1,
             dungeon_id: DUNGEON,
@@ -1293,12 +1394,14 @@ mod tests {
             cell_list: vec![ELITE, ELITE],
             cells: vec![RogueSequenceCell { cell_type: RogueCellType::Elite, range: vec![2, 2] }],
         };
+
         let tables = RoguelikeTables {
             weights: Table::from_rows("weights", vec![weight]).unwrap(),
             cells: Table::from_rows("cells", vec![elite]).unwrap(),
             sequences: Table::from_rows("sequences", vec![sequence]).unwrap(),
             ..RoguelikeTables::default()
         };
+
         let mut stage = RoguelikeStageBin {
             weight_id: 1,
             dungeon_id: DUNGEON,
@@ -1365,6 +1468,7 @@ mod tests {
                 .source
                 .0
         };
+
         assert_eq!(stage.onstage_guids, [formal(b), formal(c)]);
         assert_eq!(stage.backstage_guids, [formal(a)]);
     }
@@ -1406,10 +1510,12 @@ mod tests {
 
         assert_eq!(heal.copies, copies);
         assert_eq!(heal.ratio, 1.0);
+
         let finish = CellStateEvent { group_id: group(SPRING), state: FINISH, pool: 0 };
         assert_eq!(heal.state, finish);
         assert!(stage(&harness).is_used_spring);
         change_cell_state(&mut harness.world, player, heal.state, None).unwrap();
+
         let again = heal_spring(&mut harness.world, player, DUNGEON, SPRING);
         assert_eq!(again, Err(Retcode::FAIL));
     }

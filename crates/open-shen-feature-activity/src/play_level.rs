@@ -70,6 +70,7 @@ pub fn ranked_match_settled(
         elapsed_secs,
         ..PlayLevelFinish::default()
     };
+
     play_level_finished(world, player, &finish);
 }
 
@@ -142,9 +143,11 @@ fn term_holds(config: &WatcherConfig, finish: &PlayLevelFinish, term: &str) -> b
             .split_once("==")
             .map(|sides| (sides, Comparison::Equal)),
     };
+
     let Some(((field, value), comparison)) = split else {
         return false;
     };
+
     let (Some(actual), Some(wanted)) = (field_value(finish, field.trim()), operand(config, value))
     else {
         return false;
@@ -222,6 +225,7 @@ mod tests {
             score: 6000,
             ..finish_of("DigV2", 5)
         };
+
         let won = PlayLevelFinish { succeeded: true, ..lost.clone() };
 
         assert!(meets_cond(&cond("", ""), &lost));
@@ -311,6 +315,7 @@ mod tests {
             hit_point: 6,
             ..finish_of("Party", 2)
         };
+
         play_level_finished(&mut harness.world, player, &finish);
         harness.settle();
 
@@ -332,6 +337,7 @@ mod tests {
             finished,
             &config(kind, ["TeyvatRescue", "301", "", ""]),
         );
+
         let kind = WatcherTriggerType::ActivityPlayLevelSucc;
         watcher::add(
             &mut harness.world,

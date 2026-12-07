@@ -46,6 +46,7 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
             write_detail(world, player, activity, &detail);
             return debug!("spice stage {stage_id} has no row, the exec stops there");
         };
+
         open(&mut detail, row);
     }
 
@@ -76,6 +77,7 @@ fn open_due(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     if has_open_exec(world, activity) {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let day = day_index(world, player, activity);
     let mut detail = read_detail::<SpiceDetailBin>(world, player, activity).unwrap_or_default();
@@ -85,11 +87,13 @@ fn open_due(world: &mut World, player: Entity, activity: ActivityId) -> bool {
             open(&mut detail, row);
         }
     }
+
     if detail.open_stages.len() == opened_before {
         return false;
     }
 
     write_detail(world, player, activity, &detail);
+
     true
 }
 
@@ -121,9 +125,11 @@ pub fn finish_make_spice(
         debug!("spice stage {stage_id} has no row");
         return Err(Retcode::FAIL);
     };
+
     if !detail.open_stages.contains(&stage_id) {
         return Err(Retcode::FAIL);
     }
+
     if !is_success {
         report(
             world,
@@ -137,6 +143,7 @@ pub fn finish_make_spice(
     if row.material_id_list.len() != row.material_num_list.len() {
         return Err(Retcode::FAIL);
     }
+
     let materials = row.material_id_list.iter().zip(&row.material_num_list);
     let cost = materials
         .map(|(&item, &count)| ItemCount { item: ItemId(item), count })
@@ -148,6 +155,7 @@ pub fn finish_make_spice(
         debug!("spice activity {activity:?} has no spice row");
         return Err(Retcode::FAIL);
     };
+
     let made = [ItemCount { item: ItemId(spice.spice_id), count: 1 }];
     let grant_reason = ActionReason::limited(reason, SPICE_LIMIT);
     item::check_grant(world, player, &made, grant_reason).map_err(|code| Retcode(code.0))?;
@@ -211,6 +219,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         success_times: stored.success_times.get(&row.id).copied().unwrap_or(0),
         ..SpiceStageData::default()
     };
+
     let stages = data.activity().spice.stages.iter();
 
     Some(Detail::SpiceInfo(SpiceActivityDetailInfo {
@@ -256,6 +265,7 @@ mod tests {
     fn watcher(id: u32, trigger: WatcherTriggerType) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = FIRST_STAGE.to_string().into();
+
         ActivityWatcherRow {
             id,
             trigger_config: TriggerConfig { trigger: TypeName::Known(trigger), params },
@@ -280,6 +290,7 @@ mod tests {
             },
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
         conds.push(ActivityCondRow {
@@ -294,7 +305,9 @@ mod tests {
             }],
             ..ActivityCondRow::default()
         });
+
         tables.conds = Table::from_rows("conds", conds).unwrap();
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         watchers.push(watcher(
             MAKE_WATCHER,
@@ -305,6 +318,7 @@ mod tests {
             WatcherTriggerType::SpiceMakeFormulaSuccessfulTimes,
         ));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
+
         let spice = SpiceRow { id: 2, activity_id: SPICE, spice_id: SPICE_ITEM.0 };
         tables.spice = SpiceTables {
             spices: Table::from_rows("spices", vec![spice]).unwrap(),
@@ -321,6 +335,7 @@ mod tests {
             stack_limit: 999,
             ..MaterialRow::default()
         };
+
         let items = item_tables();
         let materials = vec![material(SPICE_ITEM), material(HERB)];
         let mut pack = test_pack();
@@ -329,6 +344,7 @@ mod tests {
             materials: Table::from_rows("materials", materials).unwrap(),
             ..items
         });
+
         pack
     }
 

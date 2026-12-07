@@ -71,6 +71,7 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     if !level_state(&detail, choice.level_id, row).is_level_open {
         return Err(Retcode::FAIL);
     }
+
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     if !row.skill_no_list.contains(&choice.skill_no) {
         return Err(Retcode::FAIL);
@@ -80,6 +81,7 @@ pub fn choose_skill(world: &mut World, player: Entity, choice: SkillChoice) -> R
     if level.last_choose_skill_no == choice.skill_no {
         return Ok(());
     }
+
     level.last_choose_skill_no = choice.skill_no;
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
@@ -92,6 +94,7 @@ pub(crate) fn open_level(world: &mut World, player: Entity, activity: ActivityId
     let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().coin_collect_levels.get(level_id) else {
         return debug!("coin collect {activity:?}: no level {level_id} to open");
@@ -107,6 +110,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.activity().coin_collect_levels;
 
@@ -115,9 +119,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
         let CondAction::OpenCoinCollectLevel(level_id) = action else {
             continue;
         };
+
         let Some(row) = rows.get(level_id) else {
             continue;
         };
+
         let level = level_mut(&mut detail, row);
         changed |= !level.is_level_open;
         level.is_level_open = true;
@@ -213,6 +219,7 @@ mod tests {
     fn choose(harness: &mut Harness, level_id: u32, skill_no: u32) -> Result<(), Retcode> {
         let player = harness.player;
         let choice = SkillChoice { level_id, skill_no };
+
         choose_skill(&mut harness.world, player, choice)
     }
 
@@ -226,7 +233,9 @@ mod tests {
         let Some(Detail::CoinCollectInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no coin collect detail");
         };
+
         let levels = detail.level_data_list.iter();
+
         levels
             .map(|level| {
                 (
@@ -251,7 +260,6 @@ mod tests {
     #[test]
     fn a_player_without_the_opening_activity_chooses_nothing() {
         let harness = Harness::new();
-
         assert_eq!(chosen_skill(&harness.world, harness.player, 1), None);
     }
 
@@ -303,6 +311,7 @@ mod tests {
         let mut harness = Harness::open(COIN_COLLECT);
         let (world, player) = (&harness.world, harness.player);
         assert_eq!(check_choose(world, player, CoinCollectPlace::Free), Ok(()));
+
         let playing = check_choose(world, player, CoinCollectPlace::Playing);
         let away = check_choose(world, player, CoinCollectPlace::NotInScene);
         assert_eq!((playing, away), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
@@ -322,8 +331,10 @@ mod tests {
         let mut tables = activity_tables();
         let open_first = cond_exec(NewActivityActionType::OpenCoinCollectLevel, 1, None);
         add_day_one_cond(&mut tables, COIN_COLLECT, 5_112_003, vec![open_first]);
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(COIN_COLLECT, pack);
         let live = listed(&harness);
         let as_skipped_exec = |world: &mut World, player: Entity| {

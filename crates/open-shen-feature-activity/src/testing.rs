@@ -973,6 +973,7 @@ pub(crate) fn add_cond(tables: &mut ActivityTables, activity: u32, row: Activity
 pub(crate) fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
     let mut params: [Box<str>; 5] = Default::default();
     params[0] = param.into();
+
     ActivityWatcherRow {
         id,
         trigger_config: TriggerConfig {
@@ -1134,6 +1135,7 @@ pub(crate) fn op_tables(
         kind: TypeName::Unknown("SIGN_IN_COND_AVATAR_NUM".into()),
         param_list: vec![4],
     };
+
     let conds = vec![
         level_cond(1001, 10),
         level_cond(1002, 40),
@@ -1182,12 +1184,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         dungeons: vec![DUNGEON],
         ..NewActivityRow::default()
     };
+
     let zero_banner = NewActivityRow {
         activity_id: ZERO_BANNER,
         activity_type: TypeName::Known(NewActivityType::GeneralBanner),
         watchers: vec![ZERO_WATCHER, ZERO_AUTO_WATCHER],
         ..NewActivityRow::default()
     };
+
     let other = NewActivityRow {
         activity_id: OTHER,
         activity_type: TypeName::Known(NewActivityType::Dig),
@@ -1195,18 +1199,21 @@ pub(crate) fn activity_tables() -> ActivityTables {
         watchers: vec![OTHER_WATCHER],
         ..NewActivityRow::default()
     };
+
     let summer = NewActivityRow {
         activity_id: SUMMER,
         activity_type: TypeName::Known(NewActivityType::SummerTime28),
         watchers: vec![SUMMER_ACCUMULATE, SUMMER_SETTLE, SUMMER_NURSERY],
         ..NewActivityRow::default()
     };
+
     let cond = |cond_id, items| ActivityCondRow {
         cond_id,
         items,
         cond_comb: LogicType::None,
         ..ActivityCondRow::default()
     };
+
     let gacha_open = |cond_id, day: u32, stages: &[&str]| ActivityCondRow {
         meet_exec: vec![ActivityCondExec {
             exec_type: TypeName::Known(NewActivityActionType::OpenGachaStage),
@@ -1220,6 +1227,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             )],
         )
     };
+
     let conds = vec![
         cond(
             COND_DAY_ONE,
@@ -1473,10 +1481,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
         is_disuse: true,
         ..watcher_row(DISUSED_WATCHER, "", false)
     };
+
     let mixed = ActivityWatcherRow {
         reward_id: QUEST_ITEM_AND_GEMS,
         ..watcher_row(MIXED_WATCHER, "", false)
     };
+
     let accumulable = WatcherTriggerType::ExhibitionAccumulableValue;
     let settle = WatcherTriggerType::ExhibitionReplaceableValueSettleNum;
     let stage = WatcherTriggerType::CharAmusementFinishStageId;
@@ -1505,6 +1515,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trigger: TypeName::Known(WatcherTriggerType::FinishDailyDeliveryNum),
         params: Default::default(),
     };
+
     let all_camp = WatcherTriggerType::ActivityChannellerSlabFinishAllCamp;
     let effigy_score = WatcherTriggerType::EffigyChallengeScore;
     let loop_score = WatcherTriggerType::ActivityChannellerSlabLoopDungeonTotalScore;
@@ -1518,6 +1529,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trigger: TypeName::Known(WatcherTriggerType::PlayerLevel),
         params: [&*ZERO_WATCHER_LEVEL.to_string(), "", "", "", ""].map(Box::from),
     };
+
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
@@ -1652,6 +1664,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         unlock_time: (id - 1) * 24,
         reward_id,
     };
+
     let challenges = vec![
         challenge(1, FIVE_GEMS),
         challenge(2, MIXED_REWARD),
@@ -1665,6 +1678,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         group_id_list: vec![PRESENT_GROUPS[present_id as usize - 1]],
         reward_id,
     };
+
     let presents = vec![
         present(1, 1, 1, FIVE_GEMS),
         present(2, 1, 1, MIXED_REWARD),
@@ -1675,6 +1689,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         bundle_id: STAGE_BUNDLES[stage_id as usize - 1],
         day_index: stage_id,
     };
+
     let stages = vec![stage(1), stage(2), stage(3)];
     let region = |id: u32, open_day, chest_group_id| TreasureSeelieRegionRow {
         id,
@@ -1683,6 +1698,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         chest_group_id,
         chest_config_id_list: SEELIE_CHESTS[id as usize - 1].to_vec(),
     };
+
     let regions = vec![
         region(1, 1, SEELIE_GROUPS[0]),
         region(2, 2, SEELIE_GROUPS[1]),
@@ -1693,6 +1709,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         chest_group_id,
         chest_config_id_list: HUNT_V4_CHESTS[id as usize - 1].to_vec(),
     };
+
     let hunt_regions = vec![
         hunt_region(1, HUNT_V4_GROUPS[0]),
         hunt_region(2, HUNT_V4_GROUPS[1]),
@@ -1705,6 +1722,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         is_transfer_anchor: id == SIGNAL_ANCHOR,
         relative_order,
     };
+
     let signals = vec![
         signal(1, 1, 1),
         signal(2, 1, 2),
@@ -1720,6 +1738,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         open_order,
         open_stage_id,
     };
+
     let camps = vec![camp(1, 1, 1, 1), camp(2, 1, 2, 1), camp(3, 2, 1, 3)];
 
     let kind = |activity_id, activity_type| NewActivityRow {
@@ -1727,14 +1746,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_type: TypeName::Known(activity_type),
         ..NewActivityRow::default()
     };
+
     let with_conds = |activity_id, activity_type, cond_group| NewActivityRow {
         cond_group,
         ..kind(activity_id, activity_type)
     };
+
     let with_watchers = |activity_id, activity_type, watchers| NewActivityRow {
         watchers,
         ..kind(activity_id, activity_type)
     };
+
     let activities = vec![
         banner,
         other,
@@ -1945,6 +1967,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             trial_avatar_id_list,
             statistics_id_list: Vec::new(),
         };
+
     let [first_pick, second_pick] = MIST_TRIAL_PICKS;
     let level_picks = vec![
         first_pick,
@@ -1974,6 +1997,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         schedule_id,
         trial_avatar_id,
     };
+
     let [first_trial, second_trial] = MIST_TRIAL_TRIALS;
     let mist_avatars = vec![
         mist_avatar(first_pick, 1, first_trial),
@@ -1988,12 +2012,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         assignment_id_list: vec![14, 11, 13, 12],
         end_quest_id: 70_025,
     };
+
     let assignment = |id, day_index, index, quest_id| FindHilichurlAssignmentRow {
         id,
         day_index,
         index,
         quest_id,
     };
+
     let [day_one_first, day_one_second, day_two_first, day_two_second] =
         HILICHURL_ASSIGNMENT_QUESTS;
     let assignments = vec![
@@ -2158,6 +2184,7 @@ fn irodori_chess_tables() -> IrodoriChessTables {
         total_card_points: 5,
         ..IrodoriChessMapRow::default()
     };
+
     let level = |level_id, normal_map_id, hard_map_id| IrodoriChessLevelRow {
         level_id,
         normal_map_id,
@@ -2165,11 +2192,13 @@ fn irodori_chess_tables() -> IrodoriChessTables {
         unlock_hard_score: 100,
         ..IrodoriChessLevelRow::default()
     };
+
     let card = |card_id, cost_points| IrodoriChessCardRow {
         card_id,
         cost_points,
         ..IrodoriChessCardRow::default()
     };
+
     let maps = vec![
         map(1, IRODORI_DUNGEON),
         map(2, IRODORI_DUNGEON),
@@ -2178,6 +2207,7 @@ fn irodori_chess_tables() -> IrodoriChessTables {
     ];
     let levels = vec![level(1, 1, 5), level(2, 2, 6)];
     let cards = vec![card(7, 2), card(8, 3), card(9, 1), card(10, 1)];
+
     IrodoriChessTables {
         maps: Table::from_rows("irodori chess maps", maps).unwrap(),
         levels: Table::from_rows("irodori chess levels", levels).unwrap(),
@@ -2194,9 +2224,11 @@ fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
         slot_identifier: slot_identifier.to_owned(),
         config_id,
     };
+
     let answer = vec![slot("FrontScene", 10_001), slot("VitalFlower1", 10_014)];
     let group = |group_id, flower_list| IrodoriFlowerGroupRow { group_id, flower_list };
     let stripped = (2..=4).map(|group_id| group(group_id, Vec::new()));
+
     std::iter::once(group(1, answer)).chain(stripped).collect()
 }
 
@@ -2216,6 +2248,7 @@ fn bounce_conjuring_tables() -> BounceConjuringTables {
         open_day,
         watcher_id_list: vec![watcher],
     };
+
     let chapters = vec![
         chapter(1, BOUNCE_GALLERY, 1, BOUNCE_SCORE_WATCHER),
         chapter(2, LATE_BOUNCE_GALLERY, 3, LATE_BOUNCE_WATCHER),
@@ -2289,16 +2322,19 @@ fn expedition_avatar_rows() -> (
             ..AvatarRow::default()
         }
     });
+
     let depot = |id: SkillDepotId| AvatarSkillDepotRow {
         id,
         energy_skill: SkillId(id.0 * 100),
         ..AvatarSkillDepotRow::default()
     };
+
     let skill = |depot: SkillDepotId, cost_elem_type| AvatarSkillRow {
         id: SkillId(depot.0 * 100),
         cost_elem_type,
         ..AvatarSkillRow::default()
     };
+
     let depots = vec![depot(PYRO_DEPOT), depot(ELECTRO_DEPOT)];
     let skills = vec![
         skill(PYRO_DEPOT, ElementType::Fire),
@@ -2314,6 +2350,7 @@ fn trial_avatar_tables() -> TrialAvatarActivityTables {
         avatar_index_id_list,
         reward_id_list,
     };
+
     let [first, second] = TRIAL_INDEXES;
     let schedules = vec![
         schedule(
@@ -2330,6 +2367,7 @@ fn trial_avatar_tables() -> TrialAvatarActivityTables {
             trial_avatar_id: TRIAL_TEAM[0],
             battle_avatars_list: battle_avatars_list.to_owned(),
         };
+
     let [first_dungeon, second_dungeon] = TRIAL_DUNGEONS;
     let trials = vec![
         trial(first, first_dungeon, "1001,1002"),
@@ -2355,10 +2393,12 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
             is_extra_level: false,
         }
     };
+
     let extra = |id, schedule_id, level, gallery_id| ArenaChallengeRow {
         is_extra_level: true,
         ..row(id, schedule_id, level, gallery_id)
     };
+
     vec![
         row(1, 1, (1, 1), ARENA_GALLERY),
         row(2, 1, (1, 2), ARENA_GALLERY),
@@ -2397,6 +2437,7 @@ fn poetry_tables() -> IrodoriPoetryTables {
         min_inspiration: 2,
         inspiration_limit: 3,
     };
+
     let monsters = IrodoriPoetryRow {
         id: 2,
         unlock_day: 2,
@@ -2406,8 +2447,10 @@ fn poetry_tables() -> IrodoriPoetryTables {
         min_inspiration: 1,
         inspiration_limit: 2,
     };
+
     let line = |id, var| IrodoriPoetryLineRow { id, var };
     let lines = vec![line(111, 2), line(112, 1), line(211, 4)];
+
     IrodoriPoetryTables {
         themes: Table::from_rows("poetry themes", vec![gadgets, monsters]).unwrap(),
         lines: Table::from_rows("poetry lines", lines).unwrap(),
@@ -2504,6 +2547,7 @@ fn delivery_tables() -> DeliveryTables {
         schedule_id: DELIVERY_SCHEDULE,
         daily_config_id_list: vec![1, 2],
     };
+
     let quest = |delivery_quest_id: QuestId, watcher_id| {
         let index = DELIVERY_QUESTS
             .iter()
@@ -2517,10 +2561,12 @@ fn delivery_tables() -> DeliveryTables {
             watcher_id,
         }
     };
+
     let day = |daily_config_id, delivery_quest_config| DeliveryDayRow {
         daily_config_id,
         delivery_quest_config,
     };
+
     let days = vec![
         day(
             1,
@@ -2536,6 +2582,7 @@ fn delivery_tables() -> DeliveryTables {
         },
         progress: 1,
     };
+
     let watchers = vec![
         watcher(fly, WatcherTriggerType::Fly),
         watcher(dash, WatcherTriggerType::Dash),
@@ -2561,6 +2608,7 @@ fn salvage_tables() -> SalvageTables {
         salvage_challenge_id_list: vec![stage_id],
         ..SalvageStageRow::default()
     };
+
     let stages = vec![
         stage(1, &[first_land, second_land], &[SALVAGE_SEA]),
         stage(2, &[late_land], &[]),
@@ -2590,6 +2638,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         bonus_challenge_index: TREASURE_BONUS_INDEX,
         ..TreasureMapRow::default()
     };
+
     let region = |id, group, unlock_day| TreasureMapRegionRow {
         id,
         group_list: vec![group],
@@ -2604,6 +2653,7 @@ fn treasure_map_tables() -> TreasureMapTables {
         revise_level: TREASURE_REVISE_LEVEL,
         fragment_bonus_id: if id == 1 { 1 } else { 0 },
     };
+
     let bonus = TreasureMapBonusRegionRow {
         id: 1,
         group_id: TREASURE_BONUS_GROUP,
@@ -2611,11 +2661,13 @@ fn treasure_map_tables() -> TreasureMapTables {
         reward_id: 200_020_101,
         fragment_num: TREASURE_FRAGMENTS,
     };
+
     let solution = BonusTreasureSolutionRow { id: 1, solution: TREASURE_SOLUTION.to_vec() };
     let regions = vec![
         region(1, TREASURE_SPOT_GROUP, 1),
         region(2, TREASURE_NEXT_GROUP, 2),
     ];
+
     TreasureMapTables {
         maps: Table::from_rows("maps", vec![map]).unwrap(),
         regions: Table::from_rows("regions", regions).unwrap(),
@@ -2633,6 +2685,7 @@ fn winter_camp_tables() -> WinterCampTables {
         priority: id,
         drop_groups: vec![WinterCampDropGroup { drop_id: WINTER_DROPS.to_vec() }],
     };
+
     let [first, second] = WINTER_EXPLORE_BUNDLES;
     let battle = |id, group_link_id| WinterCampBattleRow {
         id,
@@ -2641,6 +2694,7 @@ fn winter_camp_tables() -> WinterCampTables {
         priority: id,
         challenge_index: 1,
     };
+
     let [first_battle, second_battle] = WINTER_BATTLE_BUNDLES;
     let race = |id, gallery_id, group_link_id| WinterCampRaceRow {
         id,
@@ -2648,6 +2702,7 @@ fn winter_camp_tables() -> WinterCampTables {
         group_link_id,
         open_day: id,
     };
+
     let [first_gallery, late_gallery] = WINTER_RACE_GALLERIES;
     let [first_race, late_race] = WINTER_RACE_BUNDLES;
     let snowman = WinterCampSnowmanRow {
@@ -2655,6 +2710,7 @@ fn winter_camp_tables() -> WinterCampTables {
         group_id_list: vec![WINTER_SNOWMAN_GROUP],
         item_id_list: WINTER_SNOWMAN_ITEMS.map(|item| item.0).to_vec(),
     };
+
     WinterCampTables {
         explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
@@ -2688,6 +2744,7 @@ fn crystal_link_tables() -> CrystalLinkTables {
         effect_buff_id_list: vec![4, 5],
         watcher_id_list: vec![CRYSTAL_LEVEL_WATCHER],
     };
+
     let difficulty =
         |schedule_id, difficulty_id, dungeon_level, score_ratio| CrystalLinkDifficultyRow {
             schedule_id,
@@ -2695,11 +2752,13 @@ fn crystal_link_tables() -> CrystalLinkTables {
             dungeon_level,
             score_ratio,
         };
+
     let buff = |buff_id, name: &str| CrystalLinkBuffRow {
         buff_id,
         ability_group_name: name.to_owned(),
         ability_name: name.to_owned(),
     };
+
     let levels = vec![level(CRYSTAL_LEVEL, 1), level(CRYSTAL_LATE_LEVEL, 2)];
     let difficulties = vec![
         difficulty(1, CRYSTAL_DIFFICULTY, CRYSTAL_DUNGEON_LEVEL, 4.0),
@@ -2978,6 +3037,7 @@ fn exhibition_tables() -> ExhibitionTables {
         is_disuse: false,
         param: Vec::new(),
     };
+
     let mut exhibitions = vec![
         exhibition(NURSERY_LEVEL, NURSERY_SERIES, NURSERY_LEVEL_KEY),
         exhibition(NURSERY_FARM, NURSERY_SERIES, NURSERY_FARM_KEY),
@@ -2999,6 +3059,7 @@ fn exhibition_tables() -> ExhibitionTables {
         param: params.iter().map(|param| (*param).to_owned()).collect(),
         ..exhibition(id, MIST_TRIAL_SERIES, key)
     };
+
     let dungeon = MIST_TRIAL_DUNGEON.0.to_string();
     let on_dungeon = ["", dungeon.as_str()];
     let [first_twin, second_twin] = MIST_TRIAL_TWIN_SHORTEST;
@@ -3034,6 +3095,7 @@ fn exhibition_tables() -> ExhibitionTables {
         open_param,
         refresh_each_time,
     };
+
     let series = vec![
         series(NURSERY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
         series(EMPTY_SERIES, ExhibitionSeriesType::Permanent, 0, false),
@@ -3053,19 +3115,23 @@ fn exhibition_tables() -> ExhibitionTables {
         group_ids: vec![NURSERY_GROUP],
         ..ExhibitionLuaStorageRow::default()
     };
+
     let shared = ExhibitionLuaStorageRow {
         id: 130,
         key: SHARED_KEY.to_owned(),
         group_tags: vec![3],
         ..ExhibitionLuaStorageRow::default()
     };
+
     let idless = ExhibitionLuaStorageRow {
         id: 1,
         key: IDLESS_KEY.to_owned(),
         group_ids: vec![NURSERY_GROUP],
         ..ExhibitionLuaStorageRow::default()
     };
+
     let storage = vec![level, shared, idless];
+
     ExhibitionTables::new(exhibitions, series, storage, Vec::new()).unwrap()
 }
 
@@ -3080,6 +3146,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_id: 20_000 + id,
         gallery_ability_group_index: index,
     };
+
     let skills = vec![
         skill(2, Hunter, Common, false, Some(102)),
         skill(3, Hunter, Skill1, true, Some(103)),
@@ -3095,6 +3162,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
         skill_list: vec![2, 3, 5, 7, 9, 10, 11],
         map_list: Vec::new(),
     };
+
     let v4_skills = vec![
         HideAndSeekSkillRow {
             skill_id: 20_002,
@@ -3105,6 +3173,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
             ..skill(32, Hunter, Skill2, false, None)
         },
     ];
+
     HideAndSeekTables {
         skills: Table::from_rows("hide and seek skills", skills).unwrap(),
         basics: Table::from_rows("hide and seek basics", vec![basic]).unwrap(),
@@ -3122,12 +3191,14 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         dungeon_list: vec![1, 2],
         outbreak_days: 10,
     };
+
     let level = |id, difficulty, revise_level| LeyLineLevelRow {
         id,
         difficulty,
         revise_level,
         level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
     };
+
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
     let difficulty = |id, dungeon_id, unlock_threshold| LeyLineDifficultyRow {
         id,
@@ -3136,11 +3207,14 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         exclusive_avatars: id >= 4,
         pays_reliquary: id >= 3,
     };
+
     let consts = LeyLineConstRow {
         activity_id: LEY_LINE,
         reliquary_player_level: LEY_LINE_CLAIM_LEVEL,
     };
+
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
+
     LeyLineTables {
         schedules: Table::from_rows("ley line schedules", vec![schedule]).unwrap(),
         levels: Table::from_rows(
@@ -3186,11 +3260,13 @@ fn char_amusement_tables() -> CharAmusementTables {
         trial_avatar_list: trials.to_vec(),
         ..CharAmusementLevelRow::default()
     };
+
     let stage = |stage_id, day_index, level_list: &[u32]| CharAmusementStageRow {
         stage_id,
         day_index,
         level_list: level_list.to_vec(),
     };
+
     let stages = vec![
         stage(AMUSEMENT_STAGE, 1, &[9, 1]),
         stage(LATE_AMUSEMENT_STAGE, 2, &[1]),
@@ -3199,6 +3275,7 @@ fn char_amusement_tables() -> CharAmusementTables {
         stage(NO_TRIAL_AMUSEMENT_STAGE, 1, &[1, 9]),
     ];
     let overall = CharAmusementOverallRow { schedule_id: 1 };
+
     CharAmusementTables {
         levels: Table::from_rows(
             "levels",
@@ -3223,6 +3300,7 @@ fn chess_tables() -> ChessTables {
         prev_map_id,
         ..ChessMapRow::default()
     };
+
     let maps = vec![
         map(CHESS_TEACH_MAP, CHESS_DUNGEON, 1, 0),
         map(CHESS_FIRST_MAP, CHESS_FIRST_DUNGEON, 1, CHESS_TEACH_MAP),
@@ -3233,6 +3311,7 @@ fn chess_tables() -> ChessTables {
         exp_to_next: CHESS_EXP_TO_NEXT[level as usize - 1],
         ..ChessLevelRow::default()
     });
+
     let schedule = |day, exp_up_limit| ChessScheduleRow { day, exp_up_limit };
     let [first_day, second_day, last_day] = CHESS_DAY_EXP;
     let schedules = [
@@ -3263,16 +3342,19 @@ fn dungeon_tables() -> DungeonTables {
         scene_id: SceneId(scene_id),
         ..GalleryRow::default()
     };
+
     let dungeon = |id, scene_id, dungeon_type: &str| DungeonRow {
         id: DungeonId(id),
         scene_id: SceneId(scene_id),
         dungeon_type: dungeon_type.to_owned(),
         ..DungeonRow::default()
     };
+
     let trial_dungeon = |id: DungeonId| DungeonRow {
         play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
         ..dungeon(id.0, 41131, "DUNGEON_ACTIVITY")
     };
+
     let galleries = vec![
         gallery(28009, 51008),
         gallery(28001, 51008),
@@ -3312,6 +3394,7 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(7602, 46202, "DUNGEON_ACTIVITY")
         },
     ];
+
     DungeonTables {
         galleries: Table::from_rows("galleries", galleries).unwrap(),
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
@@ -3327,6 +3410,7 @@ fn effigy_tables() -> EffigyTables {
         conditions,
         first_pass_reward_id: FIVE_GEMS,
     };
+
     let difficulty = |id, difficulty, monster_level, score_ratio| EffigyDifficultyRow {
         id,
         challenge_id: CHALLENGE,
@@ -3336,6 +3420,7 @@ fn effigy_tables() -> EffigyTables {
         score_ratio,
         finish_challenge_index: FINISH_INDEX,
     };
+
     let condition = |id, condition_type, condition_param1, pools: &[u32], exclusive_id, score| {
         EffigyConditionRow {
             id,
@@ -3346,6 +3431,7 @@ fn effigy_tables() -> EffigyTables {
             score,
         }
     };
+
     let level = |id, day_index| EffigyV2LevelRow {
         id,
         day_index,
@@ -3354,11 +3440,13 @@ fn effigy_tables() -> EffigyTables {
         challenge_skill_id_list: vec![V2_SKILL],
         ..EffigyV2LevelRow::default()
     };
+
     let late_level = EffigyV2LevelRow {
         normal_dungeon_id: V2_LATE_DUNGEON,
         challenge_dungeon_id: V2_LATE_DUNGEON,
         ..level(V2_LATE_LEVEL, 3)
     };
+
     let monster = EffigyConditionType::MonsterConfig;
     let level_config = EffigyConditionType::LevelConfig;
     let conditions = vec![
@@ -3375,6 +3463,7 @@ fn effigy_tables() -> EffigyTables {
         revise_level: V2_REVISE_LEVEL + id,
         ..EffigyV2DifficultyRow::default()
     });
+
     let difficulties = difficulties.collect();
 
     EffigyTables {
@@ -3415,6 +3504,7 @@ fn gacha_activity_tables() -> GachaActivityTables {
         robot_hidden_guar_num: 3,
         robot_hidden_guar_rate: 0,
     };
+
     let robot = |robot_id, kind, shape| GachaRobotRow {
         robot_id,
         kind,
@@ -3423,6 +3513,7 @@ fn gacha_activity_tables() -> GachaActivityTables {
         action_list: vec![1],
         furniture_id: ItemId(GACHA_FURNITURE + robot_id),
     };
+
     let [first_hidden, second_hidden] = GACHA_HIDDEN_ROBOTS;
     let robots = vec![
         robot(GACHA_NORMAL_ROBOT, GachaRobotKind::Normal, 1),
@@ -3438,6 +3529,7 @@ fn gacha_activity_tables() -> GachaActivityTables {
         group_num_list: groups.iter().map(|&(_, need)| need).collect(),
         ..GachaStageRow::default()
     };
+
     let [gather_a, gather_b, elem, monster] = GACHA_STAGE_TASKS;
     let stages = vec![
         GachaStageRow {
@@ -3473,6 +3565,7 @@ fn gacha_activity_tables() -> GachaActivityTables {
         weight: 100,
         scale,
     };
+
     let targets = vec![
         target(
             GACHA_GATHER,
@@ -3518,11 +3611,13 @@ fn gear_tables() -> GearTables {
         gear_ids: gear_ids.to_vec(),
         open_day_index,
     };
+
     let jigsaw = GearJigsawRow {
         id: 1,
         main_quest_id: 70_515,
         quest_state_trigger_id: GEAR_PICTURE_TRIGGER,
     };
+
     let gears = [1, 2].map(|id| GearGadgetRow { id }).to_vec();
 
     GearTables {
@@ -3544,6 +3639,7 @@ fn fungus_tables() -> FungusTables {
         config_id,
         name_id_list: vec![id * 10 + 1, id * 10 + 2, id * 10 + 3],
     };
+
     let rows = vec![
         fungus(1, 1, FUNGUS_ONE_MONSTER, 10_001_023),
         fungus(2, 3, FUNGUS_TWO_MONSTER, 10_001_024),
@@ -3558,6 +3654,7 @@ fn fungus_tables() -> FungusTables {
         group_link_id,
         task_id,
     };
+
     let training = |dungeon_id, unlock_day, valid: &[u32]| FungusTrainingDungeonRow {
         dungeon_id,
         unlock_day,
@@ -3575,12 +3672,14 @@ fn fungus_tables() -> FungusTables {
         backup_fungus_num: 1,
         ..FungusTrainingDungeonRow::default()
     };
+
     let defend = |row: FungusTrainingDungeonRow| FungusTrainingDungeonRow {
         training_type: FungusTrainingType::Defend,
         round_count: 1,
         transfer_point_config_id: 0,
         ..row
     };
+
     let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
         dungeon_id,
         plot_stage_id,
@@ -3588,12 +3687,14 @@ fn fungus_tables() -> FungusTables {
         valid_fungus_id_list: valid.to_vec(),
         locked_fungus_id_list: vec![1],
     };
+
     let cultivate = |cultivate_id, fungus_id, task_id| FungusCultivateRow {
         cultivate_id,
         fungus_id,
         min_step: 1,
         task_id,
     };
+
     let base = FungusBaseRow {
         activity_id: FUNGUS,
         fungus_fighter_team_num: 4,
@@ -3650,6 +3751,7 @@ fn exploration_tables() -> ExplorationTables {
         revise_level,
         ..GroupLinksBundleRow::default()
     };
+
     let mut bundles = vec![
         bundle(20_170_101, CAMP_ONE_GROUP, CAMP_ONE_REVISE),
         bundle(20_170_103, LATE_CAMP_GROUP, 0),
@@ -3680,6 +3782,7 @@ fn slab_tables() -> SlabTables {
         conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A, SLAB_CONFIG_B],
         first_pass_reward_id: LOOP_FIRST_PASS_REWARD,
     };
+
     let condition = |id, condition_type, condition_param1, exclusive_id, score| SlabConditionRow {
         id,
         condition_type,
@@ -3687,6 +3790,7 @@ fn slab_tables() -> SlabTables {
         exclusive_id,
         score,
     };
+
     let difficulty = |id, stage_id, difficulty, score_ratio| SlabLoopDifficultyRow {
         id,
         stage_id,
@@ -3696,6 +3800,7 @@ fn slab_tables() -> SlabTables {
         score_ratio,
         finish_challenge_id: FINISH_INDEX,
     };
+
     let conditions = vec![
         condition(SLAB_LIMIT, SlabConditionType::Limit, 600, 0, 150),
         condition(SLAB_CONFIG_A, SlabConditionType::Config, 1401, 2, 45),
@@ -3709,6 +3814,7 @@ fn slab_tables() -> SlabTables {
         stage_id,
         wave_id: 1,
     };
+
     let camps = vec![
         camp(28, 1, FIRST_CAMP_GROUP, RewardId(3_031_003)),
         camp(29, 1, SECOND_CAMP_GROUP, RewardId(3_031_004)),
@@ -3720,11 +3826,13 @@ fn slab_tables() -> SlabTables {
         dungeon_id: ONEOFF_DUNGEON,
         reward_id: ONEOFF_REWARD,
     };
+
     let preview = SlabPreviewRow {
         activity_id: SLAB,
         level_reward_gadget_id: CAMP_REWARD_GADGET,
         activity_stay_time: SLAB_STAY_DAYS,
     };
+
     let loop_preview = SlabLoopPreviewRow { activity_id: SLAB, open_day: LOOP_STAGE_OPEN_DAY };
 
     SlabTables {
@@ -3852,12 +3960,14 @@ pub(crate) fn item_tables() -> ItemTables {
         stack_limit: 9999,
         ..MaterialRow::default()
     };
+
     let quest_item = MaterialRow {
         id: MARKET_QUEST_ITEM,
         item_type: ItemType::Material,
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
+
     let slab_buff = MaterialRow {
         id: SLAB_BUFF_MATERIAL,
         item_type: ItemType::Material,
@@ -3869,6 +3979,7 @@ pub(crate) fn item_tables() -> ItemTables {
         }],
         ..MaterialRow::default()
     };
+
     let rowless_buff = MaterialRow {
         id: ROWLESS_BUFF_MATERIAL,
         item_type: ItemType::Material,
@@ -3880,14 +3991,17 @@ pub(crate) fn item_tables() -> ItemTables {
         }],
         ..MaterialRow::default()
     };
+
     let duration = ConstValueRow {
         name: "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION".into(),
         value: vec![EXPEDITION_DAYS.to_string()],
     };
+
     let expedition_const = |name: &str, value: &[&str]| ConstValueRow {
         name: name.into(),
         value: value.iter().map(|part| part.to_string()).collect(),
     };
+
     let daily_starts = EXPEDITION_DAILY_STARTS.to_string();
     let consts = vec![
         duration,
@@ -3915,6 +4029,7 @@ pub(crate) fn item_tables() -> ItemTables {
             stack_limit: 9999,
             special_furniture_type: SpecialFurnitureType::Other,
         });
+
     let snowman_parts = WINTER_SNOWMAN_ITEMS.map(|id| FurnitureRow {
         id,
         stack_limit: 9999,
@@ -3936,6 +4051,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         reward_id,
         reward_item_list: vec![ItemCount { item: GEM, count }],
     };
+
     let mixed = RewardRow {
         reward_id: MIXED_REWARD,
         reward_item_list: vec![
@@ -3943,6 +4059,7 @@ pub(crate) fn test_pack() -> ResourcePack {
             ItemCount { item: GEM, count: 3 },
         ],
     };
+
     let quest_item_and_gems = RewardRow {
         reward_id: QUEST_ITEM_AND_GEMS,
         reward_item_list: vec![
@@ -3950,6 +4067,7 @@ pub(crate) fn test_pack() -> ResourcePack {
             ItemCount { item: GEM, count: 3 },
         ],
     };
+
     let rewards = vec![
         reward(WATCHER_REWARD, 10),
         reward(FIVE_GEMS, 5),
@@ -3975,21 +4093,25 @@ pub(crate) fn test_pack() -> ResourcePack {
         ability_groups: rogue_diary_ability_groups(),
         ..AvatarTables::default()
     });
+
     let weapon = WeaponRow { id: AVATAR_WEAPON, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
         ..WeaponTables::default()
     });
+
     pack.set_quest(QuestTables::default());
     pack.set_item(item_tables());
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
         ..DropTables::default()
     });
+
     pack.set_activity(activity_tables());
     pack.set_dungeon(dungeon_tables());
     pack.set_watcher(WatcherTables::default());
     pack.set_exploration(exploration_tables());
+
     pack
 }
 
@@ -4104,116 +4226,147 @@ const CATCHER: Plugin = Plugin {
                 },
             });
         });
+
         r.on_event::<ActivityStarted>(|world, event| {
             world.resource_mut::<Caught>().started.push(*event)
         });
+
         r.on_event::<ActivitySettled>(|world, event| {
             world.resource_mut::<Caught>().settled.push(*event)
         });
+
         r.on_event::<ActivityCondChanged>(|world, event| {
             world.resource_mut::<Caught>().conds.push(*event)
         });
+
         r.on_event::<ActivityPlaySettled>(|world, event| {
             world.resource_mut::<Caught>().plays.push(*event)
         });
+
         r.on_event::<ActivityTriggerUpdated>(|world, event| {
             world.resource_mut::<Caught>().trigger_updates.push(*event)
         });
+
         r.on_event::<ActivityTriggerFailed>(|world, event| {
             world.resource_mut::<Caught>().trigger_failures.push(*event)
         });
+
         r.on_event::<IrodoriFlowerThemeFinished>(|world, event| {
             world.resource_mut::<Caught>().flower_themes.push(*event)
         });
+
         r.on_event::<IrodoriPoetryMinReached>(|world, event| {
             world.resource_mut::<Caught>().poetry_minimums.push(*event)
         });
+
         r.on_event::<IrodoriPoetryFilled>(|world, event| {
             world.resource_mut::<Caught>().poetry_fills.push(*event)
         });
+
         r.on_event::<ExhibitionAccumulated>(|world, event| {
             world.resource_mut::<Caught>().accumulated.push(*event)
         });
+
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)
         });
+
         r.on_intent(|world, intent: UnregisterDynamicGroup| {
             world.resource_mut::<Caught>().unregistered.push(intent)
         });
+
         r.on_intent(|world, intent: SetSceneTag| {
             world.resource_mut::<Caught>().scene_tags.push(intent)
         });
+
         r.on_intent(|world, intent: SendMail| world.resource_mut::<Caught>().mails.push(intent));
         r.on_intent(|world, intent: FetchFriendBriefs| {
             world.resource_mut::<Caught>().friend_briefs.push(intent)
         });
+
         r.on_intent(|world, intent: SendExpeditionAssist| {
             world
                 .resource_mut::<Caught>()
                 .expedition_assists
                 .push(intent)
         });
+
         r.on_intent(|world, intent: SendVintageDividend| {
             world
                 .resource_mut::<Caught>()
                 .vintage_dividends
                 .push(intent)
         });
+
         r.on_intent(|world, intent: OpenRegionSearch| {
             world.resource_mut::<Caught>().region_opens.push(intent)
         });
+
         r.on_intent(|world, intent: ToggleMpPlay| {
             world.resource_mut::<Caught>().mp_plays.push(intent)
         });
+
         r.on_intent(|world, intent: ToggleScenePlay| {
             world.resource_mut::<Caught>().scene_plays.push(intent)
         });
+
         r.on_intent(|world, intent: CloseRegionSearch| {
             world.resource_mut::<Caught>().region_closes.push(intent)
         });
+
         r.on_intent(|world, intent: ChangeActivityAbilityGroups| {
             world.resource_mut::<Caught>().ability_groups.push(intent)
         });
+
         r.on_intent(|world, intent: RaiseRogueDiaryEvent| {
             world
                 .resource_mut::<Caught>()
                 .rogue_diary_events
                 .push(intent)
         });
+
         r.on_intent(|world, intent: ChangeRogueDiaryBuffs| {
             world
                 .resource_mut::<Caught>()
                 .rogue_diary_buffs
                 .push(intent)
         });
+
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.insert(intent.bundle_id);
             caught.bundles.push(intent);
         });
+
         r.on_intent(|world, intent: UnregisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.remove(&intent.bundle_id);
             caught.unregistered_bundles.push(intent);
         });
+
         r.on_intent(|world, intent: ShowGroupBundleMark| {
             world.resource_mut::<Caught>().bundle_marks.push(intent)
         });
+
         r.on_intent(|world, intent: ActivateGroupBundle| {
             world
                 .resource_mut::<Caught>()
                 .bundle_activations
                 .push(intent)
         });
+
         r.on_intent(|world, intent: RefreshPhotoGroups| {
             world.resource_mut::<Caught>().photo_refreshes.push(intent)
         });
+
         r.on_intent(|world, intent: LockRoomScene| {
             world.resource_mut::<Caught>().room_locks.push(intent)
         });
+
         r.on_intent(|world, intent: RefreshGroupSuite| {
             world.resource_mut::<Caught>().suite_refreshes.push(intent)
         });
+
         r.on_intent(|world, intent: UnregisterActivityBundles| {
             world
                 .resource_mut::<Caught>()
@@ -4262,6 +4415,7 @@ impl Harness {
     pub(crate) fn with_op(op: OpActivityTables) -> Self {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables { op, ..activity_tables() });
+
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
@@ -4269,6 +4423,7 @@ impl Harness {
     pub(crate) fn with_h5(h5: H5ActivityTables) -> Self {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables { h5, ..activity_tables() });
+
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
@@ -4276,6 +4431,7 @@ impl Harness {
     pub(crate) fn with_ranked_match(ranked_match: RankedMatchTables) -> Self {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables { ranked_match, ..activity_tables() });
+
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
@@ -4283,6 +4439,7 @@ impl Harness {
     pub(crate) fn with_ley_line(ley_line: LeyLineTables) -> Self {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables { ley_line, ..activity_tables() });
+
         Self::restored_in(&SaveEnvelope::default(), pack)
     }
 
@@ -4306,6 +4463,7 @@ impl Harness {
             data: Arc::new(pack),
             now: NOW,
         };
+
         let parts = registry.new_world(&init, &|_| {});
         let mut harness = Self {
             registry,
@@ -4314,6 +4472,7 @@ impl Harness {
             player: Entity::PLACEHOLDER,
             revision: 0,
         };
+
         harness.player = harness
             .registry
             .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
@@ -4327,6 +4486,7 @@ impl Harness {
         harness.login();
         harness.burst();
         harness.sent();
+
         harness
     }
 
@@ -4340,6 +4500,7 @@ impl Harness {
         let mut harness = Self::restored_in(&SaveEnvelope::default(), pack);
         harness.apply_next(vec![month(1, activity)]);
         harness.sent();
+
         harness
     }
 
@@ -4437,11 +4598,13 @@ impl Harness {
             Some(Handler::Request(handler)) => {
                 let rsp = handler(&mut self.world, &ctx, packet);
                 self.settle();
+
                 rsp
             }
             Some(Handler::Notify(handler)) => {
                 handler(&mut self.world, &ctx, packet);
                 self.settle();
+
                 self.take_response(&ctx)
             }
             None => panic!("no request handler for {:?}", packet.kind()),
@@ -4489,6 +4652,7 @@ impl Harness {
         let reason = ActionReasonType::ACTIVITY_WATCHER;
         let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
+
         claimed.map(drop)
     }
 
@@ -4500,6 +4664,7 @@ impl Harness {
             params: [first, second, "", "", ""].map(Box::from),
             progress: 5,
         };
+
         let id = WatcherId::new(WatcherKind::BattlePass, id);
         player_watcher::add(&mut self.world, self.player, id, &config);
         self.settle();
@@ -4508,6 +4673,7 @@ impl Harness {
     pub(crate) fn mission_cur(&self, id: u32) -> u32 {
         let id = WatcherId::new(WatcherKind::BattlePass, id);
         let progress = player_watcher::progress(&self.world, self.player, id);
+
         progress.map_or(0, |progress| progress.cur)
     }
 
@@ -4516,6 +4682,7 @@ impl Harness {
         let activity = self.world.resource::<ActivityIndex>().watcher(watcher_id);
         let activity = activity.expect("an indexed activity watcher");
         let info = watcher_info(&self.world, self.player, activity, watcher_id);
+
         info.map_or(0, |info| info.cur_progress)
     }
 
@@ -4557,6 +4724,7 @@ impl Harness {
             reason,
             AddNotify::Skip,
         );
+
         let obtained = avatar::by_id(&self.world, self.player, avatar_id).unwrap();
         self.world.get_mut::<AvatarCore>(obtained).unwrap().level = level;
         self.settle();

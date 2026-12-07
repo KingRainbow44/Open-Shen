@@ -60,9 +60,11 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Activity {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     raise_failed(world, player, event.watcher_id.id, running);
 }
 
@@ -75,9 +77,11 @@ pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChange
     if event.state != QuestState::Unfinished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     finish_start_steps(world, player);
 }
 
@@ -93,6 +97,7 @@ pub(crate) fn lists_talk(world: &World, player: Entity, talk: TalkId) -> bool {
     let Some((_, schedule)) = opening_of_type(world, player, NewActivityType::Delivery) else {
         return false;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let mut listed = data.activity().delivery.days_of(schedule.0);
 
@@ -113,12 +118,14 @@ fn start_steps(
     let Some(schedule) = stand_in_schedule(world, player) else {
         return Vec::new();
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
 
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().delivery.day(schedule.0, day) else {
         return Vec::new();
     };
+
     let starts = row
         .delivery_quest_config
         .iter()
@@ -155,15 +162,18 @@ fn raise_failed(
     if delivery.watchers.get(watcher).is_none() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some((activity_id, schedule)) = opening_of_type(world, player, NewActivityType::Delivery)
     else {
         return;
     };
 
     let day = schedule_day_index(world, schedule).unwrap_or(0);
+
     for quest in delivery.quests_failed_by(schedule.0, day, watcher) {
         if unfinished(world, player, quest) {
             emit(world, ActivityTriggerFailed { uid, activity_id });
@@ -176,13 +186,16 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     if event.state != ParentQuestState::Finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let Some((activity, schedule)) = opening_of_type(world, player, NewActivityType::Delivery)
     else {
         return;
     };
+
     let day = schedule_day_index(world, schedule).unwrap_or(0);
     let Some(index) = parent_index(world, schedule, day, event.main_id) else {
         return;
@@ -192,9 +205,11 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     if detail.day_index != day {
         detail = DeliveryDetailBin { day_index: day, ..DeliveryDetailBin::default() };
     }
+
     if !detail.finished_quest_indexes.contains(&index) {
         detail.finished_quest_indexes.push(index);
     }
+
     write_detail(world, player, activity, &detail);
 
     let kind = WatcherTriggerType::FinishDailyDeliveryNum;
@@ -261,6 +276,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.apply_next(vec![month(DELIVERY_SCHEDULE, DELIVERY)]);
         harness.sent();
+
         harness
     }
 
@@ -392,6 +408,7 @@ mod tests {
             retired_page_stand_in: false,
             ..ActivityRules::default()
         });
+
         assert!(start_steps(&harness.world, player, every).is_empty());
 
         harness.world.insert_resource(ActivityRules::default());
@@ -418,7 +435,6 @@ mod tests {
 
     fn end_parent(harness: &mut Harness, main_id: MainQuestId, state: ParentQuestState) {
         let event = ParentQuestStateChanged { uid: UID, main_id, state };
-
         emit(&mut harness.world, event);
         harness.settle();
     }
@@ -443,6 +459,7 @@ mod tests {
     fn finish_watcher(harness: &Harness) -> u32 {
         let id = WatcherId::new(WatcherKind::Activity, DELIVERY_FINISH_WATCHER);
         let progress = watcher::progress(&harness.world, harness.player, id);
+
         progress.map_or(0, |progress| progress.cur)
     }
 

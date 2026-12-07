@@ -175,10 +175,12 @@ pub(crate) fn kind_of(world: &World, activity_type: &TypeName<NewActivityType>) 
     let Some(activity_type) = activity_type.known() else {
         return ActivityKind::base(NewActivityType::General);
     };
+
     let registered = world.get_resource::<ActivityKinds>();
     if let Some(kind) = registered.and_then(|kinds| kinds.get(activity_type)) {
         return *kind;
     }
+
     let own = KINDS
         .iter()
         .find(|kind| kind.activity_type == activity_type);
@@ -229,7 +231,6 @@ mod tests {
     #[test]
     fn registering_a_type_twice_is_refused() {
         let twice = vec![marked(NewActivityType::Dig), marked(NewActivityType::Dig)];
-
         assert_eq!(ActivityKinds::new(twice).unwrap_err(), NewActivityType::Dig);
     }
 
@@ -247,7 +248,6 @@ mod tests {
         ];
         for later in later_types {
             let name = TypeName::Unknown(later.excel_name().into());
-
             assert_eq!(client_code(&name, codes), Some(later.code()), "{later:?}");
         }
     }

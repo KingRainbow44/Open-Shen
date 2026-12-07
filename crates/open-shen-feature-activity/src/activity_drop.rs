@@ -17,6 +17,7 @@ pub fn find_activity_drops(
     let Some(activities) = world.get::<Activities>(player) else {
         return Vec::new();
     };
+
     let tables = world.resource::<GameData>().0.activity();
     let now = world.resource::<WallClock>().now();
 
@@ -30,6 +31,7 @@ pub fn find_activity_drops(
         let limit = row.map_or(ItemLimitType::NONE, |row| {
             tables.item_limits.drop_limit(&row.activity_type)
         });
+
         let is_met = |cond| record.conds.get(&ActivityCondId(cond)) == Some(&CondState::Met);
         let found = tables.drops.find(activity.0, subjects, level, is_met);
         drops.extend(found.into_iter().map(|drop| (drop, limit)));
@@ -84,8 +86,10 @@ mod tests {
             row(OTHER, Vec::new(), drop_tag(), OTHER_DROP),
             row(BANNER, vec![DROP_COND], monster_id(), COND_DROP),
         ]);
+
         let banner = TypeName::Known(NewActivityType::GeneralBanner);
         tables.item_limits.drops.insert(banner, BANNER_DROP_LIMIT);
+
         let mut pack = test_pack();
         pack.set_activity(tables);
 
@@ -105,7 +109,6 @@ mod tests {
     #[test]
     fn an_opening_activity_drops_its_rows_under_its_drop_limit_type() {
         let harness = opened();
-
         assert_eq!(found(&harness), [(BANNER_DROP, BANNER_DROP_LIMIT)]);
     }
 
@@ -128,7 +131,6 @@ mod tests {
     fn a_closed_content_drops_nothing() {
         let mut harness = opened();
         edit_banner(&mut harness, |record| record.content_closed = true);
-
         assert!(found(&harness).is_empty());
     }
 }

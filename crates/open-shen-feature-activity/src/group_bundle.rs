@@ -136,6 +136,7 @@ pub(crate) fn register_telling(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return false;
     };
+
     let register = RegisterGroupBundle { uid, bundle_id, activity_id: activity.0, told };
     request(world, register);
 
@@ -203,6 +204,7 @@ mod tests {
             activity_id: BANNER,
             told: BundleTold::Nobody,
         };
+
         assert_eq!(harness.caught().bundles, [registered]);
     }
 

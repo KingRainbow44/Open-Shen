@@ -55,6 +55,7 @@ pub fn difficulty_levels(world: &World, gallery_id: u32) -> usize {
     let Some(row) = data.dungeon().galleries.get(gallery_id) else {
         return 0;
     };
+
     let list = |slot: usize| -> Option<Vec<u32>> {
         let param = row.param.get(slot)?;
         let items = param.split(',').map(|item| item.trim().parse().ok());
@@ -75,6 +76,7 @@ pub fn level_galleries(world: &World, activity: ActivityId) -> Vec<u32> {
         .buoyant_combat
         .levels_of(activity.0)
         .into_iter();
+
     levels.map(|level| level.gallery_id).collect()
 }
 
@@ -97,14 +99,17 @@ pub fn gallery_settled(
             settle.gallery_id
         );
     }
+
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::BuoyantCombat) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().buoyant_combat;
     let Some(level) = tables.level_of_gallery(activity.0, settle.gallery_id) else {
         return;
     };
+
     let day_count = tables.levels_of(activity.0).len();
     if usize::try_from(level.day_index).map_or(true, |day| day == 0 || day > day_count) {
         return debug!(
@@ -121,6 +126,7 @@ pub fn gallery_settled(
     if is_new_record {
         *best = settle.final_score;
     }
+
     let new_level = level.score_level(*best);
     write_detail(world, player, activity, &detail);
 
@@ -139,6 +145,7 @@ pub fn gallery_settled(
         }),
         ..BuoyantCombatSettleNotify::default()
     };
+
     send_to(world, player, notify);
     send_info(world, player, activity);
 }
@@ -219,6 +226,7 @@ mod tests {
             watchers: vec![SCORE_WATCHER, LEVEL_WATCHER],
             ..NewActivityRow::default()
         });
+
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = FIRST_GALLERY.to_string().into();
@@ -232,6 +240,7 @@ mod tests {
             progress: 10,
             ..ActivityWatcherRow::default()
         });
+
         let mut params: [Box<str>; 5] = Default::default();
         params[0] = "2".into();
         watchers.push(ActivityWatcherRow {
@@ -243,6 +252,7 @@ mod tests {
             progress: 10,
             ..ActivityWatcherRow::default()
         });
+
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let level = |id, day_index, gallery_id| BuoyantCombatLevelRow {
@@ -251,6 +261,7 @@ mod tests {
             gallery_id,
             watcher_score: vec![100, 250, 400],
         };
+
         let listed = BuoyantCombatRow { activity_id: BUOYANT, level_id_list: vec![1, 2] };
         tables.buoyant_combat = BuoyantCombatTables {
             activities: Table::from_rows("buoyant", vec![listed]).unwrap(),
@@ -268,6 +279,7 @@ mod tests {
             param: param.map(str::to_owned).to_vec(),
             ..GalleryRow::default()
         };
+
         let galleries = vec![
             gallery(FIRST_GALLERY, ["1:2", "3:4", "44,64,84", "1,2,3"]),
             gallery(LATE_GALLERY, ["", "", "44,64", "1"]),
@@ -276,6 +288,7 @@ mod tests {
             galleries: Table::from_rows("galleries", galleries).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -322,6 +335,7 @@ mod tests {
         let Some(Detail::BuoyantCombatInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no buoyant combat detail");
         };
+
         let starts: Vec<u32> = detail
             .daily_info_list
             .iter()
@@ -347,6 +361,7 @@ mod tests {
         let Some(Detail::BuoyantCombatInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no buoyant combat detail");
         };
+
         detail
             .daily_info_list
             .iter()
@@ -370,6 +385,7 @@ mod tests {
                 info.is_new_record,
             )
         };
+
         let shown: Vec<_> = notifies.iter().map(shown).collect();
         assert_eq!(
             shown,
@@ -382,11 +398,9 @@ mod tests {
     #[test]
     fn a_new_best_rising_past_a_score_level_moves_its_watcher() {
         let mut harness = Harness::open_in(BUOYANT, pack());
-
         for score in [120, 260, 200, 300, 500] {
             settle(&mut harness, FIRST_GALLERY, score, Ok(()));
         }
-
         assert_eq!(harness.watcher_cur(LEVEL_WATCHER), 1);
     }
 

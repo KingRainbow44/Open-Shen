@@ -39,8 +39,8 @@ fn is_teach_level(activity: &ActivityTables, level: u32) -> bool {
     if activity.mechanicus.is_empty() {
         return level >= TEACH_DIFFICULT_LEVEL_MIN;
     }
-
     let mut rows = activity.mechanicus.iter();
+
     level != 0 && rows.any(|row| row.teach_difficult_level == level)
 }
 
@@ -67,6 +67,7 @@ mod tests {
         harness.add_mission(1, T::MechanicusKillMonster, ["", ""]);
         harness.add_mission(2, T::MechanicusDifficultEq, ["3", ""]);
         harness.add_mission(3, T::MechanicusDifficultEq, ["4", ""]);
+
         let player = harness.player;
         let world = &mut harness.world;
 
@@ -85,11 +86,13 @@ mod tests {
             mechanicus_id,
             teach_difficult_level,
         };
+
         let rows = vec![row(1, 9999), row(2, 0)];
         let with_rows = ActivityTables {
             mechanicus: Table::from_rows("mechanicus", rows).unwrap(),
             ..ActivityTables::default()
         };
+
         let without_rows = ActivityTables::default();
 
         let levels = [0, 3, 1000, 9999];

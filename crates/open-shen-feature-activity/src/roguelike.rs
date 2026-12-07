@@ -65,6 +65,7 @@ fn catch_up(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let stages = &data.activity().roguelike.stages;
 
@@ -106,6 +107,7 @@ fn on_exec(
         write_detail(world, player, activity, &detail);
         send_info(world, player, activity);
     }
+
     true
 }
 
@@ -114,6 +116,7 @@ fn unlock_default_runes(world: &mut World, player: Entity, activity: ActivityId)
     let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let defaults = data.activity().roguelike.default_runes().into_iter();
     let locked: Vec<u32> = defaults
@@ -133,10 +136,12 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     if !data.activity().roguelike.stages.contains(stage_id) {
         return debug!("roguelike {activity:?}: no stage {stage_id} to open");
     }
+
     let Err(at) = detail.open_stages.binary_search(&stage_id) else {
         return;
     };
@@ -154,12 +159,15 @@ pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
+
     if world.get::<InRoguelikeLevel>(player).is_some() {
         return Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
     }
+
     if runes.len() > MAX_EQUIPPED_RUNES {
         return Err(Retcode::FAIL);
     }
+
     let mut picked = BTreeSet::new();
     let unlocked = |rune: &u32| detail.runes.binary_search(rune).is_ok();
     if !runes
@@ -172,6 +180,7 @@ pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(
     detail.equipped_runes = runes.to_vec();
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -212,15 +221,18 @@ pub fn upgrade_shikigami(
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
+
     if world.get::<InRoguelikeLevel>(player).is_some() {
         return Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().roguelike;
     let held = detail.shikigami.get(&group_id).copied().unwrap_or(0);
     if level == 0 || level > tables.shikigami_max_level(group_id) || level != held + 1 {
         return Err(Retcode::FAIL);
     }
+
     let row = tables
         .shikigami_level(group_id, level)
         .ok_or(Retcode::FAIL)?;
@@ -239,6 +251,7 @@ pub fn upgrade_shikigami(
     let kind = WatcherTriggerType::RogueShikigamiUpgrade;
     watcher::report_with(world, player, kind, &(group_id, level), shikigami_step);
     send_info(world, player, activity);
+
     Ok(level)
 }
 
@@ -292,6 +305,7 @@ fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlock
             let Some([group_id, level, ..]) = parts.as_deref() else {
                 return false;
             };
+
             detail
                 .shikigami
                 .get(group_id)
@@ -311,6 +325,7 @@ fn pay_shikigami(
     let reason = ActionReasonType::ROGUE_UPGRADE_SHIKIGAMI;
     let token = item::check_cost(world, player, &cost, reason).map_err(|code| Retcode(code.0))?;
     item::pay(world, token);
+
     Ok(())
 }
 
@@ -328,6 +343,7 @@ pub fn take_first_pass_reward(
     if detail.open_stages.binary_search(&stage_id).is_err() {
         return Err(Retcode::FAIL);
     }
+
     let stage = detail
         .stages
         .iter_mut()
@@ -337,6 +353,7 @@ pub fn take_first_pass_reward(
     if stage.is_taken_reward {
         return Err(Retcode::ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().roguelike.stages.get(stage_id);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -345,6 +362,7 @@ pub fn take_first_pass_reward(
         warn!("roguelike stage {stage_id} reward refused, it does not resolve: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::ROGUE_TAKE_FIRST_PASS_REWARD,
         ItemLimitType::ACTIVITY_ROGUELIKE_DUNGEON,
@@ -394,6 +412,7 @@ pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, c
     let Some((activity, _)) = opening else {
         return false;
     };
+
     let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     let held = coin_field(&mut saved, coin);
     let Some(added) = held.checked_add(count) else {
@@ -414,6 +433,7 @@ pub(crate) fn spend_coin(world: &mut World, player: Entity, coin: RoguelikeCoin,
         let item = coin.item_id();
         return warn!("{count} of roguelike coin {item} paid with no roguelike open");
     };
+
     let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     let held = coin_field(&mut saved, coin);
     *held = held.saturating_sub(count);
@@ -452,17 +472,21 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         if let Some(bin) = bin.filter(|bin| bin.is_in_combat) {
             info.avatar_team = Some(team_info(world, player, bin));
         }
+
         info.stage_id = row.stage_id;
         info.is_open = saved.open_stages.binary_search(&row.stage_id).is_ok();
         let level = revise_level(&data, row.revise_level_id, record.start_world_level);
         info.revise_monster_level = level.unwrap_or(0);
+
         info
     };
+
     let shikigami = |(&id, &level): (&u32, &u32)| RoguelikeShikigamiRecord {
         id,
         level,
         ..RoguelikeShikigamiRecord::default()
     };
+
     let close_day = tables.content_days(activity.0) + 1;
     let rules = *world.resource::<DailyRules>();
 
@@ -487,6 +511,7 @@ fn stage_info(bin: &RoguelikeStageBin) -> RogueStageInfo {
         max_count: rune.max_count,
         ..RoguelikeRuneRecord::default()
     };
+
     let mut info = RogueStageInfo {
         coin_c_num: bin.coin_c_num,
         max_passed_level: bin.max_passed_level,
@@ -498,6 +523,7 @@ fn stage_info(bin: &RoguelikeStageBin) -> RogueStageInfo {
         is_taken_reward: bin.is_taken_reward,
         ..RogueStageInfo::default()
     };
+
     if bin.is_in_combat {
         info.cur_level = bin.cur_level;
         info.rune_record_list = bin.runes.iter().map(rune).collect();
@@ -516,6 +542,7 @@ fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueSho
         let mirror = mirror.and_then(|mirror| avatar::mirror::by_guid(world, player, mirror));
         let is_alive =
             mirror.is_none_or(|mirror| avatar::life_state(world, mirror) == LifeState::Alive);
+
         Some(RogueAvatarInfo {
             avatar_id: avatar_id.0,
             is_alive,
@@ -523,6 +550,7 @@ fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueSho
             ..RogueAvatarInfo::default()
         })
     };
+
     let onstage = bin
         .onstage_guids
         .iter()
@@ -572,17 +600,20 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::RoguelikeDungeon),
             ..NewActivityRow::default()
         });
+
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let rune = |id, is_default_unlock| RoguelikeRuneRow {
             id,
             is_default_unlock,
             default_use_count: 3,
         };
+
         let stage = |stage_id| RogueStageRow {
             stage_id,
             first_pass_reward_id: FIVE_GEMS.0,
             ..RogueStageRow::default()
         };
+
         let stages = vec![stage(1), stage(2)];
         let runes = vec![
             rune(101, true),
@@ -598,10 +629,12 @@ mod tests {
             entries: Table::from_rows("entries", vec![entry]).unwrap(),
             ..RoguelikeTables::default()
         };
+
         edit(&mut tables);
 
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         pack
     }
 
@@ -610,6 +643,7 @@ mod tests {
         let Some(Detail::RoguelikeDungeonInfo(detail)) = info.and_then(|info| info.detail) else {
             panic!("no roguelike detail");
         };
+
         detail
     }
 
@@ -626,6 +660,7 @@ mod tests {
     fn close_content(harness: &mut Harness) -> bool {
         let player = harness.player;
         let close = NewActivityActionType::CloseRoguelikeDungeonContent;
+
         on_exec(&mut harness.world, player, ActivityId(ROGUELIKE), close)
     }
 
@@ -637,6 +672,7 @@ mod tests {
         assert_eq!(detail.rune_list, [101, 102, 103, 104]);
         assert!(detail.equipped_rune_list.is_empty());
         assert!(detail.shikigami_list.is_empty());
+
         let stages: Vec<(u32, bool)> = detail
             .stage_list
             .iter()
@@ -644,6 +680,7 @@ mod tests {
             .collect();
         assert_eq!(stages, [(1, false), (2, false)]);
         assert!(!detail.is_content_closed);
+
         let rules = *harness.world.resource::<DailyRules>();
         let close = begin_secs_by_open_day(CONTENT_DAYS + 1, BEGIN, rules);
         assert_eq!(detail.content_close_time, close);
@@ -707,9 +744,11 @@ mod tests {
         assert!(close_content(&mut harness));
 
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 2);
+
         let info = activity_info(&harness.world, harness.player, ActivityId(ROGUELIKE)).unwrap();
         assert!(!info.is_common_content_closed);
         assert!(roguelike_detail(&harness).is_content_closed);
+
         let other = NewActivityActionType::CloseChessContent;
         let player = harness.player;
         assert!(!on_exec(
@@ -727,6 +766,7 @@ mod tests {
         let pack = pack_with(|tables| {
             add_day_one_cond(tables, ROGUELIKE, 2_008_001, vec![stage_two, close]);
         });
+
         let mut harness = Harness::open_in(ROGUELIKE, pack);
         let live = roguelike_detail(&harness);
         let as_skipped_execs = |world: &mut World, player: Entity| {
@@ -761,6 +801,7 @@ mod tests {
             cost_item_count: 100,
             unlock_cond,
         };
+
         let day_one = || cond(ShikigamiUnlockType::ActivityDay, "1");
         let padding = || cond(ShikigamiUnlockType::None, "");
         let rows = vec![
@@ -775,6 +816,7 @@ mod tests {
             row(4, 2, 1, vec![cond(ShikigamiUnlockType::Shikigami, "1,2")]),
             row(5, 3, 1, vec![cond(ShikigamiUnlockType::ActivityDay, "2")]),
         ];
+
         pack_with(|tables| {
             tables.roguelike.shikigami = Table::from_rows("shikigami", rows).unwrap()
         })
@@ -813,6 +855,7 @@ mod tests {
         );
         edit_detail(&mut harness, |detail| detail.coin_b = 150);
         assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
+
         let sent = harness.sent();
         let of = |kind| sent.iter().filter(|packet| packet.kind() == kind).count();
         assert_eq!(of(MessageKind::ActivityInfoNotify), 1);
@@ -853,18 +896,22 @@ mod tests {
             detail.coin_b = 1000;
             detail.shikigami.insert(1, 1);
         });
+
         edit_detail(&mut harness, passed_stage_one);
         let watch = |harness: &mut Harness, id: u32, group: &str| {
             let mut trigger = TriggerConfig {
                 trigger: TypeName::Known(WatcherTriggerType::RogueShikigamiUpgrade),
                 params: Default::default(),
             };
+
             trigger.params[0] = group.into();
             let id = WatcherId::new(WatcherKind::Activity, id);
             let config = WatcherConfig::new(&trigger, 10);
             watcher::add(&mut harness.world, harness.player, id, &config);
+
             id
         };
+
         let own = watch(&mut harness, 1, "1");
         let other = watch(&mut harness, 2, "2");
 
@@ -918,6 +965,7 @@ mod tests {
             equip(&mut harness, &[102]),
             Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS)
         );
+
         let stage = &roguelike_detail(&harness).stage_list[0];
         assert!(stage.is_in_combat);
         assert_eq!(stage.cur_level, 1);
@@ -965,14 +1013,17 @@ mod tests {
             };
             tables.roguelike.stages = Table::from_rows("stages", vec![stage]).unwrap();
         });
+
         let coin_b = RewardRow {
             reward_id: COIN_B_REWARD,
             reward_item_list: vec![ItemCount { item: ItemId(COIN_B), count: 30 }],
         };
+
         pack.set_drops(DropTables {
             rewards: Table::from_rows("rewards", vec![coin_b]).unwrap(),
             ..DropTables::default()
         });
+
         let mut harness = Harness::open_in(ROGUELIKE, pack);
         open(&mut harness, 1);
         edit_detail(&mut harness, passed_stage_one);

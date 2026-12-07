@@ -32,25 +32,31 @@ impl ActivityIndex {
             for &watcher in &row.watchers {
                 index.watchers.insert(watcher, activity);
             }
+
             for watcher in kind_watchers(data, row) {
                 index.watchers.insert(watcher, activity);
             }
+
             for &dungeon in &row.dungeons {
                 index.dungeons.entry(dungeon).or_default().push(activity);
             }
+
             for cond in resolve_conds(tables, row) {
                 index.add_cond(activity, cond);
             }
         }
+
         for (activity, cond) in blossom_activity_conds(data.exploration()) {
             if !has_table_group(tables, activity) {
                 index.add_cond(activity, cond);
             }
         }
+
         for row in tables.score_rewards.iter() {
             let rows = index.score_rewards.entry(ActivityId(row.activity_id));
             rows.or_default().push(row.id);
         }
+
         index
     }
 
@@ -67,6 +73,7 @@ impl ActivityIndex {
         if listed.contains(&cond) {
             return;
         }
+
         listed.push(cond);
         self.conds.entry(cond).or_default().push(activity);
     }
@@ -100,6 +107,7 @@ fn kind_watchers(data: &ResourcePack, row: &NewActivityRow) -> Vec<u32> {
         TypeName::Known(NewActivityType::FleurFair) => {
             let sections = tables.fleur_fair_dungeons.iter();
             let own = sections.filter(|section| section.activity_id == row.activity_id);
+
             own.flat_map(|section| section.watcher_id_list.iter().copied())
                 .collect()
         }
@@ -194,11 +202,13 @@ mod tests {
             cond_group,
             ..NewActivityRow::default()
         };
+
         let cond = |cond_id| ActivityCondRow { cond_id, ..ActivityCondRow::default() };
         let group = ActivityCondGroupRow {
             cond_group_id: GROUP,
             cond_ids: vec![CONDS[0], ROWLESS_COND, CONDS[1], CONDS[0]],
         };
+
         let conds = vec![cond(CONDS[0]), cond(CONDS[1]), cond(BARE_COND)];
 
         ActivityTables {
@@ -218,10 +228,12 @@ mod tests {
             }],
             ..BlossomRefreshRow::default()
         };
+
         let exploration = ExplorationTables {
             blossom_refreshes: Table::from_rows("blossoms", vec![blossom]).unwrap(),
             ..ExplorationTables::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_activity(tables(cond_group));
         pack.set_exploration(exploration);
@@ -236,14 +248,12 @@ mod tests {
     #[test]
     fn a_cond_group_resolves_to_its_conds_with_a_row_each_once() {
         let index = index(vec![GROUP]);
-
         assert_eq!(index.activity_conds(ActivityId(ACTIVITY)), ids(&CONDS));
     }
 
     #[test]
     fn an_id_the_group_table_lacks_reads_as_a_cond_id() {
         let index = index(vec![BARE_COND, GROUP]);
-
         let expected = ids(&[BARE_COND, CONDS[0], CONDS[1]]);
         assert_eq!(index.activity_conds(ActivityId(ACTIVITY)), expected);
     }
@@ -251,7 +261,6 @@ mod tests {
     #[test]
     fn a_group_member_finds_its_activity_and_the_group_id_does_not() {
         let index = index(vec![GROUP]);
-
         assert_eq!(index.cond(ActivityCondId(CONDS[1])), [ActivityId(ACTIVITY)]);
         assert!(index.cond(ActivityCondId(GROUP)).is_empty());
         assert!(index.cond(ActivityCondId(ROWLESS_COND)).is_empty());
@@ -275,6 +284,7 @@ mod tests {
             activity_type: TypeName::Known(NewActivityType::Aster),
             ..NewActivityRow::default()
         };
+
         let stage =
             |id, activity_id, chapter_id| AsterStageRow { id, activity_id, chapter_id, openday: 1 };
         let mission =
@@ -293,6 +303,7 @@ mod tests {
             },
             ..ActivityTables::default()
         };
+
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_activity(tables);
         pack.set_exploration(ExplorationTables::default());

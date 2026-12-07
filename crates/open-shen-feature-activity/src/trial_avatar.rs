@@ -40,12 +40,15 @@ pub fn start_trial_avatar(
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let data = world.resource::<GameData>().0.clone();
     if !is_trial_avatar_activity(&data, activity) {
         return Err(Retcode::FAIL);
     }
+
     let tables = &data.activity().trial_avatar;
     tables.reward(schedule.0, index).ok_or(Retcode::FAIL)?;
+
     let trial = tables.trials.get(index).ok_or(Retcode::FAIL)?;
     let lent = lent_trials(&data, index).ok_or(Retcode::FAIL)?;
     // Scene entry fails when another trial, a quest's, holds a lent avatar.
@@ -74,6 +77,7 @@ pub fn first_pass(
         warn!("trial avatar first pass asked of dungeon {dungeon}, which is no trial dungeon");
         return Some(notify);
     }
+
     let tables = &data.activity().trial_avatar;
     let index = tables.index_of_dungeon(dungeon);
     let Some(index) = index.filter(|&index| tables.reward(schedule.0, index).is_some()) else {
@@ -116,6 +120,7 @@ pub fn receive_reward(
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
+
     let opening = opening_of_type(world, player, NewActivityType::TrialAvatar);
     let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let data = world.resource::<GameData>().0.clone();
@@ -127,6 +132,7 @@ pub fn receive_reward(
     {
         return Err(Retcode::FAIL);
     }
+
     let reward_id = data.activity().trial_avatar.reward(schedule.0, index);
     let reward_id = reward_id.ok_or(Retcode::FAIL)?;
 
@@ -134,6 +140,7 @@ pub fn receive_reward(
         warn!("trial avatar index {index} refused, its reward does not resolve: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::TRIAL_AVATAR_ACTIVITY_FIRST_PASS_REWARD,
         ItemLimitType::ACTIVITY_TRIAL_AVATAR,
@@ -142,6 +149,7 @@ pub fn receive_reward(
     if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     detail.received.push(index);
     write_detail(world, player, activity, &detail);
 
@@ -191,6 +199,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         if index == 0 {
             continue;
         }
+
         let reward_id = row.reward_id_list.get(place).map_or(0, |reward| reward.0);
         let passed_dungeon = record.passed.contains(&index);
         let received_reward = record.received.contains(&index);
@@ -224,6 +233,7 @@ mod tests {
         let player = harness.player;
         let notify = first_pass(&mut harness.world, player, dungeon);
         harness.settle();
+
         notify
     }
 
@@ -231,6 +241,7 @@ mod tests {
         let player = harness.player;
         let claimed = receive_reward(&mut harness.world, player, owner, index);
         harness.settle();
+
         claimed
     }
 
@@ -254,6 +265,7 @@ mod tests {
         let Some(Detail::TrialAvatarInfo(info)) = info else {
             panic!("not a trial avatar detail: {info:?}");
         };
+
         info.reward_info_list
     }
 
@@ -283,6 +295,7 @@ mod tests {
                 ..TrialAvatarActivityRewardDetailInfo::default()
             }
         };
+
         let expected = [
             row(first, 50_002, true, true),
             row(second, 50_001, true, false),
@@ -306,6 +319,7 @@ mod tests {
             context: ActivityDungeon::TrialAvatar { index: first },
             revise_level: None,
         };
+
         assert_eq!(started, expected);
         assert!(closed.records().get(ActivityId(TRIAL_AVATAR)).is_some());
         assert_eq!(
@@ -326,18 +340,14 @@ mod tests {
     #[test]
     fn a_start_refuses_an_index_whose_lent_team_cannot_be_read() {
         let harness = Harness::open(TRIAL_AVATAR);
-
         let started = start(&harness, UID, TRIAL_AVATAR, TRIAL_INDEXES[1]);
-
         assert_eq!(started, Err(Retcode::FAIL));
     }
 
     #[test]
     fn a_start_refuses_an_opening_activity_of_another_type() {
         let irodori = Harness::open(IRODORI);
-
         let started = start(&irodori, UID, IRODORI, TRIAL_INDEXES[0]);
-
         assert_eq!(started, Err(Retcode::FAIL));
     }
 
@@ -396,8 +406,10 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert_eq!(claim(&mut harness, UID, 0), Err(Retcode::FAIL));
+
         let stranger = claim(&mut harness, STRANGER, TRIAL_INDEXES[0]);
         assert_eq!(stranger, Err(Retcode::NOT_IN_SELF_SCENE));
+
         let closed_claim = claim(&mut closed, UID, TRIAL_INDEXES[0]);
         assert_eq!(closed_claim, Err(Retcode::ACTIVITY_CLOSE));
         assert_eq!(harness.count(GEM), 0);

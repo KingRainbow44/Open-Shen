@@ -116,6 +116,7 @@ pub fn challenge_settle_detail(
                 conditions,
             };
             let result = crate::effigy::settle_challenge(world, player, run, end)?;
+
             Some(FinishDetail::EffigyChallengeDungeonResultInfo(result))
         }
         ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
@@ -125,6 +126,7 @@ pub fn challenge_settle_detail(
                 conditions,
             };
             let result = crate::slab_loop::settle_challenge(world, player, run, end)?;
+
             Some(FinishDetail::ChannelerSlabLoopDungeonResultInfo(result))
         }
         _ => None,
@@ -148,6 +150,7 @@ pub fn dungeon_settle_detail(
                 conditions,
             };
             let result = crate::effigy::settle_dungeon(world, player, run, end)?;
+
             Some(SettleDetail::EffigyChallengeDungeonResultInfo(result))
         }
         ActivityDungeon::SlabLoop { dungeon_index, difficulty, conditions } => {
@@ -157,6 +160,7 @@ pub fn dungeon_settle_detail(
                 conditions,
             };
             let result = crate::slab_loop::settle_dungeon(world, player, run, end)?;
+
             Some(SettleDetail::ChannelerSlabLoopDungeonResultInfo(result))
         }
         _ => None,
@@ -210,6 +214,7 @@ pub(crate) fn openings_of_type(
                 let row = rows.get(id.0);
                 let of_type =
                     row.is_some_and(|row| row.activity_type == TypeName::Known(activity_type));
+
                 of_type && record.is_opening(now)
             });
 
@@ -234,9 +239,11 @@ pub fn check_enter_activity_dungeon(
     if activity_type == NewActivityType::Chess {
         return crate::chess::check_enter_dungeon(world, player, activity, schedule, dungeon_id);
     }
+
     if activity_type == NewActivityType::FleurFair {
         return crate::fleur_fair::check_enter_dungeon(world, player, activity, dungeon_id);
     }
+
     if activity_type != NewActivityType::EffigyChallengeV2 {
         return Ok(());
     }
@@ -285,11 +292,14 @@ pub fn start_effigy(
     if day < challenge.day_index {
         return Err(Retcode::FAIL);
     }
+
     let picks = conditions.iter().map(|id| {
         let row = effigy.conditions.get(*id);
         let offered = row.filter(|_| challenge.conditions.contains(id));
+
         (*id, offered.map(|row| row.exclusive_id))
     });
+
     check_conditions(picks)?;
     let row = effigy.difficulty(challenge_id, difficulty);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -315,6 +325,7 @@ pub fn start_effigy_v2(
     if difficulty > effigy.v2_highest_difficulty() || (difficulty == 0 && skill_no != 0) {
         return Err(Retcode::FAIL);
     }
+
     let level = effigy.v2_levels.get(level_id).ok_or(Retcode::FAIL)?;
     let skill_known = level.challenge_skill_id_list.contains(&skill_no);
     if (difficulty != 0 && !skill_known) || day < level.day_index {
@@ -325,11 +336,13 @@ pub fn start_effigy_v2(
         0 => level.normal_dungeon_id,
         _ => level.challenge_dungeon_id,
     };
+
     // 0 (no row) leaves the dungeon's own.
     let revise_level = effigy.v2_difficulties.get(difficulty);
     let revise_level = revise_level
         .map(|row| row.revise_level)
         .filter(|&level| level != 0);
+
     Ok(DungeonStart {
         dungeon_id,
         context: ActivityDungeon::EffigyV2 { level_id, difficulty, skill_no },
@@ -354,12 +367,15 @@ pub fn start_slab_loop(
     let picks = conditions.iter().map(|id| {
         let row = slab.loop_conditions.get(*id);
         let offered = row.filter(|_| dungeon.conditions.contains(id));
+
         (*id, offered.map(|row| row.exclusive_id))
     });
+
     check_conditions(picks)?;
     if loop_score(slab, dungeon_index, difficulty, &conditions) == 0 {
         return Err(Retcode::FAIL);
     }
+
     let row = slab.loop_difficulty(dungeon_index, difficulty);
     let row = row.ok_or(Retcode::FAIL)?;
 
@@ -382,10 +398,12 @@ pub fn start_char_amusement(
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().char_amusement;
     tables.overall.get(schedule.0).ok_or(Retcode::FAIL)?;
+
     let stage = tables.stages.get(stage_id).ok_or(Retcode::FAIL)?;
     if day < stage.day_index {
         return Err(Retcode::FAIL);
     }
+
     let first = stage
         .level_list
         .first()
@@ -393,6 +411,7 @@ pub fn start_char_amusement(
     if first.is_some_and(|level| level.trial_avatar_list.is_empty()) {
         return Err(Retcode::FAIL);
     }
+
     let gallery = first.and_then(|level| data.dungeon().galleries.get(level.gallery_id));
     let scene = gallery.ok_or(Retcode::FAIL)?.scene_id;
     // The overall row's `dungeon_id` is server-only, so the gallery's scene picks the dungeon.
@@ -433,6 +452,7 @@ fn check_conditions(picks: impl Iterator<Item = (u32, Option<u32>)>) -> Result<(
             return Err(Retcode::FAIL);
         }
     }
+
     Ok(())
 }
 
@@ -442,10 +462,12 @@ pub fn effigy_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64 {
         let Some(row) = tables.effigy.conditions.get(*id) else {
             return -1;
         };
+
         if row.condition_type == EffigyConditionType::TimeLimit {
             return row.condition_param1.into();
         }
     }
+
     0
 }
 
@@ -472,6 +494,7 @@ pub fn effigy_affixes(tables: &ActivityTables, conditions: &[u32]) -> BTreeMap<u
             affixes.entry(*pool).or_default().push(row.condition_param1);
         }
     }
+
     affixes
 }
 
@@ -494,10 +517,12 @@ pub fn slab_loop_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64 
         let Some(row) = tables.slab.loop_conditions.get(*id) else {
             return -1;
         };
+
         if row.condition_type == SlabConditionType::Limit {
             return row.condition_param1.into();
         }
     }
+
     0
 }
 
@@ -587,11 +612,13 @@ mod tests {
             difficulty: HARD,
             conditions: vec![TIME_300, MONSTER_A],
         };
+
         let expected = DungeonStart {
             dungeon_id: EFFIGY_DUNGEON,
             context,
             revise_level: Some(69),
         };
+
         assert_eq!(start, expected);
     }
 
@@ -607,6 +634,7 @@ mod tests {
         let refused = |challenge, difficulty, conditions: &[u32]| {
             effigy_start(&harness, challenge, difficulty, conditions) == Err(Retcode::FAIL)
         };
+
         assert!(refused(99, HARD, &[]));
         assert!(refused(LATE_CHALLENGE, HARD, &[]));
         assert!(refused(CHALLENGE, 4, &[]));
@@ -633,6 +661,7 @@ mod tests {
             difficulty: 3,
             skill_no: V2_SKILL,
         };
+
         assert_eq!(challenge.context, context);
         assert_eq!(challenge.revise_level, Some(V2_REVISE_LEVEL + 3));
         assert_eq!(normal.revise_level, None);
@@ -648,6 +677,7 @@ mod tests {
         let check = |harness: &Harness, dungeon| {
             check_enter_activity_dungeon(&harness.world, harness.player, dungeon)
         };
+
         let closed = Harness::new();
         let open = Harness::open(SLAB);
 
@@ -671,7 +701,6 @@ mod tests {
     fn a_dungeon_of_no_candidate_activity_kind_is_refused() {
         let harness = Harness::open(AMUSEMENT);
         let check = |dungeon| check_enter_activity_dungeon(&harness.world, harness.player, dungeon);
-
         assert_eq!(check(AMUSEMENT_DUNGEON), Err(Retcode::FAIL));
         assert_eq!(check(DungeonId(1)), Err(Retcode::FAIL));
     }
@@ -688,6 +717,7 @@ mod tests {
             context: ActivityDungeon::CharAmusement { stage_id: AMUSEMENT_STAGE },
             revise_level: None,
         };
+
         assert_eq!(started, expected);
         assert_eq!(start(LATE_AMUSEMENT_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(RANDOM_AMUSEMENT_STAGE), Err(Retcode::FAIL));
@@ -702,6 +732,7 @@ mod tests {
         let start = |harness: &Harness| {
             start_char_amusement(&harness.world, harness.player, AMUSEMENT_STAGE)
         };
+
         assert_eq!(start(&harness), Err(Retcode::ACTIVITY_CLOSE));
 
         harness.apply_next(vec![month(2, AMUSEMENT)]);
@@ -730,6 +761,7 @@ mod tests {
             difficulty: PRIMER,
             conditions: vec![SLAB_LIMIT, SLAB_CONFIG_A],
         };
+
         assert_eq!(started.dungeon_id, LOOP_DUNGEON);
         assert_eq!(started.context, context);
         assert_eq!(start(LOOP_INDEX, HARD, &[]), Err(Retcode::FAIL));
@@ -737,8 +769,10 @@ mod tests {
             start(LATE_LOOP_INDEX, PRIMER, &[]).is_ok(),
             "official never reads openDay"
         );
+
         let exclusive = [SLAB_CONFIG_A, SLAB_CONFIG_B];
         assert_eq!(start(LOOP_INDEX, PRIMER, &exclusive), Err(Retcode::FAIL));
+
         let repeated = [SLAB_LIMIT, SLAB_LIMIT];
         assert_eq!(start(LOOP_INDEX, PRIMER, &repeated), Err(Retcode::FAIL));
         assert_eq!(start(LOOP_INDEX, PRIMER, &[404]), Err(Retcode::FAIL));
@@ -780,6 +814,7 @@ mod tests {
             difficulty: PRIMER,
             conditions: vec![TIME_300, LEVEL_EASED, 404],
         };
+
         let slab = ActivityDungeon::SlabLoop {
             dungeon_index: 1,
             difficulty: 1,

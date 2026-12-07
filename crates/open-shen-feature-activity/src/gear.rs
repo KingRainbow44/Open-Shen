@@ -52,10 +52,12 @@ pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityI
     let Some(mut detail) = read_detail::<GearDetailBin>(world, player, activity) else {
         return;
     };
+
     for &level_id in levels {
         if !try_open_level(world, player, activity, &mut detail, level_id) {
             debug!("gear {activity:?}: no level {level_id}, the open exec stops");
             write_detail(world, player, activity, &detail);
+
             return;
         }
     }
@@ -73,6 +75,7 @@ pub fn start_play_gear(world: &mut World, player: Entity, level_id: u32) -> Resu
     let now = now_secs(world);
     start_play(world, player, now);
     debug!("gear {activity:?}: level {level_id} play started");
+
     Ok(())
 }
 
@@ -86,13 +89,16 @@ pub fn finish_play_gear(
     if !rows(world).levels.contains(level_id) || !level(&detail, level_id).is_open {
         return Err(Retcode::FAIL);
     }
+
     let started = play(world, player).start_secs;
     if started == 0 || finish.columns.len() > MAX_GEAR_COLUMNS {
         return Err(Retcode::FAIL);
     }
+
     if !gears_fit(rows(world), level_id, &finish.columns) {
         return Err(Retcode::FAIL);
     }
+
     let now = now_secs(world);
     let last_finish = play(world, player).last_finish_secs;
     if started > now || last_finish >= now {
@@ -109,13 +115,16 @@ pub fn finish_play_gear(
         level.is_finished = true;
         finish_level(world, player, activity, &mut detail, level_id);
     }
+
     write_detail(world, player, activity, &detail);
 
     if finish.is_success {
         send_info(world, player, activity);
     }
+
     let ended = GearPlay { start_secs: 0, last_finish_secs: now };
     world.entity_mut(player).insert(ended);
+
     Ok(())
 }
 
@@ -147,6 +156,7 @@ pub fn start_play_picture(world: &mut World, player: Entity) -> Result<(), Retco
 
     let now = now_secs(world);
     start_play(world, player, now);
+
     Ok(())
 }
 
@@ -167,13 +177,16 @@ pub fn finish_play_picture(
     let trigger = rows(world).quest_state_trigger_id();
     let first = !picture.is_finished;
     let counted = is_success && trigger != 0;
+
     picture.last_duration = duration;
+
     if counted {
         if first || duration < picture.shortest_time {
             picture.shortest_time = duration;
         }
         picture.is_finished = true;
     }
+
     detail.picture = Some(picture);
     write_detail(world, player, activity, &detail);
 
@@ -187,11 +200,14 @@ pub fn finish_play_picture(
         if first {
             update_quest_content(world, player, activity, trigger);
         }
+
         let kind = WatcherTriggerType::GearFinishJigsawPicture;
         watcher::report_with(world, player, kind, &(), |_, _| Some(Step::Add(1)));
         send_info(world, player, activity);
     }
+
     start_play(world, player, 0);
+
     Ok(())
 }
 
@@ -232,6 +248,7 @@ fn finish_level(
     if !picture.is_open && all_finished {
         picture.is_open = true;
     }
+
     detail.finished_level = detail.finished_level.max(level_id);
     if (level_id as usize) < level_count {
         try_open_level(world, player, activity, detail, level_id + 1);
@@ -254,6 +271,7 @@ fn try_open_level(
     let Some(row) = rows(world).levels.get(level_id) else {
         return false;
     };
+
     if level(detail, level_id).is_open {
         return true;
     }
@@ -267,6 +285,7 @@ fn try_open_level(
     if reached && detail.finished_level + 1 == level_id {
         level_mut(detail, level_id).is_open = true;
     }
+
     true
 }
 
@@ -302,6 +321,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             ..GearLevelData::default()
         }
     });
+
     let picture = saved.picture.clone().unwrap_or_default();
 
     Some(Detail::GearInfo(GearActivityDetailInfo {
@@ -322,6 +342,7 @@ fn opening(world: &World, player: Entity) -> Result<(ActivityId, GearDetailBin),
     let opening = opening_of_type(world, player, NewActivityType::Gear);
     let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let detail = read_detail::<GearDetailBin>(world, player, activity).unwrap_or_default();
+
     Ok((activity, detail))
 }
 
@@ -363,9 +384,11 @@ fn level_mut(detail: &mut GearDetailBin, level_id: u32) -> &mut GearLevelBin {
         Err(at) => {
             let fresh = GearLevelBin { level_id, ..GearLevelBin::default() };
             levels.insert(at, fresh);
+
             at
         }
     };
+
     &mut levels[at]
 }
 
@@ -384,6 +407,7 @@ mod tests {
         let mut harness = Harness::open(GEAR);
         harness.advance_to(UnixMillis(BEGIN.0 + (day - 1) * DAY_MS + 3_600_000));
         harness.sent();
+
         harness
     }
 
@@ -422,6 +446,7 @@ mod tests {
             &finish(level_id, is_success, &[1, 2]),
         );
         harness.settle();
+
         finished
     }
 
@@ -431,6 +456,7 @@ mod tests {
         wait(harness, secs);
         let finished = finish_play_picture(&mut harness.world, player, is_success);
         harness.settle();
+
         finished
     }
 
@@ -508,6 +534,7 @@ mod tests {
         let finish_with = |harness: &mut Harness, gears: &[u32]| {
             finish_play_gear(&mut harness.world, player, &finish(1, true, gears))
         };
+
         assert_eq!(
             finish_with(&mut harness, &[1]),
             Err(Retcode::FAIL),
@@ -553,6 +580,7 @@ mod tests {
             picture.last_duration,
         );
         assert_eq!(state, (true, 20, 25));
+
         let counts = harness.record(GEAR).quest_contents;
         assert_eq!(counts, BTreeMap::from([(GEAR_PICTURE_TRIGGER, 1)]));
         assert_eq!(harness.caught().trigger_updates.len(), 1);
@@ -571,6 +599,7 @@ mod tests {
             start_play_picture(&mut harness.world, player),
             Err(Retcode::FAIL)
         );
+
         let early = finish_play_picture(&mut harness.world, player, true);
         assert_eq!(early, Err(Retcode::FAIL));
         open_levels(&mut harness, &[1]);
@@ -593,6 +622,7 @@ mod tests {
         let Some(Detail::GearInfo(info)) = detail else {
             panic!("no gear detail: {detail:?}");
         };
+
         let levels: Vec<_> = info
             .gear_level_data_list
             .iter()
@@ -628,12 +658,15 @@ mod tests {
 
         let closed: GearActivityFinishPlayPictureRsp = Harness::new().request(req(true).into());
         let refused: GearActivityFinishPlayPictureRsp = harness.request(req(true).into());
+
         open_levels(&mut harness, &[1]);
         play_level(&mut harness, 1, 30, true).unwrap();
         play_level(&mut harness, 2, 30, true).unwrap();
+
         let player = harness.player;
         start_play_picture(&mut harness.world, player).unwrap();
         wait(&mut harness, 3);
+
         let failed: GearActivityFinishPlayPictureRsp = harness.request(req(false).into());
 
         let answers = [closed, refused, failed].map(|rsp| (rsp.is_success, rsp.retcode));
@@ -649,9 +682,12 @@ mod tests {
             main_quest_id: 70_515,
             quest_state_trigger_id: 0,
         };
+
         activity.gear.jigsaws = Table::from_rows("gear jigsaws", vec![jigsaw]).unwrap();
+
         let mut pack = test_pack();
         pack.set_activity(activity);
+
         let mut harness = Harness::open_in(GEAR, pack);
         harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS + 3_600_000));
         open_levels(&mut harness, &[1]);
@@ -669,9 +705,11 @@ mod tests {
     fn the_level_finish_request_finishes_the_started_level() {
         let mut harness = at_day(1);
         open_levels(&mut harness, &[1]);
+
         let player = harness.player;
         start_play_gear(&mut harness.world, player, 1).unwrap();
         wait(&mut harness, 30);
+
         let column =
             |gear_id, has_gear| GearColumnInfo { gear_id, has_gear, ..GearColumnInfo::default() };
         let req = GearActivityFinishPlayGearReq {

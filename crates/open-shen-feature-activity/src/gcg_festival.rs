@@ -101,6 +101,7 @@ mod tests {
             open_day,
             close_day: 10,
         };
+
         pack.set_gcg(GcgTables {
             festivals: Table::from_rows("festivals", vec![row]).unwrap(),
             matches: Table::from_rows("matches", matches).unwrap(),
@@ -121,6 +122,7 @@ mod tests {
     fn artistry_open(harness: &Harness) -> Option<bool> {
         let activity = ActivityId(GCG_AUTO_BATTLE_CARD);
         let info = activity_info(&harness.world, harness.player, activity)?;
+
         match info.detail? {
             Detail::GcgAutoBattleCardDetailInfo(artistry) => Some(artistry.is_mode_open),
             _ => None,
@@ -130,9 +132,7 @@ mod tests {
     #[test]
     fn a_schedule_naming_a_festival_row_opens_its_mode_from_the_first_day() {
         let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, GcgFestivalMode::Paimon));
-
         let schedule = open_mode_schedules(&harness.world, harness.player);
-
         assert_eq!(schedule, vec![ActivityScheduleId(1)]);
         assert_eq!(mode_open(&harness), Some(true));
     }
@@ -152,7 +152,6 @@ mod tests {
     fn practice_and_reinforcements_schedules_open_their_modes() {
         for mode_type in [GcgFestivalMode::CostReduction, GcgFestivalMode::Fast] {
             let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, mode_type));
-
             assert_eq!(mode_open(&harness), Some(true), "{mode_type:?}");
         }
     }
@@ -161,7 +160,6 @@ mod tests {
     fn the_pick_schedules_open_their_modes() {
         for mode_type in [GcgFestivalMode::Pick, GcgFestivalMode::RushPick] {
             let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, mode_type));
-
             assert_eq!(mode_open(&harness), Some(true), "{mode_type:?}");
         }
     }
@@ -198,6 +196,7 @@ mod tests {
             open_day: 1,
             close_day: 10,
         };
+
         let festivals = vec![
             row(1, GcgFestivalMode::Paimon),
             row(2, GcgFestivalMode::Abc),
@@ -208,6 +207,7 @@ mod tests {
             matches: Table::from_rows("matches", vec![festival_match()]).unwrap(),
             ..GcgTables::default()
         });
+
         let mut harness = Harness::open_in(GCG_FESTIVAL, pack);
         harness.apply_next(vec![month(1, GCG_FESTIVAL), month(2, GCG_AUTO_BATTLE_CARD)]);
 

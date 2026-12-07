@@ -76,12 +76,14 @@ pub(crate) fn settle_challenge(
         is_success: end.success,
         ..ChannelerSlabLoopDungeonResultInfo::default()
     };
+
     if end.success {
         let won = settle_win(world, player, (activity, schedule), run, end);
         result.challenge_score = won.score;
         result.challenge_max_score = won.best;
         result.is_in_time_limit = won.in_time;
     }
+
     send_info(world, player, activity);
 
     Some(result)
@@ -107,6 +109,7 @@ fn settle_win(
         let row = slab.loop_conditions.get(*id);
         row.is_some_and(|row| row.condition_type == SlabConditionType::Limit)
     };
+
     let in_time = !run.conditions.iter().any(is_limit) || end.in_limit_time > 0;
     let mut kept = run.conditions.to_vec();
     if !in_time {
@@ -121,6 +124,7 @@ fn settle_win(
     if raised {
         *best = score;
     }
+
     let won = LoopWin { score, best: *best, in_time };
     write_detail(world, player, activity, &saved);
 
@@ -142,6 +146,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun) {
     let Some((activity, _)) = opening_of_type(world, player, NewActivityType::ChannelerSlab) else {
         return;
     };
+
     let mut saved =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     saved.last_difficulty = run.difficulty;
@@ -155,6 +160,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: LoopRun) {
             ..SlabLoopPicksBin::default()
         }),
     }
+
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
@@ -191,6 +197,7 @@ fn select_condition(
     if owner.uid != ctx.uid || owner.kind == WorldKind::Home {
         return Err(Retcode::FAIL);
     }
+
     let (index, difficulty) = (req.dungeon_index, req.difficulty_id);
     let conditions = req.condition_id_list.clone();
     start_slab_loop(world, ctx.player, index, difficulty, conditions)?;
@@ -211,6 +218,7 @@ fn select_condition(
         difficulty_id: difficulty,
         ..ChannellerSlabLoopDungeonChallengeInfoNotify::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
 
     Ok(())
@@ -252,6 +260,7 @@ fn take_first_pass_reward(
     if saved.first_pass_taken.contains(&dungeon_index) {
         return Err(Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD_HAS_TAKEN);
     }
+
     if saved
         .loop_scores
         .get(&dungeon_index)
@@ -264,6 +273,7 @@ fn take_first_pass_reward(
         warn!("slab loop dungeon {dungeon_index} has no first pass reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD,
         ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
@@ -273,11 +283,13 @@ fn take_first_pass_reward(
     if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     saved.first_pass_taken.push(dungeon_index);
     saved.first_pass_taken.sort_unstable();
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -308,6 +320,7 @@ fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Re
     let Err(at) = saved.taken_score_rewards.binary_search(&reward_index) else {
         return Err(Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD_HAS_TAKEN);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().slab.loop_rewards.get(reward_index);
     let row = row.ok_or(Retcode::FAIL)?;
@@ -323,6 +336,7 @@ fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Re
         warn!("slab score reward {reward_index} has no reward: {error}");
         Retcode::FAIL
     })?;
+
     let reason = ActionReason::limited(
         ActionReasonType::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD,
         ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
@@ -331,10 +345,12 @@ fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Re
     if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
         item::grant(world, player, &items, reason);
     }
+
     saved.taken_score_rewards.insert(at, reward_index);
     write_detail(world, player, activity, &saved);
 
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -363,6 +379,7 @@ fn add_material_buffs(world: &mut World, player: Entity, item: ItemId) {
     let Some(row) = data.item().materials.get(item) else {
         return;
     };
+
     let uses = row.item_use.iter();
     for item_use in uses.filter(|item_use| item_use.use_op == ItemUseOp::AddChannellerSlabBuff) {
         let param = item_use.use_param.first();
@@ -370,6 +387,7 @@ fn add_material_buffs(world: &mut World, player: Entity, item: ItemId) {
             warn!("item {item} names no slab buff: {param:?}");
             continue;
         };
+
         add_buff(world, player, buff_id);
     }
 }
@@ -379,12 +397,14 @@ fn add_buff(world: &mut World, player: Entity, buff_id: u32) {
         debug!("slab buff {buff_id} lost: no channeller slab is open");
         return;
     };
+
     let mut saved =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     let Err(at) = saved.buff_ids.binary_search(&buff_id) else {
         debug!("slab buff {buff_id} is already held");
         return;
     };
+
     saved.buff_ids.insert(at, buff_id);
     write_detail(world, player, activity, &saved);
 
@@ -410,12 +430,14 @@ fn add_tokens(world: &mut World, player: Entity, count: u32) {
         debug!("{count} slab tokens lost: no channeller slab is open");
         return;
     };
+
     let mut saved =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     let Some(tokens) = saved.tokens.checked_add(count) else {
         warn!("{count} slab tokens refused: {} held", saved.tokens);
         return;
     };
+
     saved.tokens = tokens;
     write_detail(world, player, activity, &saved);
 
@@ -440,6 +462,7 @@ pub(crate) fn spend_tokens(world: &mut World, player: Entity, count: u32) {
         warn!("{count} slab tokens paid with no channeller slab open");
         return;
     };
+
     let mut saved =
         read_detail::<ChannellerSlabDetailBin>(world, player, activity).unwrap_or_default();
     saved.tokens = saved.tokens.saturating_sub(count);
@@ -466,6 +489,7 @@ struct LoopTotal {
 fn loop_total_step(config: &WatcherConfig, done: &LoopTotal) -> Option<Step> {
     let params = [config.param(0), config.param(1)];
     let wanted = [Some(done.activity), Some(done.schedule)];
+
     (params == wanted).then_some(Step::Set(done.total))
 }
 
@@ -481,6 +505,7 @@ pub(crate) fn settle_dungeon(
     if end == DungeonEnd::Cancelled {
         result.dungeon_index = run.dungeon_index;
     }
+
     Some(result)
 }
 
@@ -516,6 +541,7 @@ mod tests {
         let player = harness.player;
         let result = settle_challenge(&mut harness.world, player, run(difficulty), end);
         harness.settle();
+
         result
     }
 
@@ -537,12 +563,14 @@ mod tests {
                 Detail::ChannelerSlabInfo(detail) => detail.loop_dungeon_stage_info,
                 _ => None,
             });
+
         let best = |stage: ChannelerSlabLoopDungeonStageInfo| {
             let dungeons = stage.dungeon_info_list.iter();
             dungeons
                 .map(|dungeon| (dungeon.dungeon_index, dungeon.score))
                 .collect()
         };
+
         details.map(best).collect()
     }
 
@@ -576,9 +604,7 @@ mod tests {
     #[test]
     fn a_win_out_of_time_drops_the_limit_picks() {
         let mut harness = Harness::open(SLAB);
-
         let won = settle(&mut harness, NORMAL, end(FINISH_INDEX, true, 0)).unwrap();
-
         assert_eq!(scores(&won), (LOOP_INDEX, true, 863, 863, false));
         assert_eq!(harness.watcher_cur(SLAB_LOOP_SCORE_WATCHER), 863);
     }
@@ -594,6 +620,7 @@ mod tests {
         assert_eq!(child, ChannelerSlabLoopDungeonResultInfo::default());
         assert_eq!(loop_bests(&mut harness).len(), 1);
         assert_eq!(harness.watcher_cur(SLAB_LOOP_SCORE_WATCHER), 0);
+
         let mut closed = Harness::open(BANNER);
         assert_eq!(
             settle(&mut closed, NORMAL, end(FINISH_INDEX, true, 1)),
@@ -604,9 +631,7 @@ mod tests {
     #[test]
     fn the_detail_shows_each_loop_dungeons_best() {
         let mut harness = Harness::open(SLAB);
-
         settle(&mut harness, PRIMER, end(FINISH_INDEX, true, 1));
-
         let bests = loop_bests(&mut harness);
         assert_eq!(
             bests.last().unwrap(),
@@ -655,6 +680,7 @@ mod tests {
         };
         let rsp: ChannellerSlabLoopDungeonTakeFirstPassRewardRsp = harness.request(req.into());
         assert_eq!(rsp.dungeon_index, dungeon_index);
+
         rsp.retcode
     }
 
@@ -665,6 +691,7 @@ mod tests {
         };
         let rsp: ChannellerSlabLoopDungeonTakeScoreRewardRsp = harness.request(req.into());
         assert_eq!(rsp.reward_index, reward_index);
+
         rsp.retcode
     }
 
@@ -688,6 +715,7 @@ mod tests {
             difficulty: PRIMER,
             conditions: &[SLAB_CONFIG_B],
         };
+
         remember_entry(&mut harness.world, player, late);
         harness.settle();
 
@@ -696,6 +724,7 @@ mod tests {
             condition_ids: condition_ids.to_vec(),
             ..SlabLoopPicksBin::default()
         };
+
         let detail = saved(&harness);
         assert_eq!(detail.last_difficulty, PRIMER);
         let expected = [
@@ -723,6 +752,7 @@ mod tests {
             challenge_score: 1238,
             ..ChannellerSlabLoopDungeonChallengeInfoNotify::default()
         };
+
         assert_eq!(told, [expected]);
         assert_eq!(saved(&harness), ChannellerSlabDetailBin::default());
     }
@@ -757,6 +787,7 @@ mod tests {
         let again = take_first_pass(&mut harness, LOOP_INDEX);
 
         assert_eq!(taken, 0);
+
         let has_taken = Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_FIRST_PASS_REWARD_HAS_TAKEN.0;
         assert_eq!(again, has_taken);
         assert_eq!(harness.count(GEM), 10);
@@ -771,6 +802,7 @@ mod tests {
 
         assert_eq!(take_first_pass(&mut harness, LOOP_INDEX), fail);
         assert_eq!(take_first_pass(&mut harness, 404), fail);
+
         let mut closed = Harness::new();
         let close = Retcode::ACTIVITY_CLOSE.0;
         assert_eq!(take_first_pass(&mut closed, LOOP_INDEX), close);
@@ -813,8 +845,10 @@ mod tests {
             let reason = ActionReason::new(ActionReasonType::GM);
             let player = harness.player;
             let checked = item::check_grant(&mut harness.world, player, &items, reason);
+
             checked.map_err(|code| code.0)
         };
+
         let mut closed = Harness::new();
         let mut harness = Harness::open(SLAB);
         gain(&mut harness, token, u32::MAX - 1);
@@ -835,8 +869,10 @@ mod tests {
             let checked = item::check_cost(&harness.world, player, &cost, ActionReasonType::GM);
             let paid = checked.map(|paid| item::pay(&mut harness.world, paid));
             harness.settle();
+
             paid.map_err(|code| code.0)
         };
+
         let mut closed = Harness::new();
         let mut harness = Harness::open(SLAB);
         gain(&mut harness, token, 5);
@@ -864,6 +900,7 @@ mod tests {
         let no_slab = take_score(&mut closed, SLAB_SCORE_REWARD);
 
         assert_eq!(taken, 0);
+
         let has_taken = Retcode::CHANNELLER_SLAB_LOOP_DUNGEON_SCORE_REWARD_HAS_TAKEN.0;
         assert_eq!(
             [again, short, no_row],
@@ -882,6 +919,7 @@ mod tests {
             mp_slots: BTreeMap::from([(1, SLAB_BUFF)]),
             ..ChannellerSlabDetailBin::default()
         };
+
         let player = harness.player;
         write_detail(&mut harness.world, player, ActivityId(SLAB), &detail);
 
@@ -894,9 +932,7 @@ mod tests {
     #[test]
     fn a_buff_material_without_a_slab_is_used_up_for_nothing() {
         let mut closed = Harness::new();
-
         gain(&mut closed, SLAB_BUFF_MATERIAL, 1);
-
         assert_eq!(closed.count(SLAB_BUFF_MATERIAL), 0);
         assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
     }
@@ -904,9 +940,7 @@ mod tests {
     #[test]
     fn a_buff_material_without_its_buff_row_stays_in_the_bag() {
         let mut harness = Harness::open(SLAB);
-
         gain(&mut harness, ROWLESS_BUFF_MATERIAL, 1);
-
         assert_eq!(harness.count(ROWLESS_BUFF_MATERIAL), 1);
         assert!(saved(&harness).buff_ids.is_empty());
     }
@@ -942,8 +976,10 @@ mod tests {
             .iter()
             .map(|row| SlabLoopDifficultyRow { base_score: 0, ..row.clone() });
         tables.slab.loop_difficulties = Table::from_rows("difficulties", rows.collect()).unwrap();
+
         let mut pack = test_pack();
         pack.set_activity(tables);
+
         let mut harness = Harness::open_in(SLAB, pack);
 
         let nothing = select(&mut harness, PRIMER, &[]);

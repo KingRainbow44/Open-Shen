@@ -48,12 +48,14 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<IrodoriDetailBin>(world, player, activity) else {
         return;
     };
+
     let Some(record) = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity))
     else {
         return;
     };
+
     let met = record.conds_in(CondState::Met);
     let data = world.resource::<GameData>().0.clone();
     let conds = &data.activity().conds;
@@ -99,9 +101,11 @@ fn on_exec(
         debug!("Irodori {}: the chess is already open", activity.0);
         return true;
     }
+
     detail.chess_open = true;
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     true
 }
 
@@ -128,10 +132,12 @@ pub(crate) fn open_master_levels(
             debug!("Irodori master level {level_id} is already open");
             continue;
         }
+
         if master_levels.get(level_id).is_none() {
             warn!("Irodori master level {level_id} has no row to open");
             continue;
         }
+
         for difficulty in MASTER_DIFFICULTIES {
             detail.master_details.push(IrodoriMasterDetailBin {
                 level_id,
@@ -164,13 +170,16 @@ pub fn equip_card(
     let map = map.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     check_level_map_open(world, player, activity, &detail, level, is_hard_map)?;
+
     if !map.card_pool.contains(&card_id) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let held = map_bin(&mut detail, level_id, is_hard_map);
     if held.equipped_cards.contains(&card_id) {
         return Err(Retcode::IRODORI_CHESS_MAP_CARD_ALREADY_EQUIPED);
     }
+
     let equipped = valid_cards(tables, level_id, is_hard_map, &held.equipped_cards);
     let points = card_points(tables, &equipped).saturating_add(card.cost_points);
     if points > map.total_card_points {
@@ -184,6 +193,7 @@ pub fn equip_card(
     held.equipped_cards.insert(at, card_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -202,11 +212,14 @@ pub fn unequip_card(
         .levels
         .get(level_id)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+
     tables
         .map_of_level(level_id, is_hard_map)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     check_level_map_open(world, player, activity, &detail, level, is_hard_map)?;
+
     let held = map_bin(&mut detail, level_id, is_hard_map);
     if card_id == 0 {
         if held.equipped_cards.is_empty() {
@@ -222,6 +235,7 @@ pub fn unequip_card(
 
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -245,6 +259,7 @@ pub fn enter_irodori_chess(
     let map = map.ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     check_level_map_open(world, player, activity, &detail, level, is_hard_map)?;
+
     let held = detail
         .chess_maps
         .iter()
@@ -274,11 +289,13 @@ fn check_level_map_open(
     if !detail.chess_open {
         return Err(Retcode::IRODORI_CHESS_NOT_OPEN);
     }
+
     if world.resource::<WallClock>().now().as_secs()
         < u64::from(level_open_time(world, player, activity, level))
     {
         return Err(Retcode::IRODORI_CHESS_LEVEL_NOT_OPEN);
     }
+
     if !is_hard_map {
         return Ok(());
     }
@@ -286,6 +303,7 @@ fn check_level_map_open(
     if level.unlock_hard_score > best_score(detail, level.level_id, false) {
         return Err(Retcode::IRODORI_CHESS_MAP_NOT_OPEN);
     }
+
     Ok(())
 }
 
@@ -294,6 +312,7 @@ fn best_score(detail: &IrodoriDetailBin, level_id: u32, is_hard_map: bool) -> u3
     let Some(level) = detail.chess_levels.get(&level_id) else {
         return 0;
     };
+
     if is_hard_map {
         level.hard_best_score
     } else {
@@ -337,6 +356,7 @@ fn chess_open_day(world: &World, activity: ActivityId) -> u32 {
         {
             continue;
         }
+
         let day = cond.items.iter().find(|item| item.cond_type == days);
         if let Some(day) = day.and_then(|item| item.param(0)).filter(|day| *day > 0) {
             return u32::try_from(day).unwrap_or(0);
@@ -364,6 +384,7 @@ fn map_bin(
         });
         maps.len() - 1
     });
+
     &mut maps[at]
 }
 
@@ -379,6 +400,7 @@ fn valid_cards(
     };
     let valid =
         |card_id: &&u32| tables.cards.get(**card_id).is_some() && map.card_pool.contains(card_id);
+
     card_ids.iter().filter(valid).copied().collect()
 }
 
@@ -422,6 +444,7 @@ pub fn edit_flower_combination(
     if day_index(world, player, activity) < theme.unlock_day {
         return Err(Retcode::FAIL);
     }
+
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     check_used_count(world, player, &detail, gadget_id, arrangement)?;
 
@@ -434,8 +457,10 @@ pub fn edit_flower_combination(
         let Some(group) = groups.get(theme.group_id()) else {
             warn!("Irodori flower theme {} has no group row", theme.theme_id);
             write_detail(world, player, activity, &detail);
+
             return Err(Retcode::FAIL);
         };
+
         if is_satisfied(&group.flower_list, &arrangement.slots) {
             satisfy_theme(world, player, &mut detail, theme.theme_id);
             edit.is_can_take_reward = true;
@@ -444,6 +469,7 @@ pub fn edit_flower_combination(
 
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(edit)
 }
 
@@ -472,10 +498,12 @@ fn check_used_count(
             return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
         }
     }
+
     let owned = |item: &u32| item::count(world, player, ItemId(*item)) > 0;
     if !arrangement.pass.keys().all(owned) {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
+
     Ok(())
 }
 
@@ -503,7 +531,9 @@ fn is_satisfied(answer: &[IrodoriFlowerSlot], slots: &[(String, u32)]) -> bool {
     if answer.is_empty() || answer.len() != slots.len() {
         return false;
     }
+
     let mut seen = BTreeSet::new();
+
     slots.iter().all(|(slot, config_id)| {
         let wanted = answer.iter().find(|row| row.slot_identifier == *slot);
         wanted.is_some_and(|row| row.config_id == *config_id) && seen.insert(slot.as_str())
@@ -515,6 +545,7 @@ fn satisfy_theme(world: &mut World, player: Entity, detail: &mut IrodoriDetailBi
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriFlowerThemeFinished { uid, theme_id });
     }
+
     let kind = WatcherTriggerType::IrodoriFinishFlowerTheme;
     watcher::report_with(world, player, kind, &theme_id, theme_step);
     detail.satisfied_themes.push(theme_id);
@@ -546,6 +577,7 @@ pub fn start_irodori_chess(
     } else {
         level.normal_map_id
     };
+
     let map = tables.maps.get(map_id).ok_or(Retcode::FAIL)?;
 
     Ok(DungeonStart {
@@ -571,16 +603,20 @@ pub fn chess_dungeon_settled(
     } else {
         &mut level.normal_best_score
     };
+
     if settle_score <= *best {
         return Some(false);
     }
 
     *best = settle_score;
+
     write_detail(world, player, activity, &detail);
+
     let kind = WatcherTriggerType::IrodoriChessStageReachScore;
     let record = (level_id, is_hard_map, settle_score);
     watcher::report_with(world, player, kind, &record, chess_score_step);
     send_info(world, player, activity);
+
     Some(true)
 }
 
@@ -630,6 +666,7 @@ pub fn finish_flower_theme_by_gm(
     {
         return Err(Retcode::FAIL);
     }
+
     let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap_or_default();
     if detail.satisfied_themes.contains(&theme_id) {
         return Ok(());
@@ -666,11 +703,13 @@ pub fn scan_entity(
     if day_index(world, player, activity) < row.unlock_day {
         return Err(Retcode::FAIL);
     }
+
     let (min, limit) = row.inspiration();
     let theme = theme_bin(&mut detail, theme_id);
     if progress(theme) >= limit {
         return Err(Retcode::IRODORI_POETRY_INSPIRATION_REACH_LIMIE);
     }
+
     let index_id = index_of(row, entity).ok_or(Retcode::FAIL)?;
     let Err(at) = theme.scanned_indexes.binary_search(&index_id) else {
         return Err(Retcode::IRODORI_POETRY_ENTITY_ALREADY_SCANNED);
@@ -683,6 +722,7 @@ pub fn scan_entity(
     if reached && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriPoetryMinReached { uid, theme_id });
     }
+
     send_info(world, player, activity);
 
     Ok(theme_data)
@@ -703,19 +743,23 @@ pub fn fill_poetry(
     if theme_id != current_theme(&detail, poetry) {
         return Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID);
     }
+
     let row = poetry.themes.get(theme_id);
     let row = row.ok_or(Retcode::IRODORI_POETRY_INVALID_THEME_ID)?;
     if day_index(world, player, activity) < row.unlock_day {
         return Err(Retcode::FAIL);
     }
+
     let (min, _) = row.inspiration();
     let theme = theme_bin(&mut detail, theme_id);
     if progress(theme) < min {
         return Err(Retcode::IRODORI_POETRY_NOT_GET_ALL_INSPIRATION);
     }
+
     if !available_lines(row, theme).contains(&line_id) {
         return Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID);
     }
+
     let line = poetry.lines.get(line_id);
     let line = line.ok_or(Retcode::IRODORI_POETRY_INVALID_LINE_ID)?;
     let write = VarWrite { index: 1, value: line.var, op: VarOp::Set };
@@ -727,6 +771,7 @@ pub fn fill_poetry(
     if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
         emit(world, IrodoriPoetryFilled { uid, theme_id });
     }
+
     let kind = WatcherTriggerType::IrodoriFinishPoetryTheme;
     watcher::report_with(world, player, kind, &theme_id, theme_step);
     send_info(world, player, activity);
@@ -752,6 +797,7 @@ fn theme_bin(detail: &mut IrodoriDetailBin, theme_id: u32) -> &mut IrodoriPoetry
         themes.push(IrodoriPoetryThemeBin { theme_id, ..IrodoriPoetryThemeBin::default() });
         themes.len() - 1
     });
+
     &mut themes[at]
 }
 
@@ -775,6 +821,7 @@ fn available_lines(row: &IrodoriPoetryRow, theme: &IrodoriPoetryThemeBin) -> Vec
     let configs = row.scan_config_list.iter();
     let configs = configs.filter(|config| scanned(&config.index_id_list));
     let lines: BTreeSet<u32> = configs.map(|config| config.line_id).collect();
+
     lines.into_iter().collect()
 }
 
@@ -799,6 +846,7 @@ fn poetry_data(detail: &IrodoriDetailBin, poetry: &IrodoriPoetryTables) -> Irodo
         let mut themes = detail.poetry_themes.iter();
         themes.find(|theme| theme.theme_id == row.id)
     };
+
     let themes = poetry.themes.iter();
     let themes = themes.map(|row| theme_data(row, recorded(row).unwrap_or(&unrecorded)));
 
@@ -822,6 +870,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         used_flower_list: used_flowers(&detail),
         ..IrodoriFlowerData::default()
     };
+
     Some(Detail::IrodoriInfo(IrodoriActivityDetailInfo {
         master_level_list: master_levels(&detail),
         poetry_data: Some(poetry_data(&detail, poetry)),
@@ -842,7 +891,9 @@ fn used_flowers(detail: &IrodoriDetailBin) -> Vec<ItemParam> {
         let total = used.entry(item_id).or_default();
         *total = total.saturating_add(count);
     }
+
     let param = |(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() };
+
     used.into_iter().map(param).collect()
 }
 
@@ -861,6 +912,7 @@ fn chess_data(
             .find(|held| held.level_id == level.level_id && held.is_hard_map == is_hard_map);
         let equipped = held.map_or(&[][..], |held| &held.equipped_cards);
         let cards = valid_cards(tables, level.level_id, is_hard_map, equipped);
+
         IrodoriChessMapData {
             equipped_card_list: cards.into_iter().collect(),
             map_id: level.map_id(is_hard_map),
@@ -868,6 +920,7 @@ fn chess_data(
             ..IrodoriChessMapData::default()
         }
     };
+
     let level_data = |level: &IrodoriChessLevelRow| IrodoriChessLevelData {
         normal_map_data: Some(map_data(level, false)),
         hard_map_data: Some(map_data(level, true)),
@@ -896,11 +949,13 @@ fn master_levels(detail: &IrodoriDetailBin) -> Vec<IrodoriMasterLevelInfo> {
         };
         levels.entry(held.level_id).or_default().push(info);
     }
+
     let level = |(level_id, detail_info)| IrodoriMasterLevelInfo {
         detail_info,
         level_id,
         ..IrodoriMasterLevelInfo::default()
     };
+
     levels.into_iter().map(level).collect()
 }
 
@@ -941,6 +996,7 @@ mod tests {
             },
             revise_level: None,
         };
+
         assert_eq!(start(1, false), Ok(expected));
         let hard = start(1, true).map(|start| start.dungeon_id);
         assert_eq!(hard, Ok(IRODORI_HARD_DUNGEON));
@@ -951,18 +1007,21 @@ mod tests {
         let player = harness.player;
         let finished = finish_flower_theme_by_gm(&mut harness.world, player, theme_id);
         harness.settle();
+
         finished
     }
 
     fn satisfied(harness: &Harness) -> Vec<u32> {
         let record = harness.record(IRODORI);
         let detail = IrodoriDetailBin::decode(&record.detail[..]).unwrap();
+
         detail.satisfied_themes
     }
 
     fn theme_watcher(harness: &Harness) -> u32 {
         let id = WatcherId::new(WatcherKind::Activity, IRODORI_THEME_WATCHER);
         let progress = watcher::progress(&harness.world, harness.player, id);
+
         progress.map_or(0, |progress| progress.cur)
     }
 
@@ -971,6 +1030,7 @@ mod tests {
         let Detail::IrodoriInfo(info) = info else {
             panic!("not an Irodori detail: {info:?}");
         };
+
         info.flower_data
     }
 
@@ -981,6 +1041,7 @@ mod tests {
         let player = harness.player;
         let scanned = scan_entity(&mut harness.world, player, entity);
         harness.settle();
+
         scanned
     }
 
@@ -992,6 +1053,7 @@ mod tests {
         let player = harness.player;
         let filled = fill_poetry(&mut harness.world, player, theme_id, line_id);
         harness.settle();
+
         filled
     }
 
@@ -1008,6 +1070,7 @@ mod tests {
         let Detail::IrodoriInfo(info) = info else {
             panic!("not an Irodori detail: {info:?}");
         };
+
         info.poetry_data.unwrap()
     }
 
@@ -1029,8 +1092,10 @@ mod tests {
         assert_eq!(second.scanned_index_list, [701, 702]);
         assert_eq!((second.min_progress, second.max_progress), (2, 3));
         assert_eq!(third.line_id_list, [111, 112]);
+
         let reached = IrodoriPoetryMinReached { uid: UID, theme_id: 1 };
         assert_eq!(harness.caught().poetry_minimums, [reached]);
+
         let infos = harness.sent_of::<ActivityInfoNotify>();
         assert_eq!(infos.len(), 3, "one info per recorded scan");
     }
@@ -1045,6 +1110,7 @@ mod tests {
         for index_id in [701, 702, 703] {
             scan(&mut harness, PoetryEntity::Gadget(index_id)).unwrap();
         }
+
         let full = scan(&mut harness, PoetryEntity::Gadget(704));
         let mut closed = Harness::open(FUNGUS);
         let closed = scan(&mut closed, PoetryEntity::Gadget(701));
@@ -1052,6 +1118,7 @@ mod tests {
         for refused in [monster, unlisted, other] {
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert_eq!(full, Err(Retcode::IRODORI_POETRY_INSPIRATION_REACH_LIMIE));
         assert_eq!(closed, Err(Retcode::ACTIVITY_CLOSE));
     }
@@ -1072,11 +1139,14 @@ mod tests {
         assert_eq!(filled.selected_line_id, 112);
         assert_eq!(refilled, Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID));
         assert_eq!(monster.theme_id, 2);
+
         let var = |main| quest_var(&harness.world, harness.player, main, 1);
         assert_eq!(var(POETRY_MAIN), Some(1));
         assert_eq!(var(MainQuestId(POETRY_MAIN.0 + 1)), Some(4));
+
         let fill_of = |theme_id| IrodoriPoetryFilled { uid: UID, theme_id };
         assert_eq!(harness.caught().poetry_fills, [fill_of(1), fill_of(2)]);
+
         let current = poetry_detail(&harness).cur_theme_id;
         assert_eq!(current, 0, "past the last theme");
     }
@@ -1087,15 +1157,21 @@ mod tests {
 
         let other_theme = fill(&mut harness, 2, 211);
         let too_few = fill(&mut harness, 1, 111);
+
         scan(&mut harness, PoetryEntity::Gadget(701)).unwrap();
         scan(&mut harness, PoetryEntity::Gadget(702)).unwrap();
+
         let unscanned_line = fill(&mut harness, 1, 112);
         let no_quest = fill(&mut harness, 1, 111);
+
         hold_poetry_quests(&mut harness);
         fill(&mut harness, 1, 111).unwrap();
+
         let locked = scan(&mut harness, PoetryEntity::Monster(802));
+
         next_day(&mut harness);
         scan(&mut harness, PoetryEntity::Monster(802)).unwrap();
+
         let no_line_row = fill(&mut harness, 2, 212);
 
         assert_eq!(other_theme, Err(Retcode::IRODORI_POETRY_INVALID_THEME_ID));
@@ -1107,6 +1183,7 @@ mod tests {
         assert_eq!(no_quest, Err(Retcode::FAIL));
         assert_eq!(locked, Err(Retcode::FAIL));
         assert_eq!(no_line_row, Err(Retcode::IRODORI_POETRY_INVALID_LINE_ID));
+
         let fill_of = |theme_id| IrodoriPoetryFilled { uid: UID, theme_id };
         assert_eq!(harness.caught().poetry_fills, [fill_of(1)]);
     }
@@ -1119,11 +1196,14 @@ mod tests {
         scan(&mut harness, PoetryEntity::Gadget(703)).unwrap();
 
         assert_eq!(fresh.cur_theme_id, 1);
+
         let ids = fresh.theme_data_list.iter().map(|theme| theme.theme_id);
         assert_eq!(ids.collect::<Vec<_>>(), [1, 2]);
+
         let monsters = &fresh.theme_data_list[1];
         assert_eq!((monsters.min_progress, monsters.max_progress), (1, 2));
         assert_eq!(monsters.progress, 0);
+
         let scanned = &poetry_detail(&harness).theme_data_list[0];
         assert_eq!(scanned.scanned_index_list, [703]);
         assert_eq!(
@@ -1141,9 +1221,11 @@ mod tests {
         assert_eq!(finish(&mut harness, 3), Ok(()));
 
         assert_eq!(satisfied(&harness), [3, 1]);
+
         let published = &harness.caught().flower_themes;
         let event = |theme_id| IrodoriFlowerThemeFinished { uid: UID, theme_id };
         assert_eq!(published[..], [event(3), event(1)]);
+
         let infos = harness.sent_of::<ActivityInfoNotify>();
         assert_eq!(infos.len(), 2, "one info per newly satisfied theme");
     }
@@ -1197,6 +1279,7 @@ mod tests {
             params: [theme, "", "", "", ""].map(Box::from),
             progress: 1,
         };
+
         let theme_3 = WatcherId::new(WatcherKind::Activity, 12_012_303);
         let unnamed = WatcherId::new(WatcherKind::Activity, 12_012_399);
         let player = harness.player;
@@ -1242,6 +1325,7 @@ mod tests {
         } else {
             level.normal_map_data
         };
+
         map.unwrap().equipped_card_list
     }
 
@@ -1254,6 +1338,7 @@ mod tests {
         let player = harness.player;
         let equipped = equip_card(&mut harness.world, player, card_id, level_id, hard);
         harness.settle();
+
         equipped
     }
 
@@ -1261,6 +1346,7 @@ mod tests {
         let player = harness.player;
         let unequipped = unequip_card(&mut harness.world, player, card_id, level_id, false);
         harness.settle();
+
         unequipped
     }
 
@@ -1281,8 +1367,10 @@ mod tests {
         chess_day(&mut harness, IRODORI_CHESS_DAY);
 
         assert!(!closed.is_open);
+
         let open = chess(&harness);
         assert!(open.is_open);
+
         let rules = *harness.world.resource::<DailyRules>();
         let day_s = |day| begin_secs_by_open_day(day, BEGIN, rules);
         let open_times: Vec<u32> = open
@@ -1294,6 +1382,7 @@ mod tests {
             open_times,
             [day_s(IRODORI_CHESS_DAY), day_s(IRODORI_CHESS_DAY + 1)]
         );
+
         let level = &open.level_data_list[0];
         let map_ids =
             [&level.normal_map_data, &level.hard_map_data].map(|map| map.as_ref().unwrap().map_id);
@@ -1314,12 +1403,15 @@ mod tests {
             let refused = equip(&mut harness, card_id, level_id, false);
             assert_eq!(refused, Err(Retcode::NOT_FOUND_CONFIG), "card {card_id}");
         }
+
         assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
         assert_eq!(equip(&mut harness, 7, 1, false), Ok(()));
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+
         let again = Err(Retcode::IRODORI_CHESS_MAP_CARD_ALREADY_EQUIPED);
         assert_eq!(equip(&mut harness, 7, 1, false), again);
         assert_eq!(equip(&mut harness, 9, 1, false), Ok(()));
+
         let over = Err(Retcode::IRODORI_CHESS_EQUIP_CARD_EXCEED_LIMIT);
         assert_eq!(equip(&mut harness, 8, 1, false), over);
         assert_eq!(equipped(&harness, 1, false), [7, 9]);
@@ -1338,6 +1430,7 @@ mod tests {
         chess_dungeon_settled(&mut harness.world, player, 1, false, 100);
 
         assert_eq!(locked, Err(Retcode::IRODORI_CHESS_MAP_NOT_OPEN));
+
         let level = chess(&harness).level_data_list.swap_remove(0);
         assert_eq!(level.normal_map_data.unwrap().best_score, 100);
         assert_eq!(equip(&mut harness, 7, 1, true), Ok(()));
@@ -1366,9 +1459,11 @@ mod tests {
     fn entering_plays_the_maps_dungeon_with_its_pooled_cards_within_the_points() {
         let mut harness = Harness::open(IRODORI);
         let closed = Harness::new();
+
         chess_day(&mut harness, IRODORI_CHESS_DAY);
         equip(&mut harness, 7, 1, false).unwrap();
         equip(&mut harness, 9, 1, false).unwrap();
+
         let enter = |harness: &Harness, is_hard_map| {
             enter_irodori_chess(&harness.world, harness.player, 1, is_hard_map)
         };
@@ -1382,6 +1477,7 @@ mod tests {
             },
             revise_level: None,
         };
+
         assert_eq!(enter(&harness, false), Ok(expected));
         assert_eq!(
             enter(&harness, true),
@@ -1391,6 +1487,7 @@ mod tests {
         edit_detail(&mut harness, |detail| {
             map_bin(detail, 1, false).equipped_cards = vec![7, 8, 9, 10];
         });
+
         let over = Err(Retcode::IRODORI_CHESS_ENTER_FAIL_CARD_EXCEED_LIMIT);
         assert_eq!(enter(&harness, false), over);
     }
@@ -1401,6 +1498,7 @@ mod tests {
             let held = level.detail_info.iter().map(|detail| detail.difficulty);
             (level.level_id, held.collect())
         };
+
         levels.map(difficulties).collect()
     }
 
@@ -1460,6 +1558,7 @@ mod tests {
         let gadget_id = FLOWER_SHELF + theme_id - 1;
         let edited = edit_flower_combination(&mut harness.world, player, gadget_id, arrangement);
         harness.settle();
+
         edited
     }
 
@@ -1488,8 +1587,10 @@ mod tests {
         let again = arrange(&mut harness, 1, &right);
 
         assert_eq!(missed, Ok(FlowerEdit::default()));
+
         let reward = FlowerEdit { is_can_take_reward: true, ..FlowerEdit::default() };
         assert_eq!(met, Ok(reward));
+
         let finished = FlowerEdit { is_already_finished: true, ..FlowerEdit::default() };
         assert_eq!(again, Ok(finished));
         assert_eq!(satisfied(&harness), [1]);
@@ -1577,6 +1678,7 @@ mod tests {
             params: [theme, "", "", "", ""].map(Box::from),
             progress: 1,
         };
+
         let theme_1 = WatcherId::new(WatcherKind::Activity, 12_012_101);
         let theme_2 = WatcherId::new(WatcherKind::Activity, 12_012_102);
         let player = harness.player;
@@ -1621,6 +1723,7 @@ mod tests {
             hard_best_score: 100,
             ..IrodoriChessLevelBin::default()
         };
+
         assert_eq!(chess_levels(&harness), BTreeMap::from([(1, level)]));
     }
 
@@ -1655,11 +1758,15 @@ mod tests {
 
         chess_dungeon_settled(&mut harness.world, player, 1, false, 200);
         harness.settle();
+
         let short = cur(&harness);
+
         chess_dungeon_settled(&mut harness.world, player, 2, false, 900);
         chess_dungeon_settled(&mut harness.world, player, 1, true, 100);
         harness.settle();
+
         let hard = cur(&harness);
+
         chess_dungeon_settled(&mut harness.world, player, 1, false, 300);
         harness.settle();
 
@@ -1685,9 +1792,7 @@ mod tests {
     fn a_chess_settle_with_the_irodori_closed_records_nothing() {
         let mut harness = Harness::new();
         let player = harness.player;
-
         let settled = chess_dungeon_settled(&mut harness.world, player, 1, false, 300);
-
         assert_eq!(settled, None);
     }
 }

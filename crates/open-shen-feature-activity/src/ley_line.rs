@@ -117,6 +117,7 @@ fn outbreak_end(schedule: &LeyLineScheduleRow, zone: TimeZone) -> UnixMillis {
 fn outbreak_now(world: &World) -> bool {
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
+
     current_season(world).is_some_and(|schedule| outbreak_holds(schedule, zone, now))
 }
 
@@ -125,6 +126,7 @@ fn current_season(world: &World) -> Option<&LeyLineScheduleRow> {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
+
     current_schedule(tables.schedules.iter(), zone, now)
 }
 
@@ -168,9 +170,11 @@ pub(crate) fn validate_teams(
         if team.is_empty() {
             return Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH);
         }
+
         if team.len() > MAX_TEAM_SIZE {
             return Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_NUM_EXCEED);
         }
+
         let mut seen = BTreeSet::new();
         for avatar_id in team {
             let repeated = !seen.insert(*avatar_id);
@@ -179,6 +183,7 @@ pub(crate) fn validate_teams(
                 return Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED);
             }
         }
+
         fielded.extend(seen);
     }
 
@@ -194,6 +199,7 @@ pub(crate) fn record_clear(clears: &mut Vec<LeyLineClearBin>, clear: LeyLineClea
     let same = |kept: &&mut LeyLineClearBin| {
         kept.schedule_id == clear.schedule_id && kept.difficulty == clear.difficulty
     };
+
     match clears.iter_mut().find(same) {
         Some(kept) if kept.cost_time_s <= clear.cost_time_s => false,
         Some(kept) => {
@@ -222,6 +228,7 @@ pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> Se
         .collect();
     season.sort_by_key(|clear| clear.difficulty);
     let by_difficulty: Vec<LeyLineChallengeRecord> = season.into_iter().map(record_of).collect();
+
     SeasonRecords { best: by_difficulty.last().cloned(), by_difficulty }
 }
 
@@ -264,9 +271,11 @@ pub(crate) fn migrate_clears(world: &mut World, player: Entity) {
     if world.get::<LeyLineClears>(player).is_some() {
         return;
     }
+
     let Some(activities) = world.get::<Activities>(player) else {
         return;
     };
+
     let rows = &world.resource::<GameData>().0.activity().activities;
     let ley_line = TypeName::Known(NewActivityType::LeyLineChallenge);
 
@@ -328,6 +337,7 @@ pub fn start_ley_line(
     if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
+
     let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
     let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
 
@@ -344,6 +354,7 @@ pub fn start_ley_line(
             .get(req.difficulty)
             .is_some_and(|row| row.exclusive_avatars),
     };
+
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
     validate_teams(&teams, rules, |avatar_id| owned.contains(&avatar_id))?;
     let dungeon_id =
@@ -355,6 +366,7 @@ pub fn start_ley_line(
         difficulty: req.difficulty,
         teams,
     };
+
     Ok(DungeonStart {
         dungeon_id,
         context: ActivityDungeon::LeyLine(fight),
@@ -385,6 +397,7 @@ fn season_popular(tables: &LeyLineTables, schedule: &LeyLineScheduleRow) -> Vec<
 pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
     let sent: BTreeSet<AvatarId> = sent.iter().copied().map(AvatarId).collect();
     let current: BTreeSet<AvatarId> = current.iter().copied().collect();
+
     !sent.is_empty() && sent != current
 }
 
@@ -406,6 +419,7 @@ pub(crate) fn dungeon_for(
     let mut fights = tables.fights.iter().filter(|fight| {
         fight.schedule_id == schedule.schedule_id && fight.difficulty_id == difficulty
     });
+
     let recorded = fights.find_map(|fight| fight.dungeon_id);
 
     let named = tables.difficulties.get(difficulty);
@@ -437,6 +451,7 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
         cost_time: cost_time_s,
         ..LeyLineChallengeTeamRecord::default()
     };
+
     let notify = LeyLineChallengeSettleNotify {
         is_succ: true,
         is_new_record,
@@ -444,6 +459,7 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
         team_record: Some(team_record),
         ..LeyLineChallengeSettleNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -453,6 +469,7 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
         avatar_ids: team.iter().map(|avatar_id| avatar_id.0).collect(),
         ..LeyLineTeamBin::default()
     };
+
     let clear = LeyLineClearBin {
         schedule_id: fight.schedule_id,
         difficulty: fight.difficulty,
@@ -488,7 +505,6 @@ pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
     if let Some(mut blossom) = world.get_mut::<ReliquaryBlossom>(player) {
         blossom.taken = true;
     }
-
     let kind = WatcherTriggerType::LeyLineChallengeConsumeResin;
     watcher::report(world, player, kind, 0, resin);
 }
@@ -501,7 +517,6 @@ pub fn end_reliquary_claim(world: &mut World, player: Entity) {
 /// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
 pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
     world.entity_mut(player).remove::<ReliquaryBlossom>();
-
     let notify = LeyLineChallengeSettleNotify {
         difficulty: fight.difficulty,
         team_record: Some(LeyLineChallengeTeamRecord::default()),
@@ -597,6 +612,7 @@ fn claimable(world: &World, player: Entity, activity: ActivityId) -> Result<(), 
     if blossom.taken {
         return Err(Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN);
     }
+
     let row = tables.difficulties.get(blossom.difficulty);
     if !row.is_some_and(|row| row.pays_reliquary) {
         return Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY);
@@ -685,6 +701,7 @@ fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
         popular_avatar_list: popular.into_iter().flatten().map(|id| id.0).collect(),
         ..LeyLineChallengePopularAvatarNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -716,6 +733,7 @@ fn check_season(world: &mut World, player: Entity) {
     let Some(watch) = world.get::<SeasonWatch>(player).copied() else {
         return;
     };
+
     let season = current_season(world).map(|schedule| schedule.schedule_id);
     let changed = season != watch.season || outbreak_now(world) != watch.outbreak;
     if changed
@@ -758,6 +776,7 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
             .inspect_err(|error| warn!("Stygian Onslaught season timer not set: {error}"))
             .ok()
     });
+
     let watch = SeasonWatch { season, outbreak, timer };
     world.entity_mut(player).insert(watch);
 }
@@ -773,6 +792,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         unlock_value: unlock_value(&clears, season),
         ..LeyLineChallengeResidentInfo::default()
     };
+
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
     let records = season
@@ -809,6 +829,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..LeyLineClearsCompBin::default()
     };
     bin.encode(out);
+
     Ok(())
 }
 
@@ -821,6 +842,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .entity_mut(root)
             .insert(LeyLineClears(bin.clears));
     }
+
     Ok(())
 }
 
@@ -849,6 +871,7 @@ mod tests {
             season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
         ];
         let now = LocalTime::parse(now).unwrap().in_zone(TimeZone::default());
+
         current_schedule(&rows, TimeZone::default(), now).map(|row| row.schedule_id)
     }
 
@@ -890,6 +913,7 @@ mod tests {
         assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
         assert_eq!(edge("2026-12-23 10:00:00"), None);
+
         let outbreak = LeyLineScheduleRow { outbreak_days: 10, ..rows[1].clone() };
         let edge = |now| next_season_edge([&outbreak], TimeZone::default(), at(now));
         assert_eq!(edge("2026-11-12 00:00:00"), Some(at("2026-11-21 10:00:00")));
@@ -902,6 +926,7 @@ mod tests {
             outbreak_days: 10,
             ..season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59")
         };
+
         let holds = |now| outbreak_holds(&schedule, TimeZone::default(), at(now));
 
         assert!(!holds("2026-11-11 09:59:59"));
@@ -918,6 +943,7 @@ mod tests {
             revise_level: 39,
             ..LeyLineLevelRow::default()
         };
+
         let levels = Table::from_rows(
             "levels",
             vec![level(101_301, 1), level(101_306, 6), level(100_102, 2)],
@@ -943,7 +969,6 @@ mod tests {
     fn owned_unrepeated_teams_pass_and_no_team_keeps_the_current_one() {
         let owned = |id: AvatarId| id.0 < 20;
         let validate_teams = |teams: &[Vec<AvatarId>]| validate_teams(teams, SHARED, owned);
-
         assert_eq!(validate_teams(&[team(&[1, 2]), team(&[1, 3])]), Ok(()));
         assert_eq!(validate_teams(&[]), Ok(()));
     }
@@ -985,13 +1010,16 @@ mod tests {
 
         let repeated = validate_teams(&[team(&[1, 2, 1])]);
         assert_eq!(repeated, Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED));
+
         let unowned = validate_teams(&[team(&[1, 21])]);
         assert_eq!(unowned, Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM));
+
         let short = validate_teams(&[team(&[1]), team(&[])]);
         assert_eq!(
             short,
             Err(Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH)
         );
+
         let oversized = validate_teams(&[team(&[1, 2, 3, 4, 5])]);
         assert_eq!(
             oversized,
@@ -1062,6 +1090,7 @@ mod tests {
             best: Some(record(3, 150)),
             by_difficulty: vec![record(1, 90), record(3, 150)],
         };
+
         assert_eq!(records, expected);
     }
 
@@ -1092,9 +1121,7 @@ mod tests {
             clear(13, 4, 150),
             clear(13, 1, 60),
         ];
-
         let profile = profile_record(&clears);
-
         let expected = LeyLineProfile { schedule_id: 13, difficulty: 4, best_time_s: 150 };
         assert_eq!(profile, Some(expected));
     }
@@ -1113,10 +1140,12 @@ mod tests {
             avatar_id: *avatar_id,
             ..LeyLineChallengeTeamSlot::default()
         };
+
         let team = |ids: &&[u32]| LeyLineChallengeTeam {
             slot_list: ids.iter().map(slot).collect(),
             ..LeyLineChallengeTeam::default()
         };
+
         LeyLineChallengeConfirmTeamReq {
             popular_avatar_list: popular.to_vec(),
             difficulty,
@@ -1137,6 +1166,7 @@ mod tests {
         let mut harness = Harness::with_ley_line(tables);
         harness.apply_next(vec![month(1, LEY_LINE)]);
         harness.sent();
+
         harness
     }
 
@@ -1154,15 +1184,14 @@ mod tests {
             difficulty: 6,
             teams: Vec::new(),
         };
+
         assert_eq!(start.context, ActivityDungeon::LeyLine(fight));
     }
 
     #[test]
     fn a_confirm_enters_the_dungeon_its_difficulty_row_names() {
         let harness = Harness::open(LEY_LINE);
-
         let start = start(&harness, &confirm(1, &[], &[])).unwrap();
-
         assert_eq!(start.dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
         assert_eq!(start.revise_level, Some(39));
     }
@@ -1170,9 +1199,7 @@ mod tests {
     #[test]
     fn empty_slots_are_dropped_before_the_team_checks() {
         let harness = Harness::open(LEY_LINE);
-
         let refused = start(&harness, &confirm(1, &[&[0, 0]], &[])).unwrap_err();
-
         assert_eq!(
             refused,
             Retcode::LEY_LINE_CHALLENGE_PICK_UP_AVATAR_NUMBER_NOT_ENOUGH
@@ -1323,6 +1350,7 @@ mod tests {
         assert_eq!(fourth(&harness), locked);
         won_in(&mut harness, LEY_LINE_SEASON - 1, 2, 90);
         assert_eq!(fourth(&harness), locked);
+
         let unowned = start(&harness, &confirm(4, &[&[10_000_099]], &[]));
         assert_eq!(unowned.map(|start| start.dungeon_id), locked);
         won_in(&mut past, LEY_LINE_SEASON - 1, 3, 60);
@@ -1337,14 +1365,17 @@ mod tests {
         let refused = |difficulty, teams: &[&[u32]]| {
             start(&harness, &confirm(difficulty, teams, &[])).map(|start| start.dungeon_id)
         };
+
         // The harness player owns no character, so a team that passes the rest reads unowned.
         let shared: &[&[u32]] = &[&[10_000_002], &[10_000_002, 10_000_003]];
         let four: &[&[u32]] = &[&[10_000_002], &[10_000_003], &[10_000_002], &[10_000_003]];
 
         let repeated = Err(Retcode::DUNGEON_TEAM_BUILDER_AVATAR_REPEATED);
         assert_eq!(refused(4, shared), repeated);
+
         let unowned = Err(Retcode::LEY_LINE_CHALLENGE_INVALID_TEAM);
         assert_eq!(refused(1, shared), unowned);
+
         let too_many = Err(Retcode::DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID);
         assert_eq!(refused(1, four), too_many);
     }
@@ -1397,10 +1428,8 @@ mod tests {
     #[test]
     fn a_lost_fight_settles_unsuccessful_and_keeps_nothing() {
         let mut harness = Harness::open(LEY_LINE);
-
         lost(&mut harness, 1);
         won(&mut harness, 1, 120);
-
         assert_eq!(
             settles(&mut harness),
             [(false, false, 1, 0), (true, true, 1, 120)]
@@ -1410,10 +1439,8 @@ mod tests {
     #[test]
     fn a_zero_second_clear_is_sent_but_not_kept() {
         let mut harness = Harness::open(LEY_LINE);
-
         won(&mut harness, 1, 0);
         won(&mut harness, 1, 120);
-
         assert_eq!(
             settles(&mut harness),
             [(true, false, 1, 0), (true, true, 1, 120)]
@@ -1450,6 +1477,7 @@ mod tests {
             difficulty: 1,
             best_time_s: 90,
         };
+
         assert_eq!(profile(&harness), Some(expected));
     }
 
@@ -1463,6 +1491,7 @@ mod tests {
     fn with_popular(rows: Vec<LeyLinePopularAvatarRow>) -> Harness {
         let mut tables = ley_line_tables();
         tables.popular_avatars = Table::from_rows("ley line popular", rows).unwrap();
+
         opened_with(tables)
     }
 
@@ -1496,6 +1525,7 @@ mod tests {
     fn login_burst_of<M: TryFrom<Packet>>(harness: &mut Harness) -> Vec<M> {
         harness.login();
         let burst = harness.burst().into_iter();
+
         burst
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
@@ -1514,6 +1544,7 @@ mod tests {
             popular_avatar_list: vec![10_000_089, 10_000_096],
             ..LeyLineChallengePopularAvatarNotify::default()
         };
+
         assert_eq!(sent, [expected]);
     }
 
@@ -1540,6 +1571,7 @@ mod tests {
         let mut tables = ley_line_tables();
         let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
         tables.popular_avatars = Table::from_rows("ley line popular", vec![row]).unwrap();
+
         let mut harness = Harness::with_ley_line(tables);
         harness.apply_next(vec![month(1, BANNER)]);
         harness.sent();
@@ -1588,9 +1620,7 @@ mod tests {
     #[test]
     fn the_login_burst_sends_the_popular_list_empty_without_a_row() {
         let mut harness = Harness::open(LEY_LINE);
-
         let sent = login_burst_of::<LeyLineChallengePopularAvatarNotify>(&mut harness);
-
         assert_eq!(sent, [LeyLineChallengePopularAvatarNotify::default()]);
     }
 
@@ -1600,6 +1630,7 @@ mod tests {
             ..LeyLineChallengeSetReliquaryReq::default()
         };
         let rsp: LeyLineChallengeSetReliquaryRsp = harness.request(req.into());
+
         Retcode(rsp.retcode)
     }
 
@@ -1608,6 +1639,7 @@ mod tests {
         let Some(Detail::LeyLineChallengeDetailInfo(detail)) = detail else {
             panic!("the Stygian Onslaught detail");
         };
+
         detail.resident_info.map(|info| info.reliquary_id)
     }
 
@@ -1617,8 +1649,10 @@ mod tests {
             let Some(Detail::LeyLineChallengeDetailInfo(detail)) = info.detail else {
                 return None;
             };
+
             detail.resident_info.map(|resident| resident.reliquary_id)
         };
+
         harness
             .sent_of::<ActivityInfoNotify>()
             .into_iter()
@@ -1655,9 +1689,7 @@ mod tests {
     #[test]
     fn a_pick_is_refused_while_the_activity_is_closed() {
         let mut closed = Harness::open(BANNER);
-
         let refused = pick(&mut closed, 3);
-
         assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
     }
 
@@ -1671,9 +1703,7 @@ mod tests {
     #[test]
     fn the_login_burst_lists_every_reliquary_as_open() {
         let mut harness = Harness::open(LEY_LINE);
-
         let sent = login_burst_of::<LeyLineChallengeAvailableReliquaryNotify>(&mut harness);
-
         assert_eq!(sent, [available(&[1, 3])]);
     }
 
@@ -1702,9 +1732,7 @@ mod tests {
     #[test]
     fn a_relog_burst_sends_both_page_lists() {
         let mut harness = Harness::open(LEY_LINE);
-
         harness.relog();
-
         assert_eq!(page_lists(&harness.burst()), BOTH_LISTS);
     }
 
@@ -1726,9 +1754,7 @@ mod tests {
     #[test]
     fn the_burst_sends_no_page_list_without_an_open_ley_line() {
         let mut harness = Harness::open(BANNER);
-
         harness.login();
-
         assert!(page_lists(&harness.burst()).is_empty());
     }
 
@@ -1736,9 +1762,7 @@ mod tests {
     fn a_calendar_landing_after_the_login_sends_both_page_lists_once() {
         let mut before = Harness::open(LEY_LINE);
         let mut harness = Harness::restored(&before.extract());
-
         harness.apply_next(vec![month(1, LEY_LINE)]);
-
         assert_eq!(page_lists(&harness.sent()), BOTH_LISTS);
     }
 
@@ -1765,8 +1789,10 @@ mod tests {
         let ley_line_info = |packet: &Packet| {
             let notify = ActivityInfoNotify::try_from(packet.clone()).ok();
             let info = notify.and_then(|notify| notify.activity_info);
+
             info.is_some_and(|info| info.activity_id == LEY_LINE)
         };
+
         let page = sent
             .iter()
             .filter(|packet| ley_line_info(packet) || BOTH_LISTS.contains(&packet.kind()));
@@ -1802,6 +1828,7 @@ mod tests {
             activity_id_list: activity_ids.to_vec(),
             ..GetActivityInfoReq::default()
         };
+
         let ctx = harness.ctx();
         crate::handlers::on_get_activity_info(&mut harness.world, &ctx, req);
         harness.settle();
@@ -1860,6 +1887,7 @@ mod tests {
         let mut harness = opened_with(tables);
         harness.set_level(LEY_LINE_CLAIM_LEVEL);
         won(&mut harness, 4, 90);
+
         harness
     }
 
@@ -1911,14 +1939,17 @@ mod tests {
 
         assert_eq!(refused(&harness), None);
         claim_paid(&mut harness.world, player, 20);
+
         let taken = Retcode::LEY_LINE_CHALLENGE_RELIQUARY_REWARD_ALREADY_TAKEN;
         assert_eq!(refused(&harness), Some(taken));
         won(&mut harness, 1, 90);
+
         let easy = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
         assert_eq!(refused(&harness), Some(easy));
         won(&mut harness, 6, 90);
         assert_eq!(refused(&harness), None);
         lost(&mut harness, 6);
+
         let no_clear = Retcode::NOT_IN_LEY_LINE_CHALLENGE;
         assert_eq!(refused(&harness), Some(no_clear));
     }
@@ -2055,6 +2086,7 @@ mod tests {
         won(&mut harness, 1, 90);
         won(&mut harness, 1, 120);
         won(&mut harness, 6, 150);
+
         let sent = harness.sent();
         assert_eq!(
             resends_and_settles(&sent),
@@ -2072,9 +2104,7 @@ mod tests {
     #[test]
     fn a_zero_second_clear_resends_no_detail() {
         let mut harness = Harness::open(LEY_LINE);
-
         won(&mut harness, 1, 0);
-
         assert_eq!(resends_and_settles(&harness.sent()), [SETTLE]);
     }
 
@@ -2103,6 +2133,7 @@ mod tests {
             unlock_value: 3,
             ..LeyLineChallengeResidentInfo::default()
         };
+
         assert_eq!(resident(&harness), Some(unlocked.clone()));
         pick(&mut harness, 1);
 
@@ -2124,6 +2155,7 @@ mod tests {
             "2026-12-31 09:59:59",
         );
         tables.schedules = Table::from_rows("ley line schedules", vec![ending, next]).unwrap();
+
         opened_with(tables)
     }
 
@@ -2144,6 +2176,7 @@ mod tests {
         } else {
             harness.world.resource_mut::<WallClock>().set(now);
         }
+
         emit(&mut harness.world, WallClockShifted);
         harness.settle();
     }
@@ -2156,10 +2189,15 @@ mod tests {
         harness.sent();
 
         harness.advance_to(at("2026-11-19 09:59:58"));
+
         let before = harness.sent();
+
         harness.advance_to(at("2026-11-19 09:59:59"));
+
         let last_second = harness.sent();
+
         harness.advance_to(at("2026-11-19 10:00:00"));
+
         let after = harness.sent();
 
         assert!(page_refreshes(&before).is_empty(), "{before:?}");
@@ -2175,6 +2213,7 @@ mod tests {
             let resident = detail_info(harness).resident_info.unwrap_or_default();
             resident.unlock_value
         };
+
         won(&mut harness, 3, 90);
         let before = unlock(&harness);
 
@@ -2209,6 +2248,7 @@ mod tests {
             best_clears: vec![clear(LEY_LINE_SEASON - 1, 3, 60)],
             ..LeyLineDetailBin::default()
         };
+
         write_detail(&mut harness.world, player, ActivityId(LEY_LINE), &legacy);
         harness.relog();
         let fourth =
@@ -2232,6 +2272,7 @@ mod tests {
             best_clears: vec![clear(LEY_LINE_SEASON - 1, 3, 60)],
             ..LeyLineDetailBin::default()
         };
+
         write_detail(&mut harness.world, player, ActivityId(LEY_LINE), &legacy);
         harness.relog();
         let handover = at("2026-11-19 10:00:00");

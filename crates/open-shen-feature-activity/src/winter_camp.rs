@@ -75,6 +75,7 @@ pub fn explore_bundle(world: &World, player: Entity, activity: ActivityId) -> u3
     if explore.is_finished {
         return 0;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().winter_camp.explores.get(explore.id);
 
@@ -88,6 +89,7 @@ pub fn battle_bundle(world: &World, player: Entity, activity: ActivityId) -> u32
     if battle.is_finished {
         return 0;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().winter_camp.battles.get(battle.id);
 
@@ -110,6 +112,7 @@ pub fn snow_drift(
     if detail.is_content_closed {
         return Err(SnowDriftRefusal::ContentClosed);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().winter_camp;
     let mut explore = detail.explore.clone().unwrap_or_default();
@@ -118,29 +121,36 @@ pub fn snow_drift(
     if row.group_id != group {
         return Err(SnowDriftRefusal::OtherGroup);
     }
+
     if explore.drop_records.contains_key(&config_id) {
         return Err(SnowDriftRefusal::Taken);
     }
+
     let taken = u32::try_from(explore.drop_records.len()).unwrap_or(u32::MAX);
     if taken >= drift_count {
         return Err(SnowDriftRefusal::AllTaken);
     }
+
     let drop_group = row.drop_groups.get(explore.drop_group_index as usize);
     let drop_group = drop_group.ok_or(SnowDriftRefusal::NoDropGroup)?;
 
     let roll = world.resource_mut::<WorldRng>().below(drift_count - taken);
     let drop_id = pick_drop(&drop_group.drop_id, &explore, roll);
     explore.drop_records.insert(config_id, drop_id.unwrap_or(0));
+
     let finished = explore.drop_records.len() >= drift_count as usize;
+
     detail.explore = Some(explore);
     write_detail(world, player, activity, &detail);
 
     if let Some(drop_id) = drop_id {
         grant_drop(world, player, drop_id);
     }
+
     if finished {
         finish_explore(world, player, activity);
     }
+
     Ok(drop_id)
 }
 
@@ -155,20 +165,24 @@ pub fn battle_challenge_succeeded(
     let Some(detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return false;
     };
+
     let battle = detail.battle.unwrap_or_default();
     if detail.is_content_closed || battle.id == 0 || battle.is_finished {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().winter_camp.battles.get(battle.id) else {
         warn!("winter camp battle {} has no row", battle.id);
         return false;
     };
+
     if row.group_link_id != bundle_id || row.challenge_index != challenge_index {
         return false;
     }
 
     finish_battle(world, player, activity);
+
     true
 }
 
@@ -183,25 +197,30 @@ pub fn race_settled(
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return false;
     };
+
     if detail.is_content_closed {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let mut races = data.activity().winter_camp.races.iter();
     let Some(row) = races.find(|row| row.gallery_id == gallery_id) else {
         debug!("gallery {gallery_id} is no winter camp race");
         return false;
     };
+
     let Some(race) = detail.races.iter_mut().find(|race| race.id == row.id) else {
         debug!("winter camp race {} is not open", row.id);
         return false;
     };
+
     if score <= race.max_score {
         return false;
     }
 
     race.max_score = score;
     write_detail(world, player, activity, &detail);
+
     true
 }
 
@@ -242,6 +261,7 @@ pub fn edit_snowman(
     detail.snowmen.insert(gadget_id.0, snowman);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);
+
     Ok(())
 }
 
@@ -250,6 +270,7 @@ pub fn report_snowman_edit(world: &mut World, player: Entity) {
     let Some(activity) = opening_winter_camp(world, player) else {
         return;
     };
+
     let detail = read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
 
     let kind = WatcherTriggerType::WinterCampSnowmanCompleiet;
@@ -285,6 +306,7 @@ fn check_used_item_limit(
     if !needed.iter().all(held) {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
+
     Ok(())
 }
 
@@ -295,6 +317,7 @@ fn snowman_step(config: &WatcherConfig, detail: &WinterCampDetailBin) -> Option<
         let counts = snowman.used_items.values();
         counts.fold(0u32, |total, &count| total.saturating_add(count))
     };
+
     let complete = detail
         .snowmen
         .values()
@@ -350,9 +373,11 @@ fn finish_explore(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return;
     };
+
     if let Some(explore) = detail.explore.as_mut() {
         explore.is_finished = true;
     }
+
     let started = start_next_explore(world, player, activity, &mut detail);
 
     write_detail(world, player, activity, &detail);
@@ -366,9 +391,11 @@ fn finish_battle(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return;
     };
+
     if let Some(battle) = detail.battle.as_mut() {
         battle.is_finished = true;
     }
+
     let started = start_next_battle(world, player, activity, &mut detail);
 
     write_detail(world, player, activity, &detail);
@@ -387,7 +414,6 @@ fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     let mut detail =
         read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
     detail.drop_gen_index = world.resource_mut::<WorldRng>().next_u32();
-
     write_detail(world, player, activity, &detail);
 }
 
@@ -396,6 +422,7 @@ fn start_due_stages(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut detail) = read_detail::<WinterCampDetailBin>(world, player, activity) else {
         return;
     };
+
     let explore = start_next_explore(world, player, activity, &mut detail);
     let battle = start_next_battle(world, player, activity, &mut detail);
     let races = start_due_races(world, player, activity, &mut detail);
@@ -431,6 +458,7 @@ fn open_explore(world: &mut World, player: Entity, activity: ActivityId) {
     if explore.id != 0 {
         return;
     }
+
     explore.is_finished = true;
 
     let started = start_next_explore(world, player, activity, &mut detail);
@@ -446,6 +474,7 @@ fn open_battle(world: &mut World, player: Entity, activity: ActivityId) {
     if battle.id != 0 {
         return;
     }
+
     battle.is_finished = true;
 
     let started = start_next_battle(world, player, activity, &mut detail);
@@ -476,7 +505,6 @@ fn open_races(world: &mut World, player: Entity, activity: ActivityId, bundles: 
     if bundles.is_empty() {
         return;
     }
-
     register_bundles(world, player, activity, bundles);
     send_info(world, player, activity);
 }
@@ -508,6 +536,7 @@ fn start_next_explore(
     if detail.is_content_closed || !current.is_finished {
         return None;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let next = next_explore(&data.activity().winter_camp, current.id)?;
     if day_index(world, player, activity) < next.open_day || next.drop_groups.is_empty() {
@@ -523,6 +552,7 @@ fn start_next_explore(
         total_progress: gadgets(world, next.group_id).unwrap_or(0),
         ..WinterCampExploreBin::default()
     });
+
     Some(next.group_link_id)
 }
 
@@ -537,6 +567,7 @@ fn start_next_battle(
     if detail.is_content_closed || !current.is_finished {
         return None;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let next = next_battle(&data.activity().winter_camp, current.id)?;
     if day_index(world, player, activity) < next.open_day {
@@ -544,6 +575,7 @@ fn start_next_battle(
     }
 
     detail.battle = Some(WinterCampBattleBin { id: next.id, ..WinterCampBattleBin::default() });
+
     Some(next.group_link_id)
 }
 
@@ -557,6 +589,7 @@ fn start_due_races(
     if detail.is_content_closed || !detail.is_race_started {
         return Vec::new();
     }
+
     let day = day_index(world, player, activity);
     let data = world.resource::<GameData>().0.clone();
 
@@ -566,10 +599,12 @@ fn start_due_races(
         if day < row.open_day || held {
             continue;
         }
+
         let race = WinterCampRaceBin { id: row.id, ..WinterCampRaceBin::default() };
         detail.races.push(race);
         started.push(row.group_link_id);
     }
+
     detail.races.sort_by_key(|race| race.id);
 
     started
@@ -579,12 +614,14 @@ fn start_due_races(
 fn next_explore(tables: &WinterCampTables, current: u32) -> Option<&WinterCampExploreRow> {
     let mut rows: Vec<_> = tables.explores.iter().collect();
     rows.sort_by_key(|row| (row.priority, row.id));
+
     next_after(&rows, current, |row| row.id).copied()
 }
 
 fn next_battle(tables: &WinterCampTables, current: u32) -> Option<&WinterCampBattleRow> {
     let mut rows: Vec<_> = tables.battles.iter().collect();
     rows.sort_by_key(|row| (row.priority, row.id));
+
     next_after(&rows, current, |row| row.id).copied()
 }
 
@@ -617,6 +654,7 @@ fn detail_info(
         is_finished: explore.is_finished,
         ..WinterCampStageInfo::default()
     };
+
     if tables.explores.get(explore.id).is_some() {
         explore_info.cur_progress = u32::try_from(explore.drop_records.len()).unwrap_or(u32::MAX);
         explore_info.total_progress = explore.total_progress;
@@ -630,6 +668,7 @@ fn detail_info(
         total_progress: 1,
         ..WinterCampStageInfo::default()
     };
+
     let race_info = |race: &WinterCampRaceBin| WinterCampRaceStageInfo {
         id: race.id,
         max_score: race.max_score,
@@ -657,6 +696,7 @@ fn used_items(saved: &WinterCampDetailBin) -> Vec<ItemParam> {
     }
 
     let param = |(item_id, count)| ItemParam { item_id, count, ..ItemParam::default() };
+
     summed.into_iter().map(param).collect()
 }
 
@@ -671,6 +711,7 @@ mod tests {
     fn saved(harness: &Harness) -> WinterCampDetailBin {
         let activity = ActivityId(WINTER_CAMP);
         let detail = read_detail::<WinterCampDetailBin>(&harness.world, harness.player, activity);
+
         detail.unwrap()
     }
 
@@ -683,6 +724,7 @@ mod tests {
         let group = WINTER_DRIFT_GROUP;
         let drifted = snow_drift(&mut harness.world, player, activity, group, config_id, 2);
         harness.settle();
+
         drifted
     }
 
@@ -692,6 +734,7 @@ mod tests {
         let finished =
             battle_challenge_succeeded(world, player, activity, bundle_id, challenge_index);
         harness.settle();
+
         finished
     }
 
@@ -796,15 +839,18 @@ mod tests {
             let races = saved(harness).races;
             races.iter().map(|race| race.id).collect::<Vec<_>>()
         };
+
         assert!(saved(&harness).is_race_started);
         assert_eq!(race_ids(&harness), [1]);
 
         day(&mut harness, 2);
 
         assert_eq!(race_ids(&harness), [1, 2]);
+
         let registered = harness.registered_bundles();
         assert_eq!(registered.iter().filter(|&&id| id == first).count(), 1);
         assert!(registered.ends_with(&[late]));
+
         let infos = harness.sent_of::<ActivityInfoNotify>();
         let sent = infos
             .iter()
@@ -852,11 +898,14 @@ mod tests {
 
         let explore = info.explore_info.unwrap();
         let progress = (explore.cur_progress, explore.total_progress);
+
         assert_eq!((explore.id, explore.is_finished), (1, false));
         assert_eq!(progress, (1, WINTER_DRIFT_GADGETS));
+
         let battle = info.battle_info.unwrap();
         let battle_progress = (battle.cur_progress, battle.total_progress);
         assert_eq!((battle.id, battle_progress), (1, (0, 1)));
+
         let races: Vec<_> = info
             .race_info_list
             .iter()
@@ -884,7 +933,9 @@ mod tests {
         if built.is_ok() {
             report_snowman_edit(&mut harness.world, player);
         }
+
         harness.settle();
+
         built
     }
 
@@ -930,6 +981,7 @@ mod tests {
         give(&mut harness, ice, 1);
         build(&mut harness, 1, &[(snow, 1), (ice, 1)]).unwrap();
         build(&mut harness, 2, &[(snow, 2)]).unwrap();
+
         let data = harness.world.resource::<GameData>().0.clone();
 
         let info = detail_info(&data.activity().winter_camp, &saved(&harness));
@@ -950,11 +1002,17 @@ mod tests {
         give(&mut harness, ice, 1);
 
         build(&mut harness, 1, &[(snow, 1)]).unwrap();
+
         let one_part = harness.watcher_cur(SNOWMAN_WATCHER);
+
         build(&mut harness, 1, &[(snow, 1), (ice, 1)]).unwrap();
+
         let one_snowman = harness.watcher_cur(SNOWMAN_WATCHER);
+
         build(&mut harness, 2, &[(snow, 2)]).unwrap();
+
         let two_snowmen = harness.watcher_cur(SNOWMAN_WATCHER);
+
         build(&mut harness, 2, &[(snow, 1)]).unwrap();
 
         assert_eq!((one_part, one_snowman, two_snowmen), (0, 1, 2));
@@ -971,6 +1029,7 @@ mod tests {
             used_items: parts,
             ..WinterCampSnowmanBin::default()
         };
+
         detail.snowmen.insert(1, snowman);
         write_detail(&mut harness.world, player, activity, &detail);
 

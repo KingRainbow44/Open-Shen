@@ -31,9 +31,11 @@ pub(crate) fn change(
         warn!("activity {activity:?}: sale {sale_id} has no NewActivitySaleExcelConfigData row");
         return;
     }
+
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
+
     let Some(record) = activities.records.get_mut(&activity) else {
         return;
     };
@@ -48,6 +50,7 @@ pub(crate) fn change(
         is_close: change == SaleChange::Deactivate,
         ..ActivitySaleChangeNotify::default()
     };
+
     send_to(world, player, notify);
 }
 
@@ -76,6 +79,7 @@ pub(crate) fn weapon_upgrade_ratio(world: &World, player: Entity, weapon: ItemId
     let Some(activities) = world.get::<Activities>(player) else {
         return 1.0;
     };
+
     let now = world.resource::<WallClock>().now();
     let sales = &world.resource::<GameData>().0.activity().sales;
 
@@ -84,10 +88,12 @@ pub(crate) fn weapon_upgrade_ratio(world: &World, player: Entity, weapon: ItemId
         if !record.is_opening(now) {
             continue;
         }
+
         for &id in &record.activated_sales {
             let Some(sale) = sales.get(id).and_then(ActivitySaleRow::weapon_upgrade) else {
                 continue;
             };
+
             if sale.weapon == weapon && sale.ratio > best {
                 best = sale.ratio;
             }
@@ -116,6 +122,7 @@ mod tests {
             .world
             .entity_mut(player)
             .insert(QuestBook::default());
+
         harness
     }
 
@@ -151,6 +158,7 @@ mod tests {
         set_var(&mut harness, 2);
 
         assert_eq!(sales_of(&harness, OTHER), [VAR_SALE]);
+
         let sent = harness.sent();
         let sale = sent
             .iter()
@@ -159,6 +167,7 @@ mod tests {
             .map(|notify| (notify.sale_id, notify.is_close))
             .collect();
         assert_eq!(sale, [(VAR_SALE, false)]);
+
         let conds = sent
             .into_iter()
             .filter_map(|packet| ActivityCondStateChangeNotify::try_from(packet).ok());
@@ -206,6 +215,7 @@ mod tests {
             activity_id_list: ids,
             ..GetActivityInfoReq::default()
         };
+
         let both: GetActivityInfoRsp = harness.request(ask(vec![OTHER, BANNER]).into());
         let one: GetActivityInfoRsp = harness.request(ask(vec![OTHER]).into());
 

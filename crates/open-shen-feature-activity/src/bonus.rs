@@ -92,12 +92,14 @@ fn update(world: &mut World, player: Entity, check: Check) -> bool {
     for row in tables.bonus_activities.iter() {
         records.0.entry(row.id).or_insert(BonusState::Unstarted);
     }
+
     let mut changed = false;
     let mut reverted = Vec::new();
     for (&id, state) in &mut records.0 {
         let Some(row) = tables.bonus_activities.get(id) else {
             continue;
         };
+
         let open = opens(tables, row, level, now, windows);
         match *state {
             BonusState::Unstarted if open && check == Check::OpenAndRevert => {
@@ -112,6 +114,7 @@ fn update(world: &mut World, player: Entity, check: Check) -> bool {
             _ => {}
         }
     }
+
     if world.get::<BonusActivities>(player) != Some(&records) {
         world.entity_mut(player).insert(records.clone());
     }
@@ -120,11 +123,13 @@ fn update(world: &mut World, player: Entity, check: Check) -> bool {
         let Some(row) = tables.bonus_activities.get(id) else {
             continue;
         };
+
         if state == BonusState::Unfinished {
             let config = WatcherConfig::new(&row.trigger_config, row.progress);
             watcher::add(world, player, watcher_id(id), &config);
         }
     }
+
     for id in reverted {
         watcher::delete(world, player, watcher_id(id));
     }
@@ -159,21 +164,27 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::BonusActivity || !finished {
         return;
     }
+
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
     let id = event.watcher_id.id;
     let Some(mut records) = world.get::<BonusActivities>(player).cloned() else {
         return;
     };
+
     let Some(state) = records.0.get_mut(&id) else {
         return;
     };
+
     if *state != BonusState::Unfinished {
         debug!("bonus activity {id} finished its watcher while {state:?}");
         watcher::delete(world, player, event.watcher_id);
+
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     if data.activity().op.bonus_activities.get(id).is_none() {
         warn!("bonus activity {id} finished its watcher without a row");
@@ -186,6 +197,7 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         bonus_activity_info_list: vec![info(id, BonusState::Unrewarded)],
         ..BonusActivityUpdateNotify::default()
     };
+
     send_to(world, player, notify);
     notify_tags(world, player);
     watcher::delete(world, player, event.watcher_id);
@@ -230,9 +242,9 @@ fn on_bonus_activity_info(
     _: BonusActivityInfoReq,
 ) -> BonusActivityInfoRsp {
     revert_and_notify(world, ctx.player);
-
     let records = world.get::<BonusActivities>(ctx.player).cloned();
     let records = records.unwrap_or_default().0;
+
     BonusActivityInfoRsp {
         bonus_activity_info_list: records
             .into_iter()
@@ -274,6 +286,7 @@ fn claim(world: &mut World, player: Entity, bonus_activity_id: u32) -> Result<()
         }
         Some(_) => {}
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().op.bonus_activities.get(bonus_activity_id);
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
@@ -288,6 +301,7 @@ fn claim(world: &mut World, player: Entity, bonus_activity_id: u32) -> Result<()
     world.entity_mut(player).insert(records);
     item::grant(world, player, items, reason);
     notify_tags(world, player);
+
     Ok(())
 }
 
@@ -308,6 +322,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .cloned()
         .unwrap_or_default();
     to_bin(&records).encode(out);
+
     Ok(())
 }
 
@@ -315,6 +330,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let records = from_bin(BonusActivitiesCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(records);
+
     Ok(())
 }
 
@@ -345,6 +361,7 @@ fn from_bin(bin: BonusActivitiesCompBin) -> BonusActivities {
             );
             continue;
         };
+
         records.insert(record.bonus_activity_id, state);
     }
 
@@ -392,11 +409,13 @@ mod tests {
             progress: level / 10,
             reward_item_list: vec![ItemCount { item: GEM, count: 5 }],
         };
+
         let window = BonusActivityScheduleRow {
             bonus_activity_id: ABYSS,
             begin_time: UnixMillis(begin),
             end_time: UnixMillis(end),
         };
+
         OpActivityTables {
             bonus_activities: Table::from_rows("bonus", vec![row(ABYSS, 10), row(QUEST, 40)])
                 .unwrap(),
@@ -408,6 +427,7 @@ mod tests {
     fn open(tables: &OpActivityTables, level: u32, now: u64, windows: bool) -> Vec<u32> {
         let rows = tables.bonus_activities.iter();
         let open = rows.filter(|row| opens(tables, row, level, UnixMillis(now), windows));
+
         open.map(|row| row.id).collect()
     }
 
@@ -431,6 +451,7 @@ mod tests {
         harness.set_level(10);
         harness.progress(0);
         harness.sent();
+
         harness
     }
 
@@ -440,8 +461,10 @@ mod tests {
             bonus_activity_id,
             ..GetBonusActivityRewardReq::default()
         };
+
         let rsp = on_get_bonus_activity_reward(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -450,6 +473,7 @@ mod tests {
             bonus_activity_windows: true,
             ..ActivityRules::default()
         };
+
         harness.world.insert_resource(rules);
         let player = harness.player;
         harness.world.entity_mut(player).remove::<BonusActivities>();
@@ -460,7 +484,6 @@ mod tests {
     #[test]
     fn a_bonus_activity_is_open_while_its_conds_hold_whatever_its_window() {
         let tables = bonus_tables(NOW.0 + HOUR_MS, NOW.0 + DAY_MS);
-
         assert_eq!(open(&tables, 9, NOW.0, false), Vec::<u32>::new());
         assert_eq!(open(&tables, 10, NOW.0, false), [ABYSS]);
         assert_eq!(open(&tables, 40, NOW.0, false), [ABYSS, QUEST]);
@@ -486,6 +509,7 @@ mod tests {
             sign_in_schedules: Table::from_rows("sign-ins", rows).unwrap(),
             ..bonus_tables(BEGIN.0, NOW.0 + DAY_MS)
         };
+
         let mut harness = Harness::with_op(tables);
         let player = harness.player;
 
@@ -514,10 +538,12 @@ mod tests {
             .iter()
             .filter_map(|packet| packet.clone().try_into().ok())
             .collect();
+
         assert_eq!(
             updates[0].bonus_activity_info_list,
             [info(ABYSS, BonusState::Unrewarded)]
         );
+
         let rewarded = OpActivityTagBriefInfo { has_reward: true, ..tag(ABYSS) };
         assert_eq!(tags[0].opened_op_activity_info_list, [rewarded]);
         assert_eq!(bonus_watcher(&harness, ABYSS), None);
@@ -699,12 +725,15 @@ mod tests {
             quest_id: QuestId(1001),
             state: QuestState::Unfinished,
         };
+
         emit(&mut harness.world, unfinished);
         harness.settle();
+
         let started: Vec<OpActivityStateNotify> = harness.sent_of();
         let finished = QuestStateChanged { state: QuestState::Finished, ..unfinished };
         emit(&mut harness.world, finished);
         harness.settle();
+
         let tags: Vec<OpActivityStateNotify> = harness.sent_of();
 
         assert!(started.is_empty());
@@ -722,6 +751,7 @@ mod tests {
             main_id: MainQuestId(1001),
             state: ParentQuestState::Finished,
         };
+
         emit(&mut harness.world, parent);
         harness.settle();
         let tags: Vec<OpActivityStateNotify> = harness.sent_of();
@@ -740,6 +770,7 @@ mod tests {
             avatar_id: AvatarId(10_000_002),
             reason: ActionReasonType::GM,
         };
+
         emit_player(&mut harness.world, harness.player, obtained);
         harness.settle();
 
