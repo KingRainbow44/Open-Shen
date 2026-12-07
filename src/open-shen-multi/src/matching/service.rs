@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::mem;
 use std::time::{Duration, Instant};
 
 use std::num::NonZeroU16;
@@ -9,8 +10,8 @@ use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelReq,
-    CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchMemberNotify, MatchResultNotify,
-    RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+    CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchMemberNotify, MatchPlayerInfo,
+    MatchResultNotify, RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
     match_result_notify,
 };
 use open_shen_transport::{Broker, ClockOffset, Context, ServerId};
@@ -66,28 +67,14 @@ impl MatchService {
 
     pub(super) fn add(
         &mut self,
-        request: AddMatchUnitReq,
+        mut request: AddMatchUnitReq,
         game: ServerId,
     ) -> Result<AddMatchUnitRsp, Fail> {
         let Some(kind) = MatchKind::from_bin(request.kind, request.target_id) else {
             return Err(Fail::bad_request(format!("match kind {:?}", request.kind)));
         };
 
-        let mut players: Vec<MatchPlayer> = request
-            .players
-            .into_iter()
-            .map(|info| MatchPlayer::from_bin(info, game))
-            .collect();
-        if players.is_empty() {
-            return Err(Fail::bad_request("a match unit without players"));
-        }
-
-        let distinct: HashSet<Uid> = players.iter().map(|player| player.uid).collect();
-        if distinct.contains(&Uid(0)) || distinct.len() < players.len() {
-            return Err(Fail::bad_request(
-                "a match unit with a zero or repeated uid",
-            ));
-        }
+        let players = checked_players(mem::take(&mut request.players), game)?;
 
         let Some(rules) = self.rules(kind) else {
             return Ok(refused(Retcode::MP_MATCH_PLAY_NOT_OPEN));
@@ -99,12 +86,43 @@ impl MatchService {
         }
 
         let now = now();
+        let unit = self.new_unit(kind, players, request, now);
+        let effects = match self.enqueue(kind, rules, unit, now) {
+            Ok(effects) => effects,
+            Err(error) => return Ok(refused(retcode(&error))),
+        };
+
+        Ok(AddMatchUnitRsp {
+            estimate_ms: started_estimate(&effects).map_or(0, millis),
+            ..AddMatchUnitRsp::default()
+        })
+    }
+
+    /// Builds the unit with the first player as its host.
+    fn new_unit(
+        &self,
+        kind: MatchKind,
+        mut players: Vec<MatchPlayer>,
+        request: AddMatchUnitReq,
+        now: Instant,
+    ) -> MatchUnit {
         let host = players.remove(0);
         let pick_ai_after = Duration::from_millis(self.config.gcg_pick_ai_ms);
         let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
         unit.gcg = request.gcg.map(|deck| gcg_unit(deck, pick_ai_after));
         unit.params = request.params.into_iter().collect();
 
+        unit
+    }
+
+    /// Adds the unit to its kind's pool, then records its players' games and a card game deck.
+    fn enqueue(
+        &mut self,
+        kind: MatchKind,
+        rules: PoolRules,
+        unit: MatchUnit,
+        now: Instant,
+    ) -> Result<Vec<MatchEffect>, MatchError> {
         let player_games: Vec<(Uid, ServerId)> = unit
             .players
             .iter()
@@ -115,23 +133,12 @@ impl MatchService {
             .pools
             .entry(kind)
             .or_insert_with(|| Pool::new(kind, rules));
-        let effects = match pool.add(unit, now) {
-            Ok(effects) => effects,
-            Err(error) => return Ok(refused(retcode(&error))),
-        };
+        let effects = pool.add(unit, now)?;
 
         self.games.extend(player_games);
         self.gcg_decks.extend(host_deck);
 
-        let estimate = effects.iter().find_map(|effect| match effect {
-            MatchEffect::Started { estimate, .. } => Some(*estimate),
-            _ => None,
-        });
-
-        Ok(AddMatchUnitRsp {
-            estimate_ms: estimate.map_or(0, millis),
-            ..AddMatchUnitRsp::default()
-        })
+        Ok(effects)
     }
 
     pub(super) async fn remove(
@@ -440,6 +447,34 @@ fn now() -> Instant {
 
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// At least one player, each with a nonzero uid no other player shares.
+fn checked_players(infos: Vec<MatchPlayerInfo>, game: ServerId) -> Result<Vec<MatchPlayer>, Fail> {
+    let players: Vec<MatchPlayer> = infos
+        .into_iter()
+        .map(|info| MatchPlayer::from_bin(info, game))
+        .collect();
+    if players.is_empty() {
+        return Err(Fail::bad_request("a match unit without players"));
+    }
+
+    let distinct: HashSet<Uid> = players.iter().map(|player| player.uid).collect();
+    if distinct.contains(&Uid(0)) || distinct.len() < players.len() {
+        return Err(Fail::bad_request(
+            "a match unit with a zero or repeated uid",
+        ));
+    }
+
+    Ok(players)
+}
+
+/// The queue estimate of the unit that started a match, if the add did.
+fn started_estimate(effects: &[MatchEffect]) -> Option<Duration> {
+    effects.iter().find_map(|effect| match effect {
+        MatchEffect::Started { estimate, .. } => Some(*estimate),
+        _ => None,
+    })
 }
 
 /// A pick match's lone player meets the AI seat after `pick_ai_after`, 0 never.
