@@ -27,14 +27,18 @@ use crate::events::{BlossomProgressFinished, GrantBlossomBagReward};
 use crate::groups::GroupRequest;
 use crate::{CityId, conds, daily, send_to, watchers};
 
-/// The schedule states the scripts set; the server itself only writes 0.
+/// The schedule states the scripts set.
+///
+/// The server itself only writes 0.
 pub const STATE_IN_PROGRESS: u32 = 2;
 pub const STATE_REWARD: u32 = 3;
 
-/// How often the check runs; it is what rolls camps over at the refresh time.
+/// How often the check runs, rolling camps over at the refresh time.
 const CHECK_PERIOD: Duration = Duration::from_secs(60);
 
-/// The owner's camps; a guest's stay dormant in the host's world.
+/// The owner's camps.
+///
+/// A guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Blossoms {
     /// By `BlossomRefresh` id.
@@ -68,7 +72,9 @@ pub struct Camp {
     pub delay_unload: BTreeSet<u32>,
 }
 
-/// The world's answers; until the seam installs them no camp has a place and every group fits.
+/// The world's answers.
+///
+/// Until the seam installs them no camp has a place and every group fits.
 #[derive(Resource, Clone, Copy)]
 pub struct BlossomReads {
     /// The scene a group is in and the group's `pos` in that scene's script.
@@ -162,14 +168,14 @@ fn city_open(tables: &ExplorationTables, city: u32, level: u32) -> bool {
         .is_some_and(|row| row.open_level != 0 && level >= row.open_level)
 }
 
-/// The drop for the world level; past the end, the last entry.
+/// The drop for the world level, or the last entry past the end.
 fn drop_at(row: &BlossomRefreshRow, world_level: u32) -> Option<&BlossomDrop> {
     row.drop_vec
         .get(world_level as usize)
         .or(row.drop_vec.last())
 }
 
-/// The revise level grade at the world level; past the end, the last grade.
+/// The revise level grade at the world level, or the last grade past the end.
 pub fn revise_level(tables: &ExplorationTables, id: u32, world_level: u32) -> u32 {
     tables.revise_level_grows.get(id).map_or(0, |row| {
         let grade = row.grade.get(world_level as usize).or(row.grade.last());
@@ -182,7 +188,7 @@ fn all_groups(row: &BlossomCampRow) -> Vec<GroupId> {
     groups.copied().collect()
 }
 
-/// The camp whose new groups hold the group; decoration groups do not count.
+/// The camp whose new groups hold the group, not counting decoration groups.
 fn camp_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32> {
     let mut camps = tables.blossom_camps.iter();
     camps
@@ -211,7 +217,9 @@ fn camp_by_group(world: &World, owner: Entity, group: GroupId) -> Option<(u32, C
     Some((camp_id, camp))
 }
 
-/// Whether a refresh cond holds; 7.2's other conds never hold here.
+/// Whether a refresh cond holds.
+///
+/// 7.2's other conds never hold here.
 fn cond_met(world: &World, player: Entity, cond: &BlossomRefreshCond) -> bool {
     if cond.kind == BlossomRefreshCondType::ActivityCond {
         return activity_conds_met(world, player, &cond.param);
@@ -248,7 +256,9 @@ fn any_city_area_unlocked(world: &World, player: Entity, city_id: u32) -> bool {
         .any(|row| is_area_unlocked(world, player, row.scene_id, row.area_id1))
 }
 
-/// Every `(activity, cond)` pair holds; an odd param count never does.
+/// Whether every `(activity, cond)` pair holds.
+///
+/// An odd param count never does.
 fn activity_conds_met(world: &World, player: Entity, params: &[u32]) -> bool {
     let read = reads(world).activity_cond;
     let (pairs, rest) = params.as_chunks::<2>();
@@ -369,7 +379,9 @@ pub fn on_scene_tag_changed(world: &mut World, owner: Entity) {
     }
 }
 
-/// Camps not yet started read their drops at the new level; their live groups keep theirs.
+/// Camps not yet started read their drops at the new level.
+///
+/// Their live groups keep theirs.
 fn world_level_changed(world: &mut World, player: Entity, new: u32) {
     let mut changed = false;
     update(world, player, |blossoms| {
@@ -388,7 +400,9 @@ fn world_level_changed(world: &mut World, player: Entity, new: u32) {
     }
 }
 
-/// Drops sections of past days; one from a later day (a rewound clock) stays.
+/// Drops sections of past days.
+///
+/// One from a later day (a rewound clock) stays.
 fn prune_sections(world: &mut World, player: Entity) {
     let (now, rules) = (now_secs(world), rules(world));
     let today = section_day(now, rules);
@@ -447,7 +461,7 @@ fn due_by_city(
     by_city
 }
 
-/// The camps drawn for each refresh; `None` once a city has no sections to place camps in.
+/// The camps drawn for each refresh, or `None` once a city has no sections to place camps in.
 fn pick_for_cities(
     world: &mut World,
     player: Entity,
@@ -473,7 +487,7 @@ fn pick_for_cities(
     Some(picked)
 }
 
-/// Drops each refresh past its refresh time or no longer due; true if any went.
+/// Drops each refresh past its refresh time or no longer due, and says whether any went.
 fn repair(world: &mut World, player: Entity) -> bool {
     let (now, rules) = (now_secs(world), rules(world));
     let data = data(world);
@@ -757,7 +771,7 @@ fn start_camp(world: &mut World, player: Entity, camp_id: u32, camp: &Camp) {
     request(world, register);
 }
 
-/// The camp's brief info; `None` for a camp with no group place, row or chest row.
+/// The camp's brief info, or `None` for a camp with no group place, row or chest row.
 fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefInfo> {
     let data = data(world);
     let tables = data.exploration();
@@ -786,7 +800,7 @@ fn brief_info(world: &World, camp_id: u32, camp: &Camp) -> Option<BlossomBriefIn
     })
 }
 
-/// The brief info of every camp; an entry that fails is left out.
+/// The brief info of every camp, leaving out an entry that fails.
 fn brief_list(world: &World, player: Entity) -> Vec<BlossomBriefInfo> {
     let held = records(world, player);
     let camps = held.refreshes.values().flat_map(|refresh| &refresh.camps);
@@ -829,7 +843,9 @@ fn broadcast(world: &mut World, player: Entity) {
     }
 }
 
-/// Lists the asked cities' camps; an entry that fails stays empty and fails the reply.
+/// Lists the asked cities' camps.
+///
+/// An entry that fails stays empty and fails the reply.
 pub(crate) fn on_get_brief_info_list(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -863,7 +879,9 @@ pub(crate) fn on_get_brief_info_list(
     rsp
 }
 
-/// Marks the camps' guides opened; there is no reply, the next brief info shows it.
+/// Marks the camps' guides opened.
+///
+/// There is no reply: the next brief info shows it.
 pub(crate) fn on_open_guide(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -1066,7 +1084,9 @@ pub struct ProgressFinished {
     pub round: u32,
 }
 
-/// Adds one kill to the group's camp round; every kill past the total finishes again.
+/// Adds one kill to the group's camp round.
+///
+/// Every kill past the total finishes again.
 pub fn add_progress(
     world: &mut World,
     owner: Entity,
@@ -1111,7 +1131,7 @@ pub fn add_progress(
     }))
 }
 
-/// The `TO_BAG` reward of a finish; a refresh type with no bag reason pays nothing.
+/// The `TO_BAG` reward of a finish, or nothing for a refresh type with no bag reason.
 fn bag_reward(row: &BlossomRefreshRow, world_level: u32) -> Option<BagReward> {
     if row.reward_type != BlossomRewardType::ToBag {
         return None;
@@ -1134,7 +1154,9 @@ pub fn schedule_state(world: &World, owner: Entity, group: GroupId) -> Option<u3
     camp_by_group(world, owner, group).map(|(_, camp)| camp.state)
 }
 
-/// Sets the group's camp state; any state goes and `STATE_REWARD` tells the world.
+/// Sets the group's camp state.
+///
+/// Any state goes, and `STATE_REWARD` tells the world.
 pub fn set_schedule_state(
     world: &mut World,
     owner: Entity,
@@ -1198,7 +1220,9 @@ pub fn schedule_info(world: &World, owner: Entity, group: GroupId) -> Option<Blo
     })
 }
 
-/// What a finished camp's chest drops; the world creates it for every player in the world.
+/// What a finished camp's chest drops.
+///
+/// The world creates it for every player in the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChestPlan {
     pub refresh_id: u32,
@@ -1207,7 +1231,9 @@ pub struct ChestPlan {
     pub drop_id: DropId,
 }
 
-/// The chest a finished camp creates; the checks never read the camp's state.
+/// The chest a finished camp creates.
+///
+/// The checks never read the camp's state.
 pub fn chest_plan(world: &World, owner: Entity, group: GroupId) -> Result<ChestPlan, Retcode> {
     let (camp_id, camp) = camp_by_group(world, owner, group).ok_or(Retcode::FAIL)?;
     let data = data(world);

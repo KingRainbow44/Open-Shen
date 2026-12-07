@@ -45,7 +45,7 @@ pub struct OfferingRecord {
     pub last_version_max_level: u32,
     pub first_interact: bool,
     pub pari_finish_taken: bool,
-    /// Pari hint gadgets got; a gather point respawns out of its group's dead list.
+    /// Pari hint gadgets got, a gather point respawning out of its group's dead list.
     pub pari_got: BTreeSet<(GroupId, ConfigId)>,
 }
 
@@ -143,7 +143,9 @@ pub(crate) fn update(
     change(offerings.0.entry(offering_id).or_default());
 }
 
-/// The gate every offering request shares; the open state row is the result.
+/// The gate every offering request shares.
+///
+/// The open state row is the result.
 pub(crate) fn check_access(
     world: &World,
     player: Entity,
@@ -210,7 +212,9 @@ pub(crate) fn on_offering(
     rsp
 }
 
-/// A reply past the access checks; the client gets its data even on a refusal.
+/// A reply past the access checks.
+///
+/// The client gets its data even on a refusal.
 struct Outcome {
     retcode: Retcode,
     items: Vec<ItemCount>,
@@ -281,13 +285,17 @@ fn offer_step(
     Ok(())
 }
 
-/// A post-3.4 row's areas, pooled, at each of its percents; 3.4 rows have no gate.
+/// Whether a post-3.4 row's areas, pooled, reach each of its percents.
+///
+/// 3.4 rows have no gate.
 fn explored_enough(world: &World, player: Entity, row: &OfferingLevelRow) -> bool {
     let percent = explore::pooled_areas_percent(world, player, &row.explore_area_list);
     row.explore_percent_list.iter().all(|&need| percent >= need)
 }
 
-/// Raises levels while the items last; running out is still a success.
+/// Raises levels while the items last.
+///
+/// Running out is still a success.
 fn offer_continuous(world: &mut World, player: Entity, row: &OfferingOpenStateRow) -> Retcode {
     let data = tables(world);
     let tables = data.exploration();
@@ -433,7 +441,9 @@ fn set_quest_global_var(world: &mut World, player: Entity, offering_id: u32, par
     set_global_var(world, player, key, value);
 }
 
-/// `"<item>"`; the 7.2 rows grant the same widget on several levels, so only while none is held.
+/// `"<item>"`, granted only while none is held.
+///
+/// The 7.2 rows grant the same widget on several levels.
 fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param: &str) {
     let Ok(item_id) = param.trim().parse().map(ItemId) else {
         warn!("offering {offering_id}: bad unique item {param:?}");
@@ -448,7 +458,9 @@ fn grant_unique_item(world: &mut World, player: Entity, offering_id: u32, param:
     item::grant_with_stack_limit(world, player, &[line], reason);
 }
 
-/// `"<points>"` onto the TPS stamina limit; the current value stays as it is.
+/// `"<points>"` onto the TPS stamina limit.
+///
+/// The current value stays as it is.
 fn improve_tps_stamina(world: &mut World, player: Entity, offering_id: u32, param: &str) {
     let Ok(points) = param.trim().parse::<u32>() else {
         warn!("offering {offering_id}: bad tps stamina {param:?}");
@@ -538,7 +550,9 @@ fn unlock_target(param: &str, row_scene: SceneId) -> Option<(SceneId, PointId)> 
     }
 }
 
-/// `"<group>,<suite>"`; the seam finds the group's scene.
+/// `"<group>,<suite>"`.
+///
+/// The seam finds the group's scene.
 fn refresh_group(world: &mut World, uid: Uid, param: &str) -> bool {
     let Some(&[group, suite]) = numbers(param).as_deref() else {
         return false;
@@ -558,7 +572,7 @@ fn play_cutscene(world: &mut World, player: Entity, param: &str) -> bool {
     true
 }
 
-/// Comma-separated numbers; `None` when any part is not one.
+/// Comma-separated numbers, or `None` when any part is not one.
 fn numbers(param: &str) -> Option<Vec<u32>> {
     param
         .split(',')
@@ -566,7 +580,9 @@ fn numbers(param: &str) -> Option<Vec<u32>> {
         .collect()
 }
 
-/// `"<chain>,<level>"`; any further values are ignored.
+/// `"<chain>,<level>"`.
+///
+/// Any further values are ignored.
 fn chain_param(param: &str) -> Option<(u32, u32)> {
     match numbers(param)?[..] {
         [chain_id, level, ..] => Some((chain_id, level)),
@@ -1264,7 +1280,7 @@ mod tests {
         assert_eq!(detail(OFFERING_CONTINUOUS), None);
     }
 
-    /// Point 1 kept, 2 dead and 3 neither; 9 is kept but not in the script.
+    /// Point 1 kept, 2 dead and 3 neither, and 9 kept but not in the script.
     fn three_script_points(_: &mut World, _: u32) -> Vec<PariPoint> {
         let point = |config, got| PariPoint {
             group: PARI_GROUP,

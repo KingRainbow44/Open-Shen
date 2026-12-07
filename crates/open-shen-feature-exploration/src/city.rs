@@ -19,13 +19,17 @@ use tracing::warn;
 use crate::events::{CityActionRequested, CityLevelChanged};
 use crate::{CityId, reward};
 
-/// `IMPROVE_STAMINA` and `IMPROVE_TPS_STAMINA` count whole points; the props hold hundredths.
+/// `IMPROVE_STAMINA` and `IMPROVE_TPS_STAMINA` count whole points.
+///
+/// The props hold hundredths.
 pub(crate) const STAMINA_SCALE: u32 = 100;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cities(pub BTreeMap<CityId, CityRecord>);
 
-/// A city starts at level 1; `crystals` are oculi offered towards the next level.
+/// A city starts at level 1.
+///
+/// `crystals` are oculi offered towards the next level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CityRecord {
     pub level: u32,

@@ -32,7 +32,9 @@ pub struct DonationSlot {
     pub tribe: Option<TribeId>,
 }
 
-/// A city's rows listed and donations allowed per week; one slot sets both.
+/// A city's rows listed and donations allowed per week.
+///
+/// One slot sets both.
 fn per_week(consts: &ConstValues) -> usize {
     let Some(count) = consts.u32_at(REPUTATION_PARAM_V2, 0) else {
         warn!("{REPUTATION_PARAM_V2} has no slot 0, every donation row listed and none capped");
@@ -42,7 +44,9 @@ fn per_week(consts: &ConstValues) -> usize {
     count as usize
 }
 
-/// The record as of this week; a new week clears every city's slots.
+/// The record as of this week.
+///
+/// A new week clears every city's slots.
 fn refreshed(world: &mut World, player: Entity) -> NatlanDonations {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();

@@ -23,7 +23,7 @@ pub struct PariPoint {
     pub got: bool,
 }
 
-/// The hint each offering's last search placed, until its gadget is got; not saved.
+/// The hint each offering's last search placed, until its gadget is got, not saved.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct PariHints(pub BTreeMap<u32, PariHint>);
 
@@ -34,7 +34,9 @@ pub struct PariHint {
     pub centre: Vec3,
 }
 
-/// The seam's read of a pari row's points; until it installs one an offering has none.
+/// The seam's read of a pari row's points.
+///
+/// Until it installs one an offering has none.
 #[derive(Resource, Clone, Copy)]
 pub struct PariPointsRead(pub fn(&mut World, u32) -> Vec<PariPoint>);
 
@@ -43,7 +45,9 @@ pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow> {
     data.exploration().offering_paris.get(offering_id).cloned()
 }
 
-/// Sends the hint and holds it; `Err` is the reply's retcode.
+/// Sends the hint and holds it.
+///
+/// `Err` is the reply's retcode.
 pub fn search(
     world: &mut World,
     player: Entity,
@@ -94,7 +98,9 @@ fn held_live_hint(
     still_live.then_some(hint)
 }
 
-/// On the plane, as the detector measures; `live` is never empty.
+/// The nearest point on the plane, as the detector measures.
+///
+/// `live` is never empty.
 fn nearest<'a>(from: Vec3, live: &[&'a PariPoint]) -> &'a PariPoint {
     let distance = |point: &PariPoint| from.xz().distance(point.pos.xz());
     let mut best = live[0];
@@ -226,7 +232,9 @@ fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: C
     }
 }
 
-/// Pays `finishReward` once every hint group has points, all got; `Ok` is the reply's items.
+/// Pays `finishReward` once every hint group has points, all got.
+///
+/// `Ok` is the reply's items.
 pub fn take_finish_reward(
     world: &mut World,
     player: Entity,
@@ -296,7 +304,7 @@ mod tests {
         }
     }
 
-    /// One got, so the search is open; 2 lies nearer the origin than 3.
+    /// One got, so the search is open, and 2 lies nearer the origin than 3.
     fn open_points() -> [PariPoint; 3] {
         [
             point(1, 0.0, true),

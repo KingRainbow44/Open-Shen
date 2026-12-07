@@ -1,11 +1,13 @@
-//! The open state names this crate's rows carry; 7.2's open state table has ids only.
+//! The open state names this crate's rows carry, as 7.2's open state table has ids only.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::is_open as is_state_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use tracing::warn;
 
-/// The 3.4 ids; Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
+/// The 3.4 ids.
+///
+/// Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
 const NAMES: [(&str, u32); 43] = [
     ("OPEN_STATE_CITY_REPUATION_MENGDE", 800),
     ("OPEN_STATE_CITY_REPUATION_LIYUE", 801),

@@ -16,7 +16,9 @@ pub const STATE_COLLECTED: u32 = 2;
 /// `ARANARA_COLLECTION_STATE_FINISHED`, the last valid state.
 const STATE_LAST: u32 = 3;
 
-/// Collection type, then id, then state; a state of 0 is never kept.
+/// Collection type, then id, then state.
+///
+/// A state of 0 is never kept.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AranaraCollections(pub BTreeMap<u32, BTreeMap<u32, u32>>);
 

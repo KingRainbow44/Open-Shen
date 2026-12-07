@@ -22,7 +22,9 @@ use crate::events::{DropBundleReward, GroupBundleFinished};
 use crate::groups::GroupRequest;
 use crate::send_to;
 
-/// The owner's bundles; a guest's stay dormant in the host's world.
+/// The owner's bundles.
+///
+/// A guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupLinks {
     pub bundles: BTreeMap<u32, LinkedBundle>,
@@ -44,7 +46,9 @@ pub struct FinishedBundles {
     pub bundles: BTreeSet<u32>,
 }
 
-/// The world's answers; until the seam installs them no activity is open and no group has a place.
+/// The world's answers.
+///
+/// Until the seam installs them no activity is open and no group has a place.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupLinkReads {
     /// The schedule of the owner's open activity, if it is open.
@@ -65,7 +69,9 @@ impl Default for GroupLinkReads {
     }
 }
 
-/// The bundle a group belongs to; of two bundles on one group the lower id wins.
+/// The bundle a group belongs to.
+///
+/// Of two bundles on one group the lower id wins.
 pub fn bundle_of_group(tables: &ExplorationTables, group: GroupId) -> Option<u32> {
     let rows = tables.group_link_bundles.iter();
     rows.filter(|row| row.group_list.contains(&group))
@@ -254,7 +260,9 @@ pub fn finish(world: &mut World, owner: Entity, bundle_id: u32) -> bool {
     true
 }
 
-/// Pays the bundle's finish reward; one the bag refuses goes to the ground instead.
+/// Pays the bundle's finish reward.
+///
+/// One the bag refuses goes to the ground instead.
 fn pay_reward(
     world: &mut World,
     owner: Entity,
@@ -463,7 +471,9 @@ pub fn world_notify(world: &World, owner: Entity) -> GroupLinkAllNotify {
     }
 }
 
-/// The bundle's client info; a hint group without a place leaves it empty.
+/// The bundle's client info.
+///
+/// A hint group without a place leaves it empty.
 fn bundle_info(world: &World, bundle_id: u32, bundle: &LinkedBundle) -> GroupLinkBundle {
     let data = data(world);
     let Some(row) = data.exploration().group_link_bundles.get(bundle_id) else {

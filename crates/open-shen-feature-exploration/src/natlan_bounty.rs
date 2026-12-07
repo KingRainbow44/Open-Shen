@@ -260,7 +260,9 @@ pub(crate) fn on_give_up(
     }
 }
 
-/// The 7.2 difficulty pick at the region's board; checks run in the order of taking a bounty.
+/// The 7.2 difficulty pick at the region's board.
+///
+/// Checks run in the order of taking a bounty.
 fn select_difficulty(
     world: &mut World,
     player: Entity,
@@ -428,7 +430,9 @@ pub fn on_monster_killed(world: &mut World, owner: Entity) {
     notify_offers(world, owner, fight.region);
 }
 
-/// The tribe's reward for the row's difficulty; a missing one pays nothing.
+/// The tribe's reward for the row's difficulty.
+///
+/// A missing one pays nothing.
 fn pay_win(world: &mut World, player: Entity, tribe: TribeId, monster: u32) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();

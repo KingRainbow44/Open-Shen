@@ -11,7 +11,9 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, Vec3};
 use tracing::debug;
 
-/// Zone id to `is_open`; scripts read and switch the world owner's.
+/// Zone id to `is_open`.
+///
+/// Scripts read and switch the world owner's.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeathZones(pub BTreeMap<u32, bool>);
 
@@ -21,7 +23,9 @@ pub enum Switch {
     Changed,
 }
 
-/// The zone configs the map and the scripts read; absent, the pack's overlay is read.
+/// The zone configs the map and the scripts read.
+///
+/// Absent, the pack's overlay is read.
 #[derive(Resource, Clone, Debug)]
 pub struct DeathZoneConfigs(pub Arc<Table<DeathZoneConfig>>);
 
@@ -101,7 +105,9 @@ pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32> {
     })
 }
 
-/// Whether the owner's map holds the zone open; `None` for a zone it lacks.
+/// Whether the owner's map holds the zone open.
+///
+/// `None` for a zone it lacks.
 pub fn is_open(world: &World, owner: Entity, zone_id: u32) -> Option<bool> {
     world.get::<DeathZones>(owner)?.0.get(&zone_id).copied()
 }
@@ -142,7 +148,9 @@ pub const BASE_EROSION_VAR: u32 = 3000;
 /// Play var id: what the timer grows on top of the base.
 pub const EXTRA_EROSION_VAR: u32 = 3001;
 
-/// One `DeathRegionLevelExcelConfigData` row's erosion; `rate` is per timer tick.
+/// One `DeathRegionLevelExcelConfigData` row's erosion.
+///
+/// `rate` is per timer tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Erosion {
     pub base: f32,

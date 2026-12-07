@@ -21,7 +21,7 @@ pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_P
 /// Slot 0 taken as the erosion cap, our pick after the death zone's 100/10 pair.
 pub const DIRTY_WATER_PARAM: &str = "CONST_VALUE_DIRTY_WATER_PARAM";
 
-/// No 7.2 table holds it; the client's fatigue abilities treat 100 as full.
+/// No 7.2 table holds it, and the client's fatigue abilities treat 100 as full.
 const MOON_FATIGUE_MAX: f32 = 100.0;
 
 /// The light stone's energy cap while it sits on the action panel, read from feature-widget.
@@ -32,7 +32,9 @@ pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLevel(pub fn(&World, Entity) -> u32);
 
-/// What the plays tell the rest of the server, filled by the seam; without it nothing goes out.
+/// What the plays tell the rest of the server, filled by the seam.
+///
+/// Without it nothing goes out.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionalPlayHooks {
     /// A play's status change, heard at once by observers.
@@ -41,7 +43,9 @@ pub struct RegionalPlayHooks {
     pub team_value: fn(&mut World, Entity, &str, f32),
 }
 
-/// A play's status change; `is_last` compares the play with the last one.
+/// A play's status change.
+///
+/// `is_last` compares the play with the last one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayStatus {
     pub play_type: RegionalPlayType,
@@ -172,7 +176,9 @@ pub(crate) fn disable(
     send_info(world, player, play);
 }
 
-/// Updates a held play's side; an entry into the region makes it the last play.
+/// Updates a held play's side.
+///
+/// An entry into the region makes it the last play.
 pub(crate) fn region_changed(
     world: &mut World,
     player: Entity,
@@ -304,7 +310,7 @@ pub(crate) fn on_offering_level_changed(world: &mut World, event: &OfferingLevel
     }
 }
 
-/// Handles the light stone changing slot; true when the last held play is the light stone's.
+/// Handles the light stone changing slot, true when the last held play is the light stone's.
 pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let last = world
@@ -350,7 +356,9 @@ fn update_play_status_sgv(
     set_team_value(world, player, &play.sgvs.play_status, value);
 }
 
-/// Sets a server global value on the team; an empty name sets nothing.
+/// Sets a server global value on the team.
+///
+/// An empty name sets nothing.
 pub(crate) fn set_team_value(world: &mut World, player: Entity, name: &str, value: f32) {
     if name.is_empty() {
         return;
@@ -392,7 +400,9 @@ pub fn var_value(world: &World, player: Entity, var: RegionalPlayVarType) -> f32
     vars.get(&var).copied().unwrap_or(0.0)
 }
 
-/// Sets a var clamped into the owning play's range; the play must be held.
+/// Sets a var clamped into the owning play's range.
+///
+/// The play must be held.
 pub fn set_var(
     world: &mut World,
     player: Entity,
@@ -405,7 +415,9 @@ pub fn set_var(
     Ok(())
 }
 
-/// `set_var` up to the play's var-changed SGVs; the notify is the caller's.
+/// `set_var` up to the play's var-changed SGVs.
+///
+/// The notify is the caller's.
 pub(crate) fn write_var(
     world: &mut World,
     player: Entity,
@@ -469,7 +481,9 @@ fn on_var_changed(
     }
 }
 
-/// Adds to a var, or subtracts for a negative amount; 0 is refused.
+/// Adds to a var, or subtracts for a negative amount.
+///
+/// 0 is refused.
 pub fn add_var(
     world: &mut World,
     player: Entity,
@@ -488,7 +502,9 @@ pub(crate) fn claim_item_use(world: &mut World, _: &WorldInit) {
     claim_use_op(world, ItemUseOp::AddRegionalPlayVar);
 }
 
-/// Applies an item's regional play var use; the item is already gone, so a bad param logs.
+/// Applies an item's regional play var use.
+///
+/// The item is already gone, so a bad param only logs.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemUsed { item, count } = event.kind else {
         return;
@@ -603,7 +619,9 @@ fn light_stone_limit(world: &World, player: Entity) -> Option<f32> {
     (read.0)(world, player)
 }
 
-/// The var's maximum; the minimum is 0 for every play.
+/// The var's maximum.
+///
+/// The minimum is 0 for every play.
 pub(crate) fn max_value(
     world: &World,
     player: Entity,

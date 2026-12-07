@@ -30,13 +30,15 @@ const NEAR_AVATAR_M: f32 = 40.0;
 /// Period of the one-shot ability check timer.
 const ABILITY_CHECK: Duration = Duration::from_secs(3);
 
-/// The owner's plays; a guest's stay dormant in the host's world.
+/// The owner's plays.
+///
+/// A guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegionSearches {
     pub plays: BTreeMap<u32, Play>,
 }
 
-/// One opened play; its source is always an activity's schedule.
+/// One opened play, always from an activity's schedule.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Play {
     pub activity_id: u32,
@@ -76,15 +78,19 @@ pub enum PlayChange {
     },
 }
 
-/// The owner's pending ability check; runtime only.
+/// The owner's pending ability check, kept at runtime only.
 #[derive(Component, Clone, Copy, Debug)]
 struct AbilityCheck(TimerId);
 
-/// Changes asked while a guest; they land when the player is back in their own world.
+/// Changes asked while a guest.
+///
+/// They land when the player is back in their own world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingChanges(pub Vec<PlayChange>);
 
-/// The world's answers; until the seam installs them no activity cond holds.
+/// The world's answers.
+///
+/// Until the seam installs them no activity cond holds.
 #[derive(Resource, Clone, Copy)]
 pub struct RegionSearchReads {
     /// Whether the activity's cond holds for the owner: the activity, then the cond.
@@ -123,7 +129,9 @@ pub fn plays_of_region(tables: &ExplorationTables, region_id: u32) -> BTreeSet<u
         .collect()
 }
 
-/// The owner's change runs now; a guest's waits for its own world's login.
+/// Runs the owner's change now.
+///
+/// A guest's waits for its own world's login.
 pub fn change(world: &mut World, player: Entity, change: PlayChange) -> bool {
     if !is_owner(world, player) {
         let mut entity = world.entity_mut(player);
@@ -145,7 +153,9 @@ pub fn change(world: &mut World, player: Entity, change: PlayChange) -> bool {
     }
 }
 
-/// Opens a play; refused for a play held or without a row.
+/// Opens a play.
+///
+/// Refused for a play held or without a row.
 pub fn open_play(
     world: &mut World,
     owner: Entity,
@@ -189,7 +199,7 @@ fn hold_play(
     true
 }
 
-/// Closes a play; every search's groups go at once.
+/// Closes a play, taking every search's groups at once.
 pub fn close_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     let closed = drop_play(world, owner, play_id);
     if closed {
@@ -247,7 +257,9 @@ struct Advance {
     stopped: bool,
 }
 
-/// Adds search progress to each search in the region; a search not started stops the walk.
+/// Adds search progress to each search in the region.
+///
+/// A search not started stops the walk.
 fn add_play_progress(world: &mut World, owner: Entity, play_id: u32, region_id: u32, add: u32) {
     let data = data(world);
     let Some(mut play) = held_play(world, owner, play_id) else {
@@ -375,7 +387,7 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
     0
 }
 
-/// Marks the plays and searches of a region entered; enter and leave alike.
+/// Marks the plays and searches of a region entered, on enter and leave alike.
 ///
 /// Runs in the owner's own world only.
 pub(crate) fn on_change_region(
@@ -442,7 +454,9 @@ pub(crate) fn on_take_reward(
     rsp
 }
 
-/// Takes one search's reward; a waiting search without a reward finishes but answers -1.
+/// Takes one search's reward.
+///
+/// A waiting search without a reward finishes but answers -1.
 fn take_reward(
     world: &mut World,
     player: Entity,
@@ -530,7 +544,9 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     try_start_ability_check(world, player);
 }
 
-/// Registers every held play's groups; a play whose row is gone only logs.
+/// Registers every held play's groups.
+///
+/// A play whose row is gone only logs.
 fn register_held(world: &mut World, owner: Entity, plays: Vec<u32>) {
     let data = data(world);
     let tables = data.exploration();
@@ -803,7 +819,7 @@ fn refresh_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     added
 }
 
-/// Whether a search's conds hold; `LOGIC_NONE` reads as `AND`.
+/// Whether a search's conds hold, with `LOGIC_NONE` reading as `AND`.
 fn conds_hold(world: &World, owner: Entity, play: &Play, search: &RegionSearchCondRow) -> bool {
     let activity_cond = reads(world).activity_cond;
     let holds: Vec<bool> = search
@@ -830,7 +846,7 @@ fn conds_hold(world: &World, owner: Entity, play: &Play, search: &RegionSearchCo
     logic.eval(&holds)
 }
 
-/// Whether the search is finished; waiting for its reward counts.
+/// Whether the search is finished, counting one waiting for its reward.
 fn is_search_finished(play: &Play, search_id: u32) -> bool {
     play.searches.get(&search_id).is_some_and(|search| {
         matches!(

@@ -35,7 +35,7 @@ pub struct Investigations {
     pub daily_notify_read: bool,
 }
 
-/// Runtime only: set by the first scene entry; open state changes before it send no notify.
+/// Runtime only: set by the first scene entry, and open state changes before it send no notify.
 #[derive(Component, Clone, Copy, Debug)]
 struct DailyNotifyReady;
 
@@ -72,7 +72,9 @@ fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
     world.resource::<GameData>().0.clone()
 }
 
-/// The chapter's live targets; disused rows never count.
+/// The chapter's live targets.
+///
+/// Disused rows never count.
 fn chapter_targets(tables: &ExplorationTables, chapter: u32) -> Vec<&InvestigationTargetRow> {
     tables
         .investigation_targets
@@ -129,7 +131,9 @@ fn target_state_alone(world: &World, player: Entity, target: u32) -> State {
     }
 }
 
-/// The target's state; nothing until the target's chapter is open.
+/// The target's state.
+///
+/// Nothing until the target's chapter is open.
 pub fn target(world: &World, player: Entity, target: u32) -> State {
     let data = tables(world);
     let Some(row) = data.exploration().investigation_targets.get(target) else {
@@ -155,7 +159,9 @@ fn can_open(world: &World, player: Entity, row: &InvestigationRow, previous: Opt
     previous.is_none_or(|previous| chapter(world, player, previous) == State::RewardTaken)
 }
 
-/// Opens each chapter whose conditions hold; they are announced only when `notify`.
+/// Opens each chapter whose conditions hold.
+///
+/// They are announced only when `notify`.
 pub(crate) fn check_open(world: &mut World, player: Entity, notify: bool) {
     let data = tables(world);
     let tables = data.exploration();
@@ -291,7 +297,9 @@ fn send_daily_notify(world: &mut World, player: Entity) {
     send_to(world, player, InvestigationQuestDailyNotify::default());
 }
 
-/// A finished target drops its watcher and waits for its claim; any progress is resent.
+/// A finished target drops its watcher and waits for its claim.
+///
+/// Any progress is resent.
 pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Investigation {
         return;
@@ -338,7 +346,7 @@ fn chapter_to_client(tables: &ExplorationTables, id: u32, record: ChapterRecord)
     }
 }
 
-/// The client target; `quest_id` carries the target id.
+/// The client target, with `quest_id` carrying the target id.
 fn target_to_client(
     world: &World,
     player: Entity,
@@ -505,7 +513,9 @@ fn take_target_reward(world: &mut World, player: Entity, target_id: u32) -> Resu
     Ok(())
 }
 
-/// `quest_id` names the target; the reply carries the retcode only.
+/// `quest_id` names the target.
+///
+/// The reply carries the retcode only.
 pub(crate) fn on_take_target_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -617,7 +627,9 @@ pub fn retrack(world: &mut World, player: Entity, status: &InvestigationMonster)
     set_tracked(world, player, status.is_alive.then_some(best));
 }
 
-/// Tracks the marked enemy; 7.2 moved the ids into its selected fields.
+/// Tracks the marked enemy.
+///
+/// 7.2 moved the ids into its selected fields.
 pub(crate) fn on_mark_target_monster(
     world: &mut World,
     ctx: &HandlerCtx,

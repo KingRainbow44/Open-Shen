@@ -41,7 +41,9 @@ pub struct NotifyOfferingGroup {
 
 impl Intent for NotifyOfferingGroup {}
 
-/// `EVENT_UNLOCK_TRANS_POINT` for a loaded group of the scene; `param1` scene, `param2` point.
+/// `EVENT_UNLOCK_TRANS_POINT` for a loaded group of the scene.
+///
+/// `param1` is the scene, `param2` the point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotifyTransPointGroup {
     pub uid: Uid,
@@ -115,7 +117,9 @@ pub struct RoutineFinished {
 
 impl Event for RoutineFinished {}
 
-/// A hunt finished or failed; a give-up or a new week raises neither.
+/// A hunt finished or failed.
+///
+/// A give-up or a new week raises neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HuntingSettled {
     pub uid: Uid,
@@ -144,7 +148,7 @@ impl Intent for HuntingAbilityGroup {}
 /// The Natlan bounty monster in the owner's main scene, one per owner, run by the game seam.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NatlanBountyMonster {
-    /// `level` is the revised row level; the seam lifts it at `world_level` as a group's.
+    /// `level` is the revised row level, which the seam lifts at `world_level` as a group's.
     Spawn {
         uid: Uid,
         monster_id: MonsterId,
@@ -174,7 +178,9 @@ pub struct NotifyHuntingFinal {
 
 impl Intent for NotifyHuntingFinal {}
 
-/// Raised after the reward; activities react to their own bundles.
+/// Raised after the reward.
+///
+/// Activities react to their own bundles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupBundleFinished {
     pub uid: Uid,
@@ -203,14 +209,16 @@ pub struct RegionSearchAbilityGroup {
 
 impl Intent for RegionSearchAbilityGroup {}
 
-/// A finish reward the bag refused; the seam drops it into the scene.
+/// A finish reward the bag refused.
+///
+/// The seam drops it into the scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropBundleReward {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
     /// Where it lands when the owner has no current avatar.
     pub hint_group: GroupId,
-    /// The roll's reason; its bag lines and trifles take it.
+    /// The roll's reason, taken by its bag lines and trifles.
     pub reason: ActionReason,
 }
 

@@ -11,13 +11,15 @@ pub enum GroupRequest {
         groups: Vec<GroupId>,
         revise_level: u32,
     },
-    /// `force` unloads a loaded group at once; otherwise it goes once out of range.
+    /// `force` unloads a loaded group at once, otherwise it goes once out of range.
     Unregister {
         uid: Uid,
         groups: Vec<GroupId>,
         force: bool,
     },
-    /// Refreshes the group in its own scene; suite 0 lets the group pick.
+    /// Refreshes the group in its own scene.
+    ///
+    /// Suite 0 lets the group pick.
     Refresh {
         uid: Uid,
         group: GroupId,

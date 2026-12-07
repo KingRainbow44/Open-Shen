@@ -12,13 +12,15 @@ use crate::regional_play::{self, PlayGroups};
 /// Name of the play config's `erosionLevelSGV`.
 pub const EROSION_LEVEL_SGV: &str = "SGV_DeathZone_ErosionLevel";
 
-/// Level whose row applies outside any zone; the play config never overrides it.
+/// Level whose row applies outside any zone.
+///
+/// The play config never overrides it.
 const OUTSIDE_LEVEL: u32 = 0;
 
 const BASE: RegionalPlayVarType = RegionalPlayVarType::DeathZoneBaseErosion;
 const EXTRA: RegionalPlayVarType = RegionalPlayVarType::DeathZoneExtraErosion;
 
-/// On a player holding the play outside an open zone, as it wears off; runtime only.
+/// On a player holding the play outside an open zone, as it wears off, runtime only.
 #[derive(Component)]
 pub(crate) struct Outside;
 

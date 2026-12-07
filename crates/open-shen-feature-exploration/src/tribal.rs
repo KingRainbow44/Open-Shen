@@ -90,7 +90,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Adds exp and levels the tribe up; a closed tribe stores the exp silently.
+/// Adds exp and levels the tribe up.
+///
+/// A closed tribe stores the exp silently.
 pub fn add_exp(world: &mut World, player: Entity, tribe: TribeId, exp: u32) {
     let Some(mut record) = record(world, player, tribe) else {
         return;
@@ -364,7 +366,9 @@ fn claim(
     plan.shown
 }
 
-/// The level, quest and explore rewards the tribe has waiting; it has no bounty reward.
+/// The level, quest and explore rewards the tribe has waiting.
+///
+/// It has no bounty reward.
 fn waiting_rewards(
     world: &World,
     player: Entity,
@@ -415,7 +419,9 @@ fn explore_percent(
     explore::percent(tables, explored, &row.explore_area_vec)
 }
 
-/// Each open tribe with a reward waiting; 3.4 has no tribes.
+/// Each open tribe with a reward waiting.
+///
+/// 3.4 has no tribes.
 pub(crate) fn waiting_by_tribe(
     world: &World,
     player: Entity,
@@ -607,7 +613,9 @@ pub(crate) fn on_take_parent_quest_reward(
     }
 }
 
-/// A city reward for `finish_num` of its tribes at their max level; 3.4 has no total reward.
+/// A city reward for `finish_num` of its tribes at their max level.
+///
+/// 3.4 has no total reward.
 pub fn take_total_reward(
     world: &mut World,
     player: Entity,
@@ -736,7 +744,9 @@ fn brief(
     }
 }
 
-/// Every tribe's brief; the 7.2 client opens a tribe page's level conds from it.
+/// Every tribe's brief.
+///
+/// The 7.2 client opens a tribe page's level conds from it.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let tribes = world.get::<Tribes>(player).cloned().unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();

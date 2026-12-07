@@ -65,7 +65,7 @@ pub struct HuntingOffer {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hunting {
     pub offers: Vec<HuntingOffer>,
-    /// Claimed this week; its length is checked against the weekly cap.
+    /// Claimed this week, counted against the weekly cap.
     pub week_finished: Vec<HuntingPair>,
     pub last_refresh: u32,
     pub week_refresh_ids: BTreeSet<u32>,
@@ -136,7 +136,9 @@ pub(crate) fn try_refresh(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(record);
 }
 
-/// One offer per difficulty; a city missing one of them offers nothing.
+/// One offer per difficulty.
+///
+/// A city missing one of them offers nothing.
 fn draw_city(world: &mut World, tables: &ExplorationTables, record: &mut Hunting, city: CityId) {
     let mut drawn = Vec::new();
     for difficulty in HuntingDifficulty::ALL {
@@ -292,7 +294,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// A chase begun in its region fails on logout; one not begun keeps its offer.
+/// A chase begun in its region fails on logout.
+///
+/// One not begun keeps its offer.
 pub(crate) fn on_leaving(world: &mut World, player: Entity) {
     terminate(world, player, Terminate::Leave);
 }
@@ -545,7 +549,9 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     }
 }
 
-/// Fails a chase past its time; a stale timer of an earlier chase finds another `fail_at`.
+/// Fails a chase past its time.
+///
+/// A stale timer of an earlier chase finds another `fail_at` and does nothing.
 fn on_fail_time(world: &mut World, fired: Fired) {
     let due = world
         .get::<OngoingHunt>(fired.owner)
@@ -559,7 +565,9 @@ fn on_fail_time(world: &mut World, fired: Fired) {
     settled(world, fired.owner, HuntingOutcome::Failed);
 }
 
-/// Time is `[from, to)` game hours; a malformed cond fails.
+/// Whether the game hour and weather meet a monster's refresh cond.
+///
+/// Time is `[from, to)` game hours, and a malformed cond fails.
 fn refresh_conds_met(
     conds: &[HuntingRefreshCond],
     hour: Option<u32>,
@@ -577,7 +585,9 @@ fn refresh_conds_met(
         })
 }
 
-/// Tells the loaded group whether the chase succeeded; only a final group hears it.
+/// Tells the loaded group whether the chase succeeded.
+///
+/// Only a final group hears it.
 fn notify_final(world: &mut World, hunt: &OngoingHunt, succeeded: bool) {
     let data = world.resource::<GameData>().0.clone();
     let final_group = hunt
@@ -603,7 +613,9 @@ fn settled(world: &mut World, player: Entity, outcome: HuntingOutcome) {
     }
 }
 
-/// One player's share of a bounty's `abilityGroup`; a bounty without one asks nothing.
+/// One player's share of a bounty's `abilityGroup`.
+///
+/// A bounty without one asks nothing.
 fn change_ability(world: &mut World, player: Entity, monster: u32, change: AbilityChange) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -908,14 +920,16 @@ pub fn on_group_monsters_cleared(world: &mut World, owner: Entity, group: GroupI
     succeed(world, owner, hunt, group);
 }
 
-/// Every 7.2 row reads `NONE`, which would never finish; here it finishes on the kill.
+/// Every 7.2 row reads `NONE`, which would never finish, so here a chase finishes on the kill.
 fn finish_type(world: &World, hunt: &OngoingHunt) -> HuntingFinishType {
     let data = &world.resource::<GameData>().0;
     let row = data.exploration().hunting_monsters.get(hunt.pair.monster);
     row.map_or(HuntingFinishType::None, |row| row.hunting_finish_type)
 }
 
-/// Finishes the chase, the final group told first; the claim clears the record.
+/// Finishes the chase, telling the final group first.
+///
+/// The claim clears the record.
 fn succeed(world: &mut World, owner: Entity, mut hunt: OngoingHunt, group: GroupId) {
     let data = world.resource::<GameData>().0.clone();
     let in_final = hunt.loaded_group == Some(group) && is_final_group(data.exploration(), group);
@@ -994,7 +1008,7 @@ pub enum ClueSpawnKind {
         level: u32,
         affixes: Vec<u32>,
         pose: u32,
-        /// The bounty's `routeId`; 0 for clues.
+        /// The bounty's `routeId`, 0 for clues.
         level_route_id: u32,
     },
     /// A `GatherExcelConfigData` `pointType`.
@@ -1011,7 +1025,7 @@ pub enum ClueRefusal {
     NoBountyRow,
 }
 
-/// Draws the entities a clue refresh creates; `None` with no chase begun.
+/// Draws the entities a clue refresh creates, or `None` with no chase begun.
 pub fn clue_spawns(
     world: &mut World,
     owner: Entity,
@@ -1132,7 +1146,9 @@ fn clue_gathers(
     Ok(spawns.collect())
 }
 
-/// The clue row on the first point, then rows drawn without repeats; indexes into the rows.
+/// Picks clue rows as indexes into the rows.
+///
+/// The clue row comes first on the first point, then rows are drawn without repeats.
 fn draw_clue_rows(
     world: &mut World,
     rows: usize,
@@ -1206,7 +1222,9 @@ fn bounty(
     Ok(std::iter::once(bounty).chain(beside).collect())
 }
 
-/// The rows of `associatedMonsterGroupId`; an id without rows refuses.
+/// The rows of `associatedMonsterGroupId`.
+///
+/// An id without rows refuses.
 fn associated_monsters(
     tables: &ExplorationTables,
     monster_group: u32,
@@ -1321,7 +1339,9 @@ fn check_hunter_page(world: &World, player: Entity, city: CityId) -> Result<(), 
     Ok(())
 }
 
-/// Lists the city's offers; unlike taking one, it skips the own world check.
+/// Lists the city's offers.
+///
+/// Unlike taking one, it skips the own world check.
 pub(crate) fn on_get_offer(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -1380,7 +1400,9 @@ fn offer_state(state: OfferState) -> HuntingOfferState {
     }
 }
 
-/// Takes the offer; a waiting success is put back unstarted.
+/// Takes the offer.
+///
+/// A waiting success is put back unstarted.
 fn take_offer(
     world: &mut World,
     player: Entity,
@@ -1443,7 +1465,9 @@ pub(crate) fn on_take_offer(
     }
 }
 
-/// Claims a succeeded offer; past the weekly cap the claim counts but pays nothing.
+/// Claims a succeeded offer.
+///
+/// Past the weekly cap the claim counts but pays nothing.
 fn take_reward(
     world: &mut World,
     player: Entity,
@@ -1502,7 +1526,7 @@ fn take_reward(
     Ok(())
 }
 
-/// The claim's reward, checked before anything is paid; `None` for a refresh with no reward.
+/// The claim's reward, checked before anything is paid, or `None` for a refresh with no reward.
 fn claim_plan(
     world: &mut World,
     player: Entity,

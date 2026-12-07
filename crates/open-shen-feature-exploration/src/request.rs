@@ -24,7 +24,9 @@ use crate::{CityId, conds, daily, reward};
 /// Slot 0 is the history size, slot 1 the weekly bounty cap, slot 4 the forced refresh time.
 pub(crate) const REPUTATION_PARAM: &str = "CONST_VALUE_CITY_REPUTATION_PARAM";
 
-/// One drawn request; its quest is 0 until accepted and stays set once finished.
+/// One drawn request.
+///
+/// Its quest is 0 until accepted and stays set once finished.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RequestSlot {
     pub quest: QuestId,
@@ -222,7 +224,9 @@ pub(crate) fn select<T>(world: &mut World, entries: Vec<T>, count: usize) -> Vec
     picked
 }
 
-/// Picks one request by weight; a zero total picks nothing.
+/// Picks one request by weight.
+///
+/// A zero total picks nothing.
 fn pick_weighted(world: &mut World, requests: &[(u32, u32)]) -> Option<u32> {
     let total = requests
         .iter()
@@ -308,7 +312,9 @@ fn board_slot(
     Ok((record, slot))
 }
 
-/// Accepts a request and starts its quest; a quest that fails to start only logs a warning.
+/// Accepts a request and starts its quest.
+///
+/// A quest that fails to start only logs a warning.
 fn accept(world: &mut World, player: Entity, city: CityId, request_id: u32) -> Result<(), Retcode> {
     let (mut record, slot) = board_slot(world, player, city, request_id)?;
     if slot.quest.0 != 0 {
@@ -363,7 +369,9 @@ pub(crate) fn on_accept(
     }
 }
 
-/// Cancels a request's quest; the request stays on the board, free to accept again.
+/// Cancels a request's quest.
+///
+/// The request stays on the board, free to accept again.
 fn cancel(world: &mut World, player: Entity, city: CityId, request_id: u32) -> Result<(), Retcode> {
     let (mut record, slot) = board_slot(world, player, city, request_id)?;
     if slot.quest.0 == 0 {

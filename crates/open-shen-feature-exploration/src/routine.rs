@@ -28,7 +28,9 @@ pub const ROUTINE_SNOW_MOUNTAIN: u32 = 1;
 /// Slot 0 is the special tag, slot 1 how many tagged routines a draw takes.
 const SNOW_MOUNTAIN_ROUTINE: &str = "CONST_VALUE_SNOW_MOUNTAIN_ROUTINE";
 
-/// Routine type, then its record; a type is open while it has one.
+/// Routine type, then its record.
+///
+/// A type is open while it has one.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Routines(pub BTreeMap<u32, RoutineTypeRecord>);
 
@@ -46,7 +48,7 @@ pub struct RoutineProgress {
     pub finished: bool,
 }
 
-/// Finished routines' groups waiting out the type's `delayUnloadTime`; not saved.
+/// Finished routines' groups waiting out the type's `delayUnloadTime`, not saved.
 #[derive(Component, Default)]
 struct PendingUnload(BTreeMap<GroupId, (u32, TimerId)>);
 
@@ -55,7 +57,9 @@ pub(crate) fn type_by_name(name: &str) -> Option<u32> {
     (name.trim() == "ROUTINE_SNOW_MOUNTAIN").then_some(ROUTINE_SNOW_MOUNTAIN)
 }
 
-/// Opens a routine type and draws it; an open type is left as it is.
+/// Opens a routine type and draws it.
+///
+/// An open type is left as it is.
 pub(crate) fn open(world: &mut World, player: Entity, routine_type: u32) -> bool {
     if record(world, player, routine_type).is_some() {
         return true;
@@ -115,7 +119,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Feeds a kill, for a monster of `group` the player's world lost; the seam calls it.
+/// Feeds a kill, for a monster of `group` the player's world lost.
+///
+/// The seam calls it.
 pub fn on_monster_died(world: &mut World, player: Entity, group: GroupId) {
     feed(world, player, group, RoutineFinishType::KillMonster);
 }
@@ -188,7 +194,9 @@ fn now_secs(world: &World) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// The policy's next refresh time; a missing policy never refreshes.
+/// The policy's next refresh time.
+///
+/// A missing policy never refreshes.
 fn next_refresh(world: &World, refresh_id: u32, last: u32) -> Option<u32> {
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id)?;
@@ -198,7 +206,7 @@ fn next_refresh(world: &World, refresh_id: u32, last: u32) -> Option<u32> {
     u32::try_from(next).ok()
 }
 
-/// Redraws the type when its refresh is due; true when it redrew.
+/// Redraws the type when its refresh is due, and says whether it redrew.
 fn try_refresh(world: &mut World, player: Entity, routine_type: u32, notify: bool) -> bool {
     let (Some(row), Some(record)) = (
         type_row(world, routine_type),
@@ -378,7 +386,9 @@ fn feed(world: &mut World, player: Entity, group: GroupId, kind: RoutineFinishTy
     }
 }
 
-/// Adds one progress to a routine and tells the world; a finish credits the world.
+/// Adds one progress to a routine and tells the world.
+///
+/// A finish credits the world.
 fn add_progress(world: &mut World, player: Entity, routine_type: u32, row: &RoutineDetailRow) {
     let Some(mut routines) = world.get_mut::<Routines>(player) else {
         return;
@@ -518,7 +528,9 @@ fn item_limit(routine_type: u32) -> ItemLimitType {
     }
 }
 
-/// Tells the player the type is not open; silent once the closing offering level is reached.
+/// Tells the player the type is not open.
+///
+/// Silent once the closing offering level is reached.
 fn show_not_open(world: &mut World, player: Entity, routine_type: u32) {
     let closed = close_level(world, routine_type)
         .is_some_and(|(offering, level)| offering::level(world, player, offering) >= level);
@@ -582,7 +594,9 @@ fn routine_info(row: &RoutineDetailRow, routine: RoutineProgress) -> WorldRoutin
     }
 }
 
-/// Sends to the player's own world; away from it nobody is there to tell.
+/// Sends to the player's own world.
+///
+/// Away from it nobody is there to tell.
 fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     if reputation::in_own_world(world, player) {
         send(world, Recipient::World { except: None }, message);

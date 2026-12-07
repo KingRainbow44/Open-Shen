@@ -40,7 +40,7 @@ pub struct CityReputation {
     pub explore_rewards: BTreeSet<u32>,
     /// Keyed by request id, in the order the client lists them.
     pub requests: BTreeMap<u32, RequestSlot>,
-    /// Request ids of past weeks, oldest first; the draw leaves them out.
+    /// Request ids of past weeks, oldest first, which the draw leaves out.
     pub history: VecDeque<u32>,
     pub last_request_refresh: u32,
     /// Set by a refresh, cleared by an accept in this city.
@@ -112,7 +112,9 @@ pub(crate) fn city_of_exp_item(data: &ResourcePack, item: ItemId) -> Option<City
         .map(|row| CityId(row.city_id))
 }
 
-/// Adds exp and levels the city up; the last level keeps no exp past its row.
+/// Adds exp and levels the city up.
+///
+/// The last level keeps no exp past its row.
 pub fn add_exp(world: &mut World, player: Entity, city: CityId, exp: u32) {
     let Some(mut record) = record(world, player, city) else {
         return;
@@ -199,7 +201,9 @@ pub(crate) fn check_open(world: &World, player: Entity, city: CityId) -> Result<
     Ok(())
 }
 
-/// Whether the entrance is open; a city with no row for it has it open.
+/// Whether the entrance is open.
+///
+/// A city with no row for it has it open.
 pub(crate) fn is_entrance_open(
     world: &World,
     player: Entity,
@@ -246,7 +250,9 @@ fn city_parent_quests(tables: &ExplorationTables, city: CityId) -> Vec<MainQuest
         .collect()
 }
 
-/// The four rewards a city can wait on; 7.2's map reply lists each one apart.
+/// The four rewards a city can wait on.
+///
+/// 7.2's map reply lists each one apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum RewardKind {
     Level,
@@ -494,7 +500,9 @@ pub(crate) fn on_get_info(
     }
 }
 
-/// Lists the cities waiting on a reward; requests are new only while every open board is.
+/// Lists the cities waiting on a reward.
+///
+/// Requests are new only while every open board is.
 pub(crate) fn on_get_map_info(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -542,7 +550,9 @@ pub(crate) fn on_get_map_info(
     rsp
 }
 
-/// Takes a level reward; there is no entrance check.
+/// Takes a level reward.
+///
+/// There is no entrance check.
 fn take_level_reward(
     world: &mut World,
     player: Entity,

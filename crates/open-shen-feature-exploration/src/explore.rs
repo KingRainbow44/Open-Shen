@@ -22,7 +22,9 @@ use crate::{CityId, reward};
 /// Matched by name: 7.2 has no other explore const.
 const UNLOCK_POINT_CONST: &str = "CONST_VALUE_EXPLORE";
 
-/// Level 1 area id to its points; an area has a record once it earned any.
+/// Level 1 area id to its points.
+///
+/// An area has a record once it earned any.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaExplore(pub BTreeMap<u32, AreaPoints>);
 
@@ -44,7 +46,9 @@ pub enum PaidOnce {
     Temple(GroupId, ConfigId),
 }
 
-/// Adds points to an area; zero points add nothing, not even the event count.
+/// Adds points to an area.
+///
+/// Zero points add nothing, not even the event count.
 pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     if points == 0 {
         return;
@@ -59,7 +63,9 @@ pub fn add_points(world: &mut World, owner: Entity, area_id: u32, points: u32) {
     crate::watchers::on_explore_points_added(world, owner);
 }
 
-/// Adds a waypoint's or temple's points once; false if already paid or worth 0.
+/// Adds a waypoint's or temple's points once.
+///
+/// False if already paid or worth 0.
 pub fn add_points_once(
     world: &mut World,
     owner: Entity,
@@ -91,7 +97,9 @@ pub fn add_points_once(
     true
 }
 
-/// Points a waypoint pays on unlock; other kinds of point pay nothing.
+/// Points a waypoint pays on unlock.
+///
+/// Other kinds of point pay nothing.
 pub fn waypoint_points(point: &ScenePoint, unlock_point: u32) -> u32 {
     let normal = point.trans_type == TransPointType::Normal;
     if point.kind != ScenePointKind::SceneTransPoint || !normal {
@@ -371,7 +379,9 @@ fn percent_points(total_exp: u32, percent: u32) -> u32 {
     u32::try_from(points).unwrap_or(u32::MAX)
 }
 
-/// The big world's owner; in a home world only the owner, whose records came along.
+/// The big world's owner.
+///
+/// In a home world only the owner, whose records came along.
 fn records_owner(world: &World, player: Entity) -> Option<Entity> {
     let owner = *world.resource::<WorldOwner>();
     let entity = world.resource::<PlayerIndex>().get(owner.uid)?;

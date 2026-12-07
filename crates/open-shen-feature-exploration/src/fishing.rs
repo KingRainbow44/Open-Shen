@@ -1,4 +1,4 @@
-//! The fishing record and catch talents; the catch itself is the pool's.
+//! The fishing record and catch talents, the catch itself being the pool's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarDepots, ProudSkillId};
@@ -41,7 +41,9 @@ pub struct Caught {
     pub feature_tags: Vec<u32>,
 }
 
-/// `choose` is the traveler; it leads, and if it joins, the first leaves past `allowed`.
+/// `choose` is the traveler.
+///
+/// It leads, and if it joins, the first leaves past `allowed`.
 pub fn fishing_team(team: &[Guid], current: Guid, choose: Guid, allowed: u32) -> FishingTeam {
     if current == choose {
         return FishingTeam::Keep;
@@ -150,7 +152,9 @@ pub fn modify_reward_by_talent(
     talent
 }
 
-/// Every matching talent of every formal avatar rolls; the largest count that hits wins.
+/// Every matching talent of every formal avatar rolls.
+///
+/// The largest count that hits wins.
 fn best_extra_count(world: &mut World, player: Entity, city: CityId) -> Option<u32> {
     let data = world.resource::<GameData>().0.clone();
     let rows = &data.avatar().proud_skills;

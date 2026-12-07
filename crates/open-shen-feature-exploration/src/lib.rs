@@ -44,7 +44,9 @@ use crate::events::{
     ReputationRequestFinished, RoutineFinished,
 };
 
-/// The game's burst ranks; a test pins them to its table.
+/// The game's burst ranks.
+///
+/// A test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_HUNTING: LoginRank = LoginRank(3700);

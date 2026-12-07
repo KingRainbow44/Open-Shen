@@ -506,7 +506,9 @@ fn death_zones_from_bin(bin: DeathZoneCompBin) -> DeathZones {
     DeathZones(zones.map(|zone| (zone.id, zone.is_open)).collect())
 }
 
-/// The var map and last play; the held plays and a guest's map stay runtime only.
+/// The var map and last play.
+///
+/// The held plays and a guest's map stay runtime only.
 pub const REGIONAL_PLAY: PersistEntry = PersistEntry {
     tag: "feature-exploration/regional-play",
     scope: PersistScope::Player,

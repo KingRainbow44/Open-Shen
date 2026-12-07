@@ -64,7 +64,9 @@ pub(crate) fn check(
     Ok(plan)
 }
 
-/// Grants the reward without the bag check; an unknown reward pays nothing.
+/// Grants the reward without the bag check.
+///
+/// An unknown reward pays nothing.
 pub(crate) fn grant(
     world: &mut World,
     player: Entity,
@@ -106,7 +108,9 @@ fn split(world: &World, reward_id: RewardId, reason: ActionReason) -> Result<Rew
     Ok(plan)
 }
 
-/// Pays a checked plan; nothing when the reward's item limit refuses it.
+/// Pays a checked plan.
+///
+/// Nothing is paid when the reward's item limit refuses it.
 pub(crate) fn pay(world: &mut World, player: Entity, plan: &RewardPlan) {
     if !item::check_and_record_reward(world, player, plan.reward, plan.reason.item_limit) {
         return;

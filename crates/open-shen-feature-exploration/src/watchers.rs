@@ -1,4 +1,4 @@
-//! This crate's events reported to player-watcher; a kind without a leaf there is dropped.
+//! This crate's events reported to player-watcher, dropping a kind with no leaf there.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
@@ -57,7 +57,9 @@ fn multi_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Ste
     Some(Step::Max(percent))
 }
 
-/// Params `[scene, areas, percent]`; `scene` is unread, as area ids are unique across scenes.
+/// Params `[scene, areas, percent]`.
+///
+/// `scene` is unread, as area ids are unique across scenes.
 fn level1_area_explore_percent_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     any_area_reaches(cx, &id_set(config, 1), config.param(2)?)
 }
@@ -110,7 +112,7 @@ pub(crate) fn on_blossom_progress_finished(world: &mut World, event: &BlossomPro
     report_with(world, player, kind, event, finish_blossom_group_variable);
 }
 
-/// The player's climate meter when a blossom finished, as the seam mirrors it into the player's props.
+/// The player's climate meter at a blossom's finish, as the seam mirrors it into their props.
 struct MeterAtFinish {
     refresh_type: u32,
     climate_type: u32,
@@ -163,7 +165,9 @@ pub(crate) fn report_city_reputation_level(
     report_with(world, player, kind, &(city, level), city_reputation_level);
 }
 
-/// Counts one per settled bounty; the watcher takes no params.
+/// Counts one per settled bounty.
+///
+/// The watcher takes no params.
 pub(crate) fn on_hunting_settled(world: &mut World, event: &HuntingSettled) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -181,7 +185,9 @@ fn city_level_up(config: &WatcherConfig, event: &CityLevelChanged) -> Option<Ste
     crossed.then_some(Step::Add(1))
 }
 
-/// Counts a level reached earlier; a city with no record adds nothing.
+/// Counts a level reached earlier.
+///
+/// A city with no record adds nothing.
 fn city_level_up_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
@@ -197,7 +203,9 @@ fn city_reputation_level(config: &WatcherConfig, &(city, level): &(CityId, u32))
     reached.then_some(Step::Add(1))
 }
 
-/// Counts a level reached earlier; a city with no record adds nothing.
+/// Counts a level reached earlier.
+///
+/// A city with no record adds nothing.
 fn city_reputation_level_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     if cx.cur != 0 {
         return None;
