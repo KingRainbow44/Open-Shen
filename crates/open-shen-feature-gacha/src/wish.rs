@@ -21,7 +21,7 @@ use crate::handlers::{
     own_record, record_for, store_own_record, store_record, times_limit,
 };
 use crate::history::AppendGachaRecords;
-use crate::roll::{Pulled, UpResult, roll_one};
+use crate::roll::{PityState, Pulled, RollTables, UpResult, roll_one};
 use crate::state::{GachaRecord, GachaState};
 use crate::types::{GachaItemType, GachaType};
 
@@ -58,6 +58,8 @@ pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) 
 /// Every check answers before anything is paid, and nothing after `pay` fails.
 fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoGachaRsp, Retcode> {
     let player = ctx.player;
+
+    // Step 1: Validate the request and find its banner.
     if req.gacha_random != next_random(world, player) {
         return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
     }
@@ -76,6 +78,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         return Err(Retcode::GACHA_INVALID_TIMES);
     }
 
+    // Step 2: Price the pulls and run every check before anything is paid.
     let (mut record, rules) = record_for(world, player, &banner);
     let mut own = own_record(world, player, &banner);
     let counted = own.as_ref().unwrap_or(&record);
@@ -95,22 +98,12 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     check_restrict(world, &banner, counted, times)?;
     check_weapon_room(world, player, &banner, times)?;
 
+    // Step 3: Roll every pull.
     let tables = banner.tables(&rules);
     let mut pity = record.pity.clone();
-    let mut pulls = Vec::with_capacity(times as usize);
-    for _ in 0..times {
-        let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
-        match roll_one(&tables, &mut pity, &mut below) {
-            Ok(pulled) => pulls.push(pulled),
-            Err(roll) => {
-                let (row, schedule) = (banner.row.id, banner.schedule_id);
-                error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
+    let pulls = roll_pulls(world, &banner, &tables, &mut pity, times)?;
 
-                return Err(Retcode::GACHA_INAVAILABLE);
-            }
-        }
-    }
-
+    // Step 4: Check the bag room, pay and grant.
     let data = world.resource::<GameData>().0.clone();
     let grants = plan_grants(world, player, &data, &pulls);
     let room = room_needed(&data, &grants);
@@ -123,6 +116,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         .map(|(pulled, grant)| apply_grant(world, player, &data, pulled, grant))
         .collect();
 
+    // Step 5: Count the pulls into the records.
     record.pity = pity;
     count_pulls(&mut record, times);
     match &mut own {
@@ -135,6 +129,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
         None => {}
     }
 
+    // Step 6: Answer, then store, log and report the pulls.
     let counted = own.as_ref().unwrap_or(&record);
     let mut rsp = DoGachaRsp {
         gacha_item_list: items,
@@ -177,6 +172,30 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     request(world, RequestSave { uid: ctx.uid });
 
     Ok(rsp)
+}
+
+fn roll_pulls(
+    world: &mut World,
+    banner: &Banner<'_>,
+    tables: &RollTables<'_>,
+    pity: &mut PityState,
+    times: u32,
+) -> Result<Vec<Pulled>, Retcode> {
+    let mut pulls = Vec::with_capacity(times as usize);
+    for _ in 0..times {
+        let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
+        match roll_one(tables, pity, &mut below) {
+            Ok(pulled) => pulls.push(pulled),
+            Err(roll) => {
+                let (row, schedule) = (banner.row.id, banner.schedule_id);
+                error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
+
+                return Err(Retcode::GACHA_INAVAILABLE);
+            }
+        }
+    }
+
+    Ok(pulls)
 }
 
 /// Every request moves it on, and must echo the old one.
