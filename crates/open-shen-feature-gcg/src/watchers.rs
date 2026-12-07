@@ -82,37 +82,10 @@ pub(crate) fn report_week_finished(world: &mut World, player: Entity) {
     });
 }
 
-/// A won world, tavern or boss duel recounts its watchers.
+/// Reports a settled duel to the watchers and the quest triggers.
 pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) {
     if settle.is_win {
-        match BusinessType::from_wire(settle.business_type) {
-            Some(BusinessType::WorldChallenge) => {
-                recount(
-                    world,
-                    player,
-                    T::GcgWorldChallengeTotalStarNum,
-                    world_stars_now,
-                );
-            }
-            Some(BusinessType::TavernChallenge) => {
-                recount(
-                    world,
-                    player,
-                    T::GcgFinishHardCharacterChallenge,
-                    hard_character_now,
-                );
-            }
-            Some(BusinessType::BossChallenge) => {
-                recount(
-                    world,
-                    player,
-                    T::GcgFinishNormalBossChallenge,
-                    normal_boss_now,
-                );
-                recount(world, player, T::GcgFinishHardBossChallenge, hard_boss_now);
-            }
-            _ => {}
-        }
+        recount_won(world, player, settle);
     }
 
     let data = world.resource::<GameData>().0.clone();
@@ -139,6 +112,38 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         settle,
         challenge_progress_now,
     );
+}
+
+/// Recounts the watchers a won world, tavern or boss duel moves.
+fn recount_won(world: &mut World, player: Entity, settle: &Settle) {
+    match BusinessType::from_wire(settle.business_type) {
+        Some(BusinessType::WorldChallenge) => {
+            recount(
+                world,
+                player,
+                T::GcgWorldChallengeTotalStarNum,
+                world_stars_now,
+            );
+        }
+        Some(BusinessType::TavernChallenge) => {
+            recount(
+                world,
+                player,
+                T::GcgFinishHardCharacterChallenge,
+                hard_character_now,
+            );
+        }
+        Some(BusinessType::BossChallenge) => {
+            recount(
+                world,
+                player,
+                T::GcgFinishNormalBossChallenge,
+                normal_boss_now,
+            );
+            recount(world, player, T::GcgFinishHardBossChallenge, hard_boss_now);
+        }
+        _ => {}
+    }
 }
 
 /// A match or an invite duel, the only ways a festival game is seated.

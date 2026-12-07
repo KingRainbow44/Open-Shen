@@ -1378,18 +1378,8 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let mut ch = world
-        .get::<GcgChallenges>(player)
-        .cloned()
-        .unwrap_or_default();
-    let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
+    let (result, week_finish) = record_settle(world, player, settle, &data);
     let business = BusinessType::from_wire(settle.business_type);
-    if business == Some(BusinessType::GuideGroup) {
-        let progress = &mut ch.guide_progress;
-        guide::on_settle(progress, data.gcg(), settle.game_id, settle.is_win);
-    }
-
-    world.entity_mut(player).insert(ch);
 
     let detail = settle_business(world, player, settle, business, ends_active);
     if business == Some(BusinessType::TavernChallenge) {
@@ -1427,6 +1417,29 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     }
 
     watchers::report_settle(world, player, settle);
+}
+
+/// Counts the settle into the player's challenges and guide progress.
+fn record_settle(
+    world: &mut World,
+    player: Entity,
+    settle: &Settle,
+    data: &ResourcePack,
+) -> (SettleResult, Option<WeekFinish>) {
+    let mut ch = world
+        .get::<GcgChallenges>(player)
+        .cloned()
+        .unwrap_or_default();
+    let (result, week_finish) = settle_challenges(world, player, &mut ch, settle, data.gcg());
+    let business = BusinessType::from_wire(settle.business_type);
+    if business == Some(BusinessType::GuideGroup) {
+        let progress = &mut ch.guide_progress;
+        guide::on_settle(progress, data.gcg(), settle.game_id, settle.is_win);
+    }
+
+    world.entity_mut(player).insert(ch);
+
+    (result, week_finish)
 }
 
 fn settle_business(
