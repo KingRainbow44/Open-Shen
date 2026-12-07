@@ -7,7 +7,9 @@ mod music;
 
 use open_shen_ecs::prelude::*;
 
-/// Official `PlayerUgcComp` is the 63rd component built, rank 6300 in 031; a test pins it.
+/// The 63rd component built at login, rank 6300.
+///
+/// A test pins it.
 const RANK_UGC: LoginRank = LoginRank(6300);
 
 pub const PLUGIN: Plugin = Plugin { name: "feature-ugc", api: 1, build };
