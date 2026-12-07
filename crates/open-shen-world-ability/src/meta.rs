@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction, AbilityScalarValueEntry,
     ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
 };
-use open_shen_resources::{AbilityKey, ConfigAbility, DynamicFloat};
+use open_shen_resources::{AbilityKey, ConfigAbility, ConfigModifier, DynamicFloat};
 use open_shen_types::{AbilityHash, EntityId};
 use open_shen_world_combat::{
     ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
@@ -31,7 +31,7 @@ use crate::modifier::{
     AppliedModifier, Durability, ModifierKey, ModifierScope, Modifiers, apply_modifier,
     remove_modifier,
 };
-use crate::props;
+use crate::props::{self, ModifierProperty};
 use crate::reaction_source;
 use crate::sync::PoseParameters;
 use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_value};
@@ -384,6 +384,75 @@ fn modifier_change(
         .ok_or(AbilityError::NoModifierConfig(config.hash, local_id))?;
 
     // Step 1: Evaluate the modifier's config against the parent ability.
+    let evaluated = evaluate_modifier(
+        world,
+        entity,
+        parent,
+        parent_ability,
+        &config,
+        modifier_config,
+    );
+
+    // Step 2: Apply the modifier.
+    let modifier = AppliedModifier {
+        id: key.1,
+        scope: key.0,
+        parent_entity: parent,
+        parent_ability,
+        parent_name: config.hash,
+        parent_override,
+        config_index: local_id.unsigned_abs(),
+        state: modifier_config.state,
+        apply_entity_id: change.apply_entity_id,
+        attached: change.attached_instanced_modifier.clone(),
+        is_attached_parent_ability: change.is_attached_parent_ability,
+        is_mute_remote: change.is_mute_remote,
+        durability: None,
+        is_durability_zero: change.is_durability_zero,
+        server_buff_uid: head.server_buff_uid,
+        properties: sent_properties(change),
+        hp_threshold_ratio: evaluated.hp_threshold_ratio,
+        ability_properties: evaluated.ability_properties,
+        duration: evaluated.duration,
+        element: evaluated.element,
+        applied_at: world.resource::<WallClock>().now(),
+        added_by: Some(sender.uid),
+    };
+
+    apply_modifier(world, entity, modifier)?;
+
+    // Step 3: Record the reaction source and the server buff.
+    reaction_source::record(
+        world,
+        entity,
+        parent,
+        config.hash,
+        &modifier_config.name,
+        change.apply_entity_id,
+    );
+    if head.server_buff_uid != 0 {
+        record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
+    }
+
+    Ok(())
+}
+
+/// The values of a modifier config that depend on the world when it is applied.
+struct EvaluatedModifier {
+    hp_threshold_ratio: Option<f32>,
+    ability_properties: Vec<ModifierProperty>,
+    duration: Option<Duration>,
+    element: Option<(AbilityHash, f32)>,
+}
+
+fn evaluate_modifier(
+    world: &World,
+    entity: Entity,
+    parent: Option<Entity>,
+    parent_ability: InstancedAbilityId,
+    config: &ConfigAbility,
+    modifier_config: &ConfigModifier,
+) -> EvaluatedModifier {
     let caster = parent.unwrap_or(entity);
     let instance = parent
         .and_then(|parent| world.get::<Abilities>(parent))
@@ -428,58 +497,24 @@ fn modifier_change(
         )
     });
 
-    let properties = change
+    EvaluatedModifier {
+        hp_threshold_ratio,
+        ability_properties,
+        duration,
+        element,
+    }
+}
+
+/// The finite properties the client sent with the change, by key.
+fn sent_properties(change: &AbilityMetaModifierChange) -> Vec<(AbilityKey, f32)> {
+    change
         .properties
         .iter()
         .filter_map(|property| {
             let (key, _) = key_of(property.key.as_ref()).ok()?;
             property.value.is_finite().then_some((key, property.value))
         })
-        .collect();
-
-    // Step 2: Apply the modifier.
-    let modifier = AppliedModifier {
-        id: key.1,
-        scope: key.0,
-        parent_entity: parent,
-        parent_ability,
-        parent_name: config.hash,
-        parent_override,
-        config_index: local_id.unsigned_abs(),
-        state: modifier_config.state,
-        apply_entity_id: change.apply_entity_id,
-        attached: change.attached_instanced_modifier.clone(),
-        is_attached_parent_ability: change.is_attached_parent_ability,
-        is_mute_remote: change.is_mute_remote,
-        durability: None,
-        is_durability_zero: change.is_durability_zero,
-        server_buff_uid: head.server_buff_uid,
-        properties,
-        hp_threshold_ratio,
-        ability_properties,
-        duration,
-        element,
-        applied_at: world.resource::<WallClock>().now(),
-        added_by: Some(sender.uid),
-    };
-
-    apply_modifier(world, entity, modifier)?;
-
-    // Step 3: Record the reaction source and the server buff.
-    let name = &modifier_config.name;
-    reaction_source::record(
-        world,
-        entity,
-        parent,
-        config.hash,
-        name,
-        change.apply_entity_id,
-    );
-    if head.server_buff_uid != 0 {
-        record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
-    }
-
-    Ok(())
+        .collect()
 }
 
 /// The held parent's config and override name, else the config named in the change.
