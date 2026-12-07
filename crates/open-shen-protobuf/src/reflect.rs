@@ -1260,6 +1260,7 @@ mod tests {
             mask: Some(Mask::new(&[MaskStep::Sub(6)])),
             ..field("entity_id", 1, K::UInt32, R::Implicit)
         }];
+
         let entry = vec![
             FieldDescriptor {
                 payload: Some(PayloadDescriptor {

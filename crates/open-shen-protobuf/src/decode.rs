@@ -38,7 +38,6 @@ impl<'a> Reader<'a> {
         }
 
         let bits = (raw & 7) as u8;
-
         match WireType::from_bits(bits) {
             None => Err(DecodeError::InvalidWireType { wire_type: bits, offset }),
             Some(WireType::StartGroup | WireType::EndGroup) => {

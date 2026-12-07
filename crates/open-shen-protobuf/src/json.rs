@@ -185,7 +185,6 @@ fn write_payload(
         PayloadBody::Message(inner) => {
             out.push_str(",\"message\":");
             let messages = payload.map_or(&[][..], |payload| &payload.messages);
-
             match messages.iter().find(|(value, _)| *value == argument) {
                 Some(&(_, index)) => write_json(set, index, inner, out),
                 None => out.push_str("null"),
