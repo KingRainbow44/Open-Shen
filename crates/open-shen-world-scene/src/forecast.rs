@@ -1,4 +1,4 @@
-//! Official `WeatherArea::refreshWeatherArea`: a height area's climate rolled from its template.
+//! A height area's climate rolled from its template.
 
 use std::collections::{BTreeSet, VecDeque};
 
@@ -21,13 +21,13 @@ use crate::world::{WorldState, owned_world};
 
 const WEATHER_INTERVAL: &str = "CONST_VALUE_WEATHER_INTERVAL";
 
-/// Official `getWeatherForcastNum`, an inline 3.4 getter never recovered; AGS-GC uses 12.
+/// How many forecasts an area holds; 12 is inferred, not read from data.
 pub(crate) const FORECAST_COUNT: usize = 12;
 
-/// Official `getGameHourSeconds`: game time counts minutes.
+/// Game time counts minutes.
 const GAME_HOUR_MINUTES: f32 = 60.0;
 
-/// Official `WeatherArea`'s rolled state, for a row without `isUseDefault`.
+/// An area's rolled state, for a row without `isUseDefault`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AreaForecast {
     pub climate: ClimateType,
@@ -36,7 +36,7 @@ pub struct AreaForecast {
     pub forecast: VecDeque<ClimateType>,
 }
 
-/// Official `RefreshWeatherType`: `Hour` alone notifies, `Hour` and `Enter` move env animals.
+/// `Hour` alone notifies, `Hour` and `Enter` move env animals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refresh {
     Hour,
@@ -45,7 +45,7 @@ pub(crate) enum Refresh {
     Init,
 }
 
-/// Official `refreshWeatherArea` past its lock and owner checks, `interval` in game minutes.
+/// Rolls the area past its lock and owner checks, `interval` in game minutes.
 pub(crate) fn roll(
     state: &mut AreaForecast,
     row: &WeatherRow,
@@ -90,7 +90,7 @@ pub(crate) fn roll(
     }
 }
 
-/// Official `randNextWeather`: the template's odds after `prev`; the default without any.
+/// The template's odds after `prev`; the default without any.
 pub(crate) fn rand_next_weather(
     tables: &SceneTables,
     row: &WeatherRow,
@@ -111,7 +111,7 @@ pub(crate) fn rand_next_weather(
         return fallback;
     }
 
-    // Official `rand<float>(0, total)`, then the first climate whose odds cover what is left.
+    // Draws in `0..total`, then takes the first climate whose odds cover what is left.
     let mut left = (f64::from(rng.next_u32()) / f64::from(u32::MAX)) * f64::from(total);
     for (code, prob) in (1..).zip(probs) {
         if f64::from(prob) >= left {
@@ -123,7 +123,7 @@ pub(crate) fn rand_next_weather(
     fallback
 }
 
-/// Official `getWeatherChangeInterval` hours in game minutes; `None` for a zero interval.
+/// The weather change interval in game minutes; `None` for a zero interval.
 fn interval_minutes(consts: &ConstValues) -> Option<u64> {
     let hours: f32 = consts.get(WEATHER_INTERVAL)?.first()?.parse().ok()?;
     let minutes = (GAME_HOUR_MINUTES * hours) as u64;
@@ -131,7 +131,7 @@ fn interval_minutes(consts: &ConstValues) -> Option<u64> {
     (minutes > 0).then_some(minutes)
 }
 
-/// Official `refreshWeatherArea` on `areas` of `scene`, then the notifies and the env animal hook.
+/// Refreshes `areas` of `scene`, then sends the notifies and runs the env animal hook.
 pub(crate) fn refresh_weather_areas(
     world: &mut World,
     scene: SceneId,
@@ -195,6 +195,7 @@ fn roll_areas(
         let Some(row) = tables.weathers.get(area.0) else {
             continue;
         };
+
         if row.is_use_default || !after.open.contains(&area) {
             continue;
         }
@@ -205,6 +206,7 @@ fn roll_areas(
         } else {
             state.climate
         };
+
         roll(state, row, tables, game_time, interval, &mut rng);
         if state.climate != old {
             changed.push(area);
@@ -214,7 +216,7 @@ fn roll_areas(
     (after, changed)
 }
 
-/// Official `PlayerWorldScene::refreshWeatherOnTime` on the main scene, plus a catch-up of the rest.
+/// Refreshes the main scene on time, plus a catch-up of the rest.
 pub(crate) fn refresh_weather_on_time(world: &mut World) {
     let Some(scene) = world.resource::<WorldState>().main_scene else {
         return;
@@ -232,7 +234,7 @@ pub(crate) fn refresh_weather_on_time(world: &mut World) {
     let standing: Vec<WeatherAreaId> = standing.into_iter().collect();
     refresh_weather_areas(world, scene, &standing, Refresh::Hour);
 
-    // Official rolls an area nobody stands in when it is read; readers here only borrow the world.
+    // An area nobody stands in is rolled when it is read; readers here only borrow the world.
     let rest: Vec<WeatherAreaId> = scene_weather_areas(world, scene)
         .open
         .into_iter()
@@ -241,7 +243,7 @@ pub(crate) fn refresh_weather_on_time(world: &mut World) {
     refresh_weather_areas(world, scene, &rest, Refresh::Query);
 }
 
-/// Official `onSceneWeatherForcastReq`: an open area of the main scene, after a `Query` refresh.
+/// An open area of the main scene, after a `Query` refresh.
 pub(crate) fn on_scene_weather_forcast(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -252,7 +254,7 @@ pub(crate) fn on_scene_weather_forcast(
         ..SceneWeatherForcastRsp::default()
     };
     let area = WeatherAreaId(req.weather_area_id);
-    // Official reads the asker's own world; a guest here gets the host's.
+    // The asker's own world is read; a guest here gets the host's.
     let Some(scene) = world.resource::<WorldState>().main_scene else {
         debug!(
             "{} asked a weather forecast in a world with no main scene",
@@ -290,7 +292,7 @@ pub(crate) fn on_scene_weather_forcast(
     }
 }
 
-/// Official GM `WEATHER`'s count: the area's first `count` forecasts turn `climate`; how many did.
+/// GM `WEATHER`'s count: the area's first `count` forecasts turn `climate`; how many did.
 pub fn force_forecast(
     world: &mut World,
     player: Entity,
@@ -518,6 +520,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &[Area::Item, Area::Scene]).unwrap();
         let tables = data.scene();
@@ -575,6 +578,7 @@ mod tests {
         open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
         assert_eq!(climate_of(&harness, owner), RAIN);
         harness.clear_sent();
+
         (harness, owner)
     }
 
@@ -620,6 +624,7 @@ mod tests {
             harness.world.resource_mut::<WallClock>().set(later);
             fire_due(&mut harness.world, &mut |_| {});
         };
+
         walk(&mut harness, 150.0);
         lock_weather(&mut harness.world, WeatherLock::Locked);
         force_set_game_time(&mut harness.world, 481, 0);
@@ -641,6 +646,7 @@ mod tests {
             let areas = scene_weather_areas(&harness.world, SceneId(3));
             areas.forecasts.get(&testing::RAINY).cloned()
         };
+
         assert_eq!(forecast(&harness).unwrap().next_climate_time, INTERVAL);
 
         close_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
@@ -661,6 +667,7 @@ mod tests {
             weather_area_id: area.0,
             ..SceneWeatherForcastReq::default()
         };
+
         on_scene_weather_forcast(&mut harness.world, &ctx, req)
     }
 

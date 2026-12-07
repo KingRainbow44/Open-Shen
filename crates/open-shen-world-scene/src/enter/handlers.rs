@@ -90,6 +90,7 @@ pub(crate) fn on_enter_scene_ready(
         ..EnterScenePeerNotify::default()
     };
     send(world, Recipient::Player(ctx.uid), notify);
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -133,6 +134,7 @@ pub(crate) fn on_scene_init_finish(
     cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
     emit(world, SceneInitFinished { uid: ctx.uid, scene_id });
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -160,7 +162,6 @@ pub(crate) fn on_enter_scene_done(
         avatar.map(|avatar| (avatar, entering.vision)),
     );
     set_state(world, ctx.player, EnterState::Done);
-    // Official `notifyCurrentWeather`.
     let weather = weather_notify(world, ctx.player);
     send(world, Recipient::Player(ctx.uid), weather);
     if world.resource::<PlayerIndex>().len() > 1 {
@@ -173,10 +174,11 @@ pub(crate) fn on_enter_scene_done(
     }
     let scene_id = entering.dest.scene_id;
     emit(world, SceneEnterDone { uid: ctx.uid, scene_id });
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
-/// Official `enterSceneDone`: a client move read since init finish predates the goto.
+/// A client move read since init finish predates the goto.
 fn place_at_dest(world: &mut World, player: Entity, avatar: Entity, dest: &Destination) {
     let Some(scene) = world
         .get::<ScenePresence>(player)
@@ -232,6 +234,7 @@ pub(crate) fn on_post_enter_scene(
         };
         send(world, Recipient::Player(owner_uid), notify);
     }
+
     rsp(Retcode::SUCC, entering.token.0)
 }
 
@@ -335,6 +338,7 @@ mod tests {
             ids.push(harness.world.get::<InScene>(team).unwrap().id.raw());
             ids
         };
+
         let before = ids(&harness);
 
         let to = Vec3::new(50.0, 0.0, 50.0);
@@ -396,6 +400,7 @@ mod tests {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         on_enter_scene_ready(&mut harness.world, &ctx, ready);
 
         let gone = harness.sent::<SceneEntityDisappearNotify>();
@@ -476,6 +481,7 @@ mod tests {
             pos: Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, dungeon, TransferReason::DungeonEnter);
 
         let finished: Vec<(SceneId, TransferReason)> = harness
@@ -508,6 +514,7 @@ mod tests {
             enter_scene_token: token.0 + 1,
             ..EnterSceneReadyReq::default()
         };
+
         let rsp = on_enter_scene_ready(&mut harness.world, &ctx, wrong);
         assert_eq!(rsp.retcode, Retcode::ENTER_SCENE_TOKEN_INVALID.0);
         assert_eq!(rsp.enter_scene_token, token.0);
@@ -515,6 +522,7 @@ mod tests {
             enter_scene_token: token.0,
             ..SceneInitFinishReq::default()
         };
+
         let rsp = on_scene_init_finish(&mut harness.world, &ctx, early);
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert_eq!(rsp.enter_scene_token, token.0);

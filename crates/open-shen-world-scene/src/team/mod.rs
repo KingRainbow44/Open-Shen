@@ -46,7 +46,7 @@ pub enum Host {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Unentered;
 
-/// The player count every field size reads; official counts only the scene team's players.
+/// The player count every field size reads; only the scene team's players count.
 pub fn field_players(world: &World) -> u32 {
     let players = world.resource::<PlayerIndex>().iter();
     let entered = players
@@ -62,7 +62,7 @@ pub fn field_players_counting(world: &World, player: Entity) -> u32 {
     field_players(world).saturating_add(u32::from(unentered))
 }
 
-/// Official `SceneTeam::getAllowAvatarNum`; solo is 10 so a quest's trial joins as a fifth avatar.
+/// Solo is 10 so a quest's trial joins as a fifth avatar.
 pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     match (players, host) {
         (0 | 1, _) => 10,
@@ -71,16 +71,17 @@ pub const fn allowed_avatars(players: u32, host: Host) -> u32 {
     }
 }
 
-/// Official `SceneTeam::is_in_singe_avatar_mode_`: hide and seek fields one avatar per player.
+/// Hide and seek fields one avatar per player.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SingleAvatarMode(pub bool);
 
-/// Official member `getAllowAvatarNum`: 1 in `SingleAvatarMode`, else `allowed_avatars`.
+/// 1 in `SingleAvatarMode`, else `allowed_avatars`.
 pub fn allowed_avatars_now(world: &World, players: u32, host: Host) -> u32 {
     let single = world.get_resource::<SingleAvatarMode>();
     if single.is_some_and(|mode| mode.0) {
         return 1;
     }
+
     allowed_avatars(players, host)
 }
 
@@ -94,10 +95,11 @@ pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Enti
     {
         *last = current;
     }
+
     kept
 }
 
-/// Official `onWorldPlayerChangeEvent`'s `max_allow_num`: a leave never grows a field past it.
+/// A leave never grows a field past this.
 const GROWN_FIELD_MAX: u32 = 4;
 
 /// The field kept in order, topped up from the team to `allowed` capped at four; it never shrinks.
@@ -112,10 +114,11 @@ pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entit
             grown.push(*avatar);
         }
     }
+
     grown
 }
 
-/// Official `SceneTeam::resizeAvatarTeam`: past `allowed`, the current avatar leads the rest.
+/// Past `allowed`, the current avatar leads the rest.
 pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
     let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
     if field.len() <= allowed {
@@ -124,10 +127,11 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
 
     let lead = field.iter().copied().filter(|avatar| *avatar == current);
     let rest = field.iter().copied().filter(|avatar| *avatar != current);
+
     lead.chain(rest).take(allowed).collect()
 }
 
-/// In mp the held field survives a switch: official mp switches only move the lead.
+/// In mp the held field survives a switch; mp switches only move the lead.
 fn next_field(
     held: &[Entity],
     team: &[Entity],
@@ -145,10 +149,11 @@ fn next_field(
     if keep {
         return held.to_vec();
     }
+
     field_avatars(team, current, allowed)
 }
 
-/// Official mp `initEnterSceneAvatar`: the share, led by `current` if in it, else by its first.
+/// The mp share, led by `current` if in it, else by its first.
 pub(crate) fn entry_field(
     share: &[Entity],
     team: &[Entity],
@@ -203,7 +208,7 @@ pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
     fielded.into_iter().map(|(_, avatar)| avatar).collect()
 }
 
-/// Official `createAndSetWeaponGadget`'s new id for a field avatar's weapon; off the field, none.
+/// The new id for a field avatar's weapon; off the field, none.
 pub fn renew_weapon_id(
     world: &mut World,
     avatar: Entity,
@@ -243,7 +248,7 @@ pub(crate) fn sync_scene_team(world: &mut World, changed: &mut QueryState<Entity
     }
 }
 
-/// The field `ActiveTeam` asks for, now: official `setSceneTeamAndAddToScene` sends it in place.
+/// The field `ActiveTeam` asks for, now, sent in place.
 pub fn sync_player_team(world: &mut World, player: Entity) {
     let (Some(team), Some(presence), Some(uid)) = (
         world.get::<ActiveTeam>(player).cloned(),
@@ -293,7 +298,7 @@ pub fn sync_player_team(world: &mut World, player: Entity) {
         }
     }
 
-    // Official team changes swap silently; the client takes the lead from the scene team update.
+    // Team changes swap silently; the client takes the lead from the scene team update.
     if old_current != Some(current) {
         let kind = if held == desired {
             VisionType::REPLACE
@@ -331,13 +336,13 @@ pub(crate) fn send_team_change(world: &mut World, except: Option<Uid>) {
     run_team_updated(world);
 }
 
-/// Official `PlayerAvatarComp::onWorldPlayerChangeEvent`: a field cut for co-op grows from `team`.
+/// A field cut for co-op grows from `team`.
 pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<Vec<Entity>> {
     let presence = world.get::<ScenePresence>(player).copied()?;
     let uid = world.get::<PlayerUid>(player)?.0;
     let host = world_host(world, uid);
     let in_mp = field_in_mp(world, uid);
-    // A dungeon fields its own scene team, which official never tops up on a leave.
+    // A dungeon fields its own scene team, which a leave never tops up.
     if !in_mp || presence.kind == SceneKind::Dungeon || world.get::<Entering>(player).is_some() {
         return None;
     }
@@ -371,7 +376,7 @@ pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<
     Some(grown)
 }
 
-/// Official `resizeAvatarTeam` on an entry into `scene`: fields there past the count are cut.
+/// Cuts the fields in `scene` past the count on an entry.
 pub(crate) fn resize_fields(world: &mut World, scene: Entity) {
     let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     let count = field_players(world);
@@ -450,10 +455,11 @@ fn field_joiners(
             .entity_mut(*avatar)
             .insert((motion, OnField { slot: u8::MAX, weapon_id }));
     }
+
     Ok(())
 }
 
-/// Official `changeCurAvatar`: the old one leaves, the new one appears where it stood.
+/// The old avatar leaves, the new one appears where it stood.
 fn switch_current(
     world: &mut World,
     uid: Uid,
@@ -604,7 +610,9 @@ mod tests {
         for other in others {
             harness.world.despawn(other);
         }
+
         harness.clear_sent();
+
         (owner, team)
     }
 
@@ -691,6 +699,7 @@ mod tests {
             .insert(ActiveTeam { avatars: team.clone(), current: team[2] });
         harness.settle();
         assert_eq!(on_field(&harness.world, owner), team);
+
         (owner, team)
     }
 
@@ -711,6 +720,7 @@ mod tests {
             assert!(harness.world.get::<OnField>(cut).is_none());
             assert!(harness.world.get::<InScene>(cut).is_none());
         }
+
         let updates = harness.sent::<SceneTeamUpdateNotify>();
         assert_eq!(updates.len(), 1);
         assert_eq!(updates[0].0, Recipient::World { except: None });
@@ -804,6 +814,7 @@ mod tests {
             pos: open_shen_types::Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
         harness.add_player(Uid(20));
         let changed = harness.events::<SceneTeamChanged>().len();
@@ -882,6 +893,7 @@ mod tests {
             pos: open_shen_types::Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
         harness.add_player(Uid(20));
         harness.arrive_until_init(Uid(20));
@@ -1009,6 +1021,7 @@ mod tests {
             ids.push(harness.world.get::<InScene>(avatar).unwrap().id.index());
             ids.push(on.weapon_id.index());
         }
+
         let mut unique = ids.clone();
         unique.sort();
         unique.dedup();
@@ -1022,6 +1035,7 @@ mod tests {
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
+
         let old_id = harness.world.get::<InScene>(first).unwrap().id.raw();
         let new_id = harness.world.get::<InScene>(second).unwrap().id.raw();
         harness.clear_sent();
@@ -1058,6 +1072,7 @@ mod tests {
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
+
         harness.world.init_resource::<Hidden>();
         harness
             .world
@@ -1081,10 +1096,12 @@ mod tests {
             pos: open_shen_types::Vec3::ZERO,
             rot: None,
         };
+
         harness.transfer(owner, room, crate::enter::TransferReason::TransPoint);
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
+
         let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         let mut sight = harness.world.get_mut::<SceneSight>(scene).unwrap();
         sight.move_room(first, 2);
@@ -1118,6 +1135,7 @@ mod tests {
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
+
         let third = harness.team_avatar(harness.owner, 3);
         harness.clear_sent();
 
@@ -1151,6 +1169,7 @@ mod tests {
         let [first, second] = on_field(&harness.world, owner)[..] else {
             unreachable!()
         };
+
         harness.clear_sent();
 
         harness

@@ -6,10 +6,10 @@ use open_shen_types::{EntityId, Vec2, Vec3};
 use crate::aoi::cell::{Cell, CellRect, cell_of};
 use crate::aoi::vision::{LEVELS, Visibility, VisionLevel, VisionSpec, VisionTable};
 
-/// Official `lobby_room_id`: room 0 is placed here, so the client's room 1 shares it.
+/// Room 0 is placed here, so the client's room 1 shares it.
 pub const LOBBY_ROOM: u32 = 1;
 
-/// The room an entity is placed in when it spawns, official create params' `room_id`.
+/// The room an entity is placed in when it spawns.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpawnRoom(pub u32);
 
@@ -121,6 +121,7 @@ impl SceneSight {
             Visibility::Hidden => Slot::Unplaced,
             ranged => self.list(entity, ranged.level(), pos),
         };
+
         self.placed.insert(entity, Placement { id, visibility, at });
     }
 
@@ -130,6 +131,7 @@ impl SceneSight {
         if let SightIndex::Room { room_of, .. } = &mut self.index {
             room_of.remove(&entity);
         }
+
         self.unplace(entity)
     }
 
@@ -148,6 +150,7 @@ impl SceneSight {
             }
             _ => {}
         }
+
         Some(placement)
     }
 
@@ -157,17 +160,21 @@ impl SceneSight {
         let Slot::Cell(old) = placement.at else {
             return None;
         };
+
         let SightIndex::Grid { origin, levels: Some(levels) } = &self.index else {
             return None;
         };
+
         let level = placement.visibility.level()?;
         let new = level_cell(levels, *origin, level, pos);
         if new == old {
             return None;
         }
+
         self.unlist_slot(entity, placement);
         let at = self.list(entity, Some(level), pos);
         self.placed.get_mut(&entity)?.at = at;
+
         Some((placement.at, at))
     }
 
@@ -176,18 +183,22 @@ impl SceneSight {
         let SightIndex::Room { room_of, .. } = &mut self.index else {
             return None;
         };
+
         let room = lobby_or(room);
         room_of.insert(entity, room);
         let placement = *self.placed.get(&entity)?;
         let Slot::Room(old) = placement.at else {
             return None;
         };
+
         if old == room {
             return None;
         }
+
         self.unlist_slot(entity, placement);
         let at = self.list(entity, placement.visibility.level(), Vec3::ZERO);
         self.placed.get_mut(&entity)?.at = at;
+
         Some((placement.at, at))
     }
 
@@ -235,7 +246,7 @@ impl SceneSight {
         }
     }
 
-    /// Official `Entity::getRoomId`: 0 in a grid scene, the lobby for an entity never moved.
+    /// 0 in a grid scene, the lobby for an entity never moved.
     pub fn room(&self, entity: Entity) -> u32 {
         match &self.index {
             SightIndex::Grid { .. } => 0,
@@ -294,6 +305,7 @@ impl SceneSight {
             }
             _ => {}
         }
+
         found.extend(self.always.iter().copied());
         let owners = found.len();
         for at in 0..owners {
@@ -301,6 +313,7 @@ impl SceneSight {
                 found.extend(members.iter().copied());
             }
         }
+
         found
     }
 
@@ -372,6 +385,7 @@ mod tests {
         let [near, remote] = entities(2)[..] else {
             unreachable!()
         };
+
         sight.place(
             near,
             id(1),
@@ -443,6 +457,7 @@ mod tests {
         let [monster, avatar] = entities(2)[..] else {
             unreachable!()
         };
+
         sight.place(
             monster,
             id(1),
@@ -465,6 +480,7 @@ mod tests {
         let [avatar, chair, lamp, guest] = entities(4)[..] else {
             unreachable!()
         };
+
         let range = Visibility::Range(VisionLevel::Normal);
         sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
         sight.place(chair, id(2), range, at(500.0, 0.0));
@@ -511,6 +527,7 @@ mod tests {
         let [avatar, lyre, stool] = entities(3)[..] else {
             unreachable!()
         };
+
         let range = Visibility::Range(VisionLevel::Normal);
         sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
         sight.place(lyre, id(2), range, at(0.0, 5.0));
@@ -531,6 +548,7 @@ mod tests {
         let [monster, shield, avatar] = entities(3)[..] else {
             unreachable!()
         };
+
         sight.place(avatar, id(3), Visibility::Always, at(0.0, 0.0));
         sight.place(
             monster,
@@ -551,6 +569,7 @@ mod tests {
         let [monster, avatar] = entities(2)[..] else {
             unreachable!()
         };
+
         sight.place(
             monster,
             id(1),

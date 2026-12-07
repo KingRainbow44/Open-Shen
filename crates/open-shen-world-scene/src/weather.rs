@@ -23,14 +23,15 @@ pub enum WeatherLock {
     Locked,
 }
 
-/// Official `ClimateType` code; the base schema has no such enum.
+/// A climate code; the base schema has no such enum.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClimateType(pub u32);
 
 impl ClimateType {
     pub const NONE: Self = Self(0);
 
-    /// Keep in order: the position is the code; the last is the 7.2 client's.
+    /// Keep in order: the position is the code.
+    /// The last is the 7.2 client's.
     const NAMES: [&str; 9] = [
         "CLIMATE_NONE",
         "CLIMATE_SUNNY",
@@ -50,23 +51,23 @@ impl ClimateType {
             .map(|(code, _)| Self(code))
     }
 
-    /// The official name, `None` for a code past `CLIMATE_VOLCANO_OUTSIDE`.
+    /// The client's name, `None` for a code past `CLIMATE_VOLCANO_OUTSIDE`.
     pub fn name(self) -> Option<&'static str> {
         Self::NAMES.get(self.0 as usize).copied()
     }
 }
 
-/// The open height area the player stands in (official `weather_area_wtr_`); runtime only.
+/// The open height area the player stands in; runtime only.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayerWeather {
     /// 0 outside every open area.
     pub area: WeatherAreaId,
     pub climate: ClimateType,
-    /// Official `prev_weather_area_id_`: the last `weatherAreaId` entered, kept after leaving it.
+    /// The last `weatherAreaId` entered, kept after leaving it.
     pub prev: u32,
 }
 
-/// Official `check_climate_position_`: where the player's weather area was last looked up.
+/// Where the player's weather area was last looked up.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct ClimateCheck(pub Vec3);
 
@@ -76,15 +77,15 @@ pub type WeatherCellFn = fn(&World, SceneId, Vec2) -> Option<MeshCell>;
 #[derive(Resource, Default)]
 pub struct WeatherCells(pub Option<WeatherCellFn>);
 
-/// A spawned scene's weather areas when it is no world or room scene, which official never saves.
+/// A spawned scene's weather areas when it is no world or room scene, which are never saved.
 #[derive(Component, Clone, Debug, Default)]
 pub struct SceneWeather(pub WeatherAreas);
 
-/// Official GM `WEATHER`'s climate on a height area, in place of its default; runtime only.
+/// GM `WEATHER`'s climate on a height area, in place of its default; runtime only.
 #[derive(Resource, Default)]
 pub struct ForcedClimates(pub HashMap<WeatherAreaId, ClimateType>);
 
-/// Official `WeatherArea`'s `ability_climate_type_` and `trans_duration_`; runtime only.
+/// The climate and transition time an ability set on a height area; runtime only.
 #[derive(Resource, Default)]
 pub struct AbilityClimates(pub HashMap<WeatherAreaId, AbilityClimate>);
 
@@ -95,26 +96,26 @@ pub struct AbilityClimate {
     pub trans_duration_s: f32,
 }
 
-/// Official looks the weather area up with the climate meter, once a second.
+/// The weather area is looked up with the climate meter, once a second.
 pub(crate) const WEATHER_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
-/// Official `SceneAllWeatherInfoBin` of one scene: its weather and climate area state.
+/// One scene's weather and climate area state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WeatherAreas {
     /// Height areas, a weather row's `areaID`.
     pub open: BTreeSet<WeatherAreaId>,
     /// A weather row's `weatherAreaId`.
     pub closed: BTreeSet<u32>,
-    /// Official `climate_area_map_`: a climate area's type in place of its config's.
+    /// A climate area's type in place of its config's.
     pub climate_types: BTreeMap<u32, u32>,
-    /// Official `closed_climate_area_set_`.
+    /// Climate areas that are closed.
     pub closed_climates: BTreeSet<u32>,
     /// Open height areas a forecast refresh rolled; one never rolled reads its default.
     pub forecasts: BTreeMap<WeatherAreaId, AreaForecast>,
 }
 
 impl WeatherAreas {
-    /// Official `initWeatherArea` over this state: rows of `scene` it does not name take defaults.
+    /// Gives the rows of `scene` this state does not name their defaults.
     pub fn init(mut self, tables: &SceneTables, scene: SceneId) -> Self {
         for row in tables.weathers.iter().filter(|row| row.scene_id == scene) {
             let height = WeatherAreaId(row.area_id);
@@ -143,10 +144,11 @@ pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
     }
 
     let tables = world.resource::<GameData>().0.scene();
+
     WeatherAreas::default().init(tables, scene)
 }
 
-/// Official `initWeatherArea` over the saved state, then each area's refresh; a room has none.
+/// Gives the saved state its defaults, then refreshes each area; a room has none.
 pub(crate) fn init_scene_weather(world: &mut World, scene: SceneId) {
     if scene_type(world, scene) == Some(SceneType::Room) {
         return;
@@ -164,7 +166,7 @@ pub(crate) fn init_scene_weather(world: &mut World, scene: SceneId) {
     refresh_weather_areas(world, scene, &open, Refresh::Init);
 }
 
-/// Official `Scene::addWeatherArea`, then `onAddWeather` for every player in the scene.
+/// Opens the area, then every player in the scene looks it up again.
 pub fn open_weather_area(
     world: &mut World,
     scene: SceneId,
@@ -175,6 +177,7 @@ pub fn open_weather_area(
     if !areas.open.insert(area) {
         return Err(SceneError::WeatherAreaOpen(area));
     }
+
     areas.closed.remove(&weather_area);
     store_weather_areas(world, scene, areas);
     refresh_weather_areas(world, scene, &[area], Refresh::Init);
@@ -186,7 +189,7 @@ pub fn open_weather_area(
     Ok(())
 }
 
-/// Official `Scene::removeWeatherArea`: the area closes, drops its GM climate, players look again.
+/// Closes the area and drops its GM climate; players standing in it look again.
 pub fn close_weather_area(
     world: &mut World,
     scene: SceneId,
@@ -196,6 +199,7 @@ pub fn close_weather_area(
     if !areas.open.remove(&area) {
         return Err(SceneError::WeatherAreaNotOpen(area));
     }
+
     let weather_area = weather_area_id(world, area)?;
     areas.closed.insert(weather_area);
     areas.forecasts.remove(&area);
@@ -221,7 +225,7 @@ pub fn close_weather_area(
     Ok(())
 }
 
-/// Official `ScriptLib::EnterWeatherArea`: `player` takes `area`, wherever it stands, if open.
+/// Puts `player` in `area`, wherever it stands, if the area is open.
 pub fn enter_weather_area(
     world: &mut World,
     scene: SceneId,
@@ -233,6 +237,7 @@ pub fn enter_weather_area(
     }
 
     update_current_weather(world, player, Some(area));
+
     Ok(())
 }
 
@@ -247,7 +252,7 @@ pub(crate) fn scene_type(world: &World, scene: SceneId) -> Option<SceneType> {
     Some(row.scene_type)
 }
 
-/// Official `isPlayerScene`: the world and room scenes the owned world saves.
+/// The world and room scenes the owned world saves.
 fn is_player_scene(world: &World, scene: SceneId) -> bool {
     matches!(
         scene_type(world, scene),
@@ -262,6 +267,7 @@ fn stored_weather_areas(world: &World, scene: SceneId) -> Option<WeatherAreas> {
     }
 
     let root = scene_entity(world, scene)?;
+
     world
         .get::<SceneWeather>(root)
         .map(|weather| weather.0.clone())
@@ -274,6 +280,7 @@ pub(crate) fn store_weather_areas(world: &mut World, scene: SceneId, areas: Weat
             debug!("weather areas of scene {scene} with the owner away, dropped");
             return;
         };
+
         owned.scenes.entry(scene).or_default().weather_areas = Some(areas);
         return;
     }
@@ -292,7 +299,7 @@ pub struct MeshCell {
     pub high: Vec2,
 }
 
-/// Official `Scene::findWeatherByPosition` over the scene's `areas`; `NONE` with no open area.
+/// The climate at `pos` within `areas`; `NONE` with no open area.
 pub fn climate_at(
     tables: &SceneTables,
     scene: SceneId,
@@ -305,8 +312,9 @@ pub fn climate_at(
         .map_or(ClimateType::NONE, |row| row_climate(row, areas, forced))
 }
 
-/// Official `findWeatherAreaByPosition`: the open height area's row; a plain area in a border
-/// cell matches only as `prev`.
+/// The open height area's row at `pos`.
+///
+/// A plain area in a border cell matches only as `prev`.
 pub fn weather_area_at<'t>(
     tables: &'t SceneTables,
     scene: SceneId,
@@ -353,6 +361,7 @@ pub fn weather_area_at<'t>(
         } else {
             prev == Some(area)
         };
+
         let outside = border && !matched;
         if areas.closed.contains(&area) || outside || !shape.holds_height(pos.y) {
             continue;
@@ -370,7 +379,7 @@ pub fn weather_area_at<'t>(
     None
 }
 
-/// Official `max_height`, `f32::MAX` when unset.
+/// `f32::MAX` when the row has no `max_height`.
 fn ceiling(row: &WeatherRow) -> f32 {
     row.max_height.unwrap_or(f32::MAX)
 }
@@ -382,17 +391,17 @@ pub(crate) fn default_climate(row: &WeatherRow) -> ClimateType {
     })
 }
 
-/// Official `playerEnter`: the area at the arrival point, with no previous area.
+/// Looks up the area at the arrival point, with no previous area.
 pub(crate) fn enter_weather(world: &mut World, player: Entity) {
     refresh_weather(world, player, None);
 }
 
-/// Official `playerLeave`.
+/// Leaves the current weather area.
 pub(crate) fn leave_weather(world: &mut World, player: Entity) {
     update_current_weather(world, player, None);
 }
 
-/// Official `updateClimateMeter`'s weather half, for each player in a scene and not entering.
+/// Looks up the weather area of each player in a scene who is not entering.
 pub(crate) fn check_weather(world: &mut World, _: Fired) {
     let mut players = world.query_filtered::<(
         Entity,
@@ -416,18 +425,23 @@ pub(crate) fn check_weather(world: &mut World, _: Fired) {
     }
 }
 
-/// Official moves x and z past 0.5 m on the plane, y past 10 m; None when neither moved.
+/// Moves the check point once the player is over 0.5 m off it on the plane or 10 m up.
+///
+/// `None` when neither moved.
 pub fn next_check(last: Option<Vec3>, pos: Vec3) -> Option<Vec3> {
     let Some(mut check) = last else {
         return Some(pos);
     };
+
     let plane = Vec2::new(pos.x - check.x, pos.z - check.z).length();
     let moved_flat = plane > 0.5;
     let moved_up = (pos.y - check.y).abs() > 10.0;
+
     if moved_flat {
         check.x = pos.x;
         check.z = pos.z;
     }
+
     if moved_up {
         check.y = pos.y;
     }
@@ -460,7 +474,7 @@ fn refresh_weather(world: &mut World, player: Entity, prev: Option<u32>) {
     update_current_weather(world, player, area);
 }
 
-/// Official `findWeatherAreaByPosition`; none without a mesh cell there.
+/// The area at `pos`; none without a mesh cell there.
 fn area_at(world: &World, scene: SceneId, pos: Vec3, prev: Option<u32>) -> Option<WeatherAreaId> {
     let cell_of = world.get_resource::<WeatherCells>()?.0?;
     let cell = cell_of(world, scene, Vec2::new(pos.x, pos.z))?;
@@ -471,7 +485,7 @@ fn area_at(world: &World, scene: SceneId, pos: Vec3, prev: Option<u32>) -> Optio
     Some(WeatherAreaId(row.area_id))
 }
 
-/// Official `updateCurrentWeatherArea`: a change notifies the player while it is in a scene.
+/// Switches the player's area; a change notifies the player while it is in a scene.
 fn update_current_weather(world: &mut World, player: Entity, area: Option<WeatherAreaId>) {
     let current = world
         .get::<PlayerWeather>(player)
@@ -499,11 +513,12 @@ fn update_current_weather(world: &mut World, player: Entity, area: Option<Weathe
         climate: area_climate(world, area),
         prev: row.map_or(current.prev, |row| row.weather_area_id),
     };
+
     world.entity_mut(player).insert(weather);
     notify_weather(world, player);
 }
 
-/// Official `getCurClimateType`: the ability's climate, else the forced, rolled or default one.
+/// The ability's climate, else the forced, rolled or default one.
 fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
     let ability = world
         .get_resource::<AbilityClimates>()
@@ -518,6 +533,7 @@ fn area_climate(world: &World, area: WeatherAreaId) -> ClimateType {
     };
     let areas = scene_weather_areas(world, row.scene_id);
     let forced = world.get_resource::<ForcedClimates>();
+
     row_climate(row, &areas, forced)
 }
 
@@ -547,7 +563,7 @@ fn notify_weather(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official GM `WEATHER` on the player's height area; `None` clears, and no area returns `None`.
+/// Forces `climate` on the player's height area; `None` clears it, and no area returns `None`.
 pub fn force_climate(
     world: &mut World,
     player: Entity,
@@ -563,12 +579,13 @@ pub fn force_climate(
         Some(climate) => forced.0.insert(area, climate),
         None => forced.0.remove(&area),
     };
+
     retune_standing(world, area);
 
     Some(area)
 }
 
-/// Official `notifyWeatherToPlayers` after an area's climate changed.
+/// Tells each player standing in the area its climate changed.
 pub(crate) fn retune_standing(world: &mut World, area: WeatherAreaId) {
     for player in set_standing_climate(world, area) {
         notify_weather(world, player);
@@ -591,7 +608,7 @@ pub(crate) fn set_standing_climate(world: &mut World, area: WeatherAreaId) -> Ve
     standing
 }
 
-/// Official `changeEnviroWeatherHander`'s tail on an open height area, then its players' notifies.
+/// Sets the ability's climate on an open height area, then notifies the players in it.
 pub fn set_ability_climate(
     world: &mut World,
     scene: SceneId,
@@ -605,15 +622,16 @@ pub fn set_ability_climate(
     let mut held = world.get_resource_or_init::<AbilityClimates>();
     held.0.insert(area, ability);
     retune_standing(world, area);
+
     Ok(())
 }
 
-/// Official `Scene::findWeatherAreaByPosition` with no previous area.
+/// The weather area at `pos`, with no previous area.
 pub fn weather_area_by_position(world: &World, scene: SceneId, pos: Vec3) -> Option<WeatherAreaId> {
     area_at(world, scene, pos, None)
 }
 
-/// The owner's `IS_WEATHER_LOCKED` mirror, which official reads only in the forecast refresh.
+/// The owner's `IS_WEATHER_LOCKED` mirror, read only by the forecast refresh.
 pub fn lock_weather(world: &mut World, lock: WeatherLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("weather lock {lock:?} with the owner away, ignored");
@@ -622,7 +640,7 @@ pub fn lock_weather(world: &mut World, lock: WeatherLock) {
     owned.weather_lock = lock;
 }
 
-/// Official `WeatherArea::toClient`; no area in the player's scene sends the empty notify.
+/// The player's weather notify; no area in the player's scene gives the empty one.
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify {
     let weather = world
         .get::<PlayerWeather>(player)
@@ -641,10 +659,12 @@ pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherN
     if row_scene.is_none() || row_scene != player_scene {
         return SceneAreaWeatherNotify::default();
     }
+
     let trans_duration = world
         .get_resource::<AbilityClimates>()
         .and_then(|held| held.0.get(&weather.area))
         .map_or(0.0, |held| held.trans_duration_s);
+
     SceneAreaWeatherNotify {
         weather_area_id: weather.area.0,
         climate_type: weather.climate.0,
@@ -714,6 +734,7 @@ mod tests {
         harness.world.resource_mut::<WallClock>().set(later);
         fire_due(&mut harness.world, &mut |_| {});
         let owner = harness.player(harness.owner);
+
         harness.world.get::<PlayerWeather>(owner).unwrap().area
     }
 
@@ -729,6 +750,7 @@ mod tests {
             climate: ClimateType(3),
             prev: testing::RAINY.0 + 100,
         };
+
         assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&rainy));
         assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
 
@@ -780,6 +802,7 @@ mod tests {
             let weather = harness.world.get::<PlayerWeather>(owner).unwrap();
             (weather.area, weather.climate)
         };
+
         let snow = ClimateType(5);
 
         let forced = force_climate(&mut harness.world, owner, Some(snow));
@@ -793,6 +816,7 @@ mod tests {
             harness.walk(harness.owner, avatar, to, MotionState::WALK);
             assert_eq!(fire_check(&mut harness), area);
         }
+
         assert_eq!(climate(&harness), (testing::RAINY, snow));
         let back = [(0, 0, 0), (testing::RAINY.0, 5, 0)];
         assert_eq!(sent_weather(&mut harness), back);
@@ -964,9 +988,12 @@ mod tests {
                 top,
                 bottom,
             };
+
             (area.id, shape)
         };
+
         let areas = areas.into_iter().map(shape).collect();
+
         SceneTables {
             weathers: Table::from_rows("WeatherExcelConfigData.json", rows).unwrap(),
             weather_areas: [(SCENE, WeatherAreaShapes { areas })].into(),
@@ -1092,6 +1119,7 @@ mod tests {
             is_default_valid: false,
             ..row(3, 3, "CLIMATE_SUNNY", 30)
         };
+
         let rows = vec![
             row(1, 1, "CLIMATE_RAIN", 10),
             row(2, 2, "CLIMATE_CLOUDY", 20),
@@ -1108,10 +1136,12 @@ mod tests {
             max_height: Some(100.0),
             ..row(4, 4, "CLIMATE_SUNNY", 30)
         };
+
         let high = WeatherRow {
             is_default_valid: false,
             ..row(104, 4, "CLIMATE_SUNNY", 30)
         };
+
         let rows = vec![row(1, 1, "CLIMATE_RAIN", 10), low, high];
         let mixed = self::tables(vec![area(1, 0.0, 200.0), area(4, 0.0, 200.0)], rows);
         assert_eq!(at(&mixed, 100.0, 50.0, 100.0), RAIN);
@@ -1123,6 +1153,7 @@ mod tests {
             max_height: ceiling,
             ..row(area_id, 7, climate, 10)
         };
+
         let rows = vec![
             capped(107, "CLIMATE_CLOUDY", Some(250.0)),
             capped(7, "CLIMATE_RAIN", Some(100.0)),
@@ -1143,10 +1174,12 @@ mod tests {
             is_default_valid: false,
             ..row(3, 30, "CLIMATE_SUNNY", 1)
         };
+
         let elsewhere = WeatherRow {
             scene_id: SceneId(5),
             ..row(4, 40, "CLIMATE_SUNNY", 1)
         };
+
         let rows = vec![
             row(1, 10, "CLIMATE_RAIN", 1),
             row(2, 10, "CLIMATE_RAIN", 1),
@@ -1169,6 +1202,7 @@ mod tests {
             is_default_valid: false,
             ..row(2, 2, "CLIMATE_SUNNY", 20)
         };
+
         let rows = vec![row(1, 1, "CLIMATE_RAIN", 10), shut];
         let tables = tables(vec![area(1, 0.0, 200.0), area(2, 0.0, 200.0)], rows);
 
@@ -1189,6 +1223,7 @@ mod tests {
             max_height: Some(100.0),
             ..row(7, 7, "CLIMATE_RAIN", 20)
         };
+
         let rows = vec![
             row(1, 1, "CLIMATE_SUNNY", 10),
             capped,

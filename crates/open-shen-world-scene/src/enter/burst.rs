@@ -19,7 +19,7 @@ use crate::team::on_field;
 use crate::time::{game_time_notify, scene_time_notify};
 use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, world_prop};
 
-/// AstaPS's 7.2 init burst; official `playerEnter` sends world rows only on a new scene or relog.
+/// The 7.2 init burst; world rows go out only on a new scene or relog.
 pub(crate) fn scene_init_burst(
     world: &World,
     player: Entity,
@@ -59,6 +59,7 @@ pub(crate) fn scene_init_burst(
         ..SyncScenePlayTeamEntityNotify::default()
     };
     burst.push((Recipient::Players(scene_players), plays.into()));
+
     burst
 }
 
@@ -110,10 +111,11 @@ fn world_rows(
     rows.push(game_time_notify(world).into());
     rows.extend(entry_avatar_rows(world, player));
     rows.push(player_enter_scene_info(world, player).into());
+
     rows.into_iter().map(|row| (me.clone(), row)).collect()
 }
 
-/// Official `notifyAllWorldPropData`: a home world is always multiplayer and sends no level.
+/// A home world is always multiplayer and sends no level.
 fn world_data(world: &World) -> WorldDataNotify {
     let world_prop_map = if world.resource::<WorldOwner>().kind == WorldKind::Home {
         [(WORLD_PROP_IS_MP, world_prop(1, WORLD_PROP_IS_MP))].into()
@@ -138,7 +140,7 @@ fn world_data(world: &World) -> WorldDataNotify {
     WorldDataNotify { world_prop_map, ..WorldDataNotify::default() }
 }
 
-/// Official `notifySceneAndHostData` ends with each scene team avatar's own rows.
+/// Ends with each scene team avatar's own rows.
 fn entry_avatar_rows(world: &World, player: Entity) -> Vec<Packet> {
     let hooks = &world.resource::<InfoHooks>().entry_avatar_rows;
     on_field(world, player)
@@ -323,6 +325,7 @@ mod tests {
     fn guid_row(world: &World, avatar: Entity) -> Option<Packet> {
         let guid = world.get::<ObjectGuid>(avatar)?.0;
         let notify = AvatarSkillInfoNotify { guid: guid.0, ..AvatarSkillInfoNotify::default() };
+
         Some(notify.into())
     }
 

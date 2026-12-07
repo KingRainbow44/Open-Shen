@@ -1,6 +1,6 @@
-//! Official `JsonClimateType`, the climate meter's type codes.
+//! The climate meter's type codes.
 
-/// Official `JsonClimateType`, the codes 017's climate areas carry.
+/// The codes the climate areas carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum JsonClimateType {
@@ -44,7 +44,7 @@ impl JsonClimateType {
         self as u32
     }
 
-    /// Official `isTransClimate`: the types whose full meter moves the player out.
+    /// The types whose full meter moves the player out.
     pub const fn is_trans(code: u32) -> bool {
         code == Self::TransClimate.code()
             || code == Self::TsurumiMist.code()

@@ -13,13 +13,13 @@ use crate::ids::InScene;
 use crate::scene::SceneRoot;
 use crate::team::current_avatar;
 
-/// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
+/// The most points one route holds.
 const MAX_ROUTE_POINTS: usize = 1000;
 
-/// Official `internalMoveAvatarByPointArray` starts the route the player's rtt late, up to this.
+/// The route starts the player's rtt late, up to this.
 const MAX_START_DELAY_MS: u32 = 999;
 
-/// Official's lead point before each array point moves at this and arrives within 2 m.
+/// The lead point before each array point moves at this and arrives within 2 m.
 const LEAD_VELOCITY: f32 = 1.0;
 const LEAD_ARRIVE_RANGE: f32 = 2.0;
 
@@ -37,7 +37,7 @@ pub struct PointArrayMove {
     pub client_params: String,
 }
 
-/// Official `internalMoveAvatarByPointArray`: the client walks the route, the server only tells it.
+/// The client walks the route, the server only tells it.
 pub fn move_avatar_by_point_array(
     world: &mut World,
     scene: Entity,
@@ -110,7 +110,7 @@ pub fn move_avatar_by_point_array(
     Ok(())
 }
 
-/// Official `PlatformRoute::initByPointArray` on the array points, each led by a turn to face it.
+/// The array points, each led by a turn to face it.
 fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RoutePoint> {
     let mut route = Vec::with_capacity(points.len() * 2);
     let mut previous = from;
@@ -121,6 +121,7 @@ fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RouteP
             arrive_range: LEAD_ARRIVE_RANGE,
             ..PlatformPoint::default()
         };
+
         let velocity = if speed == 0.0 { point.velocity } else { speed };
         route.push(to_route_point(&lead, rotation, LEAD_VELOCITY));
         route.push(to_route_point(point, rotation, velocity));
@@ -130,7 +131,7 @@ fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RouteP
     route
 }
 
-/// Official `ArrayRoutePoint::toClient`, with the rotation and velocity the move replaced.
+/// A route point with the rotation and velocity the move replaced.
 fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> RoutePoint {
     let move_params = if velocity > 0.0 {
         Some(route_point::MoveParams::Velocity(velocity))
@@ -163,7 +164,7 @@ fn to_route_point(point: &PlatformPoint, rotation: Vec3, velocity: f32) -> Route
     }
 }
 
-/// Official `directionToRotation(dir, false)` in radians. Not a look rotation; don't make it one.
+/// A direction as a rotation in radians. Not a look rotation; don't make it one.
 fn facing(dir: Vec3) -> Vec3 {
     let length = dir.length();
     let unit = if length <= f32::EPSILON {
@@ -194,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn facing_is_officials_direction_to_rotation_in_radians() {
+    fn facing_is_the_direction_to_rotation_in_radians() {
         let cases = [
             (Vec3::new(3.0, 0.0, 4.0), Vec3::new(0.0, 0.500_654_7, 0.0)),
             (
@@ -311,6 +312,7 @@ mod tests {
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::new(0.0, 0.0, 0.0));
         harness.clear_sent();
+
         (harness, scene, avatar)
     }
 
@@ -360,6 +362,7 @@ mod tests {
             let refused = move_avatar_by_point_array(&mut harness.world, scene, mv);
             assert_eq!(refused, Err(Retcode::FAIL));
         }
+
         assert!(harness.sent::<AvatarFollowRouteNotify>().is_empty());
     }
 

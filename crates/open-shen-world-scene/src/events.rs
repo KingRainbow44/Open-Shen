@@ -47,7 +47,7 @@ pub struct LevelTagChanged {
 
 impl Event for LevelTagChanged {}
 
-/// Official `playCutSceneEnd`; 053 raises `EVENT_CUTSCENE_END` on the group.
+/// A cutscene ended; the group gets `EVENT_CUTSCENE_END`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CutSceneEnded {
     pub scene: Entity,
@@ -66,7 +66,7 @@ pub struct GameTimeChanged {
 
 impl Event for GameTimeChanged {}
 
-/// Hour timer only: a time jump emits `GameTimeChanged` alone, as official `forceSetGameTime`.
+/// Hour timer only: a time jump emits `GameTimeChanged` alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameHourPassed {
     pub owner: Uid,
@@ -123,7 +123,7 @@ pub struct WorldFullKick {
 
 impl Event for WorldFullKick {}
 
-/// Official `SceneTransferGuardComp::kickNotGuardPlayer`; the game kicks with `KICK_BY_PLAY`.
+/// A guard kicked a stranger; the game kicks with `KICK_BY_PLAY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransferGuardKick {
     pub uid: Uid,
@@ -139,7 +139,7 @@ pub struct ClimateChanged {
 
 impl Event for ClimateChanged {}
 
-/// Official `ChangeClimateAreaEvent`: the player's climate area id moved, after `ClimateChanged`.
+/// The player's climate area id moved, after `ClimateChanged`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateAreaChanged {
     pub uid: Uid,
@@ -148,7 +148,7 @@ pub struct ClimateAreaChanged {
 
 impl Event for ClimateAreaChanged {}
 
-/// Official `ChangeClimateTypeEvent`: the meter's climate type moved, after the area's events.
+/// The meter's climate type moved, after the area's events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateTypeChanged {
     pub uid: Uid,
@@ -157,7 +157,7 @@ pub struct ClimateTypeChanged {
 
 impl Event for ClimateTypeChanged {}
 
-/// Official `EnterClimateAreaEvent`: the area's climate type moved to this nonzero one.
+/// The area's climate type moved to this nonzero one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateAreaEntered {
     pub uid: Uid,
@@ -166,7 +166,7 @@ pub struct ClimateAreaEntered {
 
 impl Event for ClimateAreaEntered {}
 
-/// Official `ClimateMeterFullEvent` on a trans climate, after the reset; the game moves the player.
+/// The meter filled on a trans climate, after the reset; the game moves the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateMeterFull {
     pub uid: Uid,
@@ -222,7 +222,7 @@ pub struct TransferFinished {
 
 impl Event for TransferFinished {}
 
-/// Official `jumpToScene` to a scene point: a `TransferDest::Point` transfer in this world began.
+/// A jump to a scene point: a `TransferDest::Point` transfer in this world began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PointJumpStarted {
     pub uid: Uid,

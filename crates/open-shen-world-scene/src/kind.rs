@@ -41,7 +41,7 @@ impl SceneKind {
         }
     }
 
-    /// Official `RoomScene` adds room sight; dungeons use the grid like the big world.
+    /// A room scene adds room sight; dungeons use the grid like the big world.
     pub const fn sight(self) -> SightMode {
         match self {
             Self::Room | Self::HomeRoom => SightMode::Room,
@@ -49,7 +49,7 @@ impl SceneKind {
         }
     }
 
-    /// Official `isPlayerScene`: the owner's save keeps its points and forces.
+    /// The owner's save keeps its points and forces.
     pub const fn is_player_scene(self) -> bool {
         matches!(self, Self::BigWorld | Self::Room)
     }
@@ -101,6 +101,7 @@ mod tests {
         for (ty, kind) in kinds {
             assert_eq!(SceneKind::from_type(scene, ty).unwrap(), kind);
         }
+
         for ty in [SceneType::None, SceneType::Activity, SceneType::Unknown] {
             assert!(matches!(
                 SceneKind::from_type(scene, ty),

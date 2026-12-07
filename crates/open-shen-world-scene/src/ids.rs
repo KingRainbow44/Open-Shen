@@ -11,7 +11,7 @@ use tracing::{error, warn};
 use crate::error::SceneError;
 use crate::scene::SceneRoot;
 
-/// On every scene entity: that scene's counter (official `Scene::next_entity_index_`).
+/// On every scene entity: that scene's counter.
 #[derive(Component, Clone, Debug)]
 pub struct EntityIdAlloc {
     next: u32,
@@ -34,6 +34,7 @@ impl EntityIdAlloc {
     ) -> Result<EntityId, SceneError> {
         let id = self.allocate_unless(category, scene, |taken| index.holds_index(scene, taken))?;
         self.reserved.insert(id.index());
+
         Ok(id)
     }
 
@@ -63,11 +64,13 @@ impl EntityIdAlloc {
             } else {
                 self.next = index + 1;
             }
+
             if !taken(index) && !self.reserved.contains(&index) {
                 return Ok(EntityId::new(category, index)
                     .expect("indexes stay in 1..=max_index, below the neutral layout's limit"));
             }
         }
+
         Err(SceneError::IdsExhausted)
     }
 }
@@ -143,7 +146,7 @@ pub fn entity_id_order(world: &World, entity: Entity) -> (bool, Option<u32>, Ent
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AreaId(pub u32);
 
-/// A weather row's `areaID`, not its `weatherAreaId`: official looks weather up by `areaID`.
+/// A weather row's `areaID`, not its `weatherAreaId`: weather is looked up by `areaID`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeatherAreaId(pub u32);
 
@@ -203,6 +206,7 @@ mod tests {
     fn world() -> World {
         let mut world = World::new();
         world.init_resource::<EntityIndex>();
+
         world
     }
 
@@ -351,6 +355,7 @@ mod tests {
             kind: SceneKind::BigWorld,
             owner: Uid(1),
         };
+
         let scene = world.spawn(root).id();
         let not_a_scene = world.spawn_empty().id();
 

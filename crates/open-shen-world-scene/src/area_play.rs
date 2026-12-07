@@ -1,15 +1,15 @@
-//! Official `PlayerSceneComp`'s area play type: the climate or regional panel the client shows.
+//! The area play type: the climate or regional panel the client shows.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AreaPlayInfoNotify, AreaPlayType};
 
 use crate::config::WorldSceneConfig;
 
-/// Official `getLastPlayType` for `detail_play_type`, filled by the seam; 0 without it.
+/// The last play type for `detail_play_type`, filled by the seam; 0 without it.
 #[derive(Resource, Clone, Copy)]
 pub struct LastRegionalPlayType(pub fn(&World, Entity) -> u32);
 
-/// Official `RegionalPlayStatusChangeEvent` as `onRegionalPlayStatusChange` reads it.
+/// A regional play status change, as `on_regional_play_status` reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegionalPlayStatus {
     pub enabled: bool,
@@ -18,7 +18,7 @@ pub struct RegionalPlayStatus {
     pub is_last: bool,
 }
 
-/// Official `last_area_play_type_`, saved with the presence part.
+/// The last area play type, saved with the presence part.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AreaPlay {
     #[default]
@@ -63,7 +63,7 @@ impl AreaPlay {
         }
     }
 
-    /// Official `onChangeClimateArea`: any climate area sets `Climate`, and its notify goes again.
+    /// Any climate area sets `Climate`, and its notify goes again.
     const fn after_climate_area(self, area_type: u32) -> Option<Self> {
         if area_type == 0 {
             return None;
@@ -72,7 +72,7 @@ impl AreaPlay {
         Some(Self::Climate)
     }
 
-    /// Official `onChangeClimateType`: only a held `Climate` falls back on the `Normal` type.
+    /// Only a held `Climate` falls back on the `Normal` type.
     const fn after_climate_type(self, climate_type: u32) -> Option<Self> {
         match (self, climate_type) {
             (_, 1..) => Some(Self::Climate),
@@ -82,7 +82,7 @@ impl AreaPlay {
     }
 }
 
-/// Official `onRegionalPlayStatusChange`.
+/// Applies a regional play status change.
 pub fn on_regional_play_status(world: &mut World, player: Entity, status: RegionalPlayStatus) {
     let held = held(world, player);
     if let Some(play) = held.after_regional_play(status) {
@@ -104,7 +104,7 @@ pub fn on_climate_type_changed(world: &mut World, player: Entity, climate_type: 
     }
 }
 
-/// Official `notifyAreaPlayData`, also sent in the login burst.
+/// Also sent in the login burst.
 pub fn notify_area_play(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn the_codes_follow_the_official_area_play_types() {
+    fn the_codes_follow_the_clients_area_play_types() {
         let plays = [AreaPlay::None, AreaPlay::Climate, AreaPlay::RegionalPlay];
         let wire = [
             AreaPlayType::NONE,
@@ -247,6 +247,7 @@ mod tests {
             assert_eq!(play.code(), wire.0 as u32);
             assert_eq!(AreaPlay::from_code(play.code()), play);
         }
+
         assert_eq!(AreaPlay::from_code(7), AreaPlay::None);
     }
 

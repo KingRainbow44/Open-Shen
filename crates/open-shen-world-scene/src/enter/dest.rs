@@ -223,6 +223,7 @@ pub(crate) fn scene_kind(world: &World, scene_id: SceneId) -> Result<SceneKind, 
         .scenes
         .get(scene_id)
         .ok_or(Retcode::INVALID_SCENE_ID)?;
+
     SceneKind::from_type(scene_id, row.scene_type).map_err(|_| Retcode::FAIL)
 }
 
@@ -239,13 +240,14 @@ fn born(world: &World, scene_id: SceneId) -> Result<(Vec3, Vec3), Retcode> {
     Ok((layout.born_pos, layout.born_rot))
 }
 
-/// Official `DungeonScene::getBornPoint`; its co-op turn through the list is not built.
+/// A dungeon's born point; its co-op turn through the list is not built.
 fn dungeon_born_point(world: &World, scene_id: SceneId) -> Option<DummyPoint> {
     if scene_kind(world, scene_id) != Ok(SceneKind::Dungeon) {
         return None;
     }
 
     let points = world.get_resource::<SceneBornPoints>()?;
+
     points.0.get(&scene_id).copied()
 }
 
@@ -276,7 +278,7 @@ fn point(
     }
 }
 
-/// Last valid spot (official `getPlayerLocation`); a dungeon or return takes this world's `prev_*`.
+/// Last valid spot; a dungeon or return takes this world's `prev_*`.
 fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcode> {
     let saved = world
         .get::<SavedPresence>(player)
@@ -289,7 +291,7 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     let world_kind = world.resource::<WorldOwner>().kind;
     // A save made inside a home names a home scene, which no big world can resume in.
     let other_world = kind.is_ok_and(|kind| kind.world_kind() != world_kind);
-    // Official `reloginInHomeWorld` stays in the home; the big-world point waits for leaving it.
+    // A relogin in the home stays there; the big-world point waits for leaving it.
     let prev_here = saved
         .prev_scene
         .filter(|prev| scene_kind(world, *prev).is_ok_and(|kind| kind.world_kind() == world_kind));
@@ -325,6 +327,7 @@ fn live_last_valid(world: &World, player: Entity, scene_id: SceneId) -> Option<(
         return None;
     }
     let location = world.get::<PlayerLocation>(player)?;
+
     Some((location.last_valid_pos, location.last_valid_rot))
 }
 
@@ -370,6 +373,7 @@ pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Res
     if let Some(other) = other_world(world, player, scene_id, dest)? {
         return Ok(other);
     }
+
     Ok(Resolved::Here(Destination {
         scene_id,
         kind,
@@ -399,6 +403,7 @@ fn other_world(
         return Ok(None);
     }
     let owner = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+
     Ok(Some(Resolved::OtherWorld(CrossWorldDest {
         kind,
         owner,
@@ -406,7 +411,7 @@ fn other_world(
     })))
 }
 
-/// As Grasscutter; official `jumpToScene` in the own big world, `beginEnterScene` on home relogin.
+/// The type for a jump in the own big world, or a home relogin.
 pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterType {
     let home = to.world_kind() == WorldKind::Home;
     match origin {
@@ -416,7 +421,7 @@ pub fn enter_type(origin: &Origin, to: SceneKind, own_world: OwnWorld) -> EnterT
         Origin::Arrival(ArrivalFrom::Elsewhere) if own_world == OwnWorld::Yes && !home => {
             EnterType::ENTER_BACK
         }
-        // Official `beginEnterScene` types a home relogin `ENTER_SELF_HOME`, owner or guest.
+        // A home relogin is `ENTER_SELF_HOME`, owner or guest.
         Origin::Arrival(ArrivalFrom::Relogin) if home => EnterType::ENTER_SELF_HOME,
         Origin::Login(_) | Origin::Arrival(_) => match (own_world, home) {
             (OwnWorld::Yes, false) => EnterType::ENTER_SELF,
@@ -479,6 +484,7 @@ mod tests {
             scene_id: SceneId(3),
             point_id: testing::JUMP_POINT,
         };
+
         let dest = here(resolve(&harness.world, owner, &jump).unwrap());
         assert_eq!(dest.scene_id, testing::DUNGEON);
         assert_eq!(dest.kind, SceneKind::Dungeon);
@@ -496,6 +502,7 @@ mod tests {
             prev_rot: Vec3::new(0.0, 45.0, 0.0),
             resume_at_prev: false,
         });
+
         let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
         assert_eq!(
             (dest.scene_id, dest.pos, dest.rot),
@@ -581,15 +588,18 @@ mod tests {
             prev_rot: Vec3::new(0.0, 45.0, 0.0),
             resume_at_prev: true,
         });
+
         let in_home = SceneLocation {
             last_valid_pos: Vec3::new(10.0, 0.0, 10.0),
             last_valid_rot: Vec3::new(0.0, 30.0, 0.0),
             ..SceneLocation::default()
         };
+
         let in_home_scene = OwnedScene {
             owner_location: Some(in_home),
             ..OwnedScene::default()
         };
+
         let mut owned = owned_world_mut(&mut harness.world).unwrap();
         owned.scenes.insert(testing::HOME, in_home_scene);
 
@@ -615,6 +625,7 @@ mod tests {
             last_valid_pos: outside_pos,
             ..SceneLocation::default()
         };
+
         owned_world_mut(&mut harness.world).unwrap().scenes.insert(
             SceneId(3),
             OwnedScene {
@@ -632,6 +643,7 @@ mod tests {
             last_valid_pos: inside_pos,
             last_valid_rot: Vec3::new(0.0, 30.0, 0.0),
         };
+
         let mut owned = owned_world_mut(&mut harness.world).unwrap();
         owned.scenes.get_mut(&SceneId(3)).unwrap().owner_location = Some(inside);
         let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
@@ -684,6 +696,7 @@ mod tests {
             pos: Vec3::new(518.625, 74.161, 494.55),
             rot: Vec3::new(0.0, 180.0, 0.0),
         };
+
         let points = [(testing::DUNGEON, first), (testing::ROOM, first)];
         harness
             .world
@@ -695,11 +708,13 @@ mod tests {
             dungeon_id: DungeonId(1),
             at: None,
         };
+
         let revive = TransferDest::Born { scene_id: testing::DUNGEON };
         for dest in [entry, revive] {
             let dest = here(resolve(&harness.world, owner, &dest).unwrap());
             assert_eq!((dest.pos, dest.rot), (first.pos, first.rot));
         }
+
         let room = TransferDest::Born { scene_id: testing::ROOM };
         let dest = here(resolve(&harness.world, owner, &room).unwrap());
         let layout = testing::layout();

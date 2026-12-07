@@ -45,6 +45,7 @@ pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
     let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
         !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
     });
+
     OwnWorldTags(
         scenes
             .map(|(scene_id, scene)| (*scene_id, scene.tag_ops.clone()))
@@ -52,7 +53,7 @@ pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
     )
 }
 
-/// `isDefaultValid` rows with the owner's ops applied, ascending; official ignores `cond` here.
+/// `isDefaultValid` rows with the owner's ops applied, ascending; `cond` is ignored here.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {
     let ops = owned_world(world)
         .and_then(|owned| owned.scenes.get(&scene_id))
@@ -74,6 +75,7 @@ pub(crate) fn scene_tags_with(
         .filter(|row| row.scene_id == scene_id && row.is_default_valid)
         .map(|row| SceneTagId(row.id))
         .collect();
+
     apply_tag_ops(&defaults, ops)
 }
 
@@ -96,6 +98,7 @@ pub fn apply_tag_ops(defaults: &[SceneTagId], ops: &[SceneTagOp]) -> Vec<SceneTa
             }
         }
     }
+
     active.into_iter().collect()
 }
 
@@ -107,7 +110,7 @@ pub fn record_tag_op(ops: &mut Vec<SceneTagOp>, op: SceneTagOp) {
     }
 }
 
-/// Official `addSceneTag`'s lookup: world, room, a created persistent dungeon or the owner's own.
+/// World, room, a created persistent dungeon or the owner's own.
 pub fn scene_tags_reachable(world: &World, scene_id: SceneId) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.scene().scenes.get(scene_id) else {
@@ -127,12 +130,13 @@ pub fn scene_tags_reachable(world: &World, scene_id: SceneId) -> bool {
 fn owner_scene_id(world: &World) -> Option<SceneId> {
     let owner = world.resource::<WorldState>().owner;
     let player = world.resource::<PlayerIndex>().get(owner)?;
+
     world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene_id)
 }
 
-/// Official keeps a transient dungeon's tags on the instance, so they end with it.
+/// A transient dungeon's tags live on the instance, so they end with it.
 pub(crate) fn take_instance_tags(world: &mut World, scene_id: SceneId) -> Option<Vec<SceneTagOp>> {
     if !is_transient_dungeon(world, scene_id) {
         return None;
@@ -171,10 +175,11 @@ pub fn set_scene_tag(
         return Err(SceneError::ForeignTag { scene: scene_id, tag: op.tag });
     }
     apply_scene_tag_ops(world, &[(scene_id, op)], None);
+
     Ok(())
 }
 
-/// Official `getCurLevelTagIdVec`: the changed tags, then each untouched subgroup's initial tag.
+/// The changed tags, then each untouched subgroup's initial tag.
 pub fn current_level_tags(world: &World) -> Vec<LevelTagId> {
     let tables = world.resource::<GameData>().0.scene();
     let mut current: Vec<LevelTagId> = owned_world(world)
@@ -200,14 +205,14 @@ pub fn current_level_tags(world: &World) -> Vec<LevelTagId> {
     current
 }
 
-/// Official `LevelTagChangeParam`: the n-th scene player's reload spot, the last past the end.
+/// The n-th scene player's reload spot, the last past the end.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TerrainJump {
     pub positions: Vec<Vec3>,
     pub rot: Vec3,
 }
 
-/// Official `changeToTargetLevelTag`: its subgroup's tag gives way, a tag in no series drops none.
+/// Its subgroup's tag gives way; a tag in no series drops none.
 pub fn change_level_tag(
     world: &mut World,
     scene_id: SceneId,
@@ -319,10 +324,12 @@ fn apply_scene_tag_ops(
         let Some(scene) = scene_entity(world, *scene_id) else {
             continue;
         };
+
         let jump = jump.filter(|(jump_scene, _)| jump_scene == scene_id);
         if jump.is_some() || loads_terrain(world, *scene_id, ops) {
             reload_terrain(world, scene, jump.map(|(_, jump)| jump));
         }
+
         let notify = SceneDataNotify {
             scene_tag_id_list: active_scene_tags(world, *scene_id)
                 .into_iter()
@@ -331,6 +338,7 @@ fn apply_scene_tag_ops(
             level_config_name_list: notified_level_configs(world, scene),
             ..SceneDataNotify::default()
         };
+
         send(
             world,
             Recipient::Players(players_in_scene(world, scene)),
@@ -338,7 +346,7 @@ fn apply_scene_tag_ops(
         );
     }
 
-    // Official `processSceneTag` broadcasts the list only for a `SCENE_WORLD` scene.
+    // The list is broadcast only for a `SCENE_WORLD` scene.
     let rows = &world.resource::<GameData>().0.scene().scenes;
     let world_scene = scenes.iter().any(|scene_id| {
         let row = rows.get(*scene_id);
@@ -353,7 +361,7 @@ fn apply_scene_tag_ops(
     }
 }
 
-/// Official `processSceneTag`: one op on a tag without `isSkipLoading` reloads the scene.
+/// One op on a tag without `isSkipLoading` reloads the scene.
 fn loads_terrain(world: &World, scene_id: SceneId, ops: &[(SceneId, SceneTagOp)]) -> bool {
     let tags = &world.resource::<GameData>().0.scene().scene_tags;
     ops.iter()
@@ -362,13 +370,14 @@ fn loads_terrain(world: &World, scene_id: SceneId, ops: &[(SceneId, SceneTagOp)]
         .any(|row| !row.is_skip_loading)
 }
 
-/// Official `notifyClientReloadTerrain`: each player jumps in place, or to its `jump` spot.
+/// Each player jumps in place, or to its `jump` spot.
 pub fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJump>) {
     let mut index = 0;
     for uid in players_in_scene(world, scene) {
         let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
         };
+
         let Some(presence) = world.get::<ScenePresence>(player).copied() else {
             continue;
         };
@@ -381,6 +390,7 @@ pub fn reload_terrain(world: &mut World, scene: Entity, jump: Option<&TerrainJum
             let spots = &jump.positions;
             spots.get(index).or(spots.last()).copied()
         });
+
         index += 1;
         let pos = spot.unwrap_or(location.pos);
         let rot = jump.map_or(location.rot, |jump| jump.rot);
@@ -479,6 +489,7 @@ mod tests {
             let refused = set_scene_tag(&mut harness.world, SceneId(3), add(tag));
             assert!(matches!(refused, Err(SceneError::ForeignTag { .. })));
         }
+
         harness.settle();
         assert!(harness.events::<SceneTagChanged>().is_empty());
         let refused = change_level_tag(&mut harness.world, testing::LOCKED_WORLD, testing::NIGHT);
@@ -635,6 +646,7 @@ mod tests {
             rot: Vec3::new(0.0, 90.0, 0.0),
             ..PlayerLocation::default()
         };
+
         harness.world.entity_mut(guest).insert(guest_at);
         let owner_at = *harness.world.get::<PlayerLocation>(owner).unwrap();
         harness.clear_sent();
@@ -652,6 +664,7 @@ mod tests {
                 (SceneId(3), at.pos, at.rot)
             );
         }
+
         let sent = harness.world.resource_mut::<Outbox>().take();
         let kinds: Vec<_> = sent.iter().map(|out| out.packet.kind()).collect();
         let last_enter = kinds
@@ -670,6 +683,7 @@ mod tests {
             let guest = harness.add_player(Uid(uid));
             harness.join(guest, scene);
         }
+
         let jump = TerrainJump {
             positions: vec![Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.0, 5.0, 6.0)],
             rot: Vec3::new(0.0, -82.0, 0.0),

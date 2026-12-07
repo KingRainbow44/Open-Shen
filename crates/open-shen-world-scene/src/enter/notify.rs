@@ -7,7 +7,7 @@ use crate::scene::{SceneStamp, scene_entity};
 use crate::tags::active_scene_tags;
 use crate::world::WorldState;
 
-/// Official `PlayerWorld::getWorldType` and `HomeWorld::getWorldType`.
+/// The world type of a player's own world and of a home world.
 const BIG_WORLD_TYPE: u32 = 1;
 const HOME_WORLD_TYPE: u32 = 2;
 
@@ -32,7 +32,7 @@ pub(crate) fn player_enter_scene_notify(
         WorldKind::Home => HOME_WORLD_TYPE,
     };
     let dest = entering.dest;
-    // Official reads the scene's own instance, so a teleport inside a domain still names it.
+    // Read from the scene's own instance, so a teleport inside a domain still names it.
     let dungeon = scene
         .and_then(|scene| {
             let hooks = &world.resource::<InfoHooks>().dungeon_id;
@@ -49,7 +49,7 @@ pub(crate) fn player_enter_scene_notify(
         enter_scene_token: entering.token.0,
         scene_begin_time: stamp.begin.0,
         scene_transaction: stamp.transaction,
-        // Official `!old_token`; an arrival's entity is new here, its player is not.
+        // An arrival's entity is new here, its player is not.
         is_first_login_enter_scene: matches!(entering.origin, Origin::Login(_))
             && world.get::<LastEnterToken>(player).is_none(),
         dungeon_id: dungeon.map_or(0, |dungeon| dungeon.0),
@@ -64,5 +64,6 @@ pub(crate) fn player_enter_scene_notify(
         notify.prev_scene_id = scene_id.0;
         notify.prev_pos = Some(to_vector(pos));
     }
+
     notify
 }

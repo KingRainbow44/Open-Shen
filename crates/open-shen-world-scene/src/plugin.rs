@@ -55,7 +55,7 @@ pub const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
 
 const DEFAULT_WORLD_ID: &str = "CONST_VALUE_DEFAULT_WORLD_ID";
 
-/// Official `getDefaultWorldMainSceneId`: the default world's `WorldExcelConfigData` main scene.
+/// The default world's main scene, from `WorldExcelConfigData`.
 pub fn default_main_scene(data: &ResourcePack) -> SceneId {
     let world_id = data.item().const_values.u32(DEFAULT_WORLD_ID);
     let main = world_id.and_then(|world_id| data.scene().main_scene_of(world_id));
@@ -204,6 +204,7 @@ mod tests {
             worlds: Table::from_rows("worlds", worlds).unwrap(),
             ..SceneTables::default()
         });
+
         pack
     }
 

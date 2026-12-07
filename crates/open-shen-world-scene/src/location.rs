@@ -25,11 +25,11 @@ pub struct PlayerLocation {
     pub last_valid_scene: Option<Entity>,
 }
 
-/// Wall ms the next ground move may become the last valid position; 0 is unset, as official.
+/// Wall ms the next ground move may become the last valid position; 0 is unset.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastValidTimer(pub u64);
 
-/// Player-scope saved state (official `PlayerSceneCompBin` fields 3 to 6).
+/// Player-scope saved state.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SavedPresence {
     pub cur_scene: Option<SceneId>,
@@ -133,6 +133,7 @@ fn placed_players(world: &mut World) -> Vec<Placed> {
         })
         .collect();
     placed.sort_by_key(|(peer, uid, _, _)| (peer.is_none(), *peer, *uid));
+
     placed
 }
 

@@ -33,7 +33,7 @@ fn scene_transaction(scene_id: SceneId, owner: Uid, unix_seconds: u64, n: u32) -
     format!("{}-{}-{unix_seconds}-{n}", scene_id.0, owner.0)
 }
 
-/// Official `Scene::begin_time_ms_` and `scene_transaction_`: one pair per scene instance.
+/// A begin time and a transaction: one pair per scene instance.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SceneStamp {
     pub begin: UnixMillis,
@@ -61,7 +61,7 @@ pub struct SceneLayout {
 pub struct SceneLayouts(pub Arc<HashMap<SceneId, SceneLayout>>);
 
 impl SceneLayout {
-    /// Official `isPosValid`, but edges count as inside; at or below `die_y` is the void.
+    /// Edges count as inside; at or below `die_y` is the void.
     pub fn contains(&self, pos: Vec3) -> bool {
         let end = self.begin + self.size;
         (self.begin.x..=end.x).contains(&pos.x)
@@ -76,7 +76,7 @@ pub struct DummyPoint {
     pub rot: Vec3,
 }
 
-/// Official `SceneScriptConfig::dummy_point_config_map` of every scene, filled by the game.
+/// The dummy point config of every scene, filled by the game.
 #[derive(Resource, Clone, Default)]
 pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
 
@@ -104,6 +104,7 @@ pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity
         .map(|row| row.scene_type)
         .ok_or(SceneError::UnknownScene(scene_id))?;
     let kind = SceneKind::from_type(scene_id, scene_type)?;
+
     get_or_spawn_scene_of_kind(world, scene_id, kind)
 }
 
@@ -165,10 +166,11 @@ pub fn get_or_spawn_scene_of_kind(
     time::sync_clocks(world);
     init_level_configs(world, scene);
     run_spawned_hooks(world, scene, ServerEntity::Scene);
+
     Ok(scene)
 }
 
-/// Official's new scene per dungeon entry: the next spawn of this id is a fresh instance.
+/// A new scene per dungeon entry: the next spawn of this id is a fresh instance.
 pub fn retire_scene(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
@@ -260,6 +262,7 @@ pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid> {
         .map(|(uid, _, peer)| (peer.map(|peer| peer.0), uid.0))
         .collect();
     members.sort_by_key(|(peer, uid)| (peer.is_none(), *peer, *uid));
+
     members.into_iter().map(|(_, uid)| uid).collect()
 }
 
@@ -368,6 +371,7 @@ mod tests {
             born_rot: Vec3::ZERO,
             die_y: -500.0,
         };
+
         assert!(layout.contains(Vec3::new(-100.0, 0.0, -50.0)));
         assert!(layout.contains(Vec3::new(100.0, 9000.0, 50.0)));
         assert!(layout.contains(Vec3::new(0.0, -499.5, 0.0)));

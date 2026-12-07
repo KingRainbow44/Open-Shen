@@ -13,7 +13,7 @@ const MAX_PEERS: usize = 4;
 #[derive(Resource, Default, Debug)]
 pub struct Peers([Option<Uid>; MAX_PEERS]);
 
-/// Per world, not per scene as official: a client cannot tell while each player holds one peer.
+/// Per world, not per scene: a client cannot tell while each player holds one peer.
 pub fn assign_peer(world: &mut World, player: Entity) -> Result<PeerId, SceneError> {
     if let Some(peer) = world.get::<Peer>(player) {
         return Ok(peer.0);
@@ -34,6 +34,7 @@ pub fn assign_peer(world: &mut World, player: Entity) -> Result<PeerId, SceneErr
     peers.0[slot] = Some(uid);
     let peer = slot_peer(slot);
     world.entity_mut(player).insert(Peer(peer));
+
     Ok(peer)
 }
 
@@ -97,6 +98,7 @@ mod tests {
         for uid in [20, 30, 40] {
             harness.add_player(Uid(uid));
         }
+
         let fifth = spawn_player(&mut harness.world, Uid(50)).unwrap();
         assert!(matches!(
             assign_peer(&mut harness.world, fifth),
@@ -111,6 +113,7 @@ mod tests {
         for uid in [20, 30, 40, 50] {
             harness.add_player(Uid(uid));
         }
+
         harness.settle();
         assert_eq!(
             harness.events::<WorldFullKick>(),

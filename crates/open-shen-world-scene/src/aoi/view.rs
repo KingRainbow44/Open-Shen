@@ -143,6 +143,7 @@ mod tests {
         let [a, b, c] = entities(3)[..] else {
             unreachable!()
         };
+
         let old = BTreeMap::from([(a, id(1))]);
         let diff = diff_views(&old, &[(c, id(3)), (a, id(1)), (b, id(2))]);
         assert_eq!(diff.appear, [c, b]);
@@ -154,6 +155,7 @@ mod tests {
         let [a, b, c] = entities(3)[..] else {
             unreachable!()
         };
+
         let old = BTreeMap::from([(c, id(3)), (a, id(1)), (b, id(2))]);
         let diff = diff_views(&old, &[(b, id(2))]);
         assert!(diff.appear.is_empty());
@@ -247,6 +249,7 @@ mod tests {
         let [monster, shield] = entities(2)[..] else {
             unreachable!()
         };
+
         sight.place(
             monster,
             id(1),
@@ -284,6 +287,7 @@ mod tests {
         let [gadget, follower] = entities(2)[..] else {
             unreachable!()
         };
+
         sight.place(gadget, id(1), Visibility::Always, at(0.0, 0.0));
         sight.place(follower, id(2), Visibility::WithOwner(gadget), at(0.0, 0.0));
         sight.set_group_vision_type(gadget, 9);
@@ -300,6 +304,7 @@ mod tests {
             vision_types: world.get::<GroupVisionTypes>(player),
             ..viewer(1, &sight, at(0.0, 0.0), &quests)
         };
+
         assert!(can_see(&holder, &sight, gadget));
         assert!(can_see(&holder, &sight, follower));
 

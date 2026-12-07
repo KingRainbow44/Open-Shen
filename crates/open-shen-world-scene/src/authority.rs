@@ -21,7 +21,7 @@ use crate::world::{WorldMode, WorldState};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Authority(pub PeerId);
 
-/// Which client simulates the entity; the server only chooses, as official.
+/// Which client simulates the entity; the server only picks the holder.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorityRule {
     /// Never moves: avatars, team entities, client gadgets.
@@ -29,11 +29,11 @@ pub enum AuthorityRule {
     /// Viewer at spawn, re-picked when the holder leaves, stops seeing it or goes silent in co-op.
     Viewer,
     Host,
-    /// Held wherever this entity is held: a monster's weapons, as official moves them with it.
+    /// Held wherever this entity is held: a monster's weapons move with it.
     Follow(Entity),
 }
 
-/// Official config `common` flags a `Viewer` entity's authority follows.
+/// The config `common` flags a `Viewer` entity's authority follows.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AuthorityPrefs {
     /// `isForceRefreshAuthotiryToHost`: the scene owner takes it on coming into view.
@@ -42,21 +42,20 @@ pub struct AuthorityPrefs {
     pub closest: bool,
 }
 
-/// Official `setAuthorityPeerId` before `enterScene`: a `Viewer` spawn starts on this peer.
+/// Set before the scene is entered: a `Viewer` spawn starts on this peer.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuthoritySeed(pub PeerId);
 
-/// Official `canChangeAuthority` false: no rule, script or view moves the holder.
+/// No rule, script or view moves the holder.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthorityLocked;
 
-/// Official `Scene::onTimer`: 2 whole seconds since the player's last client packet.
+/// A player goes stale after 2 whole seconds without a client packet.
 const VALID_PING_SECS: u64 = 2;
 
-/// Official `Scene::onTimer`: `playerEnter` starts the scene's `UnixTimer` at 1 s.
 pub(crate) const STALE_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
-/// Official `last_force_refresh_authority_time_map_`: a stale player's re-pick waits over this.
+/// A stale player's re-pick waits at least this long after its last one.
 const FORCED_REFRESH_GAP_MS: u64 = 3_000;
 
 /// A forced or seeded `Viewer` holder, kept in the scene until it sees the entity or goes silent.
@@ -79,7 +78,7 @@ pub(crate) fn seat_spawned(world: &mut World, spawned: &[Entity]) {
             None => world.entity_mut(*entity).remove::<Authority>(),
         };
 
-        // Official moves a seeded holder only on its `onExitPlayerView`, after a first sight.
+        // A seeded holder moves only after it has first seen the entity.
         let seeded = seed.is_some_and(|seed| held == Some(seed.0));
         if seeded && movable(world, *entity) {
             world.entity_mut(*entity).insert(ForcedAuthority);
@@ -87,7 +86,7 @@ pub(crate) fn seat_spawned(world: &mut World, spawned: &[Entity]) {
     }
 }
 
-/// Official `beforeEnterPlayerView`, unannounced: an unheld entity's viewers and `entering` pick.
+/// Gives each unheld entity a holder from its viewers and the entering player, unannounced.
 pub(crate) fn claim_authority(world: &mut World, claims: &[(Entity, Vec<Uid>)]) {
     let mut read: Option<(Players, Followers)> = None;
     for (entity, entering) in claims {
@@ -110,7 +109,7 @@ pub(crate) fn claim_authority(world: &mut World, claims: &[(Entity, Vec<Uid>)]) 
     }
 }
 
-/// Official `beforeEnterPlayerView` at peer 0, once the entering player's view lists them.
+/// Claims each entity with only the viewers whose views already list it.
 pub(crate) fn claim_on_entering(world: &mut World, entering: &[Entity]) {
     let claims: Vec<(Entity, Vec<Uid>)> = entering
         .iter()
@@ -167,7 +166,7 @@ fn starting_authority(
     }
 }
 
-/// Official `addEntityInSightGroup`: a member joins on its group's holder.
+/// The holder of the member's sight group; a member joins on it.
 fn group_holder(world: &World, entity: Entity) -> Option<PeerId> {
     leader_holder(world, group_root(world, entity)?)
 }
@@ -179,7 +178,7 @@ fn group_root(world: &World, entity: Entity) -> Option<Entity> {
     }
 }
 
-/// Official `beforeEnterPlayerView` for a held force-to-host entity; prior viewers hear the move.
+/// Moves a held force-to-host entity to the owner coming into view; earlier viewers hear it.
 pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Entity]) {
     let Some(peer) = peer_of(world, uid) else {
         return;
@@ -201,6 +200,7 @@ pub(crate) fn owner_comes_into_view(world: &mut World, uid: Uid, entering: &[Ent
         let Some(in_scene) = world.get::<InScene>(entity).copied() else {
             continue;
         };
+
         let mut changed = Vec::new();
         hand_over(world, &followers, entity, in_scene.id, peer, &mut changed);
         // The owner's view lists it already; its own appear carries the new holder.
@@ -282,10 +282,12 @@ pub fn refresh_authority(world: &mut World) {
         if forced && (held != wanted || holder_sees(world, &players, entity, held)) {
             world.entity_mut(entity).remove::<ForcedAuthority>();
         }
+
         if held == wanted {
             continue;
         }
-        // Peer 0 announces nobody: official `refreshAuthority` with no candidate left.
+
+        // With no candidate left the holder is peer 0, which announces nobody.
         let announced = match wanted {
             Some(peer) => {
                 world.entity_mut(entity).insert(Authority(peer));
@@ -296,12 +298,13 @@ pub fn refresh_authority(world: &mut World) {
                 PeerId(0)
             }
         };
+
         changes.push((in_scene.id, entity, announced));
     }
     announce(world, &players, changes);
 }
 
-/// Wall timer, official `Scene::onTimer` in co-op: a stale player's holdings go to the best viewer.
+/// Wall timer, in co-op: a stale player's holdings go to the best viewer.
 pub(crate) fn refresh_stale_holders(world: &mut World, _: Fired) {
     if world.resource::<WorldState>().mode != WorldMode::Multi {
         return;
@@ -336,7 +339,7 @@ fn due_for_refresh(world: &mut World, scene: Entity) -> Vec<Uid> {
         .get::<ForcedRefreshes>(scene)
         .cloned()
         .unwrap_or_default();
-    // Wrapping like official's u64, so a stamp left ahead by a clock rewind is due at once.
+    // Wrapping, so a stamp left ahead by a clock rewind is due at once.
     let due: Vec<Uid> = stale
         .into_iter()
         .filter(|uid| {
@@ -359,7 +362,7 @@ pub(crate) fn player_left(world: &mut World, scene: Entity, uid: Uid) {
     }
 }
 
-/// Official `refreshAuthorityByPeerId`: every unlocked `Viewer` entity `uid` holds in `scene`.
+/// Re-picks every unlocked `Viewer` entity `uid` holds in `scene`.
 fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
     let Some(peer) = peer_of(world, uid) else {
         return;
@@ -376,15 +379,18 @@ fn refresh_held_by(world: &mut World, scene: Entity, uid: Uid) {
             groups.insert(*root);
             continue;
         }
+
         let viewers = players.viewers_of(world, entity);
         if unseen(world, entity, &viewers) {
             re_hold(world, &followers, entity, id, None, &mut changed);
             continue;
         }
+
         // None only with no connected viewer and no host here: the tick would claim peer 0 back.
         let Some(next) = successor(world, &players, entity, &viewers) else {
             continue;
         };
+
         if next != peer {
             re_hold(world, &followers, entity, id, Some(next), &mut changed);
         }
@@ -409,7 +415,7 @@ fn held_in(world: &mut World, scene: Entity, peer: PeerId) -> Vec<(Entity, Entit
         .collect()
 }
 
-/// Official `EntitySightGroup`: each `WithOwner` member and its root to the root.
+/// Each `WithOwner` member mapped to its root, and each root to itself.
 fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entity> {
     let mut placed = world.query::<(Entity, &Visibility, &InScene)>();
     let mut root_of = BTreeMap::new();
@@ -417,6 +423,7 @@ fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entit
         let Visibility::WithOwner(root) = *visibility else {
             continue;
         };
+
         if in_scene.scene == scene {
             root_of.insert(entity, root);
             root_of.insert(root, root);
@@ -426,7 +433,7 @@ fn sight_group_roots(world: &mut World, scene: Entity) -> BTreeMap<Entity, Entit
     root_of
 }
 
-/// Official `EntitySightGroup::refreshAuthority`: one holder for the root and every member.
+/// Gives the root and every member one holder.
 fn refresh_sight_group(
     world: &mut World,
     players: &Players,
@@ -455,6 +462,7 @@ fn refresh_sight_group(
         let Some(in_scene) = world.get::<InScene>(member).copied() else {
             continue;
         };
+
         if movable && world.get::<Authority>(member).map(|held| held.0) != next {
             re_hold(world, followers, member, in_scene.id, next, changed);
         }
@@ -513,6 +521,7 @@ impl Players {
                 }
             }
         }
+
         viewing.sort_by_key(|(peer, uid, _)| (peer.is_none(), *peer, *uid));
 
         let mut present = Vec::new();
@@ -552,7 +561,7 @@ impl Players {
     }
 }
 
-/// Official `notifyAuthorityChanged`: one notify per viewer; a follower's go to its leader's.
+/// Sends each viewer one notify; a follower's change goes with its leader's.
 fn announce(world: &mut World, players: &Players, changed: Vec<(EntityId, Entity, PeerId)>) {
     let mut told: BTreeMap<Uid, Vec<(EntityId, Entity, PeerId)>> = BTreeMap::new();
     for change in changed {
@@ -586,13 +595,14 @@ fn change_notify(
             ..AuthorityChange::default()
         })
         .collect();
+
     EntityAuthorityChangeNotify {
         authority_change_list,
         ..EntityAuthorityChangeNotify::default()
     }
 }
 
-/// Official `batchRefreshAuthority` to a player with followers; true only for an unlocked `Viewer`.
+/// Hands the entity and its followers to `peer`; true only for an unlocked `Viewer`.
 pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool {
     let viewer_ruled = world.get::<AuthorityRule>(entity) == Some(&AuthorityRule::Viewer);
     if !viewer_ruled || world.get::<AuthorityLocked>(entity).is_some() {
@@ -623,10 +633,10 @@ pub fn unlock_authority(world: &mut World, entity: Entity) {
         .remove::<(AuthorityLocked, ForcedAuthority)>();
 }
 
-/// Official `onRefreshEntityAuthNotify` drops a longer list whole; the 7.2 client warns past it.
+/// A longer list is dropped whole; the 7.2 client warns past this many.
 const MAX_CLIENT_REFRESH: usize = 20;
 
-/// Official `onRefreshEntityAuthNotify`: re-picks each listed closest-preferring entity in order.
+/// Re-picks each listed closest-preferring entity in order.
 pub(crate) fn on_refresh_entity_auth(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -654,6 +664,7 @@ pub(crate) fn on_refresh_entity_auth(
             debug!("{} asked to refresh unknown entity {raw:#x}", ctx.uid);
             break;
         };
+
         let closest = world
             .get::<AuthorityPrefs>(entity)
             .is_some_and(|prefs| prefs.closest);
@@ -661,6 +672,7 @@ pub(crate) fn on_refresh_entity_auth(
             debug!("{} may not refresh the authority of {entity}", ctx.uid);
             break;
         }
+
         if !movable(world, entity) {
             continue;
         }
@@ -669,7 +681,8 @@ pub(crate) fn on_refresh_entity_auth(
             let root_of = sight_group_roots(world, presence.scene);
             (root_of, Players::read(world), Followers::read(world))
         });
-        // Official `refreshAuthority` leaves a sight group member to its group.
+
+        // A sight group member is left to its group.
         if !root_of.contains_key(&entity) {
             re_pick(world, players, followers, entity, id, &mut changed);
         }
@@ -680,13 +693,13 @@ pub(crate) fn on_refresh_entity_auth(
     }
 }
 
-/// Official `canChangeAuthority`: an unlocked `Viewer` entity.
+/// An unlocked `Viewer` entity.
 fn movable(world: &World, entity: Entity) -> bool {
     world.get::<AuthorityRule>(entity) == Some(&AuthorityRule::Viewer)
         && world.get::<AuthorityLocked>(entity).is_none()
 }
 
-/// No connected viewer keeps the holder: official sets peer 0, which the next appear claims back.
+/// With no connected viewer the holder becomes peer 0, which the next appear claims back.
 fn re_pick(
     world: &mut World,
     players: &Players,
@@ -724,27 +737,32 @@ fn wanted_authority(
         AuthorityRule::Owner(uid) => peer_of(world, uid),
         AuthorityRule::Host => host_peer(world),
         AuthorityRule::Viewer => {
-            // Official `EntitySightGroup::refreshAuthority`: a member goes where its root went.
+            // A member goes where its root went.
             if let Some(group) = group_holder(world, entity).filter(|_| !forced) {
                 return Some(group);
             }
+
             let viewers = players.viewers_of(world, entity);
             let holder = held.and_then(|peer| uid_of_peer(world, peer));
-            // Hidden never enters a view (official shows a dropped weapon): no view event moves it.
+            // Hidden never enters a view, so no view event moves it.
             let hidden = world.get::<Visibility>(entity) == Some(&Visibility::Hidden);
             let keeps = holder.is_some_and(|holder| {
                 viewers.contains(&holder) || ((forced || hidden) && players.in_scene(scene, holder))
             });
+
             if keeps {
                 return held;
             }
-            // Official `onExitPlayerView` with no viewer left: peer 0, claimed by the next appear.
+
+            // No viewer left: peer 0, claimed by the next appear.
             if unseen(world, entity, &viewers) {
                 return None;
             }
+
             if held.is_none() {
                 return claimant(world, players, entity, &viewers);
             }
+
             successor(world, players, entity, &viewers)
         }
         AuthorityRule::Follow(leader) => leader_holder(world, leader),
@@ -760,7 +778,7 @@ fn holder_sees(world: &World, players: &Players, entity: Entity, held: Option<Pe
         .is_some_and(|holder| players.viewers_of(world, entity).contains(&holder))
 }
 
-/// Official `refreshAuthority`: connected viewers only, a stale ping ranked last, then `best`.
+/// The best connected viewer, a stale ping ranked last.
 fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -> Option<PeerId> {
     let (fresh, stale) = connected(world, viewers);
 
@@ -770,7 +788,7 @@ fn successor(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) 
         .or_else(|| host_in_scene(world, players, entity))
 }
 
-/// As `successor`, by RTT alone: official's sight group ignores its members' config.
+/// As `successor`, by RTT alone: a sight group ignores its members' config.
 fn group_successor(
     world: &World,
     players: &Players,
@@ -794,9 +812,11 @@ fn connected(world: &World, viewers: &[Uid]) -> (Vec<Uid>, Vec<Uid>) {
         let Some(player) = index.get(*uid) else {
             continue;
         };
+
         if world.get::<Disconnected>(player).is_some() {
             continue;
         }
+
         if pinged_lately(world, player) {
             fresh.push(*uid);
         } else {
@@ -807,12 +827,13 @@ fn connected(world: &World, viewers: &[Uid]) -> (Vec<Uid>, Vec<Uid>) {
     (fresh, stale)
 }
 
-/// Official `getIsValidForAuthority`: a client packet within 2 whole seconds; none yet counts.
+/// A client packet within 2 whole seconds; none yet counts.
 fn pinged_lately(world: &World, player: Entity) -> bool {
     let Some(LastPing(at)) = world.get::<LastPing>(player).copied() else {
         return true;
     };
     let now = world.resource::<WallClock>().now();
+
     now.as_secs().saturating_sub(at.as_secs()) <= VALID_PING_SECS
 }
 
@@ -836,6 +857,7 @@ fn fastest(world: &World, viewers: &[Uid]) -> Option<Uid> {
             .and_then(|player| world.get::<PlayerRtt>(player))
             .map_or(u32::MAX, |rtt| rtt.0)
     };
+
     viewers.iter().copied().min_by_key(|uid| rtt_ms(*uid))
 }
 
@@ -859,6 +881,7 @@ fn claimant(world: &World, players: &Players, entity: Entity, viewers: &[Uid]) -
 fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
     let at = world.get::<Transform>(entity)?.pos;
     let index = world.resource::<PlayerIndex>();
+
     viewers
         .iter()
         .filter_map(|uid| {
@@ -869,7 +892,7 @@ fn nearest(world: &World, entity: Entity, viewers: &[Uid]) -> Option<Uid> {
         .map(|(_, uid)| uid)
 }
 
-/// Official peer 0 for a `Viewer` entity nobody sees; a hidden one never enters a view to claim.
+/// Whether nobody sees a `Viewer` entity, so peer 0 holds it; a hidden one never enters a view.
 fn unseen(world: &World, entity: Entity, viewers: &[Uid]) -> bool {
     viewers.is_empty() && world.get::<Visibility>(entity) != Some(&Visibility::Hidden)
 }
@@ -878,6 +901,7 @@ fn host_in_scene(world: &World, players: &Players, entity: Entity) -> Option<Pee
     let host = host_peer(world)?;
     let scene = world.get::<InScene>(entity)?.scene;
     let host_uid = uid_of_peer(world, host)?;
+
     players.in_scene(scene, host_uid).then_some(host)
 }
 
@@ -1079,6 +1103,7 @@ mod tests {
             let held = harness.world.get::<Authority>(entity);
             assert_eq!(held, Some(&Authority(PeerId(1))));
         }
+
         let id = |entity| harness.world.get::<InScene>(entity).unwrap().id.raw();
         let all = vec![(id(monster), 1), (id(closest), 3), (id(weapon), 1)];
         let told: Vec<(Recipient, Vec<(u32, u32)>)> = harness
@@ -1196,12 +1221,14 @@ mod tests {
             let held = harness.world.get::<Authority>(monster);
             assert_eq!(held, Some(&Authority(PeerId(2))));
         }
+
         harness.sent::<EntityAuthorityChangeNotify>();
         harness.sent::<SceneEntityAppearNotify>();
 
         for monster in [forced, plain] {
             harness.world.get_mut::<Transform>(monster).unwrap().pos = Vec3::new(85.0, 0.0, 0.0);
         }
+
         harness.tick();
 
         assert_eq!(viewers_of(&harness.world, forced), [harness.owner, Uid(20)]);
@@ -1262,6 +1289,7 @@ mod tests {
             if let Some(rtt_ms) = rtt_of_30 {
                 set_rtt(&mut harness, Uid(30), rtt_ms);
             }
+
             let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
             harness.join(guest, dungeon);
             refresh_authority(&mut harness.world);
@@ -1277,6 +1305,7 @@ mod tests {
         let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
         harness.join(guest, dungeon);
         refresh_authority(&mut harness.world);
+
         monsters.map(|monster| harness.world.get::<Authority>(monster).unwrap().0.0)
     }
 
@@ -1307,6 +1336,7 @@ mod tests {
                 let last = LastPing(UnixMillis(now - now % 1_000 - ago_ms));
                 harness.world.entity_mut(player).insert(last);
             }
+
             re_pick(harness, guest, [plain, closest])
         };
 
@@ -1340,6 +1370,7 @@ mod tests {
             let player = harness.player(uid);
             ping(&mut harness, player, 0);
         }
+
         ping(&mut harness, guest, 3_000);
         harness.sent::<EntityAuthorityChangeNotify>();
 
@@ -1358,6 +1389,7 @@ mod tests {
             advance(&mut harness.world, 100);
             ping(&mut harness, guest, 0);
         }
+
         assert_eq!(holders(&harness, monsters), [2, 2]);
         assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
 
@@ -1399,10 +1431,12 @@ mod tests {
         for monster in monsters {
             assert!(force_authority(&mut harness.world, monster, PeerId(2)));
         }
+
         for _ in 0..3 {
             advance_others_talking(&mut harness);
             assert_eq!(holders(&harness, monsters), [2, 2]);
         }
+
         advance_others_talking(&mut harness);
         assert_eq!(holders(&harness, monsters), [1, 3]);
     }
@@ -1460,6 +1494,7 @@ mod tests {
             let stamps = harness.world.get::<ForcedRefreshes>(scene);
             stamps.is_some_and(|stamps| stamps.0.contains_key(&Uid(20)))
         };
+
         assert!(stamped(&harness));
 
         let guest = harness.player(Uid(20));
@@ -1467,6 +1502,7 @@ mod tests {
             kind: open_shen_proto::game::VisionType::REMOVE,
             param: 0,
         };
+
         crate::enter::membership::leave_scene(&mut harness.world, guest, vision);
 
         assert!(!stamped(&harness));
@@ -1529,10 +1565,12 @@ mod tests {
             authority: AuthorityRule::Follow(monster),
             id: SpawnId::Allocate,
         };
+
         let meet = VisionContext {
             kind: open_shen_proto::game::VisionType::MEET,
             param: 0,
         };
+
         let weapon = spawn_entities(&mut harness.world, vec![(None, far_off)], meet).unwrap()[0];
         assert_eq!(viewers_of(&harness.world, weapon), [Uid(40)]);
         harness.sent::<EntityAuthorityChangeNotify>();
@@ -1971,10 +2009,12 @@ mod tests {
             authority: AuthorityRule::Owner(Uid(20)),
             id: SpawnId::Allocate,
         };
+
         let vision = VisionContext {
             kind: open_shen_proto::game::VisionType::MEET,
             param: 0,
         };
+
         let gadget = spawn_entities(&mut harness.world, vec![(None, spec)], vision).unwrap()[0];
         harness.sent::<EntityAuthorityChangeNotify>();
 

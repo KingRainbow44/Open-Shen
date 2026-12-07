@@ -1,4 +1,4 @@
-//! Official `PlayerSceneComp::checkUnexpectedPos`: a player off its scene's open area jumps home.
+//! A player off its scene's open area jumps home.
 
 use std::time::Duration;
 
@@ -13,10 +13,10 @@ use crate::entity::Transform;
 use crate::kind::SceneKind;
 use crate::team::current_avatar;
 
-/// Official `Player::onTimer` checks each player this often.
+/// How often each player is checked.
 pub(crate) const UNEXPECTED_POS_PERIOD: Duration = Duration::from_secs(15);
 
-/// Official `isInSceneOpenArea`; a scene without an open area file holds everything.
+/// A scene without an open area file holds everything.
 pub fn in_open_area(tables: &SceneTables, scene: SceneId, pos: Vec3) -> bool {
     tables
         .open_areas
@@ -108,17 +108,20 @@ mod tests {
             tran_rot: Vec3::new(0.0, 180.0, 0.0),
             ..ScenePoint::default()
         };
+
         let bare = ScenePoint {
             kind: ScenePointKind::SceneTransPoint,
             pos: Vec3::new(7.0, 0.0, 0.0),
             rot: Vec3::new(0.0, 45.0, 0.0),
             ..ScenePoint::default()
         };
+
         let jump = ScenePoint {
             kind: ScenePointKind::PersonalSceneJumpPoint,
             tran_pos: Vec3::new(8.0, 0.0, 0.0),
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (PointId(15), statue),
             (PointId(16), bare),
@@ -129,6 +132,7 @@ mod tests {
             safe_point: PointId(point),
             ..SceneRow::default()
         });
+
         let open_areas =
             open_area.map(|road_points| (SCENE, SceneOpenArea(AreaPolygon { road_points })));
 

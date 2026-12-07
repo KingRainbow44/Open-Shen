@@ -461,6 +461,7 @@ fn pack() -> ResourcePack {
         .unwrap(),
         ..ItemTables::default()
     });
+
     pack
 }
 
@@ -488,12 +489,14 @@ fn route_array() -> PointArray {
 fn weather_cell(_: &World, _: SceneId, pos: Vec2) -> Option<MeshCell> {
     let low = Vec2::new((pos.x / 20.0).floor() * 20.0, (pos.y / 20.0).floor() * 20.0);
     let high = Vec2::new(low.x + 20.0, low.y + 20.0);
+
     Some(MeshCell { low, high })
 }
 
 fn registry() -> Arc<Registry> {
     let mut registrar = Registrar::new();
     registrar.add(crate::PLUGIN).add(RECORDER);
+
     Arc::new(registrar.finish().unwrap())
 }
 
@@ -514,6 +517,7 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
     parts
         .world
         .insert_resource(WeatherCells(Some(weather_cell)));
+
     (parts.world, parts.tick, parts.react)
 }
 
@@ -540,6 +544,7 @@ pub(crate) fn harness() -> Harness {
     harness
         .registry
         .run_player_hooks(&mut harness.world, PlayerPhase::Spawned, owner);
+
     harness
 }
 
@@ -572,6 +577,7 @@ impl Harness {
     pub fn add_player(&mut self, uid: Uid) -> Entity {
         let player = spawn_player(&mut self.world, uid).unwrap();
         self.run_spawned(player);
+
         player
     }
 
@@ -607,6 +613,7 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         self.world.entity_mut(avatar).insert((
             Avatar { avatar_id: AvatarId(10000007) },
             AvatarSceneInfo(info),
@@ -628,6 +635,7 @@ impl Harness {
             .entity_mut(avatar)
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
         activate_view(&mut self.world, player, None);
+
         avatar
     }
 
@@ -648,10 +656,12 @@ impl Harness {
             guid: guid.0,
             ..SceneAvatarInfo::default()
         };
+
         self.world.entity_mut(avatar).insert((
             Avatar { avatar_id: AvatarId(10000000 + n) },
             AvatarSceneInfo(info),
         ));
+
         avatar
     }
 
@@ -662,6 +672,7 @@ impl Harness {
         self.world
             .entity_mut(player)
             .insert(ActiveTeam { avatars: avatars.clone(), current: avatars[0] });
+
         avatars
     }
 
@@ -689,6 +700,7 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
+
         assert_eq!(
             on_enter_scene_ready(&mut self.world, &ctx, ready).retcode,
             0
@@ -697,6 +709,7 @@ impl Harness {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
+
         assert_eq!(on_scene_init_finish(&mut self.world, &ctx, init).retcode, 0);
         self.settle();
     }
@@ -709,11 +722,13 @@ impl Harness {
             enter_scene_token: token,
             ..EnterSceneDoneReq::default()
         };
+
         assert_eq!(on_enter_scene_done(&mut self.world, &ctx, done).retcode, 0);
         let post = PostEnterSceneReq {
             enter_scene_token: token,
             ..PostEnterSceneReq::default()
         };
+
         assert_eq!(on_post_enter_scene(&mut self.world, &ctx, post).retcode, 0);
         self.settle();
     }
@@ -726,6 +741,7 @@ impl Harness {
         let login = LoginEnter { kind: LoginEnterKind::Fresh };
         begin_login_enter(&mut self.world, player, login).unwrap();
         self.ready_and_init(uid);
+
         player
     }
 
@@ -733,6 +749,7 @@ impl Harness {
     pub fn arrive_until_init(&mut self, uid: Uid) -> Entity {
         let player = self.arrive(uid);
         self.ready_and_init(uid);
+
         player
     }
 
@@ -746,6 +763,7 @@ impl Harness {
             reason: TransferReason::TeamJoin,
             from: ArrivalFrom::Elsewhere,
         };
+
         begin_arrival(&mut self.world, player, arrival).unwrap();
 
         player
@@ -759,6 +777,7 @@ impl Harness {
     pub fn entered_owner(&mut self) -> Entity {
         let owner = self.initialized_owner();
         self.done_and_post(self.owner);
+
         owner
     }
 
@@ -795,6 +814,7 @@ impl Harness {
             id: SpawnId::Allocate,
         };
         let vision = VisionContext { kind: VisionType::MEET, param: 0 };
+
         spawn_entities(&mut self.world, vec![(target, spec)], vision).unwrap()[0]
     }
 
@@ -817,6 +837,7 @@ impl Harness {
             state,
             ..MotionInfo::default()
         };
+
         let entry = CombatInvokeEntry {
             combat_data: CombatData::EntityMove(EntityMoveInfo {
                 entity_id: id,
@@ -827,10 +848,12 @@ impl Harness {
             forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
             ..CombatInvokeEntry::default()
         };
+
         let msg = CombatInvocationsNotify {
             invoke_list: vec![entry],
             ..CombatInvocationsNotify::default()
         };
+
         self.invoke(uid, msg);
     }
 
@@ -853,6 +876,7 @@ impl Harness {
             .into_iter()
             .partition(|entry| entry.packet.kind() == M::KIND);
         self.unread = rest;
+
         wanted
             .into_iter()
             .map(|entry: Outbound| {
@@ -913,6 +937,7 @@ impl Harness {
             WorldRole::Owner,
         )
         .unwrap();
+
         Restored { world, player }
     }
 }

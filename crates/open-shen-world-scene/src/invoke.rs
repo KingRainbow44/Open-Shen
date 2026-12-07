@@ -86,10 +86,12 @@ pub(crate) fn on_combat_invocations(
         let Some(about) = route_entry(world, &invoke, &mut entry) else {
             continue;
         };
+
         let viewers = match about {
             Some(entity) => viewers_of(world, entity),
             None => players_in_scene(world, presence.scene),
         };
+
         if matches!(
             entry.forward_type,
             ForwardType::TO_PEER | ForwardType::TO_PEERS
@@ -99,6 +101,7 @@ pub(crate) fn on_combat_invocations(
                 entry.forward_type, ctx.uid
             );
         }
+
         items.push(ForwardItem { forward: entry.forward_type, viewers });
         kept.push(entry);
     }
@@ -146,7 +149,7 @@ fn route_entry(
         }
         OfficialForward::Never => {}
         OfficialForward::Authority if about.is_none() => {
-            // Official swaps a missing creature for the sender's avatar; a raw payload has no id.
+            // A missing creature becomes the sender's avatar; a raw payload has no id.
             let raw = payload_entity_id(&entry.combat_data)?;
             about = entity_by_id(world, ctx.scene, EntityId::from_raw(raw))
                 .or_else(|| current_avatar(world, ctx.player));
@@ -166,6 +169,7 @@ fn route_entry(
         }
         return None;
     }
+
     Some(about)
 }
 
@@ -176,7 +180,7 @@ pub(crate) enum OfficialForward {
     Never,
 }
 
-/// Official `onCombatInvocationsNotify`: hits forward from anyone, its `default` drops.
+/// Hits forward from anyone; the `default` drops.
 pub(crate) fn official_forward(argument: CombatTypeArgument) -> OfficialForward {
     match argument {
         CombatTypeArgument::EVT_BEING_HIT => OfficialForward::Anyone,
@@ -234,7 +238,7 @@ fn payload_entity_id(data: &CombatData) -> Option<u32> {
     Some(id)
 }
 
-/// Official `isAuthorityOf`: avatars belong to their owner, anything else to its `Authority` peer.
+/// Avatars belong to their owner, anything else to its `Authority` peer.
 pub fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     if world.get::<Avatar>(entity).is_some() {
         return owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid);
@@ -242,7 +246,7 @@ pub fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     world.get::<Authority>(entity) == Some(&Authority(ctx.peer))
 }
 
-/// Official `getForwardSendPlayerUidVec`; also for hit and ability forwards in higher crates.
+/// The players a forward goes to; also for hit and ability forwards in higher crates.
 pub fn recipients(
     world: &World,
     sender: Uid,
@@ -266,6 +270,7 @@ pub fn recipients(
         .iter()
         .filter_map(|peer| uid_of_peer(world, *peer))
         .collect();
+
     forward_rule(forward, sender, &viewers, &holders)
 }
 
@@ -315,6 +320,7 @@ pub fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
             None => groups.push((vec![uid], indexes)),
         }
     }
+
     groups
 }
 
@@ -473,6 +479,7 @@ mod tests {
                     && in_scene.id.category() == Some(EntityCategory::Monster)
             })
             .map(|(entity, _)| entity);
+
         InvokeVerdict::Forward { about }
     }
 
@@ -497,6 +504,7 @@ mod tests {
             ],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(harness.owner, msg);
 
         let sent = harness.sent::<CombatInvocationsNotify>();
@@ -539,6 +547,7 @@ mod tests {
             invoke_list: vec![entry(argument, ForwardType::TO_ALL)],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(harness.owner, msg);
 
         assert_eq!(harness.world.resource::<Reached>().0, 1);
@@ -736,6 +745,7 @@ mod tests {
             CombatData::SpecialMotionInfo(info) => &mut info.entity_id,
             other => panic!("logged body decoded as {other:?}"),
         };
+
         *id = entity_id;
 
         entry
@@ -800,6 +810,7 @@ mod tests {
                 invoke_list: vec![logged_entry(argument, body, id)],
                 ..CombatInvocationsNotify::default()
             };
+
             harness.invoke(Uid(20), msg.clone());
             assert!(
                 harness.sent::<CombatInvocationsNotify>().is_empty(),
@@ -846,6 +857,7 @@ mod tests {
             invoke_list: vec![logged_entry(argument, body, id)],
             ..CombatInvocationsNotify::default()
         };
+
         harness.invoke(harness.owner, msg);
 
         let pos = harness.world.get::<Transform>(monster).unwrap().pos;
@@ -857,6 +869,7 @@ mod tests {
     fn tunnel(packet: Packet) -> Packet {
         let mut base = Vec::new();
         packet.encode_base(&mut base);
+
         Packet::decode_base(packet.kind(), &base).unwrap()
     }
 

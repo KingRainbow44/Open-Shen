@@ -1,4 +1,4 @@
-//! Official `PlayerRoomScene`'s lock: while it holds, the room sends its owner to the main scene.
+//! While the lock holds, the room sends its owner to the main scene.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -10,14 +10,14 @@ use tracing::debug;
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
 use crate::world::{WorldState, owned_world, owned_world_mut};
 
-/// Official checks a room on its scene timer.
+/// How often a room is checked.
 pub(crate) const ROOM_LOCK_PERIOD: Duration = Duration::from_secs(1);
 
 /// Locks asked for while a guest, by room; they land once the player holds its own world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingRoomLocks(pub BTreeMap<SceneId, bool>);
 
-/// Official `lockPlayerRoomScene` and its unlock on the own world from anywhere; false for -1.
+/// Locks or unlocks the room on the own world from anywhere; false for -1.
 pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool) -> bool {
     if world.resource::<WorldState>().main_scene == Some(scene_id) {
         debug!("the main scene is never locked");
@@ -87,7 +87,7 @@ fn apply_pending_room_locks(world: &mut World) {
     }
 }
 
-/// Official `PlayerRoomScene::onTimer`'s host branch: back to the main scene.
+/// Sends the host back to the main scene.
 fn expel_from_locked_room(world: &mut World) {
     let state = world.resource::<WorldState>();
     let (owner, main_scene) = (state.owner, state.main_scene);
@@ -115,7 +115,7 @@ fn expel_from_locked_room(world: &mut World) {
         .scenes
         .get(&main_scene)
         .and_then(|scene| scene.owner_location);
-    // Official `getPlayerLocation`: the last valid place, else the scene's born point.
+    // The last valid place, else the scene's born point.
     let dest = match saved {
         Some(saved) => TransferDest::Pos {
             scene_id: main_scene,
@@ -214,6 +214,7 @@ mod tests {
             let owned = harness.world.entity(owner).get_ref::<OwnedWorld>().unwrap();
             owned.last_changed()
         };
+
         let before = saved_at(&harness);
 
         let again = set_room_locked(&mut harness.world, owner, testing::ROOM, true);
@@ -263,6 +264,7 @@ mod tests {
             last_valid_pos: Vec3::new(11.0, 2.0, 3.0),
             last_valid_rot: Vec3::new(0.0, 45.0, 0.0),
         };
+
         harness.transfer(owner, room(), TransferReason::PersonalScene);
         let mut owned = harness.world.get_mut::<OwnedWorld>(owner).unwrap();
         owned

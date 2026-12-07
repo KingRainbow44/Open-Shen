@@ -28,17 +28,17 @@ pub struct InfoHooks {
     pub mp_level_enter: Vec<fn(&World, Entity, &mut MPLevelEntityInfo)>,
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
-    /// Run on each avatar right after it gains `InScene`, as official `addAvatarAndWeaponEntity`.
+    /// Run on each avatar right after it gains `InScene`.
     pub avatar_entered: Vec<fn(&mut World, Entity)>,
     /// Asked for each field avatar on a full entry; sent after `PlayerGameTimeNotify`.
     pub entry_avatar_rows: Vec<fn(&World, Entity) -> Option<Packet>>,
-    /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
+    /// Run on each avatar right before it loses `InScene`.
     pub avatar_left: Vec<fn(&mut World, Entity)>,
-    /// Run on an avatar hidden while it stays in the scene, as official `entityDisappear`.
+    /// Run on an avatar hidden while it stays in the scene.
     pub avatar_hidden: Vec<fn(&mut World, Entity)>,
     /// Run on a leaving player after its avatars disappear, while they still hold the field.
     pub player_leaving: Vec<fn(&mut World, Entity)>,
-    /// Run on each non-avatar before its disappear goes out, as official `onBeforeLeaveScene`.
+    /// Run on each non-avatar before its disappear goes out.
     pub leaving: Vec<fn(&mut World, Entity)>,
     /// Asked for each leaving entity: what leaves in the same disappear, as `onBeforeLeaveScene`.
     pub leaving_with: Vec<fn(&World, Entity) -> Vec<Entity>>,
@@ -52,13 +52,13 @@ pub struct InfoHooks {
     pub joined: Vec<fn(&mut World, Entity)>,
     /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
-    /// Official `Entity::isMovable`, asked by a non-avatar force sync; one false refuses it.
+    /// Asked by a non-avatar force sync; one false refuses it.
     pub movable: Vec<fn(&World, Entity) -> bool>,
-    /// Official `processEntityMoveInfo`: one true drops the current avatar's own move.
+    /// One true drops the current avatar's own move.
     pub dead: Vec<fn(&World, Entity) -> bool>,
     /// Run on each scene's `ScenePlayerLocationNotify` after its players are listed.
     pub scene_locations: Vec<fn(&World, Entity, &mut ScenePlayerLocationNotify)>,
-    /// Run before a team change's `SceneTeamUpdateNotify` is built (official `onSceneTeamChange`).
+    /// Run before a team change's `SceneTeamUpdateNotify` is built.
     pub team_changed: Vec<fn(&mut World)>,
     /// Run right after that update is queued, or after the entry burst that may carry it.
     pub team_updated: Vec<fn(&mut World)>,
@@ -88,7 +88,7 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         life_state: LifeState::Alive.code(),
         last_move_scene_time_ms: motion.last_scene_time_ms,
         last_move_reliable_seq: motion.last_reliable_seq,
-        // Official adds this one pair before filling it, so it goes out even with no parameter.
+        // This one pair goes out even with no parameter.
         animator_para_list: vec![AnimatorParameterValueInfoPair::default()],
         entity_client_data: Some(EntityClientData::default()),
         entity_authority_info: Some(authority_info(world, entity)),
@@ -106,10 +106,12 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         if let Some(peer) = owner.and_then(|player| world.get::<Peer>(player)) {
             avatar.peer_id = peer.0.0;
         }
+
         if let (Some(weapon), Some(field)) = (avatar.weapon.as_mut(), world.get::<OnField>(entity))
         {
             weapon.entity_id = field.weapon_id.raw();
         }
+
         info.entity = Some(scene_entity_info::Entity::Avatar(avatar));
     }
     for hook in &world.resource::<InfoHooks>().entity {
@@ -119,10 +121,11 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
     if info.entity_id != 0 && carries_int_motion(&info) {
         info.interpolate_move_info = Some(int_motion(info.entity_id, transform, motion.state));
     }
+
     info
 }
 
-/// Official `Entity::toClient`: every entity's AI is open at its born pos, the anchor at 0.
+/// Every entity's AI is open at its born pos, the anchor at 0.
 fn authority_info(world: &World, entity: Entity) -> EntityAuthorityInfo {
     let born = world
         .get::<BornPos>(entity)
@@ -136,6 +139,7 @@ fn authority_info(world: &World, entity: Entity) -> EntityAuthorityInfo {
         skill_anchor_position: Some(to_vector(Vec3::ZERO)),
         ..EntityClientExtraInfo::default()
     };
+
     EntityAuthorityInfo {
         renderer_changed_info: Some(EntityRendererChangedInfo::default()),
         ai_info: Some(ai_info),
@@ -145,7 +149,7 @@ fn authority_info(world: &World, entity: Entity) -> EntityAuthorityInfo {
     }
 }
 
-/// The appears AstaPS fills `interpolate_move_info` on; other gadgets go without.
+/// The gadget appears that fill `interpolate_move_info`; other gadgets go without.
 fn carries_int_motion(info: &SceneEntityInfo) -> bool {
     use scene_entity_info::Entity;
     use scene_gadget_info::Content;
@@ -226,7 +230,7 @@ pub struct ShownLook {
     pub trace_effect_id: u32,
 }
 
-/// React schedule, on `Changed<AvatarSceneInfo>`; official notifies off-field avatars too.
+/// React schedule, on `Changed<AvatarSceneInfo>`; off-field avatars are notified too.
 pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQuery, LookFilter>) {
     let changed: Vec<(Entity, ShownLook, Option<ShownLook>)> = avatars
         .iter(world)
@@ -242,10 +246,12 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
         if shown == Some(look) {
             continue;
         }
+
         world.entity_mut(avatar).insert(look);
         let Some(shown) = shown else {
             continue;
         };
+
         if shown.costume_id != look.costume_id {
             let notify = AvatarChangeCostumeNotify {
                 entity_info: Some(build_entity_info(world, avatar)),
@@ -254,7 +260,7 @@ pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQ
             send(world, Recipient::World { except: None }, notify);
         }
 
-        // Newer than 3.4, so it follows official `notifyCostumeChange`.
+        // Newer than 3.4, so it is sent with the costume change.
         if shown.trace_effect_id != look.trace_effect_id {
             let notify = AvatarChangeTraceEffectNotify {
                 entity_info: Some(build_entity_info(world, avatar)),
@@ -276,7 +282,7 @@ pub struct ResonanceResend;
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ShownResonances(Vec<u32>);
 
-/// React schedule; resends the scene team, as 7.2 trims official `TeamResonanceChangeNotify`.
+/// React schedule; resends the scene team, since 7.2 trims `TeamResonanceChangeNotify`.
 pub(crate) fn sync_team_resonance(
     world: &mut World,
     avatars: &mut QueryState<ResonanceQuery, LookFilter>,
@@ -399,6 +405,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
             panic!("no avatar info");
         };
+
         assert_eq!(shown.weapon.unwrap().entity_id, weapon_id.raw());
     }
 
@@ -456,11 +463,13 @@ mod tests {
             born_pos: born,
             ..SceneEntityAiInfo::default()
         };
+
         assert_eq!(authority.ai_info, Some(ai));
         let extra = EntityClientExtraInfo {
             skill_anchor_position: Some(to_vector(Vec3::ZERO)),
             ..EntityClientExtraInfo::default()
         };
+
         assert_eq!(authority.client_extra_info, Some(extra));
         let renderer = EntityRendererChangedInfo::default();
         assert_eq!(authority.renderer_changed_info, Some(renderer));
@@ -547,6 +556,7 @@ mod tests {
                 ..SceneGadgetInfo::default()
             }))
         };
+
         let carries =
             |entity| carries_int_motion(&SceneEntityInfo { entity, ..SceneEntityInfo::default() });
 
@@ -575,6 +585,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(avatar_info)) = info.entity else {
             panic!("no avatar member");
         };
+
         assert_eq!(avatar_info.peer_id, 2);
         assert_eq!(info.entity_type, ProtEntityType::AVATAR);
     }
@@ -593,6 +604,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(avatar_info)) = built.entity else {
             panic!("no avatar member");
         };
+
         assert_eq!(
             (
                 avatar_info.trace_effect_id,
@@ -651,6 +663,7 @@ mod tests {
         else {
             panic!("no avatar member");
         };
+
         assert_eq!(info.costume_id, 203);
         assert_eq!(
             harness.world.get::<ShownLook>(avatar),
@@ -678,6 +691,7 @@ mod tests {
         else {
             panic!("no avatar member");
         };
+
         assert_eq!(info.trace_effect_id, 801);
     }
 
@@ -733,6 +747,7 @@ mod tests {
         else {
             panic!("no avatar member");
         };
+
         assert_eq!(info.costume_id, 203);
         assert_eq!(
             harness.world.get::<ShownLook>(avatar),
@@ -766,6 +781,7 @@ mod tests {
         let Some(scene_entity_info::Entity::Avatar(info)) = shown.unwrap().entity else {
             panic!("no avatar member");
         };
+
         assert_eq!(info.team_resonance_list, [10301]);
 
         harness

@@ -11,7 +11,7 @@ use crate::location::PlayerLocation;
 use crate::scene::SceneLayouts;
 use crate::team::current_avatar;
 
-/// Unlock reach in metres; official reads it from server config.
+/// Unlock reach in metres.
 pub const POINT_REACH: f32 = 20.0;
 
 /// Metres; a last valid position closer than this to where the player stands is not used.
@@ -47,6 +47,7 @@ pub fn check_point_reach(
         debug!("point {point_id} of scene {scene_id} is {distance} m from {player}");
         return Err(Retcode::POINT_TOO_FAR);
     }
+
     Ok(())
 }
 
@@ -73,9 +74,9 @@ pub struct ReviveOverride {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReviveSlot {
-    /// Official transfer guard and multistage play positions: before the last valid position.
+    /// Transfer guard and multistage play positions: before the last valid position.
     BeforeLastValid,
-    /// Official mp play and gallery reborn points: after it.
+    /// Mp play and gallery reborn points: after it.
     AfterLastValid,
 }
 
@@ -90,7 +91,7 @@ pub struct TeamDeath {
     pub revivable_after_all_dead: bool,
 }
 
-/// Official `isNoHurtDie`: drowned or fell into the abyss, HP untouched.
+/// Drowned or fell into the abyss, HP untouched.
 pub const fn is_no_hurt_die(die_type: PlayerDieType) -> bool {
     matches!(die_type, PlayerDieType::Drawn | PlayerDieType::Abyss)
 }
@@ -104,7 +105,7 @@ pub fn nearest_point(points: &[(PointId, Vec3)], from: Vec3) -> Option<PointId> 
         .map(|(_, id)| id)
 }
 
-/// Official `findRebornPositionRotation`; the quest rewind position is not read.
+/// The reborn position and rotation; the quest rewind position is not read.
 pub fn revive_destination(
     world: &World,
     player: Entity,
@@ -155,7 +156,7 @@ pub fn revive_destination(
     }
 }
 
-/// Official `PlayerScenePlayComp::findNearestRebornPosRot`; a tie keeps the first listed.
+/// A tie keeps the first listed.
 fn nearest_reborn(world: &World, scene: Entity, from: Vec3) -> Option<(Vec3, Vec3)> {
     let points = &world.get::<NearestReborn>(scene)?.0;
     points
@@ -164,7 +165,7 @@ fn nearest_reborn(world: &World, scene: Entity, from: Vec3) -> Option<(Vec3, Vec
         .min_by(|(a, _), (b, _)| a.distance(from).total_cmp(&b.distance(from)))
 }
 
-/// Official `getNearestUnlockedSceneTransPoint`.
+/// The nearest unlocked scene trans point.
 fn nearest_unlocked(
     world: &World,
     scene_id: SceneId,
@@ -179,6 +180,7 @@ fn nearest_unlocked(
         .filter(|(id, point)| is_revive_point(point) && (point.unlocked || unlocked(**id)))
         .map(|(id, point)| (*id, point.pos))
         .collect();
+
     nearest_point(&candidates, from)
 }
 
@@ -229,6 +231,7 @@ mod tests {
             pos: Vec3::new(95.0, 200.0, 300.0),
             rot: None,
         };
+
         harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
         assert_eq!(
             check_point_reach(&harness.world, owner, SceneId(3), testing::WAYPOINT),
@@ -294,6 +297,7 @@ mod tests {
             .world
             .entity_mut(scene)
             .insert(NearestReborn(points));
+
         here
     }
 
@@ -348,6 +352,7 @@ mod tests {
             scene_id: SceneId(3),
             point_id: testing::DUNGEON_ENTRY,
         };
+
         assert_eq!(dest, Ok(entry));
     }
 
@@ -370,6 +375,7 @@ mod tests {
             pos: Vec3::new(95.0, 200.0, 300.0),
             rot: None,
         };
+
         harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
 
         let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
@@ -378,6 +384,7 @@ mod tests {
             scene_id: testing::DUNGEON,
             point_id: testing::DUNGEON_WAYPOINT,
         };
+
         assert_eq!(dest, Ok(waypoint));
     }
 
@@ -397,6 +404,7 @@ mod tests {
             pos: valid,
             rot: Some(location.last_valid_rot),
         };
+
         assert_eq!(dest, Ok(last_valid));
         let unrevivable = TeamDeath { revivable_after_all_dead: false, ..drowned() };
         let dest = revive_destination(&harness.world, owner, unrevivable, &|_| false);
@@ -457,6 +465,7 @@ mod tests {
             pos: here + Vec3::new(-5.0, 0.0, 0.0),
             rot: Some(Vec3::new(0.0, -5.0, 0.0)),
         };
+
         assert_eq!(
             revive_destination(&harness.world, owner, hurt(), &|_| true),
             Ok(nearest)
