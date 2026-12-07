@@ -99,7 +99,6 @@ impl CreatureBuffs {
                 *at = at.saturating_sub(back_ms);
             }
         }
-
         self.sweep(now_ms);
     }
 }
@@ -309,6 +308,7 @@ mod tests {
         insert_buff_data(&mut scene.world);
         scene.world.resource_mut::<CombatConfig>().creature_buffs = creature_buffs;
         let gadget = scene.gadget();
+
         (scene, gadget)
     }
 

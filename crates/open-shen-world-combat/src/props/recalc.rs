@@ -363,6 +363,7 @@ mod tests {
     fn schedule() -> Schedule {
         let mut schedule = Schedule::default();
         schedule.add_systems(recalc_fight_props);
+
         schedule
     }
 

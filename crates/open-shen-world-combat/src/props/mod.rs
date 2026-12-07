@@ -235,6 +235,7 @@ pub(crate) mod testing {
         for (source, props) in list {
             PropSources::set(&mut entry, *source, PropMap(props.to_vec()));
         }
+
         std::mem::take(&mut *entry)
     }
 
@@ -242,6 +243,7 @@ pub(crate) mod testing {
     pub(crate) fn with_base(base: &[(FightProp, f32)]) -> FightProps {
         let mut props = FightProps::default();
         recalc::refresh(&mut props, &sources(&[(PropSource::Base, base)]));
+
         props
     }
 }

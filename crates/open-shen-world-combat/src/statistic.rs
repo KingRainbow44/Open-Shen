@@ -224,6 +224,7 @@ mod tests {
             .world
             .entity_mut(stage)
             .insert(DungeonFightStatistic::default());
+
         (scene, avatar, monster)
     }
 

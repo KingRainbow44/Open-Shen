@@ -267,6 +267,7 @@ mod tests {
     fn avatar(scene: &mut Scene) -> Entity {
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, MAX)]));
         scene.show(avatar);
+
         avatar
     }
 

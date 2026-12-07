@@ -122,6 +122,7 @@ mod tests {
             client_seq: ClientSeq(1),
             sent_ms: None,
         };
+
         (scene, avatar, monster, ctx)
     }
 

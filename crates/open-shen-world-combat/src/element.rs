@@ -165,12 +165,14 @@ mod tests {
             gadget_owner: Some(|world, gadget| world.get::<TestOwner>(gadget).map(|owner| owner.0)),
             ..KillHooks::default()
         });
+
         scene
     }
 
     fn owned_gadget(scene: &mut Scene, owner: Entity) -> Entity {
         let gadget = scene.gadget();
         scene.world.entity_mut(gadget).insert(TestOwner(owner));
+
         gadget
     }
 

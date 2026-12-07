@@ -390,6 +390,7 @@ mod tests {
         let second = scene.avatar_with(Guid::new(OWNER, 8), base());
         scene.field(first, 0);
         scene.field(second, 1);
+
         (first, second)
     }
 
@@ -398,6 +399,7 @@ mod tests {
         let base = with_base(&[(FightProp::BaseHp, 1000.0)]);
         let third = scene.avatar_with(Guid::new(OWNER, 9), base);
         scene.field(third, 2);
+
         (first, second, third)
     }
 

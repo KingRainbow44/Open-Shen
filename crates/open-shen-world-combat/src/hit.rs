@@ -613,6 +613,7 @@ mod tests {
             let monster = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
             scene.show(avatar);
             scene.show(monster);
+
             Self { scene, avatar, monster }
         }
 
@@ -656,6 +657,7 @@ mod tests {
             let CombatData::EvtBeingHit(info) = entry.combat_data else {
                 unreachable!("the handler keeps the variant");
             };
+
             (verdict, info.attack_result.unwrap())
         }
 
@@ -1270,6 +1272,7 @@ mod tests {
             .entity_mut(hit.avatar)
             .insert((with_base(&base), CreatureLevel(90)));
         world.entity_mut(hit.monster).insert(CreatureLevel(90));
+
         hit
     }
 

@@ -90,6 +90,7 @@ mod tests {
             sent_ms: None,
         };
         let req = SceneEntityDrownReq { entity_id, ..SceneEntityDrownReq::default() };
+
         on_drown(&mut scene.world, &ctx, req)
     }
 
@@ -100,6 +101,7 @@ mod tests {
     fn monster(scene: &mut Scene) -> Entity {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 1000.0)]));
         scene.show(monster);
+
         monster
     }
 

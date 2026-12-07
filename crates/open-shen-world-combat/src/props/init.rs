@@ -436,6 +436,7 @@ mod tests {
             entities: HashMap::from([(LOCKED_CONFIG.to_owned(), config)]),
             ..AbilityTables::default()
         });
+
         pack
     }
 
@@ -443,6 +444,7 @@ mod tests {
         let mut scene = Scene::new();
         let pack = pack(["-15", "15", "60"]);
         scene.world.insert_resource(GameData(Arc::new(pack)));
+
         scene
     }
 
@@ -662,6 +664,7 @@ mod tests {
             .insert(base);
         let mut schedule = Schedule::default();
         schedule.add_systems((init_avatar_combat, recalc_fight_props).chain());
+
         (scene, avatar, schedule)
     }
 

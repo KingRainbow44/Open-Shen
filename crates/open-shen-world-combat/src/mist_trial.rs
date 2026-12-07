@@ -583,6 +583,7 @@ mod tests {
     fn stats() -> MistTrialStats {
         let rows = rows();
         let rows: Vec<&ActivityMistTrialStatRow> = rows.iter().collect();
+
         MistTrialStats::new(DungeonId(7100), OWNER, &rows)
     }
 
@@ -704,6 +705,7 @@ mod tests {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 500.0)]));
         let stage = scene.scene;
         scene.world.entity_mut(stage).insert(stats());
+
         (scene, avatar, monster)
     }
 

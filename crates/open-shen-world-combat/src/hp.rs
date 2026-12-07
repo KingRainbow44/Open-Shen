@@ -207,7 +207,6 @@ fn kill_at_zero(world: &mut World, entity: Entity, change: HpChange) {
         ..change
     };
     let info = die_info(world, entity, &change);
-
     // A creature with no `Life` was refused above, so the state change cannot fail.
     let _ = set_life_state(world, entity, LifeState::Dead, info);
     on_killed(world, entity, &change);
@@ -464,6 +463,7 @@ mod tests {
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, MAX)]));
         scene.show(avatar);
         scene.show(monster);
+
         (avatar, monster)
     }
 

@@ -133,7 +133,6 @@ impl StaminaCosts {
     /// Linear in the slope past `CLIMB_COST_SLOPE_BASE`, clamped.
     pub fn climb_jump_cost(&self, slope: f32) -> f32 {
         let [a, b, min, max] = self.climb_jump;
-
         (a + b * (slope - CLIMB_COST_SLOPE_BASE)).clamp(min, max)
     }
 }
@@ -452,7 +451,6 @@ fn recover_speed(world: &World, avatar: Entity) -> f32 {
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return DEFAULT_RECOVER_SPEED;
     };
-
     world
         .get_resource::<GameData>()
         .and_then(|data| {
@@ -830,6 +828,7 @@ mod tests {
             .world
             .entity_mut(avatar)
             .insert(motion(MotionState::STANDBY));
+
         avatar
     }
 
@@ -1018,6 +1017,7 @@ mod tests {
     fn standing(scene: &Scene, avatar: Entity) -> (StaminaMotion, MotionState) {
         let kept = *scene.world.get::<StaminaMotion>(avatar).unwrap();
         let sent = scene.world.get::<Motion>(avatar).unwrap().state;
+
         (kept, sent)
     }
 
@@ -1294,6 +1294,7 @@ mod tests {
             .world
             .entity_mut(current)
             .insert((motion(state), kept));
+
         [current, other]
     }
 

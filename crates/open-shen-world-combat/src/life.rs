@@ -100,7 +100,6 @@ pub fn revive_by(
         move_reliable_seq: context_move_seq(world, entity),
         ..DieInfo::default()
     };
-
     revive_with(world, entity, hp, reason, info)
 }
 
@@ -265,8 +264,8 @@ fn avatar_scene(world: &World, avatar: Entity) -> Option<Entity> {
     if let Some(in_scene) = world.get::<InScene>(avatar) {
         return Some(in_scene.scene);
     }
-
     let (player, _) = owner_of(world, avatar)?;
+
     world
         .get::<ScenePresence>(player)
         .map(|presence| presence.scene)

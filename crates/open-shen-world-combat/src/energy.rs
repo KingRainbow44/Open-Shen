@@ -518,6 +518,7 @@ mod tests {
             .insert((field(0), CurrentAvatar));
         scene.world.entity_mut(second).insert(field(1));
         scene.show(first);
+
         [first, second]
     }
 

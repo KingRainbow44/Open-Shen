@@ -267,6 +267,7 @@ mod tests {
             .iter()
             .map(|(name, property)| ((*name).to_owned(), property.clone()))
             .collect::<GadgetConfigs>();
+
         GadgetTables {
             props: Table::from_rows("props", vec![leaves]).unwrap(),
             curves: Table::from_rows("curves", vec![level_1]).unwrap(),
@@ -365,6 +366,7 @@ mod tests {
         pack.set_gadget(tables(configs));
         let mut scene = Scene::new();
         scene.world.insert_resource(GameData(Arc::new(pack)));
+
         scene
     }
 

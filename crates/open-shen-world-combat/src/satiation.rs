@@ -45,6 +45,7 @@ impl SatiationParams {
     pub fn from_consts(consts: &ConstValues) -> Option<Self> {
         let slots = consts.get(SATIATION_PARAM)?;
         let slot = |index: usize| slots.get(index)?.parse::<f32>().ok();
+
         Some(Self {
             bound: slot(0)?,
             recover_per_s: slot(1)?,
@@ -288,7 +289,6 @@ fn notify_props(world: &mut World, avatar: Entity, satiation: &Satiation) {
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
     };
-
     let notify = AvatarPropNotify {
         prop_map: BTreeMap::from(props_of(satiation)),
         avatar_guid: guid,
@@ -352,6 +352,7 @@ fn satiation_data(
 fn player_now_s(world: &World, avatar: Entity) -> Option<f64> {
     let (player, _) = owner_of(world, avatar)?;
     let clock = world.get::<PausableClock>(player)?;
+
     Some(clock.now_ms() as f64 / 1000.0)
 }
 
@@ -384,6 +385,7 @@ mod tests {
             .entity_mut(player)
             .insert(PausableClock::new(500_000, START));
         scene.world.init_resource::<SatiationParams>();
+
         (scene, avatar)
     }
 

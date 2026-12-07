@@ -463,6 +463,7 @@ mod tests {
         registrar.persist(STAMINA);
         registrar.persist(SHARE_CD);
         registrar.persist(GM_INVINCIBLE);
+
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -470,6 +471,7 @@ mod tests {
         let mut world = crate::testing::world();
         world.init_resource::<PlayerIndex>();
         world.init_resource::<GuidIndex>();
+
         world
     }
 
@@ -500,6 +502,7 @@ mod tests {
         registry
             .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
             .unwrap();
+
         world
     }
 
@@ -515,6 +518,7 @@ mod tests {
         ]);
         props.set_cur(FightProp::CurHp, hp);
         props.set_cur(FightProp::CurWaterEnergy, energy);
+
         props
     }
 
@@ -731,6 +735,7 @@ mod tests {
             damaged(1000.0, 0.0),
             Life::ALIVE,
         ));
+
         (world, player, avatar)
     }
 
@@ -741,6 +746,7 @@ mod tests {
         registry
             .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
             .unwrap();
+
         world
     }
 

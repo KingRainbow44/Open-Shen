@@ -55,7 +55,6 @@ impl FallHurt {
         if self.min_speed <= speed_y || self.add_speed.abs() <= f32::EPSILON {
             return None;
         }
-
         let over = speed_y - self.min_speed;
 
         Some(over * self.add_hurt_rate / self.add_speed + self.min_hurt_rate)
@@ -181,6 +180,7 @@ mod tests {
         let mut scene = Scene::new();
         scene.world.insert_resource(SEVEN_TWO);
         let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+
         (scene, avatar)
     }
 

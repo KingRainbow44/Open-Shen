@@ -101,6 +101,7 @@ mod tests {
             (healed.source_id, healed.target_id),
             (source.raw(), target.raw())
         );
+
         healed
     }
 

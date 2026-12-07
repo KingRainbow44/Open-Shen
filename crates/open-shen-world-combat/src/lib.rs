@@ -266,7 +266,6 @@ fn schedule_stamina_tick(world: &mut World) {
         callback: stamina::stamina_tick,
         payload: 0,
     };
-
     schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
@@ -299,7 +298,6 @@ fn level_prop(level: u32) -> PropPair {
         value: Some(prop_value::Value::Ival(level.into())),
         ..PropValue::default()
     };
-
     PropPair {
         r#type: PROP_LEVEL,
         prop_value: Some(value),

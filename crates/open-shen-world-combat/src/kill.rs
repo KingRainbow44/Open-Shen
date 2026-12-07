@@ -602,6 +602,7 @@ mod tests {
         if let Some(owner) = owner {
             gadget.insert(TestOwner(owner));
         }
+
         gadget.id()
     }
 
@@ -905,6 +906,7 @@ mod tests {
         let monster = scene.monster(props());
         scene.show(monster);
         on_monster_out_of_bounds(&mut scene.world, &MonsterOutOfBounds { monster });
+
         monster
     }
 
@@ -979,6 +981,7 @@ mod tests {
     fn killed_by(scene: &mut Scene, index: u32, reason: HpReason, killer: Entity) -> LastDeath {
         let avatar = scene.avatar_with(Guid::new(OWNER, index), props());
         kill(&mut scene.world, avatar, reason, Some(killer));
+
         scene.world.get::<LastDeath>(scene.player).copied().unwrap()
     }
 

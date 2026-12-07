@@ -528,6 +528,7 @@ impl MasteryCurve {
 fn mastery_params(consts: &ConstValues, curve: MasteryCurve) -> Option<(f32, f32)> {
     let (scale, offset) = curve.slots();
     let slot = |index: usize| consts.get(ELEMENT_MASTERY)?.get(index)?.parse().ok();
+
     Some((slot(scale)?, slot(offset)?))
 }
 
@@ -874,6 +875,7 @@ mod tests {
             critical_rand: 6000,
             ..Inputs::default()
         };
+
         (attack, inputs)
     }
 
@@ -967,6 +969,7 @@ mod tests {
             critical_rand: 9999,
             ..Inputs::default()
         };
+
         (attack, inputs)
     }
 
@@ -1020,6 +1023,7 @@ mod tests {
     fn reactions() -> ElementReactions {
         let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
         let stream = HashMap::from([("Fire".to_owned(), 0.5), ("Water".to_owned(), 1.0)]);
+
         ElementReactions {
             by_attack_tag: HashMap::from([("BurningDamage".to_owned(), "Burning".to_owned())]),
             amplify: HashMap::from([("Melt".to_owned(), melt), ("Stream".to_owned(), stream)]),

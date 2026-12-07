@@ -88,11 +88,9 @@ fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
 /// Caches the attack target as the combat invoke does, then forwards.
 fn on_set_attack_target(world: &mut World, ctx: &HandlerCtx, msg: EvtSetAttackTargetNotify) {
     let scene = world.get::<ScenePresence>(ctx.player).map(|at| at.scene);
-
     if let (Some(scene), Some(info)) = (scene, &msg.evt_set_attack_target_info) {
         cache_attack_target(world, scene, info);
     }
-
     on_forwarded(world, ctx, msg);
 }
 
@@ -222,9 +220,7 @@ pub(crate) fn on_to_whole_scene<M: Command>(world: &mut World, ctx: &HandlerCtx,
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
-
     let everyone = players_in_scene(world, scene);
-
     send(world, Recipient::Players(everyone), msg);
 }
 
@@ -501,6 +497,7 @@ mod tests {
             client_seq: open_shen_types::ClientSeq(1),
             sent_ms: None,
         };
+
         (scene, ctx)
     }
 

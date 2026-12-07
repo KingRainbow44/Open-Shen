@@ -209,6 +209,7 @@ mod tests {
         world
             .entity_mut(player)
             .insert(PausableClock::new(10_000, START));
+
         scene
     }
 
