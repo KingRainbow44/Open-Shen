@@ -68,7 +68,7 @@ pub fn check_enter(world: &World, player: Entity, pool_id: EntityId) -> Result<E
     Ok(Enter::New(pool))
 }
 
-/// The rest of `playerEnterFishing`: the angler, the old pool left, the ability groups.
+/// Seats the player as an angler of `pool`: leaves the old pool, attaches the ability groups.
 pub fn enter(world: &mut World, player: Entity, pool: Entity) {
     let Some(uid) = player_uid(world, player) else {
         return;
@@ -247,7 +247,7 @@ pub fn check_bite(world: &World, player: Entity) -> Result<ItemId, Retcode> {
     Ok(angler.bait)
 }
 
-/// The rest of `fishBite`, once the bait is paid.
+/// Marks the angler as biting and tells the scene the bait is gone, once the bait is paid.
 pub fn bite(world: &mut World, player: Entity) {
     let Some(uid) = player_uid(world, player) else {
         return;
@@ -379,7 +379,7 @@ pub fn empty_after_catch(world: &mut World, catch: &Catch, guest: bool) -> bool 
     true
 }
 
-/// The end of `fishBattleEnd`: the fish leaves, the cast ends, `FISHING_QTE_FINISH`.
+/// Ends the battle: the fish leaves, the cast ends and `FISHING_QTE_FINISH` is raised.
 pub fn finish_battle(world: &mut World, player: Entity, catch: &Catch, end: BattleEnded) {
     let Some(uid) = player_uid(world, player) else {
         return;
@@ -653,7 +653,7 @@ struct Filtered {
     flee: Vec<usize>,
 }
 
-/// The pure half of `anglerFilterFish`, over sightings in entity id order.
+/// Picks which sighted fish the cast keeps, over sightings in entity id order.
 fn filter_fish(sightings: &[Sighting], cast: bool) -> Filtered {
     let mut filtered = Filtered::default();
     let mut least = f32::MAX;

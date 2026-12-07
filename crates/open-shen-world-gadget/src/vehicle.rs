@@ -83,7 +83,8 @@ pub struct QuestVehicle;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rider {
     pub uid: Uid,
-    pub entered_s: u32, // wall clock, as official `getNow`
+    /// Wall-clock unix seconds, not scene time.
+    pub entered_s: u32,
 }
 
 /// The rider's last valid place on boarding.

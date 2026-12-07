@@ -185,7 +185,7 @@ fn overgrow_caster(world: &World, ctx: &ExecCtx, trigger: OvergrowTrigger) -> Op
         .and_then(|client| client.prop_owner)
 }
 
-/// An avatar, or `findTopOwnerOrSelf` when that is one, reads the player column.
+/// An avatar, or the top owner when that is one, reads the player column.
 fn avatar_side(world: &World, caster: Entity) -> (Entity, bool) {
     if world.get::<Avatar>(caster).is_some() {
         return (caster, true);
@@ -218,7 +218,7 @@ fn overgrow_reaction(trigger: OvergrowTrigger) -> (&'static str, ReactionType) {
 fn overgrow_level(side: CasterSide, place: Place, own: Option<u32>) -> Option<u32> {
     match side {
         CasterSide::Avatar => own,
-        // The world level is clamped by `bigWorldEnvironmentDamageClamp`, still unrecovered.
+        // The world level is clamped by a rule not recovered yet.
         CasterSide::MpLevel => match place {
             Place::Dungeon { revise_level } => Some(revise_level),
             _ => None,

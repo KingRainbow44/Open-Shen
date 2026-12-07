@@ -47,7 +47,7 @@ pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<GadgetStateComp>(gadget).map(|state| state.0)
 }
 
-/// `setState` on a gadget target, nothing on any other.
+/// Sets the state of a gadget target, nothing on any other.
 pub(crate) fn change_gadget_state(
     world: &mut World,
     ctx: &ExecCtx,

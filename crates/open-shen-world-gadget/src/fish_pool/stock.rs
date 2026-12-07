@@ -35,7 +35,7 @@ fn valid_stock(stock_type: FishStockType, hour: u32) -> bool {
     }
 }
 
-/// The pure half of `refreshFish`: which fish leave and which spawn, owing and spending stock.
+/// Plans a refresh: which fish leave and which spawn, owing and spending stock.
 pub(super) fn plan_refresh(
     row: &FishPoolRow,
     stocks: &Table<FishStockRow>,

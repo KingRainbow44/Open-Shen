@@ -424,7 +424,7 @@ fn holder_of(world: &World, sender: Uid, owner: Option<Entity>, peer_from_player
         .unwrap_or(sender)
 }
 
-/// At the sender's level; `assignProp` copies the prop owner, else owner.
+/// Sets the gadget's props at the sender's level, owned by the prop owner, else the owner.
 fn init_props(
     world: &mut World,
     gadget: Entity,
