@@ -322,7 +322,6 @@ dummy_points = {
             .load_dummy_points(SceneId(3))
             .unwrap();
         points.sort_by(|left, right| left.name.cmp(&right.name));
-
         let expected = [
             DummyPointScript {
                 name: "06Walk01".to_owned(),
@@ -343,7 +342,6 @@ dummy_points = {
         let points = test_vm(&[("Scene/3/scene3.lua", SCENE)])
             .load_dummy_points(SceneId(3))
             .unwrap();
-
         assert!(points.is_empty());
     }
 
@@ -374,7 +372,6 @@ mutex_table = {
         let mutex = test_vm(&[("Scene/3/scene3_vision_type_mutex.lua", MUTEX)])
             .load_vision_type_mutex(SceneId(3))
             .unwrap();
-
         let expected = VisionTypeMutex::from([
             (321003, BTreeSet::from([321004])),
             (32130001, BTreeSet::from([32130002, 32130003])),
@@ -388,7 +385,6 @@ mutex_table = {
         let mutex = test_vm(&[("Scene/3/scene3.lua", SCENE)])
             .load_vision_type_mutex(SceneId(3))
             .unwrap();
-
         assert!(mutex.is_empty());
     }
 
