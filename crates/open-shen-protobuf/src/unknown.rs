@@ -9,7 +9,9 @@ pub struct UnknownFields(Option<Box<Captured>>);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Captured {
-    /// The version whose numbering the fields are in, where 0 is base or a single numbering.
+    /// The version whose numbering the fields are in.
+    ///
+    /// 0 is base or a single numbering.
     origin: u16,
     fields: Vec<UnknownField>,
 }

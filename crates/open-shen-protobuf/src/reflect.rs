@@ -135,7 +135,9 @@ pub struct Numbering<'a> {
     pub origin: u16,
 }
 
-/// What an encoder left out because the receiver could not read it, which base crates re-export.
+/// What an encoder left out because the receiver could not read it.
+///
+/// Base crates re-export it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EncodeDrops {
     pub raw_entries: u64, // `Raw` payload entries decoded under another version
