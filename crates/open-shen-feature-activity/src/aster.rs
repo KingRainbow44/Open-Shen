@@ -863,9 +863,7 @@ fn phase_begin(world: &World, player: Entity, activity: ActivityId, phase: u32) 
     begin_secs_by_open_day(open_day, record.begin, *world.resource::<DailyRules>())
 }
 
-/// The begin time of the stage's open day.
-///
-/// 0 without its row.
+/// The begin time of the stage's open day, 0 without its row.
 fn stage_begin(world: &World, player: Entity, activity: ActivityId, stage_id: u32) -> u32 {
     let record = world
         .get::<Activities>(player)

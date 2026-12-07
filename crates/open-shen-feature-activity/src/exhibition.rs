@@ -125,9 +125,7 @@ impl PendingExhibition {
     }
 }
 
-/// The series id of the exhibition, then the series row.
-///
-/// None without either row.
+/// The series id of the exhibition, then the series row, none without either row.
 pub fn series_kind(world: &World, id: ExhibitionId) -> Option<SeriesKind> {
     let tables = tables(world);
     let series_id = tables.exhibitions.get(id.0)?.series_id;

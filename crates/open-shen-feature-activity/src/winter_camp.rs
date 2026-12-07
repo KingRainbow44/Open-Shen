@@ -312,9 +312,7 @@ fn snowmen_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
     snowman_step(config, &detail)
 }
 
-/// The `roll`th drop id of the group not yet given, ascending.
-///
-/// None past their end.
+/// The `roll`th drop id of the group not yet given, ascending, none past their end.
 fn pick_drop(drop_ids: &[u32], explore: &WinterCampExploreBin, roll: u32) -> Option<u32> {
     let mut unused: Vec<u32> = drop_ids
         .iter()

@@ -388,9 +388,7 @@ pub(crate) fn held_coin(world: &World, player: Entity, coin: RoguelikeCoin) -> O
     Some(*coin_field(&mut saved, coin))
 }
 
-/// Adds an activity coin, as player-core's `grant` runs it.
-///
-/// False when none was added.
+/// Adds an activity coin, as player-core's `grant` runs it, false when none was added.
 pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {

@@ -243,9 +243,7 @@ pub(crate) fn expire_record_conds(
     apply_changes(world, player, activity, &changes, notify);
 }
 
-/// Stores each change, emits it, runs its execs, then notifies.
-///
-/// False when there is none.
+/// Stores each change, emits it, runs its execs, then notifies, false when there is none.
 fn apply_changes(
     world: &mut World,
     player: Entity,

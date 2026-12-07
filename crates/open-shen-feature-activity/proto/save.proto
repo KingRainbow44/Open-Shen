@@ -1,7 +1,7 @@
 syntax = "proto3";
 package open_shen.feature_activity;
 
-// The `feature-activity/activities` part; modelled on the official `ActivityBin`.
+// The `feature-activity/activities` part.
 message ActivitiesCompBin {
   // Ascending activity id.
   repeated ActivityRecordBin records = 1;
@@ -25,23 +25,20 @@ message ActivityRecordBin {
   // 0 is none.
   uint32 selected_avatar_reward = 13;
   bytes detail = 14;
-  // Ascending cond id; official `cond_state_map_`.
+  // Ascending cond id.
   repeated CondOverrideBin cond_overrides = 15;
   // Ascending push tips id.
   repeated uint32 push_tips = 16;
-  // Official `quest_content_map_`: key to count.
+  // Key to count.
   map<uint32, uint32> quest_contents = 17;
-  // Ascending `NewActivitySaleExcelConfigData` id; official `activated_activity_sale_set_`.
+  // Ascending `NewActivitySaleExcelConfigData` id.
   repeated uint32 activated_sales = 18;
-  // Official `is_notify_mail_sent_`.
   bool notify_mail_sent = 19;
-  // Official `score_limit_`.
   uint32 score_limit = 20;
-  // Ascending watcher id; official `finished_watcher_id_set_`.
+  // Ascending watcher id.
   repeated uint32 finished_watchers = 21;
-  // Official `is_common_content_closed_`.
   bool content_closed = 22;
-  // Ascending; official `disable_transfer_point_interaction_set_`.
+  // Ascending.
   repeated ScenePointBin disabled_transfer_points = 23;
 }
 
@@ -61,7 +58,7 @@ message CondOverrideBin {
   bool active = 2;
 }
 
-// The `feature-activity/exhibitions` part; modelled on the official `PlayerExhibitionCompBin`.
+// The `feature-activity/exhibitions` part.
 message ExhibitionsCompBin {
   // Ascending id.
   repeated ExhibitionBin exhibitions = 1;
@@ -73,29 +70,28 @@ message ExhibitionBin {
   uint32 accumulable = 3;
 }
 
-// `ActivityRecordBin.detail` of an expedition; official `ExpeditionScheduleBin`'s challenge half.
+// `ActivityRecordBin.detail` of an expedition.
 message ExpeditionDetailBin {
   // Ascending challenge id.
   repeated ExpeditionChallengeBin challenges = 1;
   uint32 cur_challenge_id = 2;
   uint32 cur_challenge_group_id = 3;
   bool is_content_closed = 4;
-  // Official `ExpeditionScheduleBin`'s path half from here on.
   uint64 last_refresh_ms = 5;
-  // Draw order; official `candidate_path_id_list`.
+  // Draw order.
   repeated uint32 candidates = 6;
   // Ascending path id.
   repeated ExpeditionPathBin paths = 7;
   uint32 expedition_count = 8;
-  // Ascending; official `history_path_id_list`.
+  // Ascending.
   repeated uint32 history = 9;
-  // Official `expedition_finish_count`: paths finished this schedule, read by watcher 324.
+  // Paths finished this schedule, read by watcher 324.
   uint32 finish_count = 10;
   // Friends' paths this player's avatars helped, oldest first, at most 100.
   repeated ExpeditionAssistRecordBin assist_records = 11;
 }
 
-// Official `ExpeditionAssistRecordBin`: who borrowed which avatar, and when the path started.
+// Who borrowed which avatar, and when the path started.
 message ExpeditionAssistRecordBin {
   uint32 avatar_id = 1;
   // Unix seconds.
@@ -127,20 +123,19 @@ message ExpeditionChallengeBin {
   bool is_group_load = 3;
 }
 
-// `ActivityRecordBin.detail` of a fungus fighter; official `FungusFighterActivity`'s fungus.
+// `ActivityRecordBin.detail` of a fungus fighter.
 message FungusFighterDetailBin {
   // Ascending fungus id.
   repeated FungusBin fungus = 1;
   uint32 capture_order = 2;
-  // Ascending; official `unlock_cultivate_id_set_`.
+  // Ascending.
   repeated uint32 unlocked_cultivates = 3;
-  // Official `fungus_training_dungeon_map_`'s best scores by dungeon.
   map<uint32, uint32> training_best_scores = 4;
-  // Official `dungeon_snapshot_map_`: an attack dungeon's run between rounds, by dungeon.
+  // An attack dungeon's run between rounds, by dungeon.
   map<uint32, FungusTrainingSnapshotBin> training_snapshots = 5;
 }
 
-// Official `FungusTrainingShapshotDataBin`; also the running round's `cur_runtime_data_`.
+// The training snapshot, also the running round's `cur_runtime_data_`.
 message FungusTrainingSnapshotBin {
   uint32 dungeon_id = 1;
   uint32 skill_count = 2;
@@ -168,7 +163,7 @@ message FungusBin {
   uint32 min_cultivate_step = 5;
 }
 
-// `ActivityRecordBin.detail` of a vintage; official `VintageScheduleBin`'s present and camp halves.
+// `ActivityRecordBin.detail` of a vintage.
 message VintageDetailBin {
   // Ascending open order.
   repeated uint32 open_stages = 1;
@@ -181,21 +176,21 @@ message VintageDetailBin {
   repeated uint32 open_camps = 5;
   // Ascending camp id.
   repeated uint32 finished_camps = 6;
-  // Official `collected_item_num_`: booth furniture obtained while the schedule was open.
+  // Booth furniture obtained while the schedule was open.
   uint32 collected_item_num = 7;
-  // Official `booth_data_.is_open`, set by the server-only `OPEN_VINTAGE_OPEN_BOOTH` exec.
+  // Set by the server-only `OPEN_VINTAGE_OPEN_BOOTH` exec.
   bool booth_open = 8;
-  // Official `activity_coin_map_`, by virtual item id.
+  // By virtual item id.
   map<uint32, uint32> coins = 9;
-  // Official `bargain_price_map_`, by market bargain id.
+  // By market bargain id.
   map<uint32, VintageBargainBin> bargains = 10;
-  // Official `booth_data_.gadget_id`: the config id of the last decorated booth gadget.
+  // The config id of the last decorated booth gadget.
   uint32 booth_gadget_id = 11;
-  // Ascending; official `hunting_stage_map_`'s stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
+  // Ascending; the stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
   repeated uint32 open_hunting_stages = 12;
-  // Official `hunting_stage_map_`'s settled records, by stage id.
+  // Settled hunting stage records, by stage id.
   map<uint32, VintageHuntingRecordBin> hunting_records = 13;
-  // Official `boss_weak_times_`: every third stage settle's weak times added up.
+  // Every third stage settle's weak times added up.
   uint32 boss_weak_times = 14;
   VintageMarketBin market = 15;
 }
@@ -206,25 +201,25 @@ message VintageHuntingRecordBin {
   bool is_finish = 2;
 }
 
-// Official `VintageActivity`'s market store play, trader deliveries and dividends.
+// The market store play, trader deliveries and dividends.
 message VintageMarketBin {
   bool content_open = 1;
   bool content_finished = 2;
-  // Official `deliver_item_map_`: by trader id.
+  // By trader id.
   map<uint32, VintageDeliveryBin> deliveries = 3;
   bool store_content_finished = 4;
   bool store_content_interrupted = 5;
-  // Official `store_map_`, by store id.
+  // By store id.
   map<uint32, VintageStoreBin> stores = 6;
   uint32 round = 7;
-  // Official `store_round_income_vec_`: each settled round's coin A income.
+  // Each settled round's coin A income.
   repeated uint32 round_incomes = 8;
   uint32 prev_coin_b = 9;
   uint32 prev_coin_c = 10;
   bool round_tips_viewed = 11;
-  // Official `env_to_round_map_`: env event id to its last round.
+  // Env event id to its last round.
   map<uint32, uint32> env_events = 12;
-  // Official `npc_to_round_finish_map_`, by npc event id.
+  // By npc event id.
   map<uint32, VintageNpcEventBin> npc_events = 13;
   // Ascending strategy ids.
   repeated uint32 unlocked_strategies = 14;
@@ -234,7 +229,7 @@ message VintageMarketBin {
   bool help_module_open = 17;
   uint32 next_help_round = 18;
   uint32 help_skill = 19;
-  // Official `dividend_map_`, by dividend id.
+  // By dividend id.
   map<uint32, VintageDividendBin> dividends = 20;
   uint32 dividend_id = 21;
   uint32 dividend_reward_count = 22;
@@ -251,7 +246,7 @@ message VintageStoreBin {
   uint32 slot_count = 3;
   // The strategies chosen, in the order chosen.
   repeated uint32 strategies = 4;
-  // Official `attr_random_pool_map`: by template id, the random rows not drawn yet.
+  // By template id, the random rows not drawn yet.
   map<uint32, VintageRandomPoolBin> random_pools = 5;
 }
 
@@ -264,7 +259,7 @@ message VintageNpcEventBin {
   bool finished = 2;
 }
 
-// Official `VintageMarketDividendResult`: 1 over the limit, 2 store content finished, 3 paid.
+// 1 over the limit, 2 store content finished, 3 paid.
 message VintageDividendBin {
   uint32 uid = 1;
   uint32 result = 2;
@@ -276,13 +271,13 @@ message VintageBargainBin {
   bool rewarded = 2;
 }
 
-// `ActivityRecordBin.detail` of a gacha activity; official `GachaScheduleBin`.
+// `ActivityRecordBin.detail` of a gacha activity.
 message GachaActivityDetailBin {
   // Robots held by robot id; every robot row from the start.
   map<uint32, uint32> robot_nums = 1;
   // Ascending stage id; every stage row from the start.
   repeated GachaStageBin stages = 2;
-  // Official `create_robot_vec_`: robots made, oldest first, cleared by a guaranteed hidden one.
+  // Robots made, oldest first, cleared by a guaranteed hidden one.
   repeated uint32 created_robots = 3;
   // Robots converted to furniture, by robot id.
   map<uint32, uint32> rewarded_robot_nums = 4;
@@ -303,13 +298,13 @@ message GachaStageBin {
   map<uint32, uint32> target_nums = 3;
 }
 
-// `ActivityRecordBin.detail` of a gear; official `GearScheduleBin`.
+// `ActivityRecordBin.detail` of a gear.
 message GearDetailBin {
   // Ascending level id; a level never opened is absent.
   repeated GearLevelBin levels = 1;
-  // Official `player_finish_gear_level_`: the highest finished level.
+  // The highest finished level.
   uint32 finished_level = 2;
-  // Official `picture_content_`, the jigsaw picture.
+  // The jigsaw picture.
   GearPlayBin picture = 3;
 }
 
@@ -328,19 +323,19 @@ message GearPlayBin {
   uint32 last_duration = 4;
 }
 
-// `ActivityRecordBin.detail` of a Lantern Rite; official `LanternRiteScheduleBin`'s salvage stages.
+// `ActivityRecordBin.detail` of a Lantern Rite.
 message LanternRiteDetailBin {
   // Ascending stage id.
   repeated uint32 open_salvage_stages = 1;
   // Ascending; land and sea bundles finished while their stage was open.
   repeated uint32 finished_salvage_bundles = 2;
-  // Official `salvage_current_tracking_bundle_map_`: the play type's code, then its marked bundle.
+  // The play type's code, then its marked bundle.
   map<uint32, uint32> tracking_bundles = 3;
-  // Official `is_content_closed_`, set by the `CLOSE_LANTERN_RITE_CONTENT` exec.
+  // Set by the `CLOSE_LANTERN_RITE_CONTENT` exec.
   bool is_content_closed = 4;
 }
 
-// A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
+// A luminance stone record's detail.
 message LuminanceDetailBin {
   uint32 current_stage_id = 1;
   bool is_final_gallery_complete = 2;
@@ -348,7 +343,7 @@ message LuminanceDetailBin {
   uint32 best_score = 4;
 }
 
-// `ActivityRecordBin.detail` of a treasure map; official `TreasureMapScheduleBin` and its draws.
+// `ActivityRecordBin.detail` of a treasure map and its draws.
 message TreasureMapDetailBin {
   // Spot group id to its tokens.
   map<uint32, uint32> spot_tokens = 1;
@@ -378,7 +373,7 @@ message TreasureMapBonusBin {
   map<uint32, uint32> fragments = 5;
 }
 
-// `ActivityRecordBin.detail` of a treasure seelie; official `TreasureSeelieScheduleBin`'s regions.
+// `ActivityRecordBin.detail` of a treasure seelie.
 message TreasureSeelieDetailBin {
   // Region id to its chests.
   map<uint32, TreasureSeelieRegionBin> regions = 1;
@@ -390,7 +385,7 @@ message TreasureSeelieRegionBin {
   bool is_done = 2;
 }
 
-// `ActivityRecordBin.detail` of a winter camp; official `WinterCampActivity`'s stages.
+// `ActivityRecordBin.detail` of a winter camp.
 message WinterCampDetailBin {
   WinterCampExploreBin explore = 1;
   WinterCampBattleBin battle = 2;
@@ -399,7 +394,7 @@ message WinterCampDetailBin {
   bool is_race_started = 5;
   // Ascending race id.
   repeated WinterCampRaceBin races = 6;
-  // Official `used_item_data_map_`: snowman gadget id to its parts.
+  // Snowman gadget id to its parts.
   map<uint32, WinterCampSnowmanBin> snowmen = 7;
 }
 
@@ -414,7 +409,7 @@ message WinterCampExploreBin {
   bool is_finished = 3;
   // Snow drift config id to the drop id it gave, 0 for none.
   map<uint32, uint32> drop_records = 4;
-  // Official `getGroupGadgetNum` of the stage's group, read when the stage starts.
+  // The gadget count of the stage's group, read when the stage starts.
   uint32 total_progress = 5;
 }
 
@@ -434,7 +429,7 @@ message FindHilichurlDetailBin {
   bool is_content_closed = 2;
 }
 
-// `ActivityRecordBin.detail` of a channeller slab; official `StageData`'s `active_camp_vec`.
+// `ActivityRecordBin.detail` of a channeller slab: the stage's active camps.
 message ChannellerSlabDetailBin {
   // A round missing here is at its first camp.
   repeated SlabRoundBin rounds = 1;
@@ -447,7 +442,7 @@ message ChannellerSlabDetailBin {
   repeated uint32 first_pass_taken = 5;
   repeated SlabLoopPicksBin last_picks = 6;
   uint32 last_difficulty = 7;
-  // Slot to worn buff; official `single_buff_scheme` and `mp_buff_scheme`.
+  // Slot to worn buff, for the single and the multiplayer scheme.
   map<uint32, uint32> single_slots = 8;
   map<uint32, uint32> mp_slots = 9;
   repeated SlabAssistBin assists = 10;
@@ -475,7 +470,7 @@ message SlabRoundBin {
   uint32 active_camp_index = 3;
 }
 
-// `ActivityRecordBin.detail` of an effigy; official `EffigyScheduleBin`'s daily records.
+// `ActivityRecordBin.detail` of an effigy.
 message EffigyDetailBin {
   // Challenge day index to that day's best challenge score.
   map<uint32, uint32> max_scores = 1;
@@ -483,13 +478,13 @@ message EffigyDetailBin {
   repeated uint32 first_pass_taken = 2;
 }
 
-// `ActivityRecordBin.detail` of an effigy challenge V2; official `level_data_map_`, cut.
+// `ActivityRecordBin.detail` of an effigy challenge V2, cut down to its level data.
 message EffigyV2DetailBin {
   // Level id to its `challenge_mode_last_choose_skill_no`.
   map<uint32, uint32> last_skills = 1;
 }
 
-// `ActivityRecordBin.detail` of a crystal link; official `CrystalLinkScheduleBin`.
+// `ActivityRecordBin.detail` of a crystal link.
 message CrystalLinkDetailBin {
   repeated CrystalLinkLevelBin levels = 1;
   uint32 difficulty_id = 2;
@@ -519,7 +514,7 @@ message CrystalLinkBuffBin {
   uint32 effect_buff_id = 2;
 }
 
-// `ActivityRecordBin.detail` of an instable spray; official `InstableSprayScheduleBin`.
+// `ActivityRecordBin.detail` of an instable spray.
 message InstableSprayDetailBin {
   repeated InstableSprayStageBin stages = 1;
 }
@@ -543,20 +538,20 @@ message InstableSprayAvatarBin {
   bool is_trial = 2;
 }
 
-// `ActivityRecordBin.detail` of a char amusement; official `CharAmusementScheduleBin`'s stages.
+// `ActivityRecordBin.detail` of a char amusement.
 message CharAmusementDetailBin {
   // Stage id to its best finish time in seconds.
   map<uint32, uint32> finish_times = 1;
 }
 
-// `ActivityRecordBin.detail` of a Crucible; official `CrucibleScheduleBin`, its best battle.
+// `ActivityRecordBin.detail` of a Crucible: its best battle.
 message CrucibleDetailBin {
   uint32 cost_time = 1;
   uint32 battle_world_level = 2;
   repeated CrucibleBattleUidBin uids = 3;
 }
 
-// Official `CrucibleBattleUidBin` without the online id; the head image as `ProfilePictureBin`.
+// A crucible battle player without the online id; the head image as `ProfilePictureBin`.
 message CrucibleBattleUidBin {
   uint32 uid = 1;
   string nickname = 2;
@@ -564,19 +559,19 @@ message CrucibleBattleUidBin {
   uint32 costume_id = 4;
 }
 
-// `ActivityRecordBin.detail` of a water spirit; official `WaterSpiritScheduleBin`'s plays alone.
+// `ActivityRecordBin.detail` of a water spirit.
 message WaterSpiritDetailBin {
   uint32 region_search_play_id = 1;
   uint32 scene_play_id = 2;
 }
 
-// `ActivityRecordBin.detail` of a bounce conjuring; official `BounceConjuringScheduleBin`.
+// `ActivityRecordBin.detail` of a bounce conjuring.
 message BounceConjuringDetailBin {
   // Chapter id to its best total score.
   map<uint32, uint32> best_scores = 1;
 }
 
-// `ActivityRecordBin.detail` of a chess; official `ChessScheduleBin` without the play's fields.
+// `ActivityRecordBin.detail` of a chess, without the play's fields.
 message ChessDetailBin {
   uint32 level = 1;
   // Ascending, each once.
@@ -586,17 +581,17 @@ message ChessDetailBin {
   uint32 exp = 5;
   // Day index from 1 to the exp obtained that day.
   map<uint32, uint32> daily_obtained_exp = 6;
-  // Official `coin_`, virtual item 130.
+  // Virtual item 130.
   uint32 coin = 7;
   // Unix seconds until which a chess dungeon match is refused.
   uint32 punish_over_time = 8;
 }
 
-// An Aster's detail: official `AsterScheduleBin`.
+// An Aster's detail.
 message AsterDetailBin {
   bool is_little_open = 1;
   bool is_mid_open = 2;
-  // Official `AsterMidBin.refresh_id`; 0 before the mid NPC's first talk.
+  // 0 before the mid NPC's first talk.
   uint32 mid_refresh_id = 3;
   uint32 mid_refresh_time = 4;
   // Ascending camp id.
@@ -605,14 +600,13 @@ message AsterDetailBin {
   bool is_large_open = 7;
   bool is_content_closed = 8;
   uint32 little_stage_id = 9;
-  // Official `AsterLittleStageState`.
   int32 little_stage_state = 10;
   uint32 credit = 11;
   uint32 token = 12;
   bool is_special_reward_taken = 13;
 }
 
-// `ActivityRecordBin.detail` of a bartender: official `BartenderActivity`'s unlocks.
+// `ActivityRecordBin.detail` of a bartender.
 message BartenderDetailBin {
   // Ascending item ids, each once.
   repeated uint32 unlocked_materials = 1;
@@ -630,13 +624,13 @@ message BartenderLevelBin {
   uint32 max_score = 2;
 }
 
-// `ActivityRecordBin.detail` of a buoyant combat: official `daily_record_vec_`'s bests.
+// `ActivityRecordBin.detail` of a buoyant combat.
 message BuoyantCombatDetailBin {
   // Level day index, from 1, to its best final score.
   map<uint32, uint32> best_scores = 1;
 }
 
-// `ActivityRecordBin.detail` of a coin collect: official `CoinCollectScheduleBin` but its bests.
+// `ActivityRecordBin.detail` of a coin collect, but its bests.
 message CoinCollectDetailBin {
   // Ascending level id; a level neither opened nor chosen for is absent.
   repeated CoinCollectLevelBin levels = 1;
@@ -661,7 +655,7 @@ message ElectroherculesLevelBin {
   uint32 min_finish_time = 2;
 }
 
-// `ActivityRecordBin.detail` of a roguelike dungeon: official `RoguelikeDungeonScheduleBin`'s part.
+// `ActivityRecordBin.detail` of a roguelike dungeon.
 message RoguelikeDetailBin {
   // Ascending stage id, each once.
   repeated uint32 open_stages = 1;
@@ -669,20 +663,20 @@ message RoguelikeDetailBin {
   repeated uint32 runes = 2;
   // In the request's order.
   repeated uint32 equipped_runes = 3;
-  // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
+  // Set by its own close exec; the record's common flag stays off.
   bool is_content_closed = 4;
-  // Official `stage_map_`'s runtime and records: each stage ever entered, by ascending id.
+  // Runtime and records of each stage ever entered, by ascending id.
   repeated RoguelikeStageBin stages = 5;
-  // Official `shikigami_map_`: group id to its level.
+  // Group id to its level.
   map<uint32, uint32> shikigami = 6;
-  // Official `activity_coin_map_`'s coin B (virtual item 133) and coin C (134).
+  // Coin B (virtual item 133) and coin C (134).
   uint32 coin_b = 7;
   uint32 coin_c = 8;
-  // Official coin A (virtual item 132), won by challenges, emptied on a run's start, win or loss.
+  // Coin A (virtual item 132), won by challenges, emptied on a run's start, win or loss.
   uint32 coin_a = 9;
 }
 
-// Official `RogueStageData` with the runtime team and rune counts of its run.
+// Rogue stage data with the runtime team and rune counts of its run.
 message RoguelikeStageBin {
   uint32 stage_id = 1;
   bool is_passed = 2;
@@ -698,73 +692,73 @@ message RoguelikeStageBin {
   // The formal avatars the run mirrors, in the request's order.
   repeated uint64 onstage_guids = 12;
   repeated uint64 backstage_guids = 13;
-  // Official `chosen_rune_tuple_vec_`, in the equipped order.
+  // In the equipped order.
   repeated RoguelikeRuneCountBin runes = 14;
   // The run's `RoguelikeDungeonWeightData` row and its dungeon.
   uint32 weight_id = 15;
   uint32 dungeon_id = 16;
-  // Official `is_taken_first_reward`: the stage's first pass reward was taken.
+  // The stage's first pass reward was taken.
   bool is_taken_reward = 17;
-  // Official `rogue_cell_map_` of the current level, by ascending cell id.
+  // Rogue cells of the current level, by ascending cell id.
   repeated RoguelikeCellBin cells = 18;
-  // Official `explored_cell_set_`, ascending.
+  // Ascending.
   repeated uint32 explored_cells = 19;
   uint32 cur_cell_id = 20;
-  // Official `finish_challenge_num_map`, by ascending difficulty.
+  // By ascending difficulty.
   repeated RoguelikeChallengeCountBin finished_challenges = 21;
-  // Official `RoguelikeMiscMgr`'s run state: each picked card and caught curse with its count.
+  // Run state: each picked card and caught curse with its count.
   map<uint32, uint32> selected_cards = 22;
   map<uint32, uint32> curses = 23;
-  // Official `optional_card_vec_`: the cards on offer, their depot and the room that drew them.
+  // The cards on offer, their depot and the room that drew them.
   repeated uint32 offered_cards = 24;
   uint32 offered_depot_id = 25;
   bool is_offer_refreshable = 26;
   uint32 card_cell_id = 27;
   uint32 refresh_count = 28;
-  // Official `gacha_cell_set_`: the level's rooms that drew cards.
+  // The level's rooms that drew cards.
   repeated uint32 drawn_cells = 29;
-  // Official `cur_rand_count_`: cards drawn since the last SSR one.
+  // Cards drawn since the last SSR one.
   uint32 draws_without_ssr = 30;
-  // Official `use_refresh_free_count_` of the level.
+  // Free refreshes used in the level.
   uint32 free_refreshes = 31;
-  // Official `noheal_guid_set_`, as the source avatars' guids.
+  // As the source avatars' guids.
   repeated uint64 noheal_guids = 32;
-  // Official `dynamic_team_sgv_map_`: each dynamic combat value as the team last held it.
+  // Each dynamic combat value as the team last held it.
   map<string, float> dynamic_team_values = 33;
-  // Official `viewed_card_set_` and `viewed_curse_set_`: records a view request listed.
+  // Viewed cards and curses: records a view request listed.
   repeated uint32 viewed_cards = 34;
   repeated uint32 viewed_curses = 35;
-  // Official `chosen_card_type_count_map_`: the run's picks by card type code.
+  // The run's picks by card type code.
   map<uint32, uint32> chosen_card_types = 36;
-  // Official `avatar_count`: the onstage and backstage avatars the run entered with.
+  // The onstage and backstage avatars the run entered with.
   uint32 avatar_count = 37;
-  // Official `avatar_element_count`: their distinct current elements at the entry.
+  // Their distinct current elements at the entry.
   uint32 avatar_element_count = 38;
-  // Official `is_avatar_dead`: a copy of the run died in one of its levels.
+  // A copy of the run died in one of its levels.
   bool is_avatar_dead = 39;
-  // Official `kill_monster_num`: monsters died in the run's unsettled levels.
+  // Monsters died in the run's unsettled levels.
   uint32 kill_monster_num = 40;
-  // Official `level_finish_all_challenge_map`: each settled level found all its fights finished.
+  // Each settled level found all its fights finished.
   map<uint32, bool> level_finish_all_challenge = 41;
-  // Official `is_used_spring`: a spring room healed the team this run.
+  // A spring room healed the team this run.
   bool is_used_spring = 42;
 }
 
-// Official `RogueCell`: one room of the running level.
+// One room of the running level.
 message RoguelikeCellBin {
   uint32 cell_id = 1;
-  // Official `RogueCellType` and `RogueCellState` codes.
+  // Cell type and cell state codes.
   uint32 cell_type = 2;
   uint32 state = 3;
-  // Official `diff_montser_pool_map`: a normal room's pool, an elite room's easy and hard ones.
+  // A normal room's pool, an elite room's easy and hard ones.
   uint32 normal_pool = 4;
   uint32 elite_easy_pool = 5;
   uint32 elite_hard_pool = 6;
-  // Official `select_diff_type`, runtime only there: the difficulty an elite challenge took.
+  // Runtime only there: the difficulty an elite challenge took.
   uint32 elite_difficulty = 7;
 }
 
-// Official `RoguelikeSettleCoinInfo` of one challenge difficulty.
+// Settle coin info of one challenge difficulty.
 message RoguelikeChallengeCountBin {
   uint32 difficulty = 1;
   uint32 cell_num = 2;
@@ -772,17 +766,17 @@ message RoguelikeChallengeCountBin {
   uint32 coin_c = 4;
 }
 
-// `ActivityRecordBin.detail` of a rogue diary: official `RogueDiaryScheduleBin`'s part.
+// `ActivityRecordBin.detail` of a rogue diary.
 message RogueDiaryDetailBin {
-  // Official `stage_map_`, the opened stages by ascending id.
+  // The opened stages by ascending id.
   repeated RogueDiaryStageBin stages = 1;
-  // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
+  // Set by its own close exec; the record's common flag stays off.
   bool is_content_closed = 2;
-  // Official `RogueDiaryProgressBin`'s part; absent without a progress.
+  // The progress part; absent without a progress.
   RogueDiaryProgressBin progress = 3;
 }
 
-// Official `RogueDiaryStageData`: whether it was tried and its best record.
+// Whether it was tried and its best record.
 message RogueDiaryStageBin {
   uint32 stage_id = 1;
   bool is_have_try = 2;
@@ -800,21 +794,21 @@ message RogueDiaryProgressBin {
   uint32 cur_round = 4;
   bool is_have_enter_dungeon = 5;
   repeated uint32 optional_cards = 6;
-  // Official `round_room_config_vec_`: the next or current round's rooms in order.
+  // The next or current round's rooms in order.
   repeated RogueDiaryRoomPairBin rooms = 7;
   repeated uint32 chosen_cards = 8;
-  // Official `onstage_guid_vec_`, as avatars, in the team's order.
+  // As avatars, in the team's order.
   repeated RogueDiaryAvatarKeyBin onstage = 9;
-  // Official `guid_avatar_data_map_`: every stage trial and formal avatar of the run.
+  // Every stage trial and formal avatar of the run.
   repeated RogueDiaryAvatarBin avatars = 10;
-  // Official `optional_tired_guid_vec_`: the team a select tiredness waits on.
+  // The team a select tiredness waits on.
   repeated RogueDiaryAvatarKeyBin optional_tired = 11;
   bool is_round_fight_finished = 12;
   bool is_round_repair_finished = 13;
   // Banked coins and seconds of finished rounds.
   uint32 coin = 14;
   uint32 time = 15;
-  // Official `resume_*_card_vec_`, kept from `saveLastRoundCardInfo`.
+  // Kept from `saveLastRoundCardInfo`.
   repeated uint32 resume_optional_cards = 16;
   repeated uint32 resume_chosen_cards = 17;
   // The round's repair drew its rooms, cards and tiredness; cleared by the next round.
@@ -846,23 +840,23 @@ message RoguelikeRuneCountBin {
   uint32 max_count = 3;
 }
 
-// `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
+// `ActivityRecordBin.detail` of a mist trial.
 message MistTrialDetailBin {
   // Level row id to its record.
   map<uint32, MistTrialLevelBin> levels = 1;
-  // Ascending level row id; official `MistTrialLevelData.is_open`, set by the level exec.
+  // Ascending level row id; the open flag, set by the level exec.
   repeated uint32 opened_levels = 2;
 }
 
 message MistTrialLevelBin {
   uint32 first_pass_time = 1;
-  // Official keeps it as exhibition `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; 0 before a success.
+  // Kept as exhibition `MIST_TRIAL_SHORTEST_SUCCESS_TIME`; 0 before a success.
   uint32 shortest_success_s = 2;
   repeated MistTrialBestAvatarBin best_avatars = 3;
   uint32 try_times = 4;
   uint32 success_times = 5;
   MistTrialBestAvatarBin best_hit_avatar = 6;
-  // Official keeps it as exhibition `MIST_TRIAL_STRONGEST_BLOW`.
+  // Kept as exhibition `MIST_TRIAL_STRONGEST_BLOW`.
   uint32 strongest_blow = 7;
 }
 
@@ -872,7 +866,7 @@ message MistTrialBestAvatarBin {
   uint32 costume_id = 3;
 }
 
-// `ActivityRecordBin.detail` of a summer time; official `SummerTimeScheduleBin` without stages.
+// `ActivityRecordBin.detail` of a summer time, without stages.
 message SummerTimeDetailBin {
   // By race id.
   map<uint32, SprintBoatBin> sprint_boats = 1;
@@ -891,21 +885,21 @@ message SprintBoatBin {
   uint32 new_score = 6;
 }
 
-// `ActivityRecordBin.detail` of a fleur fair; official `FleurFairActivityBin` without its coins.
+// `ActivityRecordBin.detail` of a fleur fair, without its coins.
 message FleurFairDetailBin {
   bool dungeon_unlocked = 1;
   repeated uint32 open_sections = 2;
   repeated uint32 open_minigames = 3;
   // By minigame id: a balloon or fall minigame's best single player score.
   map<uint32, uint32> best_scores = 4;
-  // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
+  // Tokens held now, and obtained toward the section's cap.
   uint32 token = 5;
   uint32 obtained_token = 6;
   // By open music minigame id.
   map<uint32, FleurFairMusicBin> musics = 7;
 }
 
-// Official `FleurFairMusic::music_game_record_map_`, by music basic id.
+// By music basic id.
 message FleurFairMusicBin {
   map<uint32, FleurFairMusicRecordBin> records = 1;
 }
@@ -916,7 +910,7 @@ message FleurFairMusicRecordBin {
   uint32 max_combo = 3;
 }
 
-// `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
+// `ActivityRecordBin.detail` of a Graven Innocence.
 message GravenInnocenceDetailBin {
   // By open camp stage: its current level and whether that level is finished.
   map<uint32, GravenCampStageBin> camp_stages = 1;
@@ -938,47 +932,45 @@ message GravenPhotoObjectBin {
   uint32 finish_time = 2;
 }
 
-// `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
+// `ActivityRecordBin.detail` of an Irodori: the satisfied flower themes.
 message IrodoriDetailBin {
   // In finish order.
   repeated uint32 satisfied_themes = 1;
-  // Official `IrodoriPoetryBin` without `cur_theme_id`: one past the filled themes.
+  // The poetry state without `cur_theme_id`: one past the filled themes.
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
-  // By chess level; official `ChessLevelData` without its map ids.
+  // By chess level, without its map ids.
   map<uint32, IrodoriChessLevelBin> chess_levels = 3;
-  // Official `chess_data_.is_open`.
   bool chess_open = 4;
-  // One per level and difficulty touched, official `level_data_map`.
+  // One per level and difficulty touched.
   repeated IrodoriChessMapBin chess_maps = 5;
-  // Official `flower_shelf_data_map`, ascending by shelf gadget.
+  // Ascending by shelf gadget.
   repeated IrodoriFlowerShelfBin flower_shelves = 6;
-  // Official `master_level_map_`, one per open level and difficulty.
+  // One per open level and difficulty.
   repeated IrodoriMasterDetailBin master_details = 7;
-  // The levels whose official `is_cg_viewed` is set, ascending.
+  // The levels whose cutscene was viewed, ascending.
   repeated uint32 cg_viewed_levels = 8;
 }
 
-// Official `ChessLevelData`'s two `ChessMapData` best scores.
+// A chess level's two map best scores.
 message IrodoriChessLevelBin {
   uint32 normal_best_score = 1;
   uint32 hard_best_score = 2;
 }
 
-// Official `ChessMapData`'s equipped cards of a level's normal or hard map.
+// The equipped cards of a level's normal or hard map.
 message IrodoriChessMapBin {
   uint32 level_id = 1;
   bool is_hard_map = 2;
-  // Ascending, as official's set.
+  // Ascending.
   repeated uint32 equipped_cards = 3;
 }
 
-// Official `FlowerShelfData`: flower item id to the count the shelf's arrangement uses.
+// Flower item id to the count the shelf's arrangement uses.
 message IrodoriFlowerShelfBin {
   uint32 gadget_id = 1;
   map<uint32, uint32> used_flowers = 2;
 }
 
-// Official `IrodoriMasterLevelDetailData`.
 message IrodoriMasterDetailBin {
   uint32 level_id = 1;
   uint32 difficulty = 2;
@@ -987,15 +979,14 @@ message IrodoriMasterDetailBin {
   uint32 min_finish_time = 5;
 }
 
-// Official `IrodoriPoetryThemeBin`.
 message IrodoriPoetryThemeBin {
   uint32 theme_id = 1;
-  // Ascending, as official's set.
+  // Ascending.
   repeated uint32 scanned_indexes = 2;
   uint32 selected_line = 3;
 }
 
-// `ActivityRecordBin.detail` of a delivery; official `DeliveryScheduleBin` without its reward.
+// `ActivityRecordBin.detail` of a delivery, without its reward.
 message DeliveryDetailBin {
   // The day the indexes belong to, from 1.
   uint32 day_index = 1;
@@ -1003,7 +994,7 @@ message DeliveryDetailBin {
   repeated uint32 finished_quest_indexes = 2;
 }
 
-// `ActivityRecordBin.detail` of a salesman MP; official `SalesmanMpScheduleBin`.
+// `ActivityRecordBin.detail` of a salesman MP.
 message SalesmanMpDetailBin {
   // A `SalesmanStatusType`.
   int32 status = 1;
@@ -1018,19 +1009,19 @@ message SalesmanMpDetailBin {
   repeated uint32 obtained_special_drops = 9;
   // Talk ids in finish order, at most 100.
   repeated uint32 finished_talks = 10;
-  // One per delivery, in delivery order; the length is official `deliver_count_`.
+  // One per delivery, in delivery order; the length is the delivery count.
   repeated uint32 deliver_day_indexes = 11;
 }
 
-// `ActivityRecordBin.detail` of a hide and seek; official `HideAndSeekScheduleBin.hider_count`.
+// `ActivityRecordBin.detail` of a hide and seek.
 message HideAndSeekDetailBin {
   // Plays entered as a hider since the last one entered as the hunter.
   uint32 hider_count = 1;
-  // Official `HideAndSeekScheduleBin.disappear_time`: missed seek seconds no ban has used up.
+  // Missed seek seconds no ban has used up.
   uint32 disappear_time = 2;
 }
 
-// `ActivityRecordBin.detail` of a trial avatar activity; official `TrialAvatarScheduleBin`.
+// `ActivityRecordBin.detail` of a trial avatar activity.
 message TrialAvatarDetailBin {
   // Indexes whose dungeon was won, in pass order.
   repeated uint32 passed = 1;
@@ -1038,7 +1029,7 @@ message TrialAvatarDetailBin {
   repeated uint32 received = 2;
 }
 
-// `ActivityRecordBin.detail` of a Stygian Onslaught; no official counterpart (post-3.4).
+// `ActivityRecordBin.detail` of a Stygian Onslaught (post-3.4).
 message LeyLineDetailBin {
   // Read only: saves from before `LeyLineClearsCompBin` kept the clears here.
   repeated LeyLineClearBin best_clears = 1;
@@ -1063,7 +1054,6 @@ message LeyLineTeamBin {
   repeated uint32 avatar_ids = 1;
 }
 
-// Official `EchoShellActivity`'s schedule bin.
 message EchoShellDetailBin {
   // Ascending reward ids.
   repeated uint32 taken_rewards = 1;
@@ -1080,17 +1070,16 @@ message EchoShellDungeonBin {
   uint32 taken_shells = 2;
 }
 
-// Official `SpiceActivity`'s schedule bin.
 message SpiceDetailBin {
   // Ascending stage ids.
   repeated uint32 open_stages = 1;
   // Stage id to its successful makes.
   map<uint32, uint32> success_times = 2;
-  // Official `increase_avatar_fetter_limit_times_`: the highest open stage's limit.
+  // The highest open stage's limit.
   uint32 fetter_limit_times = 3;
 }
 
-// The `feature-activity/sign-ins` part; modelled on the official `PlayerSignInCompBin`.
+// The `feature-activity/sign-ins` part.
 message SignInsCompBin {
   // Ascending schedule id.
   repeated SignInRecordBin records = 1;
@@ -1104,7 +1093,7 @@ message SignInRecordBin {
   repeated uint32 reward_days = 4;
 }
 
-// The `feature-activity/bonus-activities` part; the bonus half of official `PlayerSignInCompBin`.
+// The `feature-activity/bonus-activities` part; the bonus half of the sign-in component.
 message BonusActivitiesCompBin {
   // Ascending bonus activity id.
   repeated BonusActivityRecordBin records = 1;
@@ -1112,11 +1101,11 @@ message BonusActivitiesCompBin {
 
 message BonusActivityRecordBin {
   uint32 bonus_activity_id = 1;
-  // Official `BonusActivityState`: 1 unstarted, 2 unfinished, 3 unrewarded, 4 rewarded.
+  // 1 unstarted, 2 unfinished, 3 unrewarded, 4 rewarded.
   uint32 state = 2;
 }
 
-// The `feature-activity/op-activities` part; modelled on the official `PlayerOpActivityCompBin`.
+// The `feature-activity/op-activities` part.
 message OpActivitiesCompBin {
   // Ascending schedule id.
   repeated OpActivityRecordBin records = 1;
@@ -1129,13 +1118,12 @@ message OpActivityRecordBin {
   uint32 bonus_drops = 4;
 }
 
-// The `feature-activity/h5-activities` part; modelled on the official `PlayerH5ActivityCompBin`.
+// The `feature-activity/h5-activities` part.
 message H5ActivitiesCompBin {
   uint32 client_red_dot_timestamp = 1;
   repeated H5ActivityBin activities = 2;
 }
 
-// Official `H5ActivityBin`.
 message H5ActivityBin {
   uint32 schedule_id = 1;
   uint32 activity_id = 2;
@@ -1144,11 +1132,10 @@ message H5ActivityBin {
   map<uint32, uint32> watcher_progress = 5;
 }
 
-// `ActivityRecordBin.detail` of a music game; official `MusicGameScheduleBin` without its UGC.
+// `ActivityRecordBin.detail` of a music game, without its UGC.
 message MusicGameDetailBin {
   // Music basic id (one difficulty of a song) to its record.
   map<uint32, MusicGameRecordBin> records = 1;
-  // Official `is_finish_all_cond_level_`.
   bool all_cond_levels_finished = 2;
 }
 
@@ -1158,33 +1145,33 @@ message MusicGameRecordBin {
   bool is_unlock = 3;
 }
 
-// `ActivityRecordBin.detail` of a sumo activity; official `SumoScheduleBin`.
+// `ActivityRecordBin.detail` of a sumo activity.
 message SumoDetailBin {
   map<uint32, SumoStageBin> stages = 1;
   uint32 difficulty_id = 2;
   uint32 last_stage_id = 3;
 }
 
-// Official `SumoStageBin` without its teams.
+// A sumo stage without its teams.
 message SumoStageBin {
   uint32 max_score = 1;
   bool is_open = 2;
 }
 
-// `ActivityRecordBin.detail` of a photo activity; official `PhotoScheduleBin`.
+// `ActivityRecordBin.detail` of a photo activity.
 message PhotoDetailBin {
   map<uint32, PhotoPosBin> positions = 1;
   bool is_content_closed = 2;
 }
 
-// Official `PhotoPosBin`, keyed by its position id.
+// Keyed by its position id.
 message PhotoPosBin {
   bool is_open = 1;
   bool is_view = 2;
   bool is_finish = 3;
 }
 
-// `ActivityRecordBin.detail` of an arena challenge; official `ArenaChallengeSchduleBin`.
+// `ActivityRecordBin.detail` of an arena challenge.
 message ArenaChallengeDetailBin {
   bool is_finish_any_level = 1;
 }

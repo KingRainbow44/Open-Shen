@@ -1456,9 +1456,7 @@ fn raise_event(
     request(world, intent);
 }
 
-/// The group event's params.
-///
-/// None where no room is found to read them from.
+/// The group event's params, none where no room is found to read them from.
 fn event_params(
     data: &ResourcePack,
     progress: &RogueDiaryProgressBin,

@@ -42,9 +42,7 @@ pub fn state(world: &World, player: Entity, activity: ActivityId) -> HideAndSeek
         .unwrap_or_default()
 }
 
-/// Runs `f` on the activity's state, made on first use.
-///
-/// None without the player.
+/// Runs `f` on the activity's state, made on first use, none without the player.
 fn update<R>(
     world: &mut World,
     player: Entity,

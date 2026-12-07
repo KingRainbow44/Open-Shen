@@ -75,9 +75,7 @@ impl InstableSprayRun {
     }
 }
 
-/// The buff info, in scene ms.
-///
-/// 0 until a roll sets it.
+/// The buff info, in scene ms, 0 until a roll sets it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InstableSprayBuffTime {
     pub buff_id: u32,
@@ -201,9 +199,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// The stages due by their exec day or `openDay`.
-///
-/// True when one opened.
+/// The stages due by their exec day or `openDay`, true when one opened.
 fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<InstableSprayDetailBin>(world, player, activity) else {
         return false;

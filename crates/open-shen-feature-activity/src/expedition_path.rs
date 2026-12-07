@@ -669,9 +669,7 @@ fn init_element(data: &ResourcePack, avatar_id: AvatarId) -> ElementType {
     skill.map_or(ElementType::None, |skill| skill.cost_elem_type)
 }
 
-/// The expedition's needed time in hours.
-///
-/// 0 without the rows.
+/// The expedition's needed time in hours, 0 without the rows.
 fn need_hours(data: &ResourcePack, path_id: u32) -> u32 {
     let tables = data.activity();
     let row = tables.expedition_paths.get(path_id);

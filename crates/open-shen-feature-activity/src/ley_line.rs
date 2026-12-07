@@ -189,9 +189,7 @@ pub(crate) fn validate_teams(
     Ok(())
 }
 
-/// Keeps the faster clear of its season and difficulty.
-///
-/// True when `clear` is a new record.
+/// Keeps the faster clear of its season and difficulty, true when `clear` is a new record.
 pub(crate) fn record_clear(clears: &mut Vec<LeyLineClearBin>, clear: LeyLineClearBin) -> bool {
     let same = |kept: &&mut LeyLineClearBin| {
         kept.schedule_id == clear.schedule_id && kept.difficulty == clear.difficulty
@@ -449,9 +447,7 @@ pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_t
     send_to(world, player, notify);
 }
 
-/// Kept even once the fight's activity closed.
-///
-/// True on a new record.
+/// Kept even once the fight's activity closed, true on a new record.
 fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) -> bool {
     let team_bin = |team: &Vec<AvatarId>| LeyLineTeamBin {
         avatar_ids: team.iter().map(|avatar_id| avatar_id.0).collect(),

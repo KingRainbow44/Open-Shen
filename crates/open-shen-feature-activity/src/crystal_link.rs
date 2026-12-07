@@ -182,9 +182,7 @@ fn on_daily_refresh(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
-/// Opens a level by the day execs.
-///
-/// True when a level opened.
+/// Opens a level by the day execs, true when a level opened.
 fn open_due_levels(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut detail) = read_detail::<CrystalLinkDetailBin>(world, player, activity) else {
         return false;

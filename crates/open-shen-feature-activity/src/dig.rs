@@ -27,9 +27,7 @@ pub fn opening_dig(world: &World, player: Entity) -> Option<ActivityId> {
     opening_of_type(world, player, NewActivityType::Dig).map(|(activity, _)| activity)
 }
 
-/// Writes a searching target.
-///
-/// False when the bundle already holds that gadget.
+/// Writes a searching target, false when the bundle already holds that gadget.
 pub fn set_target(world: &mut World, player: Entity, bundle_id: u32, target: DigTarget) -> bool {
     let targets = world.get::<DigTargets>(player);
     let held = targets.and_then(|targets| targets.0.get(&bundle_id));

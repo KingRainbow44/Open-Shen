@@ -559,9 +559,7 @@ pub fn minigame_settled(world: &mut World, player: Entity, settle: &MinigameSett
     send_info(world, player, activity);
 }
 
-/// The owner's score kept when it beats the minigame's best.
-///
-/// True when it did.
+/// The owner's score kept when it beats the minigame's best, true when it did.
 fn keep_best(
     world: &mut World,
     player: Entity,
