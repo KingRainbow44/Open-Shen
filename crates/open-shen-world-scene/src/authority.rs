@@ -308,7 +308,7 @@ pub fn refresh_authority(world: &mut World) {
     announce(world, &players, changes);
 }
 
-/// Wall timer, in co-op: a stale player's holdings go to the best viewer.
+/// Hands a stale player's holdings to the best viewer, on the wall timer in co-op.
 pub(crate) fn refresh_stale_holders(world: &mut World, _: Fired) {
     if world.resource::<WorldState>().mode != WorldMode::Multi {
         return;

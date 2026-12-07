@@ -476,7 +476,9 @@ fn relocate_moved(
     relocated
 }
 
-/// Tick schedule, `Phase::World`, before `refresh_authority`.
+/// Updates each player's eye and what it sees, once per tick.
+///
+/// Runs in `Phase::World`, before `refresh_authority`.
 pub fn update_sight(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,

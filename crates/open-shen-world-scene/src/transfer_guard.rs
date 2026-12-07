@@ -155,7 +155,7 @@ pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused
     Ok(())
 }
 
-/// Stops the guard; nobody is moved back.
+/// Stops the guard without moving anyone back.
 pub fn stop_guard(world: &mut World, scene: Entity) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;

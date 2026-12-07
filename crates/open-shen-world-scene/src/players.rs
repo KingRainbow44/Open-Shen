@@ -47,7 +47,9 @@ pub(crate) const RTT_PERIOD: Duration = Duration::from_secs(1);
 /// The rtt until the gate's first stamp: -1 in a `u32`.
 const UNSTAMPED_RTT: u32 = u32::MAX;
 
-/// Wall timer: a lone player hears its own rtt too.
+/// Broadcasts the players' rtt to the world on the wall timer.
+///
+/// A lone player hears its own rtt too.
 pub(crate) fn broadcast_rtt(world: &mut World, _: Fired) {
     let notify = world_player_rtt(world);
     if !notify.player_rtt_list.is_empty() {

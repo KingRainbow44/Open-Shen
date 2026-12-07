@@ -242,7 +242,9 @@ pub fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
 
 type TeamFilter = (Changed<ActiveTeam>, With<ScenePresence>, Without<Entering>);
 
-/// React schedule, `Phase::World`: the field follows `ActiveTeam` for players in a scene.
+/// Makes the field follow `ActiveTeam` for players in a scene.
+///
+/// Runs in `Phase::World`.
 pub(crate) fn sync_scene_team(world: &mut World, changed: &mut QueryState<Entity, TeamFilter>) {
     let players: Vec<Entity> = changed.iter(world).collect();
     for player in players {

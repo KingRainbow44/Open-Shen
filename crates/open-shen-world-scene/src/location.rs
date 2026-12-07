@@ -107,7 +107,9 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
 
 pub(crate) const LOCATION_PERIOD: Duration = Duration::from_secs(5);
 
-/// Wall timer; a lone player does not need to hear where it is.
+/// Broadcasts every player's location to the world on the wall timer.
+///
+/// A lone player does not need to hear where it is.
 pub(crate) fn broadcast_locations(world: &mut World, _: Fired) {
     if world.resource::<PlayerIndex>().len() < 2 {
         return;

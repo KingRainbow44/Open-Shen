@@ -234,7 +234,7 @@ pub struct ShownLook {
     pub trace_effect_id: u32,
 }
 
-/// React schedule, on `Changed<AvatarSceneInfo>`; off-field avatars are notified too.
+/// Resends an avatar's look when its `AvatarSceneInfo` changes, off-field avatars too.
 pub(crate) fn sync_avatar_look(world: &mut World, avatars: &mut QueryState<LookQuery, LookFilter>) {
     let changed: Vec<(Entity, ShownLook, Option<ShownLook>)> = avatars
         .iter(world)
@@ -286,7 +286,9 @@ pub struct ResonanceResend;
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ShownResonances(Vec<u32>);
 
-/// React schedule; resends the scene team, since 7.2 trims `TeamResonanceChangeNotify`.
+/// Resends the scene team on a resonance change.
+///
+/// 7.2 trims `TeamResonanceChangeNotify`, so the team carries it.
 pub(crate) fn sync_team_resonance(
     world: &mut World,
     avatars: &mut QueryState<ResonanceQuery, LookFilter>,
