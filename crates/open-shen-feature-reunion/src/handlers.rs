@@ -1,4 +1,4 @@
-//! Official `PlayerReunionComp` and `ReunionHandler` against the world: hooks, timer, requests.
+//! Reunion component against the world: hooks, timer, requests.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -104,7 +104,7 @@ fn gift_watcher_id(id: u32) -> WatcherId {
     WatcherId::new(WatcherKind::ReunionV2Gift, id)
 }
 
-/// The activated reunion that has not run out, as official `isActivated && !isFinished`.
+/// The activated reunion that has not run out: activated and not finished.
 fn running(world: &World, player: Entity) -> Option<Active> {
     let active = world.get::<Reunion>(player)?.active.clone()?;
     (!active.is_finished(now(world))).then_some(active)
@@ -117,7 +117,7 @@ fn unlocked(world: &World, player: Entity) -> impl Fn(u32) -> bool {
     move |day| now >= open_day_start(last_activate, day, daily)
 }
 
-/// Official `onLogin`; a relogin's held entity keeps its watchers and only gets the notify.
+/// A relogin's held entity keeps its watchers and only gets the notify.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<GiftsHeard>();
 
@@ -154,7 +154,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     });
 }
 
-/// Official `onDailyRefresh`: a finished one settles, a running one signs in and is resent.
+/// A finished one settles, a running one signs in and is resent.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         return;
@@ -193,7 +193,7 @@ fn update(world: &mut World, player: Entity, step: impl FnOnce(&mut Active)) {
     }
 }
 
-/// Official `tryRefreshReunion` after its settle; true when it activated one.
+/// Refreshes the reunion after its settle; true when it activated one.
 fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     if world
         .get::<Reunion>(player)
@@ -230,7 +230,7 @@ fn try_activate(world: &mut World, player: Entity, new_player: bool) -> bool {
     activates
 }
 
-/// Official `internalActivateReunion` and `postActivate`, less the notify the burst sends.
+/// Activates the reunion, less the notify the burst sends.
 fn activate(
     world: &mut World,
     player: Entity,
@@ -279,7 +279,7 @@ fn activate(
     debug!("reunion {} activated for {player}", schedule.id);
 }
 
-/// Official `sendReunionActivateNotify`: empty unless one is activated, finished or not.
+/// Empty unless one is activated, finished or not.
 fn activate_notify(world: &World, player: Entity) -> ReunionActivateNotify {
     let activated = world
         .get::<Reunion>(player)
@@ -362,7 +362,7 @@ fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     watcher::add_all(world, player, all.collect::<Vec<_>>());
 }
 
-/// Official `internalDeactivateReunion` for a reunion past its finish time; true if it settled.
+/// Deactivates a reunion past its finish time; true if it settled.
 fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     let now = now(world);
     let mut record = record(world, player);
@@ -381,7 +381,6 @@ fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// Official `updateReunionSettleTimer`.
 fn start_settle_timer(world: &mut World, player: Entity) {
     if let Some(SettleTimer(old)) = world.entity_mut(player).take::<SettleTimer>() {
         cancel(world, old);
@@ -412,7 +411,7 @@ fn on_settle_timer(world: &mut World, fired: Fired) {
     start_settle_timer(world, fired.owner);
 }
 
-/// Official `onWatcherProgressUpdate`; a V2 finish sends nothing, as no 7.2 notify is recovered.
+/// A V2 finish sends nothing, as no 7.2 notify is recovered.
 pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Reunion || event.status != WatcherStatus::Finished {
         return;
@@ -494,7 +493,7 @@ pub(crate) fn on_gift_watcher_progressed(world: &mut World, event: &WatcherProgr
     }
 }
 
-/// Official `fillWatcherInfo`: a finished watcher shows its target as progress.
+/// A finished watcher shows its target as progress.
 fn watcher_info(world: &World, player: Entity, id: u32) -> ReunionWatcherInfo {
     let pack = pack(world);
     let reunion = record(world, player);
@@ -523,7 +522,6 @@ fn watcher_info(world: &World, player: Entity, id: u32) -> ReunionWatcherInfo {
     }
 }
 
-/// Official `fillBriefInfo`.
 fn brief_info(world: &World, player: Entity) -> ReunionBriefInfo {
     let reunion = record(world, player);
     let Some(active) = reunion.active.as_ref() else {
@@ -599,7 +597,6 @@ fn gift_progress(world: &World, player: Entity, id: u32) -> u32 {
     watcher::progress(world, player, gift_watcher_id(id)).map_or(0, |progress| progress.cur)
 }
 
-/// Official `ReunionPrivilegeRecord::toClient`.
 fn privilege_info(active: &Active) -> ReunionPrivilegeInfo {
     ReunionPrivilegeInfo {
         privilege_id: active.privilege.privilege_id,
@@ -619,7 +616,7 @@ fn sign_in_info(active: &Active) -> ReunionSignInInfo {
     }
 }
 
-/// Official `fillMissionInfo`: disused watchers are left out.
+/// Disused watchers are left out.
 fn mission_info(world: &World, player: Entity, active: &Active) -> ReunionMissionInfo {
     let pack = pack(world);
     let watchers = &tables(&pack).watchers;
@@ -637,7 +634,7 @@ fn mission_info(world: &World, player: Entity, active: &Active) -> ReunionMissio
     }
 }
 
-/// Official `checkGrantRewards` then `grantRewards` over the reward ids; 0 pays nothing.
+/// Checks then grants the reward ids; 0 pays nothing.
 fn grant_rewards(
     world: &mut World,
     player: Entity,
@@ -717,7 +714,7 @@ pub(crate) fn on_sign_in_info(
     }
 }
 
-/// Official `takeSignInReward`: the day's rewards, then the day marked.
+/// The day's rewards, then the day marked.
 pub(crate) fn on_take_sign_in(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -742,7 +739,7 @@ pub(crate) fn on_take_sign_in(
     }
 }
 
-/// 7.2's sign-in claim of every claimable day; official 3.4 claims one.
+/// 7.2's sign-in claims every claimable day; 3.4 claims one.
 pub(crate) fn on_take_all_sign_in(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -819,7 +816,7 @@ pub(crate) fn on_mission_info(
     }
 }
 
-/// Official `takeMissionWatcherReward`, plus the mission info only 7.2's reply has.
+/// Takes the mission watcher reward, plus the mission info only 7.2's reply has.
 pub(crate) fn on_take_watcher(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -864,7 +861,7 @@ fn take_watcher(world: &mut World, player: Entity, id: u32) -> Result<Active, Re
     Ok(active)
 }
 
-/// Official `takeMissionReward`, under the watcher reward's reason as official.
+/// Takes the mission reward, under the watcher reward's reason.
 pub(crate) fn on_take_mission(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -976,7 +973,7 @@ fn gifts_rsp(world: &World, player: Entity, taken: Result<Active, Retcode>) -> T
     }
 }
 
-/// Official `addPrivilegeCount` with its `ReunionPrivilegeChangeNotify`; false while none runs.
+/// Adds privilege count with its `ReunionPrivilegeChangeNotify`; false while none runs.
 pub(crate) fn use_privilege(world: &mut World, player: Entity) -> bool {
     let Some(mut active) = running(world, player) else {
         return false;

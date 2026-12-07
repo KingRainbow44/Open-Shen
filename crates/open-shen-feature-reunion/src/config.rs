@@ -18,7 +18,7 @@ const V2_WATCHER_TYPES: [(&str, u32); 4] = [
     ("REUNION_V2_WATCHER_TYPE_BEYOND", 4),
 ];
 
-/// Official `getReunionCDTime`, `getReunionPlayerLostTime` and `getReunionLastTime`, in days.
+/// The reunion cooldown, lost time and last time, in days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rules {
     pub cd_days: u32,
@@ -56,7 +56,7 @@ impl GiftRules {
     }
 }
 
-/// Official `findCurVersionReunionScheduleConfig`: the only row; several mean none.
+/// The only row; several mean none.
 pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionScheduleRow> {
     let mut rows = tables.schedules.iter();
     let only = rows.next()?;
@@ -66,7 +66,7 @@ pub(crate) fn current_schedule(tables: &ReunionTables) -> Option<&ReunionSchedul
     Some(only)
 }
 
-/// Official `ReunionPrivilegeType`: what a privilege doubles.
+/// What a privilege doubles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrivilegeKind {
     /// A domain's Petrified Tree; the sub type is the dungeon's type name.
@@ -84,7 +84,7 @@ impl PrivilegeKind {
     }
 }
 
-/// Official `isLevelInWatcherLevelRange`: `lower <= level < upper` in any range; none is any.
+/// `lower <= level < upper` in any range; none is any.
 pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
     let mut ranges = range.split(';').filter(|part| !part.trim().is_empty());
     let mut any = false;
@@ -103,7 +103,7 @@ pub(crate) fn level_in_range(range: &str, level: u32) -> bool {
     !any
 }
 
-/// Official `findReunionMissionWatcherSet` then `getWatcherSet`: live rows the level allows.
+/// The reunion mission watcher set, then the live rows the level allows.
 pub(crate) fn watcher_set(tables: &ReunionTables, group: u32, level: u32) -> BTreeSet<u32> {
     tables
         .watchers
@@ -488,7 +488,7 @@ mod tests {
         assert!(!watchers.contains(&53002));
     }
 
-    /// Official 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
+    /// 3.4 gives schedule 1005 mission 5; the 7.2 row's swapped ids give mission 3.
     #[test]
     fn the_real_packs_schedule_mission_can_reach_its_last_breakpoint() {
         let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {

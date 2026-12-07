@@ -13,13 +13,13 @@ use open_shen_player_watcher::WatcherProgressed;
 pub use config::PrivilegeKind;
 pub use record::Reunion;
 
-/// Official `PlayerReunionComp`'s index; a test pins it to the game's table.
+/// The component's index; a test pins it to the game's table.
 const RANK_REUNION: LoginRank = LoginRank(4500);
 
 /// The world's answers; until the seam installs them every login is a fresh one.
 #[derive(Resource, Clone, Copy)]
 pub struct ReunionReads {
-    /// Official `Player::isRelogin`: a held player taken back.
+    /// A held player taken back.
     pub is_relogin: fn(&World, Entity) -> bool,
 }
 
@@ -52,7 +52,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_take_gift_rewards);
 }
 
-/// Official `isReunionPrivilegeValid`: a running reunion with a use left today that covers it.
+/// A running reunion with a use left today that covers it.
 pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_type: &str) -> bool {
     let Some(active) = world
         .get::<Reunion>(player)
@@ -69,7 +69,7 @@ pub fn privilege_valid(world: &World, player: Entity, kind: PrivilegeKind, sub_t
         && active.privilege_matches(tables, kind, sub_type)
 }
 
-/// Official `addPrivilegeCount` after a doubled claim; false while no reunion runs.
+/// Adds privilege count after a doubled claim; false while no reunion runs.
 pub fn use_privilege(world: &mut World, player: Entity) -> bool {
     handlers::use_privilege(world, player)
 }
