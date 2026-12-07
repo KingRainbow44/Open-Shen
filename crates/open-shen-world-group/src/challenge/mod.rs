@@ -883,7 +883,7 @@ fn settle_family(
 
 /// Sends the finish notify to the viewers.
 ///
-/// One copy if the hook fills none.
+/// Each viewer gets its own copy when the hook fills a detail, otherwise all share one.
 fn send_finish(
     world: &mut World,
     settle: &ChallengeSettle,
