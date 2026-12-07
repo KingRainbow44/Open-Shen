@@ -67,6 +67,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             mist_trial::install(lua, &lib)?;
             roguelike::install(lua, &lib)?;
             treasure_map::install(lua, &lib)?;
+
             winter_camp::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {

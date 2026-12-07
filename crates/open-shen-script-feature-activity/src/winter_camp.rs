@@ -20,6 +20,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "WinterCampGetExploreGroupBundleId",
         explore_bundle_id,
     )?;
+
     bind(lua, lib, "WinterCampSnowDriftInteract", snow_drift_interact)
 }
 
@@ -89,7 +90,6 @@ mod tests {
     #[test]
     fn the_bundle_ids_are_minus_one_without_the_activity() {
         let mut harness = Harness::new(BUNDLES);
-
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 

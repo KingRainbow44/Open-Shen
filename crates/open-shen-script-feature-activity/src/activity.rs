@@ -23,6 +23,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         treasure_seelie_day,
     )?;
     bind(lua, lib, "UnlockFloatSignal", unlock_float_signal)?;
+
     bind(
         lua,
         lib,
@@ -68,6 +69,7 @@ fn treasure_seelie_day(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptEr
         0 => cx.frame.group_id,
         id => GroupId(id),
     };
+
     let data = cx.world.resource::<GameData>().0.clone();
     let mut regions = data.activity().treasure_seelie_regions.iter();
     let region = regions.find(|region| region.chest_group_id == group);
@@ -205,9 +207,7 @@ mod tests {
              Record(context, ScriptLib.TryRecordActivityPushTips(context, 1))"
         ));
         assert_eq!(harness.call(), ["-1", "-1"]);
-
         harness.schedule(after(24), after(48));
-
         assert_eq!(harness.call(), ["-1", "-1"]);
     }
 
@@ -218,9 +218,7 @@ mod tests {
              Record(context, ScriptLib.UnlockFloatSignal(context, 7, 1))",
         );
         assert_eq!(harness.call(), ["-1", "-1"]);
-
         harness.open(SUMMER_TIME);
-
         assert_eq!(harness.call(), ["0", "-1"]);
     }
 
@@ -230,7 +228,6 @@ mod tests {
             "local count = select('#', ScriptLib.TreasureSeelieCollectOrbsNotify(context, 1, 3))
              Record(context, count)",
         );
-
         assert_eq!(harness.call(), ["0"]);
     }
 
@@ -242,7 +239,6 @@ mod tests {
              Record(context, ScriptLib.GetTreasureSeelieDayByGroupId(context, 99))
              Record(context, ScriptLib.GetTreasureSeelieDayByGroupId(context, 8))",
         );
-
         let day = SEELIE_DAY.to_string();
         assert_eq!(harness.call(), [day.as_str(), &day, "5", "-1"]);
     }

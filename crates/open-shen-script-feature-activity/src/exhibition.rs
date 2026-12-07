@@ -69,15 +69,19 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "AddExhibitionReplaceableData", |cx, args| {
         add_by_key(cx, args, Replaceable)
     })?;
+
     bind(lua, lib, "AddExhibitionAccumulableData", |cx, args| {
         add_by_key(cx, args, Accumulable)
     })?;
+
     bind(lua, lib, "AddExhibitionReplaceableDataById", |cx, args| {
         add_by_id(cx, args, Replaceable)
     })?;
+
     bind(lua, lib, "AddExhibitionAccumulableDataById", |cx, args| {
         add_by_id(cx, args, Accumulable)
     })?;
+
     bind(
         lua,
         lib,
@@ -101,6 +105,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetExhibitionReplaceableData", |cx, args| {
         read(cx, args, Replaceable)
     })?;
+
     bind(lua, lib, "GetExhibitionAccumulableData", |cx, args| {
         read(cx, args, Accumulable)
     })
@@ -115,6 +120,7 @@ fn add_by_key(
     let player = scene_player(cx, uid)?;
     may_write(cx, &key)?;
     exhibition::add_by_key(cx.world, player, &key, field, value).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -127,6 +133,7 @@ fn add_by_id(
     let id = ExhibitionId(id);
     let player = player_of_exhibition(cx, uid, id)?;
     exhibition::add(cx.world, player, id, field, value);
+
     Ok(0)
 }
 
@@ -135,6 +142,7 @@ fn clear_by_key(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<i64, Scr
     let player = scene_player(cx, uid)?;
     may_write(cx, &key)?;
     exhibition::clear_replaceable_by_key(cx.world, player, &key).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -143,6 +151,7 @@ fn clear_by_id(cx: &mut ScriptCx, (uid, id): (u32, u32)) -> Result<i64, ScriptEr
     let id = ExhibitionId(id);
     let player = player_of_exhibition(cx, uid, id)?;
     exhibition::clear_replaceable(cx.world, player, id);
+
     Ok(0)
 }
 
@@ -153,6 +162,7 @@ fn clear_permanent_series(
     let player = scene_player(cx, uid)?;
     let series = ExhibitionSeriesId(series);
     exhibition::clear_permanent_series(cx.world, player, series).map_err(refused)?;
+
     Ok(0)
 }
 
@@ -193,6 +203,7 @@ fn add_after_success(
 fn may_write(cx: &ScriptCx, key: &str) -> Result<(), ScriptError> {
     let group_id = cx.frame.group_id;
     let tags = block_group_tags(cx.world, cx.frame.scene, group_id);
+
     exhibition::check_lua_write(cx.world, key, group_id, tags).map_err(refused)
 }
 
@@ -203,6 +214,7 @@ fn block_group_tags(world: &World, scene: Entity, group_id: GroupId) -> &[u32] {
     let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
         return &[];
     };
+
     let scripts = world.get_resource::<SceneScripts>();
     let groups = scripts.and_then(|scripts| scripts.0.get(&scene_id));
     let entry = groups.and_then(|groups| groups.entries.get(&group_id));
@@ -242,6 +254,7 @@ fn challenge_play(cx: &mut ScriptCx, param: &Table) -> Result<(PlayKey, Run), Sc
         group_id: held.key.group,
         index,
     };
+
     Ok((play, Run::Challenge { trans_no }))
 }
 
@@ -251,6 +264,7 @@ fn gallery_play(cx: &ScriptCx, param: &Table) -> Result<(PlayKey, Run), ScriptEr
     let gallery = gallery.ok_or_else(|| bad_play(format!("no gallery {}", gallery_id.0)))?;
 
     let play = PlayKey::Gallery { scene: cx.frame.scene, gallery_id };
+
     Ok((play, Run::Gallery(gallery)))
 }
 
@@ -265,6 +279,7 @@ fn play_param(param: &Table, key: &'static str) -> Result<u32, ScriptError> {
 fn scene_player(cx: &ScriptCx, uid: u32) -> Result<Entity, ScriptError> {
     let uid = Uid(uid);
     let player = player_standing(cx.world, uid, |presence| presence.scene == cx.frame.scene);
+
     player.ok_or(ScriptError::NoPlayer(uid))
 }
 
@@ -307,9 +322,11 @@ pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
     let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
         return;
     };
+
     let Some(dungeon) = cur_dungeon(world, player) else {
         return;
     };
+
     exhibition::on_dungeon_entered(world, player, dungeon);
 }
 
@@ -346,6 +363,7 @@ pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinis
         group_id: finished.group_id,
         index: finished.index,
     };
+
     let run = Run::Challenge { trans_no: finished.trans_no.clone() };
     let Some(mut pending) = world
         .resource_mut::<ExhibitionPlays>()
@@ -377,6 +395,7 @@ pub(crate) fn on_gallery_settled(world: &mut World, settled: &GallerySettled) {
         scene: settled.scene,
         gallery_id: settled.gallery_id,
     };
+
     let play = (play, Run::Gallery(settled.gallery));
     let Some(mut pending) = world.resource_mut::<ExhibitionPlays>().0.remove(&play) else {
         return;
@@ -408,6 +427,7 @@ fn player_standing(
 ) -> Option<Entity> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
     let presence = world.get::<ScenePresence>(player)?;
+
     here(presence).then_some(player)
 }
 
@@ -450,6 +470,7 @@ mod tests {
         } else {
             StopReason::LuaFail
         };
+
         GallerySettled {
             scene: harness.scene,
             gallery: live_gallery(harness),
@@ -510,6 +531,7 @@ mod tests {
         let mut harness = Harness::new("");
         harness.put_dungeon(OTHER_DUNGEON);
         harness.enter_scene();
+
         let owner = harness.owner();
         let world = &mut harness.world;
         exhibition::add(world, owner, ExhibitionId(BLITZ), Replaceable, 4);
@@ -559,7 +581,6 @@ mod tests {
              Record(context, ScriptLib.GetExhibitionAccumulableData(context, 1, {LEVEL}))"
         ));
         harness.enter_scene();
-
         assert_eq!(harness.call(), ["0", "0", "5", "2"]);
         assert_eq!(harness.call(), ["0", "0", "10", "4"]);
     }
@@ -573,9 +594,7 @@ mod tests {
              Record(context, ScriptLib.GetExhibitionReplaceableData(context, 1, {LEVEL}))"
         ));
         assert_eq!(harness.call(), ["-1", "-1", "-1", "0"]);
-
         harness.enter_scene();
-
         assert_eq!(harness.call(), ["-1", "0", "0", "0"]);
     }
 
@@ -615,7 +634,6 @@ mod tests {
              Record(context, ScriptLib.GetExhibitionReplaceableData(context, 1, {LEVEL}))"
         ));
         harness.enter_scene();
-
         assert_eq!(harness.call(), ["0", "-1", "0", "2", "0", "0"]);
     }
 
@@ -648,9 +666,7 @@ mod tests {
              Record(context, ScriptLib.GetExhibitionReplaceableData(context, 1, {LEVEL}))"
         ));
         assert_eq!(harness.call(), ["-1", "-1", "-1", "4"]);
-
         harness.enter_scene();
-
         assert_eq!(harness.call(), ["0", "-1", "-1", "0"]);
     }
 
@@ -661,7 +677,6 @@ mod tests {
              Record(context, ScriptLib.GetExhibitionReplaceableData(context, 2, {LEVEL}))
              Record(context, ScriptLib.GetExhibitionAccumulableData(context, 2, {LEVEL}))"
         ));
-
         assert_eq!(harness.call(), ["0", "0"]);
     }
 
@@ -726,6 +741,7 @@ mod tests {
             owner: OWNER,
             players: vec![OWNER],
         };
+
         harness.emit(started);
         let succeeded = settled(&harness, true);
         harness.emit(succeeded);
@@ -854,7 +870,6 @@ mod tests {
         ));
         harness.enter_scene();
         harness.start_gallery();
-
         assert_eq!(harness.call(), ["0", "-1", "-1"]);
     }
 }

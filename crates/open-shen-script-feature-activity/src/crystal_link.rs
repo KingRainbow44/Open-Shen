@@ -32,7 +32,9 @@ fn dungeon_team_set_up(
         team_id,
         init_gallery_progress,
     };
+
     request(cx.world, set_up);
+
     Ok(0)
 }
 
@@ -54,10 +56,12 @@ mod tests {
             in_dungeon_guid: copy,
             ..CrystalLinkMember::default()
         };
+
         let team = CrystalLinkTeam {
             avatars: vec![member],
             ..CrystalLinkTeam::default()
         };
+
         ActivityDungeon::CrystalLink(CrystalLinkRun {
             level_id,
             upper_part: true,

@@ -34,6 +34,7 @@ fn fail_dungeon_challenge(cx: &mut ScriptCx, _challenge_index: Value) -> Result<
             .get(*uid)
             .is_some_and(|player| opening_schedule(world, player).is_some())
     };
+
     let uids: Vec<Uid> = players_in_scene(world, cx.frame.scene)
         .into_iter()
         .filter(has_mist_trial)
@@ -77,6 +78,7 @@ fn set_floor_level(cx: &mut ScriptCx, floor_level: u32) -> Result<i64, ScriptErr
         floor_level,
         ..MistTrialFloorLevelNotify::default()
     };
+
     send(cx.world, Recipient::Player(uid), notify);
 
     Ok(0)
@@ -132,6 +134,7 @@ mod tests {
             dungeon_id: 7100,
             ..MistTrialDunegonFailNotify::default()
         };
+
         assert_eq!(harness.sent_of::<MistTrialDunegonFailNotify>(), [notify]);
     }
 
@@ -159,6 +162,7 @@ mod tests {
             floor_level: 3,
             ..MistTrialFloorLevelNotify::default()
         };
+
         assert_eq!(harness.sent_of::<MistTrialFloorLevelNotify>(), [notify]);
     }
 

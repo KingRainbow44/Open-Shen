@@ -28,6 +28,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
         );
         return Ok(TARGET_NOT_FOUND);
     };
+
     let script = cx
         .frame
         .group
@@ -38,6 +39,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
             .find(|gadget| gadget.config_id == ConfigId(config_id))
             .cloned()
     });
+
     let Some(gadget) = gadget else {
         debug!(
             "dig target refused: group {} has no gadget {config_id}",
@@ -45,6 +47,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
         );
         return Ok(TARGET_NOT_FOUND);
     };
+
     let hint_group = tables
         .group_link_bundles
         .get(bundle_id)
@@ -64,9 +67,11 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
         pos: gadget.pos,
         center,
     };
+
     if !set_target(cx.world, owner, bundle_id, target) {
         debug!("dig target of bundle {bundle_id} unchanged");
     }
+
     Ok(0)
 }
 
@@ -75,6 +80,7 @@ fn set_searching_target(cx: &mut ScriptCx, config_id: u32) -> Result<i64, Script
 fn retract_all_widgets(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     opening(cx)?;
     debug!("dig widgets retracted, none held; `DigActivityMarkPointChangeNotify` not sent");
+
     Ok(0)
 }
 
@@ -83,6 +89,7 @@ fn opening(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+
     match opening_dig(cx.world, owner) {
         Some(_) => Ok(owner),
         None => Err(ScriptError::BadArgument {
@@ -109,6 +116,7 @@ mod tests {
         harness.open(DIG);
 
         assert_eq!(harness.call(), ["0", "0"]);
+
         let owner = harness.owner();
         let targets = harness.world.get::<DigTargets>(owner).unwrap();
         let target = targets.0.get(&DIG_BUNDLE).unwrap();
@@ -121,7 +129,6 @@ mod tests {
         let mut harness = Harness::new(&set(99));
         harness.open(DIG);
         assert_eq!(harness.call(), ["5"]);
-
         assert_eq!(harness.call_without_group(), ["5"]);
     }
 

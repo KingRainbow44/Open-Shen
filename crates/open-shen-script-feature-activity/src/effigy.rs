@@ -57,6 +57,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "IsChannellerSlabLoopDungeonConditionSelected",
         slab_condition_selected,
     )?;
+
     bind(
         lua,
         lib,
@@ -75,6 +76,7 @@ struct EffigyPicks {
 fn effigy_limit_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let picks = effigy_picks(cx)?;
     let data = cx.world.resource::<GameData>().0.clone();
+
     Ok(dungeon_context::effigy_limit_time(
         data.activity(),
         &picks.conditions,
@@ -158,6 +160,7 @@ fn effigy_v2_difficulty(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     else {
         return Err(refused("no effigy challenge V2 context"));
     };
+
     let data = cx.world.resource::<GameData>().0.clone();
     let difficulty = dungeon_context::effigy_v2_difficulty(data.activity(), dungeon, difficulty);
     let difficulty = difficulty.ok_or_else(|| refused("not a V2 challenge difficulty"))?;
@@ -172,6 +175,7 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
     if opening_of_type(cx.world, owner, NewActivityType::ChannelerSlab).is_none() {
         return Err(refused("no opening channeller slab activity"));
     }
+
     let oneoff = match cx.world.get::<DungeonScene>(cx.frame.scene) {
         Some(instance) if instance.def.kind == DungeonKind::Other(ONE_OFF_DUNGEON.into()) => {
             Some(instance.def.id)
@@ -179,6 +183,7 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
         Some(_) => return Err(refused("a dungeon other than a one-off")),
         None => None,
     };
+
     let data = cx.world.resource::<GameData>().0.clone();
     let reward = dungeon_context::slab_camp_reward(data.activity(), oneoff, cx.frame.group_id);
     let reward = reward.ok_or_else(|| refused("no camp reward"))?;
@@ -188,6 +193,7 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
         item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
         ..GeneralReward::for_players(reward, players)
     };
+
     let config = ConfigId(config_id);
     spawn_by_config_with(cx.world, group, MemberKind::Gadget, config, reward)?;
 
@@ -198,6 +204,7 @@ fn create_camp_reward_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, S
 fn slab_loop_limit_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     let conditions = slab_picks(cx)?;
     let data = cx.world.resource::<GameData>().0.clone();
+
     Ok(dungeon_context::slab_loop_limit_time(
         data.activity(),
         &conditions,
@@ -213,6 +220,7 @@ fn slab_condition_selected(cx: &mut ScriptCx, condition_id: u32) -> Result<bool,
 fn effigy_picks(cx: &ScriptCx) -> Result<EffigyPicks, ScriptError> {
     dungeon_id(cx)?;
     effigy_opening(cx)?;
+
     match cx.world.get::<ActivityDungeon>(cx.frame.scene) {
         Some(ActivityDungeon::Effigy { challenge_id, difficulty, conditions }) => Ok(EffigyPicks {
             challenge_id: *challenge_id,
@@ -242,12 +250,14 @@ fn effigy_opening(cx: &ScriptCx) -> Result<(), ScriptError> {
 fn owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
+
     owner.ok_or(ScriptError::NoPlayer(uid))
 }
 
 fn dungeon_id(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
     let instance = cx.world.get::<DungeonScene>(cx.frame.scene);
     let instance = instance.ok_or_else(|| refused("not a dungeon scene"))?;
+
     Ok(instance.def.id)
 }
 
@@ -259,6 +269,7 @@ fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
     let Value::Table(pools) = pools else {
         return Err(bad(format!("a {} is no table", pools.type_name())));
     };
+
     let ids = pools
         .sequence_values::<u32>()
         .collect::<Result<Vec<_>, _>>();
@@ -266,6 +277,7 @@ fn pool_ids(pools: Value) -> Result<Vec<u32>, ScriptError> {
     if ids.is_empty() {
         return Err(bad("empty".into()));
     }
+
     Ok(ids)
 }
 
@@ -281,11 +293,13 @@ fn pick_pool_monsters(world: &mut World, pools: &[u32]) -> Vec<(u32, MonsterScri
             debug!("effigy monster pool {pool_id} is missing or empty");
             continue;
         };
+
         let count = u32::try_from(pool.monsters.len()).unwrap_or(u32::MAX);
         let index = world.resource_mut::<WorldRng>().below(count);
         let monster = pool.monsters[usize::try_from(index).unwrap_or_default()].clone();
         picked.push((*pool_id, monster));
     }
+
     picked
 }
 
@@ -307,6 +321,7 @@ pub(crate) fn bind_to_points(
         let Some(at) = free.iter().position(|point| point.tag == monster.tag) else {
             continue;
         };
+
         let point = free.remove(at);
         let picked = affixes.get(&pool_id).into_iter().flatten();
         let affix: BTreeSet<u32> = monster.affix.iter().chain(picked).copied().collect();
@@ -320,6 +335,7 @@ pub(crate) fn bind_to_points(
             ..monster
         });
     }
+
     bound
 }
 
@@ -446,7 +462,6 @@ mod tests {
         let mut harness = Harness::new(EFFIGY_READS);
         harness.open(EFFIGY);
         harness.put_dungeon(EFFIGY_DUNGEON);
-
         assert_eq!(harness.call(), ["-1", "-1", "true", "true"]);
     }
 
@@ -523,6 +538,7 @@ mod tests {
             difficulty: 1,
             conditions: vec![SLAB_LIMIT_PICK],
         });
+
         assert_eq!(harness.call(), ["600", "true", "false"]);
     }
 
@@ -543,6 +559,7 @@ mod tests {
             item_limit: ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
             ..GeneralReward::for_players(RewardId(CAMP_REWARD), owner)
         };
+
         assert_eq!(*reward, expected);
         assert!(
             harness
@@ -571,9 +588,11 @@ mod tests {
         let Some(scene_entity_info::Entity::Gadget(gadget)) = &born.entity_list[0].entity else {
             panic!("no gadget in {born:?}");
         };
+
         let Some(scene_gadget_info::Content::GeneralReward(reward)) = &gadget.content else {
             panic!("no general reward in {gadget:?}");
         };
+
         assert_eq!(reward.qualify_uid_list, [OWNER.0]);
     }
 
@@ -585,6 +604,7 @@ mod tests {
         ));
         harness.open(SLAB);
         assert_eq!(harness.call(), ["0"]);
+
         let gadget = harness.member_gadget(CAMP_GADGET).unwrap();
         let mut reward = harness.world.get_mut::<GeneralReward>(gadget).unwrap();
         reward.remaining.clear();

@@ -41,6 +41,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         boss_cell_prev_cell_finish,
     )?;
     bind(lua, lib, "SetRogueCellState", set_cell_state)?;
+
     bind(lua, lib, "TriggerRoguelikeCurseByLua", trigger_curse)
 }
 
@@ -50,6 +51,7 @@ fn enter_cell(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
         return Ok(0);
     };
     roguelike_cell::enter_cell(cx.world, owner, group_id).map_err(|_| no_such_cell())?;
+
     Ok(0)
 }
 
@@ -58,6 +60,7 @@ fn cell_state(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
     let owner = level_owner(cx)?.ok_or_else(no_such_cell)?;
     let state = roguelike_cell::cell_state(cx.world, owner, group_id);
     let state = state.ok_or_else(no_such_cell)?;
+
     Ok(OrZero(i64::from(state)))
 }
 
@@ -66,13 +69,16 @@ fn set_cell_state(cx: &mut ScriptCx, (group_id, state): (u32, u32)) -> Result<i6
     let Some(owner) = level_owner(cx)? else {
         return Ok(0);
     };
+
     let event = roguelike_cell::script_state_event(cx.world, owner, group_id, state);
     let Some(event) = event.map_err(|_| no_such_cell())? else {
         return Ok(0);
     };
+
     raise_state_change(cx.world, cx.frame.scene, cx.frame.owner_uid, event);
     roguelike_cell::change_cell_state(cx.world, owner, event, None)
         .map_err(|_| refused("the roguelike room cannot take that state"))?;
+
     Ok(0)
 }
 
@@ -81,12 +87,14 @@ fn raise_state_change(world: &mut World, scene: Entity, uid: Uid, event: CellSta
     let Some(group) = find_group(world, scene, GroupId(event.group_id)) else {
         return debug!("roguelike room group {} is not loaded", event.group_id);
     };
+
     let evt = ScriptEvent {
         param1: event.state.into(),
         param2: event.pool.into(),
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     let kind = EventType::RogueCellStateChange;
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
@@ -101,6 +109,7 @@ fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     ) {
         return Err(refused("not a roguelike level"));
     }
+
     opening_roguelike(cx)?;
     let instance = cx.world.get::<DungeonScene>(scene);
     if instance.is_some_and(|instance| matches!(instance.phase, DungeonPhase::Settled(_))) {
@@ -110,6 +119,7 @@ fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     settle(cx.world, scene, DungeonOutcome::Success);
     let uid = cx.frame.owner_uid;
     request(cx.world, EnterRoguelikeNextLevel { uid });
+
     Ok(0)
 }
 
@@ -117,6 +127,7 @@ fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 fn boss_cell_prev_cell_finish(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
     opening_roguelike(cx)?;
     let owner = scene_owner(cx)?;
+
     Ok(roguelike_cell::boss_prev_cells_finished(cx.world, owner))
 }
 
@@ -126,6 +137,7 @@ fn card_gacha(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     if !owner_found(opening_roguelike(cx))? {
         return Ok(0);
     }
+
     let owner = scene_owner(cx)?;
     let group_id = cx.frame.group_id.0;
 
@@ -134,6 +146,7 @@ fn card_gacha(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     if let Some(done) = drawn.replaced {
         finish_card_room(cx.world, cx.frame.scene, cx.frame.owner_uid, owner, done);
     }
+
     match drawn.cards {
         Some(_) => Ok(0),
         None => Err(refused("the roguelike room's cards could not be drawn")),
@@ -145,6 +158,7 @@ fn finish_card_room(world: &mut World, scene: Entity, uid: Uid, owner: Entity, d
     let Some(event) = done.state else {
         return;
     };
+
     raise_state_change(world, scene, uid, event);
     if let Err(retcode) = roguelike_cell::change_cell_state(world, owner, event, None) {
         return debug!(
@@ -156,11 +170,13 @@ fn finish_card_room(world: &mut World, scene: Entity, uid: Uid, owner: Entity, d
     let Some(group) = find_group(world, scene, GroupId(done.group_id)) else {
         return debug!("roguelike room group {} is not loaded", done.group_id);
     };
+
     let evt = ScriptEvent {
         param1: done.cell_id.into(),
         uid: Some(uid),
         ..ScriptEvent::default()
     };
+
     let kind = EventType::RogueCellFinishSelectCard;
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
@@ -171,11 +187,11 @@ fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
         return Ok(0);
     }
     let owner = scene_owner(cx)?;
-
     match roguelike_card::trigger_curse(cx.world, owner) {
         Ok(values) => set_run_values(cx.world, cx.frame.scene, cx.frame.owner_uid, &values),
         Err(retcode) => debug!("roguelike curse not triggered: {retcode:?}"),
     }
+
     Ok(0)
 }
 
@@ -189,6 +205,7 @@ fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &Roguelike
             };
         }
     }
+
     for (guid, key, value) in &values.avatars {
         let Some(avatar) = world.resource::<GuidIndex>().get(*guid) else {
             continue;
@@ -211,6 +228,7 @@ fn diary_round_and_room(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
     opening_diary(cx)?;
     let owner = diary_owner(cx)?;
     let (round, room) = round_and_room(cx.world, owner).ok_or_else(diary_not_running)?;
+
     Ok(vec![round, room])
 }
 
@@ -218,6 +236,7 @@ fn diary_round_and_room(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
 fn diary_stage(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     opening_diary(cx)?;
     let owner = diary_owner(cx)?;
+
     Ok(OrZero(i64::from(progress_stage(cx.world, owner))))
 }
 
@@ -229,12 +248,14 @@ fn finish_diary_room(cx: &mut ScriptCx, is_fail: bool) -> Result<i64, ScriptErro
     let owner = diary_owner(cx)?;
     let group_id = cx.frame.group_id.0;
     finish_room(cx.world, owner, group_id, is_fail).map_err(|_| diary_not_running())?;
+
     Ok(0)
 }
 
 fn diary_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
+
     owner.ok_or(ScriptError::NoPlayer(uid))
 }
 
@@ -245,6 +266,7 @@ fn level_owner(cx: &ScriptCx) -> Result<Option<Entity>, ScriptError> {
     if !matches!(context, Some(ActivityDungeon::Roguelike(_))) {
         return Err(refused("not a roguelike level"));
     }
+
     if !owner_found(opening(cx, NewActivityType::RoguelikeDungeon))? {
         return Ok(None);
     }
@@ -255,6 +277,7 @@ fn level_owner(cx: &ScriptCx) -> Result<Option<Entity>, ScriptError> {
 fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
+
     owner.ok_or(ScriptError::NoPlayer(uid))
 }
 
@@ -279,6 +302,7 @@ fn opening(cx: &ScriptCx, activity_type: NewActivityType) -> Result<(), ScriptEr
     let uid = cx.frame.owner_uid;
     let owner = cx.world.resource::<PlayerIndex>().get(uid);
     let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+
     match opening_of_type(cx.world, owner, activity_type) {
         Some(_) => Ok(()),
         None => Err(refused("no such activity is opening for the scene owner")),
@@ -320,6 +344,7 @@ mod tests {
         let mut harness = Harness::new(call);
         harness.open(activity);
         harness.put_dungeon(OTHER_DUNGEON);
+
         harness
     }
 
@@ -352,7 +377,9 @@ mod tests {
             onstage: Vec::new(),
             backstage: Vec::new(),
         };
+
         harness.put_context(ActivityDungeon::Roguelike(run));
+
         harness
     }
 
@@ -363,7 +390,6 @@ mod tests {
              Record(context, ScriptLib.SetRogueCellState(context, 7, 2))
              Record(context, ScriptLib.IsRogueBossCellPrevCellFinish(context))";
         let mut harness = in_level(calls);
-
         assert_eq!(harness.call(), ["-1", "0", "-1", "false"]);
     }
 
@@ -383,7 +409,6 @@ mod tests {
     fn card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group() {
         let call = "Record(context, ScriptLib.DoRoguelikeCardGachaByLua(context, 1))";
         let mut harness = in_dungeon(ROGUELIKE, call);
-
         assert_eq!(harness.call(), ["-1"]);
         assert_eq!(harness.call_without_group(), ["-1"]);
     }
@@ -394,7 +419,6 @@ mod tests {
     #[test]
     fn the_curse_answers_0_whatever_the_activity_answers_as_the_trap_does() {
         let mut harness = in_dungeon(ROGUELIKE, CURSE_AND_TRAP);
-
         assert_eq!(harness.call(), ["0", "0"]);
     }
 
@@ -429,7 +453,6 @@ mod tests {
              Record(context, ScriptLib.GetRogueDiaryDungeonStage(context))
              Record(context, ScriptLib.FinishRogueDiaryDungeonSingleRoom(context, false))";
         let mut harness = in_dungeon(ROGUE_DIARY, calls);
-
         assert_eq!(harness.call(), ["0", "0", "-1"]);
     }
 
@@ -449,6 +472,7 @@ mod tests {
             onstage: Vec::new(),
             backstage: Vec::new(),
         };
+
         harness.put_context(ActivityDungeon::Roguelike(run));
 
         assert_eq!(harness.call(), ["0"]);

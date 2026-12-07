@@ -46,7 +46,6 @@ mod tests {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.InvaildGravenPhotoBundleMark(context, 20150132) == nil)",
         );
-
         assert_eq!(harness.call(), ["true"]);
     }
 }

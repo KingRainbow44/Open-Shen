@@ -18,6 +18,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "TryFinishLuminanceStoneChallengeStage",
         try_finish_luminance_stage,
     )?;
+
     bind(
         lua,
         lib,
@@ -48,6 +49,7 @@ fn vintage_finish_group(cx: &mut ScriptCx, present_id: u32) -> Result<i64, Scrip
         return Ok(-5);
     }
     let (owner, activity) = opening(cx, opening_vintage)?;
+
     match vintage::finish_present(cx.world, owner, activity, present_id) {
         Ok(()) => Ok(0),
         Err(PresentRefusal::Grant(code)) => Ok(i64::from(code.0)),
@@ -65,6 +67,7 @@ fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, S
     } else {
         GroupId(group_id)
     };
+
     let (owner, activity) = opening(cx, opening_luminance)?;
     let data = cx.world.resource::<GameData>().0.clone();
     let bundle = bundle_of_group(data.exploration(), group);
@@ -72,6 +75,7 @@ fn try_finish_luminance_stage(cx: &mut ScriptCx, group_id: u32) -> Result<i64, S
         name: "group_id",
         message: format!("group {} is in no bundle", group.0),
     })?;
+
     luminance::finish_stage(cx.world, owner, activity, bundle).map_err(refused)?;
 
     Ok(0)
@@ -113,6 +117,7 @@ mod tests {
     fn opened(activity: u32, call: &str) -> Harness {
         let mut harness = Harness::new(call);
         harness.open(activity);
+
         harness
     }
 
@@ -125,7 +130,6 @@ mod tests {
              Record(context, ScriptLib.GetLanternRiteValue(context))",
         );
         assert_eq!(harness.call(), ["0", "0", "1"]);
-
         let mut closed = Harness::new("Record(context, ScriptLib.GetLanternRiteValue(context))");
         assert_eq!(closed.call(), ["0"]);
     }
@@ -134,7 +138,6 @@ mod tests {
     fn set_lantern_rite_value_is_minus_one_without_the_activity() {
         let mut harness =
             Harness::new("Record(context, ScriptLib.SetLanternRiteValue(context, 1))");
-
         assert_eq!(harness.call(), ["-1"]);
     }
 
@@ -143,7 +146,6 @@ mod tests {
         let call =
             format!("Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {PRESENT}))");
         let mut harness = opened(VINTAGE, &call);
-
         assert_eq!(harness.call(), ["0"]);
         assert_eq!(harness.call(), ["-1"]);
     }
@@ -169,7 +171,6 @@ mod tests {
         let call =
             format!("Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {PRESENT}))");
         let mut harness = opened(VINTAGE, &call);
-
         assert_eq!(harness.call_without_group(), ["-5"]);
     }
 
@@ -179,7 +180,6 @@ mod tests {
             "Record(context, ScriptLib.VintageFinishGroupByPresentId(context, {FULL_PRESENT}))"
         );
         let mut harness = opened(VINTAGE, &call);
-
         assert_eq!(harness.call(), [Retcode::ITEM_EXCEED_LIMIT.0.to_string()]);
     }
 
@@ -188,14 +188,12 @@ mod tests {
         let call = format!(
             "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, {UNLOADED_GROUP}))"
         );
-
         assert_eq!(opened(LUMINANCE, &call).call(), ["0"]);
     }
 
     #[test]
     fn try_finish_luminance_stage_is_minus_one_without_the_frames_group() {
         let call = "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, 7))";
-
         assert_eq!(opened(LUMINANCE, call).call_without_group(), ["-1"]);
     }
 
@@ -203,7 +201,6 @@ mod tests {
     fn try_finish_luminance_stage_moves_the_stage_for_the_frames_group() {
         let call = "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, 0))";
         assert_eq!(opened(LUMINANCE, call).call(), ["0"]);
-
         let call = "Record(context, ScriptLib.TryFinishLuminanceStoneChallengeStage(context, 7))";
         assert_eq!(opened(LUMINANCE, call).call(), ["0"]);
     }
@@ -228,7 +225,6 @@ mod tests {
     fn luna_rite_sacrifice_num_is_0() {
         let mut harness =
             Harness::new("Record(context, ScriptLib.GetLunaRiteSacrificeNum(context, 1))");
-
         assert_eq!(harness.call(), ["0"]);
     }
 }
