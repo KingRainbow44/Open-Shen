@@ -35,7 +35,9 @@ pub struct DailyCount {
 }
 
 impl GachaRecord {
-    /// Only the banner's rules stay; a new schedule resets the wish.
+    /// Only the banner's rules stay.
+    ///
+    /// A new schedule resets the wish.
     pub fn switch_schedule(
         &mut self,
         schedule_id: u32,

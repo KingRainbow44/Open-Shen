@@ -211,7 +211,9 @@ fn weapon_tables() -> WeaponTables {
     }
 }
 
-/// Five-stars walk first, then four-stars; both soften, three-stars fill the rest.
+/// Five-stars walk first, then four-stars.
+///
+/// Both soften, three-stars fill the rest.
 fn prob(item_type: GachaItemType, base: u32) -> GachaProbRow {
     let rarity = item_type.rarity();
     GachaProbRow {

@@ -27,7 +27,9 @@ use crate::types::{GachaItemType, GachaType};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
-/// A refusal carries the moved-on random the client echoes next; a locked one is a bare 141.
+/// A refusal carries the moved-on random the client echoes next.
+///
+/// A locked one is a bare 141.
 pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) -> DoGachaRsp {
     if is_locked(world, ctx.player) {
         return DoGachaRsp {
@@ -213,7 +215,9 @@ fn gacha_num(_: &WatcherConfig, &times: &u32) -> Option<Step> {
     Some(Step::Add(times))
 }
 
-/// Room for `times` weapons; a pool without one needs none.
+/// Room for `times` weapons.
+///
+/// A pool without one needs none.
 fn check_weapon_room(
     world: &mut World,
     player: Entity,
@@ -228,7 +232,9 @@ fn check_weapon_room(
         .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// The beginner's wish is left out of today's count; returns the count and the random.
+/// The beginner's wish is left out of today's count.
+///
+/// Returns the count and the random.
 fn count_daily(world: &mut World, player: Entity, times: u32) -> (u32, u32) {
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<GachaState>().or_default().into_mut();
@@ -292,7 +298,9 @@ fn plan_grants(
     grants
 }
 
-/// A new avatar is obtained, a known one converts; `constellations` counts this batch's copies.
+/// A new avatar is obtained, a known one converts.
+///
+/// `constellations` counts this batch's copies.
 fn plan_avatar(
     world: &World,
     player: Entity,

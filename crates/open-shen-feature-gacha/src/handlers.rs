@@ -47,7 +47,9 @@ pub(crate) fn open_for<'a>(
     set.open_at(windows, now, &holds)
 }
 
-/// The open banner a request names; `GACHA_INAVAILABLE` when nothing is open at all.
+/// The open banner a request names.
+///
+/// `GACHA_INAVAILABLE` when nothing is open at all.
 pub(crate) fn find_open<'a>(
     world: &World,
     player: Entity,
@@ -110,7 +112,9 @@ pub(crate) fn store_record(
     store(world, player, PityKey::of(banner.gacha_type()), record);
 }
 
-/// The record of a wish-2 banner, which counts its own pulls; `None` for the rest.
+/// The record of a wish-2 banner, which counts its own pulls.
+///
+/// `None` for the rest.
 pub(crate) fn own_record(world: &World, player: Entity, banner: &Banner) -> Option<GachaRecord> {
     if banner.gacha_type() != GachaType::SpecialActivityAvatar {
         return None;
@@ -305,7 +309,9 @@ fn listed_info(world: &World, player: Entity, banner: &Banner) -> Option<GachaIn
     (left > 0).then(|| gacha_info(data, banner, &record, counted))
 }
 
-/// Open banners and the general restriction switch; a bare 141 while locked, a bare 1401 with none.
+/// Open banners and the general restriction switch.
+///
+/// A bare 141 while locked, a bare 1401 with none.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,

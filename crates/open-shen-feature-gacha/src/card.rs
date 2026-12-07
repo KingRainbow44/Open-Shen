@@ -9,7 +9,9 @@ pub(crate) struct AvatarCard {
     pub avatar: AvatarId,
 }
 
-/// A card id, or a bare avatar id an older overlay carries; `None` when either side is missing.
+/// A card id, or a bare avatar id an older overlay carries.
+///
+/// `None` when either side is missing.
 pub(crate) fn avatar_card(data: &ResourcePack, item: ItemId) -> Option<AvatarCard> {
     let avatars = &data.avatar().avatars;
     let materials = &data.item().materials;

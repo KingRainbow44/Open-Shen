@@ -38,7 +38,9 @@ pub(crate) fn on_get_authkey(world: &mut World, ctx: &HandlerCtx, req: GetAuthke
     request(world, issue);
 }
 
-/// The executor's way back in; any sdk failure answers `SVR_ERROR` with an empty authkey.
+/// The executor's way back in.
+///
+/// Any sdk failure answers `SVR_ERROR` with an empty authkey.
 pub fn on_authkey_issued(
     world: &mut World,
     ctx: &HandlerCtx,

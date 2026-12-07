@@ -72,7 +72,9 @@ impl Banner<'_> {
         }
     }
 
-    /// The up items of `rarity` after overrides; empty when the banner has none.
+    /// The up items of `rarity` after overrides.
+    ///
+    /// Empty when the banner has none.
     pub fn up_items(&self, rarity: Rarity) -> &[ItemId] {
         self.up
             .iter()
@@ -148,7 +150,9 @@ impl BannerSet {
             .unwrap_or_else(|| self.data.gacha())
     }
 
-    /// The rules of `ids` that still exist, by priority; the others are logged and dropped.
+    /// The rules of `ids` that still exist, by priority.
+    ///
+    /// The others are logged and dropped.
     pub fn rules_of(&self, ids: impl IntoIterator<Item = u32>) -> Vec<GuaranteeRule> {
         let table = &self.tables().rules;
         let mut rules: Vec<GuaranteeRule> = ids
@@ -370,7 +374,9 @@ pub enum BannerError {
     Payload(#[from] DecodeError),
 }
 
-/// Replaces the copy unless `revision` is older; an ended or unusable entry closes its schedule.
+/// Replaces the copy unless `revision` is older.
+///
+/// An ended or unusable entry closes its schedule.
 pub fn apply_banner_windows(
     world: &mut World,
     revision: u64,
@@ -409,7 +415,9 @@ pub fn apply_banner_windows(
     *world.resource_mut::<BannerWindows>() = windows;
 }
 
-/// Swaps in reloaded tables, keeping the calendar's entries; false when already held or no gacha.
+/// Swaps in reloaded tables, keeping the calendar's entries.
+///
+/// False when already held or no gacha.
 pub fn reload_banners(world: &mut World, tables: Arc<GachaTables>) -> bool {
     let Some(set) = world.get_resource::<BannerSet>() else {
         return false;
@@ -445,7 +453,9 @@ pub enum ReloadError {
     BadRows(Vec<(u32, BannerError)>),
 }
 
-/// The startup row check against the running pack, all rows or nothing; the row count.
+/// The startup row check against the running pack, all rows or nothing.
+///
+/// The row count.
 pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, ReloadError> {
     if tables.banners.is_empty() {
         return Err(ReloadError::NoBanners);
@@ -506,7 +516,9 @@ fn read_entry(set: &BannerSet, raw: RawBannerEntry) -> Result<BannerEntry, Banne
     })
 }
 
-/// One entry per permanent schedule id; a later row on a taken id is left out with `warn!`.
+/// One entry per permanent schedule id.
+///
+/// A later row on a taken id is left out with `warn!`.
 fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u32, BannerEntry> {
     let mut permanent: BTreeMap<u32, BannerEntry> = BTreeMap::new();
     for row in tables.banners.iter() {
@@ -701,7 +713,9 @@ fn rule_drawable(
     }
 }
 
-/// Groups the parent rows by rule at load; a rule off 10000 is logged.
+/// Groups the parent rows by rule at load.
+///
+/// A rule off 10000 is logged.
 fn parents_by_rule(tables: &GachaTables, consts: &GachaConsts) -> BTreeMap<u32, Vec<ParentRow>> {
     let mut by_rule = BTreeMap::new();
     for rule in tables.prob_rules.iter() {

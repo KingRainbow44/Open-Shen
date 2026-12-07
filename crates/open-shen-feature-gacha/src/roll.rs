@@ -38,7 +38,9 @@ pub struct GachaConsts {
 }
 
 impl GachaConsts {
-    /// `None` when the pack lacks one of the three; no banner can roll then.
+    /// `None` when the pack lacks one of the three.
+    ///
+    /// No banner can roll then.
     pub fn from_consts(values: &ConstValues) -> Option<Self> {
         let read = |name| values.get(name)?.first()?.parse().ok();
         Some(Self {
@@ -186,7 +188,9 @@ pub(crate) fn up_chance(prob: u32, lost: u32, dynamic_up_base: f32) -> u32 {
     scaled.min(UP_TOTAL as f32).round() as u32
 }
 
-/// `below(n)` is a uniform value in `0..n`; draws go rarity, up, radiance, type, item, flash.
+/// `below(n)` is a uniform value in `0..n`.
+///
+/// Draws go rarity, up, radiance, type, item, flash.
 pub fn roll_one(
     tables: &RollTables,
     pity: &mut PityState,
@@ -328,7 +332,9 @@ fn item_type_weights(
     capped(weights)
 }
 
-/// Stops once the weights reach `PROB_TOTAL`; a shorter sum is logged but still rolled.
+/// Stops once the weights reach `PROB_TOTAL`.
+///
+/// A shorter sum is logged but still rolled.
 fn capped<T>(weights: impl IntoIterator<Item = (T, u32)>) -> Vec<(T, u32)> {
     let mut sum = 0;
     let mut kept = Vec::new();
@@ -378,7 +384,9 @@ fn wished_item(tables: &RollTables, pity: &PityState, rarity: Rarity) -> Option<
     wished.then_some(wish.item)
 }
 
-/// The last entry covers every longer streak; `None` for an empty table.
+/// The last entry covers every longer streak.
+///
+/// `None` for an empty table.
 fn radiance_chance(rule: &RadianceRule, streak: u32) -> Option<u32> {
     let last = rule.chance_by_streak.len().checked_sub(1)?;
     Some(rule.chance_by_streak[(streak as usize).min(last)])
