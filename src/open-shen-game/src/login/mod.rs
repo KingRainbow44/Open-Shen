@@ -32,7 +32,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, debug, field, info_span, warn};
+use tracing::{Instrument, Span, debug, field, info_span, warn};
 
 pub use driver::LoginError;
 pub use enter::{ClientToken, LoginInfo, LoginKind};
@@ -558,6 +558,11 @@ pub fn on_session_open(
         committed: attempt.committed.clone(),
     };
 
+    track_attempt(env, attempt, driven, span);
+}
+
+/// Cancels the stale attempts of the same session, then tracks the new one and drives it.
+fn track_attempt(env: &RuntimeEnv, attempt: Attempt, driven: driver::Attempt, span: Span) {
     let mut attempts = lock(&env.login.attempts);
     for stale in attempts
         .iter()
