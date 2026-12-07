@@ -12,7 +12,7 @@ use open_shen_player_core::dungeon_records::{
     is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
-    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count,
+    ActionReason, Cost, CostToken, GrantReport, auto_pick_drop_info, check_and_record_output_count,
     check_and_record_reward, check_cost, check_grant, check_loose, classify, flush_item_notifies,
     grant, grant_with_stack_limit, pay, roll_drop,
 };
@@ -573,16 +573,48 @@ fn claim_statue(
     check_enabled(world, gadget)?;
     let plan = statue::plan(world, player, gadget, cost_type, times)?;
     let payment = check_claim_cost(world, player, plan.cost, STATUE_REASON)?;
-    let rolls = match cost_type {
-        ResinCostType::OP_ACTIVITY => {
-            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))?
-        }
-        _ => Rolls::plain(plan.drop_count),
-    };
+    let rolls = statue_rolls(world, player, &plan, cost_type)?;
     if op == InteractOp::Start {
         return Ok(());
     }
 
+    let items = statue_items(world, player, &plan, rolls)?;
+    let reason = ActionReason::limited(STATUE_REASON, STATUE_ITEM_LIMIT);
+    check_loose(world, player, &items, reason)?;
+
+    pay_claim(world, player, payment);
+    let report = grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+    spend_op_bonus(world, player, rolls);
+    spend_reunion_privilege(world, player, cost_type);
+    show_obtained(world, player, &report);
+    statue::apply(world, &plan);
+
+    Ok(())
+}
+
+/// The statue's drop rolls, which an op activity bonus can raise.
+fn statue_rolls(
+    world: &mut World,
+    player: Entity,
+    plan: &statue::StatuePlan,
+    cost_type: ResinCostType,
+) -> Result<Rolls, Retcode> {
+    match cost_type {
+        ResinCostType::OP_ACTIVITY => {
+            op_activity_rolls(world, player, BonusOf::Statue(plan.dungeon_id))
+        }
+        _ => Ok(Rolls::plain(plan.drop_count)),
+    }
+}
+
+/// Rolls the statue's drop, and refuses a roll that comes up empty.
+fn statue_items(
+    world: &mut World,
+    player: Entity,
+    plan: &statue::StatuePlan,
+    rolls: Rolls,
+) -> Result<Vec<ItemCount>, Retcode> {
     let roll = InteractReward::Drop {
         drop: plan.drop,
         count: rolls.count,
@@ -593,21 +625,15 @@ fn claim_statue(
         return Err(Retcode::FAIL);
     }
 
-    let reason = ActionReason::limited(STATUE_REASON, STATUE_ITEM_LIMIT);
-    check_loose(world, player, &items, reason)?;
+    Ok(items)
+}
 
-    pay_claim(world, player, payment);
-    let report = grant(world, player, &items, reason);
-    flush_item_notifies(world, player);
-    spend_op_bonus(world, player, rolls);
-    spend_reunion_privilege(world, player, cost_type);
+/// Tells the claimer which items the claim put in the bag.
+fn show_obtained(world: &mut World, player: Entity, report: &GrantReport) {
     let shown = auto_pick_drop_info(world, player, &report.obtained);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), shown);
     }
-    statue::apply(world, &plan);
-
-    Ok(())
 }
 
 /// A claim's drop rolls, and the op activity schedule whose bonus it spends.
@@ -772,14 +798,37 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     }
 
     let data = world.resource::<GameData>().0.clone();
+    let roll = roll_act(world, player, &plan, &data)?;
+    pay_act(world, player, &plan, token);
+    deliver_act(world, player, plan, &data, roll);
+
+    Ok(())
+}
+
+/// What an act's reward rolled into, and the reason its items arrive under.
+struct ActRoll {
+    items: Vec<ItemCount>,
+    drops: Vec<Landed>,
+    kept: Vec<Landed>,
+    reason: ActionReason,
+    reason_type: ActionReasonType,
+}
+
+/// Rolls the reward and checks the bag takes it, before anything is paid.
+fn roll_act(
+    world: &mut World,
+    player: Entity,
+    plan: &InteractPlan,
+    data: &ResourcePack,
+) -> Result<ActRoll, Retcode> {
     let items = reward_items(world, player, &plan.reward)?;
     let picked = world.get::<Trifle>(plan.gadget).copied();
     let reason_type = picked.map_or(reward_reason(plan.kind), |trifle| trifle.reason);
     let reason = ActionReason::limited(reason_type, plan.reward.item_limit());
 
-    let drops = land(&data, plan.kind, &items, world.resource::<DropConfig>());
-    let kept = kept(&data, plan.kind, &drops);
-    check_reward(world, player, plan.kind, &bag_checked(&data, &kept), reason)?;
+    let drops = land(data, plan.kind, &items, world.resource::<DropConfig>());
+    let kept = kept(data, plan.kind, &drops);
+    check_reward(world, player, plan.kind, &bag_checked(data, &kept), reason)?;
 
     // Gather and env animals also count the output under the limit type itself.
     let self_counted = [
@@ -793,6 +842,11 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         return Err(Retcode::FAIL);
     }
 
+    Ok(ActRoll { items, drops, kept, reason, reason_type })
+}
+
+/// Pays the cost and applies the chain buff.
+fn pay_act(world: &mut World, player: Entity, plan: &InteractPlan, token: Option<CostToken>) {
     if let Some(token) = token {
         pay(world, token);
     }
@@ -800,14 +854,24 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if let Some(chain_id) = plan.chain_buff {
         grant_chain_buff(world, player, chain_id);
     }
+}
 
+/// Grants the items, shows the drops and applies the interaction.
+fn deliver_act(
+    world: &mut World,
+    player: Entity,
+    plan: InteractPlan,
+    data: &ResourcePack,
+    roll: ActRoll,
+) {
+    let ActRoll { items, drops, kept, reason, reason_type } = roll;
     if plan.kind == InteractKind::OpenChest
         && auto_picked(world, player, plan.gadget, &items, reason)
     {
         grant(world, player, &items, reason);
         flush_item_notifies(world, player);
         interact::apply(world, plan);
-        return Ok(());
+        return;
     }
 
     // The items are added before the gadget dies.
@@ -817,14 +881,12 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     }
 
     if plan.kind == InteractKind::PickItem {
-        use_on_gain(world, player, &data, &drops);
+        use_on_gain(world, player, data, &drops);
     }
     flush_item_notifies(world, player);
 
     show_drops(world, &plan, &drops, reason, reason_type);
     interact::apply(world, plan);
-
-    Ok(())
 }
 
 /// Sends the drop hints, then lands a chest's ground drops.
