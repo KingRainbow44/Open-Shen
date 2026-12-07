@@ -185,14 +185,15 @@ impl KcpServer {
     }
 
     pub fn update(&mut self, now: Instant) {
-        let now_ms = clock::millis_since(self.epoch, now);
         let check_wait_snd = self.next_wait_snd_check.is_some_and(|at| now >= at);
         if check_wait_snd {
             self.next_wait_snd_check = now.checked_add(self.config.wait_snd_check_interval);
         }
+
         self.connect_buckets
             .retain(|_, bucket| now - bucket.window_start < CONNECT_WINDOW);
 
+        let now_ms = clock::millis_since(self.epoch, now);
         let mut closing = Vec::new();
         for (&conv, session) in &mut self.sessions {
             let mut out = transmit_to(&mut self.transmits, session.peer);
@@ -201,6 +202,7 @@ impl KcpServer {
                 closing.push((conv, cause));
             }
         }
+
         for (conv, cause) in closing {
             self.remove(conv, cause);
         }
@@ -256,9 +258,11 @@ impl KcpServer {
                 Some(Handshake::Establish { .. }) | None => Err(Rejection::UnknownHandshake),
             };
         }
+
         if datagram.len() < HeaderForm::Plain.header_len() {
             return Err(Rejection::TooShort);
         }
+
         self.input(now, from, datagram)
     }
 
@@ -271,12 +275,14 @@ impl KcpServer {
         {
             return;
         }
+
         // The client retries its connect when the establish is lost.
         if let Some(&conv) = self.pending.get(&from) {
             let token = self.sessions[&conv].token;
             self.queue_frame(from, Handshake::Establish { conv, token, data });
             return;
         }
+
         let pending_full = self
             .config
             .max_pending_sessions
@@ -287,6 +293,7 @@ impl KcpServer {
             };
             self.remove(oldest, CloseCause::Evicted);
         }
+
         let conv = self.random_conv();
         let token = Token::new(token).unwrap_or_else(|| self.random_token());
         let session = Session {
@@ -298,6 +305,7 @@ impl KcpServer {
             dead_since: None,
             linger: None,
         };
+
         self.sessions.insert(conv, session);
         self.pending.insert(from, conv);
         self.queue_frame(from, Handshake::Establish { conv, token, data });
@@ -329,10 +337,13 @@ impl KcpServer {
         if now - bucket.window_start >= CONNECT_WINDOW {
             *bucket = ConnectBucket { window_start: now, count: 0 };
         }
+
         if bucket.count >= self.config.connects_per_second_per_ip {
             return false;
         }
+
         bucket.count += 1;
+
         true
     }
 
@@ -354,7 +365,7 @@ impl KcpServer {
         }
     }
 
-    /// Checks conv and token only, from any address, as the official `handle_disconnect_packet`.
+    /// Needs the right conv and token; the source address only counts with `pin_peer_address`.
     fn peer_disconnect(&mut self, from: SocketAddr, conv: u32, token: u32, code: u32) {
         let Some(conv) = Conv::new(conv) else {
             return;
@@ -376,18 +387,20 @@ impl KcpServer {
         if self.config.pin_peer_address && session.peer != from {
             return Err(Rejection::PeerMismatch);
         }
+
         let undecided = session.control.form().is_none();
         session.control.input(datagram)?;
         if let (true, Some(form)) = (undecided, session.control.form()) {
             debug_span!("session", conv = conv.get()).in_scope(|| debug!("form: {form:?}"));
         }
 
-        // Moved only after the conv and token passed, unlike the official server.
+        // The peer address follows the client only once its segments were accepted.
         session.peer = from;
         session.last_input = now;
         if let Some(pending_from) = session.pending_from.take() {
             self.pending.remove(&pending_from);
         }
+
         let flagged = [
             (
                 Rejection::CheckCode,
@@ -416,6 +429,7 @@ impl KcpServer {
             .control
             .update(clock::millis_since(self.epoch, now), &mut out);
         session.control.flush(&mut out);
+
         Ok(())
     }
 
@@ -431,6 +445,7 @@ impl KcpServer {
         if let Some(pending_from) = session.pending_from {
             self.pending.remove(&pending_from);
         }
+
         if let Some(reason) = cause.disconnect_reason() {
             session
                 .control
@@ -438,6 +453,7 @@ impl KcpServer {
             let (conv, token, code) = (conv.get(), session.token.get(), reason.code());
             self.queue_frame(session.peer, Handshake::Disconnect { conv, token, code });
         }
+
         debug_span!("session", conv = conv.get()).in_scope(|| debug!("closed: {cause:?}"));
         self.events.push_back(KcpEvent::Closed { conv, cause });
     }
@@ -455,9 +471,11 @@ impl Session {
         {
             return Some(CloseCause::Local(linger.reason));
         }
+
         if now - self.last_input >= config.idle_timeout {
             return Some(CloseCause::Idle);
         }
+
         // The 7.x client can push KCP past its retransmit limit just before a delayed ack.
         match self.control.state() {
             LinkState::Dead => {
@@ -468,9 +486,11 @@ impl Session {
             }
             LinkState::Alive => self.dead_since = None,
         }
+
         if check_wait_snd && self.control.wait_snd() > config.wait_snd_max {
             return Some(CloseCause::WaitSndMax);
         }
+
         None
     }
 }

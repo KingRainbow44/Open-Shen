@@ -24,6 +24,7 @@ impl Handshake {
         for (word, chunk) in words.iter_mut().zip(bytes.as_chunks::<4>().0) {
             *word = u32::from_be_bytes(*chunk);
         }
+
         let [head, conv, token, data, tail] = words;
         Some(match (head, tail) {
             CONNECT_MAGIC => Self::Connect { token, data },
@@ -45,10 +46,12 @@ impl Handshake {
             }
             Self::Disconnect { conv, token, code } => (DISCONNECT_MAGIC, conv, token, code),
         };
+
         let mut bytes = [0; HANDSHAKE_LEN];
         for (index, word) in [head, conv, token, data, tail].into_iter().enumerate() {
             bytes[index * 4..][..4].copy_from_slice(&word.to_be_bytes());
         }
+
         bytes
     }
 }

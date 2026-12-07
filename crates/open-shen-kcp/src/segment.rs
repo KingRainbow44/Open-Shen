@@ -16,8 +16,8 @@ const LEN_OFFSET: usize = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeaderForm {
-    Plain,   // 28 bytes; Grasscutter-era clients
-    Checked, // 32 bytes; 7.x clients (Starlight KCP_HYV_V1, AstaPS byte_check_code)
+    Plain,   // 28 bytes; older clients
+    Checked, // 32 bytes; 7.x clients
 }
 
 impl HeaderForm {
@@ -82,6 +82,7 @@ impl SegmentHeader {
         out.extend_from_slice(&self.una.to_le_bytes());
         let len = u32::try_from(data.len()).expect("segment data is at most one mss");
         out.extend_from_slice(&len.to_le_bytes());
+
         if form == HeaderForm::Checked {
             let check = match self.cmd {
                 Command::Push => check_code(data),
@@ -89,6 +90,7 @@ impl SegmentHeader {
             };
             out.extend_from_slice(&check.to_le_bytes());
         }
+
         out.extend_from_slice(data);
     }
 }
@@ -102,6 +104,7 @@ pub(crate) fn decode(bytes: &[u8], form: HeaderForm) -> Result<(Decoded<'_>, &[u
     let cmd = Command::from_u8(head[CMD_OFFSET]).ok_or(Rejection::UnsupportedCmd)?;
     let len = usize::try_from(word(LEN_OFFSET)).map_err(|_| Rejection::BadLength)?;
     let (data, rest) = body.split_at_checked(len).ok_or(Rejection::BadLength)?;
+
     let header = SegmentHeader {
         conv: word(CONV_OFFSET),
         token: word(TOKEN_OFFSET),
@@ -112,10 +115,12 @@ pub(crate) fn decode(bytes: &[u8], form: HeaderForm) -> Result<(Decoded<'_>, &[u
         sn: word(SN_OFFSET),
         una: word(UNA_OFFSET),
     };
+
     let check = match form {
         HeaderForm::Plain => 0,
         HeaderForm::Checked => word(PLAIN_HEADER_LEN),
     };
+
     Ok((Decoded { header, check, data }, rest))
 }
 
@@ -135,19 +140,25 @@ pub(crate) fn detect_form(datagram: &[u8]) -> Option<HeaderForm> {
     if len > rest {
         return None;
     }
+
     if rest == len {
         return Some(HeaderForm::Plain);
     }
+
     if rest == len + CHECK_LEN {
         return Some(HeaderForm::Checked);
     }
+
+    // Ambiguous lengths: the next segment, if any, starts with the same conv.
     let after_plain = PLAIN_HEADER_LEN + len;
     if read_u32(datagram, after_plain + CHECK_LEN) == Some(conv) {
         return Some(HeaderForm::Checked);
     }
+
     if read_u32(datagram, after_plain) == Some(conv) {
         return Some(HeaderForm::Plain);
     }
+
     None
 }
 

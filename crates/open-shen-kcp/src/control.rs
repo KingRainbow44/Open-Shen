@@ -133,9 +133,11 @@ impl Control {
             self.apply(decoded, form, &mut max_ack);
             rest = tail;
         }
+
         if let Some(sn) = max_ack {
             self.parse_fast_ack(sn);
         }
+
         Ok(())
     }
 
@@ -174,15 +176,18 @@ impl Control {
         if message.is_empty() {
             return Err(KcpError::EmptyMessage);
         }
+
         let max = self.max_fragments.saturating_mul(self.mss);
         if message.len() > max {
             return Err(KcpError::MessageTooLarge { len: message.len(), max });
         }
+
         let count = message.len().div_ceil(self.mss);
         for (index, chunk) in message.chunks(self.mss).enumerate() {
             let frg = u8::try_from(count - index - 1).expect("fragments capped at FRG_LIMIT");
             self.snd_queue.push_back(Segment::new(frg, chunk.to_vec()));
         }
+
         Ok(())
     }
 
@@ -192,11 +197,13 @@ impl Control {
             self.updated = true;
             self.ts_flush = now_ms;
         }
+
         let mut slap = diff(now_ms, self.ts_flush);
         if !(-10_000..10_000).contains(&slap) {
             self.ts_flush = now_ms;
             slap = 0;
         }
+
         if slap >= 0 {
             self.ts_flush = self.ts_flush.wrapping_add(INTERVAL_MS);
             if diff(now_ms, self.ts_flush) >= 0 {
@@ -211,6 +218,7 @@ impl Control {
         if !self.updated {
             return;
         }
+
         let form = self.form.unwrap_or(HeaderForm::Checked);
         let overhead = form.header_len();
         let mut header = SegmentHeader {
@@ -229,9 +237,10 @@ impl Control {
             (header.sn, header.ts) = (sn, ts);
             header.encode(form, &[], &mut self.out);
         }
-        (header.sn, header.ts) = (0, 0);
 
+        (header.sn, header.ts) = (0, 0);
         self.probe_wnd_size();
+
         for (wanted, cmd) in [
             (self.probe.ask_send, Command::WindowAsk),
             (self.probe.ask_tell, Command::WindowTell),
@@ -242,6 +251,7 @@ impl Control {
                 header.encode(form, &[], &mut self.out);
             }
         }
+
         self.probe = Probe::default();
 
         let window = u32::from(self.snd_wnd.min(self.rmt_wnd));
@@ -322,10 +332,13 @@ impl Control {
             if header.conv != self.conv {
                 return Err(Rejection::UnknownConv);
             }
+
             if header.token != self.token {
                 return Err(Rejection::TokenMismatch);
             }
+
             rest = tail;
+
             // A tail shorter than a header is ignored, as Starlight and `ikcp_input` do.
             if rest.len() < form.header_len() {
                 return Ok(());
@@ -345,6 +358,7 @@ impl Control {
                 }
                 self.parse_ack(header.sn);
                 self.shrink_buf();
+
                 match *max_ack {
                     Some(max) if diff(header.sn, max) <= 0 => {}
                     _ => *max_ack = Some(header.sn),
@@ -357,16 +371,19 @@ impl Control {
                     self.push_too_long += 1;
                     return;
                 }
+
                 let window_end = self.rcv_nxt.wrapping_add(self.rcv_wnd.into());
                 if diff(header.sn, window_end) >= 0 {
                     self.outside_window += 1;
                     return;
                 }
+
                 // The 7.2 client skips a zero word and checks only pushes inside the window.
                 if check != 0 && check != segment::check_code(data) {
                     self.check_code_mismatches += 1;
                     return;
                 }
+
                 self.acks.push((header.sn, header.ts));
                 if diff(header.sn, self.rcv_nxt) >= 0 {
                     self.parse_data(header.sn, header.frg, data);
@@ -403,6 +420,7 @@ impl Control {
         if !self.in_flight(sn) {
             return;
         }
+
         if let Some(index) = self
             .snd_buf
             .iter()
@@ -434,6 +452,7 @@ impl Control {
             rttval = (3 * rttval + rtt.abs_diff(srtt)) / 4;
             srtt = ((7 * srtt + rtt) / 8).max(1);
         }
+
         let rto = srtt + u64::from(INTERVAL_MS).max(4 * rttval);
         let narrow = |value: u64| u32::try_from(value).expect("bounded by an i32 round trip");
         self.rx_srtt = narrow(srtt);
@@ -453,6 +472,7 @@ impl Control {
             }
             index -= 1;
         }
+
         let mut segment = Segment::new(frg, data.to_vec());
         segment.sn = sn;
         self.rcv_buf.insert(index, segment);
@@ -488,6 +508,7 @@ impl Control {
             (self.ts_probe, self.probe_wait) = (0, 0);
             return;
         }
+
         if self.probe_wait == 0 {
             self.probe_wait = PROBE_INIT_MS;
             self.ts_probe = self.current.wrapping_add(self.probe_wait);

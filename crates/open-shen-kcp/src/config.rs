@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-/// Defaults: the 7.2 client's value where it has one, else official 3.4, else AstaPS.
+/// Defaults follow the client's own values where it has them.
 #[derive(Clone, Debug)]
 pub struct KcpConfig {
     /// The default, 1200, is the 7.2 client's own MTU.
@@ -14,13 +14,13 @@ pub struct KcpConfig {
     /// Checked against the length of `snd_buf` plus `snd_queue`.
     pub wait_snd_max: usize,
     pub wait_snd_check_interval: Duration,
-    /// Stricter than the official server, which follows a session to any source address.
+    /// Off lets a session follow its client to a new source address.
     pub pin_peer_address: bool,
     /// Caps sessions yet to send a segment; at the cap a real client's connect drops too.
     pub max_pending_sessions: Option<usize>,
     /// At either session cap, closes the oldest non-lingering pending session for the connect.
     pub evict_oldest_pending: bool,
-    /// Skips and counts a push over the client's mss (`mtu` less its header); official has no cap.
+    /// Skips and counts a push over the client's mss (`mtu` less its header).
     pub cap_push_length: bool,
 }
 
