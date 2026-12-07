@@ -792,6 +792,7 @@ mod tests {
             BannerCond::PlayerLevelAtLeast(at_least) => level >= at_least,
             BannerCond::QuestFinished(_) => false,
         };
+
         let set = world.resource::<BannerSet>();
         let windows = world.resource::<BannerWindows>();
 
@@ -1084,6 +1085,7 @@ mod tests {
             conditions: vec![(3, vec![20])],
             ..entry(SCHEDULE, CHARACTER)
         };
+
         let wrong_count = RawBannerEntry {
             conditions: vec![(COND_QUEST_FINISH, vec![1, 2])],
             ..entry(12, CHARACTER)

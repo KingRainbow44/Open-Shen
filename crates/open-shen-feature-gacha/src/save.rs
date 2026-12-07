@@ -147,6 +147,7 @@ mod tests {
             radiance_streak: 1,
             ..PityState::default()
         };
+
         let record = GachaRecord {
             pity,
             schedule_id: 12,
@@ -172,6 +173,7 @@ mod tests {
             total: 140,
             radiance_streak: 2,
         };
+
         let weapon = GachaRecord {
             pity,
             schedule_id: 20,
@@ -180,6 +182,7 @@ mod tests {
             total_ten: 6,
             new_wish: true,
         };
+
         let mut state = small();
         state
             .records

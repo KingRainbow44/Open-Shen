@@ -646,6 +646,7 @@ mod tests {
             gacha_schedule_id: schedule,
             ..DoGachaReq::default()
         };
+
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
 
