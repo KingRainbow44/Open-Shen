@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{
     FlowGadgetScript, GadgetScript, GroupScript, MOVING_PLATFORM_USE_CONFIG, ScriptEvent,
-    SubFlowType, SuiteDiskScript,
+    SubFlowType, SuiteDiskScript, SuiteScript,
 };
 use open_shen_types::{ConfigId, GroupId};
 use tracing::warn;
@@ -903,7 +903,7 @@ fn no_such_suite(group: GroupId, suite: u32) -> GroupError {
     GroupError::NoSuchSuite { group, suite }
 }
 
-pub fn suite_script(script: &GroupScript, suite: u32) -> Option<&open_shen_lua::SuiteScript> {
+pub fn suite_script(script: &GroupScript, suite: u32) -> Option<&SuiteScript> {
     let index = usize::try_from(suite.checked_sub(1)?).ok()?;
     script.suites.get(index)
 }

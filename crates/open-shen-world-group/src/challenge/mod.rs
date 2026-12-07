@@ -20,7 +20,7 @@ use open_shen_proto::game::{
     ChallengeDataNotify, ChallengeFinishType, DungeonChallengeBeginNotify,
     DungeonChallengeFinishNotify, StrengthenPointData,
 };
-use open_shen_resources::{AbilityState, ResourcePack};
+use open_shen_resources::{AbilityState, DungeonChallengeRow, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
@@ -1252,10 +1252,7 @@ fn new_challenge(
     })
 }
 
-fn challenge_row(
-    data: &ResourcePack,
-    id: ChallengeId,
-) -> Option<&open_shen_resources::DungeonChallengeRow> {
+fn challenge_row(data: &ResourcePack, id: ChallengeId) -> Option<&DungeonChallengeRow> {
     data.dungeon().challenges.get(id.0)
 }
 
@@ -1414,7 +1411,12 @@ mod tests {
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
-    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner};
+    use crate::spawn::MISS;
+    use crate::suite::ChestRecords;
+    use crate::testing::{
+        DUNGEON, Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner,
+    };
+    use crate::trigger::TriggerTable;
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1670,13 +1672,8 @@ function action_tagged(context, evt) return 0 end
             world.kill(1);
             world.kill(2);
             let finished = world.finishes().pop().unwrap().1;
-            crate::suite::set_suite(
-                &mut world.harness.world,
-                world.group,
-                1,
-                crate::suite::ChestRecords::Keep,
-            )
-            .unwrap();
+            crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
+                .unwrap();
             world.harness.settle();
             finished
         };
@@ -2010,7 +2007,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         effigy_dungeon(&mut world);
         let owner = world.harness.player(OWNER);
-        let away = TransferDest::Born { scene_id: crate::testing::DUNGEON };
+        let away = TransferDest::Born { scene_id: DUNGEON };
         begin_transfer(
             &mut world.harness.world,
             owner,
@@ -2031,7 +2028,7 @@ function action_tagged(context, evt) return 0 end
     fn a_suite_change_fails_the_running_challenges_while_events_are_muted() {
         let mut world = world();
         world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
-        let chest = crate::suite::ChestRecords::Keep;
+        let chest = ChestRecords::Keep;
         crate::suite::set_suite(&mut world.harness.world, world.group, 2, chest).unwrap();
         world.harness.settle();
         assert!(!world.running(1));
@@ -2182,11 +2179,7 @@ function action_tagged(context, evt) return 0 end
         world.harness.world.entity_mut(gadget).insert(owner);
 
         world.report_reaction(monster, gadget, ReactionType::FREEZE);
-        open_shen_world_scene::entity::despawn_entities(
-            &mut world.harness.world,
-            &[gadget],
-            crate::spawn::MISS,
-        );
+        open_shen_world_scene::entity::despawn_entities(&mut world.harness.world, &[gadget], MISS);
         world.harness.settle();
 
         assert_eq!(world.data(), [(1, 1)]);
@@ -2639,7 +2632,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         harness.raise(group, EventType::TimerEvent, ScriptEvent::default());
 
         assert_eq!(harness.log(), ["7 tagged", "7 after", "7 won 3"]);
-        let table = harness.world.get::<crate::trigger::TriggerTable>(group);
+        let table = harness.world.get::<TriggerTable>(group);
         let table = table.unwrap();
         assert_eq!(table.slot("a_tagged").unwrap().count, 1);
     }
@@ -2819,13 +2812,8 @@ function action_after(context, evt) Record(context, "after") return 0 end
             world.begin(index, 1, &[60, 7, 2, 0]).unwrap();
             world.kill(1);
             world.kill(2);
-            crate::suite::set_suite(
-                &mut world.harness.world,
-                world.group,
-                1,
-                crate::suite::ChestRecords::Keep,
-            )
-            .unwrap();
+            crate::suite::set_suite(&mut world.harness.world, world.group, 1, ChestRecords::Keep)
+                .unwrap();
             world.harness.settle();
             world.harness.sent::<ChallengeRecordNotify>()
         };
