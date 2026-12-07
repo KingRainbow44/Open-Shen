@@ -136,9 +136,7 @@ impl Store {
         forward!(self.set_account_country(account, country, now))
     }
 
-    /// `None` lifts the ban.
-    ///
-    /// `Some(BAN_PERMANENT)` never expires.
+    /// `None` lifts the ban. `Some(BAN_PERMANENT)` never expires.
     pub async fn set_account_ban(
         &self,
         account: AccountId,
@@ -354,7 +352,7 @@ impl Store {
 
     /// Ids the uid does not hold count 0, so a retry is harmless.
     ///
-    /// Dbgate's import commit calls it.
+    /// The `dbgate` import commit calls it.
     pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
         forward!(self.delete_blocks(uid, ids))
     }

@@ -15,9 +15,7 @@ pub struct DataVersion(pub u32);
 pub enum TokenKind {
     Session = 1,
     Combo = 2,
-    /// 3 was registration, dropped.
-    ///
-    /// Never reuse it.
+    /// 3 was registration, dropped. Never reuse it.
     Authkey = 4,
 }
 
@@ -148,9 +146,7 @@ pub struct OfflineOpRequestId(pub NonZeroU64);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OfflineOpRow {
     pub seq: OfflineOpSeq,
-    /// Raw `OfflineOpKind`.
-    ///
-    /// This crate never interprets it.
+    /// Raw `OfflineOpKind`. This crate never interprets it.
     pub kind: u32,
     pub payload: Vec<u8>,
     pub created_at: UnixMillis,
@@ -217,9 +213,7 @@ pub struct GachaRecordRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
     Written,
-    /// The stored row is newer.
-    ///
-    /// The caller holds stale state and must not retry with it.
+    /// The stored row is newer. The caller holds stale state and must not retry with it.
     Stale {
         stored: DataVersion,
     },

@@ -2289,7 +2289,6 @@ async fn waiting_on(gate: &mut Gate, stall: Stall, append: &mut AppendTask) -> i
     };
 
     let waiting = tokio::time::timeout(POLL_DEADLINE, poll).await;
-
     match waiting.unwrap_or_else(|_| panic!("no append waited on {stall:?}")) {
         Some(session) => session,
         None => {

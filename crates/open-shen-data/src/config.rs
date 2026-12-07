@@ -12,9 +12,7 @@ const SERVER_POOL: u32 = 16;
 pub struct DatabaseConfig {
     /// `sqlite://data/region-dev.db`, `postgres://`, `mysql://` or `mongodb://user:pass@host/db`.
     pub url: String,
-    /// `None` is 4 for SQLite and 16 for a server.
-    ///
-    /// An in-memory SQLite URL always gets 1.
+    /// `None` is 4 for SQLite and 16 for a server. An in-memory SQLite URL always gets 1.
     pub max_connections: Option<u32>,
     #[serde(rename = "acquire_timeout_ms", deserialize_with = "millis")]
     pub acquire_timeout: Duration,

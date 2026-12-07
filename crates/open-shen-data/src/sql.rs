@@ -1,4 +1,4 @@
-//! Operations shared by the SQLite and Postgres backends; both accept `$n` and `ON CONFLICT`.
+//! Operations shared by the SQLite and Postgres backends, which both accept `$n` and `ON CONFLICT`.
 // A MySQL-only build compiles this file for the row readers alone.
 #![cfg_attr(not(any(feature = "sqlite", feature = "postgres")), allow(dead_code))]
 

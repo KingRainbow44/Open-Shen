@@ -226,7 +226,6 @@ impl MongoStore {
 
         let filter = doc! { "_id": i64::from(row.id.0) };
         let update = stamped(fields, now);
-
         match self.table(ACCOUNT).update_one(filter, update).await {
             Ok(_) => Ok(()),
             Err(error) if is_duplicate(&error) => Err(self
@@ -1215,7 +1214,7 @@ impl MongoStore {
     }
 
     /// Writes the trim mark document first, so a racing append or trim mark makes one retry
-    /// Inside a transaction.
+    /// inside a transaction.
     ///
     /// A standalone server only retries a duplicate seq.
     async fn append_steps(
@@ -1818,7 +1817,7 @@ fn issued_seq(uid: Uid, mark: Option<&Document>, top: Option<&Document>) -> Resu
     Ok(mark.max(top))
 }
 
-/// Every column `update_account` writes, plus `names`, the key of 023's one-account rule.
+/// Every column `update_account` writes, plus `names`, the key of the one-account rule.
 fn account_fields(row: &AccountRow) -> Document {
     let mut names = vec![row.username.clone()];
     if let Some(email) = row.email.as_ref().filter(|email| **email != row.username) {
