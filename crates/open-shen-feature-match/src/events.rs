@@ -32,7 +32,9 @@ pub enum MatchEvent {
         host: Uid,
         guest: Uid,
     },
-    /// `param`: multi's draw from the params the team's units share, `ai_seat` a card game's AI.
+    /// `param`: multi's draw from the params the team's units share.
+    ///
+    /// `ai_seat` is a card game's AI.
     TeamConfirm {
         deadline: UnixMillis,
         members: Vec<MatchPlayer>,

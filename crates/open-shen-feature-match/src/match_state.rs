@@ -84,7 +84,7 @@ impl MatchReply {
     }
 }
 
-/// Mirror of multi's `RemoveReason`, which the game maps onto this one.
+/// Mirror of multi's `RemoveReason`, which the game maps one onto the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveReason {
     Cancelled,
@@ -124,7 +124,9 @@ pub enum MatchState {
     /// Answered and sent to multi, its reply pending.
     Starting {
         target: MatchTarget,
-        /// The unit's `match_param_list` sent to multi, holding a hide and seek start's met maps.
+        /// The unit's `match_param_list` sent to multi.
+        ///
+        /// It holds a hide and seek start's met maps.
         params: Vec<u32>,
     },
     Queued {

@@ -107,7 +107,9 @@ pub type ActivityMatchCheckFn = fn(&World, Entity, &str, &[u32]) -> ActivityMatc
 
 pub type ActivityMatchResult = Result<ActivityMatch, Retcode>;
 
-/// An activity's answer: the unit's params, where `limited` refuses a start that met none of them.
+/// An activity's answer: the unit's params.
+///
+/// `limited` refuses a start that met none of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActivityMatch {
     pub params: Vec<u32>,
@@ -190,7 +192,9 @@ pub enum MultiReply {
     Started {
         estimate: Duration,
     },
-    /// The start, already answered: the match stops, and a broker timeout arrives as `FAIL`.
+    /// The start, already answered: the match stops.
+    ///
+    /// A broker timeout arrives as `FAIL`.
     Failed(Retcode),
     /// `MATCH_NOT_IN_MATCH` when multi held no unit, so no removal push follows.
     Cancelled(Result<(), Retcode>),
