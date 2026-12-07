@@ -14,7 +14,9 @@ const BASE_EXCEL: &str = "ExcelBinOutput/FungusBaseExcelConfigData.json";
 const TRAINING_EXCEL: &str = "ExcelBinOutput/FungusTrainingDungeonExcelConfigData.json";
 const PLOT_EXCEL: &str = "ExcelBinOutput/FungusPlotDungeonExcelConfigData.json";
 
-/// `FungusExcelConfigData`; `config_id` is the fungus's monster config in the plot dungeon.
+/// `FungusExcelConfigData`.
+///
+/// `config_id` is the fungus's monster config in the plot dungeon.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FungusRow {
@@ -34,14 +36,16 @@ impl Row for FungusRow {
     }
 }
 
-/// `FungusCampExcelConfigData`; `group_link_id` is the camp's group link bundle.
+/// `FungusCampExcelConfigData`.
+///
+/// `group_link_id` is the camp's group link bundle.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FungusCampRow {
     pub camp_id: u32,
     pub unlock_day: u32,
     pub group_link_id: u32,
-    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held; 0 for none.
+    /// The camp's `ACTIVITY_TRIGGER_UPDATE` key once all its fungus are held. 0 for none.
     pub task_id: u32,
 }
 
@@ -60,7 +64,7 @@ pub struct FungusCultivateRow {
     pub cultivate_id: u32,
     pub fungus_id: u32,
     pub min_step: u32,
-    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation; 0 for none.
+    /// The `ACTIVITY_TRIGGER_UPDATE` key counted on first cultivation. 0 for none.
     pub task_id: u32,
 }
 
@@ -98,7 +102,7 @@ pub struct FungusTrainingDungeonRow {
     pub dungeon_id: DungeonId,
     pub unlock_day: u32,
     pub valid_fungus_id_list: Vec<u32>,
-    /// The final score's terms, official `calAndRecordFinalScore`.
+    /// The final score's terms.
     pub base_score: f32,
     pub base_time_score: f32,
     pub time_param: f32,
@@ -111,14 +115,16 @@ pub struct FungusTrainingDungeonRow {
     pub fungus_group_id: GroupId,
     /// The i-th fighting fungus spawns on the i-th point.
     pub point_config_id_list: Vec<u32>,
-    /// 0 when the row has none; the 7.2 rows lack it, official 3.4's attack rows name 2006.
+    /// 0 when the row has none. The 7.2 rows lack it, 3.4's attack rows name 2006.
     pub transfer_point_config_id: u32,
     pub backup_fungus_num: u32,
     /// The defended gadget's config in the gallery's control group.
     pub defend_config_id: ConfigId,
 }
 
-/// `FungusTrainingDungeonType`; a newer name reads as `Unknown`.
+/// `FungusTrainingDungeonType`.
+///
+/// A newer name reads as `Unknown`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum FungusTrainingType {
     #[serde(rename = "FUNGUS_TRAINING_DUNGEON_ATTACK")]
@@ -190,7 +196,7 @@ impl FungusTables {
         ]
     }
 
-    /// Official `findFungusExcelConfigByCaptureMonsterId`.
+    /// The row of a capture monster.
     pub fn by_capture_monster(&self, monster_id: MonsterId) -> Option<&FungusRow> {
         self.fungus
             .iter()
@@ -223,8 +229,10 @@ mod tests {
             (fungus.id, fungus.camp_id, fungus.config_id),
             (4, 5, 10_001_026)
         );
+
         let first = tables.by_capture_monster(MonsterId(26_090_191)).unwrap();
         assert_eq!(first.name_id_list, [11, 12, 13]);
+
         assert!(tables.by_capture_monster(MonsterId(1)).is_none());
     }
 
@@ -262,13 +270,17 @@ mod tests {
         let training = training_rows.get(DungeonId(8101)).unwrap();
         assert_eq!(training.unlock_day, 1);
         assert_eq!(training.valid_fungus_id_list, [1, 5, 9, 10]);
+
         let terms = |row: &FungusTrainingDungeonRow| {
             let floats = [row.base_score, row.base_time_score, row.time_param];
             (floats, row.defend_param, row.die_param)
         };
+
         assert_eq!(terms(training), ([700.0, 3300.0, 5.0], 0.0, 100.0));
+
         let defend = training_rows.get(DungeonId(8106)).unwrap();
         assert_eq!(terms(defend), ([500.0, 0.0, 0.0], 30.0, 100.0));
+
         let runtime = |row: &FungusTrainingDungeonRow| {
             let ids = (
                 row.gallery_id,
@@ -282,6 +294,7 @@ mod tests {
                 ids,
             )
         };
+
         let attack = (
             FungusTrainingType::Attack,
             3,
@@ -290,22 +303,28 @@ mod tests {
         );
         assert_eq!(runtime(training), attack);
         assert_eq!(training.point_config_id_list, [2001, 2002, 2003, 2004]);
+
         let defended = (FungusTrainingType::Defend, 1, 1, (0, GroupId(0), 2006));
         assert_eq!(runtime(defend), defended);
         assert_eq!(defend.defend_config_id, ConfigId(1012));
+
         let next = training_rows.get(DungeonId(8199)).unwrap();
         assert_eq!(next.training_type, FungusTrainingType::Unknown);
+
         let plot = plot.get(DungeonId(8116)).unwrap();
         assert_eq!((plot.plot_stage_id, plot.unlock_day), (6, 5));
         assert_eq!(plot.locked_fungus_id_list, [1, 3, 4]);
+
         let camp = camps.get(3).unwrap();
         assert_eq!((camp.unlock_day, camp.group_link_id), (2, 20_170_103));
         assert_eq!(camp.task_id, 0);
         assert_eq!(camps.get(1).unwrap().task_id, 4_008_106);
+
         let base = bases.get(2017).unwrap();
         let skill = (base.skill_name.as_str(), base.initial_skill_count);
         assert_eq!(base.fungus_fighter_team_num, 4);
         assert_eq!(skill, ("SGV_Fungus_Burst_Count", 3));
+
         let cultivate = cultivates.get(1).unwrap();
         let read = (cultivate.fungus_id, cultivate.min_step, cultivate.task_id);
         assert_eq!(read, (1, 1, 4_008_120));

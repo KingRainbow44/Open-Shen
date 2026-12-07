@@ -2,7 +2,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `NewActivityCondGroupExcelConfig`: the conds an activity's `condGroupId` stands for.
+/// The conds an activity's `condGroupId` stands for.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActivityCondGroupRow {

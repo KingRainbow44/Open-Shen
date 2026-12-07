@@ -9,7 +9,7 @@ use crate::pack::PackDir;
 
 const AUTO_GEN_DIR: &str = "Server/HomeworldSceneAutoGen";
 
-/// Official `ConfigHomeSceneAutoGen`, one file per home scene.
+/// One file per home scene.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct AutoGenFile {
@@ -28,7 +28,7 @@ struct BlockAutoGen {
     center_rot: Vec3,
 }
 
-/// Official `ConfigHomeBlockAutoGen`: the frame a block's stored furniture poses are in.
+/// The frame a block's stored furniture poses are in.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HomeBlockCenter {
     pub pos: Vec3,
@@ -43,6 +43,7 @@ pub(crate) fn read_block_centers(
         return Ok(HashMap::new());
     }
     let files = read_dir::<AutoGenFile>(pack, AUTO_GEN_DIR)?;
+
     Ok(block_centers(files.into_iter().map(|(_, file)| file)))
 }
 
@@ -86,6 +87,7 @@ mod tests {
             pos: Vec3::new(-12.5, 0.0, -5.0),
             rot: Vec3::new(0.0, 90.0, 0.0),
         };
+
         assert_eq!(centers[&SceneId(2201)][&2], turned);
         assert_eq!(centers[&SceneId(2201)].len(), 2);
         assert_eq!(centers[&SceneId(2001)][&1], HomeBlockCenter::default());

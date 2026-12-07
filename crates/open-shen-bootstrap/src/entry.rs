@@ -61,6 +61,7 @@ where
             }
         },
     };
+
     ExitCode::from(exit as u8)
 }
 
@@ -72,6 +73,7 @@ pub fn block_on_and_stop<F: Future>(runtime: Runtime, future: F) -> F::Output {
 fn block_on_within<F: Future>(runtime: Runtime, future: F, stop: Duration) -> F::Output {
     let output = runtime.block_on(future);
     runtime.shutdown_timeout(stop);
+
     output
 }
 
@@ -92,6 +94,7 @@ where
             return Exit::BadConfig;
         }
     };
+
     let _logging = match init_logging(&common.logging) {
         Ok(guard) => guard,
         Err(error) => {
@@ -99,7 +102,9 @@ where
             return Exit::BadConfig;
         }
     };
+
     log_config(&doc);
+
     let config = match load(&doc) {
         Ok(config) => config,
         Err(error) => {
@@ -107,9 +112,11 @@ where
             return Exit::BadConfig;
         }
     };
+
     if args.mode == RunMode::Health {
         return health::probe(&common, identity).await;
     }
+
     // Before the hub, or a peer's `hub_connections` increment is lost but its decrement is not.
     let exporter = match install_metrics(&common.metrics, kind.label(), &common.server) {
         Ok(exporter) => exporter,
@@ -118,6 +125,7 @@ where
             return Exit::Failed;
         }
     };
+
     let signal = match ShutdownSignal::install() {
         Ok(signal) => signal,
         Err(error) => {
@@ -125,6 +133,7 @@ where
             return Exit::Failed;
         }
     };
+
     let shutdown = signal.token();
     let hub = match serve_own_hub(kind, &common, shutdown.child_token()).await {
         Ok(hub) => hub,
@@ -133,10 +142,13 @@ where
             return Exit::Failed;
         }
     };
+
     let exit = serve(kind, &common, identity, config, exporter, shutdown, run).await;
+
     if let Some(hub) = hub {
         hub.stop().await;
     }
+
     exit
 }
 
@@ -149,6 +161,7 @@ fn configure(
     let common = CommonConfig::from_doc(&doc)?;
     let identity = common.identity(kind)?;
     standalone_broker(&common)?;
+
     Ok((doc, common, identity))
 }
 
@@ -209,6 +222,7 @@ where
         () = shutdown.cancelled() => return Exit::Clean,
         connected = Broker::connect(&common.broker, identity) => connected,
     };
+
     let broker = match connected {
         Ok(broker) => broker,
         Err(error) => {
@@ -216,9 +230,11 @@ where
             return Exit::Failed;
         }
     };
+
     let exporter = exporter.map(|exporter| tokio::spawn(serve_metrics(exporter, shutdown.clone())));
     let (label, id) = (kind.label(), common.server.id);
     info!("{label} {id} starting");
+
     let span = info_span!("server", kind = label, id = id.get());
     let result = run(config, broker.clone(), shutdown.clone())
         .instrument(span)
@@ -229,14 +245,18 @@ where
         Ok(()) if !requested => error!("{label} {id} stopped before shutdown was requested"),
         Ok(()) => info!("{label} {id} stopped"),
     }
+
     let exit = classify(result, requested);
     if exit == Exit::Failed {
         shutdown.cancel();
     }
+
     close(broker).await;
+
     if let Some(exporter) = exporter {
         exporter.abort();
     }
+
     exit
 }
 
@@ -267,6 +287,8 @@ pub(crate) fn classify<E>(result: Result<(), E>, shutdown_requested: bool) -> Ex
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
 
     fn common(broker: &str) -> CommonConfig {
@@ -282,6 +304,7 @@ mod tests {
             rejected,
             Err(ConfigError::Invalid { key: "kind", .. })
         ));
+
         let hub =
             common("[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n");
         assert!(standalone_broker(&hub).is_ok());
@@ -296,6 +319,7 @@ mod tests {
         let identity = common.identity(ServiceKind::Sdk).unwrap();
         let shutdown = CancellationToken::new();
         shutdown.cancel();
+
         let run = |(), _, _| async { Err(std::io::Error::other("run was called")) };
         let exit = serve(ServiceKind::Sdk, &common, identity, (), None, shutdown, run).await;
         assert_eq!(exit, Exit::Clean);
@@ -307,7 +331,7 @@ mod tests {
             .worker_threads(2)
             .build()
             .unwrap();
-        let started = std::time::Instant::now();
+        let started = Instant::now();
 
         block_on_within(
             runtime,
@@ -319,6 +343,7 @@ mod tests {
                         std::thread::park();
                     }
                 });
+
                 wedged.await.unwrap();
             },
             Duration::from_millis(100),

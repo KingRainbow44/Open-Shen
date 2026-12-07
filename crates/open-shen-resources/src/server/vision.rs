@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 
-/// `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`; seeded, not official.
+/// Seeded row: `{"level": "VISION_LEVEL_NORMAL", "gridWidth": 20, "range": 80}`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VisionRow {
@@ -15,7 +15,9 @@ pub struct VisionRow {
     pub range_m: u32,
 }
 
-/// `Server/VisionLevel.json` by level name; empty when the pack has no such overlay.
+/// `Server/VisionLevel.json` by level name.
+///
+/// Empty when the pack has no such overlay.
 #[derive(Debug, Default)]
 pub struct VisionRows {
     by_level: BTreeMap<String, VisionRow>,
@@ -34,6 +36,7 @@ impl VisionRows {
             }
             by_level.insert(vision.level.clone(), vision);
         }
+
         Ok(Self { by_level })
     }
 
@@ -73,6 +76,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(rows.len(), 2);
+
         let remote = rows.get("VISION_LEVEL_REMOTE").unwrap();
         assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
         assert_eq!(rows.get("VISION_LEVEL_SUPER"), None);

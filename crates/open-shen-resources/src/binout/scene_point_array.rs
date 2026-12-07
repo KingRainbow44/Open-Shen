@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `BinOutput/Scene/PointArray/scene<N>_point_array.json`, official `findScenePointArray`.
+/// `BinOutput/Scene/PointArray/scene<N>_point_array.json`.
 #[derive(Debug, Default)]
 pub struct ScenePointArrays {
     by_scene: BTreeMap<SceneId, Table<PointArray>>,
@@ -43,7 +43,9 @@ impl Row for PointArray {
 }
 
 impl ScenePointArrays {
-    /// One scene's arrays; a duplicate array id fails like any table's duplicate key.
+    /// One scene's arrays.
+    ///
+    /// A duplicate array id fails like any table's duplicate key.
     pub fn insert(
         &mut self,
         path: &str,
@@ -52,6 +54,7 @@ impl ScenePointArrays {
     ) -> Result<(), PackError> {
         let table = Table::from_rows(path, arrays)?;
         self.by_scene.insert(scene, table);
+
         Ok(())
     }
 
@@ -102,6 +105,7 @@ mod tests {
         arrays
             .insert("scene3_point_array.json", SceneId(3), rows)
             .unwrap();
+
         arrays
     }
 
@@ -116,6 +120,7 @@ mod tests {
             .map(|point| point.point_id)
             .collect();
         assert_eq!(ids, [3, 1]);
+
         assert!(!array.is_simulate_temp_route_by_time);
         assert!(arrays.get(SceneId(3), 7).is_some());
         assert!(arrays.get(SceneId(3), 8).is_none());
@@ -124,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn a_point_reads_every_field_official_routes_use() {
+    fn a_point_reads_every_field_routes_use() {
         let arrays = arrays();
         let array = arrays.get(SceneId(3), 322000031).unwrap();
 

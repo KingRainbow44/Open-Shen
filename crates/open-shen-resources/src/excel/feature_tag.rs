@@ -14,7 +14,9 @@ pub struct FeatureTagGroupRow {
     pub tag_ids: Vec<u32>,
 }
 
-/// `FeatureTagGroupExcelConfigData` by `groupID`; a group twice fails the table.
+/// `FeatureTagGroupExcelConfigData` by `groupID`.
+///
+/// A group twice fails the table.
 #[derive(Clone, Debug, Default)]
 pub struct FeatureTagGroups(HashMap<u32, Vec<u32>>);
 
@@ -32,6 +34,7 @@ impl FeatureTagGroups {
             let tags = group.tag_ids.into_iter().filter(|tag| *tag != 0).collect();
             groups.insert(group.group_id, tags);
         }
+
         Ok(Self(groups))
     }
 

@@ -52,11 +52,14 @@ macro_rules! forward {
 }
 
 impl Store {
-    /// Opens the pool and runs every pending migration; a newer unknown migration is an error.
+    /// Opens the pool and runs every pending migration.
+    ///
+    /// A newer unknown migration is an error.
     pub async fn connect(config: &DatabaseConfig) -> Result<Self, DataError> {
         let backend = Backend::from_url(&config.url)?;
         let (store, applied) = timed("connect", open(backend, config)).await?;
         info!("connected to the {backend:?} database, applied {applied} migrations");
+
         Ok(store)
     }
 
@@ -121,7 +124,9 @@ impl Store {
         forward!(self.set_account_permissions(account, permissions, now))
     }
 
-    /// Writes only `country`; false when no such account exists.
+    /// Writes only `country`.
+    ///
+    /// False when no such account exists.
     pub async fn set_account_country(
         &self,
         account: AccountId,
@@ -131,7 +136,7 @@ impl Store {
         forward!(self.set_account_country(account, country, now))
     }
 
-    /// `None` lifts the ban; `Some(BAN_PERMANENT)` never expires.
+    /// `None` lifts the ban. `Some(BAN_PERMANENT)` never expires.
     pub async fn set_account_ban(
         &self,
         account: AccountId,
@@ -185,7 +190,9 @@ impl Store {
         forward!(self.delete_expired_tokens(now))
     }
 
-    /// Every account whose permissions string equals `from` gets `to`; returns the changed rows.
+    /// Every account whose permissions string equals `from` gets `to`.
+    ///
+    /// Returns the changed rows.
     pub async fn replace_account_permissions(
         &self,
         from: &str,
@@ -195,7 +202,9 @@ impl Store {
         forward!(self.replace_account_permissions(from, to, now))
     }
 
-    /// Keys starting with `prefix`, in key order, deleted ones left out; `""` lists every setting.
+    /// Keys starting with `prefix`, in key order, deleted ones left out.
+    ///
+    /// `""` lists every setting.
     pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
         forward!(self.list_settings(prefix))
     }
@@ -205,7 +214,9 @@ impl Store {
         forward!(self.put_setting(row))
     }
 
-    /// Leaves an empty-value row so a later put stamps past it; `None` when none was listed.
+    /// Leaves an empty-value row so a later put stamps past it.
+    ///
+    /// `None` when none was listed.
     pub async fn delete_setting(
         &self,
         key: &str,
@@ -241,7 +252,9 @@ impl Store {
         forward!(self.player_uid_exists(uid))
     }
 
-    /// `player_uid.created_at`; `None` when the uid has no row.
+    /// `player_uid.created_at`.
+    ///
+    /// `None` when the uid has no row.
     pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError> {
         forward!(self.uid_created_at(uid))
     }
@@ -277,7 +290,9 @@ impl Store {
         forward!(self.reactivate_player(uid))
     }
 
-    /// Oldest `purge_after` first; game data and wish rows go, `player_uid` and the trim mark stay.
+    /// Oldest `purge_after` first.
+    ///
+    /// Game data and wish rows go, `player_uid` and the trim mark stay.
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
         forward!(self.purge_due_players(now))
     }
@@ -298,6 +313,7 @@ impl Store {
     ) -> Result<SaveOutcome, DataError> {
         let outcome = forward!(self.save_player(write, now))?;
         count_save("player", write.uid, write.data_version, outcome);
+
         Ok(outcome)
     }
 
@@ -330,10 +346,13 @@ impl Store {
         for (write, &(_, outcome)) in writes.iter().zip(&outcomes) {
             count_save("block", uid, write.data_version, outcome);
         }
+
         Ok(outcomes)
     }
 
-    /// Ids the uid does not hold count 0, so a retry is harmless; dbgate's import commit calls it.
+    /// Ids the uid does not hold count 0, so a retry is harmless.
+    ///
+    /// The `dbgate` import commit calls it.
     pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
         forward!(self.delete_blocks(uid, ids))
     }
@@ -349,6 +368,7 @@ impl Store {
     ) -> Result<SaveOutcome, DataError> {
         let outcome = forward!(self.save_home(write, now))?;
         count_save("home", write.uid, write.data_version, outcome);
+
         Ok(outcome)
     }
 
@@ -426,7 +446,9 @@ impl Store {
         forward!(self.park_offline_op(op))
     }
 
-    /// Ordered by `(uid, seq)`, strictly after `after`; `uid` set keeps to that player.
+    /// Ordered by `(uid, seq)`, strictly after `after`.
+    ///
+    /// `uid` set keeps to that player.
     pub async fn dead_offline_ops(
         &self,
         uid: Option<Uid>,
@@ -509,6 +531,7 @@ async fn timed<T>(
     if result.is_err() {
         counter!("db_errors_total", "operation" => operation).increment(1);
     }
+
     result
 }
 

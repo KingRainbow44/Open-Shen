@@ -1,4 +1,4 @@
-//! Typed ability actions and mixins for the kinds the server runs; every other kind keeps its name.
+//! Typed ability actions and mixins. A kind the server does not run keeps its name.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ impl std::fmt::Display for ConfigTypeName {
     }
 }
 
-/// One variant per action kind the server runs, as official `AbilityConfigImplMgr::init` names it.
+/// One variant per action kind the server runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     AddClimateMeter,
@@ -243,7 +243,7 @@ impl ActionKind {
 pub struct ConfigAction {
     pub kind: ActionKind,
     pub type_name: ConfigTypeName,
-    /// Official never reads it: an invoke runs on its head target.
+    /// Never read: an invoke runs on its head target.
     pub target: ActionTarget,
     pub predicates: Vec<ConfigPredicate>,
     pub params: ActionParams,
@@ -285,7 +285,7 @@ pub enum ActionParams {
     AffixStart(AffixStartParams),
     /// `DamageByAttackValue` and `TriggerAttackEvent`: the attack a hit naming the site deals.
     Attack(Box<AttackInfo>),
-    /// `TriggerAttackTargetMapEvent`: the attack per official `TargetType` code of the hit.
+    /// `TriggerAttackTargetMapEvent`: the attack per `TargetType` code of the hit.
     AttackTargetMap(Box<BTreeMap<u32, AttackInfo>>),
     /// `AddServerBuff` and `RemoveServerBuff`.
     ServerBuff(ServerBuffParams),
@@ -347,7 +347,9 @@ impl Default for HealHpParams {
     }
 }
 
-/// `ReviveDeadAvatar`; `skillID` and `cdRatio` wait for skill cooldowns and are not read.
+/// `ReviveDeadAvatar`.
+///
+/// `skillID` and `cdRatio` wait for skill cooldowns and are not read.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReviveDeadParams {
@@ -441,7 +443,9 @@ pub struct GadgetStateParams {
     pub state: u32,
 }
 
-/// `ExecuteGadgetLua`; official passes the modifier owner as the third, never `param3`.
+/// `ExecuteGadgetLua`.
+///
+/// The modifier owner is the third param, never `param3`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GadgetLuaParams {
@@ -449,14 +453,18 @@ pub struct GadgetLuaParams {
     pub param2: i32,
 }
 
-/// `DropSubfield`; the name keys the entity's row in 017's `SubfieldDrops`.
+/// `DropSubfield`.
+///
+/// The name keys the entity's row in `SubfieldDrops`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubfieldParams {
     pub subfield_name: String,
 }
 
-/// `AddHPDebts` and `ReduceHPDebts`; 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
+/// `AddHPDebts` and `ReduceHPDebts`.
+///
+/// 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HpDebtsParams {
@@ -495,12 +503,12 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
-/// Unread: `hideEntity`, `doOffStage`, `banExp` (official), `configIdArray` (7.2 client).
+/// Unread: `hideEntity`, `doOffStage`, `banExp`, `configIdArray` (7.2 client).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
-    /// Official data defaults to `Normal`; the enum's `None` is for deaths that are no kill-self.
+    /// Defaults to `Normal`: the enum's `None` is for deaths that are no kill-self.
     #[serde(default = "normal")]
     pub kill_self_type: KillSelfType,
     #[serde(alias = "FEFHBHCKEPE")]
@@ -516,7 +524,7 @@ const fn normal() -> KillSelfType {
     KillSelfType::Normal
 }
 
-/// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
+/// The code is `ANY_MONSTER_DIE`'s `param2`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum KillSelfType {
     #[default]
@@ -541,7 +549,7 @@ pub struct GlobalValueToOverrideMapParams {
     pub ability_formula: AbilityFormula,
 }
 
-/// Official `AbilityFormula`, applied to a value before it is written.
+/// Applied to a value before it is written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum AbilityFormula {
     #[default]
@@ -549,7 +557,7 @@ pub enum AbilityFormula {
     DummyThrowSpeed,
 }
 
-/// 7.2's `roundType` is not here: official `setRandomOverrideMapValueHandler` never reads it.
+/// 7.2's `roundType` is not here: it is never read.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandomOverrideMapValueParams {
@@ -629,7 +637,7 @@ impl Default for SystemValueParams {
     }
 }
 
-/// Official `SystemValuerType`: which `ElementCoeffExcelConfigData` column the value takes.
+/// Which `ElementCoeffExcelConfigData` column the value takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum SystemValueType {
     #[default]
@@ -653,7 +661,7 @@ pub struct OvergrowDamageParams {
     pub reaction_trigger_type: OvergrowTrigger,
 }
 
-/// Official `ReactionTriggerType`: none for Bloom, `Fire` Burgeon, `Electric` Hyperbloom.
+/// None for Bloom, `Fire` Burgeon, `Electric` Hyperbloom.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum OvergrowTrigger {
     #[default]
@@ -679,7 +687,9 @@ pub struct FightPropertyParams {
     pub source: FightPropSource,
 }
 
-/// Whose prop `GetFightProperty` reads, official `Self` when absent; written under the target.
+/// Whose prop `GetFightProperty` reads, `Self` when absent.
+///
+/// Written under the target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FightPropSource {
     #[default]
@@ -723,7 +733,9 @@ pub struct AffixStartParams {
     pub cd: DynamicFloat,
 }
 
-/// `AddServerBuff` and `RemoveServerBuff`; a `time` of 0 takes the buff row's own.
+/// `AddServerBuff` and `RemoveServerBuff`.
+///
+/// A `time` of 0 takes the buff row's own.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerBuffParams {
@@ -744,7 +756,9 @@ pub struct ShareCdSkillStartParams {
     pub share_cd_type: u32,
 }
 
-/// `ClearShareCD`, post-3.4; 7.2 scrambles the key, the skill row's `shareCDID`.
+/// `ClearShareCD`, post-3.4.
+///
+/// 7.2 scrambles the key, the skill row's `shareCDID`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct ClearShareCdParams {
@@ -752,7 +766,7 @@ pub struct ClearShareCdParams {
     pub share_cd_id: u32,
 }
 
-/// Official `ElementDefine::SUFFIX_REACTION_DAMAGE`; 7.2 builds `ElementAbility_*` keys with it.
+/// 7.2 builds `ElementAbility_*` keys with it.
 pub const REACTION_DAMAGE_SUFFIX: &str = "_BaseReactionDamage";
 
 /// `CopyGlobalValue`: the value under `src_key` on `src_target` into `dst_key` on the target.
@@ -785,7 +799,9 @@ impl From<CopyGlobalValueRaw> for CopyGlobalValueParams {
     }
 }
 
-/// `ModifyAvatarSkillCD`; 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
+/// `ModifyAvatarSkillCD`.
+///
+/// 7.2's `LJGDCEHKPDC` and `NHNGMHMKHFE` have no recovered meaning.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ModifySkillCdParams {
@@ -820,12 +836,12 @@ pub struct LuaCallParams {
     pub param3: DynamicFloat,
 }
 
-/// Official `LuaCallType`; `Other` holds 7.2's additions.
+/// `Other` holds 7.2's additions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum LuaCallType {
     #[default]
     Gadget,
-    /// Official spells it `OwnerGadegt`.
+    /// The data spells it `OwnerGadegt`.
     #[serde(rename = "OwnerGadegt", alias = "OwnerGadget")]
     OwnerGadget,
     FromGroup,
@@ -840,7 +856,9 @@ pub enum LuaCallType {
     Other,
 }
 
-/// `CreateGadget` and `CreateMovingPlatform`; the born position is the invoke payload's.
+/// `CreateGadget` and `CreateMovingPlatform`.
+///
+/// The born position is the invoke payload's.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CreateGadgetParams {
@@ -858,7 +876,7 @@ pub struct CreateGadgetParams {
     pub enable_rotation_offset: bool,
 }
 
-/// Official `TargetType`, the camp a created gadget takes against its owner.
+/// The camp a created gadget takes against its owner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum CampTargetType {
     #[default]
@@ -882,7 +900,7 @@ pub struct SummonParams {
     pub summon_tag: u32,
     pub born_slot_index: u32,
     pub sight_group_with_owner: bool,
-    /// 7.2's key follows 3.4's `aliveByOwner`; `ODMJLJOHHCN` is set even where that is false.
+    /// 7.2's key follows 3.4's `aliveByOwner`. `ODMJLJOHHCN` is set even where that is false.
     #[serde(alias = "PJEGBFJJDOB")]
     pub alive_by_owner: bool,
     pub has_drop: bool,
@@ -893,7 +911,7 @@ pub struct SummonParams {
     pub affix_list: Vec<u32>,
 }
 
-/// Official `DynamicInt`: a `%key` or any non-number reads 0, as no ability value resolves it here.
+/// A `%key` or any non-number reads 0, as no ability value resolves it here.
 fn level_delta<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
     let value = Value::deserialize(deserializer)?;
 
@@ -965,7 +983,9 @@ pub struct CaptureTagsParams {
     pub capture_tags: Vec<u32>,
 }
 
-/// `varType` names a `RegionalPlayVarType`; the set's `varValue` or the add's `addValue`.
+/// `varType` names a `RegionalPlayVarType`.
+///
+/// The set's `varValue` or the add's `addValue`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RegionalPlayVarParams {
@@ -974,7 +994,9 @@ pub struct RegionalPlayVarParams {
     pub var_value: f32,
 }
 
-/// `AddClimateMeter`; `climateType` names a `JsonClimateType`.
+/// `AddClimateMeter`.
+///
+/// `climateType` names a `JsonClimateType`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ClimateMeterParams {
@@ -991,7 +1013,7 @@ impl Default for ClimateMeterParams {
     }
 }
 
-/// `ChangeEnviroWeather`: a height area id, 0 for the entity's own, and an official climate code.
+/// `ChangeEnviroWeather`: a height area id, 0 for the entity's own, and a climate code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EnviroWeatherParams {
@@ -1029,7 +1051,9 @@ struct ValueParams {
 }
 
 impl ActionParams {
-    /// A server kind whose fields fail to parse is `Invalid`; every other kind is `None`.
+    /// A server kind whose fields fail to parse is `Invalid`.
+    ///
+    /// Every other kind is `None`.
     pub fn parse(kind: ActionKind, object: &Value) -> Self {
         let parsed = match kind {
             ActionKind::HealHp | ActionKind::ReviveAvatar => {
@@ -1133,6 +1157,7 @@ impl ActionParams {
                 return Self::None;
             }
         };
+
         parsed.unwrap_or(Self::Invalid)
     }
 }
@@ -1311,7 +1336,7 @@ pub struct CostStaminaParams {
     pub cost_stamina_ratio: DynamicFloat,
 }
 
-/// `period` and `type` are not read: official adds once per client invoke.
+/// `period` and `type` are not read: energy is added once per client invoke.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReviveElemEnergyParams {
@@ -1391,14 +1416,16 @@ pub struct CreateGadgetOnKillParams {
     pub random_create: bool,
 }
 
-/// `ServerFinishWatcherMixin`; 7.2's `predicatesForeach` is not read, 3.4 has no such field.
+/// `ServerFinishWatcherMixin`.
+///
+/// 7.2's `predicatesForeach` is not read, 3.4 has no such field.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FinishWatcherParams {
     pub watcher_id: u32,
 }
 
-/// `modifierName` and `targetType` are not read: official's invoke handler ignores both.
+/// `modifierName` and `targetType` are not read: the invoke ignores both.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ModifySkillCdByModifierCountParams {
@@ -1407,7 +1434,9 @@ pub struct ModifySkillCdByModifierCountParams {
     pub cd_delta: DynamicFloat,
 }
 
-/// `ResistClimateMixin`: one entry of official `climate_resist_list_`; `type` is the avatar stage.
+/// `ResistClimateMixin`: one entry of the climate resist list.
+///
+/// `type` is the avatar stage.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ResistClimateParams {
@@ -1419,7 +1448,9 @@ pub struct ResistClimateParams {
     pub stage: AvatarStageType,
 }
 
-/// `ChangeSnezhnayaFrigidVarMixin`; the send interval only steers the client.
+/// `ChangeSnezhnayaFrigidVarMixin`.
+///
+/// The send interval only steers the client.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChangeFrigidParams {
@@ -1429,7 +1460,9 @@ pub struct ChangeFrigidParams {
     pub priority: FrigidPriority,
 }
 
-/// The 7.0 client's `Level_0` to `Level_6`; a site that names none is `Level_0`.
+/// The 7.0 client's `Level_0` to `Level_6`.
+///
+/// A site that names none is `Level_0`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum FrigidPriority {
     #[default]
@@ -1449,7 +1482,9 @@ pub enum FrigidPriority {
     Level6,
 }
 
-/// Frigid's `Cost` moves the bar (energy first), the rest the energy; phlogiston's all the bar.
+/// Frigid's `Cost` moves the bar (energy first), the rest the energy.
+///
+/// Phlogiston's all the bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FrigidCostType {
     #[default]
@@ -1482,7 +1517,9 @@ impl Default for ChangePhlogistonParams {
     }
 }
 
-/// `HumanDragonCollabPickPhlogistonBallMixin`; no default, so a renamed key fails the parse.
+/// `HumanDragonCollabPickPhlogistonBallMixin`.
+///
+/// No default, so a renamed key fails the parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct PickPhlogistonBallParams {
     #[serde(rename = "PHPBJNLNFGJ")]
@@ -1533,7 +1570,7 @@ pub struct AreaLevelOverrideParams {
     pub sets_world_level: bool,
 }
 
-/// Official `ClimateSourceType`: what moved the meter, the area's climate or an ability.
+/// What moved the meter, the area's climate or an ability.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ClimateSourceType {
     None,
@@ -1552,7 +1589,7 @@ pub enum ClimateTrendType {
     All,
 }
 
-/// Official `AvatarStageType`: which avatars of the team a resist counts for.
+/// Which avatars of the team a resist counts for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum AvatarStageType {
     #[default]
@@ -1604,6 +1641,7 @@ impl MixinParams {
             | MixinKind::WindSeedSpawner
             | MixinKind::Other => return Self::None,
         };
+
         parsed.unwrap_or(Self::Invalid)
     }
 }
@@ -1641,11 +1679,14 @@ mod tests {
             src_key: "ElementAbility_Electric_BaseReactionDamage".to_owned(),
             dst_key: "ElementAbility_Electric_BaseReactionDamage".to_owned(),
         };
+
         assert_eq!(applier, ActionParams::CopyGlobalValue(Box::new(expected)));
+
         let ActionParams::CopyGlobalValue(plain) = parse(r#"{ "srcKey": "_A", "dstKey": "_B" }"#)
         else {
             panic!("copy without a source target");
         };
+
         assert_eq!(plain.src_target, ActionTarget::Caster);
     }
 
@@ -1669,6 +1710,7 @@ mod tests {
             ActionParams::parse(kind, &object(full)),
             ActionParams::GadgetLua(expected)
         );
+
         let bare = ActionParams::parse(kind, &object(r#"{ "$type": "ExecuteGadgetLua" }"#));
         assert_eq!(bare, ActionParams::GadgetLua(GadgetLuaParams::default()));
     }
@@ -1691,10 +1733,12 @@ mod tests {
         for kind in ActionKind::SERVER {
             assert_eq!(ActionKind::from_type(kind.type_name()), kind);
         }
+
         assert_eq!(ActionKind::SERVER.len() + 1, ActionKind::COUNT);
         for kind in MixinKind::SERVER {
             assert_eq!(MixinKind::from_type(kind.type_name()), kind);
         }
+
         assert_eq!(MixinKind::SERVER.len() + 1, MixinKind::COUNT);
     }
 
@@ -1711,6 +1755,7 @@ mod tests {
         let ActionParams::HealHp(heal) = params else {
             panic!("{params:?}");
         };
+
         assert_eq!(heal.amount, DynamicFloat::Key(key_hash("Heal")));
         assert_eq!(heal.amount_by_target_max_hp_ratio, DynamicFloat::Const(0.1));
         assert!(matches!(
@@ -1730,11 +1775,13 @@ mod tests {
         let ActionParams::LoseHp(lethal) = lethal else {
             panic!("{lethal:?}");
         };
+
         assert!(lethal.lethal);
         assert_eq!(
             lethal.amount_by_caster_attack_ratio,
             DynamicFloat::Const(0.5)
         );
+
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
     }
@@ -1782,6 +1829,7 @@ mod tests {
             kill_self_type: KillSelfType::Normal,
             ..KillSelfParams::default()
         };
+
         assert_eq!(plain, ActionParams::KillSelf(normal));
 
         let none = ActionParams::parse(
@@ -1817,6 +1865,7 @@ mod tests {
         let ActionParams::SkillStart(start) = params else {
             panic!("{params:?}");
         };
+
         assert_eq!(start.skill_id, 10024);
         assert_eq!(start.cost_stamina_ratio, DynamicFloat::Const(1.0));
         assert_eq!(start.cost_energy_ratio, DynamicFloat::Const(1.0));
@@ -1846,6 +1895,7 @@ mod tests {
         let ActionParams::ElemBall(ball) = params else {
             panic!("{params:?}");
         };
+
         assert_eq!(ball.config_id, ItemId(2024));
         assert_eq!(ball.base_energy, 2.0);
         assert_eq!(ball.ratio, DynamicFloat::Const(4.0));
@@ -1855,6 +1905,7 @@ mod tests {
         let ActionParams::ElemBall(plain) = plain else {
             panic!("{plain:?}");
         };
+
         assert_eq!(plain.base_energy, 10.0);
         assert_eq!(plain.ratio, DynamicFloat::Const(1.0));
         assert_eq!(plain.drop_type, DropElemBallType::LevelControl);
@@ -1887,7 +1938,9 @@ mod tests {
             value_type: SystemValueType::ElementLevelCo,
             level: DynamicFloat::Const(30.0),
         };
+
         assert_eq!(level_co, ActionParams::SystemValue(Box::new(expected)));
+
         let derived = parse(
             "SetSystemValueToOverrideMap",
             r#"{ "key": "Shield", "type": "PlayerShieldLevelCo" }"#,
@@ -1895,7 +1948,9 @@ mod tests {
         let ActionParams::SystemValue(derived) = derived else {
             panic!("{derived:?}");
         };
+
         assert_eq!(derived.level, DynamicFloat::Const(-1.0));
+
         let crystal = parse(
             "SetCrystalShieldHpToOverrideMap",
             r#"{ "overrideMapKey": "Player_Fire_Shield_Level_Ratio" }"#,
@@ -1903,6 +1958,7 @@ mod tests {
         let expected = CrystalShieldHpParams {
             override_map_key: "Player_Fire_Shield_Level_Ratio".to_owned(),
         };
+
         assert_eq!(crystal, ActionParams::CrystalShieldHp(expected));
     }
 
@@ -1912,6 +1968,7 @@ mod tests {
             let kind = ActionKind::from_type("SetOvergrowDamgeToGlobalValue");
             ActionParams::parse(kind, &object(json))
         };
+
         let params = |trigger| {
             ActionParams::OvergrowDamage(OvergrowDamageParams { reaction_trigger_type: trigger })
         };
@@ -1944,10 +2001,12 @@ mod tests {
             is_from_owner: true,
             ability_formula: AbilityFormula::DummyThrowSpeed,
         };
+
         assert_eq!(
             to_override,
             ActionParams::GlobalValueToOverrideMap(Box::new(expected))
         );
+
         let random = parse(
             "SetRandomOverrideMapValue",
             r#"{ "overrideMapKey": "Element", "roundType": "Ceil", "valueRangeMax": 5.0,
@@ -1958,16 +2017,19 @@ mod tests {
             value_range_min: 0.9,
             value_range_max: 5.0,
         };
+
         assert_eq!(
             random,
             ActionParams::RandomOverrideMapValue(Box::new(expected))
         );
+
         let distance = parse(
             "SetGlobalValueByTargetDistance",
             r#"{ "PHKMBDIIDLF": "", "key": "_Rush", "isXZ": true }"#,
         );
         let expected = TargetDistanceParams { key: "_Rush".to_owned(), is_xz: true };
         assert_eq!(distance, ActionParams::TargetDistance(expected));
+
         let energy = parse(
             "GetTeamTotalMaxEnergyToOverridemap",
             r#"{ "overrideMapKey": "TeamEnergy", "teamType": "BigTeam" }"#,
@@ -1976,7 +2038,9 @@ mod tests {
             override_map_key: "TeamEnergy".to_owned(),
             team_type: TeamType::BigTeam,
         };
+
         assert_eq!(energy, ActionParams::TeamMaxEnergy(expected));
+
         let team = parse(
             "SetTeamFightPropertyToOverrideMapKey",
             r#"{ "fightProperty": "FIGHT_PROP_NONEXTRA_ELEMENT_MASTERY",
@@ -1985,9 +2049,11 @@ mod tests {
         let ActionParams::TeamFightProperty(team) = team else {
             panic!("{team:?}");
         };
+
         assert_eq!(team.fight_property, FightProp::NonextraElementMastery);
         assert_eq!(team.pick, TeamPropPick::Max);
         assert!(!team.use_limit_range);
+
         let reset = parse(
             "ResetAbilitySpecial",
             r#"{ "keyName": "Out", "valueName": "Base" }"#,
@@ -1996,10 +2062,13 @@ mod tests {
             key_name: "Out".to_owned(),
             value_name: "Base".to_owned(),
         };
+
         assert_eq!(reset, ActionParams::ResetAbilitySpecial(expected));
+
         let crash = parse("SetCrashDamage", r#"{ "key": "CrashDamageParam" }"#);
         let expected = CrashDamageParams { key: "CrashDamageParam".to_owned() };
         assert_eq!(crash, ActionParams::CrashDamage(expected));
+
         let fight = parse(
             "GetFightProperty",
             r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "globalValueKey": "_MaxHp",
@@ -2010,7 +2079,9 @@ mod tests {
             global_value_key: "_MaxHp".to_owned(),
             source: FightPropSource::Caster,
         };
+
         assert_eq!(fight, ActionParams::FightProperty(expected));
+
         let other = parse(
             "GetFightProperty",
             r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "fightPropSourceTarget": "SelfAttackTarget" }"#,
@@ -2018,6 +2089,7 @@ mod tests {
         let ActionParams::FightProperty(other) = other else {
             panic!("{other:?}");
         };
+
         assert_eq!(other.source, FightPropSource::Other);
         for json in [
             r#"{ "fightProp": "FIGHT_PROP_MAX_HP" }"#,
@@ -2028,6 +2100,7 @@ mod tests {
             };
             assert_eq!(own.source, FightPropSource::Self_);
         }
+
         let set = parse(
             "SetGlobalValueV2",
             r#"{ "key": "_Phase", "value": [1.0, "Step", "ADD"], "maxValue": 3.4,
@@ -2036,6 +2109,7 @@ mod tests {
         let ActionParams::GlobalValueV2(set) = set else {
             panic!("{set:?}");
         };
+
         assert_eq!(set.key, "_Phase");
         assert!(matches!(set.value, DynamicFloat::Expr(_)));
         assert!(set.use_limit_range && set.random_in_range);
@@ -2078,6 +2152,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
             MixinParams::parse(kind, &object)
         };
 
@@ -2089,12 +2164,15 @@ mod tests {
             base_energy: DynamicFloat::Const(1.0),
             ratio: DynamicFloat::Key(key_hash("Barbara_Ratio")),
         };
+
         assert_eq!(revive, MixinParams::ReviveElemEnergy(expected));
+
         let bare = parse(r#"{ "$type": "ReviveElemEnergyMixin" }"#);
         assert_eq!(
             bare,
             MixinParams::ReviveElemEnergy(ReviveElemEnergyParams::default())
         );
+
         let shield = parse(
             r#"{ "$type": "EliteShieldMixin", "costShieldRatioName": "Cost", "shieldAngle": 360.0,
                  "shieldHP": "Shield_HP_Delta", "shieldHPRatio": 0.5, "infiniteShield": true,
@@ -2114,14 +2192,18 @@ mod tests {
             heal_limited_by_caster_max_hp_ratio: DynamicFloat::Const(0.2),
             heal_limited_by_local_creature_max_hp_ratio: DynamicFloat::Key(key_hash("Limit")),
         };
+
         assert_eq!(shield, MixinParams::Shield(Box::new(expected)));
+
         let main = parse(r#"{ "$type": "GlobalMainShieldMixin", "shieldOwner": "X" }"#);
         assert_eq!(main, MixinParams::Shield(Box::default()));
+
         let steer = parse(r#"{ "$type": "AvatarSteerByCameraMixin", "canReviveStamina": true }"#);
         assert_eq!(
             steer,
             MixinParams::Steer(SteerParams { can_revive_stamina: true })
         );
+
         let limit = parse(
             r#"{ "$type": "LimitHpDebtsByTagMixin", "GLMIOJMEJMA": ["Mark"],
                  "LEKFLPFPKLC": "Max_Ratio" }"#,
@@ -2130,6 +2212,7 @@ mod tests {
             limit,
             MixinParams::LimitHpDebts(LimitHpDebtsParams::default())
         );
+
         let named = parse(
             r#"{ "$type": "LimitHpDebtsByTagMixin", "hpDebtTags": ["Mark"], "maxHpDebtRatio": 0.5 }"#,
         );
@@ -2137,7 +2220,9 @@ mod tests {
             max_hp_debt_ratio: Some(DynamicFloat::Const(0.5)),
             hp_debt_tags: vec!["Mark".to_owned()],
         };
+
         assert_eq!(named, MixinParams::LimitHpDebts(expected));
+
         let switch = parse(
             r#"{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
                                 "ratio": "Final" }"#,
@@ -2165,6 +2250,7 @@ mod tests {
         let ActionParams::ReviveDead(revive) = params else {
             panic!("{params:?}");
         };
+
         assert_eq!(
             revive.heal.amount_by_target_max_hp_ratio,
             DynamicFloat::Const(0.5)
@@ -2172,12 +2258,15 @@ mod tests {
         assert_eq!(revive.heal.heal_ratio, 1.0);
         assert!(revive.is_revive_other_player_avatar);
         assert_eq!(revive.range, 40.0);
+
         let plain = ActionParams::parse(ActionKind::ReviveDeadAvatar, &object("{}"));
         let ActionParams::ReviveDead(plain) = plain else {
             panic!("{plain:?}");
         };
+
         assert!(!plain.is_revive_other_player_avatar);
         assert_eq!(plain.range, 50.0);
+
         let revive = ActionParams::parse(ActionKind::ReviveAvatar, &object("{}"));
         assert!(matches!(revive, ActionParams::HealHp(_)));
     }
@@ -2218,10 +2307,13 @@ mod tests {
 
         let expected = ServerBuffParams { buff_id: 500101, time_s: 1.5, is_team_buff: false };
         assert_eq!(add, ActionParams::ServerBuff(expected));
+
         let expected = ServerBuffParams { buff_id: 500101, time_s: 0.0, is_team_buff: true };
         assert_eq!(remove, ActionParams::ServerBuff(expected));
+
         let expected = ShareCdSkillStartParams { skill_id: 20046, share_cd_type: 1 };
         assert_eq!(share, ActionParams::ShareCdSkillStart(expected));
+
         let expected =
             |is_add| ActionParams::Tag(ChangeTagParams { tag: "DarkNode".to_owned(), is_add });
         assert_eq!(tag, expected(true));
@@ -2240,6 +2332,7 @@ mod tests {
             skill_id: 10251,
             cd_delta: DynamicFloat::Key(key_hash("cdDelta")),
         };
+
         assert_eq!(kind, MixinKind::ModifySkillCdByModifierCount);
         assert_eq!(
             MixinParams::parse(kind, &object),
@@ -2252,6 +2345,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2271,14 +2365,17 @@ mod tests {
                 ActionParams::ClearShareCd(expected)
             )
         );
+
         let expected = ModifySkillCdParams {
             skill_id: 10263,
             skill_slot: vec![5],
             cd_delta: DynamicFloat::Const(-1.5),
             cd_ratio: DynamicFloat::Key(key_hash("CDRatio")),
         };
+
         let expected = ActionParams::ModifySkillCd(Box::new(expected));
         assert_eq!(modify, (ActionKind::ModifyAvatarSkillCd, expected));
+
         let expected = ActionParams::ModifySkillCd(Box::default());
         assert_eq!(bare, (ActionKind::ModifyAvatarSkillCd, expected));
     }
@@ -2288,6 +2385,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2307,6 +2405,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2325,6 +2424,7 @@ mod tests {
                 var_value,
             })
         };
+
         assert_eq!(add, (ActionKind::AddRegionalPlayVarValue, params(-1.0)));
         assert_eq!(set, (ActionKind::SetRegionalPlayVarValue, params(2.0)));
     }
@@ -2349,6 +2449,7 @@ mod tests {
         let kind = ActionKind::from_type("CaptureAnimalByAvatar");
 
         let tags = |capture_tags| ActionParams::CaptureTags(CaptureTagsParams { capture_tags });
+
         assert_eq!(kind, ActionKind::CaptureAnimalByAvatar);
         assert_eq!(
             ActionParams::parse(kind, &linnea),
@@ -2362,6 +2463,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2378,6 +2480,7 @@ mod tests {
             resistance_buff_debuffs: vec![AbilityState::ElementFrozen, AbilityState::Struggle],
             duration_ratio: 0.4,
         };
+
         assert_eq!(
             listed,
             (
@@ -2385,11 +2488,13 @@ mod tests {
                 ActionParams::StateResistance(expected)
             )
         );
+
         let immune = StateResistanceParams {
             resistance_list_id: 11002,
             resistance_buff_debuffs: Vec::new(),
             duration_ratio: 1.0,
         };
+
         assert_eq!(bare.1, ActionParams::StateResistance(immune));
     }
 
@@ -2398,6 +2503,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2413,15 +2519,18 @@ mod tests {
             climate_type: "Cold".to_owned(),
             value: DynamicFloat::Const(-5.0),
         };
+
         let normal = ClimateMeterParams {
             climate_type: "Normal".to_owned(),
             value: DynamicFloat::Const(2.5),
         };
+
         let rain = EnviroWeatherParams {
             area_id: 2164,
             climate_type: 3,
             trans_duration_s: 2.0,
         };
+
         assert_eq!(
             add,
             (
@@ -2447,6 +2556,7 @@ mod tests {
             let ActionParams::Lua(params) = params else {
                 panic!("{params:?}");
             };
+
             *params
         };
 
@@ -2482,6 +2592,7 @@ mod tests {
             param3: DynamicFloat::Const(0.0),
             ..LuaCallParams::default()
         };
+
         assert_eq!(call, expected);
         assert_eq!(bare.lua_call_type, LuaCallType::Gadget);
         assert_eq!(bare.param_num, 0);
@@ -2503,6 +2614,7 @@ mod tests {
             let ActionParams::Summon(params) = summon else {
                 panic!("not a summon: {summon:?}");
             };
+
             params
         };
 
@@ -2545,6 +2657,7 @@ mod tests {
             let ActionParams::Summon(params) = summon else {
                 panic!("not a summon: {summon:?}");
             };
+
             params.level_delta
         };
 
@@ -2619,14 +2732,18 @@ mod tests {
             sight_group_with_owner: true,
             enable_rotation_offset: false,
         };
+
         assert_eq!(gadget, ActionParams::CreateGadget(Box::new(expected)));
+
         let expected = CreateGadgetParams {
             gadget_id: GadgetId(42005015),
             camp_target_type: CampTargetType::Self_,
             enable_rotation_offset: true,
             ..CreateGadgetParams::default()
         };
+
         assert_eq!(platform, ActionParams::CreateGadget(Box::new(expected)));
+
         let expected = SummonParams {
             monster_id: MonsterId(24811102),
             summon_tag: 24811102,
@@ -2635,23 +2752,31 @@ mod tests {
             alive_by_owner: true,
             ..SummonParams::default()
         };
+
         assert_eq!(summon, ActionParams::Summon(Box::new(expected)));
+
         let expected = KillServerGadgetParams { gadget_id: GadgetId(73141009) };
         assert_eq!(kill, ActionParams::KillServerGadget(expected));
+
         let expected = DropEquipPartsParams {
             drop_all: true,
             equip_parts: vec!["equip01".to_owned()],
         };
+
         assert_eq!(drop, ActionParams::DropEquipParts(expected));
+
         let expected = EquipPartParams {
             equip_part: "equip03".to_owned(),
             gadget_id: GadgetId(0),
         };
+
         assert_eq!(throw, ActionParams::EquipPart(expected));
+
         let expected = EquipPartParams {
             equip_part: "equip02".to_owned(),
             gadget_id: GadgetId(50008006),
         };
+
         assert_eq!(swap, ActionParams::EquipPart(expected));
     }
 
@@ -2660,6 +2785,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, MixinParams::parse(kind, &object))
         };
 
@@ -2675,6 +2801,7 @@ mod tests {
             camp_target_type: CampTargetType::Alliance,
             random_create: true,
         };
+
         assert_eq!(
             on_kill,
             (
@@ -2682,6 +2809,7 @@ mod tests {
                 MixinParams::CreateGadgetOnKill(expected)
             )
         );
+
         let finish = parse(
             r#"{ "$type": "ServerFinishWatcherMixin", "watcherId": 82274,
                  "predicatesForeach": [{ "$type": "MAIFOIJIGLM", "DLGKMPJGJDN": 82273 }] }"#,
@@ -2707,6 +2835,7 @@ mod tests {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));
         }
+
         let ball = parse(
             r#"{ "$type": "HumanDragonCollabPickPhlogistonBallMixin", "PHPBJNLNFGJ": 70331081,
                  "attachPoint": "ElementAbsorb" }"#,
@@ -2724,6 +2853,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, MixinParams::parse(kind, &object))
         };
 
@@ -2743,6 +2873,7 @@ mod tests {
             cost_type: FrigidCostType::Cost,
             priority: FrigidPriority::Level1,
         };
+
         assert_eq!(
             cost,
             (
@@ -2750,17 +2881,22 @@ mod tests {
                 MixinParams::ChangeFrigid(cost_params)
             )
         );
+
         let set_params = ChangeFrigidParams {
             speed: DynamicFloat::Key(key_hash("GV_CurElectric")),
             cost_type: FrigidCostType::Set,
             priority: FrigidPriority::Level5,
         };
+
         assert_eq!(set.1, MixinParams::ChangeFrigid(set_params));
+
         let unranked = parse(r#"{ "$type": "ChangeSnezhnayaFrigidVarMixin", "speed": 1.0 }"#);
         let MixinParams::ChangeFrigid(unranked) = unranked.1 else {
             panic!("{unranked:?}");
         };
+
         assert_eq!(unranked.priority, FrigidPriority::Level0);
+
         let resist_params = ResistFrigidParams { ratio: DynamicFloat::Const(-999.0) };
         assert_eq!(
             resist,
@@ -2777,6 +2913,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, MixinParams::parse(kind, &object))
         };
 
@@ -2792,15 +2929,18 @@ mod tests {
         let MixinParams::ChangePhlogiston(team) = team.1 else {
             panic!("{team:?}");
         };
+
         assert_eq!(team.target_type, PhlogistonTarget::Team);
         assert_eq!(team.cost_type, FrigidCostType::Cost);
         assert_eq!(team.interval, 0.3);
+
         let expected = ChangePhlogistonParams {
             speed: DynamicFloat::Const(9.0),
             cost_type: FrigidCostType::Cost,
             interval: 0.1,
             target_type: PhlogistonTarget::Auto,
         };
+
         assert_eq!(
             ticked,
             (
@@ -2808,9 +2948,11 @@ mod tests {
                 MixinParams::ChangePhlogiston(expected)
             )
         );
+
         let MixinParams::ChangePhlogiston(added) = added.1 else {
             panic!("{added:?}");
         };
+
         assert_eq!(added.cost_type, FrigidCostType::Add);
     }
 
@@ -2819,6 +2961,7 @@ mod tests {
         let parse = |json: &str| {
             let object = object(json);
             let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, ActionParams::parse(kind, &object))
         };
 
@@ -2832,13 +2975,16 @@ mod tests {
         let ActionParams::ChangePhlogiston(spent) = spent.1 else {
             panic!("{spent:?}");
         };
+
         assert_eq!(spent.cost_type, FrigidCostType::Cost);
         assert_eq!(spent.target_type, PhlogistonTarget::Team);
+
         let expected = ChangePhlogistonActionParams {
             value: DynamicFloat::Const(16.0),
             cost_type: FrigidCostType::Add,
             target_type: PhlogistonTarget::Auto,
         };
+
         assert_eq!(
             added,
             (
@@ -2863,11 +3009,13 @@ mod tests {
             listed: true,
             sets_world_level: true,
         };
+
         assert_eq!(kind, MixinKind::AreaLevelOverride);
         assert_eq!(
             MixinParams::parse(kind, &object),
             MixinParams::AreaLevelOverride(listed)
         );
+
         let unlisted_params =
             AreaLevelOverrideParams { level: 7, ..AreaLevelOverrideParams::default() };
         assert_eq!(
@@ -2877,10 +3025,11 @@ mod tests {
     }
 
     #[test]
-    fn the_resist_climate_mixin_reads_its_filters_with_official_defaults() {
+    fn the_resist_climate_mixin_reads_its_filters_with_the_data_defaults() {
         let parse = |json: &str| {
             let object = object(json);
             let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+
             (kind, MixinParams::parse(kind, &object))
         };
 
@@ -2896,10 +3045,12 @@ mod tests {
             ratio: DynamicFloat::Key(key_hash("ResistClimateRatio")),
             stage: AvatarStageType::Current,
         };
+
         let defaults = ResistClimateParams {
             ratio: DynamicFloat::Const(-0.5),
             ..ResistClimateParams::default()
         };
+
         assert_eq!(
             resist,
             (

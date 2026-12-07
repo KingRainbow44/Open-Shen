@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `RewardExcelConfigData`, with official `rewriteConfig`'s exp and currency columns as items.
+/// `RewardExcelConfigData`, with the exp and currency columns as items.
 #[derive(Debug, Default, Deserialize)]
 #[serde(from = "RawRewardRow")]
 pub struct RewardRow {

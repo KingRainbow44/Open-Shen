@@ -19,7 +19,9 @@ pub(crate) struct CoopPointEndRow {
     end_main_coop: Option<[u32; 2]>,
 }
 
-/// Writes each row's ends onto its point where the excel has none; an unknown or repeat fails.
+/// Writes each row's ends onto its point where the excel has none.
+///
+/// An unknown or repeat fails.
 pub(crate) fn apply_point_ends(
     path: &str,
     points: &mut [CoopPointRow],
@@ -36,6 +38,7 @@ pub(crate) fn apply_point_ends(
         let Some(&slot) = slots.get(&ends.id) else {
             return Err(invalid(format!("point {} has no excel row", ends.id)));
         };
+
         if std::mem::replace(&mut written[slot], true) {
             return Err(invalid(format!("point {} is given twice", ends.id)));
         }
@@ -44,6 +47,7 @@ pub(crate) fn apply_point_ends(
         if point.end_quest_list.is_empty() {
             point.end_quest_list = ends.end_quest_list;
         }
+
         if point.end_main_coop.is_empty()
             && let Some(pair) = ends.end_main_coop
         {
@@ -90,8 +94,10 @@ mod tests {
     fn a_column_the_excel_row_carries_wins_over_the_overlay() {
         let mut middle = point(10140102);
         middle.end_quest_list = vec![QuestId(1900201)];
+
         let mut end = point(10140191);
         end.end_main_coop = vec![101401, 5];
+
         let mut points = vec![middle, end];
         let ends = rows(
             r#"[{"id": 10140102, "endQuestList": [1900299]},

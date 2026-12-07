@@ -52,9 +52,9 @@ pub struct AbilityTables {
     pub configs: AbilityConfigs,
     /// Avatars and monsters by pack path, as `Index/PathHash.json` names them.
     pub entities: HashMap<String, ConfigEntity>,
-    /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
+    /// By the gadget row's `jsonName`. A name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
-    /// By config name; a name in two files keeps the first in path order.
+    /// By config name. A name in two files keeps the first in path order.
     pub level_entities: HashMap<String, LevelEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
@@ -91,16 +91,19 @@ impl AbilityTables {
                 Err(mut failed) => errors.append(&mut failed),
             }
         }
+
         match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
             Ok(files) => entities.extend(files),
             Err(mut failed) => errors.append(&mut failed),
         }
+
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
             .map(first_by_name)
             .unwrap_or_else(|mut failed| {
                 errors.append(&mut failed);
                 HashMap::new()
             });
+
         let level_entities = read_tree::<HashMap<String, LevelEntity>>(pack, LEVEL_ENTITY_DIR)
             .map(first_by_name)
             .unwrap_or_else(|mut failed| {
@@ -185,6 +188,7 @@ impl AbilityTables {
         if !errors.is_empty() {
             return Err(errors);
         }
+
         Ok(Self {
             configs,
             entities,
@@ -208,7 +212,9 @@ impl AbilityTables {
     }
 }
 
-/// Every `.json` under `dir`, in path order, by pack path; a missing folder reads empty.
+/// Every `.json` under `dir`, in path order, by pack path.
+///
+/// A missing folder reads empty.
 fn read_tree<T: serde::de::DeserializeOwned>(
     pack: &PackDir,
     dir: &str,
@@ -216,6 +222,7 @@ fn read_tree<T: serde::de::DeserializeOwned>(
     if !pack.exists(dir) {
         return Ok(Vec::new());
     }
+
     let mut names = pack
         .list(dir, ".json", Depth::All)
         .map_err(|error| vec![error])?;
@@ -230,6 +237,7 @@ fn read_tree<T: serde::de::DeserializeOwned>(
             Err(error) => errors.push(error),
         }
     }
+
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -244,6 +252,7 @@ fn first_by_name<T>(files: Vec<(String, HashMap<String, T>)>) -> HashMap<String,
             configs.entry(name).or_insert(config);
         }
     }
+
     configs
 }
 
@@ -302,6 +311,7 @@ impl LocalId {
             },
             _ => return None,
         };
+
         Some(id)
     }
 
@@ -320,6 +330,7 @@ impl LocalId {
                 4 | field(modifier, 3) | field(mixin, 9) | field(config, 15) | action
             }
         };
+
         bits as i32
     }
 }
@@ -408,7 +419,9 @@ impl AbilityState {
     }
 }
 
-/// A state name list; `None` entries are dropped, as official leaves empty columns out.
+/// A state name list.
+///
+/// `None` entries are dropped, leaving empty columns out.
 pub(crate) fn ability_states<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<AbilityState>, D::Error> {
@@ -467,7 +480,9 @@ pub struct AbilityConfigs {
 }
 
 impl AbilityConfigs {
-    /// Two names sharing a hash fail; a name defined twice keeps the first.
+    /// Two names sharing a hash fail.
+    ///
+    /// A name defined twice keeps the first.
     pub fn from_configs(
         path: &str,
         configs: impl IntoIterator<Item = ConfigAbility>,
@@ -479,6 +494,7 @@ impl AbilityConfigs {
                 repeated += 1;
                 continue;
             }
+
             if let Some(held) = built.by_hash.get(&config.hash) {
                 return Err(PackError::Invalid {
                     path: path.to_owned(),
@@ -489,13 +505,16 @@ impl AbilityConfigs {
                     ),
                 });
             }
+
             let config = Arc::new(config);
             built.by_hash.insert(config.hash, config.clone());
             built.by_name.insert(config.name.clone(), config);
         }
+
         if repeated > 0 {
             debug!("{path}: {repeated} abilities defined again, the first kept");
         }
+
         Ok(built)
     }
 
@@ -519,12 +538,13 @@ impl AbilityConfigs {
         self.by_name.is_empty()
     }
 
-    /// Every `BinOutput/Ability/**` file in path order, plain copies first; none loads empty.
+    /// Every `BinOutput/Ability/**` file in path order, plain copies first. None loads empty.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         if !pack.exists(ABILITY_DIR) {
             debug!("{ABILITY_DIR}: not in the pack, no ability configs");
             return Ok(Self::default());
         }
+
         let mut names = pack
             .list(ABILITY_DIR, ".json", Depth::All)
             .map_err(|error| vec![error])?;
@@ -538,9 +558,11 @@ impl AbilityConfigs {
                 Err(error) => errors.push(error),
             }
         }
+
         if !errors.is_empty() {
             return Err(errors);
         }
+
         Self::from_configs(ABILITY_DIR, plain_first(loaded.finish())).map_err(|error| vec![error])
     }
 }
@@ -560,7 +582,9 @@ fn plain_first(mut configs: Vec<(Dump, ConfigAbility)>) -> impl Iterator<Item = 
 
 const DEFAULT_OVERRIDE: &str = "Default";
 
-/// One ability file: a list of `{ "<override>": config }`; only `"Default"` is read.
+/// One ability file: a list of `{ "<override>": config }`.
+///
+/// Only `"Default"` is read.
 type AbilityFile = Vec<BTreeMap<String, RawAbility>>;
 
 #[derive(Deserialize)]
@@ -571,7 +595,7 @@ struct RawAbility {
     is_dynamic_ability: bool,
     #[serde(default)]
     modifiers: BTreeMap<String, RawModifier>,
-    /// A few 7.2 specials are `%` strings, not numbers; they have no default.
+    /// A few 7.2 specials are `%` strings, not numbers. They have no default.
     #[serde(default)]
     ability_specials: BTreeMap<String, Value>,
     #[serde(flatten)]
@@ -601,7 +625,9 @@ const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
 type Lists = Map<String, Value>;
 
-/// Configs in path order; one holding a 7.2 list key is numbered again at the end.
+/// Configs in path order.
+///
+/// One holding a 7.2 list key is numbered again at the end.
 #[derive(Default)]
 struct Loaded {
     configs: Vec<(Dump, ConfigAbility)>,
@@ -629,6 +655,7 @@ impl Loaded {
             } else {
                 Dump::Plain
             };
+
             let (sites, numbered) = number_sites(
                 &raw.lists,
                 raw.modifiers.values().map(|modifier| &modifier.lists),
@@ -721,10 +748,13 @@ mod tests {
         let mut loaded = Loaded::default();
         loaded.add(serde_json::from_str(json).unwrap());
         let configs = loaded.finish();
+
         configs.into_iter().map(|(_, config)| config).collect()
     }
 
-    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos; every override hash is `"Default"`'s.
+    /// The 7.2 Cryo traveler's `AbilityControlBlock` embryos.
+    ///
+    /// Every override hash is `"Default"`'s.
     const CRYO_TRAVELER_EMBRYOS: [(&str, u32); 15] = [
         (
             "Avatar_PlayerBoy_Ice_StarSuperconducted_Attack01",
@@ -805,6 +835,7 @@ mod tests {
             .map(|modifier| modifier.name.as_str())
             .collect();
         assert_eq!(names, ["Alpha", "Zeta", "_under", "b_lower"]);
+
         let zeta = configs[0].modifier(1).unwrap();
         assert_eq!(zeta.state, Some(AbilityState::Invincible));
         assert_eq!(configs[0].modifier(4), None);
@@ -850,6 +881,7 @@ mod tests {
             element: AbilityHash::of("Overdose"),
             durability: DynamicFloat::Key(key_hash("Gauge")),
         };
+
         assert_eq!(burn.element, Some(expected));
         assert_eq!(configs[0].modifier(1).unwrap().element, None);
         assert_eq!(configs[0].modifier(2).unwrap().element, None);
@@ -868,6 +900,7 @@ mod tests {
         let buff = configs[0].modifier(0).unwrap();
         assert_eq!(buff.duration, Some(DynamicFloat::Key(key_hash("BuffTime"))));
         assert!(buff.is_limited_properties);
+
         let names: Vec<&str> = buff
             .properties
             .iter()
@@ -875,6 +908,7 @@ mod tests {
             .collect();
         assert_eq!(names, ["Actor_AttackRatio", "Actor_CriticalDelta"]);
         assert_eq!(buff.properties[1].1, DynamicFloat::Const(0.2));
+
         let plain = configs[0].modifier(1).unwrap();
         assert_eq!(
             (
@@ -899,6 +933,7 @@ mod tests {
             config.specials,
             BTreeMap::from([(key_hash("HealAmount"), 100.0)])
         );
+
         let heal = LocalId::AbilityAction { config: 0, action: 1 };
         let log = LocalId::ModifierAction { modifier: 0, config: 0, action: 1 };
         assert!(config.sites.get(heal.encode()).is_some());

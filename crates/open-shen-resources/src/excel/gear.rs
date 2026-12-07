@@ -10,7 +10,9 @@ const LEVEL_EXCEL: &str = "ExcelBinOutput/ActivityGearLevelExcelConfigData.json"
 const JIGSAW_EXCEL: &str = "ExcelBinOutput/ActivityGearJigsawExcelConfigData.json";
 const GEAR_EXCEL: &str = "ExcelBinOutput/ActivityGearGadgetGearExcelConfigData.json";
 
-/// `ActivityGearLevelExcelConfigData`; scrambled names placed by value against 3.4's table.
+/// `ActivityGearLevelExcelConfigData`.
+///
+/// Scrambled names placed by value against 3.4's table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GearLevelRow {
@@ -31,7 +33,9 @@ impl Row for GearLevelRow {
     }
 }
 
-/// `ActivityGearJigsawExcelConfigData`; scrambled names placed by value against 3.4's table.
+/// `ActivityGearJigsawExcelConfigData`.
+///
+/// Scrambled names placed by value against 3.4's table.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GearJigsawRow {
@@ -86,16 +90,17 @@ impl GearTables {
         [self.levels.len(), self.jigsaws.len(), self.gears.len()]
     }
 
-    /// Official `findGearCntByLevelIdAndGearId`: 0 for an unknown level.
+    /// 0 for an unknown level.
     pub fn gear_count(&self, level_id: u32, gear_id: u32) -> u32 {
         let Some(level) = self.levels.get(level_id) else {
             return 0;
         };
         let pieces = level.gear_ids.iter().filter(|&&piece| piece == gear_id);
+
         u32::try_from(pieces.count()).unwrap_or(u32::MAX)
     }
 
-    /// Official `getJigsawQuestStateTriggerId`: the jigsaw row's, 0 without one.
+    /// The jigsaw row's, 0 without one.
     pub fn quest_state_trigger_id(&self) -> u32 {
         let last = self.jigsaws.iter().last();
         last.map_or(0, |row| row.quest_state_trigger_id)
@@ -132,6 +137,7 @@ mod tests {
         assert_eq!(tables.jigsaws.get(1).unwrap().main_quest_id, 70_515);
         assert_eq!(tables.quest_state_trigger_id(), 101);
         assert!(tables.gears.get(1).is_some());
+
         assert_eq!(GearTables::default().quest_state_trigger_id(), 0);
     }
 }

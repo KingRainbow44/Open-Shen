@@ -12,7 +12,7 @@ pub struct RegionSearchRow {
     pub search_group_id: u32,
     /// A `ReviseLevelGrowExcelConfigData` id, read at the owner's world level.
     pub revise_level: u32,
-    /// On the players near a started search's region; empty for none.
+    /// On the players near a started search's region. Empty for none.
     pub ability_group: String,
 }
 
@@ -53,7 +53,7 @@ pub struct RegionSearchCond {
     pub param: Vec<u32>,
 }
 
-/// Official `RegionSearchCondType`; a slot with no type, or another one, always holds.
+/// A slot with no type, or another one, always holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RegionSearchCondType {
     #[default]
@@ -80,7 +80,7 @@ pub struct RegionSearchRegionRow {
     pub recycle_type: RegionSearchRecycleType,
     /// The recycle progress that redraws the groups under `RECYCLE_PROGRESS`.
     pub recycle_param: u32,
-    /// x, y, z; official refuses a center of fewer than three.
+    /// X, y, z. A center of fewer than three is refused.
     pub region_center: Vec<f32>,
     pub region_radius: f32,
 }
@@ -140,8 +140,11 @@ mod tests {
             (row.logic_type, row.reward_id, row.total_progress),
             (LogicType::And, RewardId(3010102), 15)
         );
+
         let types: Vec<_> = row.cond.iter().map(|cond| cond.cond_type).collect();
+
         use RegionSearchCondType as T;
+
         assert_eq!(types, [T::ActivityCond, T::FinishSearch, T::None]);
         assert_eq!(row.cond[0].param, [5020, 5020004]);
     }

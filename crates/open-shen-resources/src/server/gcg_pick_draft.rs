@@ -4,7 +4,7 @@ use crate::table::Row;
 
 pub(crate) const PICK_DRAFT_OVERLAY: &str = "Server/GCGPickDraft.json";
 
-/// Official `character_zone_max_size`, the most characters a fixed seat may bring.
+/// The most characters a fixed seat may bring.
 const PICK_SEAT_CHARACTERS_MAX: u32 = 4;
 
 /// One card game pick draft's rules, by business type, game id and match id (0 when none).
@@ -26,6 +26,7 @@ impl GcgPickDraftRow {
         if self.rounds.is_empty() {
             return Err("no rounds".to_owned());
         }
+
         if !self
             .rounds
             .windows(2)
@@ -33,6 +34,7 @@ impl GcgPickDraftRow {
         {
             return Err("rounds out of `round` order".to_owned());
         }
+
         if self.rounds.iter().any(|round| round.pick_num == 0) {
             return Err("a round picks nothing".to_owned());
         }
@@ -48,6 +50,7 @@ impl GcgPickDraftRow {
                 "the seats pick {first} and {second}, not 1 to {max} each"
             ));
         }
+
         let count = self.candidates.count;
         if first.saturating_add(second) > count {
             return Err(format!(
@@ -150,6 +153,7 @@ mod tests {
             pick_num,
             duration_s,
         };
+
         assert_eq!(
             draft.rounds,
             [
@@ -165,6 +169,7 @@ mod tests {
             GcgPickSeen { id: 111503, drafts: 1 }
         );
         assert_eq!(draft.drafts, 3);
+
         let journey = table.get((13, 8101, 0)).unwrap();
         assert_eq!(journey.candidates.source, GcgPickSource::Unknown);
     }
@@ -183,18 +188,24 @@ mod tests {
     fn a_draft_whose_rounds_cannot_finish_fails_the_check() {
         let mut no_rounds = sample();
         no_rounds.rounds.clear();
+
         let mut unordered = sample();
         unordered.rounds.swap(0, 1);
+
         let mut repeated = sample();
         repeated.rounds[1].round = 1;
+
         let mut empty_round = sample();
         empty_round.rounds[0].pick_num = 0;
+
         let mut too_many = sample();
         too_many.rounds[1].pick_num = 4;
         too_many.candidates.count = 9;
+
         let mut first_never_picks = sample();
         first_never_picks.rounds[0].picker = GcgPicker::Second;
         first_never_picks.rounds[2].picker = GcgPicker::Second;
+
         let mut over_count = sample();
         over_count.candidates.count = 4;
 

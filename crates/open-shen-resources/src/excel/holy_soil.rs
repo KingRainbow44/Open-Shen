@@ -7,7 +7,7 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct HolySoilRegionRow {
     pub region_id: u32,
-    /// Absent on most rows; the quest data disables 1002 before it ever enables it.
+    /// Absent on most rows. The quest data disables 1002 before it ever enables it.
     #[serde(rename = "BIKLFCLIHDP")]
     pub enabled_by_default: bool,
 }

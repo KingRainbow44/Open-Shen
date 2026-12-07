@@ -9,10 +9,14 @@ use crate::server::gcg_pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
 };
 
-/// `GCGGameBusinessType`; keep in sync with the proto enum (pinned by feature-gcg's tests).
+/// `GCGGameBusinessType`.
+///
+/// Keep in sync with the proto enum (pinned by feature-gcg's tests).
 pub const BUSINESS_MATCH: u32 = 2;
 pub const BUSINESS_ACTIVITY_JOURNEY: u32 = 13;
-/// The AI seat's uid, as multi seats it in a match; it picks on its own, never by request.
+/// The AI seat's uid, as multi seats it in a match.
+///
+/// It picks on its own, never by request.
 pub const AI_SEAT: Uid = Uid(0);
 /// `cur_uid` of a round both seats pick in.
 const BOTH_PICK: Uid = Uid(0);
@@ -37,7 +41,9 @@ pub enum DraftKey {
     Game(u32),
 }
 
-/// Why a draft cannot open; each is a closed feature to the client.
+/// Why a draft cannot open.
+///
+/// Each is a closed feature to the client.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DraftRuleError {
     #[error("no pick draft rules for {0:?}")]
@@ -86,7 +92,9 @@ pub struct PickRule {
     pub pool: Vec<PickCandidate>,
 }
 
-/// The overlay's rules for `key`, else the wiki draft for a match; closed when they cannot run.
+/// The overlay's rules for `key`, else the wiki draft for a match.
+///
+/// Closed when they cannot run.
 pub fn find_rule(
     tables: &GcgTables,
     key: DraftKey,
@@ -100,6 +108,7 @@ pub fn find_rule(
         }
         (None, DraftKey::Game(_)) => return Err(DraftRuleError::NoRule(key)),
     };
+
     if row.candidates.source != GcgPickSource::PickGroup {
         return Err(DraftRuleError::UnknownSource);
     }
@@ -110,6 +119,7 @@ pub fn find_rule(
     if overlay.is_none() {
         row.candidates.count = u32::try_from(characters).unwrap_or(u32::MAX);
     }
+
     row.check().map_err(DraftRuleError::Unfinishable)?;
     if characters < size(row.candidates.count) {
         let count = row.candidates.count;
@@ -119,7 +129,9 @@ pub fn find_rule(
     Ok(PickRule { row, pool })
 }
 
-/// A match draft by its match id (never 0); a journey draft by its game, with no match.
+/// A match draft by its match id (never 0).
+///
+/// A journey draft by its game, with no match.
 fn overlay_row(tables: &GcgTables, key: DraftKey) -> Option<&GcgPickDraftRow> {
     let found = |row: &&GcgPickDraftRow| match key {
         DraftKey::Match { match_id, .. } => match_id != 0 && row.match_id == match_id,
@@ -177,7 +189,9 @@ fn is_character_block(block: u32) -> bool {
     block % DIGIT_BASE == CHARACTER_BLOCK_DIGIT
 }
 
-/// The ids a draft draws from: its `seen` ids, else a journey stage's; `None` for every group.
+/// The ids a draft draws from: its `seen` ids, else a journey stage's.
+///
+/// `None` for every group.
 fn listed_ids(
     tables: &GcgTables,
     candidates: &GcgPickCandidates,
@@ -186,6 +200,7 @@ fn listed_ids(
     if !candidates.seen.is_empty() {
         return Some(candidates.seen.iter().map(|seen| seen.id).collect());
     }
+
     let DraftKey::Game(game_id) = key else {
         return None;
     };
@@ -193,7 +208,9 @@ fn listed_ids(
     let names = |stage: &&GcgPickStageRow| {
         stage.normal_level_id == game_id || stage.hard_level_id == game_id
     };
+
     let stage = tables.pick_stages.iter().find(names);
+
     Some(stage.map_or_else(Vec::new, |stage| stage.candidates.clone()))
 }
 
@@ -222,7 +239,7 @@ fn character_count(pool: &[PickCandidate]) -> usize {
     characters.len()
 }
 
-/// `count` candidates by weight, one per character so no seat can hold a character twice; by id.
+/// `count` candidates by weight, one per character so no seat can hold a character twice. By id.
 pub fn draw_candidates(pool: &[PickCandidate], count: u32, below: Below<'_>) -> Vec<PickCandidate> {
     let mut pool = pool.to_vec();
 
@@ -234,6 +251,7 @@ pub fn draw_candidates(pool: &[PickCandidate], count: u32, below: Below<'_>) -> 
         pool.retain(|other| other.character != candidate.character);
         drawn.push(candidate);
     }
+
     drawn.sort_unstable_by_key(|candidate| candidate.id);
 
     drawn
@@ -246,13 +264,16 @@ pub struct PickedDeck {
     pub cards: Vec<u32>,
 }
 
-/// In pick order; a pick no group row names brings nothing.
+/// In pick order.
+///
+/// A pick no group row names brings nothing.
 pub fn picked_deck(tables: &GcgTables, picks: &[u32]) -> PickedDeck {
     let mut deck = PickedDeck::default();
     for group in picks.iter().filter_map(|&id| tables.pick_groups.get(id)) {
         deck.characters.push(group.character_id);
         deck.cards.extend(&group.cards);
     }
+
     deck
 }
 
@@ -273,6 +294,7 @@ pub fn add_random_cards(
             .map(|row| row.related_character_id);
         character.is_none_or(|character| character == 0 || deck.characters.contains(&character))
     };
+
     let shown: BTreeSet<u32> = shown
         .iter()
         .filter_map(|&id| tables.pick_groups.get(id))
@@ -298,6 +320,7 @@ pub fn add_random_cards(
         let Some(&card) = open.get(index) else {
             break;
         };
+
         deck.cards.push(card);
     }
 }
@@ -307,6 +330,7 @@ fn take_weighted(pool: &mut Vec<PickCandidate>, below: Below<'_>) -> Option<Pick
     let total = pool.iter().fold(0u32, |total, candidate| {
         total.saturating_add(candidate.weight)
     });
+
     let mut roll = below(total);
 
     let index = pool.iter().position(|candidate| {
@@ -314,8 +338,10 @@ fn take_weighted(pool: &mut Vec<PickCandidate>, below: Below<'_>) -> Option<Pick
             return true;
         }
         roll -= candidate.weight;
+
         false
     })?;
+
     Some(pool.remove(index))
 }
 
@@ -359,22 +385,26 @@ pub struct PickRound {
     pub seats: Vec<SeatPicks>,
 }
 
-/// Two seats taking turns over one candidate list; a candidate goes to one seat only.
+/// Two seats taking turns over one candidate list.
+///
+/// A candidate goes to one seat only.
 #[derive(Clone, Debug)]
 pub struct PickDraft {
     rounds: Vec<GcgPickRoundRow>,
     candidates: Vec<PickCandidate>,
     seats: [Seat; 2],
-    /// Index into `rounds`; past the end once finished.
+    /// Index into `rounds`. Past the end once finished.
     round: usize,
-    /// Unix seconds; `None` for a round without a duration.
+    /// Unix seconds: `None` for a round without a duration.
     expire_at: Option<u32>,
     /// Each round as it began, and the last one as it ended, not yet sent.
     updates: Vec<PickRound>,
 }
 
 impl PickDraft {
-    /// Starts the first round; `seats` is the first hand, then the second.
+    /// Starts the first round.
+    ///
+    /// `seats` is the first hand, then the second.
     pub fn new(
         rounds: Vec<GcgPickRoundRow>,
         candidates: Vec<PickCandidate>,
@@ -393,21 +423,26 @@ impl PickDraft {
         };
 
         draft.begin_round(now_s, below);
+
         draft
     }
 
     /// The seat's tentative choice for its turn.
     pub fn select(&mut self, uid: Uid, list: &[u32]) -> Result<(), PickRefusal> {
         let seat = self.pending_seat(uid)?;
+
         if !self.is_free_list(list, EmptySlots::Allowed) {
             return Err(PickRefusal::BadSelect);
         }
 
         self.seats[seat].selected = list.to_vec();
+
         Ok(())
     }
 
-    /// Locks the seat's picks; true when that ended the round.
+    /// Locks the seat's picks.
+    ///
+    /// True when that ended the round.
     pub fn confirm(
         &mut self,
         uid: Uid,
@@ -416,12 +451,14 @@ impl PickDraft {
         below: Below<'_>,
     ) -> Result<bool, PickRefusal> {
         let seat = self.pending_seat(uid)?;
+
         if !self.is_free_list(list, EmptySlots::Refused) {
             return Err(PickRefusal::BadConfirm);
         }
 
         self.lock(seat, list.to_vec());
         self.ai_picks(below);
+
         Ok(self.end_round_if_done(now_s, below))
     }
 
@@ -436,6 +473,7 @@ impl PickDraft {
                 self.auto_pick(seat, below);
             }
         }
+
         self.end_round_if_done(now_s, below);
     }
 
@@ -497,6 +535,7 @@ impl PickDraft {
     pub fn held_list(&self, uid: Uid) -> Vec<u32> {
         let round = self.shown_round();
         let own = self.seats.iter().position(|seat| seat.uid == uid);
+
         self.tentative(&round, turn_seat(round.picker).or(own))
     }
 
@@ -509,6 +548,7 @@ impl PickDraft {
     fn tentative(&self, round: &GcgPickRoundRow, seat: Option<usize>) -> Vec<u32> {
         let mut list = seat.map_or_else(Vec::new, |seat| self.seats[seat].selected.clone());
         list.resize(size(round.pick_num), 0);
+
         list
     }
 
@@ -608,6 +648,7 @@ impl PickDraft {
 
         self.round += 1;
         self.begin_round(now_s, below);
+
         true
     }
 
@@ -623,9 +664,11 @@ impl PickDraft {
             seat.selected.clear();
             seat.confirmed = false;
         }
+
         self.expire_at = round
             .duration_s
             .map(|duration| now_s.saturating_add(duration));
+
         self.updates.push(self.round_info());
 
         self.ai_picks(below);
@@ -633,7 +676,9 @@ impl PickDraft {
     }
 }
 
-/// The seat whose turn it is; `None` when both pick.
+/// The seat whose turn it is.
+///
+/// `None` when both pick.
 fn turn_seat(picker: GcgPicker) -> Option<usize> {
     match picker {
         GcgPicker::First => Some(FIRST),
@@ -652,14 +697,18 @@ mod tests {
     const PLAYER: Uid = Uid(7);
     const RIVAL: Uid = Uid(8);
 
-    /// A seeded xorshift; good enough to spread draws, not to be fair.
+    /// A seeded xorshift.
+    ///
+    /// Good enough to spread draws, not to be fair.
     fn rng(seed: u64) -> impl FnMut(u32) -> u32 {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         move |bound| {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
+
             let wide = u64::from(bound).max(1);
+
             u32::try_from(state % wide).expect("below a u32 bound")
         }
     }
@@ -685,7 +734,9 @@ mod tests {
         (1..=count).collect()
     }
 
-    /// First picks one, second picks two, both pick one; 30 s each but the last.
+    /// First picks one, second picks two, both pick one.
+    ///
+    /// 30 s each but the last.
     fn three_rounds() -> Vec<GcgPickRoundRow> {
         vec![
             round(1, GcgPicker::First, 1, Some(30)),
@@ -713,6 +764,7 @@ mod tests {
         assert_eq!(first.cur_pick_list, [0]);
 
         assert_eq!(draft.confirm(PLAYER, &[11], NOW_S + 5, &mut rng), Ok(true));
+
         let second = draft.round_info();
         assert_eq!(
             (second.round, second.cur_uid, second.cur_pick_num),
@@ -726,6 +778,7 @@ mod tests {
             draft.confirm(RIVAL, &[13, 12], NOW_S + 6, &mut rng),
             Ok(true)
         );
+
         let third = draft.round_info();
         assert_eq!(
             (third.round, third.cur_uid, third.cur_pick_num),
@@ -785,6 +838,7 @@ mod tests {
                 "{bad:?}"
             );
         }
+
         assert_eq!(draft.picks(RIVAL), [] as [u32; 0]);
     }
 
@@ -836,9 +890,11 @@ mod tests {
 
         let both = draft.round_info();
         assert_eq!(both.round, 3);
+
         let ai_picks = draft.picks(AI_SEAT).to_vec();
         assert_eq!(ai_picks.len(), 2);
         assert!(!ai_picks.contains(&11));
+
         assert_eq!(
             draft.confirm(AI_SEAT, &[0], NOW_S, &mut rng),
             Err(PickRefusal::NotPicker(AI_SEAT))
@@ -850,6 +906,7 @@ mod tests {
             .unwrap();
         assert_eq!(draft.confirm(PLAYER, &[free], NOW_S, &mut rng), Ok(true));
         assert!(draft.is_finished());
+
         let ai_picks = draft.picks(AI_SEAT);
         assert_eq!(ai_picks.len(), 3);
         assert!(!ai_picks.contains(&free));
@@ -870,12 +927,14 @@ mod tests {
         assert_eq!(opened, [1]);
 
         draft.confirm(PLAYER, &[11], NOW_S, &mut rng).unwrap();
+
         let updates = draft.take_updates();
         let rounds: Vec<(u32, Uid)> = updates
             .iter()
             .map(|info| (info.round, info.cur_uid))
             .collect();
         assert_eq!(rounds, [(2, AI_SEAT), (3, PLAYER)]);
+
         assert!(updates[0].seats[1].picks.is_empty());
         assert_eq!(updates[1].seats[1].picks.len(), 2);
 
@@ -885,14 +944,17 @@ mod tests {
             .find(|id| !ai_picks.contains(id))
             .unwrap();
         draft.confirm(PLAYER, &[free], NOW_S, &mut rng).unwrap();
+
         let updates = draft.take_updates();
         let rounds: Vec<u32> = updates.iter().map(|info| info.round).collect();
         assert_eq!(rounds, [4, 4]);
         assert_eq!(updates[0].seats[1].picks.len(), 2);
+
         let last = &updates[1];
         assert_eq!(last.seats[1].picks.len(), 3);
         assert_eq!(last.cur_pick_list.len(), 1);
         assert_ne!(last.cur_pick_list, [0]);
+
         assert!(draft.is_finished());
     }
 
@@ -901,14 +963,17 @@ mod tests {
         let rounds = vec![round(1, GcgPicker::Second, 3, Some(30))];
         let mut pool = candidates(&[11, 12, 13, 14]);
         pool[3].weight = 0;
+
         let mut draft = PickDraft::new(rounds, pool, [PLAYER, RIVAL], NOW_S, &mut rng(5));
         draft.select(RIVAL, &[0, 12, 0]).unwrap();
 
         draft.expire(NOW_S + 30, &mut rng(5));
 
         assert!(draft.is_finished());
+
         let picks = draft.picks(RIVAL);
         assert_eq!(picks[0], 12);
+
         let mut rest = picks[1..].to_vec();
         rest.sort_unstable();
         assert_eq!(rest, [11, 13]);
@@ -929,6 +994,7 @@ mod tests {
         assert_eq!(ids.len(), 3);
         assert!(ids.is_sorted());
         assert!(ids.contains(&3) && ids.contains(&4));
+
         let characters: BTreeSet<u32> = drawn.iter().map(|candidate| candidate.character).collect();
         assert_eq!(characters.len(), 3);
     }
@@ -965,6 +1031,7 @@ mod tests {
             pick_groups: Table::from_rows("groups", groups).unwrap(),
             ..GcgTables::default()
         };
+
         let playable = BTreeSet::from([1, 2, 4]);
 
         let every_group = draw_pool(&tables, None, &playable);
@@ -1048,7 +1115,9 @@ mod tests {
             hard_level_id: 2,
             candidates: vec![2, 3, 4, 5, 6, 7],
         };
+
         tables.pick_stages = Table::from_rows("stages", vec![stage]).unwrap();
+
         let mut playable = every(9);
         playable.remove(&4);
 
@@ -1056,6 +1125,7 @@ mod tests {
 
         let ids: Vec<u32> = rule.pool.iter().map(|candidate| candidate.id).collect();
         assert_eq!(ids, [2, 3, 5, 6, 7]);
+
         playable.remove(&5);
         assert_eq!(
             find_rule(&tables, DraftKey::Game(2), &playable),
@@ -1067,6 +1137,7 @@ mod tests {
     fn a_draft_without_rules_a_known_pool_or_enough_groups_is_closed() {
         let mut unknown = rule(2, 1, 41, 6);
         unknown.candidates.source = GcgPickSource::Unknown;
+
         let big = rule(2, 1, 43, 7);
         let tables = tables_with(vec![unknown, big], 6);
 
@@ -1100,6 +1171,7 @@ mod tests {
     fn each_picked_character_brings_six_cards_of_every_shown_group_within_the_copy_limit() {
         let mut tables = tables_with(Vec::new(), 4);
         tables.limits.copy_limit = 4;
+
         let shown = [1, 2, 3, 4];
         let shown_cards = BTreeSet::from([101, 102, 103, 104, 201, 202, 203, 204]);
         let mut deck = picked_deck(&tables, &[3, 1]);
@@ -1125,9 +1197,11 @@ mod tests {
             cards: (1..=4).map(|card| id * 10 + card).collect(),
             ..group(id, 100)
         };
+
         let mut tables = tables_with(Vec::new(), 0);
         tables.pick_groups = Table::from_rows("groups", (1..=6).map(four_cards).collect()).unwrap();
         tables.limits.copy_limit = 2;
+
         let mut deck = picked_deck(&tables, &[1, 2, 3]);
 
         add_random_cards(&mut deck, &tables, &[1, 2, 3, 4, 5, 6], &mut |_| 0);
@@ -1139,9 +1213,11 @@ mod tests {
     fn a_talent_of_a_character_outside_the_deck_is_never_drawn() {
         let mut tables = tables_with(Vec::new(), 2);
         tables.limits.copy_limit = 10;
+
         let talents = [(201, 1), (202, 2)]
             .map(|(id, related_character_id)| GcgDeckCardRow { id, related_character_id });
         tables.deck_cards = Table::from_rows("deck cards", talents.to_vec()).unwrap();
+
         let mut deck = picked_deck(&tables, &[1]);
         let mut next = 0;
 
@@ -1159,6 +1235,7 @@ mod tests {
     fn random_cards_stop_when_every_shown_card_is_at_its_limit() {
         let mut tables = tables_with(Vec::new(), 1);
         tables.limits.copy_limit = 2;
+
         let mut deck = picked_deck(&tables, &[1]);
 
         add_random_cards(&mut deck, &tables, &[1], &mut |_| 0);
@@ -1212,6 +1289,7 @@ mod tests {
             (draft.business_type, draft.game_id, draft.match_id),
             (2, 25, 109)
         );
+
         let seen: Vec<u32> = draft.candidates.seen.iter().map(|seen| seen.id).collect();
         assert_eq!(seen, NEWEST_EDITION);
         assert_eq!(draft.candidates.count, 6);
@@ -1241,6 +1319,7 @@ mod tests {
     fn an_overlay_row_overrides_the_wiki_draft_and_a_journey_has_no_wiki_draft() {
         let mut tables = edition_tables();
         tables.pick_drafts = Table::from_rows("drafts", vec![rule(2, 25, 109, 6)]).unwrap();
+
         let key = DraftKey::Match { match_id: 109, game_id: 25 };
 
         let draft = find_rule(&tables, key, &every_edition()).unwrap();
@@ -1261,6 +1340,7 @@ mod tests {
             count: 5,
             seen: vec![seen(161_101), seen(501_101), seen(999_999)],
         };
+
         let key = DraftKey::Game(1);
 
         let listed = listed_ids(&tables, &candidates, key).unwrap();

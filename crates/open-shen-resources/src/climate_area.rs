@@ -6,7 +6,9 @@ use serde::Deserialize;
 use crate::binout::world_area::AreaPolygon;
 use crate::environment_zone::PlanePoint;
 
-/// Official `JsonClimateType` names, each at its code; the last is the 7.0 client's addition.
+/// Climate type names, each at its code.
+///
+/// The last is the 7.0 client's addition.
 const CLIMATE_TYPES: [&str; 15] = [
     "Normal",
     "Cold",
@@ -25,7 +27,7 @@ const CLIMATE_TYPES: [&str; 15] = [
     "ColdHideAndSeek",
 ];
 
-/// Official `JsonClimateType`'s code for one of its names.
+/// The code of one climate type name.
 pub fn json_climate_type_code(name: &str) -> Option<u32> {
     let code = CLIMATE_TYPES.iter().position(|known| *known == name)?;
     Some(u32::try_from(code).expect("15 names"))
@@ -39,13 +41,13 @@ pub struct ClimateAreaTypes {
     pub shapes: BTreeMap<u32, ClimateAreaShape>,
 }
 
-/// Official `ClimateGridConfig`: the polygon with its `bottom` and `top`, always applied.
+/// The polygon with its `bottom` and `top`, always applied.
 #[derive(Debug, Default)]
 pub struct ClimateAreaShape {
     pub polygon: AreaPolygon,
     pub bottom: f32,
     pub top: f32,
-    /// Official `trans_points`: where a full trans climate meter sends the player.
+    /// Where a full trans climate meter sends the player.
     pub trans_points: Vec<u32>,
 }
 
@@ -89,8 +91,10 @@ impl TryFrom<Vec<ClimateAreaEntry>> for ClimateAreaTypes {
                 top: entry.top,
                 trans_points: entry.trans_points,
             };
+
             shapes.insert(entry.area_id, shape);
         }
+
         Ok(Self { areas, shapes })
     }
 }
@@ -100,7 +104,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn climate_areas_read_each_type_name_as_its_official_code() {
+    fn climate_areas_read_each_type_name_as_its_code() {
         let json = r#"[
             {"area_id": 1, "climateType": "ColdMonster", "points": [], "top": 50.0},
             {"area_id": 7, "climateType": "Normal"},
@@ -146,6 +150,7 @@ mod tests {
 
         let error = serde_json::from_str::<ClimateAreaTypes>(unknown).unwrap_err();
         assert!(error.to_string().contains("Lukewarm"), "{error}");
+
         let error = serde_json::from_str::<ClimateAreaTypes>(twice).unwrap_err();
         assert!(error.to_string().contains("climate area 4"), "{error}");
     }

@@ -1,4 +1,4 @@
-//! Step events the accept data orders in a loop, so official never reaches any of them.
+//! Step events the accept data orders in a loop, so none of them is ever reached.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,7 @@ use crate::excel::quest::{LogicType, QuestExec};
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::quest::QuestTables;
 
-/// Official `QuestState` codes, as the state conds and contents name them.
+/// `QuestState` codes, as the state conds and contents name them.
 const STATE_UNFINISHED: i64 = 2;
 const STATE_FINISHED: i64 = 3;
 
@@ -31,7 +31,9 @@ impl StepEvent {
     }
 }
 
-/// One `QUEST_EXEC_ADD_QUEST_PROGRESS`; a fail exec has no event, it orders nothing.
+/// One `QUEST_EXEC_ADD_QUEST_PROGRESS`.
+///
+/// A fail exec has no event, it orders nothing.
 struct Producer {
     event: Option<StepEvent>,
     count: u32,
@@ -47,6 +49,7 @@ pub fn cycles(tables: &QuestTables) -> Vec<Vec<StepEvent>> {
     for set in &mut found {
         set.sort_unstable();
     }
+
     found.sort_unstable();
 
     found
@@ -64,9 +67,11 @@ fn order(tables: &QuestTables) -> Order {
         for event in accept_waits_on(tables, sub) {
             before(event, accept);
         }
+
         for event in finish_waits_on(tables, sub) {
             before(event, finish);
         }
+
         for event in fed_by(&producers, sub) {
             before(accept, event);
             before(event, finish);
@@ -94,11 +99,14 @@ fn finish_waits_on(tables: &QuestTables, sub: &SubQuestRow) -> Vec<StepEvent> {
         .collect()
 }
 
-/// `[quest, 3]` waits on its finish, `[quest, 2]` on its accept; other states order nothing.
+/// `[quest, 3]` waits on its finish, `[quest, 2]` on its accept.
+///
+/// Other states order nothing.
 fn state_event(tables: &QuestTables, params: &[i64]) -> Option<StepEvent> {
     let [quest, state, ..] = params else {
         return None;
     };
+
     let quest = QuestId(u32::try_from(*quest).ok()?);
     if !tables.subs.contains(quest) {
         return None;
@@ -111,7 +119,9 @@ fn state_event(tables: &QuestTables, params: &[i64]) -> Option<StepEvent> {
     }
 }
 
-/// The producers a required progress count cannot do without; official feeds only live quests.
+/// The producers a required progress count cannot do without.
+///
+/// Only live quests feed it.
 fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<StepEvent> {
     let own_finish = StepEvent::Finish(sub.id);
     let mut needed = Vec::new();
@@ -119,6 +129,7 @@ fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<St
         if content.kind.known() != Some(QuestContentType::AddQuestProgress) {
             continue;
         }
+
         let Some(key) = content.params.first() else {
             continue;
         };
@@ -137,6 +148,7 @@ fn fed_by(producers: &BTreeMap<i64, Vec<Producer>>, sub: &SubQuestRow) -> Vec<St
             let Some(event) = producer.event else {
                 continue;
             };
+
             let short = total - u64::from(producer.count) < u64::from(content.target());
             if short && event != StepEvent::Accept(sub.id) {
                 needed.push(event);
@@ -172,11 +184,14 @@ fn producers(tables: &QuestTables) -> BTreeMap<i64, Vec<Producer>> {
     by_key
 }
 
-/// `["1101929", "1"]`; official adds nothing unless both params parse.
+/// `["1101929", "1"]`.
+///
+/// Nothing is added unless both params parse.
 fn progress_added(exec: &QuestExec) -> Option<(i64, u32)> {
     if exec.kind.known() != Some(QuestExecType::AddQuestProgress) {
         return None;
     }
+
     let [key, count, ..] = &exec.params[..] else {
         return None;
     };
@@ -189,6 +204,7 @@ fn required<T>(comb: LogicType, list: &[T]) -> impl Iterator<Item = &T> {
     list.iter().enumerate().filter_map(move |(index, entry)| {
         let mut holds = vec![true; list.len()];
         holds[index] = false;
+
         (!comb.eval(&holds)).then_some(entry)
     })
 }
@@ -203,6 +219,7 @@ fn strongly_connected(order: &Order) -> Vec<Vec<StepEvent>> {
         on_stack: BTreeSet::new(),
         found: Vec::new(),
     };
+
     for &root in order.keys() {
         if !tarjan.index.contains_key(&root) {
             tarjan.walk(root);
@@ -224,10 +241,13 @@ struct Tarjan<'a> {
 impl Tarjan<'_> {
     fn walk(&mut self, root: StepEvent) {
         let order = self.order;
+
         self.enter(root);
+
         let mut path = vec![(root, 0)];
         while let Some(top) = path.last_mut() {
             let (event, next) = *top;
+
             top.1 += 1;
 
             let after = order.get(&event).map_or(&[][..], Vec::as_slice);
@@ -267,6 +287,7 @@ impl Tarjan<'_> {
         if let Some(parent) = parent {
             self.lower(parent, low);
         }
+
         if low != self.index[&event] {
             return;
         }
@@ -279,6 +300,7 @@ impl Tarjan<'_> {
                 break;
             }
         }
+
         self.found.push(set);
     }
 }
@@ -321,6 +343,7 @@ mod tests {
             begin_exec: Vec::new(),
             source: OverlaySource::FanSeed,
         });
+
         sub
     }
 

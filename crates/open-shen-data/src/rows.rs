@@ -4,7 +4,9 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 
 use crate::SealedBlob;
 
-/// Per-aggregate save counter; a save is accepted when the stored one is lower or equal.
+/// Per-aggregate save counter.
+///
+/// A save is accepted when the stored one is lower or equal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DataVersion(pub u32);
 
@@ -13,7 +15,7 @@ pub struct DataVersion(pub u32);
 pub enum TokenKind {
     Session = 1,
     Combo = 2,
-    /// 3 was registration, dropped; never reuse it.
+    /// 3 was registration, dropped. Never reuse it.
     Authkey = 4,
 }
 
@@ -117,7 +119,9 @@ pub struct HomeWrite {
     pub blob: SealedBlob,
 }
 
-/// `kind` is multi's `BlobKind`; this crate never interprets it.
+/// `kind` is multi's `BlobKind`.
+///
+/// This crate never interprets it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MultiBlobKey {
     pub kind: u16,
@@ -142,7 +146,7 @@ pub struct OfflineOpRequestId(pub NonZeroU64);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OfflineOpRow {
     pub seq: OfflineOpSeq,
-    /// Raw `OfflineOpKind`; this crate never interprets it.
+    /// Raw `OfflineOpKind`. This crate never interprets it.
     pub kind: u32,
     pub payload: Vec<u8>,
     pub created_at: UnixMillis,
@@ -177,7 +181,9 @@ pub struct AuditRow {
     pub outcome: String,
 }
 
-/// `None` is no bound, both time bounds inclusive; the caller clamps `limit`.
+/// `None` is no bound, both time bounds inclusive.
+///
+/// The caller clamps `limit`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditFilter {
     pub since: Option<UnixMillis>,
@@ -207,7 +213,7 @@ pub struct GachaRecordRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
     Written,
-    /// The stored row is newer; the caller holds stale state and must not retry with it.
+    /// The stored row is newer. The caller holds stale state and must not retry with it.
     Stale {
         stored: DataVersion,
     },

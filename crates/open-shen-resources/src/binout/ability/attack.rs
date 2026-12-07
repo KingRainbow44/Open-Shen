@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::binout::ability::action::CampTargetType;
 use crate::binout::ability::dynamic::DynamicFloat;
 
-/// Official `ConfigAttackInfo`: what a hit's site deals.
+/// What a hit's site deals.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AttackInfo {
@@ -20,14 +20,16 @@ pub struct AttackInfo {
     pub bullet_wane: Option<BulletWane>,
 }
 
-/// Official `ConfigBulletWane`'s damage half; 7.2 hides the damage keys among `unnamed`.
+/// The damage half of a bullet's wane.
+///
+/// 7.2 hides the damage keys among `unnamed`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(from = "Map<String, Value>")]
 pub struct BulletWane {
     pub wane_delay: f32,
     /// `damageWaneInterval`, `damageWaneRatio` and `damageWaneMinRatio`, when any is named.
     pub damage: Option<DamageWane>,
-    /// Every float under an unnamed key; any of them may be a damage field.
+    /// Every float under an unnamed key. Any of them may be a damage field.
     pub unnamed: Vec<f32>,
 }
 
@@ -47,6 +49,7 @@ impl From<Map<String, Value>> for BulletWane {
             ratio: float(DAMAGE_WANE_KEYS[1]),
             min_ratio: float(DAMAGE_WANE_KEYS[2]),
         });
+
         let unnamed = object
             .iter()
             .filter(|(key, _)| is_unnamed(key))
@@ -65,7 +68,7 @@ const DAMAGE_WANE_KEYS: [&str; 3] = [
 ];
 
 impl BulletWane {
-    /// Official `getDamagePercentageWaneRatio`; None while 7.2's hidden keys leave it open.
+    /// `None` while 7.2's hidden keys leave it open.
     pub fn damage_ratio(&self, bullet_fly_time_ms: u32) -> Option<f32> {
         let fly_s = (f64::from(bullet_fly_time_ms as i32) / 1000.0) as f32;
         let elapsed = (fly_s - self.wane_delay).max(0.0);
@@ -79,6 +82,7 @@ impl BulletWane {
             .unnamed
             .iter()
             .any(|&value| stepped(value) || value > 1.0);
+
         (!open).then_some(1.0)
     }
 }
@@ -90,11 +94,12 @@ impl DamageWane {
         }
 
         let steps = (elapsed_s / self.interval) as i32;
+
         self.min_ratio.max(1.0 - steps as f32 * self.ratio)
     }
 }
 
-/// Official `ConfigAttackProperty`; every 3.4 field is named in 7.2, so its unnamed keys are new.
+/// Every 3.4 field is named in 7.2, so its unnamed keys are new.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AttackProperty {
@@ -127,7 +132,7 @@ impl Default for AttackProperty {
     }
 }
 
-/// Official `canBeModifiedBy`: whose `onHittingOther` mixins run before the attacker's.
+/// Whose `onHittingOther` mixins run before the attacker's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ModifiedBy {
     #[default]
@@ -149,7 +154,9 @@ pub(crate) fn attack_info(object: &Value, nested: bool) -> Option<AttackInfo> {
     }
 }
 
-/// `attackTargetMapEvent.attackInfoMap` by official `TargetType` code; unknown names are left out.
+/// `attackTargetMapEvent.attackInfoMap` by `TargetType` code.
+///
+/// Unknown names are left out.
 pub(crate) fn attack_target_map(object: &Value) -> BTreeMap<u32, AttackInfo> {
     let entries = object
         .get("attackTargetMapEvent")
@@ -167,7 +174,9 @@ pub(crate) fn attack_target_map(object: &Value) -> BTreeMap<u32, AttackInfo> {
     infos
 }
 
-/// `ModifyDamageMixin` and `ModifyBeHitDamageMixin`; a set float changes the attack.
+/// `ModifyDamageMixin` and `ModifyBeHitDamageMixin`.
+///
+/// A set float changes the attack.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ModifyDamageParams {
@@ -217,7 +226,7 @@ pub struct ClampDamageParams {
     pub max_value: DynamicFloat,
 }
 
-/// Official `DamageClampType`: a ratio of max HP, of current HP, or the damage itself.
+/// A ratio of max HP, of current HP, or the damage itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum DamageClampType {
@@ -232,6 +241,7 @@ pub enum DamageClampType {
 pub(crate) fn modify_damage(object: &Value) -> Option<ModifyDamageParams> {
     let mut params = ModifyDamageParams::deserialize(object).ok()?;
     params.unread = object.as_object().is_some_and(has_unread_key);
+
     Some(params)
 }
 
@@ -240,7 +250,7 @@ pub fn is_unnamed(name: &str) -> bool {
     name.len() == 11 && name.bytes().all(|byte| (b'A'..=b'P').contains(&byte))
 }
 
-/// 3.4's `elementTypeModifier`, which official parses and never applies to a hit.
+/// 3.4's `elementTypeModifier`, which is parsed and never applied to a hit.
 const ELEMENT_TYPE_MODIFIER: &str = "BHKOMONNCEE";
 
 /// 3.4 names the deltas `Actor_FireSubHurtDelta`, 7.2 `actorElementReactionCriticalDelta`.
@@ -280,6 +290,7 @@ mod tests {
         assert_eq!(property.damage_percentage_ratio, DynamicFloat::Const(0.5));
         assert_eq!(property.attack_type, "Melee");
         assert!(property.true_damage && !property.ignore_level_diff);
+
         assert_eq!(info.attack_tag, "Elemental_Art");
         assert_eq!(info.attenuation_group, "Ayaka");
         assert_eq!(info.can_be_modified_by, ModifiedBy::OriginOwner);
@@ -311,6 +322,7 @@ mod tests {
         ))
         .unwrap();
         assert!(unnamed.unread);
+
         let delta = modify_damage(&object(
             r#"{ "$type": "ModifyBeHitDamageMixin", "actorElementReactionCriticalDelta": 0.2 }"#,
         ))
@@ -343,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn a_named_bullet_wane_steps_as_official() {
+    fn a_named_bullet_wane_steps_by_its_name() {
         let wane: BulletWane = serde_json::from_value(object(
             r#"{ "waneDelay": 0.5, "damageWaneInterval": 0.1, "damageWaneRatio": 0.1,
                  "damageWaneMinRatio": 0.3, "hitLevelWaneMin": "Mute" }"#,
@@ -404,6 +416,7 @@ mod tests {
             map[&2].attack_property.damage_percentage,
             DynamicFloat::Key(key_hash("Hole_Damage"))
         );
+
         assert!(attack_target_map(&object(r#"{ "$type": "x" }"#)).is_empty());
     }
 

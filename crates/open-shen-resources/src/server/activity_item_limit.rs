@@ -7,7 +7,9 @@ use crate::error::PackError;
 use crate::excel::activity::NewActivityType;
 use crate::excel::quest_type::TypeName;
 
-/// Official `NewActivityItemLimitExcelConfig`'s limit types; empty without it.
+/// The activity item limit types.
+///
+/// Empty without the file.
 #[derive(Debug, Default, PartialEq)]
 pub struct ActivityItemLimits {
     pub rewards: HashMap<TypeName<NewActivityType>, ItemLimitType>,
@@ -16,30 +18,31 @@ pub struct ActivityItemLimits {
 }
 
 impl ActivityItemLimits {
-    /// Official `getRewardItemLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn reward(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.rewards.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `getDropItemLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn drop_limit(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.drops.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `getAvatarSelectionLimitType`: `NONE` for a type without a row.
+    /// `NONE` for a type without a row.
     pub fn avatar(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
         let limit = self.avatars.get(activity_type).copied();
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
-    /// Official `checkAndFindActivityTypeByItemLimitType`: whose reward, drop or avatar type it is.
+    /// Whose reward, drop or avatar type it is.
     pub fn activity_type(&self, limit: ItemLimitType) -> Option<&TypeName<NewActivityType>> {
         if limit == ItemLimitType::NONE {
             return None;
         }
         let mut columns = self.rewards.iter().chain(&self.drops).chain(&self.avatars);
+
         columns.find_map(|(activity_type, &named)| (named == limit).then_some(activity_type))
     }
 }
@@ -57,7 +60,9 @@ pub(crate) struct ActivityItemLimitJson {
     avatar_limit_type: ItemLimitType,
 }
 
-/// One row per activity type, each limit type named once; either listed twice fails the load.
+/// One row per activity type, each limit type named once.
+///
+/// Either listed twice fails the load.
 pub(crate) fn activity_item_limits(
     path: &str,
     rows: Vec<ActivityItemLimitJson>,
@@ -76,14 +81,18 @@ pub(crate) fn activity_item_limits(
         if let Some(twice) = set_here.find(|&column| !named.insert(column)) {
             let path = path.to_owned();
             let key = twice.0.to_string();
+
             return Err(PackError::DuplicateKey { path, row, key });
         }
+
         let key = match &limit.activity_type {
             TypeName::Known(kind) => kind.excel_name().to_owned(),
             TypeName::Unknown(name) => name.to_string(),
         };
+
         let drop = limit.drop_item_limit_type;
         limits.drops.insert(limit.activity_type.clone(), drop);
+
         let avatar = limit.avatar_limit_type;
         limits.avatars.insert(limit.activity_type.clone(), avatar);
         if limits
@@ -183,6 +192,7 @@ mod tests {
         for limit in [2402, 2403, 2404] {
             assert_eq!(limits.activity_type(ItemLimitType(limit)), Some(&sea_lamp));
         }
+
         let winter_camp = limits.activity_type(ItemLimitType(2302));
         assert_eq!(winter_camp, Some(&known(NewActivityType::WinterCamp)));
         for unlisted in [ItemLimitType::NONE, ItemLimitType(22)] {

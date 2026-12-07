@@ -12,7 +12,7 @@ use crate::pack::{Depth, PackDir, join};
 const ABILITY_GROUP_DIR: &str = "BinOutput/AbilityGroup";
 const TARGET_TYPE: &str = "abilityGroupTargetType";
 
-/// Every `BinOutput/AbilityGroup/**` group by name, as official `findAbilityGroupConfig`.
+/// Every `BinOutput/AbilityGroup/**` group by name.
 #[derive(Debug, Default)]
 pub struct AbilityGroupTable(BTreeMap<String, AbilityGroup>);
 
@@ -78,6 +78,7 @@ impl AbilityGroupTable {
             debug!("{ABILITY_GROUP_DIR}: not in the pack, no ability groups");
             return Ok(Self::default());
         }
+
         let mut names = pack
             .list(ABILITY_GROUP_DIR, ".json", Depth::All)
             .map_err(|error| vec![error])?;
@@ -92,6 +93,7 @@ impl AbilityGroupTable {
                 Err(error) => errors.push(error),
             }
         }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -153,6 +155,7 @@ mod tests {
                 ability("Avatar_Player_UziExplode_Mix", "Boost")
             ]
         );
+
         let common = table.get("Avatar_Player_AbilityGroup_Girl_Common").unwrap();
         assert_eq!(
             common.target_abilities,
@@ -191,10 +194,12 @@ mod tests {
         let PackError::Entry { path, key, message } = &error else {
             panic!("{error:?}");
         };
+
         assert_eq!(
             (path.as_str(), key.as_str()),
             ("Girl.json", "Avatar_Player_AbilityGroup_Girl_Common")
         );
+
         assert!(message.contains("null"), "{message}");
     }
 

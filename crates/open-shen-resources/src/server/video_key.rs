@@ -5,14 +5,16 @@ use crate::error::PackError;
 use crate::excel::quest::MainQuestRow;
 use crate::server::reliquary_weight::slots;
 
-/// `{"parentQuestId": 35, "videoKey": "1099511627781"}`; a string, as JSON numbers lose a u64.
+/// `{"parentQuestId": 35, "videoKey": "1099511627781"}`.
+///
+/// A string, as JSON numbers lose a u64.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct QuestVideoKeyRow {
     parent_quest_id: MainQuestId,
     #[serde(deserialize_with = "decimal_u64")]
     video_key: u64,
-    /// `"0123456789abcdef0123456789abcdef"`, sent as is; most rows omit it.
+    /// `"0123456789abcdef0123456789abcdef"`, sent as is. Most rows omit it.
     #[serde(default)]
     aes_key: Box<str>,
 }
@@ -29,6 +31,7 @@ pub(crate) fn attach_video_keys(
         mains[slot].video_key = row.video_key;
         mains[slot].aes_key = row.aes_key;
     }
+
     Ok(())
 }
 
@@ -52,6 +55,7 @@ mod tests {
     fn keyed(json: &str) -> Result<Vec<u64>, PackError> {
         let mut mains = mains();
         attach_video_keys(PATH, &mut mains, serde_json::from_str(json).unwrap())?;
+
         Ok(mains.iter().map(|main| main.video_key).collect())
     }
 

@@ -4,15 +4,17 @@ pub mod proto;
 
 use open_shen_types::{ItemCount, Retcode, Vec3};
 
-/// The official muip `sendMail` limits on a `MailText`; multi refuses a mail past them.
+/// Mail limits on a `MailText`.
+///
+/// Multi refuses a mail past them.
 pub const MAIL_TITLE_MAX_BYTES: usize = 300;
 pub const MAIL_CONTENT_MAX_BYTES: usize = 3000;
 pub const MAIL_SENDER_MAX_BYTES: usize = 60;
 
-/// Official `MpChatTextMaxLen`, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+/// Longest private chat line, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
 pub const CHAT_TEXT_MAX_CHARS: usize = 80;
 
-/// Official 3.4 `checkStrUtf8Len` on a private chat line, as the game and multi both check it.
+/// Refuses an empty or unsupported private chat line, as the game and multi both check it.
 pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
     if text.is_empty() {
         return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
@@ -24,7 +26,7 @@ pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
     })
 }
 
-/// Official `checkStrUtf8Len`'s raw codes 130 and 131, which each caller maps to its own.
+/// Each caller maps the refusal to its own retcode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Utf8Refusal {
     /// A control character or a four byte one (an emoji).
@@ -32,7 +34,7 @@ pub enum Utf8Refusal {
     TooLong,
 }
 
-/// Official 3.4 `checkStrUtf8Len`: whichever refusal comes first in `text` wins.
+/// Whichever refusal comes first in `text` wins.
 pub fn check_utf8_len(text: &str, max_chars: usize) -> Result<(), Utf8Refusal> {
     for (count, character) in text.chars().enumerate() {
         if character <= '\u{1f}' || character.len_utf8() > 3 {
@@ -46,16 +48,16 @@ pub fn check_utf8_len(text: &str, max_chars: usize) -> Result<(), Utf8Refusal> {
     Ok(())
 }
 
-/// Official `MpChatInterval`, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+/// Minimum gap between two lines, slot 2 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
 pub const CHAT_INTERVAL_SECS: u32 = 1;
-/// Official `MpChatCheckInterval`, slot 3 of the same row.
+/// Flood check window, slot 3 of the same row.
 pub const CHAT_CHECK_WINDOW_SECS: u32 = 8;
-/// Official `MpChatCheckNum`, slot 4 of the same row: one line more starts the cooldown.
+/// Lines allowed in the window, one more starts the cooldown. Slot 4 of the same row.
 pub const CHAT_CHECK_COUNT: u32 = 8;
-/// Official `MpChatCheckCD`, slot 5 of the same row.
+/// Cooldown length, slot 5 of the same row.
 pub const CHAT_COOLDOWN_SECS: u32 = 60;
 
-/// Official 3.4's per-player chat flood check, kept apart for each channel as official does.
+/// The per-player chat flood check, kept apart for each channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChatPace {
     last_secs: u32,
@@ -78,10 +80,13 @@ impl ChatPace {
         Ok(())
     }
 
-    /// Counts a line sent at `now`; `Some` is the end of the cooldown it starts.
+    /// Counts a line sent at `now`.
+    ///
+    /// `Some` is the end of the cooldown it starts.
     pub fn record(&mut self, now: u32) -> Option<u32> {
         self.last_secs = now;
         self.count += 1;
+
         if self.window_start_secs == 0 {
             self.window_start_secs = now;
         }
@@ -95,6 +100,7 @@ impl ChatPace {
             self.window_start_secs = now;
             return None;
         }
+
         if self.count <= CHAT_CHECK_COUNT {
             return None;
         }
@@ -226,6 +232,7 @@ mod tests {
         for second in 1000..1008 {
             assert_eq!(pace.record(second), None);
         }
+
         assert_eq!(pace.record(1009), None);
         for second in 1010..1017 {
             assert_eq!(pace.record(second), None);
@@ -242,6 +249,7 @@ mod tests {
         for second in 10_000..10_009 {
             cooled.record(second);
         }
+
         let mut spoken = ChatPace::default();
         spoken.record(10_000);
 
@@ -309,12 +317,14 @@ mod tests {
             arguments: vec!["a".into()],
             ..proto::MailTemplate::default()
         };
+
         let text = proto::MailText {
             title: "t".into(),
             content: "c".into(),
             sender: "s".into(),
             ..proto::MailText::default()
         };
+
         let cases = [
             (
                 vec![0x0a, 0x06, 0x08, 0xe9, 0x07, 0x12, 0x01, 0x61],
@@ -337,6 +347,7 @@ mod tests {
                 promote_level: 2,
                 ..proto::MailAttachment::default()
             };
+
             let expected = proto::MailBody {
                 content: Some(content),
                 items: vec![attachment],
@@ -364,6 +375,7 @@ mod tests {
             importance: proto::MailImportance::STARRED,
             ..proto::MailBody::default()
         };
+
         let expected = proto::MailBin {
             id: 3,
             body: Some(body),
@@ -394,6 +406,7 @@ mod tests {
             params: vec![5, 6],
             ..proto::EntryConditionBin::default()
         };
+
         let expected = proto::CalendarEntryBin {
             kind: 1,
             id: 2,
@@ -447,6 +460,7 @@ mod tests {
             costume_id: 5,
             ..proto::ShowAvatar::default()
         };
+
         let stat = proto::BriefStat { kind: 1, value: 30, ..proto::BriefStat::default() };
         let expected = proto::PlayerBrief {
             uid: 7,
@@ -482,6 +496,7 @@ mod tests {
             remark: "r".into(),
             ..proto::FriendBin::default()
         };
+
         assert_eq!(proto::FriendBin::decode(&friend_bytes).unwrap(), friend);
         assert_eq!(friend.encode_to_vec(), friend_bytes);
 
@@ -491,6 +506,7 @@ mod tests {
             at_ms: 1000,
             ..proto::FriendAskBin::default()
         };
+
         assert_eq!(proto::FriendAskBin::decode(&ask_bytes).unwrap(), ask);
         assert_eq!(ask.encode_to_vec(), ask_bytes);
     }
@@ -508,6 +524,7 @@ mod tests {
             body: Some(proto::chat_message_bin::Body::Text("hi".into())),
             ..proto::ChatMessageBin::default()
         };
+
         let icon = proto::ChatMessageBin {
             seq: 4,
             from: 9,

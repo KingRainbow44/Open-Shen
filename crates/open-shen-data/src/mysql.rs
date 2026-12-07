@@ -1,6 +1,7 @@
 //! MySQL backend: no `RETURNING` and no `ON CONFLICT`, so writes report through `rows_affected`.
 
 use std::fmt::Display;
+use std::num::NonZeroU64;
 
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::Migrator;
@@ -33,7 +34,9 @@ const MIGRATION_LOCK: &str = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', SHA1(
 const MIGRATION_UNLOCK: &str =
     "SELECT RELEASE_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())))";
 
-/// MySQL's deadlock SQLSTATE; InnoDB picks a loser when two `INSERT ... SELECT`s race.
+/// MySQL's deadlock SQLSTATE.
+///
+/// InnoDB picks a loser when two `INSERT ... SELECT`s race.
 const DEADLOCK: &str = "40001";
 
 macro_rules! account_columns {
@@ -228,7 +231,9 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
 
 type MySqlQuery<'q> = Query<'q, MySql, MySqlArguments>;
 
-/// A versioned row's statements; both writes bind the shared columns first, the key after.
+/// A versioned row's statements.
+///
+/// Both writes bind the shared columns first, the key after.
 struct Versioned {
     table: &'static str,
     update: &'static str,
@@ -284,6 +289,7 @@ impl MySqlStore {
         }
 
         let applied = migrate(&MIGRATOR, &mut *connection).await?;
+
         sqlx::query(MIGRATION_UNLOCK)
             .execute(&mut *connection)
             .await?;
@@ -320,6 +326,7 @@ impl MySqlStore {
                 created => break created,
             }
         };
+
         let id = match created {
             Ok(created) => created.last_insert_id(),
             Err(error) if is_unique_violation(&error) => {
@@ -330,6 +337,7 @@ impl MySqlStore {
 
         let id = AccountId(read_u32("account", id, "id", stored_u64(id))?);
         let row = self.account_by_id(id).await?;
+
         Ok(row.expect("the account row inserted above"))
     }
 
@@ -378,6 +386,7 @@ impl MySqlStore {
                 updated => break updated,
             }
         };
+
         match updated {
             Ok(_) => Ok(()),
             Err(error) if is_unique_violation(&error) => {
@@ -402,6 +411,7 @@ impl MySqlStore {
         if updated.rows_affected() == 0 {
             return Ok(None);
         }
+
         self.account_by_id(account).await
     }
 
@@ -421,7 +431,9 @@ impl MySqlStore {
         Ok(updated.rows_affected() > 0)
     }
 
-    /// Which name a failed write hit; MySQL names only the key, not whose name it is.
+    /// Which name a failed write hit.
+    ///
+    /// MySQL names only the key, not whose name it is.
     async fn taken(
         &self,
         own: Option<AccountId>,
@@ -509,12 +521,14 @@ impl MySqlStore {
             if deleted.rows_affected() == 0 {
                 continue;
             }
+
             sqlx::query(DELETE_ACCOUNT_TOKENS)
                 .bind(id)
                 .execute(&self.pool)
                 .await?;
             purged.push(AccountId(read_u32("account", id, "id", id)?));
         }
+
         Ok(purged)
     }
 
@@ -542,6 +556,7 @@ impl MySqlStore {
 
         let columns = Columns::new(&row, "account_token", key);
         let kind = columns.int("kind")?;
+
         Ok(Some(TokenRow {
             token_key: columns.text("token_key")?,
             account_id: AccountId(columns.u32("account_id")?),
@@ -597,9 +612,11 @@ impl MySqlStore {
             if updated.rows_affected() == 0 {
                 continue;
             }
+
             let id = AccountId(read_u32("account", id, "id", id)?);
             changed.extend(self.account_by_id(id).await?);
         }
+
         Ok(changed)
     }
 
@@ -621,6 +638,7 @@ impl MySqlStore {
                 key,
             });
         }
+
         Ok(settings)
     }
 
@@ -636,7 +654,9 @@ impl MySqlStore {
             .bind(row.updated_by.as_str())
             .execute(&mut *put)
             .await?;
+
         let stamp = setting_stamp(&mut put, &row.key).await?;
+
         put.commit().await?;
 
         Ok(stamp)
@@ -660,6 +680,7 @@ impl MySqlStore {
         }
 
         let stamp = setting_stamp(&mut delete, key).await?;
+
         delete.commit().await?;
 
         Ok(Some(stamp))
@@ -710,6 +731,7 @@ impl MySqlStore {
                 outcome: columns.text("outcome")?,
             });
         }
+
         Ok(audit)
     }
 
@@ -761,6 +783,7 @@ impl MySqlStore {
             if let Some(existing) = self.uid_for_account(account).await? {
                 return Ok(existing.uid);
             }
+
             let inserted = sqlx::query(INSERT_NEXT_UID)
                 .bind(i64::from(account.0))
                 .bind(stored_millis(now))
@@ -780,6 +803,7 @@ impl MySqlStore {
                 Err(error) => return Err(error.into()),
             }
         }
+
         match self.uid_for_account(account).await? {
             Some(existing) => Ok(existing.uid),
             None => Err(DataError::UidAllocationFailed(account)),
@@ -840,6 +864,7 @@ impl MySqlStore {
                 Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
             }
         }
+
         Ok(purged)
     }
 
@@ -859,6 +884,7 @@ impl MySqlStore {
                 .execute(&mut *purge)
                 .await?;
         }
+
         sqlx::query(TRIM_OFFLINE_OPS)
             .bind(uid)
             .bind(i64::MAX)
@@ -882,7 +908,9 @@ impl MySqlStore {
             purge.rollback().await?;
             return Ok(false);
         }
+
         purge.commit().await?;
+
         Ok(true)
     }
 
@@ -896,6 +924,7 @@ impl MySqlStore {
         };
 
         let columns = Columns::new(&row, "player", uid);
+
         Ok(Some(PlayerRecord {
             uid: Uid(columns.u32("uid")?),
             data_version: DataVersion(columns.u32("data_version")?),
@@ -935,11 +964,14 @@ impl MySqlStore {
                 .bind(stored_ids(&write.finished_res_collections))
         });
         let key = binder(|query| query.bind(i64::from(write.uid.0)));
+
         self.save_versioned(&PLAYER, write.data_version, fields, key, write.uid)
             .await
     }
 
-    /// The official update-then-insert; a duplicate key reads the row the update refused.
+    /// Update, else insert.
+    ///
+    /// A duplicate key reads the row the update refused.
     async fn save_versioned<'q>(
         &self,
         statements: &Versioned,
@@ -976,6 +1008,7 @@ impl MySqlStore {
                 }
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1024,16 +1057,19 @@ impl MySqlStore {
                     .bind(write.blob.as_bytes())
                     .bind(stored_millis(now))
             });
+
             let key = binder(|query| {
                 query
                     .bind(i64::from(uid.0))
                     .bind(i64::from(write.block_id.0))
             });
+
             let outcome = self
                 .save_versioned(&BLOCK, write.data_version, fields, key, uid)
                 .await?;
             outcomes.push((write.block_id, outcome));
         }
+
         Ok(outcomes)
     }
 
@@ -1047,6 +1083,7 @@ impl MySqlStore {
                 .await?;
             deleted += removed.rows_affected();
         }
+
         Ok(deleted)
     }
 
@@ -1060,6 +1097,7 @@ impl MySqlStore {
         };
 
         let columns = Columns::new(&row, "home", uid);
+
         Ok(Some(HomeRecord {
             uid: Uid(columns.u32("uid")?),
             data_version: DataVersion(columns.u32("data_version")?),
@@ -1079,6 +1117,7 @@ impl MySqlStore {
                 .bind(stored_millis(now))
         });
         let key = binder(|query| query.bind(i64::from(write.uid.0)));
+
         self.save_versioned(&HOME, write.data_version, fields, key, write.uid)
             .await
     }
@@ -1114,6 +1153,7 @@ impl MySqlStore {
         let mut keys = keys.to_vec();
         keys.sort_unstable();
         keys.dedup();
+
         let mut records = Vec::with_capacity(keys.len());
         for key in keys {
             let found = self
@@ -1136,13 +1176,16 @@ impl MySqlStore {
                 .bind(record.blob.as_slice())
                 .bind(stored_millis(now))
         });
+
         let key = binder(|query| {
             query
                 .bind(i64::from(record.key.kind))
                 .bind(i64::from(record.key.owner))
                 .bind(i64::from(record.key.key))
         });
+
         let label = multi_blob_label(record.key);
+
         self.save_versioned(&MULTI_BLOB, record.data_version, fields, key, label)
             .await
     }
@@ -1178,6 +1221,7 @@ impl MySqlStore {
             };
             players.push((Uid(columns.u32("uid")?), summary));
         }
+
         Ok(players)
     }
 
@@ -1195,6 +1239,7 @@ impl MySqlStore {
             if let Some(seq) = self.queued_request(uid, request_bits).await? {
                 return Ok((seq, false));
             }
+
             match self
                 .append_locked(uid, request_bits, kind, payload, now)
                 .await
@@ -1210,6 +1255,7 @@ impl MySqlStore {
                 Err(error) => return Err(error),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1228,6 +1274,7 @@ impl MySqlStore {
             .bind(uid_key)
             .execute(&mut *append)
             .await?;
+
         let mark = sqlx::query(TRIM_MARK)
             .bind(uid_key)
             .fetch_one(&mut *append)
@@ -1255,6 +1302,7 @@ impl MySqlStore {
             .execute(&mut *append)
             .await?;
         append.commit().await?;
+
         Ok(Some(seq))
     }
 
@@ -1267,6 +1315,7 @@ impl MySqlStore {
         let Some(request_bits) = request_bits else {
             return Ok(None);
         };
+
         for (statement, table) in [
             (OFFLINE_OP_BY_REQUEST, "offline_op"),
             (TRIMMED_OFFLINE_OP_BY_REQUEST, "offline_op_trimmed_request"),
@@ -1282,6 +1331,7 @@ impl MySqlStore {
                     .map(|seq| Some(OfflineOpSeq(seq)));
             }
         }
+
         Ok(None)
     }
 
@@ -1357,6 +1407,7 @@ impl MySqlStore {
             .bind(uid_key)
             .execute(&self.pool)
             .await?;
+
         Ok((removed.rows_affected(), parked))
     }
 
@@ -1418,11 +1469,12 @@ impl MySqlStore {
                 uid: Uid(columns.u32("uid")?),
                 op: offline_op_row(&columns)?,
                 reason: columns.text("reason")?,
-                replay_request: std::num::NonZeroU64::new(replay)
+                replay_request: NonZeroU64::new(replay)
                     .ok_or_else(|| columns.corrupt("replay_request", 0))?,
                 parked_at: columns.millis("parked_at")?,
             });
         }
+
         Ok(dead)
     }
 
@@ -1473,6 +1525,7 @@ impl MySqlStore {
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1489,6 +1542,7 @@ impl MySqlStore {
         for gacha_type in gacha_types {
             select = select.bind(i64::from(*gacha_type));
         }
+
         let rows = select
             .bind(stored_millis(since))
             .bind(i64::from(limit))
@@ -1507,6 +1561,7 @@ impl MySqlStore {
                 at: columns.millis("at")?,
             });
         }
+
         Ok(records)
     }
 }

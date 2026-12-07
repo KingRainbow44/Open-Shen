@@ -1,4 +1,6 @@
-/// `ProtEntityType` numbers; the client reads them back out of every entity id.
+/// `ProtEntityType` numbers.
+///
+/// The client reads them back out of every entity id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum EntityCategory {
@@ -42,14 +44,18 @@ impl EntityCategory {
     }
 }
 
-/// Version-neutral runtime id, `category << 27 | index`; only the gate sees a client layout.
+/// Version-neutral runtime id, `category << 27 | index`.
+///
+/// Only the gate sees a client layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct EntityId(u32);
 
 impl EntityId {
-    /// Neutral layout only; client layouts come from the protocol repository's manifest.
+    /// Neutral layout only.
+    ///
+    /// Client layouts come from the protocol repository's manifest.
     pub const NEUTRAL_SHIFT: u32 = 27;
     pub const MAX_INDEX: u32 = (1 << Self::NEUTRAL_SHIFT) - 1;
 
@@ -57,15 +63,19 @@ impl EntityId {
         if index == 0 {
             return Err(EntityIdError::ZeroIndex);
         }
+
         if index > Self::MAX_INDEX {
             return Err(EntityIdError::IndexTooLarge(index));
         }
+
         Ok(Self(
             (category.code() as u32) << Self::NEUTRAL_SHIFT | index,
         ))
     }
 
-    /// Neutral values as base messages carry them; `category` tells whether they make sense.
+    /// Neutral values as base messages carry them.
+    ///
+    /// `category` tells whether they make sense.
     pub const fn from_raw(raw: u32) -> Self {
         Self(raw)
     }
@@ -86,37 +96,45 @@ impl EntityId {
         self.0 >> Self::NEUTRAL_SHIFT
     }
 
-    /// `category << shift | index`; None when the index or category does not fit that layout.
+    /// `category << shift | index`.
+    ///
+    /// None when the index or category does not fit that layout.
     #[must_use]
     pub const fn to_wire(self, shift: u32) -> Option<u32> {
         if shift >= u32::BITS || self.index() as u64 >= 1 << shift {
             return None;
         }
+
         let wire = (self.category_code() as u64) << shift | self.index() as u64;
         if wire > u32::MAX as u64 {
             return None;
         }
+
         Some(wire as u32)
     }
 
-    /// The inverse; None when the category exceeds 31 or the index exceeds `MAX_INDEX`.
+    /// Decodes a wire id, or `None` when the category exceeds 31 or the index `MAX_INDEX`.
     #[must_use]
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self> {
         if shift >= u32::BITS {
             return None;
         }
+
         let wire = wire as u64;
         let category = wire >> shift;
         let index = wire & ((1 << shift) - 1);
         if category > 31 || index > Self::MAX_INDEX as u64 {
             return None;
         }
+
         Some(Self(
             (category as u32) << Self::NEUTRAL_SHIFT | index as u32,
         ))
     }
 
-    /// `index & mark != 0`; `mark` is a version's `client_entity_mark`, an any-bit mask.
+    /// `index & mark != 0`.
+    ///
+    /// `mark` is a version's `client_entity_mark`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool {
         self.index() & mark != 0
     }
@@ -204,6 +222,7 @@ mod tests {
     #[test]
     fn category_codes_match_prot_entity_type() {
         use EntityCategory::*;
+
         let expected = [
             (Avatar, 1),
             (Monster, 2),
@@ -223,6 +242,7 @@ mod tests {
             assert_eq!(category.code(), code);
             assert_eq!(EntityCategory::from_code(code), Some(category));
         }
+
         assert_eq!(EntityCategory::from_code(0), None);
         assert_eq!(EntityCategory::from_code(14), None);
     }
@@ -241,6 +261,7 @@ mod tests {
             avatar((1 << 21) - 1).to_wire(21),
             Some(1 << 21 | ((1 << 21) - 1))
         );
+
         let eye_point = EntityId::new(EntityCategory::EyePoint, 1).unwrap();
         assert_eq!(eye_point.to_wire(29), None);
         assert_eq!(EntityId::from_raw(1).to_wire(32), None);

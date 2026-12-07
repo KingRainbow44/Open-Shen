@@ -33,7 +33,9 @@ impl Drop for LogGuard {
     }
 }
 
-/// Logs to stdout only; a non-empty `RUST_LOG` replaces `level` entirely.
+/// Logs to stdout only.
+///
+/// A non-empty `RUST_LOG` replaces `level` entirely.
 pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
     let chosen = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
     let directives = cap_async_nats(chosen);
@@ -63,6 +65,7 @@ pub fn init_logging(config: &LoggingConfig) -> Result<LogGuard, LoggingError> {
             .with(fmt::layer().json().with_span_list(true).with_writer(writer))
             .try_init(),
     };
+
     installed.map_err(|_| LoggingError::AlreadySet)?;
 
     Ok(LogGuard { _worker: worker, dropped })
@@ -85,7 +88,7 @@ fn directives(rust_log: Result<String, VarError>, level: &str) -> Result<String,
     }
 }
 
-/// Cap async-nats (info per dropped message) at warn but never louder; later directives win.
+/// Cap async-nats (info per dropped message) at warn but never louder. Later directives win.
 fn cap_async_nats(chosen: String) -> String {
     let hint = EnvFilter::try_new(&chosen)
         .ok()
@@ -134,11 +137,14 @@ mod tests {
             }
             done.send(()).unwrap();
         });
+
         let finished = finished.recv_timeout(Duration::from_secs(10));
+
         drop(release);
 
         assert!(finished.is_ok(), "the caller blocked on the stuck output");
         assert!(writer.error_counter().dropped_lines() > 0);
+
         drop(worker);
     }
 

@@ -6,13 +6,15 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `BinOutput/LevelDesign/Routes`, official `JsonConfigMgr::findSceneRouteConfig`.
+/// `BinOutput/LevelDesign/Routes`.
 #[derive(Debug, Default)]
 pub struct SceneRoutes {
     by_scene: BTreeMap<SceneId, Table<SceneRoute>>,
 }
 
-/// One block's file, `{"sceneId": 3, "routes": [...]}`; some files have no `routes`.
+/// One block's file, `{"sceneId": 3, "routes": [...]}`.
+///
+/// Some files have no `routes`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RouteFile {
@@ -20,7 +22,7 @@ pub struct RouteFile {
     pub routes: Vec<SceneRoute>,
 }
 
-/// Official `ConfigRoute`, the fields `PlatformRoute::init` reads.
+/// A platform route's config, the fields its init reads.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SceneRoute {
@@ -56,7 +58,7 @@ pub enum SceneRouteType {
     Loop,
 }
 
-/// Official `RotType`.
+/// How a route rotates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RotType {
     #[default]
@@ -68,7 +70,7 @@ pub enum RotType {
     Round,
 }
 
-/// Official `RotAngleType`, the axis a `ROT_ANGLE` route turns about.
+/// The axis a `ROT_ANGLE` route turns about.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RotAngleType {
     #[default]
@@ -80,7 +82,7 @@ pub enum RotAngleType {
     Z,
 }
 
-/// Official `ConfigWaypoint`; turn speeds are degrees a second, dirs euler degrees.
+/// Turn speeds are degrees a second, dirs euler degrees.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RouteWaypoint {
@@ -106,7 +108,9 @@ impl Row for SceneRoute {
 }
 
 impl SceneRoutes {
-    /// A scene's routes spread over its block files; one id twice in a scene fails, as official.
+    /// A scene's routes spread over its block files.
+    ///
+    /// One id twice in a scene fails.
     pub fn from_files(dir: &str, files: Vec<(String, RouteFile)>) -> Result<Self, PackError> {
         let mut rows: BTreeMap<SceneId, Vec<SceneRoute>> = BTreeMap::new();
         for (_, file) in files {
@@ -118,6 +122,7 @@ impl SceneRoutes {
             let table = Table::from_rows(&format!("{dir} (scene {})", scene.0), routes)?;
             by_scene.insert(scene, table);
         }
+
         Ok(Self { by_scene })
     }
 
@@ -160,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_route_reads_the_waypoint_fields_official_platform_routes_use() {
+    fn a_route_reads_the_waypoint_fields_platform_routes_use() {
         let routes =
             SceneRoutes::from_files("BinOutput/LevelDesign/Routes", vec![file(BLOCK)]).unwrap();
 
@@ -168,12 +173,15 @@ mod tests {
         assert_eq!(seelie.route_type, SceneRouteType::OneWay);
         assert!(seelie.is_forward);
         assert!(!seelie.is_simulate_temp_route_by_time);
+
         let [first, stop, end] = seelie.points.as_slice() else {
             panic!("three points");
         };
+
         assert_eq!(first.pos, Vec3::new(-843.5, 99.5, 1887.5));
         assert_eq!((first.target_velocity, first.wait_s), (4.5, 0.0));
         assert!(!first.has_reach_event && !first.reach_stop);
+
         assert_eq!(stop.pos, Vec3::new(-843.0, 0.0, 1872.5));
         assert_eq!(stop.wait_s, 1.5);
         assert!(stop.reach_stop && !stop.has_reach_event);
@@ -207,15 +215,18 @@ mod tests {
             Vec3::new(0.0, 177.0, 0.0)
         );
         assert_eq!(seelie.points[0].rot_round_reach_dir, Vec3::ZERO);
+
         let plain = routes.get(SceneId(3), 310600153).unwrap();
         assert_eq!(plain.rot_type, RotType::None);
 
         let target = routes.get(SceneId(3), 3003233).unwrap();
         assert_eq!(target.rot_type, RotType::Angle);
         assert_eq!(target.rot_angle_type, RotAngleType::Y);
+
         let [first, second] = target.points.as_slice() else {
             panic!("two points");
         };
+
         assert_eq!(
             (first.rot_angle_wait_speed, first.rot_angle_move_speed),
             (45.0, 90.0)

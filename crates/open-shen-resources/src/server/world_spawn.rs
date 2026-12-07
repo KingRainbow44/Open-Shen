@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `{"sceneId": 3, "groupId": 133001001, "blockId": 3001, "pos": .., "spawns": [..]}`; fan-made.
+/// Fan-made: `{"sceneId": 3, "groupId": 133001001, "blockId": 3001, "pos": .., ..}`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorldSpawnRow {
@@ -17,7 +17,9 @@ pub struct WorldSpawnRow {
     pub spawns: Vec<WorldSpawn>,
 }
 
-/// One member; a spawn naming neither a monster nor a gadget spawns nothing.
+/// One member.
+///
+/// A spawn naming neither a monster nor a gadget spawns nothing.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorldSpawn {

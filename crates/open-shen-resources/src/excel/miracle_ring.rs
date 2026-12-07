@@ -1,4 +1,4 @@
-//! The miracle ring's deliverable items and each tag's drop, official `MiracleRingExcelConfigMgr`.
+//! The miracle ring's deliverable items and each tag's drop.
 
 use serde::{Deserialize, Deserializer};
 
@@ -6,7 +6,9 @@ use open_shen_types::{DropId, ItemId};
 
 use crate::table::Row;
 
-/// Official `data::MiracleTag`, by its 3.4 code; the save keeps the code.
+/// By its 3.4 code.
+///
+/// The save keeps the code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum MiracleTag {
     #[default]
@@ -60,14 +62,14 @@ impl MiracleTag {
 #[serde(rename_all = "camelCase", default)]
 pub struct MiracleRingRow {
     pub item_id: ItemId,
-    /// `TAG_NONE` padding dropped, as official `rewriteMiracleRingTagConfig`.
+    /// `TAG_NONE` padding is dropped.
     #[serde(rename = "miracleTag", deserialize_with = "real_tags")]
     pub tags: Vec<MiracleTag>,
     #[serde(rename = "miracleValue")]
     pub value: u32,
 }
 
-/// `MiracleRingDropExcelConfigData`: a tag's drop, the first `dropId` slot as official reads it.
+/// `MiracleRingDropExcelConfigData`: a tag's drop, from the first `dropId` slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MiracleRingDropRow {
@@ -78,7 +80,7 @@ pub struct MiracleRingDropRow {
 }
 
 impl MiracleRingDropRow {
-    /// Official `rewriteMiracleRingDropConfig` takes slot 0, a zero included.
+    /// Takes slot 0, a zero included.
     pub fn drop_id(&self) -> Option<DropId> {
         self.drop_ids.first().copied()
     }
@@ -87,6 +89,7 @@ impl MiracleRingDropRow {
 fn real_tags<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<MiracleTag>, D::Error> {
     let mut tags = Vec::<MiracleTag>::deserialize(deserializer)?;
     tags.retain(|tag| *tag != MiracleTag::None);
+
     Ok(tags)
 }
 

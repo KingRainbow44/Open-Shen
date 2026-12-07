@@ -5,6 +5,7 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 #[cfg(feature = "mongodb")]
 use ::mongodb::bson::{Binary, Document, doc, spec::BinarySubtype};
@@ -26,7 +27,9 @@ const MYSQL_URL_VAR: &str = "OPEN_SHEN_TEST_MYSQL_URL";
 const MONGODB_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_URL";
 #[cfg(feature = "mongodb")]
 const MONGODB_STANDALONE_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_STANDALONE_URL";
-/// mongod's own startup warning threshold; a run opens thousands of WiredTiger files.
+/// Mongod's own startup warning threshold.
+///
+/// A run opens thousands of WiredTiger files.
 #[cfg(feature = "mongodb")]
 const MONGODB_MIN_OPEN_FILES: i32 = 64_000;
 const FIRST_UID: Uid = Uid(100_000_000);
@@ -103,6 +106,7 @@ async fn on_test_database(admin_url: &str, database: &str, statement: &'static s
 fn mongodb_url(base: &str, database: &str) -> String {
     let (address, query) = base.split_once('?').unwrap_or((base, ""));
     let address = address.trim_end_matches('/');
+
     match query {
         "" => format!("{address}/{database}"),
         query => format!("{address}/{database}?{query}"),
@@ -149,6 +153,7 @@ async fn check_mongodb_open_files(base: &str) {
         Some(Bson::Int32(limit)) => *limit,
         Some(other) => panic!("hostInfo reports maxOpenFiles as {other:?}, not an int32"),
     };
+
     assert!(
         limit >= MONGODB_MIN_OPEN_FILES,
         "mongod may open {limit} files, the suite needs {MONGODB_MIN_OPEN_FILES}: raise its \
@@ -195,9 +200,11 @@ impl TestDb {
         let admin_url = std::env::var(POSTGRES_URL_VAR).ok()?;
         let schema = test_database_name();
         on_test_schema(&admin_url, &schema, CREATE_SCHEMA).await;
+
         let options: sqlx::postgres::PgConnectOptions = admin_url.parse().unwrap();
         // `to_url_lossy` drops `options` but always ends in a query string, so append to it.
         let url = format!("{}&options[search_path]={schema}", options.to_url_lossy());
+
         Some(Self {
             url,
             backend: Backend::Postgres,
@@ -216,8 +223,10 @@ impl TestDb {
 
         let admin_url = std::env::var(MYSQL_URL_VAR).ok()?;
         on_test_database(&admin_url, &database, CREATE_DATABASE_MYSQL).await;
+
         let options: sqlx::mysql::MySqlConnectOptions = admin_url.parse().unwrap();
         let url = options.database(&database).to_url_lossy().to_string();
+
         Some(Self {
             url,
             backend: Backend::MySql,
@@ -229,6 +238,7 @@ impl TestDb {
     async fn mongodb() -> Option<Self> {
         let base = std::env::var(MONGODB_URL_VAR).ok()?;
         assert_mongodb_open_files(&base).await;
+
         Some(Self {
             url: mongodb_url(&base, &test_database_name()),
             backend: Backend::MongoDb,
@@ -351,6 +361,7 @@ impl TestDb {
                 std::fs::copy(self.migration_dir().join(&name), dir.join(&name)).unwrap();
             }
         }
+
         let migrator = sqlx::migrate::Migrator::new(dir.as_path()).await.unwrap();
         match self.backend {
             Backend::Sqlite => {
@@ -380,6 +391,7 @@ impl TestDb {
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
+
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -698,10 +710,14 @@ fn migration_files(dir: &Path) -> BTreeSet<String> {
 async fn migrations_apply_to_an_empty_database_and_a_second_connect_applies_none(db: &TestDb) {
     let files = migration_files(&db.migration_dir()).len() as i64;
     let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
+
     db.store().await.close().await;
     assert_eq!(db.scalar(sql).await, files);
+
     let again = db.store().await;
+
     assert_eq!(db.scalar(sql).await, files);
+
     assert!(again.account_by_id(AccountId(1)).await.unwrap().is_none());
     again.close().await;
 }
@@ -710,6 +726,7 @@ async fn a_second_connect_keeps_the_stored_rows(db: &TestDb) {
     let store = db.store().await;
     let id = account(&store, "nahida").await.id;
     store.close().await;
+
     let again = db.store().await;
     let row = again.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(row.username, "nahida");
@@ -744,7 +761,9 @@ async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
         let url = db.url.clone();
         connects.spawn(async move { Store::connect(&config(&url)).await.unwrap().close().await });
     }
+
     connects.join_all().await;
+
     let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
     assert_eq!(db.scalar(sql).await, files);
 }
@@ -785,6 +804,7 @@ async fn usernames_and_emails_are_matched_case_insensitively(db: &TestDb) {
 
     let by_name = store.account_by_username("LUMINE").await.unwrap();
     assert_eq!(by_name.as_ref(), Some(&created));
+
     let by_email = store.account_by_email("lumine@EXAMPLE.COM").await.unwrap();
     assert_eq!(by_email.as_ref(), Some(&created));
     assert_eq!(
@@ -798,6 +818,7 @@ async fn permissions_round_trip_through_the_account_row(db: &TestDb) {
     let store = db.store().await;
     let mut new = new_account("paimon", None);
     new.permissions = PermissionSet::parse("player.*, -player.ban, command.give").unwrap();
+
     let mut row = store.create_account(&new, UnixMillis(1)).await.unwrap();
     assert_eq!(row.permissions, new.permissions);
 
@@ -827,6 +848,7 @@ async fn updating_an_account_from_a_stale_row_keeps_its_ban_and_delete(db: &Test
 
     stale.country = "CN".into();
     store.update_account(&stale, UnixMillis(30)).await.unwrap();
+
     let stored = store.account_by_id(stale.id).await.unwrap().unwrap();
     assert_eq!(stored.country, "CN");
     assert_eq!(stored.banned_until, Some(BAN_PERMANENT));
@@ -847,6 +869,7 @@ async fn permission_and_country_writes_touch_only_their_own_column(db: &TestDb) 
         .unwrap()
         .unwrap();
     assert_eq!(row.permissions, set);
+
     assert!(
         store
             .set_account_country(created.id, "IN", UnixMillis(2006))
@@ -860,9 +883,11 @@ async fn permission_and_country_writes_touch_only_their_own_column(db: &TestDb) 
     assert_eq!(stored.updated_at, UnixMillis(2006));
     assert_eq!(stored.username, created.username);
     assert_eq!(stored.password_hash, created.password_hash);
+
     let missing = AccountId(created.id.0 + 1);
     let none = store.set_account_permissions(missing, &set, UnixMillis(7));
     assert!(none.await.unwrap().is_none());
+
     let none = store.set_account_country(missing, "IN", UnixMillis(7));
     assert!(!none.await.unwrap());
 }
@@ -877,6 +902,7 @@ async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {
         created_at: UnixMillis(1),
         expires_at: UnixMillis(expires_at),
     };
+
     store
         .insert_token(&token("old", TokenKind::Session, 100))
         .await
@@ -901,6 +927,7 @@ async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {
             .unwrap()
             .is_none()
     );
+
     let live = store.token(TokenKind::Session, "live").await.unwrap();
     assert_eq!(live, Some(token("live", TokenKind::Session, 200)));
     assert!(
@@ -942,6 +969,7 @@ async fn allocate_uid_returns_the_same_uid_for_the_same_account(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(uid, again);
+
     let row = store.uid_for_account(AccountId(5)).await.unwrap().unwrap();
     assert_eq!((row.uid, row.account_id), (uid, AccountId(5)));
 }
@@ -968,6 +996,7 @@ async fn allocating_past_the_last_u32_uid_returns_uid_range_exhausted(db: &TestD
         .await
         .unwrap();
     assert_eq!(uid, last);
+
     let error = store
         .allocate_uid(AccountId(2), last, UnixMillis(1))
         .await
@@ -989,6 +1018,7 @@ async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &Test
                 .unwrap()
         });
     }
+
     let uids: BTreeSet<Uid> = racers.join_all().await.into_iter().collect();
     let expected: BTreeSet<Uid> = (0..8).map(|offset| Uid(FIRST_UID.0 + offset)).collect();
     assert_eq!(uids, expected);
@@ -1006,6 +1036,7 @@ async fn a_first_save_inserts_the_player_row(db: &TestDb) {
     assert_eq!(record.summary, write.summary);
     assert_eq!(record.blob, write.blob);
     assert_eq!(record.updated_at, UnixMillis(77));
+
     assert!(
         store
             .load_player(Uid(FIRST_UID.0 + 1))
@@ -1021,6 +1052,7 @@ async fn the_player_row_keeps_the_finished_res_collections_of_its_last_save(db: 
         finished_res_collections: vec![1001, 1002],
         ..player(FIRST_UID, 1, "Aether", "first")
     };
+
     store.save_player(&finished, UnixMillis(1)).await.unwrap();
 
     let column = store.player_finished_res_collections(FIRST_UID).await;
@@ -1031,6 +1063,7 @@ async fn the_player_row_keeps_the_finished_res_collections_of_its_last_save(db: 
 
     let column = store.player_finished_res_collections(FIRST_UID).await;
     assert_eq!(column.unwrap(), Vec::<u32>::new());
+
     let unknown = store
         .player_finished_res_collections(Uid(FIRST_UID.0 + 1))
         .await;
@@ -1043,11 +1076,13 @@ async fn a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_versio
         .save_player(&player(FIRST_UID, 5, "a", "five"), UnixMillis(1))
         .await
         .unwrap();
+
     let outcome = store
         .save_player(&player(FIRST_UID, 4, "a", "four"), UnixMillis(2))
         .await
         .unwrap();
     assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(5) });
+
     let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
     assert_eq!(record.blob.open(BlobKind::Player).unwrap(), b"five");
     assert_eq!(record.updated_at, UnixMillis(1));
@@ -1059,11 +1094,13 @@ async fn a_save_with_an_equal_data_version_overwrites(db: &TestDb) {
         .save_player(&player(FIRST_UID, 5, "a", "before"), UnixMillis(1))
         .await
         .unwrap();
+
     let outcome = store
         .save_player(&player(FIRST_UID, 5, "b", "after"), UnixMillis(2))
         .await
         .unwrap();
     assert_eq!(outcome, SaveOutcome::Written);
+
     let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
     assert_eq!(record.blob.open(BlobKind::Player).unwrap(), b"after");
     assert_eq!(record.summary.nickname, "b");
@@ -1104,6 +1141,7 @@ async fn block_saves_report_an_outcome_per_block_and_keep_newer_blocks(db: &Test
 
     let mut stored = store.load_blocks(FIRST_UID).await.unwrap();
     stored.sort_by_key(|record| record.block_id);
+
     let texts: Vec<(u32, u32, Vec<u8>)> = stored
         .iter()
         .map(|record| {
@@ -1128,11 +1166,13 @@ async fn a_stale_home_save_leaves_the_stored_home_untouched(db: &TestDb) {
         store.save_home(&kept, UnixMillis(1)).await.unwrap(),
         SaveOutcome::Written
     );
+
     let outcome = store
         .save_home(&home(FIRST_UID, 2, "lost"), UnixMillis(2))
         .await
         .unwrap();
     assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(3) });
+
     let stored = store.load_home(FIRST_UID).await.unwrap().unwrap();
     assert_eq!(
         (stored.uid, stored.data_version, stored.blob),
@@ -1146,6 +1186,7 @@ async fn nickname_search_returns_matching_players_up_to_the_limit(db: &TestDb) {
         let write = player(Uid(FIRST_UID.0 + offset), 1, nickname, "x");
         store.save_player(&write, UnixMillis(1)).await.unwrap();
     }
+
     let found = store.find_players_by_nickname("Paimon", 2).await.unwrap();
     assert_eq!(found.len(), 2);
     assert!(
@@ -1153,9 +1194,11 @@ async fn nickname_search_returns_matching_players_up_to_the_limit(db: &TestDb) {
             .iter()
             .all(|(_, summary)| summary.nickname == "Paimon")
     );
+
     let amber = store.find_players_by_nickname("Amber", 10).await.unwrap();
     let summary = PlayerSummary { nickname: "Amber".into(), level: 1 };
     assert_eq!(amber, [(Uid(FIRST_UID.0 + 3), summary)]);
+
     assert!(
         store
             .find_players_by_nickname("Nobody", 10)
@@ -1175,6 +1218,7 @@ async fn offline_ops_are_returned_in_sequence_order_after_the_cursor(db: &TestDb
             .unwrap();
         assert_eq!(seq, (OfflineOpSeq(kind as u64), true));
     }
+
     append_ops(&store, other, 1).await;
 
     let after_one = store
@@ -1198,11 +1242,13 @@ async fn offline_ops_are_returned_in_sequence_order_after_the_cursor(db: &TestDb
             },
         ]
     );
+
     let limited = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 1)
         .await
         .unwrap();
     assert_eq!(seqs(&limited), [1]);
+
     let others = store
         .offline_ops_after(other, OfflineOpSeq(0), 10)
         .await
@@ -1213,11 +1259,13 @@ async fn offline_ops_are_returned_in_sequence_order_after_the_cursor(db: &TestDb
 async fn trim_removes_offline_ops_up_to_and_including_the_sequence_only(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 4).await;
+
     let trimmed = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(5))
         .await
         .unwrap();
     assert_eq!(trimmed, (2, 0));
+
     let left = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
@@ -1228,6 +1276,7 @@ async fn trim_removes_offline_ops_up_to_and_including_the_sequence_only(db: &Tes
 async fn trim_parks_the_dead_seqs_before_deleting_the_live_range(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 3).await;
+
     let trimmed = store
         .trim_offline_ops(
             FIRST_UID,
@@ -1238,6 +1287,7 @@ async fn trim_parks_the_dead_seqs_before_deleting_the_live_range(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(trimmed, (3, 1));
+
     assert!(
         store
             .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
@@ -1251,6 +1301,7 @@ async fn trim_parks_the_dead_seqs_before_deleting_the_live_range(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(parked.len(), 1);
+
     let row = &parked[0];
     assert_eq!(row.uid, FIRST_UID);
     assert_eq!(
@@ -1269,6 +1320,7 @@ async fn trim_parks_the_dead_seqs_before_deleting_the_live_range(db: &TestDb) {
 async fn a_retried_trim_parks_each_dead_seq_once(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 2).await;
+
     let dead = [(OfflineOpSeq(1), "rejected")];
     // A trim that parked and then lost its delete, as a crash between the statements would.
     let crashed = store
@@ -1276,11 +1328,13 @@ async fn a_retried_trim_parks_each_dead_seq_once(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(crashed, (0, 1));
+
     let retried = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &dead, UnixMillis(6))
         .await
         .unwrap();
     assert_eq!(retried, (2, 0));
+
     let parked = store
         .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 10)
         .await
@@ -1292,11 +1346,13 @@ async fn a_retried_trim_parks_each_dead_seq_once(db: &TestDb) {
 async fn appending_past_the_pending_limit_returns_offline_queue_full(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 1000).await;
+
     let error = store
         .append_offline_op(FIRST_UID, None, 1, b"one too many", UnixMillis(1))
         .await
         .unwrap_err();
     assert!(matches!(error, DataError::OfflineQueueFull(uid) if uid == FIRST_UID));
+
     let other = Uid(FIRST_UID.0 + 1);
     assert!(
         store
@@ -1315,10 +1371,12 @@ async fn parked_ops_do_not_count_toward_the_pending_limit(db: &TestDb) {
             .await
             .unwrap();
     }
+
     let thousandth = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(1))
         .await;
     assert_eq!(thousandth.unwrap(), (OfflineOpSeq(1000), true));
+
     let error = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(1))
         .await
@@ -1329,6 +1387,7 @@ async fn parked_ops_do_not_count_toward_the_pending_limit(db: &TestDb) {
 async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
     let store = Arc::new(db.store().await);
     append_ops(&store, FIRST_UID, 996).await;
+
     let mut racers = tokio::task::JoinSet::new();
     for kind in 0..8 {
         let store = Arc::clone(&store);
@@ -1338,6 +1397,7 @@ async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
                 .await
         });
     }
+
     let mut written = 0;
     for result in racers.join_all().await {
         match result {
@@ -1345,7 +1405,9 @@ async fn concurrent_appends_stop_at_the_pending_limit(db: &TestDb) {
             Err(error) => assert!(matches!(error, DataError::OfflineQueueFull(_)), "{error}"),
         }
     }
+
     assert_eq!(written, 4);
+
     let pending = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 2000)
         .await
@@ -1360,6 +1422,7 @@ async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {
         .set_account_ban(id, Some(UnixMillis(2000)), "spam", UnixMillis(10))
         .await
         .unwrap();
+
     let banned = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(banned.banned_until, Some(UnixMillis(2000)));
     assert_eq!(banned.ban_reason.as_deref(), Some("spam"));
@@ -1368,6 +1431,7 @@ async fn a_timed_account_ban_is_active_until_it_expires(db: &TestDb) {
         .set_account_ban(id, None, "", UnixMillis(20))
         .await
         .unwrap();
+
     let lifted = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((lifted.banned_until, lifted.ban_reason), (None, None));
 }
@@ -1382,6 +1446,7 @@ async fn every_standing_write_stamps_updated_at(db: &TestDb) {
 
     let ban = store.set_account_ban(id, Some(BAN_PERMANENT), "botting", UnixMillis(2010));
     ban.await.unwrap();
+
     assert_eq!(updated_at(&store, id).await, UnixMillis(2010));
     store
         .set_account_ban(id, None, "", UnixMillis(2020))
@@ -1392,6 +1457,7 @@ async fn every_standing_write_stamps_updated_at(db: &TestDb) {
     let delete =
         store.mark_account_deleted(id, UnixMillis(2030), UnixMillis(9000), UnixMillis(2030));
     delete.await.unwrap();
+
     assert_eq!(updated_at(&store, id).await, UnixMillis(2030));
     assert!(
         store
@@ -1409,6 +1475,7 @@ async fn not_behind(store: &Store, id: AccountId, floor: UnixMillis, write: &str
         stamped > floor,
         "{write} did not stamp past {floor:?}: {stamped:?}"
     );
+
     stamped
 }
 
@@ -1421,25 +1488,31 @@ async fn a_write_stamped_behind_the_row_never_moves_updated_at_back(db: &TestDb)
         .set_account_country(id, "CN", UnixMillis(5000))
         .await
         .unwrap();
+
     let mut floor = UnixMillis(5000);
 
     store.update_account(&row, behind).await.unwrap();
     floor = not_behind(&store, id, floor, "update").await;
+
     let permissions = store.set_account_permissions(id, &set, behind);
     permissions.await.unwrap().unwrap();
     floor = not_behind(&store, id, floor, "permissions").await;
     store.set_account_country(id, "JP", behind).await.unwrap();
     floor = not_behind(&store, id, floor, "country").await;
+
     let ban = store.set_account_ban(id, Some(BAN_PERMANENT), "botting", behind);
     ban.await.unwrap();
     floor = not_behind(&store, id, floor, "ban").await;
+
     let delete = store.mark_account_deleted(id, behind, UnixMillis(9000), behind);
     delete.await.unwrap();
     floor = not_behind(&store, id, floor, "delete").await;
     assert!(store.reactivate_account(id, behind).await.unwrap());
     floor = not_behind(&store, id, floor, "reactivate").await;
+
     let replaced = store.replace_account_permissions("command.*", "player.*", behind);
     assert_eq!(replaced.await.unwrap().len(), 1);
+
     not_behind(&store, id, floor, "replace").await;
 }
 
@@ -1450,18 +1523,23 @@ async fn a_permanent_ban_is_stored_as_i64_max(db: &TestDb) {
         .set_account_ban(id, Some(BAN_PERMANENT), "cheating", UnixMillis(10))
         .await
         .unwrap();
+
     let row = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(row.banned_until, Some(BAN_PERMANENT));
+
     store.close().await;
+
     let raw = match db.backend {
         #[cfg(feature = "mongodb")]
         Backend::MongoDb => {
             let accounts = db.mongo().await.collection::<Document>("account");
             let found = accounts.find_one(doc! {}).await.unwrap().unwrap();
+
             found.get_i64("banned_until").unwrap()
         }
         _ => db.scalar("SELECT banned_until FROM account").await,
     };
+
     assert_eq!(raw, i64::MAX);
 }
 
@@ -1480,6 +1558,7 @@ async fn a_region_ban_is_returned_by_uid_for_account_and_leaves_the_account_unto
     let row = store.uid_for_account(id).await.unwrap().unwrap();
     assert_eq!(row.banned_until, Some(UnixMillis(5000)));
     assert_eq!(row.ban_reason.as_deref(), Some("griefing"));
+
     let account = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((account.banned_until, account.ban_reason), (None, None));
 }
@@ -1491,6 +1570,7 @@ async fn reactivating_within_the_grace_clears_the_delete_columns(db: &TestDb) {
         .mark_account_deleted(id, UnixMillis(1000), UnixMillis(5000), UnixMillis(1000))
         .await
         .unwrap();
+
     let deleted = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(deleted.deleted_at, Some(UnixMillis(1000)));
     assert_eq!(deleted.purge_after, Some(UnixMillis(5000)));
@@ -1501,8 +1581,10 @@ async fn reactivating_within_the_grace_clears_the_delete_columns(db: &TestDb) {
             .await
             .unwrap()
     );
+
     let back = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!((back.deleted_at, back.purge_after), (None, None));
+
     assert!(
         !store
             .reactivate_account(id, UnixMillis(2000))
@@ -1524,14 +1606,18 @@ async fn reactivating_within_the_grace_clears_the_delete_columns(db: &TestDb) {
         .mark_player_deleted(uid, UnixMillis(1000), UnixMillis(5000))
         .await
         .unwrap();
+
     let row = store.uid_for_account(id).await.unwrap().unwrap();
     assert_eq!(
         (row.deleted_at, row.purge_after),
         (Some(UnixMillis(1000)), Some(UnixMillis(5000)))
     );
+
     assert!(store.reactivate_player(uid).await.unwrap());
+
     let row = store.uid_for_account(id).await.unwrap().unwrap();
     assert_eq!((row.deleted_at, row.purge_after), (None, None));
+
     assert!(!store.reactivate_player(uid).await.unwrap());
 }
 
@@ -1591,6 +1677,7 @@ async fn purge_due_takes_accounts_in_purge_after_order(db: &TestDb) {
             .unwrap();
         ids.push(id);
     }
+
     assert_eq!(
         store.purge_due(UnixMillis(400)).await.unwrap(),
         [ids[1], ids[2], ids[0]]
@@ -1611,6 +1698,7 @@ async fn purge_due_players_takes_uids_in_purge_after_order(db: &TestDb) {
             .unwrap();
         uids.push(uid);
     }
+
     assert_eq!(
         store.purge_due_players(UnixMillis(400)).await.unwrap(),
         [uids[1], uids[2], uids[0]]
@@ -1659,6 +1747,7 @@ async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &Test
             .unwrap()
             .is_empty()
     );
+
     let wishes = store
         .gacha_records(uid, &[301], UnixMillis(0), 0, 10)
         .await
@@ -1675,6 +1764,7 @@ async fn purging_a_player_keeps_its_uid_row_so_the_uid_is_never_reused(db: &Test
             .unwrap()
             .is_empty()
     );
+
     let next = store
         .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(2))
         .await
@@ -1702,6 +1792,7 @@ async fn a_purged_player_stays_purged_when_deleted_again(db: &TestDb) {
         .await
         .unwrap();
     assert!(!store.reactivate_player(uid).await.unwrap());
+
     let row = store.uid_for_account(AccountId(1)).await.unwrap().unwrap();
     assert_eq!(
         (row.deleted_at, row.purge_after),
@@ -1735,16 +1826,19 @@ async fn purging_a_player_removes_its_dead_offline_ops(db: &TestDb) {
 async fn an_offline_op_seq_is_never_reused_after_a_trim_empties_the_queue(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 3).await;
+
     let dead = [(OfflineOpSeq(3), "rejected")];
     store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(3), &dead, UnixMillis(5))
         .await
         .unwrap();
+
     let next = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(6))
         .await
         .unwrap();
     assert_eq!(next, (OfflineOpSeq(4), true));
+
     let dead = [(OfflineOpSeq(4), "rejected")];
     let trimmed = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(4), &dead, UnixMillis(7))
@@ -1775,16 +1869,19 @@ async fn a_trim_past_the_last_issued_seq_is_refused_and_changes_nothing(db: &Tes
             "{refused}"
         );
     }
+
     let live = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
         .unwrap();
     assert_eq!(seqs(&live), [1, 2]);
+
     let parked = store
         .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 10)
         .await
         .unwrap();
     assert!(parked.is_empty());
+
     let next = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(6))
         .await
@@ -1802,6 +1899,7 @@ async fn a_retried_trim_at_the_last_issued_seq_is_accepted_after_the_queue_empti
             .unwrap();
         assert_eq!(trimmed, expected);
     }
+
     let past = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(3), &[], UnixMillis(6))
         .await;
@@ -1836,10 +1934,12 @@ async fn a_lower_trim_never_lowers_the_trim_mark(db: &TestDb) {
             db.run(stray).await;
         }
     }
+
     store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(6))
         .await
         .unwrap();
+
     let next = store
         .append_offline_op(FIRST_UID, None, 1, b"", UnixMillis(7))
         .await
@@ -1919,7 +2019,9 @@ const STALL_MARK_MYSQL: &str = "CREATE TRIGGER stall_mark BEFORE INSERT ON offli
 #[cfg(feature = "mysql")]
 const WAITING_ID: &str = "SELECT CAST(ID AS SIGNED) FROM information_schema.PROCESSLIST \
     WHERE DB = DATABASE() AND STATE = 'User lock' AND INFO LIKE CONCAT('%', ?, '.%')";
-/// MySQL 8 moved `INNODB_LOCK_WAITS` here; MariaDB still has only the old table.
+/// MySQL 8 moved `INNODB_LOCK_WAITS` here.
+///
+/// MariaDB still has only the old table.
 #[cfg(feature = "mysql")]
 const BLOCKED_BY_MYSQL: &str = "SELECT COUNT(*) FROM performance_schema.data_lock_waits AS waits \
     JOIN performance_schema.threads AS blocking ON blocking.THREAD_ID = waits.BLOCKING_THREAD_ID \
@@ -1931,7 +2033,7 @@ const BLOCKED_BY_MARIADB: &str = "SELECT COUNT(*) \
     WHERE blocking.trx_mysql_thread_id = ?";
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
-const POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+const POLL_DEADLINE: Duration = Duration::from_secs(10);
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 type AppendTask = tokio::task::JoinHandle<OfflineOpSeq>;
@@ -1985,12 +2087,14 @@ impl Gate {
             Backend::Postgres => {
                 db.run(STALL_APPEND_POSTGRES).await;
                 db.run(STALL_MARK_POSTGRES).await;
+
                 Self::Postgres(sqlx::PgConnection::connect(&db.url).await.unwrap())
             }
             #[cfg(feature = "mysql")]
             Backend::MySql => {
                 db.run(STALL_APPEND_MYSQL).await;
                 db.run(STALL_MARK_MYSQL).await;
+
                 let mut gate = sqlx::MySqlConnection::connect(&db.url).await.unwrap();
                 let version = sqlx::query_scalar::<_, String>("SELECT VERSION()");
                 let mariadb = version
@@ -1998,6 +2102,7 @@ impl Gate {
                     .await
                     .unwrap()
                     .contains("MariaDB");
+
                 Self::MySql { gate, mariadb }
             }
             // SQLite and MongoDB, or a backend this build leaves out.
@@ -2063,6 +2168,7 @@ impl Gate {
                 "SELECT RELEASE_LOCK(CONCAT('stall_marks_on.', DATABASE()))"
             }
         };
+
         match self {
             #[cfg(feature = "postgres")]
             Self::Postgres(gate) => {
@@ -2109,14 +2215,16 @@ impl Gate {
             Self::MySql { gate, mariadb } => {
                 let query = if *mariadb {
                     // MariaDB refreshes its `INNODB_*` tables only after 100 ms without a read.
-                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    tokio::time::sleep(Duration::from_millis(150)).await;
                     BLOCKED_BY_MARIADB
                 } else {
                     BLOCKED_BY_MYSQL
                 };
+
                 let blocked = sqlx::query_scalar::<_, i64>(query)
                     .bind(holder)
                     .fetch_one(gate);
+
                 blocked.await.unwrap() > 0
             }
         }
@@ -2130,14 +2238,17 @@ async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &Tes
     let fresh = Uid(FIRST_UID.0 + 2);
     append_ops(&store, FIRST_UID, 1).await;
     append_ops(&store, earlier, 2).await;
+
     let trim = store.trim_offline_ops(earlier, OfflineOpSeq(1), &[], UnixMillis(1));
     trim.await.unwrap();
+
     let mut gate = Gate::open(db).await;
     // A uid's first op, then one with only the zero mark an append leaves, then a real trim mark.
     for uid in [fresh, FIRST_UID, earlier] {
         let (stalled, raced) = race_an_append_and_its_trim(&store, &mut gate, uid).await;
         assert_ne!(stalled, raced, "uid {uid:?}");
     }
+
     let late = Uid(FIRST_UID.0 + 3);
     let (trimmed, late_seq) = append_after_an_append_and_its_trim(&store, &mut gate, late).await;
     assert!(
@@ -2146,7 +2257,9 @@ async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &Tes
     );
 }
 
-/// Spawns an append of `kind`; kind 99 stalls on `Stall::Append` after picking its seq.
+/// Spawns an append of `kind`.
+///
+/// Kind 99 stalls on `Stall::Append` after picking its seq.
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     let store = Arc::clone(store);
@@ -2156,7 +2269,9 @@ fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     })
 }
 
-/// The session waiting on `stall`; panics if `append` ends without waiting.
+/// The session waiting on `stall`.
+///
+/// Panics if `append` ends without waiting.
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 async fn waiting_on(gate: &mut Gate, stall: Stall, append: &mut AppendTask) -> i64 {
     let poll = async {
@@ -2164,12 +2279,15 @@ async fn waiting_on(gate: &mut Gate, stall: Stall, append: &mut AppendTask) -> i
             if let Some(session) = gate.waiter(stall).await {
                 return Some(session);
             }
+
             if append.is_finished() {
                 return None;
             }
+
             tokio::task::yield_now().await;
         }
     };
+
     let waiting = tokio::time::timeout(POLL_DEADLINE, poll).await;
     match waiting.unwrap_or_else(|_| panic!("no append waited on {stall:?}")) {
         Some(session) => session,
@@ -2188,6 +2306,7 @@ async fn race_an_append_and_its_trim(
     uid: Uid,
 ) -> (OfflineOpSeq, OfflineOpSeq) {
     gate.hold(Stall::Append).await;
+
     let mut stalled = spawn_append(store, uid, 99);
     let stalled_session = waiting_on(gate, Stall::Append, &mut stalled).await;
     let racer = spawn_append(store, uid, 1);
@@ -2199,19 +2318,24 @@ async fn race_an_append_and_its_trim(
             tokio::task::yield_now().await;
         }
     };
+
     let polled = tokio::time::timeout(POLL_DEADLINE, poll).await;
     polled.expect("the racing append neither finished nor waited on the stalled one");
+
     // Unlocked, the racer commits under the stalled append's snapshot and is trimmed away.
     let raced = if racer.is_finished() {
         let raced = racer.await.unwrap();
         let trim = store.trim_offline_ops(uid, raced, &[], UnixMillis(3));
         trim.await.unwrap();
+
         gate.free(Stall::Append).await;
+
         raced
     } else {
         gate.free(Stall::Append).await;
         racer.await.unwrap()
     };
+
     (stalled.await.unwrap(), raced)
 }
 
@@ -2224,18 +2348,25 @@ async fn append_after_an_append_and_its_trim(
 ) -> (OfflineOpSeq, OfflineOpSeq) {
     gate.hold(Stall::Append).await;
     gate.hold(Stall::Mark).await;
+
     let mut stalled = spawn_append(store, uid, 99);
     waiting_on(gate, Stall::Append, &mut stalled).await;
     gate.stall_marks(true).await;
+
     // Held in its mark upsert's trigger: its transaction is open, its mark row not yet locked.
     let mut late = spawn_append(store, uid, 1);
     waiting_on(gate, Stall::Mark, &mut late).await;
     gate.free(Stall::Append).await;
+
     let trimmed = stalled.await.unwrap();
+
     gate.stall_marks(false).await;
+
     let trim = store.trim_offline_ops(uid, trimmed, &[], UnixMillis(3));
     trim.await.unwrap();
+
     gate.free(Stall::Mark).await;
+
     (trimmed, late.await.unwrap())
 }
 
@@ -2246,12 +2377,15 @@ async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {
         .await
         .unwrap();
     append_ops(&store, uid, 5).await;
+
     append_on_mark(db).await;
+
     store
         .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
         .await
         .unwrap();
     store.purge_due_players(UnixMillis(200)).await.unwrap();
+
     let live = store
         .offline_ops_after(uid, OfflineOpSeq(0), 10)
         .await
@@ -2276,6 +2410,7 @@ async fn purging_a_player_raises_its_trim_mark_past_every_op(db: &TestDb) {
         .await
         .unwrap();
     store.purge_due_players(UnixMillis(200)).await.unwrap();
+
     let next = store
         .append_offline_op(uid, None, 1, b"", UnixMillis(300))
         .await
@@ -2385,6 +2520,7 @@ async fn deleted_player_with_data(store: &Store) -> Uid {
         .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
         .await
         .unwrap();
+
     uid
 }
 
@@ -2392,16 +2528,19 @@ async fn assert_player_data_kept(store: &Store, uid: Uid) {
     assert!(store.load_player(uid).await.unwrap().is_some());
     assert_eq!(store.load_blocks(uid).await.unwrap().len(), 1);
     assert!(store.load_home(uid).await.unwrap().is_some());
+
     let live = store
         .offline_ops_after(uid, OfflineOpSeq(0), 10)
         .await
         .unwrap();
     assert_eq!(seqs(&live), [1, 2]);
+
     let parked = store
         .dead_offline_ops(Some(uid), (Uid(0), OfflineOpSeq(0)), 10)
         .await
         .unwrap();
     assert_eq!(parked.len(), 1);
+
     let wishes = store
         .gacha_records(uid, &[301], UnixMillis(0), 0, 10)
         .await
@@ -2424,7 +2563,9 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
         .mark_player_deleted(later, UnixMillis(10), UnixMillis(150))
         .await
         .unwrap();
+
     fail_purge(db).await;
+
     assert_eq!(
         store.purge_due_players(UnixMillis(200)).await.unwrap(),
         [later]
@@ -2432,10 +2573,12 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
     assert!(store.load_player(later).await.unwrap().is_none());
 
     assert_player_data_kept(&store, uid).await;
+
     let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!(row.purge_after, Some(UnixMillis(100)));
 
     allow_purge(db).await;
+
     assert_eq!(
         store.purge_due_players(UnixMillis(200)).await.unwrap(),
         [uid]
@@ -2447,6 +2590,7 @@ async fn a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest(db
 async fn a_purge_that_cannot_clear_purge_after_keeps_the_players_data(db: &TestDb) {
     let store = db.store().await;
     let uid = deleted_player_with_data(&store).await;
+
     on_backend(
         db,
         REACTIVATE_ON_PURGE_SQLITE,
@@ -2454,6 +2598,7 @@ async fn a_purge_that_cannot_clear_purge_after_keeps_the_players_data(db: &TestD
         REACTIVATE_ON_PURGE_MYSQL,
     )
     .await;
+
     assert!(
         store
             .purge_due_players(UnixMillis(200))
@@ -2479,6 +2624,7 @@ async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
             .await
             .unwrap();
     }
+
     let row = store.account_by_id(id).await.unwrap().unwrap();
     assert_eq!(
         (row.deleted_at, row.purge_after),
@@ -2495,6 +2641,7 @@ async fn a_repeat_delete_keeps_the_first_grace(db: &TestDb) {
             .await
             .unwrap();
     }
+
     let row = store.uid_for_account(id).await.unwrap().unwrap();
     assert_eq!(
         (row.deleted_at, row.purge_after),
@@ -2506,6 +2653,7 @@ async fn an_email_shaped_name_names_only_one_account(db: &TestDb) {
     let store = db.store().await;
     let lumine = new_account("Lumine@Teyvat.com", None);
     store.create_account(&lumine, UnixMillis(1)).await.unwrap();
+
     let shadow = new_account("mallory", Some("lumine@teyvat.com"));
     let error = store
         .create_account(&shadow, UnixMillis(2))
@@ -2515,6 +2663,7 @@ async fn an_email_shaped_name_names_only_one_account(db: &TestDb) {
 
     let aether = new_account("aether", Some("aether@teyvat.com"));
     store.create_account(&aether, UnixMillis(3)).await.unwrap();
+
     let squat = new_account("AETHER@teyvat.com", None);
     let error = store
         .create_account(&squat, UnixMillis(4))
@@ -2530,19 +2679,24 @@ async fn renaming_an_account_onto_another_accounts_email_is_refused(db: &TestDb)
     let store = db.store().await;
     let kaeya = new_account("kaeya", Some("kaeya@teyvat.com"));
     store.create_account(&kaeya, UnixMillis(1)).await.unwrap();
+
     let diluc = new_account("diluc@teyvat.com", None);
     store.create_account(&diluc, UnixMillis(1)).await.unwrap();
+
     let lumine = account(&store, "lumine").await;
 
     let mut renamed = lumine.clone();
     renamed.username = "kaeya@teyvat.com".into();
+
     let error = store.update_account(&renamed, UnixMillis(2)).await;
     assert!(
         matches!(error, Err(DataError::UsernameTaken(_))),
         "{error:?}"
     );
+
     let mut emailed = lumine.clone();
     emailed.email = Some("diluc@teyvat.com".into());
+
     let error = store.update_account(&emailed, UnixMillis(2)).await;
     assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
 
@@ -2565,6 +2719,7 @@ async fn purging_an_account_frees_its_names(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(store.purge_due(UnixMillis(4)).await.unwrap(), [id]);
+
     let heir = new_account("barbatos", Some("venti@teyvat.com"));
     store.create_account(&heir, UnixMillis(5)).await.unwrap();
 }
@@ -2579,8 +2734,10 @@ async fn concurrent_creates_never_give_one_name_two_accounts(db: &TestDb) {
         } else {
             new_account(&format!("racer{racer}"), Some("shared@teyvat.com"))
         };
+
         racers.spawn(async move { store.create_account(&new, UnixMillis(1)).await });
     }
+
     let mut created = 0;
     for result in racers.join_all().await {
         match result {
@@ -2589,6 +2746,7 @@ async fn concurrent_creates_never_give_one_name_two_accounts(db: &TestDb) {
             Err(error) => panic!("{error}"),
         }
     }
+
     assert_eq!(created, 1);
 }
 
@@ -2596,10 +2754,12 @@ async fn migration_0009_claims_the_names_of_existing_accounts(db: &TestDb) {
     let seed = "INSERT INTO account (username, email, password_hash, created_at, updated_at) \
         VALUES ('lumine@teyvat.com', NULL, 'x', 1, 1), ('aether', 'aether@teyvat.com', 'x', 1, 1)";
     db.migrate_up_to("0008_offline_op_trimmed.sql", seed).await;
+
     let store = db.store().await;
     let shadow = new_account("mallory", Some("lumine@teyvat.com"));
     let error = store.create_account(&shadow, UnixMillis(2)).await;
     assert!(matches!(error, Err(DataError::EmailTaken(_))), "{error:?}");
+
     let squat = new_account("aether@teyvat.com", None);
     let error = store.create_account(&squat, UnixMillis(2)).await;
     assert!(
@@ -2630,12 +2790,14 @@ async fn gacha_records_page_newest_first_per_gacha_type(db: &TestDb) {
         .map(|row| (row.seq, row.item_id.0, row.at.0))
         .collect();
     assert_eq!(seen, [(3, 30, 30), (2, 20, 20)]);
+
     let next = store
         .gacha_records(FIRST_UID, &[301], UnixMillis(0), 2, 2)
         .await
         .unwrap();
     let seen: Vec<(u64, u32)> = next.iter().map(|row| (row.seq, row.item_id.0)).collect();
     assert_eq!(seen, [(1, 10)]);
+
     let standard = store
         .gacha_records(FIRST_UID, &[200], UnixMillis(0), 0, 10)
         .await
@@ -2657,11 +2819,13 @@ async fn gacha_records_before_since_are_kept_but_not_listed(db: &TestDb) {
         .append_gacha_records(FIRST_UID, &[wish(301, 1, 10), wish(301, 2, 20)])
         .await
         .unwrap();
+
     let recent = store
         .gacha_records(FIRST_UID, &[301], UnixMillis(15), 0, 10)
         .await
         .unwrap();
     assert_eq!(recent.iter().map(|row| row.at.0).collect::<Vec<_>>(), [20]);
+
     let all = store
         .gacha_records(FIRST_UID, &[301], UnixMillis(0), 0, 10)
         .await
@@ -2727,23 +2891,28 @@ async fn a_zero_limit_returns_no_rows(db: &TestDb) {
 
     let blocks = store.load_blocks_after(uid, BlockId(0), 0).await.unwrap();
     assert!(blocks.is_empty());
+
     let ops = store
         .offline_ops_after(uid, OfflineOpSeq(0), 0)
         .await
         .unwrap();
     assert!(ops.is_empty());
+
     let parked = store
         .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 0)
         .await
         .unwrap();
     assert!(parked.is_empty());
+
     let wishes = store
         .gacha_records(uid, &[301], UnixMillis(0), 0, 0)
         .await
         .unwrap();
     assert!(wishes.is_empty());
+
     let players = store.find_players_by_nickname("paimon", 0).await.unwrap();
     assert!(players.is_empty());
+
     let filter = AuditFilter { limit: 0, ..AuditFilter::default() };
     assert!(store.list_audit(&filter).await.unwrap().is_empty());
 }
@@ -2755,29 +2924,35 @@ async fn block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit(db: &T
         .save_blocks(FIRST_UID, &writes, UnixMillis(1))
         .await
         .unwrap();
+
     let other = Uid(FIRST_UID.0 + 1);
     store
         .save_blocks(other, &[block(4, 1, "o")], UnixMillis(1))
         .await
         .unwrap();
+
     let ids = |blocks: Vec<open_shen_data::BlockRecord>| -> Vec<u32> {
         blocks.iter().map(|block| block.block_id.0).collect()
     };
+
     let first = store
         .load_blocks_after(FIRST_UID, BlockId(0), 2)
         .await
         .unwrap();
     assert_eq!(ids(first), [1, 3]);
+
     let next = store
         .load_blocks_after(FIRST_UID, BlockId(3), 2)
         .await
         .unwrap();
     assert_eq!(ids(next), [5, 7]);
+
     let last = store
         .load_blocks_after(FIRST_UID, BlockId(7), 2)
         .await
         .unwrap();
     assert_eq!(ids(last), [9]);
+
     let past = store
         .load_blocks_after(FIRST_UID, BlockId(9), 2)
         .await
@@ -2792,6 +2967,7 @@ async fn block_versions_list_one_uids_ids_ascending_with_their_versions(db: &Tes
         .save_blocks(FIRST_UID, &writes, UnixMillis(1))
         .await
         .unwrap();
+
     let other = Uid(FIRST_UID.0 + 1);
     store
         .save_blocks(other, &[block(4, 1, "o")], UnixMillis(1))
@@ -2816,6 +2992,7 @@ async fn uid_created_at_and_exists_read_the_player_uid_row(db: &TestDb) {
         store.uid_created_at(uid).await.unwrap(),
         Some(UnixMillis(4242))
     );
+
     let unknown = Uid(uid.0 + 1);
     assert!(!store.player_uid_exists(unknown).await.unwrap());
     assert_eq!(store.uid_created_at(unknown).await.unwrap(), None);
@@ -2835,6 +3012,7 @@ async fn uid_row_reads_the_ban_and_delete_columns_by_uid(db: &TestDb) {
         .mark_player_deleted(uid, UnixMillis(10), UnixMillis(20))
         .await
         .unwrap();
+
     let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!(
         row,
@@ -2850,16 +3028,19 @@ async fn uid_row_reads_the_ban_and_delete_columns_by_uid(db: &TestDb) {
 async fn an_append_with_a_queued_request_id_returns_the_original_seq(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 2).await;
+
     let first = store
         .append_offline_op(FIRST_UID, request(77), 5, b"mail", UnixMillis(1))
         .await
         .unwrap();
     assert_eq!(first, (OfflineOpSeq(3), true));
+
     let retried = store
         .append_offline_op(FIRST_UID, request(77), 5, b"mail", UnixMillis(2))
         .await
         .unwrap();
     assert_eq!(retried, (OfflineOpSeq(3), false));
+
     let queued = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
@@ -2897,12 +3078,14 @@ async fn a_trim_parks_a_row_with_its_request_id_as_the_replay_request(db: &TestD
         .await
         .unwrap();
     append_ops(&store, FIRST_UID, 1).await;
+
     let dead = [(OfflineOpSeq(1), "kept id"), (OfflineOpSeq(2), "fresh id")];
     let trimmed = store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &dead, UnixMillis(9))
         .await
         .unwrap();
     assert_eq!(trimmed, (2, 2));
+
     let parked = store
         .dead_offline_ops(Some(FIRST_UID), (Uid(0), OfflineOpSeq(0)), 10)
         .await
@@ -2915,6 +3098,7 @@ async fn a_trim_parks_a_row_with_its_request_id_as_the_replay_request(db: &TestD
 async fn a_request_id_resent_after_its_op_was_trimmed_is_still_a_duplicate(db: &TestDb) {
     let store = db.store().await;
     append_ops(&store, FIRST_UID, 1).await;
+
     let first = store
         .append_offline_op(FIRST_UID, request(41), 1, b"grant", UnixMillis(1))
         .await
@@ -2930,6 +3114,7 @@ async fn a_request_id_resent_after_its_op_was_trimmed_is_still_a_duplicate(db: &
         .await
         .unwrap();
     assert_eq!(resent, (OfflineOpSeq(2), false));
+
     let queued = store
         .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
         .await
@@ -2943,6 +3128,7 @@ async fn a_request_id_parked_by_a_trim_can_be_queued_again_for_its_replay(db: &T
         .append_offline_op(FIRST_UID, request(42), 1, b"grant", UnixMillis(1))
         .await
         .unwrap();
+
     let dead = [(OfflineOpSeq(1), "rejected")];
     store
         .trim_offline_ops(FIRST_UID, OfflineOpSeq(1), &dead, UnixMillis(2))
@@ -2999,6 +3185,7 @@ async fn deleting_blocks_removes_only_the_listed_ids_and_counts_them(db: &TestDb
     let ids = [BlockId(1), BlockId(3), BlockId(9)];
     assert_eq!(store.delete_blocks(FIRST_UID, &ids).await.unwrap(), 2);
     assert_eq!(store.delete_blocks(FIRST_UID, &ids).await.unwrap(), 0);
+
     let left: Vec<BlockId> = store
         .load_blocks(FIRST_UID)
         .await
@@ -3028,13 +3215,16 @@ async fn replacing_permissions_changes_only_accounts_with_the_exact_string(db: &
         .await
         .unwrap();
     changed.sort_by_key(|row| row.id);
+
     let command = PermissionSet::parse("command.*").unwrap();
+
     assert_eq!(
         changed.iter().map(|row| row.id).collect::<Vec<_>>(),
         [ids[0], ids[2]]
     );
     assert!(changed.iter().all(|row| row.permissions == command));
     assert!(changed.iter().all(|row| row.updated_at == UnixMillis(50)));
+
     let untouched = store.account_by_id(ids[1]).await.unwrap().unwrap();
     assert_eq!(untouched.permissions.to_db_string(), "admin.*,player.*");
     assert_eq!(untouched.updated_at, UnixMillis(1));
@@ -3048,6 +3238,7 @@ async fn a_put_setting_overwrites_and_is_listed_by_prefix(db: &TestDb) {
         updated_at: UnixMillis(at),
         updated_by: "admin".into(),
     };
+
     store
         .put_setting(&setting("dispatch.motd", "\"hi\"", 1))
         .await
@@ -3060,6 +3251,7 @@ async fn a_put_setting_overwrites_and_is_listed_by_prefix(db: &TestDb) {
         .put_setting(&setting("sdk.country", "true", 1))
         .await
         .unwrap();
+
     let maintenance = setting("dispatch.maintenance", "{\"on\":true}", 2);
     store.put_setting(&maintenance).await.unwrap();
 
@@ -3070,8 +3262,10 @@ async fn a_put_setting_overwrites_and_is_listed_by_prefix(db: &TestDb) {
     );
     assert_eq!(store.list_settings("").await.unwrap().len(), 3);
     assert!(store.list_settings("gate.").await.unwrap().is_empty());
+
     let deleted = store.delete_setting("sdk.country", "admin", UnixMillis(3));
     assert!(deleted.await.unwrap().is_some());
+
     let again = store.delete_setting("sdk.country", "admin", UnixMillis(4));
     assert_eq!(again.await.unwrap(), None);
     assert_eq!(store.list_settings("").await.unwrap().len(), 2);
@@ -3086,6 +3280,7 @@ async fn a_setting_write_stamped_behind_the_row_never_moves_updated_at_back(db: 
         updated_at: at,
         updated_by: "admin".into(),
     };
+
     let ahead = store.put_setting(&setting("1", UnixMillis(5000))).await;
     assert_eq!(ahead.unwrap(), UnixMillis(5000));
 
@@ -3127,6 +3322,7 @@ async fn audit_rows_list_newest_first_within_the_filter(db: &TestDb) {
     ] {
         ids.push(store.append_audit(&row).await.unwrap());
     }
+
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
 
     let list = |filter: AuditFilter| {
@@ -3136,16 +3332,21 @@ async fn audit_rows_list_newest_first_within_the_filter(db: &TestDb) {
             rows.iter().map(|row| row.id).collect::<Vec<_>>()
         }
     };
+
     let every = AuditFilter { limit: 10, ..AuditFilter::default() };
     assert_eq!(list(every.clone()).await, [ids[3], ids[2], ids[1], ids[0]]);
+
     let window = AuditFilter {
         since: Some(UnixMillis(15)),
         until: Some(UnixMillis(25)),
         ..every.clone()
     };
+
     assert_eq!(list(window).await, [ids[2], ids[1]]);
+
     let alice = AuditFilter { caller: Some("alice".into()), ..every.clone() };
     assert_eq!(list(alice).await, [ids[3], ids[2], ids[0]]);
+
     let target = AuditFilter { target_uid: Some(Uid(1)), ..every.clone() };
     assert_eq!(list(target).await, [ids[3], ids[0]]);
     assert_eq!(list(AuditFilter { limit: 1, ..every }).await, [ids[3]]);
@@ -3163,7 +3364,9 @@ async fn deleting_audit_before_keeps_newer_rows(db: &TestDb) {
     for at in [10, 20, 30] {
         store.append_audit(&audit(at, "alice", None)).await.unwrap();
     }
+
     assert_eq!(store.delete_audit_before(UnixMillis(20)).await.unwrap(), 1);
+
     let filter = AuditFilter { limit: 10, ..AuditFilter::default() };
     let left = store.list_audit(&filter).await.unwrap();
     assert_eq!(
@@ -3180,6 +3383,7 @@ async fn parking_an_offline_op_twice_keeps_one_dead_row(db: &TestDb) {
         .park_offline_op(&dead(FIRST_UID, 4, "second reason"))
         .await
         .unwrap();
+
     let parked = store
         .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 10)
         .await
@@ -3193,17 +3397,21 @@ async fn dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid(db: &TestDb) {
     for (uid, seq) in [(two, 1), (one, 2), (one, 1)] {
         store.park_offline_op(&dead(uid, seq, "x")).await.unwrap();
     }
+
     let keys = |rows: Vec<DeadOfflineOpRow>| -> Vec<(u32, u64)> {
         rows.iter().map(|row| (row.uid.0, row.op.seq.0)).collect()
     };
+
     let start = (Uid(0), OfflineOpSeq(0));
     let first = store.dead_offline_ops(None, start, 2).await.unwrap();
     assert_eq!(keys(first), [(1, 1), (1, 2)]);
+
     let second = store
         .dead_offline_ops(None, (one, OfflineOpSeq(2)), 2)
         .await
         .unwrap();
     assert_eq!(keys(second), [(2, 1)]);
+
     let only_one = store.dead_offline_ops(Some(one), start, 10).await.unwrap();
     assert_eq!(keys(only_one), [(1, 1), (1, 2)]);
 
@@ -3219,6 +3427,7 @@ async fn dead_offline_ops_page_by_uid_and_seq_and_filter_by_uid(db: &TestDb) {
             .await
             .unwrap()
     );
+
     let left = store.dead_offline_ops(None, start, 10).await.unwrap();
     assert_eq!(keys(left), [(1, 2), (2, 1)]);
 }
@@ -3263,6 +3472,7 @@ fn a_stale_save_is_counted_in_db_saves_total() {
             }
         })
     };
+
     assert_eq!(counter("stale"), Some(1));
     assert_eq!(counter("written"), Some(1));
 }
@@ -3293,16 +3503,20 @@ async fn a_standalone_mongodb_server_appends_trims_and_purges_without_transactio
         );
         return;
     };
+
     let db = TestDb {
         url: mongodb_url(&base, &test_database_name()),
         backend: Backend::MongoDb,
         cleanup: Cleanup::MongoDb,
     };
+
     purging_a_player_raises_its_trim_mark_past_every_op(&db).await;
     db.cleanup().await;
 }
 
-/// The longest name MySQL allows; its migration lock name must still fit in 64 characters.
+/// The longest name MySQL allows.
+///
+/// Its migration lock name must still fit in 64 characters.
 #[cfg(feature = "mysql")]
 #[tokio::test]
 async fn a_mysql_database_with_a_64_character_name_migrates() {
@@ -3316,11 +3530,14 @@ async fn a_mysql_database_with_a_64_character_name_migrates() {
         );
         return;
     };
+
     db.store().await.close().await;
     db.cleanup().await;
 }
 
-/// SQLite and Postgres take the same blob; MongoDB caps a whole document at 16 MiB.
+/// SQLite and Postgres take the same blob.
+///
+/// MongoDB caps a whole document at 16 MiB.
 #[cfg(feature = "mongodb")]
 async fn a_blob_over_the_mongodb_document_limit_is_refused_by_name(db: &TestDb) {
     let store = db.store().await;
@@ -3331,10 +3548,12 @@ async fn a_blob_over_the_mongodb_document_limit_is_refused_by_name(db: &TestDb) 
     let over = vec![7; 16 * 1024 * 1024];
     let mut write = player(uid, 1, "paimon", "x");
     write.blob = SealedBlob::from_stored(over.clone());
+
     let refused = store.save_player(&write, UnixMillis(1)).await;
     let Err(DataError::MongoBlobTooLarge { size, limit }) = refused else {
         panic!("{:?}", refused.map(|_| ()));
     };
+
     assert_eq!(size, over.len());
 
     let refused = store
@@ -3348,6 +3567,7 @@ async fn a_blob_over_the_mongodb_document_limit_is_refused_by_name(db: &TestDb) 
     assert!(store.load_player(uid).await.unwrap().is_none());
 
     write.blob = SealedBlob::from_stored(vec![7; limit]);
+
     let saved = store.save_player(&write, UnixMillis(2)).await.unwrap();
     assert_eq!(saved, SaveOutcome::Written);
 }
@@ -3363,6 +3583,7 @@ fn every_migration_file_has_a_row_in_the_migration_ledger() {
             let number = cells.next()?;
             let file = cells.next()?.trim_matches('`');
             let numbered = number.len() == 4 && number.bytes().all(|b| b.is_ascii_digit());
+
             (numbered && file.starts_with(number)).then(|| file.to_owned())
         })
         .collect();
@@ -3404,6 +3625,7 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
         let saved = store.save_multi_blob(row, UnixMillis(1)).await.unwrap();
         assert_eq!(saved, SaveOutcome::Written);
     }
+
     let keys = |records: Vec<MultiBlobRecord>| -> Vec<(u32, u32, Vec<u8>)> {
         records
             .into_iter()
@@ -3426,6 +3648,7 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
         keys(picked),
         [(1, 1, b"one".to_vec()), (3, 1, b"three".to_vec())]
     );
+
     let one = MultiBlobKey { kind: 6, owner: 7, key: 0 };
     let stored = store.load_multi_blob(one).await.unwrap().unwrap();
     assert_eq!(stored, rows[4]);
@@ -3440,9 +3663,11 @@ async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
     let lost = multi_blob(1, FIRST_UID.0, 0, 2, b"lost");
     let outcome = store.save_multi_blob(&lost, UnixMillis(2)).await.unwrap();
     assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(3) });
+
     let equal = multi_blob(1, FIRST_UID.0, 0, 3, b"equal");
     let saved = store.save_multi_blob(&equal, UnixMillis(3)).await.unwrap();
     assert_eq!(saved, SaveOutcome::Written);
+
     let stored = store.load_multi_blob(equal.key).await.unwrap();
     assert_eq!(stored, Some(equal));
 }
@@ -3461,6 +3686,7 @@ async fn a_database_migrated_through_0009_without_0003_gains_multi_blob(db: &Tes
     db.store().await.close().await;
     db.run("DROP TABLE multi_blob; DELETE FROM _sqlx_migrations WHERE version = 3")
         .await;
+
     let store = db.store().await;
     let row = multi_blob(2, 0, 1, 1, b"late");
     let saved = store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();

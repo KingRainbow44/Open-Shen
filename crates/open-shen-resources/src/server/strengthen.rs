@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// Official `StrengthenPointType`; its code keys `strengthen_point_data_map`.
+/// Its code keys the strengthen point data.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum StrengthenPointType {
     #[default]
@@ -88,6 +88,7 @@ mod tests {
         let row: StrengthenBasePointRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.dungeon_id, DungeonId(103));
+
         let scores: Vec<(u32, u32)> = row
             .base_scores
             .iter()
@@ -108,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn every_type_codes_as_official() {
+    fn every_type_reads_its_code() {
         let types = [
             StrengthenPointType::None,
             StrengthenPointType::Avatar,
@@ -128,6 +129,7 @@ mod tests {
             level,
             point,
         };
+
         let tables = DungeonTables {
             strengthen_points: Table::from_rows("points", vec![row(1, 1000), row(2, 1605)])
                 .unwrap(),

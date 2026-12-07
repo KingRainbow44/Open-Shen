@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::{Row, Table};
 
-/// `RandTaskExcelConfigData`: the reward row official `finishRandTask` reads.
+/// `RandTaskExcelConfigData`: the reward row a finished rand task reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandTaskRow {
@@ -13,7 +13,9 @@ pub struct RandTaskRow {
     pub content_type: String,
 }
 
-/// `RandTaskLevelConfigData`: the revise level of a band of zone levels; a missing one is 0.
+/// `RandTaskLevelConfigData`: the revise level of a band of zone levels.
+///
+/// A missing one is 0.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RandTaskLevelRow {
@@ -62,16 +64,19 @@ impl Row for RandTaskRewardRow {
 pub struct RandTaskTables {
     pub tasks: Table<RandTaskRow>,
     pub rewards: Table<RandTaskRewardRow>,
-    /// Ascending by `min_zone_level`, as official `rewriteConfig` sorts them.
+    /// Ascending by `min_zone_level`.
     pub levels: Vec<RandTaskLevelRow>,
 }
 
 impl RandTaskTables {
-    /// 0 below the first band; a zone level past the last band keeps the last band's.
+    /// 0 below the first band.
+    ///
+    /// A zone level past the last band keeps the last band's.
     pub fn revise_level(&self, zone_level: u32) -> u32 {
         let Some(first) = self.levels.first() else {
             return 0;
         };
+
         if zone_level < first.min_zone_level {
             return 0;
         }
@@ -85,7 +90,7 @@ impl RandTaskTables {
             .map_or(0, |band| band.revise_level)
     }
 
-    /// Official `genRandTaskIdByContentType`; `pick` takes the count and answers an index.
+    /// `pick` takes the count and answers an index.
     pub fn task_of_content(
         &self,
         content_type: &str,
@@ -98,16 +103,19 @@ impl RandTaskTables {
             .map(|task| task.id)
             .collect();
         ids.sort_unstable();
+
         let count = u32::try_from(ids.len()).ok().filter(|&count| count > 0)?;
 
         let index = pick(count) as usize;
+
         ids.get(index).or(ids.first()).copied()
     }
 
-    /// Official `findDropId`: zone 0 is band 0, 1 to 5 band 1, the last drop past the end.
+    /// Zone 0 is band 0, 1 to 5 band 1, the last drop past the end.
     pub fn drop_id(&self, reward: u32, zone_level: u32) -> Option<DropId> {
         let drops = &self.rewards.get(reward)?.drop_vec;
         let band = zone_level.div_ceil(5) as usize;
+
         drops.get(band).or(drops.last()).copied()
     }
 }
@@ -139,6 +147,7 @@ mod tests {
             content_type: content_type.into(),
             ..RandTaskRow::default()
         };
+
         let rows = vec![row(3, "TALL"), row(1, "TALL"), row(2, "CLEANUP")];
         let tables = RandTaskTables {
             tasks: Table::from_rows("tasks", rows).unwrap(),
@@ -150,6 +159,7 @@ mod tests {
             counted = count;
             count - 1
         });
+
         assert_eq!((last, counted), (Some(3), 2));
         assert_eq!(tables.task_of_content("TALL", |_| 0), Some(1));
         assert_eq!(tables.task_of_content("NONE", |_| 0), None);

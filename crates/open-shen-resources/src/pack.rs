@@ -52,12 +52,15 @@ impl PackDir {
             }
             Err(source) => return Err(root_error(source)),
         };
+
         let bytes = source.read(MANIFEST_PATH)?;
         let text = String::from_utf8(bytes).map_err(|error| PackError::Io {
             path: MANIFEST_PATH.to_owned(),
             source: io::Error::new(ErrorKind::InvalidData, error),
         })?;
+
         let manifest = PackManifest::parse(&text)?;
+
         Ok(Self { root, source, manifest })
     }
 
@@ -74,7 +77,7 @@ impl PackDir {
         confine(relative).is_ok_and(|relative| self.source.exists(&relative))
     }
 
-    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`; none without it.
+    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`. None without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
         let names = self.list_scripts(SCRIPTS_DIR)?;
         let mut scripts = Vec::with_capacity(names.len());
@@ -82,6 +85,7 @@ impl PackDir {
             let source = self.read(&join(SCRIPTS_DIR, &name))?;
             scripts.push((name, source));
         }
+
         Ok(scripts)
     }
 
@@ -93,10 +97,12 @@ impl PackDir {
             let Some(scene) = scene_meta_id(&name) else {
                 continue;
             };
+
             let source = self.read(&join(SCENE_SCRIPTS_DIR, &name))?;
             let path = format!("Scene/{name}");
             scripts.push(SceneMetaScript { scene, path, source });
         }
+
         Ok(scripts)
     }
 
@@ -154,6 +160,7 @@ impl PackSource {
             Self::Dir(root) => {
                 let mut names = Vec::new();
                 list_dir(root, directory, "", extension, depth, &mut names)?;
+
                 Ok(names)
             }
             Self::Zip(zip) => zip.list(directory, extension, depth),
@@ -179,12 +186,14 @@ fn list_dir(
         {
             continue;
         }
+
         let Some(name) = name.to_str() else {
             return Err(io_error(io::Error::new(
                 ErrorKind::InvalidFilename,
                 format!("{} is not UTF-8", name.display()),
             )));
         };
+
         if is_dir {
             let nested = format!("{prefix}{name}/");
             list_dir(
@@ -199,6 +208,7 @@ fn list_dir(
             names.push(format!("{prefix}{name}"));
         }
     }
+
     Ok(())
 }
 
@@ -210,11 +220,14 @@ pub(crate) fn join(directory: &str, name: &str) -> String {
     }
 }
 
-/// `3/scene3.lua` under `Scripts/Scene`; `3/scene3_block3001.lua` and `3/scene4.lua` are not.
+/// `3/scene3.lua` under `Scripts/Scene`.
+///
+/// `3/scene3_block3001.lua` and `3/scene4.lua` are not.
 fn scene_meta_id(name: &str) -> Option<SceneId> {
     let (folder, file) = name.split_once('/')?;
     let id: u32 = folder.parse().ok()?;
     let named = file.strip_prefix("scene")?.strip_suffix(".lua")?;
+
     (named == folder).then_some(SceneId(id))
 }
 
@@ -238,6 +251,7 @@ fn confine(relative: &str) -> Result<String, PackError> {
             }
         }
     }
+
     Ok(parts.join("/"))
 }
 
@@ -258,12 +272,14 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, contents).unwrap();
         }
+
         PackDir::open(&ResourcesConfig { path: temp.0.clone() }).unwrap()
     }
 
     fn zip_pack(temp: &TempPath, files: &[(&str, &[u8])]) -> PackDir {
         let mut all = vec![("pack.toml", MANIFEST.as_bytes())];
         all.extend_from_slice(files);
+
         open_zip(temp, &zip_bytes(&all)).unwrap()
     }
 
@@ -397,6 +413,7 @@ mod tests {
         let PackError::Io { path, source } = &error else {
             panic!("{error:?}");
         };
+
         assert_eq!(
             (path.as_str(), source.kind()),
             ("Scripts/Gadget", ErrorKind::InvalidFilename)

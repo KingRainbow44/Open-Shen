@@ -6,7 +6,9 @@ use serde::Deserialize;
 use crate::binout::coop::MainCoopConfig;
 use crate::table::{Row, Table};
 
-/// `MainCoopExcelConfigData`; its id is its chapter's, as official `checkMainCoopConfig` holds.
+/// `MainCoopExcelConfigData`.
+///
+/// Its id is its chapter's.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MainCoopRow {
@@ -14,12 +16,12 @@ pub struct MainCoopRow {
     pub main_quest_series: u32,
 }
 
-/// `CoopChapterExcelConfigData`: the fields official `PlayerCoopComp` reads.
+/// `CoopChapterExcelConfigData`: the fields the coop component reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopChapterRow {
     pub id: u32,
-    /// `"2021-03-16 00:00:00"`; the chapter opens at it.
+    /// `"2021-03-16 00:00:00"`. The chapter opens at it.
     pub begin_time_str: String,
     pub open_material_id: ItemId,
     pub open_material_num: u32,
@@ -27,7 +29,9 @@ pub struct CoopChapterRow {
     pub unlock_cond: Vec<CoopCond>,
 }
 
-/// `{"condType": "COOP_COND_FINISH_QUEST", "args": [39604, 0]}`; padding has no `condType`.
+/// `{"condType": "COOP_COND_FINISH_QUEST", "args": [39604, 0]}`.
+///
+/// Padding has no `condType`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopCond {
@@ -56,7 +60,9 @@ pub enum CoopCondType {
     Unknown,
 }
 
-/// `CoopPointExcelConfigData`; the server-only ends come from `Server/CoopPointEnd.json`.
+/// `CoopPointExcelConfigData`.
+///
+/// The server-only ends come from `Server/CoopPointEnd.json`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopPointRow {
@@ -67,7 +73,7 @@ pub struct CoopPointRow {
     pub accept_quest: QuestId,
     pub post_point_list: Vec<u32>,
     pub end_quest_list: Vec<QuestId>,
-    /// `[main coop id, ending save point]`; the point finishes with that ending.
+    /// `[main coop id, ending save point]`. The point finishes with that ending.
     pub end_main_coop: Vec<u32>,
 }
 
@@ -84,7 +90,9 @@ pub enum CoopPointType {
     End,
 }
 
-/// `CoopRewardExcelConfigData`; `reward_id` is a `RewardExcelConfigData` id.
+/// `CoopRewardExcelConfigData`.
+///
+/// `reward_id` is a `RewardExcelConfigData` id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CoopRewardRow {
@@ -101,14 +109,14 @@ pub struct CoopRewardRow {
 pub struct CoopCgRow {
     pub id: u32,
     pub chapter_id: u32,
-    /// Reaching this point shows the picture (official `point_to_cg_map`).
+    /// Reaching this point shows the picture.
     pub unlock_point_id: u32,
     pub cg_type: CoopCgType,
     #[serde(deserialize_with = "conds")]
     pub unlock_cond: Vec<CoopCond>,
 }
 
-/// Official `CoopCGType`: a picture only for one traveler, or for either.
+/// A picture only for one traveler, or for either.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum CoopCgType {
     #[default]
@@ -125,6 +133,7 @@ pub enum CoopCgType {
 fn conds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<CoopCond>, D::Error> {
     let mut conds = Vec::<CoopCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != CoopCondType::None);
+
     Ok(conds)
 }
 
@@ -173,12 +182,12 @@ pub struct CoopTables {
     pub cgs: Table<CoopCgRow>,
     /// By main coop id, which is its chapter's.
     pub configs: BTreeMap<u32, MainCoopConfig>,
-    /// Official `quest_to_coop_point_map`, from `Server/QuestCoopPoint.json`.
+    /// From `Server/QuestCoopPoint.json`.
     pub quest_points: BTreeMap<QuestId, Vec<u32>>,
 }
 
 impl CoopTables {
-    /// Official `getChapterEndCount`: the chapter's `POINT_END` rows.
+    /// The chapter's `POINT_END` rows.
     pub fn end_count(&self, chapter: u32) -> u32 {
         let ends = self
             .points
@@ -187,69 +196,75 @@ impl CoopTables {
         ends.count() as u32
     }
 
-    /// Official `chapter_point_map`.
+    /// The chapter's points.
     pub fn chapter_points(&self, chapter: u32) -> impl Iterator<Item = &CoopPointRow> {
         let points = self.points.iter();
         points.filter(move |point| point.chapter_id == chapter)
     }
 
-    /// Official `chapter_start_point_map`.
+    /// The chapter's start point.
     pub fn start_point(&self, chapter: u32) -> Option<u32> {
         let mut points = self.chapter_points(chapter);
         let start = points.find(|point| point.point_type == CoopPointType::Start);
+
         start.map(|point| point.id)
     }
 
-    /// Official `point_to_point_map`.
+    /// Whether `to` follows `from`.
     pub fn is_edge(&self, from: u32, to: u32) -> bool {
         let from = self.points.get(from);
         from.is_some_and(|point| point.post_point_list.contains(&to))
     }
 
-    /// Official `quest_finish_point_map`.
+    /// The point a quest ends at.
     pub fn point_of_end_quest(&self, quest: QuestId) -> Option<u32> {
         let mut points = self.points.iter();
         let point = points.find(|point| point.end_quest_list.contains(&quest));
+
         point.map(|point| point.id)
     }
 
-    /// Official `quest_start_point_map`: the point this quest starts.
+    /// The point this quest starts.
     pub fn point_of_accept_quest(&self, quest: QuestId) -> Option<u32> {
         if quest.0 == 0 {
             return None;
         }
+
         let mut points = self.points.iter();
         let point = points.find(|point| point.accept_quest == quest);
+
         point.map(|point| point.id)
     }
 
-    /// Official `coop_point_to_quest_map`.
+    /// The quests of a point.
     pub fn quests_of_point(&self, point: u32) -> Vec<QuestId> {
         let quests = self.quest_points.iter();
         let quests = quests.filter(|(_, points)| points.contains(&point));
+
         quests.map(|(&quest, _)| quest).collect()
     }
 
-    /// Official `main_coop_finish_point_map`.
+    /// The point a main coop's ending leads to.
     pub fn end_point(&self, main: u32, ending: u32) -> Option<u32> {
         let mut points = self.points.iter();
         let point = points.find(|point| point.end_main_coop == [main, ending]);
+
         point.map(|point| point.id)
     }
 
-    /// Official `chapter_cg_map`, by id.
+    /// The chapter's pictures, by id.
     pub fn chapter_cgs(&self, chapter: u32) -> impl Iterator<Item = &CoopCgRow> {
         self.cgs.iter().filter(move |cg| cg.chapter_id == chapter)
     }
 
-    /// Official `point_to_cg_map`, by id.
+    /// The point's pictures, by id.
     pub fn point_cgs(&self, point: u32) -> impl Iterator<Item = &CoopCgRow> {
         self.cgs
             .iter()
             .filter(move |cg| point != 0 && cg.unlock_point_id == point)
     }
 
-    /// Official `series_to_main_coop_map`.
+    /// The main coop of a series.
     pub fn main_of_series(&self, series: u32) -> Option<&MainCoopRow> {
         if series == 0 {
             return None;
@@ -278,6 +293,7 @@ mod tests {
             (row.open_material_id, row.open_material_num),
             (ItemId(107), 2)
         );
+
         let kinds: Vec<_> = row.unlock_cond.iter().map(|cond| cond.cond_type).collect();
         assert_eq!(
             kinds,
@@ -304,6 +320,7 @@ mod tests {
         assert_eq!(cg.cg_type, CoopCgType::Female);
         assert_eq!(cg.unlock_cond.len(), 1);
         assert_eq!(cg.unlock_cond[0].args, [10140103, 0]);
+
         let ids = |cgs: Vec<&CoopCgRow>| cgs.iter().map(|cg| cg.id).collect::<Vec<_>>();
         assert_eq!(
             ids(tables.chapter_cgs(101401).collect()),
@@ -335,11 +352,14 @@ mod tests {
             post_point_list: post.to_vec(),
             ..CoopPointRow::default()
         };
+
         let mut middle = point(702, CoopPointType::Middle, &[791]);
         middle.accept_quest = QuestId(70201);
         middle.end_quest_list = vec![QuestId(70201), QuestId(70202)];
+
         let mut end = point(791, CoopPointType::End, &[]);
         end.end_main_coop = vec![7, 101];
+
         let points = vec![point(701, CoopPointType::Start, &[702]), middle, end];
 
         let quest_points = BTreeMap::from([

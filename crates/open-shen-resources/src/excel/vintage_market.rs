@@ -22,7 +22,7 @@ const SKILL_EXCEL: &str = "ExcelBinOutput/VintageMarketSkillExcelConfigData.json
 const HELP_SKILL_EXCEL: &str = "ExcelBinOutput/VintageMarketHelpSkillExcelConfigData.json";
 const CONST_EXCEL: &str = "ExcelBinOutput/VintageMarketConstValueExcelConfigData.json";
 
-/// Official `VintageMarketEffectType`, the names the 7.2 rows use.
+/// The effect type names the 7.2 rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VintageMarketEffectType {
     AttrAddFixed,
@@ -65,7 +65,7 @@ impl TypeNamed for VintageMarketEffectType {
     }
 }
 
-/// Official `VintageMarketEventType`: what a round event opens.
+/// What a round event opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VintageEventKind {
     Env,
@@ -82,7 +82,7 @@ impl TypeNamed for VintageEventKind {
     }
 }
 
-/// Official `VintageMarketEventTriggerType`; 7.2 has rounds only.
+/// 7.2 has rounds only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VintageEventTrigger {
     Round,
@@ -94,7 +94,9 @@ impl TypeNamed for VintageEventTrigger {
     }
 }
 
-/// One effect; `params` is official's `;` split of `param`, read at load.
+/// One effect.
+///
+/// `params` is the `;` split of `param`, read at load.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "RawEffect")]
 pub struct VintageMarketEffect {
@@ -133,7 +135,9 @@ impl Typed for VintageMarketEffect {
     }
 }
 
-/// `VintageMarketStoreExcelConfigData`; attrs in order, official's three.
+/// `VintageMarketStoreExcelConfigData`.
+///
+/// Attrs in order, three of them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VintageStoreRow {
@@ -160,7 +164,9 @@ pub struct VintageStoreAttr {
     pub max_value: u32,
 }
 
-/// `VintageMarketRoundExcelConfigData`; `store_list[n]` is store `n + 1`'s round.
+/// `VintageMarketRoundExcelConfigData`.
+///
+/// `store_list[n]` is store `n + 1`'s round.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VintageRoundRow {
@@ -182,13 +188,15 @@ pub struct VintageRoundStore {
     #[serde(rename = "attrLowLimitFacotrList")]
     pub attr_low_limit_factors: Vec<f32>,
     pub fixed_income: u32,
-    /// Official `income_b_factor`: coin B per coin A earned.
+    /// Coin B per coin A earned.
     pub income_factor: f32,
     pub random_template_id: u32,
     pub reward_factor: f32,
 }
 
-/// `VintageMarketAttrUpgradeExcelConfigData`; `id` is the attr level, the level 0 row has none.
+/// `VintageMarketAttrUpgradeExcelConfigData`.
+///
+/// `id` is the attr level, the level 0 row has none.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VintageAttrUpgradeRow {
@@ -217,7 +225,7 @@ pub struct VintageAttrUpgradeCost {
 #[serde(default)]
 pub struct VintageAttrTemplateRow {
     pub id: u32,
-    /// Scrambled 3.4 names, placed by value against official 3.4's random value table.
+    /// Scrambled 3.4 names, placed by value against 3.4's random value table.
     #[serde(rename = "ILHLPLCGKPH")]
     pub template_id: u32,
     #[serde(rename = "EPDODKCPCPH")]
@@ -318,7 +326,9 @@ pub struct VintageNpcEventBranch {
     pub reward_id: RewardId,
 }
 
-/// Official stops at a branch without a talk; the 7.2 rows pad to two with `{}`.
+/// A branch without a talk stops the chain.
+///
+/// The 7.2 rows pad to two with `{}`.
 impl Typed for VintageNpcEventBranch {
     fn is_padding(&self) -> bool {
         self.talk_id.0 == 0
@@ -426,7 +436,7 @@ impl VintageMarketTables {
         ]
     }
 
-    /// Official `max_round`: the rounds run 1, 2, .. up to the first gap.
+    /// The rounds run 1, 2, .. up to the first gap.
     pub fn max_round(&self) -> u32 {
         let mut round = 0;
         while self.rounds.contains(round + 1) {
@@ -442,11 +452,12 @@ impl VintageMarketTables {
         self.rounds.get(round)?.store_list.get(index)
     }
 
-    /// Official `attr_level_cost_map_vec`: the single costs below `level`, no entry for level 0.
+    /// The single costs below `level`, no entry for level 0.
     pub fn attr_cost(&self, store: u32, attr: usize, level: u32) -> Option<u32> {
         if level == 0 || !self.attr_upgrades.contains(level) {
             return None;
         }
+
         let store = usize::try_from(store.checked_sub(1)?).ok()?;
         let mut sum: u32 = 0;
         for row in self.attr_upgrades.iter().take_while(|row| row.id < level) {
@@ -457,24 +468,26 @@ impl VintageMarketTables {
         Some(sum)
     }
 
-    /// The template's random rows by id, official `random_template_pool_map` before a shuffle.
+    /// The template's random rows by id, before a shuffle.
     pub fn template_pool(&self, template_id: u32) -> Vec<u32> {
         let rows = self.attr_templates.iter();
         let pool = rows.filter(|row| row.template_id == template_id);
+
         pool.map(|row| row.id).collect()
     }
 
-    /// Official `getAttrFactor`: the factor of the last row at or below `attr`, else 1.
+    /// The factor of the last row at or below `attr`, else 1.
     pub fn attr_factor(&self, attr: u32) -> f32 {
         let rows = self
             .attr_factors
             .iter()
             .filter(|row| row.attr_value <= attr);
         let best = rows.max_by_key(|row| row.attr_value);
+
         best.map_or(1.0, |row| row.factor)
     }
 
-    /// Official `round_env_event_map` and `round_npc_event_map`, ascending.
+    /// The events of a round and kind, ascending.
     pub fn round_events(&self, round: u32, kind: VintageEventKind) -> Vec<u32> {
         let mut ids: Vec<u32> = self
             .events
@@ -489,7 +502,7 @@ impl VintageMarketTables {
         ids
     }
 
-    /// Official `talk_id_to_event_map`: the npc event a branch talk finishes, and its reward.
+    /// The npc event a branch talk finishes, and its reward.
     pub fn talk_event(&self, talk_id: TalkId) -> Option<(u32, RewardId)> {
         self.npc_events.iter().find_map(|row| {
             let branch = row
@@ -553,24 +566,30 @@ mod tests {
             (101, &[10, 10, 5][..])
         );
         assert_eq!(factors.get(2).unwrap().attr_value, 50);
+
         let event = events.get(1006).unwrap();
         assert_eq!((event.trigger_param, event.effect_param), (12, 304));
         assert_eq!(event.effect_type.known(), Some(VintageEventKind::Npc));
+
         let round = &rounds.get(1).unwrap().store_list[0];
         assert_eq!(round.attr_low_limit_factors, [0.5, 0.5, 0.5]);
         assert_eq!((round.fixed_income, round.random_template_id), (1500, 101));
+
         let effect = &env.get(203).unwrap().effect_list;
         assert_eq!(effect.len(), 1);
+
         let aim = VintageMarketEffectType::AimAttrAddFixed;
         assert_eq!(
             (effect[0].effect_type.known(), &effect[0].params[..]),
             (Some(aim), &[2, 2, 40][..])
         );
+
         let npc = npc.get(301).unwrap();
         let branch = VintageNpcEventBranch {
             talk_id: TalkId(4_008_830),
             reward_id: RewardId(3_057_409),
         };
+
         assert_eq!(npc.branch_list, [branch]);
     }
 

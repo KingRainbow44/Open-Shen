@@ -11,10 +11,12 @@ use crate::formula::drop::{is_item, reachable_items};
 use crate::load::ResourcePack;
 use crate::table::{Row, Table};
 
-/// Official 3.4's fish; their empty `dropIdList` is official, so they take no row.
+/// 3.4's fish.
+///
+/// Their `dropIdList` is empty, so they take no row.
 const OFFICIAL_FISH: [RangeInclusive<u32>; 3] = [1..=18, 20..=29, 1001..=1029];
 
-/// `{"fishId": 1050, "catches": 4, "dropItems": [...]}`, standing in for official `dropIdList`.
+/// `{"fishId": 1050, "catches": 4, "dropItems": [...]}`, in place of `dropIdList`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FishDropRow {
@@ -36,7 +38,7 @@ impl Row for FishDropRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FishDropItem {
-    /// Kept for the format; not read.
+    /// Kept for the format. Not read.
     pub list: u32,
     pub item_id: ItemId,
     pub catches: u32,
@@ -64,6 +66,7 @@ fn invalid(drop: &FishDropRow, fish: &Table<FishRow>) -> Option<String> {
     if !fish.contains(drop.fish_id) {
         return Some(format!("fish {} has no fish row", drop.fish_id));
     }
+
     if OFFICIAL_FISH
         .iter()
         .any(|range| range.contains(&drop.fish_id))
@@ -73,6 +76,7 @@ fn invalid(drop: &FishDropRow, fish: &Table<FishRow>) -> Option<String> {
             drop.fish_id
         ));
     }
+
     if drop.catches == 0 {
         return Some("no catches".to_owned());
     }
@@ -85,7 +89,9 @@ fn invalid(drop: &FishDropRow, fish: &Table<FishRow>) -> Option<String> {
                 line.catches, drop.catches
             ));
         }
+
         let reversed = line.min == 0 || line.min > line.max;
+
         reversed.then(|| format!("item {item} counts {} to {}", line.min, line.max))
     })
 }
@@ -103,6 +109,7 @@ pub(crate) fn check_fish_drop_items(pack: &ResourcePack) -> Result<(), PackError
             } else {
                 continue;
             };
+
             return Err(PackError::Entry {
                 path: FISH_DROP_OVERLAY.to_owned(),
                 key: drop.fish_id.to_string(),
@@ -123,6 +130,7 @@ fn pool_items(pack: &ResourcePack, fish_id: u32) -> BTreeSet<ItemId> {
             let stock = gadget.fish_stocks.get(stock);
             stock.is_some_and(|stock| stock.fish_weight.contains_key(&fish_id))
         });
+
         stocked && !pool.exclude_fish.contains(&fish_id)
     };
 
@@ -251,10 +259,13 @@ mod tests {
         .map(|json| drops(&json).is_err());
 
         assert_eq!(failed, [true; 5]);
+
         assert!(drops(&row(4, 4, 1, 1)).is_ok());
     }
 
-    /// Pool 1 stocks `FISH`, dropping `POOL_ITEM`; pool 2 `OTHER_FISH` but not `FISH`, dropping
+    /// Pool 1 stocks `FISH`, dropping `POOL_ITEM`.
+    ///
+    /// Pool 2 `OTHER_FISH` but not `FISH`, dropping.
     /// `OTHER_POOL_ITEM`.
     fn pack(fish_drops: Vec<FishDropRow>) -> ResourcePack {
         let stock = |id, fish: u32| FishStockRow {
@@ -262,6 +273,7 @@ mod tests {
             fish_weight: BTreeMap::from([(fish, 100)]),
             ..FishStockRow::default()
         };
+
         let pools = vec![
             FishPoolRow {
                 id: 1,
@@ -284,6 +296,7 @@ mod tests {
             entries: vec![DropEntry { id: item, count: CountRange::Fixed(1), weight: 1 }],
             ..DropRow::default()
         };
+
         let pool_drops = vec![
             pool_drop(POOL_DROP, POOL_ITEM),
             pool_drop(OTHER_POOL_DROP, OTHER_POOL_ITEM),
@@ -297,15 +310,18 @@ mod tests {
             fish_drops: Table::from_rows(PATH, fish_drops).unwrap(),
             ..GadgetTables::default()
         });
+
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", materials).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_weapon(WeaponTables::default());
         pack.set_drops(DropTables {
             drops: Table::from_rows("Server/DropTable.json", pool_drops).unwrap(),
             ..DropTables::default()
         });
+
         pack
     }
 

@@ -14,7 +14,7 @@ pub struct ScenePoints {
 
 const FISHPOND_POINT_TYPE: &str = "ConfigFishpondScenePoint";
 
-/// A whole scene point file: its points and the official local entities beside them.
+/// A whole scene point file: its points and the local entities beside them.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct ScenePointFile {
@@ -23,7 +23,7 @@ pub(crate) struct ScenePointFile {
     entities: BTreeMap<u32, LocalEntity>,
 }
 
-/// Official `ConfigFishpondScenePoint`: a pond of the scene itself, born points absolute.
+/// A pond of the scene itself, born points absolute.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FishpondPoint {
     pub max_fish_count: u32,
@@ -52,7 +52,9 @@ impl ScenePointFile {
                 };
                 (local_id, pond)
             });
+
         let points = ScenePoints { points: self.points };
+
         (points, ponds.collect())
     }
 }
@@ -70,13 +72,13 @@ pub struct ScenePoint {
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
     pub area_id: u32,
-    /// Official `explore_ratio`: unlocking adds it times `CONST_VALUE_EXPLORE` explore points.
+    /// Unlocking adds it times `CONST_VALUE_EXPLORE` explore points.
     pub explore_ratio: u32,
     pub gadget_id: GadgetId,
-    /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
+    /// Unlocked from the start, checked after the saved sets.
     pub unlocked: bool,
     pub forbid_simple_unlock: bool,
-    /// Official `group_limit`: the client builds no door until a group unfreezes the point.
+    /// The client builds no door until a group unfreezes the point.
     pub group_limit: bool,
     #[serde(rename = "type")]
     pub trans_type: TransPointType,
@@ -114,7 +116,7 @@ pub enum ScenePointKind {
 }
 
 impl ScenePointKind {
-    /// Official `SceneTransPoint` and the point classes deriving from it.
+    /// True for `SceneTransPoint` and the point classes deriving from it.
     pub const fn is_trans_point(self) -> bool {
         matches!(
             self,
@@ -123,7 +125,7 @@ impl ScenePointKind {
     }
 }
 
-/// Official `TransPointType`; only `Normal` points unlock from `UnlockTransPointReq`.
+/// Only `Normal` points unlock from `UnlockTransPointReq`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum TransPointType {
@@ -216,6 +218,7 @@ mod tests {
         let way = points.get(PointId(10)).unwrap();
         assert_eq!(way.kind, ScenePointKind::DungeonWayPoint);
         assert_eq!(way.tran_pos, Vec3::new(3.0, 0.0, 0.0));
+
         let slip = points.get(PointId(11)).unwrap();
         assert_eq!(slip.kind, ScenePointKind::DungeonSlipRevivePoint);
         assert_eq!(slip.group_ids, [GroupId(201_024_003), GroupId(201_024_017)]);
@@ -230,6 +233,7 @@ mod tests {
         assert_eq!(jump.rot, Vec3::new(0.0, 180.5, 0.0));
         assert_eq!(jump.tran_pos, Vec3::new(9617.5, -323.0, 4350.75));
         assert_eq!(jump.tran_scene_id, SceneId(3));
+
         let quit = points.get(PointId(7)).unwrap();
         assert_eq!(quit.pos, Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(quit.tran_pos, Vec3::ZERO);
@@ -246,9 +250,11 @@ mod tests {
         assert!(statue.forbid_simple_unlock);
         assert_eq!(statue.max_spring_volume, 5000);
         assert!(statue.is_forbid_avatar_revive && statue.is_forbid_avatar_auto_use_spring);
+
         let bare = points.get(PointId(3)).unwrap();
         assert_eq!(bare.max_spring_volume, 0);
         assert!(!bare.is_forbid_avatar_revive && !bare.is_forbid_avatar_auto_use_spring);
+
         let jump = points.get(PointId(1)).unwrap();
         assert!(jump.unlocked);
         assert_eq!(jump.trans_type, TransPointType::Normal);
@@ -296,6 +302,7 @@ mod tests {
         let daily = points.get(PointId(6)).unwrap();
         assert_eq!(daily.dungeon_random_list, [17, 18, 19, 20]);
         assert!(daily.dungeon_ids.is_empty());
+
         let entry = points.get(PointId(5)).unwrap();
         assert!(entry.dungeon_random_list.is_empty());
     }
@@ -314,6 +321,7 @@ mod tests {
 
         let trial = points.get(PointId(12)).unwrap();
         assert_eq!(trial.dungeon_roster_list, [1]);
+
         let daily = points.get(PointId(6)).unwrap();
         assert!(daily.dungeon_roster_list.is_empty());
     }
@@ -341,7 +349,9 @@ mod tests {
         let (points, ponds) = file.split();
 
         assert!(points.points.is_empty());
+
         assert_eq!(ponds.len(), 1);
+
         let (local_id, pond) = &ponds[0];
         assert_eq!(*local_id, 2);
         assert_eq!(pond.max_fish_count, 5);

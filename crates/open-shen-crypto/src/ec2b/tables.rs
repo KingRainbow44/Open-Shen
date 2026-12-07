@@ -1,9 +1,9 @@
-/// XORed into the scrambled Ec2b key; a client constant ported from Starlight.
+/// A client constant XORed into the scrambled Ec2b key.
 pub(super) const KEY_XORPAD: [u8; 16] = [
     0xA2, 0x25, 0x25, 0x99, 0xB7, 0x62, 0xF4, 0x39, 0x28, 0xE1, 0xB7, 0x73, 0x91, 0x05, 0x25, 0x87,
 ];
 
-/// Folded into the round keys of the client's inverted AES; ported from Starlight.
+/// Folded into the round keys of the client's inverted AES.
 pub(super) const AES_XORPAD: [[u8; 2816]; 2] = [
     [
         0xDE, 0xAD, 0xCA, 0xFE, 0xFA, 0xCE, 0xB0, 0x0C, 0xDE, 0xAD, 0xCA, 0xFE, 0xFA, 0xCE, 0xB0,
@@ -414,13 +414,16 @@ pub(super) const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
         if b & 1 == 1 {
             product ^= a;
         }
+
         let carry = a & 0x80 != 0;
         a <<= 1;
         if carry {
             a ^= 0x1B;
         }
+
         b >>= 1;
     }
+
     product
 }
 
@@ -436,11 +439,13 @@ mod tests {
                 product ^= u16::from(a) << bit;
             }
         }
+
         for bit in (8..16).rev() {
             if product >> bit & 1 == 1 {
                 product ^= 0x11B << (bit - 8);
             }
         }
+
         product as u8
     }
 
@@ -450,6 +455,7 @@ mod tests {
         for shift in 0..5 {
             out ^= inverse.rotate_left(shift);
         }
+
         out
     }
 
@@ -462,6 +468,7 @@ mod tests {
                 assert_eq!(gf_mul(a, b), field_product(a, b), "{a:#04x} * {b:#04x}");
             }
         }
+
         for x in 0..=255 {
             assert_eq!(INV_SBOX[usize::from(forward_sbox(x))], x, "{x:#04x}");
         }

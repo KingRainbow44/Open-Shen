@@ -12,7 +12,7 @@ const ROBOT_EXCEL: &str = "ExcelBinOutput/ActivityGachaRobotExcelConfigData.json
 const STAGE_EXCEL: &str = "ExcelBinOutput/ActivityGachaStageExcelConfigData.json";
 const TARGET_OVERLAY: &str = "Server/ActivityGachaTarget.json";
 
-/// Official `ActivityGachaTargetType`, what a target counts.
+/// What a target counts.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum GachaTargetType {
     #[serde(rename = "TARGET_TYPE_GATHER")]
@@ -26,7 +26,7 @@ pub enum GachaTargetType {
     Other,
 }
 
-/// Official `ActivityGachaRobot`.
+/// The robot kinds of the gacha activity.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum GachaRobotKind {
     #[serde(rename = "ROBOT_TYPE_NORMAL")]
@@ -38,7 +38,7 @@ pub enum GachaRobotKind {
     Other,
 }
 
-/// Official `ActivityGachaRobotType`, the robot trait a target's `robot_num` picks.
+/// The robot trait a target's `robot_num` picks.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GachaRobotTrait {
     #[serde(rename = "ROBOT_TYPE_SHAPE")]
@@ -52,7 +52,9 @@ pub enum GachaRobotTrait {
     Other,
 }
 
-/// `ActivityGachaBaseExcelConfigData`; scrambled names placed by value against 3.4's row.
+/// `ActivityGachaBaseExcelConfigData`.
+///
+/// Scrambled names placed by value against 3.4's row.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GachaBaseRow {
@@ -132,7 +134,7 @@ impl Row for GachaStageRow {
     }
 }
 
-/// `Server/ActivityGachaTarget.json`: official 3.4's server-only `ActivityGachaTargetData`.
+/// `Server/ActivityGachaTarget.json`: 3.4's server-only target data.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaTargetRow {
@@ -159,7 +161,7 @@ impl Row for GachaTargetRow {
     }
 }
 
-/// Official `getTargetInfo`'s `TargetInfo`: where a target counts in a stage.
+/// Where a target counts in a stage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GachaTargetInfo {
     pub group_id: u32,
@@ -199,7 +201,7 @@ impl GachaActivityTables {
         ]
     }
 
-    /// Official `getTargetInfo`: the stage's first group whose targets hold `target_id`.
+    /// The stage's first group whose targets hold `target_id`.
     pub fn target_info(&self, stage_id: u32, target_id: u32) -> Option<GachaTargetInfo> {
         let stage = self.stages.get(stage_id)?;
         let target = self.targets.get(target_id)?;
@@ -279,14 +281,17 @@ mod tests {
         assert_eq!(base.robot_hidden_first_guar_num, 2);
         assert_eq!(base.robot_hidden_guar_num, 3);
         assert_eq!(base.robot_hidden_guar_rate, 5);
+
         let robot = tables.robots.get(10).unwrap();
         assert_eq!(robot.kind, GachaRobotKind::Hidden);
         assert_eq!(robot.action_list, [1, 2, 3]);
         assert_eq!(robot.furniture_id, ItemId(364_619));
+
         let stage = tables.stages.get(1).unwrap();
         assert_eq!(stage.target_type, GachaTargetType::Gather);
         assert!(stage.is_tech && !stage.is_need_finish);
         assert_eq!(stage.task_content_list, [101, 102, 103]);
+
         let target = tables.targets.get(101_001).unwrap();
         assert_eq!(target.robot_trait, GachaRobotTrait::Shape);
         assert_eq!((target.robot_num, target.weight, target.scale), (2, 100, 1));
@@ -306,7 +311,9 @@ mod tests {
             group_count: 3,
             task_content: 103,
         };
+
         assert_eq!(gathered, Some(expected));
+
         let untasked = GachaTargetInfo {
             group_id: 110,
             need: 5,
@@ -314,6 +321,7 @@ mod tests {
             group_count: 1,
             task_content: 0,
         };
+
         assert_eq!(later, Some(untasked));
         assert_eq!(tables.target_info(2, 101_001), None);
         assert_eq!(tables.target_info(1, 999), None);

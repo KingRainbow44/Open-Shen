@@ -39,7 +39,7 @@ impl Row for ElectroherculesStageRow {
 pub struct ElectroherculesLevelRow {
     pub level_id: u32,
     pub gallery_id: u32,
-    /// A `ElectroherculesBattleLevelDifficulty` name; an unknown one reads as no difficulty.
+    /// A `ElectroherculesBattleLevelDifficulty` name. An unknown one reads as no difficulty.
     pub level_difficulty: String,
 }
 
@@ -78,11 +78,12 @@ impl ElectroherculesTables {
         [self.stages.len(), self.levels.len()]
     }
 
-    /// Official `findLevelConfigByStageAndDifficulty`: the stage's first listed level of it.
+    /// The stage's first listed level of it.
     pub fn level_of(&self, stage_id: u32, difficulty: u32) -> Option<&ElectroherculesLevelRow> {
         let stage = self.stages.get(stage_id)?;
         let levels = stage.level_id_list.iter();
         let mut levels = levels.filter_map(|&level_id| self.levels.get(level_id));
+
         levels.find(|level| level.difficulty() == Some(difficulty))
     }
 }
@@ -118,6 +119,7 @@ mod tests {
             let level = tables.level_of(stage, difficulty);
             level.map(|level| level.gallery_id)
         };
+
         assert_eq!(gallery(2, 1), Some(71_022));
         assert_eq!(gallery(2, 2), Some(71_023));
         assert_eq!(gallery(2, 3), None);

@@ -9,7 +9,9 @@ use crate::pack::PackDir;
 
 const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
 
-/// A config's `combat.property`; official reads its flags as false when the block is absent.
+/// A config's `combat.property`.
+///
+/// Its flags read as false when the block is absent.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GadgetCombatProperty {
@@ -24,7 +26,7 @@ pub struct GadgetCombatProperty {
     pub level_option: LevelOption,
 }
 
-/// Official `data::LevelOption`: where a client gadget's level comes from.
+/// Where a client gadget's level comes from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum LevelOption {
     DungeonLevel,
@@ -35,19 +37,19 @@ pub enum LevelOption {
     None,
 }
 
-/// A config's `vehicle` block, what official `GadgetVehicleComp` reads of it.
+/// A config's `vehicle` block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VehicleConfig {
     pub vehicle_type: VehicleType,
     pub default_level: u32,
-    /// The team buff a rider holds while seated; none when the block's `serverBuffId` is 0.
+    /// The team buff a rider holds while seated. None when the block's `serverBuffId` is 0.
     pub server_buff_id: Option<u32>,
     pub stamina: VehicleStamina,
     /// False on the 7.2 client's remote-control vehicles, whose blocks list no `seats`.
     pub has_seats: bool,
 }
 
-/// A vehicle block's `stamina`, what official `GadgetVehicleComp` spends and recovers.
+/// A vehicle block's `stamina`: what a vehicle spends and recovers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct VehicleStamina {
@@ -65,7 +67,7 @@ pub struct VehicleStamina {
     pub recover_wait_s: f32,
 }
 
-/// Official 3.4 `data::VehicleType` and the 7.2 client's later types, by `vehicleType` name.
+/// 3.4's vehicle types and the 7.2 client's later ones, by `vehicleType` name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VehicleType {
     Ship,
@@ -89,7 +91,9 @@ impl VehicleType {
         }
     }
 
-    /// The enum value vehicle events carry and watcher params name; 3 to 5 read from 7.2.
+    /// The enum value vehicle events carry and watcher params name.
+    ///
+    /// 3 to 5 read from 7.2.
     pub const fn code(self) -> Option<u32> {
         match self {
             Self::Ship => Some(1),
@@ -102,7 +106,7 @@ impl VehicleType {
     }
 }
 
-/// A config's `fishingZone`, what official `FishPoolComp` reads of it.
+/// A config's `fishingZone`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FishingZone {
@@ -134,7 +138,7 @@ struct ConfigVehicle {
 }
 
 impl ConfigVehicle {
-    /// Official `createPlayerVehicle` refuses a `vehicleType` of `None`.
+    /// A `vehicleType` of `None` is refused.
     fn config(&self) -> Option<VehicleConfig> {
         if self.vehicle_type.is_empty() || self.vehicle_type == "None" {
             return None;
@@ -192,12 +196,15 @@ pub struct GadgetConfigs {
 }
 
 impl GadgetConfigs {
-    /// Each file maps config names to configs; a pack without the folder loads none.
+    /// Each file maps config names to configs.
+    ///
+    /// A pack without the folder loads none.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         if !pack.exists(GADGET_CONFIG_DIR) {
             return Ok(Self::default());
         }
         let files = read_dir::<HashMap<String, ConfigGadget>>(pack, GADGET_CONFIG_DIR)?;
+
         Ok(Self::from_files(files.into_iter().map(|(_, file)| file)))
     }
 
@@ -208,6 +215,7 @@ impl GadgetConfigs {
                 if config.can_remove_by_client {
                     configs.removable_by_client.insert(name.clone());
                 }
+
                 if let Some(node) = config.misc.custom_gadget_node {
                     let slots = node
                         .slot_map
@@ -216,18 +224,22 @@ impl GadgetConfigs {
                         .collect();
                     configs.custom_slots.entry(name.clone()).or_insert(slots);
                 }
+
                 if !config.equipment.attach_to.is_empty() {
                     configs
                         .attach_points
                         .entry(name.clone())
                         .or_insert(config.equipment.attach_to);
                 }
+
                 if let Some(zone) = config.fishing_zone {
                     configs.fishing_zones.entry(name.clone()).or_insert(zone);
                 }
+
                 if let Some(vehicle) = config.vehicle.as_ref().and_then(ConfigVehicle::config) {
                     configs.vehicles.entry(name.clone()).or_insert(vehicle);
                 }
+
                 if let Some(property) = config.combat.property {
                     configs.properties.entry(name).or_insert(property);
                 }
@@ -241,7 +253,7 @@ impl GadgetConfigs {
         self.properties.get(json_name)
     }
 
-    /// `canRemoveByClient`: official honours `EvtDestroyServerGadgetNotify` only for these.
+    /// `canRemoveByClient`: `EvtDestroyServerGadgetNotify` is honoured only for these.
     pub fn can_remove_by_client(&self, json_name: &str) -> bool {
         self.removable_by_client.contains(json_name)
     }
@@ -252,7 +264,7 @@ impl GadgetConfigs {
         self
     }
 
-    /// A monster weapon's `equipment.attachTo`, official `addWeaponGadget`'s default part.
+    /// A monster weapon's `equipment.attachTo`, the default part it attaches to.
     pub fn attach_point(&self, json_name: &str) -> Option<&str> {
         self.attach_points.get(json_name).map(String::as_str)
     }
@@ -279,6 +291,7 @@ impl GadgetConfigs {
             .map(|(identifier, slot)| ((*identifier).to_owned(), *slot))
             .collect();
         self.custom_slots.insert(json_name.to_owned(), slots);
+
         self
     }
 
@@ -344,9 +357,11 @@ mod tests {
         assert_eq!((ore.hp, ore.attack, ore.defense), (99999.0, 0.0, 0.0));
         assert!(!ore.is_lock_hp && !ore.is_invincible && !ore.use_creator_property);
         assert!(configs.property("SearchPoint").unwrap().is_lock_hp);
+
         let leaves = configs.property("Leaves").unwrap();
         assert_eq!((leaves.attack, leaves.defense), (20.0, 5.0));
         assert!(leaves.is_invincible && leaves.use_creator_property);
+
         assert_eq!(configs.len(), 3);
     }
 
@@ -397,6 +412,7 @@ mod tests {
             (summon.level, summon.level_option),
             (90, LevelOption::Creator)
         );
+
         let field = configs.property("Field").unwrap();
         assert_eq!(
             (field.level, field.level_option),
@@ -462,6 +478,7 @@ mod tests {
             recover_per_s: 25.0,
             recover_wait_s: 1.5,
         };
+
         let skiff = VehicleConfig {
             vehicle_type: VehicleType::Skiff,
             default_level: 30,
@@ -469,9 +486,12 @@ mod tests {
             stamina,
             has_seats: true,
         };
+
         assert_eq!(configs.vehicle("Skiff_Normal_01"), Some(&skiff));
+
         let buffless = configs.vehicle("Buffless").unwrap();
         assert_eq!(buffless.server_buff_id, None);
+
         assert!(!configs.vehicle("Seatless").unwrap().has_seats);
         assert_eq!(configs.vehicle("Untyped"), None);
         assert_eq!(configs.vehicle("Plain"), None);

@@ -243,7 +243,7 @@ const SHOP_TYPES: [(&str, u32); 207] = [
     ("SHOP_TYPE_BEYOND_RERUN", 105000),
 ];
 
-/// The `OPEN_STATE_*` names `ShopExcelConfigData` uses, with Grasscutter's codes.
+/// The `OPEN_STATE_*` names `ShopExcelConfigData` uses, with their codes.
 const SHOP_OPEN_STATES: [(&str, u32); 16] = [
     ("OPEN_STATE_SHOP_TYPE_RECOMMANDED", 901),
     ("OPEN_STATE_SHOP_TYPE_GENESISCRYSTAL", 902),
@@ -263,7 +263,9 @@ const SHOP_OPEN_STATES: [(&str, u32); 16] = [
     ("OPEN_STATE_HOME", 1500),
 ];
 
-/// `SHOP_REFRESH_*`; an absent column is `None`.
+/// `SHOP_REFRESH_*`.
+///
+/// An absent column is `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ShopRefreshType {
     #[default]
@@ -279,7 +281,9 @@ pub enum ShopRefreshType {
     Unknown,
 }
 
-/// The preconditions the shop evaluates itself; every other one reads another feature's state.
+/// The preconditions the shop evaluates itself.
+///
+/// Every other one reads another feature's state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ShopPrecondition {
     #[default]
@@ -294,7 +298,7 @@ pub enum ShopPrecondition {
     /// The trust rank at least the param, which a realm depot read installs.
     #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
     HomeLevel,
-    /// The region in slot 0 of the list done in the treasure hunt V4 activity; 7.2 misspells it.
+    /// The region in slot 0 of the list done in the treasure hunt V4 activity. 7.2 misspells it.
     #[serde(rename = "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION")]
     DoneTreasureHuntV4Region,
     /// The goods in slot 0 of the list bought up to its limit, or once when unlimited.
@@ -310,18 +314,20 @@ pub enum ShopPrecondition {
     Other,
 }
 
-/// Official `LimitStrategy`: `limit_num` replaces a lower buy limit once its cond holds.
+/// `limit_num` replaces a lower buy limit once its cond holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LimitStrategy {
     pub limit_cond_type: ShopPrecondition,
     pub limit_cond_param: u32,
-    /// 7.2 scrambles the key; it is the strategy's only unknown one, as 3.4 has no 1048 rows.
+    /// 7.2 scrambles the key. It is the strategy's only unknown one, as 3.4 has no 1048 rows.
     #[serde(alias = "PNPPNFOPPIJ")]
     pub limit_num: u32,
 }
 
-/// `ShopExcelConfigData`, keyed by shop type code; a name without a known code is dropped.
+/// `ShopExcelConfigData`, keyed by shop type code.
+///
+/// A name without a known code is dropped.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopRow {
@@ -334,9 +340,9 @@ pub struct ShopRow {
     pub refresh_type: ShopRefreshType,
     pub refresh_param: u32,
     pub city_id: u32,
-    /// The city's reputation level from which `scoin_discount_rate` applies; 0 is never.
+    /// The city's reputation level from which `scoin_discount_rate` applies. 0 is never.
     pub city_discount_level: u32,
-    /// Percent of the Mora price charged; 0 or past 99 charges it whole.
+    /// Percent of the Mora price charged: 0 or past 99 charges it whole.
     pub scoin_discount_rate: u32,
 }
 
@@ -380,9 +386,9 @@ pub struct ShopGoodsRow {
     /// 0 is not rotating.
     pub rotate_id: u32,
     pub secondary_sheet_id: u32,
-    /// Read only for the realm depot, as official `changeBuyLimitByLimitCondition`.
+    /// Read only for the realm depot.
     pub limit_strategy_list: Vec<LimitStrategy>,
-    /// Goods of one group close together once one is bought; 0 is none.
+    /// Goods of one group close together once one is bought. 0 is none.
     pub choose_one_group_id: u32,
 }
 
@@ -394,7 +400,9 @@ impl Row for ShopGoodsRow {
     }
 }
 
-/// A tab of the mall, keyed by its shop type code; ids repeat across the two malls.
+/// A tab of the mall, keyed by its shop type code.
+///
+/// Ids repeat across the two malls.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopmallEntranceRow {
@@ -410,7 +418,9 @@ impl Row for ShopmallEntranceRow {
     }
 }
 
-/// `SHOPMALL_RECOMMEND_COND_*`; `None` is the list's empty padding and holds, `Unknown` never does.
+/// `SHOPMALL_RECOMMEND_COND_*`.
+///
+/// `None` is the list's empty padding and holds, `Unknown` never does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum RecommendCondType {
     #[default]
@@ -430,7 +440,7 @@ pub enum RecommendCondType {
 pub struct RecommendCond {
     #[serde(rename = "type")]
     pub cond_type: RecommendCondType,
-    /// 3.4's `param1Str`, a level or unix seconds; 7.2 scrambles the key.
+    /// 3.4's `param1Str`, a level or unix seconds. 7.2 scrambles the key.
     #[serde(rename = "param1Str", alias = "LEEOGLHOKII")]
     pub param: String,
 }
@@ -476,7 +486,7 @@ impl Row for ShopRotateRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ShopSpecialKeysRow {
     pub goods_id: u32,
-    /// 7.2 scrambles the key; official 3.4's rows match it by value.
+    /// 7.2 scrambles the key. 3.4's rows match it by value.
     #[serde(alias = "MLLJAOFLIBO")]
     pub single_limit: u32,
 }
@@ -507,7 +517,9 @@ impl Row for ActivityShopOverallRow {
     }
 }
 
-/// `ACTIVITY_SHOP_SHEET_COND_*`; `None` is the list's empty padding.
+/// `ACTIVITY_SHOP_SHEET_COND_*`.
+///
+/// `None` is the list's empty padding.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ActivityShopSheetCondType {
     #[default]
@@ -543,7 +555,7 @@ impl Row for ActivityShopSheetRow {
 }
 
 impl ActivityShopSheetRow {
-    /// Official `rewriteSheetConfig`: day 1, or the last time cond's first param.
+    /// Day 1, or the last time cond's first param.
     pub fn open_day(&self) -> u32 {
         let timed = self.cond.iter().rev().find(|cond| {
             cond.cond_type == ActivityShopSheetCondType::TimeEqualGreater && !cond.param.is_empty()
@@ -552,7 +564,9 @@ impl ActivityShopSheetRow {
     }
 }
 
-/// The begin and end strings are 1998 placeholders in 7.2; seasons come from the calendar.
+/// The begin and end strings are 1998 placeholders in 7.2.
+///
+/// Seasons come from the calendar.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassScheduleRow {
@@ -564,17 +578,17 @@ pub struct BattlePassScheduleRow {
     pub mail_config_id: u32,
     /// Days after the season begin that the reminder mail goes out.
     pub mail_day_count: u32,
-    /// Daily, cycle and cross mission points a cycle may add; 7.2's two scrambled keys agree.
+    /// Daily, cycle and cross mission points a cycle may add. 7.2's two scrambled keys agree.
     #[serde(alias = "KJCEFNKLGBO")]
     pub cycle_point_upper_limit: u32,
     /// The Gnostic Chorus reward, which the extra and upgrade products grant.
     pub extra_paid_reward_id: RewardId,
-    /// Points the extra and upgrade products add; 7.2's other scrambled key, 10000 on every row.
+    /// Points the extra and upgrade products add. 7.2's other scrambled key, 10000 on every row.
     #[serde(alias = "KMGNKDNHNOM")]
     pub extra_paid_add_point: u32,
     /// Server-only 3.4 column seeded into the pack, the mail a full bag gets the Chorus by.
     pub over_limit_mail_id: u32,
-    /// Server-only, from `Server/BattlePassRewardPlan.json`; none without a row there.
+    /// Server-only, from `Server/BattlePassRewardPlan.json`. None without a row there.
     #[serde(skip)]
     pub reward_plan: Option<RewardPlan>,
 }
@@ -587,13 +601,15 @@ impl Row for BattlePassScheduleRow {
     }
 }
 
-/// Keyed by level; the level 0 row is real and names the points to reach level 1.
+/// Keyed by level.
+///
+/// The level 0 row is real and names the points to reach level 1.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassLevelRow {
     pub level: u32,
     pub level_up_need_point: u32,
-    /// The reward plan band holding this level (7.2: 1 is levels 1 to 10); 0 on the level 0 row.
+    /// The reward plan band holding this level (7.2: 1 is levels 1 to 10). 0 on the level 0 row.
     #[serde(rename = "DFNKAOGBKEB")]
     pub band: u32,
 }
@@ -607,7 +623,9 @@ impl Row for BattlePassLevelRow {
     }
 }
 
-/// `BATTLE_PASS_MISSION_REFRESH_*`; an absent column is official's default, `Daily`.
+/// `BATTLE_PASS_MISSION_REFRESH_*`.
+///
+/// An absent column is the default, `Daily`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum BattlePassMissionRefresh {
     #[default]
@@ -645,11 +663,13 @@ impl Row for BattlePassMissionRow {
     }
 }
 
-/// 3.4 names; 7.2 scrambles all but `level`, which the aliases below read.
+/// 3.4 names.
+///
+/// 7.2 scrambles all but `level`, which the aliases below read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassRewardRow {
-    /// The 7.2 binout scrambles these three keys; AstaPS-Resource's rows match them by value.
+    /// The 7.2 binout scrambles these three keys, matched by value.
     #[serde(alias = "GKOBCLIJOGM")]
     pub index_id: u32,
     pub level: u32,
@@ -667,7 +687,9 @@ impl Row for BattlePassRewardRow {
     }
 }
 
-/// One platform's product id; a config id has a row per platform.
+/// One platform's product id.
+///
+/// A config id has a row per platform.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProductIdRow {
@@ -689,7 +711,7 @@ impl Row for ProductIdRow {
 pub struct ProductMcoinRow {
     pub config_id: u32,
     pub price_tier: String,
-    /// 7.2 scrambles this and `mcoin_first`; the two keys agree on every row, so either fits.
+    /// 7.2 scrambles this and `mcoin_first`. The two keys agree on every row, so either fits.
     #[serde(alias = "JOFJIBOPADH")]
     pub mcoin_num: u32,
     #[serde(alias = "LLGFGIFNACC")]
@@ -744,7 +766,7 @@ pub enum ProductPlayType {
     BattlePassExtra,
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_UPGRADE")]
     BattlePassUpgrade,
-    /// 7.2's discount types, which 3.4 lacks; no code of theirs is recovered.
+    /// 7.2's discount types, which 3.4 lacks. No code of theirs is recovered.
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_NORMAL_DISCOUNT")]
     BattlePassNormalDiscount,
     #[serde(rename = "PRODUCT_PLAY_TYPE_BATTLE_PASS_EXTRA_DISCOUNT")]
@@ -755,7 +777,7 @@ pub enum ProductPlayType {
 }
 
 impl ProductPlayType {
-    /// Official 3.4 `data::ProductPlayType` codes, as `GetBattlePassProductReq` carries them.
+    /// 3.4 product play type codes, as `GetBattlePassProductReq` carries them.
     pub const fn from_code(code: u32) -> Option<Self> {
         match code {
             1 => Some(Self::BattlePassNormal),
@@ -845,6 +867,7 @@ impl ShopTables {
             activity_shop_overalls: table(pack, ACTIVITY_SHOP_OVERALL_EXCEL, &mut errors),
             activity_shop_sheets: table(pack, ACTIVITY_SHOP_SHEET_EXCEL, &mut errors),
         };
+
         if errors.is_empty() {
             Ok(tables)
         } else {
@@ -877,6 +900,7 @@ impl ShopTables {
     pub fn rotate_list(&self, rotate_id: u32) -> Vec<ItemId> {
         let mut rows: Vec<&ShopRotateRow> = self.rotates.get(rotate_id).iter().collect();
         rows.sort_by_key(|row| row.rotate_order);
+
         rows.into_iter().map(|row| row.item_id).collect()
     }
 
@@ -884,13 +908,15 @@ impl ShopTables {
     pub fn product_id(&self, config_id: u32) -> Option<&str> {
         let rows = self.product_ids.get(config_id);
         let row = rows.iter().find(|row| !row.is_internal)?;
+
         Some(&row.product_id)
     }
 
-    /// Official lookup by product id, which accepts the internal ids too.
+    /// Looked up by product id, which accepts the internal ids too.
     pub fn config_id(&self, product_id: &str) -> Option<u32> {
         let mut rows = self.product_ids.iter();
         let row = rows.find(|row| row.product_id == product_id)?;
+
         Some(row.config_id)
     }
 
@@ -900,10 +926,11 @@ impl ShopTables {
         rows.filter(|row| row.play_type != ProductPlayType::Other)
     }
 
-    /// Official `getFirstProductIdByPlayType`, with that product's price tier.
+    /// The first product of a play type, with that product's price tier.
     pub fn play_product(&self, play_type: ProductPlayType) -> Option<(&str, &str)> {
         let mut rows = self.play_products.iter();
         let row = rows.find(|row| row.play_type == play_type)?;
+
         Some((self.product_id(row.config_id)?, &row.price_tier))
     }
 }
@@ -956,6 +983,7 @@ fn shop_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     if code.is_none() {
         warn!("shop type {name} has no code in this build");
     }
+
     Ok(code.unwrap_or(0))
 }
 
@@ -965,6 +993,7 @@ fn open_state_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D:
     if code.is_none() {
         warn!("shop open state {name} has no code in this build; the shop reads as open");
     }
+
     Ok(code.unwrap_or(0))
 }
 
@@ -979,6 +1008,7 @@ fn optional_time<'de, D: Deserializer<'de>>(
     let text = String::deserialize(deserializer)?;
     let time = LocalTime::parse(&text)
         .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
+
     Ok(Some(time))
 }
 
@@ -1165,10 +1195,12 @@ mod tests {
 
         assert_eq!((row.id, &row.config_id_vec[..]), (1, &[101][..]));
         assert!(row.goods_id_vec.is_empty());
+
         let level = RecommendCond {
             cond_type: RecommendCondType::PlayerLevelGe,
             param: "1".to_owned(),
         };
+
         assert_eq!(row.cond_vec, [level, RecommendCond::default()]);
     }
 
@@ -1197,6 +1229,7 @@ mod tests {
 
         assert_eq!(row.begin_time, LocalTime::parse("2020-10-01 04:00:01"));
         assert_eq!(row.end_time, LocalTime::parse("2035-01-01 00:00:00"));
+
         let cost = ItemCount { item: ItemId(221), count: 34 };
         assert_eq!(row.cost_items, [cost]);
         assert_eq!(row.precondition, ShopPrecondition::QuestFinishAny);
@@ -1237,6 +1270,7 @@ mod tests {
             limit_cond_param: 10,
             limit_num: 10,
         };
+
         assert_eq!(row.limit_strategy_list, [raised]);
         assert_eq!(
             (row.precondition, row.precondition_param),
@@ -1311,7 +1345,7 @@ mod tests {
     }
 
     #[test]
-    fn play_type_codes_follow_official_and_the_discount_types_have_none() {
+    fn play_type_codes_follow_3_4_and_the_discount_types_have_none() {
         assert_eq!(
             ProductPlayType::from_code(1),
             Some(ProductPlayType::BattlePassNormal)
@@ -1343,6 +1377,7 @@ mod tests {
             product_id: product_id.to_owned(),
             is_internal,
         };
+
         let ids = vec![
             id(201, "chn_bp_normal", true),
             id(201, "glb_bp_normal", false),
@@ -1361,6 +1396,7 @@ mod tests {
         assert_eq!(normal, Some(("glb_bp_normal", "Tier_10")));
         assert_eq!(upgrade, Some(("glb_bp_upgrade", "Tier_12")));
         assert_eq!(tables.play_product(ProductPlayType::BattlePassExtra), None);
+
         let discount = tables.play_products.get(204).unwrap();
         assert_eq!(
             discount.play_type,
@@ -1386,6 +1422,7 @@ mod tests {
             item_id: ItemId(item),
             rotate_order,
         };
+
         let rows = vec![row(1022, 3), row(1020, 1), row(1021, 2)];
         let tables = ShopTables {
             rotates: MultiTable::from_rows("rotates", rows),
@@ -1406,6 +1443,7 @@ mod tests {
             product_id: product_id.to_owned(),
             is_internal,
         };
+
         let rows = vec![
             row("ys_chn_primogem1ststall_tier1", true),
             row("ys_glb_primogem1ststall_tier1", false),

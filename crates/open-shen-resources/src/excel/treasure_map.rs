@@ -36,7 +36,9 @@ impl Row for TreasureMapRow {
     }
 }
 
-/// `TreasureMapRegionExcelConfigData`; tier `i` is `spot_num_list[i]` spots of `token_num_list[i]`.
+/// `TreasureMapRegionExcelConfigData`.
+///
+/// Tier `i` is `spot_num_list[i]` spots of `token_num_list[i]`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TreasureMapRegionRow {
@@ -77,7 +79,7 @@ impl Row for TreasureMapRegionRow {
 pub struct TreasureMapBonusRegionRow {
     pub id: u32,
     pub group_id: GroupId,
-    /// Scrambled in 7.2; the hk4e-sources 3.4 rows give bonus 2 region 4, as the 7.2 key does.
+    /// Scrambled in 7.2: the 3.4 rows give bonus 2 region 4, as the 7.2 key does.
     #[serde(alias = "IKHNNPEBIFM")]
     pub unlock_region_id: u32,
     pub reward_id: u32,
@@ -97,7 +99,7 @@ impl Row for TreasureMapBonusRegionRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct BonusTreasureSolutionRow {
     pub id: u32,
-    /// Scrambled in 7.2; AstaPS-Resource names it `solution`, with the same values.
+    /// Scrambled in 7.2: read as `solution`, the 3.4 name, with the same values.
     #[serde(alias = "KCPNPIAELAH")]
     pub solution: Vec<u32>,
 }

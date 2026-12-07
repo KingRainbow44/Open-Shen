@@ -16,7 +16,7 @@ pub struct BlossomRefreshRow {
     pub city_id: u32,
     pub refresh_type: BlossomRefreshType,
     pub refresh_count: u32,
-    /// Seconds into the day of the official `refreshTime` string, `"04:00:00"` reading 14400.
+    /// Seconds into the day of the `refreshTime` string, `"04:00:00"` reading 14400.
     #[serde(deserialize_with = "time_of_day")]
     pub refresh_time: u32,
     /// Padding dropped.
@@ -31,7 +31,7 @@ pub struct BlossomRefreshRow {
     /// By world level, the last entry for any level past it.
     pub drop_vec: Vec<BlossomDrop>,
     pub reward_type: BlossomRewardType,
-    /// `NONE` when unset, which official reads as `BLOSSOM_CHEST_DROP`.
+    /// `NONE` when unset, which reads as `BLOSSOM_CHEST_DROP`.
     #[serde(deserialize_with = "item_limit_type")]
     pub item_limit_type: ItemLimitType,
 }
@@ -44,7 +44,9 @@ impl Row for BlossomRefreshRow {
     }
 }
 
-/// The 3.4 `BlossomRefreshType` names; `code` is the number `BlossomGroups` rows list.
+/// The 3.4 `BlossomRefreshType` names.
+///
+/// `code` is the number `BlossomGroups` rows list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum BlossomRefreshType {
     #[default]
@@ -100,7 +102,9 @@ impl BlossomRefreshType {
         Some(code)
     }
 
-    /// The table name; `None` for a name 3.4 lacks.
+    /// The table name.
+    ///
+    /// `None` for a name 3.4 lacks.
     pub const fn name(self) -> Option<&'static str> {
         let name = match self {
             Self::None => "BLOSSOM_REFRESH_NONE",
@@ -148,7 +152,7 @@ pub enum BlossomRefreshCondType {
     ActivityCond,
     #[serde(rename = "BLOSSOM_REFRESH_COND_SCENE_TAG_ADDED")]
     SceneTagAdded,
-    /// Not in 3.4; 7.2 sets it on every later city's daily blossoms.
+    /// Not in 3.4: 7.2 sets it on every later city's daily blossoms.
     #[serde(rename = "BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY")]
     UnlockAnyAreaInCity,
     #[serde(other)]
@@ -204,7 +208,7 @@ fn offering_item_limit<'de, D: Deserializer<'de>>(
     Ok(item_limit_code(&name).unwrap_or(ItemLimitType::NONE))
 }
 
-/// Official `getTimeByTimeStr`: `"HH:MM:SS"` as seconds.
+/// `"HH:MM:SS"` as seconds.
 fn time_of_day<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let text = String::deserialize(deserializer)?;
     let mut parts = text.split(':').map(|part| part.trim().parse::<u32>());
@@ -268,7 +272,9 @@ impl Row for BlossomCampRow {
     }
 }
 
-/// `BlossomOpenExcelConfigData`: the player level a city's blossoms need; no row, no blossoms.
+/// `BlossomOpenExcelConfigData`: the player level a city's blossoms need.
+///
+/// No row, no blossoms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BlossomOpenRow {
@@ -302,12 +308,14 @@ impl Row for BlossomSectionOrderRow {
     }
 }
 
-/// `BlossomChestExcelConfigData`; 7.2 hides `resin` and `chestGadgetId` under obfuscated keys.
+/// `BlossomChestExcelConfigData`.
+///
+/// 7.2 hides `resin` and `chestGadgetId` under obfuscated keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct BlossomChestRow {
     pub id: u32,
-    /// Original Resin; absent on the free chests.
+    /// Original Resin: absent on the free chests.
     #[serde(rename = "FLMNDHDGGPC")]
     pub resin: u32,
     /// 0 keeps the script's gadget.
@@ -341,7 +349,9 @@ impl Row for ReviseLevelGrowRow {
     }
 }
 
-/// `CityLevelupConfigData`: what reaching `level` costs and pays; level 1 is the start.
+/// `CityLevelupConfigData`: what reaching `level` costs and pays.
+///
+/// Level 1 is the start.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CityLevelupRow {
@@ -364,7 +374,7 @@ impl Row for CityLevelupRow {
     }
 }
 
-/// Oculi offered towards the level: crystals, in official terms.
+/// Oculi offered towards the level: crystals, in the data's terms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CityLevelupCost {
@@ -416,7 +426,9 @@ fn city_actions<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// `OfferingLevelUpExcelConfigData`; the pack omits a zero `level`, so a starting row reads 0.
+/// `OfferingLevelUpExcelConfigData`.
+///
+/// The pack omits a zero `level`, so a starting row reads 0.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OfferingLevelRow {
@@ -445,7 +457,9 @@ impl Row for OfferingLevelRow {
     }
 }
 
-/// `MichiaeAntiErosionExcelConfigData`, by the Michiae offering's level; level 0 is a row.
+/// `MichiaeAntiErosionExcelConfigData`, by the Michiae offering's level.
+///
+/// Level 0 is a row.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MichiaeAntiErosionRow {
@@ -466,7 +480,9 @@ impl Row for MichiaeAntiErosionRow {
     }
 }
 
-/// `DeathRegionLevelExcelConfigData`; 7.2 scrambles its keys, read by 3.4's value shape.
+/// `DeathRegionLevelExcelConfigData`.
+///
+/// 7.2 scrambles its keys, read by 3.4's value shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct DeathRegionLevelRow {
@@ -562,7 +578,9 @@ fn offering_actions<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// `OfferingVersionExcelConfigData`: one version's level cap; the highest cap of an offering wins.
+/// `OfferingVersionExcelConfigData`: one version's level cap.
+///
+/// The highest cap of an offering wins.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OfferingVersionRow {
@@ -607,16 +625,16 @@ impl Row for OfferingPariRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct OfferingOpenStateRow {
     pub offering_id: u32,
-    /// An official `OpenStateType` name.
+    /// An `OpenStateType` name.
     pub open_state: String,
     pub is_continuous_level_up: bool,
     pub is_allow_host_in_mp_mode: bool,
     pub activity_id: u32,
     pub max_level_limit_type: OfferingMaxLevelLimit,
-    /// The level rewards' limit type; an unknown name reads as none.
+    /// The level rewards' limit type. An unknown name reads as none.
     #[serde(deserialize_with = "offering_item_limit")]
     pub item_limit: ItemLimitType,
-    /// Where the offering stands; an `UNLOCK_POINT` without a scene means this one.
+    /// Where the offering stands. An `UNLOCK_POINT` without a scene means this one.
     #[serde(rename = "sceneID")]
     pub scene_id: SceneId,
     /// Padding dropped.
@@ -652,7 +670,7 @@ pub struct ExploreAreaTotalRow {
     pub area_id: u32,
     #[serde(rename = "totalExp")]
     pub total_exp: u32,
-    /// The area's share of its city's reputation percent; 0 outside sectional cities.
+    /// The area's share of its city's reputation percent. 0 outside sectional cities.
     #[serde(rename = "reputationRatio")]
     pub reputation_ratio: f32,
 }
@@ -705,7 +723,7 @@ impl Row for DungeonMapAreaRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct ReputationCityRow {
     pub city_id: u32,
-    /// The official `OpenStateType` name, `OPEN_STATE_CITY_REPUATION_MENGDE` (sic).
+    /// The `OpenStateType` name, `OPEN_STATE_CITY_REPUATION_MENGDE` (sic).
     pub open_state: String,
     pub explore_area_vec: Vec<u32>,
     /// The item a reward grants to pay this city's reputation exp.
@@ -720,7 +738,9 @@ impl Row for ReputationCityRow {
     }
 }
 
-/// `ReputationLevelExcelConfigData`; the last level of a city has no `nextLevelExp`.
+/// `ReputationLevelExcelConfigData`.
+///
+/// The last level of a city has no `nextLevelExp`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReputationLevelRow {
@@ -729,7 +749,7 @@ pub struct ReputationLevelRow {
     pub next_level_exp: u32,
     pub reward_id: RewardId,
     pub request_group_id: u32,
-    /// Packs built before 018's name map carry the 7.2 dump's scrambled keys; both read 3.
+    /// Packs built before the name map carry the 7.2 dump's scrambled keys. Both read 3.
     #[serde(alias = "LBPGCPBMBBK")]
     pub request_num: u32,
     #[serde(alias = "OOHICIKJAHN")]
@@ -744,7 +764,9 @@ impl Row for ReputationLevelRow {
     }
 }
 
-/// `ReputationRequestExcelConfigData`: one bulletin board request; a weight of 0 is never drawn.
+/// `ReputationRequestExcelConfigData`: one bulletin board request.
+///
+/// A weight of 0 is never drawn.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReputationRequestRow {
@@ -807,7 +829,7 @@ pub struct InvestigationRow {
     pub id: u32,
     pub city_id: u32,
     pub unlock_level: u32,
-    /// An official `OpenStateType` name, or empty.
+    /// An `OpenStateType` name, or empty.
     pub unlock_open_state_type: String,
     pub reward_id: RewardId,
     pub is_reward_empty: bool,
@@ -829,7 +851,7 @@ impl Row for InvestigationRow {
 pub struct InvestigationTargetRow {
     pub id: u32,
     pub investigation_id: u32,
-    /// The id the client names the target by; not a quest the player takes.
+    /// The id the client names the target by. Not a quest the player takes.
     pub quest_id: QuestId,
     pub progress: u32,
     pub reward_id: RewardId,
@@ -869,7 +891,7 @@ impl Row for InvestigationMonsterRow {
     }
 }
 
-/// Official `MonsterCategory`, what `MONSTER_CATEGORY_DIE` watchers name by code.
+/// What `MONSTER_CATEGORY_DIE` watchers name by code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MonsterCategory {
     #[default]
@@ -893,7 +915,9 @@ impl MonsterCategory {
     }
 }
 
-/// When the enemy list may put the enemy on the map; `NerverCreate` (sic) never does.
+/// When the enemy list may put the enemy on the map.
+///
+/// `NerverCreate` (sic) never does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MapMarkCreateType {
     #[serde(rename = "NerverCreate")]
@@ -929,7 +953,7 @@ pub enum MapMarkConditionType {
 pub struct ReputationEntranceRow {
     pub city_id: u32,
     pub entrance_id: ReputationEntrance,
-    /// Padding dropped; every cond must hold.
+    /// Padding dropped: every cond must hold.
     #[serde(deserialize_with = "entrance_conds")]
     pub cond_vec: Vec<EntranceCond>,
 }
@@ -1018,10 +1042,12 @@ mod tests {
         assert_eq!(row.refresh_time, 14_400);
         assert_eq!(row.refresh_type.code(), Some(1));
         assert_eq!(row.reward_type, BlossomRewardType::Default);
+
         let level = BlossomRefreshCond {
             kind: BlossomRefreshCondType::PlayerLevelEqualGreater,
             param: vec![12],
         };
+
         assert_eq!(row.refresh_cond_vec, [level]);
         assert_eq!(row.drop_vec[0].drop_id, DropId(207000400));
         assert_eq!(row.drop_vec[0].preview_reward, RewardId(4101));
@@ -1050,6 +1076,7 @@ mod tests {
             let read: BlossomRefreshType = serde_json::from_str(&format!("\"{name}\"")).unwrap();
             assert_eq!(read, kind, "{name}");
         }
+
         assert_eq!(BlossomRefreshType::Unknown.name(), None);
     }
 
@@ -1121,6 +1148,7 @@ mod tests {
         assert_eq!(row.consume_item.item_id, ItemId(107001));
         assert_eq!(row.consume_item.item_num, 1);
         assert_eq!(row.reward_id, RewardId(210312));
+
         let kinds: Vec<_> = row.action_vec.iter().map(|action| action.kind).collect();
         assert_eq!(
             kinds,
@@ -1154,8 +1182,10 @@ mod tests {
 
         assert_eq!(first.key(), (2, 0));
         assert!(first.consume_item_config_vec.is_empty() && first.action_vec.is_empty());
+
         assert_eq!(row.key(), (3, 2));
         assert!(row.is_auto_take_reward);
+
         let cost =
             [(107016, 8), (101644, 1)].map(|(id, count)| ItemCount { item: ItemId(id), count });
         assert_eq!(row.consume_item_config_vec, cost);
@@ -1274,10 +1304,13 @@ mod tests {
         assert!(open.is_allow_host_in_mp_mode && !open.is_continuous_level_up);
         assert_eq!(open.activity_id, 2011);
         assert_eq!(open.max_level_limit_type, OfferingMaxLevelLimit::Michiae);
+
         assert!(tree.is_continuous_level_up);
         assert_eq!(tree.max_level_limit_type, OfferingMaxLevelLimit::Normal);
         assert!(tree.action_vec.is_empty());
+
         assert_eq!(shrine.scene_id, SceneId(3));
+
         let kinds: Vec<_> = shrine
             .action_vec
             .iter()
@@ -1323,6 +1356,7 @@ mod tests {
         assert_eq!(level.next_level_exp, 400);
         assert_eq!(level.reward_id, RewardId(2010001));
         assert_eq!(last.next_level_exp, 0);
+
         let requests = (
             level.request_group_id,
             level.request_num,
@@ -1388,6 +1422,7 @@ mod tests {
         assert_eq!(quest.reward_id, RewardId(2010041));
         assert_eq!(city.virtual_item_id, ItemId(317));
         assert_eq!(entrance.key(), (1, ReputationEntrance::Request));
+
         let quest_cond = EntranceCond { kind: EntranceCondType::Quest, param1: 39604 };
         assert_eq!(entrance.cond_vec[1], quest_cond);
         assert_eq!(open.key(), (1, ReputationEntrance::Explore));
@@ -1430,6 +1465,7 @@ mod tests {
         assert_eq!(&*target.trigger_config.params[1], "2");
         assert!(!target.is_disuse);
         assert!(!chapter.is_reward_empty);
+
         assert_eq!(monster.monster_id_list, [MonsterId(20040101)]);
         assert_eq!(monster.group_id_list, [GroupId(133001313)]);
         assert_eq!(monster.unlock_parent_quest_id, MainQuestId(396));
@@ -1438,10 +1474,12 @@ mod tests {
             monster.map_mark_create_type,
             MapMarkCreateType::ExtraConditions
         );
+
         let condition = MapMarkCreateCondition {
             condition_type: MapMarkConditionType::PlayerLevelAtLeast,
             condition_param: 20,
         };
+
         assert_eq!(monster.map_mark_create_condition, condition);
         assert_eq!(monster.monster_category, MonsterCategory::Boss);
         assert_eq!(monster.monster_category.code(), 3);
@@ -1473,6 +1511,7 @@ mod tests {
 
         assert_eq!(anti.get(0).unwrap().crystal_energy_max_limit, 300.0);
         assert_eq!(anti.get(1).unwrap().crystal_energy_max_limit, 320.0);
+
         assert!(areas.contains(0) && areas.contains(1));
     }
 
@@ -1506,6 +1545,7 @@ mod tests {
                 .get(level)
                 .map(|row| (row.base_erosion, row.erosion_rate))
         };
+
         assert_eq!(read(0), Some((0.0, -30.0)));
         assert_eq!(read(1), Some((20.0, 0.0)));
         assert_eq!(read(3), Some((40.0, 1.0)));

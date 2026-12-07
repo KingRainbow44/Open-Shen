@@ -12,10 +12,12 @@ impl PermissionNode {
         if text.len() > MAX_NODE_LEN {
             return Err(PermissionError::NodeTooLong(text.len()));
         }
+
         let pattern = text.strip_prefix('-').unwrap_or(text);
         if !is_valid_pattern(pattern) {
             return Err(PermissionError::BadNode(text.to_owned()));
         }
+
         Ok(Self(text.into()))
     }
 
@@ -56,6 +58,7 @@ fn is_valid_pattern(pattern: &str) -> bool {
         return true;
     }
     let words = pattern.strip_suffix(".*").unwrap_or(pattern);
+
     words.split('.').all(is_valid_word)
 }
 
@@ -84,6 +87,7 @@ impl PermissionSet {
         if text.is_empty() {
             return Ok(Self::empty());
         }
+
         let nodes = text
             .split(',')
             .map(|node| PermissionNode::parse(node.trim()))
@@ -91,10 +95,13 @@ impl PermissionSet {
         if nodes.len() > MAX_SET_LEN {
             return Err(PermissionError::TooManyNodes(nodes.len()));
         }
+
         Ok(Self(nodes))
     }
 
-    /// Accounts table form: sorted, deduplicated, `,`, no spaces; changing it needs a migration.
+    /// Accounts table form: sorted, deduplicated, `,`, no spaces.
+    ///
+    /// Changing it needs a migration.
     pub fn to_db_string(&self) -> String {
         self.iter()
             .map(PermissionNode::as_str)
@@ -311,6 +318,7 @@ mod tests {
         let grants = set("player.*,-player.kick");
         assert!(!grants.allows(&node("player.kick")));
         assert!(grants.allows(&node("player.ban")));
+
         let everything_but_admin = set("*,-admin.*");
         assert!(!everything_but_admin.allows(&node("admin.token.create")));
         assert!(everything_but_admin.allows(&node("admin")));
@@ -335,9 +343,11 @@ mod tests {
         for inner in ["player.kick", "player.item.*", "-player.kick", "player.*"] {
             assert!(player_all.contains(&node(inner)), "{inner}");
         }
+
         for outer in ["player", "*", "playerx.kick", "-player"] {
             assert!(!player_all.contains(&node(outer)), "{outer}");
         }
+
         assert!(node("-player.*").contains(&node("player.kick")));
         assert!(node("*").contains(&node("*")));
         assert!(node("-*").contains(&node("player")));
@@ -433,6 +443,7 @@ mod tests {
             PermissionSet::parse(&nodes.join(",")),
             Err(PermissionError::TooManyNodes(65))
         );
+
         let mut full = set(&nodes[..64].join(","));
         assert_eq!(full.insert(node("node0")), Ok(false));
         assert_eq!(

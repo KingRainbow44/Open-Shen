@@ -20,7 +20,7 @@ pub(crate) struct QuestCoopPointRow {
     coop_point_list: Vec<u32>,
 }
 
-/// Official `quest_to_coop_point_map`; an unknown point or a repeated quest fails.
+/// An unknown point or a repeated quest fails.
 pub(crate) fn index_quest_points(
     path: &str,
     points: &Table<CoopPointRow>,
@@ -29,6 +29,7 @@ pub(crate) fn index_quest_points(
     let mut index = BTreeMap::new();
     for (row, quest) in rows.into_iter().enumerate() {
         let invalid = |message| PackError::Invalid { path: path.to_owned(), row, message };
+
         if let Some(&point) = quest
             .coop_point_list
             .iter()
@@ -36,6 +37,7 @@ pub(crate) fn index_quest_points(
         {
             return Err(invalid(format!("point {point} has no excel row")));
         }
+
         if index.contains_key(&quest.sub_id) {
             return Err(invalid(format!("quest {} is given twice", quest.sub_id)));
         }
@@ -46,7 +48,7 @@ pub(crate) fn index_quest_points(
     Ok(index)
 }
 
-/// The mains of every coop chapter's quest series, the only ones official gives coop points.
+/// The mains of every coop chapter's quest series, the only ones that give coop points.
 pub(crate) fn hangout_mains(
     mains: &Table<MainQuestRow>,
     coop_mains: &Table<MainCoopRow>,
@@ -57,7 +59,9 @@ pub(crate) fn hangout_mains(
     mains.iter().filter(hangout).map(|row| row.id).collect()
 }
 
-/// Official `checkMainCoopConfig` refuses a hangout with an unmapped step; we drop its rows instead.
+/// A hangout with an unmapped step would be refused by the game.
+///
+/// Its rows are dropped instead.
 pub(crate) fn keep_whole_hangouts(
     index: &mut BTreeMap<QuestId, Vec<u32>>,
     subs: &Table<SubQuestRow>,
@@ -78,6 +82,7 @@ pub(crate) fn keep_whole_hangouts(
     for main in &dropped {
         warn!("{QUEST_COOP_POINT_OVERLAY}: main {main} is no whole hangout, its rows are dropped");
     }
+
     index.retain(|&quest, _| main_of(quest).is_none_or(|main| !dropped.contains(&main)));
 }
 
@@ -132,6 +137,7 @@ mod tests {
             main: MainQuestId(main),
             ..SubQuestRow::default()
         };
+
         let rows = vec![
             sub(303501, 3035),
             sub(1900101, 19001),
@@ -160,6 +166,7 @@ mod tests {
             series,
             ..MainQuestRow::default()
         };
+
         let mains = vec![
             main(3035, 0),
             main(19001, 1014),

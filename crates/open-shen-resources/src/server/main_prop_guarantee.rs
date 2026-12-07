@@ -15,13 +15,13 @@ pub(crate) struct MainPropGuaranteeJson {
     base_guarantee_count_range: Vec<f32>,
 }
 
-/// One main prop's artifact guarantee, official 3.4 `ReliquaryMainPropGuaranteeExcelConfig`.
+/// One main prop's artifact guarantee.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MainPropGuaranteeRow {
     pub main_prop_id: u32,
     /// The `propDepotId` of its main prop row.
     pub main_prop_depot_id: u32,
-    /// Misses before it is forced; a new count is drawn from this on each start.
+    /// Misses before it is forced. A new count is drawn from this on each start.
     pub guarantee_counts: RangeInclusive<u32>,
 }
 
@@ -33,7 +33,7 @@ impl Row for MainPropGuaranteeRow {
     }
 }
 
-/// Official `rewriteReliquaryMainPropGuaranteeExcelConfig`; an unknown main prop fails the load.
+/// An unknown main prop fails the load.
 pub(crate) fn main_prop_guarantees(
     path: &str,
     main_props: &[ReliquaryMainPropRow],
@@ -56,6 +56,7 @@ fn check_row(
     let Some(main_prop) = main_prop else {
         return Err(format!("main prop {} has no excel row", json.main_prop_id));
     };
+
     let [low, high] = json.base_guarantee_count_range[..] else {
         let ends = json.base_guarantee_count_range.len();
         return Err(format!("the count range has {ends} ends, not 2"));
@@ -63,6 +64,7 @@ fn check_row(
 
     let base = json.base_guarantee_count as f32;
     let count = |end: f32| (end * base).ceil() as u32;
+
     Ok(MainPropGuaranteeRow {
         main_prop_id: json.main_prop_id,
         main_prop_depot_id: main_prop.prop_depot_id,
@@ -102,6 +104,7 @@ mod tests {
             (hp.main_prop_depot_id, hp.guarantee_counts.clone()),
             (1000, 19..=38)
         );
+
         let mastery = table.get(15007).unwrap();
         assert_eq!(mastery.guarantee_counts, 3..=8);
     }

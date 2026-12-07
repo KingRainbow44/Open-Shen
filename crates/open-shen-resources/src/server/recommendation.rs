@@ -3,16 +3,16 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `Server/GameplayRecommendation.json`, official 3.4 `GameplayRecommendationAvatarConfig`.
+/// `Server/GameplayRecommendation.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct GameplayRecommendationRow {
     pub avatar_id: AvatarId,
-    /// Official `skill_config_map`, keyed by skill depot.
+    /// Keyed by skill depot.
     pub skills: Vec<RecommendedSkills>,
-    /// Official `reliquary_config_map`, keyed by equip type.
+    /// Keyed by equip type.
     pub reliquaries: Vec<RecommendedMainProps>,
-    /// Official `element_reliquary_config_map`, keyed by element type, then equip type.
+    /// Keyed by element type, then equip type.
     pub element_reliquaries: Vec<RecommendedMainProps>,
     /// 7.2 only, so not in the 3.4 config: the plain and per element weapon lists, in order.
     pub weapons: Vec<RecommendedWeapon>,
@@ -76,8 +76,10 @@ mod tests {
         assert_eq!(row.avatar_id, AvatarId(10000005));
         assert_eq!(row.skills[0].skill_id_list, [10541, 10542, 10545]);
         assert!(row.reliquaries.is_empty());
+
         let share = MainPropShare { main_prop_id: 50990, permillage: 600 };
         assert_eq!(row.element_reliquaries[0].main_props, [share]);
+
         let unknown = r#"{"avatarId": 1, "sets": []}"#;
         assert!(serde_json::from_str::<GameplayRecommendationRow>(unknown).is_err());
     }

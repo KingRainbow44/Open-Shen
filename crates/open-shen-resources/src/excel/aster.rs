@@ -90,7 +90,7 @@ pub struct AsterPreviewRow {
     pub activity_id: u32,
     pub activity_stay_time: u32,
     pub special_reward_id: u32,
-    /// Official `takeSpecialReward` needs each of them finished first.
+    /// Each of them must be finished before the special reward is taken.
     pub watcher_list: Vec<u32>,
 }
 
@@ -153,7 +153,7 @@ impl AsterTables {
         ]
     }
 
-    /// Official `aster_mid_group_camp_map_`: a camp's group and its battle groups.
+    /// A camp's group and its battle groups.
     pub fn camp_of_group(&self, group_id: u32) -> Option<u32> {
         let mut camps = self.mid_groups.iter();
         let camp = camps
@@ -162,23 +162,24 @@ impl AsterTables {
         camp.map(|camp| camp.id)
     }
 
-    /// Official `aster_little_first_stage_id_`: the one stage no stage leads to.
+    /// The one stage no stage leads to.
     pub fn first_little_stage(&self) -> Option<u32> {
         let led = |stage: u32| {
             let mut all = self.littles.iter();
             all.any(|row| row.next_stage_id_vec.contains(&stage))
         };
+
         let unled = self.littles.iter().filter(|row| !led(row.stage_id));
         let unled: Vec<u32> = unled.map(|row| row.stage_id).collect();
 
-        // Official refuses the config unless exactly one stage starts the chain.
+        // The config is refused unless exactly one stage starts the chain.
         match unled[..] {
             [first] => Some(first),
             _ => None,
         }
     }
 
-    /// Official `findAsterLittleNextStageId`: the first listed next stage, 0 without one.
+    /// The first listed next stage, 0 without one.
     pub fn next_little_stage(&self, stage_id: u32) -> u32 {
         let row = self.littles.get(stage_id);
         let next = row.and_then(|row| row.next_stage_id_vec.first());
@@ -186,24 +187,25 @@ impl AsterTables {
         next.copied().unwrap_or(0)
     }
 
-    /// Official `isAsterLittleLastStage`: a stage leading nowhere.
+    /// A stage leading nowhere.
     pub fn is_last_little_stage(&self, stage_id: u32) -> bool {
         let row = self.littles.get(stage_id);
         row.is_some_and(|row| row.next_stage_id_vec.is_empty())
     }
 
-    /// Official `getAsterLittleStageWatcherSet`: its missions' watchers, ascending.
+    /// Its missions' watchers, ascending.
     pub fn little_stage_watchers(&self, stage_id: u32) -> Vec<u32> {
         let Some(row) = self.littles.get(stage_id) else {
             return Vec::new();
         };
+
         let missions = row.mission_vec.iter();
         let watchers = missions.filter_map(|&mission| self.missions.get(mission));
 
         ascending(watchers.map(|mission| mission.watcher_id))
     }
 
-    /// Official `getPhaseWatcherSet`: the phase's missions' watchers, ascending.
+    /// The phase's missions' watchers, ascending.
     pub fn phase_watchers(&self, phase: u32) -> Vec<u32> {
         let missions = self
             .missions
@@ -213,7 +215,7 @@ impl AsterTables {
         ascending(missions.map(|mission| mission.watcher_id))
     }
 
-    /// Official `getPhaseByWatcher`: 0 for a watcher no mission names.
+    /// 0 for a watcher no mission names.
     pub fn phase_of_watcher(&self, watcher_id: u32) -> u32 {
         let mut missions = self.missions.iter();
         let mission = missions.find(|mission| mission.watcher_id == watcher_id);
@@ -221,7 +223,7 @@ impl AsterTables {
         mission.map_or(0, |mission| mission.phase)
     }
 
-    /// Official `getAsterWatcherSet`: every mission's watcher, ascending.
+    /// Every mission's watcher, ascending.
     pub fn watchers(&self) -> Vec<u32> {
         let missions = self.missions.iter();
 
@@ -241,10 +243,11 @@ impl AsterTables {
         ascending(own.map(|mission| mission.watcher_id))
     }
 
-    /// Official `getAsterPhaseOpenDay`: the activity's stage of that chapter, 0 without one.
+    /// The activity's stage of that chapter, 0 without one.
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32 {
         let mut stages = self.stages.iter();
         let stage = stages.find(|row| row.activity_id == activity_id && row.chapter_id == phase);
+
         stage.map_or(0, |row| row.openday)
     }
 }
@@ -303,6 +306,7 @@ mod tests {
         assert_eq!(tables.next_little_stage(3), 0);
         assert!(!tables.is_last_little_stage(1));
         assert!(tables.is_last_little_stage(2));
+
         assert_eq!(AsterTables::default().first_little_stage(), None);
     }
 

@@ -43,7 +43,9 @@ mod tests {
             begin_time: UnixMillis(1_794_801_600_000),
             end_time: UnixMillis(1_797_393_600_000),
         };
+
         assert_eq!(row, expected);
+
         assert!(unknown.to_string().contains("unknown field"), "{unknown}");
     }
 }

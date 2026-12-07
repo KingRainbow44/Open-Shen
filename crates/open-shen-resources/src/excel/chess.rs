@@ -15,7 +15,9 @@ const PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivityChessPreviewExcelConfigData.
 const CARD_EXCEL: &str = "ExcelBinOutput/ActivityChessCardExcelConfigData.json";
 const GEAR_EXCEL: &str = "ExcelBinOutput/ActivityChessGearExcelConfigData.json";
 
-/// `ActivityChessMapExcelConfigData`; the id columns keep their upper case `ID`.
+/// `ActivityChessMapExcelConfigData`.
+///
+/// The id columns keep their upper case `ID`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChessMapRow {
@@ -30,7 +32,7 @@ pub struct ChessMapRow {
     pub prev_map_id: u32,
     /// The return point, in the scene left, that `EnterChessDungeonReq` hands the dungeon entry.
     pub entry_point_id: u32,
-    /// Official `queryMaxTowerNumByDungeonId`: the most towers the map's foundations hold.
+    /// The most towers the map's foundations hold.
     pub build_gear_limit: u32,
 }
 
@@ -51,7 +53,7 @@ pub struct ChessGearRow {
     pub gadget_id: u32,
     pub build_cost: u32,
     pub demolition_refund: u32,
-    /// The dungeons that refuse the tower, official `isTowerBannedInDungeon`.
+    /// The dungeons that refuse the tower.
     pub ban_dungeon_list: Vec<u32>,
     pub is_enable_rotate: bool,
     /// 0 for no limit.
@@ -75,14 +77,14 @@ pub struct ChessLevelRow {
     pub exp_to_next: u32,
     /// The building points each player of a chess play starts with.
     pub initial_build: u32,
-    /// The monsters a chess play lets escape, official `max_escapable_monsters_`.
+    /// The monsters a chess play lets escape.
     #[serde(rename = "homeHP")]
     pub home_hp: u32,
     /// The cards each offer of a player at this level holds.
     pub card_count: u32,
     /// The building points a refresh costs once the free refreshes are spent.
     pub card_cost: u32,
-    /// The weights of the normal, good and perfect qualities; official refuses any other length.
+    /// The weights of the normal, good and perfect qualities. Any other length is refused.
     pub fortune_list: Vec<u32>,
     pub free_card_count: u32,
 }
@@ -129,7 +131,9 @@ impl Row for ChessPreviewRow {
     }
 }
 
-/// `ChessCardType`, numbered as the client's enum; a row without one is a curse.
+/// `ChessCardType`, numbered as the client's enum.
+///
+/// A row without one is a curse.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum ChessCardType {
     #[default]
@@ -181,7 +185,9 @@ impl ChessCardQuality {
     }
 }
 
-/// `ChessCardTag`, numbered as the client's enum; a play's Lua bans cards by these numbers.
+/// `ChessCardTag`, numbered as the client's enum.
+///
+/// A play's Lua bans cards by these numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ChessCardTag {
     #[default]
@@ -211,7 +217,7 @@ impl ChessCardTag {
     }
 }
 
-/// `ChessCardEffectType`; the kinds official never built for chess read as `Unbuilt`.
+/// The kinds never built for chess read as `Unbuilt`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum ChessCardEffectType {
     #[default]
@@ -299,7 +305,7 @@ pub struct ChessCardRow {
     /// The copies of the card each pool of its levels holds.
     pub card_count: u32,
     pub is_can_attach_curse: bool,
-    /// A picked card leaves the pools for the rest of the play; any other goes back.
+    /// A picked card leaves the pools for the rest of the play. Any other goes back.
     pub is_remove_on_pick: bool,
     pub is_show_on_pick: bool,
     pub tag: ChessCardTag,
@@ -348,22 +354,22 @@ impl ChessTables {
         ]
     }
 
-    /// Official `getMapConfigByDungeonId`.
+    /// The map of a dungeon.
     pub fn map_of_dungeon(&self, dungeon_id: u32) -> Option<&ChessMapRow> {
         self.maps.iter().find(|row| row.dungeon_id == dungeon_id)
     }
 
-    /// Official `getMaxChessLevel`, 0 without rows.
+    /// 0 without rows.
     pub fn max_level(&self) -> u32 {
         self.levels.iter().map(|row| row.level).max().unwrap_or(0)
     }
 
-    /// Official `getMaxDayIndex`, 0 without rows.
+    /// 0 without rows.
     pub fn max_day(&self) -> u32 {
         self.schedules.iter().map(|row| row.day).max().unwrap_or(0)
     }
 
-    /// Official `getNormalCardPoolMapByChessLevel`: each non-curse card's copies by quality.
+    /// Each non-curse card's copies by quality.
     pub fn card_pools(&self, level: u32) -> BTreeMap<ChessCardQuality, Vec<u32>> {
         let mut pools: BTreeMap<ChessCardQuality, Vec<u32>> = BTreeMap::new();
         let drawn = self.cards.iter().filter(|card| {
@@ -379,7 +385,7 @@ impl ChessTables {
         pools
     }
 
-    /// Official `getCurseCardWeightMapByChessLevel`: each curse card's weight.
+    /// Each curse card's weight.
     pub fn curse_weights(&self, level: u32) -> BTreeMap<u32, u32> {
         self.cards
             .iter()
@@ -388,7 +394,7 @@ impl ChessTables {
             .collect()
     }
 
-    /// Official `getQualityWeightMapByChessLevel`; `None` without three fortunes.
+    /// `None` without three fortunes.
     pub fn quality_weights(&self, level: u32) -> Option<BTreeMap<ChessCardQuality, u32>> {
         let fortunes = &self.levels.get(level)?.fortune_list;
         if fortunes.len() != ChessCardQuality::ALL.len() {
@@ -414,10 +420,12 @@ mod tests {
             dungeon_id,
             ..ChessMapRow::default()
         };
+
         let maps = vec![map(9999, 7400), map(1, 7401), map(2, 7402)];
         let levels = [3, 10, 1].map(|level| ChessLevelRow { level, ..ChessLevelRow::default() });
         let schedules =
             [14, 1, 7].map(|day| ChessScheduleRow { day, ..ChessScheduleRow::default() });
+
         ChessTables {
             maps: Table::from_rows(MAP_EXCEL, maps).unwrap(),
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),
@@ -475,8 +483,10 @@ mod tests {
                 map.entry_point_id,
             )
         };
+
         assert_eq!(read(&teach), (9999, 7400, 1, true, 0, 376));
         assert_eq!(read(&later), (2, 7402, 3, false, 1, 0));
+
         let level = (
             level.level,
             level.exp_to_next,
@@ -549,11 +559,13 @@ mod tests {
             ChessCardEffectType::None
         );
         assert_eq!(mechanism.card_quality_type, ChessCardQuality::Perfect);
+
         let main = &mechanism.effect;
         assert_eq!(
             (main.begin_round, main.active_rounds, main.effect_param1),
             (1, 1, -1000000)
         );
+
         let extra = &mechanism.extra_effect_list[0];
         assert_eq!(extra.effect_type, ChessCardEffectType::RandomRemove);
         assert_eq!((extra.effect_param1, extra.effect_param2), (3, 1));
@@ -583,10 +595,12 @@ mod tests {
             low,
             BTreeMap::from([(ChessCardQuality::Normal, vec![1, 1])])
         );
+
         let good = high.get(&ChessCardQuality::Good);
         assert_eq!(good, Some(&vec![2]));
         assert_eq!(tables.curse_weights(1), BTreeMap::from([(7, 70)]));
         assert_eq!(tables.curse_weights(3), BTreeMap::from([(7, 70), (8, 80)]));
+
         let weights = BTreeMap::from([
             (ChessCardQuality::Normal, 88),
             (ChessCardQuality::Good, 10),
@@ -605,6 +619,7 @@ mod tests {
         assert_eq!(map(7402), Some(2));
         assert_eq!(map(7403), None);
         assert_eq!((tables.max_level(), tables.max_day()), (10, 14));
+
         let empty = ChessTables::default();
         assert_eq!((empty.max_level(), empty.max_day()), (0, 0));
     }

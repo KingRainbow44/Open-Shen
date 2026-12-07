@@ -17,7 +17,9 @@ pub struct PathHashIndex {
     by_hash: Table<PathHashRow>,
 }
 
-/// One entry of `Index/PathHash.json`; its `source` field is not read.
+/// One entry of `Index/PathHash.json`.
+///
+/// Its `source` field is not read.
 #[derive(Debug, Deserialize)]
 pub struct PathHashRow {
     pub hash: PathHash,
@@ -97,9 +99,11 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(index.path(PathHash(7)), Some("BinOutput/Gadget/A.json"));
+
         let PackError::DuplicateKey { path, row, .. } = error else {
             panic!("{error:?}");
         };
+
         assert_eq!((path.as_str(), row), (PATH_HASH_INDEX, 2));
     }
 }

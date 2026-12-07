@@ -27,7 +27,9 @@ impl Row for SpiceRow {
     }
 }
 
-/// `ActivitySpiceStageDataExcelConfigData`; `material_id_list` pairs with `material_num_list`.
+/// `ActivitySpiceStageDataExcelConfigData`.
+///
+/// `material_id_list` pairs with `material_num_list`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SpiceStageRow {
@@ -65,7 +67,7 @@ impl SpiceTables {
         [self.spices.len(), self.stages.len()]
     }
 
-    /// Official `findActivitySpiceExcelConfigByActivityId`.
+    /// The spice row of an activity.
     pub fn spice_of(&self, activity_id: u32) -> Option<&SpiceRow> {
         self.spices
             .iter()

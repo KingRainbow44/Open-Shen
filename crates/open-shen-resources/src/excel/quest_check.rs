@@ -103,6 +103,7 @@ mod tests {
         assert_eq!((row.key(), row.point), (100501, 5));
         assert_eq!(row.logic_type, LogicType::Or);
         assert_eq!(row.cond_list.len(), 1);
+
         let cond = &row.cond_list[0];
         assert_eq!(cond.kind, CheckBonusCondType::QuestGlobalVarEqual);
         assert_eq!(cond.params, [1918206, 0]);

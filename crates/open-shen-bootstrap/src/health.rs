@@ -8,7 +8,9 @@ use crate::{CommonConfig, Exit};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// One request to `target`'s own `server.ping`; a global kind has none, so it always fails.
+/// One request to `target`'s own `server.ping`.
+///
+/// A global kind has none, so it always fails.
 pub async fn ping(
     broker: &Broker,
     target: &Identity,
@@ -16,19 +18,23 @@ pub async fn ping(
 ) -> Result<(), BrokerError> {
     let route = server::PING.to(&target.scope, target.kind, target.id)?;
     let request = PingReq::default();
+
     broker
         .request_with_timeout(&route, &request, &Context::default(), timeout)
         .await
         .map(drop)
 }
 
-/// `--health`: a second client asks this server for its ping; the 2 s bound covers the connect.
+/// `--health`: a second client asks this server for its ping.
+///
+/// The 2 s bound covers the connect.
 pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
     let (label, id) = (identity.kind.label(), identity.id.get());
     let target = identity.clone();
     let probed = tokio::time::timeout(PROBE_TIMEOUT, async {
         let broker = Broker::connect(&common.broker, identity).await?;
         let pinged = ping(&broker, &target, PROBE_TIMEOUT).await;
+
         Ok::<_, BrokerError>((broker, pinged))
     })
     .await;
@@ -44,6 +50,7 @@ pub(crate) async fn probe(common: &CommonConfig, identity: Identity) -> Exit {
             return Exit::Failed;
         }
     };
+
     match pinged {
         Ok(()) => {
             eprintln!("{label} {id} answered its ping");
@@ -88,6 +95,7 @@ mod tests {
         let shutdown = CancellationToken::new();
         let answering = game.serve_ping(shutdown.clone()).await.unwrap();
         assert!(ping(&prober, &target, timeout).await.is_ok());
+
         shutdown.cancel();
         answering.await.unwrap();
         assert!(ping(&prober, &target, timeout).await.is_err());

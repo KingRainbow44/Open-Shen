@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 pub const PAD_LEN: usize = 4096;
 
-/// Byte i of a message is XORed with pad[i % 4096]; the offset restarts at 0 for every message.
+/// Byte i of a message is XORed with pad[i % 4096].
+///
+/// The offset restarts at 0 for every message.
 #[derive(Clone)]
 pub struct XorPad(Arc<[u8; PAD_LEN]>);
 

@@ -7,7 +7,9 @@ use crate::error::PackError;
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::table::{Row, Table};
 
-/// 3.4 `NewActivitySaleType`; 7.2 holds only weapon upgrade sales.
+/// 3.4 `NewActivitySaleType`.
+///
+/// 7.2 holds only weapon upgrade sales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewActivitySaleType {
     WeaponUpgrade,
@@ -28,7 +30,7 @@ pub struct ActivitySaleRow {
     pub sale_param: Vec<String>,
 }
 
-/// Official `ActivityWeaponUpgradeSaleConfig`.
+/// A weapon upgrade sale config.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeaponUpgradeSale {
     pub weapon: ItemId,
@@ -36,11 +38,14 @@ pub struct WeaponUpgradeSale {
 }
 
 impl ActivitySaleRow {
-    /// `None` for another type; a weapon upgrade row's params were checked at load.
+    /// `None` for another type.
+    ///
+    /// A weapon upgrade row's params were checked at load.
     pub fn weapon_upgrade(&self) -> Option<WeaponUpgradeSale> {
         if self.sale_type != TypeName::Known(NewActivitySaleType::WeaponUpgrade) {
             return None;
         }
+
         let weapon = self.sale_param.first()?.trim().parse().ok()?;
         let ratio = self.sale_param.get(1)?.trim().parse().ok()?;
 
@@ -56,7 +61,7 @@ impl Row for ActivitySaleRow {
     }
 }
 
-/// Official `rewriteActivitySaleConfig`: a weapon upgrade row without a weapon and ratio fails.
+/// A weapon upgrade row without a weapon and ratio fails.
 pub(crate) fn check_sales(
     path: &str,
     rows: Vec<ActivitySaleRow>,
@@ -66,6 +71,7 @@ pub(crate) fn check_sales(
         if sale.sale_type == weapon_upgrade && sale.weapon_upgrade().is_none() {
             let message = format!("unreadable weapon upgrade params {:?}", sale.sale_param);
             let path = path.to_owned();
+
             return Err(PackError::Invalid { path, row, message });
         }
     }

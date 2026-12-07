@@ -20,7 +20,7 @@ pub enum ConfigSource {
     File(PathBuf),
     /// `./open-shen.toml` is absent: environment only.
     DefaultFileMissing,
-    /// Built by `ConfigDoc::from_parts`; parse errors name the path `<inline>`.
+    /// Built by `ConfigDoc::from_parts`. Parse errors name the path `<inline>`.
     Inline,
 }
 
@@ -66,7 +66,9 @@ enum Location<'a> {
 }
 
 impl ConfigDoc {
-    /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`; only the last may be absent.
+    /// `--config`, else `OPEN_SHEN_CONFIG`, else `./open-shen.toml`.
+    ///
+    /// Only the last may be absent.
     pub fn load(explicit: Option<&Path>) -> Result<Self, ConfigError> {
         let from_env = std::env::var_os(CONFIG_PATH_VAR).map(PathBuf::from);
         Self::read(location(explicit, from_env.as_deref()), process_env())
@@ -106,6 +108,7 @@ impl ConfigDoc {
         let mut root: Table = toml::from_str(text)
             .map_err(|source| ConfigError::Parse { path: path.into(), source })?;
         let overridden = apply_env(&mut root, env)?;
+
         Ok(Self { root, source, overridden })
     }
 
@@ -113,7 +116,9 @@ impl ConfigDoc {
         &self.source
     }
 
-    /// Dotted keys set from the environment; their values may be secrets, so never log those.
+    /// Dotted keys set from the environment.
+    ///
+    /// Their values may be secrets, so never log those.
     pub(crate) fn overridden(&self) -> &[String] {
         &self.overridden
     }
@@ -161,7 +166,9 @@ impl ConfigDoc {
             .any(|key| within(path, key) || within(key, path))
     }
 
-    /// Replaces the value at the dotted `path`, creating missing tables; returns the old value.
+    /// Replaces the value at the dotted `path`, creating missing tables.
+    ///
+    /// Returns the old value.
     pub fn set(
         &mut self,
         path: &str,
@@ -181,10 +188,11 @@ impl ConfigDoc {
             };
             table = child;
         }
+
         Ok(table.insert((*last).to_owned(), value.into()))
     }
 
-    /// Deletes the value at the dotted `path`, if any; returns it.
+    /// Deletes the value at the dotted `path`, if any, and returns it.
     pub fn remove(&mut self, path: &str) -> Result<Option<Value>, ConfigError> {
         let segments: Vec<&str> = path.split('.').collect();
         let (last, parents) = segments
@@ -198,6 +206,7 @@ impl ConfigDoc {
                 Some(_) => return Err(through_value(path, &segments[..=depth])),
             }
         }
+
         Ok(table.remove(*last))
     }
 
@@ -215,6 +224,7 @@ impl ConfigDoc {
                 Some(_) => return Err(through_value(path, &segments[..=depth])),
             }
         }
+
         Ok(table.get(*last))
     }
 }
@@ -282,6 +292,7 @@ mod tests {
             Location::Explicit(flag)
         );
         assert_eq!(location(None, Some(from_env)), Location::Explicit(from_env));
+
         let default = Location::Default(Path::new(DEFAULT_PATH));
         assert_eq!(location(None, None), default);
     }
@@ -328,6 +339,7 @@ mod tests {
         for (var, value) in overrides {
             let doc = ConfigDoc::from_parts("", [(var.to_string(), value.to_string())]).unwrap();
             assert_eq!(doc.overridden().len(), 1);
+
             let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
             assert!(
                 matches!(&error, ConfigError::SectionFromEnv { path } if path == "game.world.drop"),
@@ -351,6 +363,7 @@ mod tests {
         let doc = ConfigDoc::from_parts("[game]\n", no_env()).unwrap();
         let drop: DropSection = doc.section_or_default("game.world.drop").unwrap();
         assert_eq!(drop.max_split_count, 10);
+
         let error = doc.section::<DropSection>("game.world.drop").unwrap_err();
         assert!(
             matches!(&error, ConfigError::MissingSection(path) if path == "game.world.drop"),
@@ -379,6 +392,7 @@ mod tests {
             None
         );
         assert!(doc.has("dbgate.database.url"));
+
         let tunnel: Table = doc.section("game.tunnel").unwrap();
         assert_eq!(tunnel.get("listen"), Some(&Value::from("mem")));
     }

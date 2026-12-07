@@ -11,12 +11,12 @@ pub struct MatchRow {
     pub id: u32,
     #[serde(alias = "KPJOLGGKMLH")]
     pub min_player_num: u32,
-    /// By value, never below the other 7.2 count; AstaPS-Resource names the two the other way.
+    /// By value, never below the other 7.2 count.
     #[serde(alias = "JNFFFEJOJCH")]
     pub max_player_num: u32,
     #[serde(rename = "confirmTime")]
     pub confirm_secs: u32,
-    /// `MATCH_SUB_TYPE_HIDE` and the other activity names; empty or `_NONE` for none.
+    /// `MATCH_SUB_TYPE_HIDE` and the other activity names. Empty or `_NONE` for none.
     pub match_sub_type: String,
 }
 
@@ -27,7 +27,7 @@ pub struct MpPlayMatchRow {
     pub id: u32,
     pub min_players: u32,
     pub max_players: u32,
-    /// Scrambled in 7.2; `NOEINEGEMMC` is set on row 1 alone, as 3.4's flag (unconfirmed).
+    /// Scrambled in 7.2: `NOEINEGEMMC` is set on row 1 alone, as 3.4's flag (unconfirmed).
     #[serde(alias = "NOEINEGEMMC")]
     pub is_match_necessary: bool,
     #[serde(deserialize_with = "mp_play_type")]
@@ -40,9 +40,9 @@ pub struct MpPlayMatchRow {
 pub struct MpPlayGroupRow {
     pub entry_id: u32,
     pub play_id: u32,
-    /// The groups' suite revision, as official `loadDynamicGroups` takes it.
+    /// The groups' suite revision.
     pub revise_id: u32,
-    /// Loaded once the play activates; 7.2 scrambles the name, 3.4's column order places it.
+    /// Loaded once the play activates. 7.2 scrambles the name, 3.4's column order places it.
     #[serde(alias = "OJHAKMMPOBJ")]
     pub activate_group_list: Vec<GroupId>,
     /// Loaded once the play opens.
@@ -108,12 +108,12 @@ impl MpPlayGroupRow {
         }
     }
 
-    /// Official `mp_play_group_map`: the activate and open groups name the play.
+    /// The activate and open groups name the play.
     pub fn holds_group(&self, group: GroupId) -> bool {
         self.activate_group_list.contains(&group) || self.group_list.contains(&group)
     }
 
-    /// Official `notify_group_vec`: activate, open, born, reborn and reward groups, deduped.
+    /// Activate, open, born, reborn and reward groups, deduped.
     pub fn notify_groups(&self) -> Vec<GroupId> {
         let points = [
             self.born_group_id,
@@ -130,10 +130,11 @@ impl MpPlayGroupRow {
             .collect();
         groups.sort_unstable();
         groups.dedup();
+
         groups
     }
 
-    /// Official `findMpPlayRewardConfig`: the column of the player's world level.
+    /// The column of the player's world level.
     pub fn reward_for(&self, world_level: u32) -> Option<MpPlayReward> {
         let index = usize::try_from(world_level).ok()?;
         self.reward_vec.get(index).copied()
@@ -145,7 +146,7 @@ impl MpPlayGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct MpPlayAbilityGroupRow {
     pub index: u32,
-    /// Server-only, so empty until the pack seeds 3.4's; an empty name grants nothing.
+    /// Server-only, so empty until the pack seeds 3.4's. An empty name grants nothing.
     pub ability_group_name: String,
     /// 0 for every avatar of the player.
     pub avatar_id: AvatarId,
@@ -174,13 +175,13 @@ pub struct MpPlayScoreRow {
 }
 
 impl MpPlayScoreRow {
-    /// False for a name official `MpPlayType` lacks, which would take `MP_PLAY_NONE`'s key 0.
+    /// False for a name `MpPlayType` lacks, which would take `MP_PLAY_NONE`'s key 0.
     pub(crate) fn has_known_type(&self) -> bool {
         self.play_type != 0
     }
 }
 
-/// Official `data::MpPlayType`, in the order of its name map.
+/// The play type names, in the order of the name map.
 const MP_PLAY_TYPES: [&str; 6] = [
     "MP_PLAY_NONE",
     "MP_PLAY_CRUCIBLE",
@@ -194,6 +195,7 @@ const MP_PLAY_TYPES: [&str; 6] = [
 fn mp_play_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
     let name = String::deserialize(deserializer)?;
     let code = MP_PLAY_TYPES.iter().position(|known| *known == name);
+
     Ok(code.map_or(0, |code| code as u32))
 }
 
@@ -216,7 +218,7 @@ pub struct MatchNewRuleRow {
     #[serde(alias = "IOIILDAEIBE")]
     pub is_enable: bool,
     pub min_level: u32,
-    /// Adventure rank; 55 and 50 in 7.2, above `minLevel`, so a boundary of 5 would split nobody.
+    /// Adventure rank. 55 and 50 in 7.2, above `minLevel`, so a boundary of 5 would split nobody.
     #[serde(alias = "AGHPDAGFGBD")]
     pub player_level_boundary: u32,
     #[serde(rename = "timeBoundary", alias = "LLMLEMBBHAE")]
@@ -228,11 +230,11 @@ pub struct MatchNewRuleRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct DraftRow {
     pub id: u32,
-    /// `DRAFT_EXEC_GALLERY` and the other official names; 34 in 7.2.
+    /// `DRAFT_EXEC_GALLERY` and the other exec names.
     pub exec: String,
     /// `DRAFT_EXEC_SUB_ISLAND_PARTY` on the autostart galleries, empty elsewhere.
     pub exec_sub_type: String,
-    /// Scrambled in 7.2; read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
+    /// Scrambled in 7.2: read from `MMAEHAEJPDE`, set on eight 1001-2004 galleries (unconfirmed).
     #[serde(rename = "isNeedTwiceConfirm", alias = "MMAEHAEJPDE")]
     pub need_twice_confirm: bool,
     pub param: u32,
@@ -382,7 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn an_mp_play_match_row_reads_its_play_type_as_the_official_code() {
+    fn an_mp_play_match_row_reads_its_play_type_as_the_code() {
         let aster = r#"{"id": 2, "playType": "MP_PLAY_ASTER"}"#;
         let unknown = r#"{"id": 9, "playType": "MP_PLAY_FOO"}"#;
 
@@ -555,6 +557,7 @@ mod tests {
         );
         assert_eq!((row.min_player_count, row.scene_id), (2, SceneId(3)));
         assert_eq!((row.confirm_secs, row.twice_confirm_secs), (20, 15));
+
         let position = DraftPosition { group_id: GroupId(133003788), config_id: 788171 };
         assert_eq!(row.transfer_config, [position]);
         assert!(row.need_twice_confirm);

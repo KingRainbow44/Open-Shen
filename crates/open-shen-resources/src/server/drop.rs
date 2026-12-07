@@ -4,22 +4,22 @@ use serde::Deserialize;
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `Server/DropTable.json` and `Server/DropSubTable.json`, one id space; seeded, not official.
+/// Seeded rows of `Server/DropTable.json` and `Server/DropSubTable.json`, one id space.
 #[derive(Debug, Default)]
 pub struct DropRow {
     pub id: DropId,
     /// 0 picks one entry by weight, 1 keeps each entry on its own out of ten thousand.
     pub random_type: u32,
-    /// Player level bounds, 0 unbounded; the seed has none.
+    /// Player level bounds, 0 unbounded. The seed has none.
     pub min_level: u32,
     pub max_level: u32,
     pub entries: Vec<DropEntry>,
     pub count_limits: DropCountLimits,
-    /// Official `item_limit_type`, the limit type a roll must pass; `NONE` takes any.
+    /// The limit type a roll must pass. `NONE` takes any.
     pub source_type: ItemLimitType,
 }
 
-/// Official `checkAndRecordBeforeDrop`'s caps on how often the row rolls; `None` caps nothing.
+/// Caps on how often the row rolls. `None` caps nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DropCountLimits {
     pub everyday: Option<u32>,
@@ -28,7 +28,7 @@ pub struct DropCountLimits {
 }
 
 impl DropCountLimits {
-    /// Official `isAllOutputControlConfigUnlimited`: such a row is neither checked nor counted.
+    /// Such a row is neither checked nor counted.
     pub fn is_unlimited(&self) -> bool {
         [self.everyday, self.history, self.activity]
             .iter()
@@ -58,26 +58,33 @@ impl CountRange {
         if let Some((low, high)) = text.split_once(';') {
             let (low, high): (u32, u32) = (low.parse().ok()?, high.parse().ok()?);
             high.checked_sub(low)?.checked_add(1)?;
+
             return Some(Self::Uniform(low, high));
         }
+
         let Some((floor, fraction)) = text.split_once('.') else {
             return text.parse().ok().map(Self::Fixed);
         };
+
         if fraction.is_empty()
             || fraction.len() > 4
             || !fraction.bytes().all(|b| b.is_ascii_digit())
         {
             return None;
         }
+
         let digits: u32 = fraction.parse().ok()?;
         let up_weight = digits * 10u32.pow(4 - fraction.len() as u32);
         let floor: u32 = floor.parse().ok()?;
         floor.checked_add(1)?;
+
         Some(Self::Fractional { floor, up_weight })
     }
 }
 
-/// The seed's row; the `_` fields are read so a typo still fails the load.
+/// The seed's row.
+///
+/// The `_` fields are read so a typo still fails the load.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub(crate) struct DropFileRow {
@@ -113,7 +120,9 @@ impl Row for DropRow {
     }
 }
 
-/// Rows of several overlay files in one table; a malformed `countRange` names its file and row.
+/// Rows of several overlay files in one table.
+///
+/// A malformed `countRange` names its file and row.
 pub(crate) fn drop_table(
     files: Vec<(&str, Vec<DropFileRow>)>,
 ) -> Result<Table<DropRow>, PackError> {
@@ -127,6 +136,7 @@ pub(crate) fn drop_table(
             rows.push(drop_row(path, row, file_row)?);
         }
     }
+
     Table::from_rows(first_path, rows)
 }
 
@@ -142,6 +152,7 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
         };
         entries.push(DropEntry { id: entry.item_id, count, weight: entry.weight });
     }
+
     Ok(DropRow {
         id: file_row.id,
         random_type: file_row.random_type,
@@ -157,7 +168,9 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
     })
 }
 
-/// 0 is none: the pack writes official's empty column as 0; a 0 cap would forbid every roll.
+/// 0 is none: the pack writes an empty column as 0.
+///
+/// A 0 cap would forbid every roll.
 pub(crate) fn limit(count: u32) -> Option<u32> {
     (count > 0).then_some(count)
 }
@@ -193,6 +206,7 @@ mod tests {
             }]
         );
         assert_eq!(row.source_type, ItemLimitType(22));
+
         let sub = drops.get(DropId(500000)).unwrap();
         assert_eq!((sub.random_type, sub.min_level, sub.max_level), (0, 0, 0));
         assert!(sub.entries.is_empty());
@@ -213,12 +227,14 @@ mod tests {
             history: None,
             activity: Some(1),
         };
+
         assert_eq!(drops.get(DropId(21801001)).unwrap().count_limits, limited);
         for unlimited in [DropId(1000000), DropId(500000)] {
             let limits = drops.get(unlimited).unwrap().count_limits;
             assert_eq!(limits, DropCountLimits::default());
             assert!(limits.is_unlimited());
         }
+
         assert!(!limited.is_unlimited());
     }
 
@@ -229,10 +245,12 @@ mod tests {
             CountRange::parse("32;49"),
             Some(CountRange::Uniform(32, 49))
         );
+
         let fractional = |floor, up_weight| Some(CountRange::Fractional { floor, up_weight });
         assert_eq!(CountRange::parse("1.4"), fractional(1, 4000));
         assert_eq!(CountRange::parse("1.02"), fractional(1, 200));
         assert_eq!(CountRange::parse("2.5556"), fractional(2, 5556));
+
         let malformed_forms = [
             "",
             "a",

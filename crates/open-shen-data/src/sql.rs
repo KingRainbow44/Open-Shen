@@ -1,4 +1,4 @@
-//! Operations shared by the SQLite and Postgres backends; both accept `$n` and `ON CONFLICT`.
+//! Operations shared by the SQLite and Postgres backends, which both accept `$n` and `ON CONFLICT`.
 // A MySQL-only build compiles this file for the row readers alone.
 #![cfg_attr(not(any(feature = "sqlite", feature = "postgres")), allow(dead_code))]
 
@@ -288,7 +288,9 @@ const APPEND_GACHA_RECORD: &str = "INSERT INTO gacha_record \
     SELECT $1, $2, COALESCE(MAX(seq), 0) + 1, $3, $4, $5 FROM gacha_record \
     WHERE uid = $1 AND gacha_type = $2";
 
-/// One pool of either backend; `DB` is only ever `Sqlite` or `Postgres`.
+/// One pool of either backend.
+///
+/// `DB` is only ever `Sqlite` or `Postgres`.
 pub struct SqlStore<DB: Database> {
     pub(crate) pool: Pool<DB>,
 }
@@ -326,6 +328,7 @@ where
             .bind(stored_millis(now))
             .fetch_one(&self.pool)
             .await;
+
         match created {
             Ok(row) => account_row(&row),
             Err(error) if is_unique_violation(&error) => {
@@ -373,6 +376,7 @@ where
             .bind(stored_millis(now))
             .execute(&self.pool)
             .await;
+
         match updated {
             Ok(_) => Ok(()),
             Err(error) if is_unique_violation(&error) => {
@@ -412,7 +416,9 @@ where
         Ok(row.is_some())
     }
 
-    /// Which name a failed write hit; neither backend names the column portably.
+    /// Which name a failed write hit.
+    ///
+    /// Neither backend names the column portably.
     async fn taken(
         &self,
         own: Option<AccountId>,
@@ -499,12 +505,14 @@ where
             if deleted.is_none() {
                 continue;
             }
+
             sqlx::query(DELETE_ACCOUNT_TOKENS)
                 .bind(id)
                 .execute(&self.pool)
                 .await?;
             purged.push(AccountId(read_u32("account", id, "id", id)?));
         }
+
         Ok(purged)
     }
 
@@ -529,8 +537,10 @@ where
         let Some(row) = row else {
             return Ok(None);
         };
+
         let columns = Columns::new(&row, "account_token", key);
         let kind = columns.int("kind")?;
+
         Ok(Some(TokenRow {
             token_key: columns.text("token_key")?,
             account_id: AccountId(columns.u32("account_id")?),
@@ -592,6 +602,7 @@ where
                 key,
             });
         }
+
         Ok(settings)
     }
 
@@ -621,6 +632,7 @@ where
         let Some(deleted) = deleted else {
             return Ok(None);
         };
+
         Columns::new(&deleted, "setting", key)
             .millis("updated_at")
             .map(Some)
@@ -663,6 +675,7 @@ where
                 outcome: columns.text("outcome")?,
             });
         }
+
         Ok(audit)
     }
 
@@ -714,6 +727,7 @@ where
             if let Some(existing) = self.uid_for_account(account).await? {
                 return Ok(existing.uid);
             }
+
             let inserted = sqlx::query(INSERT_NEXT_UID)
                 .bind(i64::from(account.0))
                 .bind(i64::from(first.0))
@@ -732,6 +746,7 @@ where
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(DataError::UidAllocationFailed(account))
     }
 
@@ -788,6 +803,7 @@ where
                 Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
             }
         }
+
         Ok(purged)
     }
 
@@ -800,12 +816,14 @@ where
                 .execute(&mut *purge)
                 .await?;
         }
+
         for statement in DELETE_PLAYER_DATA {
             sqlx::query(statement)
                 .bind(uid)
                 .execute(&mut *purge)
                 .await?;
         }
+
         let finished = sqlx::query(FINISH_PLAYER_PURGE)
             .bind(uid)
             .bind(stored_millis(now))
@@ -816,7 +834,9 @@ where
             purge.rollback().await?;
             return Ok(false);
         }
+
         purge.commit().await?;
+
         Ok(true)
     }
 
@@ -828,7 +848,9 @@ where
         let Some(row) = row else {
             return Ok(None);
         };
+
         let columns = Columns::new(&row, "player", uid);
+
         Ok(Some(PlayerRecord {
             uid: Uid(columns.u32("uid")?),
             data_version: DataVersion(columns.u32("data_version")?),
@@ -873,7 +895,9 @@ where
         if written.is_some() {
             return Ok(SaveOutcome::Written);
         }
+
         let stored = sqlx::query(PLAYER_VERSION).bind(uid);
+
         self.stale(stored, "player", write.uid).await
     }
 
@@ -932,8 +956,10 @@ where
                     .bind(i64::from(write.block_id.0));
                 self.stale(stored, "block", uid).await?
             };
+
             outcomes.push((write.block_id, outcome));
         }
+
         Ok(outcomes)
     }
 
@@ -947,6 +973,7 @@ where
                 .await?;
             deleted += u64::from(row.is_some());
         }
+
         Ok(deleted)
     }
 
@@ -958,7 +985,9 @@ where
         let Some(row) = row else {
             return Ok(None);
         };
+
         let columns = Columns::new(&row, "home", uid);
+
         Ok(Some(HomeRecord {
             uid: Uid(columns.u32("uid")?),
             data_version: DataVersion(columns.u32("data_version")?),
@@ -982,7 +1011,9 @@ where
         if written.is_some() {
             return Ok(SaveOutcome::Written);
         }
+
         let stored = sqlx::query(HOME_VERSION).bind(uid);
+
         self.stale(stored, "home", write.uid).await
     }
 
@@ -1017,6 +1048,7 @@ where
         let mut keys = keys.to_vec();
         keys.sort_unstable();
         keys.dedup();
+
         let mut records = Vec::with_capacity(keys.len());
         for key in keys {
             let found = self
@@ -1051,6 +1083,7 @@ where
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
             .bind(i64::from(key.key));
+
         self.stale(stored, "multi_blob", multi_blob_label(key))
             .await
     }
@@ -1074,6 +1107,7 @@ where
     ) -> Result<SaveOutcome, DataError> {
         let row = version.fetch_one(&self.pool).await?;
         let stored = Columns::new(&row, table, key).u32("data_version")?;
+
         Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
@@ -1097,6 +1131,7 @@ where
             };
             players.push((Uid(columns.u32("uid")?), summary));
         }
+
         Ok(players)
     }
 
@@ -1114,10 +1149,12 @@ where
             if let Some(seq) = self.queued_request(uid, request_bits).await? {
                 return Ok((seq, false));
             }
+
             let statement = match DB::NAME {
                 "PostgreSQL" => APPEND_OFFLINE_OP_LOCKED,
                 _ => APPEND_OFFLINE_OP,
             };
+
             let inserted = sqlx::query(statement)
                 .bind(i64::from(uid.0))
                 .bind(i64::from(kind))
@@ -1138,6 +1175,7 @@ where
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1150,6 +1188,7 @@ where
         if request_bits == 0 {
             return Ok(None);
         }
+
         // Live first: a trim copies the row out before deleting it, so one of the two holds it.
         for (statement, table) in [
             (OFFLINE_OP_BY_REQUEST, "offline_op"),
@@ -1166,6 +1205,7 @@ where
                     .map(|seq| Some(OfflineOpSeq(seq)));
             }
         }
+
         Ok(None)
     }
 
@@ -1197,6 +1237,7 @@ where
         if upto > issued {
             return Err(DataError::TrimPastIssued { uid, upto, issued });
         }
+
         let mut parked = 0;
         for &(seq, reason) in dead {
             let row = sqlx::query(PARK_LIVE_OFFLINE_OP)
@@ -1209,6 +1250,7 @@ where
                 .await?;
             parked += u64::from(row.is_some());
         }
+
         for statement in [MARK_TRIMMED, KEEP_TRIMMED_REQUESTS] {
             sqlx::query(statement)
                 .bind(i64::from(uid.0))
@@ -1216,6 +1258,7 @@ where
                 .execute(&self.pool)
                 .await?;
         }
+
         for &(seq, _) in dead {
             sqlx::query(FORGET_PARKED_REQUEST)
                 .bind(i64::from(uid.0))
@@ -1223,11 +1266,13 @@ where
                 .execute(&self.pool)
                 .await?;
         }
+
         let removed = sqlx::query(TRIM_OFFLINE_OPS)
             .bind(i64::from(uid.0))
             .bind(stored_u64(upto.0))
             .fetch_all(&self.pool)
             .await?;
+
         Ok((removed.len() as u64, parked))
     }
 
@@ -1284,6 +1329,7 @@ where
                 parked_at: columns.millis("parked_at")?,
             });
         }
+
         Ok(dead)
     }
 
@@ -1332,6 +1378,7 @@ where
                 Err(error) => return Err(error.into()),
             }
         }
+
         Err(lost.expect("the loop ran at least once").into())
     }
 
@@ -1348,6 +1395,7 @@ where
         for gacha_type in gacha_types {
             select = select.bind(i64::from(*gacha_type));
         }
+
         let rows = select
             .bind(stored_millis(since))
             .bind(i64::from(limit))
@@ -1366,6 +1414,7 @@ where
                 at: columns.millis("at")?,
             });
         }
+
         Ok(records)
     }
 }
@@ -1374,6 +1423,7 @@ where
 fn gacha_records_query(types: usize) -> String {
     let since = types + 2;
     let slots: Vec<String> = (2..since).map(|slot| format!("${slot}")).collect();
+
     format!(
         "SELECT gacha_type, seq, schedule_id, item_id, at FROM gacha_record \
          WHERE uid = $1 AND gacha_type IN ({}) AND at >= ${since} ORDER BY at DESC, seq DESC \
@@ -1460,7 +1510,9 @@ where
         Ok(self.row.try_get(column)?)
     }
 
-    /// A NULL reads as no ids; a length off a multiple of 4 is corrupt.
+    /// A NULL reads as no ids.
+    ///
+    /// A length off a multiple of 4 is corrupt.
     pub(crate) fn ids(&self, column: &'static str) -> Result<Vec<u32>, DataError> {
         let stored: Option<Vec<u8>> = self.row.try_get(column)?;
         let stored = stored.unwrap_or_default();
@@ -1469,6 +1521,7 @@ where
         }
 
         let (ids, _) = stored.as_chunks::<4>();
+
         Ok(ids.iter().map(|id| u32::from_le_bytes(*id)).collect())
     }
 }
@@ -1514,6 +1567,7 @@ where
     let id: i64 = row.try_get("id")?;
     let columns = Columns::new(row, "account", id);
     let permissions = columns.text("permissions")?;
+
     Ok(AccountRow {
         id: AccountId(columns.u32("id")?),
         username: columns.text("username")?,
@@ -1561,6 +1615,7 @@ where
 {
     let columns = Columns::new(row, "block", uid);
     let block_id = BlockId(columns.u32("block_id")?);
+
     Ok((block_id, DataVersion(columns.u32("data_version")?)))
 }
 
@@ -1600,7 +1655,9 @@ pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
     matches!(error, sqlx::Error::Database(database) if database.is_unique_violation())
 }
 
-/// Applies what the database lacks and returns how many that was; a newer unknown one errors.
+/// Applies what the database lacks and returns how many that was.
+///
+/// A newer unknown one errors.
 pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,
@@ -1610,6 +1667,7 @@ pub(crate) async fn migrate(
     connection
         .ensure_migrations_table(&migrator.table_name)
         .await?;
+
     let applied = connection
         .list_applied_migrations(&migrator.table_name)
         .await?;
@@ -1618,8 +1676,10 @@ pub(crate) async fn migrate(
         .filter(|migration| migration.migration_type.is_up_migration())
         .filter(|migration| applied.iter().all(|done| done.version != migration.version))
         .count();
+
     // Not `Migrator::run`: its `Acquire` bound leaves `Store::connect` not provably `Send`.
     migrator.run_direct(None, connection, false).await?;
     connection.unlock().await?;
+
     Ok(pending)
 }

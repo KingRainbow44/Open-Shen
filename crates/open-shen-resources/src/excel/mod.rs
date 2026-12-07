@@ -104,7 +104,9 @@ use tracing::warn;
 /// Counts one field's `Unknown` enum values in a row.
 pub(crate) type UnknownField<R> = (&'static str, fn(&R) -> usize);
 
-/// One warn! per field that holds `Unknown` values; returns those fields with their counts.
+/// One warn! per field that holds `Unknown` values.
+///
+/// Returns those fields with their counts.
 pub(crate) fn warn_unknown<R>(
     path: &str,
     rows: &[R],
@@ -118,10 +120,11 @@ pub(crate) fn warn_unknown<R>(
             counts.push((field, unknown));
         }
     }
+
     counts
 }
 
-/// `{"id": 202, "count": 10}`, `itemId` in binout, `ItemId`/`Count` in 7.2 sign-in days; `{}` pads.
+/// `{"id": 202, "count": 10}`, `itemId` in binout, `ItemId`/`Count` in 7.2 sign-in days. `{}` pads.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct IdCount {

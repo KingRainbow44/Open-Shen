@@ -1,4 +1,4 @@
-//! The fleur fair excels; the dungeon rows with official's two server columns when a pack has them.
+//! The fleur fair excels, plus the dungeon rows with the two server columns if the pack has them.
 
 use std::collections::BTreeMap;
 
@@ -22,11 +22,11 @@ pub struct FleurFairDungeonRow {
     pub initial_energy: u32,
     pub energy_limit: u32,
     pub success_reward_id: u32,
-    /// Official `getAvailableObtainCoinNum`'s cap on the tokens obtained while it is the latest.
+    /// The cap on the tokens obtained while it is the latest.
     pub obtain_coin_limit: u32,
-    /// Server column, official `gallery_config`: per room, gallery id to draw weight.
+    /// Server column: per room, gallery id to draw weight.
     pub gallery_weights: Vec<BTreeMap<u32, u32>>,
-    /// Server column, official `ability_group_config`: per `energyGradeList` entry, a uniform pool.
+    /// Server column: per `energyGradeList` entry, a uniform pool.
     pub ability_groups: Vec<Vec<u32>>,
 }
 
@@ -54,7 +54,9 @@ impl Row for FleurFairChapterRow {
     }
 }
 
-/// `FleurFairMiniGameExcelConfigData`; a balloon or fall minigame's `config_id` is its gallery.
+/// `FleurFairMiniGameExcelConfigData`.
+///
+/// A balloon or fall minigame's `config_id` is its gallery.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FleurFairMiniGameRow {
@@ -115,7 +117,7 @@ pub struct MusicInfoRow {
     #[serde(rename = "musicID")]
     pub music_id: u32,
     pub level_id: Vec<u32>,
-    /// One per difficulty; official's music game steps each one's predecessor.
+    /// One per difficulty. The music game steps each one's predecessor.
     pub watcher_list: Vec<u32>,
 }
 
@@ -127,7 +129,7 @@ impl Row for MusicInfoRow {
     }
 }
 
-/// Official `rewriteFleurFairDungeonConfig`: one non-empty pool per energy grade, when present.
+/// One non-empty pool per energy grade, when present.
 pub(crate) fn check_fleur_fair_dungeons(
     path: &str,
     rows: Vec<FleurFairDungeonRow>,
@@ -136,6 +138,7 @@ pub(crate) fn check_fleur_fair_dungeons(
         if dungeon.ability_groups.is_empty() {
             continue;
         }
+
         let (grades, pools) = (
             dungeon.energy_grade_list.len(),
             dungeon.ability_groups.len(),
@@ -147,7 +150,9 @@ pub(crate) fn check_fleur_fair_dungeons(
         } else {
             continue;
         };
+
         let path = path.to_owned();
+
         return Err(PackError::Invalid { path, row, message });
     }
 
@@ -216,12 +221,14 @@ mod tests {
         let preview: FleurFairPreviewRow = serde_json::from_str(preview).unwrap();
 
         assert_eq!((chapter.chapter_id, chapter.open_day), (2, 4));
+
         let expected = FleurFairMiniGameRow {
             id: 1002,
             mini_game_type: "FLEUR_FAIR_MINI_GAME_BALLOON".to_owned(),
             config_id: 1003,
             open_day: 4,
         };
+
         assert_eq!(minigame, expected);
         assert_eq!(
             (preview.activity_id, preview.activity_stay_time),
@@ -245,6 +252,7 @@ mod tests {
             music_level: 2,
             score_level_list: vec![1685, 2022, 3033, 3370],
         };
+
         assert_eq!(basic, expected);
         assert_eq!((info.music_id, info.level_id), (1, vec![1, 2, 3, 0]));
         assert_eq!(info.watcher_list, [15_072_001, 15_072_002, 15_072_003]);

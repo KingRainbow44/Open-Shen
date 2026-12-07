@@ -1,4 +1,4 @@
-//! The Lantern Rite salvage tables behind 062's salvage stages.
+//! The Lantern Rite salvage tables behind its salvage stages.
 
 use serde::Deserialize;
 
@@ -9,7 +9,7 @@ use crate::table::{Row, Table};
 const STAGE_EXCEL: &str = "ExcelBinOutput/SalvageStageDataExcelConfigData.json";
 const CHALLENGE_EXCEL: &str = "ExcelBinOutput/SalvageChallengeDataExcelConfigData.json";
 
-/// Official `SalvagePlayType`; a name nobody knows reads as `None`.
+/// A name nobody knows reads as `None`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum SalvagePlayType {
     #[serde(rename = "SALVAGE_PLAY_TYPE_LAND")]
@@ -50,7 +50,7 @@ pub struct SalvageStageRow {
     pub unlock_cond_id: u32,
     pub land_group_link_list: Vec<u32>,
     pub sea_group_link_list: Vec<u32>,
-    /// Scrambled in 7.2; AstaPS-Resource's copy names it, with the same values.
+    /// Scrambled in 7.2, with the same values as the 3.4 column.
     #[serde(alias = "BNEMHKEDABE")]
     pub salvage_challenge_id_list: Vec<u32>,
 }
@@ -98,7 +98,7 @@ impl SalvageTables {
         [self.stages.len(), self.challenges.len()]
     }
 
-    /// Official `findSalvageStagePlayTypeByBundleId`: the stage whose land or sea list holds it.
+    /// The stage whose land or sea list holds it.
     pub fn bundle_stage(&self, bundle_id: u32) -> Option<&SalvageStageRow> {
         self.stages.iter().find(|stage| {
             let land = stage.land_group_link_list.contains(&bundle_id);
@@ -148,6 +148,7 @@ mod tests {
             sea_group_link_list: sea.to_vec(),
             ..SalvageStageRow::default()
         };
+
         let stages = vec![stage(1, &[11, 12], &[21]), stage(2, &[13], &[])];
         let tables = SalvageTables {
             stages: Table::from_rows(STAGE_EXCEL, stages).unwrap(),

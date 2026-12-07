@@ -6,7 +6,7 @@ const MATRIX_A: u64 = 0xB502_6F5A_A966_19E9;
 const UPPER_MASK: u64 = 0xFFFF_FFFF_8000_0000;
 const LOWER_MASK: u64 = 0x7FFF_FFFF;
 
-/// std::mt19937_64; must match the C++ engine bit for bit.
+/// The C++ engine's `std::mt19937_64`, matched bit for bit.
 pub struct Mt19937_64 {
     state: [u64; STATE_LEN],
     index: usize,
@@ -22,6 +22,7 @@ impl Mt19937_64 {
                 .wrapping_mul(previous ^ (previous >> 62))
                 .wrapping_add(i as u64);
         }
+
         Self { state, index: STATE_LEN }
     }
 
@@ -29,12 +30,15 @@ impl Mt19937_64 {
         if self.index >= STATE_LEN {
             self.twist();
         }
+
         let mut x = self.state[self.index];
+
         self.index += 1;
 
         x ^= (x >> 29) & 0x5555_5555_5555_5555;
         x ^= (x << 17) & 0x71D6_7FFF_EDA6_0000;
         x ^= (x << 37) & 0xFFF7_EEE0_0000_0000;
+
         x ^ (x >> 43)
     }
 
@@ -45,8 +49,10 @@ impl Mt19937_64 {
             if x & 1 == 1 {
                 next ^= MATRIX_A;
             }
+
             self.state[i] = self.state[(i + SHIFT) % STATE_LEN] ^ next;
         }
+
         self.index = 0;
     }
 }
@@ -87,6 +93,7 @@ pub fn session_pad(seed: SessionSeed) -> XorPad {
     for word in pad.as_chunks_mut::<8>().0 {
         *word = mt.next_u64().to_be_bytes();
     }
+
     XorPad::from_bytes(pad)
 }
 
@@ -99,6 +106,7 @@ mod tests {
         let mut outer = Mt19937_64::new(42);
         let mut inner = Mt19937_64::new(outer.next_u64());
         inner.next_u64();
+
         let first_word = inner.next_u64();
 
         let pad = session_pad(SessionSeed(42));

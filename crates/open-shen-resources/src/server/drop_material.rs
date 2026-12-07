@@ -5,7 +5,7 @@ use crate::error::PackError;
 use crate::excel::item::MaterialRow;
 use crate::server::reliquary_weight::slots;
 
-/// `{"itemId": 221001, "autoPick": true}`; seeded from AstaPS-Resource, not official.
+/// Seeded row: `{"itemId": 221001, "autoPick": true}`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DropMaterialRow {
@@ -13,7 +13,9 @@ pub(crate) struct DropMaterialRow {
     auto_pick: bool,
 }
 
-/// `autoPick` fills `autoEnterBag` only on a pack without that column; an id the excel lacks fails.
+/// `autoPick` fills `autoEnterBag` only on a pack without that column.
+///
+/// An id the excel lacks fails.
 pub(crate) fn mark_auto_enter_bag(
     path: &str,
     materials: &mut [MaterialRow],
@@ -52,6 +54,7 @@ mod tests {
         )
         .unwrap();
         mark_auto_enter_bag(PATH, &mut materials, rows).unwrap();
+
         let marked: Vec<_> = materials
             .iter()
             .map(|row| (row.id.0, row.auto_enter_bag))
@@ -63,11 +66,13 @@ mod tests {
     fn a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread() {
         let mut materials = materials();
         materials[0].auto_enter_bag = Some(false);
+
         let rows = serde_json::from_str(
             r#"[{"itemId": 101001, "autoPick": true}, {"itemId": 221001, "autoPick": true}]"#,
         )
         .unwrap();
         mark_auto_enter_bag(PATH, &mut materials, rows).unwrap();
+
         let marked: Vec<_> = materials.iter().map(|row| row.auto_enter_bag).collect();
         assert_eq!(marked, [Some(false), None]);
     }

@@ -41,7 +41,7 @@ macro_rules! code_enum {
             #[default]
             $zero,
             $($variant,)*
-            /// Unrecognised string; encodes as the zero code, which the client ignores.
+            /// Unrecognised string. Encodes as the zero code, which the client ignores.
             Unknown,
         }
 

@@ -26,8 +26,10 @@ impl SqliteStore {
         if is_in_memory_sqlite(&config.url) {
             pool = pool.idle_timeout(None).max_lifetime(None);
         }
+
         let pool = pool.connect_with(options).await?;
         let applied = migrate(&MIGRATOR, &mut *pool.acquire().await?).await?;
+
         Ok((Self { pool }, applied))
     }
 }

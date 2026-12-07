@@ -57,6 +57,7 @@ const EDIT_PERSONAL_CODE: u32 = 6113;
 fn registry() -> Registry {
     let mut registrar = Registrar::new();
     registrar.add(open_shen_feature_ugc::PLUGIN);
+
     registrar.finish().expect("the plugin registers cleanly")
 }
 
@@ -89,6 +90,7 @@ fn test_pack() -> ResourcePack {
     pack.set_scene(SceneTables::default());
     pack.set_names(NameIndex::default());
     pack.set_watcher(WatcherTables::default());
+
     pack
 }
 
@@ -102,6 +104,7 @@ fn ugc_burst() -> Vec<Packet> {
         data: Arc::new(test_pack()),
         now: UnixMillis(1_700_000_000_000),
     };
+
     let mut world = registry.new_world(&init, &|_| {}).world;
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
@@ -118,6 +121,7 @@ fn ugc_burst() -> Vec<Packet> {
             ugc.push(out.packet);
         }
     }
+
     ugc
 }
 
@@ -134,6 +138,7 @@ fn every_write_request_answers_its_features_not_open_retcode() {
 
     assert_eq!(save.retcode, Retcode::UGC_NOT_OPEN.0);
     assert!(!save.is_new_ugc);
+
     assert_eq!(starred.retcode, edit_closed);
     assert_eq!(room.retcode, edit_closed);
     assert_eq!(team.retcode, edit_closed);
@@ -149,27 +154,32 @@ fn answers_echo_the_requests_identifying_fields() {
         ugc_type: UgcType::MUSIC_GAME,
         ..GetUgcReq::default()
     });
+
     let save: SaveUgcRsp = answer(SaveUgcReq {
         ugc_type: UgcType::MUSIC_GAME,
         ..SaveUgcReq::default()
     });
+
     let starred: UgcDungeonOpStarredDungeonRsp = answer(UgcDungeonOpStarredDungeonReq {
         is_add: true,
         dungeon_guid: DUNGEON_GUID,
         ..UgcDungeonOpStarredDungeonReq::default()
     });
+
     let room: UgcDungeonOpStarredRoomRsp = answer(UgcDungeonOpStarredRoomReq {
         is_add: true,
         room_id: 3,
         dungeon_guid: DUNGEON_GUID,
         ..UgcDungeonOpStarredRoomReq::default()
     });
+
     let team: UgcDungeonCandidateTeamCreateRsp = answer(UgcDungeonCandidateTeamCreateReq {
         dungeon_id: 9,
         enter_type: EnterUgcDungeonType::PLAY,
         dungeon_guid: DUNGEON_GUID,
         ..UgcDungeonCandidateTeamCreateReq::default()
     });
+
     let shop: UgcPlayerBuyItemInShopRsp = answer(UgcPlayerBuyItemInShopReq {
         buy_item_info_list: vec![UgcItemInfo {
             item_num: 2,
@@ -189,8 +199,10 @@ fn answers_echo_the_requests_identifying_fields() {
     assert_eq!(get.brief, None);
     assert_eq!(save.ugc_type, UgcType::MUSIC_GAME);
     assert_eq!(save.ugc_guid, 0);
+
     assert!(starred.is_add);
     assert_eq!(starred.dungeon_guid, DUNGEON_GUID);
+
     assert!(room.is_add);
     assert_eq!((room.dungeon_guid, room.room_id), (DUNGEON_GUID, 3));
     assert_eq!(team.enter_type, EnterUgcDungeonType::PLAY);
@@ -205,19 +217,23 @@ fn read_requests_answer_success_with_nothing_in_them() {
         ugc_type: UgcType::MUSIC_GAME,
         ..CheckUgcUpdateReq::default()
     });
+
     let briefs: GetUgcDungeonBriefListRsp = answer(GetUgcDungeonBriefListReq {
         get_brief_type: GetUgcDungeonBriefType::HISTORY,
         ..GetUgcDungeonBriefListReq::default()
     });
+
     let switch: CheckUgcDungeonFeatureSwitchRsp =
         answer(CheckUgcDungeonFeatureSwitchReq::default());
 
     assert_eq!(state.retcode, 0);
     assert_eq!((update.retcode, update.ugc_type), (0, UgcType::MUSIC_GAME));
     assert!(update.update_ugc_guid_list.is_empty());
+
     assert_eq!(briefs.retcode, 0);
     assert_eq!(briefs.get_brief_type, GetUgcDungeonBriefType::HISTORY);
     assert!(briefs.brief_list.is_empty() && briefs.starred_room_list.is_empty());
+
     assert_eq!(switch.retcode, 0);
 }
 
@@ -243,6 +259,7 @@ fn custom_dungeon_reads_answer_not_open_with_nothing_in_them() {
         is_refresh: true,
         ..GetRecommendCustomDungeonReq::default()
     });
+
     let stored: GetStoreCustomDungeonRsp = answer(GetStoreCustomDungeonReq::default());
     let search: SearchCustomDungeonRsp = answer(SearchCustomDungeonReq {
         dungeon_code: "ABCD".to_owned(),
@@ -251,15 +268,19 @@ fn custom_dungeon_reads_answer_not_open_with_nothing_in_them() {
 
     let own_closed = GetCustomDungeonRsp { retcode: closed, ..GetCustomDungeonRsp::default() };
     assert_eq!(own, own_closed);
+
     let recommend_closed = GetRecommendCustomDungeonRsp {
         retcode: closed,
         ..GetRecommendCustomDungeonRsp::default()
     };
+
     assert_eq!(recommend, recommend_closed);
+
     let stored_closed = GetStoreCustomDungeonRsp {
         retcode: closed,
         ..GetStoreCustomDungeonRsp::default()
     };
+
     assert_eq!(stored, stored_closed);
     assert_eq!(search.retcode, closed);
     assert_eq!(search.custom_dungeon_brief, None);
@@ -272,6 +293,7 @@ fn beatmap_publish_and_delete_answer_ugc_not_open() {
         ugc_type: UgcType::MUSIC_GAME,
         ..PublishUgcReq::default()
     });
+
     let delete: DelUgcRsp = answer(DelUgcReq {
         ugc_guid: 42,
         ugc_type: UgcType::MUSIC_GAME,
@@ -300,20 +322,24 @@ fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
         enter_type: EnterCustomDungeonType::PLAY,
         ..EnterCustomDungeonReq::default()
     });
+
     let tried: TryCustomDungeonRsp =
         answer(TryCustomDungeonReq { room_id: 3, ..TryCustomDungeonReq::default() });
     let saved: SaveCustomDungeonRoomRsp = answer(SaveCustomDungeonRoomReq {
         custom_dungeon_room: Some(room(4)),
         ..SaveCustomDungeonRoomReq::default()
     });
+
     let changed: ChangeCustomDungeonRoomRsp = answer(ChangeCustomDungeonRoomReq {
         room_id: 5,
         ..ChangeCustomDungeonRoomReq::default()
     });
+
     let removed: RemoveCustomDungeonRsp = answer(RemoveCustomDungeonReq {
         dungeon_guid: DUNGEON_GUID,
         ..RemoveCustomDungeonReq::default()
     });
+
     let published: PublishCustomDungeonRsp = answer(PublishCustomDungeonReq::default());
     let stored: StoreCustomDungeonRsp = answer(StoreCustomDungeonReq::default());
     let liked: LikeCustomDungeonRsp = answer(LikeCustomDungeonReq::default());
@@ -333,6 +359,7 @@ fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
         (removed.retcode, removed.dungeon_guid),
         (closed, DUNGEON_GUID)
     );
+
     let plain = [
         published.retcode,
         stored.retcode,
@@ -356,6 +383,7 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
         enter_type: EnterUgcDungeonType::PLAY,
         ..EnterUgcDungeonReq::default()
     });
+
     let added: AddNewUgcDungeonRsp =
         answer(AddNewUgcDungeonReq { dungeon_id: 9, ..AddNewUgcDungeonReq::default() });
     let deleted: DelUgcDungeonRsp =
@@ -365,11 +393,13 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
         room_id: 4,
         ..ChangeUgcDungeonEditRoomReq::default()
     });
+
     let shop: UgcGetShopGadgetInfoRsp = answer(UgcGetShopGadgetInfoReq {
         group_id: 6,
         shop_guid: 5,
         ..UgcGetShopGadgetInfoReq::default()
     });
+
     let tower: UgcPlayerBuyTowerRsp = answer(UgcPlayerBuyTowerReq {
         target_tower_id: 7,
         target_tower_state: 1,
@@ -377,28 +407,34 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
         tower_guid: 8,
         ..UgcPlayerBuyTowerReq::default()
     });
+
     let buff: UgcPlayerAssembleBuffRsp = answer(UgcPlayerAssembleBuffReq {
         buff_id_list: vec![11],
         ..UgcPlayerAssembleBuffReq::default()
     });
+
     let chest: UgcPlayerOpenChestRsp = answer(UgcPlayerOpenChestReq {
         chest_guid: 12,
         group_id: 6,
         ..UgcPlayerOpenChestReq::default()
     });
+
     let level: UgcPlayerTowerLevelUpRsp = answer(UgcPlayerTowerLevelUpReq {
         target_level_config_id: 2,
         entity_id: 13,
         ..UgcPlayerTowerLevelUpReq::default()
     });
+
     let removed: UgcPlayerTowerRemoveRsp = answer(UgcPlayerTowerRemoveReq {
         entity_id: 13,
         ..UgcPlayerTowerRemoveReq::default()
     });
+
     let published: PublishUgcDungeonRsp = answer(PublishUgcDungeonReq {
         guid: DUNGEON_GUID,
         ..PublishUgcDungeonReq::default()
     });
+
     let setting: ChangePublishedUgcDungeonSettingRsp =
         answer(ChangePublishedUgcDungeonSettingReq {
             guid: DUNGEON_GUID,
@@ -441,6 +477,7 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
     assert_eq!((tower.target_tower_id, tower.target_tower_state), (0, 0));
     assert_eq!(buff.retcode, closed);
     assert!(buff.buff_id_list.is_empty());
+
     assert_eq!(
         (chest.retcode, chest.chest_guid, chest.group_id),
         (closed, 12, 6)
@@ -455,6 +492,7 @@ fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
         (setting.retcode, setting.guid, setting.is_allow_import),
         (closed, DUNGEON_GUID, false)
     );
+
     let plain = [
         saved.retcode,
         edited.retcode,
@@ -517,6 +555,7 @@ fn handbook_login() -> (Arc<Registry>, World, Entity) {
         beyond_handbook_watchers: Table::from_rows("handbook", rows).unwrap(),
         ..ActivityTables::default()
     });
+
     let registry = Arc::new(registry());
     let init = WorldInit {
         owner: UID,
@@ -539,12 +578,14 @@ fn report_type(registry: &Registry, world: &mut World, player: Entity, code: u32
     let Some(Handler::Notify(handle)) = registry.handler(WatcherEventTypeNotify::KIND) else {
         panic!("WatcherEventTypeNotify has no notify handler");
     };
+
     let ctx = HandlerCtx {
         uid: UID,
         player,
         client_seq: ClientSeq(7),
         sent_ms: None,
     };
+
     let notify = WatcherEventTypeNotify {
         watcher_trigger_type: code,
         add_progress: 1,

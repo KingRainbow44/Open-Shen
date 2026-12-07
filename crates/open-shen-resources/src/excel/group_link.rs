@@ -3,7 +3,9 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `GroupLinksBundleExcelConfigData`; `isDefaultActivate` is server-only, absent on every 7.2 row.
+/// `GroupLinksBundleExcelConfigData`.
+///
+/// `isDefaultActivate` is server-only, absent on every 7.2 row.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GroupLinksBundleRow {
@@ -39,7 +41,9 @@ pub enum GroupLinkRewardType {
     Unknown,
 }
 
-/// `GroupLinksBundleRewardExcelConfigData`; `dropID` is server-only, on 6 of the 43 7.2 rows.
+/// `GroupLinksBundleRewardExcelConfigData`.
+///
+/// `dropID` is server-only, on a few 7.2 rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GroupLinksBundleRewardRow {

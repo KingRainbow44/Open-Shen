@@ -109,7 +109,7 @@ message BlueprintBin {
   bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
   uint64 published_at_ms = 5;
   uint32 block_id = 6;             // the exterior block the layout fills, 0 for a room
-  bool deny_copy = 7;              // the owner's slot option; absent is allowed, as official
+  bool deny_copy = 7;              // the owner's slot option; absent is allowed
 }
 
 message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
@@ -119,7 +119,7 @@ message ShowAvatarBlobs {
   repeated bytes avatars = 1;      // ShowAvatarInfo each, base encoding, showcase order
 }
 
-// One profile figure by kind (achievements, abyss and theater records); kinds are 066's.
+// One profile figure by kind (achievements, abyss and theater records).
 message BriefStat { uint32 kind = 1; uint32 value = 2; }
 
 // What a player last published of their profile; stored by multi, shown to other players.
@@ -139,7 +139,7 @@ message PlayerBrief {
   uint64 last_active_ms = 13;
   uint32 mp_setting = 14;          // the client's MpSettingType
   repeated BriefStat stats = 15;
-  bool mp_available = 16;          // official PlayerMpBriefData.is_mp_avaliable at publish time
+  bool mp_available = 16;          // whether the player is open to multiplayer at publish time
   uint32 head_picture_id = 17;
   // Publish order: node's login epoch, then the game's count within it; 0 on an older row.
   fixed64 login_epoch = 18;
@@ -147,7 +147,7 @@ message PlayerBrief {
   PlayerHomeBrief home = 20;       // absent from a game without the home feature, or before it
 }
 
-// Official `PlayerHomeBriefData`, the part a visit to an offline owner's home reads.
+// The part a visit to an offline owner's home reads.
 message PlayerHomeBrief {
   uint32 enter_option = 1;         // the client's FriendEnterHomeOption
 }
