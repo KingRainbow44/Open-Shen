@@ -308,7 +308,7 @@ impl Harness {
         self.world.entity_mut(self.scene).insert(clock);
     }
 
-    /// Puts the owner in group 7's scene, as `findPlayer` on it sees players.
+    /// Puts the owner in group 7's scene, so a lookup on it finds the player.
     pub fn enter_owner(&mut self) {
         let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
         self.world.entity_mut(player).insert(ScenePresence {

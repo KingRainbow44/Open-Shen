@@ -32,7 +32,6 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     let roster = get_opening_dungeon_list_by_roster_id;
     bind(lua, lib, "GetOpeningDungeonListByRosterId", roster)?;
     bind(lua, lib, "TowerCountTimeStatus", tower_count_time_status)?;
-
     bind(lua, lib, "TowerMirrorTeamSetUp", tower_mirror_team_set_up)
 }
 
@@ -354,7 +353,7 @@ Record(context, ScriptLib.TowerCountTimeStatus(context, 1))
 Record(context, ScriptLib.TowerCountTimeStatus(context, 1))";
 
     #[test]
-    fn tower_count_time_status_answers_official_codes() {
+    fn tower_count_time_status_answers_0_off_a_dungeon_and_minus_1_when_refused() {
         let mut harness = Harness::new(COUNT);
         assert_eq!(harness.call(), ["0", "0", "0", "0"]);
 
