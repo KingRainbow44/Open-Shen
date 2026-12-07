@@ -182,7 +182,9 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The last `pull_num` lines, oldest first; `from_sequence` is ignored.
+/// The last `pull_num` lines, oldest first.
+///
+/// `from_sequence` is ignored.
 pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
     let count = req.pull_num.min(MAX_PULL);
     let peer = Uid(req.target_uid);
@@ -237,7 +239,9 @@ pub(crate) fn on_pull_recent_chat(world: &mut World, ctx: &HandlerCtx, _: PullRe
     call::call(world, ctx, SocialRequest::PullRecent);
 }
 
-/// The contact's last line first; without multi it stands alone, so the console still works.
+/// The contact's last line first.
+///
+/// Without multi it stands alone, so the console still works.
 pub(crate) fn on_recent(
     world: &mut World,
     player: Entity,
@@ -318,7 +322,9 @@ pub(crate) fn on_get_emoji_collection(
     }
 }
 
-/// Only the count is checked; ids and repeats stay as sent.
+/// Only the count is checked.
+///
+/// Ids and repeats stay as sent.
 pub(crate) fn on_set_emoji_collection(
     world: &mut World,
     ctx: &HandlerCtx,

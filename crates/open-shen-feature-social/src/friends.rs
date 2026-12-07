@@ -31,7 +31,9 @@ pub(crate) fn on_get_friend_list(world: &mut World, ctx: &HandlerCtx, _: GetPlay
     cache::fetch(world, ctx.player, Some(*ctx));
 }
 
-/// A failed fetch keeps a `Ready` cache; one that raced an edit or push is fetched again.
+/// A failed fetch keeps a `Ready` cache.
+///
+/// One that raced an edit or push is fetched again.
 pub(crate) fn on_record(
     world: &mut World,
     player: Entity,
@@ -94,7 +96,9 @@ pub(crate) fn on_friend_briefs(
     respond_friend_list(world, &ctx, entries);
 }
 
-/// The contact first, then friends; without multi the contact alone, so the console still works.
+/// The contact first, then friends.
+///
+/// Without multi the contact alone, so the console still works.
 fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEntry>) {
     let mut rsp = GetPlayerFriendListRsp {
         friend_list: vec![contact_brief(world.resource::<ContactProfile>())],
@@ -112,7 +116,9 @@ fn respond_friend_list(world: &mut World, ctx: &HandlerCtx, entries: Vec<BriefEn
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The cached askers' briefs; `SVR_ERROR` until the cache is `Ready`.
+/// The cached askers' briefs.
+///
+/// `SVR_ERROR` until the cache is `Ready`.
 pub(crate) fn on_get_ask_friend_list(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -222,7 +228,9 @@ pub(crate) fn on_deal_add_friend(world: &mut World, ctx: &HandlerCtx, req: DealA
     call::call(world, ctx, SocialRequest::Deal { from, deal });
 }
 
-/// The accepter gets `DealAddFriendRsp` alone; the asker gets the notify.
+/// The accepter gets `DealAddFriendRsp` alone.
+///
+/// The asker gets the notify.
 pub(crate) fn on_dealt(
     world: &mut World,
     player: Entity,
@@ -309,7 +317,9 @@ pub(crate) fn on_add_blacklist(world: &mut World, ctx: &HandlerCtx, req: AddBlac
     call::call(world, ctx, SocialRequest::Block { other });
 }
 
-/// Multi ended any friendship and dropped the asks both ways; the brief fills the response.
+/// Multi ended any friendship and dropped the asks both ways.
+///
+/// The brief fills the response.
 pub(crate) fn on_blocked(
     world: &mut World,
     player: Entity,
@@ -564,7 +574,9 @@ pub(crate) fn on_online_briefs(
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
-/// No Miliastra Wonderland data; a uid multi left out stays out, so the client keeps its own.
+/// No Miliastra Wonderland data.
+///
+/// A uid multi left out stays out, so the client keeps its own.
 fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> {
     let online = |uid: Uid| {
         if uid == SERVER_CONTACT_UID {
@@ -589,7 +601,9 @@ fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> 
         .collect()
 }
 
-/// Miliastra Wonderland social data, which no player has; the client pairs the reply by `param`.
+/// Miliastra Wonderland social data, which no player has.
+///
+/// The client pairs the reply by `param`.
 pub(crate) fn on_get_beyond_player_social_info(
     _: &mut World,
     _: &HandlerCtx,
@@ -598,7 +612,9 @@ pub(crate) fn on_get_beyond_player_social_info(
     GetBeyondPlayerSocialInfoRsp { param: req.param, ..Default::default() }
 }
 
-/// Reports go nowhere yet; the log keeps them.
+/// Reports go nowhere yet.
+///
+/// The log keeps them.
 pub(crate) fn on_player_report(
     _: &mut World,
     ctx: &HandlerCtx,

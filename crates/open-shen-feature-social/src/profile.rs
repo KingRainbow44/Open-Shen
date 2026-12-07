@@ -26,7 +26,9 @@ const MAX_DAYS_OFFLINE: u32 = 31;
 const CONTACT_LEVEL: u32 = 60;
 const CONTACT_WORLD_LEVEL: u32 = 8;
 
-/// What multi stores and other players see of `player`; the game publishes it on each change.
+/// What multi stores and other players see of `player`.
+///
+/// The game publishes it on each change.
 pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     let uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
     let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
@@ -63,7 +65,9 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     }
 }
 
-/// Display order; an avatar the roster hides (the pack lacks it) is left out.
+/// Display order.
+///
+/// An avatar the roster hides (the pack lacks it) is left out.
 fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvatar> {
     let mut shown = Vec::with_capacity(ids.len());
     for &avatar_id in ids {
