@@ -33,7 +33,7 @@ pub(crate) fn on_all_data(
     record::check_and_refresh(world, player);
 
     let is_first_interact = req.is_interact && !first_interact_done(world, player);
-    let visit = match run_first_interact(world, player, is_first_interact) {
+    let visit = match first_interact_visit(world, player, is_first_interact) {
         Ok(visit) => visit,
         Err(retcode) => {
             return TowerAllDataRsp {
@@ -92,7 +92,8 @@ pub(crate) fn on_all_data(
     }
 }
 
-fn run_first_interact(
+/// Grants the skip rewards on the first interact, then marks it done.
+fn first_interact_visit(
     world: &mut World,
     player: Entity,
     is_first_interact: bool,

@@ -129,10 +129,8 @@ pub fn claim_star_rewards(
         .get(schedule_id.0)
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
-    // Step 1: Collect the chests the stars reach.
     let (mut rewards, progress) = reached_chests(tables, sched, floor, record)?;
 
-    // Step 2: Check, record and grant.
     let items = merged_items(&data, &rewards).map_err(|error| {
         warn!("tower floor {} star chest: {error}", floor_id.0);
         Retcode::NOT_FOUND_CONFIG
