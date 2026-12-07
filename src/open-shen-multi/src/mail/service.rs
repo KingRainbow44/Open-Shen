@@ -318,7 +318,7 @@ impl MailService {
         Ok(SendGlobalMailRsp { id, ..SendGlobalMailRsp::default() })
     }
 
-    /// A lost reply may still have stored it, so every partition reloads either way.
+    /// Saves the global mail, then announces it unless the save surely failed.
     async fn store_global(
         &self,
         mut cached: AsyncMutexGuard<'_, Globals>,
@@ -329,6 +329,7 @@ impl MailService {
             .store
             .save(BlobKind::GlobalMail, 0, id, &mut versioned)
             .await;
+        // A lost reply may still have stored it, so every partition reloads either way.
         let maybe_stored = matches!(saved, Ok(()) | Err(StoreError::Broker(_)));
         if maybe_stored {
             *cached = None;
