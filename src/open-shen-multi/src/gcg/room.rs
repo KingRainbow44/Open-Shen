@@ -337,7 +337,6 @@ impl Room {
     ) -> Result<(Operation, Vec<Pack>), OpError> {
         // The client names dice by the slot each kept through costs; the engine by position.
         let dice = &self.duel.field(who).dice;
-
         operation
             .map_dice(|slots| dice.positions(slots))
             .and_then(|operation| {
