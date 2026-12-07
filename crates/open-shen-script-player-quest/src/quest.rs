@@ -125,6 +125,7 @@ fn finish_rand_task(
     Ok(finish(cx.world, scene, group_id, rand_task_id, is_succ).unwrap_or(0))
 }
 
+/// The player who owns the scene the script runs in.
 pub(crate) fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
     let uid = cx.frame.owner_uid;
     cx.world
