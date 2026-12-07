@@ -34,7 +34,9 @@ impl<'a> Reader<'a> {
         if field == 0 || field > u64::from(MAX_FIELD_NUMBER) {
             return Err(DecodeError::InvalidFieldNumber { offset });
         }
+
         let bits = (raw & 7) as u8;
+
         match WireType::from_bits(bits) {
             None => Err(DecodeError::InvalidWireType { wire_type: bits, offset }),
             Some(WireType::StartGroup | WireType::EndGroup) => {
@@ -51,16 +53,20 @@ impl<'a> Reader<'a> {
             let Some(&byte) = self.buf.get(self.pos) else {
                 return Err(DecodeError::Truncated { offset });
             };
+
             self.pos += 1;
             // The tenth byte holds bit 63 only; anything more is an eleventh byte or overflow.
             if index == 9 && byte > 0x01 {
                 return Err(DecodeError::VarintOverflow { offset });
             }
+
             value |= u64::from(byte & 0x7f) << (7 * index);
+
             if byte < 0x80 {
                 return Ok(value);
             }
         }
+
         Err(DecodeError::VarintOverflow { offset })
     }
 
@@ -82,6 +88,7 @@ impl<'a> Reader<'a> {
         let offset = self.pos;
         let len = self.read_varint()?;
         let len = usize::try_from(len).map_err(|_| DecodeError::Truncated { offset })?;
+
         self.take(len, offset)
     }
 
@@ -96,6 +103,7 @@ impl<'a> Reader<'a> {
             return Err(DecodeError::RecursionLimit { limit: RECURSION_LIMIT });
         }
         let buf = self.read_bytes()?;
+
         Ok(Reader { buf, pos: 0, depth: self.depth + 1 })
     }
 
@@ -112,6 +120,7 @@ impl<'a> Reader<'a> {
     pub fn read_unknown(&mut self, tag: u32, into: &mut UnknownFields) -> Result<(), DecodeError> {
         let value = self.read_value(tag)?;
         into.push(UnknownField { field: wire::tag_field(tag), value });
+
         Ok(())
     }
 
@@ -139,8 +148,10 @@ impl<'a> Reader<'a> {
         let Some(end) = end else {
             return Err(DecodeError::Truncated { offset });
         };
+
         let bytes = &self.buf[self.pos..end];
         self.pos = end;
+
         Ok(bytes)
     }
 }
@@ -158,6 +169,7 @@ mod tests {
             put_bytes(&mut outer, &message);
             message = outer;
         }
+
         message
     }
 
@@ -168,11 +180,13 @@ mod tests {
             pos: reader.pos,
             depth: reader.depth,
         };
+
         while !current.is_empty() {
             current.read_tag()?;
             current = current.nested()?;
             levels += 1;
         }
+
         Ok(levels)
     }
 

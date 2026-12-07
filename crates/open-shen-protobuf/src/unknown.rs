@@ -100,6 +100,7 @@ impl UnknownFields {
             let tag = body.read_tag()?;
             body.read_unknown(tag, self)?;
         }
+
         self.set_origin(origin);
 
         Ok(())
@@ -118,6 +119,7 @@ impl UnknownFields {
         for field in self.iter() {
             let wire_type = field.value.wire_type();
             put_varint(out, u64::from(tag(field.field, wire_type)));
+
             match &field.value {
                 UnknownValue::Varint(value) => put_varint(out, *value),
                 UnknownValue::Fixed64(value) => put_fixed64(out, *value),
@@ -138,6 +140,7 @@ impl UnknownFields {
                 UnknownValue::Fixed32(_) => 4,
             };
         }
+
         len
     }
 }
@@ -173,6 +176,7 @@ mod tests {
             let tag = reader.read_tag().unwrap();
             reader.read_unknown(tag, &mut unknown).unwrap();
         }
+
         unknown
     }
 

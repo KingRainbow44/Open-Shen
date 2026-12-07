@@ -20,19 +20,23 @@ pub fn write_json(set: &DescriptorSet, message: u32, m: &DynamicMessage, out: &m
         let Some(value) = m.fields.get(index).and_then(Option::as_ref) else {
             continue;
         };
+
         let explicit = field.rule == FieldRule::Optional || field.oneof.is_some();
         if !explicit && reflect::is_default(value) {
             continue;
         }
+
         separate(&mut first, out);
         write_string(&field.name, out);
         out.push(':');
         write_value(set, fields, field, field.kind, value, out);
     }
+
     if !m.unknown_fields.is_empty() {
         separate(&mut first, out);
         write_unknown(&m.unknown_fields, out);
     }
+
     out.push('}');
 }
 
@@ -41,6 +45,7 @@ pub fn base64(bytes: &[u8], out: &mut String) {
     for chunk in bytes.chunks(3) {
         let byte = |index: usize| u32::from(chunk.get(index).copied().unwrap_or(0));
         let triple = byte(0) << 16 | byte(1) << 8 | byte(2);
+
         for sextet in 0..4 {
             if sextet > chunk.len() {
                 out.push('=');
@@ -88,6 +93,7 @@ fn write_value(
                 separate(&mut first, out);
                 write_value(set, siblings, field, kind, item, out);
             }
+
             out.push(']');
         }
         Value::Map(entries) => {
@@ -99,6 +105,7 @@ fn write_value(
                 out.push(':');
                 write_value(set, siblings, field, kind, entry, out);
             }
+
             out.push('}');
         }
         Value::Payload { argument, origin, body } => {
@@ -126,6 +133,7 @@ fn write_enum(set: &DescriptorSet, kind: FieldKind, number: i32, out: &mut Strin
         out.push_str(&number.to_string());
         return;
     };
+
     let name = set.enums.get(index as usize).and_then(|descriptor| {
         descriptor
             .values
@@ -133,6 +141,7 @@ fn write_enum(set: &DescriptorSet, kind: FieldKind, number: i32, out: &mut Strin
             .find(|(value, _)| *value == number)
             .map(|(_, name)| name)
     });
+
     match name {
         Some(name) => write_string(name, out),
         None => out.push_str(&number.to_string()),
@@ -176,12 +185,14 @@ fn write_payload(
         PayloadBody::Message(inner) => {
             out.push_str(",\"message\":");
             let messages = payload.map_or(&[][..], |payload| &payload.messages);
+
             match messages.iter().find(|(value, _)| *value == argument) {
                 Some(&(_, index)) => write_json(set, index, inner, out),
                 None => out.push_str("null"),
             }
         }
     }
+
     out.push('}');
 }
 
@@ -194,12 +205,14 @@ fn write_unknown(unknown: &UnknownFields, out: &mut String) {
             UnknownValue::Varint(value) => {
                 let mut data = Vec::new();
                 put_varint(&mut data, *value);
+
                 ("varint", data)
             }
             UnknownValue::Fixed64(value) => ("fixed64", value.to_le_bytes().to_vec()),
             UnknownValue::LengthDelimited(bytes) => ("length_delimited", bytes.clone()),
             UnknownValue::Fixed32(value) => ("fixed32", value.to_le_bytes().to_vec()),
         };
+
         out.push_str(&format!(
             "{{\"field\":{},\"wire\":\"{wire}\",\"data\":",
             field.field
@@ -207,6 +220,7 @@ fn write_unknown(unknown: &UnknownFields, out: &mut String) {
         write_base64_string(&data, out);
         out.push('}');
     }
+
     out.push(']');
 }
 
@@ -235,6 +249,7 @@ fn write_string(text: &str, out: &mut String) {
             }
         }
     }
+
     out.push('"');
 }
 
@@ -304,6 +319,7 @@ mod tests {
             (0, Cow::Borrowed("NONE")),
             (1, Cow::Borrowed("EVT_BEING_HIT")),
         ];
+
         DescriptorSet {
             messages: Cow::Owned(vec![
                 MessageDescriptor {
@@ -341,14 +357,17 @@ mod tests {
         for (index, value) in values {
             m.fields[*index] = Some(value.clone());
         }
+
         let mut out = String::new();
         write_json(&set(), 0, &m, &mut out);
+
         out
     }
 
     fn base64_of(bytes: &[u8]) -> String {
         let mut out = String::new();
         base64(bytes, &mut out);
+
         out
     }
 
@@ -443,11 +462,13 @@ mod tests {
             fields: vec![Some(Value::Bool(true))],
             ..Default::default()
         };
+
         let typed = Value::Payload {
             argument: 1,
             origin: 0,
             body: PayloadBody::Message(Box::new(flag)),
         };
+
         assert_eq!(
             render(&[(DATA, typed)]),
             r#"{"combat_data":{"argument":"EVT_BEING_HIT","message":{"flag":true}}}"#
@@ -457,6 +478,7 @@ mod tests {
             origin: 72,
             body: PayloadBody::Raw(b"foo".into()),
         };
+
         assert_eq!(
             render(&[(DATA, raw)]),
             r#"{"combat_data":{"argument":5,"origin":72,"raw":"Zm9v"}}"#

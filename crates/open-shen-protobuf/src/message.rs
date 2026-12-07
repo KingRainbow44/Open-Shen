@@ -17,12 +17,14 @@ pub trait Message: Default {
     fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         let mut message = Self::default();
         message.merge(&mut Reader::new(bytes))?;
+
         Ok(message)
     }
 
     fn encode_to_vec(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.encoded_len());
         self.encode(&mut out);
+
         out
     }
 
@@ -30,6 +32,7 @@ pub trait Message: Default {
         let (set, index) = Self::descriptor();
         let mut out = String::new();
         json::write_json(set, index, &self.to_dynamic(), &mut out);
+
         out
     }
 }

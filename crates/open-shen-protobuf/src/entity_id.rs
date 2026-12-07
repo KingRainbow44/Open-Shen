@@ -13,10 +13,12 @@ pub const fn to_wire(neutral: u32, shift: u32) -> Option<u32> {
     if shift >= u32::BITS || index & !index_mask(shift) != 0 {
         return None;
     }
+
     let wire_category = category << shift;
     if wire_category >> shift != category {
         return None;
     }
+
     Some(wire_category | index)
 }
 
@@ -25,11 +27,13 @@ pub const fn from_wire(wire: u32, shift: u32) -> Option<u32> {
     if shift >= u32::BITS {
         return None;
     }
+
     let category = wire >> shift;
     let index = wire & index_mask(shift);
     if category > MAX_CATEGORY || index > NEUTRAL_INDEX_MASK {
         return None;
     }
+
     Some(category << NEUTRAL_SHIFT | index)
 }
 
