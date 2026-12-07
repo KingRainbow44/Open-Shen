@@ -295,6 +295,7 @@ pub fn snapshot(
     let members = archetypes_of(world_ref, &objects);
     let root_archetype = world_ref.entity(root).archetype().id();
     let outside = record_outside(world_ref, &cursor.outside, dirty.asked.into_inner());
+
     let mut cursor = world
         .get_mut::<SaveCursor>(root)
         .expect("checked at the top of snapshot");
@@ -303,6 +304,7 @@ pub fn snapshot(
     cursor.members = members;
     cursor.outside = outside;
     cursor.last = now;
+
     // Changes after this point are stamped `now + 1` or later, so the next snapshot sees them.
     world.increment_change_tick();
 

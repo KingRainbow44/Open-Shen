@@ -316,8 +316,10 @@ fn finish_root(
 
     let members = archetypes_of(world, &collect_objects(world, root));
     let root_archetype = world.entity(root).archetype().id();
+
     // Everything loaded is stamped at most `last`, so a fresh restore is `Clean`.
     let last = world.increment_change_tick();
+
     world.entity_mut(root).insert(SaveCursor {
         scopes,
         last,
