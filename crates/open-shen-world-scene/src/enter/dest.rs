@@ -249,7 +249,6 @@ fn dungeon_born_point(world: &World, scene_id: SceneId) -> Option<DummyPoint> {
     if scene_kind(world, scene_id) != Ok(SceneKind::Dungeon) {
         return None;
     }
-
     let points = world.get_resource::<SceneBornPoints>()?;
 
     points.0.get(&scene_id).copied()

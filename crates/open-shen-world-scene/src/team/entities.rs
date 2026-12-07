@@ -109,6 +109,7 @@ pub fn play_team_entities(world: &World, scene: Entity) -> Vec<Entity> {
     let Some(mut held) = world.try_query::<(Entity, &PlayTeamEntity, &InScene)>() else {
         return Vec::new();
     };
+
     let mut entities: Vec<Entity> = held
         .iter(world)
         .filter(|(_, _, in_scene)| in_scene.scene == scene)

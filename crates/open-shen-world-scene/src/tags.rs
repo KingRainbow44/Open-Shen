@@ -41,7 +41,6 @@ pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
             .cloned()
             .unwrap_or_default();
     };
-
     let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
         !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
     });

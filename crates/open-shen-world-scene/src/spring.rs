@@ -120,7 +120,6 @@ pub fn change_pool(pool: &mut SpringPool, delta: f32, max: f32) -> bool {
     if delta == 0.0 {
         return false;
     }
-
     pool.cur = (pool.cur + delta).max(0.0).min(max);
 
     true

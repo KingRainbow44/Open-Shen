@@ -248,7 +248,6 @@ pub fn enter_weather_area(
     if !scene_weather_areas(world, scene).open.contains(&area) {
         return Err(SceneError::WeatherAreaNotOpen(area));
     }
-
     update_current_weather(world, player, Some(area));
 
     Ok(())

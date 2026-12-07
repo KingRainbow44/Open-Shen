@@ -42,6 +42,7 @@ pub fn viewers_of(world: &World, entity: Entity) -> Vec<Uid> {
     let Some(mut views) = world.try_query::<(&PlayerUid, &PlayerView, Option<&Peer>)>() else {
         return Vec::new();
     };
+
     let mut viewers: Vec<(Option<PeerId>, Uid)> = views
         .iter(world)
         .filter(|(_, view, _)| view.state == ViewState::Active)
@@ -59,6 +60,7 @@ fn active_views(world: &World, scene: Option<Entity>) -> Vec<(Entity, Uid)> {
     else {
         return Vec::new();
     };
+
     let mut active: Vec<(Option<PeerId>, Uid, Entity)> = views
         .iter(world)
         .filter(|(_, _, view, _)| view.state == ViewState::Active)

@@ -18,6 +18,7 @@ pub(crate) fn world_players(world: &World) -> Vec<(Uid, Entity)> {
     let Some(mut players) = world.try_query::<(Entity, &PlayerUid, &Peer)>() else {
         return Vec::new();
     };
+
     let mut players: Vec<(PeerId, Uid, Entity)> = players
         .iter(world)
         .map(|(player, uid, peer)| (peer.0, uid.0, player))

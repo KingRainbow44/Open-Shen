@@ -283,6 +283,7 @@ pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid> {
     let Some(mut players) = world.try_query::<(&PlayerUid, &ScenePresence, Option<&Peer>)>() else {
         return Vec::new();
     };
+
     let mut members: Vec<(Option<PeerId>, Uid)> = players
         .iter(world)
         .filter(|(_, presence, _)| presence.scene == scene)
