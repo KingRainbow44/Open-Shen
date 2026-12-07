@@ -665,6 +665,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     fn a_home_world_login_keeps_the_owners_big_world_dynamic_saves() {
         let mut harness = home_with_a_big_world_save();
         clear_unregistered_dynamic_saves(&mut harness.world);
+
         assert!(saved(&harness));
     }
 

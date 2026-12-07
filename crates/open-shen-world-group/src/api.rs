@@ -550,6 +550,7 @@ end
     fn find_or_load_loads_an_entry_once_and_never_a_dead_or_unregistered_one() {
         let groups = [(7, POS, PLAIN), (8, POS, PLAIN), (9, POS, PLAIN)];
         let (mut harness, scene) = harness(&groups, &[(8, "dynamic_load = true")]);
+
         let seven = find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
         assert_eq!(harness.group(scene, 7), Some(seven));
         assert_eq!(
@@ -558,9 +559,11 @@ end
         );
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_none());
         assert!(!is_group_registered(&harness.world, scene, GroupId(8)));
+
         register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(8), 0).unwrap();
         assert!(is_group_registered(&harness.world, scene, GroupId(8)));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_some());
+
         set_group_dead(&mut harness.world, scene, GroupId(9));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
@@ -602,6 +605,7 @@ end
     fn find_or_load_runs_group_load_before_it_returns() {
         let (mut harness, scene) = harness(&[(7, POS, LOADED)], &[]);
         find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+
         assert_eq!(harness.log(), ["7 loaded"]);
     }
 

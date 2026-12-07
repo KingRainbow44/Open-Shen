@@ -1342,14 +1342,18 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
     #[test]
     fn kill_extra_suite_spares_a_gadget_without_hp_and_removes_npcs() {
         let (mut harness, group) = loaded();
+
         add_extra_suite(&mut harness.world, group, 3).unwrap();
         let four = harness.member(group, MemberKind::Gadget, 4).unwrap();
         let npc = harness.member(group, MemberKind::Npc, 6).unwrap();
         harness.log();
+
         kill_extra_suite(&mut harness.world, group, 3).unwrap();
         harness.settle();
+
         assert_eq!(harness.member(group, MemberKind::Gadget, 4), Some(four));
         assert!(harness.member(group, MemberKind::Npc, 6).is_none());
+
         let log = harness.log();
         let removed: Vec<&String> = log
             .iter()

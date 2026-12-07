@@ -418,6 +418,7 @@ end
     fn a_gadget_trigger_event_on_a_member_without_a_controller_notifies_nothing() {
         let (mut harness, one, two) = stage();
         run(&mut harness, one, two, params(LuaCallType::Gadget, 0));
+
         assert!(harness.log().is_empty());
     }
 
@@ -430,6 +431,7 @@ end
             two,
             params(LuaCallType::CurRogueBossGroup, 0),
         );
+
         assert!(harness.log().is_empty());
     }
 

@@ -1767,10 +1767,12 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         world.begin(1, 1, &[3, 7, 2, 0]).unwrap();
         world.harness.advance(Duration::from_secs(5));
+
         let finished = world.finishes();
         assert_eq!(finished.len(), 1);
         assert!(!finished[0].1.is_success);
         assert_eq!(world.harness.log(), ["7 lost 1 1"]);
+
         world.kill(1);
         world.kill(2);
         assert!(world.finishes().is_empty());
@@ -1833,6 +1835,7 @@ function action_tagged(context, evt) return 0 end
     fn a_script_stop_raises_its_event_but_sets_no_record() {
         let mut world = world();
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+
         stop(
             &mut world.harness.world,
             world.group,
@@ -1841,10 +1844,12 @@ function action_tagged(context, evt) return 0 end
         )
         .unwrap();
         world.harness.settle();
+
         let finished = world.finishes().pop().unwrap().1;
         assert!(finished.is_success);
         assert!(!finished.is_new_record);
         assert_eq!(world.harness.log(), ["7 won 1 1 60"]);
+
         let again = stop(
             &mut world.harness.world,
             world.group,
@@ -1942,13 +1947,16 @@ function action_tagged(context, evt) return 0 end
     fn add_duration_moves_the_deadline_and_set_duration_replaces_it() {
         let mut world = world();
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+
         let deadline = begun_deadline(&world);
         world.data();
         let index = ChallengeIndex(1);
+
         add_duration(&mut world.harness.world, world.group, index, 10, true).unwrap();
         assert_eq!(world.data(), [(2, deadline + 10)]);
         set_duration(&mut world.harness.world, world.group, index, 5).unwrap();
         assert_eq!(world.data(), [(2, deadline - 55)]);
+
         world.harness.advance(Duration::from_secs(6));
         assert_eq!(world.harness.log(), ["7 lost 1 1"]);
     }
@@ -1988,15 +1996,18 @@ function action_tagged(context, evt) return 0 end
     fn a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify() {
         let mut world = world();
         let guest = with_guest(&mut world);
+
         world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
         world.finishes();
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+
         let finished = world.finishes();
         assert_eq!(finished.len(), 1);
         assert_eq!(finished[0].0, Recipient::Player(GUEST));
         assert!(!finished[0].1.is_success);
         assert!(world.running(1));
         assert!(world.harness.log().is_empty());
+
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
         assert!(!viewers.contains(&GUEST));
@@ -2546,21 +2557,25 @@ function action_tagged(context, evt) return 0 end
     #[test]
     fn records_round_trip_with_their_group() {
         let mut world = world();
+
         world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
         world.kill(1);
         world.kill(2);
+
         let saved = world
             .harness
             .world
             .get::<ChallengeRecords>(world.group)
             .cloned();
         assert!(saved.is_some());
+
         unload_group(
             &mut world.harness.world,
             world.group,
             UnloadReason::OutOfRange,
         );
         world.harness.settle();
+
         let group = world.harness.load(world.scene, 7);
         let loaded = world.harness.world.get::<ChallengeRecords>(group).cloned();
         assert_eq!(loaded, saved);
@@ -2571,6 +2586,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2584,10 +2600,12 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
+
         assert!(!is_running(ecs, world.group, child));
         start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         assert!(world.running(100) && world.running(101));
+
         let begun: Vec<(u32, u32)> = world
             .harness
             .sent::<DungeonChallengeBeginNotify>()
@@ -2602,6 +2620,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         start_father(ecs, world.group, father).unwrap();
@@ -2616,8 +2635,10 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
+
         world.harness.settle();
         world.kill(1);
+
         assert_eq!(world.harness.log(), ["7 won 101 2 0", "7 won 100 4 60"]);
         assert!(!world.running(100));
     }
@@ -2627,6 +2648,7 @@ function action_tagged(context, evt) return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 2, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2640,9 +2662,11 @@ function action_tagged(context, evt) return 0 end
             points,
         )
         .unwrap();
+
         start_father(ecs, world.group, father).unwrap();
         modify_father(ecs, world.group, father, FatherProperty::CurSucc, 100).unwrap();
         world.harness.settle();
+
         assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
         assert!(!world.running(101));
     }
@@ -2838,6 +2862,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let limits = ChildPoints { success: 2, fail: 2 };
         let points = ChildPoints { success: 1, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
         attach_child(
@@ -2852,8 +2877,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
         )
         .unwrap();
         start_father(ecs, world.group, father).unwrap();
+
         world.harness.settle();
         world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+
         assert_eq!(world.harness.log(), ["7 lost 101 6"]);
         assert!(world.running(100));
         assert!(!world.running(101));
@@ -2863,8 +2890,10 @@ function action_after(context, evt) Record(context, "after") return 0 end
     fn a_child_begun_for_the_owner_leaves_a_viewing_guest_out() {
         let mut world = world();
         with_guest(&mut world);
+
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2880,6 +2909,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         .unwrap();
         start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
+
         let slots = world.harness.world.get::<ChallengeSlots>(world.group);
         let viewers = &slots.unwrap().get(child).unwrap().viewers;
         assert_eq!(viewers.iter().copied().collect::<Vec<_>>(), [OWNER]);
@@ -2890,6 +2920,7 @@ function action_after(context, evt) Record(context, "after") return 0 end
         let mut world = world();
         let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
         let points = ChildPoints { success: 1, fail: 1 };
+
         let ecs = &mut world.harness.world;
         create_father(ecs, world.group, father, ChallengeId(4), 60, points, false).unwrap();
         attach_child(
@@ -2903,9 +2934,11 @@ function action_after(context, evt) Record(context, "after") return 0 end
             points,
         )
         .unwrap();
+
         start_father(ecs, world.group, father).unwrap();
         world.harness.settle();
         world.harness.advance(Duration::from_secs(61));
+
         assert_eq!(world.harness.log(), ["7 lost 101 1", "7 lost 100 4"]);
         let finished: Vec<u32> = world
             .finishes()

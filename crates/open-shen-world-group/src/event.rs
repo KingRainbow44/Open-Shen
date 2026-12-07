@@ -406,18 +406,22 @@ function action_notified(context, evt) Record(context, "notified") end
     fn a_scene_target_reaches_groups_in_id_order() {
         let (mut harness, eight) = harness();
         let scene = harness.world.get::<Group>(eight).unwrap().key.scene;
+
         unload_group(&mut harness.world, eight, UnloadReason::OutOfRange);
         harness.settle();
         harness.load(scene, 9);
         harness.load(scene, 8);
         harness.log();
+
         let notify = GroupEvent::new(
             EventType::LuaNotify,
             GroupTarget::Scene(scene),
             ScriptEvent::default(),
         );
+
         raise(&mut harness.world, notify);
         harness.settle();
+
         assert_eq!(harness.log(), ["8 notified", "9 notified"]);
     }
 

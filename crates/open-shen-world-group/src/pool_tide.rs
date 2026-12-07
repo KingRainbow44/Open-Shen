@@ -700,6 +700,7 @@ mod tests {
             &BTreeSet::new(),
             &spec(PointFilter::Any, false, &[]),
         );
+
         assert_eq!(candidates[0].guest_ban_drop, 0);
     }
 
