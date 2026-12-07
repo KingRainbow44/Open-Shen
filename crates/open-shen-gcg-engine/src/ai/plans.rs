@@ -89,7 +89,9 @@ impl CostCounts {
         priority
     }
 
-    /// Element costs, then matching, then unaligned; `None` when short.
+    /// Element costs, then matching, then unaligned.
+    ///
+    /// `None` when short.
     pub(super) fn pay(&self, dice: &DiceCounts, living: &BTreeSet<u32>) -> Option<DiceCounts> {
         let mut payer = Payer::new(dice.clone(), living.clone());
         let paid = self
@@ -103,7 +105,9 @@ impl CostCounts {
     }
 }
 
-/// Which element set a die belongs to; unused ones weigh higher when paying.
+/// Which element set a die belongs to.
+///
+/// Unused ones weigh higher when paying.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Owner {
     Living,
@@ -366,7 +370,9 @@ impl<'a> Tick<'a> {
                 .is_some_and(|state| state.energy >= need)
     }
 
-    /// Whether the skills used this round reach a node's per-round limit; 0 is none.
+    /// Whether the skills used this round reach a node's per-round limit.
+    ///
+    /// A limit of 0 means none.
     fn skill_limit_reached(&self, limit: u32) -> bool {
         limit != 0 && self.field().round_vars.skills >= limit
     }
@@ -502,7 +508,9 @@ impl<'a> Tick<'a> {
         plans
     }
 
-    /// The switch's own dice once `with_skill` is affordable; a free switch sends none.
+    /// The switch's own dice once `with_skill` is affordable.
+    ///
+    /// A free switch sends none.
     fn switch_dice_for(
         &self,
         with_skill: &CostCounts,
@@ -1358,7 +1366,9 @@ mod tests {
         }
     }
 
-    /// The test catalog with `card` choosing by `row`; Hydro and Pyro wield catalysts.
+    /// The test catalog with `card` choosing by `row`.
+    ///
+    /// Hydro and Pyro wield catalysts.
     fn choosing(
         card: u32,
         kind: GcgCardType,

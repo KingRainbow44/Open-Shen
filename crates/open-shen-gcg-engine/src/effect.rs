@@ -22,7 +22,9 @@ pub(crate) const SUPPORTS_MAX: usize = 4;
 pub const DICE_MAX: usize = 16;
 
 impl Duel {
-    /// Runs one script effect; what it sets off comes back to go first.
+    /// Runs one script effect.
+    ///
+    /// What it sets off comes back to go first.
     pub(crate) fn run_effect(
         &mut self,
         catalog: &CardCatalog,
@@ -1176,7 +1178,9 @@ impl Duel {
         })
     }
 
-    /// The living one of `candidates` missing the most HP, the first of a tie; none unhurt.
+    /// The living one of `candidates` missing the most HP, the first of a tie.
+    ///
+    /// None when all are unhurt.
     fn most_hurt(&self, candidates: Vec<CardGuid>) -> Option<CardGuid> {
         let hurt = |guid: &CardGuid| {
             self.character(*guid)
@@ -1286,7 +1290,9 @@ impl Duel {
             .find(|guid| self.life(*guid) == Some(Life::Alive))
     }
 
-    /// `owner`'s living character before its active one, wrapping; none when it is alone.
+    /// `owner`'s living character before its active one, wrapping.
+    ///
+    /// None when it is alone.
     fn previous_character(&self, owner: Controller) -> Option<CardGuid> {
         self.switch_order_from_active(owner)
             .into_iter()
@@ -1792,7 +1798,9 @@ impl Duel {
         }
     }
 
-    /// One point from the first giver that has some to the first taker with room; the giver.
+    /// One point from the first giver that has some to the first taker with room.
+    ///
+    /// Returns the giver.
     fn transfer_energy(&mut self, from: &[CardGuid], to: &[CardGuid]) -> Option<CardGuid> {
         let giver = from
             .iter()
@@ -2032,7 +2040,9 @@ impl Duel {
         self.set_token(catalog, card, token, before + taken, Reason::Effect)
     }
 
-    /// The side `to` switches and how; `None` when nothing switches.
+    /// The side `to` switches and how.
+    ///
+    /// `None` when nothing switches.
     fn switching(&self, ctx: &ScriptCtx, to: SwitchTo) -> Option<(Controller, Hop)> {
         let owner = self.owner(ctx.this);
         match to {
@@ -2130,7 +2140,9 @@ impl Duel {
         self.collect(catalog, &event)
     }
 
-    /// Sets a token; a `LIFE` reaching 0 takes the card out of play.
+    /// Sets a token.
+    ///
+    /// A `LIFE` reaching 0 takes the card out of play.
     pub(crate) fn set_token(
         &mut self,
         catalog: &CardCatalog,
@@ -2231,7 +2243,9 @@ impl Duel {
         actions
     }
 
-    /// Adds `id` to `place`, or refreshes the copy already there; a new card runs its `on_use`.
+    /// Adds `id` to `place`, or refreshes the copy already there.
+    ///
+    /// A new card runs its `on_use`.
     pub(crate) fn create_card(
         &mut self,
         catalog: &CardCatalog,
@@ -2426,7 +2440,9 @@ impl Duel {
         self.resolve(catalog, actions);
     }
 
-    /// Creates `who`'s held `ActiveOrChosen` statuses on its active one; what they set off returns.
+    /// Creates `who`'s held `ActiveOrChosen` statuses on its active one.
+    ///
+    /// What they set off returns.
     pub(crate) fn create_chosen_statuses(
         &mut self,
         catalog: &CardCatalog,
@@ -2557,7 +2573,9 @@ impl Duel {
         });
     }
 
-    /// Adds `id` to `owner`'s hand, shown to its owner as a drawn card; nothing on a full hand.
+    /// Adds `id` to `owner`'s hand, shown to its owner as a drawn card.
+    ///
+    /// Nothing happens on a full hand.
     fn create_in_hand(
         &mut self,
         owner: Controller,
@@ -2690,7 +2708,9 @@ impl Duel {
         card
     }
 
-    /// Shows a created card; a Select pick went out with its offer, so only its tokens follow.
+    /// Shows a created card.
+    ///
+    /// A Select pick went out with its offer, so only its tokens follow.
     fn announce(&mut self, card: CardGuid, offered: Option<CardGuid>) {
         if offered.is_none() {
             let snapshot = self.snapshot(card);
@@ -2716,7 +2736,9 @@ impl Duel {
         }
     }
 
-    /// A Select pick with no room, burned as a discard; 7.2 moves cards only out of deck or hand.
+    /// A Select pick with no room, burned as a discard.
+    ///
+    /// 7.2 moves cards only out of deck or hand.
     fn burn_pick(&mut self, offered: Option<CardGuid>, controller: Controller) {
         let Some(card) = offered else {
             return;
@@ -2777,7 +2799,9 @@ impl Duel {
         });
     }
 
-    /// Takes a card out of play; its `LeavePlay` triggers are collected first and come back.
+    /// Takes a card out of play.
+    ///
+    /// Its `LeavePlay` triggers are collected first and come back.
     pub(crate) fn leave_play(
         &mut self,
         catalog: &CardCatalog,

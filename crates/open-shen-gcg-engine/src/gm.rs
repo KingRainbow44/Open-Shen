@@ -9,7 +9,9 @@ use crate::output::{ActionKind, Msg, Pack, Reason};
 use crate::phase::Awaiting;
 use crate::state::{Duel, Life, Zone};
 
-/// What the console changes; logged with the operations, so a replay repeats it.
+/// What the console changes.
+///
+/// Logged with the operations, so a replay repeats it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GmChange {
     /// The character's HP, capped at its max; 0 defeats it as a hit would, in a turn only.
@@ -21,7 +23,9 @@ pub enum GmChange {
 }
 
 impl Duel {
-    /// Applies `change` for `who`; an error changes nothing and produces no pack.
+    /// Applies `change` for `who`.
+    ///
+    /// An error changes nothing and produces no pack.
     pub(crate) fn apply_gm(
         &mut self,
         catalog: &CardCatalog,

@@ -46,7 +46,9 @@ pub struct CandidateParams {
     pub revise: BTreeMap<OnstageRevise, i32>,
 }
 
-/// Attack plans and switch-to-attack plans; an empty tag list allows every skill.
+/// Attack plans and switch-to-attack plans.
+///
+/// An empty tag list allows every skill.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SkillPlanParams {
@@ -57,7 +59,9 @@ pub struct SkillPlanParams {
     pub max_skills_per_round: u32,
 }
 
-/// Hand card plans; an empty tag list allows every card.
+/// Hand card plans.
+///
+/// An empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct CardPlanParams {
@@ -70,7 +74,9 @@ pub struct CardPlanParams {
     pub per_omni_die: i32,
 }
 
-/// The sort of a plain switch; no sort makes no plan.
+/// The sort of a plain switch.
+///
+/// No sort makes no plan.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum ChangeSort {
     MaxHp,
@@ -114,7 +120,9 @@ pub struct HandDiceParams {
     pub descending: bool,
 }
 
-/// Cards kept on redraw; an empty tag list allows every card.
+/// Cards kept on redraw.
+///
+/// An empty tag list allows every card.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct HandCardParams {

@@ -5,7 +5,9 @@ use crate::phase::{Awaiting, Phase};
 use crate::setup::ReserveCard;
 use crate::state::{Duel, Zone};
 
-/// One side's board as a viewer sees it; the opponent's dice show only as a count.
+/// One side's board as a viewer sees it.
+///
+/// The opponent's dice show only as a count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldView {
     pub controller: Controller,

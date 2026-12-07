@@ -97,7 +97,9 @@ fn hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
     guid
 }
 
-/// The fewest Omni dice the operation built by `op` takes; panics when none is enough.
+/// The fewest Omni dice the operation built by `op` takes.
+///
+/// Panics when none is enough.
 fn pay(
     duel: &mut Duel,
     catalog: &CardCatalog,
@@ -207,7 +209,9 @@ fn effect(duel: &mut Duel, catalog: &CardCatalog, who: Controller, json: &str) {
     run(duel, catalog, this, effect);
 }
 
-/// `damage(element, amount, target)` as effect JSON; `element` is `Physical` or a basic one.
+/// `damage(element, amount, target)` as effect JSON.
+///
+/// `element` is `Physical` or a basic one.
 fn damage(element: &str, amount: u32, target: &str) -> String {
     let element = match element {
         "Physical" | "Piercing" => format!(r#""{element}""#),
@@ -2195,7 +2199,9 @@ fn charge_full(duel: &mut Duel, who: Controller, slot: usize) {
     state.energy = state.max_energy;
 }
 
-/// `json`, one `Effect`, run by A's character in `slot`; the HP B's active one loses to it.
+/// `json`, one `Effect`, run by A's character in `slot`.
+///
+/// Returns the HP B's active one loses to it.
 fn loss_by(duel: &mut Duel, catalog: &CardCatalog, slot: usize, json: &str) -> u32 {
     let target = duel.active(B).unwrap();
     let before = duel.character(target).unwrap().hp;
@@ -2971,7 +2977,9 @@ fn nightsoul(duel: &Duel, blessing: u32) -> i32 {
         .map_or(0, |card| token(duel, *card, TokenKey::NYX_VALUE))
 }
 
-/// A passes after B did, so the round ends; the next one opens rich again.
+/// A passes after B did, so the round ends.
+///
+/// The next one opens rich again.
 fn a_ends_round(duel: &mut Duel, catalog: &CardCatalog) {
     duel.apply(catalog, A, Operation::Pass, T0).unwrap();
     for who in [A, B] {
@@ -3281,7 +3289,9 @@ fn offered(duel: &Duel) -> Vec<u32> {
     ids
 }
 
-/// Mavuika's Elemental Skill, its Discover picked; B then passes.
+/// Mavuika's Elemental Skill, its Discover picked.
+///
+/// B then passes.
 fn named_moment(duel: &mut Duel, catalog: &CardCatalog) {
     attack(duel, catalog, A, SkillTag::Elemental);
     pick(duel, catalog, A);

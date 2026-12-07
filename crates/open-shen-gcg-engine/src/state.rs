@@ -19,7 +19,9 @@ use crate::trigger::ScriptCtx;
 
 const FIXED_CHARACTERS_MAX: usize = 4;
 
-/// `GCGZoneType`; `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
+/// `GCGZoneType`.
+///
+/// `Removed` has no zone and is sent as `GCG_ZONE_TYPE_INVALID`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
     Deck,
@@ -169,7 +171,9 @@ impl EndReason {
     }
 }
 
-/// Counters a settle needs to judge challenges; names follow `GCGStatisticSpecifyItemType`.
+/// Counters a settle needs to judge challenges.
+///
+/// Names follow `GCGStatisticSpecifyItemType`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuelStats {
     /// Own characters defeated.
@@ -217,14 +221,18 @@ pub(crate) struct Deadline {
     pub(crate) end: DuelTime,
 }
 
-/// One side's operation timer; the log holds no times, so a restore refills the pools.
+/// One side's operation timer.
+///
+/// The log holds no times, so a restore refills the pools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Clock {
     pub(crate) base_ms: u64,
     pub(crate) bonus_ms: u64,
 }
 
-/// One duel; a function of its catalog, setup, seed and the operations applied to it.
+/// One duel.
+///
+/// A function of its catalog, setup, seed and the operations applied to it.
 #[derive(Clone, Debug)]
 pub struct Duel {
     pub(crate) rule: RuleConfig,
@@ -649,7 +657,9 @@ impl Duel {
         deck.iter().rev().take(count).copied().collect()
     }
 
-    /// Moves these deck cards to the hand in order, in the open pack; past the limit they leave.
+    /// Moves these deck cards to the hand in order, in the open pack.
+    ///
+    /// Past the limit they leave.
     pub(crate) fn draw_cards(
         &mut self,
         controller: Controller,
@@ -732,7 +742,9 @@ impl Duel {
         }
     }
 
-    /// Ends a duel from outside its rules (a give-up, a timeout); a finished duel stays as it is.
+    /// Ends a duel from outside its rules (a give-up, a timeout).
+    ///
+    /// A finished duel stays as it is.
     pub fn end(&mut self, winner: Option<Controller>, reason: EndReason) -> Vec<Pack> {
         if self.outcome.is_some() {
             return Vec::new();
@@ -743,7 +755,9 @@ impl Duel {
         self.take_log()
     }
 
-    /// Ends the duel; `GameOver` is the last message of the last pack.
+    /// Ends the duel.
+    ///
+    /// `GameOver` is the last message of the last pack.
     pub(crate) fn finish(&mut self, winner: Option<Controller>, reason: EndReason) {
         let mut stats = self.stats.clone();
         for controller in Controller::ALL {

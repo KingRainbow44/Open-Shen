@@ -230,7 +230,9 @@ impl Duel {
         actions
     }
 
-    /// Whether `card` hears `event`; `either_side` also lets it hear the other side's.
+    /// Whether `card` hears `event`.
+    ///
+    /// `either_side` also lets it hear the other side's.
     fn hears(&self, card: CardGuid, event: &Event, either_side: bool) -> bool {
         if matches!(
             event.point,
@@ -976,7 +978,9 @@ impl Duel {
             .any(|card| self.holds_shield(catalog, *card))
     }
 
-    /// `card` holds an `AddShield` with points and no per-hit limit; a limited one is a reduction.
+    /// `card` holds an `AddShield` with points and no per-hit limit.
+    ///
+    /// A limited one is a reduction.
     pub(crate) fn holds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
         let tokens = &self.cards[&card].tokens;
         let has_points = |token: &TokenKey| tokens.get(token).is_some_and(|points| *points > 0);

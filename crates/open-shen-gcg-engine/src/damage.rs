@@ -38,7 +38,9 @@ struct Absorbed {
 }
 
 impl Duel {
-    /// Element modifiers, reaction, revisions, shields, then HP; piercing goes straight to HP.
+    /// Element modifiers, reaction, revisions, shields, then HP.
+    ///
+    /// Piercing goes straight to HP.
     pub(crate) fn deal(&mut self, catalog: &CardCatalog, mut damage: Damage) -> Vec<Action> {
         if self.life(damage.target) != Some(Life::Alive) {
             return Vec::new();
@@ -48,6 +50,7 @@ impl Duel {
         let target_side = self.owner(damage.target).index();
         let piercing = damage.element == DamageElement::Piercing;
 
+        // Step 1: Convert the element and find the reaction.
         let mut used = Vec::new();
         if !piercing {
             used.extend(self.convert_element(catalog, &mut damage));
@@ -73,6 +76,7 @@ impl Duel {
             (reaction.skill, delta, times)
         });
 
+        // Step 2: Revise the amount, then let shields take their share.
         let mut actions = Vec::new();
         let mut details = Vec::new();
         let mut decreased_by = Vec::new();
@@ -97,6 +101,7 @@ impl Duel {
             absorbed.left
         };
 
+        // Step 3: Take the HP off and run the defeat.
         self.skill_hits.push(damage.element);
         let character = self
             .character_mut(damage.target)
@@ -104,6 +109,7 @@ impl Duel {
         let hp_before = character.hp;
         character.hp = hp_before.saturating_sub(amount);
         let hp_after = character.hp;
+
         // The token change notifies even for an unchanged HP, ahead of the skill result.
         self.emit_token(
             damage.target,
@@ -112,6 +118,7 @@ impl Duel {
             hp_after,
             Reason::EffectDamage,
         );
+
         if hp_after == 0 {
             match self.defeat_guard(catalog, damage.target) {
                 Some(guard) => actions.push(guard),
@@ -125,6 +132,7 @@ impl Duel {
             }
         }
 
+        // Step 4: Report the result.
         let stats = &mut self.stats;
         stats[target_side].damage_taken += hp_before - hp_after;
         stats[source_side].max_single_hit = stats[source_side].max_single_hit.max(amount);
@@ -143,6 +151,7 @@ impl Duel {
             details,
         });
 
+        // Step 5: Queue the spent modifiers, the reaction and the triggers.
         actions.extend(used.into_iter().map(Action::Spend));
         if let Some(reaction) = reaction {
             actions.extend([
@@ -225,7 +234,9 @@ impl Duel {
         revise
     }
 
-    /// Applies `element` to the target's aura; the caller queues the reaction it returns.
+    /// Applies `element` to the target's aura.
+    ///
+    /// The caller queues the reaction it returns.
     pub(crate) fn react(
         &mut self,
         catalog: &CardCatalog,

@@ -18,7 +18,9 @@ const REROLLS: u8 = 1;
 /// Electric Shock's (card 204) one skill in the 7.2 `GCGCardExcelConfigData`.
 const ELECTRIC_SHOCK_SKILL: SkillId = SkillId(2041);
 
-/// `GCGPhaseType`; `Redraw`, `Reroll` and `Die` open inside another phase.
+/// `GCGPhaseType`.
+///
+/// `Redraw`, `Reroll` and `Die` open inside another phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Start,
@@ -115,7 +117,9 @@ pub(crate) fn both() -> BTreeSet<Controller> {
 }
 
 impl Duel {
-    /// Runs `Start` and `Draw` up to the redraw; a second call returns nothing.
+    /// Runs `Start` and `Draw` up to the redraw.
+    ///
+    /// A second call returns nothing.
     pub fn start(&mut self, catalog: &CardCatalog, now: DuelTime) -> Vec<Pack> {
         let _ = catalog;
         if self.phase != Phase::Start || self.awaiting != Awaiting::Nothing {
@@ -244,7 +248,9 @@ impl Duel {
         }
     }
 
-    /// Base plus what is left of the pool; nothing runs when both are 0.
+    /// Base plus what is left of the pool.
+    ///
+    /// Nothing runs when both are 0.
     pub(crate) fn arm(&mut self, who: Controller) {
         let clock = self.clocks[who.index()];
         let total = clock.base_ms.saturating_add(clock.bonus_ms);
@@ -300,7 +306,9 @@ impl Duel {
         Some(deadline)
     }
 
-    /// A controller is done with its wait; their timer stops and their seat is freed.
+    /// A controller is done with its wait.
+    ///
+    /// Their timer stops and their seat is freed.
     pub(crate) fn done_waiting(&mut self, who: Controller) {
         self.take_deadline(who);
         let left = match &mut self.awaiting {
@@ -333,7 +341,9 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: Vec::new() });
     }
 
-    /// Both opening hands are kept; every opening choice is in.
+    /// Both opening hands are kept.
+    ///
+    /// Every opening choice is in.
     pub(crate) fn finish_redraw(&mut self) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::OnStage, Controller::ALL.to_vec());
@@ -389,7 +399,9 @@ impl Duel {
         self.wait(Awaiting::Reroll { who: both(), left });
     }
 
-    /// Round-start triggers, first side then the other; then `current` acts.
+    /// Round-start triggers, first side then the other.
+    ///
+    /// Then `current` acts.
     pub(crate) fn enter_main(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
@@ -419,78 +431,12 @@ impl Duel {
 
     /// Brings in reserves held for the picks, then waits for `current` or forced choices first.
     pub(crate) fn hand_turn(&mut self, catalog: &CardCatalog) {
-        if self.die_queue.is_empty()
-            && let Some(first) = self.reserve_after_pick.take()
-        {
-            let actions = self.enter_reserves(catalog, first);
-            self.resolve(catalog, actions);
-
-            if self.outcome.is_some() {
-                return;
-            }
-        }
-
-        if !self.die_queue.is_empty() && self.automatic {
-            self.replace_fallen(catalog);
+        // Step 1: Settle what interrupts the turn: reserves, fallen characters, discovers, grants.
+        if self.settle_interrupts(catalog) {
             return;
         }
 
-        if !self.die_queue.is_empty() {
-            if self.phase != Phase::Die {
-                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
-            }
-
-            let who = self.die_queue.iter().copied().collect();
-            self.wait(Awaiting::DieSelect { who });
-
-            return;
-        }
-
-        if let Some(next) = self.discovers.first() {
-            let offered = next.offered.clone();
-            let who = self.owner(offered[0]);
-            for card in &offered {
-                let card = self.snapshot(*card);
-                self.emit(Msg::NewCard { card });
-            }
-
-            let before = self.phase;
-            self.phase = Phase::Discover;
-            self.emit(Msg::PhaseChange {
-                before,
-                after: Phase::Discover,
-                allowed: vec![who],
-                offered: offered.clone(),
-                can_refresh: self.fields[who.index()].discover_refreshes > 0,
-            });
-            self.wait(Awaiting::Discover { who, offered });
-
-            return;
-        }
-
-        let redraw = Controller::ALL
-            .into_iter()
-            .find(|side| self.pending_redraws[side.index()]);
-        if let Some(side) = redraw {
-            self.pending_redraws[side.index()] = false;
-            self.change_phase_in_pack(Phase::Redraw, vec![side]);
-            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
-
-            return;
-        }
-
-        let granted = Controller::ALL
-            .into_iter()
-            .find(|side| self.pending_rerolls[side.index()] > 0);
-        if let Some(side) = granted {
-            let mut left = [0; 2];
-            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
-            self.change_phase_in_pack(Phase::Reroll, vec![side]);
-            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
-
-            return;
-        }
-
+        // Step 2: Open Main, or the auto battle, once the interrupts are done.
         if matches!(
             self.phase,
             Phase::Die | Phase::Reroll | Phase::Discover | Phase::Redraw
@@ -536,6 +482,83 @@ impl Duel {
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
         self.plan_newcomers(self.current);
+    }
+
+    /// True when the duel ended or a wait was set, so the turn is not handed over yet.
+    fn settle_interrupts(&mut self, catalog: &CardCatalog) -> bool {
+        if self.die_queue.is_empty()
+            && let Some(first) = self.reserve_after_pick.take()
+        {
+            let actions = self.enter_reserves(catalog, first);
+            self.resolve(catalog, actions);
+
+            if self.outcome.is_some() {
+                return true;
+            }
+        }
+
+        if !self.die_queue.is_empty() && self.automatic {
+            self.replace_fallen(catalog);
+            return true;
+        }
+
+        if !self.die_queue.is_empty() {
+            if self.phase != Phase::Die {
+                self.change_phase_in_pack(Phase::Die, self.die_queue.clone());
+            }
+
+            let who = self.die_queue.iter().copied().collect();
+            self.wait(Awaiting::DieSelect { who });
+
+            return true;
+        }
+
+        if let Some(next) = self.discovers.first() {
+            let offered = next.offered.clone();
+            let who = self.owner(offered[0]);
+            for card in &offered {
+                let card = self.snapshot(*card);
+                self.emit(Msg::NewCard { card });
+            }
+
+            let before = self.phase;
+            self.phase = Phase::Discover;
+            self.emit(Msg::PhaseChange {
+                before,
+                after: Phase::Discover,
+                allowed: vec![who],
+                offered: offered.clone(),
+                can_refresh: self.fields[who.index()].discover_refreshes > 0,
+            });
+            self.wait(Awaiting::Discover { who, offered });
+
+            return true;
+        }
+
+        let redraw = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_redraws[side.index()]);
+        if let Some(side) = redraw {
+            self.pending_redraws[side.index()] = false;
+            self.change_phase_in_pack(Phase::Redraw, vec![side]);
+            self.wait(Awaiting::Redraw { who: BTreeSet::from([side]) });
+
+            return true;
+        }
+
+        let granted = Controller::ALL
+            .into_iter()
+            .find(|side| self.pending_rerolls[side.index()] > 0);
+        if let Some(side) = granted {
+            let mut left = [0; 2];
+            left[side.index()] = std::mem::take(&mut self.pending_rerolls[side.index()]);
+            self.change_phase_in_pack(Phase::Reroll, vec![side]);
+            self.wait(Awaiting::Reroll { who: BTreeSet::from([side]), left });
+
+            return true;
+        }
+
+        false
     }
 
     /// Both sides' costs in one pack, before each Main operation.
@@ -669,7 +692,9 @@ impl Duel {
         })
     }
 
-    /// Spends `current`'s turn on the skill `card` prepares; a holder that can't attack drops it.
+    /// Spends `current`'s turn on the skill `card` prepares.
+    ///
+    /// A holder that can't attack drops it.
     fn use_prepared(&mut self, catalog: &CardCatalog, card: CardGuid, skill: SkillId) {
         let who = self.current;
         let character = self
@@ -786,7 +811,9 @@ impl Duel {
         }
     }
 
-    /// Runs `point` for `current`, then the other side, in a `Trigger` pack; false if none fired.
+    /// Runs `point` for `current`, then the other side, in a `Trigger` pack.
+    ///
+    /// False if none fired.
     pub(crate) fn run_phase_triggers(
         &mut self,
         catalog: &CardCatalog,
@@ -796,7 +823,9 @@ impl Duel {
         self.run_triggers(catalog, sides.map(|side| Event::at(point, side)).to_vec())
     }
 
-    /// Fires `events` in order in a `Trigger` pack; false, and no pack, when none is heard.
+    /// Fires `events` in order in a `Trigger` pack.
+    ///
+    /// False, and no pack, when none is heard.
     pub(crate) fn run_triggers(&mut self, catalog: &CardCatalog, events: Vec<Event>) -> bool {
         let any = events
             .iter()
@@ -898,7 +927,9 @@ mod tests {
             .collect()
     }
 
-    /// Keeps both hands and puts both first characters on stage; returns the last choice's packs.
+    /// Keeps both hands and puts both first characters on stage.
+    ///
+    /// Returns the last choice's packs.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };

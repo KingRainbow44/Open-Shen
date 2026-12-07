@@ -134,7 +134,9 @@ impl Dice {
             .collect()
     }
 
-    /// The positions of the dice the client names by `slots`; an empty slot is a bad die.
+    /// The positions of the dice the client names by `slots`.
+    ///
+    /// An empty slot is a bad die.
     pub fn positions(&self, slots: &[u32]) -> Result<Vec<u32>, OpError> {
         slots
             .iter()
@@ -163,7 +165,9 @@ impl Dice {
         self.faces.is_empty()
     }
 
-    /// Drops the dice at `indices`; the others keep their order and slots.
+    /// Drops the dice at `indices`.
+    ///
+    /// The others keep their order and slots.
     pub fn remove(&mut self, indices: &[u32]) {
         let mut index = 0;
         let kept: Vec<bool> = self

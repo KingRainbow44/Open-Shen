@@ -2,7 +2,9 @@ use crate::catalog::{Reaction, ReactionTable};
 use crate::dice::Element;
 use crate::ids::TokenKey;
 
-/// Elements applied to a character, in `Element` order; only Cryo and Dendro ever share it.
+/// Elements applied to a character, in `Element` order.
+///
+/// Only Cryo and Dendro ever share it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Aura(Vec<Element>);
 
@@ -19,7 +21,9 @@ impl Aura {
         self.0.clear();
     }
 
-    /// Takes `element` off, as no reaction; whether it was applied.
+    /// Takes `element` off, as no reaction.
+    ///
+    /// Returns whether it was applied.
     pub(crate) fn remove(&mut self, element: Element) -> bool {
         let before = self.0.len();
         self.0.retain(|present| *present != element);
@@ -34,7 +38,9 @@ impl Aura {
         }
     }
 
-    /// Lets the aura react with `incoming`, or applies it; the reaction found, if any.
+    /// Lets the aura react with `incoming`, or applies it.
+    ///
+    /// Returns the reaction found, if any.
     pub(crate) fn apply(
         &mut self,
         incoming: Element,

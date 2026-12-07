@@ -5,7 +5,9 @@ use crate::ops::Operation;
 use crate::phase::Awaiting;
 use crate::state::Duel;
 
-/// The monster's choice per tick; `None` plays the wait's default operation.
+/// The monster's choice per tick.
+///
+/// `None` plays the wait's default operation.
 pub(super) fn monster_choice(
     duel: &Duel,
     catalog: &CardCatalog,

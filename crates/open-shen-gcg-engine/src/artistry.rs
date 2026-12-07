@@ -57,7 +57,9 @@ impl Duel {
         Ok(())
     }
 
-    /// `who` starts the battle; it begins once both sides have.
+    /// `who` starts the battle.
+    ///
+    /// It begins once both sides have.
     pub(crate) fn ready(&mut self, catalog: &CardCatalog, who: Controller) {
         self.done_waiting(who);
         if !self.awaiting.waits_for(who.other()) {
@@ -526,7 +528,9 @@ mod tests {
         (duel, packs)
     }
 
-    /// Both sides pass the preparation; the battle plays out in the second pass.
+    /// Both sides pass the preparation.
+    ///
+    /// The battle plays out in the second pass.
     fn battle(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         let mut packs = duel
             .apply(catalog, Controller::A, Operation::Pass, T0)

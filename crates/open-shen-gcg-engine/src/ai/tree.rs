@@ -126,7 +126,9 @@ impl Default for AiTrees {
 }
 
 impl AiTrees {
-    /// Each `DeckAi` row's tree file; a file missing or unreadable leaves its decks on `default`.
+    /// Each `DeckAi` row's tree file.
+    ///
+    /// A file missing or unreadable leaves its decks on `default`.
     pub fn load(tables: &GcgTables, catalog: &CardCatalog) -> (Self, Vec<AiError>) {
         let mut roots: BTreeMap<&str, Option<AiNode>> = BTreeMap::new();
         let mut errors = Vec::new();
@@ -187,7 +189,9 @@ fn parse(name: &str, files: &BTreeMap<String, Box<[u8]>>) -> Result<AiNode, AiEr
         .map_err(|source| AiError::BadTree { tree: name.to_owned(), source })
 }
 
-/// Replaces each `Subtree` with its file's root; an include cycle runs into the depth limit.
+/// Replaces each `Subtree` with its file's root.
+///
+/// An include cycle runs into the depth limit.
 fn inline(
     node: AiNode,
     files: &BTreeMap<String, Box<[u8]>>,

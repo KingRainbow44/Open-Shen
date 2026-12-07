@@ -22,7 +22,9 @@ pub struct SkillPreview {
     pub cards: Vec<CardPreview>,
 }
 
-/// A flagged hand card played on `target`; a card that picks none still names each character.
+/// A flagged hand card played on `target`.
+///
+/// A card that picks none still names each character.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardPreview {
     pub card: CardGuid,
@@ -104,7 +106,9 @@ pub struct PreviewCard {
     pub owner: Option<CardGuid>,
 }
 
-/// One `react` on a preview clone; no message names the element a reaction consumed.
+/// One `react` on a preview clone.
+///
+/// No message names the element a reaction consumed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Attach {
     pub(crate) target: CardGuid,
@@ -208,7 +212,9 @@ impl Duel {
         previews
     }
 
-    /// Runs one option on a copy; the copy and everything it drew or rolled are dropped.
+    /// Runs one option on a copy.
+    ///
+    /// The copy and everything it drew or rolled are dropped.
     fn preview(&self, run: impl FnOnce(&mut Self)) -> PreviewResult {
         let mut copy = self.clone();
         copy.attaches = Some(Vec::new());
@@ -360,7 +366,9 @@ impl PreviewResult {
         }
     }
 
-    /// Heals count towards HP; other tokens keep their first before and last after.
+    /// Heals count towards HP.
+    ///
+    /// Other tokens keep their first before and last after.
     fn read_token(
         &mut self,
         card: CardGuid,

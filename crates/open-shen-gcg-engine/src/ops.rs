@@ -28,7 +28,9 @@ const EQUIP_SLOTS: [&str; 4] = [
     "GCG_TAG_VEHICLE",
 ];
 
-/// One client operation (`GCGOperation`); the host logs each applied one for replay.
+/// One client operation (`GCGOperation`).
+///
+/// The host logs each applied one for replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Operation {
     Redraw {
@@ -102,7 +104,9 @@ enum Placement {
 }
 
 impl Duel {
-    /// Applies `op` for `who`; an error changes nothing and produces no pack.
+    /// Applies `op` for `who`.
+    ///
+    /// An error changes nothing and produces no pack.
     pub fn apply(
         &mut self,
         catalog: &CardCatalog,
@@ -703,7 +707,9 @@ impl Duel {
         Ok(())
     }
 
-    /// Plays a hand card free for `skill`'s effect on the targets the NPC would pick; no turn end.
+    /// Plays a hand card free for `skill`'s effect on the targets the NPC would pick.
+    ///
+    /// The turn does not end.
     pub(crate) fn play_free(
         &mut self,
         catalog: &CardCatalog,
@@ -777,7 +783,9 @@ impl Duel {
         Ok((def, cost, placement))
     }
 
-    /// The card out of the hand into play; returns its entry skills and `EnterPlay`, unresolved.
+    /// The card out of the hand into play.
+    ///
+    /// Returns its entry skills and `EnterPlay`, unresolved.
     fn put_into_play(
         &mut self,
         catalog: &CardCatalog,
@@ -1208,7 +1216,9 @@ impl Duel {
         self.next_turn(catalog);
     }
 
-    /// Opens a new `Main` for `current`; a defeat goes first.
+    /// Opens a new `Main` for `current`.
+    ///
+    /// A defeat goes first.
     fn next_turn(&mut self, catalog: &CardCatalog) {
         // 7.2 never hands the turn over on a bare `UpdateController`.
         if self.die_queue.is_empty() && !self.automatic {
@@ -1811,7 +1821,9 @@ mod tests {
         assert_eq!(duel.phase(), Phase::Main);
     }
 
-    /// A Discover of two of three summons, played by A and waiting for the pick; the play's packs.
+    /// A Discover of two of three summons, played by A and waiting for the pick.
+    ///
+    /// Returns the play's packs.
     fn discovering(refreshes: u32) -> (CardCatalog, Duel, Vec<CardGuid>, Vec<Pack>) {
         let (event, dolls) = (900_020, [900_021, 900_022, 900_023]);
         let body = r#""on_use": [{"type": "Discover", "cards": [900021, 900022, 900023],

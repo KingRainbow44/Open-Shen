@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::ids::{CardId, Controller, RuleId, SkillId};
 
-/// Three characters and 30 cards when built; a fixed deck holds one to four characters.
+/// Three characters and 30 cards when built.
+///
+/// A fixed deck holds one to four characters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeckList {
     pub characters: Vec<CardId>,
@@ -39,7 +41,9 @@ pub struct SeatSetup {
     pub reserve: Vec<ReserveCard>,
 }
 
-/// A reserve entry; each enters once, in order.
+/// A reserve entry.
+///
+/// Each enters once, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReserveCard {
     pub id: CardId,

@@ -407,7 +407,9 @@ fn the_starter_deck_mirror_runs_a_few_rounds() {
     }
 }
 
-/// Plays `ROUNDS` rounds of `game`, its enemy seat on `tree` alone; returns the equipment played.
+/// Plays `ROUNDS` rounds of `game`, its enemy seat on `tree` alone.
+///
+/// Returns the equipment played.
 fn play_tree(
     catalog: &CardCatalog,
     tables: &GcgTables,

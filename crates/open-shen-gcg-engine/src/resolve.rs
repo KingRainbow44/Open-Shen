@@ -205,6 +205,7 @@ impl Duel {
         skill: SkillId,
         run: SkillRunning,
     ) -> Vec<Action> {
+        // Step 1: Announce the use and count it.
         let SkillRunning { from_seq, use_kind, reacted, targets } = run;
         if use_kind == SkillUse::Active {
             self.use_intended(source, skill);
@@ -222,6 +223,7 @@ impl Duel {
             self.skill_reactions.clear();
         }
 
+        // Step 2: Queue the effects of the skill, behind its before-skill triggers.
         let owner = self.owner(source);
         let created_before = self.next_guid;
         let skill_event = |point| Event {
@@ -276,6 +278,7 @@ impl Duel {
             Some(SkillRun::Unwritten) | None => debug!("skill {skill:?} has no runnable effect"),
         }
 
+        // Step 3: Queue the after-skill triggers and the end of the skill.
         if use_kind == SkillUse::Active {
             actions.push(Action::Fire(Event {
                 created_before: Some(created_before),
@@ -430,7 +433,9 @@ impl Duel {
         }
     }
 
-    /// Strips the character; its attachments' `LeavePlay` triggers come back (`onDelCard`).
+    /// Strips the character.
+    ///
+    /// Its attachments' `LeavePlay` triggers come back.
     fn defeat(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
         self.emit(Msg::CharDie { controller: owner, card: guid });

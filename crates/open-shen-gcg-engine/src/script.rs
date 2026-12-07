@@ -594,7 +594,9 @@ pub enum Effect {
     },
 }
 
-/// Which hand cards a `HandToDeckBottom` takes; ties at random.
+/// Which hand cards a `HandToDeckBottom` takes.
+///
+/// Ties at random.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub enum HandPick {
     Highest,
@@ -1686,7 +1688,9 @@ pub enum VarOp {
     Halve,
 }
 
-/// Dice added to a cost; a negative delta takes element, then matching, then unaligned dice.
+/// Dice added to a cost.
+///
+/// A negative delta takes element, then matching, then unaligned dice.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub struct CostDelta(pub i8);
 

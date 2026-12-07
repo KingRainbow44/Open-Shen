@@ -34,7 +34,9 @@ impl Duel {
             .collect()
     }
 
-    /// `None` for a side with no plan; rows of a missing or defeated slot are skipped.
+    /// `None` for a side with no plan.
+    ///
+    /// Rows of a missing or defeated slot are skipped.
     fn round_intentions(&self, controller: Controller) -> Option<BTreeMap<CardGuid, Vec<SkillId>>> {
         let plan = &self.seats[controller.index()].intentions;
         if plan.is_empty() {
@@ -75,7 +77,9 @@ impl Duel {
         !self.seats[who.index()].intentions.is_empty()
     }
 
-    /// Whether `who` plays planned intentions; a reserve card on stage has none, so a tree plays.
+    /// Whether `who` plays planned intentions.
+    ///
+    /// A reserve card on stage has none, so a tree plays.
     pub(crate) fn plays_intentions(&self, who: Controller) -> bool {
         let starting = &self.seats[who.index()].starting_characters;
 
@@ -193,7 +197,9 @@ mod tests {
         setup
     }
 
-    /// Keeps both hands and puts slot 0 on stage; returns the packs that open the dice.
+    /// Keeps both hands and puts slot 0 on stage.
+    ///
+    /// Returns the packs that open the dice.
     fn to_dice(catalog: &CardCatalog, duel: &mut Duel) -> Vec<Pack> {
         for controller in Controller::ALL {
             let op = Operation::Redraw { cards: Vec::new() };

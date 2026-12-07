@@ -243,6 +243,7 @@ impl Duel {
             ..Event::at(TriggerPoint::DealDamage, source_side)
         };
 
+        // Step 1: Apply the attacker's flat revisions and multipliers.
         let mut sum = i64::from(damage.amount) + i64::from(bonus);
         let mut added = Vec::new();
         let mut factor = 0;
@@ -276,6 +277,7 @@ impl Duel {
             }
         }
 
+        // Step 2: Apply the target's revisions and halvings.
         let shelled = matches!(damage.element, DamageElement::Of(element)
             if self.shell(catalog, damage.target) == Some(element));
         let mut halvings = 0;
@@ -326,6 +328,7 @@ impl Duel {
             }
         }
 
+        // Step 3: Multiply, then halve.
         scaled.extend(halves);
 
         let factor = if factor == 0 { 1 } else { factor };
@@ -702,7 +705,9 @@ impl Duel {
     }
 }
 
-/// `ceil(amount / 2^times)`; past 30 halvings a hit is at most 1.
+/// `ceil(amount / 2^times)`.
+///
+/// Past 30 halvings a hit is at most 1.
 fn halve(amount: u32, times: u32) -> u32 {
     match times {
         0 => amount,
@@ -711,7 +716,9 @@ fn halve(amount: u32, times: u32) -> u32 {
     }
 }
 
-/// Takes dice from the `slot` part only; a positive delta adds there instead.
+/// Takes dice from the `slot` part only.
+///
+/// A positive delta adds there instead.
 pub(crate) fn apply_delta_on(cost: &Cost, delta: CostDelta, slot: CostSlot) -> Cost {
     let kind = match slot {
         CostSlot::Element(element) => CostKind::Element(element),

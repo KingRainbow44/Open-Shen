@@ -60,7 +60,9 @@ impl ActionKind {
     }
 }
 
-/// A skill that changed a hit, on the card holding it; a reaction skill is on no card.
+/// A skill that changed a hit, on the card holding it.
+///
+/// A reaction skill is on no card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DamageDetail {
     pub card: Option<CardGuid>,
@@ -144,7 +146,9 @@ impl PerformKind {
     }
 }
 
-/// A `GCGCard` as one viewer may see it; a hidden card has id 0 and `show` false.
+/// A `GCGCard` as one viewer may see it.
+///
+/// A hidden card has id 0 and `show` false.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardSnapshot {
     pub guid: CardGuid,
@@ -158,7 +162,9 @@ pub struct CardSnapshot {
     pub revealed: bool,
 }
 
-/// The `GCGMessage` oneof, same names; 037's wire layer maps each to its message.
+/// The `GCGMessage` oneof, same names.
+///
+/// The wire layer maps each to its message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
     PhaseChange {

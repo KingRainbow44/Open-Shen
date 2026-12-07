@@ -29,7 +29,9 @@ use plans::{DiceCounts, Plan};
 
 static REFUSED: AtomicU32 = AtomicU32::new(0);
 
-/// Picks `who`'s operation while the duel waits for it; never one `apply` would refuse then.
+/// Picks `who`'s operation while the duel waits for it.
+///
+/// Never one `apply` would refuse then.
 pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation {
     let fallback = duel.default_operation(who);
     let choice = match duel.plays_intentions(who) {
@@ -55,7 +57,9 @@ pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller
     }
 }
 
-/// The tree's own choice, before `decide` tries it on a copy; `None` when no node picks one.
+/// The tree's own choice, before `decide` tries it on a copy.
+///
+/// `None` when no node picks one.
 pub fn tree_choice(
     duel: &Duel,
     catalog: &CardCatalog,
@@ -97,7 +101,9 @@ impl<'a> Tick<'a> {
         &self.duel.fields[self.who.index()]
     }
 
-    /// The first operation a node picks is the decision; nodes process at once.
+    /// The first operation a node picks is the decision.
+    ///
+    /// Nodes process at once.
     fn choose(&mut self, op: Operation) {
         self.board.chosen.get_or_insert(op);
     }
@@ -151,7 +157,9 @@ mod tests {
     const MAX_OPERATIONS: usize = 600;
     const FREE_SWITCH: u32 = 900_001;
 
-    /// Plays the duel out with the tree on both sides; each choice it makes must be accepted.
+    /// Plays the duel out with the tree on both sides.
+    ///
+    /// Each choice it makes must be accepted.
     fn play_out(catalog: &CardCatalog, mut duel: Duel, seed: u64) {
         for _ in 0..MAX_OPERATIONS {
             if duel.outcome().is_some() {

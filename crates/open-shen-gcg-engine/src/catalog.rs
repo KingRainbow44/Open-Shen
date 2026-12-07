@@ -101,7 +101,9 @@ pub struct AttackDamage {
     pub reach: AttackReach,
 }
 
-/// How a skill runs; a skill with neither a script nor a generic name is `Unwritten`.
+/// How a skill runs.
+///
+/// A skill with neither a script nor a generic name is `Unwritten`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkillRun {
     Generic(GenericDamage),
@@ -486,7 +488,9 @@ impl CardCatalog {
         self.skills.get(&id)
     }
 
-    /// The skills card `id` runs as it is played or created; a Technique waits to be used.
+    /// The skills card `id` runs as it is played or created.
+    ///
+    /// A Technique waits to be used.
     pub(crate) fn entry_skills(&self, id: CardId) -> Vec<SkillId> {
         let technique = |skill: &SkillId| {
             self.skill(*skill)
@@ -523,7 +527,9 @@ impl CardCatalog {
         self.previewed.contains(&id)
     }
 
-    /// The card's target choices in `chooseTargetList` order; empty for a card that picks none.
+    /// The card's target choices in `chooseTargetList` order.
+    ///
+    /// Empty for a card that picks none.
     pub(crate) fn choose_configs(&self, id: CardId) -> &[ChooseConfig] {
         self.choose.get(&id).map_or(&[], Vec::as_slice)
     }
@@ -536,7 +542,9 @@ impl CardCatalog {
         self.limits
     }
 
-    /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
+    /// Stable across processes and builds while the rules are unchanged.
+    ///
+    /// Never `DefaultHasher`.
     pub fn fingerprint(&self) -> u64 {
         self.fingerprint_at(RULES_REVISION)
     }
@@ -678,7 +686,9 @@ fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
-/// Element costs take their die side; the other kinds sit past every side.
+/// Element costs take their die side.
+///
+/// The other kinds sit past every side.
 fn put_cost(out: &mut Vec<u8>, cost: Option<&Cost>) {
     let Some(cost) = cost else {
         put_len(out, usize::MAX);
@@ -792,7 +802,9 @@ fn parse_scripts(
     scripts
 }
 
-/// The numeric declared values of each file; the other kinds are no `Value`.
+/// The numeric declared values of each file.
+///
+/// The other kinds are no `Value`.
 fn declared_values(tables: &GcgTables) -> BTreeMap<String, DeclaredValues> {
     let numbers = |values: &BTreeMap<i32, GcgDeclaredValue>| {
         let numbers = values
