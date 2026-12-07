@@ -84,7 +84,9 @@ pub struct BossKilledByHate {
 
 impl Event for BossKilledByHate {}
 
-/// Runs with a dying monster still in the scene, with the killing hit's element; its `OnDie`.
+/// Hooks run with a dying monster still in the scene, given the killing hit's element.
+///
+/// The script crate registers the controller's `OnDie` here.
 #[derive(Resource, Default)]
 pub struct MonsterDieHooks(pub Vec<fn(&mut World, Entity, Option<ElementType>)>);
 

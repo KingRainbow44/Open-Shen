@@ -38,7 +38,7 @@ const TICK_EVERY: Duration = Duration::from_secs(1);
 const STATE_EMPTY: u32 = 202;
 const FISHING: &str = "CONST_VALUE_FISHING";
 
-/// `CONST_VALUE_FISHING`, in slot order.
+/// `CONST_VALUE_FISHING` in slot order, which is guessed: 3.4 has no getters for it.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FishingRules {
     pub shock_s: u32,

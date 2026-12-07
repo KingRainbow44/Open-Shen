@@ -41,7 +41,9 @@ pub struct GadgetDied {
 
 impl Event for GadgetDied {}
 
-/// Runs while a gadget killed through its HP is still there; runs its controller's `OnDie`.
+/// Hooks run while a gadget killed through its HP is still there.
+///
+/// The script crate registers the controller's `OnDie` here.
 #[derive(Resource, Default)]
 pub struct GadgetDieHooks(pub Vec<fn(&mut World, Entity)>);
 

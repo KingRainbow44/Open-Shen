@@ -29,7 +29,7 @@ const REFRESH_EVERY_S: u32 = 5;
 const CHOOSE_TIMEOUT_S: u32 = 60;
 /// The daily count turns at 4 am, the server's daily reset.
 const DAY_START_MS: i64 = 4 * 3_600_000;
-/// The spawned fish's level.
+/// The spawned fish's level, guessed.
 const FISH_LEVEL: u32 = 1;
 const STATE_DISPERSED: u32 = 201;
 const STATE_FURNITURE_FISH: u32 = 203;
