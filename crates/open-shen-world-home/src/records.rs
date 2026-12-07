@@ -22,6 +22,7 @@ const RECORD_LIMIT: &str = "CONST_VALUE_HOME_FURNITURE_GROUP_RECORD_NUM_LIMIT";
 /// The player count of a stake record and of the seek round.
 const MAX_ENGAGED: usize = 4;
 
+/// The home's gallery records per group, on the root.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct HomeGroupRecords(pub BTreeMap<GroupId, GroupRecord>);
 
@@ -50,12 +51,14 @@ impl GroupRecord {
     }
 }
 
+/// One stake play: when it ran and who joined.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StakePlay {
     pub timestamp_s: u32,
     pub players: Vec<HomeGroupPlayerInfo>,
 }
 
+/// One racing run: who, when and how long.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RacingRecord {
     pub player: HomeGroupPlayerInfo,
@@ -63,6 +66,7 @@ pub struct RacingRecord {
     pub use_time_s: u32,
 }
 
+/// One balloon run: who, score, when and hits.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BalloonRecord {
     pub player: HomeGroupPlayerInfo,
@@ -71,6 +75,7 @@ pub struct BalloonRecord {
     pub hit_count: u32,
 }
 
+/// One seek-furniture round and each player's score.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SeekRound {
     pub timestamp_s: u32,
@@ -113,6 +118,7 @@ pub enum RecordError {
     PlayerCount(usize),
 }
 
+/// The record's player info, from the player's card.
 pub fn group_player(world: &World, uid: Uid) -> HomeGroupPlayerInfo {
     let player = world.resource::<PlayerIndex>().get(uid);
     let card = player.and_then(|player| world.get::<PlayerCard>(player));
@@ -278,6 +284,7 @@ fn engaged(count: usize) -> Result<(), RecordError> {
     Ok(())
 }
 
+/// The wall clock in unix seconds.
 pub(crate) fn now_s(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }

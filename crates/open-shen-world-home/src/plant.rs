@@ -37,6 +37,7 @@ pub struct SubField {
     pub gathers_left: BTreeSet<u32>,
 }
 
+/// A plant sub field's status, as the client numbers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubFieldStatus {
     None,

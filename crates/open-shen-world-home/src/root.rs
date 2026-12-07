@@ -214,6 +214,7 @@ pub fn basic_info(world: &World) -> Option<HomeBasicInfo> {
     })
 }
 
+/// Sends the home's basic info to `to`.
 pub fn notify_basic_info(world: &mut World, to: Recipient) {
     let Some(info) = basic_info(world) else {
         return;

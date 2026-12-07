@@ -235,6 +235,7 @@ pub(crate) fn on_get_group_record(
     }
 }
 
+/// Clears a gallery group's records, for the owner only.
 pub(crate) fn on_clear_group_record(
     world: &mut World,
     ctx: &HandlerCtx,

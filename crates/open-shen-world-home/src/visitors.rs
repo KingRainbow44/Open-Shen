@@ -41,6 +41,7 @@ pub enum HomeAction {
     ClearGroupRecord,
 }
 
+/// The most players a home world holds.
 pub const MAX_PLAYERS: usize = 4;
 
 pub fn role(world: &World, uid: Uid) -> HomeRole {

@@ -20,6 +20,7 @@ const RANDOM_POSITIONS: RangeInclusive<u32> = 1..=100;
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeSummons(pub BTreeMap<u32, SummonEvent>);
 
+/// A home avatar event the owner summoned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SummonEvent {
     pub event_id: u32,
