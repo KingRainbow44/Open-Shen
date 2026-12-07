@@ -23,7 +23,9 @@ pub struct SceneScript {
     pub block_rects: Vec<(Vec2, Vec2)>,
 }
 
-/// One `dummy_points["name"] = { pos = {..}, rot = {..} }` entry; both vectors are required.
+/// One `dummy_points["name"] = { pos = {..}, rot = {..} }` entry.
+///
+/// Both vectors are required.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DummyPointScript {
     pub name: String,
@@ -61,7 +63,9 @@ pub struct BlockGroupEntry {
     pub is_load_by_vision_type: bool,
     /// Lua `group_register_event_type_list`: these events reach only the groups listing them.
     pub register_events: Vec<u32>,
-    /// Lua `event_condition[3101]`, the chains this group hears change; `None` hears every chain.
+    /// Lua `event_condition[3101]`, the chains this group hears change.
+    ///
+    /// `None` hears every chain.
     pub chain_condition: Option<Vec<u32>>,
     /// The group tracks what its members' summons spawn.
     pub force_clean_sub_entity: bool,
@@ -113,7 +117,7 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
     })
 }
 
-/// Every entry of the `dummy_points` global, by name.
+/// Reads every entry of the `dummy_points` global, by name.
 pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointScript>, LuaError> {
     let mut points = Vec::new();
     for (name, entry) in root.named("dummy_points")? {

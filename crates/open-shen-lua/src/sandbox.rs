@@ -15,13 +15,17 @@ pub struct ConstTable {
     pub members: &'static [(&'static str, i64)],
 }
 
-/// Constant tables come from the crates that own their values; this one knows none.
+/// Constant tables come from the crates that own their values.
+///
+/// This one knows none.
 #[derive(Clone, Default)]
 pub struct SandboxSpec {
     pub constants: Vec<ConstTable>,
 }
 
-/// Value an unknown constant member reads as; ScriptLib must treat it as invalid.
+/// Value an unknown constant member reads as.
+///
+/// ScriptLib must treat it as invalid.
 pub const UNKNOWN_CONSTANT: i64 = -1;
 
 /// The state with only the libraries scripts use, its globals forming the base table.
@@ -143,7 +147,9 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
     globals.raw_set("xpcall", xpcall)
 }
 
-/// Empties a table into a hidden one it reads through; a write raises an error in the writer.
+/// Empties a table into a hidden one it reads through.
+///
+/// A write raises an error in the writer.
 const SEAL: &str = r#"
 local name, table = ...
 if getmetatable(table) == false then return end
@@ -159,7 +165,9 @@ setmetatable(table, {
 })
 "#;
 
-/// Every table in the base table but `_G`; sealing one twice is a no-op.
+/// Every table in the base table but `_G`.
+///
+/// Sealing one twice is a no-op.
 pub(crate) fn seal_globals(lua: &Lua) -> mlua::Result<()> {
     let globals = lua.globals();
     let seal = lua.load(SEAL).set_name("=open_shen.seal").into_function()?;

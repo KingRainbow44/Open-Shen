@@ -48,7 +48,9 @@ impl TableReader {
         }))
     }
 
-    /// Array part, in order; absent is empty.
+    /// Array part, in order.
+    ///
+    /// Absent is empty.
     pub fn list(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
         let Some(array) = self.child(key)? else {
             return Ok(Vec::new());
@@ -79,7 +81,9 @@ impl TableReader {
             .collect())
     }
 
-    /// `{ [1] = {..}, [3] = {..} }` with its keys; a key that is not a `u32` fails the read.
+    /// `{ [1] = {..}, [3] = {..} }` with its keys.
+    ///
+    /// A key that is not a `u32` fails the read.
     pub(crate) fn numbered(&self, key: &str) -> Result<Vec<(u32, TableReader)>, LuaError> {
         let mut numbered = Vec::new();
         for (key, entry) in self.keyed(key)? {
@@ -94,7 +98,9 @@ impl TableReader {
         Ok(numbered)
     }
 
-    /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys; a number key fails the read.
+    /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys.
+    ///
+    /// A number key fails the read.
     pub fn named(&self, key: &str) -> Result<Vec<(String, TableReader)>, LuaError> {
         let mut named = Vec::new();
         for (key, entry) in self.keyed(key)? {
@@ -153,7 +159,9 @@ impl TableReader {
         Ok(self.array::<u32>(key)?.into_iter().map(T::from).collect())
     }
 
-    /// Array part, in order; absent is empty.
+    /// Array part, in order.
+    ///
+    /// Absent is empty.
     pub fn array<T: FromLua>(&self, key: &str) -> Result<Vec<T>, LuaError> {
         match self.child(key)? {
             Some(array) => array.items(),

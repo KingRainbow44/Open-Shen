@@ -47,7 +47,9 @@ pub struct ScriptCache {
 }
 
 impl ScriptCache {
-    /// Blocking: compiles every script, keyed by its path under `Scripts/`; no file I/O.
+    /// Blocking: compiles every script, keyed by its path under `Scripts/`.
+    ///
+    /// No file I/O.
     pub fn preload(sources: impl IntoIterator<Item = (String, Vec<u8>)>) -> Arc<Self> {
         Arc::new(Self::compile(sources))
     }
@@ -109,7 +111,9 @@ impl ScriptCache {
         groups.insert(path.to_owned(), entry);
     }
 
-    /// Drops group structs no `Vm` holds and none fetched for `idle`; bytecode stays.
+    /// Drops group structs no `Vm` holds and none fetched for `idle`.
+    ///
+    /// Bytecode stays.
     pub fn evict_idle(&self, idle: Duration, now: Instant) -> usize {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         let before = groups.len();
@@ -121,7 +125,9 @@ impl ScriptCache {
         before - groups.len()
     }
 
-    /// Logs a script's failure once per path; memory failures depend on the `Vm`, so throttled.
+    /// Logs a script's failure once per path.
+    ///
+    /// Memory failures depend on the `Vm`, so throttled.
     pub(crate) fn report(&self, path: &str, failure: &LuaError) {
         if let LuaError::Memory { .. } = failure {
             let count = self.memory_failures.fetch_add(1, Ordering::Relaxed) + 1;

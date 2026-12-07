@@ -38,7 +38,9 @@ pub struct MonsterScript {
     pub rot: Vec3,
     pub level: u32,
     pub area_id: Option<u32>,
-    /// Lua `room` or `room_id`: the room of a room scene it spawns in; 0 is the lobby.
+    /// Lua `room` or `room_id`: the room of a room scene it spawns in.
+    ///
+    /// 0 is the lobby.
     pub room: u32,
     pub drop_id: Option<u32>,
     pub drop_tag: Option<String>,
@@ -57,13 +59,17 @@ pub struct MonsterScript {
     pub vision_level: Option<u32>,
     /// A pool monster takes only group points whose tag matches this one.
     pub tag: u32,
-    /// What its kill charges an energy charge seal; 0 leaves the seal's `default_kill_charge`.
+    /// What its kill charges an energy charge seal.
+    ///
+    /// 0 leaves the seal's `default_kill_charge`.
     pub kill_score: u32,
     /// Bits of the drops a co-op guest gets none of.
     pub guest_ban_drop: u32,
     /// Neither the excel kill drop nor the HP drops fall.
     pub ban_excel_drop: bool,
-    /// An activity drop subject; 0 without one.
+    /// An activity drop subject.
+    ///
+    /// 0 without one.
     pub climate_area_id: u32,
     pub mark_flag: u32,
 }
@@ -89,7 +95,9 @@ pub struct GadgetScript {
     pub route_id: Option<u32>,
     /// Absent is true.
     pub start_route: bool,
-    /// A flow disk's `platform_info`; never a script's.
+    /// A flow disk's `platform_info`.
+    ///
+    /// Never a script's.
     pub flow_platform: Option<FlowPlatform>,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
@@ -128,7 +136,9 @@ pub struct GadgetScript {
 pub struct CrucibleConfig {
     pub duration_s: u32,
     pub start_cd_s: u32,
-    /// Stage thresholds of the play's progress; needs a first 0 and two or more.
+    /// Stage thresholds of the play's progress.
+    ///
+    /// Needs a first 0 and two or more.
     pub progress_stage: Vec<u32>,
     pub mp_play_id: u32,
 }
@@ -213,7 +223,10 @@ pub struct TriggerScript {
     pub source: String,
     pub condition: Option<String>, // "" is None
     pub action: Option<String>,    // "" is None
-    /// Absent is 1; 0 means unlimited; -1 wraps to `u32::MAX`.
+    /// Absent is 1.
+    ///
+    /// 0 means unlimited.
+    /// -1 wraps to `u32::MAX`.
     pub trigger_count: u32,
     pub forbid_guest: bool,
     pub tag: Option<String>,
@@ -225,7 +238,9 @@ pub struct VariableScript {
     pub name: String,
     pub value: i64,
     pub no_refresh: bool,
-    /// 0 normal, 1 logic state; anything else fails the group.
+    /// 0 normal, 1 logic state.
+    ///
+    /// Anything else fails the group.
     pub variable_type: u32,
 }
 
@@ -245,7 +260,9 @@ pub struct SuiteDiskScript {
 pub struct FlowGadgetScript {
     pub config_id: ConfigId,
     pub state: i64,
-    /// Lua `platform_info`; applied only for `MOVING_PLATFORM_USE_CONFIG`.
+    /// Lua `platform_info`.
+    ///
+    /// Applied only for `MOVING_PLATFORM_USE_CONFIG`.
     pub platform: Option<FlowPlatform>,
 }
 
@@ -375,7 +392,9 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
     })
 }
 
-/// `follow_entity` is a guess at the key; 3.4 names none.
+/// `follow_entity` is a guess at the key.
+///
+/// 3.4 names none.
 fn pos_follow(root: &TableReader) -> Result<BTreeMap<ConfigId, ConfigId>, LuaError> {
     let mut follow = BTreeMap::new();
     for kind in ["monsters", "gadgets", "regions"] {
@@ -679,7 +698,9 @@ fn sub_flow_type(reader: &TableReader) -> Result<SubFlowType, LuaError> {
     }
 }
 
-/// What a suite may name; anything else is dropped from it with a warning.
+/// What a suite may name.
+///
+/// Anything else is dropped from it with a warning.
 struct Defined<'a> {
     group: GroupId,
     monsters: HashSet<ConfigId>,

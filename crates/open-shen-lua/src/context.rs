@@ -1,10 +1,14 @@
 use mlua::{AnyUserData, Lua, Table};
 use open_shen_types::{EntityId, GroupId, Uid};
 
-/// Hidden `context` key holding the scoped host; a nested call's new `context` copies it.
+/// Hidden `context` key holding the scoped host.
+///
+/// A nested call's new `context` copies it.
 pub const HOST_KEY: &str = "__open_shen_host";
 
-/// `None` reads as 0 in Lua; entity ids are version-neutral, never a client's shifted layout.
+/// `None` reads as 0 in Lua.
+///
+/// Entity ids are version-neutral, never a client's shifted layout.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ContextFields {
     pub uid: Option<Uid>,
@@ -29,14 +33,18 @@ pub struct ScriptEvent {
     pub param_str1: String,
 }
 
-/// Borrows the host behind a `context` table; errors once the call that made it has returned.
+/// Borrows the host behind a `context` table.
+///
+/// Errors once the call that made it has returned.
 pub fn host<C: 'static, R>(context: &Table, f: impl FnOnce(&mut C) -> R) -> mlua::Result<R> {
     context
         .raw_get::<AnyUserData>(HOST_KEY)?
         .borrow_mut_scoped(f)
 }
 
-/// The `context` table a call passes; bindings reach `host` through its hidden key.
+/// The `context` table a call passes.
+///
+/// Bindings reach `host` through its hidden key.
 pub fn context_table(lua: &Lua, fields: &ContextFields, host: AnyUserData) -> mlua::Result<Table> {
     let context = lua.create_table()?;
     context.raw_set("uid", uid_value(fields.uid))?;
