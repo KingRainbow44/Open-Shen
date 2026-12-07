@@ -119,8 +119,8 @@ mod tests {
         assert_eq!(harness.call(), ["0"]);
 
         let owner = harness.player(OWNER);
-        let cd = harness.world.get::<Cooldowns>(owner).unwrap();
-        assert!(cd.groups.contains_key(&DETECTOR_GROUP));
+        let cooldowns = harness.world.get::<Cooldowns>(owner).unwrap();
+        assert!(cooldowns.groups.contains_key(&DETECTOR_GROUP));
 
         let sent = harness.sent::<WidgetCoolDownNotify>();
         let [(to, notify)] = sent.as_slice() else {
