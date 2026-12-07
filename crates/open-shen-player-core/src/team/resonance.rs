@@ -1,4 +1,4 @@
-//! Elemental resonance of the field avatars, every player's in co-op as official's scene team.
+//! Elemental resonance of the field avatars, every player's in co-op.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,17 +11,17 @@ use open_shen_types::{AbilityHash, ElementType};
 use super::facts::FieldAvatars;
 use crate::avatar::{AvatarCore, AvatarDepots, TrialAvatar, write_scene_info};
 
-/// Official counts nothing below four elemental avatars on the field.
+/// Nothing counts below four elemental avatars on the field.
 const MIN_COUNTED_AVATARS: u32 = 4;
 
-/// One field avatar as official `refreshTeamResonances` reads it.
+/// One field avatar as the resonance refresh reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FieldMember {
     pub element: ElementType,
     pub promote_level: u32,
 }
 
-/// Official `getSatisfiedTeamResonances`, by group id: one row per group that holds.
+/// By group id: one row per group that holds.
 pub fn active_resonances(rows: &Table<TeamResonanceRow>, field: &[FieldMember]) -> Vec<u32> {
     let mut counts: HashMap<ElementType, u32> = HashMap::new();
     for member in field
@@ -77,7 +77,7 @@ pub(crate) fn field_changed(
     })
 }
 
-/// `Phase::Player` and the seam's team hook; official skips trial avatars in count and grant.
+/// `Phase::Player` and the seam's team hook; trial avatars are skipped in count and grant.
 pub fn rebuild(world: &mut World) {
     let formal: Vec<Entity> = world
         .get_resource::<FieldAvatars>()
@@ -108,7 +108,7 @@ pub fn rebuild(world: &mut World) {
     }
 }
 
-/// Official `Avatar::getElemType`: the current depot's energy skill element.
+/// The current depot's energy skill element.
 fn member(world: &World, tables: &AvatarTables, avatar: Entity) -> Option<FieldMember> {
     let depot = world.get::<AvatarDepots>(avatar)?.current;
     let promote_level = world.get::<AvatarCore>(avatar)?.promote_level;

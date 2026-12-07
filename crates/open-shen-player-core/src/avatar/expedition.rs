@@ -28,9 +28,9 @@ const INIT_LIMIT: &str = "CONST_VALUE_EXPEDITION_INIT_LIMIT";
 const HOUR: Duration = Duration::from_secs(3600);
 const SHORTEN_TIME: &str = "PROUD_EFFECT_EXPEDITION_SHORTEN_TIME";
 const EXTRA_OUTPUT: &str = "PROUD_EFFECT_EXPEDITION_EXTRA_OUTPUT";
-/// Official `randomExtraItemsForLifeEffectTalent` pads the share by one `f32` epsilon.
+/// The share is padded by one `f32` epsilon.
 const SHARE_EPSILON: f32 = f32::EPSILON;
-/// Official rolls the share's fraction only above this.
+/// The share's fraction is rolled only above this.
 const FRACTION_FLOOR: f32 = 1e-4;
 const FRACTION_SCALE: u32 = 1_000_000;
 
@@ -41,11 +41,11 @@ pub struct AvatarExpedition {
     pub id: u32,
     pub hours: u32,
     pub started: UnixMillis,
-    /// Fixed at the start from the avatar's proud skills, as official.
+    /// Fixed at the start from the avatar's proud skills.
     pub shorten_ratio: f32,
 }
 
-/// The client's `AvatarExpeditionState` past `NONE`; official never sets `LOCKED`.
+/// The client's `AvatarExpeditionState` past `NONE`; `LOCKED` is never set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum ExpeditionState {
@@ -110,7 +110,7 @@ pub struct StartPlan {
     hours: u32,
 }
 
-/// Official `getAvatarExpeditionCountLimit`: `init` plus each `adds` entry at or below `level`.
+/// `init` plus each `adds` entry at or below `level`.
 pub fn expedition_slots(init: u32, adds: impl IntoIterator<Item = (u32, u32)>, level: u32) -> u32 {
     adds.into_iter()
         .filter(|(at, _)| *at <= level)
@@ -134,14 +134,14 @@ fn slot_limit(world: &World, player: Entity) -> u32 {
     expedition_slots(init, adds, crate::basic::level(world, player))
 }
 
-/// Official `hourToSec`: the ratio clamped to 0..=1, and never under a second.
+/// The ratio clamped to 0..=1, and never under a second.
 pub fn expedition_duration(hours: u32, shorten_ratio: f32) -> Duration {
     let kept = 1.0 - shorten_ratio.clamp(0.0, 1.0);
     let secs = (kept * (hours as f32 * HOUR.as_secs_f32())) as u64;
     Duration::from_secs(secs.max(1))
 }
 
-/// Official `startExpedition`: the city's best `SHORTEN_TIME` ratio among the skills, at most 1.
+/// The city's best `SHORTEN_TIME` ratio among the skills, at most 1.
 pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a ProudSkillRow>) -> f32 {
     skills
         .into_iter()
@@ -152,7 +152,7 @@ pub fn shorten_ratio<'a>(city_id: u32, skills: impl IntoIterator<Item = &'a Prou
         .min(1.0)
 }
 
-/// Official `rewriteLifeEffectConfig`: the city, then the ratio; a malformed row is skipped.
+/// The city, then the ratio; a malformed row is skipped.
 fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let params = &row.life_effect_params;
     let city = params.first()?.trim().parse().ok()?;
@@ -160,7 +160,7 @@ fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     Some((city, ratio))
 }
 
-/// Official `LifeEffectExpeditionExtraOutput` from its params: city, hours, chance, ratio.
+/// From its params: city, hours, chance, ratio.
 struct ExtraOutput {
     city_id: u32,
     hours: u32,
@@ -168,7 +168,7 @@ struct ExtraOutput {
     ratio: f32,
 }
 
-/// A malformed row is skipped, as official load drops it.
+/// A malformed row is skipped.
 fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     if row.life_effect_type != EXTRA_OUTPUT {
         return None;
@@ -185,7 +185,7 @@ fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     })
 }
 
-/// Official `takeReward`: the best ratio in (0, 1) among the city's skills for the hours that hit.
+/// The best ratio in (0, 1) among the city's skills for the hours that hit.
 fn extra_ratio<'a>(
     city_id: u32,
     hours: u32,
@@ -213,7 +213,7 @@ fn extra_ratio<'a>(
     best
 }
 
-/// Official `randomExtraItemsForLifeEffectTalent` for one batch, its fraction rolled.
+/// The extra share for one batch, its fraction rolled.
 fn extra_share(
     reward: &BTreeMap<ItemId, u32>,
     ratio: f32,
@@ -266,7 +266,7 @@ fn extra_share(
     back
 }
 
-/// Official `isExpeditionOpened`: every cond with a non-zero `para` holds.
+/// Every cond with a non-zero `para` holds.
 fn is_opened(world: &World, player: Entity, row: &ExpeditionRow) -> bool {
     row.open_condition_vec
         .iter()
@@ -297,7 +297,7 @@ fn away(world: &World, player: Entity) -> impl Iterator<Item = (Entity, AvatarEx
     })
 }
 
-/// The opening expedition's official `isAvatarInExpedition`; feature-activity installs it.
+/// The opening expedition's; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct ExpeditionPathAvatars(pub fn(&World, Entity, AvatarId) -> bool);
 
@@ -311,7 +311,7 @@ fn on_expedition_path(world: &World, player: Entity, avatar: Entity) -> bool {
     avatar_id.is_some_and(|avatar_id| (check.0)(world, player, avatar_id))
 }
 
-/// Official `onAvatarExpeditionStartReq`'s checks; the life state is the world view's.
+/// The life state is the world view's.
 pub fn check_start(
     world: &World,
     player: Entity,
@@ -562,7 +562,7 @@ fn rearm_if_doing(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `callBack` on each avatar; an unknown or idle one is skipped.
+/// Each avatar is visited; an unknown or idle one is skipped.
 pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
     for guid in guids {
         let Some(avatar) = by_guid(world, player, *guid).filter(|avatar| is_formal(world, *avatar))
@@ -595,7 +595,7 @@ pub struct Taken {
     pub extra: Vec<ItemCount>,
 }
 
-/// Official `takeReward`: one roll of the hours' drop and its extra share, then the avatar is free.
+/// One roll of the hours' drop and its extra share, then the avatar is free.
 pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Taken, Retcode> {
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))

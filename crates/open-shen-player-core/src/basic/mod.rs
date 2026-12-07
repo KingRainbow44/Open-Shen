@@ -38,11 +38,11 @@ use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
 use resin::ResinRules;
 
-/// Runtime only: this login's `PlayerLoginReq.platform_type`, official `Player::getPlatformType`.
+/// Runtime only: this login's `PlayerLoginReq.platform_type`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginPlatform(pub u32);
 
-/// Saved: official `chat_block_end_time_`, Unix seconds, which the console's `chatban` sets.
+/// Saved:, Unix seconds, which the console's `chatban` sets.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ChatBlock {
     pub end_secs: u32,
@@ -157,7 +157,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     resin::on_spawned(world, player);
 }
 
-/// Official `onFirstLogin` starts current stamina at the limit; world-combat's saved part wins.
+/// First login starts current stamina at the limit; world-combat's saved part wins.
 fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) {
     world
         .entity_mut(player)

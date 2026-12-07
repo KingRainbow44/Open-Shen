@@ -29,7 +29,7 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// First login values besides stamina: diving on as Starlight, co-op after apply as official.
+/// First login values besides stamina: diving on as Starlight, co-op after apply.
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 3] = [
     (PlayerProp::PlayerLevel, 1),
     (PlayerProp::IsDiveable, 1),
@@ -76,7 +76,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         props.insert(PlayerProp::CurPersistDiveStamina, i64::from(stamina.dive.0));
         props.extend(FIRST_LOGIN_PROPS);
     }
-    // Official starts it at 1; older saves lack it and the client then refuses every teleport.
+    // Starts at 1; older saves lack it and the client then refuses every teleport.
     props.entry(PlayerProp::IsTransferable).or_insert(1);
 
     // Saves from before the TPS props were numbered lack both.

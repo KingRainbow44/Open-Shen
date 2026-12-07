@@ -68,7 +68,7 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
         .map_or(0, |stacks| stacks.count(item))
 }
 
-/// Official activities' own coin counters, kept here so costs and grants can reach them.
+/// The activities' own coin counters, kept here so costs and grants can reach them.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
 
@@ -96,7 +96,7 @@ impl ActivityCoins {
     }
 }
 
-/// The official `wait_sub_*`: what is owed per currency; the stored count never goes below 0.
+/// What is owed per currency; the stored count never goes below 0.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CurrencyDebt(pub(crate) BTreeMap<Currency, u32>);
 
@@ -144,7 +144,7 @@ pub enum ChargeBackError {
     DebtOverflow(Currency),
 }
 
-/// Official `subHcoinNegative` and its kin: takes `amount` past 0, the rest owed as debt.
+/// Takes `amount` past 0, the rest owed as debt.
 pub fn charge_back(
     world: &mut World,
     player: Entity,
@@ -305,7 +305,7 @@ impl Currency {
         }
     }
 
-    /// Official `checkAddVirtualItem` passes each currency's own code up, not `ITEM_EXCEED_LIMIT`.
+    /// Each currency's own code goes up, not `ITEM_EXCEED_LIMIT`.
     pub const fn exceed_limit(self) -> Retcode {
         match self {
             Self::Primogem => Retcode::HCOIN_EXCEED_LIMIT,

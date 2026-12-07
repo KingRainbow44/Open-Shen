@@ -59,10 +59,10 @@ pub enum EquipInit {
 }
 
 impl EquipInit {
-    /// Official `createItem` for a weapon.
+    /// For a weapon.
     pub const NEW_WEAPON: Self = Self::Weapon { level: 1, promote_level: 0, refinement: 0 };
 
-    /// Official `Reliquary::init` on first create.
+    /// On first create.
     pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
 
     /// Level and promote level; an artifact has no promote level, so 0.
@@ -86,7 +86,7 @@ pub enum ItemError {
     Id(#[from] IdError),
 }
 
-// `initialLockState` values of official `Equip::init`.
+// `initialLockState` values of.
 const LOCKED_AT_CREATE: u32 = 1;
 const LOCKED_UNLESS_AUTO_UNLOCK: u32 = 2;
 
@@ -209,7 +209,7 @@ pub(crate) enum TrialGear {
     Reliquary(Reliquary),
 }
 
-/// `affixes` maps each non-zero `skillAffix` to the refinement, as official `Weapon::toClient`.
+/// `affixes` maps each non-zero `skillAffix` to the refinement.
 pub(super) fn summary(row: &WeaponRow, weapon: &Weapon) -> EquipSummary {
     EquipSummary {
         item_id: weapon.item_id,
@@ -271,7 +271,7 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `setEquipLockState`; locking a locked one again changes and sends nothing.
+/// Locking a locked one again changes and sends nothing.
 pub fn set_lock(
     world: &mut World,
     player: Entity,
@@ -309,7 +309,7 @@ pub fn set_locks(
     Ok(())
 }
 
-/// Official `onSetIsAutoUnlockSpecificEquipReq`: prop 10044 goes out even unchanged, then `SUCC`.
+/// Prop 10044 goes out even unchanged, then `SUCC`.
 pub fn on_set_is_auto_unlock_specific_equip(
     world: &mut World,
     ctx: &HandlerCtx,

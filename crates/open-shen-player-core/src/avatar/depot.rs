@@ -17,7 +17,7 @@ pub struct DepotPlan {
     depot: SkillDepotId,
 }
 
-/// Official `avatarChangeElementType`: a statue's level 1 area, unlocked by the world owner.
+/// A statue's level 1 area, unlocked by the world owner.
 pub fn check_change_element(
     world: &World,
     player: Entity,
@@ -56,7 +56,7 @@ pub fn check_change_element(
     check_change_element_to(world, player, element)
 }
 
-/// Official refuses any but `AVATAR_IDENTITY_MASTER`, though 7.2's 10000117 has candidates too.
+/// Any but `AVATAR_IDENTITY_MASTER` is refused, though 7.2's 10000117 has candidates too.
 fn current_is_master(world: &World, player: Entity, tables: &AvatarTables) -> bool {
     let avatar_id = world
         .get::<ActiveTeam>(player)
@@ -66,7 +66,7 @@ fn current_is_master(world: &World, player: Entity, tables: &AvatarTables) -> bo
     row.is_some_and(|row| row.avatar_identity_type == AvatarIdentityType::Master)
 }
 
-/// Official `Avatar::changeElemType` and `changeSkillDepotId`'s checks, on the current avatar.
+/// The checks of an element or depot change, on the current avatar.
 pub fn check_change_element_to(
     world: &World,
     player: Entity,
@@ -98,7 +98,7 @@ impl DepotPlan {
     }
 }
 
-/// Official `changeSkillDepotId` past its checks; the caller zeroes the old element's energy first.
+/// Changes the element past its checks; the caller zeroes the old element's energy first.
 pub fn change_element(world: &mut World, plan: DepotPlan) {
     let avatar = plan.avatar;
     let (Some(mut depots), Some(core)) = (
@@ -153,7 +153,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     emit_player(world, owner_entity, changed);
 }
 
-/// Official `Avatar::getCurElementType` of an avatar entity, a copy included.
+/// The current element of an avatar entity, a copy included.
 pub fn element(world: &World, avatar: Entity) -> ElementType {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return ElementType::None;
@@ -162,7 +162,7 @@ pub fn element(world: &World, avatar: Entity) -> ElementType {
     depot_element(data.avatar(), depots.current)
 }
 
-/// Official `Avatar::getCurElementType`: the energy skill's element, `None` without one.
+/// The energy skill's element, `None` without one.
 fn depot_element(tables: &AvatarTables, depot: SkillDepotId) -> ElementType {
     let skill = tables
         .skill_depots

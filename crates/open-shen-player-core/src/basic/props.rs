@@ -493,7 +493,7 @@ pub fn level(world: &World, player: Entity) -> u32 {
     prop(world, player, PlayerProp::PlayerLevel).max(0) as u32
 }
 
-/// Official `isStateOpen`: a row the pack lacks, or one with `defaultState`, reads open unstored.
+/// A row the pack lacks, or one with `defaultState`, reads open unstored.
 pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
     let data = &world.resource::<GameData>().0;
     match data.avatar().open_states.get(id.0) {
@@ -506,7 +506,7 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
 
 const STAMINA_HUNDREDTHS: i64 = 100;
 
-/// Official `addPersistStaminaLimit`: capped at the extra limit, the prop sent even unchanged.
+/// Capped at the extra limit, the prop sent even unchanged.
 pub fn add_stamina_limit(
     world: &mut World,
     player: Entity,
@@ -522,13 +522,13 @@ pub fn add_stamina_limit(
     if new == old {
         return;
     }
-    // The prop is in hundredths but official reports the change in shown stamina.
+    // The prop is in hundredths but the change is reported in shown stamina.
     let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
     flush_prop_notifies(world, player);
 }
 
-/// Sent after the round's `PlayerPropNotify`; official sends a prop before its reason.
+/// Sent after the round's `PlayerPropNotify`; the client wants a prop before its reason.
 pub(crate) fn queue_reason(
     world: &mut World,
     player: Entity,
@@ -607,7 +607,7 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onSetPlayerPropReq`: co-op permission and the spring props; the rest is ignored.
+/// Co-op permission and the spring props; the rest is ignored.
 pub(crate) fn on_set_player_prop(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -617,7 +617,7 @@ pub(crate) fn on_set_player_prop(
     SetPlayerPropRsp { retcode: retcode.0, ..Default::default() }
 }
 
-/// Official's match check on the co-op permission is left out: no match state exists yet.
+/// The match check on the co-op permission is left out: no match state exists yet.
 fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Retcode {
     let is_spring = |value: &PropValue| {
         matches!(

@@ -1,4 +1,4 @@
-//! Official weekly boss resin discount: a week's first boss chest claims cost less resin.
+//! The weekly boss resin discount: a week's first boss chest claims cost less resin.
 
 use std::collections::BTreeSet;
 
@@ -17,9 +17,9 @@ const DISCOUNT_PARAM: &str = "CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM";
 pub struct WeeklyBossRules {
     pub discount_claims: u32,
     pub discount_ratio: f32,
-    /// Official `isWorldWeeklyBossGroup`: the open-world weekly bosses.
+    /// The open-world weekly bosses.
     pub world_groups: BTreeSet<(SceneId, GroupId)>,
-    /// Official `trial_dungeon_id_set`: the dungeons a `DUNGEON_ENTRY_TYPE_TRIAL` entry lists.
+    /// The dungeons a `DUNGEON_ENTRY_TYPE_TRIAL` entry lists.
     pub dungeons: BTreeSet<DungeonId>,
 }
 
@@ -45,7 +45,7 @@ impl WeeklyBossRules {
     }
 }
 
-/// Official `rewriteWeeklyBossResinDiscountParam`; a malformed pair is skipped.
+/// A malformed pair is skipped.
 fn world_groups(list: &str) -> BTreeSet<(SceneId, GroupId)> {
     list.split(';')
         .filter_map(|pair| {
@@ -58,7 +58,7 @@ fn world_groups(list: &str) -> BTreeSet<(SceneId, GroupId)> {
         .collect()
 }
 
-/// Official `BossChestComp::isWeeklyBossChest`; `dungeon` is the chest's dungeon, if it has one.
+/// `dungeon` is the chest's dungeon, if it has one.
 pub fn is_weekly_boss_chest(
     rules: &WeeklyBossRules,
     dungeon: Option<DungeonId>,
@@ -78,7 +78,7 @@ pub struct WeeklyBossCost {
     pub discounted: bool,
 }
 
-/// Official `getResinCost` for a weekly boss chest: `ceil(original * ratio)` while claims remain.
+/// The resin cost of a weekly boss chest: `ceil(original * ratio)` while claims remain.
 pub fn weekly_boss_cost(
     world: &World,
     player: Entity,
@@ -99,7 +99,7 @@ fn discounted(rules: &WeeklyBossRules, original_resin: u32) -> u32 {
     (original_resin as f32 * rules.discount_ratio).ceil() as u32
 }
 
-/// Official `fillWeeklyBossResinDiscountInfo`: `resin_cost` stays discounted once claims run out.
+/// `resin_cost` stays discounted once claims run out.
 pub fn discount_info(
     world: &World,
     player: Entity,
@@ -115,7 +115,7 @@ pub fn discount_info(
     }
 }
 
-/// Official `getWeekTime(now) + 7 days`: the next Monday daily reset.
+/// The next Monday daily reset.
 pub(super) fn next_week_start(world: &World) -> UnixMillis {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -123,7 +123,6 @@ pub(super) fn next_week_start(world: &World) -> UnixMillis {
     rules.timezone.day_start(monday + 7, reset_ms(rules))
 }
 
-/// Official `addWeeklyBossResinDiscountNum`.
 pub fn count_weekly_discount(world: &mut World, player: Entity) {
     let used = discounts_used(world, player);
     let now = world.resource::<WallClock>().now();
@@ -136,7 +135,7 @@ pub fn count_weekly_discount(world: &mut World, player: Entity) {
     };
 }
 
-/// Official `refreshAndGetWeeklyBossResinDiscountNum`: a claim from an earlier week counts none.
+/// A claim from an earlier week counts none.
 fn discounts_used(world: &World, player: Entity) -> u32 {
     let Some(records) = world.get::<DungeonRecords>(player) else {
         return 0;
@@ -149,7 +148,7 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
     }
 }
 
-/// Official `isSameWeek` against now, but a stamp at a later clock holds through its own week.
+/// Same week as now, but a stamp at a later clock holds through its own week.
 pub(super) fn this_week_or_later(world: &World, at: UnixMillis) -> bool {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -158,7 +157,7 @@ pub(super) fn this_week_or_later(world: &World, at: UnixMillis) -> bool {
     monday(at) >= monday(now)
 }
 
-/// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
+/// Monday 1 to Sunday 7, days start at the reset.
 pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32 {
     rules.timezone.week_day(at, reset_ms(rules))
 }

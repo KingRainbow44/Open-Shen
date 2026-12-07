@@ -15,11 +15,11 @@ use super::{ActionReason, Reliquary, check_equipment_cost, grant, pay, roll_drop
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::{is_open, level};
 
-/// Official `OPEN_STATE_RELIQUARY_DECOMPOSE`, adventure rank 45 in 7.2.
+/// Adventure rank 45 in 7.2.
 const OPEN_STATE_STRONGBOX: OpenStateId = OpenStateId(1600);
 const REASON: ActionReasonType = ActionReasonType::RELIQUARY_DECOMPOSE;
 
-/// Official `processReliquaryDecomposeReq`; a refusal takes nothing and lists no guid.
+/// A refusal takes nothing and lists no guid.
 pub(crate) fn on_reliquary_decompose(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -56,7 +56,7 @@ fn decompose(
     for &guid in &guids {
         check_piece(world, &data, player, guid, recipe)?;
     }
-    // Official `checkSubItemBatch` keeps 691 for a locked piece but answers -1 for a worn one.
+    // A locked piece keeps 691 but a worn one answers -1.
     let paid = check_equipment_cost(world, player, &guids, REASON).map_err(|retcode| {
         if retcode == Retcode::EQUIP_HAS_BEEN_WEARED {
             Retcode::FAIL
@@ -80,7 +80,7 @@ fn decompose(
     Ok(made_guids)
 }
 
-/// Official's `FAIL` cases: no target, not the recipe's count per target, a guid named twice.
+/// The `FAIL` cases: no target, not the recipe's count per target, a guid named twice.
 fn requested_guids(
     req: &ReliquaryDecomposeReq,
     recipe: &ReliquaryDecomposeRow,
@@ -119,7 +119,7 @@ fn check_piece(
     Ok(())
 }
 
-/// Official refuses a roll that is not all artifacts, or at least as many pieces as were taken.
+/// A roll that is not all artifacts, or has fewer pieces than were taken, is refused.
 fn roll_made(
     world: &mut World,
     data: &ResourcePack,

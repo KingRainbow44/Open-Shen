@@ -20,14 +20,14 @@ pub struct Registration {
     pub at: UnixMillis,
 }
 
-/// Official `last_login_time_` and `cur_login_time_`; both 0 before the first login.
+/// Both 0 before the first login.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginTimes {
     pub last: UnixMillis,
     pub cur: UnixMillis,
 }
 
-/// Official `pivot_client_time_`, `pivot_unix_time_`, `client_total_tick_time_`; all saved.
+/// `pivot_unix_time_`, `client_total_tick_time_`; all saved.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct TickPivot {
     pub client_secs: f64,
@@ -51,11 +51,11 @@ pub enum GameTimeLock {
     Locked,
 }
 
-/// Runtime only: official `is_game_time_locked_by_client_`, set for 7.2 `lockGameTime` talks.
+/// Runtime only:, set for 7.2 `lockGameTime` talks.
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct ClientTimeLock(GameTimeLock);
 
-/// Official `PausableTimerMgr::update`: a game clock timer, so a paused clock resends nothing.
+/// A game clock timer, so a paused clock resends nothing.
 const TIME_RESEND_EVERY: Duration = Duration::from_secs(10);
 
 /// What new-player schedules count from.
@@ -65,7 +65,7 @@ pub fn register_time(world: &World, player: Entity) -> UnixMillis {
         .map_or(UnixMillis::default(), |registration| registration.at)
 }
 
-/// Official `onFirstLogin` also locks game time and weather; quest execs unlock them later.
+/// First login also locks game time and weather; quest execs unlock them later.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let at = world.resource::<WallClock>().now();
     world.entity_mut(player).insert(Registration { at });
@@ -75,7 +75,7 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onLogin`: the previous login becomes the last one, unless there was none.
+/// The previous login becomes the last one, unless there was none.
 pub(crate) fn stamp_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     let mut times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
@@ -90,7 +90,7 @@ pub(crate) fn stamp_login(world: &mut World, player: Entity) {
     emit_player(world, player, kind);
 }
 
-/// The official `setIsPaused`: always accepted, but the clock stops only out of co-op.
+/// Always accepted, but the clock stops only out of co-op.
 pub fn set_paused(world: &mut World, player: Entity, state: ClockState) {
     world.entity_mut(player).insert(PauseRequest(state));
     follow_request(world, player);
@@ -107,7 +107,7 @@ pub(crate) fn follow_world_facts(
     }
 }
 
-/// Official `isPaused`: never paused in co-op, else as the client last asked.
+/// Never paused in co-op, else as the client last asked.
 fn follow_request(world: &mut World, player: Entity) {
     let requested = world
         .get::<PauseRequest>(player)
@@ -140,7 +140,6 @@ fn follow_request(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyPlayerTime`.
 fn time_notify(clock: &PausableClock, now: UnixMillis) -> PlayerTimeNotify {
     PlayerTimeNotify {
         is_paused: clock.state() == ClockState::Paused,
@@ -150,7 +149,7 @@ fn time_notify(clock: &PausableClock, now: UnixMillis) -> PlayerTimeNotify {
     }
 }
 
-/// Official `PausableTimerMgr::start` at login; a relog keeps the timer already running.
+/// Starts at login; a relog keeps the timer already running.
 pub(crate) fn start_time_resend(world: &mut World, player: Entity) {
     if world.get::<TimeResend>(player).is_some() {
         return;
@@ -215,7 +214,7 @@ pub(crate) fn on_set_pause(
     PlayerSetPauseRsp::default()
 }
 
-/// Official `getIsGameTimeLocked`, the `IS_GAME_TIME_LOCKED` shown: quest lock or client lock.
+/// The `IS_GAME_TIME_LOCKED` shown: quest lock or client lock.
 pub fn is_game_time_locked(world: &World, player: Entity) -> bool {
     let client = world
         .get::<ClientTimeLock>(player)
@@ -224,7 +223,7 @@ pub fn is_game_time_locked(world: &World, player: Entity) -> bool {
     prop(world, player, PlayerProp::IsGameTimeLocked) != 0 || client.0 == GameTimeLock::Locked
 }
 
-/// Official `setIsGameTimeLocked`: saves the quest lock, sends the prop only on a combined change.
+/// Saves the quest lock, sends the prop only on a combined change.
 pub fn set_game_time_locked(world: &mut World, player: Entity, lock: GameTimeLock) {
     let before = is_game_time_locked(world, player);
     let value = i64::from(lock == GameTimeLock::Locked);
@@ -239,7 +238,7 @@ pub fn set_game_time_locked(world: &mut World, player: Entity, lock: GameTimeLoc
     notify_lock_change(world, player, before);
 }
 
-/// Official `onClientLockGameTimeNotify`; an empty body is `is_lock` false.
+/// An empty body is `is_lock` false.
 pub(crate) fn on_client_lock_game_time(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -266,7 +265,7 @@ pub(crate) fn on_client_lock_game_time(
     emit_player(world, ctx.player, kind);
 }
 
-/// Official `onLogin` drops the client's lock unsent; the login burst carries the quest lock.
+/// Login drops the client's lock unsent; the login burst carries the quest lock.
 pub(crate) fn clear_client_lock(world: &mut World, player: Entity) {
     let held = world
         .get::<ClientTimeLock>(player)
@@ -283,7 +282,7 @@ pub(crate) fn clear_client_lock(world: &mut World, player: Entity) {
     emit_player(world, player, kind);
 }
 
-/// Official `setGameTimeRunnable`: one `PlayerPropNotify`, only when the combined lock moved.
+/// One `PlayerPropNotify`, only when the combined lock moved.
 fn notify_lock_change(world: &mut World, player: Entity, before: bool) {
     let after = is_game_time_locked(world, player);
     if after == before {

@@ -46,7 +46,7 @@ pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) 
     crossed.clamp(0, i64::from(u32::MAX)) as u32
 }
 
-/// Official `getBeginTimeByOpenDay`: the begin for day 1, else the reset starting that day.
+/// The begin for day 1, else the reset starting that day.
 pub fn begin_secs_by_open_day(open_day: u32, begin: UnixMillis, rules: DailyRules) -> u32 {
     let at = if open_day <= 1 {
         begin
@@ -139,7 +139,7 @@ fn refresh(world: &mut World, player: Entity) -> u32 {
     boundaries
 }
 
-/// Official `Player::login` skips a new player's refresh; `onFirstLogin` stamps its time.
+/// A new player's refresh is skipped at login; first login stamps its time.
 fn stamp_new_account(world: &mut World, player: Entity, last_boundary: UnixMillis) {
     let month = local_month(last_boundary, *world.resource::<DailyRules>());
 

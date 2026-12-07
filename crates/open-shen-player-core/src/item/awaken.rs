@@ -1,4 +1,4 @@
-//! Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and `weaponAwaken`.
+//! Weapon refinement, `checkWeaponAwaken` and `weaponAwaken`.
 
 use std::iter::repeat_n;
 
@@ -38,7 +38,7 @@ pub struct Awakened {
     pub new: u32,
 }
 
-/// Official per-step rule: each step pays `costs[refinement]` and adds its delta up to `max`.
+/// Each step pays `costs[refinement]` and adds its delta up to `max`.
 pub fn refine(
     refinement: u32,
     max: u32,
@@ -68,7 +68,7 @@ pub fn refine(
     Ok(refined)
 }
 
-/// Official `checkWeaponAwaken`, after the handler's own checks; `copies` are fed in list order.
+/// Runs after the handler's own checks; `copies` are fed in list order.
 pub fn check_awaken(
     world: &World,
     player: Entity,
@@ -102,7 +102,7 @@ pub fn check_awaken(
 
     let reason = ActionReasonType::WEAPON_AWAKEN;
     let mora = Cost(vec![ItemCount { item: MORA, count: refined.mora }]);
-    // Official answers a short Mora with this fixed retcode, not the currency's own.
+    // A short Mora answers this fixed retcode, not the currency's own.
     let mora =
         check_cost(world, player, &mora, reason).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     let same_id = copies.iter().all(|guid| {
@@ -176,7 +176,7 @@ fn copy_deltas(
     Ok(deltas)
 }
 
-/// Official `findEquipAffixMaxLevel` over the non-zero skill affixes; 0 when there are none.
+/// The max level over the non-zero skill affixes; 0 when there are none.
 fn max_refinement(pack: &ResourcePack, row: &WeaponRow) -> u32 {
     let mut max = 0;
     for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {

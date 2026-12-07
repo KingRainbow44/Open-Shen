@@ -66,7 +66,7 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
-/// The 7.2 sword official 3.4's rule 1001 keeps its passive to PlayStation logins; Aquila's affix.
+/// The 7.2 sword whose passive is kept to PlayStation logins; Aquila's affix.
 pub(crate) const PSN_SWORD: ItemId = ItemId(11412);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
@@ -136,9 +136,9 @@ pub(crate) const SOURCED_REWARD: RewardId = RewardId(9_200_002);
 /// Made-up mail templates carrying `ONCE_REWARD` and `MISSING_REWARD`.
 pub(crate) const ONCE_REWARD_MAIL: u32 = 9_300_001;
 pub(crate) const MISSING_REWARD_MAIL: u32 = 9_300_002;
-/// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
+/// Strongbox recipe 1, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
-/// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
+/// The 3.4 drop of recipe 1, here always one `RELIC_NECKLACE`.
 pub(crate) const STRONGBOX_DROP: DropId = DropId(23_100_000);
 /// Recipe 1 without its drop, as the 7.2-only recipes 15 to 40 read.
 pub(crate) const DROPLESS_RECIPE: u32 = 15;
@@ -306,11 +306,9 @@ pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
 /// The 7.2 Starlit glider and its material, which gains it on gain.
 pub(crate) const STARLIT: FlycloakId = FlycloakId(140_002);
 pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
-/// The 7.2 glider official 3.4's exclusive rule 2001 keeps to PlayStation logins.
+/// The 7.2 glider kept to PlayStation logins by the 3.4 exclusive rule.
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
-/// Official `PLATFORM_TYPE_PC`.
 pub(crate) const PC_PLATFORM: u32 = 3;
-/// Official `PLATFORM_TYPE_PS5`.
 pub(crate) const PS5_PLATFORM: u32 = 8;
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);

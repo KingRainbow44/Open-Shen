@@ -1,4 +1,4 @@
-//! The item rename audit, its cooldown and the resets, official 3.4's operator flow.
+//! The item rename audit, its cooldown and the resets.
 
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ const IP_RESET_REASON: ActionReason = ActionReason::limited(
 );
 const RESET_REASON: ActionReason = ActionReason::new(ActionReasonType::AVATAR_RENAME_RESET);
 
-/// Player entity: official `avatar_rename_during_last_time_count_` and its two times.
+/// Player entity: the rename count within the last window and its two times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RenameCooldown {
     pub(crate) count: u32,
@@ -38,7 +38,6 @@ pub(crate) struct RenameCooldown {
     pub(crate) next_rename: UnixMillis,
 }
 
-/// Official `ResetAvatarRenameReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetReason {
     None,
@@ -89,7 +88,6 @@ fn row(world: &World, rename_id: u32) -> Option<&AvatarRenameRow> {
         .get(rename_id)
 }
 
-/// Official `findAvatarRenameExcelConfigByAvatarId`.
 fn row_of_avatar(world: &World, avatar: AvatarId) -> Option<&AvatarRenameRow> {
     let tables = world.resource::<GameData>().0.avatar();
     tables
@@ -98,14 +96,14 @@ fn row_of_avatar(world: &World, avatar: AvatarId) -> Option<&AvatarRenameRow> {
         .find(|row| row.related_avatar_id == avatar)
 }
 
-/// Official `submit + 3600 * hours`, so a missing or 0 const fails at the next login.
+/// So a missing or 0 const fails at the next login.
 fn auto_fail_after(world: &World) -> Duration {
     let consts = &world.resource::<GameData>().0.item().const_values;
     let hours = consts.u32(AUTO_FAIL_HOUR).unwrap_or(0);
     HOUR.saturating_mul(hours)
 }
 
-/// Official `isItemAvatarRenameAuditClosed`, open only for a row with its fail mail seeded.
+/// Open only for a row with its fail mail seeded.
 pub(super) fn is_open(world: &World, rename_id: u32) -> bool {
     world.resource::<AuditRules>().enabled
         && row(world, rename_id).is_some_and(|row| row.audit_fail_mail_id != 0)
@@ -117,7 +115,7 @@ pub(super) fn cooling_until(world: &World, player: Entity, now: UnixMillis) -> O
     (next_rename > now).then_some(next_rename)
 }
 
-/// Official `setCurAuditAvatarName`, the audit callout, then `updateAvatarRenameCoolDown`.
+/// The audit callout, then `updateAvatarRenameCoolDown`.
 pub(super) fn park(
     world: &mut World,
     player: Entity,
@@ -172,7 +170,7 @@ fn update_cooldown(cooldown: &mut RenameCooldown, rule: CooldownRule, now: UnixM
     }
 }
 
-/// Official `handleAvatarRenameAuditResult` for the row's avatar; `None` for an unknown row.
+/// Handles the verdict for the row's avatar; `None` for an unknown row.
 pub fn on_audit_result(
     world: &mut World,
     player: Entity,
@@ -245,14 +243,14 @@ fn fail_mail_key(rename_id: u32, submitted: UnixMillis) -> u64 {
     (u64::from(rename_id) << 48 ^ submitted.0).max(1)
 }
 
-/// Official `onLoginOfflineMsgDone`'s auto fail, then its inappropriate name resets.
+/// Auto fails parked renames, then resets inappropriate names.
 pub(super) fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     auto_fail(world, player, now);
     reset_inappropriate(world, player);
 }
 
-/// Official `checkAndAutoFailAvatarRenameAudit`, switch or not, so no parked rename is stuck.
+/// Switch or not, so no parked rename is stuck.
 fn auto_fail(world: &mut World, player: Entity, now: UnixMillis) {
     let wait = auto_fail_after(world);
     let Some(renames) = world.get::<AvatarRenames>(player) else {
@@ -277,7 +275,7 @@ fn auto_fail(world: &mut World, player: Entity, now: UnixMillis) {
     }
 }
 
-/// Official `checkAndAutoResetAllIPBlackListAvatarName`, skipping a row that can't mail the item.
+/// Skipping a row that can't mail the item.
 fn reset_inappropriate(world: &mut World, player: Entity) {
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return;
@@ -302,7 +300,7 @@ fn reset_inappropriate(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `resetAvatarRename`: clears a set name and notifies, then the reason's mail.
+/// Clears a set name and notifies, then the reason's mail.
 pub fn reset(
     world: &mut World,
     player: Entity,
@@ -349,7 +347,7 @@ fn clear_name(world: &mut World, player: Entity, avatar: AvatarId) -> bool {
     true
 }
 
-/// Official `addMailById` with no arguments; a row the pack seeded no mail id for sends none.
+/// Mails with no arguments; a row the pack seeded no mail id for sends none.
 fn mail(
     world: &mut World,
     player: Entity,

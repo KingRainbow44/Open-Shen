@@ -1,5 +1,3 @@
-//! Official `Avatar::calcAvatarCombatForce` and `calcCombatForceComparisonFactor`.
-
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
@@ -29,13 +27,13 @@ const SUB_HURT: [FightProp; 7] = [
     FightProp::IceSubHurt,
 ];
 
-/// Official `talent_factor_map` by unlocked depot talents; past six it is 1.
+/// Talent factor by unlocked depot talents; past six it is 1.
 const TALENT_FACTORS: [f32; 7] = [1.0, 1.15, 1.35, 1.35, 1.45, 1.45, 1.8];
 
 /// `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s ratios.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ForceParams {
-    /// In prop code order, official's `std::map` order, so the float sum matches.
+    /// In prop code order, so the float sum matches the client's.
     pub props: [(FightProp, f32); 7],
     pub element_add_hurt: f32,
     pub element_sub_hurt: f32,
@@ -81,7 +79,7 @@ impl ForceParams {
     }
 }
 
-/// Official `calcAvatarCombatForce` over every source, the ability layer included.
+/// The combat force over every source, the ability layer included.
 pub fn combat_force(sources: &PropSources, params: &ForceParams) -> f32 {
     let mut totals: BTreeMap<u32, f32> = BTreeMap::new();
     for (_, props) in sources.iter() {
@@ -118,7 +116,7 @@ pub fn combat_force(sources: &PropSources, params: &ForceParams) -> f32 {
     force + params.element_sub_hurt * highest(&SUB_HURT)
 }
 
-/// Official `calcCombatForceComparisonFactor` over the counted skill levels.
+/// The comparison factor over the counted skill levels.
 pub fn comparison_factor(skill_levels: &[u32], unlocked_talents: usize) -> f32 {
     let total: u32 = skill_levels.iter().sum();
     let average = match skill_levels.len() {
@@ -130,7 +128,7 @@ pub fn comparison_factor(skill_levels: &[u32], unlocked_talents: usize) -> f32 {
     skill_factor * talent_factor
 }
 
-/// What official compares: the combat force times its comparison factor.
+/// The combat force times its comparison factor.
 pub(crate) fn weighted_force(world: &World, avatar: Entity, params: &ForceParams) -> f32 {
     let force = world
         .get::<PropSources>(avatar)
@@ -138,7 +136,7 @@ pub(crate) fn weighted_force(world: &World, avatar: Entity, params: &ForceParams
     force * factor_of(world, avatar)
 }
 
-/// Official falls back to 1 when the depot or its skill levels are missing.
+/// Falls back to 1 when the depot or its skill levels are missing.
 fn factor_of(world: &World, avatar: Entity) -> f32 {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();

@@ -66,7 +66,7 @@ pub struct BornAudit {
     pub nickname: String,
 }
 
-/// The word filter's "unchecked" action; the official handler lets it through.
+/// The word filter's "unchecked" action; the handler lets it through.
 const ACTION_UNCHECKED: u32 = 4;
 
 impl Default for AuditRules {

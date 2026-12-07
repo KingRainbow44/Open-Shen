@@ -31,7 +31,7 @@ impl OpenStates {
     }
 }
 
-/// Off by default: the official `setOpenStateByClient` checks only `allowClientOpen`.
+/// Off by default: the client-set check covers only `allowClientOpen`.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OpenStateRules {
     /// `SetOpenStateReq` also needs the row's conds and a value of 0 or 1.
@@ -52,7 +52,7 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     emit_changed(world, player, changed);
 }
 
-/// Official GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
+/// GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
 pub fn set_many(
     world: &mut World,
     player: Entity,
@@ -122,7 +122,7 @@ pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId> {
     opened
 }
 
-/// Official `tryUpdateOpenStateCond`: `allowClientOpen` rows are left to the client.
+/// `allowClientOpen` rows are left to the client.
 fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenStateId> {
     let Some(states) = world.get::<OpenStates>(player) else {
         return Vec::new();

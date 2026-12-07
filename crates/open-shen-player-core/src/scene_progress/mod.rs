@@ -39,7 +39,7 @@ pub use trees::{
     HitOutcome, HitTree, HitTreeRules, HitTrees, ObtainedWoodTypes, QuickHitLimits, hit, quick_hit,
 };
 
-/// Official `TxtConfigMgr::getDefaultWorldMainSceneId`: Teyvat, which no quest may lock.
+/// Teyvat, which no quest may lock.
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -59,25 +59,23 @@ pub struct ScenePoints {
     pub areas: BTreeSet<u32>,
     pub hidden: BTreeSet<PointId>,
     pub unhidden: BTreeSet<PointId>,
-    /// Official `group_unlimit_point_set`.
     pub group_unlimit: BTreeSet<PointId>,
     /// A world scene's `PlayerWorldScene::is_locked_`, negated; the main one ignores it.
     pub unlocked: bool,
-    /// Official `Scene::unlocked_force_set_`.
     pub forces: BTreeSet<u32>,
-    /// Official `not_explored_set`: refused a plain unlock; rebuilt each login, never saved.
+    /// Refused a plain unlock; rebuilt each login, never saved.
     pub not_explored: BTreeSet<PointId>,
-    /// Official `to_be_explored_set`: explorable, still locked; rebuilt each login, never saved.
+    /// Explorable, still locked; rebuilt each login, never saved.
     pub to_be_explored: BTreeSet<PointId>,
-    /// Official `interacted_to_be_explored_dungeon_entry_config_id_set_`: entry config ids.
+    /// Entry config ids.
     pub interacted: BTreeSet<u32>,
 }
 
-/// Official `map_area_info_map_`: only the areas a quest changed; the rows hold the rest.
+/// Only the areas a quest changed; the rows hold the rest.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapAreas(pub(crate) BTreeMap<u32, bool>);
 
-/// Official `PlayerSceneComp::hidePoint` or `unhidePoint`.
+/// Hides or unhides a point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointVisibility {
     Shown,
@@ -90,7 +88,7 @@ pub enum ForceState {
     Unlocked,
 }
 
-/// What official `unlockPointFromClient` does with a point the client reached.
+/// What happens with a point the client reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClientUnlock {
     Unlock,
@@ -121,7 +119,7 @@ impl Unlocked {
     }
 }
 
-/// Official `Scene::isPointUnlocked`: a locked point never, a recorded one, then the config flag.
+/// A locked point never, a recorded one, then the config flag.
 pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let recorded = scene_points(world, player, scene);
     if recorded.is_some_and(|points| points.locked_points.contains(&point)) {
@@ -133,7 +131,7 @@ pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: P
     config_point(world, scene, point).is_some_and(|config| config.unlocked)
 }
 
-/// Official `Scene::isAreaUnlocked`: only areas this player recorded.
+/// Only areas this player recorded.
 pub fn is_area_unlocked(world: &World, player: Entity, scene: SceneId, area: u32) -> bool {
     scene_points(world, player, scene).is_some_and(|points| points.areas.contains(&area))
 }
@@ -166,7 +164,7 @@ pub fn check_client_unlock(
     }
 }
 
-/// Official `PlayerSceneComp::unlockPoint`; false when the point cannot be unlocked.
+/// False when the point cannot be unlocked.
 pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let Some(config) = config_point(world, scene, point) else {
         return false;
@@ -195,7 +193,7 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     true
 }
 
-/// Official `updateDungeonEntryExploreStateOnLogin`: relocks each point and refuses its unlocks.
+/// Relocks each point and refuses its unlocks.
 pub fn hold_unexplored(
     world: &mut World,
     player: Entity,
@@ -212,7 +210,7 @@ pub fn hold_unexplored(
     });
 }
 
-/// Official `onTriggerDungeonEntryEvent`'s move to be explored; false when the point was not held.
+/// False when the point was not held.
 pub fn release_unexplored(
     world: &mut World,
     player: Entity,
@@ -229,7 +227,7 @@ pub fn release_unexplored(
     held
 }
 
-/// Official login's `to_be_explored_set`, replacing the last one.
+/// The to-be-explored set at login, replacing the last one.
 pub fn set_to_be_explored(
     world: &mut World,
     player: Entity,
@@ -241,7 +239,7 @@ pub fn set_to_be_explored(
     });
 }
 
-/// Official `clientInteractsDailyDungeonInfo`: each to-be-explored entrance counts as seen.
+/// Each to-be-explored entrance counts as seen.
 pub fn interact_to_be_explored(world: &mut World, player: Entity, scene: SceneId) {
     let Some(points) = scene_points(world, player, scene) else {
         return;
@@ -253,7 +251,7 @@ pub fn interact_to_be_explored(world: &mut World, player: Entity, scene: SceneId
     });
 }
 
-/// Official `findDungeonEntryConfigId` of each point; one with no entry row drops out.
+/// The dungeon entry config id of each point; one with no entry row drops out.
 fn entry_config_ids(data: &ResourcePack, scene: SceneId, points: &BTreeSet<PointId>) -> Vec<u32> {
     let entries = data.dungeon();
     points
@@ -267,7 +265,7 @@ fn is_held(world: &World, player: Entity, scene: SceneId, point: PointId) -> boo
     scene_points(world, player, scene).is_some_and(|points| points.not_explored.contains(&point))
 }
 
-/// Official `hidePoint` or `unhidePoint` of one point.
+/// Hides or unhides one point.
 pub fn set_point_hidden(
     world: &mut World,
     player: Entity,
@@ -278,7 +276,7 @@ pub fn set_point_hidden(
     set_points_hidden(world, player, scene, &[point], visibility);
 }
 
-/// Official `hidePoint` or `unhidePoint`: each point leaves the other set, then one notify.
+/// Each point leaves the other set, then one notify.
 pub fn set_points_hidden(
     world: &mut World,
     player: Entity,
@@ -313,12 +311,12 @@ pub fn set_points_hidden(
     send_to_world(world, player, notify);
 }
 
-/// Official `PlayerSceneComp::lockPoint`; false for a point the scene's config lacks.
+/// False for a point the scene's config lacks.
 pub fn lock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
     lock_points(world, player, scene, &[point])
 }
 
-/// Official `PlayerSceneComp::lockPoint`: one notify for the list, none if a point lacks a config.
+/// One notify for the list, none if a point lacks a config.
 pub fn lock_points(world: &mut World, player: Entity, scene: SceneId, points: &[PointId]) -> bool {
     let mut notify = ScenePointUnlockNotify {
         scene_id: scene.0,
@@ -373,7 +371,7 @@ pub fn relock_points(
     Ok(dropped)
 }
 
-/// Official `Scene::unfreezeGroupLimit`; false for a point the scene's config lacks.
+/// False for a point the scene's config lacks.
 pub fn unfreeze_group_limit(
     world: &mut World,
     player: Entity,
@@ -402,7 +400,7 @@ pub fn unfreeze_group_limit(
     true
 }
 
-/// Official `PlayerSceneComp::unlockArea` of a level 1 area; false when unknown or unlocked.
+/// Unlocks a level 1 area; false when unknown or unlocked.
 pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool {
     if !level1_areas(world, scene).contains(&area) || !record_area(world, player, scene, area) {
         return false;
@@ -419,7 +417,7 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Official `unlockAllPointByGm` and `unlockAllAreaByGm` minus quest doors; one notify of each kind.
+/// Unlocks every point and area minus quest doors; one notify of each kind.
 pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked {
     let data = world.resource::<GameData>().0.clone();
     let mut unlocked = Unlocked { scene, ..Unlocked::default() };
@@ -429,7 +427,7 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
 
     for (id, config) in &file.points {
         let opens = can_be_unlocked(config) && !is_quest_door(&data, scene, *id, config);
-        // Official unfreezes an already unlocked point too; the client builds its door from it.
+        // An already unlocked point is unfrozen too; the client builds its door from it.
         if opens && config.group_limit {
             unfreeze_group_limit(world, player, scene, *id);
         }
@@ -464,17 +462,17 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> Unlocked
     unlocked
 }
 
-/// Official `unlockPlayerWorldScene`; false for a scene that is no world scene.
+/// False for a scene that is no world scene.
 pub fn unlock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool {
     set_scene_lock(world, player, scene, true)
 }
 
-/// Official `lockPlayerWorldScene`; false for the main world scene or one that is no world scene.
+/// False for the main world scene or one that is no world scene.
 pub fn lock_scene(world: &mut World, player: Entity, scene: SceneId) -> bool {
     scene != MAIN_WORLD_SCENE && set_scene_lock(world, player, scene, false)
 }
 
-/// The same state again succeeds silently, as official logs it and sets it anyway.
+/// The same state again succeeds silently, though it is logged and set anyway.
 fn set_scene_lock(world: &mut World, player: Entity, scene: SceneId, unlocked: bool) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let row = data.scene().scenes.get(scene);
@@ -500,7 +498,7 @@ fn set_scene_lock(world: &mut World, player: Entity, scene: SceneId, unlocked: b
     true
 }
 
-/// Official `lockForce` and `unlockForce` over a list, without the scene config's check.
+/// Forces a list of points, without the scene config's check.
 pub fn set_forces(
     world: &mut World,
     player: Entity,
@@ -561,7 +559,7 @@ pub fn open_all(world: &mut World, player: Entity) -> u32 {
     closed.len() as u32
 }
 
-/// Official `getAllUnlockedPoint` of `rsp.scene_id`; at `belong_uid` 0 the 7.2 client draws none.
+/// Fills the points of `rsp.scene_id`; at `belong_uid` 0 the 7.2 client draws none.
 pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePointRsp) {
     rsp.belong_uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
     let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
@@ -586,7 +584,7 @@ pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePoi
     rsp.to_be_explore_dungeon_entry_list = to_be_explored;
 }
 
-/// Official `getAllUnlockedArea` without its city list (no city rows yet).
+/// Fills the areas without a city list (no city rows yet).
 pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneAreaRsp) {
     let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
         return;
@@ -594,7 +592,7 @@ pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneArea
     rsp.area_id_list = points.areas.iter().copied().collect();
 }
 
-/// Official `initMapAreaInfoOnLogin`: a changed area keeps its state, the rest follow the rows.
+/// A changed area keeps its state, the rest follow the rows.
 pub fn map_areas(rows: &Table<MapAreaRow>, changed: Option<&MapAreas>) -> Vec<MapAreaInfo> {
     let changed_state = |id| changed.and_then(|areas| areas.0.get(&id)).copied();
     rows.iter()
@@ -606,7 +604,7 @@ pub fn map_areas(rows: &Table<MapAreaRow>, changed: Option<&MapAreas>) -> Vec<Ma
         .collect()
 }
 
-/// Official `changeMapAreaInfo`: any row's area, notified even when unchanged.
+/// Any row's area, notified even when unchanged.
 pub fn change_map_area(world: &mut World, player: Entity, area: u32, open: bool) -> bool {
     let data = world.resource::<GameData>().0.clone();
     if data.scene().map_areas.get(area).is_none() {
@@ -646,7 +644,7 @@ fn config_point(world: &World, scene: SceneId, point: PointId) -> Option<&SceneP
     data.scene().points.get(&scene)?.get(point)
 }
 
-/// The kinds official casts to `SceneTransPoint`.
+/// The kinds that cast to `SceneTransPoint`.
 pub fn is_trans_point(kind: ScenePointKind) -> bool {
     matches!(
         kind,
@@ -656,7 +654,7 @@ pub fn is_trans_point(kind: ScenePointKind) -> bool {
     )
 }
 
-/// Official `isPointCanBeUnlocked` past its explore check, which `is_held` makes.
+/// Whether the point can be unlocked past its explore check, which `is_held` makes.
 fn can_be_unlocked(config: &ScenePoint) -> bool {
     match config.kind {
         ScenePointKind::PersonalSceneJumpPoint
@@ -684,7 +682,7 @@ fn is_quest_door(data: &ResourcePack, scene: SceneId, point: PointId, config: &S
     quests.locks_point(scene, point) || config.dungeon_ids.iter().copied().all(story)
 }
 
-/// Official `Scene::unlockPoint`: clears a lock; true when the point was not recorded.
+/// Clears a lock; true when the point was not recorded.
 fn record(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
     let mut entity = world.entity_mut(player);
     let mut progress = entity.take::<SceneProgress>().unwrap_or_default();
@@ -726,7 +724,7 @@ fn level1_areas(world: &World, scene: SceneId) -> Vec<u32> {
         .collect()
 }
 
-/// Official `notifyPlayerWorldAndSelf`: the whole world when it is the player's own.
+/// The whole world when it is the player's own.
 fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

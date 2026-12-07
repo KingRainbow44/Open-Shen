@@ -31,7 +31,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<SeenMonsters>(cx)
 }
 
-/// A transient dungeon's points stay out: official keeps them on the instance.
+/// A transient dungeon's points stay out: they live on the instance.
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let progress = root.get::<SceneProgress>();

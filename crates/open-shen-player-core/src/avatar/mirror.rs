@@ -17,12 +17,12 @@ use crate::equip::EquipSlot;
 use crate::item::{Reliquary, TrialGear, Weapon, item_proto, spawn_trial_equip};
 use crate::team;
 
-/// The official `AvatarSnapshotType`; 3.4 names three, 7.2 ones are recovered as their users are.
+/// The; 3.4 names three, 7.2 ones are recovered as their users are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SnapshotKind(pub u32);
 
 impl SnapshotKind {
-    /// Official `AVATAR_SNAPSHOT_TYPE_NONE`, shared with the instable spray's copies.
+    /// Shared with the instable spray's copies.
     pub const CRYSTAL_LINK: Self = Self(0);
     /// Same value as `CRYSTAL_LINK`: removing either kind removes both kinds' copies.
     pub const INSTABLE_SPRAY: Self = Self(0);
@@ -87,7 +87,7 @@ pub fn mirror_of(world: &World, player: Entity, source: Guid, kind: SnapshotKind
         .map(|(guid, _)| *guid)
 }
 
-/// Official `addMirrorAvatars`: replaces an earlier snapshot of the same source and kind.
+/// Replaces an earlier snapshot of the same source and kind.
 pub fn snapshot(
     world: &mut World,
     player: Entity,
@@ -210,7 +210,7 @@ fn take_off(world: &mut World, player: Entity, found: &[(Guid, Entity)]) {
     team::write_active_without(world, player, &gone);
 }
 
-/// Official `MirrorAvatar::toClient` lists its gear as a trial avatar's.
+/// Lists its gear as a trial avatar's.
 pub(super) fn gear_info(world: &World, avatar: Entity) -> Option<TrialAvatarInfo> {
     world.get::<MirrorAvatar>(avatar)?;
     Some(TrialAvatarInfo {

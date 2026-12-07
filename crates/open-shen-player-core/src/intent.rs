@@ -126,9 +126,9 @@ pub struct SendOverflowMail {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
     pub reason: ActionReasonType,
-    /// Official `addMailById` keeps it, so the claim counts the items against it.
+    /// Kept, so the claim counts the items against it.
     pub item_limit: ItemLimitType,
-    /// The `MailExcelConfigData` id official `grantRewardsOrSendMail`'s caller names; 0 for none.
+    /// The `MailExcelConfigData` id the caller names; 0 for none.
     pub mail_config_id: u32,
 }
 
@@ -140,7 +140,7 @@ pub struct OutgoingMail {
     /// `None`: the template's `expireDays`, else multi's default.
     pub expire_days: Option<u32>,
     pub importance: MailImportance,
-    /// Official `addMailById` keeps both for the claim; `NONE` claims as a mail attachment.
+    /// Both are kept for the claim; `NONE` claims as a mail attachment.
     pub reason: ActionReasonType,
     pub item_limit: ItemLimitType,
 }

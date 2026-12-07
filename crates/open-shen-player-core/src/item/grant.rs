@@ -36,16 +36,16 @@ use crate::team::team_product_avatars;
 
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO";
-/// Official `getCurMultiPlayFetterExpRatio` applies to a field share of this many or fewer.
+/// Applies to a field share of this many or fewer.
 const MULTI_PLAY_FETTER_SHARE: usize = 2;
 const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
-/// Official has no cap; one stops a pack drop cycle from overflowing the stack.
+/// No cap in the data; one stops a pack drop cycle from overflowing the stack.
 const MAX_CHEST_DEPTH: u32 = 8;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GrantReport {
     pub obtained: Vec<ObtainedItem>,
-    /// Past a cap, or refused as official refuses it: logged and gone.
+    /// Past a cap, or refused: logged and gone.
     pub lost: Vec<ItemCount>,
     pub unknown: Vec<ItemId>,
     /// On-gain chests rolling inside one another right now.
@@ -66,11 +66,11 @@ pub struct ObtainedItem {
     pub guid: Option<Guid>,
     /// First time the player obtains this id.
     pub new: bool,
-    /// Official `is_by_overflow_transform`: converted from a spill, hinted in its own list too.
+    /// Converted from a spill, hinted in its own list too.
     pub by_overflow_transform: bool,
 }
 
-/// Adds all but lines past an output cap, as official `addItemBatch`; bag checks are the caller's.
+/// Adds all but lines past an output cap; bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -89,7 +89,7 @@ pub fn grant(
         .iter()
         .partition(|line| classify(&data, line.item) == Some(ItemClass::Furniture));
     let (mut lines, past_u32) = merge(&rest);
-    // Official `addItemBatch` merges nothing, so each later furniture line clips at the stack.
+    // A batch merges nothing, so each later furniture line clips at the stack.
     lines.extend(furniture.into_iter().filter(|line| line.count > 0));
     for line in past_u32 {
         warn!(
@@ -118,7 +118,7 @@ pub fn grant(
     report
 }
 
-/// Official `addItemBatchWithStackLimit`: each material or furniture line is cut to its stack room.
+/// Each material or furniture line is cut to its stack room.
 pub fn grant_with_stack_limit(
     world: &mut World,
     player: Entity,
@@ -170,7 +170,7 @@ pub fn clip_to_stacks(
     (kept, dropped)
 }
 
-/// Official clips a furniture row at any limit, 0 included, and a material only at a nonzero one.
+/// A furniture row clips at any limit, 0 included, and a material only at a nonzero one.
 fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
     let tables = data.item();
     if let Some(material) = tables.materials.get(item) {
@@ -180,7 +180,7 @@ fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
     tables.furniture.get(item).map(|row| row.stack_limit)
 }
 
-/// Past every bag limit, as official `forceAddEquipByAddAvatar`: store change at once, no hint.
+/// Grants equipment past every bag limit: store change at once, no hint.
 pub fn grant_equipment(
     world: &mut World,
     player: Entity,
@@ -211,13 +211,13 @@ pub fn grant_equipment(
     report
 }
 
-/// Official `checkAddVirtualItem` answers -1 for both; `grant` loses them.
+/// Answers -1 for both; `grant` loses them.
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 /// Lets the mail feature pick the overflow mail by grant reason.
 const NO_MAIL_CONFIG: u32 = 0;
 
-/// Official `checkAddItemBatch` alone refuses it: "virtual furniture cannot add to bag".
+/// Only the batch check refuses it: "virtual furniture cannot add to bag".
 fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
     let row = data.item().furniture.get(item);
     row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
@@ -313,7 +313,7 @@ pub fn check_grant(
     Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official `checkAddVirtualItem`'s item 122 check; feature-activity installs it.
+/// The item 122 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
 
@@ -323,7 +323,7 @@ fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Re
     check.map_or(Ok(()), |check| (check.0)(world, player, count))
 }
 
-/// Official `checkAddVirtualItem`'s items 147 to 150 check; feature-activity installs it.
+/// The items 147 to 150 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct VintageCoinCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
@@ -338,7 +338,7 @@ fn check_vintage_coins(
     check.map_or(Ok(()), |check| (check.0)(world, player, item, count))
 }
 
-/// Official roguelike `getActivityCoin` and `addActivityCoin` for items 132 to 134.
+/// Roguelike activity coins for items 132 to 134.
 #[derive(Resource, Clone, Copy)]
 pub struct RoguelikeCoinGrant {
     /// `None` while no roguelike is open.
@@ -353,7 +353,7 @@ pub(super) fn roguelike_coin(world: &World, player: Entity, coin: RoguelikeCoin)
     (grant.held)(world, player, coin)
 }
 
-/// Official `checkAddVirtualItem` 0x84 to 0x86: the roguelike open, then `checkAddActivityCoin`.
+/// Items 0x84 to 0x86: the roguelike open, then the activity coin check.
 fn check_roguelike_coin(
     world: &World,
     player: Entity,
@@ -369,11 +369,11 @@ fn check_roguelike_coin(
     Ok(())
 }
 
-/// Official `checkAddVirtualItem`'s items 109 and 110 check; feature-activity installs it.
+/// The items 109 and 110 check; feature-activity installs it.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencyCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 
-/// Refuses while no feature installed a check, as official with no Aster opening.
+/// Refuses while no feature installed a check, with no Aster opening.
 fn check_aster_currency(
     world: &World,
     player: Entity,
@@ -386,7 +386,7 @@ fn check_aster_currency(
     (check.0)(world, player, item, count)
 }
 
-/// Pieces asked for per equipment store; official sums them saturating into the store count.
+/// Pieces asked for per equipment store; summed saturating into the store count.
 #[derive(Default)]
 struct EquipmentSums {
     weapons: u32,
@@ -438,7 +438,7 @@ pub fn check_loose(
     Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
-/// Official `checkFrontLooseGrantDropItems`: `check_loose` on all `drop` could give, unrolled.
+/// `check_loose` on all `drop` could give, unrolled.
 pub fn check_drop_loose(
     world: &mut World,
     player: Entity,
@@ -510,7 +510,7 @@ pub fn grant_or_mail(
     grant_or_send_mail(world, player, items, NO_MAIL_CONFIG, reason)
 }
 
-/// Official `grantRewardsOrSendMail`: `grant_or_mail`, a refused batch mailed as `mail_config_id`.
+/// `grant_or_mail`, a refused batch mailed as `mail_config_id`.
 pub fn grant_or_send_mail(
     world: &mut World,
     player: Entity,
@@ -600,7 +600,7 @@ fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
     cap.saturating_sub(count(world, player, currency.item_id()))
 }
 
-/// The checks' cap; `grant` adds Legendary Key past its limit, as official `addLegendaryKey` does.
+/// The checks' cap; `grant` adds Legendary Key past its limit.
 fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
     match currency {
         Currency::LegendaryKey => {
@@ -621,7 +621,7 @@ fn relic_room(world: &World, player: Entity) -> u32 {
     soft.saturating_sub(relic_count(world, player))
 }
 
-/// Official `addMcoin`, recharge only: debt first, then the balance; props notify, no hint.
+/// Recharge only: debt first, then the balance; props notify, no hint.
 pub fn add_mcoin(world: &mut World, player: Entity, mcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Genesis, mcoin, &mut report);
@@ -644,7 +644,7 @@ fn add_currency(
     store_currency(world, player, currency, wanted, report);
 }
 
-/// Official `addHcoin`: debt first, then the balance; props notify, no hint.
+/// Debt first, then the balance; props notify, no hint.
 pub(super) fn add_hcoin(world: &mut World, player: Entity, hcoin: u32) {
     let mut report = GrantReport::default();
     store_currency(world, player, Currency::Primogem, hcoin, &mut report);
@@ -687,7 +687,7 @@ fn store_currency(
     });
 }
 
-/// Official `addHcoin` and its kin: what is owed is paid first; the part repaid is returned.
+/// What is owed is paid first; the part repaid is returned.
 fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32) -> u32 {
     let Some(debt_prop) = currency.debt_prop() else {
         return 0;
@@ -844,11 +844,11 @@ fn apply(
     }
 }
 
-/// Official `getCurMultiPlayFetterExpRatio`: with others here, a share of two or less gains more.
+/// Fetter exp in co-op: with others here, a share of two or less gains more.
 fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     let facts = WorldFacts::of(world, player);
     let alone_at_home = facts.in_own_world && facts.players == 1;
-    // In co-op: own field avatars, the per-player count official `SceneTeam` keeps.
+    // In co-op: own field avatars, the per-player count the scene team keeps.
     let share = team_product_avatars(world, player).len();
     if !facts.in_mp() || alone_at_home || share == 0 || share > MULTI_PLAY_FETTER_SHARE {
         return count;
@@ -864,7 +864,7 @@ fn co_op_fetter_exp(world: &World, player: Entity, count: u32) -> u32 {
     (count as f32 * ratio + f32::EPSILON) as u32
 }
 
-/// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
+/// Items 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
 fn add_roguelike_coin(
     world: &mut World,
     player: Entity,
@@ -893,7 +893,7 @@ fn add_roguelike_coin(
     });
 }
 
-/// Official `autoUseItem`, minus the bag: up to `use_count` is used and the rest is lost.
+/// Minus the bag: up to `use_count` is used and the rest is lost.
 fn use_on_gain(
     world: &mut World,
     player: Entity,
@@ -1002,7 +1002,7 @@ fn use_on_gain(
     });
 }
 
-/// Official `internalUseItem`: the roll counts as a random chest and joins this grant.
+/// The roll counts as a random chest and joins this grant.
 fn open_chest(
     world: &mut World,
     player: Entity,
@@ -1058,7 +1058,7 @@ fn weapon_skins(param: Option<&String>) -> Vec<avatar::WeaponSkinId> {
         .collect()
 }
 
-/// Official `autoUseItem`: an avatar card is used once, anything else up to its stack limit.
+/// An avatar card is used once, anything else up to its stack limit.
 fn use_count(row: &MaterialRow, count: u32) -> u32 {
     let count = if row.material_type == MaterialType::Avatar {
         count.min(1)
@@ -1068,7 +1068,7 @@ fn use_count(row: &MaterialRow, count: u32) -> u32 {
     count.min(row.stack_limit)
 }
 
-/// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
+/// The spill's conversion is added first, then item 102 with the exp kept.
 fn add_adventure_exp(
     world: &mut World,
     player: Entity,
@@ -1094,7 +1094,7 @@ fn add_adventure_exp(
     }
 }
 
-/// Official `addCount` clips held furniture at `stackLimit`, not a material; all is obtained.
+/// Held furniture clips at `stackLimit`, a material does not; all is obtained.
 fn add_stack(
     world: &mut World,
     player: Entity,

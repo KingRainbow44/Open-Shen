@@ -33,7 +33,7 @@ pub enum ObtainOutcome {
     Failed,
 }
 
-/// The official `is_notify`: the born avatar reaches the client in the login burst instead.
+/// Whether the notify is sent: the born avatar reaches the client in the login burst instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddNotify {
     Send,
@@ -91,7 +91,7 @@ fn obtain_by_card(
         depots,
         AvatarFetter::default(),
     ));
-    // Official `addFormalAvatar` fails without its initial weapon.
+    // Fails without its initial weapon.
     let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {
         error!(
             "avatar {} not obtained without its initial weapon",
@@ -126,7 +126,7 @@ fn obtain_by_card(
     ObtainOutcome::Created { guid }
 }
 
-/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then its initial level, 1 when blank.
+/// The avatar id, then its initial level, 1 when blank.
 pub(crate) fn gain_from_card(
     world: &mut World,
     player: Entity,
@@ -243,7 +243,7 @@ pub fn constellation_count(world: &World, player: Entity, avatar_id: AvatarId) -
     unlocked.saturating_add(held)
 }
 
-/// Official 3.4's card change award for the repeat this copy makes, then 7.2's Stella Fortuna rule.
+/// The 3.4 card change award for the repeat this copy makes, then 7.2's Stella Fortuna rule.
 pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Vec<ItemCount> {
     let growth = RareGrowth::read(pack);
     let mut items: Vec<ItemCount> = growth
@@ -252,7 +252,7 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
         .into_iter()
         .collect();
 
-    // 056's count stands in for official's stored repeat count, so this copy is one past it.
+    // 056's count stands in for the stored repeat count, so this copy is one past it.
     let repeat = talents.saturating_add(1);
     match card_change_award(pack.avatar(), avatar_id, repeat) {
         Some(award) => items.extend(award),
@@ -826,7 +826,7 @@ mod tests {
             }
         }
 
-        /// Official 3.4's shape: 1, then 2 to 6 for the constellation item, 7 for starglitter.
+        /// The 3.4 shape: 1, then 2 to 6 for the constellation item, 7 for starglitter.
         fn row(avatar_id: AvatarId, constellation: ItemId, glitter: u32) -> AvatarCardChangeRow {
             let below_six = vec![line(constellation, 1), line(STARGLITTER, glitter)];
             let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];

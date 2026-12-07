@@ -1,4 +1,4 @@
-//! Official team requests; the dungeon, transfer and current avatar checks are the caller's.
+//! Team requests; the dungeon, transfer and current avatar checks are the caller's.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
@@ -13,11 +13,11 @@ use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
 use crate::basic::profile::{CharError, check_chars};
 
-/// Official `last_change_avatar_time_ms_`, unsaved unlike official: a relog outlasts its cooldown.
+/// Unsaved: a relog outlasts its cooldown.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastAvatarChange(pub UnixMillis);
 
-/// Official `setUpAvatarTeam`, from the formal check on.
+/// From the formal check on.
 pub fn set_up_team(
     world: &mut World,
     player: Entity,
@@ -70,7 +70,7 @@ pub fn set_up_team(
     Ok(())
 }
 
-/// Official `addAvatar`'s `enter_saved_team`; its lock team is not built.
+/// Enters the saved team; its lock team is not built.
 pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
     if WorldFacts::of(world, player).in_mp() || lock::is_locked(world, player) {
         return false;
@@ -87,7 +87,7 @@ pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
     formal <= 3
 }
 
-/// Official `addAvatar`'s `setUpAvatarTeam`: `guid` goes last on the current team, the lead stays.
+/// `guid` goes last on the current team, the lead stays.
 pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
     let (team, mut guids) = world
         .get::<Teams>(player)
@@ -106,7 +106,7 @@ pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
     }
 }
 
-/// Official `onChooseCurAvatarTeamReq` over the shown avatars; the first fit to field leads.
+/// Chooses over the shown avatars; the first fit to field leads.
 pub fn choose_team(
     world: &mut World,
     player: Entity,
@@ -139,7 +139,7 @@ pub fn choose_team(
     Ok(())
 }
 
-/// Official `onChangeAvatarReq`, without its `is_move` position.
+/// Changes the avatar without an `is_move` position.
 pub fn change_avatar(
     world: &mut World,
     player: Entity,
@@ -166,7 +166,7 @@ pub fn change_avatar(
     Ok(())
 }
 
-/// Official `replaceWithAliveAvatar`'s switch: no cooldown and no life check, the caller picks.
+/// No cooldown and no life check, the caller picks.
 pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Result<(), Retcode> {
     let on_team = world
         .get::<ActiveTeam>(player)
@@ -178,13 +178,13 @@ pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Res
         .0;
 
     set_lead(world, player, guid);
-    // Official `replaceWithAliveAvatar` swaps without `changeCurAvatar`'s quest accept checks.
+    // Swaps without the switch's quest accept checks.
     place_active(world, player);
 
     Ok(())
 }
 
-/// Official `onChangeTeamNameReq` without the word filter; returns the trimmed name it saved.
+/// Renames the team without the word filter; returns the trimmed name it saved.
 pub fn rename(
     world: &mut World,
     player: Entity,
@@ -213,7 +213,7 @@ pub fn rename(
     Ok(preset.name.clone())
 }
 
-/// Official `addBackupAvatarTeam`: the lowest free id past the formal teams.
+/// The lowest free id past the formal teams.
 pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode> {
     let rules = *world.resource::<TeamRules>();
     let mut teams = world.get_mut::<Teams>(player).ok_or(Retcode::FAIL)?;
@@ -245,7 +245,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
     Ok(())
 }
 
-/// Official `checkChangeCurAvatar`: switching to the current avatar always passes.
+/// Switching to the current avatar always passes.
 pub(super) fn check_change_current(
     world: &World,
     player: Entity,
@@ -286,7 +286,6 @@ pub(super) fn check_new_current(
     Ok(true)
 }
 
-/// Official `checkAvatarTeamCanJoinSceneTeam`.
 pub(super) fn check_can_take_field(
     world: &World,
     player: Entity,
@@ -350,7 +349,7 @@ pub(super) fn refresh_active(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllAvatarTeamData`; 3.4 has no `cur_avatar_team_id`, the 7.2 client reads it.
+/// 3.4 has no `cur_avatar_team_id`, the 7.2 client reads it.
 fn send_all_data(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;

@@ -29,7 +29,7 @@ pub struct CostumeId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FlycloakId(pub u32);
 
-/// Official `getDefaultFlycloakId`: worn until another is chosen, owned by every player.
+/// Worn until another is chosen, owned by every player.
 const DEFAULT_FLYCLOAK: FlycloakId = FlycloakId(140_001);
 
 /// Built only by `check_change_costume`.
@@ -40,7 +40,7 @@ pub struct CostumePlan {
     costume: Option<CostumeId>,
 }
 
-/// Official `addCostume`: false for an unknown or owned costume, else `AvatarGainCostumeNotify`.
+/// False for an unknown or owned costume, else `AvatarGainCostumeNotify`.
 pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> bool {
     if !own_costume(world, player, costume) {
         return false;
@@ -54,7 +54,7 @@ pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> 
     true
 }
 
-/// Official `tryAddDefaultUnlockCostume`; fresh logins drop the notify, the burst lists them.
+/// Fresh logins drop the notify, the burst lists them.
 pub(super) fn unlock_default_costumes(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.avatar().costumes.iter() {
@@ -87,7 +87,7 @@ fn own_costume(world: &mut World, player: Entity, costume: CostumeId) -> bool {
     true
 }
 
-/// Official `avatarChangeCostume`; `None` wears the default outfit and skips the costume checks.
+/// `None` wears the default outfit and skips the costume checks.
 pub fn check_change_costume(
     world: &World,
     player: Entity,
@@ -150,7 +150,7 @@ pub fn change_costume(world: &mut World, plan: CostumePlan) {
     }
 }
 
-/// Not built: official refuses in a dungeon (158) and in combat (128), world-owned facts.
+/// Not built: refused in a dungeon (158) and in combat (128), world-owned facts.
 pub(crate) fn on_avatar_change_costume(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -181,7 +181,7 @@ pub struct FlycloakPlan {
     flycloak: FlycloakId,
 }
 
-/// Official `addFlycloak`: false for an unknown or owned glider, else `AvatarGainFlycloakNotify`.
+/// False for an unknown or owned glider, else `AvatarGainFlycloakNotify`.
 pub fn unlock_flycloak(world: &mut World, player: Entity, flycloak: FlycloakId) -> bool {
     let data = world.resource::<GameData>().0.clone();
     if !data.avatar().flycloaks.contains(flycloak.0) {
@@ -204,7 +204,7 @@ pub fn unlock_flycloak(world: &mut World, player: Entity, flycloak: FlycloakId) 
     true
 }
 
-/// Official `onAvatarWearFlycloakReq`, then `wearFlycloak`'s checks; 7.2 lists the avatars.
+/// Then `wearFlycloak`'s checks; 7.2 lists the avatars.
 pub fn check_wear_flycloak(
     world: &World,
     player: Entity,
@@ -231,7 +231,7 @@ pub fn check_wear_flycloak(
     Ok(FlycloakPlan { avatars, flycloak })
 }
 
-/// Official `wearFlycloakNotify` to the world for each avatar whose glider changed.
+/// Notifies the world for each avatar whose glider changed.
 pub fn wear_flycloak(world: &mut World, plan: FlycloakPlan) {
     let FlycloakPlan { avatars, flycloak } = plan;
     for avatar in avatars {
@@ -286,7 +286,7 @@ pub(crate) fn on_avatar_wear_flycloak(
     }
 }
 
-/// Official `isExclusiveObjectCanUse` for a glider on this login's platform.
+/// A glider is usable on this login's platform.
 fn flycloak_usable(world: &World, player: Entity, flycloak: FlycloakId) -> bool {
     let platform = world
         .get::<LoginPlatform>(player)
@@ -296,7 +296,7 @@ fn flycloak_usable(world: &World, player: Entity, flycloak: FlycloakId) -> bool 
     tables.exclusive_object_can_use(ExclusiveRuleType::Flycloak, flycloak.0, platform.0)
 }
 
-/// Official `FashionComp::onLogin`: a glider this platform may not wear gives way, silently.
+/// A glider this platform may not wear gives way, silently.
 pub(super) fn take_off_exclusive_flycloaks(world: &mut World, player: Entity) {
     for avatar in super::avatars(world, player) {
         let worn = FlycloakId(worn_flycloak(world, avatar));
@@ -314,7 +314,7 @@ pub(super) fn take_off_exclusive_flycloaks(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `hasFlycloak`; official `onLogin` puts the default glider in the owned set.
+/// Login puts the default glider in the owned set.
 fn has_flycloak(world: &World, player: Entity, flycloak: FlycloakId) -> bool {
     flycloak == DEFAULT_FLYCLOAK
         || world

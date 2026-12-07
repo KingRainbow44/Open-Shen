@@ -8,7 +8,7 @@ use super::props::{PlayerProp, PlayerProps};
 use crate::avatar::{self, AddNotify, ChooseAvatar, ObtainOutcome};
 use crate::team;
 
-/// The official order: no avatar yet, the nickname checks, then one of the hero avatar ids.
+/// The order: no avatar yet, the nickname checks, then one of the hero avatar ids.
 pub fn check_born_data(
     world: &World,
     player: Entity,
@@ -27,11 +27,11 @@ pub fn check_born_data(
     Ok(())
 }
 
-/// Official spring settings of a new player, written silently as `setBornAvatar` does.
+/// Spring settings of a new player, written silently.
 const BORN_SPRING_AUTO_USE_PERCENT: i64 = 50;
 const BORN_SPRING_AUTO_USE: i64 = 1;
 
-/// The born avatar, its first team, then the nickname without an audit, as official.
+/// The born avatar, its first team, then the nickname without an audit.
 pub fn set_born_data(
     world: &mut World,
     player: Entity,
@@ -41,7 +41,7 @@ pub fn set_born_data(
     check_born_data(world, player, avatar_id, nickname)?;
     let reason = ActionReasonType::INIT_AVATAR;
     let outcome = avatar::obtain(world, player, avatar_id, reason, AddNotify::Skip);
-    // Official `setPlayerBornData` answers 115 for any `setBornAvatar` failure.
+    // Any failure answers 115.
     let ObtainOutcome::Created { guid } = outcome else {
         return Err(Retcode::AVATAR_ID_ERROR);
     };

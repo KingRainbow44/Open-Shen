@@ -1,4 +1,4 @@
-//! Artifact stat rolls, official `ReliquaryExcelConfigMgr`, with the randomness passed in.
+//! Artifact stat rolls, with the randomness passed in.
 
 use std::collections::BTreeSet;
 
@@ -7,7 +7,7 @@ use open_shen_types::FightProp;
 
 use super::guarantee::{self, MainPropGuarantees};
 
-/// Official `generateMainPropId`: one row of the depot by `weight`; `None` when none has any.
+/// One row of the depot by `weight`; `None` when none has any.
 pub(super) fn roll_main(
     depot: &[&ReliquaryMainPropRow],
     below: &mut dyn FnMut(u32) -> u32,
@@ -15,7 +15,7 @@ pub(super) fn roll_main(
     pick(depot, |row| row.weight, below).map(|row| row.id)
 }
 
-/// Official `generateAppendPropId`: a new group by `weight`; past three held, `upgradeWeight`.
+/// A new group by `weight`; past three held, `upgradeWeight`.
 pub(super) fn roll_append(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
@@ -44,10 +44,10 @@ pub(super) fn roll_append(
     pick(&candidates, weight, below).map(|row| row.id)
 }
 
-/// Official `generateAppendPropId` rolls a new stat until more than this many are held.
+/// A new stat is rolled until more than this many are held.
 const MAX_NEW_STATS: usize = 3;
 
-/// Official `Reliquary::init`: `count` rolls, each seeing the ones before; `None` if one fails.
+/// `count` rolls, each seeing the ones before; `None` if one fails.
 pub(super) fn initial_appends(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
@@ -67,7 +67,7 @@ pub(super) fn main_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryMainP
     props.filter(|row| row.prop_depot_id == depot).collect()
 }
 
-/// In group order, then by id, as official `append_depot_group_config_map` walks them.
+/// The depot's affixes in group order, then by id.
 pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffixRow> {
     let affixes = pack.item().reliquary_affixes.iter();
     let mut rows: Vec<_> = affixes.filter(|row| row.depot_id == depot).collect();
@@ -117,7 +117,7 @@ fn rollable_groups(
     groups
 }
 
-/// Official `Reliquary::init` on first create: the main prop, then `appendPropNum` sub stats.
+/// Rolls a new artifact on first create: the main prop, then `appendPropNum` sub stats.
 pub(super) fn roll_new(
     pack: &ResourcePack,
     row: &ReliquaryRow,
@@ -132,7 +132,7 @@ pub(super) fn roll_new(
     Some((main_prop, appends))
 }
 
-/// Official `weightSelectOne`: `below(total)` walked down the rows in order.
+/// `below(total)` walked down the rows in order.
 pub(super) fn pick<'a, T>(
     rows: &[&'a T],
     weight: impl Fn(&T) -> u32,

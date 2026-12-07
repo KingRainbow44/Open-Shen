@@ -1,4 +1,4 @@
-//! Item use, official `checkUseItem` and `useItem`.
+//! Item use.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, PropChangeReason, Retcode};
@@ -19,7 +19,7 @@ use super::{
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
 
-/// World effects the seam applies; amounts are already multiplied as official multiplies them.
+/// World effects the seam applies; amounts are already multiplied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemEffect {
     /// `ITEM_USE_ADD_ELEM_ENERGY` on the scene team: `same` for the element's avatars.
@@ -58,7 +58,7 @@ pub enum ItemEffect {
     MakeGadget {
         gadget_id: GadgetId,
     },
-    /// Official `afterUseItem`, after every op.
+    /// After every op.
     Satiation {
         avatars: Vec<Guid>,
         param_a: f32,
@@ -81,12 +81,12 @@ pub struct UseTarget {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UseTargets {
-    /// Official `foreachMyAvatarInSceneTeam`: the player's field avatars in slot order.
+    /// The player's field avatars in slot order.
     pub team: Vec<UseTarget>,
     pub current: Option<UseTarget>,
     /// `target_guid`'s avatar, when it is one of the player's.
     pub chosen: Option<UseTarget>,
-    /// Official `getPlayerAvatarPtr`: the avatar chosen at the born screen.
+    /// The avatar chosen at the born screen.
     pub player_avatar: Option<UseTarget>,
 }
 
@@ -138,7 +138,7 @@ const BUILT_OPS: [ItemUseOp; 15] = [
     ItemUseOp::AddAvatarExtraProperty,
 ];
 
-/// Official `checkUseItem`, `allowed` its `checkIsAllowUseItem`; `option_idx` is 1-based.
+/// `allowed` its `checkIsAllowUseItem`; `option_idx` is 1-based.
 pub fn check_use(
     world: &mut World,
     player: Entity,
@@ -199,7 +199,6 @@ pub fn check_use(
     Ok(UsePlan { item, count, option_idx, cost, targets })
 }
 
-/// Official `getUseTarget`.
 fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarget>, Retcode> {
     let one = |target: Option<UseTarget>| target.map(|target| vec![target]);
     let found = match kind {
@@ -225,7 +224,7 @@ fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarge
     }
 }
 
-/// Official `filterUseTarget`: a satiation dish feeds only the living who are not full.
+/// A satiation dish feeds only the living who are not full.
 fn filter_satiated(row: &MaterialRow, targets: Vec<UseTarget>) -> Result<Vec<UseTarget>, Retcode> {
     if row.satiation_params.is_empty() {
         return Ok(targets);
@@ -249,7 +248,7 @@ fn is_built(world: &World, row: &MaterialRow) -> bool {
         && row.item_use.iter().all(|item_use| runs(item_use.use_op))
 }
 
-/// Official `checkItemUseConfig` and the chest's `checkFrontLooseGrantDropItems`.
+/// The use config check and the chest's loose grant check.
 fn check_op(
     world: &mut World,
     player: Entity,
@@ -286,7 +285,7 @@ fn check_op(
             data.drops().drops.get(drop).ok_or(Retcode::FAIL)?;
             let mut reachable = Vec::new();
             for item in drop::reachable_items(data, drop) {
-                // Unlike official, an item the bag can't hold refuses rather than vanishing.
+                // An item the bag can't hold refuses rather than vanishing.
                 classify(data, item).ok_or(Retcode::FAIL)?;
                 reachable.push(ItemCount { item, count: 1 });
             }
@@ -302,7 +301,7 @@ fn check_op(
     }
 }
 
-/// Official `checkAddItem` with reason `NONE` and the exceed notify cleared.
+/// The add check with reason `NONE` and the exceed notify cleared.
 fn check_added(
     world: &mut World,
     player: Entity,
@@ -317,7 +316,7 @@ fn check_added(
     check_grant(world, player, &[line], reason)
 }
 
-/// Official `checkItemUseConfig` for the craft and suite unlocks: param 0 names a row of its table.
+/// The use check for the craft and suite unlocks: param 0 names a row of its table.
 fn check_unlock(data: &ResourcePack, item_use: &ItemUse) -> Result<(), Retcode> {
     let param = item_use.use_param.first();
     let id: u32 = param
@@ -333,7 +332,7 @@ fn check_unlock(data: &ResourcePack, item_use: &ItemUse) -> Result<(), Retcode> 
     known.then_some(()).ok_or(Retcode::FAIL)
 }
 
-/// Official `checkItemUseConfig` for `ITEM_USE_RELIVE_AVATAR`.
+/// The use check for `ITEM_USE_RELIVE_AVATAR`.
 fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
     if targets
         .team
@@ -352,7 +351,7 @@ fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
+/// Pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     let UsePlan { item, count, option_idx, cost, targets } = plan;
     let player = cost.player();
@@ -421,7 +420,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     effects
 }
 
-/// Official `addPersistStaminaLimit` by param 0 times the count, in stamina, not hundredths.
+/// Adds param 0 times the count to the persisted stamina limit, in stamina, not hundredths.
 fn add_persist_stamina(world: &mut World, player: Entity, item_use: &ItemUse, count: u32) {
     let Some(stamina) = param_f32(item_use, 0) else {
         warn!(
@@ -436,7 +435,7 @@ fn add_persist_stamina(world: &mut World, player: Entity, item_use: &ItemUse, co
     crate::basic::add_stamina_limit(world, player, StaminaValue(hundredths), reason);
 }
 
-/// Official `addItem` under the op's limit; `None` failed its check, so never gets here.
+/// Adds under the op's limit; `None` failed its check, so never gets here.
 fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<ItemCount>) {
     if let Some(line) = line {
         let reason = ActionReason::limited(REASON, use_limit(op));
@@ -444,7 +443,7 @@ fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<It
     }
 }
 
-/// Official `grantReward` under the use item reward limit; its check already passed.
+/// Grants under the use item reward limit; its check already passed.
 fn grant_selected_reward(
     world: &mut World,
     player: Entity,
@@ -472,7 +471,7 @@ fn picked(items: Vec<ItemCount>) -> Option<ItemEffect> {
     (!items.is_empty()).then_some(ItemEffect::Picked { items })
 }
 
-/// Official `checkCanTakeBattlePassReward`'s pick lines and limits; a missing single pick fails.
+/// A missing single pick fails.
 pub fn selected_items(
     data: &ResourcePack,
     chest: ItemId,
@@ -502,13 +501,13 @@ pub fn selected_items(
     Ok(lines)
 }
 
-/// Official `getUseConfigSelectId`: param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
+/// Param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
 fn selected_id(item_use: &ItemUse, option_idx: u32) -> Option<u32> {
     let id = option_entry(item_use, option_idx)?.parse().ok()?;
     (id != 0).then_some(id)
 }
 
-/// Official `getUseConfigSelectIdAndCount` on `"104112:1,104122:1"`, the count times the uses.
+/// Parses `"104112:1,104122:1"`, the count times the uses.
 fn selected_item(item_use: &ItemUse, option_idx: u32, count: u32) -> Option<ItemCount> {
     let (item, each) = option_entry(item_use, option_idx)?.split_once(':')?;
     let item: u32 = item.parse().ok()?;
@@ -528,7 +527,7 @@ fn option_entry(item_use: &ItemUse, option_idx: u32) -> Option<&str> {
     item_use.use_param.first()?.split(',').nth(index)
 }
 
-/// `ITEM_USE_ADD_SELECT_ITEM` grants one whatever the used count, as official does.
+/// `ITEM_USE_ADD_SELECT_ITEM` grants one whatever the used count.
 fn selected_single(item_use: &ItemUse, option_idx: u32) -> Option<ItemCount> {
     let item = ItemId(selected_id(item_use, option_idx)?);
     Some(ItemCount { item, count: 1 })
@@ -555,7 +554,7 @@ fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
     Some(ItemCount { item, count: each.saturating_mul(count) })
 }
 
-/// Official `internalUseItem`'s limit per op that grants; a chest's roll counts apart.
+/// A chest's roll counts apart.
 fn use_limit(op: ItemUseOp) -> ItemLimitType {
     match op {
         ItemUseOp::AddItem | ItemUseOp::ChestSelectItem | ItemUseOp::AddSelectItem => {
@@ -608,7 +607,7 @@ fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count
     set_chain_level(world, player, chain_id, raised, ChainNotify::Send);
 }
 
-/// Official `internalUseItem`: param 0 is the extra prop id; a bad one is logged and skipped.
+/// Param 0 is the extra prop id; a bad one is logged and skipped.
 fn add_extra_props(
     world: &mut World,
     player: Entity,
@@ -632,7 +631,7 @@ fn add_extra_props(
     }
 }
 
-/// Official `useItemMakeGadget` gives up on a param 0 that is no number.
+/// Gives up on a param 0 that is no number.
 fn made_gadget(item_use: &ItemUse) -> Option<ItemEffect> {
     let gadget_id = item_use.use_param.first()?.parse().ok()?;
     Some(ItemEffect::MakeGadget { gadget_id: GadgetId(gadget_id) })

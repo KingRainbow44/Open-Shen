@@ -1,4 +1,4 @@
-//! The recommendation requests, from `Server/GameplayRecommendation.json` as official 3.4's.
+//! The recommendation requests, from `Server/GameplayRecommendation.json`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::get_gameplay_recommendation_req::Detail as Request;
@@ -112,7 +112,7 @@ fn batch_answer(
     }
 }
 
-/// Official `onGetGameplayRecommendationReq`: an avatar without a row is `AVATAR_ID_ERROR`.
+/// An avatar without a row is `AVATAR_ID_ERROR`.
 fn recommendation(
     data: &ResourcePack,
     req: &GetGameplayRecommendationReq,
@@ -208,7 +208,7 @@ fn weapons(row: &GameplayRecommendationRow, element: u32) -> Vec<GameplayRecomme
         .collect()
 }
 
-/// Official `composeGameplayRecommendationReliquaryMainPropDataList`, in config order.
+/// The main props in config order.
 fn main_props(
     slots: &[RecommendedMainProps],
     element: u32,

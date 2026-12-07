@@ -10,7 +10,7 @@ use tracing::debug;
 
 use crate::basic::daily::{DailyRules, last_boundary};
 
-/// Official `OutputControlRecord` and its activity records: outputs per key since each refresh.
+/// Outputs per key since each refresh, and the activity records.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct OutputCounts<K: Hash + Eq + Send + Sync + 'static> {
     pub daily_refresh: UnixMillis,
@@ -30,13 +30,13 @@ impl<K: Hash + Eq + Send + Sync + 'static> Default for OutputCounts<K> {
     }
 }
 
-/// Rolls per drop row, official `output_control_record_map_[OUTPUT_CONTROL_DROP]`.
+/// Rolls per drop row.
 pub type DropCounts = OutputCounts<DropId>;
 
-/// Outputs per limit type, official `output_control_record_map_[OUTPUT_CONTROL_NONE]`.
+/// Outputs per limit type.
 pub type LimitTypeCounts = OutputCounts<ItemLimitType>;
 
-/// Grants per reward row, official `output_control_record_map_[OUTPUT_CONTROL_REWARD]`.
+/// Grants per reward row.
 pub type RewardCounts = OutputCounts<RewardId>;
 
 /// Counts since `last_refresh`, cleared at the first count after one of the type's schedules begins.
@@ -57,11 +57,11 @@ impl<K: Hash + Eq> Default for ActivityCounts<K> {
 
 pub type ActivityDropCounts = ActivityCounts<DropId>;
 
-/// Official `activity_open_time_set_map`: each activity type's schedule begins, from the calendar.
+/// Each activity type's schedule begins, from the calendar.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct ActivityBeginTimes(pub HashMap<TypeName<NewActivityType>, BTreeSet<UnixMillis>>);
 
-/// Official `checkAndRecordBeforeDrop`: false, counting nothing, past a cap or off its source type.
+/// False, counting nothing, past a cap or off its source type.
 pub(super) fn check_and_record(
     world: &mut World,
     player: Entity,
@@ -82,7 +82,7 @@ pub(super) fn check_and_record(
     check_and_record_output(world, player, drop, rolls, limit, control)
 }
 
-/// Official `checkAndRecordBeforeReward` for one reward: false, counting nothing, when refused.
+/// Checks and records one reward: false, counting nothing, when refused.
 pub fn check_and_record_reward(
     world: &mut World,
     player: Entity,
@@ -109,7 +109,7 @@ pub fn check_and_record_reward(
     check_and_record_output(world, player, reward, 1, limit, control)
 }
 
-/// Official `addExcelMailAndTryAttachRewardWhenAvailable`'s check of a template's row reward.
+/// The check of a template's row reward.
 pub fn check_and_record_mail_reward(
     world: &mut World,
     player: Entity,
@@ -134,7 +134,7 @@ struct Control {
     caps: DropCountLimits,
 }
 
-/// Official `internalCheckBeforeDrop` or `internalCheckBeforeReward`, then the records.
+/// Checks a drop or a reward, then records.
 fn check_and_record_output<K>(
     world: &mut World,
     player: Entity,
@@ -225,7 +225,7 @@ where
     None
 }
 
-/// Official `checkAndRecordItemLimitOutputCount`: false, counting nothing, past the type's counts.
+/// False, counting nothing, past the type's counts.
 pub fn check_and_record_output_count(
     world: &mut World,
     player: Entity,
@@ -294,7 +294,7 @@ where
     f(counts, activity)
 }
 
-/// Official `internalCheckOutputControl`: the daily and activity caps doubled, never the history.
+/// The daily and activity caps doubled, never the history.
 fn refuses<K: Hash + Eq + Send + Sync + 'static>(
     counts: &OutputCounts<K>,
     activity: Option<&TypeName<NewActivityType>>,
@@ -324,13 +324,13 @@ fn add_all<K: Hash + Eq + Copy + Send + Sync + 'static>(
     }
 }
 
-/// Official `internalCheckOutputControl`'s type match, but a roll under none passes (unported).
+/// The type match, but a roll under none passes (unported).
 fn source_admits(source: ItemLimitType, limit: ItemLimitType) -> bool {
     [ItemLimitType::NONE, ItemLimitType::GM, source].contains(&limit)
         || source == ItemLimitType::NONE
 }
 
-/// Official `isCrossActivityBeginTime`: the first begin after `last` has been reached.
+/// The first begin after `last` has been reached.
 fn began_since(begins: &BTreeSet<UnixMillis>, last: UnixMillis, now: UnixMillis) -> bool {
     let mut later = begins.range((Bound::Excluded(last), Bound::Unbounded));
     later.next().is_some_and(|&begin| now >= begin)
@@ -349,7 +349,7 @@ fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
     *count = count.saturating_add(rolls);
 }
 
-/// Official `getIsOutputControlCanForbid`: off, a refused output is counted and kept; on in 7.2.
+/// Off, a refused output is counted and kept; on in 7.2.
 fn output_control_forbids(data: &ResourcePack) -> bool {
     data.item()
         .const_values

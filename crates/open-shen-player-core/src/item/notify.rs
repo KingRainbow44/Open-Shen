@@ -16,7 +16,7 @@ use super::grant::ObtainedItem;
 use super::stacks::{ItemStacks, Stack};
 use super::{ActionReason, BagLimits, ItemClass, classify};
 
-/// Which bag check refused; official sets `is_drop` only for the loose one.
+/// Which bag check refused; `is_drop` is set only for the loose one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BagCheck {
     Strict,
@@ -37,7 +37,7 @@ enum StoreChange {
     Stack(ItemId),
 }
 
-/// Which stores a bag check found full; official sends both sets in one notify.
+/// Which stores a bag check found full; both sets go in one notify.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Exceeded {
     pub items: BTreeSet<ItemId>,
@@ -136,7 +136,7 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     stack_item(world, player, item_id, stack, class)
 }
 
-/// Official `is_show_gadget_auto_pick_drop_info_notify`: stored items by guid, the rest per id.
+/// Stored items by guid, the rest per id.
 pub fn auto_pick_drop_info(
     world: &World,
     player: Entity,
@@ -220,7 +220,7 @@ pub(super) fn send_store_change(world: &mut World, player: Entity, entity: Entit
     send(world, Recipient::Player(uid), change);
 }
 
-/// Official `tryNotifyCheckAddItemExceedLimitNotify`: sent at once, unless the reason hides it.
+/// Sent at once, unless the reason hides it.
 pub(super) fn send_exceed_limit(
     world: &mut World,
     player: Entity,
@@ -317,7 +317,7 @@ pub(super) fn queue_hint(
     batch.hints.push(hint);
 }
 
-/// Official hints a used-on-gain item only when its row sets `isForceGetHint`.
+/// A used-on-gain item is hinted only when its row sets `isForceGetHint`.
 fn silently_used(data: &ResourcePack, item_id: ItemId) -> bool {
     let forced = data
         .item()
@@ -352,7 +352,7 @@ pub(crate) fn flush_store(world: &mut World, batches: &mut QueryState<(Entity, &
     }
 }
 
-/// Sends one player's queued props, store change and hints now, as official `addItemBatch` does.
+/// Sends one player's queued props, store change and hints now.
 pub fn flush_item_notifies(world: &mut World, player: Entity) {
     crate::basic::props::flush_prop_notifies(world, player);
     flush_store_for(world, player);
@@ -396,7 +396,7 @@ fn flush_store_for(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllItem` walks the store by guid.
+/// Walks the store by guid.
 fn store_items(world: &World, player: Entity) -> Vec<Item> {
     let mut items: Vec<Item> = world
         .get::<Children>(player)
@@ -415,7 +415,7 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
     items
 }
 
-/// The soft limits, as official `notifyMaxWeight`.
+/// The soft limits.
 fn weight_limit_notify(limits: &BagLimits) -> StoreWeightLimitNotify {
     StoreWeightLimitNotify {
         store_type: StoreType::PACK,

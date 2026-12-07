@@ -16,7 +16,7 @@ use crate::item::{
     Cost, Currency, ItemHistory, add_to_stack, check_cost, check_grant, count, grant, pay,
 };
 
-/// The official resin proxy's open state; the 7.2 row opens by default.
+/// The resin proxy's open state; the 7.2 row opens by default.
 pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
 
 /// The regen state of original resin; the count itself is item 106 in the item map.
@@ -108,7 +108,7 @@ struct ResinTimer(TimerId);
 
 const RESIN: ItemId = Currency::Resin.item_id();
 
-/// Official `onAddValue`, `onSubValue` and `onResinChange`; 055 calls it on every resin change.
+/// `onSubValue` and `onResinChange`; 055 calls it on every resin change.
 pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
@@ -157,7 +157,7 @@ pub(crate) fn send_change(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onLogin`: the offline regen first, then the timer again, since timers do not persist.
+/// The offline regen first, then the timer again, since timers do not persist.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     recover(world, player);
 }
@@ -182,7 +182,7 @@ fn recover(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
-    // Official `onRefresh` drops the deadline while closed; `onLogin` keeps it, we drop it too.
+    // The deadline drops while closed; a login keeps it, we drop it too.
     if !is_open(world, player, OPEN_STATE_RESIN) {
         if record.next_add_at.is_some() {
             let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
@@ -215,7 +215,7 @@ fn recover(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `PlayerItemComp::onOpenStateChange`, which reacts to the resin state opening only.
+/// Which reacts to the resin state opening only.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
         && id == OPEN_STATE_RESIN
@@ -225,13 +225,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `AutoRecoverItemProxy::onOpenStateChange`: the regen cap as a gift, if it fits.
+/// The regen cap as a gift, if it fits.
 fn on_opened(world: &mut World, player: Entity) {
     let rules = world.resource::<ResinRules>().clone();
     if count(world, player, RESIN).saturating_add(rules.regen_cap) > rules.hard_max {
         return;
     }
-    // Official gives it during `onLogin`, so it rides in the login data; ours is the born burst.
+    // Given at login, so it rides in the login data; ours is the born burst.
     if avatar::count(world, player) == 0 {
         if add_to_stack(world, player, RESIN, rules.regen_cap) {
             let mut entity = world.entity_mut(player);
@@ -297,7 +297,7 @@ pub fn count_purchase(world: &mut World, player: Entity) {
     send_change(world, player);
 }
 
-/// Official `buyOnce`; the resin held after the purchase.
+/// The resin held after the purchase.
 pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     if !is_open(world, player, OPEN_STATE_RESIN) {
         return Err(Retcode::RESIN_OPENSTATE_OFF);
@@ -318,7 +318,7 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     Ok(count(world, player, RESIN))
 }
 
-/// Official `onBuyResinReq`: the resin held goes back on success only.
+/// The resin held goes back on success only.
 pub(crate) fn on_buy_resin(world: &mut World, ctx: &HandlerCtx, _: BuyResinReq) -> BuyResinRsp {
     match buy(world, ctx.player) {
         Ok(cur_value) => BuyResinRsp { cur_value, ..Default::default() },

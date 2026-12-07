@@ -92,7 +92,7 @@ impl AvatarDepots {
         self.depots.get(&self.current)
     }
 
-    /// Official avatar init runs this on every login, so new rows reach old saves.
+    /// Opens the avatar's current rows; runs on every login, so new rows reach old saves.
     pub(crate) fn open_current(&mut self, tables: &AvatarTables, promote_level: u32) {
         let state = self.depots.entry(self.current).or_default();
         skill::open_depot(tables, self.current, promote_level, state);
@@ -103,7 +103,7 @@ impl AvatarDepots {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
-/// Player entity: the official `choose_avatar_guid`, set once at born and never moved.
+/// Player entity:, set once at born and never moved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseAvatar(pub Guid);
 

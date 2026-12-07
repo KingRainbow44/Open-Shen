@@ -38,21 +38,21 @@ impl CostToken {
     }
 }
 
-/// Official `checkSubToken` and `subToken` for item 122; feature-activity installs them.
+/// Pays item 122; feature-activity installs them.
 #[derive(Resource, Clone, Copy)]
 pub struct SlabTokenSpend {
     pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, u32),
 }
 
-/// Official `checkSubVirtualItem` and `subVirtualItem` for items 109 and 110.
+/// Items 109 and 110.
 #[derive(Resource, Clone, Copy)]
 pub struct AsterCurrencySpend {
     pub check: fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, ItemId, u32),
 }
 
-/// Official roguelike `checkSubActivityCoin` and `subActivityCoin` for items 132 to 134.
+/// Roguelike coins, items 132 to 134.
 #[derive(Resource, Clone, Copy)]
 pub struct RoguelikeCoinSpend {
     pub check: fn(&World, Entity, RoguelikeCoin, u32) -> Result<(), Retcode>,
@@ -75,7 +75,7 @@ pub fn check_equipment_cost(
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
-        // Official `checkSubItemBatch` turns `Equip::checkConsume`'s 653 into -1.
+        // The equip consume check's 653 becomes -1.
         if world.get::<EquippedBy>(entity).is_some() {
             return Err(Retcode::FAIL);
         }
@@ -104,7 +104,7 @@ pub fn check_cost(
     cost: &Cost,
     reason: ActionReasonType,
 ) -> Result<CostToken, Retcode> {
-    // Official `checkSubItemBatch` fails a zero count instead of skipping it.
+    // A zero count fails instead of being skipped.
     if cost.0.iter().any(|line| line.count == 0) {
         return Err(Retcode::FAIL);
     }
@@ -139,7 +139,7 @@ pub fn check_cost(
             }
             Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_))) => {}
             Some(ItemClass::Currency(currency)) => {
-                // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
+                // Any debt is refused, whatever count is held.
                 let debt = world
                     .get::<CurrencyDebt>(player)
                     .map_or(0, |debt| debt.get(currency));

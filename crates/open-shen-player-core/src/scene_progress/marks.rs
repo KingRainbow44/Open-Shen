@@ -1,4 +1,4 @@
-//! Custom map pins, official `PlayerSceneComp::mark_point_set_map_`.
+//! Custom map pins.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -9,7 +9,7 @@ use open_shen_types::{SceneId, Vec3};
 
 use crate::basic::profile::{CharError, check_chars};
 
-/// The human's limit: server-side in official, and 350 is the most the client takes.
+/// The limit: 350 is the most the client takes.
 pub const MAX_MAP_MARKS: usize = 350;
 const NAME_MAX_LENGTH: &str = "CONST_VALUE_MAP_MARK_MAX_LENGTH";
 /// `CONST_VALUE_MAP_MARK_MAX_LENGTH` in 7.2.
@@ -18,7 +18,7 @@ const DEFAULT_NAME_MAX_CHARS: usize = 100;
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MapMarks(pub(crate) Vec<MapMark>);
 
-/// Official `MapMarkPoint`; two marks are one only when every field matches.
+/// Two marks are one only when every field matches.
 #[derive(Clone, Debug, Default)]
 pub struct MapMark {
     pub scene_id: SceneId,
@@ -31,7 +31,7 @@ pub struct MapMark {
     pub map_layer_id: u32,
 }
 
-/// Positions compare by bits, as official's serialised compare does, so a NaN pin still matches.
+/// Positions compare by bits, so a NaN pin still matches.
 impl PartialEq for MapMark {
     fn eq(&self, other: &Self) -> bool {
         let bits = |pos: Vec3| [pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits()];
@@ -59,7 +59,7 @@ pub enum MarkOp {
     Get,
 }
 
-/// Official `onMarkMapReq` without the word filter; answers every mark on success.
+/// Applies a mark op without the word filter; answers every mark on success.
 pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<MapMark>, Retcode> {
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } = &op {
         check_name(world, &mark.name)?;
@@ -85,7 +85,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
         MarkOp::Modify { old, new } => {
             let old = old.ok_or(Retcode::MARK_NOT_EXISTS)?;
             check_scene(world, new.scene_id)?;
-            // Official looks the old mark up in the new mark's scene only.
+            // The old mark is looked up in the new mark's scene only.
             let at = marks
                 .0
                 .iter()
@@ -113,7 +113,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     Ok(all)
 }
 
-/// Official `clearDeprecatedSceneMarkPoint`, which skips a relogin; adds there are refused anyway.
+/// Which skips a relogin; adds there are refused anyway.
 pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     let Some(marks) = world.get::<MapMarks>(player) else {
         return;
@@ -131,7 +131,7 @@ pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllMarkPoint`, sent on every scene entry.
+/// Sent on every scene entry.
 pub fn notify_all_marks(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -167,7 +167,7 @@ pub(super) fn on_mark_map(world: &mut World, ctx: &HandlerCtx, req: MarkMapReq) 
     }
 }
 
-/// Official `checkStrUtf8Len` on a named mark; an empty name passes.
+/// Checks a named mark; an empty name passes.
 fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     if name.is_empty() {
         return Ok(());
@@ -185,7 +185,7 @@ fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     }
 }
 
-/// Official `getMarkPointSet`: only scenes whose row allows marks hold any.
+/// Only scenes whose row allows marks hold any.
 fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     let data = &world.resource::<GameData>().0;
     let allowed = data
@@ -199,7 +199,7 @@ fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official `isSceneDeleteMapMarkPoint`; an unknown scene deletes nothing.
+/// An unknown scene deletes nothing.
 fn deletes_marks(world: &World, scene: SceneId) -> bool {
     let data = &world.resource::<GameData>().0;
     data.scene()

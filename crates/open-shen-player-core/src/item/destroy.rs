@@ -1,4 +1,4 @@
-//! `DestroyMaterialReq` (official `destroyItemAndReturnMaterial`) and the `DropItemReq` no-op.
+//! `DestroyMaterialReq` and the `DropItemReq` no-op.
 
 use std::collections::BTreeMap;
 
@@ -32,7 +32,7 @@ struct Held {
     equipment: bool,
 }
 
-/// Official `validDestroyMaterial`: each `(guid, count)` in order, then the materials, then gear.
+/// Each `(guid, count)` in order, then the materials, then gear.
 pub fn check_destroy(
     world: &World,
     player: Entity,
@@ -99,7 +99,7 @@ pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
     returned
 }
 
-/// The response lists only returns with a count, as official.
+/// The response lists only returns with a count.
 pub fn on_destroy_material(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -129,7 +129,7 @@ pub fn on_destroy_material(
     rsp
 }
 
-/// Official `onDropItemReq` returns 0 and drops nothing, whatever the request names.
+/// Returns 0 and drops nothing, whatever the request names.
 pub(crate) fn on_drop_item(_: &mut World, _: &HandlerCtx, _: DropItemReq) -> DropItemRsp {
     DropItemRsp::default()
 }
@@ -148,7 +148,7 @@ fn held(world: &World, player: Entity, guid: Guid) -> Option<Held> {
     Some(Held { item, count: stacks.count(item), equipment: false })
 }
 
-/// Official `getDestroyReturnMaterial`: only a row with `DESTROY_RETURN_MATERIAL` has lists.
+/// Only a row with `DESTROY_RETURN_MATERIAL` has lists.
 fn return_lists<'a>(data: &'a ResourcePack, held: &Held) -> Option<(&'a [ItemId], &'a [u32])> {
     let (rule, ids, counts) = if held.equipment {
         match data.weapon().weapons.get(held.item) {
@@ -181,7 +181,7 @@ fn return_lists<'a>(data: &'a ResourcePack, held: &Held) -> Option<(&'a [ItemId]
     (rule == DestroyRule::ReturnMaterial).then_some((ids.as_slice(), counts.as_slice()))
 }
 
-/// Official `calcItemReturnMaterial`: lists of unequal length fail, sums saturate.
+/// Lists of unequal length fail, sums saturate.
 fn add_returns(
     returns: &mut BTreeMap<ItemId, u32>,
     ids: &[ItemId],

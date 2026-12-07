@@ -1,4 +1,4 @@
-//! A scene's specified avatars, official `initEnterSceneAvatar`'s `specified_avatar_list` branch.
+//! A scene's specified avatars.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{AvatarId, Guid, SceneId};
@@ -7,14 +7,14 @@ use tracing::warn;
 use super::active::{place_active, write_active};
 use crate::avatar;
 
-/// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it, as official.
+/// Unsaved: each scene entry sets or drops it, a quest lock or unlock drops it.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct SpecifiedTeam {
     pub(crate) guids: Vec<Guid>,
     pub(crate) lead: Guid,
 }
 
-/// Each listed id's formal avatar in list order, cut to `max`; official never takes a trial.
+/// Each listed id's formal avatar in list order, cut to `max`; a trial is never taken.
 pub fn specified_avatars(
     ids: &[AvatarId],
     max: u32,
@@ -64,24 +64,24 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
             false
         }
     };
-    // Official `initEnterSceneAvatar` fields the scene's team without `changeCurAvatar`.
+    // Fields the scene's team without the switch's quest accept checks.
     place_active(world, player);
     held
 }
 
-/// Official `setSceneTeamAndAddToScene` for held guids, trials too; an empty list drops it.
+/// Sets the scene team for held guids, trials too; an empty list drops it.
 pub fn set_scene_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     set_scene_team_led(world, player, guids, lead);
 }
 
-/// `set_scene_team` led by `lead`, official's `cur_avatar_guid` argument; an empty list drops it.
+/// `set_scene_team` led by `lead`; an empty list drops it.
 pub fn set_scene_team_led(world: &mut World, player: Entity, guids: &[Guid], lead: Guid) {
     hold_scene_team(world, player, guids, lead);
     write_active(world, player);
 }
 
-/// A team lent on scene entry: `set_scene_team` without official `changeCurAvatar`.
+/// A team lent on scene entry: `set_scene_team` without.
 pub fn set_entry_team(world: &mut World, player: Entity, guids: &[Guid]) {
     let lead = guids.first().copied().unwrap_or_default();
     hold_scene_team(world, player, guids, lead);
@@ -97,7 +97,7 @@ fn hold_scene_team(world: &mut World, player: Entity, guids: &[Guid], lead: Guid
     }
 }
 
-/// Official `beginEnterScene`: a listed scene refuses a player who owns none of its avatars.
+/// A listed scene refuses a player who owns none of its avatars.
 pub fn may_enter(world: &World, player: Entity, ids: &[AvatarId], max: u32) -> bool {
     ids.is_empty()
         || !specified_avatars(ids, max, |id| {

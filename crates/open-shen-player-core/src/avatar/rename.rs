@@ -1,4 +1,4 @@
-//! Avatar renames, official `AvatarRenameData`: by quest and by rename item.
+//! Avatar renames: by quest and by rename item.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::profile::{NameLimits, check_nickname};
 use crate::item::{Cost, CostToken, check_cost, pay};
 
-/// Player entity: official `avatar_rename_data_map_`, owned avatar or not.
+/// Player entity:, owned avatar or not.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarRenames(pub BTreeMap<AvatarId, AvatarRename>);
 
@@ -26,14 +26,14 @@ pub struct AvatarRename {
     pub audit: Option<RenameAudit>,
 }
 
-/// Official `AvatarRenameAuditData` in state 1: an item rename waiting for its verdict.
+/// State 1: an item rename waiting for its verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenameAudit {
     pub name: String,
     pub submitted: UnixMillis,
 }
 
-/// Official `has_set_by_quest` of the avatar's rename data; false without one.
+/// Whether the avatar's rename data was set by quest; false without one.
 pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool {
     world
         .get::<AvatarRenames>(player)
@@ -41,7 +41,7 @@ pub fn renamed_by_quest(world: &World, player: Entity, avatar: AvatarId) -> bool
         .is_some_and(|rename| rename.by_quest)
 }
 
-/// Official `setAvatarRenameByQuest`'s store; call `notify_renames` after the quest event.
+/// Call `notify_renames` after the quest event.
 pub fn rename_by_quest(world: &mut World, player: Entity, avatar: AvatarId, name: &str) {
     let mut player_entity = world.entity_mut(player);
     let mut renames = player_entity
@@ -62,7 +62,7 @@ pub(crate) struct ItemRenamePlan {
     cost: CostToken,
 }
 
-/// Official `checkItemAvatarRename`, refusals in its order.
+/// Refusals in its order.
 pub(crate) fn check_item_rename(
     world: &World,
     player: Entity,
@@ -108,7 +108,7 @@ fn rename_of(world: &World, player: Entity, avatar: AvatarId) -> Option<&AvatarR
     world.get::<AvatarRenames>(player)?.0.get(&avatar)
 }
 
-/// Pays the item, then official `setAuditAvatarData`: parked for a verdict, or set at once.
+/// Pays the item, then parks the rename for a verdict or sets it at once.
 pub(crate) fn rename_with_item(
     world: &mut World,
     player: Entity,
@@ -131,7 +131,7 @@ pub(crate) fn rename_with_item(
     notify_renames(world, player);
 }
 
-/// Official `onItemRenameAvatarReq`: a running cooldown refuses before any check.
+/// A running cooldown refuses before any check.
 pub(crate) fn on_item_rename(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -161,7 +161,7 @@ pub(crate) fn on_item_rename(
     rsp
 }
 
-/// Official `notifyAvatarRenameData`: every rename in one `AvatarRenameInfoNotify`.
+/// Every rename in one `AvatarRenameInfoNotify`.
 pub fn notify_renames(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -173,7 +173,7 @@ pub fn notify_renames(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `AvatarRenameData::toClient` of every entry, by avatar id.
+/// Every entry, by avatar id.
 pub(crate) fn rename_list(world: &World, player: Entity) -> Vec<AvatarRenameInfo> {
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return Vec::new();

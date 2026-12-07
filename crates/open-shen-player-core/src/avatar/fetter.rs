@@ -19,7 +19,7 @@ use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
 use crate::team::team_product_avatars;
 
-/// Formal avatars only, as official `FormalAvatar` alone holds a `FetterComp`.
+/// Formal avatars only: nothing else holds a `FetterComp`.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct AvatarFetter {
     pub level: u32,
@@ -28,17 +28,17 @@ pub struct AvatarFetter {
 }
 
 impl Default for AvatarFetter {
-    /// Official `FetterComp::init` raises level 0 to 1.
+    /// Level 0 is raised to 1.
     fn default() -> Self {
         Self { level: 1, exp: 0, rewarded: BTreeSet::new() }
     }
 }
 
-/// Avatar entity, runtime only: the entries the client last got, official `fetter_data_map_`.
+/// Avatar entity, runtime only: the entries the client last got.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub(crate) struct ShownFetters(Vec<FetterData>);
 
-/// A fact entries wait on: official `FinishQuestEvent`, `FinishParentQuestEvent` and
+/// A fact entries wait on:, `FinishParentQuestEvent` and
 /// `UnlockTransPointEvent`, the 7.2 pose unlock and basic's first `LoginOnBirthday` mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FetterFact {
@@ -49,7 +49,7 @@ pub enum FetterFact {
     PlayerBirthday,
 }
 
-/// The client's `FetterState`; official `CONCEAL` has no 7.2 row to set it.
+/// The client's `FetterState`; `CONCEAL` has no 7.2 row to set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 enum FetterState {
@@ -58,7 +58,7 @@ enum FetterState {
     Finish = 3,
 }
 
-/// Official `addExpNumber`: `need` is a level's `needExp`; the exp is dropped at the top level.
+/// `need` is a level's `needExp`; the exp is dropped at the top level.
 pub fn walk_exp(
     need: &dyn Fn(u32) -> Option<u32>,
     max_level: u32,
@@ -117,7 +117,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     true
 }
 
-/// Official raises it after the walk, so once however many levels the add passed.
+/// Raised after the walk, so once however many levels the add passed.
 fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
     let player = owner_of(world, avatar).map(|(player, _)| player);
@@ -130,7 +130,7 @@ fn tell_level_up(world: &mut World, avatar: Entity, level: u32) {
     }
 }
 
-/// Official `addMyAvatarFetterExpForTeam`: the team product avatars but the travelers.
+/// The team product avatars but the travelers.
 pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
     let data = world.resource::<GameData>().0.clone();
     let mut changed = Vec::new();
@@ -146,7 +146,7 @@ pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
     send_fetter_data(world, player, &changed);
 }
 
-/// Official `addMyAvatarFetterExpForIds`: each listed avatar gets the full `exp`, one notify.
+/// Each listed avatar gets the full `exp`, one notify.
 pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp: u32) {
     let mut changed = Vec::new();
     for &avatar_id in avatars {
@@ -159,7 +159,7 @@ pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp:
     send_fetter_data(world, player, &changed);
 }
 
-/// Official `checkFetterRelatedAvatars`: each formal avatar with an entry naming `fact` rechecks.
+/// Each formal avatar with an entry naming `fact` rechecks.
 pub fn refresh_related(world: &mut World, player: Entity, fact: FetterFact) {
     for avatar in super::avatars(world, player) {
         if names_fact(world, avatar, fact) {
@@ -180,7 +180,7 @@ pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: Photograp
     true
 }
 
-/// Official `addExp`, `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
+/// `internalUpgradePromoteLevel` and `onUnlockTransPointEvent` rechecks.
 pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     match event.kind {
@@ -197,7 +197,7 @@ pub(super) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `FetterComp::init`: what the login burst shows is what later rechecks compare to.
+/// What the login burst shows is what later rechecks compare to.
 pub(super) fn remember_shown(world: &mut World, player: Entity) {
     for avatar in super::avatars(world, player) {
         if let Some(info) = fetter_info(world, avatar) {
@@ -208,7 +208,7 @@ pub(super) fn remember_shown(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `checkRefreshFetterCompAndNotifyClient`: a notify only once an entry moved.
+/// A notify only once an entry moved.
 fn refresh(world: &mut World, player: Entity, avatar: Entity) {
     let Some(info) = fetter_info(world, avatar) else {
         return;
@@ -219,7 +219,7 @@ fn refresh(world: &mut World, player: Entity, avatar: Entity) {
     }
 }
 
-/// Official `fetter_*_avatars_map`: whether one of the avatar's entries waits on `fact`.
+/// Whether one of the avatar's entries waits on `fact`.
 fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
     let Some(avatar_id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
         return false;
@@ -233,7 +233,7 @@ fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
         .any(|cond| cond_names(cond, fact))
 }
 
-/// A point entry is `[scene, point]`; official indexes it by the point alone.
+/// A point entry is `[scene, point]`, indexed by the point alone.
 fn cond_names(cond: &FetterCond, fact: FetterFact) -> bool {
     match (fact, cond.cond_type, cond.param_list.as_slice()) {
         (FetterFact::Quest(quest), FetterCondType::FinishQuest, [id, ..]) => *id == quest.0,
@@ -287,7 +287,7 @@ pub(super) fn fetter_info(world: &World, avatar: Entity) -> Option<AvatarFetterI
     })
 }
 
-/// Official `checkRefreshFettersInVec`; the indices are 1-based, of the conds that pass.
+/// The indices are 1-based, of the conds that pass.
 fn fetter_data(
     world: &World,
     avatar: Entity,
@@ -320,7 +320,7 @@ fn fetter_data(
     }
 }
 
-/// Official `checkFetterCondition`; a cond short of params is false, the avatar birthday unbuilt.
+/// A cond short of params is false, the avatar birthday unbuilt.
 fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &FetterCond) -> bool {
     let Some(player) = owner_of(world, avatar).map(|(player, _)| player) else {
         return false;
@@ -356,7 +356,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     }
 }
 
-/// Official `getFetterLevelReward`: the reward id is known once the card row is found.
+/// The reward id is known once the card row is found.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,

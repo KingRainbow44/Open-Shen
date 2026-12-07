@@ -1,4 +1,4 @@
-//! Official `Avatar::getStrengthenPoint` and the team sums a failed dungeon's advice shows.
+//! Strengthen points and the team sums a failed dungeon's advice shows.
 
 use std::collections::BTreeMap;
 
@@ -9,10 +9,10 @@ use open_shen_types::DungeonId;
 
 use super::{AvatarCore, AvatarDepots};
 
-/// Official reads every talent point row at rank 0.
+/// Every talent point row is read at rank 0.
 const TALENT_RANK: u32 = 0;
 
-/// Official `Avatar::getStrengthenPoint`; a missing row, weapon or artifact counts 0.
+/// A missing row, weapon or artifact counts 0.
 fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointType) -> u32 {
     let data = &world.resource::<GameData>().0;
     let Some(tables) = data.try_dungeon() else {
@@ -57,7 +57,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
     }
 }
 
-/// Official `getDungeonStrengthenPointData` over a chosen team; empty without a base row.
+/// Strengthen data over a chosen team; empty without a base row.
 pub fn strengthen_point_data(
     world: &World,
     dungeon_id: DungeonId,

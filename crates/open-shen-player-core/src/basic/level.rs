@@ -22,7 +22,7 @@ use crate::team::facts::WorldFacts;
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
 const PLAYER_EXP_ITEM: ItemId = ItemId(102);
 
-/// Official `reward_taken_level_set_`: the levels whose reward was taken, not the pending ones.
+/// The levels whose reward was taken, not the pending ones.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelRewardsTaken(pub BTreeSet<u32>);
 
@@ -30,7 +30,7 @@ pub struct LevelRewardsTaken(pub BTreeSet<u32>);
 pub struct ExpOutcome {
     pub old_level: u32,
     pub new_level: u32,
-    /// The gain minus its spill: what the official result lists as item 102.
+    /// The gain minus its spill: what the result lists as item 102.
     pub absorbed: u32,
     /// What the spill converts to; 055's grant hands it out, `add_exp` grants nothing.
     pub converted: Vec<ItemCount>,
@@ -93,7 +93,7 @@ pub struct ExpStep {
     pub was_at_max: bool,
 }
 
-/// The official `tryLevelUp` walk: at `cap` every point stays stored, past the max total it spills.
+/// The level-up walk: at `cap` every point stays stored, past the max total it spills.
 pub fn apply_exp(
     table: &Table<PlayerLevelRow>,
     level: u32,
@@ -152,7 +152,7 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
         .collect()
 }
 
-/// Official `calcWorldLevelLimit`: the level's band, one row higher at its cap once that row holds.
+/// The level's band, one row higher at its cap once that row holds.
 /// A next row with the band's own cap (7.2's world level 9) holds below the cap too (human).
 pub fn level_limits(
     locks: &Table<LevelLockRow>,
@@ -189,7 +189,7 @@ fn unlocked(row: &LevelLockRow, level: u32, finished: &dyn Fn(MainQuestId) -> bo
     level >= row.unlock_player_level && (quest.0 == 0 || finished(quest))
 }
 
-/// Official `addExp`: levels past each lifted cap, then rechecks open states and world level.
+/// Levels past each lifted cap, then rechecks open states and world level.
 pub fn add_exp(
     world: &mut World,
     player: Entity,
@@ -200,7 +200,7 @@ pub fn add_exp(
     walk(world, player, exp, reason, notify)
 }
 
-/// The `Login` walk with no gain, silent as the official `onLogin` calls `tryLevelUp`.
+/// The `Login` walk with no gain, silent.
 pub(crate) fn refresh(world: &mut World, player: Entity) {
     walk(world, player, 0, ActionReasonType::NONE, Notify::Silent);
 }
@@ -295,7 +295,7 @@ fn converts(reason: ActionReasonType) -> bool {
     reason != ActionReasonType::FORGE_RETURN && reason != ActionReasonType::OVERFLOW_TRANSFORM
 }
 
-/// Official `tryLevelUp` order: the level and its reason, then the exp and its reason.
+/// The level and its reason, then the exp and its reason.
 fn store_step(
     world: &mut World,
     player: Entity,
@@ -332,7 +332,7 @@ fn store_step(
     }
 }
 
-/// Official `tryUpgradeWorldLevel`: a risen limit lifts the world level as far, keeping a lowering.
+/// A risen limit lifts the world level as far, keeping a lowering.
 fn raise_world_level(
     world: &mut World,
     player: Entity,
@@ -369,14 +369,14 @@ fn raise_world_level(
     }
 }
 
-/// Official `takePlayerLevelReward`: a reached level's reward, once, after the bag check.
+/// A reached level's reward, once, after the bag check.
 pub fn take_level_reward(
     world: &mut World,
     player: Entity,
     level: u32,
 ) -> Result<RewardId, Retcode> {
     if level > props::level(world, player) {
-        // Official answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
+        // Answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
         return Err(Retcode::PLAYER_NOT_ONLINE);
     }
     let taken = world.get::<LevelRewardsTaken>(player);
@@ -410,7 +410,7 @@ pub fn take_level_reward(
     Ok(reward_id)
 }
 
-/// Official `onTakePlayerLevelRewardReq`: the response echoes the level, never the reward.
+/// The response echoes the level, never the reward.
 pub(crate) fn on_take_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -424,7 +424,7 @@ pub(crate) fn on_take_level_reward(
     }
 }
 
-/// Official `manualAdjustLevel`: only the limit, or the limit lowered by the pace.
+/// Only the limit, or the limit lowered by the pace.
 pub fn adjust_world_level(
     world: &mut World,
     player: Entity,
@@ -460,7 +460,7 @@ pub fn adjust_world_level(
     Ok(AdjustOutcome { old, new: expect, cd_over_secs })
 }
 
-/// Official `onAdjustWorldLevelReq`; its match and combat checks need world crates.
+/// Its match and combat checks need world crates.
 pub(crate) fn on_adjust_world_level(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -502,7 +502,7 @@ fn stored(world: &World, player: Entity, prop_id: PlayerProp) -> u32 {
     u32::try_from(prop(world, player, prop_id).max(0)).unwrap_or(u32::MAX)
 }
 
-/// Exp from level 1 to the start of `level`, the official `total_exp` of its row.
+/// Exp from level 1 to the start of `level`: the `total_exp` of its row.
 fn total_exp(table: &Table<PlayerLevelRow>, level: u32) -> u64 {
     table
         .iter()

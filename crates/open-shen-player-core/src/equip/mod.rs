@@ -50,7 +50,7 @@ impl EquipSlot {
     }
 }
 
-/// Official `WearOrTakeOffEquipEvent`'s `is_wear`.
+/// Whether the event is a wear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EquipChange {
     Worn,
@@ -80,7 +80,7 @@ pub struct TakeoffPlan {
     slot: EquipSlot,
 }
 
-/// Official `EquipComp::wearEquip`; on-field and switch checks are the world's.
+/// On-field and switch checks are the world's.
 pub fn check_wear(
     world: &World,
     player: Entity,
@@ -131,7 +131,7 @@ pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity> {
         refresh(world, *avatar);
     }
 
-    // Official `wearEquip` order: both take-offs, then both wears.
+    // Both take-offs, then both wears.
     let steps = [
         other_avatar.map(|other| (other, item, EquipChange::TakenOff)),
         previous.map(|previous| (avatar, previous, EquipChange::TakenOff)),
@@ -167,7 +167,7 @@ fn item_slot(world: &World, item: Entity) -> Option<EquipSlot> {
     EquipSlot::from_equip_type(row.equip_type)
 }
 
-/// Official `wearEquip` compares the weapon row's type with the avatar row's.
+/// The weapon row's type must match the avatar row's.
 fn fits_weapon(world: &World, avatar: Entity, item: Entity) -> bool {
     let data = &world.resource::<GameData>().0;
     let avatar_type = world
@@ -202,7 +202,7 @@ fn refresh(world: &mut World, avatar: Entity) {
     write_scene_info(world, avatar);
 }
 
-/// Official `internalWearEquip` and `internalTakeOffEquip` each raise one.
+/// A wear and a take-off each raise one.
 fn emit_change(
     world: &mut World,
     avatar: Entity,
@@ -221,7 +221,6 @@ fn emit_change(
     emit_player(world, player, kind);
 }
 
-/// Official `EquipComp::takeOffEquip`.
 pub fn check_takeoff(
     world: &World,
     player: Entity,
@@ -252,7 +251,7 @@ pub fn takeoff(world: &mut World, plan: TakeoffPlan) {
     emit_change(world, avatar, slot, item, EquipChange::TakenOff);
 }
 
-/// Official `EquipComp::equipChangeNotify`; the world sets the weapon's entity id.
+/// The world sets the weapon's entity id.
 pub fn equip_change_notify(
     world: &World,
     avatar: Entity,

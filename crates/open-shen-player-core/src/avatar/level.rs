@@ -37,7 +37,7 @@ pub(crate) struct ExpApplied {
     pub exp: u32,
 }
 
-/// Promote levels whose reward was taken; official `taken_promote_reward_level_vec_`.
+/// Promote levels whose reward was taken.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TakenPromoteRewards(pub BTreeSet<u32>);
 
@@ -72,7 +72,7 @@ pub struct ExtraLevelPlan {
     cost: CostToken,
 }
 
-/// Official `FormalAvatar::addExp`: zeroed at the cap, held at the row's exp with no next row.
+/// Zeroed at the cap, held at the row's exp with no next row.
 pub(crate) fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     level: u32,
@@ -103,14 +103,14 @@ pub(crate) fn apply_exp(
     applied
 }
 
-/// Official `getTotalExpToLevel`: the exp of every level below `level`.
+/// The exp of every level below `level`.
 fn total_exp_to(tables: &AvatarTables, level: u32) -> u32 {
     (1..level)
         .filter_map(|below| tables.levels.get(below))
         .fold(0, |total, row| total.saturating_add(row.exp))
 }
 
-/// Official `setInitialLevelAndPromoteLevel`'s level half: exp up to `level`, never lowered.
+/// Exp up to `level`, never lowered.
 pub(crate) fn raise_to_level(world: &mut World, avatar: Entity, level: u32) {
     let Some(core) = world.get::<AvatarCore>(avatar).copied() else {
         return;
@@ -141,7 +141,7 @@ fn promote_row(
         .find(|row| row.promote_level == promote_level)
 }
 
-/// Official `ConstValueExcelConfigMgr::getAvatarUpgradeCostRatio`; `None` for other qualities.
+/// `None` for other qualities.
 fn upgrade_cost_ratio(consts: &ConstValues, quality: QualityType) -> Option<f32> {
     let slot = match quality {
         QualityType::OrangeSp => 0,
@@ -205,7 +205,6 @@ fn emit_level_up(world: &mut World, avatar: Entity, old_level: u32, new_level: u
     emit_player(world, player, kind);
 }
 
-/// Official `checkAvatarUpgrade`.
 pub fn check_upgrade(
     world: &World,
     player: Entity,
@@ -243,7 +242,7 @@ pub fn check_upgrade(
         .quality_type;
     let ratio = upgrade_cost_ratio(&data.item().const_values, quality).ok_or(Retcode::FAIL)?;
     let gain = book.checked_mul(count).ok_or(Retcode::FAIL)?;
-    // Float to int saturates, as official `std::min` against the u32 max does.
+    // Float to int saturates at the u32 max.
     let mora = ((gain as f32 * ratio) as u32).max(1);
     let cost = Cost(vec![
         ItemCount { item, count },
@@ -283,7 +282,6 @@ pub fn upgrade_in_order(
     (new_level, Retcode::SUCC)
 }
 
-/// Official `checkAvatarPromote` and `checkUpgradePromoteLevel`.
 pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode> {
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_PROMOTE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
@@ -479,7 +477,7 @@ fn set_level(
     AvatarExpOutcome { old_level: before.level, new_level: level }
 }
 
-/// Official GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
+/// GM `BREAK` then `LEVEL`: promote raised a step at a time to the row `level` needs.
 pub fn set_level_by_gm(
     world: &mut World,
     avatar: Entity,
@@ -546,7 +544,7 @@ pub(crate) fn on_avatar_extra_level_upgrade(
     }
 }
 
-/// Official `takeAvatarPromoteReward`: every refusal is `FAIL` but the bag check's own.
+/// Every refusal is `FAIL` but the bag check's own.
 pub fn take_promote_reward(
     world: &mut World,
     player: Entity,
@@ -596,7 +594,7 @@ pub fn take_promote_reward(
     Ok(reward_id)
 }
 
-/// Official `FormalAvatar::toClient`: every reward level of the row not taken, reached or not.
+/// Every reward level of the row not taken, reached or not.
 pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32> {
     let Some(avatar_id) = world
         .get::<Avatar>(avatar)
@@ -619,7 +617,7 @@ pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32>
         .collect()
 }
 
-/// Official `onAvatarPromoteGetRewardReq`: the reward id is filled only on success.
+/// The reward id is filled only on success.
 pub(crate) fn on_avatar_promote_get_reward(
     world: &mut World,
     ctx: &HandlerCtx,

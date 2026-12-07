@@ -1,4 +1,4 @@
-//! The artifact main stat guarantee, official `generateReliquaryMainPropId` past the plain roll.
+//! The artifact main stat guarantee, past the plain roll.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -6,11 +6,10 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ItemTables, MainPropGuaranteeRow, ReliquaryRow};
 
-/// Official `reliquary_guarantee_depot_map_`: guarantee depot to main prop to its counts.
+/// Guarantee depot to main prop to its counts.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MainPropGuarantees(pub BTreeMap<u32, BTreeMap<u32, GuaranteeCount>>);
 
-/// Official `ReliquaryMainPropGuaranteeData`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuaranteeCount {
     /// Guaranteed artifacts dropped since this main prop last came up.
@@ -18,13 +17,13 @@ pub struct GuaranteeCount {
     pub guarantee_count: u32,
 }
 
-/// Official guarantee depots are 1 and 2; any other id is a config error and guarantees nothing.
+/// Guarantee depots are 1 and 2; any other id is a config error and guarantees nothing.
 const GUARANTEE_DEPOTS: [u32; 2] = [1, 2];
 
 /// Only artifacts above this rank are guaranteed.
 const UNGUARANTEED_MAX_RANK: u32 = 4;
 
-/// Official `generateReliquaryMainPropId`: `rolled`, unless `row`'s guarantee depot forces another.
+/// `rolled`, unless `row`'s guarantee depot forces another.
 pub(super) fn main_prop(
     items: &ItemTables,
     row: &ReliquaryRow,
@@ -110,7 +109,7 @@ pub(super) fn settle_main_prop(
     main_prop
 }
 
-/// Official `RandomUtils::rand(min, max)`, both ends included.
+/// Both ends included.
 fn draw_count(guarantee: &MainPropGuaranteeRow, below: &mut dyn FnMut(u32) -> u32) -> u32 {
     let (min, max) = guarantee.guarantee_counts.clone().into_inner();
     min + below(max.saturating_sub(min) + 1)

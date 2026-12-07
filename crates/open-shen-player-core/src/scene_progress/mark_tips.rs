@@ -1,4 +1,4 @@
-//! The map's element trial tips, official `SceneHandler::onGetMapMarkTipsReq`.
+//! The map's element trial tips.
 
 use std::collections::BTreeSet;
 
@@ -26,7 +26,7 @@ pub fn element_trial_points(data: &ResourcePack) -> BTreeSet<PointId> {
     points
 }
 
-/// Official sends the one trial entry even when it lists no point.
+/// The one trial entry is sent even when it lists no point.
 pub(super) fn on_get_map_mark_tips(
     world: &mut World,
     _ctx: &HandlerCtx,

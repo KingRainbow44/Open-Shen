@@ -5,7 +5,7 @@ use open_shen_types::{DungeonId, UnixMillis};
 
 use crate::basic::daily::DailyRules;
 
-/// Official `getDungeonSetByRosterID`: the open pool of `now`, ascending; empty off a row.
+/// The open pool of `now`, ascending; empty off a row.
 pub fn roster_dungeons(
     data: &ResourcePack,
     roster_id: u32,
@@ -21,7 +21,7 @@ pub fn roster_dungeons(
         return BTreeSet::new();
     }
 
-    // Official counts whole seconds on both sides.
+    // Whole seconds on both sides.
     let passed_s = now.0 / 1000 - open.0 / 1000;
     let cycles = passed_s / (cycle_ms / 1000);
     let index = (cycles % row.roster_pool.len() as u64) as usize;

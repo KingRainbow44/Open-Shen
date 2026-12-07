@@ -80,7 +80,7 @@ pub use weapon::{
     WeaponSaleRatio, on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
 };
 
-/// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
+/// The fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionReason {
     pub reason_type: ActionReasonType,
@@ -97,7 +97,6 @@ impl ActionReason {
         Self::limited(reason_type, ItemLimitType::NONE)
     }
 
-    /// Official `ActionReason(reason, limit_type)`.
     pub const fn limited(reason_type: ActionReasonType, item_limit: ItemLimitType) -> Self {
         Self {
             reason_type,
@@ -166,25 +165,25 @@ pub enum AppliedVirtual {
     FetterExp,
     HomeExp,
     GcgExp,
-    /// Official `TreasureMapActivity::addToken`; the treasure map kind adds them.
+    /// The treasure map kind adds them.
     TreasureMapToken,
-    /// Official `ChessActivity::addExp`; the chess kind adds it, capped by the day.
+    /// The chess kind adds it, capped by the day.
     ChessExp,
-    /// Official `ChessActivity::addCoin`; the chess kind keeps them.
+    /// The chess kind keeps them.
     ChessCoin,
-    /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
+    /// The slab kind adds them.
     SlabToken,
-    /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
+    /// The fleur fair kind adds them up to its cap.
     FleurFairToken,
-    /// Official `VintageActivity::isCoinTypeValid`'s four coins; the vintage kind adds them.
+    /// The vintage kind adds them.
     VintagePopularity,
     VintageCoinA,
     VintageCoinB,
     VintageCoinC,
-    /// Official `AsterActivity::addAsterCredit` and `addAsterToken`; the Aster kind keeps them.
+    /// The Aster kind keeps them.
     AsterCredit,
     AsterToken,
-    /// Official `RoguelikeDungeonActivity`'s coins; the roguelike kind keeps them.
+    /// The roguelike kind keeps them.
     RoguelikeCoin(RoguelikeCoin),
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
@@ -218,7 +217,7 @@ impl AppliedVirtual {
         Self::RoguelikeCoin(RoguelikeCoin::C),
     ];
 
-    /// The ids of official `PlayerItemComp::addVirtualItem`.
+    /// The ids of.
     pub const fn item_id(self) -> ItemId {
         ItemId(match self {
             Self::AvatarExp => 101,
@@ -245,7 +244,7 @@ impl AppliedVirtual {
     }
 }
 
-/// Official `RoguelikeDungeonActivity::isCoinTypeValid`'s coins, `ITEM_VIRTUAL_ROGUELIKE_COIN_*`.
+/// The roguelike coins, `ITEM_VIRTUAL_ROGUELIKE_COIN_*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoguelikeCoin {
     A,
@@ -268,7 +267,7 @@ impl RoguelikeCoin {
         Self::ALL.into_iter().find(|coin| coin.item_id() == item)
     }
 
-    /// Official `checkAddActivityCoin`'s answer past `u32`.
+    /// The answer past `u32`.
     pub const fn exceed_limit(self) -> Retcode {
         match self {
             Self::A => Retcode::ROGUELIKE_COIN_A_EXCEED_LIMIT,
@@ -330,7 +329,7 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     runs.then_some(ItemClass::UsedOnGain)
 }
 
-/// Official `checkItemUseConfig` fails on a buff with no row, so the material goes to the bag.
+/// A buff with no row fails the use check, so the material goes to the bag.
 fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     if item_use.use_op != ItemUseOp::AddChannellerSlabBuff {
         return false;
@@ -353,7 +352,7 @@ fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
-/// Official `addVirtualItem` hands ids 314 to 317 to the reputation; the city table names them.
+/// Ids 314 to 317 go to the reputation; the city table names them.
 fn is_city_reputation_exp(pack: &ResourcePack, id: ItemId) -> bool {
     let cities = pack
         .try_exploration()

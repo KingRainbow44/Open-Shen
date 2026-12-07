@@ -19,7 +19,7 @@ use crate::item::{Cost, CostToken, check_cost, pay};
 
 const ACTIVE_SKILL_MAX_LEVEL: &str = "CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL";
 const OPEN_STATE_AVATAR_TALENT: OpenStateId = OpenStateId(4);
-/// Official `data::TalentType::AvatarSkill`; the 7.2 client switches on the same value.
+/// The 7.2 client switches on the same value.
 const TALENT_TYPE_AVATAR_SKILL: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -52,7 +52,7 @@ pub struct TalentPlan {
     cost: CostToken,
 }
 
-/// Official `SkillComp::upgradeAvatarSkill`, its checks before the payment.
+/// Its checks before the payment.
 pub fn check_skill_upgrade(
     world: &World,
     player: Entity,
@@ -158,7 +158,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     new_level
 }
 
-/// Official `TalentComp::unlockTalent`, its checks before the payment.
+/// Its checks before the payment.
 pub fn check_unlock_talent(
     world: &World,
     player: Entity,
@@ -219,7 +219,7 @@ pub fn constellation_talents(depot: &AvatarSkillDepotRow, count: usize) -> Optio
     (talents.len() == count).then_some(talents)
 }
 
-/// Official GM `TALENT UNLOCK` on each of the first `count` talents still locked; those unlocked.
+/// GM `TALENT UNLOCK` on each of the first `count` talents still locked; those unlocked.
 pub fn unlock_constellations(
     world: &mut World,
     avatar: Entity,
@@ -260,7 +260,7 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     add_talent(world, avatar, talent);
 }
 
-/// Official `internalAddTalent`: unlocks, rebuilds `Talent`, then the unlock and mixin notifies.
+/// Unlocks, rebuilds `Talent`, then the unlock and mixin notifies.
 fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
     let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
         return;
@@ -306,7 +306,7 @@ struct Unlocked {
     talent: TalentId,
 }
 
-/// Official `BaseTalent::enable`: the new talent's mixins in config order.
+/// The new talent's mixins in config order.
 fn send_mixin_notifies(
     world: &mut World,
     unlocked: &Unlocked,
@@ -359,7 +359,7 @@ fn send_mixin_notifies(
     }
 }
 
-/// Official `Skill::getMaxChargeCount`: never below 0.
+/// Never below 0.
 pub(super) fn max_charge_count(max_charge_num: u32, delta: i32) -> u32 {
     max_charge_num.saturating_add_signed(delta)
 }
@@ -378,7 +378,7 @@ fn extra_level_notify(
     }
 }
 
-/// Official `TalentAddExtraLevelMixin` holders: talents, inherent proud skills, then team talents.
+/// Talents, inherent proud skills, then team talents.
 pub(crate) fn extra_configs<'a>(
     tables: &'a AvatarTables,
     depot: &DepotState,
@@ -418,7 +418,7 @@ fn extra_by_index(tables: &AvatarTables, configs: &[&str]) -> BTreeMap<u32, u32>
     extra
 }
 
-/// Official `findTalent`: index 0 or past `skills` is the energy skill; `None` for an empty slot.
+/// Index 0 or past `skills` is the energy skill; `None` for an empty slot.
 fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
     let slot = index
         .checked_sub(1)
@@ -478,7 +478,7 @@ pub(crate) fn extra_index_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32
     extra_by_index(tables, &extra_configs(tables, state, &team))
 }
 
-/// Official `changeExtraLevel`'s notify for each skill whose total moved since `before`.
+/// Notifies each skill whose total moved since `before`.
 pub(crate) fn notify_extra_levels(world: &mut World, avatar: Entity, before: &BTreeMap<u32, u32>) {
     let after = extra_index_of(world, avatar);
     let data = world.resource::<GameData>().0.clone();
@@ -554,7 +554,7 @@ pub(crate) fn on_unlock_avatar_talent(
     rsp
 }
 
-/// Official `checkOpenSkillDepot` and `checkActiveProudSkill`: adds what is missing.
+/// Adds what is missing.
 pub(super) fn open_depot(
     tables: &AvatarTables,
     depot: SkillDepotId,
@@ -584,7 +584,6 @@ pub(super) fn open_depot(
     }
 }
 
-/// Official `findProudSkillId(group, 1)`.
 pub(super) fn first_level(tables: &AvatarTables, group: u32) -> Option<ProudSkillId> {
     tables
         .proud_skills

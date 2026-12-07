@@ -1,4 +1,4 @@
-//! Item cooldowns, official `PlayerItemComp` `item_cd_map_`, counted in the player's game time.
+//! Item cooldowns, counted in the player's game time.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ fn player_time_ms(world: &World, player: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Official `isItemInCd`; group 0 has no cooldown.
+/// Group 0 has no cooldown.
 pub(super) fn in_cooldown(world: &World, player: Entity, group: u32) -> bool {
     let now = player_time_ms(world, player);
     world
@@ -24,7 +24,7 @@ pub(super) fn in_cooldown(world: &World, player: Entity, group: u32) -> bool {
         .is_some_and(|&end| now < end)
 }
 
-/// Official `updateItemCd`: starts the group's cooldown and sends it at once.
+/// Starts the group's cooldown and sends it at once.
 pub(super) fn start(world: &mut World, player: Entity, group: u32, secs: u32) {
     if group == 0 || secs == 0 {
         return;
@@ -37,7 +37,7 @@ pub(super) fn start(world: &mut World, player: Entity, group: u32, secs: u32) {
     send_cooldowns(world, player, BTreeMap::from([(group, end)]));
 }
 
-/// Official `notifyAllItemCd`: drops the ended ones, then sends the rest, even none.
+/// Drops the ended ones, then sends the rest, even none.
 pub fn notify_all_cooldowns(world: &mut World, player: Entity) {
     let now = player_time_ms(world, player);
     let mut left = BTreeMap::new();

@@ -1,4 +1,4 @@
-//! The quest lock team, official `quest_lock_team_avatar_guid_vec_`.
+//! The quest lock team.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
@@ -11,7 +11,7 @@ use super::specified::SpecifiedTeam;
 use crate::avatar;
 use crate::avatar::force::{ForceParams, weighted_force};
 
-/// Unsaved, as official: a relog ends the lock.
+/// Unsaved: a relog ends the lock.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct QuestTeamLock {
     pub(crate) guids: Vec<Guid>,
@@ -20,7 +20,7 @@ pub struct QuestTeamLock {
     replaced: Option<MpTeam>,
 }
 
-/// Official `lockTeamAvatarByQuest`: each id's formal or stronger trial avatar, else the born one.
+/// Each id's formal or stronger trial avatar, else the born one.
 pub fn lock_avatar_ids(
     world: &mut World,
     player: Entity,
@@ -39,7 +39,7 @@ pub fn lock_avatar_ids(
     lock_guids(world, player, &guids)
 }
 
-/// Official `setUpTrialAvatar*AndLockTeam`'s lock: exactly these avatars, the first leading.
+/// Exactly these avatars, the first leading.
 pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(), Retcode> {
     let Some(&lead) = guids.first() else {
         return Err(Retcode::FAIL);
@@ -54,7 +54,7 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
 
     let mut entity = world.entity_mut(player);
     entity.insert(lock).remove::<SpecifiedTeam>();
-    // Official writes the lock into the scene team, which in co-op is the player's share.
+    // The lock goes into the scene team, which in co-op is the player's share.
     if in_mp {
         let share = MpTeam { avatars: guids.to_vec(), lead };
         entity.insert(share);
@@ -64,7 +64,7 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
     Ok(())
 }
 
-/// Official `unlockTeamAvatarByQuest`, without its revive; false when no quest lock was held.
+/// Unlocks without a revive; false when no quest lock was held.
 pub fn unlock(world: &mut World, player: Entity) -> bool {
     if world.get::<QuestTeamLock>(player).is_none() {
         return false;
@@ -96,7 +96,7 @@ pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
     true
 }
 
-/// The first preset or trial avatar the locked lead may switch to; no life check, official revives.
+/// The first preset or trial avatar the locked lead may switch to; no life check, no revive.
 fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
     let preset = current_preset(world, player)?;
 

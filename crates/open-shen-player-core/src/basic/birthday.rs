@@ -1,4 +1,4 @@
-//! The player's birthday: official `tryGrantBirthdayBenefit`'s mail and `is_login_on_birthday_`.
+//! The player's birthday mail and the login-on-birthday flag.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
@@ -12,17 +12,17 @@ use crate::avatar::fetter::{self, FetterFact};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{MailAttachment, MailContent, MailImportance, OutgoingMail, SendKeyedMail};
 
-/// Player entity: official `last_grant_benefit_year_`, the calendar year last mailed, 0 never.
+/// Player entity:, the calendar year last mailed, 0 never.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BirthdayBenefit {
     pub last_year: u32,
 }
 
-/// Runtime only: official `birthday_timer_`, set for midnight when tomorrow is the birthday.
+/// Runtime only:, set for midnight when tomorrow is the birthday.
 #[derive(Component)]
 struct BirthdayTimer(TimerId);
 
-/// Official `is_login_on_birthday_`: a login, reset or birthday set on the day marks it for good.
+/// A login, reset or birthday set on the day marks it for good.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoginOnBirthday;
 
@@ -31,21 +31,20 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(on_player_event);
 }
 
-/// Official `isTodayBirthday(false)`: a Feb 29 birthday falls on Feb 28 in a common year.
+/// A Feb 29 birthday falls on Feb 28 in a common year.
 pub(crate) fn is_birthday(birthday: Birthday, (year, month, day): (i64, u32, u32)) -> bool {
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let falls_back = !leap && (birthday.month(), birthday.day()) == (2, 29);
     (birthday.month(), birthday.day()) == (month, day) || falls_back && (month, day) == (2, 28)
 }
 
-/// Official `onDailyRefresh`.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     if matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         try_grant(world, event.player);
     }
 }
 
-/// Official `onLogin` and `onDailyRefresh`; also run by `SetPlayerBirthdayReq` (`setBirthday`).
+/// Grants the birthday benefit; also run by `SetPlayerBirthdayReq`.
 pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let profile = world.get::<Profile>(player);
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {
@@ -61,7 +60,7 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     grant_benefit(world, player, birthday);
 }
 
-/// Official `onBirthdayTimer`: the mail alone, `LoginOnBirthday` waits for a login or reset.
+/// The mail alone, `LoginOnBirthday` waits for a login or reset.
 fn on_midnight(world: &mut World, fired: Fired) {
     let player = fired.owner;
     let profile = world.get::<Profile>(player);
@@ -75,7 +74,7 @@ fn on_midnight(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `tryGrantBirthdayBenefit`: this year's mail, once.
+/// This year's mail, once.
 fn grant_benefit(world: &mut World, player: Entity, birthday: Birthday) {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
@@ -99,7 +98,7 @@ fn grant_benefit(world: &mut World, player: Entity, birthday: Birthday) {
         .insert(BirthdayBenefit { last_year: year });
 }
 
-/// Official `isTimeBirthday(now + 1 day)`: the next local midnight runs `on_midnight`.
+/// The next local midnight runs `on_midnight`.
 fn arm_midnight(
     world: &mut World,
     player: Entity,
@@ -132,7 +131,7 @@ fn arm_midnight(
     }
 }
 
-/// Official `checkRefreshLoginOnBirthday`; the first mark rechecks the birthday fetter entries.
+/// The first mark rechecks the birthday fetter entries.
 fn mark_login_on_birthday(world: &mut World, player: Entity) {
     if world.get::<LoginOnBirthday>(player).is_some() {
         return;

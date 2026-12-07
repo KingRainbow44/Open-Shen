@@ -173,7 +173,7 @@ fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
     }
 }
 
-/// Official `SkillComp::toClient` lists a skill only with a cooldown left or a charge delta.
+/// A skill is listed only with a cooldown left or a charge delta.
 fn skill_map(
     world: &World,
     avatar: Entity,
@@ -233,7 +233,7 @@ fn cooling(world: &World, avatar: Entity) -> BTreeMap<SkillId, (u32, Vec<u32>)> 
     cooling
 }
 
-/// Official `notifySkillInfo`: to the avatar's own player, only when a skill is listed.
+/// To the avatar's own player, only when a skill is listed.
 pub fn notify_skill_info(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
@@ -243,7 +243,7 @@ pub fn notify_skill_info(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `notifySkillInfo`'s message; `None` with nothing to list.
+/// `None` with nothing to list.
 pub fn skill_info_notify(world: &World, avatar: Entity) -> Option<AvatarSkillInfoNotify> {
     let guid = world.get::<ObjectGuid>(avatar)?.0;
     let depots = world.get::<AvatarDepots>(avatar)?;
@@ -284,7 +284,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     notify
 }
 
-/// One entry per avatar `AvatarDataNotify` lists, as official; `None` without a view.
+/// One entry per avatar `AvatarDataNotify` lists; `None` without a view.
 fn satiation_data_notify(world: &World, player: Entity) -> Option<AvatarSatiationDataNotify> {
     let read = world.get_resource::<WorldAvatarView>()?.satiation_data?;
     let satiation_data_list = all_avatars(world, player)
@@ -356,7 +356,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
     }
 }
 
-/// Official `EquipComp` order: by `EquipType`, the five relic slots, then the weapon.
+/// By `EquipType`: the five relic slots, then the weapon.
 pub(super) fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     equipment
@@ -388,7 +388,7 @@ pub(crate) fn scene_relic(world: &World, relic: Entity) -> Option<SceneReliquary
     })
 }
 
-/// World-scene sets the entity id; official always sends the ability and renderer blocks.
+/// World-scene sets the entity id; the ability and renderer blocks are always sent.
 pub(crate) fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
     let weapon = world.get::<Equipment>(avatar)?.weapon?;
     let summary = world.get::<EquipSummary>(weapon)?;
@@ -442,7 +442,7 @@ pub(super) fn send_changed_props(world: &mut World, avatar: Entity, before: &Ava
     send(world, Recipient::Player(uid), notify);
 }
 
-/// The one pair official `Creature::toClient` puts in `SceneEntityInfo.prop_list`.
+/// The one pair that goes into `SceneEntityInfo.prop_list`.
 pub fn level_prop_pair(core: &AvatarCore) -> PropPair {
     PropPair {
         r#type: AvatarProp::Level as u32,

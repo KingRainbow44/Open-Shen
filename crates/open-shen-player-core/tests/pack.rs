@@ -10,12 +10,12 @@ use open_shen_types::{AbilityHash, AvatarId, ItemId, ItemType, PointId, SkillDep
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
 
-/// Coins of activities no kind runs yet (117: the mechanicus comp's), refused as official does.
+/// Coins of activities no kind runs yet (117: the mechanicus comp's), refused.
 const ACTIVITY_OWNED: [u32; 19] = [
     111, 112, 113, 116, 117, 118, 120, 124, 125, 126, 131, 135, 136, 140, 141, 143, 144, 145, 153,
 ];
 
-/// Official 3.4 `addVirtualItem` refuses them too.
+/// Refused by 3.4 `addVirtualItem` too.
 const REFUSED_BY_3_4: [u32; 5] = [108, 123, 142, 155, 156];
 
 /// Post-3.4, with no storage built.

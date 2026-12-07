@@ -1,4 +1,4 @@
-//! Weapon upgrade and promotion, official `PlayerItemComp` weapon paths.
+//! Weapon upgrade and promotion.
 
 use std::collections::BTreeSet;
 
@@ -40,7 +40,7 @@ pub struct UpgradePlan {
     exp: u32,
     cost: CostToken,
     returns: Vec<ItemCount>,
-    /// False when the bag can't take every returned ore; official then grants what fits.
+    /// False when the bag can't take every returned ore; then what fits is granted.
     returns_fit: bool,
 }
 
@@ -51,14 +51,14 @@ pub struct PromotePlan {
     cost: CostToken,
 }
 
-/// Official `getWeaponUpgradeExp`: `ceil(base + total * discount)` per food weapon.
+/// `ceil(base + total * discount)` per food weapon.
 pub fn food_exp(food: FoodWeapon, discount: f32) -> u32 {
     let exp = food.base_exp as f32 + food.total_exp as f32 * discount;
-    // Official takes one float epsilon off before `ceil`.
+    // One float epsilon is taken off before `ceil`.
     (exp - f32::EPSILON).ceil() as u32
 }
 
-/// Food weapons and `(exp, count)` ores, summed as official sums them, in `f32`.
+/// Food weapons and `(exp, count)` ores, summed in `f32`.
 pub fn upgrade_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32) -> u32 {
     (feed_exp(foods, ores, discount, 1.0) + f32::EPSILON) as u32
 }
@@ -105,7 +105,7 @@ pub fn upgrade_mora(mora_exp: u32, rate: f32) -> u32 {
     ((rate * mora_exp as f32) as u32).max(1)
 }
 
-/// Official `Weapon::addExp`: stops at `max_level`, where the exp is zeroed.
+/// Stops at `max_level`, where the exp is zeroed.
 pub fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     level: u32,
@@ -156,7 +156,7 @@ pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount> {
     returned
 }
 
-/// Official `getActivitySaleWeaponUpgradeRatio`, installed by feature-activity; 1 without it.
+/// Installed by feature-activity; 1 without it.
 #[derive(Resource, Clone, Copy)]
 pub struct WeaponSaleRatio(pub fn(&World, Entity, ItemId) -> f32);
 
@@ -205,7 +205,7 @@ fn level_exp(pack: &ResourcePack, rank_level: u32) -> impl Fn(u32) -> Option<u32
     }
 }
 
-/// One `ITEM_USE_ADD_WEAPON_EXP` use; official also checks the type, which every 7.2 ore passes.
+/// One `ITEM_USE_ADD_WEAPON_EXP` use; the type is also checked, which every 7.2 ore passes.
 fn ore_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
@@ -221,7 +221,7 @@ fn owned_weapon(world: &World, player: Entity, guid: Guid) -> Option<(Entity, We
     Some((entity, *world.get::<Weapon>(entity)?))
 }
 
-/// Official `checkWeaponUpgradeAndReturnItems`; `&mut` for the returned ores' bag check.
+/// `&mut` for the returned ores' bag check.
 pub fn check_upgrade(
     world: &mut World,
     player: Entity,
@@ -299,7 +299,7 @@ pub fn check_upgrade(
     })
 }
 
-/// Official `checkGrantWeaponUpgradeReturnItems`: a full bag is no refusal and shows nothing.
+/// A full bag is no refusal and shows nothing.
 fn check_returns(
     world: &mut World,
     player: Entity,
@@ -316,7 +316,7 @@ fn check_returns(
     }
 }
 
-/// Official's food loop: the target, a repeat, a stranger's or an unfeedable weapon is `FAIL`.
+/// The food loop: the target, a repeat, a stranger's or an unfeedable weapon is `FAIL`.
 fn food_weapons(
     world: &World,
     player: Entity,
@@ -411,7 +411,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     (before.level, after.level, returns)
 }
 
-/// Official `addMaterialBatchWithStackLimit`: each line cut to its stack room, full ones dropped.
+/// Each line cut to its stack room, full ones dropped.
 fn clip_to_stack_room(world: &World, player: Entity, items: &[ItemCount]) -> Vec<ItemCount> {
     let data = world.resource::<GameData>().0.clone();
     let mut clipped = Vec::with_capacity(items.len());
@@ -441,7 +441,7 @@ pub(super) fn changed(world: &mut World, player: Entity, entity: Entity, weapon:
     }
 }
 
-/// Official `modifyWeaponPromoteCostScoinCostByTalent`'s cut: the best passive's ratio of `mora`.
+/// The best passive's ratio of `mora`.
 pub fn reduced_promote_mora<'a>(
     mora: u32,
     weapon_type: WeaponType,
@@ -490,7 +490,6 @@ fn promote_mora(world: &World, player: Entity, weapon_type: WeaponType, mora: u3
     reduced_promote_mora(mora, weapon_type, rows)
 }
 
-/// Official `checkWeaponPromote`.
 pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<PromotePlan, Retcode> {
     let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::ITEM_NOT_EXIST)?;
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_PROMOTE) {

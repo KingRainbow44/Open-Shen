@@ -1,4 +1,4 @@
-//! Artifact upgrade, official `PlayerItemComp::reliquaryUpgrade` and `Reliquary::addExp`.
+//! Artifact upgrade.
 
 use std::collections::BTreeSet;
 
@@ -43,7 +43,7 @@ pub struct Upgraded {
     pub cur_append_props: Vec<u32>,
 }
 
-/// Official `Reliquary::addExp`: stops at `max_level`, where the exp is zeroed.
+/// Stops at `max_level`, where the exp is zeroed.
 pub fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     add_prop_levels: &[u32],
@@ -78,7 +78,7 @@ pub fn apply_exp(
     applied
 }
 
-/// Official `randomPowerUpRate`: a weighted multiple, 1 when no row carries a weight.
+/// A weighted multiple, 1 when no row carries a weight.
 pub fn roll_power_up(rows: &[ReliquaryPowerupRow], below: &mut dyn FnMut(u32) -> u32) -> u32 {
     let rows: Vec<_> = rows.iter().collect();
     pick(&rows, |row| row.weight, below).map_or(1, |row| row.powerup_multiple)
@@ -113,7 +113,7 @@ fn owned_relic(world: &World, player: Entity, guid: Guid) -> Option<(Entity, Rel
     Some((entity, world.get::<Reliquary>(entity)?.clone()))
 }
 
-/// Official's food loop: the target, a stranger's or a repeated artifact is `FAIL`.
+/// The food loop: the target, a stranger's or a repeated artifact is `FAIL`.
 fn food_relics(
     world: &World,
     player: Entity,
@@ -146,7 +146,6 @@ fn food_relics(
     Ok(food_relics)
 }
 
-/// Official `checkReliquaryUpgrade` and `getReliquaryUpgradeExp`.
 pub fn check_upgrade(
     world: &World,
     player: Entity,
@@ -248,7 +247,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let depot = affix_depot(&data, row.append_prop_depot_id);
     let mut append_props = before.append_props.clone();
     for _ in 0..applied.append_rolls {
-        // An exotic depot with nothing left to roll still levels, as official.
+        // An exotic depot with nothing left to roll still levels.
         if let Some(rolled) = roll_append(&depot, main_prop, &append_props, &mut below) {
             append_props.push(rolled);
         }

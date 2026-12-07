@@ -46,7 +46,7 @@ pub struct BagOverrides {
     pub furniture_kinds: Option<Limit>,
 }
 
-/// Official `getLegendaryKeyLimit`; the 7.2 client has no such constant, so it is a setting.
+/// The 7.2 client has no such constant, so it is a setting.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LegendaryKeyLimit(pub u32);
 
@@ -118,7 +118,7 @@ fn child_count<C: Component>(world: &World, player: Entity) -> u32 {
     u32::try_from(children).unwrap_or(u32::MAX)
 }
 
-/// Official `getTotalMaterialNum` and its furniture twin: never the currencies kept beside them.
+/// Material and furniture totals: never the currencies kept beside them.
 pub(super) fn stack_kinds(
     world: &World,
     player: Entity,

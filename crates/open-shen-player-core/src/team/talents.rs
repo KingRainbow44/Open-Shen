@@ -7,7 +7,7 @@ use open_shen_types::{AbilityHash, Guid};
 use super::facts::FieldAvatars;
 use crate::avatar::{AvatarDepots, info, props, skill};
 
-/// One field avatar as official `foreachTeamTalentFromOtherTeamAvatars` reads it.
+/// One field avatar as the team talent walk reads it.
 struct Member {
     avatar: Entity,
     player: Entity,
@@ -15,7 +15,7 @@ struct Member {
     talents: Vec<(u32, GrantedTalent)>,
 }
 
-/// `Phase::Player` and the seam's team hook, official `TalentComp::onSceneTeamChange`.
+/// `Phase::Player` and the seam's team hook.
 pub fn rebuild(world: &mut World) {
     let field = world
         .get_resource::<FieldAvatars>()
@@ -70,7 +70,7 @@ fn member(world: &World, data: &ResourcePack, avatar: Entity) -> Option<Member> 
     })
 }
 
-/// Official `team_talent_map_`: the player's other members' talents by source guid, then id.
+/// The player's other members' talents by source guid, then id.
 fn shared_with(target: &Member, members: &[Member]) -> Vec<GrantedTalent> {
     let mut keyed: Vec<(Guid, u32, &GrantedTalent)> = Vec::new();
     for source in members

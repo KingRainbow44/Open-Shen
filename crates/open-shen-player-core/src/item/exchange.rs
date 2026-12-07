@@ -1,4 +1,4 @@
-//! `McoinExchangeHcoinReq`, official `mcoinExchangeHcoin`: Genesis Crystals into Primogems.
+//! `McoinExchangeHcoinReq`: Genesis Crystals into Primogems.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -11,12 +11,12 @@ use super::grant::add_hcoin;
 use super::pay::{Cost, check_cost, pay};
 use super::stacks::{Currency, count};
 
-/// Official `mcoin_exchange_hcoin_ratio_` is slot 2 of this constant.
+/// The exchange ratio is slot 2 of this constant.
 const PRODUCT_PARAM: &str = "CONST_VALUE_PRODUCT_PARAM";
 const RATIO_SLOT: usize = 2;
 const REASON: ActionReasonType = ActionReasonType::MCOIN_EXCHANGE_HCOIN;
 
-/// Official checks in order; Primogems go in as official `addHcoin`, debt first and no hint.
+/// Checks run in order; Primogems go in, debt first and no hint.
 fn exchange_mcoin(
     world: &mut World,
     player: Entity,
@@ -52,7 +52,7 @@ fn exchange_mcoin(
     Ok(())
 }
 
-/// The response echoes both counts whatever the outcome, as official.
+/// The response echoes both counts whatever the outcome.
 pub fn on_mcoin_exchange_hcoin(
     world: &mut World,
     ctx: &HandlerCtx,

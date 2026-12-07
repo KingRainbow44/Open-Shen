@@ -1,4 +1,4 @@
-//! Item-granted permanent avatar props, official `ExtraPropComp`, in the `Extra` source.
+//! Item-granted permanent avatar props, in the `Extra` source.
 
 use std::collections::BTreeMap;
 
@@ -6,11 +6,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::AvatarTables;
 use tracing::warn;
 
-/// Official `extra_prop_map_`: `AvatarExtraPropExcelConfigData` id to its use count.
+/// `AvatarExtraPropExcelConfigData` id to its use count.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarExtraProps(pub BTreeMap<u32, u32>);
 
-/// Official `addExtraProp`: the count rises by `count`, capped at the row's `maxCount`.
+/// The count rises by `count`, capped at the row's `maxCount`.
 pub(crate) fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: u32) {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().extra_props.get(id) else {
@@ -25,7 +25,7 @@ pub(crate) fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: 
     rebuild_extra(world, avatar);
 }
 
-/// Official `getExtraPropCompProp`: each prop times the count, truncated, the count capped.
+/// Each prop times the count, truncated, the count capped.
 pub fn extra_props(tables: &AvatarTables, extra: &AvatarExtraProps) -> PropMap {
     let mut props = Vec::new();
     for (&id, &count) in &extra.0 {

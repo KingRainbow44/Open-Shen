@@ -12,11 +12,11 @@ use super::profile::Profile;
 use super::props::{all_props, prop_value};
 use super::time::LoginTimes;
 
-/// `[game] region_id`, official `Config::getRegionId`; 0 unless the world preset sets it.
+/// `[game] region_id`; 0 unless the world preset sets it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RegionId(pub u32);
 
-/// The basic part of the login burst, in the official `notifyAllData` order.
+/// The basic part of the login burst, in its fixed order.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -59,7 +59,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     audit::send_audit_data(world, player, AuditKind::Signature);
 }
 
-/// Official `isFirstLoginToday`: no earlier login, or one on another day turning at midnight.
+/// No earlier login, or one on another day turning at midnight.
 fn first_login_today(world: &World, player: Entity) -> bool {
     let times = world.get::<LoginTimes>(player).copied().unwrap_or_default();
     let zone = world.resource::<DailyRules>().timezone;

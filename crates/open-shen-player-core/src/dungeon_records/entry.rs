@@ -1,4 +1,4 @@
-//! Official `fillDungeonEntryInfo`: what an entrance panel shows of each dungeon.
+//! What an entrance panel shows of each dungeon.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::DungeonEntryInfo;
@@ -50,7 +50,7 @@ fn fill(
     entry
 }
 
-/// Official reads the serial of `DUNGEON_BOSS` rows only.
+/// Only the serial of `DUNGEON_BOSS` rows is read.
 fn boss_serial(data: &ResourcePack, dungeon: DungeonId) -> Option<&DungeonSerialRow> {
     let tables = data.dungeon();
     let row = tables.dungeons.get(dungeon)?;

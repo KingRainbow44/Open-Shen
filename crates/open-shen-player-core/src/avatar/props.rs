@@ -14,7 +14,7 @@ use super::{AvatarCore, AvatarDepots, DepotState, skill};
 use crate::basic::LoginPlatform;
 use crate::item::{Reliquary, Weapon};
 
-/// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
+/// A 0 turns into 1; `AvatarRow` does not read `chargeEfficiency`.
 const CHARGE_EFFICIENCY: f32 = 1.0;
 /// `avatar_base_props` already adds the promote row's values for these.
 const BASES: [FightProp; 3] = [
@@ -23,7 +23,7 @@ const BASES: [FightProp; 3] = [
     FightProp::BaseDefense,
 ];
 
-/// Official `getLevelProp` plus `getPromoteProp`: curved bases, crit, recharge, promote adds.
+/// Level and promote props: curved bases, crit, recharge, promote adds.
 pub fn base_props(
     tables: &AvatarTables,
     avatar_id: AvatarId,
@@ -57,7 +57,7 @@ pub fn base_props(
     Some(PropMap(props))
 }
 
-/// Official `getMaxElemEnergy`: the energy skill's `costElemVal` under its element's max prop.
+/// The energy skill's `costElemVal` under its element's max prop.
 pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightProp, f32)> {
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;
@@ -94,7 +94,7 @@ fn max_energy_prop(element: ElementType) -> Option<FightProp> {
     }
 }
 
-/// Official `getFightPropValueMap(is_include_ability = false)`, with HP full.
+/// The fight prop map with HP full.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let mut map = BTreeMap::new();
     let mut ability = BTreeMap::new();
@@ -122,7 +122,7 @@ pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let defense =
         get(FightProp::BaseDefense) * percent(FightProp::DefensePercent) + get(FightProp::Defense);
 
-    // Max energy keeps the ability layer too, official `isMaxEnergyType` (codes 70 to 76).
+    // Max energy keeps the ability layer too (codes 70 to 76).
     let max_energy = FightProp::MaxFireEnergy.code()..=FightProp::MaxRockEnergy.code();
     for (code, value) in ability.iter().filter(|(code, _)| max_energy.contains(code)) {
         *map.entry(*code).or_insert(0.0) += value;
@@ -173,16 +173,16 @@ pub struct TalentSources {
     pub talents: Vec<GrantedTalent>,
 }
 
-/// One official `BaseTalent`: an unlocked talent or an inherent proud skill.
+/// One base talent: an unlocked talent or an inherent proud skill.
 struct TalentRow<'a> {
     open_config: &'a str,
     params: &'a [f32],
     add_props: &'a [AddProp],
-    /// The proud skill id when official `isTeamTalent` holds.
+    /// The proud skill id when it is a team talent.
     team_id: Option<u32>,
 }
 
-/// Official `foreachMyTalent`: talents, inherent proud skills, then each skill's level proud skill.
+/// Talents, inherent proud skills, then each skill's level proud skill.
 fn talent_rows<'a>(
     tables: &'a AvatarTables,
     depot_id: SkillDepotId,
@@ -232,7 +232,7 @@ fn proud_row(proud: &ProudSkillRow) -> TalentRow<'_> {
     }
 }
 
-/// Official `SkillDepot::addSkillTalent` at `level` plus the group's extra levels.
+/// Adds the skill talent at `level` plus the group's extra levels.
 fn skill_proud_skill<'a>(
     tables: &'a AvatarTables,
     skill: SkillId,
@@ -251,7 +251,7 @@ fn skill_proud_skill<'a>(
         .find(|row| row.proud_skill_group_id == group && row.level == level)
 }
 
-/// Official `getProp` and `getTargetAbilitiesFromTalent` over every talent, in order.
+/// The props and target abilities over every talent, in order.
 pub fn talent_sources(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
@@ -279,7 +279,7 @@ pub fn talent_sources(
     sources
 }
 
-/// Official `foreachMyTalent` narrowed to `isTeamTalent`, each with its proud skill id.
+/// Each own talent narrowed to team talents, with its proud skill id.
 pub(crate) fn team_talents(
     tables: &AvatarTables,
     depot_id: SkillDepotId,
@@ -318,7 +318,7 @@ pub fn charge_deltas(
     deltas
 }
 
-/// The team talents other field avatars lend this one, official `team_talent_map_`.
+/// The team talents other field avatars lend this one.
 pub(crate) fn team_granted(world: &World, avatar: Entity) -> Vec<GrantedTalent> {
     let Some(granted) = world.get::<GrantedTalents>(avatar) else {
         return Vec::new();
@@ -351,7 +351,7 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut talents, AbilitySource::Talent, sources.talents);
 }
 
-/// Official `getCurSkillDepotAbilitiesFromAbilityGroup`: the depot group's targets, in order.
+/// The depot group's targets, in order.
 pub fn depot_abilities(tables: &AvatarTables, depot: SkillDepotId) -> Vec<AbilityHash> {
     let Some(name) = tables
         .skill_depots
@@ -430,7 +430,7 @@ fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
     sets
 }
 
-/// Official `getAllTargetAbilitiesFromEquipComp`: weapon affixes, then set bonuses, each by id.
+/// Weapon affixes, then set bonuses, each by id.
 fn equip_affix_grants(
     pack: &ResourcePack,
     weapon: Option<&Weapon>,
@@ -504,7 +504,7 @@ fn add_weapon(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform, pro
     }
 }
 
-/// Official `calcWeaponEquipAffix`: `skillAffix * 10 + refinement`, none on a barred platform.
+/// `skillAffix * 10 + refinement`, none on a barred platform.
 fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform) -> Vec<u32> {
     let rule = ExclusiveRuleType::WeaponAffix;
     let usable = pack
@@ -589,7 +589,7 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
 }
 
-/// Official `refreshWeaponAffixByLogin`; also trials and mirrors, built before the platform.
+/// Refreshes weapon affixes, trials and mirrors too, built before the platform.
 pub(super) fn refresh_weapon_affixes(world: &mut World, player: Entity) {
     let lent = super::trial::trial_avatars(world, player)
         .into_iter()

@@ -47,7 +47,7 @@ pub struct AvatarFashion {
     pub flycloak: Option<FlycloakId>,
 }
 
-/// Never expires: official 3.4 leaves the expiry unset; the 7.2 client keeps its low 32 bits.
+/// Never expires: the expiry is left unset, and the 7.2 client keeps its low 32 bits.
 const SKIN_NEVER_EXPIRES: u64 = 0;
 
 /// Built only by `check_wear_skin`.

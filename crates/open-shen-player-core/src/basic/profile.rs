@@ -50,7 +50,7 @@ pub struct NameLimits {
     pub max_digits: usize,
 }
 
-/// `CONST_VALUE_DEFAULT_NAME_CARD_ID`, unlocked and worn at login as official `onLogin` does.
+/// `CONST_VALUE_DEFAULT_NAME_CARD_ID`, unlocked and worn at login.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultNameCard(pub ItemId);
 
@@ -140,7 +140,7 @@ impl ProfileError {
     }
 }
 
-/// The official `checkNickName` on the trimmed name.
+/// The nickname check on the trimmed name.
 pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError> {
     let name = name.trim();
     if name.is_empty() {
@@ -158,7 +158,7 @@ pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError
     Ok(())
 }
 
-/// The official `onSetPlayerSignatureReq` check on the trimmed text; empty clears it.
+/// The signature check on the trimmed text; empty clears it.
 pub fn check_signature(text: &str) -> Result<(), ProfileError> {
     let text = text.trim();
     match check_chars(text, SIGNATURE_MAX_CHARS) {
@@ -173,7 +173,7 @@ pub(crate) enum CharError {
     TooMany,
 }
 
-/// The official `checkStrUtf8Len`: the first char that is `<= 0x1F`, 4-byte or past `max` fails.
+/// The first char that is `<= 0x1F`, 4-byte or past `max` fails.
 pub(crate) fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
     for (index, character) in text.chars().enumerate() {
         if u32::from(character) <= 0x1F || character.len_utf8() == 4 {
@@ -204,7 +204,7 @@ pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
     );
 }
 
-/// Silent, as official: the login burst carries the card list.
+/// Silent: the login burst carries the card list.
 pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     let DefaultNameCard(card) = *world.resource::<DefaultNameCard>();
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
@@ -261,7 +261,7 @@ pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePicture
     profile.pictures.insert(picture);
 }
 
-/// Official `onAvatarCostumeChange`: a head image of `avatar_id` takes its new costume.
+/// A head image of `avatar_id` takes its new costume.
 pub(crate) fn follow_costume(world: &mut World, player: Entity, avatar_id: AvatarId, costume: u32) {
     let Some(head) = world
         .get::<Profile>(player)
@@ -348,7 +348,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     insert_if_changed(&mut entity, PlayerCard(card));
 }
 
-/// Official `fillBasicBriefData`: an unset head image takes the born avatar, costume 0.
+/// An unset head image takes the born avatar, costume 0.
 fn default_head_image(world: &mut World, player: Entity) {
     let unset = world
         .get::<Profile>(player)
@@ -439,7 +439,7 @@ fn on_set_signature(
 ) -> SetPlayerSignatureRsp {
     let now = world.resource::<WallClock>().now();
     let result = audit::submit(world, ctx.player, AuditKind::Signature, &req.signature, now);
-    // Official: a refused text answers empty, an audit refusal still the current signature.
+    // A refused text answers empty, an audit refusal still the current signature.
     let signature = match result {
         Err(Retcode::NICKNAME_UTF8_ERROR | Retcode::NICKNAME_TOO_LONG) => String::new(),
         _ => current(world, ctx.player).signature,
@@ -521,7 +521,7 @@ fn on_set_head_image(
     }
 }
 
-/// Official: a formal avatar of the roster, in its worn costume, wearing its picture.
+/// A formal avatar of the roster, in its worn costume, wearing its picture.
 fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Result<(), Retcode> {
     let avatar =
         crate::avatar::by_id(world, player, avatar_id).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;

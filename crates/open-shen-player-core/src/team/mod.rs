@@ -39,7 +39,7 @@ const TEAM_NAME_MAX_LENGTH: &str = "CONST_VALUE_TEAMNAME_MAX_LENGTH";
 pub struct TeamId(pub u32);
 
 impl TeamId {
-    /// The official `INIT_TEAM_ID`, where the born avatar goes.
+    /// The, where the born avatar goes.
     pub const FIRST: Self = Self(1);
 }
 
@@ -57,7 +57,7 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; official 3.4 stops at 10).
+/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; 3.4 stops at 10).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamLimits {
     pub default_teams: u32,

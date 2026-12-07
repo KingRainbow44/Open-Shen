@@ -30,7 +30,7 @@ const SKILL_CD_MIN_PRESERVE_TIME: &str = "CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME
 /// `[game.player] official_cooldown_restore`; off, a login brings every saved cooldown back.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CooldownRestore {
-    /// Official `SkillComp::init`: only a `needStore` skill takes its saved cooldown back.
+    /// Only a `needStore` skill takes its saved cooldown back.
     pub need_store_only: bool,
 }
 
@@ -150,7 +150,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = AvatarCompBin::decode(bytes)?;
     for avatar in bin.avatars {
-        // Official `PlayerAvatarComp::init` fails the login on an avatar that will not init.
+        // The login fails on an avatar that will not init.
         if avatar.avatar_id == 0 || avatar.depot_id == 0 {
             return Err(PartError::Invalid("avatar or depot id 0"));
         }
@@ -482,7 +482,7 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
     })
 }
 
-/// Official `EquipComp::toBin`, keeping only the affixes still cooling.
+/// Keeping only the affixes still cooling.
 fn affix_cds_to_bin(cx: &SaveCx, cooldowns: &AffixCooldowns) -> Vec<EquipAffixCdBin> {
     let now = player_now(cx);
 
@@ -508,7 +508,7 @@ fn affix_cds_from_bin(bins: Vec<EquipAffixCdBin>) -> AffixCooldowns {
     AffixCooldowns(cooldowns.collect())
 }
 
-/// Official `SkillComp::toBin`: only a skill with the preserve time or more left, settled.
+/// Only a skill with the preserve time or more left, settled.
 fn skill_cds_to_bin(cx: &SaveCx, cooldowns: &SkillCooldowns) -> BTreeMap<u32, SkillCdBin> {
     let now = player_now(cx);
     let preserve_ms = cx

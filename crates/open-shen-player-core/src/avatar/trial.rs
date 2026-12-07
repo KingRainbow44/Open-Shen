@@ -29,12 +29,11 @@ const WORLD_LEVEL_FORMULA: &str = "CONST_VALUE_WORLD_LEVEL_FORMULA";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TrialId(pub u32);
 
-/// Official `TrialAvatarGrantRecord`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrialGrant {
     /// `quest` is the granting sub quest, which the wire record leaves out.
     Quest { main: MainQuestId, quest: QuestId },
-    /// The char amusement dungeon's lending; never saved, as official keeps it in the dungeon.
+    /// The char amusement dungeon's lending; never saved, the dungeon keeps it.
     Activity,
     /// The mist trial dungeon's lending; never saved, recalled on leaving the dungeon.
     MistTrial,
@@ -53,23 +52,20 @@ pub enum TrialGrant {
 }
 
 impl TrialGrant {
-    /// Official `GRANT_REASON_BY_QUEST`.
     const BY_QUEST: u32 = 1;
-    /// The reason official `CharAmusementMultistagePlay` writes.
+    /// The reason the char amusement multistage play writes.
     const BY_ACTIVITY: u32 = 13;
-    /// Official `GRANT_REASON_BY_MIST_TRIAL_ACTIVITY`.
     const BY_MIST_TRIAL: u32 = 4;
-    /// Official `GRANT_REASON_BY_TRIAL_AVATAR_ACTIVITY`.
     const BY_TRIAL_AVATAR_ACTIVITY: u32 = 2;
     /// Not recovered from the 7.2 client, so the Theater's guests claim no reason.
     const BY_ROLE_COMBAT: u32 = 0;
-    /// The reason official `CrystalLinkActivity` writes.
+    /// The reason the crystal link activity writes.
     const BY_CRYSTAL_LINK: u32 = 7;
-    /// The reason official `VintageHuntingGallery` writes.
+    /// The reason the vintage hunting gallery writes.
     const BY_VINTAGE_HUNTING: u32 = 12;
-    /// The reason official `IrodoriMasterGallery` writes.
+    /// The reason the irodori master gallery writes.
     const BY_IRODORI_MASTER: u32 = 8;
-    /// The reason official `InstableSprayActivity` writes.
+    /// The reason the instable spray activity writes.
     const BY_INSTABLE_SPRAY: u32 = 10;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
@@ -115,14 +111,14 @@ pub struct TrialAvatar {
     pub grant: TrialGrant,
 }
 
-/// Official `is_force_grant`: `Force` skips the combat force comparison.
+/// `Force` skips the combat force comparison.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantMode {
     Compare,
     Force,
 }
 
-/// The official `is_notify` of `delTrialAvatar`: the login cleanup sends nothing.
+/// Whether the notify is sent: the login cleanup sends nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DelNotify {
     Send,
@@ -187,7 +183,7 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
         .map(|(_, avatar)| avatar)
 }
 
-/// Official `setUpTrialAvatarInTeam` without the lock team; `None` when the formal one stays.
+/// Grants the trial avatar without the lock team; `None` when the formal one stays.
 pub fn grant(
     world: &mut World,
     player: Entity,
@@ -230,7 +226,7 @@ pub fn grant(
     };
     send(world, Recipient::Player(uid), add);
     send_temp_team(world, player);
-    // Official's activity lending only adds the avatar; its seam fields the team itself.
+    // An activity lending only adds the avatar; its seam fields the team itself.
     if matches!(grant, TrialGrant::Quest { .. }) {
         team::lead_with(world, player, guid);
     }
@@ -262,7 +258,7 @@ pub fn preview(
     info
 }
 
-/// Official `addTrialAvatar` refuses an avatar another trial holds; this lending's own is reused.
+/// An avatar another trial holds is refused; this lending's own is reused.
 pub fn taken_by_another(
     world: &World,
     player: Entity,
@@ -302,7 +298,7 @@ fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: Ava
     weighted_force(world, trial, &params) <= weighted_force(world, formal, &params)
 }
 
-/// Official `delTrialAvatar`; false when this player has no trial avatar of `trial_id`.
+/// False when this player has no trial avatar of `trial_id`.
 pub fn remove(world: &mut World, player: Entity, trial_id: TrialId, notify: DelNotify) -> bool {
     let found: Vec<Entity> = trial_avatars(world, player)
         .into_iter()
@@ -353,7 +349,7 @@ fn take_off(world: &mut World, player: Entity, avatars: &[Entity], notify: DelNo
     team::write_active_without(world, player, &gone);
 }
 
-/// Official `notifyTempAvatarTeam`: team 0, which no preset has, so only the temp list.
+/// Team 0, which no preset has, so only the temp list.
 fn send_temp_team(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -383,7 +379,7 @@ pub(crate) fn trial_info(world: &World, avatar: Entity) -> Option<TrialAvatarInf
     })
 }
 
-/// Official `PlayerWorld::getAdjustedLevel` over `[min, max, city]` of the world level formula.
+/// The adjusted level over `[min, max, city]` of the world level formula.
 pub fn adjusted_level(standard: u32, monster_level: u32, formula: [i32; 3]) -> u32 {
     let [min, max, city] = formula;
     let monster_level = i32::try_from(monster_level).unwrap_or(i32::MAX);
@@ -409,7 +405,7 @@ pub fn promote_at(caps: &[(u32, u32)], level: u32) -> (u32, u32) {
         .map_or((0, level), |(promote, cap)| (*promote, *cap))
 }
 
-/// `Spawned`: a loaded trial avatar gets its level, depot and gear again, as official init.
+/// `Spawned`: a loaded trial avatar gets its level, depot and gear again.
 pub(super) fn rebuild_loaded(world: &mut World, player: Entity) {
     for (guid, avatar) in trial_avatars(world, player) {
         let trial = *world
@@ -457,7 +453,7 @@ fn avatar_id_of(world: &World, avatar: Entity) -> Option<AvatarId> {
     world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
 }
 
-/// What official `initTrialConfig` reads per list: the row's server column or the template's.
+/// What is read per list: the row's server column or the template's.
 struct TrialSpec<'a> {
     /// `None`: the avatar row's initial weapon at the trial level, as before the seed.
     weapon: Option<(ItemId, u32)>,
@@ -510,7 +506,7 @@ impl<'a> TrialSpec<'a> {
     }
 }
 
-/// Official `TrialAvatar::initTrialConfig` from the row's columns and the level template.
+/// Built from the row's columns and the level template.
 fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
@@ -605,7 +601,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
     })
 }
 
-/// Official `getDynamicLevelByWorldLevel`; world level 0, or a pack without the formula, keeps it.
+/// World level 0, or a pack without the formula, keeps it.
 fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, base: u32) -> u32 {
     if !row.is_dynamic_level || world_level == 0 {
         return base;

@@ -1,4 +1,4 @@
-//! Official `FormalAvatar::is_focus`, saved and sent in `AvatarInfo`.
+//! Saved and sent in `AvatarInfo`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{FocusAvatarReq, FocusAvatarRsp, Retcode};
@@ -16,7 +16,7 @@ pub(crate) fn is_focus(world: &World, avatar: Entity) -> bool {
         .is_some_and(|focus| focus.0)
 }
 
-/// Official `onFocusAvatarReq`: a trial or mirror avatar is not found, and nothing is echoed then.
+/// A trial or mirror avatar is not found, and nothing is echoed then.
 pub(crate) fn on_focus_avatar(
     world: &mut World,
     ctx: &HandlerCtx,
