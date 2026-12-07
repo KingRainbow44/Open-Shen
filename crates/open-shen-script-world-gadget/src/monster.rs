@@ -108,7 +108,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetMonsterID", get_monster_id)
 }
 
-/// Official `GroupEntityParam` for a monster: what a script may change about its entry.
+/// What a script may change about a monster's entry.
 #[derive(Debug)]
 struct MonsterParam {
     config_id: ConfigId,
@@ -118,7 +118,7 @@ struct MonsterParam {
     affixes: Vec<u32>,
     pos: Option<Vec3>,
     rot: Option<Vec3>,
-    /// NONE keeps the default, as official copies only a non-zero born type.
+    /// NONE keeps the default, a non-zero born type overrides it.
     born: MonsterBornType,
     /// Server global values set on the spawned monster.
     values: BTreeMap<String, f32>,
@@ -134,7 +134,7 @@ pub(crate) struct DelayedMonsters {
 #[derive(Debug)]
 struct Delayed {
     group: Entity,
-    /// `GroupRecords::last_refresh` when scheduled; official drops pending delays on a refresh.
+    /// `GroupRecords::last_refresh` when scheduled; a refresh drops pending delays.
     refreshed: UnixMillis,
     param: MonsterParam,
 }
@@ -143,7 +143,7 @@ struct Delayed {
 fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = required::<u32>(&params, "config_id")?;
-    // Official reads an unsigned int; what its Lua makes of 1.5 is unknown, so we truncate.
+    // What its Lua makes of 1.5 is unknown, so we truncate.
     let delay_s = required::<f64>(&params, "delay_time")? as u64;
     let param = MonsterParam {
         config_id: ConfigId(config_id),
@@ -178,7 +178,7 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
     Ok(0)
 }
 
-/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read, as official.
+/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read.
 fn create_monster_with_global_value(
     cx: &mut ScriptCx,
     (config_id, values): (u32, Value),
@@ -202,7 +202,7 @@ fn create_monster_with_global_value(
     Ok(0)
 }
 
-/// Official `CreateMonsterByConfigIdByPosByBornType` with the default born type; -2 reads -1.
+/// The default born type; -2 reads -1.
 fn create_monster_by_config_id_by_pos(
     cx: &mut ScriptCx,
     (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
@@ -212,7 +212,7 @@ fn create_monster_by_config_id_by_pos(
     Ok(if created == 0 { 0 } else { -1 })
 }
 
-/// A live member is -2, a dead one-off 0 with no spawn, as official.
+/// A live member is -2, a dead one-off 0 with no spawn.
 fn create_monster_by_config_id_by_pos_by_born_type(
     cx: &mut ScriptCx,
     (config_id, pos, rot, born_type): (u32, Option<Table>, Option<Table>, u32),
@@ -318,7 +318,7 @@ fn create_monster_face_avatar(cx: &mut ScriptCx, params: Table) -> Result<i64, S
     Ok(0)
 }
 
-/// Official `CreateMonsterFaceAvatar`'s refusals.
+/// The refusals of a face-avatar spawn.
 #[derive(Clone, Copy, Debug)]
 enum FaceAvatarRefusal {
     NoContext,
@@ -378,12 +378,12 @@ fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
-/// 0 without a group, as official.
+/// 0 without a group.
 fn get_group_monster_count(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(cx.group().map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// 0 for a group that is not registered, as official.
+/// 0 for a group that is not registered.
 fn get_group_monster_count_by_group_id(
     cx: &mut ScriptCx,
     group_id: u32,
@@ -392,7 +392,7 @@ fn get_group_monster_count_by_group_id(
     Ok(group.map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// Config ids in entity id order, official `Group::foreachEntity` over `entity_map_`.
+/// Config ids in entity id order.
 fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
@@ -423,7 +423,7 @@ fn get_monster_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Script
     Ok(own_config_id(cx, &params, "monster_eid"))
 }
 
-/// 0 for an entity that is not a monster, as official.
+/// 0 for an entity that is not a monster.
 fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
     let monster = cx.scene_entity(EntityId::from_raw(entity_id));
     Ok(monster
@@ -431,12 +431,12 @@ fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64,
         .map_or(0, |state| state.monster_id.0.into()))
 }
 
-/// Official 3.4 binds no `GetMonsterID`; Grasscutter and AstaPS answer 0 for any id.
+/// 3.4 binds no `GetMonsterID`; it answers 0 for any id.
 fn get_monster_id(_: &mut ScriptCx, _: MultiValue) -> Result<OrZero, ScriptError> {
     Ok(OrZero(0))
 }
 
-/// `(config_id, group_id)`; group id 0 finds nothing, as official `Scene::findGroup`.
+/// `(config_id, group_id)`; group id 0 finds nothing.
 fn set_monster_battle_by_group(
     cx: &mut ScriptCx,
     (config_id, group_id): (u32, u32),
@@ -483,7 +483,7 @@ fn dead_oneoff(world: &World, group: Entity, config_id: ConfigId) -> bool {
     })
 }
 
-/// Official `Group::createMonster`: a live member or a dead one-off refuses, -1 to Lua.
+/// A live member or a dead one-off refuses, -1 to Lua.
 fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entity, ScriptError> {
     let refused =
         |message: &str| ScriptError::BadArgument { name: "config_id", message: message.into() };
@@ -524,7 +524,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     Ok(monster)
 }
 
-/// Official `createMonsterDelay`: a timer on the scene's game clock, owned by the group.
+/// A timer on the scene's game clock, owned by the group.
 fn schedule_spawn(
     world: &mut World,
     group: Entity,
@@ -610,7 +610,7 @@ pub(crate) fn required<T: mlua::FromLua>(
     value.ok_or_else(|| missing(name))
 }
 
-/// A present `pos` or `rot` that does not read as `{x, y, z}` fails the call, as official.
+/// A present `pos` or `rot` that does not read as `{x, y, z}` fails the call.
 fn optional_vector(params: &Table, name: &'static str) -> Result<Option<Vec3>, ScriptError> {
     let table: Option<Table> = params.get(name).map_err(|error| bad(name, &error))?;
     table.map(|table| vector(name, Some(&table))).transpose()
@@ -628,7 +628,7 @@ fn auto_monster_tide(
             message: "empty".into(),
         });
     }
-    // Official refuses a tide that could need more monsters alive than it has config ids.
+    // A tide that could need more monsters alive than it has config ids is refused.
     if !usize::try_from(max_alive).is_ok_and(|max| max <= config_ids.len()) {
         return Err(ScriptError::BadArgument {
             name: "max_monster_count",
@@ -650,7 +650,7 @@ fn pause_auto_monster_tide(
     tide_status(pause_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; refills at once, as official `resumeMonsterTide`.
+/// `(group_id, tide_index)`; refills at once.
 fn continue_auto_monster(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -665,7 +665,7 @@ fn end_monster_tide(
     (group_id, index, end_type): (u32, u32, u32),
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_in_scene(GroupId(group_id))?;
-    // Official passes the `uint32_t` on as `int32_t`.
+    // Passed on as signed.
     let end_type = end_type as i32;
     tide_status(finish_tide(cx.world, group, index, end_type), index)
 }
@@ -704,7 +704,7 @@ fn auto_pool_monster_tide(
         Err(error) => return Err(bad("sgv_map", &error)),
     };
 
-    // Official ignores a bad optional key and reads it as 0.
+    // A bad optional key reads as 0.
     let number = |name: &str| params.get::<Option<u32>>(name).ok().flatten().unwrap_or(0);
     let flag = |name: &str| {
         params
@@ -767,7 +767,7 @@ fn pause_auto_pool_monster_tide(
     tide_status(pause_pool_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; refills at once, a timer tide only once due, as official.
+/// `(group_id, tide_index)`; refills at once, a timer tide only once due.
 fn resume_auto_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -776,7 +776,7 @@ fn resume_auto_pool_monster_tide(
     tide_status(resume_pool_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; 0 for a missing or finished tide, as official.
+/// `(group_id, tide_index)`; 0 for a missing or finished tide.
 fn end_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -786,7 +786,7 @@ fn end_pool_monster_tide(
     Ok(0)
 }
 
-/// `(group_id, tide_index)`; 0 for a missing tide, as official.
+/// `(group_id, tide_index)`; 0 for a missing tide.
 fn clear_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),

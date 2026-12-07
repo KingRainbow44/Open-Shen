@@ -1,4 +1,4 @@
-//! The `ScriptLib` functions on the context gadget of a controller call, official `getGadgetPtr`.
+//! The `ScriptLib` functions on the context gadget of a controller call.
 
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
@@ -42,7 +42,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "DropSubfield", drop_subfield)
 }
 
-/// 0 for a gadget outside any group, as official `Entity::getConfigId`.
+/// 0 for a gadget outside any group.
 fn get_context_gadget_config_id(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     let gadget = cx.context_gadget()?;
     let config_id = cx
@@ -62,7 +62,7 @@ fn get_gadget_state(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     Ok(OrZero(gadget_state(cx.world, gadget).map_or(0, i64::from)))
 }
 
-/// Official `setState(state, is_update_start_time = false)`.
+/// Sets the state without touching its start time.
 fn set_gadget_state(cx: &mut ScriptCx, state: u32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     set_state(cx.world, gadget, state).map_err(refused)?;
@@ -82,7 +82,7 @@ fn get_gadget_state_begin_time(cx: &mut ScriptCx, (): ()) -> Result<OrZero, Scri
     ))
 }
 
-/// The script's `arguments`, official `GadgetScriptConfig::argument_vec`; none outside a group.
+/// The script's `arguments`; none outside a group.
 fn get_gadget_arguments(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let gadget = cx.context_gadget()?;
     let Some(from) = cx.world.get::<FromGroup>(gadget) else {
@@ -118,13 +118,13 @@ fn set_gear_stop_value(cx: &mut ScriptCx, value: i32) -> Result<i64, ScriptError
     set_gear(cx, GearValue::Stop, value)
 }
 
-/// A gadget without a `Gear` reads 0, as official.
+/// A gadget without a `Gear` reads 0.
 fn get_gear(cx: &mut ScriptCx, which: GearValue) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     Ok(gear_value(cx.world, gadget, which).map_or(0, i64::from))
 }
 
-/// Official takes an `int32_t` and stores it as `uint32_t`; no `Gear` is 0, unchanged is 1.
+/// Stored as unsigned; no `Gear` is 0, unchanged is 1.
 fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, ScriptError> {
     let gadget = cx.context_gadget()?;
     let stored = value as u32;
@@ -134,7 +134,7 @@ fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, Scri
     })
 }
 
-/// Official `ScriptLib::DropSubfield` on the context gadget, else monster: 0 once dropped, else -1.
+/// Drops the subfield of the context gadget, else monster: 0 once dropped, else -1.
 fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let name: String = required(&params, SUBFIELD_NAME)?;
     if name.is_empty() {

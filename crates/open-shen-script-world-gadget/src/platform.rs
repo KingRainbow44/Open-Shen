@@ -51,7 +51,7 @@ fn set_platform_route_id(
     Ok(0)
 }
 
-/// Official `findEntityByConfigId`: a gadget takes a point array platform, a monster a route.
+/// A gadget takes a point array platform, a monster a route.
 fn set_platform_point_array(
     cx: &mut ScriptCx,
     (config_id, point_array_id, point_ids, params): (u32, u32, Table, Option<Table>),
@@ -97,7 +97,7 @@ fn point_array_setup(
     })
 }
 
-/// Official ignores `getTableValue`'s result, so a wrong type keeps the default.
+/// A wrong type keeps the default.
 fn lenient_param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Option<T> {
     params?.get::<Option<T>>(name).ok().flatten()
 }
@@ -111,7 +111,7 @@ fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Optio
         .map_err(|error| bad(name, &error))
 }
 
-/// Official `(retcode, pos, rot)`; the vectors are `{ x, y, z }` tables, zero on failure.
+/// `(retcode, pos, rot)`; the vectors are `{ x, y, z }` tables, zero on failure.
 struct PointInfo(i64, Vec3, Vec3);
 
 impl Ret for PointInfo {
@@ -146,7 +146,7 @@ fn get_platform_array_info_by_point_id(
     Ok(PointInfo(0, point.position, point.rotation))
 }
 
-/// Official `{ point_array_id, point_id }`, empty for any platform not on a point array.
+/// `{ point_array_id, point_id }`, empty for any platform not on a point array.
 fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32>, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
     let at = platform_point_array(cx.world, gadget).map_err(refused)?;

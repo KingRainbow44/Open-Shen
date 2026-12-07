@@ -128,7 +128,7 @@ fn set_gadget_state_by_config_id(
     set_group_gadget_state_by_config_id(cx, (0, config_id, state))
 }
 
-/// Official `setState(state, is_update_start_time = true)`, own group only.
+/// Sets the state and resets its start time, own group only.
 fn reset_gadget_state_by_config_id(
     cx: &mut ScriptCx,
     (config_id, state): (u32, u32),
@@ -157,11 +157,11 @@ fn get_gadget_state_by_config_id(
         .ok_or_else(|| no_entity(cx, group_id, config_id))
 }
 
-/// `{config_id, state, ..}`; the gear fields set a `Gear`'s maxima and last times, as official.
+/// `{config_id, state, ..}`; the gear fields set a `Gear`'s maxima and last times.
 fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = required_config_id(&params)?;
     let gadget = find_gadget(cx, 0, config_id)?;
-    // Official skips a field it cannot read instead of failing the call.
+    // A field it cannot read is skipped instead of failing the call.
     let read = |key: &str| params.get::<Option<u32>>(key).ok().flatten();
     if let Some(state) = read("state") {
         set_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
@@ -185,7 +185,7 @@ fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// Official `Scene::findGroup`, so group id 0 is -1, not the calling group.
+/// Group id 0 is -1, not the calling group.
 fn set_gadget_talk_by_config_id(
     cx: &mut ScriptCx,
     (group_id, config_id, talk): (u32, u32, u32),
@@ -199,7 +199,7 @@ fn set_gadget_talk_by_config_id(
     Ok(0)
 }
 
-/// `{config_id, gather_id}`; any live member or a dead one-off is -1, official's null gadget.
+/// `{config_id, gather_id}`; any live member or a dead one-off is -1.
 fn create_gather(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = ConfigId(required_config_id(&params)?);
     // Required, then unused: 3.4's `createGadget` takes the script's `point_type`.
@@ -227,7 +227,7 @@ fn create_gather(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// `{config_id}`; a dead one-off is 0 with no spawn, a live one -1, as official `createGadget`.
+/// `{config_id}`; a dead one-off is 0 with no spawn, a live one -1.
 fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = ConfigId(required_config_id(&params)?);
     let group = cx.group()?;
@@ -249,7 +249,7 @@ fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
-/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read, as official.
+/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read.
 fn create_gadget_with_global_value(
     cx: &mut ScriptCx,
     (config_id, values): (u32, Value),
@@ -268,7 +268,7 @@ fn create_gadget_with_global_value(
     Ok(0)
 }
 
-/// `{config_id, pos, rot, sgv_key, sgv_value}`, all required as official's one table read.
+/// `{config_id, pos, rot, sgv_key, sgv_value}`, all required.
 fn create_gadget_by_param_table(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = ConfigId(required_config_id(&params)?);
@@ -297,10 +297,10 @@ fn create_gadget_by_param_table(cx: &mut ScriptCx, params: Table) -> Result<i64,
     Ok(0)
 }
 
-/// Official `CreateGadgetByParamTable` refuses more server global values than this.
+/// More server global values than this are refused.
 const MAX_PARAM_TABLE_VALUES: usize = 100;
 
-/// Official `getTableValueAsMap<string, float>`, kept in key order as its `std::map`.
+/// Kept in key order.
 pub(crate) fn global_values(values: Value) -> Result<BTreeMap<String, f32>, ScriptError> {
     let Value::Table(table) = values else {
         return Err(ScriptError::BadArgument {
@@ -361,7 +361,7 @@ fn del_worktop_option_by_group_id(
     Ok(0)
 }
 
-/// Official checks the context player and a worktop gadget, then tells that player's quests.
+/// Checks the context player and a worktop gadget, then tells that player's quests.
 fn notify_quest_worktop_selection(
     cx: &mut ScriptCx,
     (group_id, config_id): (u32, u32),
@@ -403,7 +403,7 @@ fn check_remain_gadget_count_by_group_id(
         .get("group_id")
         .map_err(|error| bad("group_id", &error))?;
     let group = cx.load_group_in_scene(GroupId(group_id.ok_or_else(|| missing("group_id"))?))?;
-    // A bare number is no set to official `getTableValueAsSet` either.
+    // A bare number is no set either.
     let wanted: Option<BTreeSet<u32>> = params
         .get("gadget_id")
         .map_err(|error| bad("gadget_id", &error))?;
@@ -421,7 +421,7 @@ fn check_remain_gadget_count_by_group_id(
     Ok(count as i64)
 }
 
-/// `(config_id, pos, rot)`; a live gadget is -2 and a dead one-off 0, as official.
+/// `(config_id, pos, rot)`; a live gadget is -2 and a dead one-off 0.
 fn create_gadget_by_config_id_by_pos(
     cx: &mut ScriptCx,
     (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
@@ -447,12 +447,12 @@ fn create_gadget_by_config_id_by_pos(
     Ok(0)
 }
 
-/// Official: kills the suite's live gadgets, then lays them out round the config's gadget.
+/// Kills the suite's live gadgets, then lays them out round the config's gadget.
 fn create_gadget_wave(
     cx: &mut ScriptCx,
     (config_id, suite, offset_y, bounding, size): (u32, u32, i64, Table, Table),
 ) -> Result<i64, ScriptError> {
-    // Official's `uint32_t` wraps a negative Lua offset, then reads it back signed.
+    // A negative Lua offset wraps as unsigned, then reads back signed.
     let offset_y = offset_y as u32;
     let group = cx.group()?;
     let bounding = vector("bunding_box_size", Some(&bounding))?;
@@ -493,7 +493,7 @@ fn create_gadget_wave(
         );
     }
     for (config, pos) in wave.into_iter().zip(layout) {
-        // Official `createGadget` refuses a dead one-off and a config still in the group.
+        // A dead one-off and a config still in the group are refused.
         if member(cx.world, group, MemberKind::Gadget, config).is_some()
             || dead_oneoff_gadget(cx.world, group, config)
         {
@@ -537,7 +537,7 @@ fn spawn_script_gadget(
     spawn_member_with_values(world, group, level, source, values)
 }
 
-/// On `context.source_entity_id`'s gadget, official's fallback outside a gadget call.
+/// On `context.source_entity_id`'s gadget, the fallback outside a gadget call.
 fn set_worktop_options(cx: &mut ScriptCx, options: Table) -> Result<i64, ScriptError> {
     let gadget = source_gadget(cx)?;
     let options = option_list(&options)?;
@@ -555,7 +555,7 @@ fn get_gadget_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptE
     Ok(own_config_id(cx, &params, "gadget_eid"))
 }
 
-/// Official `findGatherPointVec`: the frame group's gathers whose `owner` is the calling gadget.
+/// The frame group's gathers whose `owner` is the calling gadget.
 fn get_gather_config_id_list(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     let Ok(caller) = cx.context_gadget() else {
         debug!("GetGatherConfigIdList outside a gadget call answers no gathers");
@@ -589,7 +589,7 @@ fn get_npc_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     Ok(own_config_id(cx, &params, "npc_eid"))
 }
 
-/// 0 for an entity that is not a gadget, as official.
+/// 0 for an entity that is not a gadget.
 fn get_gadget_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
     let gadget = cx.scene_entity(EntityId::from_raw(entity_id));
     Ok(gadget
@@ -597,7 +597,7 @@ fn get_gadget_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, 
         .map_or(0, |gadget| gadget.gadget_id.0.into()))
 }
 
-/// Official `getConfigIdByEntityId`: an own-group member of any kind answers, else 0.
+/// An own-group member of any kind answers, else 0.
 pub(crate) fn own_config_id(cx: &ScriptCx, params: &Table, key: &'static str) -> i64 {
     let (Ok(group), Ok(Some(entity_id))) = (cx.group(), params.get::<Option<u32>>(key)) else {
         return 0;
@@ -608,7 +608,7 @@ pub(crate) fn own_config_id(cx: &ScriptCx, params: &Table, key: &'static str) ->
         .map_or(0, |from| from.config_id.0.into())
 }
 
-/// `{x, y, z}` with every axis, as official `getTableValue` reads the three.
+/// `{x, y, z}` with every axis.
 pub(crate) fn vector(name: &'static str, table: Option<&Table>) -> Result<Vec3, ScriptError> {
     let table = table.ok_or_else(|| missing(name))?;
     let axis = |axis: &str| -> Result<f32, ScriptError> {
@@ -633,7 +633,7 @@ fn source_refused(error: GadgetError) -> ScriptError {
     ScriptError::BadArgument { name: "context", message: error.to_string() }
 }
 
-/// Read here, so a bad entry is -1 as official `getTableValueAsVector`, not a Lua error.
+/// Read here, so a bad entry is -1 rather than a Lua error.
 fn option_list(options: &Table) -> Result<Vec<u32>, ScriptError> {
     options
         .sequence_values()

@@ -1,4 +1,4 @@
-//! The gadget play calls over world-gadget's `GadgetPlay`, official `GadgetPlayComp`.
+//! The gadget play calls over world-gadget's `GadgetPlay`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::CallArg;
@@ -65,7 +65,7 @@ fn get_stage_begin(
     read_play(cx, group_id, config_id, GadgetPlay::stage_begin)
 }
 
-/// Official refuses a zero amount before it looks for the gadget.
+/// A zero amount is refused before the gadget is looked up.
 fn add_gadget_play_progress(
     cx: &mut ScriptCx,
     (group_id, config_id, amount): (u32, u32, i32),
@@ -80,7 +80,7 @@ fn add_gadget_play_progress(
     Ok(0)
 }
 
-/// Official answers 0 without a play, -1 for a value past the int32 range.
+/// 0 without a play, -1 for a value past the int32 range.
 fn get_gadget_play_uid_value(
     cx: &mut ScriptCx,
     (group_id, config_id, uid, key): (u32, u32, u32, String),
@@ -117,7 +117,7 @@ fn gadget_play_uid_op(
     Ok(0)
 }
 
-/// Official `findGadgetComp`: config id 0 is the calling gadget, whatever the group id says.
+/// Config id 0 is the calling gadget, whatever the group id says.
 fn play_gadget(cx: &mut ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
     let gadget = match config_id {
         0 => cx.context_gadget()?,
@@ -152,7 +152,7 @@ fn refused(error: PlayError) -> ScriptError {
     ScriptError::BadArgument { name: "config_id", message: error.to_string() }
 }
 
-/// Official `onStageChange`: the controller's `OnPlayStageChange(context, old, cur, final)`.
+/// Calls the controller's `OnPlayStageChange(context, old, cur, final)`.
 pub(crate) fn on_stage_changed(world: &mut World, changed: &GadgetPlayStageChanged) {
     let Some(call) = gadget_call(world, changed.gadget) else {
         return;

@@ -24,10 +24,10 @@ const ON_BE_HURT: &str = "OnBeHurt";
 const ON_CLIENT_EXECUTE_REQ: &str = "OnClientExecuteReq";
 const ON_DIE: &str = "OnDie";
 const ON_TIMER: &str = "OnTimer";
-/// Official `Monster::onDie`'s strike type when no hit's hurt context is held.
+/// The strike type of a death when no hit's hurt context is held.
 const NO_HURT_STRIKE_TYPE: i64 = 5;
 
-/// The call from 017's `GadgetController` row; `None` is official's "getScript failed".
+/// The call from the gadget's controller row; `None` when it has no script.
 pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     let gadget_id = match world.get::<Gadget>(gadget) {
         Some(gadget) => gadget.gadget_id,
@@ -50,7 +50,7 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     })
 }
 
-/// Official `executeGadgetLua`: `SUCC` once the controller ran, `FAIL` without one or its function.
+/// `SUCC` once the controller ran, `FAIL` without one or its function.
 pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64; 3]) -> Retcode {
     let Some(call) = gadget_call(world, gadget) else {
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
@@ -77,7 +77,7 @@ pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64
     }
 }
 
-/// Official `onExecuteGadgetLuaReq`: any gadget of the player's scene, seen or not.
+/// Runs the controller of any gadget in the player's scene, seen or not.
 pub(crate) fn on_execute_gadget_lua_req(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -95,7 +95,7 @@ pub(crate) fn on_execute_gadget_lua_req(
     }
 }
 
-/// No current scene is official's -1, an id that is no gadget there `ENTITY_NOT_EXIST`.
+/// No current scene is -1, an id that is no gadget there `ENTITY_NOT_EXIST`.
 fn requested_gadget(world: &World, player: Entity, entity_id: u32) -> Result<Entity, Retcode> {
     let scene = world
         .get::<ScenePresence>(player)
@@ -106,7 +106,7 @@ fn requested_gadget(world: &World, player: Entity, entity_id: u32) -> Result<Ent
         .ok_or(Retcode::ENTITY_NOT_EXIST)
 }
 
-/// Official `executeGadgetLuaHandler` runs the ability's own gadget, not the action's target.
+/// Runs the ability's own gadget, not the action's target.
 pub(crate) fn execute_gadget_lua_action(
     world: &mut World,
     ctx: &ExecCtx,
@@ -129,19 +129,19 @@ pub(crate) fn execute_gadget_lua_action(
     Ok(())
 }
 
-/// Official `Gadget::onDie`: `OnDie(context, element_type, strike_type)`, both 0 (no hurt kept).
+/// Calls `OnDie(context, element_type, strike_type)`, both 0 (no hurt kept).
 pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
     let Some(call) = gadget_call(world, gadget) else {
         return;
     };
-    // Official's die context never gets the gadget's group.
+    // The die context carries no group.
     let call = GadgetCall { group: None, ..call };
     if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
         debug!("{ON_DIE} on {gadget}: {error}");
     }
 }
 
-/// Official `Monster::onDie`: `OnDie(context, element_type, strike_type)` once dropped, if defined.
+/// Calls `OnDie(context, element_type, strike_type)` once dropped, if defined.
 pub(crate) fn on_monster_die(world: &mut World, monster: Entity, hit_element: Option<ElementType>) {
     let Some(call) = monster_call(world, monster) else {
         return;
@@ -158,7 +158,7 @@ pub(crate) fn on_monster_die(world: &mut World, monster: Entity, hit_element: Op
     }
 }
 
-/// The 7.2 excel's `serverScript`, as official `loadAllMonsterScript` reads it.
+/// The 7.2 excel's `serverScript`.
 fn monster_call(world: &World, monster: Entity) -> Option<MonsterCall> {
     let monster_id = world.get::<Monster>(monster)?.monster_id;
     let scene = world.get::<InScene>(monster)?.scene;
@@ -168,7 +168,7 @@ fn monster_call(world: &World, monster: Entity) -> Option<MonsterCall> {
     Some(MonsterCall { monster, scene, controller: controller.into() })
 }
 
-/// Official `Gadget::doHurt`: `OnBeHurt(context, element_type, strike_type, is_host)`, strike 0.
+/// Calls `OnBeHurt(context, element_type, strike_type, is_host)` with strike 0.
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(call) = gadget_call(world, hurt.target) else {
         return;
@@ -185,12 +185,12 @@ pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     }
 }
 
-/// Official `GearComp::onUpdateTimer`: `OnTimer(context, now)` when the controller has it.
+/// Calls `OnTimer(context, now)` when the controller has it.
 pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
     let Some(call) = gadget_call(world, ticked.gadget) else {
         return;
     };
-    // Official's timer context never gets the gadget's group.
+    // The timer context carries no group.
     let call = GadgetCall { group: None, ..call };
     let now_s = i64::from(ticked.now_s);
     if let Err(error) = call_gadget(world, &call, ON_TIMER, &[CallArg::Int(now_s)]) {
@@ -218,7 +218,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind_function(lib, "ExecuteGadgetLua", function)
 }
 
-/// Official `ScriptLib::ExecuteGadgetLua`: 0 once the controller ran, else -1.
+/// 0 once the controller ran, else -1.
 fn execute_in_call(lua: &Lua, context: &Table, args: ExecuteArgs) -> i64 {
     let (group_id, config_id, param1, param2, param3) = args;
     let resolve = |world: &mut World| -> Result<GadgetCall, ScriptError> {

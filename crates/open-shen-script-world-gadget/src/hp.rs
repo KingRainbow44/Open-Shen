@@ -1,4 +1,4 @@
-//! The HP calls on group monsters and gadgets, as official `setCreatureHp` and its getters.
+//! The HP calls on group monsters and gadgets.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
@@ -25,7 +25,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "UnlockMonsterHp", unlock_monster_hp)
 }
 
-/// Official's `float` getter reports -1.0 when the call fails.
+/// The float getter reports -1.0 when the call fails.
 struct Percent(f32);
 
 impl Ret for Percent {
@@ -99,7 +99,7 @@ fn unlock_monster_hp(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptErr
     set_invincible(cx, config_id, false)
 }
 
-/// Official `setCurHpPercent`: a `ByLua` change to `percent` of max HP; refusals are only logged.
+/// A `ByLua` change to `percent` of max HP; refusals are only logged.
 fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     let Some(props) = world.get::<FightProps>(entity) else {
         return;
@@ -112,7 +112,7 @@ fn set_hp_percent(world: &mut World, entity: Entity, percent: f32) {
     }
 }
 
-/// 0 without max HP, as official.
+/// 0 without max HP.
 fn hp_percent(world: &World, entity: Entity) -> f32 {
     let Some(props) = world.get::<FightProps>(entity) else {
         return 0.0;
@@ -125,7 +125,7 @@ fn hp_percent(world: &World, entity: Entity) -> f32 {
     props.cur_hp() * 100.0 / max_hp
 }
 
-/// Official `getIsInvincible().set(0, ..)`, the slot the entity config also writes.
+/// Writes the invincible slot the entity config also writes.
 fn set_invincible(cx: &mut ScriptCx, config_id: u32, on: bool) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = ConfigId(config_id);
