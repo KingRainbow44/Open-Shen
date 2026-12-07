@@ -280,7 +280,7 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
         return None;
     };
 
-    if !hello_acceptable(writer, &inbox, version).await {
+    if !check_hello_or_refuse(writer, &inbox, version).await {
         return None;
     }
 
@@ -338,7 +338,7 @@ async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 /// Whether the HELLO names a valid inbox and our protocol version, refusing it if not.
-async fn hello_acceptable<S: AsyncRead + AsyncWrite + Unpin>(
+async fn check_hello_or_refuse<S: AsyncRead + AsyncWrite + Unpin>(
     writer: &mut Writer<S>,
     inbox: &str,
     version: u16,
