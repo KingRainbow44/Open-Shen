@@ -693,7 +693,8 @@ fn settle_store(
         .collect();
     effect::on_aims(&effects, op.store_id, &mut aims)?;
 
-    let Some((actual, finished)) = reached_aims(row, round, &store.aims, &aims, &attrs)? else {
+    let Some(Reached { actual, finished }) = reached_aims(row, round, &store.aims, &aims, &attrs)?
+    else {
         return Ok(None);
     };
 
@@ -741,14 +742,22 @@ fn raised_attrs(
     Ok((attrs, costs))
 }
 
-/// The attrs clamped to their max with the indexes that reach their aim, `None` under a low limit.
+/// What a store's attrs reached against their aims.
+struct Reached {
+    /// Each attr clamped to its max.
+    actual: Vec<u32>,
+    /// Indexes of the attrs that reach their aim.
+    finished: Vec<usize>,
+}
+
+/// The attrs reached against their aims, `None` when one ends under its low limit.
 fn reached_aims(
     row: &VintageStoreRow,
     round: &VintageRoundStore,
     store_aims: &[u32],
     aims: &[Buffed],
     attrs: &[Buffed],
-) -> Result<Option<(Vec<u32>, Vec<usize>)>, Retcode> {
+) -> Result<Option<Reached>, Retcode> {
     let mut actual = Vec::with_capacity(attrs.len());
     let mut finished = Vec::new();
     for (index, (aim, attr)) in aims.iter().zip(attrs).enumerate() {
@@ -767,7 +776,7 @@ fn reached_aims(
         actual.push(attr);
     }
 
-    Ok(Some((actual, finished)))
+    Ok(Some(Reached { actual, finished }))
 }
 
 /// The cost of an attr's raise: the cumulative cost difference, both levels in the table.
