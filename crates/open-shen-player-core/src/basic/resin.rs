@@ -61,6 +61,7 @@ impl ResinRules {
             .split(',')
             .map(|price| price.trim().parse().ok())
             .collect::<Option<Vec<u32>>>()?;
+
         Some(Self {
             hard_max: consts.u32_at(RESIN_PARAM, 0)?,
             regen_cap: consts.u32_at(RESIN_PARAM, 1)?,
@@ -88,16 +89,20 @@ pub fn regen(
     if value >= rules.regen_cap {
         return (value, None);
     }
+
     let Some(at) = next_add_at else {
         return (value, Some(now.saturating_add(rules.regen_every)));
     };
+
     let mut at = within_one_regen(at, now, rules);
     let mut value = value;
     while at <= now && value < rules.regen_cap {
         value += 1;
         at = at.saturating_add(rules.regen_every);
     }
+
     let next = (value < rules.regen_cap).then_some(at);
+
     (value, next)
 }
 
@@ -121,6 +126,7 @@ pub fn on_changed(world: &mut World, player: Entity) {
     if world.get::<ResinRecord>(player).is_none() {
         return;
     }
+
     follow_count(world, player);
     props::flush_prop_notifies(world, player);
     send_change(world, player);
@@ -134,6 +140,7 @@ fn follow_count(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+
     let next_add_at = match record.next_add_at {
         _ if value >= rules.regen_cap => None,
         None if is_open(world, player, OPEN_STATE_RESIN) => {
@@ -141,10 +148,12 @@ fn follow_count(world: &mut World, player: Entity) {
         }
         kept => kept.map(|at| within_one_regen(at, now, &rules)),
     };
+
     if next_add_at != record.next_add_at {
         let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
         record.next_add_at = next_add_at;
     }
+
     reschedule(world, player, next_add_at, now);
 }
 
@@ -153,15 +162,18 @@ pub(crate) fn send_change(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+
     let notify = ResinChangeNotify {
         cur_value: count(world, player, RESIN),
         next_add_timestamp: record.next_add_at.map_or(0, unix_secs),
         cur_buy_count: record.bought_today,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -194,12 +206,14 @@ fn recover(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+
     // The deadline drops while closed; a login keeps it, we drop it too.
     if !is_open(world, player, OPEN_STATE_RESIN) {
         if record.next_add_at.is_some() {
             let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
             record.next_add_at = None;
         }
+
         on_changed(world, player);
         return;
     }
@@ -210,10 +224,12 @@ fn recover(world: &mut World, player: Entity) {
         let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
         record.next_add_at = next_add_at;
     }
+
     if regened == value {
         on_changed(world, player);
         return;
     }
+
     let gained = [ItemCount { item: RESIN, count: regened - value }];
     let report = grant(
         world,
@@ -243,6 +259,7 @@ fn on_opened(world: &mut World, player: Entity) {
     if count(world, player, RESIN).saturating_add(rules.regen_cap) > rules.hard_max {
         return;
     }
+
     // Given at login, so it rides in the login data; ours is the born burst.
     if avatar::count(world, player) == 0 {
         if add_to_stack(world, player, RESIN, rules.regen_cap) {
@@ -255,6 +272,7 @@ fn on_opened(world: &mut World, player: Entity) {
                 .insert(RESIN);
             follow_count(world, player);
         }
+
         return;
     }
 
@@ -266,9 +284,11 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     if let Some(ResinTimer(id)) = world.entity_mut(player).take::<ResinTimer>() {
         cancel(world, id);
     }
+
     let Some(at) = at else {
         return;
     };
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: at.saturating_since(now),
@@ -277,6 +297,7 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(ResinTimer(id));
@@ -316,6 +337,7 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
     if !is_open(world, player, OPEN_STATE_RESIN) {
         return Err(Retcode::RESIN_OPENSTATE_OFF);
     }
+
     let price = purchase_price(world, player)?;
     let reason = ActionReasonType::BUY_RESIN;
     let token = check_cost(world, player, &Cost(vec![price]), reason)?;
@@ -323,12 +345,15 @@ pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
         item: RESIN,
         count: world.resource::<ResinRules>().buy_amount,
     }];
+
     check_grant(world, player, &bought_resin, reason.into())?;
     pay(world, token);
     if let Some(mut record) = world.get_mut::<ResinRecord>(player) {
         record.bought_today += 1;
     }
+
     grant(world, player, &bought_resin, reason.into());
+
     Ok(count(world, player, RESIN))
 }
 
@@ -469,6 +494,7 @@ mod tests {
         give(&mut harness, RESIN, value);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -494,6 +520,7 @@ mod tests {
             }],
             reason: ActionReasonType::AUTO_RECOVER,
         }));
+
         let sent = harness.sent();
         let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
         let prop = kinds
@@ -556,6 +583,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { items, reason }
                 if reason == ActionReasonType::AUTO_RECOVER && items[0].count == 60)
         });
+
         assert!(recovered);
     }
 
@@ -661,6 +689,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { items, reason }
                 if reason == ActionReasonType::QUEST_REWARD && items[0].count == 200)
         });
+
         assert!(gift);
         assert_eq!(resin_changes(&mut harness), [change(205, None, 0)]);
     }
@@ -708,6 +737,7 @@ mod tests {
         give(&mut harness, PRIMOGEM, primogems);
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -735,11 +765,13 @@ mod tests {
         for _ in 1..6 {
             on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
         }
+
         let rsp = on_buy_resin(&mut harness.world, &ctx, BuyResinReq::default());
         let refused = BuyResinRsp {
             retcode: Retcode::RESIN_BOUGHT_COUNT_EXCEEDED.0,
             ..Default::default()
         };
+
         assert_eq!(rsp, refused);
     }
 
@@ -750,6 +782,7 @@ mod tests {
         for _ in 0..6 {
             buy(&mut harness.world, player).unwrap();
         }
+
         let refused = buy(&mut harness.world, player);
         assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
         assert_eq!(count(&harness.world, player, PRIMOGEM), 200);

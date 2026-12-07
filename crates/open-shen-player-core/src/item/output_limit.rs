@@ -43,6 +43,7 @@ pub(super) fn check_output_limit(
         };
         items.iter().any(forbidden)
     });
+
     if refused {
         return Err(Retcode::ITEM_EXCEED_OUTPUT_LIMIT);
     }
@@ -71,6 +72,7 @@ pub(super) fn limit_output(
                 kept.push(line);
                 continue;
             };
+
             if forbids(limit, record, key, line.count, forbid_all) {
                 debug!(
                     "{} of item {} past twice its output cap",
@@ -79,6 +81,7 @@ pub(super) fn limit_output(
                 lost.push(line);
                 continue;
             }
+
             if alerts(limit, record, key, line.count) {
                 debug!(
                     "output alert: {} of item {} pass its cap under {}",
@@ -135,6 +138,7 @@ pub fn roll_drop(
         let mut rng = world.resource_mut::<WorldRng>();
         drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))?
     };
+
     if !drop_count::check_and_record(world, player, drop, count, limit) {
         return Err(RollError::Refused(drop));
     }
@@ -176,6 +180,7 @@ fn output_limit(data: &ResourcePack, limit: ItemLimitType) -> Option<&OutputLimi
         return None;
     }
     let limit = data.item().item_limits.get(limit)?;
+
     (!limit.caps.is_empty()).then_some(limit)
 }
 
@@ -194,6 +199,7 @@ fn capped(data: &ResourcePack, limit: &OutputLimit, item: ItemId) -> Option<Item
     } else {
         return None;
     };
+
     limit.caps.contains_key(&key).then_some(key)
 }
 
@@ -215,6 +221,7 @@ fn forbids(
 fn alerts(limit: &OutputLimit, record: &ItemLimitRecord, key: ItemLimitKey, count: u32) -> bool {
     let cap = cap(limit, key);
     let held = held_after(record, key, count);
+
     count > 0 && held > cap && held <= cap.saturating_mul(2) && !limit.alert_free.contains(&key)
 }
 
@@ -539,6 +546,7 @@ mod tests {
             );
             assert!(report.lost.is_empty());
         }
+
         let report = grant(
             &mut harness.world,
             player,
@@ -578,6 +586,7 @@ mod tests {
             item_limit: PERSISTENT_LIMIT,
             mail_config_id: 0,
         };
+
         assert_eq!(harness.mailed(), [mailed]);
         assert_eq!(counted(&harness, PERSISTENT_LIMIT, material(ORE)), None);
     }

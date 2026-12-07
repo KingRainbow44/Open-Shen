@@ -134,6 +134,7 @@ pub(super) fn stack_kinds(
         .iter()
         .filter(|(id, _)| classify(pack, *id) == Some(class))
         .count();
+
     u32::try_from(kinds).unwrap_or(u32::MAX)
 }
 
@@ -152,6 +153,7 @@ mod tests {
             furniture_kinds: limit(2600, 3000),
             weight: 30_000,
         };
+
         assert_eq!(BagLimits::default(), expected);
 
         let harness = Harness::spawned();

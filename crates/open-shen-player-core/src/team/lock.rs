@@ -49,6 +49,7 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
         Some(held) => held.replaced.clone(),
         None => world.get::<MpTeam>(player).cloned(),
     };
+
     let lock = QuestTeamLock { guids: guids.to_vec(), lead, replaced };
     let in_mp = WorldFacts::of(world, player).in_mp();
 
@@ -61,6 +62,7 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
     }
 
     write_active(world, player);
+
     Ok(())
 }
 
@@ -80,6 +82,7 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
         Some(lead) => lead_with(world, player, lead),
         None => write_active(world, player),
     }
+
     true
 }
 
@@ -94,7 +97,9 @@ pub fn unlock_without_sync(world: &mut World, player: Entity) -> bool {
     {
         world.entity_mut(player).insert(share);
     }
+
     write_active(world, player);
+
     true
 }
 
@@ -140,6 +145,7 @@ fn trial_outweighs(world: &World, trial: Entity, formal: Entity) -> bool {
     let Some(params) = ForceParams::from_consts(&data.item().const_values) else {
         return false;
     };
+
     weighted_force(world, trial, &params) > weighted_force(world, formal, &params)
 }
 
@@ -164,6 +170,7 @@ mod tests {
     fn gain(harness: &mut Harness, avatar_id: AvatarId) -> Guid {
         let reason = ActionReasonType::ADD_AVATAR;
         let (world, player) = (&mut harness.world, harness.player);
+
         match obtain(world, player, avatar_id, reason, AddNotify::Skip) {
             ObtainOutcome::Created { guid } => guid,
             outcome => panic!("no avatar: {outcome:?}"),
@@ -231,6 +238,7 @@ mod tests {
             main: open_shen_types::MainQuestId(306),
             quest: open_shen_types::QuestId(30602),
         };
+
         let (world, player) = (&mut harness.world, harness.player);
         let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)
             .unwrap()
@@ -315,6 +323,7 @@ mod tests {
             main: open_shen_types::MainQuestId(306),
             quest: open_shen_types::QuestId(30602),
         };
+
         let (world, player) = (&mut harness.world, harness.player);
         let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)
             .unwrap()

@@ -63,6 +63,7 @@ fn current_is_master(world: &World, player: Entity, tables: &AvatarTables) -> bo
         .and_then(|team| world.get::<Avatar>(team.current))
         .map(|avatar| avatar.avatar_id);
     let row = avatar_id.and_then(|avatar_id| tables.avatars.get(avatar_id));
+
     row.is_some_and(|row| row.avatar_identity_type == AvatarIdentityType::Master)
 }
 
@@ -109,6 +110,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let old = depot_element(data.avatar(), depots.current);
     depots.current = plan.depot;
@@ -128,6 +130,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     else {
         return;
     };
+
     let notify = AvatarSkillDepotChangeNotify {
         avatar_guid: avatar_info.guid,
         entity_id: info::entity_id(world, avatar),
@@ -140,10 +143,12 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         unlocked_skill_depot_id_list: avatar_info.unlocked_skill_depot_id_list,
         ..Default::default()
     };
+
     let to = match info::scene_of(world, avatar) {
         Some(scene) => Recipient::Scene { scene, except: None },
         None => Recipient::Player(owner),
     };
+
     send(world, to, notify);
     info::notify_skill_info(world, avatar);
 
@@ -152,6 +157,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         old,
         new: depot_element(data.avatar(), plan.depot),
     };
+
     emit_player(world, owner_entity, changed);
 }
 
@@ -161,6 +167,7 @@ pub fn element(world: &World, avatar: Entity) -> ElementType {
         return ElementType::None;
     };
     let data = world.resource::<GameData>().0.clone();
+
     depot_element(data.avatar(), depots.current)
 }
 
@@ -186,6 +193,7 @@ fn element_depot(
         if depot.energy_skill.0 == 0 {
             continue;
         }
+
         let energy = tables.skills.get(depot.energy_skill).ok_or(Retcode::FAIL)?;
         if energy.cost_elem_type == element {
             return Ok(candidate);
@@ -255,6 +263,7 @@ mod tests {
             .get::<ActiveTeam>(harness.player)
             .unwrap()
             .current;
+
         (harness, avatar)
     }
 
@@ -278,6 +287,7 @@ mod tests {
         let (mut harness, avatar) = born();
         let facts = WorldFacts { scene_id: TEYVAT, ..WorldFacts::default() };
         harness.world.entity_mut(harness.player).insert(facts);
+
         (harness, avatar)
     }
 
@@ -331,6 +341,7 @@ mod tests {
             in_own_world: false,
             ..WorldFacts::default()
         };
+
         harness.world.entity_mut(guest).insert(facts);
         assert!(unlock_area(&mut harness.world, guest, TEYVAT, 1));
         harness.settle();
@@ -433,6 +444,7 @@ mod tests {
             old: ElementType::None,
             new: ElementType::Wind,
         };
+
         assert!(harness.events().contains(&changed));
     }
 

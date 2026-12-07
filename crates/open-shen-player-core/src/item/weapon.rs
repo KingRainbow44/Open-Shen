@@ -69,6 +69,7 @@ pub fn feed_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32, ratio:
     for food in foods {
         total += food_exp(*food, discount) as f32 * ratio;
     }
+
     for &(exp, count) in ores {
         total += count as f32 * (exp as f32 * ratio);
     }
@@ -87,6 +88,7 @@ pub fn mora_exp(foods: &[FoodWeapon], ores: &[(u32, u32)]) -> u32 {
     for food in foods {
         total += food.base_exp as f32;
     }
+
     for &(exp, count) in ores {
         total += count as f32 * exp as f32;
     }
@@ -118,6 +120,7 @@ pub fn apply_exp(
         let Some(need) = required(applied.level) else {
             break;
         };
+
         if applied.exp < need || required(applied.level + 1).is_none() {
             break;
         }
@@ -125,6 +128,7 @@ pub fn apply_exp(
         applied.exp -= need;
         applied.level += 1;
     }
+
     if applied.level >= max_level {
         applied.exp = 0;
     }
@@ -214,9 +218,11 @@ fn ore_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };
+
     if item_use.use_op != ItemUseOp::AddWeaponExp {
         return None;
     }
+
     item_use.use_param.first()?.parse().ok()
 }
 
@@ -237,6 +243,7 @@ pub fn check_upgrade(
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_UPGRADE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .weapon()
@@ -259,6 +266,7 @@ pub fn check_upgrade(
         };
         ores.push((exp, item.count));
     }
+
     let items_cost = check_cost(world, player, &Cost(items.to_vec()), reason)?;
 
     let consts = &data.item().const_values;
@@ -334,6 +342,7 @@ fn food_weapons(
         if guid == target || !seen.insert(guid) {
             return Err(Retcode::FAIL);
         }
+
         let (entity, food) = owned_weapon(world, player, guid).ok_or(Retcode::FAIL)?;
         let row = data
             .weapon()
@@ -343,9 +352,11 @@ fn food_weapons(
         if row.enhance_rule != 0 {
             return Err(Retcode::FAIL);
         }
+
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
+
         let required = level_exp(data, row.rank_level);
         food_weapons.push(FoodWeapon {
             base_exp: row.weapon_base_exp,
@@ -381,6 +392,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return (0, 0, Vec::new());
     };
+
     let player = cost.player();
     pay(world, cost);
 
@@ -405,6 +417,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     if !returns.is_empty() {
         grant(world, player, &returns, RETURN_REASON);
     }
+
     if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
         let kind = PlayerEventKind::WeaponUpgraded {
             guid,
@@ -439,6 +452,7 @@ pub(super) fn changed(world: &mut World, player: Entity, entity: Entity, weapon:
     if let Some(row) = data.weapon().weapons.get(weapon.item_id) {
         target.insert(summary(row, &weapon));
     }
+
     queue_change(world, player, entity);
 
     if let Some(avatar) = world.get::<EquippedBy>(entity).map(|by| by.0) {
@@ -460,7 +474,9 @@ pub fn reduced_promote_mora<'a>(
     let Some(ratio) = best else {
         return mora;
     };
+
     let cut = (ratio.clamp(0.0, 1.0) * mora as f32) as u32;
+
     mora - cut.min(mora)
 }
 
@@ -471,9 +487,11 @@ fn promote_reduce_ratio(row: &ProudSkillRow, weapon_type: WeaponType) -> Option<
     if row.life_effect_type != PROMOTE_REDUCE_MORA {
         return None;
     }
+
     let [types, ratio, ..] = &row.life_effect_params[..] else {
         return None;
     };
+
     let types: Vec<u32> = types
         .split(',')
         .map(|code| code.trim().parse().ok())
@@ -503,11 +521,13 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_PROMOTE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let current = promote_row(&data, weapon.item_id, weapon.promote_level).ok_or(Retcode::FAIL)?;
     if weapon.level < current.unlock_max_level {
         return Err(Retcode::FAIL);
     }
+
     let next = promote_row(&data, weapon.item_id, weapon.promote_level + 1).ok_or(Retcode::FAIL)?;
     if crate::basic::level(world, player) < next.required_player_level {
         return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
@@ -523,6 +543,7 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
     if mora > 0 {
         cost.0.push(ItemCount { item: MORA, count: mora });
     }
+
     let cost = check_cost(world, player, &cost, ActionReasonType::WEAPON_PROMOTE)?;
 
     Ok(PromotePlan { weapon: entity, cost })
@@ -536,6 +557,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) -> (u32, u32) {
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return (0, 0);
     };
+
     let player = cost.player();
     pay(world, cost);
 
@@ -583,6 +605,7 @@ pub fn on_weapon_upgrade(
         target_weapon_guid: req.target_weapon_guid,
         ..Default::default()
     };
+
     match check_upgrade(world, ctx.player, target, &foods, &items) {
         Ok(plan) => {
             let (old_level, cur_level, returned) = upgrade(world, plan);
@@ -608,6 +631,7 @@ pub fn on_calc_return_items(
         target_weapon_guid: req.target_weapon_guid,
         ..Default::default()
     };
+
     match check_upgrade(world, ctx.player, target, &foods, &items) {
         Ok(plan) => {
             rsp.item_param_list = item_params(&plan.returns);
@@ -630,6 +654,7 @@ pub fn on_weapon_promote(
         target_weapon_guid: req.target_weapon_guid,
         ..Default::default()
     };
+
     match check_promote(world, ctx.player, Guid(req.target_weapon_guid)) {
         Ok(plan) => {
             let (old, cur) = promote(world, plan);
@@ -690,6 +715,7 @@ mod tests {
         let weapon = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.settle();
         harness.sent();
+
         (harness, weapon, guid)
     }
 
@@ -698,6 +724,7 @@ mod tests {
         let report = grant_equipment(&mut harness.world, player, item, EquipInit::NEW_WEAPON);
         harness.settle();
         harness.sent();
+
         report.obtained[0].guid.unwrap()
     }
 
@@ -968,6 +995,7 @@ mod tests {
             item_param_list: item_params(&[line(MYSTIC_ORE, 13)]),
             ..Default::default()
         };
+
         let preview = on_calc_return_items(&mut harness.world, &ctx, req);
         assert_eq!(preview.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
         assert_eq!(
@@ -982,6 +1010,7 @@ mod tests {
             item_param_list: item_params(&[line(MYSTIC_ORE, 13)]),
             ..Default::default()
         };
+
         let rsp = on_weapon_upgrade(&mut harness.world, &ctx, req);
         harness.settle();
 
@@ -1079,6 +1108,7 @@ mod tests {
             life_effect_params: vec!["13".to_owned(), "0.9".to_owned()],
             ..Default::default()
         };
+
         let best = reduced_promote_mora(1_001, WeaponType::Pole, [&half, &most]);
         let none = reduced_promote_mora(1_001, WeaponType::Pole, [&malformed, &other]);
         assert_eq!((best, none), (251, 1_001));

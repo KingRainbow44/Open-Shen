@@ -110,6 +110,7 @@ pub fn apply_exp(
         if exp < u64::from(row.exp) || level >= max_level || level >= cap {
             break;
         }
+
         if !table.contains(level + 1) {
             warn!(
                 "no player level {} in the table; exp stays at {level}",
@@ -117,9 +118,11 @@ pub fn apply_exp(
             );
             break;
         }
+
         exp -= u64::from(row.exp);
         level += 1;
     }
+
     let over = (total_exp(table, level) + exp).saturating_sub(max_total);
     let spilled = over.min(exp);
     ExpStep {
@@ -139,10 +142,12 @@ pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount
         );
         return Vec::new();
     }
+
     let times = spilled / u64::from(row.transform_base_count);
     if times == 0 {
         return Vec::new();
     }
+
     row.transform_results
         .iter()
         .map(|result| ItemCount {
@@ -168,6 +173,7 @@ pub fn level_limits(
     let Some(band) = band else {
         return LevelLimits { level_cap: 0, world_level_limit: 0 };
     };
+
     let mut world_level_limit = band.world_level;
     let at_cap = level == band.player_level_upper_limit;
     let next = locks.get(band.world_level + 1);
@@ -176,6 +182,7 @@ pub fn level_limits(
     if (at_cap || same_cap) && next.is_some_and(|row| unlocked(row, level, finished)) {
         world_level_limit += 1;
     }
+
     LevelLimits {
         level_cap: locks
             .get(world_level_limit)
@@ -243,6 +250,7 @@ fn walk(
         absorbed: 0,
         converted: Vec::new(),
     };
+
     let mut gain = gain;
     loop {
         let cap = limits_of(world, player, &tables.level_locks).level_cap;
@@ -257,6 +265,7 @@ fn walk(
             );
             break;
         }
+
         let step = apply_exp(&tables.player_levels, before.0, before.1, gain, cap);
         if gain > 0 {
             let spilled = u32::try_from(step.spilled).unwrap_or(u32::MAX);
@@ -268,26 +277,32 @@ fn walk(
                     .map(|row| overflow_items(row, step.spilled))
                     .unwrap_or_default();
             }
+
             gain = 0;
         }
+
         store_step(world, player, before, &step, notify);
         if step.level != before.0 && notify != Notify::Silent {
             props::flush_prop_notifies(world, player);
             open_state::recheck(world, player, CondKind::PlayerLevel);
         }
+
         raise_world_level(world, player, &tables.level_locks, notify.props());
         if step.level == before.0 {
             break;
         }
+
         if notify != Notify::Silent {
             notify = Notify::Client(PropChangeReason::NONE);
         }
     }
+
     outcome.new_level = level(world, player);
     if outcome.new_level != old_level {
         let level_up = PlayerEventKind::LevelUp { old: old_level, new: outcome.new_level };
         emit_player(world, player, level_up);
     }
+
     outcome
 }
 
@@ -321,11 +336,13 @@ fn store_step(
     let Notify::Client(mut reason) = notify else {
         return;
     };
+
     if step.level != old_level {
         let (old, new) = (i64::from(old_level), i64::from(step.level));
         props::queue_reason(world, player, PlayerProp::PlayerLevel, old, new, reason);
         reason = PropChangeReason::AVATAR_UPGRADE;
     }
+
     if step.exp != old_exp {
         let (old, new) = (i64::from(old_exp), i64::from(step.exp));
         props::queue_reason(world, player, PlayerProp::PlayerExp, old, new, reason);
@@ -344,6 +361,7 @@ fn raise_world_level(
     if limit <= old_limit {
         return;
     }
+
     let old = stored(world, player, PlayerProp::WorldLevel);
     let new = limit.saturating_sub(old_limit.saturating_sub(old));
     write_prop(
@@ -379,6 +397,7 @@ pub fn take_level_reward(
         // Answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
         return Err(Retcode::PLAYER_NOT_ONLINE);
     }
+
     let taken = world.get::<LevelRewardsTaken>(player);
     if taken.is_some_and(|taken| taken.0.contains(&level)) {
         return Err(Retcode::REWARD_HAS_TAKEN);
@@ -393,6 +412,7 @@ pub fn take_level_reward(
     if reward_id.0 == 0 {
         return Err(Retcode::FAIL);
     }
+
     let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let reason = ActionReason::limited(
         ActionReasonType::PLAYER_UPGRADE_REWARD,
@@ -407,6 +427,7 @@ pub fn take_level_reward(
     if check_and_record_reward(world, player, reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     Ok(reward_id)
 }
 
@@ -436,16 +457,19 @@ pub fn adjust_world_level(
     if rules.min_limit.saturating_add(rules.pace) > limit {
         return Err(Retcode::WORLD_LEVEL_ADJUST_MIN_LEVEL);
     }
+
     let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
     if now_secs <= stored(world, player, PlayerProp::WorldLevelAdjustCd) {
         return Err(Retcode::WORLD_LEVEL_ADJUST_CD);
     }
+
     let old = stored(world, player, PlayerProp::WorldLevel);
     let data = world.resource::<GameData>().0.clone();
     let target = expect == limit || expect.saturating_add(rules.pace) == limit;
     if expect == old || !data.avatar().level_locks.contains(expect) || !target {
         return Err(Retcode::FAIL);
     }
+
     let cooldown = u32::try_from(rules.cooldown.as_secs()).unwrap_or(u32::MAX);
     let cd_over_secs = now_secs.saturating_add(cooldown);
     let (old_value, new_value) = (i64::from(old), i64::from(expect));
@@ -457,6 +481,7 @@ pub fn adjust_world_level(
     props::queue_reason(world, player, world_level, old_value, new_value, reason);
     let changed = PlayerEventKind::WorldLevelChanged { old, new: expect };
     emit_player(world, player, changed);
+
     Ok(AdjustOutcome { old, new: expect, cd_over_secs })
 }
 
@@ -480,6 +505,7 @@ pub(crate) fn on_adjust_world_level(
         let now = world.resource::<WallClock>().now();
         adjust_world_level(world, player, expect, now)
     };
+
     match checked {
         Ok(outcome) => AdjustWorldLevelRsp {
             after_world_level: outcome.new,
@@ -621,6 +647,7 @@ mod tests {
         );
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -773,6 +800,7 @@ mod tests {
                 .position(|packet| packet.kind() == kind)
                 .unwrap()
         };
+
         assert!(
             position(MessageKind::PlayerPropNotify) < position(MessageKind::OpenStateChangeNotify)
         );
@@ -962,6 +990,7 @@ mod tests {
         harness.login();
         harness.sent();
         assert_eq!(world_level_of(&harness), (5, 5));
+
         harness
     }
 
@@ -1023,6 +1052,7 @@ mod tests {
             new: 5,
             cd_over_secs: secs(later) + DAY_SECS,
         };
+
         assert_eq!(adjust(&mut harness, 5, later), Ok(restored));
         assert_eq!(world_level_of(&harness), (5, 5));
         harness.login();
@@ -1069,6 +1099,7 @@ mod tests {
             expect_world_level: expect,
             ..Default::default()
         };
+
         on_adjust_world_level(&mut harness.world, &ctx, req)
     }
 
@@ -1125,6 +1156,7 @@ mod tests {
             matches!(event, PlayerEventKind::ItemsObtained { reason, .. }
                 if reason == ActionReasonType::PLAYER_UPGRADE_REWARD)
         });
+
         assert!(obtained);
 
         let again = take_level_reward(&mut harness.world, player, 2);
@@ -1149,6 +1181,7 @@ mod tests {
             let refused = take_level_reward(&mut harness.world, player, level);
             assert_eq!(refused, Err(Retcode::FAIL), "level {level}");
         }
+
         assert!(taken(&harness).is_empty());
     }
 
@@ -1187,6 +1220,7 @@ mod tests {
             level: 2,
             ..Default::default()
         };
+
         assert_eq!(again, refused);
     }
 

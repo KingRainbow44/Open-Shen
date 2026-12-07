@@ -104,6 +104,7 @@ impl TeamRules {
         let name_max_chars = consts
             .u32(TEAM_NAME_MAX_LENGTH)
             .map_or(defaults.name_max_chars, |chars| chars as usize);
+
         Self { change_avatar_cd, name_max_chars, ..defaults }
     }
 }
@@ -118,10 +119,12 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
             .values()
             .any(|preset| !preset.avatars.is_empty())
     });
+
     if has_team {
         warn!("{player} already has a team; the first team is not written over it");
         return;
     }
+
     let rules = *world.resource::<TeamRules>();
     let mut presets: BTreeMap<_, _> = (1..=rules.default_teams)
         .map(|id| (TeamId(id), TeamPreset::default()))
@@ -139,6 +142,7 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
         current: TeamId::FIRST,
         backup_order: Vec::new(),
     };
+
     world.entity_mut(player).insert(teams);
     active::write_active(world, player);
 }
@@ -194,6 +198,7 @@ pub(crate) mod tests {
         set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
         harness.sent();
         let aether = by_id(&harness.world, player, AETHER).unwrap();
+
         harness.world.get::<ObjectGuid>(aether).unwrap().0
     }
 
@@ -242,6 +247,7 @@ pub(crate) mod tests {
             name: name.to_owned(),
             value: vec![value.to_owned()],
         };
+
         let rows = vec![row(CHANGE_AVATAR_CD, "3"), row(TEAM_NAME_MAX_LENGTH, "12")];
         let consts = ConstValues::from_rows("consts", rows).unwrap();
         let rules = TeamRules::from_consts(&consts);
@@ -261,11 +267,13 @@ pub(crate) mod tests {
             data: data.0.clone(),
             now: NOW,
         };
+
         let expected = TeamRules {
             default_teams: 3,
             max_teams: 10,
             ..TeamRules::from_consts(&data.0.item().const_values)
         };
+
         let mut world = World::new();
         world.insert_resource(data);
         world.insert_resource(TeamLimits { default_teams: 3, max_teams: 10 });

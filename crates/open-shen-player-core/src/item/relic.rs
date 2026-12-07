@@ -31,6 +31,7 @@ pub(super) fn roll_append(
         let row = depot.iter().find(|row| row.id == *id)?;
         held_groups.insert(row.group_id);
     }
+
     let upgrade = held.len() > MAX_NEW_STATS;
     let candidates: Vec<&ReliquaryAffixRow> = depot
         .iter()
@@ -45,6 +46,7 @@ pub(super) fn roll_append(
             row.weight
         }
     };
+
     pick(&candidates, weight, below).map(|row| row.id)
 }
 
@@ -65,6 +67,7 @@ pub(super) fn initial_appends(
         let rolled = roll_append(depot, main_prop, &appends, below)?;
         appends.push(rolled);
     }
+
     Some(appends)
 }
 
@@ -78,6 +81,7 @@ pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffi
     let affixes = pack.item().reliquary_affixes.iter();
     let mut rows: Vec<_> = affixes.filter(|row| row.depot_id == depot).collect();
     rows.sort_by_key(|row| row.group_id);
+
     rows
 }
 
@@ -85,6 +89,7 @@ pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffi
 pub(super) fn rollable(pack: &ResourcePack, row: &ReliquaryRow) -> bool {
     let main = main_depot(pack, row.main_prop_depot_id);
     let affixes = affix_depot(pack, row.append_prop_depot_id);
+
     depots_rollable(&main, &affixes, row.append_prop_num)
 }
 
@@ -100,11 +105,13 @@ fn depots_rollable(
     if weighed.peek().is_none() {
         return false;
     }
+
     weighed.all(|prop| {
         let new_groups = rollable_groups(affixes, prop.prop_type, |affix| affix.weight);
         let upgradable = rollable_groups(affixes, prop.prop_type, |affix| affix.upgrade_weight);
         // Four groups drawn with no upgrade weight between them leave the fifth roll nothing.
         let stuck = upgrades && new_groups.difference(&upgradable).count() >= new_rolls;
+
         new_groups.len() >= new_rolls && !stuck
     })
 }
@@ -120,6 +127,7 @@ fn rollable_groups(
             groups.insert(affix.group_id);
         }
     }
+
     groups
 }
 
@@ -135,6 +143,7 @@ pub(super) fn roll_new(
     let main_type = pack.item().reliquary_main_props.get(main_prop)?.prop_type;
     let depot = affix_depot(pack, row.append_prop_depot_id);
     let appends = initial_appends(&depot, main_type, row.append_prop_num, below)?;
+
     Some((main_prop, appends))
 }
 
@@ -150,6 +159,7 @@ pub(super) fn pick<'a, T>(
     if total == 0 {
         return None;
     }
+
     let mut draw = below(total);
     for row in rows {
         let row_weight = weight(row);
@@ -158,6 +168,7 @@ pub(super) fn pick<'a, T>(
         }
         draw -= row_weight;
     }
+
     None
 }
 
@@ -200,6 +211,7 @@ mod tests {
             seen.borrow_mut().push(bound);
             draws.next().expect("a scripted draw")
         };
+
         (below, bounds)
     }
 
@@ -310,6 +322,7 @@ mod tests {
         for row in &mut rows {
             row.upgrade_weight = 0;
         }
+
         let depot: Vec<_> = rows.iter().collect();
         assert!(depots_rollable(&main, &depot, 4));
         assert!(!depots_rollable(&main, &depot, 5));

@@ -137,8 +137,10 @@ pub fn submit(
     if !rules.enabled {
         drop_pending(world, player, kind);
         profile::set_text(world, player, kind, text);
+
         return Ok(());
     }
+
     let current = current_text(world, player, kind);
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let mut audits = world
@@ -149,12 +151,14 @@ pub fn submit(
         AuditState::Waiting => audit.content == text,
         AuditState::None | AuditState::Failed => current == text,
     };
+
     if unchanged {
         return Err(match kind {
             AuditKind::Nickname => Retcode::NICKNAME_NOT_CHANGED,
             AuditKind::Signature => Retcode::SIGNATURE_NOT_CHANGED,
         });
     }
+
     if audit.submit_count >= rules.monthly_limit(kind) {
         return Err(match kind {
             AuditKind::Nickname => Retcode::NICKNAME_MONTHLY_LIMIT,
@@ -167,6 +171,7 @@ pub fn submit(
         submit_count: audit.submit_count + 1,
         state: AuditState::Waiting,
     };
+
     request(
         world,
         SubmitAudit {
@@ -177,6 +182,7 @@ pub fn submit(
         },
     );
     send_audit_data(world, player, kind);
+
     Ok(())
 }
 
@@ -193,23 +199,29 @@ pub fn on_result(
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return AuditOutcome::NotWaiting;
     };
+
     let audit = audits.get_mut(kind);
     if audit.state != AuditState::Waiting {
         return AuditOutcome::NotWaiting;
     }
+
     if audit.content != content {
         return AuditOutcome::Mismatch;
     }
+
     let outcome = if pass {
         audit.content.clear();
         audit.state = AuditState::None;
         profile::set_text(world, player, kind, content);
+
         AuditOutcome::Applied
     } else {
         audit.state = AuditState::Failed;
         AuditOutcome::Rejected
     };
+
     send_audit_data(world, player, kind);
+
     outcome
 }
 
@@ -221,11 +233,13 @@ pub fn auto_pass(world: &mut World, player: Entity, now: UnixMillis) {
     if !rules.enabled {
         return;
     }
+
     let wait = rules.auto_pass;
     for kind in [AuditKind::Nickname, AuditKind::Signature] {
         let Some(audits) = world.get::<ContentAudits>(player) else {
             return;
         };
+
         let audit = audits.get(kind);
         if audit.state == AuditState::Waiting && audit.submit_time.saturating_add(wait) <= now {
             let content = audit.content.clone();
@@ -269,9 +283,11 @@ pub(crate) fn monthly_refresh(world: &mut World, player: Entity, month: u32) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
     };
+
     if month <= audits.month {
         return;
     }
+
     audits.month = month;
     audits.nickname.submit_count = 0;
     audits.signature.submit_count = 0;
@@ -285,6 +301,7 @@ pub(crate) fn audit_info(world: &World, player: Entity, kind: AuditKind) -> Cont
         .get::<ContentAudits>(player)
         .map(|audits| audits.get(kind).clone())
         .unwrap_or_default();
+
     ContentAuditInfo {
         is_open: rules.enabled,
         content: audit.content,
@@ -299,6 +316,7 @@ pub(crate) fn send_audit_data(world: &mut World, player: Entity, kind: AuditKind
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let info = Some(audit_info(world, player, kind));
     let to = Recipient::Player(uid);
     match kind {
@@ -328,6 +346,7 @@ fn drop_pending(world: &mut World, player: Entity, kind: AuditKind) {
     let Some(mut audits) = world.get_mut::<ContentAudits>(player) else {
         return;
     };
+
     let audit = audits.get_mut(kind);
     if audit.state != AuditState::None {
         audit.content.clear();
@@ -356,6 +375,7 @@ mod tests {
         let mut harness = Harness::spawned();
         harness.world.resource_mut::<AuditRules>().enabled = true;
         set_name(&mut harness, "Aether");
+
         harness
     }
 
@@ -495,6 +515,7 @@ mod tests {
         for name in ["A1", "A2", "A3", "A4", "A5"] {
             submit(&mut harness.world, player, AuditKind::Nickname, name, NOW).unwrap();
         }
+
         let sixth = submit(&mut harness.world, player, AuditKind::Nickname, "A6", NOW);
         assert_eq!(sixth, Err(Retcode::NICKNAME_MONTHLY_LIMIT));
         assert_eq!(audit(&harness).content, "A5");

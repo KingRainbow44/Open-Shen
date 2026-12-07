@@ -106,6 +106,7 @@ pub fn hit(
     if now < trees.last_drop || now.0 - trees.last_drop.0 < cooldown_ms {
         return HitOutcome::Ignored;
     }
+
     let Some(index) = slot(trees, rules.capacity, tree_type, pos) else {
         return HitOutcome::Ignored;
     };
@@ -120,6 +121,7 @@ pub fn hit(
 
     tree.drops += 1;
     trees.last_drop = now;
+
     HitOutcome::Dropped
 }
 
@@ -136,6 +138,7 @@ pub fn quick_hit(
         let Some(index) = slot(trees, limits.capacity, tree_type, pos) else {
             continue;
         };
+
         let tree = &mut trees.trees[index];
         tree.last_hit = now;
         owed = owed.saturating_add(limits.drops_per_tree.saturating_sub(tree.drops));
@@ -156,6 +159,7 @@ fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Opt
         trees.trees.push(fresh);
         return Some(trees.trees.len() - 1);
     }
+
     let oldest = trees
         .trees
         .iter()
@@ -163,6 +167,7 @@ fn slot(trees: &mut HitTrees, capacity: usize, tree_type: u32, pos: Vec3) -> Opt
         .min_by_key(|(_, tree)| tree.last_hit)
         .map(|(index, _)| index)?;
     trees.trees[oldest] = fresh;
+
     Some(oldest)
 }
 
@@ -210,6 +215,7 @@ mod tests {
             last_hit: NOW,
             drops: 1,
         };
+
         assert_eq!(trees.trees, [tree]);
     }
 
@@ -288,6 +294,7 @@ mod tests {
             last_hit: later(1),
             drops: 3,
         };
+
         assert_eq!(trees.trees[1], tree);
         assert_eq!(trees.last_drop, NOW);
     }

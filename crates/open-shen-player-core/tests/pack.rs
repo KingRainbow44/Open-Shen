@@ -35,6 +35,7 @@ fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Drop]).unwrap();
 
@@ -56,6 +57,7 @@ fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
             }
         }
     }
+
     assert!(artifacts > 0);
     assert!(unclassified.is_empty(), "{unclassified:?}");
 }
@@ -66,6 +68,7 @@ fn the_elementless_travelers_get_their_normal_attack_ability() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
 
@@ -87,6 +90,7 @@ fn the_act_one_avatar_cards_classify_and_name_their_avatars() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
 
@@ -110,6 +114,7 @@ fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
 
@@ -122,6 +127,7 @@ fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
         else {
             continue;
         };
+
         items += 1;
         assert_eq!(
             classify(&data, row.id),
@@ -134,6 +140,7 @@ fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
             assert!(data.avatar().weapon_skins.contains(skin), "{skin}");
         }
     }
+
     assert_eq!(items, 8);
 }
 
@@ -143,6 +150,7 @@ fn every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
 
@@ -165,6 +173,7 @@ fn every_7_2_trace_effect_item_classifies_and_unlocks_its_own_trace_effect() {
         assert_eq!(trace.use_param[0], row.id.0.to_string());
         assert!(data.avatar().trace_effects.contains(row.id), "{}", row.id.0);
     }
+
     assert_eq!(items, 25);
 }
 
@@ -174,6 +183,7 @@ fn every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
     let pose_entries: Vec<u32> = data
@@ -206,6 +216,7 @@ fn every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry() {
         let fetter: u32 = pose.use_param[0].parse().unwrap();
         assert!(pose_entries.contains(&fetter), "{}", row.id.0);
     }
+
     assert_eq!(items, 212);
 }
 
@@ -215,6 +226,7 @@ fn every_7_2_book_item_is_used_on_gain() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
 
@@ -241,6 +253,7 @@ fn every_7_2_card_game_gain_item_is_used_on_gain() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
     let ops = [
@@ -273,6 +286,7 @@ fn every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon]).unwrap();
     let ops = [
@@ -305,6 +319,7 @@ fn every_7_2_level_reward_item_classifies() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let areas = [Area::Item, Area::Weapon, Area::Avatar, Area::Drop];
     let data = ResourcePack::load(&config, &areas).unwrap();
@@ -315,6 +330,7 @@ fn every_7_2_level_reward_item_classifies() {
         if row.reward_id.0 == 0 {
             continue;
         }
+
         let reward = data.drops().rewards.get(row.reward_id).unwrap();
         rewarded += 1;
         for line in &reward.reward_item_list {
@@ -323,6 +339,7 @@ fn every_7_2_level_reward_item_classifies() {
             }
         }
     }
+
     assert_eq!(rewarded, 59);
     assert!(unclassified.is_empty(), "{unclassified:?}");
 }
@@ -333,6 +350,7 @@ fn the_real_pack_tips_every_element_trial_at_the_mondstadt_door() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
 
@@ -347,6 +365,7 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return;
     };
+
     let config = ResourcesConfig { path: pack.into() };
     let areas = [Area::Item, Area::Weapon, Area::Exploration];
     let data = ResourcePack::load(&config, &areas).unwrap();
@@ -363,6 +382,7 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
         if row.item_type != ItemType::Virtual {
             continue;
         }
+
         virtual_items += 1;
         let classified = classify(&data, row.id).is_some();
         if classified == listed(row.id.0) {

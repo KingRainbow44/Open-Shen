@@ -17,6 +17,7 @@ pub fn roster_dungeons(
     let Some(row) = data.dungeon().rosters.get(roster_id) else {
         return BTreeSet::new();
     };
+
     let open = row.open_time.in_zone(rules.timezone);
     let cycle_ms = u64::from(row.cycle_time) * 60_000;
     if row.roster_pool.is_empty() || cycle_ms == 0 || now < open {
@@ -72,6 +73,7 @@ mod tests {
             rosters: Table::from_rows("DungeonRosterConfigData.json", vec![row]).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 

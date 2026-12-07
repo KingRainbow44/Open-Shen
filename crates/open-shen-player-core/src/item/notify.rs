@@ -66,6 +66,7 @@ pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
             (relic.item_id, reliquary_detail(world, relic)?)
         }
     };
+
     Some(Item {
         item_id: item_id.0,
         guid: guid.0,
@@ -93,6 +94,7 @@ fn weapon_detail(world: &World, entity: Entity, weapon: &Weapon) -> Option<equip
 fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
     let data = world.resource::<GameData>().0.clone();
     data.item().reliquaries.get(relic.item_id)?;
+
     Some(equip::Detail::Reliquary(ReliquaryInfo {
         level: relic.level,
         exp: relic.exp,
@@ -133,6 +135,7 @@ fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     let data = world.resource::<GameData>().0.clone();
     let class = classify(&data, item_id)?;
     let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
+
     stack_item(world, player, item_id, stack, class)
 }
 
@@ -181,6 +184,7 @@ pub fn auto_pick_drop_info(
             ..Default::default()
         });
     }
+
     GadgetAutoPickDropInfoNotify { item_list, ..Default::default() }
 }
 
@@ -189,6 +193,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let limits = weight_limit_notify(world.resource::<BagLimits>());
     let store = PlayerStoreNotify {
         item_list: store_items(world, player),
@@ -196,6 +201,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         weight_limit: limits.weight_limit,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), limits);
     send(world, Recipient::Player(uid), store);
     send(
@@ -231,9 +237,11 @@ pub(super) fn send_exceed_limit(
     if !reason.is_show_check_add_item_exceed_limit_notify || exceeded.is_empty() {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let notify = CheckAddItemExceedLimitNotify {
         exceeded_item_list: exceeded.items.iter().map(|item| item.0).collect(),
         exceeded_item_type_list: exceeded.stores.iter().copied().collect(),
@@ -242,6 +250,7 @@ pub(super) fn send_exceed_limit(
         reason: reason.reason_type.0 as u32,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -285,6 +294,7 @@ pub(super) fn queue_hint(
     if reason == ActionReasonType::AUTO_RECOVER || reason == ActionReasonType::BUY_RESIN {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let (transformed, kept): (Vec<_>, Vec<_>) = obtained
         .iter()
@@ -303,6 +313,7 @@ pub(super) fn queue_hint(
         }
         overflow_transformed_item_list.push(hint);
     }
+
     if item_list.is_empty() {
         return;
     }
@@ -314,6 +325,7 @@ pub(super) fn queue_hint(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
     batch.hints.push(hint);
@@ -364,9 +376,11 @@ fn flush_store_for(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let Some(mut batch) = world.get_mut::<StoreBatch>(player) else {
         return;
     };
+
     let StoreBatch { changed, deleted, hints } = std::mem::take(&mut *batch);
 
     let item_list: Vec<Item> = changed
@@ -384,6 +398,7 @@ fn flush_store_for(world: &mut World, player: Entity) {
         };
         send(world, Recipient::Player(uid), change);
     }
+
     if !deleted.is_empty() {
         let deleted = StoreItemDelNotify {
             guid_list: deleted.into_iter().map(|guid| guid.0).collect(),
@@ -413,7 +428,9 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         });
         items.extend(shown);
     }
+
     items.sort_unstable_by_key(|item| item.guid);
+
     items
 }
 
@@ -451,6 +468,7 @@ mod tests {
         let report = grant_equipment(&mut harness.world, player, item_id, EquipInit::NEW_WEAPON);
         let guid = report.obtained[0].guid.unwrap();
         harness.sent();
+
         harness.world.resource::<GuidIndex>().get(guid).unwrap()
     }
 
@@ -492,6 +510,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         let blade = item_proto(&harness.world, weapon).unwrap();
         let expected = vec![
             counted(ORE, stack_guid, 3),
@@ -510,10 +529,12 @@ mod tests {
         let Some(item::Detail::Equip(equip)) = item.detail else {
             panic!("not equipment: {item:?}");
         };
+
         assert!(equip.is_locked);
         let Some(equip::Detail::Weapon(weapon)) = equip.detail else {
             panic!("not a weapon: {equip:?}");
         };
+
         assert_eq!((weapon.level, weapon.exp, weapon.promote_level), (1, 0, 0));
         let affixes: Vec<_> = weapon.affix_map.into_iter().collect();
         assert_eq!(affixes, [(111_501, 0)]);
@@ -577,6 +598,7 @@ mod tests {
         let Some(item::Detail::Material(material)) = &store.item_list[1].detail else {
             panic!("not a material: {:?}", store.item_list[1]);
         };
+
         assert_eq!(material.count, 7);
     }
 
@@ -602,17 +624,20 @@ mod tests {
         let Some(item::Detail::Equip(equip)) = &store.item_list[0].detail else {
             panic!("not equipment: {:?}", store.item_list[0]);
         };
+
         let expected = ReliquaryInfo {
             level: 1,
             main_prop_id: relic.main_prop,
             append_prop_id_list: relic.append_props,
             ..Default::default()
         };
+
         assert_eq!(equip.detail, Some(equip::Detail::Reliquary(expected)));
         assert!(!equip.is_locked);
         let Some(item::Detail::Furniture(furniture)) = &store.item_list[1].detail else {
             panic!("not furniture: {:?}", store.item_list[1]);
         };
+
         assert_eq!(furniture.count, 2);
     }
 
@@ -756,6 +781,7 @@ mod tests {
             .into_iter()
             .find(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
             .unwrap();
+
         ItemAddHintNotify::try_from(hint).unwrap()
     }
 

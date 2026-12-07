@@ -72,6 +72,7 @@ mod tests {
             entry_point_id,
             ..ScenePoint::default()
         };
+
         let points = BTreeMap::from([
             (
                 TRIAL_DOOR,
@@ -100,10 +101,12 @@ mod tests {
             points,
             ..SceneTables::default()
         });
+
         pack.set_dungeon(DungeonTables {
             element_trials: Table::from_rows("element trials", trials).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -125,6 +128,7 @@ mod tests {
             tips_type: MapMarkTipsType::DUNGEON_ELEMENT_TRIAL,
             ..MapMarkTipsInfo::default()
         };
+
         assert_eq!(rsp.retcode, 0);
         assert_eq!(rsp.mark_tips_list, [trial]);
     }

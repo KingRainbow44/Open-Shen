@@ -57,10 +57,12 @@ pub fn apply_exp(
         exp: exp.saturating_add(gain),
         append_rolls: 0,
     };
+
     while applied.level < max_level {
         let Some(need) = required(applied.level) else {
             break;
         };
+
         if applied.exp < need || required(applied.level + 1).is_none() {
             break;
         }
@@ -71,6 +73,7 @@ pub fn apply_exp(
             applied.append_rolls += 1;
         }
     }
+
     if applied.level >= max_level {
         applied.exp = 0;
     }
@@ -94,9 +97,11 @@ fn material_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };
+
     if item_use.use_op != ItemUseOp::AddReliquaryExp {
         return None;
     }
+
     item_use.use_param.first()?.parse().ok()
 }
 
@@ -127,10 +132,12 @@ fn food_relics(
         if guid == target {
             return Err(Retcode::FAIL);
         }
+
         let (_, food) = owned_relic(world, player, guid).ok_or(Retcode::FAIL)?;
         if !seen.insert(guid) {
             return Err(Retcode::FAIL);
         }
+
         let food_row = data
             .item()
             .reliquaries
@@ -157,6 +164,7 @@ pub fn check_upgrade(
     if !crate::basic::is_open(world, player, OPEN_STATE_RELIQUARY_UPGRADE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -178,6 +186,7 @@ pub fn check_upgrade(
         };
         materials.push((exp, item.count));
     }
+
     let items_cost = check_cost(world, player, &Cost(items.to_vec()), reason)?;
 
     let consts = &data.item().const_values;
@@ -219,6 +228,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let Some(before) = world.get::<Reliquary>(entity).cloned() else {
         return Upgraded::default();
     };
+
     let player = cost.player();
     pay(world, cost);
 
@@ -226,6 +236,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let Some(row) = data.item().reliquaries.get(before.item_id) else {
         return Upgraded::default();
     };
+
     let mut rng = world.resource_mut::<WorldRng>();
     let mut below = |bound| rng.below(bound);
     let power_up_rate = roll_power_up(&data.item().reliquary_powerups, &mut below);
@@ -259,6 +270,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         append_props,
         ..before.clone()
     };
+
     let summary = relic_summary(&after);
     world.entity_mut(entity).insert((after.clone(), summary));
     queue_change(world, player, entity);
@@ -266,6 +278,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         crate::avatar::props::rebuild_equip(world, avatar);
         crate::avatar::write_scene_info(world, avatar);
     }
+
     if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
         let kind = PlayerEventKind::RelicUpgraded {
             guid,
@@ -305,6 +318,7 @@ pub fn on_reliquary_upgrade(
         target_reliquary_guid: req.target_reliquary_guid,
         ..Default::default()
     };
+
     match check_upgrade(world, ctx.player, target, &foods, &items) {
         Ok(plan) => {
             let upgraded = upgrade(world, plan);
@@ -350,6 +364,7 @@ mod tests {
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.settle();
         harness.sent();
+
         (entity, guid)
     }
 
@@ -368,6 +383,7 @@ mod tests {
         );
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -488,6 +504,7 @@ mod tests {
                 draw
             })
         };
+
         assert_eq!(
             [roll(0), roll(89), roll(90), roll(98), roll(99)],
             [1, 1, 2, 2, 5]

@@ -153,6 +153,7 @@ pub fn check_use(
     if count == 0 {
         return Err(Retcode::FAIL);
     }
+
     let Some(item) = world
         .get::<ItemStacks>(player)
         .and_then(|stacks| stacks.item_by_guid(guid))
@@ -162,6 +163,7 @@ pub fn check_use(
             None => Retcode::ITEM_NOT_EXIST,
         });
     };
+
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -174,15 +176,19 @@ pub fn check_use(
     } else {
         row.max_use_count
     };
+
     if max_use_count < count {
         return Err(Retcode::ITEM_INVALID_USE_COUNT);
     }
+
     if row.use_level > crate::basic::level(world, player) {
         return Err(Retcode::ITEM_NEED_PLAYER_LEVEL);
     }
+
     if in_cooldown(world, player, row.cd_group) {
         return Err(Retcode::ITEM_IN_COOLDOWN);
     }
+
     allowed?;
 
     let cost = Cost(vec![ItemCount { item, count }]);
@@ -191,6 +197,7 @@ pub fn check_use(
     if !is_built(world, row) {
         return Err(Retcode::ITEM_NOT_USABLE);
     }
+
     let chosen = use_targets(row.use_target, targets)?;
     let chosen = filter_satiated(row, chosen)?;
     for item_use in &row.item_use {
@@ -198,6 +205,7 @@ pub fn check_use(
     }
 
     let targets = chosen.iter().map(|target| target.guid).collect();
+
     Ok(UsePlan { item, count, option_idx, cost, targets })
 }
 
@@ -216,9 +224,11 @@ fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarge
         }
         ItemUseTarget::Other => None,
     };
+
     let found = found.ok_or(Retcode::ITEM_INVALID_TARGET)?;
     let alive = found.iter().all(|target| target.life == LifeState::Alive);
     let dead = found.iter().all(|target| target.life == LifeState::Dead);
+
     match kind {
         ItemUseTarget::SpecifyAliveAvatar if !alive => Err(Retcode::AVATAR_NOT_ALIVE),
         ItemUseTarget::SpecifyDeadAvatar if !dead => Err(Retcode::AVATAR_NOT_DEAD),
@@ -231,6 +241,7 @@ fn filter_satiated(row: &MaterialRow, targets: Vec<UseTarget>) -> Result<Vec<Use
     if row.satiation_params.is_empty() {
         return Ok(targets);
     }
+
     let hungry: Vec<_> = targets
         .into_iter()
         .filter(|target| !target.satiation_full && target.life == LifeState::Alive)
@@ -238,6 +249,7 @@ fn filter_satiated(row: &MaterialRow, targets: Vec<UseTarget>) -> Result<Vec<Use
     if hungry.is_empty() {
         return Err(Retcode::ALL_TARGET_SATIATION_FULL);
     }
+
     Ok(hungry)
 }
 
@@ -246,6 +258,7 @@ fn is_built(world: &World, row: &MaterialRow) -> bool {
     let runs = |op: ItemUseOp| {
         BUILT_OPS.contains(&op) || claims.is_some_and(|claims| claims.0.contains(&op))
     };
+
     row.use_target != ItemUseTarget::Other
         && row.item_use.iter().all(|item_use| runs(item_use.use_op))
 }
@@ -280,6 +293,7 @@ fn check_op(
             let reward_id = selected_id(item_use, option_idx).ok_or(Retcode::FAIL)?;
             let items = reward::items(data, RewardId(reward_id)).map_err(|_| Retcode::FAIL)?;
             let reason = ActionReason::limited(ActionReasonType::NONE, use_limit(item_use.use_op));
+
             check_grant(world, player, &items, reason)
         }
         ItemUseOp::OpenRandomChest => {
@@ -291,7 +305,9 @@ fn check_op(
                 classify(data, item).ok_or(Retcode::FAIL)?;
                 reachable.push(ItemCount { item, count: 1 });
             }
+
             let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+
             check_loose(world, player, &reachable, reason)
         }
         ItemUseOp::ReliveAvatar => check_relive(targets),
@@ -343,6 +359,7 @@ fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
     {
         return Err(Retcode::AVATAR_IS_REVIVING);
     }
+
     let chosen = targets.chosen.ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if targets
         .current
@@ -350,6 +367,7 @@ fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
     {
         return Err(Retcode::CAN_NOT_USE_REVIVE_ITEM_FOR_CUR_AVATAR);
     }
+
     Ok(())
 }
 
@@ -361,6 +379,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     let Some(row) = data.item().materials.get(item) else {
         return Vec::new();
     };
+
     pay(world, cost);
 
     let mut effects = Vec::new();
@@ -413,9 +432,11 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
             _ => {}
         }
     }
+
     if let [param_a, param_b, ..] = row.satiation_params[..] {
         effects.push(ItemEffect::Satiation { avatars: targets, param_a, param_b, count });
     }
+
     emit_player(world, player, PlayerEventKind::ItemUsed { item, count });
     start(world, player, row.cd_group, row.cd_time_s);
 
@@ -459,6 +480,7 @@ fn grant_selected_reward(
     let Some(reward_id) = selected_id(item_use, option_idx).map(RewardId) else {
         return Vec::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Ok(items) = reward::items(&data, reward_id) else {
         return Vec::new();
@@ -468,6 +490,7 @@ fn grant_selected_reward(
     if !check_and_record_reward(world, player, reward_id, reason.item_limit) {
         return Vec::new();
     }
+
     grant(world, player, &items, reason);
 
     items
@@ -545,8 +568,10 @@ fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32)
     let Some(drop) = chest_drop(item_use) else {
         return;
     };
+
     let level = crate::basic::level(world, player);
     let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+
     match roll_drop(world, player, drop, count, level, reason.item_limit) {
         Ok(items) => {
             grant(world, player, &items, reason);
@@ -559,6 +584,7 @@ fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32)
 fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
     let item = ItemId(item_use.use_param.first()?.parse().ok()?);
     let each: u32 = item_use.use_param.get(1)?.parse().ok()?;
+
     Some(ItemCount { item, count: each.saturating_mul(count) })
 }
 
@@ -584,6 +610,7 @@ fn chest_drop(item_use: &ItemUse) -> Option<DropId> {
 fn elem_energy(item_use: &ItemUse, count: u32) -> Option<ItemEffect> {
     let element = item_use.use_param.first()?.parse().ok()?;
     let times = count as f32;
+
     Some(ItemEffect::ElemEnergy {
         element,
         same: param_f32(item_use, 1).unwrap_or(0.0) * times,
@@ -597,7 +624,9 @@ fn server_buff(item_use: &ItemUse, target: ItemUseTarget, avatars: &[Guid]) -> O
     if buff == 0 {
         return None;
     }
+
     let duration_ms = (param_f32(item_use, 1).unwrap_or(0.0) * 1000.0) as i32 as u32;
+
     Some(match target {
         ItemUseTarget::CurTeam => ItemEffect::TeamBuff { buff, duration_ms },
         _ => ItemEffect::AvatarBuff { buff, duration_ms, avatars: avatars.to_vec() },
@@ -695,6 +724,7 @@ mod tests {
         );
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -720,6 +750,7 @@ mod tests {
         let player = harness.player;
         let guid = guid_of(harness, item);
         let plan = check_use(&mut harness.world, player, guid, count, 0, targets, Ok(()))?;
+
         Ok(consume(&mut harness.world, plan))
     }
 
@@ -741,6 +772,7 @@ mod tests {
             &targets,
             Ok(()),
         )?;
+
         Ok(consume(&mut harness.world, plan))
     }
 
@@ -782,6 +814,7 @@ mod tests {
             player_avatar: Some(UseTarget { guid: hero, ..ALIVE }),
             ..UseTargets::default()
         };
+
         use_on(&mut harness, EXTRA_PROP_ITEM, 1, &targets).unwrap();
         use_on(&mut harness, EXTRA_PROP_ITEM, 2, &targets).unwrap();
 
@@ -931,6 +964,7 @@ mod tests {
             max_level: 5,
             ..GadgetChainRow::default()
         };
+
         let mut gadget = crate::scene_progress::tests::gadget_tables();
         gadget.chains = Table::from_rows("chains", vec![row]).unwrap();
         let mut pack = test_pack();
@@ -1003,12 +1037,14 @@ mod tests {
             duration_ms: 31_000,
             avatars: avatars.clone(),
         };
+
         let satiation = ItemEffect::Satiation {
             avatars,
             param_a: 14.0,
             param_b: 69_000.0,
             count: 1,
         };
+
         assert_eq!(effects, [buff, satiation]);
     }
 
@@ -1076,6 +1112,7 @@ mod tests {
             current: Some(DEAD),
             ..team_of(&[ALIVE, DEAD], Some(DEAD))
         };
+
         let all_dead = team_of(&[DEAD], Some(DEAD));
 
         let current = use_on(&mut harness, REVIVE_DISH, 1, &dead_current);
@@ -1226,8 +1263,10 @@ mod tests {
                 ItemEffect::Picked { items } => Some(items),
                 _ => None,
             });
+
             picks.flatten().collect::<Vec<_>>()
         };
+
         let line = |item, count| ItemCount { item, count };
 
         assert_eq!(picked(ORE_SELECTOR, 2, 1), [line(ORE, 4)]);

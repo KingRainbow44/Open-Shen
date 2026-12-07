@@ -413,18 +413,23 @@ const EVENT_LOG: Plugin = Plugin {
                 .0
                 .push(event.kind.clone());
         });
+
         registrar.on_intent::<SubmitAudit>(|world, intent| {
             world.get_resource_or_init::<Submitted>().0.push(intent);
         });
+
         registrar.on_intent::<SendOverflowMail>(|world, intent| {
             world.get_resource_or_init::<Mailed>().0.push(intent);
         });
+
         registrar.on_intent::<SendMail>(|world, intent| {
             world.get_resource_or_init::<Posted>().0.push(intent);
         });
+
         registrar.on_intent::<SendKeyedMail>(|world, intent| {
             world.get_resource_or_init::<KeyedPosted>().0.push(intent);
         });
+
         registrar.on_intent::<SubmitRenameAudit>(|world, intent| {
             world
                 .get_resource_or_init::<RenamesSubmitted>()
@@ -453,12 +458,14 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         suites: Table::from_rows("suites", vec![suite]).unwrap(),
         ..HomeTables::default()
     });
+
     let forge = ForgeRow { id: KNOWN_FORGE, ..ForgeRow::default() };
     pack.set_craft(CraftTables {
         forges: Table::from_rows("forges", vec![forge]).unwrap(),
         reliquary_decomposes: Table::from_rows("strongbox", strongbox_rows()).unwrap(),
         ..CraftTables::default()
     });
+
     let loot = DropRow {
         id: LOOT_CHEST_DROP,
         random_type: 1,
@@ -472,6 +479,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let strongbox = DropRow {
         id: STRONGBOX_DROP,
         random_type: 0,
@@ -485,6 +493,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         count_limits: DropCountLimits::default(),
         source_type: ItemLimitType::NONE,
     };
+
     let mut drops = vec![loot, strongbox];
     drops.extend(counted_drop_rows());
     pack.set_drops(DropTables {
@@ -495,16 +504,19 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
+
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
     };
+
     let virtual_chair = FurnitureRow {
         id: VIRTUAL_CHAIR,
         stack_limit: 0,
         special_furniture_type: SpecialFurnitureType::Virtual,
     };
+
     pack.set_item(ItemTables {
         const_values,
         materials: Table::from_rows("materials", material_rows()).unwrap(),
@@ -524,6 +536,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         miracle_rings: Table::default(),
         miracle_ring_drops: Table::default(),
     });
+
     pack
 }
 
@@ -584,6 +597,7 @@ fn counted_drop_rows() -> Vec<DropRow> {
         ..DropRow::default()
     };
     let limits = |everyday, history, activity| DropCountLimits { everyday, history, activity };
+
     vec![
         row(EVERYDAY_DROP, limits(Some(1), None, None)),
         row(HISTORY_DROP, limits(None, Some(2), None)),
@@ -718,6 +732,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 10],
         ..seeded(DYNAMIC_SEEDED_TRIAL)
     };
+
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
         trial(AETHER_TRIAL, AETHER, 5, true),
@@ -743,6 +758,7 @@ fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
         trial_reliquary_list: vec![1],
         trial_talent_list: vec![1],
     };
+
     vec![low, high]
 }
 
@@ -804,6 +820,7 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             .unwrap_or(0),
         add_props: Vec::new(),
     });
+
     std::iter::once(first).chain(later).collect()
 }
 
@@ -839,6 +856,7 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
     );
     let two_pieces = affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]);
     let four_pieces = affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]);
+
     vec![
         talent(first_refinement, AQUILA_AFFIX, &[0.2, 1.0, 2.0, 15.0]),
         talent(
@@ -895,6 +913,7 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
     };
     let by_avatar =
         |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+
     vec![
         by_avatar(AETHER_PICTURE, AETHER),
         by_avatar(LUMINE_PICTURE, LUMINE),
@@ -965,6 +984,7 @@ fn material_rows() -> Vec<MaterialRow> {
         cd_time_s,
         ..row
     };
+
     vec![
         usable(GADGET_ITEM, ItemUseOp::MakeGadget, &["70300080", ""], 1),
         dish(
@@ -1233,6 +1253,7 @@ fn material_delete_rows() -> Vec<MaterialDeleteRow> {
     };
     let count_down = ExpireRule::CountDown { secs: 60 };
     let weekly = ExpireRule::DelayWeekCountDown { weeks: 1, secs: 3600 };
+
     vec![
         row(EXPIRING, count_down, &[(ItemId(202), 1.5), (ORE, 0.1)]),
         row(WEEKLY, weekly, &[]),
@@ -1254,6 +1275,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         is_default_unlock: true,
         ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
     };
+
     vec![
         costume(OTHER_DEFAULT_COSTUME, OTHER_AVATAR, ItemId(0), true),
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
@@ -1286,6 +1308,7 @@ fn recommendation() -> GameplayRecommendationRow {
         use_weapon_id,
         weapon_tier,
     };
+
     GameplayRecommendationRow {
         avatar_id: OTHER_AVATAR,
         skills: vec![RecommendedSkills { skill_depot_id: 9901, skill_id_list: vec![3, 1, 2] }],
@@ -1343,6 +1366,7 @@ fn fetter_rows() -> Vec<FetterRow> {
         open_conds,
         finish_conds,
     };
+
     vec![
         fetter(OPEN_FETTER, vec![], vec![]),
         fetter(
@@ -1410,6 +1434,7 @@ fn expedition_rows() -> Vec<ExpeditionRow> {
         open_condition_vec,
         time_reward_vec: vec![reward(4), reward(8)],
     };
+
     vec![
         expedition(EXPEDITION, vec![level, ExpeditionOpenCond::default()]),
         expedition(WAYPOINT_EXPEDITION, vec![level, waypoint]),
@@ -1440,6 +1465,7 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         rename_pre_quest_id: QuestId(RENAME_PRE_QUEST),
         ..Default::default()
     };
+
     vec![item_rename, quest_only, unseeded]
 }
 
@@ -1476,6 +1502,7 @@ fn promote_rows() -> Vec<AvatarPromoteRow> {
         required_player_level: 15,
         ..Default::default()
     };
+
     vec![first, second]
 }
 
@@ -1551,6 +1578,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(CAND_DEPOT_AVATAR, 9001)
     };
+
     vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
 }
 
@@ -1581,6 +1609,7 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         energy_skill: SkillId(90041),
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
     };
+
     vec![
         traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
         traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
@@ -1610,6 +1639,7 @@ fn ability_groups() -> AbilityGroupTable {
             group(&AETHER_WIND_ABILITIES),
         ),
     ];
+
     AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1625,6 +1655,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         need_store: true,
         ..skill(90033, 9039)
     };
+
     vec![
         skill(90011, 9011),
         skill(90021, 9021),
@@ -1710,6 +1741,7 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         param_list: vec![0.5],
         ..talent(TALENTS[0], 0, TALENT_ABILITY)
     };
+
     vec![
         first,
         talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
@@ -1787,6 +1819,7 @@ fn open_configs() -> OpenConfigTable {
         (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
         (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
     ];
+
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
 
@@ -1892,6 +1925,7 @@ fn weapon_tables() -> WeaponTables {
         .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
         .collect();
     let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
+
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
@@ -2057,6 +2091,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         allow_client_open,
         cond,
     };
+
     vec![
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
@@ -2139,6 +2174,7 @@ pub(crate) fn const_values_and(name: &str, values: &[&str]) -> ConstValues {
         name: name.to_owned(),
         value: values.iter().map(|value| (*value).to_owned()).collect(),
     });
+
     ConstValues::from_rows("consts", rows).unwrap()
 }
 
@@ -2247,8 +2283,10 @@ impl Harness {
                 harness.player,
             );
         }
+
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -2267,15 +2305,18 @@ impl Harness {
             data: Arc::new(data),
             now,
         };
+
         let parts = registry.new_world(&init, &|world| {
             world.insert_resource(ResinRules::default());
             world.insert_resource(NameLimits::default());
             world.insert_resource(StaminaRules::default());
             world.insert_resource(DefaultNameCard::default());
         });
+
         let mut world = parts.world;
         cond::register_cond(&mut world, CondKind::QuestFinished, quest_finished);
         cond::register_cond(&mut world, CondKind::MainQuestFinished, quest_finished);
+
         Self {
             registry,
             world,

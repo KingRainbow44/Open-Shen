@@ -46,6 +46,7 @@ impl ItemStacks {
         if let Some(old) = self.stacks.remove(&id) {
             self.by_guid.remove(&old.guid);
         }
+
         if stack.count > 0 {
             self.by_guid.insert(stack.guid, id);
             self.stacks.insert(id, stack);
@@ -60,6 +61,7 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
     if let Some(coin) = RoguelikeCoin::from_item(item) {
         return roguelike_coin(world, player, coin).unwrap_or(0);
     }
+
     if ActivityCoins::holds(item) {
         let coins = world.get::<ActivityCoins>(player);
         return coins.map_or(0, |coins| coins.get(item));
@@ -123,6 +125,7 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     if old == owed {
         return;
     }
+
     if owed == 0 {
         debt.0.remove(&currency);
     } else {
@@ -160,6 +163,7 @@ pub fn charge_back(
     if currency.debt_prop().is_none() {
         return Err(ChargeBackError::NoDebt(currency));
     }
+
     let owed = world
         .get::<CurrencyDebt>(player)
         .map_or(0, |debt| debt.get(currency));
@@ -181,6 +185,7 @@ pub fn charge_back(
 
     queue_currency_notify(world, player, currency.prop(), i64::from(held));
     set_debt(world, player, currency, owed + amount.saturating_sub(held));
+
     Ok(())
 }
 
@@ -490,6 +495,7 @@ mod tests {
             assert_eq!(Currency::from_item(currency.item_id()), Some(currency));
             assert_eq!(Currency::from_prop(currency.prop()), Some(currency));
         }
+
         assert_eq!(Currency::from_item(ItemId(102)), None);
         assert_eq!(Currency::from_prop(PlayerProp::WaitSubHcoin), None);
     }
@@ -525,6 +531,7 @@ mod tests {
                 assert_eq!(Currency::from_debt_prop(prop), Some(currency));
             }
         }
+
         assert_eq!(Currency::from_debt_prop(PlayerProp::Hcoin), None);
     }
 
@@ -533,6 +540,7 @@ mod tests {
         let player = harness.player;
         let owed = CurrencyDebt(BTreeMap::from([(currency, debt)]));
         harness.world.entity_mut(player).insert(owed);
+
         harness
     }
 
@@ -546,6 +554,7 @@ mod tests {
     fn give(harness: &mut Harness, currency: Currency, count: u32) -> GrantReport {
         let item = ItemCount { item: currency.item_id(), count };
         let player = harness.player;
+
         grant(
             &mut harness.world,
             player,
@@ -601,6 +610,7 @@ mod tests {
             .find(|packet| packet.kind() == MessageKind::PlayerPropNotify)
             .map(|packet| PlayerPropNotify::try_from(packet).unwrap())
             .unwrap();
+
         notify
             .prop_map
             .into_iter()
@@ -669,6 +679,7 @@ mod tests {
             let refused = charge_back(&mut harness.world, player, currency, 1);
             assert_eq!(refused, Err(ChargeBackError::NoDebt(currency)));
         }
+
         assert_eq!(count(&harness.world, player, ItemId(107)), 1);
     }
 

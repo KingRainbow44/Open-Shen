@@ -74,12 +74,15 @@ pub fn walk_exp(
         let Some(needed) = need(level) else {
             break;
         };
+
         if exp < needed {
             break;
         }
+
         exp -= needed;
         level += 1;
     }
+
     if level >= max_level {
         exp = 0;
     }
@@ -95,12 +98,15 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     if !is_formal(world, avatar) {
         return false;
     }
+
     let Some(fetter) = world.get::<AvatarFetter>(avatar).cloned() else {
         return false;
     };
+
     if exp == 0 {
         return false;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let levels = &data.avatar().fetter_levels;
     let max_level = levels.iter().map(|row| row.fetter_level).max().unwrap_or(0);
@@ -110,6 +116,7 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     if (level, exp) == (fetter.level, fetter.exp) {
         return false;
     }
+
     let leveled = level != fetter.level;
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.level = level;
@@ -147,6 +154,7 @@ pub fn add_team_exp(world: &mut World, player: Entity, exp: u32) {
             changed.push(avatar);
         }
     }
+
     send_fetter_data(world, player, &changed);
 }
 
@@ -160,6 +168,7 @@ pub fn add_exp_for(world: &mut World, player: Entity, avatars: &[AvatarId], exp:
             changed.push(avatar);
         }
     }
+
     send_fetter_data(world, player, &changed);
 }
 
@@ -183,6 +192,7 @@ pub fn unlock_photograph_pose(world: &mut World, player: Entity, pose: Photograp
     }
 
     refresh_related(world, player, FetterFact::Pose(pose));
+
     true
 }
 
@@ -219,6 +229,7 @@ fn refresh(world: &mut World, player: Entity, avatar: Entity) {
     let Some(info) = fetter_info(world, avatar) else {
         return;
     };
+
     let shown = world.get::<ShownFetters>(avatar).map(|shown| &shown.0);
     if shown != Some(&info.fetter_list) {
         send_fetter_data(world, player, &[avatar]);
@@ -231,6 +242,7 @@ fn names_fact(world: &World, avatar: Entity, fact: FetterFact) -> bool {
         return false;
     };
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .fetters
         .get(avatar_id)
@@ -260,6 +272,7 @@ fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let mut notify = AvatarFetterDataNotify::default();
     for &avatar in avatars {
         let guid = world.get::<ObjectGuid>(avatar).map(|guid| guid.0);
@@ -269,6 +282,7 @@ fn send_fetter_data(world: &mut World, player: Entity, avatars: &[Entity]) {
             notify.fetter_info_map.insert(guid.0, info);
         }
     }
+
     if !notify.fetter_info_map.is_empty() {
         send(world, Recipient::Player(uid), notify);
     }
@@ -335,6 +349,7 @@ fn cond_holds(world: &World, avatar: Entity, fetter: &AvatarFetter, cond: &Fette
     let Some(player) = owner_of(world, avatar).map(|(player, _)| player) else {
         return false;
     };
+
     let core = world.get::<AvatarCore>(avatar);
     let quest = |kind| {
         let key = CondKey { kind, params: [cond.param_list[0], 0] };
@@ -377,12 +392,14 @@ pub fn take_level_reward(
     else {
         return (None, Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let (Some(avatar_id), Some(fetter)) = (
         world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
         world.get::<AvatarFetter>(avatar).cloned(),
     ) else {
         return (None, Retcode::CAN_NOT_FIND_AVATAR);
     };
+
     let data = world.resource::<GameData>().0.clone();
     let card = data
         .avatar()
@@ -393,9 +410,11 @@ pub fn take_level_reward(
     let Some(reward_id) = card.map(|card| card.reward_id) else {
         return (None, Retcode::NOT_FOUND_CONFIG);
     };
+
     if fetter.rewarded.contains(&fetter_level) {
         return (Some(reward_id), Retcode::FETTER_REWARD_ALREADY_GOT);
     }
+
     if fetter.level < fetter_level {
         return (Some(reward_id), Retcode::FETTER_REWARD_LEVEL_NOT_ENOUGH);
     }
@@ -403,6 +422,7 @@ pub fn take_level_reward(
     let Ok(items) = reward::items(&data, reward_id) else {
         return (Some(reward_id), Retcode::FAIL);
     };
+
     let reason = ActionReason::limited(
         ActionReasonType::FETTER_LEVEL_REWARD,
         ItemLimitType::FETTER_LEVEL_REWARD,
@@ -410,9 +430,11 @@ pub fn take_level_reward(
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return (Some(reward_id), retcode);
     }
+
     if check_and_record_reward(world, player, reward_id, reason.item_limit) {
         grant(world, player, &items, reason);
     }
+
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.rewarded.insert(fetter_level);
     send_fetter_data(world, player, &[avatar]);
@@ -426,6 +448,7 @@ fn untaken_level(world: &World, player: Entity, guid: Guid) -> Option<u32> {
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
     let fetter = world.get::<AvatarFetter>(avatar)?;
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .fetter_cards
         .get(avatar_id)
@@ -497,8 +520,10 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -572,6 +597,7 @@ mod tests {
         let (mut harness, avatar, guid) = with_avatar();
         harness.login();
         harness.sent();
+
         (harness, avatar, guid)
     }
 
@@ -591,6 +617,7 @@ mod tests {
                 .collect();
             notifies.push(infos);
         }
+
         notifies
     }
 
@@ -614,6 +641,7 @@ mod tests {
         let [(sent_guid, entries)] = notifies[0].as_slice() else {
             panic!("one avatar per notify: {notifies:?}");
         };
+
         assert_eq!(*sent_guid, guid.0);
         assert_eq!(
             state_of(entries, BIRTHDAY_FETTER),
@@ -641,6 +669,7 @@ mod tests {
         let [(sent_guid, entries)] = notifies[0].as_slice() else {
             panic!("one avatar per notify: {notifies:?}");
         };
+
         assert_eq!(*sent_guid, guid.0);
         let finished = state_of(entries, QUEST_FETTER);
         assert_eq!(finished, FetterState::Finish as u32);

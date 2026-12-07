@@ -282,34 +282,43 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if let Some(currency) = Currency::from_item(id) {
         return Some(ItemClass::Currency(currency));
     }
+
     if let Some(applied) = AppliedVirtual::ALL
         .into_iter()
         .find(|applied| applied.item_id() == id)
     {
         return Some(ItemClass::Applied(applied));
     }
+
     if ActivityCoins::holds(id) {
         return Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(id)));
     }
+
     if is_city_reputation_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::CityReputationExp(id)));
     }
+
     if is_tribe_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::TribeExp(id)));
     }
+
     if pack.weapon().weapons.contains(id) {
         return Some(ItemClass::Weapon);
     }
+
     if let Some(row) = pack.item().reliquaries.get(id) {
         return relic::rollable(pack, row).then_some(ItemClass::Reliquary);
     }
+
     if pack.item().furniture.contains(id) {
         return Some(ItemClass::Furniture);
     }
+
     let material = pack.item().materials.get(id)?;
     if material.item_type != ItemType::Material {
         return None;
     }
+
     if !material.use_on_gain {
         return Some(ItemClass::Material);
     }
@@ -322,6 +331,7 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if runs && uses.iter().any(|item_use| lacks_slab_buff(pack, item_use)) {
         return Some(ItemClass::Material);
     }
+
     if runs && uses.iter().any(|item_use| lacks_chest_drop(pack, item_use)) {
         return None;
     }
@@ -338,6 +348,7 @@ fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     let param = item_use.use_param.first();
     let buff_id = param.and_then(|param| param.trim().parse::<u32>().ok());
     let buffs = pack.try_activity().map(|tables| &tables.slab.buffs);
+
     !buff_id.is_some_and(|buff_id| buffs.is_some_and(|buffs| buffs.contains(buff_id)))
 }
 
@@ -349,6 +360,7 @@ fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
 
     let param = item_use.use_param.first();
     let drop = param.and_then(|param| param.parse().ok()).map(DropId);
+
     !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
@@ -416,6 +428,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
         warn!("the pack lacks a bag limit const value; the 7.2 limits fill in");
         BagLimits::default()
     });
+
     let overrides = world.get_resource::<BagOverrides>().copied();
     world.insert_resource(limits.overridden(&overrides.unwrap_or_default()));
 }
@@ -443,6 +456,7 @@ mod tests {
             data: data.0.clone(),
             now: NOW,
         };
+
         let small = Limit { soft: 1, hard: 2 };
         let mut world = World::new();
         world.insert_resource(data);
@@ -588,6 +602,7 @@ mod tests {
             }],
             ..MaterialRow::default()
         };
+
         let rows = vec![material(1, "38"), material(2, "1"), material(3, "")];
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());
@@ -595,6 +610,7 @@ mod tests {
             materials: Table::from_rows("materials", rows).unwrap(),
             ..ItemTables::default()
         });
+
         let no_activity = [1, 2, 3].map(|id| classify(&pack, ItemId(id)));
         let buff = SlabBuffRow { id: 38, ..SlabBuffRow::default() };
         pack.set_activity(ActivityTables {
@@ -629,6 +645,7 @@ mod tests {
             item_use: vec![ItemUse { use_op, use_param: vec!["0".to_owned()] }],
             ..MaterialRow::default()
         };
+
         let rows = (1..).zip(ops).map(row).collect();
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());
@@ -659,6 +676,7 @@ mod tests {
             item_use: vec![ItemUse { use_op, use_param: vec!["1".to_owned()] }],
             ..MaterialRow::default()
         };
+
         let rows = (1..).zip(ops).map(row).collect();
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_weapon(WeaponTables::default());

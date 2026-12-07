@@ -66,12 +66,15 @@ fn obtain_by_card(
         );
         return ObtainOutcome::Unknown;
     };
+
     if by_id(world, player, avatar_id).is_some() {
         return convert_duplicate(world, player, avatar_id, card, reason);
     }
+
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
     };
+
     let avatar = match spawn_object(world, player, guid) {
         Ok(avatar) => avatar,
         Err(error) => {
@@ -79,11 +82,13 @@ fn obtain_by_card(
             return ObtainOutcome::Failed;
         }
     };
+
     let born = world.resource::<WallClock>().now();
     let mut depots = AvatarDepots {
         current: row.skill_depot_id,
         depots: BTreeMap::new(),
     };
+
     depots.open_current(data.avatar(), 0);
     world.entity_mut(avatar).insert((
         Avatar { avatar_id },
@@ -98,8 +103,10 @@ fn obtain_by_card(
             avatar_id.0
         );
         world.despawn(avatar);
+
         return ObtainOutcome::Failed;
     };
+
     wear_initial_weapon(world, avatar, weapon);
     props::rebuild_base(world, avatar);
     props::rebuild_equip(world, avatar);
@@ -118,6 +125,7 @@ fn obtain_by_card(
             team::append_to_current(world, player, guid);
         }
     }
+
     emit_player(
         world,
         player,
@@ -138,6 +146,7 @@ pub(crate) fn gain_from_card(
         warn!("card {card} names no avatar; nothing obtained");
         return;
     };
+
     let initial_level = params
         .get(1)
         .and_then(|level| level.parse().ok())
@@ -154,6 +163,7 @@ pub(crate) fn gain_from_card(
     if !matches!(outcome, ObtainOutcome::Created { .. }) {
         return;
     }
+
     if let Some(avatar) = by_id(world, player, avatar_id) {
         raise_to_level(world, avatar, initial_level);
     }
@@ -167,6 +177,7 @@ pub(crate) fn gain_from_card(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -175,6 +186,7 @@ pub(crate) fn gain_from_card(
 fn grant_initial_weapon(world: &mut World, player: Entity, item_id: ItemId) -> Option<Entity> {
     let report = grant_equipment(world, player, item_id, EquipInit::NEW_WEAPON);
     let guid = report.obtained.first()?.guid?;
+
     world.resource::<GuidIndex>().get(guid)
 }
 
@@ -210,6 +222,7 @@ pub fn constellation_item(tables: &AvatarTables, avatar_id: AvatarId) -> Option<
         .iter()
         .find(|id| **id != 0)?;
     let item = tables.talents.get(*first)?.main_cost_item_id;
+
     (item.0 != 0).then_some(item)
 }
 
@@ -229,6 +242,7 @@ pub fn add_talent_material(
         );
         return;
     };
+
     let line = ItemCount { item, count };
     grant(world, player, &[line], reason.into());
 }
@@ -240,6 +254,7 @@ pub fn constellation_count(world: &World, player: Entity, avatar_id: AvatarId) -
     let held = item.map_or(0, |item| crate::item::count(world, player, item));
     let owned = by_id(world, player, avatar_id);
     let unlocked = owned.map_or(0, |avatar| super::talent_count(world, avatar));
+
     unlocked.saturating_add(held)
 }
 
@@ -259,6 +274,7 @@ pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -
         None => items.extend(growth.and_then(|growth| {
             let below = talents < growth.constellations;
             let item = constellation_item(pack.avatar(), avatar_id).filter(|_| below)?;
+
             Some(ItemCount { item, count: 1 })
         })),
     }
@@ -285,6 +301,7 @@ impl RareGrowth {
         let &[stars, _, item, _, constellations, ..] = param.as_slice() else {
             return None;
         };
+
         Some(Self { stars, item: ItemId(item), constellations })
     }
 
@@ -297,6 +314,7 @@ impl RareGrowth {
     ) -> Option<ItemCount> {
         let maxed = talents >= self.constellations && self.stars == 5 && self.item.0 != 0;
         let five_star = is_five_star(tables, avatar_id)?;
+
         (maxed && five_star).then_some(ItemCount { item: self.item, count: 1 })
     }
 }
@@ -362,6 +380,7 @@ fn convert_duplicate(
         reason: reason.0 as u32,
         ..Default::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -392,6 +411,7 @@ mod tests {
     fn obtain_other(harness: &mut Harness, notify: AddNotify) -> ObtainOutcome {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
+
         obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify)
     }
 
@@ -449,6 +469,7 @@ mod tests {
             avatar_id: OTHER_AVATAR,
             reason: ActionReasonType::ADD_AVATAR,
         };
+
         assert!(harness.events().contains(&obtained));
     }
 
@@ -561,6 +582,7 @@ mod tests {
         set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
         harness.sent();
         let aether = by_id(&harness.world, player, AETHER).unwrap();
+
         harness.world.get::<ObjectGuid>(aether).unwrap().0
     }
 
@@ -612,6 +634,7 @@ mod tests {
         else {
             panic!("not created");
         };
+
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
         first.avatars = vec![aether, lumine, aether];
@@ -632,6 +655,7 @@ mod tests {
         else {
             panic!("not created");
         };
+
         // The test pack has three obtainable avatars, so the four slots repeat two of them.
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
@@ -830,6 +854,7 @@ mod tests {
         fn row(avatar_id: AvatarId, constellation: ItemId, glitter: u32) -> AvatarCardChangeRow {
             let below_six = vec![line(constellation, 1), line(STARGLITTER, glitter)];
             let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];
+
             AvatarCardChangeRow {
                 avatar_id,
                 repeat_transfer_list: vec![
@@ -884,6 +909,7 @@ mod tests {
                 const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
                 ..Default::default()
             });
+
             pack
         }
 

@@ -32,6 +32,7 @@ pub fn extra_props(tables: &AvatarTables, extra: &AvatarExtraProps) -> PropMap {
         let Some(row) = tables.extra_props.get(id) else {
             continue;
         };
+
         let count = count.min(row.max_count);
         for prop in &row.extra_props {
             let value = (count as f32 * prop.prop_value).trunc();
@@ -47,6 +48,7 @@ pub(crate) fn rebuild_extra(world: &mut World, avatar: Entity) {
     let Some(extra) = world.get::<AvatarExtraProps>(avatar) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let props = extra_props(data.avatar(), extra);
 
@@ -79,6 +81,7 @@ mod tests {
                 max_count: 5,
             },
         ];
+
         AvatarTables {
             extra_props: Table::from_rows("extra props", rows).unwrap(),
             ..AvatarTables::default()

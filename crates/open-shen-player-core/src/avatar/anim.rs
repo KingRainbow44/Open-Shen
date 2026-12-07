@@ -58,6 +58,7 @@ mod tests {
             anim_hash: hash,
             ..Default::default()
         };
+
         on_change_anim_hash(&mut harness.world, &ctx, req)
     }
 
@@ -76,6 +77,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
 
         let rsp = change(&mut harness, guid, HASH);

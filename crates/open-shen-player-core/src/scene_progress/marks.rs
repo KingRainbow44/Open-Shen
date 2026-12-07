@@ -66,6 +66,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } = &op {
         check_name(world, &mark.name)?;
     }
+
     if let MarkOp::Add(mark) | MarkOp::Modify { new: mark, .. } | MarkOp::Delete(mark) = &op
         && deletes_marks(world, mark.scene_id)
     {
@@ -79,9 +80,11 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
             if marks.0.len() >= MAX_MAP_MARKS {
                 return Err(Retcode::MARK_OVERFLOW);
             }
+
             if marks.0.contains(&mark) {
                 return Err(Retcode::MARK_ALREADY_EXISTS);
             }
+
             marks.0.push(mark);
         }
         MarkOp::Modify { old, new } => {
@@ -112,6 +115,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
 
     let all = marks.0.clone();
     world.entity_mut(player).insert(marks);
+
     Ok(all)
 }
 
@@ -122,6 +126,7 @@ pub(crate) fn clear_deleting_scenes(world: &mut World, player: Entity) {
     let Some(marks) = world.get::<MapMarks>(player) else {
         return;
     };
+
     let kept: Vec<MapMark> = marks
         .0
         .iter()
@@ -178,12 +183,14 @@ fn check_name(world: &World, name: &str) -> Result<(), Retcode> {
     if name.is_empty() {
         return Ok(());
     }
+
     let data = &world.resource::<GameData>().0;
     let max_chars = data
         .item()
         .const_values
         .u32(NAME_MAX_LENGTH)
         .map_or(DEFAULT_NAME_MAX_CHARS, |chars| chars as usize);
+
     match check_chars(name, max_chars) {
         Err(CharError::Bad) => Err(Retcode::MARK_NAME_ILLEGAL),
         Err(CharError::TooMany) => Err(Retcode::MARK_NAME_TOO_LONG),
@@ -202,6 +209,7 @@ fn check_scene(world: &World, scene: SceneId) -> Result<(), Retcode> {
     if !allowed {
         return Err(Retcode::MARK_INVALID_SCENE_ID);
     }
+
     Ok(())
 }
 
@@ -315,11 +323,13 @@ mod tests {
             old: Some(mark("home", 0.0)),
             new: mark("base", 0.0),
         };
+
         let modified = mark_map(world, player, renamed);
         let stale = MarkOp::Modify {
             old: Some(mark("home", 0.0)),
             new: mark("camp", 0.0),
         };
+
         let missing_old = MarkOp::Modify { old: None, new: mark("camp", 0.0) };
         let stale = mark_map(world, player, stale);
         let missing_old = mark_map(world, player, missing_old);
@@ -408,11 +418,13 @@ mod tests {
             from_type: MapMarkFromType(1),
             ..MapMarkPoint::default()
         };
+
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let unknown = MarkMapReq { op: Operation(7), ..MarkMapReq::default() };
 
         let added = on_mark_map(&mut harness.world, &ctx, add);
@@ -435,12 +447,14 @@ mod tests {
             map_layer_id: 3701,
             ..MapMarkPoint::default()
         };
+
         let renamed = MapMarkPoint { name: "mine".to_owned(), ..pin.clone() };
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let modify = MarkMapReq {
             mark: Some(renamed.clone()),
             old: Some(pin.clone()),
@@ -471,16 +485,19 @@ mod tests {
             map_layer_id: 3701,
             ..MapMarkPoint::default()
         };
+
         let add = MarkMapReq {
             mark: Some(pin.clone()),
             op: Operation::ADD,
             ..MarkMapReq::default()
         };
+
         let delete = MarkMapReq {
             mark: Some(MapMarkPoint { map_layer_id: 0, ..pin }),
             op: Operation::DEL,
             ..MarkMapReq::default()
         };
+
         on_mark_map(&mut harness.world, &ctx, add);
 
         let missed = on_mark_map(&mut harness.world, &ctx, delete);

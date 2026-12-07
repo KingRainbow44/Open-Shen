@@ -100,6 +100,7 @@ fn row_of_avatar(world: &World, avatar: AvatarId) -> Option<&AvatarRenameRow> {
 fn auto_fail_after(world: &World) -> Duration {
     let consts = &world.resource::<GameData>().0.item().const_values;
     let hours = consts.u32(AUTO_FAIL_HOUR).unwrap_or(0);
+
     HOUR.saturating_mul(hours)
 }
 
@@ -143,6 +144,7 @@ pub(super) fn park(
         debug!("no {COOL_DOWN}, so the rename of {avatar:?} starts no cooldown");
         return;
     };
+
     let mut player_entity = world.entity_mut(player);
     let cooldown = player_entity
         .entry::<RenameCooldown>()
@@ -155,6 +157,7 @@ fn update_cooldown(cooldown: &mut RenameCooldown, rule: CooldownRule, now: UnixM
     if cooldown.count == 0 {
         cooldown.window_end = now.saturating_add(rule.window);
     }
+
     if now >= cooldown.window_end {
         cooldown.count = 1;
         cooldown.window_end = now.saturating_add(rule.window);
@@ -191,6 +194,7 @@ pub fn on_audit_result(
         Ok(audit) => audit,
         Err(outcome) => return Some(outcome),
     };
+
     if pass {
         notify_renames(world, player);
         return Some(AuditOutcome::Applied);
@@ -225,9 +229,11 @@ fn settle_audit(
     let Some(mut renames) = world.get_mut::<AvatarRenames>(player) else {
         return Err(AuditOutcome::NotWaiting);
     };
+
     let Some(rename) = renames.0.get_mut(&avatar) else {
         return Err(AuditOutcome::NotWaiting);
     };
+
     let Some(audit) = rename.audit.take_if(|audit| audit.name == name) else {
         return Err(match rename.audit {
             Some(_) => AuditOutcome::Mismatch,
@@ -270,6 +276,7 @@ fn auto_fail(world: &mut World, player: Entity, now: UnixMillis) {
             expired.push((*avatar, audit.name.clone()));
         }
     }
+
     for (avatar, name) in expired {
         let Some(rename_id) = row_of_avatar(world, avatar).map(|row| row.id) else {
             continue;
@@ -284,6 +291,7 @@ fn reset_inappropriate(world: &mut World, player: Entity) {
     let Some(renames) = world.get::<AvatarRenames>(player) else {
         return;
     };
+
     let tables = world.resource::<GameData>().0.avatar();
 
     let mut listed = Vec::new();
@@ -291,13 +299,16 @@ fn reset_inappropriate(world: &mut World, player: Entity) {
         let Some(row) = row_of_avatar(world, *avatar) else {
             continue;
         };
+
         if row.ip_reset_mail_id == 0 {
             continue;
         }
+
         if !rename.name.is_empty() && tables.is_inappropriate_name(row.id, &rename.name) {
             listed.push(*avatar);
         }
     }
+
     for avatar in listed {
         let outcome = reset(world, player, avatar, ResetReason::IpBlackList);
         debug!("inappropriate name of {avatar:?} reset: {outcome:?}");
@@ -315,6 +326,7 @@ pub fn reset(
         debug!("rename reset of {avatar:?}, which no rename row names, ignored");
         return ResetOutcome::UnknownAvatar;
     };
+
     let (item, reset_mail, ip_reset_mail) =
         (row.rename_item_id, row.reset_mail_id, row.ip_reset_mail_id);
     if !clear_name(world, player, avatar) {
@@ -342,12 +354,15 @@ fn clear_name(world: &mut World, player: Entity, avatar: AvatarId) -> bool {
     let Some(mut renames) = world.get_mut::<AvatarRenames>(player) else {
         return false;
     };
+
     let Some(rename) = renames.0.get_mut(&avatar) else {
         return false;
     };
+
     if rename.name.is_empty() {
         return false;
     }
+
     rename.name.clear();
 
     true
@@ -366,6 +381,7 @@ fn mail(
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     if config_id == 0 {
         warn!("rename mail for {uid} not sent: its row has no mail id (server data)");
         return;
@@ -425,6 +441,7 @@ mod tests {
         let mut harness = Harness::spawned();
         harness.world.resource_mut::<AuditRules>().enabled = true;
         harness.finish_quest(RENAME_PRE_QUEST);
+
         harness
     }
 
@@ -445,8 +462,10 @@ mod tests {
             rename_id,
             ..Default::default()
         };
+
         let rsp = on_item_rename(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -535,6 +554,7 @@ mod tests {
             name: "Scara".to_owned(),
             auto_fail_at: NOW.saturating_add(24 * HOUR),
         };
+
         assert_eq!(harness.renames_submitted(), [callout]);
     }
 
@@ -604,6 +624,7 @@ mod tests {
             window_end,
             next_rename: NOW.saturating_add(MINUTE),
         };
+
         assert_eq!(first, expected_first);
         assert_eq!(second.count, 2);
         assert_eq!(second.next_rename, second_at.saturating_add(MINUTE));
@@ -612,6 +633,7 @@ mod tests {
             window_end,
             next_rename: third_at.saturating_add(RULE.punish),
         };
+
         assert_eq!(cooldown, punished);
     }
 

@@ -84,6 +84,7 @@ pub(crate) fn stamp_login(world: &mut World, player: Entity) {
     if times.cur != UnixMillis::default() {
         times.last = times.cur;
     }
+
     // Never back, or the later day a rewind left in `cur` counts again once real time gets there.
     times.cur = times.cur.max(now);
     world.entity_mut(player).insert(times);
@@ -119,17 +120,21 @@ fn follow_request(world: &mut World, player: Entity) {
     } else {
         requested
     };
+
     let now = world.resource::<WallClock>().now();
     let Some(mut clock) = world.get_mut::<PausableClock>(player) else {
         return;
     };
+
     if clock.state() == wanted {
         return;
     }
+
     match wanted {
         ClockState::Paused => clock.pause(now),
         ClockState::Running => clock.resume(now),
     }
+
     let notify = time_notify(&clock, now);
     emit_player(
         world,
@@ -139,6 +144,7 @@ fn follow_request(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -215,6 +221,7 @@ pub(crate) fn on_set_pause(
         ClockState::Running
     };
     set_paused(world, ctx.player, state);
+
     PlayerSetPauseRsp::default()
 }
 
@@ -253,6 +260,7 @@ pub(crate) fn on_client_lock_game_time(
     } else {
         GameTimeLock::Free
     };
+
     let held = world
         .get::<ClientTimeLock>(ctx.player)
         .copied()
@@ -294,6 +302,7 @@ fn notify_lock_change(world: &mut World, player: Entity, before: bool) {
     if after == before {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -303,6 +312,7 @@ fn notify_lock_change(world: &mut World, player: Entity, before: bool) {
         prop_map: BTreeMap::from([(lock.id(), prop_value(lock, i64::from(after)))]),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -352,6 +362,7 @@ mod tests {
         let req = PlayerSetPauseReq { is_paused, ..Default::default() };
         let rsp = on_set_pause(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -539,6 +550,7 @@ mod tests {
             let clock = harness.world.get::<PausableClock>(player).unwrap();
             clock.now_ms()
         };
+
         let (paused_at, running_at) = (player_time(harness.player), player_time(guest));
 
         emit(&mut harness.world, WallClockShifted);
@@ -558,6 +570,7 @@ mod tests {
             server_time: later.0,
             ..Default::default()
         };
+
         let owner = vec![server_time.clone().into(), time(true, paused_at).into()];
         let visitor = vec![server_time.into(), time(false, running_at).into()];
         assert_eq!(sent, BTreeMap::from([(UID, owner), (GUEST, visitor)]));
@@ -575,6 +588,7 @@ mod tests {
             advance_clocks(&mut harness.world);
             fire_due(&mut harness.world, &mut |_| {});
             harness.settle();
+
             time_notifies(harness)
         };
 
@@ -592,6 +606,7 @@ mod tests {
             server_time: NOW.0 + 10_000,
             ..Default::default()
         };
+
         assert_eq!(due, [expected]);
         assert!(paused.is_empty());
     }

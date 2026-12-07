@@ -32,6 +32,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -49,6 +50,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     };
     let root = cx.root();
     cx.world().entity_mut(root).insert(teams);
+
     Ok(())
 }
 
@@ -101,6 +103,7 @@ mod tests {
             current: 1,
             ..Default::default()
         };
+
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

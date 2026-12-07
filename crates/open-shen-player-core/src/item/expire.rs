@@ -66,6 +66,7 @@ fn multiply(round: RoundType, ratio: f32, count: u32) -> u32 {
         RoundType::Round => total.round(),
         RoundType::Ceil => total.ceil(),
     };
+
     rounded.clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
@@ -75,6 +76,7 @@ pub(crate) fn record_batch(world: &mut World, player: Entity, item: ItemId, coun
     let Some(row) = data.item().material_deletes.get(item) else {
         return;
     };
+
     let now = now_s(world);
     let delete_at = match row.rule {
         ExpireRule::CountDown { secs } => now.saturating_add(secs),
@@ -101,10 +103,12 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
     let Some(mut deletes) = world.get_mut::<MaterialDeletes>(player) else {
         return;
     };
+
     if emptied {
         deletes.0.remove(&item);
         return;
     }
+
     let Some(batches) = deletes.0.get_mut(&item) else {
         return;
     };
@@ -114,6 +118,7 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
         let Some(mut batch) = batches.first_entry() else {
             break;
         };
+
         let taken = rest.min(*batch.get());
         rest -= taken;
         *batch.get_mut() -= taken;
@@ -121,6 +126,7 @@ pub(crate) fn take_batches(world: &mut World, player: Entity, item: ItemId, take
             batch.remove();
         }
     }
+
     if batches.is_empty() {
         deletes.0.remove(&item);
     }
@@ -141,6 +147,7 @@ pub(crate) fn check_material_delete(world: &mut World, player: Entity, items: &[
         let Some(row) = data.item().material_deletes.get(item) else {
             continue;
         };
+
         let count = due_count(world, player, row, now);
         if count > 0 {
             due.push(ItemCount { item, count });
@@ -191,6 +198,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         MaterialDeleteReturnType::BAG => owed.returns,
         _ => BTreeMap::new(),
     };
+
     if deleted.is_empty() && returns.is_empty() {
         return;
     }
@@ -203,6 +211,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::new(REASON)
     };
+
     if !lines.is_empty()
         && let Err(retcode) = check_grant(world, player, &lines, reason)
     {
@@ -215,6 +224,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
         owed.deleted.retain(|item, _| !deleted.contains_key(item));
         owed.returns.retain(|item, _| !returns.contains_key(item));
     }
+
     if !lines.is_empty() {
         grant(world, player, &lines, reason);
     }
@@ -231,6 +241,7 @@ fn take_returns(world: &mut World, player: Entity, kind: MaterialDeleteReturnTyp
             .collect(),
         ..MaterialDeleteReturnNotify::default()
     };
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -257,8 +268,10 @@ pub(crate) fn delete_info(
     let batches = || {
         let deletes = world.get::<MaterialDeletes>(player);
         let batches = deletes.and_then(|deletes| deletes.0.get(&item));
+
         batches.cloned().unwrap_or_default()
     };
+
     let info = match row.rule {
         ExpireRule::CountDown { secs } => DeleteInfo::CountDownDelete(CountDownDelete {
             delete_time_num_map: batches(),
@@ -298,6 +311,7 @@ fn due_count(world: &World, player: Entity, row: &MaterialDeleteRow, now: u32) -
             let due = batches
                 .into_iter()
                 .flat_map(|batches| batches.range(..=now));
+
             due.fold(0u32, |sum, (_, &count)| sum.saturating_add(count))
         }
     };
@@ -312,11 +326,13 @@ fn next_delete_s(world: &World, player: Entity, row: &MaterialDeleteRow) -> Opti
     if count(world, player, row.item_id) == 0 {
         return None;
     }
+
     match row.rule {
         ExpireRule::DateTime { at } => Some(date_time_s(world, at)),
         _ => {
             let deletes = world.get::<MaterialDeletes>(player)?;
             let batches = deletes.0.get(&row.item_id)?;
+
             batches.keys().next().copied()
         }
     }
@@ -329,6 +345,7 @@ fn owe(world: &mut World, player: Entity, due: &[ItemCount], returns: &[ItemCoun
         let deleted = owed.deleted.entry(line.item).or_default();
         *deleted = deleted.saturating_add(line.count);
     }
+
     for line in returns {
         let returned = owed.returns.entry(line.item).or_default();
         *returned = returned.saturating_add(line.count);
@@ -349,9 +366,11 @@ fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
     else {
         return;
     };
+
     if next <= now {
         return;
     }
+
     if let Some(timer) = world.get::<DeleteTimer>(player).copied() {
         if timer.at_s <= next {
             return;
@@ -367,6 +386,7 @@ fn reschedule(world: &mut World, player: Entity, items: &[ItemId], now: u32) {
         callback: on_timer,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world
@@ -523,6 +543,7 @@ mod tests {
             deleted: BTreeMap::from([(EXPIRING, 3)]),
             returns: BTreeMap::from([(MORA, 4)]),
         };
+
         assert_eq!(owed(&harness), expected);
         assert_eq!(count(&harness.world, harness.player, MORA), mora);
     }
@@ -612,6 +633,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::SEED,
             ..TakeMaterialDeleteReturnReq::default()
         };
+
         let rsp = on_take_material_delete_return(&mut harness.world, &ctx, seed);
         harness.settle();
 
@@ -622,6 +644,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::SEED,
             ..MaterialDeleteReturnNotify::default()
         };
+
         assert_eq!(notifies, [expected]);
         assert_eq!(count(&harness.world, harness.player, MORA), mora);
 
@@ -638,6 +661,7 @@ mod tests {
             r#type: MaterialDeleteReturnType::BAG,
             ..MaterialDeleteReturnNotify::default()
         };
+
         assert_eq!(sent_returns(&mut harness), [expected]);
         assert_eq!(count(&harness.world, harness.player, MORA), mora + 4);
         assert_eq!(owed(&harness), DeleteReturns::default());
@@ -699,6 +723,7 @@ mod tests {
             config_count_down_time: 60,
             ..CountDownDelete::default()
         });
+
         assert!(count_down.has_delete_config);
         assert_eq!(count_down.delete_info, Some(expected));
         let rules = *harness.world.resource::<DailyRules>();

@@ -58,7 +58,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -69,6 +71,7 @@ mod tests {
             is_focus,
             ..Default::default()
         };
+
         on_focus_avatar(&mut harness.world, &ctx, req)
     }
 

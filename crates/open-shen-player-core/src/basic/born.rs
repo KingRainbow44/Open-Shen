@@ -18,12 +18,14 @@ pub fn check_born_data(
     if avatar::count(world, player) > 0 {
         return Err(Retcode::REPEAT_SET_PLAYER_BORN_DATA);
     }
+
     let limits = *world.resource::<NameLimits>();
     check_nickname(nickname, limits).map_err(|error| error.retcode())?;
     let data = &world.resource::<GameData>().0;
     if !data.avatar().hero_entities.contains(avatar_id) {
         return Err(Retcode::AVATAR_ID_ERROR);
     }
+
     Ok(())
 }
 
@@ -45,6 +47,7 @@ pub fn set_born_data(
     let ObtainOutcome::Created { guid } = outcome else {
         return Err(Retcode::AVATAR_ID_ERROR);
     };
+
     world.entity_mut(player).insert(ChooseAvatar(guid));
     team::init_first_team(world, player, guid);
     if let Some(mut props) = world.get_mut::<PlayerProps>(player) {
@@ -54,7 +57,9 @@ pub fn set_born_data(
             .0
             .insert(PlayerProp::IsSpringAutoUse, BORN_SPRING_AUTO_USE);
     }
+
     profile::set_text(world, player, AuditKind::Nickname, nickname.trim());
+
     Ok(())
 }
 

@@ -95,6 +95,7 @@ pub fn check_and_record_reward(
         debug!("reward {reward} has no row");
         return !output_control_forbids(&data);
     }
+
     let row = drops
         .reward_controls
         .get(reward)
@@ -235,6 +236,7 @@ pub fn check_and_record_output_count(
     let Some(caps) = limit_type_caps(&data, limit) else {
         return true;
     };
+
     let forbids = output_control_forbids(&data);
 
     with_counts(
@@ -246,7 +248,9 @@ pub fn check_and_record_output_count(
                 debug!("an output under {limit} refused: the limit type handed out its count");
                 return false;
             }
+
             add_all(counts, activity, limit, 1);
+
             true
         },
     )
@@ -343,6 +347,7 @@ fn passes<K: Hash + Eq>(held: &HashMap<K, u32>, key: &K, rolls: u32, cap: Option
         return false;
     };
     let held = held.get(key).copied().unwrap_or(0);
+
     held.checked_add(rolls).is_none_or(|total| total > cap)
 }
 
@@ -406,6 +411,7 @@ mod tests {
     fn switched_off() -> Harness {
         let values = const_values_without(OUTPUT_CONTROL_SWITCH);
         let pack = with_camp(test_pack_with(values));
+
         Harness::restored_on(pack, &Default::default(), NOW, true)
     }
 
@@ -666,6 +672,7 @@ mod tests {
     fn mail_reward(harness: &mut Harness, config_id: u32) -> bool {
         let player = harness.player;
         let limit = ItemLimitType::ACTIVITY_CONDITION_MAIL_REWARD;
+
         check_and_record_mail_reward(&mut harness.world, player, config_id, limit)
     }
 

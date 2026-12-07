@@ -341,6 +341,7 @@ impl StaminaRules {
         let extra = consts.u32("CONST_VALUE_EXTRA_STAMINA_LIMIT")?;
         let dive = consts.u32("CONST_VALUE_DIVE_STAMINA_LIMIT")?;
         let tps = consts.u32("CONST_VALUE_TPS_STAMINA_LIMIT")?;
+
         Some(Self {
             base: StaminaValue(base * 100),
             max: StaminaValue((base + extra) * 100),
@@ -375,6 +376,7 @@ pub fn set_prop_and_notify(world: &mut World, player: Entity, prop: PlayerProp, 
         prop_map: BTreeMap::from([(prop.id(), prop_value(prop, value))]),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -389,13 +391,16 @@ pub(crate) fn write_prop(
         warn!("refused to set {prop:?}, which player-core does not store");
         return;
     }
+
     let Some(props) = world.get::<PlayerProps>(player) else {
         return;
     };
+
     let mut value = clamp(prop, value);
     if let Some(max) = prop.max_of() {
         value = value.min(props.get(max));
     }
+
     let mut changes = vec![(prop, props.get(prop), value)];
     if let Some(current) = prop.current_of() {
         let current_value = props.get(current);
@@ -403,14 +408,17 @@ pub(crate) fn write_prop(
             changes.push((current, current_value, value));
         }
     }
+
     changes.retain(|(_, old, new)| old != new);
     if changes.is_empty() {
         return;
     }
+
     let mut props = world.get_mut::<PlayerProps>(player).expect("checked above");
     for (prop, _, new) in &changes {
         props.0.insert(*prop, *new);
     }
+
     if notify == PropNotify::Queued {
         let mut entity = world.entity_mut(player);
         let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
@@ -418,6 +426,7 @@ pub(crate) fn write_prop(
             pending.before.entry(*prop).or_insert(*old);
         }
     }
+
     for (prop, old, new) in changes {
         after_change(world, player, prop, old, new);
     }
@@ -528,6 +537,7 @@ pub fn add_stamina_limit(
     if new == old {
         return;
     }
+
     // The prop is in hundredths but the change is reported in shown stamina.
     let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
@@ -586,12 +596,14 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let queued = world
         .get::<PendingPropNotify>(player)
         .is_some_and(|notify| !notify.before.is_empty() || !notify.reasons.is_empty());
     if !queued {
         return;
     }
+
     let mut notify = world
         .get_mut::<PendingPropNotify>(player)
         .expect("checked above");
@@ -610,6 +622,7 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
             PlayerPropNotify { prop_map, ..Default::default() },
         );
     }
+
     for reason in reasons {
         send(world, Recipient::Player(uid), reason);
     }
@@ -635,6 +648,7 @@ fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Re
             Some(PlayerProp::IsSpringAutoUse | PlayerProp::SpringAutoUsePercent)
         )
     };
+
     if props.iter().any(is_spring) && !WorldFacts::of(world, player).in_own_world {
         return Retcode::NOT_IN_SELF_SCENE;
     }
@@ -655,6 +669,7 @@ fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Re
             _ => {}
         }
     }
+
     Retcode::SUCC
 }
 
@@ -749,6 +764,7 @@ mod tests {
         for (name, id) in golden {
             assert_eq!(PlayerProp::from_id(id).map(PlayerProp::name), Some(name));
         }
+
         assert_eq!(PlayerProp::from_id(10021), None);
     }
 
@@ -1081,6 +1097,7 @@ mod tests {
     fn set_by_client(harness: &mut Harness, props: Vec<PropValue>) -> i32 {
         let ctx = harness.ctx();
         let req = SetPlayerPropReq { prop_list: props, ..Default::default() };
+
         on_set_player_prop(&mut harness.world, &ctx, req).retcode
     }
 
@@ -1111,6 +1128,7 @@ mod tests {
                 client_prop(PlayerProp::SpringAutoUsePercent, 50),
             ]
         };
+
         assert_eq!(set_by_client(&mut harness, spring()), 0);
         let world = &harness.world;
         assert_eq!(prop(world, player, PlayerProp::IsSpringAutoUse), 1);
@@ -1141,6 +1159,7 @@ mod tests {
             in_own_world: false,
             ..Default::default()
         };
+
         harness.world.entity_mut(player).insert(guest);
         let mixed = vec![
             client_prop(PlayerProp::MpSettingType, 1),

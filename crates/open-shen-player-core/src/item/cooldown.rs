@@ -29,6 +29,7 @@ pub(super) fn start(world: &mut World, player: Entity, group: u32, secs: u32) {
     if group == 0 || secs == 0 {
         return;
     }
+
     let end = player_time_ms(world, player).saturating_add(u64::from(secs) * 1000);
     let mut cooldowns = world.entity_mut(player);
     let mut cooldowns = cooldowns.entry::<ItemCooldowns>().or_default().into_mut();

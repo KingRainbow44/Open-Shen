@@ -83,6 +83,7 @@ pub fn grant(
         error!("dropped a grant for {player}, which is not a player entity");
         return GrantReport::default();
     }
+
     let mut report = GrantReport::default();
     let (items, forbidden) = limit_output(world, player, items, reason);
     report.lost.extend(forbidden);
@@ -100,12 +101,14 @@ pub fn grant(
         );
         report.lost.push(line);
     }
+
     let quest_id = reason.quest_id;
     let reason = reason.reason_type;
     add_lines(world, player, &lines, reason, &mut report);
     if report.obtained.is_empty() {
         return report;
     }
+
     mark_new(world, player, &mut report.obtained);
     queue_hint(world, player, reason, quest_id, &report.obtained);
     let items = report.obtained.clone();
@@ -135,6 +138,7 @@ pub fn grant_with_stack_limit(
         grant(world, player, &kept, reason)
     };
     report.lost.extend(dropped);
+
     report
 }
 
@@ -152,6 +156,7 @@ pub fn clip_to_stacks(
             kept.push(line);
             continue;
         };
+
         let held = count(world, player, line.item);
         if held.saturating_add(line.count) <= limit {
             kept.push(line);
@@ -179,6 +184,7 @@ fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
         let clips = material.item_type == ItemType::Material && material.stack_limit > 0;
         return clips.then_some(material.stack_limit);
     }
+
     tables.furniture.get(item).map(|row| row.stack_limit)
 }
 
@@ -210,6 +216,7 @@ pub fn grant_equipment(
         }
         Err(error) => error!("equipment {item_id} not granted: {error}"),
     }
+
     report
 }
 
@@ -283,6 +290,7 @@ pub fn check_grant(
                 if held.saturating_add(count) > stack_limit(&data, item) {
                     exceeded.items.insert(item);
                 }
+
                 if held == 0 {
                     new_kinds.add(class);
                 }
@@ -290,6 +298,7 @@ pub fn check_grant(
             Some(_) => {}
         }
     }
+
     let limits = *world.resource::<BagLimits>();
     for (class, store, new) in [
         (ItemClass::Material, ItemType::Material, new_kinds.materials),
@@ -304,16 +313,21 @@ pub fn check_grant(
             exceeded.store(store);
         }
     }
+
     if equipment.weapons_past_u32 || equipment.weapons > weapon_room(world, player) {
         exceeded.store(ItemType::Weapon);
     }
+
     if equipment.relics_past_u32 || equipment.relics > relic_room(world, player) {
         exceeded.store(ItemType::Reliquary);
     }
+
     if exceeded.is_empty() {
         return Ok(());
     }
+
     send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
+
     Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
@@ -453,6 +467,7 @@ pub fn check_drop_loose(
     if !data.drops().drops.contains(drop) {
         return Err(Retcode::NOT_FOUND_CONFIG);
     }
+
     let reachable: Vec<ItemCount> = drop::reachable_items(&data, drop)
         .into_iter()
         .map(|item| ItemCount { item, count: 1 })
@@ -475,6 +490,7 @@ pub fn loose_exceeded(
         let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
         stack_kinds(world, player, &data, class) >= soft
     };
+
     let materials_full = kinds_full(ItemClass::Material);
     let furniture_full = kinds_full(ItemClass::Furniture);
     let mut exceeded = Exceeded::default();
@@ -530,13 +546,16 @@ pub fn grant_or_send_mail(
         is_show_check_add_item_exceed_limit_notify: false,
         ..reason
     };
+
     if check_grant(world, player, items, silent).is_ok() {
         return GrantOrMail::Granted(grant(world, player, items, reason));
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         error!("dropped a reward for {player}, which is not a player entity");
         return GrantOrMail::Granted(GrantReport::default());
     };
+
     let (mut items, past_u32) = merge(items);
     items.extend(past_u32);
     let mail = SendOverflowMail {
@@ -546,7 +565,9 @@ pub fn grant_or_send_mail(
         item_limit: reason.item_limit,
         mail_config_id,
     };
+
     request(world, mail);
+
     GrantOrMail::Mailed
 }
 
@@ -581,6 +602,7 @@ fn stack_room(world: &World, player: Entity, item: ItemId, class: ItemClass) -> 
     if held == 0 && stack_kinds(world, player, &data, class) >= soft {
         return 0;
     }
+
     stack_limit(&data, item).saturating_sub(held)
 }
 
@@ -595,12 +617,15 @@ pub(super) fn merge(items: &[ItemCount]) -> (Vec<ItemCount>, Vec<ItemCount>) {
             merged.push(*line);
             continue;
         };
+
         let room = u32::MAX - kept.count;
         if line.count > room {
             past_u32.push(ItemCount { item: line.item, count: line.count - room });
         }
+
         kept.count = kept.count.saturating_add(line.count);
     }
+
     (merged, past_u32)
 }
 
@@ -657,6 +682,7 @@ fn add_currency(
             .push(ItemCount { item: currency.item_id(), count: wanted });
         return;
     }
+
     store_currency(world, player, currency, wanted, report);
 }
 
@@ -683,19 +709,23 @@ fn store_currency(
         warn!("{count} of currency {item} lost past its cap");
         report.lost.push(ItemCount { item, count });
     }
+
     if added == 0 {
         return;
     }
+
     let old = count(world, player, item);
     let stored = added - repay_debt(world, player, currency, added);
     if stored > 0 && !add_to_stack(world, player, item, stored) {
         report.lost.push(ItemCount { item, count: stored });
         return;
     }
+
     queue_currency_notify(world, player, currency.prop(), i64::from(old));
     if currency == Currency::Resin {
         resin::on_changed(world, player);
     }
+
     report.obtained.push(ObtainedItem {
         item_id: item,
         count: added,
@@ -712,20 +742,25 @@ fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32)
     let Some(debt_prop) = currency.debt_prop() else {
         return 0;
     };
+
     let Some(mut debt) = world.get_mut::<CurrencyDebt>(player) else {
         return 0;
     };
+
     let owed = debt.get(currency);
     let repaid = owed.min(added);
     if repaid == 0 {
         return 0;
     }
+
     if owed == repaid {
         debt.0.remove(&currency);
     } else {
         debt.0.insert(currency, owed - repaid);
     }
+
     queue_currency_notify(world, player, debt_prop, i64::from(owed));
+
     repaid
 }
 
@@ -745,9 +780,11 @@ pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, adde
             Stack { guid, count: added }
         }
     };
+
     let mut entity = world.entity_mut(player);
     let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
     stacks.set(item, stack);
+
     true
 }
 
@@ -1109,6 +1146,7 @@ fn add_adventure_exp(
     for item in &mut report.obtained[converted_from..] {
         item.by_overflow_transform = true;
     }
+
     if outcome.absorbed > 0 {
         report.obtained.push(ObtainedItem {
             item_id: AppliedVirtual::AdventureExp.item_id(),
@@ -1142,29 +1180,35 @@ fn add_stack(
         report.lost.push(ItemCount { item, count: added });
         return;
     }
+
     let limit = stack_limit(&data, item);
     let kept = if class == ItemClass::Furniture && held > 0 {
         limit.saturating_sub(held).min(added)
     } else {
         added
     };
+
     if kept < added {
         warn!(
             "{} of furniture {item} lost past its stack limit {limit}",
             added - kept
         );
     }
+
     if kept > 0 && !add_to_stack(world, player, item, kept) {
         report.lost.push(ItemCount { item, count: added });
         return;
     }
+
     if class == ItemClass::Material {
         let stored = count(world, player, item) - held;
         super::expire::record_batch(world, player, item, stored);
     }
+
     if held.saturating_add(kept) > limit {
         debug!("item {item} kept past its stack limit {limit}");
     }
+
     queue_stack_change(world, player, item);
     report.obtained.push(ObtainedItem {
         item_id: item,
@@ -1188,6 +1232,7 @@ fn add_equipment(
         EquipInit::Weapon { .. } => (limits.weapons.hard, weapon_count(world, player)),
         EquipInit::Reliquary { .. } => (limits.relics.hard, relic_count(world, player)),
     };
+
     let fits = hard.saturating_sub(held).min(wanted);
     let mut placed = 0;
     while placed < fits {
@@ -1208,6 +1253,7 @@ fn add_equipment(
             by_overflow_transform: false,
         });
     }
+
     if placed < wanted {
         let count = wanted - placed;
         warn!("{count} of equipment {item} lost past the hard limit {hard}");
@@ -1340,24 +1386,28 @@ mod tests {
     fn give(harness: &mut Harness, list: &[(ItemId, u32)]) -> GrantReport {
         let player = harness.player;
         let reason = ActionReasonType::GADGET_INTERACT.into();
+
         grant(&mut harness.world, player, &items(list), reason)
     }
 
     fn strict(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
         let player = harness.player;
         let reason = ActionReasonType::SHOP.into();
+
         check_grant(&mut harness.world, player, batch, reason)
     }
 
     fn loose(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
         let player = harness.player;
         let reason = ActionReasonType::GADGET_INTERACT.into();
+
         check_loose(&mut harness.world, player, batch, reason)
     }
 
     fn reward(harness: &mut Harness, batch: &[ItemCount]) -> GrantOrMail {
         let player = harness.player;
         let reason = ActionReasonType::QUEST_REWARD.into();
+
         grant_or_mail(&mut harness.world, player, batch, reason)
     }
 
@@ -1384,6 +1434,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.unknown.is_empty());
 
@@ -1459,6 +1510,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         let player = harness.player;
         assert_eq!(count(&harness.world, player, MORA), 150);
@@ -1474,6 +1526,7 @@ mod tests {
             items: vec![obtained],
             reason: ActionReasonType::GADGET_INTERACT,
         };
+
         assert_eq!(events, [expected]);
 
         let again = give(&mut harness, &[(MORA, 1)]);
@@ -1585,6 +1638,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         let stacks = harness.world.get::<ItemStacks>(harness.player);
         assert!(stacks.is_none_or(|stacks| stacks.count(INVOKATION_EXP) == 0));
@@ -1601,6 +1655,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.lost.is_empty());
         let player = harness.player;
@@ -1621,6 +1676,7 @@ mod tests {
             new,
             by_overflow_transform,
         };
+
         let obtained = [mora(5, true, false), mora(1_000, false, true)];
         assert_eq!(report.obtained, obtained);
         assert!(report.lost.is_empty());
@@ -1683,9 +1739,11 @@ mod tests {
             );
             avatars.push(by_id(&harness.world, player, avatar_id).unwrap());
         }
+
         let [first, second, benched] = avatars[..] else {
             unreachable!()
         };
+
         let field = FieldAvatars(vec![first, second]);
         harness.world.insert_resource(field);
 
@@ -1698,6 +1756,7 @@ mod tests {
             new: true,
             by_overflow_transform: false,
         };
+
         assert_eq!(report.obtained, [obtained]);
         assert!(report.lost.is_empty());
         let core = |avatar| *harness.world.get::<AvatarCore>(avatar).unwrap();
@@ -1720,6 +1779,7 @@ mod tests {
                 AddNotify::Skip,
             );
         }
+
         let by = |avatar_id| by_id(&harness.world, player, avatar_id).unwrap();
         let party = [by(OTHER_AVATAR), by(CAND_DEPOT_AVATAR), by(AETHER)];
 
@@ -1738,6 +1798,7 @@ mod tests {
             world_mp: true,
             ..WorldFacts::default()
         };
+
         harness.world.insert_resource(data);
         harness.world.insert_resource(FieldAvatars(field.to_vec()));
         harness.world.entity_mut(harness.player).insert(facts);
@@ -1982,11 +2043,13 @@ mod tests {
                 let Some(held) = coins.0.as_mut() else {
                     return false;
                 };
+
                 let Some(added) = held[coin as usize].checked_add(count) else {
                     return false;
                 };
 
                 held[coin as usize] = added;
+
                 true
             },
         });
@@ -2060,6 +2123,7 @@ mod tests {
             assert_eq!(loose(&mut harness, &batch), Ok(()));
             assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         }
+
         assert_eq!(count(&harness.world, player, MORA), 0);
         assert_eq!(harness.mailed().len(), 2);
     }
@@ -2103,6 +2167,7 @@ mod tests {
             item_limit: ItemLimitType::NONE,
             mail_config_id: 0,
         };
+
         assert_eq!(harness.mailed(), [mailed]);
 
         let fits = items(&[(MORA, 100)]);
@@ -2143,6 +2208,7 @@ mod tests {
             item_exceed_msg_type: ItemExceedLimitMsgType::DIALOG,
             ..ActionReasonType::GADGET_INTERACT.into()
         };
+
         let refused = check_loose(&mut harness.world, player, &batch, dialog);
         assert_eq!(refused, Err(Retcode::ITEM_EXCEED_LIMIT));
         assert_eq!(
@@ -2183,6 +2249,7 @@ mod tests {
             is_show_check_add_item_exceed_limit_notify: false,
             ..ActionReasonType::GADGET_INTERACT.into()
         };
+
         let batch = items(&[(DULL_BLADE, 1)]);
         let world = &mut harness.world;
         let refused = Err(Retcode::ITEM_EXCEED_LIMIT);
@@ -2209,6 +2276,7 @@ mod tests {
             stores: BTreeSet::from([ItemType::Weapon.code()]),
             ..Exceeded::default()
         };
+
         assert_eq!(full, Ok(weapons_full));
         assert_eq!(fits, Ok(Exceeded::default()));
         assert_eq!(unknown, Err(Retcode::FAIL));
@@ -2339,6 +2407,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         assert_eq!(changes[0].item_list, [expected]);
     }
 
@@ -2496,6 +2565,7 @@ mod tests {
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {
         let player = harness.player;
         let reason = ActionReasonType::QUEST_ITEM.into();
+
         grant(&mut harness.world, player, &items(&[(card, 1)]), reason)
     }
 
@@ -2838,9 +2908,11 @@ mod tests {
                 let Some(item::Detail::Equip(equip)) = &item.detail else {
                     panic!("not equipment: {item:?}");
                 };
+
                 let Some(equip::Detail::Reliquary(relic)) = &equip.detail else {
                     panic!("not an artifact: {equip:?}");
                 };
+
                 (
                     item.item_id,
                     relic.level,
@@ -2935,6 +3007,7 @@ mod tests {
             })),
             ..Default::default()
         };
+
         assert_eq!(changes[0].item_list, [expected]);
     }
 
@@ -3018,6 +3091,7 @@ mod tests {
     fn material_kinds_held(harness: &mut Harness) -> u32 {
         let data = harness.world.resource::<GameData>().0.clone();
         let player = harness.player;
+
         stack_kinds(&harness.world, player, &data, ItemClass::Material)
     }
 

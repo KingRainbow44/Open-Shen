@@ -123,14 +123,17 @@ fn spawn_weapon(world: &mut World, player: Entity, weapon: Weapon) -> Result<Ent
         }
         _ => false,
     };
+
     let lock = if locked {
         EquipLock::Locked
     } else {
         EquipLock::Unlocked
     };
+
     world
         .entity_mut(entity)
         .insert((weapon, lock, summary(row, &weapon)));
+
     Ok(entity)
 }
 
@@ -162,11 +165,13 @@ fn spawn_reliquary(
     if guarantee::guarantee_depot(data.item(), row).is_some() {
         world.entity_mut(player).insert(guarantees);
     }
+
     let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
     let summary = relic_summary(&relic);
     world
         .entity_mut(entity)
         .insert((relic, EquipLock::Unlocked, summary));
+
     Ok(entity)
 }
 
@@ -269,6 +274,7 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
         } else {
             continue;
         };
+
         world.entity_mut(child).insert(summary);
     }
 
@@ -291,6 +297,7 @@ pub fn set_lock(
 
     world.entity_mut(entity).insert(lock);
     queue_change(world, player, entity);
+
     Ok(())
 }
 
@@ -330,6 +337,7 @@ pub fn on_set_is_auto_unlock_specific_equip(
         PlayerProp::IsAutoUnlockSpecificEquip,
         value,
     );
+
     SetIsAutoUnlockSpecificEquipRsp::default()
 }
 
@@ -365,6 +373,7 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
+
         assert_eq!(world.get::<Weapon>(entity), Some(&weapon));
         assert_eq!(world.get::<EquipLock>(entity), Some(&EquipLock::Unlocked));
         let guid = world.get::<ObjectGuid>(entity).unwrap().0;
@@ -436,6 +445,7 @@ mod tests {
                 90002 => FightProp::AttackPercent,
                 other => panic!("main prop {other} is not in the depot"),
             };
+
             let data = world.resource::<GameData>().0.clone();
             let affix = |id| data.item().reliquary_affixes.get(id).unwrap();
             let appends: Vec<_> = relic.append_props.iter().map(|id| affix(*id)).collect();
@@ -484,6 +494,7 @@ mod tests {
             promote_level: 1,
             refinement: 0,
         };
+
         let relic = Reliquary {
             item_id: RELIC,
             level: 5,
@@ -521,6 +532,7 @@ mod tests {
             let guid = world.get::<ObjectGuid>(gear).unwrap().0;
             assert!(owned_equipment(world, player, guid).is_none());
         }
+
         let summary = world.get::<EquipSummary>(worn).unwrap();
         assert_eq!(
             (summary.item_id, summary.level, summary.promote_level),
@@ -636,6 +648,7 @@ mod tests {
             set_lock(&mut harness.world, player, guid, EquipLock::Locked).unwrap();
             guids.push(guid);
         }
+
         let lock_of = |harness: &Harness, guid| {
             let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
             harness.world.get::<EquipLock>(entity).copied()
@@ -662,6 +675,7 @@ mod tests {
             ..SetIsAutoUnlockSpecificEquipReq::default()
         };
         let ctx = harness.ctx();
+
         on_set_is_auto_unlock_specific_equip(&mut harness.world, &ctx, req)
     }
 

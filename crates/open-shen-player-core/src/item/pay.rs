@@ -36,6 +36,7 @@ impl CostToken {
     pub fn and(mut self, other: CostToken) -> CostToken {
         self.lines.extend(other.lines);
         self.equipment.extend(other.equipment);
+
         self
     }
 }
@@ -74,13 +75,16 @@ pub fn check_equipment_cost(
         if equipment.contains(&entity) {
             return Err(Retcode::ITEM_INVALID_USE_COUNT);
         }
+
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
+
         // The equip consume check's 653 becomes -1.
         if world.get::<EquippedBy>(entity).is_some() {
             return Err(Retcode::FAIL);
         }
+
         equipment.push(entity);
     }
 
@@ -96,6 +100,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     let equipment =
         world.get::<Weapon>(entity).is_some() || world.get::<Reliquary>(entity).is_some();
     let known = world.get::<EquipSummary>(entity).is_some();
+
     (owned && equipment && known).then_some(entity)
 }
 
@@ -112,11 +117,13 @@ pub fn check_cost(
     if cost.0.iter().any(|line| line.count == 0) {
         return Err(Retcode::FAIL);
     }
+
     let data = world.resource::<GameData>().0.clone();
     let (lines, past_u32) = merge(&cost.0);
     if !past_u32.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     for line in &lines {
         let held = count(world, player, line.item);
         match classify(&data, line.item) {
@@ -158,6 +165,7 @@ pub fn check_cost(
             _ => return Err(Retcode::FAIL),
         }
     }
+
     Ok(CostToken { player, lines, equipment: Vec::new(), reason })
 }
 
@@ -176,6 +184,7 @@ pub fn pay(world: &mut World, token: CostToken) {
             taken.push(*line);
             continue;
         }
+
         let class = classify(&data, line.item);
         if matches!(
             class,
@@ -194,6 +203,7 @@ pub fn pay(world: &mut World, token: CostToken) {
             taken.push(*line);
             continue;
         }
+
         if let Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoin(coin))) = class {
             let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
             match spend {
@@ -206,11 +216,13 @@ pub fn pay(world: &mut World, token: CostToken) {
             taken.push(*line);
             continue;
         }
+
         if ActivityCoins::holds(line.item) {
             take_activity_coins(world, player, *line);
             taken.push(*line);
             continue;
         }
+
         let Some(stack) = world
             .get::<ItemStacks>(player)
             .and_then(|stacks| stacks.stack(line.item))
@@ -221,12 +233,14 @@ pub fn pay(world: &mut World, token: CostToken) {
             );
             continue;
         };
+
         if stack.count < line.count {
             error!(
                 "paid {} of item {} with only {} held",
                 line.count, line.item, stack.count
             );
         }
+
         let count = stack.count.min(line.count);
         let left = Stack { count: stack.count - count, ..stack };
         let mut entity = world.entity_mut(player);
@@ -249,8 +263,10 @@ pub fn pay(world: &mut World, token: CostToken) {
             }
             _ => {}
         }
+
         taken.push(ItemCount { item: line.item, count });
     }
+
     for entity in equipment {
         let item_id = world
             .get::<Weapon>(entity)
@@ -261,13 +277,16 @@ pub fn pay(world: &mut World, token: CostToken) {
             error!("paid equipment {entity} that no longer exists");
             continue;
         };
+
         queue_stack_deleted(world, player, guid);
         world.despawn(entity);
         taken.push(ItemCount { item, count: 1 });
     }
+
     if taken.is_empty() {
         return;
     }
+
     emit_player(
         world,
         player,
@@ -282,6 +301,7 @@ fn take_activity_coins(world: &mut World, player: Entity, line: ItemCount) {
     if held < line.count {
         error!("paid {} of item {} with {held} held", line.count, line.item);
     }
+
     coins.0.insert(line.item, held.saturating_sub(line.count));
 }
 
@@ -315,6 +335,7 @@ mod tests {
         grant(&mut harness.world, player, &cost(list).0, reason.into());
         harness.settle();
         harness.sent();
+
         harness
     }
 
@@ -397,6 +418,7 @@ mod tests {
                 .any(|item| (item.item_id, item.count) == (coin, 5)),
             _ => false,
         });
+
         let lost = PlayerEventKind::ItemsLost {
             items: cost(&[(coin, 2)]).0,
             reason: ActionReasonType::NONE,
@@ -456,6 +478,7 @@ mod tests {
                         RoguelikeCoin::B => Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH,
                         RoguelikeCoin::C => Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH,
                     };
+
                     (held >= count).then_some(()).ok_or(short)
                 },
                 pay: |world, _, coin, count| {
@@ -622,6 +645,7 @@ mod tests {
             items: cost(&[(MORA, 100), (PRIMOGEM, 60)]).0,
             reason: ActionReasonType::NONE,
         };
+
         assert_eq!(lost, [expected]);
     }
 
@@ -635,6 +659,7 @@ mod tests {
         for token in tokens {
             pay(&mut harness.world, token);
         }
+
         assert_eq!(count(&harness.world, player, MORA), 0);
 
         harness.settle();
@@ -647,6 +672,7 @@ mod tests {
             items: cost(&[(MORA, count)]).0,
             reason: ActionReasonType::NONE,
         };
+
         assert_eq!(lost, [taken(80), taken(20)]);
     }
 
@@ -657,11 +683,13 @@ mod tests {
         } else {
             EquipInit::NEW_WEAPON
         };
+
         let report = grant_equipment(&mut harness.world, player, item_id, init);
         let guid = report.obtained[0].guid.unwrap();
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
         harness.settle();
         harness.sent();
+
         (entity, guid)
     }
 
@@ -739,6 +767,7 @@ mod tests {
             items: cost(&[(MORA, 100), (DULL_BLADE, 1), (RELIC, 1)]).0,
             reason: ActionReasonType::WEAPON_UPGRADE,
         };
+
         assert_eq!(lost, expected);
     }
 }

@@ -38,6 +38,7 @@ pub fn rebuild(world: &mut World) {
     for avatar in benched {
         changed |= write(world, avatar, Vec::new(), Vec::new());
     }
+
     for target in &members {
         let talents = shared_with(target, &members);
         let abilities = added_abilities(&data, &talents);
@@ -57,6 +58,7 @@ fn is_member(members: &[Member], avatar: Entity) -> bool {
 fn member(world: &World, data: &ResourcePack, avatar: Entity) -> Option<Member> {
     let depots = world.get::<AvatarDepots>(avatar)?;
     let state = depots.current_state()?;
+
     Some(Member {
         avatar,
         player: owner_of(world, avatar)?.0,
@@ -81,7 +83,9 @@ fn shared_with(target: &Member, members: &[Member]) -> Vec<GrantedTalent> {
             keyed.push((source.guid, *id, talent));
         }
     }
+
     keyed.sort_by_key(|(guid, id, _)| (*guid, *id));
+
     keyed
         .into_iter()
         .map(|(_, _, talent)| talent.clone())
@@ -97,6 +101,7 @@ fn added_abilities(data: &ResourcePack, talents: &[GrantedTalent]) -> Vec<Abilit
             }
         }
     }
+
     abilities
 }
 
@@ -138,6 +143,7 @@ fn write(
         info::write_scene_info(world, avatar);
         skill::notify_extra_levels(world, avatar, &extra_before);
     }
+
     changed
 }
 
@@ -173,10 +179,12 @@ mod tests {
             inherent_proud: prouds.iter().copied().collect(),
             ..DepotState::default()
         };
+
         let depots = AvatarDepots {
             current: DEPOT,
             depots: BTreeMap::from([(DEPOT, state)]),
         };
+
         let core = AvatarCore { level: 1, exp: 0, promote_level: 0, born: NOW };
         let avatar = Avatar { avatar_id: OTHER_AVATAR };
         let guid = ObjectGuid(Guid::new(uid, seq));

@@ -37,6 +37,7 @@ pub(super) fn main_prop(
 
     let rows: Vec<_> = items.main_prop_guarantees.iter().collect();
     let counts = guarantees.0.entry(depot).or_default();
+
     settle_main_prop(counts, &rows, row.main_prop_depot_id, rolled, below)
 }
 
@@ -51,6 +52,7 @@ pub(super) fn guarantee_depot(items: &ItemTables, row: &ReliquaryRow) -> Option<
     }
 
     let depot = items.reliquary_sets.get(row.set_id)?.guarantee_depot_id;
+
     GUARANTEE_DEPOTS.contains(&depot).then_some(depot)
 }
 
@@ -100,6 +102,7 @@ pub(super) fn settle_main_prop(
     let Some(count) = next.get_mut(&main_prop) else {
         return rolled;
     };
+
     count.miss_count = 0;
     if forced.is_some() {
         let guarantee = guarantees.iter().find(|row| row.main_prop_id == main_prop);
@@ -166,6 +169,7 @@ mod tests {
             seen.borrow_mut().push(bound);
             draws.next().expect("a scripted draw")
         };
+
         (below, bounds)
     }
 
@@ -177,6 +181,7 @@ mod tests {
     ) -> u32 {
         let rows = guarantees();
         let rows: Vec<_> = rows.iter().collect();
+
         settle_main_prop(counts, &rows, main_depot, rolled, below)
     }
 
@@ -230,6 +235,7 @@ mod tests {
                 (MASTERY, mastery),
             ]);
             let (mut below, _) = scripted([0, 0]);
+
             settle(&mut counts, SANDS, PHYSICAL_BONUS, &mut below)
         };
 
@@ -298,6 +304,7 @@ mod tests {
             guarantee_depot_id,
             ..ReliquarySetRow::default()
         };
+
         let items = ItemTables {
             reliquary_sets: Table::from_rows(
                 "sets",

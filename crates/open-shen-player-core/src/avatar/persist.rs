@@ -144,6 +144,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -154,6 +155,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         if avatar.avatar_id == 0 || avatar.depot_id == 0 {
             return Err(PartError::Invalid("avatar or depot id 0"));
         }
+
         let guid = Guid(avatar.guid);
         let entity = cx.claim(guid)?;
         load_equipment(cx, entity, guid, &avatar)?;
@@ -178,9 +180,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .then_some(WeaponSkinId(avatar.weapon_skin_id)),
             flycloak: (avatar.flycloak_id != 0).then_some(FlycloakId(avatar.flycloak_id)),
         };
+
         if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
         }
+
         if let Some(fetter) = avatar.fetter {
             let fetter = AvatarFetter {
                 level: fetter.level,
@@ -189,6 +193,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             };
             cx.world().entity_mut(entity).insert(fetter);
         }
+
         if let Some(bin) = avatar.expedition {
             match ExpeditionState::from_code(bin.state) {
                 Some(state) => {
@@ -204,6 +209,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 None => warn!("avatar {guid} has expedition state {}", bin.state),
             }
         }
+
         if let Some(bin) = avatar.mirror {
             let mirror = MirrorAvatar {
                 kind: SnapshotKind(bin.kind),
@@ -213,29 +219,36 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .entity_mut(entity)
                 .insert((mirror, gear_from_bin(bin)));
         }
+
         let cooldowns = skill_cds_from_bin(cx.world(), avatar.skill_cds);
         if !cooldowns.0.is_empty() {
             cx.world().entity_mut(entity).insert(cooldowns);
         }
+
         if !avatar.equip_affix_cds.is_empty() {
             let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
             cx.world().entity_mut(entity).insert(cooldowns);
         }
+
         if avatar.is_focus {
             cx.world().entity_mut(entity).insert(AvatarFocus(true));
         }
+
         if !avatar.extra_props.is_empty() {
             let extra = AvatarExtraProps(avatar.extra_props.into_iter().collect());
             cx.world().entity_mut(entity).insert(extra);
         }
+
         if !avatar.taken_promote_rewards.is_empty() {
             let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
             cx.world().entity_mut(entity).insert(taken);
         }
     }
+
     for trial in bin.trials {
         load_trial(cx, &trial)?;
     }
+
     let wardrobe = Wardrobe {
         costumes: bin.costumes.into_iter().map(CostumeId).collect(),
         trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
@@ -247,20 +260,24 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .map(PhotographPoseId)
             .collect(),
     };
+
     if wardrobe != Wardrobe::default() {
         let root = cx.root();
         cx.world().entity_mut(root).insert(wardrobe);
     }
+
     if bin.choose_avatar_guid != 0 {
         let root = cx.root();
         let choose = ChooseAvatar(Guid(bin.choose_avatar_guid));
         cx.world().entity_mut(root).insert(choose);
     }
+
     if !bin.renames.is_empty() {
         let root = cx.root();
         let renames = bin.renames.into_iter().map(rename_from_bin).collect();
         cx.world().entity_mut(root).insert(AvatarRenames(renames));
     }
+
     if let Some(cooldown) = bin.rename_cooldown {
         let root = cx.root();
         let cooldown = RenameCooldown {
@@ -270,6 +287,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         cx.world().entity_mut(root).insert(cooldown);
     }
+
     Ok(())
 }
 
@@ -293,6 +311,7 @@ fn rename_from_bin(bin: AvatarRenameBin) -> (AvatarId, AvatarRename) {
         submitted: UnixMillis(audit.submit_time_ms),
     });
     let rename = AvatarRename { name: bin.name, by_quest: bin.by_quest, audit };
+
     (AvatarId(bin.avatar_id), rename)
 }
 
@@ -315,9 +334,11 @@ fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
         );
         return Ok(());
     };
+
     let entity = cx.claim(Guid(bin.guid))?;
     let trial = TrialAvatar { trial_id: TrialId(bin.trial_id), grant };
     cx.world().entity_mut(entity).insert(trial);
+
     Ok(())
 }
 
@@ -337,7 +358,9 @@ fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
     if lent_by_a_dungeon {
         return None;
     }
+
     let (grant_reason, grant_id) = trial.grant.record();
+
     Some(TrialAvatarBin {
         guid: guid.0,
         trial_id: trial.trial_id.0,
@@ -366,9 +389,11 @@ fn load_equipment(
         weapon: link_equip(cx, guid, EquipSlot::Weapon, bin.weapon_guid)?,
         ..Default::default()
     };
+
     for (index, (relic, slot)) in bin.relic_guids.iter().zip(RELIC_SLOTS).enumerate() {
         equipment.relics[index] = link_equip(cx, guid, slot, *relic)?;
     }
+
     if equipment == Equipment::default() {
         return Ok(());
     }
@@ -377,6 +402,7 @@ fn load_equipment(
     for item in worn.flatten() {
         cx.world().entity_mut(item).insert(EquippedBy(avatar));
     }
+
     cx.world().entity_mut(avatar).insert(equipment);
 
     Ok(())
@@ -395,6 +421,7 @@ fn link_equip(
         return Ok(None);
     }
     let slot = LinkSlot { owner: Some(owner), index: slot.code() };
+
     cx.link(slot, Guid(item))
 }
 
@@ -410,15 +437,18 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
     if mirror.is_some() {
         equipment = Equipment::default();
     }
+
     let fashion = object.get::<AvatarFashion>();
     let item_guid = |item: Option<Entity>| {
         item.and_then(|item| cx.guid_of(item).ok())
             .map_or(0, |item| item.0)
     };
+
     let mut relic_guids: Vec<u64> = equipment.relics.into_iter().map(item_guid).collect();
     while relic_guids.last() == Some(&0) {
         relic_guids.pop();
     }
+
     Some(AvatarBin {
         guid: guid.0,
         avatar_id: avatar.avatar_id.0,
@@ -527,11 +557,13 @@ fn skill_cds_to_bin(cx: &SaveCx, cooldowns: &SkillCooldowns) -> BTreeMap<u32, Sk
         if left == 0 || left < preserve_ms {
             continue;
         }
+
         let bin = SkillCdBin {
             cd_start_ms: settled.start_ms,
             full_cd_time_list: settled.full_cd_ms.into_iter().collect(),
             ..Default::default()
         };
+
         bins.insert(skill.0, bin);
     }
 
@@ -595,6 +627,7 @@ fn mirror_to_bin(cx: &SaveCx, mirror: &MirrorAvatar, equipment: &Equipment) -> M
             ..Default::default()
         })
         .collect();
+
     MirrorBin {
         kind: mirror.kind.0,
         source_guid: mirror.source.0,
@@ -623,6 +656,7 @@ fn gear_from_bin(bin: MirrorBin) -> PendingGear {
             append_props: relic.append_prop_ids,
         })
     });
+
     PendingGear(weapon.into_iter().chain(relics).collect())
 }
 
@@ -722,6 +756,7 @@ mod tests {
                 AddNotify::Skip,
             );
         }
+
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         let core = AvatarCore { level: 20, exp: 300, promote_level: 1, born: NOW };
         harness.world.entity_mut(aether).insert(core);
@@ -853,6 +888,7 @@ mod tests {
             start_ms: now,
             full_cd_ms: full_cd_ms.iter().copied().collect(),
         };
+
         let cooldowns = SkillCooldowns(
             [
                 (SkillId(90032), cooling(&[5_200, 6_000])),
@@ -989,11 +1025,13 @@ mod tests {
             trace_effects: [OTHER_TRACE, AETHER_TRACE].into_iter().collect(),
             ..Wardrobe::default()
         };
+
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             trace_effect: Some(OTHER_TRACE),
             ..AvatarFashion::default()
         };
+
         harness.world.entity_mut(avatar).insert(fashion);
 
         let envelope = harness.snapshot();
@@ -1024,6 +1062,7 @@ mod tests {
             flycloak: Some(STARLIT),
             ..AvatarFashion::default()
         };
+
         harness.world.entity_mut(avatar).insert(fashion);
 
         let envelope = harness.snapshot();
@@ -1053,11 +1092,13 @@ mod tests {
             photograph_poses: [PhotographPoseId(10304)].into_iter().collect(),
             ..Wardrobe::default()
         };
+
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             weapon_skin: Some(SWORD_SKIN),
             ..AvatarFashion::default()
         };
+
         harness.world.entity_mut(avatar).insert(fashion);
 
         let envelope = harness.snapshot();
@@ -1111,6 +1152,7 @@ mod tests {
                 AddNotify::Skip,
             );
         }
+
         let focused = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         harness.world.entity_mut(focused).insert(AvatarFocus(true));
         harness.world.entity_mut(focused).insert(AnimHash(7));
@@ -1143,11 +1185,13 @@ mod tests {
             costumes: [OTHER_COSTUME, AETHER_COSTUME].into_iter().collect(),
             ..Wardrobe::default()
         };
+
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             costume: Some(OTHER_COSTUME),
             ..AvatarFashion::default()
         };
+
         harness.world.entity_mut(avatar).insert(fashion);
 
         let envelope = harness.snapshot();

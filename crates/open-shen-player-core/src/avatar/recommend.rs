@@ -43,6 +43,7 @@ fn reliquary_answer(
         element_type: req.element_type,
         ..Default::default()
     };
+
     let Some(row) = data.avatar().recommendations.get(req.avatar_id) else {
         return rsp;
     };
@@ -124,6 +125,7 @@ fn recommendation(
         r#type: req.r#type,
         ..Default::default()
     };
+
     let Some(row) = data.avatar().recommendations.get(req.avatar_id) else {
         rsp.retcode = Retcode::AVATAR_ID_ERROR.0;
         return rsp;
@@ -180,6 +182,7 @@ fn recommendation(
         }
         None => rsp.retcode = -1,
     }
+
     rsp
 }
 
@@ -347,6 +350,7 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let req = |detail| GetGameplayRecommendationReq {
             avatar_id: OTHER_AVATAR.0,
             detail: Some(detail),
@@ -361,6 +365,7 @@ mod tests {
             equip_type: 4,
             ..Default::default()
         };
+
         assert_eq!(plain.detail, Some(Response::ReliquaryResponse(sands)));
         let elemental = GameplayRecommendationElementReliquaryResponse {
             main_prop_data_list: vec![share(10007, 1000)],
@@ -368,6 +373,7 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let expected = Some(Response::ElementReliquaryResponse(elemental));
         assert_eq!(element.detail, expected);
     }
@@ -391,11 +397,13 @@ mod tests {
             equip_type: 4,
             ..Default::default()
         };
+
         let expected = GetReliquaryRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             reliquary_response_list: vec![sands],
             ..Default::default()
         };
+
         assert_eq!(plain, expected);
         let elemental = GameplayRecommendationElementReliquaryResponse {
             main_prop_data_list: vec![share(10007, 1000)],
@@ -403,12 +411,14 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let expected = GetReliquaryRecommendationRsp {
             avatar_id: OTHER_AVATAR.0,
             element_type: 7,
             element_reliquary_response_list: vec![elemental],
             ..Default::default()
         };
+
         assert_eq!(element, expected);
     }
 
@@ -448,6 +458,7 @@ mod tests {
             element_type: 7,
             ..Default::default()
         };
+
         let element_sets = Response::ElementReliquarySetResponse(element_sets);
         assert_eq!(element, rsp(element_sets));
     }
@@ -468,12 +479,14 @@ mod tests {
             ],
             ..Default::default()
         };
+
         assert_eq!(plain, rsp(Response::WeaponResponse(weapons)));
         let element_weapons = GameplayRecommendationElementWeaponResponse {
             weapon_list: vec![weapon(11401, WeaponTier::WeaponTier_MID)],
             element_type: 7,
             ..Default::default()
         };
+
         assert_eq!(
             element,
             rsp(Response::ElementWeaponResponse(element_weapons))

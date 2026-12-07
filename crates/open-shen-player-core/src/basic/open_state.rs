@@ -46,11 +46,13 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     if changed.is_empty() {
         return;
     }
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let open_state_map = changed.iter().map(|(id, value)| (id.0, *value)).collect();
         let notify = OpenStateChangeNotify { open_state_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     emit_changed(world, player, changed);
 }
 
@@ -68,6 +70,7 @@ pub fn set_many(
         let notify = OpenStateUpdateNotify { open_state_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     emit_changed(world, player, changed);
 }
 
@@ -80,9 +83,11 @@ fn store(
     let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return BTreeMap::new();
     };
+
     let mut changed: BTreeMap<_, _> = states.into_iter().collect();
     changed.retain(|id, value| open_states.get(*id) != *value);
     open_states.0.extend(&changed);
+
     changed
 }
 
@@ -101,10 +106,12 @@ pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenSta
     if kind == CondKind::MainQuestFinished {
         level::recheck_limits(world, player);
     }
+
     let opened = openable(world, player, Some(kind));
     for id in &opened {
         set(world, player, *id, 1);
     }
+
     opened
 }
 
@@ -114,13 +121,16 @@ pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId> {
     let Some(mut states) = world.get_mut::<OpenStates>(player) else {
         return Vec::new();
     };
+
     for id in &opened {
         states.0.insert(*id, 1);
     }
+
     for id in &opened {
         let changed = PlayerEventKind::OpenStateChanged { id: *id, value: 1 };
         emit_player(world, player, changed);
     }
+
     opened
 }
 
@@ -129,6 +139,7 @@ fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenSt
     let Some(states) = world.get::<OpenStates>(player) else {
         return Vec::new();
     };
+
     let data = &world.resource::<GameData>().0;
     let mut opened = Vec::new();
     for row in data.avatar().open_states.iter() {
@@ -136,19 +147,23 @@ fn openable(world: &World, player: Entity, kind: Option<CondKind>) -> Vec<OpenSt
         if states.get(id) != 0 || row.allow_client_open {
             continue;
         }
+
         let mentions = |kind| {
             row.cond
                 .iter()
                 .any(|cond| cond_kind(cond.cond_type) == Some(kind))
         };
+
         if kind.is_some_and(|kind| !mentions(kind)) {
             continue;
         }
+
         let by_conds = !row.cond.is_empty() && conds_hold(world, player, row);
         if row.default_state || by_conds {
             opened.push(id);
         }
     }
+
     opened
 }
 
@@ -181,14 +196,18 @@ fn set_by_client(world: &mut World, player: Entity, id: OpenStateId, value: u32)
     let Some(row) = data.avatar().open_states.get(id.0) else {
         return Retcode::FAIL;
     };
+
     if !row.allow_client_open {
         return Retcode::FAIL;
     }
+
     let strict = world.resource::<OpenStateRules>().strict_client_open;
     if strict && (value > 1 || !conds_hold(world, player, row)) {
         return Retcode::OPEN_STATE_NOT_OPEN;
     }
+
     set(world, player, id, value);
+
     Retcode::SUCC
 }
 
@@ -239,6 +258,7 @@ mod tests {
     fn client_set(harness: &mut Harness, key: u32, value: u32) -> SetOpenStateRsp {
         let ctx = harness.ctx();
         let req = SetOpenStateReq { key, value, ..Default::default() };
+
         on_set_open_state(&mut harness.world, &ctx, req)
     }
 
@@ -308,6 +328,7 @@ mod tests {
         fn city_one_at_level_two(_: &World, _: Entity, params: [u32; 2]) -> bool {
             params == [1, 2]
         }
+
         let mut harness = Harness::spawned();
         let player = harness.player;
         let kind = CondKind::CityReputationLevel;

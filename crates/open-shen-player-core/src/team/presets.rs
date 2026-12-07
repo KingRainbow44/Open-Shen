@@ -32,24 +32,29 @@ pub fn set_up_team(
     {
         return Err(Retcode::FAIL);
     }
+
     current_avatar(world, player).ok_or(Retcode::FAIL)?;
     let teams = world.get::<Teams>(player).ok_or(Retcode::FAIL)?;
     if !teams.presets.contains_key(&team) {
         return Err(Retcode::CAN_NOT_FIND_TEAM);
     }
+
     if guids.len() > world.resource::<TeamRules>().team_size {
         return Err(Retcode::FAIL);
     }
+
     check_distinct(guids)?;
     let is_current = teams.current == team;
     if is_current {
         check_can_take_field(world, player, guids, &alive)?;
     }
+
     avatar::by_guid_with_trials(world, player, current).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     let is_trial = avatar::trial::by_guid(world, player, current).is_some();
     if is_current && !is_trial && !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
+
     check_change_current(world, player, current, &alive)?;
 
     let preset = edit_preset(world, player, team, |preset| {
@@ -58,15 +63,18 @@ pub fn set_up_team(
             preset.last_current = Some(current);
         }
     });
+
     let notify = AvatarTeamUpdateNotify {
         avatar_team_map: [(team.0, avatar_team(world, player, &preset))].into(),
         temp_avatar_guid_list: avatar::trial::temp_guid_list(world, player),
         ..Default::default()
     };
+
     send_to_player(world, player, notify);
     if is_current {
         refresh_active(world, player);
     }
+
     Ok(())
 }
 
@@ -86,6 +94,7 @@ pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
                 .filter(|guid| avatar::by_guid(world, player, **guid).is_some())
                 .count()
         });
+
     formal <= 3
 }
 
@@ -96,6 +105,7 @@ pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
         .map(|teams| {
             let preset = teams.presets.get(&teams.current);
             let avatars = preset.map(|preset| preset.avatars.clone());
+
             (teams.current, avatars.unwrap_or_default())
         })
         .unwrap_or_default();
@@ -135,11 +145,13 @@ pub fn choose_team(
     edit_preset(world, player, team, |preset| {
         preset.last_current = Some(lead)
     });
+
     world
         .get_mut::<Teams>(player)
         .expect("checked above")
         .current = team;
     refresh_active(world, player);
+
     Ok(())
 }
 
@@ -153,6 +165,7 @@ pub fn change_avatar(
     if guid == Guid(0) {
         return Err(Retcode::FAIL);
     }
+
     let target = avatar::by_guid_with_trials(world, player, guid);
     let on_team = world
         .get::<ActiveTeam>(player)
@@ -160,13 +173,16 @@ pub fn change_avatar(
     if !on_team {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
+
     if current_avatar(world, player).map(|(_, current)| current) == Some(guid) {
         return Ok(());
     }
+
     check_change_current(world, player, guid, &alive)?;
 
     set_lead(world, player, guid);
     refresh_active(world, player);
+
     Ok(())
 }
 
@@ -208,6 +224,7 @@ pub fn rename(
     if name.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     match check_chars(name, max_chars) {
         Err(CharError::Bad) => return Err(Retcode::NICKNAME_UTF8_ERROR),
         Err(CharError::TooMany) => return Err(Retcode::NICKNAME_TOO_LONG),
@@ -226,6 +243,7 @@ pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode> 
     if teams.presets.len() >= rules.max_teams as usize {
         return Err(Retcode::FULL_BACKUP_TEAM);
     }
+
     let id = (rules.default_teams + 1..=rules.max_teams)
         .map(TeamId)
         .find(|id| !teams.presets.contains_key(id))
@@ -233,6 +251,7 @@ pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode> 
     teams.presets.insert(id, TeamPreset::default());
     teams.backup_order.push(id);
     send_all_data(world, player);
+
     Ok(id)
 }
 
@@ -242,12 +261,15 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
     if team.0 <= default_teams || !teams.presets.contains_key(&team) {
         return Err(Retcode::BACKUP_TEAM_ID_NOT_VALID);
     }
+
     if teams.current == team {
         return Err(Retcode::BACKUP_TEAM_IS_CUR_TEAM);
     }
+
     teams.presets.remove(&team);
     teams.backup_order.retain(|id| *id != team);
     send_all_data(world, player);
+
     Ok(())
 }
 
@@ -267,6 +289,7 @@ pub(super) fn check_change_current(
     if changes && cooling {
         return Err(Retcode::AVATAR_IN_CD);
     }
+
     Ok(())
 }
 
@@ -283,14 +306,17 @@ pub(super) fn check_new_current(
     if guid == current_guid {
         return Ok(false);
     }
+
     if !alive(current) {
         return Err(Retcode::CUR_AVATAR_NOT_ALIVE);
     }
+
     let target =
         avatar::by_guid_with_trials(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if !alive(target) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     Ok(true)
 }
 
@@ -305,15 +331,18 @@ pub(super) fn check_can_take_field(
     for guid in guids {
         avatars.push(avatar::by_guid(world, player, *guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?);
     }
+
     if !avatars.iter().any(|avatar| alive(*avatar)) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
+
     let any_lead = guids
         .iter()
         .any(|guid| check_change_current(world, player, *guid, &alive).is_ok());
     if !any_lead {
         return Err(Retcode::FAIL);
     }
+
     Ok(())
 }
 
@@ -325,6 +354,7 @@ fn check_distinct(guids: &[Guid]) -> Result<(), Retcode> {
     if repeated {
         return Err(Retcode::DUPLICATE_AVATAR);
     }
+
     Ok(())
 }
 
@@ -344,6 +374,7 @@ fn edit_preset(
         .expect("checked by the caller");
     let preset = teams.presets.get_mut(&team).expect("checked by the caller");
     edit(preset);
+
     preset.clone()
 }
 
@@ -396,6 +427,7 @@ mod tests {
         let other = gain(&mut harness, OTHER_AVATAR);
         let lumine = gain(&mut harness, LUMINE);
         harness.sent();
+
         (harness, [traveler, other, lumine])
     }
 
@@ -411,6 +443,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         guid
     }
 
@@ -430,6 +463,7 @@ mod tests {
         .unwrap();
         harness.settle();
         harness.sent();
+
         guid
     }
 
@@ -448,6 +482,7 @@ mod tests {
     fn current(harness: &Harness) -> Guid {
         let world = &harness.world;
         let active = world.get::<ActiveTeam>(harness.player).unwrap();
+
         world.get::<ObjectGuid>(active.current).unwrap().0
     }
 
@@ -540,6 +575,7 @@ mod tests {
         for (team, guids, lead, code) in cases {
             assert_eq!(set_up(&mut harness, team, &guids, lead), Err(code));
         }
+
         assert_eq!(teams(&harness).presets[&TeamId(1)].avatars, [traveler]);
         assert!(harness.sent().is_empty());
     }

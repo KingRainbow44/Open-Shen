@@ -117,6 +117,7 @@ pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<
     if level < row.limit_level {
         return Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT);
     }
+
     Ok(())
 }
 
@@ -128,6 +129,7 @@ pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> boo
     let Some(row) = data.dungeon().dungeons.get(dungeon) else {
         return false;
     };
+
     match row.involve_type.as_str() {
         INVOLVE_ONLY_MULTIPLE | INVOLVE_SINGLE_MULTIPLE => true,
         INVOLVE_DYNAMIC_MULTIPLE => world
@@ -162,6 +164,7 @@ pub fn settle(
         FirstPass::Yes => grant_first_pass(world, player, dungeon),
         FirstPass::No => SettleRewards::default(),
     };
+
     let finished = PlayerEventKind::DungeonFinished { dungeon_id: dungeon, first_pass, mode };
     emit_player(world, player, finished);
 
@@ -182,6 +185,7 @@ fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> Se
     else {
         return SettleRewards::default();
     };
+
     let items = match reward::items(&data, reward_id) {
         Ok(items) => items,
         Err(error) => {
@@ -261,6 +265,7 @@ mod tests {
             dungeons: Table::from_rows("dungeons", rows).unwrap(),
             ..DungeonTables::default()
         });
+
         pack
     }
 
@@ -331,6 +336,7 @@ mod tests {
                 RunMode::Single,
             );
         }
+
         harness.settle();
 
         let records = harness.world.get::<DungeonRecords>(player).cloned();

@@ -84,6 +84,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
         schedule.add_systems(props::send_prop_notifies.in_set(Phase::Player));
         schedule.add_systems(time::follow_world_facts.in_set(Phase::Player));
     });
+
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     registrar.on_player(PlayerPhase::Login, on_login);
@@ -224,6 +225,7 @@ mod tests {
             cur_persist: StaminaValue(4_000),
             cur_temporary: StaminaValue(0),
         };
+
         harness.world.entity_mut(player).insert(loaded);
 
         let registry = harness.registry.clone();

@@ -52,6 +52,7 @@ pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
+
     let mut found: Vec<(Guid, Entity)> = children
         .iter()
         .copied()
@@ -60,6 +61,7 @@ pub fn mirrors(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
         .filter_map(|child| Some((world.get::<ObjectGuid>(child)?.0, child)))
         .collect();
     found.sort_unstable_by_key(|(guid, _)| *guid);
+
     found
 }
 
@@ -106,6 +108,7 @@ pub fn snapshot(
     ) else {
         return Err(Retcode::FAIL);
     };
+
     let depots = AvatarDepots {
         current: depots.current,
         depots: depots
@@ -113,6 +116,7 @@ pub fn snapshot(
             .map(|state| BTreeMap::from([(depots.current, state.clone())]))
             .unwrap_or_default(),
     };
+
     let fashion = world.get::<AvatarFashion>(from).copied();
     let fetter = world.get::<AvatarFetter>(from).cloned();
     let extra = world.get::<AvatarExtraProps>(from).cloned();
@@ -123,6 +127,7 @@ pub fn snapshot(
     let stale = of_kind(world, player, |mirror| {
         *mirror == MirrorAvatar { kind, source }
     });
+
     let guid = next_guid(world, player).ok_or(Retcode::FAIL)?;
     let copy = spawn_object(world, player, guid).map_err(|_| Retcode::FAIL)?;
     take_off(world, player, &stale);
@@ -132,12 +137,15 @@ pub fn snapshot(
     if let Some(fashion) = fashion {
         entity.insert(fashion);
     }
+
     if let Some(fetter) = fetter {
         entity.insert(fetter);
     }
+
     if let Some(extra) = extra {
         entity.insert(extra);
     }
+
     dress(world, player, copy, gear);
 
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
@@ -148,6 +156,7 @@ pub fn snapshot(
         };
         send(world, Recipient::Player(uid), add);
     }
+
     Ok(guid)
 }
 
@@ -186,6 +195,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
             (_, Err(error)) => warn!("mirror {avatar} drops gear: {error}"),
         }
     }
+
     world.entity_mut(avatar).insert(equipment);
 
     props::rebuild_base(world, avatar);
@@ -202,6 +212,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
 pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32 {
     let found = of_kind(world, player, |mirror| mirror.kind == kind);
     take_off(world, player, &found);
+
     u32::try_from(found.len()).unwrap_or(u32::MAX)
 }
 
@@ -209,9 +220,11 @@ fn take_off(world: &mut World, player: Entity, found: &[(Guid, Entity)]) {
     if found.is_empty() {
         return;
     }
+
     for (_, avatar) in found {
         world.entity_mut(*avatar).insert(Removing);
     }
+
     let gone: Vec<Guid> = found.iter().map(|(guid, _)| *guid).collect();
     team::write_active_without(world, player, &gone);
 }
@@ -254,6 +267,7 @@ pub(super) fn despawn_removed(
         }
         world.despawn(avatar);
     }
+
     for (uid, mut avatar_guid_list) in by_owner {
         avatar_guid_list.sort_unstable();
         let notify = AvatarDelNotify { avatar_guid_list, ..Default::default() };
@@ -296,7 +310,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
+
         (by_id(&harness.world, player, avatar_id).unwrap(), guid)
     }
 
@@ -310,6 +326,7 @@ mod tests {
         wear(&mut harness.world, plan);
         harness.settle();
         harness.sent();
+
         (avatar, guid)
     }
 
@@ -414,6 +431,7 @@ mod tests {
             let original = world.get::<ObjectGuid>(original.unwrap()).unwrap().0;
             assert_ne!(world.get::<ObjectGuid>(gear).unwrap().0, original);
         }
+
         assert_eq!(world.get::<Weapon>(weapon).unwrap().item_id, DULL_BLADE);
         let relic = world.get::<Reliquary>(necklace).unwrap();
         let original = world.get::<Reliquary>(theirs.relics[1].unwrap()).unwrap();

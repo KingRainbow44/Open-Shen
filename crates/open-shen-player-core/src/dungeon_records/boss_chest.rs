@@ -20,9 +20,11 @@ pub fn boss_chest_takes(
     let Some(records) = world.get::<DungeonRecords>(player) else {
         return 0;
     };
+
     let Some(chests) = records.boss_chests.scenes.get(&scene) else {
         return 0;
     };
+
     if !this_week_or_later(world, chests.last_take) {
         return 0;
     }
@@ -50,6 +52,7 @@ pub fn count_boss_chest_take(
     if stale {
         chests.takes.clear();
     }
+
     // Never back: a later week a rewind left the stamp in keeps holding this take.
     chests.last_take = chests.last_take.max(now);
     *chests.takes.entry((group, config)).or_default() += 1;
@@ -73,6 +76,7 @@ pub fn count_dungeon_boss_chest_take(world: &mut World, player: Entity, dungeon:
         warn!("dungeon {dungeon:?} has no boss chest serial, its take is not counted");
         return;
     };
+
     let takes = serial_takes(world, player, serial_id);
     let now = world.resource::<WallClock>().now();
 
@@ -217,6 +221,7 @@ mod tests {
             serials: Table::from_rows("serials", vec![serial]).unwrap(),
             ..DungeonTables::default()
         });
+
         Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true)
     }
 

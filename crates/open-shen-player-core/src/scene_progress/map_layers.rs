@@ -41,12 +41,14 @@ pub fn set_map_layers(
             held.layers.remove(&layer)
         };
     }
+
     if !changed {
         return Ok(false);
     }
 
     world.entity_mut(player).insert(held);
     emit_player(world, player, PlayerEventKind::MapLayersChanged);
+
     Ok(true)
 }
 
@@ -68,6 +70,7 @@ pub fn unlock_map_layer_group(
 
     world.entity_mut(player).insert(held);
     emit_player(world, player, PlayerEventKind::MapLayersChanged);
+
     Ok(true)
 }
 

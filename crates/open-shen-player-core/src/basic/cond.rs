@@ -39,6 +39,7 @@ pub fn register_cond(world: &mut World, kind: CondKind, eval: CondFn) {
         error!("a second evaluator for cond {kind:?} was ignored");
         return;
     }
+
     table.0.insert(kind, eval);
 }
 
@@ -56,8 +57,10 @@ pub fn eval(world: &World, player: Entity, cond: CondKey) -> bool {
                 cond.kind
             );
         }
+
         return false;
     };
+
     evaluate(world, player, cond.params)
 }
 

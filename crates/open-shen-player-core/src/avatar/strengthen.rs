@@ -18,6 +18,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
     let Some(tables) = data.try_dungeon() else {
         return 0;
     };
+
     let point = |rank: u32, level: u32| tables.strengthen_point(point_type, rank, level);
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
 
@@ -31,6 +32,7 @@ fn strengthen_point(world: &World, avatar: Entity, point_type: StrengthenPointTy
                 return 0;
             };
             let level = world.get::<AvatarCore>(avatar).map_or(0, |core| core.level);
+
             point(row.quality_type.code(), level)
         }
         StrengthenPointType::Weapon => equipment
@@ -89,6 +91,7 @@ pub fn strengthen_point_data(
             cur_point: team,
             ..StrengthenPointData::default()
         };
+
         map.insert(point_type.code(), point);
     }
 
@@ -110,6 +113,7 @@ fn gear(world: &World, data: &ResourcePack, item: Entity, kind: Gear) -> Option<
         Gear::Weapon => data.weapon().weapons.get(summary.item_id)?.rank_level,
         Gear::Reliquary => data.item().reliquaries.get(summary.item_id)?.rank_level,
     };
+
     Some((rank, summary.level))
 }
 
@@ -154,10 +158,12 @@ mod tests {
             quality_type,
             ..AvatarRow::default()
         };
+
         let base_score = |strengthen_point_type, base_score| StrengthenBaseScore {
             strengthen_point_type,
             base_score,
         };
+
         let base = StrengthenBasePointRow {
             dungeon_id: DUNGEON,
             base_scores: vec![
@@ -167,6 +173,7 @@ mod tests {
                 base_score(StrengthenPointType::Talent, 6000),
             ],
         };
+
         let points = vec![
             point_row(StrengthenPointType::Avatar, 4, 20, 1000),
             point_row(StrengthenPointType::Avatar, 5, 80, 4000),
@@ -187,20 +194,24 @@ mod tests {
             .unwrap(),
             ..AvatarTables::default()
         });
+
         let bow = WeaponRow { id: BOW, rank_level: 3, ..WeaponRow::default() };
         pack.set_weapon(WeaponTables {
             weapons: Table::from_rows("weapons", vec![bow]).unwrap(),
             ..WeaponTables::default()
         });
+
         let flower = ReliquaryRow {
             id: FLOWER,
             rank_level: 4,
             ..ReliquaryRow::default()
         };
+
         pack.set_item(ItemTables {
             reliquaries: Table::from_rows("relics", vec![flower]).unwrap(),
             ..ItemTables::default()
         });
+
         pack.set_dungeon(DungeonTables {
             strengthen_bases: Table::from_rows("bases", vec![base]).unwrap(),
             strengthen_points: Table::from_rows("points", points).unwrap(),
@@ -258,6 +269,7 @@ mod tests {
             ],
         };
         world.entity_mut(amber).insert(equipment);
+
         amber
     }
 

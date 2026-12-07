@@ -32,6 +32,7 @@ pub fn specified_avatars(
             picked.push(guid);
         }
     }
+
     picked
 }
 
@@ -42,6 +43,7 @@ pub fn enter_scene(world: &mut World, player: Entity, scene_id: SceneId) {
         set_specified(world, player, &[], 0);
         return;
     };
+
     let ids = &row.specified_avatar_list;
     if !set_specified(world, player, ids, row.max_specified_avatar_num) && !ids.is_empty() {
         warn!("{player} owns no specified avatar of scene {scene_id}, its selected team fields");
@@ -56,6 +58,7 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
         let avatar = avatar::by_id(world, player, id)?;
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0)
     });
+
     let held = match guids.first() {
         Some(&lead) => {
             world
@@ -68,8 +71,10 @@ pub fn set_specified(world: &mut World, player: Entity, ids: &[AvatarId], max: u
             false
         }
     };
+
     // Fields the scene's team without the switch's quest accept checks.
     place_active(world, player);
+
     held
 }
 
@@ -173,6 +178,7 @@ mod tests {
             ObtainOutcome::Created { guid } => guid,
             outcome => panic!("no avatar: {outcome:?}"),
         };
+
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
         first.avatars.push(other);
@@ -180,6 +186,7 @@ mod tests {
         write_active(&mut harness.world, player);
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (aether, other)
     }
 

@@ -56,6 +56,7 @@ fn decompose(
     for &guid in &guids {
         check_piece(world, &data, player, guid, recipe)?;
     }
+
     // A locked piece keeps 691 but a worn one answers -1.
     let paid = check_equipment_cost(world, player, &guids, REASON).map_err(|retcode| {
         if retcode == Retcode::EQUIP_HAS_BEEN_WEARED {
@@ -77,6 +78,7 @@ fn decompose(
         .map(|guid| guid.0)
         .collect();
     made_guids.sort_unstable();
+
     Ok(made_guids)
 }
 
@@ -89,6 +91,7 @@ fn requested_guids(
     if req.target_count == 0 || needed != u32::try_from(req.guid_list.len()).ok() {
         return Err(Retcode::FAIL);
     }
+
     let distinct: BTreeSet<u64> = req.guid_list.iter().copied().collect();
     if distinct.len() != req.guid_list.len() {
         return Err(Retcode::FAIL);
@@ -146,6 +149,7 @@ fn roll_made(
         );
         return Err(Retcode::FAIL);
     }
+
     let pieces = made
         .iter()
         .fold(0, |sum: u32, line| sum.saturating_add(line.count));
@@ -176,6 +180,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         open_state::set(&mut harness.world, player, OPEN_STATE_STRONGBOX, 1);
+
         harness
     }
 
@@ -190,6 +195,7 @@ mod tests {
             .collect();
         harness.settle();
         harness.sent();
+
         guids
     }
 

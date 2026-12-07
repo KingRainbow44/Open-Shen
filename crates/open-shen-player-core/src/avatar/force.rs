@@ -87,6 +87,7 @@ pub fn combat_force(sources: &PropSources, params: &ForceParams) -> f32 {
             *totals.entry(prop.code()).or_insert(0.0) += value;
         }
     }
+
     let get = |prop: FightProp| totals.get(&prop.code()).copied().unwrap_or(0.0);
     let percent = |prop: FightProp| (1.0 + get(prop)).max(0.0);
     let value = |prop: FightProp| match prop {
@@ -106,13 +107,16 @@ pub fn combat_force(sources: &PropSources, params: &ForceParams) -> f32 {
         FightProp::ChargeEfficiency => get(prop).max(0.0),
         _ => get(prop),
     };
+
     let highest = |props: &[FightProp]| props.iter().fold(0.0_f32, |max, prop| max.max(get(*prop)));
 
     let mut force = 0.0;
     for (prop, ratio) in params.props {
         force += ratio * value(prop);
     }
+
     force += params.element_add_hurt * highest(&ADD_HURT);
+
     force + params.element_sub_hurt * highest(&SUB_HURT)
 }
 
@@ -125,6 +129,7 @@ pub fn comparison_factor(skill_levels: &[u32], unlocked_talents: usize) -> f32 {
     };
     let skill_factor = (average - 4.0) * 0.06 + 1.0;
     let talent_factor = TALENT_FACTORS.get(unlocked_talents).copied().unwrap_or(1.0);
+
     skill_factor * talent_factor
 }
 
@@ -143,6 +148,7 @@ fn factor_of(world: &World, avatar: Entity) -> f32 {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return 1.0;
     };
+
     let (Some(row), Some(state)) = (
         tables.skill_depots.get(depots.current),
         depots.depots.get(&depots.current),
@@ -160,6 +166,7 @@ fn factor_of(world: &World, avatar: Entity) -> f32 {
         else {
             continue;
         };
+
         let group_levels = tables
             .proud_skills
             .iter()
@@ -168,10 +175,12 @@ fn factor_of(world: &World, avatar: Entity) -> f32 {
         if group_levels <= 1 {
             continue;
         }
+
         if let Some(level) = state.skill_levels.get(skill) {
             levels.push(level + extra.get(&group).copied().unwrap_or(0));
         }
     }
+
     let unlocked = row
         .talents
         .iter()
@@ -204,6 +213,7 @@ mod tests {
         for (source, props) in layers {
             PropSources::set(&mut sources, *source, PropMap(props.clone()));
         }
+
         world.get::<PropSources>(entity).unwrap().clone()
     }
 

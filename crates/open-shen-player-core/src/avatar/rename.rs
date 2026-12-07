@@ -78,6 +78,7 @@ pub(crate) fn check_item_rename(
     if row.rename_item_id == ItemId(0) {
         return Err(Retcode::FAIL);
     }
+
     let one_item = Cost(vec![ItemCount { item: row.rename_item_id, count: 1 }]);
     let cost = check_cost(world, player, &one_item, ActionReasonType::AVATAR_RENAME)?;
 
@@ -92,13 +93,16 @@ pub(crate) fn check_item_rename(
             return Err(Retcode::NICKNAME_NOT_CHANGED);
         }
     }
+
     let pre_quest = CondKey {
         kind: CondKind::QuestFinished,
         params: [row.rename_pre_quest_id.0, 0],
     };
+
     if !cond::eval(world, player, pre_quest) {
         return Err(Retcode::FAIL);
     }
+
     if tables.is_inappropriate_name(rename_id, name) {
         return Err(Retcode::AVATAR_RENAME_IN_IP_BLACK_LIST);
     }
@@ -144,6 +148,7 @@ pub(crate) fn on_item_rename(
     if let Some(next_rename) = rename_audit::cooling_until(world, ctx.player, now) {
         rsp.cd_time = u32::try_from(next_rename.as_secs()).unwrap_or(u32::MAX);
         rsp.retcode = Retcode::AVATAR_RENAME_IN_CD.0;
+
         return rsp;
     }
 
@@ -158,6 +163,7 @@ pub(crate) fn on_item_rename(
             retcode
         }
     };
+
     rsp.retcode = retcode.0;
 
     rsp
@@ -252,6 +258,7 @@ mod tests {
         };
         let rsp = on_item_rename(&mut harness.world, &ctx, req);
         harness.settle();
+
         rsp
     }
 
@@ -277,6 +284,7 @@ mod tests {
             by_quest: false,
             audit: None,
         };
+
         assert_eq!(renames.0.get(&OTHER_AVATAR), Some(&expected));
         let sent = harness.sent();
         let notify = sent
@@ -372,6 +380,7 @@ mod tests {
             by_quest: true,
             audit: None,
         };
+
         assert_eq!(renames.unwrap().0.get(&WANDERER), Some(&expected));
     }
 }

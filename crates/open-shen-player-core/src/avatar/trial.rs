@@ -148,9 +148,11 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     if !holds_trial(world, player) {
         return Vec::new();
     }
+
     let Some(children) = world.get::<Children>(player) else {
         return Vec::new();
     };
+
     let mut found: Vec<(Guid, Entity)> = children
         .iter()
         .copied()
@@ -159,6 +161,7 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
         .filter_map(|child| Some((world.get::<ObjectGuid>(child)?.0, child)))
         .collect();
     found.sort_unstable_by_key(|(guid, _)| *guid);
+
     found
 }
 
@@ -205,6 +208,7 @@ pub fn grant(
     if taken {
         return Err(Retcode::FAIL);
     }
+
     let guid = next_guid(world, player).ok_or(Retcode::FAIL)?;
     let avatar = spawn_object(world, player, guid).map_err(|_| Retcode::FAIL)?;
 
@@ -212,24 +216,30 @@ pub fn grant(
     if let Err(error) = build(world, player, avatar, trial, loadout) {
         warn!("trial avatar {} not granted: {error}", trial_id.0);
         world.despawn(avatar);
+
         return Err(Retcode::FAIL);
     }
+
     if mode == GrantMode::Compare && formal_outweighs(world, player, avatar, avatar_id) {
         debug!(
             "trial avatar {} not granted: the fielded formal one weighs as much",
             trial_id.0
         );
         world.despawn(avatar);
+
         return Ok(None);
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Ok(Some(guid));
     };
+
     let add = AvatarAddNotify {
         avatar: avatar_info(world, avatar),
         is_in_team: false,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), add);
     send_temp_team(world, player);
     // An activity lending only adds the avatar; its seam fields the team itself.
@@ -263,6 +273,7 @@ pub fn preview(
     };
 
     world.despawn(avatar);
+
     info
 }
 
@@ -279,6 +290,7 @@ pub fn taken_by_another(
     let Some(row) = data.avatar().trials.get(trial_id.0) else {
         return false;
     };
+
     let avatar_id = row.avatar_id();
     let lent = TrialAvatar { trial_id, grant };
 
@@ -293,6 +305,7 @@ fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: Ava
     let Some(formal) = super::by_id(world, player, avatar_id) else {
         return false;
     };
+
     let fielded = world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| team.avatars.contains(&formal));
@@ -305,6 +318,7 @@ fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: Ava
         warn!("{FORCE_PARAM} is missing or malformed; the trial avatar is used");
         return false;
     };
+
     weighted_force(world, trial, &params) <= weighted_force(world, formal, &params)
 }
 
@@ -320,6 +334,7 @@ pub fn remove(world: &mut World, player: Entity, trial_id: TrialId, notify: DelN
         })
         .collect();
     take_off(world, player, &found, notify);
+
     !found.is_empty()
 }
 
@@ -342,6 +357,7 @@ pub fn remove_by_grant(
         })
         .collect();
     take_off(world, player, &found, notify);
+
     u32::try_from(found.len()).unwrap_or(u32::MAX)
 }
 
@@ -350,14 +366,17 @@ fn take_off(world: &mut World, player: Entity, avatars: &[Entity], notify: DelNo
     if avatars.is_empty() {
         return;
     }
+
     let mut gone = Vec::with_capacity(avatars.len());
     for avatar in avatars {
         world.entity_mut(*avatar).insert(Removing(notify));
         gone.extend(world.get::<ObjectGuid>(*avatar).map(|guid| guid.0));
     }
+
     if notify == DelNotify::Send {
         send_temp_team(world, player);
     }
+
     team::write_active_without(world, player, &gone);
 }
 
@@ -379,6 +398,7 @@ fn send_temp_team(world: &mut World, player: Entity) {
 pub(crate) fn trial_info(world: &World, avatar: Entity) -> Option<TrialAvatarInfo> {
     let trial = world.get::<TrialAvatar>(avatar)?;
     let (grant_reason, from_parent_quest_id) = trial.grant.record();
+
     Some(TrialAvatarInfo {
         trial_avatar_id: trial.trial_id.0,
         trial_equip_list: info::worn(world, avatar)
@@ -404,6 +424,7 @@ pub fn adjusted_level(standard: u32, monster_level: u32, formula: [i32; 3]) -> u
 
     let step = (max - min) as f32 / divisor as f32;
     let level = step * standard.saturating_sub(1) as f32 + monster_level as f32 + min as f32 + 0.5;
+
     match level as i64 {
         adjusted @ 1..=10_000 => adjusted as u32,
         _ => standard,
@@ -545,6 +566,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         id if id == avatar_id.0 => traveler_depot(world, player)?,
         id => SkillDepotId(id),
     };
+
     let depot_row = tables.skill_depots.get(depot)?;
     let mut depots = AvatarDepots { current: depot, depots: BTreeMap::new() };
     depots.open_current(tables, promote_level);
@@ -555,6 +577,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
             .values_mut()
             .for_each(|skill| *skill = spec.skill_level);
     }
+
     let talents = spec
         .talents
         .iter()
@@ -575,6 +598,7 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         Some((weapon_id, base)) => (weapon_id, dynamic_level(&data, row, world_level, base)),
         None => (avatar_row.initial_weapon, level),
     };
+
     let weapon_row = data.weapon().weapons.get(weapon_id)?;
     let weapon_caps: Vec<(u32, u32)> = data
         .weapon()
@@ -636,6 +660,7 @@ fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, ba
         .world_levels
         .get(world_level)
         .map(|row| row.monster_level);
+
     match (formula.as_deref(), monster_level) {
         (Some(&[min, max, city]), Some(monster_level)) => {
             adjusted_level(base, monster_level, [min, max, city])
@@ -648,6 +673,7 @@ fn dynamic_level(data: &ResourcePack, row: &TrialAvatarRow, world_level: u32, ba
 fn traveler_depot(world: &World, player: Entity) -> Option<SkillDepotId> {
     let guid = super::choose_avatar(world, player)?;
     let traveler = super::by_guid(world, player, guid)?;
+
     Some(world.get::<AvatarDepots>(traveler)?.current)
 }
 
@@ -662,6 +688,7 @@ fn trial_relic(data: &ResourcePack, id: u32) -> Option<(usize, Reliquary)> {
         main_prop: row.main_prop_id,
         append_props: row.append_prop_list.clone(),
     };
+
     Some((slot, relic))
 }
 
@@ -682,11 +709,13 @@ fn build(
         promote_level: loadout.promote_level,
         born,
     };
+
     let avatar_id = Avatar { avatar_id: loadout.avatar_id };
     let fashion = AvatarFashion {
         costume: loadout.costume,
         ..AvatarFashion::default()
     };
+
     world
         .entity_mut(avatar)
         .insert((avatar_id, core, loadout.depots, trial, fashion));
@@ -697,6 +726,7 @@ fn build(
         let relic = spawn_trial_equip(world, player, avatar, TrialGear::Reliquary(relic))?;
         equipment.relics[slot] = Some(relic);
     }
+
     world.entity_mut(avatar).insert(equipment);
 
     props::rebuild_base(world, avatar);
@@ -704,6 +734,7 @@ fn build(
     props::rebuild_talent(world, avatar);
     props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
+
     Ok(())
 }
 
@@ -744,6 +775,7 @@ mod tests {
             .unwrap()
             .unwrap();
         harness.settle();
+
         (guid, by_guid(&harness.world, player, guid).unwrap())
     }
 
@@ -773,6 +805,7 @@ mod tests {
             .unwrap()
             .unwrap();
         harness.settle();
+
         by_guid(&harness.world, player, guid).unwrap()
     }
 
@@ -849,6 +882,7 @@ mod tests {
             let mut harness = Harness::spawned();
             born(&mut harness);
             let avatar = lent(&mut harness, trial);
+
             worn_costume(&harness.world, avatar)
         };
 
@@ -1099,6 +1133,7 @@ mod tests {
         let ObtainOutcome::Created { guid: formal } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         level_up(&mut harness, formal, 20);
         let quest = GRANT;
 
@@ -1227,8 +1262,10 @@ mod tests {
         let mut lend = |trial_id| {
             let mode = GrantMode::Force;
             let lent = grant(&mut harness.world, player, trial_id, LENT, mode);
+
             lent.unwrap().unwrap()
         };
+
         let first = lend(TRIAL);
         let second = lend(LUMINE_TRIAL);
         set_entry_team(&mut harness.world, player, &[first, second]);
@@ -1595,6 +1632,7 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         assert!(trial_avatars(&harness.world, player).is_empty());
         assert_eq!(by_guid(&harness.world, player, guid), None);
         assert_eq!(Guid::new(UID, 1), guid);
@@ -1606,6 +1644,7 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
+
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &Area::ALL).unwrap();
         let envelope = SaveEnvelope::default();
@@ -1645,6 +1684,7 @@ mod tests {
             ));
             harness.settle();
         }
+
         assert!(trial_avatars(&harness.world, player).is_empty());
     }
 }

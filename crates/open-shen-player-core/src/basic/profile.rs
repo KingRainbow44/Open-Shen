@@ -116,6 +116,7 @@ impl Birthday {
         if day == 0 || day > days {
             return Err(ProfileError::BadBirthday { month, day });
         }
+
         Ok(Self { month: month as u8, day: day as u8 })
     }
 
@@ -146,15 +147,18 @@ pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError
     if name.is_empty() {
         return Err(ProfileError::EmptyName);
     }
+
     match check_chars(name, limits.max_chars) {
         Err(CharError::Bad) => return Err(ProfileError::NameBadChar),
         Err(CharError::TooMany) => return Err(ProfileError::NameTooLong(name.chars().count())),
         Ok(()) => {}
     }
+
     let digits = name.chars().filter(char::is_ascii_digit).count();
     if digits > limits.max_digits {
         return Err(ProfileError::NameTooManyDigits(digits));
     }
+
     Ok(())
 }
 
@@ -185,6 +189,7 @@ pub(crate) fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
             return Err(CharError::TooMany);
         }
     }
+
     Ok(())
 }
 
@@ -193,12 +198,15 @@ pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     if !profile.name_cards.insert(card) {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     send(
         world,
         Recipient::Player(uid),
@@ -212,13 +220,16 @@ pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     if profile.name_cards.contains(&card) && profile.name_card != ItemId(0) {
         return;
     }
+
     profile.name_cards.insert(card);
     if profile.name_card == ItemId(0) {
         profile.name_card = card;
     }
+
     rebuild_shared(world, player);
 }
 
@@ -246,10 +257,12 @@ pub(crate) fn backfill_pictures(world: &mut World, player: Entity) {
     for avatar_id in crate::avatar::ids(world, player) {
         unlock_pictures(world, player, by_avatar, avatar_id.0);
     }
+
     let by_costume = ProfilePictureUnlockType::ByCostume;
     for costume in crate::avatar::owned_costumes(world, player) {
         unlock_pictures(world, player, by_costume, costume);
     }
+
     rebuild_shared(world, player);
 }
 
@@ -258,9 +271,11 @@ pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePicture
     let Some(profile) = world.get::<Profile>(player) else {
         return;
     };
+
     if profile.pictures.contains(&picture) {
         return;
     }
+
     let mut profile = world.get_mut::<Profile>(player).expect("read above");
     profile.pictures.insert(picture);
 }
@@ -273,6 +288,7 @@ pub(crate) fn follow_costume(world: &mut World, player: Entity, avatar_id: Avata
     else {
         return;
     };
+
     if head.avatar_id != avatar_id || head.costume_id == costume {
         return;
     }
@@ -289,6 +305,7 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
     let Some(mut profile) = world.get_mut::<Profile>(player) else {
         return;
     };
+
     let field = match kind {
         AuditKind::Nickname => {
             profile.nickname = text.to_owned();
@@ -299,11 +316,13 @@ pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text:
             ProfileField::Signature
         }
     };
+
     rebuild_shared(world, player);
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let to = Recipient::Player(uid);
     match kind {
         AuditKind::Nickname => send(
@@ -324,6 +343,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     default_head_image(world, player);
     default_picture(world, player);
     let level = props::level(world, player);
@@ -346,6 +366,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         profile_picture: Some(profile_picture(profile.head_image)),
         ..card
     };
+
     let mut entity = world.entity_mut(player);
     insert_if_changed(&mut entity, PlayerLevel(level));
     insert_if_changed(&mut entity, WorldLevel(world_level));
@@ -360,6 +381,7 @@ fn default_head_image(world: &mut World, player: Entity) {
     if !unset {
         return;
     }
+
     let Some(avatar_id) = crate::avatar::choose_avatar(world, player)
         .and_then(|guid| crate::avatar::by_guid(world, player, guid))
         .and_then(|avatar| world.get::<Avatar>(avatar))
@@ -367,6 +389,7 @@ fn default_head_image(world: &mut World, player: Entity) {
     else {
         return;
     };
+
     let mut profile = world.get_mut::<Profile>(player).expect("checked above");
     profile.head_image.avatar_id = avatar_id;
     profile.head_image.costume_id = 0;
@@ -379,6 +402,7 @@ fn default_picture(world: &mut World, player: Entity) {
     let Some(profile) = world.get::<Profile>(player) else {
         return;
     };
+
     let head = profile.head_image;
     if head.picture != ProfilePictureId(0) || head.avatar_id == AvatarId(0) {
         return;
@@ -387,6 +411,7 @@ fn default_picture(world: &mut World, player: Entity) {
     let Some(picture) = avatar_picture(world, player, head.avatar_id) else {
         return;
     };
+
     let mut profile = world.get_mut::<Profile>(player).expect("read above");
     profile.head_image.picture = picture;
 }
@@ -394,6 +419,7 @@ fn default_picture(world: &mut World, player: Entity) {
 fn avatar_picture(world: &World, player: Entity, avatar_id: AvatarId) -> Option<ProfilePictureId> {
     let profile = world.get::<Profile>(player)?;
     let data = &world.resource::<GameData>().0;
+
     data.avatar()
         .profile_pictures
         .iter()
@@ -427,6 +453,7 @@ fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> Se
         Ok(()) => current(world, ctx.player).nickname,
         Err(_) => String::new(),
     };
+
     SetPlayerNameRsp {
         nick_name,
         retcode: result.err().unwrap_or(Retcode::SUCC).0,
@@ -462,6 +489,7 @@ fn on_set_name_card(world: &mut World, ctx: &HandlerCtx, req: SetNameCardReq) ->
     let retcode = set_name_card(world, ctx.player, card)
         .err()
         .unwrap_or(Retcode::SUCC);
+
     SetNameCardRsp {
         retcode: retcode.0,
         name_card_id: req.name_card_id,
@@ -474,10 +502,12 @@ fn set_name_card(world: &mut World, player: Entity, card: ItemId) -> Result<(), 
     if !profile.name_cards.contains(&card) {
         return Err(Retcode::NAME_CARD_NOT_UNLOCKED);
     }
+
     profile.name_card = card;
     rebuild_shared(world, player);
     let field = ProfileField::NameCard;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
@@ -501,10 +531,12 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     if profile.birthday.is_some() {
         return Err(Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE);
     }
+
     profile.birthday = Some(birthday);
     let field = ProfileField::Birthday;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
     super::birthday::try_grant(world, player);
+
     Ok(())
 }
 
@@ -540,6 +572,7 @@ fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Res
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
@@ -565,15 +598,18 @@ fn wear_picture(
         profile.head_image.avatar_id = avatar_id;
         profile.head_image.costume_id = 0;
     }
+
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+
     Ok(())
 }
 
 fn picture_avatar(world: &World, picture: ProfilePictureId) -> Option<AvatarId> {
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().profile_pictures.get(picture.0)?;
+
     (row.unlock_type == ProfilePictureUnlockType::ByAvatar).then_some(AvatarId(row.unlock_param))
 }
 
@@ -614,6 +650,7 @@ fn special_pictures(world: &World, player: Entity) -> Vec<u32> {
     let Some(profile) = world.get::<Profile>(player) else {
         return Vec::new();
     };
+
     let rows = &world.resource::<GameData>().0.avatar().profile_pictures;
 
     let mut special = Vec::new();
@@ -625,6 +662,7 @@ fn special_pictures(world: &World, player: Entity) -> Vec<u32> {
             special.push(picture.0);
         }
     }
+
     special
 }
 
@@ -777,6 +815,7 @@ mod tests {
     fn set_name(harness: &mut Harness, name: &str) -> SetPlayerNameRsp {
         let ctx = harness.ctx();
         let req = SetPlayerNameReq { nick_name: name.to_owned(), ..Default::default() };
+
         on_set_name(&mut harness.world, &ctx, req)
     }
 
@@ -786,6 +825,7 @@ mod tests {
             signature: signature.to_owned(),
             ..Default::default()
         };
+
         on_set_signature(&mut harness.world, &ctx, req)
     }
 
@@ -890,6 +930,7 @@ mod tests {
     fn set_head_image(harness: &mut Harness, avatar_id: AvatarId) -> SetPlayerHeadImageRsp {
         let ctx = harness.ctx();
         let req = SetPlayerHeadImageReq { avatar_id: avatar_id.0, ..Default::default() };
+
         on_set_head_image(&mut harness.world, &ctx, req)
     }
 
@@ -1003,6 +1044,7 @@ mod tests {
             profile_picture_id: picture.0,
             ..Default::default()
         };
+
         on_set_head_image(&mut harness.world, &ctx, req)
     }
 
@@ -1052,6 +1094,7 @@ mod tests {
             costume_id: 0,
             picture: OTHER_PICTURE,
         };
+
         assert_eq!(head, expected);
     }
 

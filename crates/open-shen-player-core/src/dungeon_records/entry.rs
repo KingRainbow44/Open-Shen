@@ -59,6 +59,7 @@ fn boss_serial(data: &ResourcePack, dungeon: DungeonId) -> Option<&DungeonSerial
     if row.dungeon_type != DungeonRow::BOSS {
         return None;
     }
+
     tables.serials.get(row.serial_id)
 }
 
@@ -102,6 +103,7 @@ mod tests {
             serials: Table::from_rows("serials", serials).unwrap(),
             ..DungeonTables::default()
         });
+
         Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true)
     }
 
@@ -158,6 +160,7 @@ mod tests {
             original_resin_cost: 60,
             ..WeeklyBossResinDiscountInfo::default()
         };
+
         assert_eq!(entries[0].weekly_boss_resin_discount_info, Some(discount));
         assert_eq!(entries[0].next_refresh_time, MONDAY_RESET_SECS);
     }

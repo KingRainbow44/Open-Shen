@@ -46,6 +46,7 @@ pub fn check_destroy(
         if count == 0 {
             return Err(Retcode::ITEM_COUNT_IS_ZERO);
         }
+
         let held = held(world, player, guid).ok_or(Retcode::FAIL)?;
         if held.count < count {
             return Err(Retcode::FAIL);
@@ -80,6 +81,7 @@ pub fn destroy(world: &mut World, plan: DestroyPlan) -> Vec<ItemCount> {
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReason::limited(REASON, ItemLimitType::DESTROY_RETURN_MATERIAL)
     };
+
     let mut returned = Vec::with_capacity(returns.len());
     for (item, count) in returns {
         let line = ItemCount { item, count };
@@ -147,6 +149,7 @@ fn held(world: &World, player: Entity, guid: Guid) -> Option<Held> {
 
     let stacks = world.get::<ItemStacks>(player)?;
     let item = stacks.item_by_guid(guid)?;
+
     Some(Held { item, count: stacks.count(item), equipment: false })
 }
 
@@ -225,6 +228,7 @@ mod tests {
         harness.world.entity_mut(entity).insert(lock);
         harness.settle();
         harness.sent();
+
         guid
     }
 
@@ -235,6 +239,7 @@ mod tests {
         harness.settle();
         harness.sent();
         let stacks = harness.world.get::<ItemStacks>(player).unwrap();
+
         stacks.stack(item).unwrap().guid
     }
 
@@ -245,6 +250,7 @@ mod tests {
             .collect();
         let req = DestroyMaterialReq { material_list, ..DestroyMaterialReq::default() };
         let ctx = harness.ctx();
+
         on_destroy_material(&mut harness.world, &ctx, req)
     }
 

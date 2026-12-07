@@ -28,6 +28,7 @@ pub(super) fn cut_to_totals(
     if limit == ItemLimitType::GM {
         return (items.to_vec(), Vec::new());
     }
+
     let data = world.resource::<GameData>().0.clone();
 
     let (mut kept, mut cut) = (Vec::with_capacity(items.len()), Vec::new());
@@ -45,6 +46,7 @@ pub(super) fn cut_to_totals(
         if count < line.count {
             cut.push(ItemCount { item: line.item, count: line.count - count });
         }
+
         if count == 0 {
             continue;
         }
@@ -54,6 +56,7 @@ pub(super) fn cut_to_totals(
             let mut totals = entity.entry::<ObtainTotals>().or_default().into_mut();
             totals.0.insert(line.item, total.saturating_add(count));
         }
+
         kept.push(ItemCount { item: line.item, count });
     }
 
@@ -68,12 +71,14 @@ fn global_limit(data: &ResourcePack, item: ItemId) -> u32 {
     if Currency::from_item(item).is_some() || applied.contains(&item) {
         return 0;
     }
+
     if let Some(row) = data.item().materials.get(item) {
         return match row.item_type {
             ItemType::Material => row.global_item_limit,
             _ => 0,
         };
     }
+
     data.weapon()
         .weapons
         .get(item)

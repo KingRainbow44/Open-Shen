@@ -122,6 +122,7 @@ pub(super) fn next_week_start(world: &World) -> UnixMillis {
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     let monday = rules.timezone.monday(now, reset_ms(rules));
+
     rules.timezone.day_start(monday + 7, reset_ms(rules))
 }
 
@@ -143,6 +144,7 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
         return 0;
     };
     let weekly = records.weekly_boss;
+
     if this_week_or_later(world, weekly.last_discount) {
         weekly.discounts_used
     } else {
@@ -286,6 +288,7 @@ mod tests {
             original_resin_cost: 60,
             ..WeeklyBossResinDiscountInfo::default()
         };
+
         assert_eq!(fresh, info(0));
         assert_eq!(spent, info(3));
     }
@@ -329,6 +332,7 @@ mod tests {
         for _ in 0..3 {
             count_weekly_discount(&mut harness.world, player);
         }
+
         let sunday = weekly_boss_cost(&harness.world, player, &rules(), 60);
 
         harness.set_now(MONDAY_RESET);

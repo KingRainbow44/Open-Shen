@@ -138,6 +138,7 @@ fn slot_limit(world: &World, player: Entity) -> u32 {
 pub fn expedition_duration(hours: u32, shorten_ratio: f32) -> Duration {
     let kept = 1.0 - shorten_ratio.clamp(0.0, 1.0);
     let secs = (kept * (hours as f32 * HOUR.as_secs_f32())) as u64;
+
     Duration::from_secs(secs.max(1))
 }
 
@@ -159,6 +160,7 @@ fn shorten_effect(row: &ProudSkillRow) -> Option<(u32, f32)> {
     let params = &row.life_effect_params;
     let city = params.first()?.trim().parse().ok()?;
     let ratio = params.get(1)?.trim().parse().ok()?;
+
     Some((city, ratio))
 }
 
@@ -175,6 +177,7 @@ fn extra_output(row: &ProudSkillRow) -> Option<ExtraOutput> {
     if row.life_effect_type != EXTRA_OUTPUT {
         return None;
     }
+
     let [city_id, hours, chance, ratio, ..] = &row.life_effect_params[..] else {
         return None;
     };
@@ -199,9 +202,11 @@ fn extra_ratio<'a>(
         if extra.city_id != city_id || extra.hours != hours {
             continue;
         }
+
         if !rng.chance(extra.chance_per_10000, 10_000) {
             continue;
         }
+
         if extra.ratio > 0.0 && extra.ratio < 1.0 {
             best = best.max(extra.ratio);
         } else {
@@ -247,11 +252,13 @@ fn extra_share(
         weights.push((item, (scaled % u64::from(total)) as u32));
         given += u64::from(whole);
     }
+
     for _ in 0..reward.len() {
         let total_weight: u32 = weights.iter().map(|(_, weight)| weight).sum();
         if given >= u64::from(to_return) || total_weight == 0 {
             break;
         }
+
         let mut pick = rng.range(1..=total_weight);
         for (item, weight) in &mut weights {
             if pick <= *weight {
@@ -260,9 +267,11 @@ fn extra_share(
                 given += 1;
                 break;
             }
+
             pick -= *weight;
         }
     }
+
     back.retain(|_, count| *count > 0);
 
     back
@@ -310,6 +319,7 @@ fn on_expedition_path(world: &World, player: Entity, avatar: Entity) -> bool {
     };
 
     let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+
     avatar_id.is_some_and(|avatar_id| (check.0)(world, player, avatar_id))
 }
 
@@ -324,21 +334,26 @@ pub fn check_start(
     if !crate::basic::is_open(world, player, OPEN_STATE_EXPEDITION) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if away(world, player).count() >= slot_limit(world, player) as usize {
         return Err(Retcode::AVATAR_EXPEDITION_COUNT_LIMIT);
     }
+
     if away(world, player).any(|(_, expedition)| expedition.id == id) {
         return Err(Retcode::FAIL);
     }
+
     let avatar = by_guid(world, player, guid)
         .filter(|avatar| is_formal(world, *avatar))
         .ok_or(Retcode::FAIL)?;
     if life_state(world, avatar) != LifeState::Alive {
         return Err(Retcode::AVATAR_EXPEDITION_AVATAR_DIE);
     }
+
     if choose_avatar(world, player) == Some(guid) {
         return Err(Retcode::AVATAR_EXPEDITION_MAIN_FORBID);
     }
+
     if on_expedition_path(world, player, avatar) {
         return Err(Retcode::FAIL);
     }
@@ -346,11 +361,13 @@ pub fn check_start(
     if world.get::<AvatarExpedition>(avatar).is_some() {
         return Err(Retcode::FAIL);
     }
+
     let data = &world.resource::<GameData>().0;
     let row = data.avatar().expeditions.get(id).ok_or(Retcode::FAIL)?;
     if !is_opened(world, player, row) {
         return Err(Retcode::FAIL);
     }
+
     if !row
         .time_reward_vec
         .iter()
@@ -358,6 +375,7 @@ pub fn check_start(
     {
         return Err(Retcode::FAIL);
     }
+
     Ok(StartPlan { avatar, id, hours })
 }
 
@@ -369,6 +387,7 @@ pub fn start(world: &mut World, plan: StartPlan) {
         started: world.resource::<WallClock>().now(),
         shorten_ratio: avatar_shorten_ratio(world, plan.avatar, plan.id),
     };
+
     world.entity_mut(plan.avatar).insert(expedition);
     schedule_finish(world, plan.avatar, expedition.ends());
 
@@ -378,6 +397,7 @@ pub fn start(world: &mut World, plan: StartPlan) {
     ) else {
         return;
     };
+
     let started = PlayerEventKind::ExpeditionStarted { guid: guid.0, expedition_id: plan.id };
     emit_player(world, player, started);
 }
@@ -387,6 +407,7 @@ fn avatar_shorten_ratio(world: &World, avatar: Entity, id: u32) -> f32 {
     let Some(row) = tables.expeditions.get(id) else {
         return 0.0;
     };
+
     let skills = super::level::inherent_proud(world, avatar);
     let rows = skills
         .iter()
@@ -468,15 +489,18 @@ fn on_finish(world: &mut World, fired: Fired) {
     if restart_if_ahead(world, avatar) {
         return;
     }
+
     if !finish_if_due(world, avatar) {
         rearm_if_doing(world, avatar);
         return;
     }
+
     let (Some((player, uid)), Some(guid)) =
         (owner_of(world, avatar), world.get::<ObjectGuid>(avatar))
     else {
         return;
     };
+
     let guid = guid.0;
     let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
         return;
@@ -486,6 +510,7 @@ fn on_finish(world: &mut World, fired: Fired) {
         expedition_info_map: BTreeMap::from([(guid.0, expedition.info())]),
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
 
     let finished = PlayerEventKind::ExpeditionFinished { guid, expedition_id: expedition.id };
@@ -514,6 +539,7 @@ pub(super) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
                 .insert(guid.0, expedition.info());
         }
     }
+
     for (uid, expedition_info_map) in by_owner {
         let notify = AvatarExpeditionDataNotify { expedition_info_map, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
@@ -525,10 +551,13 @@ fn finish_if_due(world: &mut World, avatar: Entity) -> bool {
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
         return false;
     };
+
     if expedition.state != ExpeditionState::Doing || expedition.ends() > now {
         return false;
     }
+
     expedition.state = ExpeditionState::FinishWaitReward;
+
     true
 }
 
@@ -540,6 +569,7 @@ fn restart_if_ahead(world: &mut World, avatar: Entity) -> bool {
     let Some(mut expedition) = world.get_mut::<AvatarExpedition>(avatar) else {
         return false;
     };
+
     if expedition.state != ExpeditionState::Doing || expedition.started <= now {
         return false;
     }
@@ -577,9 +607,11 @@ pub fn call_back(world: &mut World, player: Entity, guids: &[Guid]) {
         else {
             continue;
         };
+
         let Some(expedition) = world.get::<AvatarExpedition>(avatar).copied() else {
             continue;
         };
+
         match expedition.state {
             ExpeditionState::Doing => {
                 world.entity_mut(avatar).remove::<AvatarExpedition>();
@@ -639,12 +671,14 @@ pub fn take_reward(world: &mut World, player: Entity, guid: Guid) -> Result<Take
         warn!("{error}; expedition {} keeps its reward", expedition.id);
         Retcode::FAIL
     })?;
+
     check_loose(world, player, &items, reason)?;
     let extra = extra_items(world, avatar, row.city_id, expedition.hours, &items);
     let mut granted = items.clone();
     granted.extend(extra.iter().copied());
     grant(world, player, &granted, reason);
     world.entity_mut(avatar).remove::<AvatarExpedition>();
+
     Ok(Taken { items, extra })
 }
 
@@ -669,6 +703,7 @@ fn extra_items(
     for line in items {
         *reward.entry(line.item).or_insert(0u32) += line.count;
     }
+
     let share = extra_share(&reward, ratio, &mut rng);
 
     share
@@ -686,12 +721,14 @@ pub fn reward_targets(
     if !claim_all {
         return vec![asked];
     }
+
     let mut waiting: Vec<Guid> = away
         .into_iter()
         .filter(|(_, state)| *state != ExpeditionState::Doing)
         .map(|(guid, _)| guid)
         .collect();
     waiting.sort_unstable();
+
     waiting
 }
 
@@ -716,6 +753,7 @@ pub(super) fn all_data_notify(world: &World, player: Entity) -> Option<AvatarExp
                 .get::<AvatarExpedition>(avatar)
                 .map(AvatarExpedition::info)
                 .unwrap_or_default();
+
             Some((guid, info))
         })
         .collect();
@@ -817,6 +855,7 @@ pub(crate) fn on_get_reward(
                 continue;
             }
         };
+
         let items = item_params(&taken.items);
         let extra = item_params(&taken.extra);
         item_list.extend(items.iter().cloned());
@@ -834,6 +873,7 @@ pub(crate) fn on_get_reward(
             ..Default::default()
         });
     }
+
     if item_data_list.is_empty() {
         return AvatarExpeditionGetRewardRsp {
             retcode: retcode_list.first().copied().unwrap_or(Retcode::FAIL.0),
@@ -910,7 +950,9 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
+
         (by_id(&harness.world, player, avatar_id).unwrap(), guid)
     }
 
@@ -929,6 +971,7 @@ mod tests {
         let player = harness.player;
         let plan = check_start(&harness.world, player, guid, id, 4)?;
         start(&mut harness.world, plan);
+
         Ok(())
     }
 
@@ -1366,6 +1409,7 @@ mod tests {
         let [data] = rsp.item_data_list.as_slice() else {
             panic!("one entry: {:?}", rsp.item_data_list);
         };
+
         assert_eq!(data.item_list, [ore]);
         let basic = data.basic_info.as_ref().unwrap();
         assert_eq!((basic.exp_id, basic.hour_time), (EXPEDITION, 4));
@@ -1531,6 +1575,7 @@ mod tests {
                 (AvatarExpeditionState::DOING, id)
             );
         }
+
         for avatar in [first_avatar, second_avatar] {
             let away = harness.world.get::<AvatarExpedition>(avatar).copied();
             assert_eq!(away.map(|away| away.state), Some(ExpeditionState::Doing));
@@ -1625,6 +1670,7 @@ mod tests {
             life_state: Some(|_, _| Some(LifeState::Dead)),
             ..WorldAvatarView::default()
         });
+
         let world = &harness.world;
 
         let fallen = check_start(world, player, guid, EXPEDITION, 4);

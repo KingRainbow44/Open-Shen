@@ -54,6 +54,7 @@ pub fn base_props(
             None => props.push((add.prop_type, add.value)),
         }
     }
+
     Some(PropMap(props))
 }
 
@@ -61,6 +62,7 @@ pub fn base_props(
 pub fn max_energy(tables: &AvatarTables, depot: SkillDepotId) -> Option<(FightProp, f32)> {
     let energy_skill = tables.skill_depots.get(depot)?.energy_skill;
     let skill = tables.skills.get(energy_skill)?;
+
     Some((max_energy_prop(skill.cost_elem_type)?, skill.cost_elem_val))
 }
 
@@ -127,10 +129,12 @@ pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     for (code, value) in ability.iter().filter(|(code, _)| max_energy.contains(code)) {
         *map.entry(*code).or_insert(0.0) += value;
     }
+
     map.insert(FightProp::MaxHp.code(), max_hp);
     map.insert(FightProp::CurHp.code(), max_hp);
     map.insert(FightProp::CurAttack.code(), attack);
     map.insert(FightProp::CurDefense.code(), defense);
+
     map
 }
 
@@ -142,6 +146,7 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
     ) else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(mut props) = base_props(data.avatar(), avatar_id, core.level, core.promote_level)
     else {
@@ -151,15 +156,18 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
         );
         return;
     };
+
     let depot = world
         .get::<AvatarDepots>(avatar)
         .map(|depots| depots.current);
     if let Some(energy) = depot.and_then(|depot| max_energy(data.avatar(), depot)) {
         props.0.push(energy);
     }
+
     if let Some(special) = depot.and_then(|depot| special_energy(data.avatar(), depot)) {
         props.0.extend(special);
     }
+
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, props);
@@ -202,6 +210,7 @@ fn talent_rows<'a>(
             team_id: None,
         });
     }
+
     for proud in depot
         .inherent_proud
         .iter()
@@ -220,6 +229,7 @@ fn talent_rows<'a>(
             rows.push(proud_row(proud));
         }
     }
+
     rows
 }
 
@@ -263,19 +273,23 @@ pub fn talent_sources(
         for prop in row.add_props {
             add(&mut sources.props, prop.prop_type, prop.value);
         }
+
         if row.open_config.is_empty() {
             continue;
         }
+
         for mixin in tables.open_configs.get(row.open_config) {
             if let TalentMixin::AddAbility { ability_name } = mixin {
                 sources.abilities.push(AbilityHash::of(ability_name));
             }
         }
+
         sources.talents.push(GrantedTalent {
             open_config: row.open_config.to_owned(),
             params: row.params.to_vec(),
         });
     }
+
     sources
 }
 
@@ -297,6 +311,7 @@ pub(crate) fn team_talents(
         };
         talents.push((id, talent));
     }
+
     talents
 }
 
@@ -315,6 +330,7 @@ pub fn charge_deltas(
             }
         }
     }
+
     deltas
 }
 
@@ -335,9 +351,11 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return;
     };
+
     let Some(depot) = depots.current_state() else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let team = team_granted(world, avatar);
     let sources = talent_sources(data.avatar(), depots.current, depot, &team);
@@ -384,6 +402,7 @@ pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
     else {
         return;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let abilities = depot_abilities(data.avatar(), depot);
 
@@ -410,6 +429,7 @@ pub fn equip_props(
     for relic in relics {
         add_relic(pack, relic, &mut props);
     }
+
     for affix in active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets) {
         add_affix(pack, affix, &mut props);
     }
@@ -432,6 +452,7 @@ fn set_counts(pack: &ResourcePack, relics: &[&Reliquary]) -> Vec<(u32, u32)> {
             None => {}
         }
     }
+
     sets
 }
 
@@ -478,12 +499,14 @@ pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>
         let Some(row) = set_rows.get(*set_id) else {
             continue;
         };
+
         for (bonus, need) in (0..).zip(&row.set_need_num) {
             if *need > 0 && count >= need {
                 active.push(row.equip_affix_id * 10 + bonus);
             }
         }
     }
+
     active
 }
 
@@ -522,6 +545,7 @@ fn weapon_affixes(pack: &ResourcePack, weapon: &Weapon, platform: LoginPlatform)
     let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
         return Vec::new();
     };
+
     row.skill_affix
         .iter()
         .filter(|affix| **affix != 0)
@@ -544,6 +568,7 @@ fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
     let Some(row) = item.reliquaries.get(relic.item_id) else {
         return;
     };
+
     let main = item.reliquary_main_props.get(relic.main_prop);
     let level = item.reliquary_levels.get((row.rank_level, relic.level));
     if let (Some(main), Some(level)) = (main, level)
@@ -554,6 +579,7 @@ fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
     {
         add(props, main.prop_type, value.value);
     }
+
     for append in &relic.append_props {
         if let Some(affix) = item.reliquary_affixes.get(*append) {
             add(props, affix.prop_type, affix.prop_value);
@@ -679,6 +705,7 @@ mod tests {
             level: 90,
             curve_infos: vec![curve("GROW_CURVE_HP_S5"), curve("GROW_CURVE_ATTACK_S5")],
         };
+
         AvatarTables {
             avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
             curves: Table::from_rows("curves", vec![level_90]).unwrap(),
@@ -773,6 +800,7 @@ mod tests {
             promote_level: 0,
             refinement: 0,
         };
+
         let props = equip_props(&pack, Some(&aquila), &[], PC);
         assert!((value(&props, FightProp::BaseAttack) - 47.537).abs() < 1e-4);
         assert_eq!(value(&props, FightProp::AttackPercent), 0.2);
@@ -1012,16 +1040,19 @@ mod tests {
             skills: vec![SkillId(90031), SkillId(90032)],
             ..AvatarSkillDepotRow::default()
         };
+
         let skill = AvatarSkillRow {
             id: SkillId(90032),
             proud_skill_group_id: 9302,
             ..AvatarSkillRow::default()
         };
+
         let talent = AvatarTalentRow {
             talent_id: 902,
             open_config: "Other_Constellation_3".to_owned(),
             ..AvatarTalentRow::default()
         };
+
         let proud = |proud_skill_id, level, open_config: &str, param| ProudSkillRow {
             proud_skill_id,
             proud_skill_group_id: 9302,
@@ -1030,11 +1061,13 @@ mod tests {
             param_list: vec![param],
             ..ProudSkillRow::default()
         };
+
         let extra = TalentMixin::AddTalentExtraLevel {
             talent_type: TalentType::AvatarSkill,
             talent_index: 2,
             extra_level: 3,
         };
+
         let configs = [("Other_Constellation_3".to_owned(), vec![extra])];
         let prouds = vec![
             proud(930_201, 1, "Other_Skill_90032_Level_1", 1.0),
@@ -1048,6 +1081,7 @@ mod tests {
             open_configs: OpenConfigTable::from_files(vec![configs.into_iter().collect()]),
             ..AvatarTables::default()
         };
+
         let state = DepotState {
             skill_levels: [(SkillId(90032), 1)].into(),
             talents: [TalentId(902)].into(),
@@ -1092,6 +1126,7 @@ mod tests {
         );
         let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+
         (harness, avatar, guid)
     }
 
@@ -1197,6 +1232,7 @@ mod tests {
         let reason = ActionReasonType::ADD_AVATAR;
         crate::avatar::obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
         let avatar = crate::avatar::by_id(&harness.world, player, AETHER).unwrap();
+
         (harness, avatar)
     }
 

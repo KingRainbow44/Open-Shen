@@ -73,6 +73,7 @@ pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffect
     if data.avatar().trace_effects.get(ItemId(trace.0)).is_none() {
         return false;
     }
+
     let mut player_entity = world.entity_mut(player);
     let mut wardrobe = player_entity.entry::<Wardrobe>().or_default().into_mut();
     if !wardrobe.trace_effects.insert(trace) {
@@ -83,6 +84,7 @@ pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffect
         let notify = AvatarGainTraceEffectNotify { trace_effect_id: trace.0, ..Default::default() };
         send(world, Recipient::Player(uid), notify);
     }
+
     true
 }
 
@@ -99,6 +101,7 @@ pub fn check_trace(
     let Some(trace) = trace else {
         return Ok(TracePlan { avatar, trace });
     };
+
     let owned = world
         .get::<Wardrobe>(player)
         .is_some_and(|wardrobe| wardrobe.trace_effects.contains(&trace));
@@ -157,6 +160,7 @@ pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSki
             added |= wardrobe.weapon_skins.insert(*skin);
         }
     }
+
     if !added {
         return false;
     }
@@ -165,6 +169,7 @@ pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSki
         let notify = weapon_skin_data(world, player);
         send(world, Recipient::Player(uid), notify);
     }
+
     true
 }
 
@@ -178,10 +183,12 @@ pub fn check_wear_skin(
     if avatars.is_empty() {
         return Err(Retcode::FAIL);
     }
+
     let mut entities = Vec::with_capacity(avatars.len());
     for &guid in avatars {
         entities.push(by_guid(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?);
     }
+
     let Some(skin) = skin else {
         return Ok(SkinPlan { player, avatars: entities, skin });
     };
@@ -256,6 +263,7 @@ pub(crate) fn weapon_skin_data(world: &World, player: Entity) -> AvatarWeaponSki
             ..Default::default()
         });
     }
+
     AvatarWeaponSkinDataNotify {
         weapon_skin_info_list: infos,
         record_weapon_skin_id_list: owned.iter().map(|skin| skin.0).collect(),
@@ -274,6 +282,7 @@ pub(crate) fn on_avatar_change_weapon_skin(
             guids.push(guid);
         }
     }
+
     let skin = (req.weapon_skin_id != 0).then_some(WeaponSkinId(req.weapon_skin_id));
     let retcode = match check_wear_skin(world, ctx.player, &guids, skin) {
         Ok(plan) => {
@@ -282,10 +291,12 @@ pub(crate) fn on_avatar_change_weapon_skin(
                 let changed = PlayerEventKind::WeaponSkinChanged { guid };
                 emit_player(world, ctx.player, changed);
             }
+
             Retcode::SUCC
         }
         Err(retcode) => retcode,
     };
+
     AvatarChangeWeaponSkinRsp {
         retcode: retcode.0,
         avatar_guid_list: req.avatar_guid_list,
@@ -342,8 +353,10 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+
         harness.sent();
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
         (harness, avatar, guid)
     }
 
@@ -417,6 +430,7 @@ mod tests {
             trace_effect_id: 0,
             ..Default::default()
         };
+
         let rsp = on_avatar_change_trace_effect(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
@@ -448,6 +462,7 @@ mod tests {
         let aether = by_id(&harness.world, player, AETHER).unwrap();
         let aether_guid = harness.world.get::<ObjectGuid>(aether).unwrap().0;
         harness.sent();
+
         (harness, [(other, other_guid), (aether, aether_guid)])
     }
 
@@ -569,6 +584,7 @@ mod tests {
             weapon_skin_id: 0,
             ..Default::default()
         };
+
         let rsp = on_avatar_change_weapon_skin(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
@@ -636,6 +652,7 @@ mod tests {
             weapon_skin_id: BOW_SKIN.0,
             ..Default::default()
         };
+
         let refused = on_avatar_change_weapon_skin(&mut harness.world, &ctx, req);
         assert_eq!(refused.retcode, Retcode::FAIL.0);
         assert_eq!(refused.weapon_skin_id, BOW_SKIN.0);

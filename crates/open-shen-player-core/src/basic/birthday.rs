@@ -35,6 +35,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
 pub(crate) fn is_birthday(birthday: Birthday, (year, month, day): (i64, u32, u32)) -> bool {
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let falls_back = !leap && (birthday.month(), birthday.day()) == (2, 29);
+
     (birthday.month(), birthday.day()) == (month, day) || falls_back && (month, day) == (2, 28)
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn try_grant(world: &mut World, player: Entity) {
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {
         return;
     };
+
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     if !is_birthday(birthday, local_date(now, rules)) {
@@ -69,6 +71,7 @@ fn on_midnight(world: &mut World, fired: Fired) {
     let Some(birthday) = profile.and_then(|profile| profile.birthday) else {
         return;
     };
+
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
     if is_birthday(birthday, local_date(now, rules)) {
@@ -85,6 +88,7 @@ fn grant_benefit(world: &mut World, player: Entity, birthday: Birthday) {
     if benefit.is_some_and(|benefit| benefit.last_year == year) {
         return;
     }
+
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -93,6 +97,7 @@ fn grant_benefit(world: &mut World, player: Entity, birthday: Birthday) {
     let Some(mail) = birthday_mail(&data, now, rules.timezone, birthday) else {
         return;
     };
+
     let key = birthday_mail_key(uid, year);
     request(world, SendKeyedMail { to: uid, mail, key });
     world
@@ -117,6 +122,7 @@ fn arm_midnight(
     if let Some(BirthdayTimer(id)) = world.entity_mut(player).take::<BirthdayTimer>() {
         cancel(world, id);
     }
+
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: midnight.saturating_since(now),
@@ -125,6 +131,7 @@ fn arm_midnight(
         callback: on_midnight,
         payload: 0,
     };
+
     match schedule(world, spec) {
         Ok(id) => {
             world.entity_mut(player).insert(BirthdayTimer(id));
@@ -160,6 +167,7 @@ fn birthday_mail(
         warn!("no birthday mail is in effect, none sent");
         return None;
     };
+
     let items = reward::items(data, row.reward_id)
         .inspect_err(|error| warn!("birthday mail {} not sent: {error}", row.mail_id))
         .ok()?;
@@ -170,10 +178,12 @@ fn birthday_mail(
         level: 0,
         promote_level: 0,
     });
+
     let content = MailContent::Template {
         config_id: row.mail_id,
         arguments: vec![birthday.month().to_string(), birthday.day().to_string()],
     };
+
     Some(OutgoingMail {
         content,
         items: items.collect(),
@@ -216,6 +226,7 @@ mod tests {
             reason: ActionReasonType::GRANT_BIRTHDAY_BENEFIT,
             item_limit: ItemLimitType::BIRTHDAY_BENEFIT,
         };
+
         SendKeyedMail { to: UID, mail, key: birthday_mail_key(UID, year) }
     }
 

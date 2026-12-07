@@ -40,11 +40,13 @@ pub fn set_chain_level(
         debug!("gadget chain {chain_id} has no record, level {level} ignored");
         return None;
     };
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.gadget().chains.get(chain_id) else {
         debug!("gadget chain {chain_id} has no row, level {level} ignored");
         return None;
     };
+
     let level = level.min(row.max_level);
 
     let mut chains = world.get_mut::<GadgetChains>(player)?;
@@ -62,6 +64,7 @@ pub fn set_chain_level(
 
     let change = PlayerEventKind::GadgetChainLevelChanged { chain_id, old_level, level };
     emit_player(world, player, change);
+
     Some(level)
 }
 
@@ -83,6 +86,7 @@ pub(crate) fn init_chains(world: &mut World, player: Entity) {
     let Some(gadget) = data.try_gadget() else {
         return;
     };
+
     let chains: BTreeMap<u32, u32> = gadget
         .chains
         .iter()
@@ -144,6 +148,7 @@ mod tests {
             buff_list: SEEDED_BUFFS.to_vec(),
             ..row(SEEDED, 2, 5)
         };
+
         Table::from_rows("chains", vec![seeded, row(REVISABLE, 0, 5)]).unwrap()
     }
 
@@ -157,8 +162,10 @@ mod tests {
         if let Some(saved) = saved {
             harness.world.entity_mut(harness.player).insert(saved);
         }
+
         harness.login();
         harness.sent();
+
         harness
     }
 
@@ -203,6 +210,7 @@ mod tests {
             old_level: 0,
             level: 5,
         };
+
         assert!(harness.events().contains(&change));
 
         set_chain_level(&mut harness.world, player, SEEDED, 1, ChainNotify::Silent);
@@ -301,6 +309,7 @@ mod tests {
             is_enter_world: true,
             ..SceneOwnerGadgetChainLevelNotify::default()
         };
+
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to, Recipient::Player(guest));
         let notify = SceneOwnerGadgetChainLevelNotify::try_from(sent[0].packet.clone());

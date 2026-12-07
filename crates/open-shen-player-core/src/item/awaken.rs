@@ -51,6 +51,7 @@ pub fn refine(
         if refined.refinement >= max {
             return Err(Retcode::AWAKEN_LEVEL_MAX);
         }
+
         let cost = costs
             .get(refined.refinement as usize)
             .copied()
@@ -65,6 +66,7 @@ pub fn refine(
     if !stepped {
         return Err(Retcode::FAIL);
     }
+
     Ok(refined)
 }
 
@@ -94,9 +96,11 @@ pub fn check_awaken(
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_AWAKEN) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     if copies.contains(&target) {
         return Err(Retcode::FAIL);
     }
+
     let deltas = copy_deltas
         .into_iter()
         .chain(repeat_n(1, materials as usize));
@@ -110,9 +114,11 @@ pub fn check_awaken(
     let same_id = copies.iter().all(|guid| {
         owned_weapon(world, player, *guid).is_some_and(|(_, copy)| copy.item_id == weapon.item_id)
     });
+
     if !same_id {
         return Err(Retcode::FAIL);
     }
+
     let copies = check_equipment_cost(world, player, copies, reason).map_err(|_| Retcode::FAIL)?;
     let mut material = Cost(Vec::new());
     if materials > 0 {
@@ -120,6 +126,7 @@ pub fn check_awaken(
             .0
             .push(ItemCount { item: row.awaken_material, count: materials });
     }
+
     let material = check_cost(world, player, &material, reason)?;
 
     Ok(AwakenPlan {
@@ -148,11 +155,13 @@ fn copy_deltas(
     } else {
         copies.len() as u32
     };
+
     let wrong = if by_material {
         copies.len() as u32
     } else {
         materials
     };
+
     if fed == 0 || wrong != 0 {
         return Err(Retcode::FAIL);
     }
@@ -169,9 +178,11 @@ fn copy_deltas(
         if !feedable {
             return Err(Retcode::FAIL);
         }
+
         if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
             return Err(Retcode::EQUIP_IS_LOCKED);
         }
+
         deltas.push(copy.refinement.saturating_add(1));
     }
 
@@ -203,6 +214,7 @@ pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened {
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return Awakened::default();
     };
+
     let player = cost.player();
     pay(world, cost);
 
@@ -263,6 +275,7 @@ pub fn on_weapon_awaken(
     rsp.old_affix_level_map = affix_map(&awakened.affixes, awakened.old);
     rsp.cur_affix_level_map = affix_map(&awakened.affixes, awakened.new);
     rsp.target_weapon_awaken_level = awakened.new;
+
     rsp
 }
 
@@ -296,6 +309,7 @@ mod tests {
         );
         let guid = copy(&mut harness, item, 0);
         let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
+
         (harness, entity, guid)
     }
 
@@ -309,6 +323,7 @@ mod tests {
         harness.world.entity_mut(entity).insert(EquipLock::Unlocked);
         harness.settle();
         harness.sent();
+
         guid
     }
 
@@ -508,6 +523,7 @@ mod tests {
             ActionReasonType::ADD_AVATAR,
             crate::avatar::AddNotify::Skip,
         );
+
         crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap()
     }
 

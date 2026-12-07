@@ -45,6 +45,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     if empty && chains.is_none() && woods.is_none() && layers.is_none() && seen.is_none() {
         return Ok(());
     }
+
     let data = &cx.world().resource::<GameData>().0;
     let kept = |scene: &SceneId| {
         let row = data.scene().scenes.get(*scene);
@@ -84,6 +85,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         ..Default::default()
     }
     .encode(out);
+
     Ok(())
 }
 
@@ -101,26 +103,32 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !bin.map_areas.is_empty() {
         entity.insert(MapAreas(bin.map_areas));
     }
+
     if !bin.marks.is_empty() {
         entity.insert(MapMarks(bin.marks.into_iter().map(mark_from_bin).collect()));
     }
+
     if !bin.gadget_chains.is_empty() {
         entity.insert(GadgetChains(bin.gadget_chains));
     }
+
     if !bin.obtained_wood_types.is_empty() {
         let woods = bin.obtained_wood_types.into_iter().collect();
         entity.insert(ObtainedWoodTypes(woods));
     }
+
     if !bin.unlocked_map_layers.is_empty() || !bin.unlocked_map_layer_groups.is_empty() {
         entity.insert(MapLayers {
             layers: bin.unlocked_map_layers.into_iter().collect(),
             groups: bin.unlocked_map_layer_groups.into_iter().collect(),
         });
     }
+
     if !bin.seen_monsters.is_empty() {
         let seen = bin.seen_monsters.into_iter().map(MonsterId).collect();
         entity.insert(SeenMonsters(seen));
     }
+
     Ok(())
 }
 
@@ -260,6 +268,7 @@ mod tests {
             quest_id: 35104,
             map_layer_id: 3701,
         };
+
         let marks = MapMarks(vec![pin]);
         harness.world.entity_mut(player).insert(marks.clone());
 
@@ -278,6 +287,7 @@ mod tests {
             layers: BTreeSet::from([2901, 3701]),
             groups: BTreeSet::from([37]),
         };
+
         harness.world.entity_mut(player).insert(layers.clone());
 
         let envelope = harness.snapshot();

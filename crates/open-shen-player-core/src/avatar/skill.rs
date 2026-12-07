@@ -69,6 +69,7 @@ pub fn check_skill_upgrade(
     ) else {
         return Err(Retcode::FAIL);
     };
+
     let level = *depot.skill_levels.get(&skill).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
@@ -80,6 +81,7 @@ pub fn check_skill_upgrade(
     if level != old_level {
         return Err(Retcode::FAIL);
     }
+
     if level >= active_skill_max_level(world) {
         return Err(Retcode::PROUD_SKILL_MAX_LEVEL);
     }
@@ -92,10 +94,12 @@ pub fn check_skill_upgrade(
     if core.promote_level < next.break_level {
         return Err(Retcode::AVATAR_BREAK_LEVEL_LESS_THAN);
     }
+
     let mut cost = Vec::new();
     if next.coin_cost > 0 {
         cost.push(ItemCount { item: MORA, count: next.coin_cost });
     }
+
     cost.extend(next.cost_items.iter().copied());
     let cost = check_cost(world, player, &Cost(cost), ActionReasonType::UPGRADE_SKILL)?;
 
@@ -125,6 +129,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
         return 0;
     };
+
     let current = depots.current;
     let Some(level) = depots
         .depots
@@ -133,6 +138,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     else {
         return 0;
     };
+
     let old_level = *level;
     *level += 1;
     let new_level = *level;
@@ -146,6 +152,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     ) else {
         return new_level;
     };
+
     let notify = AvatarSkillChangeNotify {
         avatar_guid: guid.0,
         entity_id: info::entity_id(world, avatar),
@@ -155,6 +162,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
         cur_level: new_level,
         ..Default::default()
     };
+
     send(world, Recipient::Player(uid), notify);
     let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
     emit_player(world, player, kind);
@@ -172,6 +180,7 @@ pub fn check_unlock_talent(
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_TALENT) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
+
     let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
     let depots = world.get::<AvatarDepots>(avatar).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
@@ -189,13 +198,16 @@ pub fn check_unlock_talent(
     if state.talents.contains(&talent) {
         return Err(Retcode::TALENT_ALREAY_UNLOCKED);
     }
+
     if row.prev_talent != 0 && !state.talents.contains(&TalentId(row.prev_talent)) {
         return Err(Retcode::PREV_TALENT_NOT_UNLOCKED);
     }
+
     let cost = Cost(vec![ItemCount {
         item: row.main_cost_item_id,
         count: row.main_cost_item_count,
     }]);
+
     let cost = check_cost(world, player, &cost, ActionReasonType::UNLOCK_TALENT)?;
 
     Ok(TalentPlan { avatar, talent, cost })
@@ -239,10 +251,12 @@ pub fn unlock_constellations(
     ) else {
         return Err(ConstellationError::NoDepot);
     };
+
     let unlocked = state.talents.len();
     if count < unlocked {
         return Err(ConstellationError::BelowUnlocked(unlocked));
     }
+
     let Some(talents) = constellation_talents(row, count) else {
         let listed = row.talents.iter().filter(|id| **id != 0).count();
         return Err(ConstellationError::PastDepot(listed));
@@ -271,6 +285,7 @@ fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
     let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
         return;
     };
+
     let current = depots.current;
     let state = depots.depots.entry(current).or_default();
     state.talents.insert(talent);
@@ -286,6 +301,7 @@ fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
     ) else {
         return;
     };
+
     let entity_id = info::entity_id(world, avatar);
     let notify = AvatarUnlockTalentNotify {
         avatar_guid: guid.0,
@@ -294,6 +310,7 @@ fn add_talent(world: &mut World, avatar: Entity, talent: TalentId) {
         talent_id: talent.0,
         ..Default::default()
     };
+
     send(world, Recipient::World { except: None }, notify);
     let unlocked = Unlocked { avatar, guid, uid, depot: current, talent };
     send_mixin_notifies(world, &unlocked, &before, &after);
@@ -327,6 +344,7 @@ fn send_mixin_notifies(
     ) else {
         return;
     };
+
     let new = extra_index_of(world, unlocked.avatar);
     let team = props::team_granted(world, unlocked.avatar);
     let charges = props::charge_deltas(tables, unlocked.depot, after, &team);
@@ -401,6 +419,7 @@ pub(crate) fn extra_configs<'a>(
         .filter_map(|proud| tables.proud_skills.get(proud.0))
         .map(|row| row.open_config.as_str());
     let team = team.iter().map(|talent| talent.open_config.as_str());
+
     talents.chain(inherent).chain(team).collect()
 }
 
@@ -415,12 +434,14 @@ fn extra_by_index(tables: &AvatarTables, configs: &[&str]) -> BTreeMap<u32, u32>
         if let TalentMixin::AddTalentExtraLevel {
             talent_type: TalentType::AvatarSkill,
             talent_index,
+
             extra_level,
         } = mixin
         {
             *extra.entry(*talent_index).or_default() += extra_level;
         }
     }
+
     extra
 }
 
@@ -432,6 +453,7 @@ fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
         .checked_sub(1)
         .and_then(|slot| depot.skills.get(slot as usize));
     let skill = slot.copied().unwrap_or(depot.energy_skill);
+
     (skill.0 != 0).then_some(skill)
 }
 
@@ -450,6 +472,7 @@ pub fn extra_levels(
             *groups.entry(group).or_default() += extra_level;
         }
     }
+
     groups
 }
 
@@ -458,6 +481,7 @@ pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u3
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return BTreeMap::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
     let (Some(row), Some(state)) = (
@@ -468,6 +492,7 @@ pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u3
     };
 
     let team = props::team_granted(world, avatar);
+
     extra_levels(row, tables, &extra_configs(tables, state, &team))
 }
 
@@ -481,10 +506,12 @@ pub(crate) fn extra_index_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32
     else {
         return BTreeMap::new();
     };
+
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
 
     let team = props::team_granted(world, avatar);
+
     extra_by_index(tables, &extra_configs(tables, state, &team))
 }
 
@@ -528,6 +555,7 @@ pub(crate) fn on_avatar_skill_upgrade(
         old_level: req.old_level,
         ..Default::default()
     };
+
     if by_guid(world, ctx.player, guid).is_none() {
         rsp.retcode = Retcode::CAN_NOT_FIND_AVATAR.0;
         return rsp;
@@ -538,6 +566,7 @@ pub(crate) fn on_avatar_skill_upgrade(
         Ok(plan) => rsp.cur_level = upgrade_skill(world, plan),
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
@@ -552,6 +581,7 @@ pub(crate) fn on_unlock_avatar_talent(
         talent_id: req.talent_id,
         ..Default::default()
     };
+
     if by_guid(world, ctx.player, guid).is_none() {
         rsp.retcode = Retcode::CAN_NOT_FIND_AVATAR.0;
         return rsp;
@@ -561,6 +591,7 @@ pub(crate) fn on_unlock_avatar_talent(
         Ok(plan) => unlock_talent(world, plan),
         Err(retcode) => rsp.retcode = retcode.0,
     }
+
     rsp
 }
 
@@ -574,6 +605,7 @@ pub(super) fn open_depot(
     let Some(row) = tables.skill_depots.get(depot) else {
         return;
     };
+
     let skills = std::iter::once(row.energy_skill).chain(row.skills.iter().copied());
     for skill in skills.filter(|skill| skill.0 != 0) {
         let levelled = tables
@@ -584,6 +616,7 @@ pub(super) fn open_depot(
             state.skill_levels.entry(skill).or_insert(1);
         }
     }
+
     for open in &row.inherent_proud_skill_opens {
         if promote_level < open.need_avatar_promote_level {
             continue;
@@ -671,6 +704,7 @@ mod tests {
             proud(22201, 222, 1),
             proud(22301, 223, 1),
         ];
+
         AvatarTables {
             skill_depots: Table::from_rows("depots", vec![traveler, ayaka]).unwrap(),
             skills: Table::from_rows("skills", skills).unwrap(),
@@ -744,10 +778,12 @@ mod tests {
             talents: vec![21, 22, 23, 24, 25, 26],
             ..AvatarSkillDepotRow::default()
         };
+
         let cut = AvatarSkillDepotRow {
             talents: vec![901, 902, 903, 0, 0, 0],
             ..AvatarSkillDepotRow::default()
         };
+
         let talents = |depot, count| {
             constellation_talents(depot, count).map(|ids| ids.iter().map(|id| id.0).collect())
         };
@@ -793,9 +829,11 @@ mod tests {
             let ObtainOutcome::Created { guid } = outcome else {
                 panic!("no avatar: {outcome:?}");
             };
+
             harness.settle();
             harness.sent();
             let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+
             (harness, avatar, guid)
         }
 
@@ -832,6 +870,7 @@ mod tests {
             let player = harness.player;
             let plan = check_unlock_talent(&harness.world, player, guid, TalentId(talent))?;
             unlock_talent(&mut harness.world, plan);
+
             Ok(())
         }
 

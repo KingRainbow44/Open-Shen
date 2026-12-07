@@ -21,6 +21,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let to = Recipient::Player(uid);
     let data = PlayerDataNotify {
         prop_map: all_props(world, player)
@@ -36,6 +37,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
         region_id: world.resource::<RegionId>().0,
         ..Default::default()
     };
+
     send(world, to.clone(), data);
     audit::send_audit_data(world, player, AuditKind::Nickname);
     let level_list = world
@@ -126,6 +128,7 @@ mod tests {
         notify_all(&mut harness.world, player);
 
         let data = PlayerDataNotify::try_from(harness.sent()[0].clone()).unwrap();
+
         data.is_first_login_today
     }
 
